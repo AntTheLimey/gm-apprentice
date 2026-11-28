@@ -9,6 +9,29 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.159] — 2026-11-28
+
+### Added
+
+- Run sheet, players' screen: in a fight the turn order is a panel of its own, an equal share of the screen, laid out like the player site's party roster (portraits, Speed, HP and FP bars, Move, Dodge for GURPS; each system its own columns). Foes show a wound in words, never their numbers, and the seen ones stand on the place panel too.
+- Run sheet: after adding new foes, one strip gives them all the same quick figures; Enter applies, Later skips it.
+- Run sheet: a group note's stat lines (a gang, a hospital's staff) are offered as foe rows to tick in, from Add by name or the fight's own button (#880).
+- To-hit on the GM page: pick which foe from the fight to fill its defence, and the damage to roll is shown from the start.
+- No-Plan run sheet: "Show on players' screen" on the crew's row puts them up where the record has them.
+
+### Changed
+
+- A foe added with "+ New" is seen by name on the players' screen unless added hidden; its seen switch works both ways.
+- The Add button says what it will add; typed words never pick someone by the middle of an alias, and a named NPC is added once.
+- The order's heading is the system's own ("Turn order by Basic Speed" for GURPS, "Turn order by DEX" for CoC).
+- Opening a fight column never folds the other: with no room it opens over the order, and its Fold closes it. GURPS's damage box is narrower, its whole hint in its title.
+- The jot buttons name who dropped and use a Plan's words only on a Plan. The to-hit calculator shows a weapon with no Rcl as Rcl 1.
+
+### Fixed
+
+- "+ manoeuvre" on the acting PC's row opens that PC's manoeuvres (#897).
+- The damage box says what it takes for GURPS and D&D.
+
 ## [1.12.154] — 2026-11-28
 
 ### Fixed
