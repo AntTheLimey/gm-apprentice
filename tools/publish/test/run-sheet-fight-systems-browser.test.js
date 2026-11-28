@@ -4236,3 +4236,56 @@ describe('a group note\'s stat lines in the fight (#880)', { skip: browserSkip()
   });
 });
 
+
+// #897 e: after "+ New ×N", one strip gives them all the same quick figures; each keeps its own HP afterwards. Never
+// required: Later (or Escape) leaves the rows as they were. Real input only.
+describe('quick figures for new foes, all at once (#897 e)', { skip: browserSkip() }, () => {
+  it('GURPS: "Same stats for all 3 Dock Guards?" typed and Enter: all three take them; one hurt keeps the others whole', async () => {
+    const run = await start('gurps');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      await tap(page, '#fAddCount');
+      await page.type('3');
+      await tap(page, '#fAddName');
+      await page.type('Dock Guard');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      await page.waitFor('document.querySelector("#fQuick")');
+      assert.match(await text(page, '#fQuickQ'), /^Same stats for all 3 Dock Guards\?/);
+      assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#fQuick [data-fq]"), (b) => b.dataset.fq)'), ['speed', 'skill', 'dodge', 'parry', 'hp', 'dr']);
+      await page.waitFor('document.activeElement === document.querySelector(\'[data-fq="speed"]\')');
+      await page.type('5.5');
+      for (const [k, v] of [['skill', '12'], ['dodge', '8'], ['parry', '9'], ['hp', '11']]) { await tap(page, `[data-fq="${k}"]`); await page.type(v); }
+      await page.key('Enter');
+      p = await until(page, '!document.querySelector("#fQuick") && p.saved === "Saved" && p.pending === 0');
+      const g = (n) => named(p, `Dock Guard ${n}`);
+      assert.deepStrictEqual([1, 2, 3].map((n) => [g(n).speed, g(n).skill, g(n).dodge, g(n).parry, g(n).max, g(n).hp]), [1, 2, 3].map(() => [5.5, 12, 8, 9, 11, 11]));
+      assert.strictEqual(await text(page, '#fAddSay'), 'Given to Dock Guard 1 to Dock Guard 3.');
+      p = await typeInto(page, `[data-fhp="${g(2).id}"]`, '-4');
+      assert.deepStrictEqual([g(1).hp, g(2).hp, g(3).hp], [11, 7, 11], 'each its own HP');
+      // one new foe: "Quick figures for …?"; Escape leaves it as it was
+      await tap(page, '#fAddName');
+      await page.type('Lookout');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      await page.waitFor('document.querySelector("#fQuick")');
+      assert.match(await text(page, '#fQuickQ'), /^Quick figures for Lookout\?/);
+      await page.key('Escape');
+      p = await until(page, '!document.querySelector("#fQuick") && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(named(p, 'Lookout').hp, null);
+      // a bad figure is marked, nothing is applied
+      await tap(page, '#fAddName');
+      await page.type('Runner');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      await page.waitFor('document.activeElement === document.querySelector(\'[data-fq="speed"]\')');
+      await page.type('fast');
+      await page.key('Enter');
+      await page.waitFor('document.querySelector(\'[data-fq="speed"]\').getAttribute("aria-invalid") === "true"');
+      assert.strictEqual(named(await until(page, 'true'), 'Runner').speed ?? null, null);
+      await tap(page, '#fQuickNo');
+      await page.waitFor('!document.querySelector("#fQuick")');
+      assert.deepStrictEqual((await until(page, 'true')).errors, []);
+    });
+  });
+});

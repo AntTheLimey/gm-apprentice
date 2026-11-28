@@ -524,6 +524,8 @@ function describeCoc(id) {
   // the acting panel's boxes, in Tab order (the one list, Task 7 [P-C19]); `readout` ones are shown beside HP too. The
   // quick figures a Keeper makes up at the table come first, as GURPS's do (Task 36): DEX, Fighting, Dodge and HP max
   // (the row's own max too), then the rest
+  // the figures the Add line's strip offers for new foes, all at once (#897 e): the Keeper's quick ones
+  r.quickFigures = [{ key: 'dex', label: 'DEX' }, { key: 'fighting', label: 'Fighting' }, { key: 'dodge', label: 'Dodge' }, { key: 'hp', label: 'HP' }];
   r.panelBoxes = [
     { key: 'dex', label: 'DEX', readout: true }, { key: 'fighting', label: 'Fighting' }, { key: 'dodge', label: 'Dodge' }, { key: 'hp', label: 'HP' },
     { key: 'firearms', label: 'Firearms' }, { key: 'mp', label: 'MP' }, { key: 'san', label: 'SAN' },

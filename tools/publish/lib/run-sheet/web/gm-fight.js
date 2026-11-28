@@ -47,6 +47,8 @@
     offer: null,
     // the row last hurt or set Out, read off the order as it changes (#897 d, lastHurt): { fight, hp, out, last }
     hurt: null,
+    // the strip after a "+ New" add (#897 e): { ids, name, vals: { key: words }, bad: { key: true } }, until Apply or Later
+    quick: null,
     // a stat box holding words that are not a number (review F5): { words, was }, kept through redraws
     // while the state's number is still the one it was marked against
     bad: {},
@@ -293,6 +295,8 @@
     if (!j.rows.length && !j.tick.length && !j.groups.length) return;
     ui.addSay = j.once ? `${j.once} is one person: added once` : '';
     RP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carried(d), planned: Boolean(add.group || add.beat) });
+    // new foes made up at the table: one strip of quick figures for all of them (#897 e); Later goes on as before
+    if (typeof add.name === 'string' && j.rows.length && quickFigures().length) { openQuick(j.rows.map((r) => r.id), add.name); return; }
     pickBlank(j.rows.map((r) => r.id));
   }
   // The Add box's way in: a cast note (`note`), or a typed name nobody has (`name`: a blank row, no note).
@@ -2008,6 +2012,7 @@
       + `<button type="button" class="tg${ui.addHidden ? ' on' : ''}" id="fAddHidden" aria-pressed="${ui.addHidden}" title="${ui.addHidden ? 'The next new foe goes in hidden: the players see its unseen word until you mark it seen. Click: shown by name' : 'A new foe goes in seen: the players see the name you type. Click: add the next one hidden'}">add hidden</button>`
       + `<span class="note" id="fAddSay" role="status">${esc(ui.addSay)}</span>${groupAdds(f, d) ? ` ${groupAdds(f, d)}` : ''}</div>`;
     h += offerHTML();
+    h += quickHTML();
     h += joinsHTML(f);
     if (ui.area) {
       const n = f.rows.filter((r) => ui.sel[r.id] && r.in).length;
@@ -2075,6 +2080,66 @@
   document.addEventListener('focusin', (ev) => reopenAddList(ev.target));
   document.addEventListener('pointerup', () => { if (closeOwed) setTimeout(closeIfOwed, 0); }, true);
   document.addEventListener('pointercancel', closeIfOwed, true);
+  // ---- quick figures for new foes, all at once (#897 e): never required, never blocking ----
+  const quickFigures = () => (rules().quickFigures || []).filter((q) => q && typeof q.key === 'string');
+  // a figure's check: the panel's own (its STAT entry), else the row's max HP or AC box
+  const quickOk = (key) => (STAT[boxStat(key)] ? STAT[boxStat(key)].ok : key === 'max' ? STAT.fmax.ok : key === 'ac' ? STAT.fac.ok : /^\d{1,3}$/);
+  function openQuick(ids, name) {
+    ui.quick = { ids, name: String(name).replace(/\s+/g, ' ').trim(), vals: {}, bad: {} };
+    RP.render();
+    RP.focusTo(attr('data-fq', quickFigures()[0].key));
+  }
+  function quickHTML() {
+    const q = ui.quick;
+    if (!q) return '';
+    const n = q.ids.filter((id) => rowById(id)).length;
+    if (!n) return '';
+    const many = n > 1;
+    const ask = many ? `Same stats for all ${n} ${q.name}s?` : `Quick figures for ${q.name}?`;
+    const box = (x) => `<label class="fql">${esc(x.label)}<input type="text" data-fq="${esc(x.key)}" value="${esc(q.vals[x.key] || '')}" autocomplete="off" inputmode="${x.key === 'speed' ? 'decimal' : 'numeric'}"${q.bad[x.key] ? ' aria-invalid="true"' : ''} aria-label="${esc(`${x.label} for ${many ? `all ${n}` : q.name}`)}"></label>`;
+    const hint = Object.keys(q.bad).length ? 'That box needs a plain number.' : 'Any box left empty stays empty. Enter applies, Escape closes.';
+    return `<div class="fquick" id="fQuick" role="group" aria-labelledby="fQuickQ"><p class="q" id="fQuickQ">${esc(ask)} <span class="muted">${many ? 'Give them once; each keeps its own HP after that.' : 'Leave it for later if you like.'}</span></p>`
+      + `<div class="fqf">${quickFigures().map(box).join('')}<button type="button" id="fQuickGo" class="primary">${many ? `Apply to all ${n}` : 'Apply'}</button><button type="button" id="fQuickNo">Later</button></div>`
+      + `<p class="note" id="fQuickHint">${esc(hint)}</p></div>`;
+  }
+  function closeQuick(later) {
+    const q = ui.quick;
+    ui.quick = null;
+    if (later && q) { pickBlank(q.ids); RP.render(); return; }
+    RP.render();
+    RP.focusTo('#fAddName');
+  }
+  // Apply: the figures on the first new row, then Same for all from it (the one copy the fight already has), so every
+  // row starts from them and keeps its own HP from then on
+  function applyQuick() {
+    const q = ui.quick;
+    if (!q) return;
+    const box = (k) => document.querySelector(attr('data-fq', k));
+    q.bad = {};
+    const got = [];
+    for (const x of quickFigures()) {
+      const el = box(x.key);
+      const v = String(el ? el.value : q.vals[x.key] || '').trim();
+      q.vals[x.key] = v;
+      if (!v) continue;
+      if (!quickOk(x.key).test(v)) { q.bad[x.key] = true; continue; }
+      got.push([x.key, /^[+-]?\d+(?:\.\d+)?$/.test(v) ? Number(v) : v]);
+    }
+    if (Object.keys(q.bad).length) { RP.render(); RP.focusTo(attr('data-fq', Object.keys(q.bad)[0])); return; }
+    const ids = q.ids.filter((id) => rowById(id));
+    if (!got.length || !ids.length) { closeQuick(false); return; }
+    const src = ids[0];
+    for (const [k, v] of got) {
+      if (k === 'max') F({ type: 'setMax', row: src, max: v });
+      else if (k === 'ac') F({ type: 'setAc', row: src, ac: v });
+      else F({ type: 'setStat', row: src, key: k, value: v });
+    }
+    if (ids.length > 1) F({ type: 'sameForAll', row: src });
+    const names = ids.map((id) => rowById(id)).filter(Boolean).map((r) => r.gmName || r.name);
+    ui.addSay = `Given to ${names.length > 1 ? `${names[0]} to ${names[names.length - 1]}` : names[0]}.`;
+    closeQuick(false);
+  }
+
   // ---- a group note's stat lines (#880): offered to tick in, never required ----
   function openOffer(note) {
     const g = groupOf(note);
@@ -2219,7 +2284,7 @@
     // count, Roll, Next, the area box…) are found by it.
     focusAttrs: ['data-fini', 'data-fhp', 'data-fmax', 'data-fac', 'data-ffpmax', 'data-fother', 'data-fstatus', 'data-ftick', 'data-fsel',
       'data-fseen', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
-      'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup',
+      'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup', 'data-fq',
       'data-fspend', 'data-fafter', 'data-fjot', 'data-fight', 'data-fplace', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
       'data-fshockset', 'data-fdef', 'data-fpdef', 'data-fretreat', 'data-fman', 'data-fmand', 'data-fmanrow',
       'data-fmelee', 'data-fmdice', 'data-fmdopen', 'data-fmlvl', 'data-fmx', 'data-fmout', 'data-fdmgdb', 'data-fdmgimp', 'data-fdmgx', 'data-fdmgclose',
@@ -2436,6 +2501,8 @@
       });
       return true;
     }
+    if (t.id === 'fQuickGo') { applyQuick(); return true; }
+    if (t.id === 'fQuickNo') { closeQuick(true); return true; }
     if (d.foffergroup) { openOffer(d.foffergroup); return true; }
     if (t.id === 'fOfferGo') { takeOffer(); return true; }
     if (t.id === 'fOfferNo') { ui.offer = null; RP.render(); RP.focusTo('#fAddName'); return true; }
@@ -2795,6 +2862,8 @@
     const t = ev.target;
     const d = (t && t.dataset) || {};
     if (ev.isComposing) return;
+    // the quick-figures strip (#897 e): Enter applies, Escape closes it (as Later)
+    if (d.fq !== undefined && (ev.key === 'Enter' || ev.key === 'Escape')) { ev.preventDefault(); if (ev.key === 'Enter') applyQuick(); else closeQuick(true); return; }
     if (ev.key === 'Escape' && t.closest && t.closest(ADD_PARTS) && closeAddList()) {
       const box = $('#fAddName');
       if (box) box.focus();
@@ -2998,6 +3067,7 @@
     }
     if (t.id === 'fAddCount') ui.addCount = t.value;
     if (ui.offer && t.dataset && t.dataset.fofferc !== undefined) ui.offer.counts[t.dataset.fofferc] = t.value;
+    if (ui.quick && t.dataset && t.dataset.fq !== undefined) { ui.quick.vals[t.dataset.fq] = t.value; t.removeAttribute('aria-invalid'); delete ui.quick.bad[t.dataset.fq]; }
     if (ui.offer && t.dataset && t.dataset.foffert !== undefined) {
       if (t.checked) ui.offer.ticks[t.dataset.foffert] = true; else delete ui.offer.ticks[t.dataset.foffert];
       const go = $('#fOfferGo');

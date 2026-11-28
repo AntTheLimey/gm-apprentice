@@ -150,6 +150,8 @@ function describeAs(id, label, fights) {
     // the acting panel's counters, and the row's own numbers, as the page draws them today
     panelBoxes: ['legendaryResistance', 'legendaryActions', 'recharge', 'lairActions'],
     rowNumbers: ['ini', 'hp', 'max', 'ac'],
+    // the figures the Add line's strip offers for new foes, all at once (#897 e): D&D's row boxes, HP max and AC
+    quickFigures: [{ key: 'max', label: 'HP' }, { key: 'ac', label: 'AC' }],
     words: {
       hp: 'HP', ac: 'AC', temp: 'temp HP', initiative: 'initiative', bloodied: 'Bloodied', noBlock: FM.DND_NO_BLOCK,
       entryPlaceholder: '-37/+8/t5',

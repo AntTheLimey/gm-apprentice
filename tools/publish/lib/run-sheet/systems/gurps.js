@@ -375,6 +375,9 @@ function describeGurps(id) {
   // The quick figures a GM makes up at the table come first (Task 36, Ant 2026-11-24: "the NPC speed is 5.0, main
   // combat skill is 12, his dodge is 8 and parry is 9, his HP is 10"): Speed, Skill, Dodge, Parry, Block and HP max
   // (the row's own max too), then ST, HT and DX, which work out what was not typed, and DR. FP max is on the row.
+  // the figures the Add line's strip offers for new foes, all at once (#897 e): the quick ones a GM makes up
+  r.quickFigures = [{ key: 'speed', label: 'Speed' }, { key: 'skill', label: 'Skill' }, { key: 'dodge', label: 'Dodge' },
+    { key: 'parry', label: 'Parry' }, { key: 'hp', label: 'HP' }, { key: 'dr', label: 'DR' }];
   r.panelBoxes = [
     { key: 'speed', label: 'Speed', readout: true }, { key: 'skill', label: 'Skill', readout: 'set' }, { key: 'dodge', label: 'Dodge', readout: true },
     { key: 'parry', label: 'Parry' }, { key: 'block', label: 'Block' }, { key: 'hp', label: 'HP' },

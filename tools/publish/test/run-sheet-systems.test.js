@@ -127,7 +127,11 @@ describe('run sheet systems', () => {
     assert.deepEqual(JSON.parse(JSON.stringify(r)), r);
     assert.deepEqual(Object.keys(r).sort(), ['autoOut', 'consequences', 'defences', 'family', 'fight', 'fights', 'firearmBonus',
       'hpFloor', 'id', 'initDecimals', 'initiative', 'label', 'manoeuvres', 'marks', 'orderFixed', 'panelBoxes', 'pools',
-      'prompts', 'rowNumbers', 'statuses', 'tiredAt', 'toggles', 'vitals', 'words', 'wounding'].sort());
+      'prompts', 'quickFigures', 'rowNumbers', 'statuses', 'tiredAt', 'toggles', 'vitals', 'words', 'wounding'].sort());
+    // #897 e added quickFigures on purpose: the Add line's strip for new foes, each system's own
+    assert.deepEqual(r.quickFigures.map((x) => x.key), ['max', 'ac']);
+    assert.deepEqual(systemFor('gurps-4e').describe().quickFigures.map((x) => x.label), ['Speed', 'Skill', 'Dodge', 'Parry', 'HP', 'DR']);
+    assert.deepEqual(systemFor('coc-7e').describe().quickFigures.map((x) => x.label), ['DEX', 'Fighting', 'Dodge', 'HP']);
     const FIGHT = ['initiative', 'initDecimals', 'orderFixed', 'hpFloor', 'autoOut', 'marks', 'tiredAt', 'prompts',
       'firearmBonus', 'pools', 'wounding', 'consequences', 'defences', 'manoeuvres'];
     assert.deepEqual(Object.keys(r.fight).sort(), FIGHT.slice().sort());

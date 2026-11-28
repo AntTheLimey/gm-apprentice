@@ -305,6 +305,15 @@ ol.to.measure > li { width: 1px; }
 .foffer .oline { display: inline-flex; gap: 4px; align-items: center; }
 .foffer input[type=number] { width: 3.2rem; font-size: .8rem; }
 .foffer button { font-size: .78rem; padding: 1px 7px; }
+/* new foes' quick figures, all at once (#897 e): the prototype's strip */
+.fquick { margin: 0 0 6px; padding: 6px 8px; border: 1.5px solid var(--ice); border-radius: 8px; background: var(--ice-soft); font-size: .8rem; }
+.fquick .q { margin: 0 0 4px; font-weight: 650; }
+.fquick .q .muted { font-weight: 400; }
+.fquick .fqf { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: flex-end; }
+.fquick .fql { display: flex; flex-direction: column; gap: 1px; font: 600 .66rem var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.fquick .fql input { width: 3.6rem; font: 500 .85rem var(--mono); text-align: center; }
+.fquick button { font-size: .78rem; padding: 1px 8px; }
+.fquick .note { margin: 4px 0 0; }
 .fadd .fhits { order: 99; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 3px; }
 .fadd .fhits:empty { display: none; }
 .fadd .fhits button { text-align: left; }
