@@ -2408,7 +2408,8 @@
     if (d.fdef || d.fpdef) { const [rid, k] = split(d.fdef || d.fpdef); defend(rid, k, d.fdef ? 'data-fdef' : 'data-fpdef'); return true; }
     if (d.fman) { const [rid, k] = split(d.fman); pickManoeuvre(rid, k, null); return true; }
     if (d.fmand) { const [rid, k] = split(d.fmand); pickManoeuvre(rid, 'all-out defence', k); return true; }
-    if (d.fmanrow) { ui.peek = f.turn === d.fmanrow ? null : d.fmanrow; RP.render(); RP.focusTo(attr('data-fmanrow', d.fmanrow)); return true; }
+    // the row's panel, whoever it is: on a PC's own turn the panel shows a foe unless this row is picked (#897 h)
+    if (d.fmanrow) { ui.peek = d.fmanrow; ui.peekTurn = f.turn; RP.render(); RP.focusTo(attr('data-fmanrow', d.fmanrow)); return true; }
     if (d.fretreat) { const x = rowById(d.fretreat); if (x) F({ type: 'retreat', row: x.id, on: !x.retreat }); return true; }
     if (d.fmelee) { const [rid, k] = split(d.fmelee); meleeStart(rid, k); return true; }
     if (d.fmdice) { const [rid, n] = split(d.fmdice); meleeDice(rid, Number(n)); return true; }

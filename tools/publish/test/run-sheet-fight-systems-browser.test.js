@@ -1279,6 +1279,26 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
     return p;
   }
 
+  // #897 h: on the acting PC's own turn, its "+ manoeuvre" opens that PC's manoeuvre choices in the panel (the click
+  // cleared the pick on the row's own turn, and the panel then showed the last foe)
+  it('GURPS: "+ manoeuvre" on the acting PC\'s row opens that PC\'s manoeuvres in the panel', async () => {
+    const run = await start('gurps', { randomInt: () => 4 });
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await bouncers(page, run, [['st', 11], ['ht', 10], ['dx', 10], ['parry', 9], ['block', 8]]);
+      const sela = named(p, 'Sela Drake').id;
+      p = await actFor(page, p, 'Sela Drake');
+      const chip = `li[data-frow="${sela}"] [data-fmanrow="${sela}"]`;
+      assert.strictEqual(await text(page, chip), '+ manoeuvre');
+      assert.notStrictEqual(p.fight.actingName, 'Sela Drake', 'the panel shows a foe on the PC\'s turn');
+      await tap(page, chip);
+      await page.waitFor(`document.querySelector('#acting [data-fman="${sela}|aim"]')`, 3000);
+      assert.strictEqual(await text(page, '#acting h3'), 'Sela Drake');
+      await tap(page, `#acting [data-fman="${sela}|aim"]`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(sela)}).manoeuvre === "aim" && p.saved === "Saved" && p.pending === 0`);
+      assert.strictEqual(await text(page, chip), 'Aim');
+    });
+  });
+
   // Task 37 changed this on purpose (Ant's no-locked-workflow rule): off its turn the buttons work too
   it('GURPS: off its turn the panel\'s manoeuvre buttons are live; on it All-Out Defence waits for a defence, then Parry reads 11; a PC takes a note', async () => {
     const run = await start('gurps', { randomInt: () => 4 });
