@@ -2040,7 +2040,8 @@
       const showGrip = !pane && !over.pane && room.max - room.min >= GRIP_TRAVEL;
       let rw = pane ? PANE_FOLDED : over.pane ? 0 : rightWidth();
       // over the order: the GM's width (or the usual), leaving a strip of the order to the left of it
-      app.style.setProperty('--overw', `${Math.round(Math.max(PANE_LEAST, Math.min(L.rw != null ? L.rw : RIGHT_DEF, appW() - railW() - 160)))}px`);
+      // never over the rail, open beside the order or over it too (PRENTICE review 6): its Fold stays in reach
+      app.style.setProperty('--overw', `${Math.round(Math.max(PANE_LEAST, Math.min(L.rw != null ? L.rw : RIGHT_DEF, appW() - (over.rail ? RAIL_W : railW()) - 160)))}px`);
       // a pane the GM opened where 320 px will not fit keeps the width it got until a resize (narrower only if the
       // order needs it: no row is ever clipped)
       if (!pane && !over.pane && opened.pane && room.max < RIGHT_MIN) {

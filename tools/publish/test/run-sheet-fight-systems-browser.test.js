@@ -4159,6 +4159,10 @@ describe('the folds at 1200 with a 7-row GURPS order (#897 g)', { skip: browserS
       await tap(page, '#railOpen');
       l = (await until(page, '!p.layout.railFolded')).layout;
       assert.strictEqual(l.over.rail, false, 'the rail beside the order');
+      // a pane the GM once dragged very wide (PRENTICE review 6): over the order, it still stops short of the rail
+      await page.evaluate('(() => { const v = JSON.parse(localStorage.getItem("rs:layout") || "{}"); v.rw = 2000; localStorage.setItem("rs:layout", JSON.stringify(v)); })()');
+      await page.reload();
+      await until(page, 'p.fight && p.saved === "Saved" && p.layout && document.querySelector("#fOrder") && document.querySelector("#paneOpen")');
       await tap(page, '#paneOpen');
       l = (await until(page, '!p.layout.folded && p.layout.over.pane')).layout;
       assert.strictEqual(l.railFolded, false, 'opening the pane never folds the rail');
@@ -4166,6 +4170,8 @@ describe('the folds at 1200 with a 7-row GURPS order (#897 g)', { skip: browserS
       const pane = await page.box('#sheet');
       const ord = await page.box('#fOrder');
       assert.ok(pane.left < ord.right, 'over the order\'s right side');
+      const railNow = await page.box('#rail');
+      assert.ok(pane.left >= railNow.right - 1, `never over the rail: ${pane.left} < ${railNow.right}`);
       // the pane's own Fold closes it, and it opens again
       await tap(page, '#paneFold');
       l = (await until(page, 'p.layout.folded && !p.layout.over.pane')).layout;
