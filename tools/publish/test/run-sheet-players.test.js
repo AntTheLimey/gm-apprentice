@@ -93,18 +93,24 @@ describe('the players\' view', () => {
       const m = { ...model, rules: systemFor(id).describe() };
       assert.equal(view(s, m).panels[0].order.title, want, id);
       const { renderPlayers } = require('../lib/run-sheet/web/players/render');
-      assert.ok(renderPlayers(view(s, m)).includes(`<span class="rd">${want}</span>`), `${id}: drawn`);
+      assert.ok(renderPlayers(view(s, m)).includes(`class="rd">${want}</h2>`), `${id}: drawn`);
     }
   });
 
-  it('foe rows carry only name, ini, current, out and lair; foe and Lair rows have no hp or statuses key', () => {
+  // #897 b changed this on purpose: a foe's row has its wound in words, its statuses, a picture once seen and whether
+  // it goes by its unseen word; never a number (its ini is null), never hp
+  it('foe rows carry a wound in words and statuses, never a number; foe and Lair rows have no hp key', () => {
     const v = view(benFight());
     const rows = v.panels[0].order.rows;
     const foes = rows.filter((r) => !('hp' in r));
     assert.ok(foes.length >= 8, 'every ticked foe and the Lair row');
-    for (const r of foes) assert.deepEqual(keys(r), ['current', 'ini', 'lair', 'name', 'out']);
+    for (const r of foes) {
+      assert.deepEqual(keys(r), ['current', 'hidden', 'ini', 'lair', 'name', 'out', 'pic', 'statuses', 'wound']);
+      assert.strictEqual(r.ini, null);
+    }
     const lair = rows.find((r) => r.lair);
-    assert.ok(lair && !('hp' in lair) && !('statuses' in lair));
+    assert.ok(lair && !('hp' in lair) && lair.wound === null);
+    assert.ok(foes.filter((r) => !r.lair && r.wound).every((r) => ['Unhurt', 'Hurt', 'Badly hurt', 'Down'][r.wound.level] === r.wound.text));
   });
 
   it('PC and ally rows carry HP and statuses', () => {
@@ -118,7 +124,9 @@ describe('the players\' view', () => {
     s = F(s, { type: 'hp', row: venn.id, entry: `-${Math.ceil(venn.max / 2) + 1}` });
     const v = view(s);
     const ben = orderRow(v, 'Ben');
-    assert.deepEqual(keys(ben), ['current', 'hp', 'ini', 'lair', 'name', 'out', 'statuses']);
+    // #897 b changed this on purpose: the table's cells (D&D: HP with its bar, AC), flags, tags, the PC's picture
+    assert.deepEqual(keys(ben), ['cols', 'current', 'flags', 'hp', 'ini', 'lair', 'name', 'out', 'pic', 'statuses', 'tags']);
+    assert.deepEqual(ben.cols.map((c) => [c.label, c.now, c.max]), [['HP', 17, 20], ['AC', ben.cols[1].now, undefined]]);
     assert.equal(ben.hp, '17/20 +5');
     assert.deepEqual(ben.statuses, ['Prone', 'Exhaustion 2', 'Concentrating']);
     const ally = orderRow(v, 'Brother Venn');
@@ -139,7 +147,8 @@ describe('the players\' view', () => {
 
   it('the Lair row shows at 20', () => {
     const lair = view(benFight()).panels[0].order.rows.find((r) => r.lair);
-    assert.deepEqual(lair, { name: 'Lair', ini: 20, current: false, out: false, lair: true });
+    // #897 b changed this on purpose: no number on a row that is not a PC's
+    assert.deepEqual(lair, { name: 'Lair', ini: null, current: false, out: false, lair: true, wound: null, statuses: [], pic: null, hidden: false });
   });
 
   it('the turn order: the round, whose turn, the number that set it, Out', () => {
@@ -207,9 +216,11 @@ describe('the players\' view', () => {
     assert.equal(orderNames(view(s))[i], 'Frost Wolf');
     s = act(s, { type: 'show', group: FIGHT.key, note: WOLF, on: false });
     assert.equal(orderNames(view(s))[i], 'Frost Wolf');
-    assert.deepEqual(view(s).panels[0].people, []);
+    // #897 b changed this on purpose: a foe seen by name stands on the place panel during the fight, Shown or not
+    assert.deepEqual(view(s).panels[0].people, [{ name: 'Frost Wolf', pic: null }]);
     s = F(s, { type: 'seen', row: rowOf(s, WOLF).id, on: false });
     assert.equal(orderNames(view(s))[i], before[i], 'its own number again');
+    assert.deepEqual(view(s).panels[0].people, [], 'unseen again: off the panel');
   });
 
   it('a seen withheld foe keeps the word; a seen disguised foe keeps the disguise until Unmask', () => {
@@ -470,5 +481,43 @@ describe('the PR review and the proof', () => {
     // with the place off there is nothing to keep
     s = act(s, { type: 'placeOff', group: FIGHT.key, on: true });
     assert.deepEqual([view(s, m).panels[0].backdrop, view(s, m).panels[0].caption], [null, null]);
+  });
+});
+
+// #897 b: the GURPS turn-order table, as the party roster: Speed to two places, HP and FP over max, Move and Dodge from
+// the roster's derivation (a Reeling halving keeps the figure before it), the encumbrance; a foe's wound by GURPS's
+// thresholds and no number. Built by hand on GURPS's own description.
+describe('the players\' GURPS turn-order table (#897 b)', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const SIX = 'Characters/PCs/Six.md';
+  const level = (name, move, dodge, num) => ({ name, num, maxWeight: 20 * (num + 1), move, dodge });
+  const m = {
+    campaign: 'T', withheldWords: { person: 'someone' }, rules: systemFor('gurps-4e').describe(), beats: [], cast: [], notes: {},
+    pcs: [{ note: SIX, name: 'Six', portrait: 'img/six.png', roster: { levels: [level('None', 7, 8, 0), level('Light', 5, 7, 1), level('Medium', 4, 6, 2), level('Heavy', 2, 5, 3), level('X-Heavy', 1, 4, 4)],
+      items: [{ key: 'pack', weight: 30, defaultCarried: true }], vitals: { hp: { cur: 13, max: 13 }, fp: { cur: 12, max: 12 }, st: 13 } } }],
+  };
+  const st = (rows) => ({ positions: { [SIX]: { beat: 'b', spot: null } }, panels: {}, fight: { id: 'f', groups: ['b'], started: true, round: 2, turn: 'r1', rows } });
+  const pcRow = (o) => ({ id: 'r1', kind: 'pc', note: SIX, name: 'Six', in: true, ini: 7, hp: 13, max: 13, fp: 12, fpMax: 12, conds: [], ...o });
+  const foe = (o) => ({ id: 'f1', kind: 'foe', note: null, foeKey: null, name: 'Security Guard 1', addedNew: true, seen: true, in: true, ini: 5.5, hp: 11, max: 11, conds: [], ...o });
+  const rowsOf = (s) => forPlayers({ ...m, beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] }, s, { picId: () => 'a'.repeat(20) }).panels[0].order.rows;
+  it('a PC: Speed 7.00, HP and FP over max with bars, Move and Dodge at the sheet\'s encumbrance, the level named', () => {
+    const [six] = rowsOf(st([pcRow()]));
+    assert.deepStrictEqual(six.cols, [{ label: 'Speed', now: 7, places: 2 }, { label: 'HP', now: 13, max: 13, bar: 'red' }, { label: 'FP', now: 12, max: 12, bar: 'blue' },
+      { label: 'Move', now: 5, max: 7 }, { label: 'Dodge', now: 7 }]);
+    assert.deepStrictEqual([six.flags, six.tags, six.pic], [[], ['Light'], `/players/pic/${'a'.repeat(20)}`]);
+  });
+  it('Reeling halves Move and Dodge, the figure before it kept', () => {
+    const [six] = rowsOf(st([pcRow({ hp: 4 })]));
+    assert.deepStrictEqual(six.cols.slice(3), [{ label: 'Move', now: 3, was: 5, max: 7 }, { label: 'Dodge', now: 4, was: 7 }]);
+    assert.deepStrictEqual(six.flags, [{ text: 'Reeling', tint: 'hot' }]);
+  });
+  it('a foe: Unhurt, Hurt, Reeling under a third, Down; never a number; hidden goes by its word', () => {
+    const words = [11, 8, 3, 0].map((hp) => rowsOf(st([pcRow(), foe({ hp })]))[1].wound.text);
+    assert.deepStrictEqual(words, ['Unhurt', 'Hurt', 'Reeling', 'Down']);
+    const [, g] = rowsOf(st([pcRow(), foe({ conds: ['Prone'] })]));
+    assert.deepStrictEqual([g.name, g.ini, g.hidden, g.pic, g.statuses, 'hp' in g], ['Security Guard 1', null, false, null, ['Prone'], false]);
+    const [, h] = rowsOf(st([pcRow(), foe({ seen: false })]));
+    assert.deepStrictEqual([h.hidden, h.pic], [true, null]);
+    assert.match(h.name, /^Someone/i);
   });
 });

@@ -177,4 +177,4 @@ function liveDataScript(data, domId) {
   return `<script type="application/json" id="${domId}">${json}</script>`;
 }
 
-module.exports = { buildLiveData, liveDataScript, buildVitals };
+module.exports = { buildLiveData, liveDataScript, buildVitals, buildLevels, buildItems };

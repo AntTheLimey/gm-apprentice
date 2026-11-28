@@ -229,8 +229,14 @@ const WHO_KEYS = ['name', 'pic'];
 // #897 b changed this on purpose: `title`, the order's heading before round 1 in the system's words (a fixed word of
 // the system's description, never the state's or a note's)
 const ORDER_KEYS = ['paused', 'round', 'rows', 'title'].sort();
-const FOE_ROW = ['current', 'ini', 'lair', 'name', 'out'].sort();
-const PC_ROW = ['current', 'hp', 'ini', 'lair', 'name', 'out', 'statuses'].sort();
+// #897 b changed these on purpose (the players' turn-order table, Ant's approved prototype). A foe's row: `wound` (the
+// system's word for its HP against its max, never a figure), `statuses` (the system's status words set on it), `pic` (a
+// seen foe's own portrait as an opaque id, as the place panel's people), `hidden` (it goes by its unseen word); its
+// `ini` is always null now (never a foe's number). A PC's or seen ally's: `cols` (the system's columns: label, now,
+// max, was, bar, places), `flags` (Reeling, Tired), `tags` (the sheet's encumbrance), `pic`.
+const FOE_ROW = ['current', 'hidden', 'ini', 'lair', 'name', 'out', 'pic', 'statuses', 'wound'].sort();
+const PC_ROW = ['cols', 'current', 'flags', 'hp', 'ini', 'lair', 'name', 'out', 'pic', 'statuses', 'tags'].sort();
+const COL_KEYS = ['bar', 'label', 'max', 'now', 'places', 'was'];
 const PIC = /^\/players\/pic\/[0-9a-f]{20}$/;
 const keys = (o) => Object.keys(o).sort();
 
@@ -251,6 +257,20 @@ function checkShape(view, where) {
       assert.ok(JSON.stringify(k) === JSON.stringify(FOE_ROW) || JSON.stringify(k) === JSON.stringify(PC_ROW), `${where}: row keys ${k}`);
       if (r.lair) assert.deepEqual(k, FOE_ROW, `${where}: the Lair row's keys`);
       if (r.statuses) assert.ok(r.statuses.every((x) => typeof x === 'string'));
+      // #897 b: the new keys' shapes, each pinned
+      assert.ok(r.pic === null || PIC.test(r.pic), `${where}: row pic ${r.pic}`);
+      if ('wound' in r) {
+        assert.strictEqual(r.ini, null, `${where}: a foe's row never carries its number`);
+        assert.ok(r.wound === null || (Object.keys(r.wound).sort().join() === 'level,text' && typeof r.wound.text === 'string' && [0, 1, 2, 3].includes(r.wound.level)), `${where}: wound ${JSON.stringify(r.wound)}`);
+        assert.strictEqual(typeof r.hidden, 'boolean');
+        if (r.hidden) assert.strictEqual(r.pic, null, `${where}: a hidden foe has no picture`);
+      }
+      for (const c of r.cols || []) {
+        assert.ok(Object.keys(c).every((x) => COL_KEYS.includes(x)), `${where}: column keys ${Object.keys(c)}`);
+        for (const x of ['now', 'max', 'was', 'places']) assert.ok(!(x in c) || c[x] === null || typeof c[x] === 'number', `${where}: column ${x}`);
+      }
+      for (const x of r.tags || []) assert.strictEqual(typeof x, 'string');
+      for (const x of r.flags || []) assert.ok(Object.keys(x).sort().join() === 'text,tint' && ['hot', 'cold'].includes(x.tint), `${where}: flag ${JSON.stringify(x)}`);
     }
   }
 }
@@ -550,7 +570,13 @@ describe('the players\' screen leak test', () => {
           assert.deepEqual(strangers.map((r) => r.unseenN).sort((a, b) => a - b), strangers.map((_, k) => k + 1));
           assert.ok(nums.length >= 2 && Math.max(...nums) <= strangers.length, `no stranger numbered past ${strangers.length}: ${nums}`);
         },
-        '15': ({ view }) => assert.deepEqual(view.panels[0].people.map((x) => x.name), ['a stranger'], 'the view moves on once forPlayers works again'),
+        // #897 b changed this on purpose: the fight's seen foes are on the place panel too, after the people Shown
+        '15': ({ view }) => {
+          const ppl = view.panels[0].people.map((x) => x.name);
+          assert.strictEqual(ppl[0], 'a stranger', 'the view moves on once forPlayers works again');
+          const named = new Set(((view.panels[0].order || {}).rows || []).filter((r) => 'wound' in r && !r.hidden).map((r) => r.name.replace(/\s+\d+$/, '')));
+          for (const n of ppl.slice(1)) assert.ok(named.has(n.replace(/\s*\u00d7\d+$/, '')), `a foe tile is a seen foe of the order: ${n}`);
+        },
       };
 
       await waitFor(() => players.events.length >= 1, 'hello');
@@ -1058,7 +1084,10 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
   const textOf = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
   // #897 b changed this on purpose: the order's heading is the system's own fixed word ("Turn order by Basic Speed"),
   // checked to be exactly that, then left out of the word scan with the statuses
-  const withoutStatuses = (view) => ({ ...view, panels: view.panels.map((p) => (p.order ? { ...p, order: { ...p.order, title: '', rows: p.order.rows.map((r) => (r.statuses ? { ...r, statuses: [] } : r)) } } : p)) });
+  // #897 b changed this on purpose too: the table's column labels, a foe's wound word and a PC's Reeling or Tired are the
+  // system's own fixed words (checked to be exactly those below), left out of the word scan with the statuses
+  const withoutStatuses = (view) => ({ ...view, panels: view.panels.map((p) => (p.order ? { ...p, order: { ...p.order, title: '', rows: p.order.rows.map((r) => ({
+    ...r, ...(r.statuses ? { statuses: [] } : {}), ...(r.cols ? { cols: r.cols.map((c) => ({ ...c, label: '', bar: '' })) } : {}), ...(r.flags ? { flags: [] } : {}), ...('wound' in r ? { wound: '' } : {}) })) } } : p)) });
 
   // One server, one players' stream, one fixture copy with its sentinels. `t` is the script's handle.
   async function start({ fixture, plan, session, party, edits, system }) {
@@ -1188,7 +1217,8 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
           assert.ok(allowedNames.has(row.name) || unseen.test(row.name) || /^Lair$/.test(row.name) || [...allowedNames].some((n) => row.name === n || new RegExp(`^${reEsc(n)} \\d+$`).test(row.name)), `${where}: row ${i} is named "${row.name}"`);
           assert.equal(row.out, Boolean(r.out), `${where}: ${row.name} out`);
           assert.equal(row.current, r.id === f.turn, `${where}: ${row.name} current`);
-          assert.equal(row.ini, typeof r.ini === 'number' ? r.ini : null, `${where}: ${row.name} ini`);
+          // #897 b changed this on purpose: a foe's row never carries its number
+          assert.equal(row.ini, 'wound' in row ? null : (typeof r.ini === 'number' ? r.ini : null), `${where}: ${row.name} ini`);
           if ('hp' in row) {
             assert.equal(row.hp, typeof r.hp === 'number' ? `${r.hp}${typeof r.max === 'number' ? `/${r.max}` : ''}${r.temp > 0 ? ` +${r.temp}` : ''}` : null, `${where}: ${row.name} HP is the HP and its max, nothing more`);
             assert.deepEqual(row.statuses, r.conds, `${where}: ${row.name}'s statuses are the statuses set on it`);
@@ -1198,6 +1228,12 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
       }
       for (const w of views) {
         for (const p of w.panels) if (p.order) assert.equal(p.order.title, model.rules.words.orderTitle, `${where}: the order's heading is the system's word`);
+        const P = model.rules.players;
+        for (const r of w.panels.flatMap((p) => (p.order ? p.order.rows : []))) {
+          for (const c of r.cols || []) assert.ok(P.cols.some((x) => x.label === c.label), `${where}: column ${c.label}`);
+          for (const m of r.flags || []) assert.ok((P.halving || []).some((x) => x.text === m.text), `${where}: flag ${m.text}`);
+          if (r.wound) assert.strictEqual(P.wound.words[r.wound.level], r.wound.text, `${where}: wound ${r.wound.text}`);
+        }
         const bare = withoutStatuses(w);
         for (const text of [valuesOf(bare).join(' | '), textOf(render(bare))]) {
           const m = WORDS.exec(text.replace(PICID, '/players/pic/ID'));
@@ -1263,10 +1299,10 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
       fixture: 'run-sheet-gurps', plan: GPLAN, session: 'Session 01 - Crates', system: 'gurps-4e',
       party: ['Characters/PCs/Sela Drake.md', 'Characters/PCs/Lysa Venn.md', 'Characters/PCs/Orrin Tate.md', 'Characters/PCs/Corin Ash.md'],
       edits: [
-        // ST 19 gives a foe HP 19 "from ST"; an Energy Reserve of 13; a Dodge 18, Parry 15 and Block 14; a PC with FP 17
+        // ST 19 gives a foe HP 19 "from ST"; an Energy Reserve of 13; a Dodge 18, Parry 15 and Block 23 (#897 b: 23, as a PC's FP 2/14 now shows in the players' table); a PC with FP 17
         ['Characters/NPCs/Rafe Kell.md', 'ST 10 | DX 12', 'ST 19 | DX 12'],
         ['Characters/NPCs/Mara Quint.md', 'FP 10\n', 'FP 10 (+13 Energy Reserve)\n'],
-        ['Characters/NPCs/Mara Quint.md', 'Dodge 8 · Parry 9 (Dagger) · Block — · DR 0', 'Dodge 18 · Parry 15 (Dagger) · Block 14 · DR 2'],
+        ['Characters/NPCs/Mara Quint.md', 'Dodge 8 · Parry 9 (Dagger) · Block — · DR 0', 'Dodge 18 · Parry 15 (Dagger) · Block 23 · DR 2'],
         ['Characters/PCs/Sela Drake.md', '**FP:** 10/10', '**FP:** 17/17'],
         ['Characters/PCs/Sela Drake.md', '| FP | 10 |', '| FP | 17 |'],
       ],
@@ -1281,13 +1317,14 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
       assert.deepEqual([rafe0.hp, rafe0.max, rafe0.from.hp], [19, 19, 'from ST']);
       assert.equal(rowNamed(s, 'Sela Drake').fp, 17);
       assert.equal(rowNamed(s, 'Mara Quint').er, 13);
-      assert.deepEqual([rowNamed(s, 'Mara Quint').dodge, rowNamed(s, 'Mara Quint').parry, rowNamed(s, 'Mara Quint').block], [18, 15, 14]);
+      assert.deepEqual([rowNamed(s, 'Mara Quint').dodge, rowNamed(s, 'Mara Quint').parry, rowNamed(s, 'Mara Quint').block], [18, 15, 23]);
       await t.arm('a foe\'s HP from ST', '19', { short: true });
       await t.arm('a foe\'s "(from ST)" tag', 'from ST');
-      await t.arm('a PC\'s FP', '17', { short: true });
+      // #897 b changed this on purpose: a PC's FP is a column of the players' turn order (the party roster's), so its
+      // figure is no secret; a foe's figures stay ones
       await t.arm('a foe\'s Energy Reserve', '13', { short: true });
       await t.arm('a foe\'s Parry', '15', { short: true });
-      await t.arm('a foe\'s Block', '14', { short: true });
+      await t.arm('a foe\'s Block', '23', { short: true });
       await t.arm('a foe\'s Dodge', '18', { short: true });
       await t.arm('a PC\'s spell list', 'Create Fire');
       await t.look('the fight set up');
@@ -1309,7 +1346,8 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
       await t.arm('a hit\'s working line', rafe.hit.line);
       await t.arm('a hit\'s location', 'vitals', { short: true });
       await t.arm('a hit\'s damage type', 'imp', { short: true });
-      await t.arm('a mark', rafe.marks[0]);
+      // #897 b changed this on purpose: "Reeling" is a word of the players' table now (a PC's flag, a foe's wound in
+      // words), so the mark's word is no secret; its working, place, type and card stay ones
       await t.arm('a card\'s words', rafe.cards[0].what);
       await t.look('Rafe hit 9 imp vitals');
       // the card: roll its line, then take what it offers
@@ -1516,7 +1554,9 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
       assert.deepEqual([iris0.san, iris0.mp, iris0.luck, iris0.con, iris0.int], [47, 17, 38, 60, 75]);
       assert.deepEqual([rowNamed(s, 'Tobias Reed').mp, rowNamed(s, 'Tobias Reed').san], [29, 31]); // a foe's Luck is only on its note
       assert.deepEqual([rowNamed(s, 'Warden Hale').con, rowNamed(s, 'Warden Hale').int, rowNamed(s, 'Warden Hale').armour], [67, 59, 4]);
-      for (const [key, n] of [['a PC\'s SAN', '47'], ['a PC\'s MP', '17'], ['a PC\'s Luck', '38'], ['a foe\'s MP', '29'], ['a foe\'s SAN', '31'], ['a foe\'s Luck', '33'], ['a foe\'s CON', '67'], ['a foe\'s INT', '59']]) await t.arm(key, n, { short: true });
+      // #897 b changed this on purpose: a PC's SAN is a column of the players' turn order; MP only a caster's (this PC
+      // is none, so its MP stays a secret)
+      for (const [key, n] of [['a PC\'s MP', '17'], ['a PC\'s Luck', '38'], ['a foe\'s MP', '29'], ['a foe\'s SAN', '31'], ['a foe\'s Luck', '33'], ['a foe\'s CON', '67'], ['a foe\'s INT', '59']]) await t.arm(key, n, { short: true });
       await t.look('the fight set up');
       s = await turnNext(t);
       assert.ok(s.fight.started);

@@ -525,6 +525,13 @@ function describeCoc(id) {
   // quick figures a Keeper makes up at the table come first, as GURPS's do (Task 36): DEX, Fighting, Dodge and HP max
   // (the row's own max too), then the rest
   // the figures the Add line's strip offers for new foes, all at once (#897 e): the Keeper's quick ones
+  // the players' turn-order table (#897 b): HP, SAN on a PC, MP only for a caster (Ant's 6b ruling); a foe's wound in
+  // CoC's words (a Major Wound at half HP lost at once is the Keeper's; the table says Hurt until a third)
+  r.players = {
+    cols: [{ label: 'HP', now: 'hp', max: 'max', bar: 'red' }, { label: 'SAN', now: 'san', max: 'sanMax', bar: 'blue' },
+      { label: 'MP', now: 'mp', max: 'mpMax', bar: 'blue', caster: true }],
+    wound: { low: 1 / 3, words: ['Unhurt', 'Hurt', 'Badly hurt', 'Down'] },
+  };
   r.quickFigures = [{ key: 'dex', label: 'DEX' }, { key: 'fighting', label: 'Fighting' }, { key: 'dodge', label: 'Dodge' }, { key: 'hp', label: 'HP' }];
   r.panelBoxes = [
     { key: 'dex', label: 'DEX', readout: true }, { key: 'fighting', label: 'Fighting' }, { key: 'dodge', label: 'Dodge' }, { key: 'hp', label: 'HP' },

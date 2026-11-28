@@ -152,6 +152,13 @@ function describeAs(id, label, fights) {
     rowNumbers: ['ini', 'hp', 'max', 'ac'],
     // the figures the Add line's strip offers for new foes, all at once (#897 e): D&D's row boxes, HP max and AC
     quickFigures: [{ key: 'max', label: 'HP' }, { key: 'ac', label: 'AC' }],
+    // the players' turn-order table (#897 b): a PC's columns (`now`/`max` a pool with a bar, `field` a plain figure) and
+    // a foe's wound in words, never its numbers (`low` the share of max HP under which `words[2]` is said)
+    players: {
+      cols: [{ label: 'HP', now: 'hp', max: 'max', bar: 'red' }, { label: 'AC', field: 'ac' }],
+      // not D&D's own Bloodied: that is a PC's and an ally's status on this screen, and a foe's stays the GM's
+      wound: { low: 0.5, words: ['Unhurt', 'Hurt', 'Badly hurt', 'Down'] },
+    },
     words: {
       hp: 'HP', ac: 'AC', temp: 'temp HP', initiative: 'initiative', bloodied: 'Bloodied', noBlock: FM.DND_NO_BLOCK,
       entryPlaceholder: '-37/+8/t5',

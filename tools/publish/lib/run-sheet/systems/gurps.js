@@ -12,7 +12,7 @@ const { pairs, firstOf, leadingNumber, poolMax, poolNow, clean, firstLine } = re
 const { deriveGurps, drFigure } = require('../web/gurps-math');
 const { extractSections } = require('../../processor');
 const { parseGurps } = require('../../templates/gurps/parse');
-const { buildVitals } = require('../../templates/gurps/live-data');
+const { buildVitals, buildLevels, buildItems } = require('../../templates/gurps/live-data');
 const { sections } = require('../plan-text');
 
 const FOE_TYPES = new Set(['npc', 'creature']);
@@ -333,7 +333,13 @@ function readPc({ body, fm }) {
     const ht = ((model.attributes || {}).primary || {}).HT;
     const magic = magicOf(model, text);
     const drByLocation = drByLocationOf(model);
-    return { numbers: { hpNow: v.hp.cur, hpMax: v.hp.max, fpNow: v.fp.cur, fpMax: v.fp.max,
+    // the player site's roster figures (#897 b): what js/gurps-live.js deriveLive reads, so the players' turn order
+    // shows Move and Dodge as the party board does (encumbrance, gravity), never a second derivation
+    // (the levels and items as buildLiveData reads them; a sheet with no gear still has its levels)
+    const lv = buildLevels(model);
+    const roster = lv ? { levels: lv.levels, items: buildItems(model), vitals: v,
+      ...(model.gravity != null ? { gravity: model.gravity, bodyWeight: model.bodyWeight } : {}), ...(model.gravityFx ? { gravityFx: model.gravityFx } : {}) } : null;
+    return { ...(roster ? { roster } : {}), numbers: { hpNow: v.hp.cur, hpMax: v.hp.max, fpNow: v.fp.cur, fpMax: v.fp.max,
       speed: figure(v.basicSpeed), dx: figure(v.dx), ht: figure(ht && ht.value), ...sheetDefences(model), ...magic.numbers, ...(drByLocation ? { drByLocation } : {}) },
     ...(magic.spells ? { spells: magic.spells } : {}) };
   } catch (e) {
@@ -376,6 +382,16 @@ function describeGurps(id) {
   // combat skill is 12, his dodge is 8 and parry is 9, his HP is 10"): Speed, Skill, Dodge, Parry, Block and HP max
   // (the row's own max too), then ST, HT and DX, which work out what was not typed, and DR. FP max is on the row.
   // the figures the Add line's strip offers for new foes, all at once (#897 e): the quick ones a GM makes up
+  // the players' turn-order table (#897 b), as the player site's party roster has it: Basic Speed, HP and FP with a bar
+  // and a third mark, Move and Dodge as the sheet's encumbrance and a Reeling or Tired halving leave them (`roster`, from
+  // js/gurps-live.js deriveLive); a foe's wound by GURPS's thresholds (a third of HP: Reeling, B419)
+  r.players = {
+    cols: [{ label: 'Speed', field: 'ini', places: 2 }, { label: 'HP', now: 'hp', max: 'max', bar: 'red' }, { label: 'FP', now: 'fp', max: 'fpMax', bar: 'blue' },
+      { label: 'Move', roster: 'move' }, { label: 'Dodge', roster: 'dodge' }],
+    wound: { low: 1 / 3, words: ['Unhurt', 'Hurt', 'Reeling', 'Down'] },
+    // Reeling and Tired halve Move and Dodge (B419, B426): marked on a PC's row, each with its tint on the screen
+    halving: [{ text: 'Reeling', tint: 'hot' }, { text: 'Tired', tint: 'cold' }],
+  };
   r.quickFigures = [{ key: 'speed', label: 'Speed' }, { key: 'skill', label: 'Skill' }, { key: 'dodge', label: 'Dodge' },
     { key: 'parry', label: 'Parry' }, { key: 'hp', label: 'HP' }, { key: 'dr', label: 'DR' }];
   r.panelBoxes = [
