@@ -53,7 +53,7 @@
     }
     return `<span class="num">${was}${esc(now)}${num(c.max) ? `<span class="of">/${esc(c.max)}</span>` : ''}</span>`;
   }
-  function orderRow(r, i, cur, next, ncols) {
+  function orderRow(r, i, cur, next, labels) {
     const cls = ['row'];
     if (r.current) cls.push('cur');
     const down = Boolean(r.wound && r.wound.level === 3);
@@ -71,7 +71,8 @@
     for (const st of Array.isArray(r.statuses) ? r.statuses : []) sub.push(`<span class="chip st">${esc(st)}</span>`);
     const who = `<span class="who"><b>${esc(r.name)}${r.current ? '<span class="sr"> (their turn)</span>' : ''}</b>${sub.length ? `<span class="sub">${sub.join('')}</span>` : ''}</span>`;
     let rest;
-    if (Array.isArray(r.cols)) rest = Array.from({ length: ncols }, (_, k) => cell(r.cols[k])).join('');
+    // each cell by its column's label (PRENTICE review 1): a row without one leaves it empty
+    if (Array.isArray(r.cols)) rest = labels.map((l) => cell(r.cols.find((c) => c && c.label === l))).join('');
     else if (r.wound) rest = `<span class="wound w-${Math.max(0, Math.min(3, Number(r.wound.level) || 0))}"><i></i>${esc(r.wound.text)}</span>`;
     else rest = '<span class="wound none"></span>';
     return `<div class="${cls.join(' ')}">${disc(r)}${who}${rest}</div>`;
@@ -89,7 +90,7 @@
     return `<article class="panel ordp"><section class="ord" style="--cols:${labels.length}"><header class="ohead"><h2 class="rd">${title}</h2>`
       + `${o.paused ? '<span class="paused">Paused</span>' : ''}${round}</header>`
       + `<div class="grid"><div class="ch" aria-hidden="true"><span></span><span class="l"></span>${labels.map((l) => `<span>${esc(l)}</span>`).join('')}</div>`
-      + `${rows.map((r, i) => orderRow(r, i, cur, next, labels.length)).join('')}</div></section></article>`;
+      + `${rows.map((r, i) => orderRow(r, i, cur, next, labels)).join('')}</div></section></article>`;
   }
 
   function panel(p) {

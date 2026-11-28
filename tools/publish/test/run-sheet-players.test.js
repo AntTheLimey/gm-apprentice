@@ -521,3 +521,42 @@ describe('the players\' GURPS turn-order table (#897 b)', () => {
     assert.match(h.name, /^Someone/i);
   });
 });
+
+// PRENTICE review 1: every PC and seen-ally row carries the system's whole column list, a cell it lacks empty (an ally
+// has HP alone; a non-caster no MP), so the screen's headings never shift with whoever acts first. CoC's MP column is
+// there only when a caster is in the fight. The page fills cells by label.
+describe('the players\' table columns are the system\'s, whoever acts first (PRENTICE review 1)', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const { renderPlayers } = require('../lib/run-sheet/web/players/render');
+  const A = 'Characters/PCs/A.md';
+  const B = 'Characters/PCs/B.md';
+  const ALLY = 'Characters/NPCs/Ally.md';
+  const mk = (sys) => ({ campaign: 'T', withheldWords: { person: 'someone' }, rules: systemFor(sys).describe(), cast: [],
+    beats: [{ key: 'b', title: 'Here', place: null, spots: [], foes: [{ note: ALLY, ally: true }] }],
+    notes: { [ALLY]: { type: 'npc', name: 'Corvin', named: true } },
+    pcs: [{ note: A, name: 'Ann' }, { note: B, name: 'Bo' }] });
+  const st = (rows) => ({ positions: { [A]: { beat: 'b', spot: null }, [B]: { beat: 'b', spot: null } }, panels: {}, sides: {},
+    fight: { id: 'f', groups: ['b'], started: true, round: 1, turn: rows[0].id, rows } });
+  const pc = (id, note, o) => ({ id, kind: 'pc', note, name: note, in: true, ini: 5, hp: 10, max: 12, fp: 9, fpMax: 10, san: 50, sanMax: 60, mp: 7, mpMax: 9, ac: 14, conds: [], ...o });
+  const ally = { id: 'a', kind: 'ally', note: ALLY, name: 'Corvin', in: true, seen: true, ini: 9, hp: 6, max: 10, ac: 13, conds: [] };
+  const labelsOf = (v) => v.panels[0].order.rows.filter((r) => r.cols).map((r) => r.cols.map((c) => c.label).join(','));
+  for (const [sys, want] of [['gurps-4e', 'Speed,HP,FP,Move,Dodge'], ['dnd-5e-2024', 'HP,AC'], ['coc-7e', 'HP,SAN']]) {
+    it(`${sys}: a seen ally first, every row the same columns; the ally's other cells empty`, () => {
+      const m = mk(sys);
+      const v = forPlayers(m, st([ally, pc('p1', A), pc('p2', B)]), {});
+      assert.deepStrictEqual(labelsOf(v), [want, want, want]);
+      const a = v.panels[0].order.rows[0];
+      assert.deepStrictEqual(a.cols.filter((c) => c.label !== 'HP').map((c) => c.now), want.split(',').filter((l) => l !== 'HP').map(() => null));
+      const html = renderPlayers(v);
+      const heads = [...html.matchAll(/<div class="ch"[^>]*>(.*?)<\/div>/g)][0][1];
+      assert.strictEqual([...heads.matchAll(/<span>([^<]+)<\/span>/g)].map((x) => x[1]).join(','), want);
+    });
+  }
+  it('CoC: MP only when a caster fights; a non-caster acting first keeps the caster\'s MP column', () => {
+    const m = mk('coc-7e');
+    const v = forPlayers(m, st([pc('p1', A), pc('p2', B, { caster: true })]), {});
+    assert.deepStrictEqual(labelsOf(v), ['HP,SAN,MP', 'HP,SAN,MP']);
+    const [ann, bo] = v.panels[0].order.rows;
+    assert.deepStrictEqual([ann.cols[2].now, bo.cols[2].now, bo.cols[2].max], [null, 7, 9]);
+  });
+});

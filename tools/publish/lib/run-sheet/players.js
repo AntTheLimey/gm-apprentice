@@ -274,9 +274,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       const pc = pcs.get(r.note) || null;
       const info = infoOf(r.note);
       const live = pc && pc.roster && Array.isArray(pc.roster.levels) && pc.roster.levels.length ? safeLive(pc.roster, r) : null;
-      // an ally goes up with its HP alone, as before (plan 6a): every other column is a PC's
-      const cols = (P.cols || []).filter((c) => (!c.caster || r.caster === true) && (r.kind === 'pc' || c.now === 'hp')).map((c) => {
+      // every row the fight's whole column list (PRENTICE review 1), so the headings never shift: a caster's column only
+      // when a caster fights; a cell a row has no figure for is empty. An ally goes up with its HP alone (plan 6a).
+      const cols = fightCols().map((c) => {
         const out = { label: String(c.label) };
+        if ((c.caster && r.caster !== true) || (r.kind !== 'pc' && c.now !== 'hp')) return { ...out, now: null };
         if (c.roster) {
           const v = live && live[c.roster];
           // no encumbrance table on the sheet: the row's own figure, as it is
@@ -299,6 +301,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       if (r.kind !== 'pc') flags.length = 0;
       const tags = r.kind === 'pc' && live && live.encLevel > 0 && live.encName ? [String(live.encName)] : [];
       return { cols, flags, tags, pic: r.kind === 'pc' ? picOf((info && info.portrait) || (pc && pc.portrait)) : (person(r.note) || {}).pic || null };
+    }
+    function fightCols() {
+      const anyCaster = f.rows.some((x) => x && x.in && x.caster === true && (pcs.has(x.note) || x.kind === 'pc'));
+      return (playersRules().cols || []).filter((c) => !c.caster || anyCaster);
     }
     function safeLive(roster, r) {
       try {
