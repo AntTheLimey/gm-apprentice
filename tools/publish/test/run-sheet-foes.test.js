@@ -625,6 +625,17 @@ describe('a group note\'s stat lines (#880)', () => {
     const lines = groupLines('Factions/Saltmarsh Docks.md', index, COC);
     assert.deepStrictEqual(lines.map((l) => [l.label, l.count, l.foe.hp]), [['Netmenders', 6, 11], ['WHARF SERGEANT', 1, 14], ['gunmen', 4, 12]]);
   });
+  // CodeRabbit #908: an Actions heading (D&D's, and the like) stays inside its kind; a bold "4 gunmen" is a kind of 4,
+  // "**HP 12**" is still a figure
+  it('Actions and Reactions stay in their kind; a bold leading count is a kind', () => {
+    const DND = systemFor('dnd-5e-2024');
+    const text = ['---', 'type: npc_group', '---', '## Guards (x3)', '**AC** 16 **HP** 11', '### Actions', '***Spear.*** +3 to hit, 1d6+1', '### Reactions', '***Parry.*** +2 AC',
+      '', '**4 gunmen**', '**HP 12**', '**AC** 12', ''].join('\n');
+    const { index } = setup(null, { 'Factions/Yard.md': text });
+    const lines = groupLines('Factions/Yard.md', index, DND);
+    assert.deepStrictEqual(lines.map((l) => [l.label, l.count, l.foe.hp]), [['Guards', 3, 11], ['gunmen', 4, 12]]);
+    assert.match(lines[0].foe.stats, /Spear/);
+  });
   it('a person\'s note, or a group note with no figures, gives no lines', () => {
     const { index } = setup(null, { 'Factions/Empty Guild.md': '---\ntype: faction\n---\n\n# The guild\n\nThey trade rope.\n' });
     assert.deepStrictEqual(groupLines('Factions/Empty Guild.md', index, COC), []);

@@ -230,7 +230,7 @@ function foesFor(beat, index, seen = new Set(), carried = null, sides = null, sy
 // or none. Each kind is read with the system's own reader, as a note's block is; a kind with no HP is no line.
 const COUNTED = /[([]\s*[x×]\s*(\d{1,3})\s*[)\]]|\s[x×]\s*(\d{1,3})\s*$/iu;
 // the words a stat block's own parts go by: a heading of one of these is a part of the kind above it, never a kind
-const PART = /^(?:characteristics|derived(?:\s+\w+)?|stats|statistics|stat block|attributes|skills|combat skills|other skills|attacks|combat attacks|weapons|armou?r|notes|traits(?:\s*[/&]\s*notes)?|special(?:\s+\w+)?|abilities|sanity(?:\s+loss)?|morale|tactics|gm notes|behaviou?r\b.*|spells|equipment|gear)\s*:?$/i;
+const PART = /^(?:characteristics|derived(?:\s+\w+)?|stats|statistics|stat block|attributes|skills|combat skills|other skills|attacks|combat attacks|weapons|armou?r|notes|traits(?:\s*[/&]\s*notes)?|special(?:\s+\w+)?|abilities|sanity(?:\s+loss)?|morale|tactics|gm notes|behaviou?r\b.*|spells|equipment|gear|(?:bonus\s+|legendary\s+|lair\s+|mythic\s+)?actions|reactions|traits|features|powers|skills?\s*&\s*\w+|melee|ranged|defen[cs]es)\s*:?$/i;
 const plainTitle = (t) => String(t).replace(/[*_`\\]/g, '').replace(/\s+/g, ' ').trim();
 // a title with its leading marks (a star, an emoji, a list number) gone
 const bare = (t) => plainTitle(t).replace(/^[^\p{L}\d]+/u, '').replace(/^\d+\.\s*/, '').trim();
@@ -241,7 +241,8 @@ function headOf(line) {
   const b = /^\s*\*\*(.+?)\*\*\s*$/.exec(line);
   if (!b) return null;
   const t = bare(b[1]);
-  if (!t || t.length > 70 || /\d/.test(t.replace(COUNTED, ''))) return null;
+  // a leading count is the kind's own ("**4 gunmen**", CodeRabbit #908); any other figure makes it a line of figures
+  if (!t || t.length > 70 || /\d/.test(t.replace(COUNTED, '').replace(/^\d{1,3}\s+(?=\p{L})/u, ''))) return null;
   return t;
 }
 // The label and count a kind's title gives: brackets and what follows a spaced dash or a colon go; "(x6)" or a leading
