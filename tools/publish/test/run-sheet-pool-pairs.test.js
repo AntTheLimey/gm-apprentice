@@ -5,7 +5,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { systemFor } = require('../lib/run-sheet/systems');
 
-const index = { read: () => ({ fm: { type: 'npc' }, body: '' }) };
+const index = { read: () => ({ fm: { type: 'npc' }, body: '' }), gmSection: () => '' };
 const read = (id, block) => {
   const r = systemFor(id).readFoe({ notePath: 'x.md', index, text: `## Stats\n\n${block}\n` });
   return { hp: r.nums.hp, hpStart: r.hpStart, fp: r.nums.fp === undefined ? null : r.nums.fp, fpStart: r.fpStart === undefined ? null : r.fpStart };
@@ -22,5 +22,12 @@ describe('pools written current over maximum', () => {
     assert.deepEqual(read('gurps-4e', '| Stat | Value |\n|---|---|\n| HP | 6/12 |\n| FP | 4/10 |'), { hp: 12, hpStart: 6, fp: 10, fpStart: 4 });
     assert.deepEqual(read('gurps-4e', '**HP** -2/12 · **FP** 10 (currently 4)'), { hp: 12, hpStart: -2, fp: 10, fpStart: 4 });
     assert.deepEqual(read('gurps-4e', '**HP** 12 · **FP** 10'), { hp: 12, hpStart: null, fp: 10, fpStart: null });
+  });
+  it('D&D: `HP 6/9` is 9, starting at 6; the last declaration counts; `HP 9 (currently 4)` and `Hit Points 9` as before', () => {
+    assert.deepEqual(read('dnd-5e-2024', '**AC** 12 · **HP** 6/9 · **Initiative** +2'), { hp: 9, hpStart: 6, fp: null, fpStart: null });
+    assert.deepEqual(read('dnd-5e-2024', '**AC** 12 · **HP** 6 / 9'), { hp: 9, hpStart: 6, fp: null, fpStart: null });
+    assert.deepEqual(read('dnd-5e-2024', '**HP** 9\n\nTonight: **HP** 4/12'), { hp: 12, hpStart: 4, fp: null, fpStart: null });
+    assert.deepEqual(read('dnd-5e-2024', '**HP** 9 (currently 4)'), { hp: 9, hpStart: 4, fp: null, fpStart: null });
+    assert.deepEqual(read('dnd-5e-2024', '**Hit Points** 9 (2d8)'), { hp: 9, hpStart: null, fp: null, fpStart: null });
   });
 });

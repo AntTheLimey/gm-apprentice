@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.152] — 2026-11-28
+
+### Fixed
+
+- The run sheet: a D&D foe written `HP 6/9` (current over maximum) starts its fight row at 6 of 9, not full at 6.
+
 ## [1.12.151] — 2026-11-27
 
 ### Added
