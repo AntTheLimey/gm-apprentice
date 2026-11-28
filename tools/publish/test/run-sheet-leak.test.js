@@ -234,8 +234,9 @@ const ORDER_KEYS = ['paused', 'round', 'rows', 'title'].sort();
 // seen foe's own portrait as an opaque id, as the place panel's people), `hidden` (it goes by its unseen word); its
 // `ini` is always null now (never a foe's number). A PC's or seen ally's: `cols` (the system's columns: label, now,
 // max, was, bar, places), `flags` (Reeling, Tired), `tags` (the sheet's encumbrance), `pic`.
-const FOE_ROW = ['current', 'hidden', 'ini', 'lair', 'name', 'out', 'pic', 'statuses', 'wound'].sort();
-const PC_ROW = ['cols', 'current', 'flags', 'hp', 'ini', 'lair', 'name', 'out', 'pic', 'statuses', 'tags'].sort();
+// CodeRabbit #908 added `next` on purpose: the row the turn goes to next, by the fight's own turn rule (a boolean)
+const FOE_ROW = ['current', 'hidden', 'ini', 'lair', 'name', 'next', 'out', 'pic', 'statuses', 'wound'].sort();
+const PC_ROW = ['cols', 'current', 'flags', 'hp', 'ini', 'lair', 'name', 'next', 'out', 'pic', 'statuses', 'tags'].sort();
 const COL_KEYS = ['bar', 'label', 'max', 'now', 'places', 'was'];
 const PIC = /^\/players\/pic\/[0-9a-f]{20}$/;
 const keys = (o) => Object.keys(o).sort();

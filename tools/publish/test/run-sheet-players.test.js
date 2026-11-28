@@ -105,7 +105,7 @@ describe('the players\' view', () => {
     const foes = rows.filter((r) => !('hp' in r));
     assert.ok(foes.length >= 8, 'every ticked foe and the Lair row');
     for (const r of foes) {
-      assert.deepEqual(keys(r), ['current', 'hidden', 'ini', 'lair', 'name', 'out', 'pic', 'statuses', 'wound']);
+      assert.deepEqual(keys(r), ['current', 'hidden', 'ini', 'lair', 'name', 'next', 'out', 'pic', 'statuses', 'wound']);
       assert.strictEqual(r.ini, null);
     }
     const lair = rows.find((r) => r.lair);
@@ -125,7 +125,7 @@ describe('the players\' view', () => {
     const v = view(s);
     const ben = orderRow(v, 'Ben');
     // #897 b changed this on purpose: the table's cells (D&D: HP with its bar, AC), flags, tags, the PC's picture
-    assert.deepEqual(keys(ben), ['cols', 'current', 'flags', 'hp', 'ini', 'lair', 'name', 'out', 'pic', 'statuses', 'tags']);
+    assert.deepEqual(keys(ben), ['cols', 'current', 'flags', 'hp', 'ini', 'lair', 'name', 'next', 'out', 'pic', 'statuses', 'tags']);
     assert.deepEqual(ben.cols.map((c) => [c.label, c.now, c.max]), [['HP', 17, 20], ['AC', ben.cols[1].now, undefined]]);
     assert.equal(ben.hp, '17/20 +5');
     assert.deepEqual(ben.statuses, ['Prone', 'Exhaustion 2', 'Concentrating']);
@@ -148,7 +148,7 @@ describe('the players\' view', () => {
   it('the Lair row shows at 20', () => {
     const lair = view(benFight()).panels[0].order.rows.find((r) => r.lair);
     // #897 b changed this on purpose: no number on a row that is not a PC's
-    assert.deepEqual(lair, { name: 'Lair', ini: null, current: false, out: false, lair: true, wound: null, statuses: [], pic: null, hidden: false });
+    assert.deepEqual(lair, { name: 'Lair', ini: null, current: false, out: false, next: false, lair: true, wound: null, statuses: [], pic: null, hidden: false });
   });
 
   it('the turn order: the round, whose turn, the number that set it, Out', () => {
@@ -565,5 +565,39 @@ describe('the players\' table columns are the system\'s, whoever acts first (PRE
     assert.deepStrictEqual(labelsOf(v), ['HP,SAN,MP', 'HP,SAN,MP']);
     const [ann, bo] = v.panels[0].order.rows;
     assert.deepStrictEqual([ann.cols[2].now, bo.cols[2].now, bo.cols[2].max], [null, 7, 9]);
+  });
+});
+
+// CodeRabbit #908: Next and the strike-through come from the fight's own turn rule (FM.takesTurn, nextLive), never from
+// a foe's wound: a foe at 0 HP still in the order is next and not struck; a Lair whose owners are all Out is skipped.
+// A foe-only order has a grid with no figure columns.
+describe('the players\' order: Next and Out from the fight\'s turn rule (CodeRabbit #908)', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const { renderPlayers } = require('../lib/run-sheet/web/players/render');
+  const A = 'Characters/PCs/A.md';
+  const m = { campaign: 'T', withheldWords: { person: 'someone' }, rules: systemFor('gurps-4e').describe(), cast: [], notes: {}, pcs: [{ note: A, name: 'Ann' }],
+    beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] };
+  const foe = (id, o) => ({ id, kind: 'foe', note: null, foeKey: null, name: id, addedNew: true, seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [], ...o });
+  const st = (rows, turn) => ({ positions: { [A]: { beat: 'b', spot: null } }, panels: {}, fight: { id: 'f', groups: ['b'], started: true, round: 1, turn, rows } });
+  const pc = { id: 'p', kind: 'pc', note: A, name: 'Ann', in: true, ini: 7, hp: 10, max: 10, conds: [] };
+  it('a foe at 0 HP, still in, is next and not struck; its wound says Down', () => {
+    const v = forPlayers(m, st([pc, foe('Thug', { hp: 0 }), foe('Guard')], 'p'), {});
+    const rows = v.panels[0].order.rows;
+    assert.deepStrictEqual(rows.map((r) => [r.name, r.next, r.out]), [['Ann', false, false], ['Thug', true, false], ['Guard', false, false]]);
+    assert.strictEqual(rows[1].wound.text, 'Down');
+    const html = renderPlayers(v);
+    assert.match(html, /<div class="row[^"]*"[^>]*>.*?Thug.*?<span class="nxt">Next<\/span>/s);
+    assert.doesNotMatch(html.split('Thug')[0].split('<div class="row').pop(), /\bout\b/);
+  });
+  it('a Lair whose owners are all Out is skipped: struck, never next', () => {
+    const v = forPlayers(m, st([pc, foe('Dragon', { out: true, lair: true }), { id: 'L', kind: 'lair', name: 'Lair action', in: true, ini: 20, of: ['Dragon'], conds: [] }, foe('Guard')], 'p'), {});
+    const rows = v.panels[0].order.rows;
+    assert.deepStrictEqual(rows.map((r) => [r.name, r.next, r.out]), [['Ann', false, false], ['Dragon', false, true], ['Lair', false, true], ['Guard', true, false]]);
+  });
+  it('a foe-only order: the grid has no figure columns', () => {
+    const v = forPlayers(m, st([{ ...pc, in: false }, foe('Thug'), foe('Guard')], 'Thug'), {});
+    assert.match(renderPlayers(v), /class="grid nocols"/);
+    const css = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'players', 'players.css'), 'utf8');
+    assert.match(css, /\.ord \.grid\.nocols \{ grid-template-columns: 2\.1em minmax\(0, 1fr\) max-content; \}/);
   });
 });

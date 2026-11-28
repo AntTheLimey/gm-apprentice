@@ -57,6 +57,7 @@ body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflo
 .paused { color: #1a1306; background: var(--lamp); border-radius: 4px; padding: 0 8px; font: 700 .6em var(--mono); text-transform: uppercase; }
 .ord .grid { display: grid; grid-template-columns: 2.1em minmax(0, 1fr) repeat(var(--cols, 0), max-content); column-gap: .4em; margin-top: .3em;
   min-height: 0; flex: 1 1 auto; overflow: hidden; align-content: start; }
+.ord .grid.nocols { grid-template-columns: 2.1em minmax(0, 1fr) max-content; }
 .ord .ch { display: contents; }
 .ord .ch > span { font: 600 .5em/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #93a0b2; padding: .6em 0 .7em; text-align: right; }
 .ord .ch > span.l { text-align: left; }

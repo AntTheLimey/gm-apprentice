@@ -211,6 +211,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       return (c && c.unseenAs) || (n && n.unseenAs) || personWord;
     };
     const rowsIn = f.rows.filter((r) => r && typeof r === 'object').map((r) => ({ ...r, kind: kindOf(r) }));
+    const nx = f.started && f.turn ? FM.nextLive(f.rows.filter((r) => r && typeof r === 'object'), f.turn) : null;
+    const nextId = nx && nx.row && nx.row.id !== f.turn ? nx.row.id : null;
     // a number is fixed under the row's own word; one that disagrees with the model's word (or repeats) is
     // dropped, and every foe is numbered again by the model's word in the stored order
     // a foe made up tonight with "+ New", seen: its typed name, plain (#897 k)
@@ -230,7 +232,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     const copiesIn = (note) => ticked.filter((x) => x.note === note && x.kind !== 'pc').length;
     const withCopy = (name, r) => (r.copy && copiesIn(r.note) > 1 ? `${name} ${r.copy}` : name);
     const rows = ticked.map((r) => {
-      const base = { ini: isNum(r.ini) ? r.ini : null, current: r.id === f.turn, out: Boolean(r.out) };
+      // Out and Next by the fight's own turn rule (CodeRabbit #908: FM.takesTurn and nextLive, as the reducer moves the
+      // turn): a Lair whose owners are all Out is skipped; a foe at 0 HP still in the order is neither
+      const base = { ini: isNum(r.ini) ? r.ini : null, current: r.id === f.turn, out: Boolean(r.out) || !FM.takesTurn(r, f.rows), next: r.id === nextId };
       // a foe's row (#897 b): its name, a wound in words and its statuses, a picture once seen by name; never a number,
       // its place in the order included (`ini` null)
       const foeBase = { ...base, ini: null };

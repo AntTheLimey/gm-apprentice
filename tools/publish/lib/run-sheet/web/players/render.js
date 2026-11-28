@@ -53,11 +53,11 @@
     }
     return `<span class="num">${was}${esc(now)}${num(c.max) ? `<span class="of">/${esc(c.max)}</span>` : ''}</span>`;
   }
-  function orderRow(r, i, cur, next, labels) {
+  function orderRow(r, labels) {
     const cls = ['row'];
     if (r.current) cls.push('cur');
-    const down = Boolean(r.wound && r.wound.level === 3);
-    if (r.out || down) cls.push('out');
+    // struck by the fight's own turn rule (the row's `out`), never by its wound
+    if (r.out) cls.push('out');
     if (r.lair) cls.push('lair');
     const flags = Array.isArray(r.flags) ? r.flags : [];
     // the system's halving words (a PC's), each with its tint: the row takes the first one's
@@ -65,7 +65,7 @@
     if (flags.length) cls.push(`t-${tint(flags[0])}`);
     const sub = [];
     if (r.current) sub.push('<span class="now">Acting</span>');
-    else if (i === next) sub.push('<span class="nxt">Next</span>');
+    else if (r.next) sub.push('<span class="nxt">Next</span>');
     for (const t of Array.isArray(r.tags) ? r.tags : []) sub.push(`<span class="enc">${esc(t)}</span>`);
     for (const f of flags) sub.push(`<span class="chip t-${tint(f)}">⚠ ${esc(f && f.text)}</span>`);
     for (const st of Array.isArray(r.statuses) ? r.statuses : []) sub.push(`<span class="chip st">${esc(st)}</span>`);
@@ -82,15 +82,12 @@
     const rows = Array.isArray(o.rows) ? o.rows : [];
     const head = rows.find((r) => Array.isArray(r.cols) && r.cols.length);
     const labels = head ? head.cols.map((c) => c.label) : [];
-    const cur = rows.findIndex((r) => r.current);
-    let next = -1;
-    if (cur >= 0) for (let k = 1; k < rows.length; k++) { const j = (cur + k) % rows.length; if (!rows[j].out && !(rows[j].wound && rows[j].wound.level === 3)) { next = j; break; } }
     const title = esc(o.title || 'Roll initiative');
     const round = o.round == null ? '' : `<div class="round"><small>Round</small>${esc(o.round)}</div>`;
     return `<article class="panel ordp"><section class="ord" style="--cols:${labels.length}"><header class="ohead"><h2 class="rd">${title}</h2>`
       + `${o.paused ? '<span class="paused">Paused</span>' : ''}${round}</header>`
-      + `<div class="grid"><div class="ch" aria-hidden="true"><span></span><span class="l"></span>${labels.map((l) => `<span>${esc(l)}</span>`).join('')}</div>`
-      + `${rows.map((r, i) => orderRow(r, i, cur, next, labels)).join('')}</div></section></article>`;
+      + `<div class="grid${labels.length ? '' : ' nocols'}"><div class="ch" aria-hidden="true"><span></span><span class="l"></span>${labels.map((l) => `<span>${esc(l)}</span>`).join('')}</div>`
+      + `${rows.map((r) => orderRow(r, labels)).join('')}</div></section></article>`;
   }
 
   function panel(p) {
