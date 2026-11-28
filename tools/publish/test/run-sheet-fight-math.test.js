@@ -379,6 +379,26 @@ test('join: a named NPC with a count is added once, and says so', () => {
   assert.equal(c.rows.length, 3, 'a creature still takes a count');
 });
 
+// #880: a group note's stat lines, ticked in the Add offer, join as foe rows with their figures and counts, one add
+test('join: a group note\'s ticked stat lines join as rows, numbered on per line', () => {
+  const line = (key, name, hp) => ({ key, note: 'F/Brawl.md', name, ally: false, ac: null, hp, init: null });
+  const m = { ...model, groups: [{ note: 'F/Brawl.md', name: 'Saltmarsh Brawl', type: 'group', aliases: [],
+    lines: [{ label: 'Tallowmen', count: 1, foe: line('group.F/Brawl.md#1', 'Tallowmen', 14) }, { label: 'Netmenders', count: 4, foe: line('group.F/Brawl.md#2', 'Netmenders', 12) }] }] };
+  const fight = { groups: ['b1'], rows: [], thresholds: [] };
+  const a = M.joinRows({ model: m, derived: derivedOf(), state: here, fight, add: { group: null, lines: { note: 'F/Brawl.md', picks: [{ at: 0, count: 2 }, { at: 1, count: 3 }] } }, idBase: 'j1' });
+  assert.equal(a.refused, null);
+  assert.deepEqual(a.rows.map((r) => [r.name, r.copy, r.hp, r.max, r.note, r.foeKey]), [
+    ['Tallowmen', 1, 14, 14, 'F/Brawl.md', 'group.F/Brawl.md#1'], ['Tallowmen', 2, 14, 14, 'F/Brawl.md', 'group.F/Brawl.md#1'],
+    ['Netmenders', 1, 12, 12, 'F/Brawl.md', 'group.F/Brawl.md#2'], ['Netmenders', 2, 12, 12, 'F/Brawl.md', 'group.F/Brawl.md#2'], ['Netmenders', 3, 12, 12, 'F/Brawl.md', 'group.F/Brawl.md#2']]);
+  assert.ok(a.rows.every((r) => r.kind === 'foe' && r.in));
+  // a second add of a line numbers on from its own rows
+  const b = M.joinRows({ model: m, derived: derivedOf(), state: here, fight: { ...fight, rows: a.rows }, add: { lines: { note: 'F/Brawl.md', picks: [{ at: 0, count: 1 }] } }, idBase: 'j2' });
+  assert.deepEqual(b.rows.map((r) => [r.name, r.copy]), [['Tallowmen', 3]]);
+  // nothing ticked, or a note that is no group: refused, nothing added
+  assert.ok(M.joinRows({ model: m, derived: derivedOf(), state: here, fight, add: { lines: { note: 'F/Brawl.md', picks: [] } }, idBase: 'j3' }).refused);
+  assert.ok(M.joinRows({ model: m, derived: derivedOf(), state: here, fight, add: { lines: { note: 'F/None.md', picks: [{ at: 0, count: 1 }] } }, idBase: 'j4' }).refused);
+});
+
 test('join refuses a named NPC already in', () => {
   const fight = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
   const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: fight.groups, rows: fight.rows, thresholds: fight.thresholds }, add: { cast: 'NPCs/Gilt.md' }, idBase: 'j' });

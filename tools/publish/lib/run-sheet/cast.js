@@ -4,7 +4,7 @@
 // of five hundred people does not bury the Plan's own (read.js attaches the cast after its warnings pass).
 
 const { stemName } = require('./notes');
-const { foesOf, sideOf } = require('./foes');
+const { foesOf, sideOf, groupLines, GROUP_TYPES } = require('./foes');
 const { playAsOf, wantsOf } = require('./people-from-notes');
 const { nameList, gmAliasList, isWithheld } = require('../processor');
 const fate = require('../fate');
@@ -45,4 +45,18 @@ function readCast(index, { carried = null, sides = null, system } = {}) {
   return cast.sort((a, b) => a.name.localeCompare(b.name) || (a.note < b.note ? -1 : a.note > b.note ? 1 : 0));
 }
 
-module.exports = { readCast };
+// The group notes with stat lines (#880): a faction, organization or npc group whose note holds kinds of foe, each its
+// own line ("Female Nurses (x6)"), for the Fight's Add to offer line by line. A group with no line is not listed.
+function readGroups(index, { system } = {}) {
+  const out = [];
+  for (const p of index.notes()) {
+    const { fm } = index.read(p);
+    if (!GROUP_TYPES.has(String((fm && fm.type) || '').trim().toLowerCase())) continue;
+    const lines = groupLines(p, index, system);
+    if (!lines.length) continue;
+    out.push({ note: p, name: typeof fm.name === 'string' && fm.name.trim() ? fm.name.trim() : stemName(p), type: 'group', aliases: nameList(fm.aliases), lines });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name) || (a.note < b.note ? -1 : 1));
+}
+
+module.exports = { readCast, readGroups };

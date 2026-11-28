@@ -578,3 +578,57 @@ describe('beatCanFight with no type', () => {
     assert.strictEqual(beatCanFight(b('social'), index), false);
   });
 });
+
+// #880: a group note (npc_group, or a faction or organization) holds several kinds of foe, each its own stat line. The
+// reader finds each line, its label and a count where the note gives one, and reads its figures with the system's own
+// reader. Two shapes from real notes (made-up names here): bold lines with a star, and headings with sub-headings.
+describe('a group note\'s stat lines (#880)', () => {
+  const COC = systemFor('coc-7e');
+  const BOLD = [
+    '---', 'type: npc_group', '---',
+    '**⭐ Tallowmen (all use this stat line)**',
+    '**Characteristics:**',
+    '**STR 70, CON 70, SIZ 70, DEX 60, INT 55, POW 60, APP 45**',
+    '**Derived:**',
+    '**HP 14, SAN 60, Luck 50, DB +1D4, Build 1, Move 8, Armor 1 (coat)**',
+    '**Skills:**', '**• Fighting (Brawl) 55%**', '**• Dodge 40%**',
+    '**⸻**',
+    '**⭐ Netmenders (x4)**',
+    '**Characteristics:**',
+    '**STR 60, CON 60, SIZ 60, DEX 55, INT 50, POW 50, APP 50**',
+    '', '**Derived:**', '**HP 12, SAN 50, Luck 45, DB +0, Build 0, Move 8**',
+    '', '**Notes:**', '**• They run when two are down.**', '',
+  ].join('\n');
+  const HEADS = [
+    '---', 'type: organization', '---',
+    'Below are the stat blocks for:', '', '* **6 Netmenders**', '',
+    '# **\u{1f469} Netmenders (x6)**', '_Quick hands._', '**Characteristics**', 'STR 40. CON 60. SIZ 55. DEX 65.', '**HP:** 11  **MP:** 10  **SAN:** 45',
+    '**Combat Skills**', '* **Gutting Knife** 40% – 1D4 damage', '* **Dodge** 35%', '',
+    '# **⭐ WHARF SERGEANT — leader of the Tallowmen (Mini-Boss)**', '### **Characteristics**', '* **STR 75 CON 70 DEX 65**', '* **HP: 14**', '* **Move:** 8',
+    '### **Combat Skills**', '* **Fighting (Brawl): 65%**', '* **Dodge: 45%**', '',
+    '## 4 gunmen', '**STR 55 | CON 60 | SIZ 60 | DEX 55 | HP 12 | Move 7**', '',
+    '# **⭐ Behaviour in the fight**', '1. They open with pistols.', '',
+    '## GM Notes', '### Tactics', '* Opens with a pistol.', '',
+  ].join('\n');
+  const files = { 'Factions/Saltmarsh Brawl.md': BOLD, 'Factions/Saltmarsh Docks.md': HEADS };
+  const { groupLines } = require('../lib/run-sheet/foes');
+  it('bold lines with a star: each a line, its count where given, its figures', () => {
+    const { index } = setup(null, files);
+    const lines = groupLines('Factions/Saltmarsh Brawl.md', index, COC);
+    assert.deepStrictEqual(lines.map((l) => [l.label, l.count]), [['Tallowmen', 1], ['Netmenders', 4]]);
+    assert.deepStrictEqual(lines.map((l) => [l.foe.hp, l.foe.dex, l.foe.note, l.foe.name]), [
+      [14, 60, 'Factions/Saltmarsh Brawl.md', 'Tallowmen'], [12, 55, 'Factions/Saltmarsh Brawl.md', 'Netmenders']]);
+    assert.notStrictEqual(lines[0].foe.key, lines[1].foe.key, 'each line its own key');
+  });
+  it('headings: a dash or brackets end the label, a leading number is a count; a section with no HP is no line', () => {
+    const { index } = setup(null, files);
+    const lines = groupLines('Factions/Saltmarsh Docks.md', index, COC);
+    assert.deepStrictEqual(lines.map((l) => [l.label, l.count, l.foe.hp]), [['Netmenders', 6, 11], ['WHARF SERGEANT', 1, 14], ['gunmen', 4, 12]]);
+  });
+  it('a person\'s note, or a group note with no figures, gives no lines', () => {
+    const { index } = setup(null, { 'Factions/Empty Guild.md': '---\ntype: faction\n---\n\n# The guild\n\nThey trade rope.\n' });
+    assert.deepStrictEqual(groupLines('Factions/Empty Guild.md', index, COC), []);
+    assert.deepStrictEqual(groupLines('Characters/NPCs/Lucan Grey.md', index, COC), []);
+    assert.deepStrictEqual(groupLines('Nowhere.md', index, COC), []);
+  });
+});

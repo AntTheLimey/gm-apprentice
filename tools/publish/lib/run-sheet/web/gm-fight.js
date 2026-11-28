@@ -43,6 +43,8 @@
     addSay: '',
     // "add hidden" on the Add line (#897 k): the next "+ New" foe goes in unseen; off again after that add
     addHidden: false,
+    // a group note's stat lines on offer under the Add line (#880): { note, ticks: { at: true }, counts: { at: words } }
+    offer: null,
     // a stat box holding words that are not a number (review F5): { words, was }, kept through redraws
     // while the state's number is still the one it was marked against
     bad: {},
@@ -274,6 +276,10 @@
     startFight(key);
   }
 
+  // What the Add box searches: the cast, and the group notes with stat lines (#880), which open their offer
+  const groupsOf = () => model().groups || [];
+  const groupOf = (note) => groupsOf().find((g) => g.note === note) || null;
+  const addCast = () => (model().cast || []).concat(groupsOf().map((g) => ({ note: g.note, name: g.name, type: 'group', aliases: g.aliases || [] })));
   function addTo(add, label) {
     const s = state();
     const f = s.fight;
@@ -289,6 +295,8 @@
   }
   // The Add box's way in: a cast note (`note`), or a typed name nobody has (`name`: a blank row, no note).
   function addByName(note, name) {
+    // a group note adds nothing by itself: its stat lines are offered, each to tick in (#880)
+    if (note && groupOf(note)) { openOffer(note); return; }
     const n = Math.max(1, Math.min(20, Math.floor(Number(ui.addCount)) || 1));
     ui.addText = '';
     ui.addHits = [];
@@ -309,7 +317,7 @@
   function addTop(text) {
     const name = String(text || '').replace(/\s+/g, ' ').trim();
     if (!name) return false;
-    const pick = FM.enterChoice(model().cast || [], name, RS.castSearch);
+    const pick = FM.enterChoice(addCast(), name, RS.castSearch);
     if (pick) addByName(pick.note); else addByName(null, name);
     return true;
   }
@@ -319,8 +327,9 @@
     const name = String(ui.addText || '').replace(/\s+/g, ' ').trim();
     if (!name) return 'Add';
     const n = Math.max(1, Math.min(20, Math.floor(Number(ui.addCount)) || 1));
-    const pick = FM.enterChoice(model().cast || [], name, RS.castSearch);
-    const c = pick ? (model().cast || []).find((x) => x.note === pick.note) : null;
+    const pick = FM.enterChoice(addCast(), name, RS.castSearch);
+    const c = pick ? addCast().find((x) => x.note === pick.note) : null;
+    if (c && c.type === 'group') return `Add from ${c.name}\u2026`;
     const one = c && (c.type === 'npc' || c.type === 'pc');
     return `Add ${c ? c.name : name}${n > 1 && !one ? ` \u00d7${n}` : ''}${!c && ui.addHidden ? ' (hidden)' : ''}`;
   }
@@ -1995,7 +2004,8 @@
       + `<span class="addname"><input id="fAddName" value="${esc(ui.addText)}" placeholder="anyone, by name" autocomplete="off" aria-label="Add anyone in the cast to the fight"><span class="fhits" id="fHits">${hitsHTML()}</span></span>`
       + `<input id="fAddCount" type="number" min="1" max="20" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo" title="${esc(addLabel())}">${esc(addLabel())}</button>`
       + `<button type="button" class="tg${ui.addHidden ? ' on' : ''}" id="fAddHidden" aria-pressed="${ui.addHidden}" title="${ui.addHidden ? 'The next new foe goes in hidden: the players see its unseen word until you mark it seen. Click: shown by name' : 'A new foe goes in seen: the players see the name you type. Click: add the next one hidden'}">add hidden</button>`
-      + `<span class="note" id="fAddSay" role="status">${esc(ui.addSay)}</span></div>`;
+      + `<span class="note" id="fAddSay" role="status">${esc(ui.addSay)}</span>${groupAdds(f, d) ? ` ${groupAdds(f, d)}` : ''}</div>`;
+    h += offerHTML();
     h += joinsHTML(f);
     if (ui.area) {
       const n = f.rows.filter((r) => ui.sel[r.id] && r.in).length;
@@ -2055,7 +2065,7 @@
   // does (PRENTICE's PR review 2)
   function reopenAddList(t) {
     if (!t || t.id !== 'fAddName' || !t.value.trim() || ui.addHits.length) return;
-    ui.addHits = FM.addChoices(model().cast || [], t.value, RS.castSearch);
+    ui.addHits = FM.addChoices(addCast(), t.value, RS.castSearch);
     const box = $('#fHits');
     if (box) box.innerHTML = hitsHTML();
   }
@@ -2063,6 +2073,50 @@
   document.addEventListener('focusin', (ev) => reopenAddList(ev.target));
   document.addEventListener('pointerup', () => { if (closeOwed) setTimeout(closeIfOwed, 0); }, true);
   document.addEventListener('pointercancel', closeIfOwed, true);
+  // ---- a group note's stat lines (#880): offered to tick in, never required ----
+  function openOffer(note) {
+    const g = groupOf(note);
+    if (!g) return;
+    ui.addText = '';
+    ui.addHits = [];
+    const box = $('#fAddName');
+    if (box) box.value = '';
+    ui.offer = { note, ticks: {}, counts: Object.fromEntries(g.lines.map((l, i) => [i, String(l.count)])) };
+    RP.render();
+    RP.focusTo(attr('data-foffert', '0'));
+  }
+  function offerPicks() {
+    const o = ui.offer;
+    const g = o && groupOf(o.note);
+    if (!g) return [];
+    return g.lines.map((l, i) => ({ at: i, label: l.label, count: Math.max(1, Math.min(20, Math.floor(Number(o.counts[i])) || 1)) })).filter((p) => o.ticks[p.at]);
+  }
+  function takeOffer() {
+    const picks = offerPicks();
+    if (!picks.length) return;
+    const note = ui.offer.note;
+    ui.offer = null;
+    addTo({ lines: { note, picks: picks.map((p) => ({ at: p.at, count: p.count })) } }, picks.map((p) => `${p.label}${p.count > 1 ? ` \u00d7${p.count}` : ''}`).join(', '));
+  }
+  // The group notes this fight already names (its beat's who line links one, or a row has its note), each a button that
+  // opens its offer
+  function groupAdds(f, d) {
+    const b = (d.beats || []).find((x) => x.key === f.beat);
+    const named = new Set(f.rows.map((r) => r.note).concat(((b && b.who) || []).map((w) => w.note)).filter(Boolean));
+    return groupsOf().filter((g) => named.has(g.note) && !(ui.offer && ui.offer.note === g.note))
+      .map((g) => `<button type="button" data-foffergroup="${esc(g.note)}" title="${esc(`The stat lines in ${g.name}: tick the ones this fight uses`)}">+ from ${esc(g.name)}</button>`).join(' ');
+  }
+  function offerHTML() {
+    const o = ui.offer;
+    const g = o && groupOf(o.note);
+    if (!g) return '';
+    const n = offerPicks().length;
+    const line = (l, i) => `<span class="oline"><label><input type="checkbox" data-foffert="${i}" ${o.ticks[i] ? 'checked' : ''}> ${esc(l.label)}</label>`
+      + `<input type="number" min="1" max="20" data-fofferc="${i}" value="${esc(o.counts[i])}" aria-label="How many ${esc(l.label)}">`
+      + `<span class="muted">${esc(`HP ${l.foe.hp}`)}</span></span>`;
+    return `<div class="foffer" id="fOffer" role="group" aria-label="${esc(`Stat lines in ${g.name}`)}"><span class="muted">From ${esc(g.name)}: tick the ones in this fight</span>`
+      + `${g.lines.map(line).join('')}<button type="button" id="fOfferGo" class="primary" ${n ? '' : 'disabled'}>Add ticked</button><button type="button" id="fOfferNo">Close</button></div>`;
+  }
   function hitsHTML() {
     return ui.addHits.map((c) => (c.isNew
       ? `<button type="button" class="new" data-faddnew="${esc(c.name)}">${esc(c.label)}</button>`
@@ -2163,7 +2217,7 @@
     // count, Roll, Next, the area box…) are found by it.
     focusAttrs: ['data-fini', 'data-fhp', 'data-fmax', 'data-fac', 'data-ffpmax', 'data-fother', 'data-fstatus', 'data-ftick', 'data-fsel',
       'data-fseen', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
-      'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew',
+      'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup',
       'data-fspend', 'data-fafter', 'data-fjot', 'data-fight', 'data-fplace', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
       'data-fshockset', 'data-fdef', 'data-fpdef', 'data-fretreat', 'data-fman', 'data-fmand', 'data-fmanrow',
       'data-fmelee', 'data-fmdice', 'data-fmdopen', 'data-fmlvl', 'data-fmx', 'data-fmout', 'data-fdmgdb', 'data-fdmgimp', 'data-fdmgx', 'data-fdmgclose',
@@ -2380,6 +2434,9 @@
       });
       return true;
     }
+    if (d.foffergroup) { openOffer(d.foffergroup); return true; }
+    if (t.id === 'fOfferGo') { takeOffer(); return true; }
+    if (t.id === 'fOfferNo') { ui.offer = null; RP.render(); RP.focusTo('#fAddName'); return true; }
     if (t.id === 'fAddHidden') { ui.addHidden = !ui.addHidden; RP.render(); RP.focusTo('#fAddHidden'); return true; }
     if (t.id === 'fAddGo') {
       const box = $('#fAddName');
@@ -2933,11 +2990,17 @@
     if (t.dataset && t.dataset.fhp !== undefined) markPending(t);
     if (t.id === 'fAddName') {
       ui.addText = t.value;
-      ui.addHits = FM.addChoices(model().cast || [], t.value, RS.castSearch);
+      ui.addHits = FM.addChoices(addCast(), t.value, RS.castSearch);
       const box = $('#fHits');
       if (box) box.innerHTML = hitsHTML();
     }
     if (t.id === 'fAddCount') ui.addCount = t.value;
+    if (ui.offer && t.dataset && t.dataset.fofferc !== undefined) ui.offer.counts[t.dataset.fofferc] = t.value;
+    if (ui.offer && t.dataset && t.dataset.foffert !== undefined) {
+      if (t.checked) ui.offer.ticks[t.dataset.foffert] = true; else delete ui.offer.ticks[t.dataset.foffert];
+      const go = $('#fOfferGo');
+      if (go) go.disabled = !offerPicks().length;
+    }
     if (t.id === 'fAddName' || t.id === 'fAddCount') { ui.addSay = ''; drawAddLabel(); }
     if (t.id === 'fAreaDmg') ui.areaDmg = t.value;
     // the Shoot strip's malfunction number, kept through redraws (Task 19)

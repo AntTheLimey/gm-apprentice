@@ -4172,3 +4172,64 @@ describe('the folds at 1200 with a 7-row GURPS order (#897 g)', { skip: browserS
     });
   });
 });
+
+// #880: a group note's stat lines (a faction note here, as a Plan links one), offered to tick in: from the fight's own
+// "+ from" button and from Add by name. Never required: nothing is added until a line is ticked and Add ticked pressed.
+describe('a group note\'s stat lines in the fight (#880)', { skip: browserSkip() }, () => {
+  const withLines = (vault) => {
+    // the Plan's first fight links the group note on a who line of its own, as Canticle's Plans link theirs
+    const plan = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 01/Session 01 - Crates - Plan.md');
+    const t = fs.readFileSync(plan, 'utf8');
+    assert.ok(t.includes('- **[[Ned Pike]]:** watches from the roof'));
+    fs.writeFileSync(plan, t.replace('- **[[Ned Pike]]:** watches from the roof', '- **[[Ned Pike]]:** watches from the roof\n- **[[Tower Security]]:** guard the yard'));
+    const f = fs.readdirSync(vault, { recursive: true }).find((x) => String(x).endsWith('Tower Security.md'));
+    fs.writeFileSync(path.join(vault, f), ['---', 'type: faction', 'name: Tower Security', '---', '', '## Overview', '', 'The private guards who watch the grain tower.', '',
+      '## GM Notes', '', '### \u2b50 Silo Wardens (x4)', '', 'ST 11 \u00b7 DX 10 \u00b7 IQ 9 \u00b7 HT 11', 'HP 11 \u00b7 Basic Speed 5.25 \u00b7 Dodge 8', '',
+      '### \u2b50 Wardmaster \u2014 their captain', '', 'ST 12 \u00b7 DX 12 \u00b7 IQ 10 \u00b7 HT 12', 'HP 13 \u00b7 Basic Speed 6 \u00b7 Dodge 9 \u00b7 Parry 10', ''].join('\n'));
+  };
+  it('GURPS: "+ from Tower Security" and Add by name offer its lines; ticked ones join with their figures and counts', async () => {
+    const run = await start('gurps', {}, withLines);
+    const g = (run.model.groups || []).find((x) => x.name === 'Tower Security');
+    assert.ok(g, 'the model lists the group');
+    assert.deepStrictEqual(g.lines.map((l) => [l.label, l.count, l.foe.hp]), [['Silo Wardens', 4, 11], ['Wardmaster', 1, 13]]);
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 0);
+      const before = p.fight.rows.length;
+      await tap(page, `[data-foffergroup="${g.note}"]`);
+      await page.waitFor('document.querySelector("#fOffer")');
+      assert.strictEqual(await page.evaluate('document.getElementById("fOfferGo").disabled'), true, 'nothing ticked, nothing to add');
+      assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#fOffer [data-fofferc]"), (b) => b.value)'), ['4', '1']);
+      await tap(page, '#fOffer [data-foffert="1"]');
+      await page.waitFor('!document.getElementById("fOfferGo").disabled');
+      await tap(page, '#fOfferGo');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Wardmaster") && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(p.fight.rows.length, before + 1);
+      assert.deepStrictEqual([named(p, 'Wardmaster').hp, named(p, 'Wardmaster').max, named(p, 'Wardmaster').speed], [13, 13, 6]);
+      assert.strictEqual(await page.evaluate('document.querySelector("#fOffer")'), null, 'the offer closes');
+      // Add by name: the group is on the list; Enter opens its offer, two Silo Wardens ticked in
+      await tap(page, '#fAddName');
+      await page.type('Tower Sec');
+      await page.waitFor(`document.querySelector('#fHits [data-faddpick="${g.note}"]')`);
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add from Tower Security\u2026');
+      await page.key('Enter');
+      await page.waitFor('document.querySelector("#fOffer")');
+      await tap(page, '#fOffer [data-foffert="0"]');
+      await tap(page, '#fOffer [data-fofferc="0"]');
+      await page.key('Backspace');
+      await page.type('2');
+      await tap(page, '#fOfferGo');
+      p = await until(page, 'p.fight.rows.filter((r) => /^Silo Wardens/.test(r.name)).length === 2 && p.saved === "Saved" && p.pending === 0');
+      assert.deepStrictEqual(p.fight.rows.filter((r) => /^Silo Wardens/.test(r.name)).map((r) => [r.name, r.hp, r.speed]), [['Silo Wardens 1', 11, 5.25], ['Silo Wardens 2', 11, 5.25]]);
+      // Close: nothing added
+      const n = p.fight.rows.length;
+      await tap(page, `[data-foffergroup="${g.note}"]`);
+      await page.waitFor('document.querySelector("#fOffer")');
+      await tap(page, '#fOfferNo');
+      await page.waitFor('!document.querySelector("#fOffer")');
+      p = await until(page, 'p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(p.fight.rows.length, n);
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+});
+

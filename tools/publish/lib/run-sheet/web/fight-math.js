@@ -403,6 +403,8 @@
   // with no note ("Tarred dockhands ×4"), the note-less rows of that name that carry a copy number. A "+ New" row
   // has its number in its name and no copy, so it counts alone.
   function copiesOf(rows, row) {
+    // a group note's stat line counts its own rows: "Gate Wardens 1, 2" beside one "Wardmaster" (#880)
+    if (row.note && String(row.foeKey || '').startsWith('group.')) return rows.filter((x) => x.foeKey === row.foeKey).length;
     if (row.note) return rows.filter((x) => x.note === row.note && x.kind !== 'pc').length;
     if (!row.copy) return 1;
     return rows.filter((x) => !x.note && x.copy && x.kind === row.kind && x.name === row.name).length;
@@ -894,6 +896,22 @@
       for (let i = 1; i <= n; i++) {
         const label = top === 0 && n === 1 ? name : `${name} ${top + i}`;
         out.rows.push({ ...foeRowFrom(ctx, foe, { copy: null, in: true, name: label, foeKey: null, seen: add.hidden !== true, addedNew: true }), id: id() });
+      }
+      return out;
+    }
+
+    // A group note's stat lines the GM ticked in the Add offer (#880): `lines` { note, picks: [{ at, count }] }, each
+    // line its count of rows with that line's figures, numbered on from its own rows already in the fight.
+    if (add && add.lines) {
+      const g = (model.groups || []).find((x) => x.note === add.lines.note);
+      if (!g) { out.refused = 'That note holds no stat lines.'; return out; }
+      const picks = (add.lines.picks || []).filter((p) => p && g.lines[p.at]);
+      if (!picks.length) { out.refused = 'Tick a stat line to add.'; return out; }
+      for (const p of picks) {
+        const foe = g.lines[p.at].foe;
+        const n = Math.max(1, Math.min(20, Math.floor(p.count) || 1));
+        const top = have.concat(out.rows).filter((x) => x.foeKey === foe.key).reduce((m, x) => Math.max(m, x.copy || 0), 0);
+        for (let i = 1; i <= n; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { copy: top + i, in: true }), id: id() });
       }
       return out;
     }

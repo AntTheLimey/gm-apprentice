@@ -300,6 +300,11 @@ ol.to.measure > li { width: 1px; }
 /* the Add button says what it adds (#897 c); a long name ends in … (its title is the whole) */
 .fadd #fAddGo { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fadd #fAddSay:empty { display: none; }
+/* a group note's stat lines on offer (#880): one row of ticks under the Add line */
+.foffer { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; margin: 0 0 5px; padding: 4px 6px; font-size: .8rem; border: 1px dashed var(--line); border-radius: 6px; }
+.foffer .oline { display: inline-flex; gap: 4px; align-items: center; }
+.foffer input[type=number] { width: 3.2rem; font-size: .8rem; }
+.foffer button { font-size: .78rem; padding: 1px 7px; }
 .fadd .fhits { order: 99; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 3px; }
 .fadd .fhits:empty { display: none; }
 .fadd .fhits button { text-align: left; }
