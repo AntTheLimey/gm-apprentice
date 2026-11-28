@@ -933,6 +933,17 @@ describe('a foe typed tonight (#897 k)', () => {
     const noted = s.fight.rows.find((r) => r.note && r.kind !== 'pc');
     const forgedNote = { ...s, fight: { ...s.fight, rows: s.fight.rows.map((r) => (r.id === noted.id ? { ...r, addedNew: true, seen: false, name: 'NOTESECRET-6631' } : r)) } };
     for (const t of [JSON.stringify(view(forgedNote)), render(view(forgedNote))]) assert.ok(!t.includes('NOTESECRET'), 'a note\'s row never goes by its typed name');
+    // PRENTICE review 4: a portrait is as much a reveal as a name. The Hidden Abbot (a withheld NPC with a portrait)
+    // fighting as a seen foe sends no picture, and no foe row going by its unseen word does either; Masked Gilt, seen
+    // and named, does (the control)
+    const asFoe = (note, id) => ({ ...noted, id, note, kind: 'foe', seen: true, in: true, addedNew: false, foeKey: `x.${id}`, copy: 1, unseenN: null });
+    const withAbbot = { ...s, fight: { ...s.fight, rows: s.fight.rows.concat(asFoe(S.NOTES.ABBOT, 'tf-abbot'), asFoe(S.NOTES.GILT, 'tf-gilt')) } };
+    const vr = view(withAbbot).panels[0].order.rows;
+    const ix = (id) => withAbbot.fight.rows.filter((r) => r.in).findIndex((r) => r.id === id);
+    assert.strictEqual(vr[ix('tf-abbot')].pic, null, 'a withheld NPC sends no picture');
+    assert.ok(vr[ix('tf-gilt')].pic, 'the control: a seen, named foe sends its picture');
+    for (const r of vr) if (r.hidden) assert.strictEqual(r.pic, null, `a hidden foe sends no picture: ${r.name}`);
+    for (const t of [JSON.stringify(view(withAbbot)), render(view(withAbbot))]) assert.ok(!t.includes('Hidden Abbot'), 'nor its name');
   });
 });
 
