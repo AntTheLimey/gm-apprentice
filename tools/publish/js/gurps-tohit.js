@@ -490,7 +490,6 @@
         perHit: rcl,
         bands,
         close: rapid && rapid.close ? Math.floor(rapid.mult / R.closeDamageDivisor) : null,
-        rclAssumed: ranged && w.noRcl === true && setRcl(w, st) === null && maxHits > 1,
         strong: !ranged && man === 'aos' ? [R.aosDamage, R.aosPerDie] : null,
         // Two weapons, Rapid Strike or All-Out Attack (Double): each attack that hits is rolled for.
         attacks: st.dual === true || (!ranged && (man === 'aodbl' || (st.rapid === true && man !== 'move'))),
@@ -879,8 +878,8 @@
       const opts = sf.options.map((n) => [n, sf.mult > 1 ? n + '×' + sf.mult + ' (' + n * sf.mult + ')' : String(n)]);
       return pick('shots', 'Shots fired', opts);
     }
-    // Rcl: the row's to start, else 1 marked as not on the sheet; what the player sets is kept for
-    // this weapon and counts the hits.
+    // Rcl: the row's to start, else 1 (no Rcl listed is Rcl 1, B271, B373); what the player sets is
+    // kept for this weapon and counts the hits.
     function rclField(w) {
       const id = weaponId(w);
       const inp = h('input', { type: 'number', inputmode: 'numeric', id: 'th-rcl', min: 1, max: 99 });
@@ -894,7 +893,7 @@
       // clearing the box to type a new number must not refill it.)
       inp.addEventListener('change', () => { inp.value = String(rclFor(w, state)); });
       refs.rcl = inp;
-      return wrap('rcl', 'Rcl' + (w.noRcl === true ? ' (not on the sheet)' : ''), inp);
+      return wrap('rcl', 'Rcl', inp);
     }
 
     function groupFields(id, w) {
@@ -1085,7 +1084,7 @@
       }
       weaponSel.value = weaponId(w);
       wline.textContent = res.type === 'ranged'
-        ? ['Acc ' + int(w.acc, 0, 99), 'RoF ' + rofText(w), w.noRcl === true ? '' : 'Rcl ' + int(w.rcl, 1, 99, 1), 'Bulk −' + Math.abs(int(w.bulk, -99, 99)), String(w.range || '')].filter(Boolean).join(' · ')
+        ? ['Acc ' + int(w.acc, 0, 99), 'RoF ' + rofText(w), 'Rcl ' + int(w.rcl, 1, 99, 1), 'Bulk −' + Math.abs(int(w.bulk, -99, 99)), String(w.range || '')].filter(Boolean).join(' · ')
         : String(w.damage || '');
 
       const c = conflicts(state);
@@ -1174,7 +1173,6 @@
       // All-Out Attack (Strong) adds to damage, so it is said only where there is damage to add to.
       if (dm.strong && (roll || dm.slam)) line('th-dmg-strong', 'All-Out Attack (Strong): add ' + sgn(dm.strong[0]) + ' to that damage, or ' + sgn(dm.strong[1]) + ' a die if better.');
       if (dm.close) line('th-dmg-close', 'Close range: each hit does ' + dm.close + ' times the damage, and the target\'s DR counts ' + dm.close + ' times against it.');
-      if (dm.rclAssumed) line('th-dmg-how', 'The sheet gives no Rcl, so this counts Rcl 1: set the real one beside Shots fired.');
     }
 
     weaponSel.addEventListener('change', () => {

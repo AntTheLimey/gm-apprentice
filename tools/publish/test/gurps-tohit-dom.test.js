@@ -626,12 +626,17 @@ describe('the Rcl control', () => {
     return d;
   };
   const label = (p) => p.all('label').find((l) => l.attrs.for === 'th-rcl').textContent;
-  it('starts at 1 and says it is not on the sheet; a row with an Rcl starts at it', () => {
+  // #897 j changed this on purpose: no Rcl listed is Rcl 1 (B271, B373), so the calculator says Rcl 1 and spends no
+  // words on the sheet leaving it out (Ant, 2026-11-28)
+  it('starts at 1 and shows Rcl 1, plainly; a row with an Rcl starts at it', () => {
     const p = load(noRcl());
     p.set('#th-weapon', 'Blaster pistol');
     assert.strictEqual(p.$('#th-rcl').value, '1');
-    assert.strictEqual(label(p), 'Rcl (not on the sheet)');
+    assert.strictEqual(label(p), 'Rcl');
+    assert.match(p.$('#th-wline').textContent, /Rcl 1/);
     assert.doesNotMatch(p.$('#th-wline').textContent, /not on the sheet/);
+    p.set('#th-shots', 3);
+    assert.ok(!p.all('.th-dmg-how').some((x) => /Rcl/.test(x.textContent)), 'no note about the Rcl');
     p.set('#th-weapon', 'Rifle');
     assert.strictEqual(p.$('#th-rcl').value, '3');
     assert.strictEqual(label(p), 'Rcl');
