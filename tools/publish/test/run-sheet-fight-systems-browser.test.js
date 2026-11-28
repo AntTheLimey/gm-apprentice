@@ -4038,7 +4038,8 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       await tap(page, '#fAddName');
       await page.type('Dock Watchman');
       await page.waitFor(`document.querySelector('#fHits [data-faddpick="${NPC}"]')`);
-      assert.strictEqual(await text(page, '#fAddGo'), 'Add Dock Watchman \u00d75');
+      // PRENTICE review 2: a new foe's label says the players will see its name
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add Dock Watchman \u00d75 (shown by name)');
       await tap(page, '#fAddGo');
       p = await until(page, 'p.fight.rows.filter((r) => /^Dock Watchman \\d$/.test(r.name)).length === 5 && p.saved === "Saved" && p.pending === 0');
       assert.ok(!p.fight.rows.some((r) => r.note === NPC), 'not the NPC whose alias holds the words');

@@ -338,7 +338,8 @@
     const c = pick ? addCast().find((x) => x.note === pick.note) : null;
     if (c && c.type === 'group') return `Add from ${c.name}\u2026`;
     const one = c && (c.type === 'npc' || c.type === 'pc');
-    return `Add ${c ? c.name : name}${n > 1 && !one ? ` \u00d7${n}` : ''}${!c && ui.addHidden ? ' (hidden)' : ''}`;
+    // a new foe says how the players will see it (PRENTICE review 2): its typed name, unless added hidden
+    return `Add ${c ? c.name : name}${n > 1 && !one ? ` \u00d7${n}` : ''}${c ? '' : ui.addHidden ? ' (hidden)' : ' (shown by name)'}`;
   }
   function drawAddLabel() {
     const b = $('#fAddGo');
