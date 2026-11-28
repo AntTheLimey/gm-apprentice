@@ -268,7 +268,11 @@ async function addNew(page, name, count) {
   await page.type(name);
   await page.waitFor('document.querySelector("[data-faddnew]")');
   if (count !== undefined) { await tap(page, '#fAddCount'); await page.type(String(count)); }
+  const was = await page.evaluate('document.querySelectorAll("#side ol.to > li[data-frow]").length');
   await tap(page, '[data-faddnew]');
+  // the add's rows are in the page at once, its save a moment later, and the redraw the server's answer makes can come
+  // under the next press on a slow machine (CI, #908): the next step waits for the add to be saved (#852's rule)
+  await until(page, `document.querySelectorAll("#side ol.to > li[data-frow]").length > ${was} && p.saved === "Saved" && p.pending === 0`);
 }
 
 describe('the fight: adding anyone, by real input', { skip: browserSkip() }, () => {
