@@ -879,3 +879,35 @@ describe('the audit\'s frustrations on the no-Plan page (Task 9)', { skip: brows
     });
   }
 });
+
+// #897 d at one width: the pane holding the fight's cut is open beside the order at 1449
+describe('the no-Plan fight\'s jot buttons', { skip: browserSkip() }, () => {
+  // #897 d: a no-Plan fight offers no Plan words ("Bargain offered.", "Contingency fired."); "<name> dropped." names the
+  // row the GM last hurt, and every jot button says it writes that line to the fight's notes
+  it(`the jot buttons on a no-Plan fight: only "<name> dropped.", for the row last hurt`, async () => {
+    const run = await startRec();
+    await withPage({ width: 1449, height: HEIGHT }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      await page.click(`#where .wrow [data-fplace="${SALT}"]`);
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
+      await page.waitFor('document.querySelector("#fightCut")');
+      const jots = () => page.evaluate('Array.from(document.querySelectorAll("#fightCut [data-fjot]"), (b) => [b.textContent, b.title])');
+      assert.deepStrictEqual(await jots(), [], 'nobody hurt yet: no jot buttons');
+      const p = await probe(page);
+      const pc = p.fight.rows.find((r) => r.kind === 'pc' && r.in && typeof r.hp === 'number');
+      await page.click(`[data-fhp="${pc.id}"]`);
+      await page.type('-3');
+      await page.key('Enter');
+      await page.waitFor(`(() => { const p = ${PROBE}; const r = p && p.fight && p.fight.rows.find((x) => x.id === ${JSON.stringify(pc.id)}); return r && r.hp === ${pc.hp - 3} && p.saved === 'Saved' && p.pending === 0; })()`);
+      await page.waitFor('document.querySelector("#fightCut [data-fjot]")');
+      const line = `${pc.name} dropped.`;
+      assert.deepStrictEqual(await jots(), [[`Jot: ${line}`, `Writes "${line}" to the fight's notes`]]);
+      await page.click('#fightCut [data-fjot]');
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === 'Saved' && p.pending === 0 && p; })()`);
+      assert.ok((await stateOf(run)).jots.some((j) => j.text === line), 'the line is jotted');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
+});

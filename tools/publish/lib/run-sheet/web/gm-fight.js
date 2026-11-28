@@ -2060,12 +2060,37 @@
       return `<li class="${st}"><button class="ptb ${st}" data-pt="${esc(p.key)}" data-beat="${esc(b.key)}" type="button" title="${esc(RP.PT_TITLE[st])}" aria-label="${esc(RP.PT_TITLE[st])}">${PT[st]}</button><span class="pt-t">${lit.has(p.key) ? '<b class="now">NOW</b> ' : ''}${p.textHtml || esc(p.text)}</span>${RP.ptAltHTML(p, b, st)}</li>`;
     }).join('')}</ul>`;
   }
+  // The row the GM last hurt or set Out (#897 d), read off the order as it changes by any route (the damage box, a card,
+  // another window): a row whose HP fell, or that went Out, since the last look. Null until one has.
+  function lastHurt(f) {
+    if (!ui.hurt || ui.hurt.fight !== f.id) ui.hurt = { fight: f.id, hp: null, out: {}, last: null };
+    const h = ui.hurt;
+    const rows = f.view.rows;
+    if (h.hp) {
+      for (const r of rows) {
+        const was = h.hp[r.id];
+        if ((isNum(was) && isNum(r.hp) && r.hp < was) || (r.out && !h.out[r.id])) h.last = r.id;
+      }
+    }
+    h.hp = Object.fromEntries(rows.map((r) => [r.id, r.hp]));
+    h.out = Object.fromEntries(rows.map((r) => [r.id, Boolean(r.out)]));
+    return rows.find((r) => r.id === h.last && r.in) || null;
+  }
+  // The jot buttons (#897 d): "<name> dropped." for the row last hurt or set Out; a Plan's own words only where the
+  // Plan has them: Bargain offered on a Plan sheet, Contingency fired where the session has a contingency beat.
+  function jotsHTML(d, f) {
+    const hurt = lastHurt(f);
+    const lines = [];
+    if (hurt) lines.push(`${hurt.gmName} dropped.`);
+    if (!model().record) lines.push('Bargain offered.');
+    if (d.beats.some((x) => x.contingency)) lines.push('Contingency fired.');
+    if (!lines.length) return '';
+    return `<div class="bbtns">${lines.map((t) => `<button type="button" data-fjot="${esc(t)}" title="${esc(`Writes "${t}" to the fight's notes`)}">Jot: ${esc(t)}</button>`).join('')}</div>`;
+  }
   function cutHTML(d) {
     const f = d.fight;
     const b = d.beats.find((x) => x.key === f.beat);
-    const acting = actingOf(f).row;
-    const jots = `<div class="bbtns">${[['dropped', `${acting ? acting.gmName : 'Someone'} dropped.`], ['bargain', 'Bargain offered.'], ['contingency', 'Contingency fired.']]
-      .map(([k, t]) => `<button type="button" data-fjot="${esc(t)}" title="Jot it to the fight's beat">Jot: ${esc(t)}</button>`).join('')}</div>`;
+    const jots = jotsHTML(d, f);
     if (!b) return `<div class="cut gone" id="fightCut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
     const lit = f.view.lit;
     let h = `<div class="cut" id="fightCut"><h2>⚔ ${esc(b.title)} <a class="lk" data-pane="beat" title="The whole beat in this pane">full beat ↓</a></h2>`;
