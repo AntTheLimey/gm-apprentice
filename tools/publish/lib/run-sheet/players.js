@@ -306,9 +306,17 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       const anyCaster = f.rows.some((x) => x && x.in && x.caster === true && (pcs.has(x.note) || x.kind === 'pc'));
       return (playersRules().cols || []).filter((c) => !c.caster || anyCaster);
     }
+    // The pools as the row shows them (CodeRabbit #908), the one source for the derivation and the flags: the row's own
+    // figure and maximum, else the sheet's
+    function poolsShown(roster, r) {
+      const v = (roster && roster.vitals) || {};
+      const pool = (now, max, sheet) => ({ cur: isNum(now) ? now : (sheet ? sheet.cur : null), max: isNum(max) ? max : (sheet ? sheet.max : null) });
+      return { hp: pool(r.hp, r.max, v.hp), fp: pool(r.fp, r.fpMax, v.fp) };
+    }
     function safeLive(roster, r) {
       try {
-        return deriveLive({ ...roster, skills: {}, weapons: {} }, { items: {}, hp: isNum(r.hp) ? r.hp : null, fp: isNum(r.fp) ? r.fp : null });
+        const shown = poolsShown(roster, r);
+        return deriveLive({ ...roster, vitals: { ...(roster.vitals || {}), hp: shown.hp, fp: shown.fp }, skills: {}, weapons: {} }, { items: {}, hp: shown.hp.cur, fp: shown.fp.cur });
       } catch (e) { return null; }
     }
   }

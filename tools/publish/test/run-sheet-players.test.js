@@ -511,6 +511,13 @@ describe('the players\' GURPS turn-order table (#897 b)', () => {
     assert.deepStrictEqual(six.cols.slice(3), [{ label: 'Move', now: 3, was: 5, max: 7 }, { label: 'Dodge', now: 4, was: 7 }]);
     assert.deepStrictEqual(six.flags, [{ text: 'Reeling', tint: 'hot' }]);
   });
+  // CodeRabbit #908: Reeling, Tired and the halved figures go by the maximum the row shows, not the sheet's
+  it('the derived figures use the row\'s own maximum', () => {
+    const [six] = rowsOf(st([pcRow({ hp: 5, max: 16, fp: 5, fpMax: 16 })]));
+    assert.deepStrictEqual(six.cols[1], { label: 'HP', now: 5, max: 16, bar: 'red' });
+    assert.deepStrictEqual(six.flags.map((f) => f.text), ['Reeling', 'Tired']);
+    assert.strictEqual(six.cols[3].was, 5, 'Move halved from its encumbered 5');
+  });
   it('a foe: Unhurt, Hurt, Reeling under a third, Down; never a number; hidden goes by its word', () => {
     const words = [11, 8, 3, 0].map((hp) => rowsOf(st([pcRow(), foe({ hp })]))[1].wound.text);
     assert.deepStrictEqual(words, ['Unhurt', 'Hurt', 'Reeling', 'Down']);
