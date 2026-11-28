@@ -426,7 +426,12 @@ presents the three-state prompts.
 
 Fill What Carries Forward, World State, Keeper Checklist, Quality
 Notes and Handoff to session-prep (the section session-prep reads
-first) per the template. Then one `=== threads --wrapup "<wrap-up>"`
+first) per the template. In What Carries Forward, `[[link]]` every
+person, place, group or thing a bullet names that has a note, as the
+recap does. When the bullet calls it something else, keep its words
+as the link's text ("the van" → `[[Apex Bio Cleaning Van|the van]]`):
+the run sheet joins threads by the notes they link, and matches the
+Keeper Checklist by the words shown. Then one `=== threads --wrapup "<wrap-up>"`
 block: `add shared` new shared threads, `move` a PC's that now
 involves 2+ PCs, never `(hidden)` ones. Reconcile (step 6) closes and parks. If the
 notes don't show what the players enjoyed, ask the GM once. Whatever an older vault template copy says:
