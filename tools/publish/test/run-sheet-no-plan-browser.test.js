@@ -413,6 +413,41 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
       });
     });
 
+    // #897 a: the crew row puts the crew on the players' screen where the record has them, in one click; opening the
+    // page places nothing, and a record that names no place offers no button
+    it(`"Show on players' screen" on the crew row places the crew where the record has them (${width})`, async () => {
+      const run = await startRec();
+      await withPage({ width, height: HEIGHT }, async (page) => {
+        await page.goto(`${run.base}?probe=1`);
+        await settled(page);
+        const before = await api(run, '/api/players/view');
+        assert.deepStrictEqual(before.panels, [], 'opening the page places nobody');
+        assert.deepStrictEqual((await stateOf(run)).positions, {}, 'and holds no position');
+        assert.strictEqual(run.filer.calls.length, 0, 'and files nothing');
+        const btn = '#where .wrow [data-wshow]';
+        assert.strictEqual(await page.evaluate(`document.querySelector(${JSON.stringify(btn)}).textContent`), "Show on players' screen");
+        const v = await inView(page, btn);
+        assert.ok(v.found && v.whole && v.hit, `the button is on the first screen: ${JSON.stringify(v)}`);
+        await page.click(btn);
+        await settled(page);
+        await page.waitFor('!document.querySelector("#where .wrow [data-wshow]")');
+        const view = await api(run, '/api/players/view');
+        assert.strictEqual(view.panels.length, 1);
+        assert.strictEqual(view.panels[0].caption, 'The Salt Inn');
+        assert.deepStrictEqual(view.panels[0].pcs.map((p) => p.name), ['Joss', 'Mirren', 'Pell', 'Yarrow']);
+        const s = await stateOf(run);
+        assert.strictEqual(Object.keys(s.positions).length, 4);
+        assert.ok(!s.events.some((l) => /\bmove/i.test(l.text || '')), `placing the crew logs no move: ${JSON.stringify(s.events)}`);
+        assert.deepStrictEqual((await probe(page)).errors, []);
+      });
+      const bare = await startRec({ noPlace: true });
+      await withPage({ width, height: HEIGHT }, async (page) => {
+        await page.goto(`${bare.base}?probe=1`);
+        await settled(page);
+        assert.strictEqual(await page.evaluate('document.querySelector("#where .wrow [data-wshow]")'), null, 'no place on the record, no button');
+      });
+    });
+
     it(`with nowhere to go, the off-screen line says Move them first, then offers back (${width})`, async () => {
       const run = await startRec({ noPlace: true });
       const YARROW = 'Characters/PCs/Yarrow Tide.md';

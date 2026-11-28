@@ -1032,6 +1032,10 @@
     // a place only the PC notes give is said to come from them (Task 11b, F8): the record said nothing of where
     const fromPcs = ((REC() || {}).whereNow || {}).from === 'pc-notes';
     const from = g.key === CREW && note ? ` <span class="note">${fromPcs ? 'from the PC notes' : 'from the record'}</span>` : '';
+    // the crew the sheet has not placed, where the record has them: one click puts them on the players' screen there
+    // (#897 a), quietly, as Fight here does; opening the page places nobody
+    const show = g.key === CREW && note && (G.model.placeKeys || {})[note]
+      ? ' <button type="button" class="mini" data-wshow="" title="Put the crew on the players\' screen at this place (logs no move)">Show on players\' screen</button>' : '';
     // each PC a chip: picked, Move them moves the picked ones alone; "off" sends that PC off-screen (the rail's own action)
     const chip = (p) => {
       const on = (G.ui.picked || {})[p] === g.key;
@@ -1039,7 +1043,7 @@
       return `<span class="pchip ${on ? 'on' : ''}"><button type="button" class="pick ${on ? 'on' : ''}" data-wpick="${esc(p)}" data-wrowkey="${esc(g.key)}" aria-pressed="${on}" title="${on ? `Picked: Move them moves the picked PCs. Click: unpick ${esc(nm)}` : `Pick ${esc(nm)}: Move them then moves the picked PCs alone`}">${face(p)}${esc(first(nm))}</button><button type="button" class="mini off" data-off="${esc(p)}" title="Move ${esc(nm)} off-screen" aria-label="${esc(nm)} off-screen">off</button></span>`;
     };
     const lead = many ? `<a class="lk wfocus" data-pgroup="${esc(g.key)}" tabindex="0" role="link" title="Rank the cards and places around this group">${focus ? 'Focused' : 'Focus'}</a>` : '';
-    return `<li class="wrow ${many && focus ? 'focus' : ''}" data-wrow="${esc(g.key)}"><span class="who">${g.pcs.map(chip).join('')}</span> <span class="at">at ${place}${from}</span>${lead ? ` ${lead}` : ''} <span class="wact">${moveBoxHTML(g.key, 'where')}${fight ? ` <span class="wbtns">${fight}</span>` : ''}</span></li>`;
+    return `<li class="wrow ${many && focus ? 'focus' : ''}" data-wrow="${esc(g.key)}"><span class="who">${g.pcs.map(chip).join('')}</span> <span class="at">at ${place}${from}</span>${show}${lead ? ` ${lead}` : ''} <span class="wact">${moveBoxHTML(g.key, 'where')}${fight ? ` <span class="wbtns">${fight}</span>` : ''}</span></li>`;
   }
   // Off-screen PCs (asleep, elsewhere): a quiet line, each with "back" to the focused row.
   function offHTML() {
@@ -2390,6 +2394,7 @@
       return;
     }
     if (d.wback) { bringBack(d.wback); return; }
+    if (d.wshow !== undefined) { placeCrew(); return; }
     if (d.pt || d.ptalt) {
       const key = d.pt || d.ptkey;
       const b = beatOfKey(d.beat);
