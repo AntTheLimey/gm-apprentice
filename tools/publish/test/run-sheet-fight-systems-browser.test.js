@@ -19,7 +19,10 @@ const SHOTS = process.env.RS_SHOTS || '';
 async function shot(page, name) {
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot(path.join(SHOTS, `${name}.png`)); }
 }
-const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
+// the players' screen has drawn the fight's order, with whose turn it is (names in it stay hidden until shown)
+const PLAYERS_DRAWN = 'document.querySelectorAll("section.ord li").length > 1 && document.querySelector("section.ord li.cur") !== null';
+// the probe, with the error a part's probe threw (body.dataset.probeError, which gm.js catches per part) beside it, for `sane`
+const PROBE = '(() => { const p = JSON.parse(document.body.dataset.probe || "null"); if (p) p.probeError = document.body.dataset.probeError || null; return p; })()';
 const SIZES = [[1449, 762], [1280, 762], [1100, 762]];
 const VAULTS = {
   coc: {
@@ -637,9 +640,11 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
       await page.waitFor(`document.querySelector(${q(line)})`);
       const said = await text(page, line);
       // d6+2 is 3 to 8; DR 1 takes one off, a crushing torso hit counts once
-      assert.match(said, /^d6\+2 = [3-8] cr \u2212 DR 1 = [2-7]$/, said);
+      const m = /^d6\+2 = ([3-8]) cr \u2212 DR 1 = ([2-7])$/.exec(said);
+      assert.ok(m, said);
       const lost = was - named(p, 'Vex Harrow').hp;
-      assert.ok(lost >= 2 && lost <= 7, `lost ${lost}`);
+      assert.strictEqual(Number(m[2]), Number(m[1]) - 1, `the working line takes DR 1 off the roll: ${said}`);
+      assert.strictEqual(lost, Number(m[2]), `the HP lost is the injury the line shows: ${said}`);
     });
   });
 
@@ -1197,6 +1202,11 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
         // the players' view holds none of it
         const pv = JSON.stringify(await (await fetch(`${run.base}/api/players/view`)).json());
         assert.ok(!/rolled|made it|failed by/.test(pv), `players' view: ${pv.slice(0, 200)}`);
+        // and the players' screen itself, opened while the results show, once it has drawn the fight
+        const players = await page.newTab(`${run.base}/players?probe=1`);
+        await players.waitFor(PLAYERS_DRAWN, 5000);
+        const live = await players.evaluate('document.body.textContent');
+        assert.ok(!/rolled|made it|failed by/.test(live), `players' screen with the results showing: ${live.slice(0, 200)}`);
         // information only: the row's seen toggle still works with it showing
         await tap(page, `[data-fseen="${b2}"]`);
         p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).seen === true && p.saved === "Saved" && p.pending === 0`);
@@ -1212,7 +1222,7 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
         assert.strictEqual(await text(page, parry), 'Parry 9');
         // the players' screen itself
         await page.goto(`${run.base}/players?probe=1`);
-        await page.waitFor('document.body && document.body.textContent.includes("Bouncer")', 5000).catch(() => {});
+        await page.waitFor(PLAYERS_DRAWN, 5000);
         const body = await page.evaluate('document.body.textContent');
         assert.ok(!/rolled|made it|failed by/.test(body), 'players\' screen');
       });
@@ -3393,7 +3403,9 @@ describe('Typed rolls, fix round (step 6b Task 37), by real input', { skip: brow
       await typeInto(page, def, '22', { settle: false });
       // Enter in def with atk empty: focus to atk, nothing sent
       await focusIs(page, atk);
-      assert.strictEqual(p.fight.melee, null);
+      p = await page.evaluate(PROBE); // read after the Enter, not the probe from before it
+      assert.strictEqual(p.fight.melee, null, 'Enter in def with atk empty opens no exchange');
+      assert.strictEqual((await logOf(run)).length, before, 'and logs nothing');
       await typeInto(page, atk, '0', { settle: false });
       // atk holds 0: refused by the server in its own words, nothing logged
       await page.waitFor('Array.from(document.querySelectorAll("#hnotes .hnote span")).some((n) => /Not taken: a typed d100 roll is a whole number from 1 to 100/.test(n.textContent))', 3000);
@@ -3519,14 +3531,20 @@ describe('the entry box and the HP figure never overlap (step 6b Task 37 fix rou
         const run = await start(sys, { randomInt: () => 3 });
         await withPage({ width: w, height: h }, async (page) => {
           let p = sys === 'coc' ? await netLoft(page, run) : await fightOn(page, run, 1);
+          // the scan sees nothing if the boxes are not drawn: some HP box with its HP figure beside it must be there
+          const drawn = await page.evaluate(`Array.from(document.querySelectorAll('#side ol.to > li[data-frow] input.hpin')).filter((b) => b.parentElement.querySelector('.hpv:not(.fpv)')).length`);
+          assert.ok(drawn > 0, `${sys} ${w}: an HP box with its HP figure is drawn`);
           assert.deepStrictEqual(await clash(page), [], `${sys} ${w}: nothing focused`);
+          let focused = 0;
           for (const r of p.fight.rows.filter((x) => x.in && x.hp !== null && x.hp !== undefined)) {
             const sel = `[data-fhp="${r.id}"]`;
             if (!(await page.evaluate(`Boolean(document.querySelector(${q(sel)}))`))) continue;
+            focused++;
             await tap(page, sel);
             await page.waitFor(`document.activeElement === document.querySelector(${q(sel)})`, 2000);
             assert.deepStrictEqual(await clash(page), [], `${sys} ${w}: ${r.name}'s box focused`);
           }
+          assert.ok(focused > 0, `${sys} ${w}: at least one HP box was focused and measured`);
           p = await settled(page);
           sane(p, `${sys} ${w} entry boxes`);
         });
@@ -3586,9 +3604,11 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
         assert.strictEqual(await page.evaluate(`Boolean(document.querySelector('[data-ftyped="mdef|${iris}"]'))`), false, 'a PC has no def box');
         await page.evaluate(`(() => { window.__rolls = []; const of = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/roll')) window.__rolls.push(JSON.parse(o.body)); return of(u, o); }; return true; })()`);
         await typeInto(page, `[data-ftyped="matk|${c1}"]`, '44', { settle: false });
-        assert.strictEqual(p.fight.melee, null, 'Enter in atk waits for the tap on the row it attacks');
-        // and one line says so (Task 38 fix round, M2)
+        // one line says so (Task 38 fix round, M2); then the state after the Enter: no exchange, no roll asked for yet
         await page.waitFor('Array.from(document.querySelectorAll("#hnotes .hnote span")).some((n) => n.textContent === "44: tap the row it attacks.")', 3000);
+        p = await page.evaluate(PROBE);
+        assert.strictEqual(p.fight.melee, null, 'Enter in atk waits for the tap on the row it attacks');
+        assert.deepStrictEqual(await page.evaluate('window.__rolls'), [], 'and no roll was asked for');
         await tap(page, `[data-fmelee="${iris}|dodge"]`);
         p = await until(page, 'p.fight.melee && !p.fight.melee.rolling');
         const sent = JSON.parse(await page.evaluate('JSON.stringify(window.__rolls)'));

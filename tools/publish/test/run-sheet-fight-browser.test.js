@@ -1034,14 +1034,20 @@ describe('D&D entry box, ½ and Res never overlap (step 6b Task 37 fix round 2)'
       const run = await start();
       await withPage({ width: w, height: h }, async (page) => {
         const { p } = await started(page, run);
+        // clash() reports nothing when the controls are missing: some row must draw its box, ½ and Res
+        const drawn = await page.evaluate(`Array.from(document.querySelectorAll('#side ol.to > li[data-frow] input.hpin')).filter((b) => b.parentElement.querySelector('[data-fhalf]') && b.parentElement.querySelector('[data-fres]')).length`);
+        assert.ok(drawn > 0, `${w}: a row draws its HP box with ½ and Res`);
         assert.deepStrictEqual(await clash(page), [], `${w}: nothing focused`);
+        let focused = 0;
         for (const r of p.fight.rows.filter((x) => x.in && x.hp !== null && x.hp !== undefined)) {
           const sel = `[data-fhp="${r.id}"]`;
           if (!(await page.evaluate(`Boolean(document.querySelector(${q(sel)}))`))) continue;
+          focused++;
           assert.ok((await page.click(sel)).hit, `the click lands on ${sel}`);
           await page.waitFor(`document.activeElement === document.querySelector(${q(sel)})`, 2000);
           assert.deepStrictEqual(await clash(page), [], `${w}: ${r.name}'s box focused`);
         }
+        assert.ok(focused > 0, `${w}: at least one HP box was focused and measured`);
       });
     });
   }

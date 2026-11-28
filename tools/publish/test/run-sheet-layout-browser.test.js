@@ -146,7 +146,7 @@ describe('real-input page helpers', { skip: browserSkip() }, () => {
     });
   });
 
-  it('choose picks options of a plain select by typing, then by arrow, and the page hears each change', async () => {
+  it('choose picks options of a plain select by typing, and the page hears each change', async () => {
     const page_ = `<!doctype html><meta charset="utf-8"><body style="margin:0"><select id="m" style="position:absolute;left:40px;top:40px">
       <option value="strike">Strike</option><option value="sweep">Sweep</option><option value="sweep2">Sweep (Double)</option>
       <option value="shove">Shove</option><option value="tuck">Tuck in</option></select>
@@ -162,6 +162,30 @@ describe('real-input page helpers', { skip: browserSkip() }, () => {
       // typing passes through the options on the way ("Sweep" is heard before "Sweep (Double)"): the last four are the choices
       assert.deepStrictEqual((await page.evaluate('window.heard')).slice(-4), ['sweep2', 'shove', 'tuck', 'strike']);
       await assert.rejects(() => page.choose('#m', 'Nothing like it'), /no option starting/);
+    });
+  });
+
+  // the plain select above is chosen by typing alone, so it never needs the ArrowDown fallback: this one cannot be. Its
+  // letters, Enter and mouse-down are stopped (no type-to-select, no open list), so only ArrowDown can move it. macOS opens the list
+  // on ArrowDown rather than stepping a closed select, so the fallback has no route there (the letters carry it): skipped on the Mac
+  it('choose falls back to ArrowDown when typing cannot move the select, and the change is heard at every step', { skip: process.platform === 'darwin' && 'ArrowDown opens the list on macOS' }, async () => {
+    const page_ = `<!doctype html><meta charset="utf-8"><body style="margin:0"><select id="m" style="position:absolute;left:40px;top:40px">
+      <option value="strike">Strike</option><option value="sweep">Sweep</option><option value="shove">Shove</option><option value="tuck">Tuck in</option></select>
+      <script>window.heard = []; window.keys = [];
+      const m = document.getElementById('m');
+      m.addEventListener('change', (e) => window.heard.push(e.target.value));
+      m.addEventListener('mousedown', (e) => { e.preventDefault(); m.focus(); });
+      m.addEventListener('keydown', (e) => { window.keys.push(e.key); if (e.key !== 'ArrowDown') e.preventDefault(); });</script>`;
+    await withPage({ width: 600, height: 400 }, async (page) => {
+      await page.goto(`data:text/html;charset=utf-8,${encodeURIComponent(page_)}`);
+      await page.waitFor('document.getElementById("m")');
+      assert.strictEqual(await page.choose('#m', 'Tuck'), 'Tuck in');
+      assert.strictEqual(await page.evaluate('document.getElementById("m").value'), 'tuck');
+      assert.deepStrictEqual(await page.evaluate('window.heard'), ['sweep', 'shove', 'tuck'], 'the arrows stepped it, one change each');
+      const keys = await page.evaluate('window.keys');
+      assert.ok(keys.includes('T') && keys.includes('u'), `the letters were typed and refused: ${keys}`);
+      assert.ok(keys.includes('Enter'), `Enter was tried before the arrows: ${keys}`);
+      assert.strictEqual(keys.filter((k) => k === 'ArrowDown').length, 3, `three ArrowDown presses: ${keys}`);
     });
   });
 
@@ -185,7 +209,8 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
 const SESSION = 'Session 03 - Next';
 const PARTY = ['Characters/PCs/Ada Moss.md', 'Characters/PCs/Ben Hart.md'];
 const [ADA, BEN] = PARTY;
-const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
+// the probe, with the error a part's probe threw (body.dataset.probeError, which gm.js catches per part) beside it, for `sane`
+const PROBE = '(() => { const p = JSON.parse(document.body.dataset.probe || "null"); if (p) p.probeError = document.body.dataset.probeError || null; return p; })()';
 const made = [];
 const servers = [];
 after(async () => {

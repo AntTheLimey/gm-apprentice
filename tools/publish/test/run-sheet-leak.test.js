@@ -1099,8 +1099,13 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
       const unseen = new RegExp(`^(?:${reEsc(model.withheldWords.person)}|${reEsc(model.withheldWords.person[0].toUpperCase() + model.withheldWords.person.slice(1))} \\d+|Stranger \\d+|a stranger)$`, 'i');
       for (const w of views) {
         const rowsNow = w.panels.flatMap((p) => (p.order ? p.order.rows : []));
+        // the status words are allowed on every view, the streamed in-between ones too, not only the current one
+        for (const row of rowsNow) for (const st of row.statuses || []) assert.ok(sysStatuses.has(st), `${where}: "${st}" is not one of the system's status words`);
         if (w !== view) continue;
-        assert.equal(rowsNow.length > 0, ticked.length > 0 && w.panels.some((p) => p.order), `${where}: the order is there while the fight runs`);
+        if (ticked.length > 0) {
+          assert.ok(w.panels.some((p) => p.order), `${where}: a panel publishes the order while the fight runs`);
+          assert.ok(rowsNow.length > 0, `${where}: the order has rows while the fight runs`);
+        } else assert.equal(rowsNow.length, 0, `${where}: no order without a fight`);
         rowsNow.forEach((row, i) => {
           const r = ticked[i];
           assert.ok(allowedNames.has(row.name) || unseen.test(row.name) || /^Lair$/.test(row.name) || [...allowedNames].some((n) => row.name === n || new RegExp(`^${reEsc(n)} \\d+$`).test(row.name)), `${where}: row ${i} is named "${row.name}"`);
