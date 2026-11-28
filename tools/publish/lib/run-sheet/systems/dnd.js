@@ -153,6 +153,7 @@ function describeAs(id, label, fights) {
     words: {
       hp: 'HP', ac: 'AC', temp: 'temp HP', initiative: 'initiative', bloodied: 'Bloodied', noBlock: FM.DND_NO_BLOCK,
       entryPlaceholder: '-37/+8/t5',
+      entryHint: 'Damage -37, healing +8, temp HP t5',
       entryInvalid: 'Type -37 or 37 (damage), +8 (healing) or t5 (temp HP)',
       longRest: FM.DND_LONG_REST,
       advancement: 'One line each, e.g. level 6 for the dragon (milestone)',

@@ -386,6 +386,8 @@ function describeGurps(id) {
     ...r.words, hp: 'HP', ac: '', temp: '', initiative: 'Basic Speed', initBox: 'Spd', longRest: '', advancement: 'One line each, e.g. 3 character points', bloodied: '', noBlock: '',
     pcLine: [{ word: 'HP', now: 'hpNow', max: 'hpMax' }, { word: 'FP', now: 'fpNow', max: 'fpMax' }, { word: 'Speed', now: 'speed' }],
     entryPlaceholder: '-7 / +3 / f-2',
+    // the whole hint: the box's title and description (#897 f), as CoC's has
+    entryHint: 'Damage -7 (or 2d+1 cr, 9 imp vitals), healing +3, FP f-2',
     // a caster's box: a spell is paid with f-3 (FP) or e-3 (Energy Reserve)
     casterPlaceholder: '\u2726 f-3',
     entryInvalid: 'Type -7 or 7 (injury), 9 imp vitals, 9 cut left arm (the side first) or 2d+1 cr (a hit), +3 (healing), f-2 (FP) or e-2 (Energy Reserve)',

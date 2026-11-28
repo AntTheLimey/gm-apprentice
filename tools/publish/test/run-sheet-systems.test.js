@@ -118,6 +118,10 @@ describe('run sheet systems', () => {
     }
   });
 
+  // #897 f: every system's damage box has a hint: D&D's, and PF2e's (which reads as D&D's until it fights)
+  it('the damage box has a hint for D&D and PF2e', () => {
+    for (const id of ['dnd-5e-2024', 'pf2e']) assert.equal(systemFor(id).describe().words.entryHint, 'Damage -37, healing +8, temp HP t5', id);
+  });
   it('describe gives plain JSON with every key, and the fight part cut from it', () => {
     const r = systemFor('dnd-5e-2024').describe();
     assert.deepEqual(JSON.parse(JSON.stringify(r)), r);

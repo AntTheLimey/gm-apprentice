@@ -317,8 +317,9 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
       assert.strictEqual(named(p, 'Lysa Venn').ini, 6.25);
       // FP now/[max] on the row, the entry box GURPS's
       assert.strictEqual(await attrOf(page, `[data-fhp="${corin}"]`, 'placeholder'), '-7 / +3 / f-2');
-      // GURPS's box is as before Task 38 (CoC's short placeholder and hint only): its title the placeholder, no description
-      assert.deepStrictEqual([await attrOf(page, `[data-fhp="${corin}"]`, 'title'), await attrOf(page, `[data-fhp="${corin}"]`, 'aria-description')], ['-7 / +3 / f-2', null]);
+      // #897 f changed this on purpose: GURPS's box has a hint, as CoC's has (Task 38): its title and its description
+      const gHint = 'Damage -7 (or 2d+1 cr, 9 imp vitals), healing +3, FP f-2';
+      assert.deepStrictEqual([await attrOf(page, `[data-fhp="${corin}"]`, 'title'), await attrOf(page, `[data-fhp="${corin}"]`, 'aria-description')], [gHint, gHint]);
       assert.match(await text(page, `li[data-frow="${corin}"] .fpv`), /^FP 11\//);
       assert.strictEqual(await attrOf(page, `[data-ffpmax="${corin}"]`, 'value'), '11');
     });
