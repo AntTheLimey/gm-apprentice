@@ -45,6 +45,8 @@
     addHidden: false,
     // a group note's stat lines on offer under the Add line (#880): { note, ticks: { at: true }, counts: { at: words } }
     offer: null,
+    // the row last hurt or set Out, read off the order as it changes (#897 d, lastHurt): { fight, hp, out, last }
+    hurt: null,
     // a stat box holding words that are not a number (review F5): { words, was }, kept through redraws
     // while the state's number is still the one it was marked against
     bad: {},

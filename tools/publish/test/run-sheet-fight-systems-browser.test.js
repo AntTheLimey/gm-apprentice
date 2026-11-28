@@ -1211,8 +1211,9 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
         const live = await players.evaluate('document.body.textContent');
         assert.ok(!/rolled|made it|failed by/.test(live), `players' screen with the results showing: ${live.slice(0, 200)}`);
         // information only: the row's seen toggle still works with it showing
+        // #897 k changed this on purpose: a "+ New" Bouncer starts seen, so the toggle takes it back to unseen
         await tap(page, `[data-fseen="${b2}"]`);
-        p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).seen === true && p.saved === "Saved" && p.pending === 0`);
+        p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).seen === false && p.saved === "Saved" && p.pending === 0`);
         assert.strictEqual(await text(page, res), 'Parry 5: rolled 12, failed by 7', 'still there after another control');
         // and Next: on to Bouncer 2's turn, where the line goes
         for (let i = 0; i < 12 && p.fight.turn !== b2; i++) {
