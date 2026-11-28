@@ -21,7 +21,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Changed
 
-- A foe added with "+ New" is seen by name on the players' screen unless added hidden; its seen switch works both ways.
+- A foe added with "+ New" is seen by name on the players' screen unless added hidden; its seen switch works both ways. A foe's statuses now show on the players' screen too, typed ones included.
 - The Add button says what it will add; typed words never pick someone by the middle of an alias, and a named NPC is added once.
 - The order's heading is the system's own ("Turn order by Basic Speed" for GURPS, "Turn order by DEX" for CoC).
 - Opening a fight column never folds the other: with no room it opens over the order, and its Fold closes it. GURPS's damage box is narrower, its whole hint in its title.
