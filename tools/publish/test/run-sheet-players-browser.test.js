@@ -158,6 +158,32 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
     });
   });
 
+  // #897 b: a GURPS Basic Speed ("6.25", "10.75") ran into the name in a 2em column. The number's own text ends before
+  // the name starts, for every row, at every layout and two window sizes
+  it('a two-place initiative never runs into the name', async () => {
+    const speeds = (v) => { for (const p of v.panels) if (p.order) p.order.rows.forEach((r, i) => { r.ini = [10.75, 6.25, 5.5, 12, 4.75][i % 5]; }); return v; };
+    const box = { view: speeds(makeView(1, { orderOn: [0] })) };
+    const { run, show } = await viewServer(box);
+    for (const [width, height] of [[1920, 1080], [1280, 720]]) {
+      await withPage({ width, height }, async (page) => {
+        await page.goto(`${run.base}/players?probe=1`);
+        for (const n of [1, 2, 4, 6, 8, 9]) {
+          const campaign = `Speeds ${n} at ${width}`;
+          await show(speeds(makeView(n, { campaign, orderOn: [0, n - 1] })));
+          await drawn(page, campaign);
+          const bad = await page.evaluate(`Array.from(document.querySelectorAll('.ord li'), (li) => {
+            const ini = li.querySelector('.ini'); const on = li.querySelector('.on');
+            if (!ini.firstChild) return null;
+            const r = document.createRange(); r.selectNodeContents(ini);
+            const text = r.getBoundingClientRect(); const name = on.getBoundingClientRect();
+            return text.right <= name.left + 0.5 && text.left >= li.getBoundingClientRect().left - 0.5 ? null : ini.textContent + ' ' + text.right + '>' + name.left;
+          }).filter(Boolean)`);
+          assert.deepStrictEqual(bad, [], `${n} panels at ${width}: the number runs into the name`);
+        }
+      });
+    }
+  });
+
   it('nine panels are all drawn', async () => {
     const box = { view: makeView(9, { orderOn: [0, 1] }) };
     const { run } = await viewServer(box);

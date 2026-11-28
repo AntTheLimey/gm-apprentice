@@ -49,8 +49,14 @@ body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflo
   font: 600 calc(var(--name) * .8)/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
 .paused { color: #1a1306; background: var(--lamp); border-radius: 4px; padding: 0 8px; font-weight: 700; }
 .ord ol { list-style: none; margin: 0; padding: 0; }
-.ord li { display: grid; grid-template-columns: .9em 2em minmax(0, 1fr); gap: 0 6px; align-items: baseline; padding: 2px 4px; border-radius: 5px;
+/* the initiative column is as wide as the widest number, so GURPS's "10.75" never runs into the name (#897 b): the rows
+   share the list's columns (subgrid); without subgrid, room for five figures */
+.ord li { display: grid; grid-template-columns: .9em 3.2em minmax(0, 1fr); gap: 0 6px; align-items: baseline; padding: 2px 4px; border-radius: 5px;
   font-size: var(--name); line-height: 1.2; }
+@supports (grid-template-columns: subgrid) {
+  .ord ol { display: grid; grid-template-columns: .9em max-content minmax(0, 1fr); column-gap: 6px; }
+  .ord li { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
 .ord .ini { font-family: var(--mono); text-align: right; color: var(--soft); }
 .ord .on { font-family: var(--display); overflow-wrap: break-word; }
 .ord .mk { color: var(--lamp); font-weight: 700; }

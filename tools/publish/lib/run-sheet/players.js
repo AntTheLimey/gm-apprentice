@@ -169,7 +169,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       people,
       backdrop: back.backdrop,
       caption: back.caption,
-      order: fighting ? { round: order.round, paused: order.paused, rows: order.rows.map((r) => ({ ...r, ...(r.statuses ? { statuses: r.statuses.slice() } : {}) })) } : null,
+      order: fighting ? { round: order.round, paused: order.paused, title: order.title, rows: order.rows.map((r) => ({ ...r, ...(r.statuses ? { statuses: r.statuses.slice() } : {}) })) } : null,
     };
   });
 
@@ -232,7 +232,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
         .concat(bloodiedWord && FM.isBloodied(r) ? [bloodiedWord] : []);
       return { name, ...base, lair: false, hp, statuses };
     });
-    return { round: f.started && isNum(f.round) ? f.round : null, paused: Boolean(f.paused), rows };
+    // the heading before round 1, a fixed word of the system's description (#897 b); D&D's for a model with none
+    const title = String((model.rules && model.rules.words && model.rules.words.orderTitle) || 'Roll initiative');
+    return { round: f.started && isNum(f.round) ? f.round : null, paused: Boolean(f.paused), rows, title };
   }
 }
 

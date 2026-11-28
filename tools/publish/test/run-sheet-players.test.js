@@ -80,7 +80,21 @@ describe('the players\' view', () => {
     assert.deepEqual(keys(p), ['backdrop', 'caption', 'id', 'order', 'pcs', 'people']);
     assert.equal(p.id, 'p1');
     for (const x of p.pcs.concat(p.people)) assert.deepEqual(keys(x), ['name', 'pic']);
-    assert.deepEqual(keys(p.order), ['paused', 'round', 'rows']);
+    // #897 b changed this on purpose: the order carries its heading before the first round, in the system's words
+    assert.deepEqual(keys(p.order), ['paused', 'round', 'rows', 'title']);
+  });
+
+  // #897 b: GURPS and CoC roll no initiative; the heading before round 1 is the system's own
+  it('the order\'s heading before round 1 is the system\'s: Roll initiative, or the turn order by Basic Speed or DEX', () => {
+    const { systemFor } = require('../lib/run-sheet/systems');
+    const s = benFight();
+    assert.equal(view(s).panels[0].order.title, 'Roll initiative');
+    for (const [id, want] of [['dnd-5e-2024', 'Roll initiative'], ['gurps-4e', 'Turn order by Basic Speed'], ['coc-7e', 'Turn order by DEX']]) {
+      const m = { ...model, rules: systemFor(id).describe() };
+      assert.equal(view(s, m).panels[0].order.title, want, id);
+      const { renderPlayers } = require('../lib/run-sheet/web/players/render');
+      assert.ok(renderPlayers(view(s, m)).includes(`<span class="rd">${want}</span>`), `${id}: drawn`);
+    }
   });
 
   it('foe rows carry only name, ini, current, out and lair; foe and Lair rows have no hp or statuses key', () => {

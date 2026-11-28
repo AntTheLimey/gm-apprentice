@@ -226,7 +226,9 @@ function matcher(x) {
 const VIEW_KEYS = ['campaign', 'layout', 'panels'].sort();
 const PANEL_KEYS = ['backdrop', 'caption', 'id', 'order', 'pcs', 'people'].sort();
 const WHO_KEYS = ['name', 'pic'];
-const ORDER_KEYS = ['paused', 'round', 'rows'].sort();
+// #897 b changed this on purpose: `title`, the order's heading before round 1 in the system's words (a fixed word of
+// the system's description, never the state's or a note's)
+const ORDER_KEYS = ['paused', 'round', 'rows', 'title'].sort();
 const FOE_ROW = ['current', 'ini', 'lair', 'name', 'out'].sort();
 const PC_ROW = ['current', 'hp', 'ini', 'lair', 'name', 'out', 'statuses'].sort();
 const PIC = /^\/players\/pic\/[0-9a-f]{20}$/;
@@ -1054,7 +1056,9 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
   // the words a view holds: its string values (never its keys), and the text of its markup (never its tags)
   const valuesOf = (x) => (typeof x === 'string' ? [x] : Array.isArray(x) ? x.flatMap(valuesOf) : x && typeof x === 'object' ? Object.values(x).flatMap(valuesOf) : []);
   const textOf = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-  const withoutStatuses = (view) => ({ ...view, panels: view.panels.map((p) => (p.order ? { ...p, order: { ...p.order, rows: p.order.rows.map((r) => (r.statuses ? { ...r, statuses: [] } : r)) } } : p)) });
+  // #897 b changed this on purpose: the order's heading is the system's own fixed word ("Turn order by Basic Speed"),
+  // checked to be exactly that, then left out of the word scan with the statuses
+  const withoutStatuses = (view) => ({ ...view, panels: view.panels.map((p) => (p.order ? { ...p, order: { ...p.order, title: '', rows: p.order.rows.map((r) => (r.statuses ? { ...r, statuses: [] } : r)) } } : p)) });
 
   // One server, one players' stream, one fixture copy with its sentinels. `t` is the script's handle.
   async function start({ fixture, plan, session, party, edits, system }) {
@@ -1193,6 +1197,7 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
         });
       }
       for (const w of views) {
+        for (const p of w.panels) if (p.order) assert.equal(p.order.title, model.rules.words.orderTitle, `${where}: the order's heading is the system's word`);
         const bare = withoutStatuses(w);
         for (const text of [valuesOf(bare).join(' | '), textOf(render(bare))]) {
           const m = WORDS.exec(text.replace(PICID, '/players/pic/ID'));

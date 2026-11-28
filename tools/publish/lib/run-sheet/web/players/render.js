@@ -34,7 +34,7 @@
   }
 
   function order(o) {
-    const head = o.round == null ? 'Roll initiative' : `Round ${esc(o.round)}`;
+    const head = o.round == null ? esc(o.title || 'Roll initiative') : `Round ${esc(o.round)}`;
     return `<section class="ord"><header><span class="rd">${head}</span>${o.paused ? '<span class="paused">Paused</span>' : ''}</header>`
       + `<ol>${(o.rows || []).map(orderRow).join('')}</ol></section>`;
   }
