@@ -1,6 +1,6 @@
 'use strict';
 // What every fight layout test holds (plan 6a Task 10), shared by the layout and the systems browser tests: no row
-// clipped, no sideways scroll, the probe's layout fields there, no script errors. `p` is the page's probe.
+// clipped, no sideways scroll, the probe's layout fields there, no script errors, no part probe that threw. `p` is the page's probe.
 const assert = require('node:assert');
 
 function sane(p, where = '') {
@@ -14,6 +14,8 @@ function sane(p, where = '') {
   assert.deepStrictEqual(over.map((r) => r.name), [], `${where}: rows clipped`);
   assert.strictEqual(l.wide, false, `${where}: the page scrolls sideways`);
   assert.deepStrictEqual(p.errors, [], `${where}: script errors`);
+  // a part's probe that threw is caught in the page so the others still answer; the test's probe reads it as probeError
+  assert.ok(!p.probeError, `${where}: a part's probe threw: ${p.probeError}`);
 }
 
 // Where focus is: the control's first data-f attribute and its value ("data-fini=<id>"), else '#<id>', its tag, or 'body'.

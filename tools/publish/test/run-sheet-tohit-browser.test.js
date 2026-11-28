@@ -22,7 +22,8 @@ const SHOTS = process.env.RS_SHOTS || '';
 async function shot(page, name) {
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot(path.join(SHOTS, `${name}.png`)); }
 }
-const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
+// the probe, with the error a part's probe threw (body.dataset.probeError, which gm.js catches per part) beside it, for `sane`
+const PROBE = '(() => { const p = JSON.parse(document.body.dataset.probe || "null"); if (p) p.probeError = document.body.dataset.probeError || null; return p; })()';
 const SIZES = [[1449, 762], [1280, 762], [1100, 762]];
 const PARTY = ['Characters/PCs/Corin Ash.md', 'Characters/PCs/Lysa Venn.md', 'Characters/PCs/Orrin Tate.md', 'Characters/PCs/Sela Drake.md'];
 const SELA = 'Characters/PCs/Sela Drake.md';
