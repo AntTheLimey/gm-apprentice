@@ -915,9 +915,12 @@
       // a benched arrival ticked in may be the first lair owner able to act: its Lair row comes with it
       if (benched.length) { benched.slice(0, n).forEach(tickIn); lairIfNew(); return out; }
       if (c.type === 'npc' && mine.length) { out.refused = `${c.name} is already in this fight.`; return out; }
+      // a named NPC is one person (#897 c): one row whatever the count, and the page says so
+      const many = c.type === 'npc' ? 1 : n;
+      if (many < n) out.once = c.name;
       const foe = c.foe || { key: `cast.${c.note}`, note: c.note, name: c.name, ally: false, ac: null, hp: null, init: null };
       const top = mine.reduce((m, x) => Math.max(m, x.copy || 0), 0);
-      for (let i = 1; i <= n; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { copy: top + i, in: true }), id: id() });
+      for (let i = 1; i <= many; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { copy: top + i, in: true }), id: id() });
       lairIfNew();
       return out;
     }
@@ -1031,14 +1034,18 @@
     const q = fold(text);
     const k = nameKey(text);
     const most = Math.min(2, Math.floor(k.length / 3));
-    const names = (c) => [c.name, ...(c.aliases || []), ...(c.gmAliases || [])].filter(Boolean);
+    const aliases = (c) => [...(c.aliases || []), ...(c.gmAliases || [])].filter(Boolean);
+    const names = (c) => [c.name, ...aliases(c)].filter(Boolean);
+    const flat = (n) => fold(n).replace(/\s+/g, ' ').trim();
     // the typed words from the start of any word of the name: "Harbour Dist" is Old Harbour District (fix round 2)
     const at = new RegExp(`(^|[^\\p{L}\\p{N}])${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u');
-    const wordStart = (c) => names(c).some((n) => at.test(fold(n).replace(/\s+/g, ' ')));
+    const wordStart = (c) => Boolean(c.name) && at.test(flat(c.name));
+    // an alias only whole (#897 c): "Security Guard" is not Toller Vance, whose alias is "Nova Nexus Security Guard"
+    const wholeAlias = (c) => aliases(c).some((n) => flat(n) === flat(text));
     const typo = (c) => k.length >= 3 && names(c).some((n) => { const t = nameKey(n); return Boolean(t) && editDistance(k, t) <= most; });
     const pick = addChoices(cast, text, search, limit).filter((x) => !x.isNew).find((x) => {
       const c = (cast || []).find((y) => y.note === x.note);
-      return c && (wordStart(c) || typo(c));
+      return c && (wordStart(c) || wholeAlias(c) || typo(c));
     });
     return pick || null;
   }

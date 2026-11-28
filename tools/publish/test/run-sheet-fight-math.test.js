@@ -367,6 +367,18 @@ test('join: a creature with a count numbers on', () => {
   assert.deepEqual(b.rows.map((r) => r.copy), [3]);
 });
 
+// #897 c: "Security Guard" ×5 made five Toller Vances. A named NPC (a note typed npc) is one person: one row, said so
+test('join: a named NPC with a count is added once, and says so', () => {
+  const fight = { groups: ['b1'], rows: [], thresholds: [] };
+  const a = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { cast: 'NPCs/Gilt.md', count: 5 }, idBase: 'j1' });
+  assert.equal(a.rows.length, 1);
+  assert.equal(a.once, 'Masked Gilt');
+  const b = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { cast: 'NPCs/Gilt.md', count: 1 }, idBase: 'j2' });
+  assert.equal(b.once, undefined, 'one asked, nothing to say');
+  const c = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { cast: 'Creatures/Mephit.md', count: 3 }, idBase: 'j3' });
+  assert.equal(c.rows.length, 3, 'a creature still takes a count');
+});
+
 test('join refuses a named NPC already in', () => {
   const fight = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
   const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: fight.groups, rows: fight.rows, thresholds: fight.thresholds }, add: { cast: 'NPCs/Gilt.md' }, idBase: 'j' });
@@ -516,6 +528,23 @@ test('enterChoice: a word-start hit or a near typo wins on Enter; a shared last 
     .map((n) => ({ note: `L/${n} Gate.md`, name: `${n} Gate`, type: 'location' }));
   assert.ok(!M.addChoices(gates, 'North Gate', RS.castSearch).some((c) => c.note === 'L/Old North Gate.md'), 'the list does not show it');
   assert.equal(M.enterChoice(gates, 'North Gate', RS.castSearch), null);
+});
+
+// #897 c: Enter never takes a note by words from the middle of an alias ("Security Guard" is not Toller Vance, whose
+// alias is "Nova Nexus Security Guard"): the name's word starts, a near typo, or a whole alias only
+test('enterChoice: an alias counts only whole, never by words from inside it', () => {
+  const RS = require('../lib/run-sheet/web/state');
+  const cast = [{ note: 'N/Toller Vance.md', name: 'Toller Vance', type: 'npc', aliases: ['Nova Nexus Security Guard'] }];
+  const at = (q) => { const c = M.enterChoice(cast, q, RS.castSearch); return c && c.note; };
+  assert.equal(at('Security Guard'), null);
+  assert.equal(at('Nexus Security'), null);
+  assert.equal(at('Nova Nexus'), null, 'an alias\'s start is not the whole alias');
+  assert.equal(at('nova nexus security guard'), 'N/Toller Vance.md', 'a whole alias');
+  assert.equal(at('Nova Nexus Securty Guard'), 'N/Toller Vance.md', 'a near typo of it');
+  assert.equal(at('Toller'), 'N/Toller Vance.md', 'the name\'s start');
+  assert.equal(at('Vance'), 'N/Toller Vance.md', 'a word start in the name (fix round 2)');
+  // the list still offers him for a click
+  assert.ok(M.addChoices(cast, 'Security Guard', RS.castSearch).some((c) => c.note === 'N/Toller Vance.md'));
 });
 
 test('placeRow: one insert at the sorted place, the rest never re-sorted', () => {

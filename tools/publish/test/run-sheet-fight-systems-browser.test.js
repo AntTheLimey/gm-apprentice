@@ -4018,3 +4018,40 @@ describe('The Add box takes a made-up name on Enter (PRENTICE review), by real i
     });
   });
 });
+
+// #897 c: "Security Guard" ×5 added five copies of a named NPC whose alias held those words. Enter and Add never take a
+// note by words from inside an alias; a named NPC is added once; the Add button says what it will add. Real input only.
+describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () => {
+  const NPC = 'Characters/NPCs/Odran Brassfield.md';
+  const withOdran = (vault) => fs.writeFileSync(path.join(vault, NPC),
+    '---\nname: Odran Brassfield\ntype: npc\naliases: [Quayside Dock Watchman]\n---\n\nA dock watchman.\n\n## Stats\n\n- **ST** 11 **DX** 11 **IQ** 10 **HT** 11\n- **HP** 11\n');
+  it('GURPS: typed words from inside an alias add new foes, ×5 on the button; a named NPC goes in once, said so', async () => {
+    const run = await start('gurps', {}, withOdran);
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add');
+      await tap(page, '#fAddCount');
+      await page.type('5');
+      await tap(page, '#fAddName');
+      await page.type('Dock Watchman');
+      await page.waitFor(`document.querySelector('#fHits [data-faddpick="${NPC}"]')`);
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add Dock Watchman \u00d75');
+      await tap(page, '#fAddGo');
+      p = await until(page, 'p.fight.rows.filter((r) => /^Dock Watchman \\d$/.test(r.name)).length === 5 && p.saved === "Saved" && p.pending === 0');
+      assert.ok(!p.fight.rows.some((r) => r.note === NPC), 'not the NPC whose alias holds the words');
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add', 'the box is empty again');
+      // a named NPC, picked by his name's start, with a count of 3: one row, and the line beside the box says why
+      await tap(page, '#fAddCount');
+      await page.type('3');
+      await tap(page, '#fAddName');
+      await page.type('Odran');
+      await page.waitFor(`document.querySelector('#fHits [data-faddpick="${NPC}"]')`);
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add Odran Brassfield');
+      await page.key('Enter');
+      p = await until(page, `p.fight.rows.some((r) => r.note === ${q(NPC)}) && p.saved === "Saved" && p.pending === 0`);
+      assert.strictEqual(p.fight.rows.filter((r) => r.note === NPC).length, 1);
+      await page.waitFor('document.getElementById("fAddSay").textContent === "Odran Brassfield is one person: added once"');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+});

@@ -289,6 +289,9 @@ ol.to.measure > li { width: 1px; }
 .fadd .addname { display: contents; }
 .fadd #fAddName { width: 11rem; font-size: .8rem; }
 .fadd #fAddCount { width: 3.2rem; font-size: .8rem; }
+/* the Add button says what it adds (#897 c); a long name ends in … (its title is the whole) */
+.fadd #fAddGo { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fadd #fAddSay:empty { display: none; }
 .fadd .fhits { order: 99; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 3px; }
 .fadd .fhits:empty { display: none; }
 .fadd .fhits button { text-align: left; }

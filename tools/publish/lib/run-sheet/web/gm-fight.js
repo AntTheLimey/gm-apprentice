@@ -39,6 +39,8 @@
     fightId: null, peek: null, peekTurn: null,
     area: false, sel: {}, ahalf: {}, spend: {}, areaDmg: '',
     ask: null, asked: {}, other: {}, addHits: [], addText: '', addCount: '1', mine: null,
+    // what the last add has to say beside the Add box ("Toller Vance is one person: added once", #897 c), until the box changes
+    addSay: '',
     // a stat box holding words that are not a number (review F5): { words, was }, kept through redraws
     // while the state's number is still the one it was marked against
     bad: {},
@@ -279,6 +281,7 @@
     const j = FM.joinRows({ model: model(), derived: d, state: s, fight: f, add, idBase: id });
     if (j.refused) { RP.note(j.refused, { id: `refused:${id}` }); return; }
     if (!j.rows.length && !j.tick.length && !j.groups.length) return;
+    ui.addSay = j.once ? `${j.once} is one person: added once` : '';
     RP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carried(d), planned: Boolean(add.group || add.beat) });
     pickBlank(j.rows.map((r) => r.id));
   }
@@ -305,6 +308,23 @@
     const pick = FM.enterChoice(model().cast || [], name, RS.castSearch);
     if (pick) addByName(pick.note); else addByName(null, name);
     return true;
+  }
+  // What Add (and Enter) will add, on the button (#897 c): "Add Security Guard ×5" for a new foe, "Add Toller Vance" for
+  // a note the words name (a named NPC or a PC is one, whatever the count); plain "Add" with nothing typed.
+  function addLabel() {
+    const name = String(ui.addText || '').replace(/\s+/g, ' ').trim();
+    if (!name) return 'Add';
+    const n = Math.max(1, Math.min(20, Math.floor(Number(ui.addCount)) || 1));
+    const pick = FM.enterChoice(model().cast || [], name, RS.castSearch);
+    const c = pick ? (model().cast || []).find((x) => x.note === pick.note) : null;
+    const one = c && (c.type === 'npc' || c.type === 'pc');
+    return `Add ${c ? c.name : name}${n > 1 && !one ? ` \u00d7${n}` : ''}`;
+  }
+  function drawAddLabel() {
+    const b = $('#fAddGo');
+    if (b) { const t = addLabel(); b.textContent = t; b.title = t; }
+    const say = $('#fAddSay');
+    if (say) say.textContent = ui.addSay;
   }
   const groupPcs = (key) => ((RP.groups().find((g) => g.key === key) || {}).pcs || []);
   const groupWho = (key) => groupPcs(key).map((p) => first(pcName(p))).join(', ');
@@ -1969,7 +1989,8 @@
     h += `<div class="fadd"><span class="muted">Add:</span> ${others.map((g) => `<button type="button" data-faddgroup="${esc(g.key)}">+ ${esc(addWho(g.key))} at ${esc(RP.groupLabel(g.key, d))}</button>`).join(' ')}`
       + contingencyAdds(f, d)
       + `<span class="addname"><input id="fAddName" value="${esc(ui.addText)}" placeholder="anyone, by name" autocomplete="off" aria-label="Add anyone in the cast to the fight"><span class="fhits" id="fHits">${hitsHTML()}</span></span>`
-      + `<input id="fAddCount" type="number" min="1" max="20" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo">Add</button></div>`;
+      + `<input id="fAddCount" type="number" min="1" max="20" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo" title="${esc(addLabel())}">${esc(addLabel())}</button>`
+      + `<span class="note" id="fAddSay" role="status">${esc(ui.addSay)}</span></div>`;
     h += joinsHTML(f);
     if (ui.area) {
       const n = f.rows.filter((r) => ui.sel[r.id] && r.in).length;
@@ -2911,6 +2932,7 @@
       if (box) box.innerHTML = hitsHTML();
     }
     if (t.id === 'fAddCount') ui.addCount = t.value;
+    if (t.id === 'fAddName' || t.id === 'fAddCount') { ui.addSay = ''; drawAddLabel(); }
     if (t.id === 'fAreaDmg') ui.areaDmg = t.value;
     // the Shoot strip's malfunction number, kept through redraws (Task 19)
     if (t.dataset && t.dataset.fshmal !== undefined && ui.shot && ui.shot.target === t.dataset.fshmal) { ui.shot.mal = t.value; rememberShot(ui.shot); }
