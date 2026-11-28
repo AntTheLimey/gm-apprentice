@@ -301,13 +301,16 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
       for (const r of st.state.fight.rows) {
         if (Number.isFinite(r.ini)) allowed.add(String(Math.abs(r.ini)));
         if (r.kind === 'pc' || r.kind === 'ally') for (const n of [r.hp, r.max, r.temp]) if (Number.isFinite(n)) allowed.add(String(Math.abs(n)));
+        // #897 b: a PC's AC is a column of the D&D table now
+        if (r.kind === 'pc' && Number.isFinite(r.ac)) allowed.add(String(Math.abs(r.ac)));
       }
       const secret = new Set();
       for (const f of foes) for (const n of [f.hp, f.max, f.ac, f.mod]) if (Number.isFinite(n) && Math.abs(n) >= 10 && !allowed.has(String(Math.abs(n)))) secret.add(String(Math.abs(n)));
       assert.ok(secret.size > 0, 'there are foe numbers to look for');
       assert.ok(foes.some((f) => f.hp >= 10), 'the fixture foes have numbers to hide');
       for (const n of secret) assert.ok(!new RegExp(`\\b${n}\\b`).test(text), `${n} is not on the page`);
-      assert.ok(!/\bAC\b/.test(text), 'no armour class');
+      // #897 b changed this on purpose: "AC" is the D&D table's PC column now; no foe row has a cell under it
+      assert.strictEqual(await page.evaluate('Array.from(document.querySelectorAll(".ord .row")).filter((r) => r.querySelector(".wound") && r.querySelector(".num, .vital")).length'), 0, 'no foe figures');
       await shot(page, 'real-fight');
       assert.ok(pcRow, 'a PC row is on the order');
       assert.deepStrictEqual((await probe(page)).errors, []);
