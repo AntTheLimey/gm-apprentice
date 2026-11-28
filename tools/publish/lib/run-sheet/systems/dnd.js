@@ -32,12 +32,20 @@ function lairActionsOf(stats) {
 
 const BOLD_CHARGE = /\*\*\*([^*]+?)\s*\(Recharge (\d+(?:\s*[–-]\s*\d+)?)\)/g;
 
+// The HP declaration a block's figures come from: the last one stated (a session's tuning is written after the stock
+// block). `HP 6/9` is current over maximum, so its maximum is 9 and it starts at 6; `HP 9` states no start.
+// { max, now }, each null when the block says none.
+function hpDeclaration(stats) {
+  const hps = [...String(stats).matchAll(/\b(?:HP|Hit Points)[ \t*:]*(\d+)(?:[ \t]*\/[ \t]*(\d+))?/g)];
+  if (!hps.length) return { max: null, now: null };
+  const m = hps[hps.length - 1];
+  return m[2] === undefined ? { max: Number(m[1]), now: null } : { max: Number(m[2]), now: Number(m[1]) };
+}
+
 // Only a number AFTER the HP / Hit Points word counts ("regains 10 HP" and "DC 14" are not figures).
 function readNumbers(stats, behaviour) {
   const ac = number(/\b(?:AC|Armor Class)[ \t*:]*(\d+)/.exec(stats));
-  // The last HP figure stated wins: a session's tuning is written after the stock block.
-  const hps = [...stats.matchAll(/\b(?:HP|Hit Points)[ \t*:]*(\d+)/g)];
-  const hp = hps.length ? Number(hps[hps.length - 1][1]) : null;
+  const hp = hpDeclaration(stats).max;
   const init = number(new RegExp(`Initiative[^\\d\\n]{0,3}(${SIGNED_SOURCE})`).exec(stats));
   const full = `${stats}\n${behaviour}`;
   // A declaration with no number (`(Recharge -)`, a draft) is no recharge.
@@ -96,7 +104,9 @@ function readFoe({ notePath, index, text }) {
   if (!found || !found.md) return { stats: '', statsHeading: null, nums: null, lacks: [], hpStart: null };
   const stats = found.md;
   const nums = readNumbers(stats, index.gmSection(notePath, 'Behaviour'));
-  return { stats, statsHeading: found.heading, nums, lacks: lacks(nameOf(notePath, fm), nums), hpStart: currentOf(stats) };
+  // the start from the declaration the maximum came from (`HP 6/9`), else a current written elsewhere (`(currently 4)`)
+  const { now } = hpDeclaration(stats);
+  return { stats, statsHeading: found.heading, nums, lacks: lacks(nameOf(notePath, fm), nums), hpStart: now !== null ? now : currentOf(stats) };
 }
 
 // Whether a block names a stock stat block and holds no action of its own (the `stock-no-actions` warning).
