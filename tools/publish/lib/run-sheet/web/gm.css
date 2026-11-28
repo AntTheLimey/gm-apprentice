@@ -260,6 +260,14 @@ body.dragging, body.dragging * { cursor: col-resize !important; user-select: non
 .app.part-side.panef .sheet > :not(.panestrip) { display: none; }
 .app.part-side.panef .sheet > .panestrip { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 10px 0; border: 0; border-radius: 0; background: var(--panel); color: var(--ice); font-weight: 700; }
 .app.part-side.panef .sheet > .panestrip:hover { background: var(--ice-soft); }
+/* a column the GM opened where it cannot fit beside the order opens over the order's side (#897 g): the rail over its
+   left, the pane over its right, each with its own Fold; the grid gives it no track, so the order keeps its width */
+.app.part-side.railover { --railw: 0px; }
+.app.part-side.railover .side { grid-column: 2; }
+.app.part-side.railover .grip { grid-column: 3; }
+.app.part-side.railover .sheet { grid-column: 4; }
+.app.part-side.railover .rail { position: fixed; left: 0; top: var(--toph); width: 220px; z-index: 6; background: var(--bg); box-shadow: 6px 0 18px rgba(0, 0, 0, .25); }
+.app.part-side.paneover .sheet { position: fixed; right: 0; top: var(--toph); width: var(--overw, 400px); z-index: 6; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -6px 0 18px rgba(0, 0, 0, .25); }
 .vtitle { writing-mode: vertical-rl; transform: rotate(180deg); font: 650 .9rem var(--display); color: var(--bad); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: calc(100% - 40px); }
 .fview { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
 /* the order: its toolbar stays put, its rows scroll in their own box (F8) */

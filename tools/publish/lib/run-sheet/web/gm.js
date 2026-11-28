@@ -1921,16 +1921,18 @@
     out.auto = { rail: false, pane: false, side: false };
     return out;
   })();
-  // `opened`: a GM click opened an auto-folded column (and `paneW`, the width that pane got where 320 px did not
-  // fit); `held`: the folds the page made, which last until the next window resize, whatever the GM does with
-  // the other column (ruling R5, fix round 1). Opening a column by hand lets its own fold go.
-  const opened = { rail: false, pane: false, paneW: null };
+  // `opened`: in a fight, a column the GM opened, or one that was open when he opened the other (and `paneW`, the width
+  // that pane got where 320 px did not fit; `last`, the one opened last); `held`: the folds the page made, which last
+  // until the next window resize, whatever the GM does with the other column (ruling R5, fix round 1). Opening a column
+  // by hand lets its own fold go, and never folds the other (#897 g): where it cannot fit beside the order, it opens
+  // over the order's side (`G.lay.over`), and its own Fold closes it.
+  const opened = { rail: false, pane: false, paneW: null, last: null };
   const held = { rail: false, pane: false };
-  const forget = () => { opened.rail = false; opened.pane = false; opened.paneW = null; held.rail = false; held.pane = false; };
+  const forget = () => { opened.rail = false; opened.pane = false; opened.paneW = null; opened.last = null; held.rail = false; held.pane = false; };
   function saveLayout() {
     try { window.localStorage.setItem(LKEY, JSON.stringify({ railFolded: L.railFolded, railFoldedFight: L.railFoldedFight, folded: L.folded, rw: L.rw, pv: L.pv, sideFolded: L.sideFolded, sw: L.sw })); } catch (e) { /* not kept */ }
   }
-  G.lay = { rail: false, pane: false };
+  G.lay = { rail: false, pane: false, over: { rail: false, pane: false } };
   G.om = ORDER_FLOOR;
   const fightLayout = () => Boolean(G.pane) && window.innerWidth > NARROW;
   // The order's least width: its widest row with every item as tight as it goes (a chip at its 2.4 rem, the name
@@ -1968,7 +1970,7 @@
     const round = fo.offsetWidth - ol.clientWidth + (side.offsetWidth - side.clientWidth);
     return Math.max(ORDER_FLOOR, Math.ceil(row + round));
   }
-  const railW = () => (G.lay.rail ? RAIL_FOLDED : RAIL_W);
+  const railW = () => (G.lay.over.rail ? 0 : G.lay.rail ? RAIL_FOLDED : RAIL_W);
   const appW = () => ($('#app') || {}).clientWidth || window.innerWidth;
   // The room the right pane has: from its 320 px least to what leaves the order its least.
   function rightRoom() {
@@ -2002,35 +2004,46 @@
     let rail = !narrow && (G.pane ? L.railFoldedFight : L.railFolded);
     let pane = fight && L.folded;
     L.auto = { rail: false, pane: false, side: false };
-    if (!fight) { held.rail = false; held.pane = false; }
+    const over = { rail: false, pane: false };
+    if (!fight) { held.rail = false; held.pane = false; opened.rail = false; opened.pane = false; opened.last = null; }
     if (fight) {
       const w = appW();
       if (held.rail && !rail && !opened.rail) { rail = true; L.auto.rail = true; }
       if (held.pane && !pane && !opened.pane) { pane = true; L.auto.pane = true; }
-      const need = () => (rail ? RAIL_FOLDED : RAIL_W) + G.om + (pane ? PANE_FOLDED : GRIP_W + (opened.pane ? PANE_LEAST : RIGHT_MIN));
+      const need = () => (over.rail ? 0 : rail ? RAIL_FOLDED : RAIL_W) + G.om
+        + (over.pane ? 0 : pane ? PANE_FOLDED : GRIP_W + (opened.pane ? PANE_LEAST : RIGHT_MIN));
       if (need() > w && !rail && !opened.rail) { rail = true; L.auto.rail = true; }
       if (need() > w && !pane && !opened.pane) { pane = true; L.auto.pane = true; }
-      // a column the GM opened yields too when the order would still be short: no row is ever clipped
-      if (need() > w && !pane) { pane = true; L.auto.pane = true; }
-      if (need() > w && !rail) { rail = true; L.auto.rail = true; }
+      // a column the GM opened, where the order would still be short, opens over the order (#897 g): no row is ever
+      // clipped, and the other column stays as it is. The one opened last goes over first.
+      for (const c of opened.last === 'rail' ? ['rail', 'pane'] : ['pane', 'rail']) {
+        if (need() > w && !(c === 'rail' ? rail : pane)) over[c] = true;
+      }
       held.rail = held.rail || L.auto.rail;
       held.pane = held.pane || L.auto.pane;
     }
-    G.lay = { rail, pane };
+    G.lay = { rail, pane, over };
+    // a strip the page folded says why, and what opening it does (#897 g)
     const strip = $('#railOpen');
-    if (strip) strip.title = fight && L.auto.rail && opened.rail ? 'No room to open the run list beside the fight at this width: widen the window' : 'Open the run list';
+    if (strip) strip.title = fight && L.auto.rail ? 'Open the run list. No room beside the fight at this width: it opens over the order, and Fold closes it' : 'Open the run list';
+    const pstrip = $('#paneOpen');
+    if (pstrip) pstrip.title = fight && L.auto.pane ? 'Open the fight\'s beat. No room beside the order at this width: it opens over the order, and Fold closes it' : 'Open the fight\'s beat';
     app.classList.toggle('railf', rail);
     app.classList.toggle('panef', pane);
+    app.classList.toggle('railover', over.rail);
+    app.classList.toggle('paneover', over.pane);
     const grip = $('#grip');
     let pvAt = null;
     let pvRow = false;
     if (fight) {
       const room = rightRoom();
-      const showGrip = !pane && room.max - room.min >= GRIP_TRAVEL;
-      let rw = pane ? PANE_FOLDED : rightWidth();
+      const showGrip = !pane && !over.pane && room.max - room.min >= GRIP_TRAVEL;
+      let rw = pane ? PANE_FOLDED : over.pane ? 0 : rightWidth();
+      // over the order: the GM's width (or the usual), leaving a strip of the order to the left of it
+      app.style.setProperty('--overw', `${Math.round(Math.max(PANE_LEAST, Math.min(L.rw != null ? L.rw : RIGHT_DEF, appW() - railW() - 160)))}px`);
       // a pane the GM opened where 320 px will not fit keeps the width it got until a resize (narrower only if the
       // order needs it: no row is ever clipped)
-      if (!pane && opened.pane && room.max < RIGHT_MIN) {
+      if (!pane && !over.pane && opened.pane && room.max < RIGHT_MIN) {
         if (opened.paneW == null) opened.paneW = rw;
         rw = Math.min(opened.paneW, room.max);
       }
@@ -2113,7 +2126,11 @@
   function openPane() {
     if (!G.lay.pane) return;
     if (L.folded) { L.folded = false; saveLayout(); }
-    if (L.auto.pane) { opened.pane = true; opened.paneW = null; opened.rail = false; held.pane = false; }
+    // opened by hand in a fight: its fold goes, and the rail stays as it is (#897 g: it never folds the other)
+    if (fightLayout()) {
+      if (!G.lay.rail) opened.rail = true;
+      opened.pane = true; opened.paneW = null; opened.last = 'pane'; held.pane = false;
+    }
   }
   function foldClick(id) {
     const fightNow = Boolean(G.pane);
@@ -2122,8 +2139,11 @@
       opened.rail = false;
     } else if (id === 'railOpen') {
       if (fightNow) L.railFoldedFight = false; else L.railFolded = false;
-      // the last column opened wins: the other one folds again if the room is short
-      if (L.auto.rail) { opened.rail = true; opened.pane = false; held.rail = false; }
+      // opened by hand in a fight: its fold goes, and the pane stays as it is (#897 g: it never folds the other)
+      if (fightLayout()) {
+        if (!G.lay.pane) opened.pane = true;
+        opened.rail = true; opened.last = 'rail'; held.rail = false;
+      }
     } else if (id === 'paneFold') { L.folded = true; opened.pane = false; } else if (id === 'paneOpen') openPane();
     // the players' column out of a fight: the GM's fold either way is kept, and wins over the page's own (audit S2)
     else if (id === 'sideFold') L.sideFolded = true;
@@ -2141,7 +2161,7 @@
     return {
       grip: { left: r(g && g.left), width: r(g && g.width), shown: gripShown },
       railW: r(box($('#rail')).width), sheetW: r(box($('#sheet')).width), sideW: r(box($('#side')).width),
-      folded: G.lay.pane, railFolded: G.lay.rail, sideFolded: $('#app').classList.contains('sidef'), auto: { ...L.auto },
+      folded: G.lay.pane, railFolded: G.lay.rail, over: { ...G.lay.over }, sideFolded: $('#app').classList.contains('sidef'), auto: { ...L.auto },
       saved: { railFolded: L.railFolded, railFoldedFight: L.railFoldedFight, folded: L.folded, rw: L.rw, pv: L.pv, sideFolded: L.sideFolded, sw: L.sw },
       pvOpen: Boolean(pv), pvTop: r(pv && pv.top), pvBottom: r(pv && pv.bottom), pvIn: pv ? (pvbox.parentElement.id || pvbox.parentElement.className) : null,
       paneTop: r($('#sheet').scrollTop), paneBox: (() => { const b = box($('#sheet')); return { top: r(b.top), bottom: r(b.bottom), left: r(b.left), right: r(b.right) }; })(),

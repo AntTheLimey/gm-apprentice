@@ -827,10 +827,12 @@ describe('10c: the folds', { skip: browserSkip() }, () => {
       sane(p, 'room again');
       await page.resize(1280, 762);
       p = await until(page, 'p.layout.railFolded');
-      // a GM click opens it: the pane narrows or folds, nothing scrolls sideways
+      // a GM click opens it. #897 g changed this on purpose: opening a column never folds the other (the pane narrows to
+      // its least, or the rail opens over the order where even that leaves no room), and nothing scrolls sideways
+      const was = p.layout.folded;
       await tap(page, '#railOpen');
       p = await until(page, '!p.layout.railFolded');
-      assert.ok(p.layout.folded, 'the pane folds to give the room');
+      assert.strictEqual(p.layout.folded, was, 'the pane stays as it was');
       sane(p, 'rail opened at 1280');
     });
   });

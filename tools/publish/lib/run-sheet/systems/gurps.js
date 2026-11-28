@@ -385,7 +385,9 @@ function describeGurps(id) {
   r.words = {
     ...r.words, hp: 'HP', ac: '', temp: '', initiative: 'Basic Speed', initBox: 'Spd', longRest: '', advancement: 'One line each, e.g. 3 character points', bloodied: '', noBlock: '',
     pcLine: [{ word: 'HP', now: 'hpNow', max: 'hpMax' }, { word: 'FP', now: 'fpNow', max: 'fpMax' }, { word: 'Speed', now: 'speed' }],
-    entryPlaceholder: '-7 / +3 / f-2',
+    // a short placeholder keeps the row narrow (#897 g: 13 letters made the box 112 px, the widest item a row has, as
+    // CoC's was before Task 38); the whole hint is the box's title and description
+    entryPlaceholder: '-7 / +3\u2026',
     // the whole hint: the box's title and description (#897 f), as CoC's has
     entryHint: 'Damage -7 (or 2d+1 cr, 9 imp vitals), healing +3, FP f-2',
     // GURPS rolls no initiative: the order is by Basic Speed (#897 b)

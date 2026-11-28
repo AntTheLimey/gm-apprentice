@@ -316,7 +316,8 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
       p = await until(page, 'true');
       assert.strictEqual(named(p, 'Lysa Venn').ini, 6.25);
       // FP now/[max] on the row, the entry box GURPS's
-      assert.strictEqual(await attrOf(page, `[data-fhp="${corin}"]`, 'placeholder'), '-7 / +3 / f-2');
+      // #897 g changed this on purpose: the short placeholder, as CoC's (the whole hint is the title)
+      assert.strictEqual(await attrOf(page, `[data-fhp="${corin}"]`, 'placeholder'), '-7 / +3\u2026');
       // #897 f changed this on purpose: GURPS's box has a hint, as CoC's has (Task 38): its title and its description
       const gHint = 'Damage -7 (or 2d+1 cr, 9 imp vitals), healing +3, FP f-2';
       assert.deepStrictEqual([await attrOf(page, `[data-fhp="${corin}"]`, 'title'), await attrOf(page, `[data-fhp="${corin}"]`, 'aria-description')], [gHint, gHint]);
@@ -444,10 +445,11 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
         const ilseRow = `li[data-frow="${named(p, 'Ilse Verrin').id}"]`;
         assert.strictEqual(await attrOf(page, `${ilseRow} .fpv`, 'title'), 'A caster: f-3 pays a spell from FP');
         assert.strictEqual(await attrOf(page, `${ilseRow} .fpv .er`, 'title'), 'Energy Reserve 4/4: e-3 spends it');
-        assert.strictEqual(await ph('Bram Holt'), '-7 / +3 / f-2');
+        // #897 g changed this on purpose: GURPS's short placeholder
+        assert.strictEqual(await ph('Bram Holt'), '-7 / +3\u2026');
         for (const n of ['Dova Lang', 'Orrin Tate']) {
           assert.strictEqual(await fpv(n), `FP ${named(p, n).fpMax}/`, n);
-          assert.strictEqual(await ph(n), '-7 / +3 / f-2', n);
+          assert.strictEqual(await ph(n), '-7 / +3\u2026', n);
         }
         // the readout and its +4 share one line, inside a row of one line
         const id = named(p, 'Ilse Verrin').id;
@@ -4099,6 +4101,74 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       names = await order();
       assert.ok(names.includes('Lurker') && !names.includes('Security Guard 2') && names.includes('Security Guard 1'), `both ways: ${names}`);
       assert.deepStrictEqual(p.errors, []);
+    });
+  });
+});
+
+// #897 g: at 1200 px a 7-row GURPS order needed more room than the window had: opening the right pane folded the rail,
+// then folded the pane again, and the pane could not be opened. Opening a column never folds the other one now: where it
+// cannot fit beside the order it opens over the order's side, and its own Fold closes it. Real input only, and every wait
+// is on a condition (#896).
+describe('the folds at 1200 with a 7-row GURPS order (#897 g)', { skip: browserSkip() }, () => {
+  it('GURPS at 1200: the pane and the rail each open, over the order where there is no room, and fold again', async () => {
+    const run = await start('gurps');
+    await withPage({ width: 1200, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      await tap(page, '#fAddCount');
+      await page.type('3');
+      await tap(page, '#fAddName');
+      await page.type('Security Guard');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      p = await until(page, 'p.fight.rows.filter((r) => r.in).length >= 7 && p.saved === "Saved" && p.pending === 0');
+      const L = () => until(page, 'p.saved === "Saved"').then((x) => x.layout);
+      // the order as wide as its widest row; the damage box no longer the widest item (#897 g)
+      let l = await L();
+      assert.ok(l.orderMin <= 860, `the order's least width ${l.orderMin}`);
+      assert.deepStrictEqual([l.railFolded, l.folded, l.auto.rail, l.auto.pane], [true, true, true, true], 'both folded by the page');
+      assert.match(await attrOf(page, '#paneOpen', 'title'), /No room beside the order at this width: it opens over the order, and Fold closes it/);
+      assert.match(await attrOf(page, '#railOpen', 'title'), /No room beside the fight at this width/);
+      const paneIn = async () => {
+        const b = await page.box('#sheet');
+        return b.width >= 260 && b.right <= 1200 + 0.5 && b.left >= 0;
+      };
+      // 1. the pane opens (beside the order, now it fits); the rail stays folded
+      await tap(page, '#paneOpen');
+      l = (await until(page, '!p.layout.folded')).layout;
+      assert.strictEqual(l.railFolded, true, 'the rail stays as it was');
+      assert.ok(await paneIn(), 'the pane is in the window');
+      // 2. the rail opens too: there is no room beside both, so it opens over the order; the pane stays open
+      await tap(page, '#railOpen');
+      l = (await until(page, 'p.layout.over.rail')).layout;
+      assert.deepStrictEqual([l.railFolded, l.folded, l.over.pane], [false, false, false], 'the pane stays open');
+      const rail = await page.box('#rail');
+      const order = await page.box('#fOrder');
+      assert.ok(rail.width >= 200 && rail.left <= order.left + 1 && rail.right > order.left, `the rail lies over the order's left: ${JSON.stringify([rail, order])}`);
+      assert.strictEqual(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'no sideways scroll');
+      // its own Fold closes it, and the pane is still open
+      await tap(page, '#railFold');
+      l = (await until(page, 'p.layout.railFolded && !p.layout.over.rail')).layout;
+      assert.strictEqual(l.folded, false);
+      // 3. the other way round: pane folded, rail opened (it fits beside), then the pane opens over the order
+      await tap(page, '#paneFold');
+      await until(page, 'p.layout.folded');
+      await tap(page, '#railOpen');
+      l = (await until(page, '!p.layout.railFolded')).layout;
+      assert.strictEqual(l.over.rail, false, 'the rail beside the order');
+      await tap(page, '#paneOpen');
+      l = (await until(page, '!p.layout.folded && p.layout.over.pane')).layout;
+      assert.strictEqual(l.railFolded, false, 'opening the pane never folds the rail');
+      assert.ok(await paneIn(), 'the pane is in the window, over the order');
+      const pane = await page.box('#sheet');
+      const ord = await page.box('#fOrder');
+      assert.ok(pane.left < ord.right, 'over the order\'s right side');
+      // the pane's own Fold closes it, and it opens again
+      await tap(page, '#paneFold');
+      l = (await until(page, 'p.layout.folded && !p.layout.over.pane')).layout;
+      assert.strictEqual(l.railFolded, false);
+      await tap(page, '#paneOpen');
+      await until(page, '!p.layout.folded && p.layout.over.pane');
+      assert.deepStrictEqual((await until(page, 'true')).errors, []);
     });
   });
 });
