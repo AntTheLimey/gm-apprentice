@@ -313,10 +313,11 @@
     if (box) box.value = '';
     const count = $('#fAddCount');
     if (count) count.value = '1';
+    if (note) { addTo({ cast: note, count: n }); return; }
+    // only a new foe takes "add hidden" (CodeRabbit #908): one from the cast leaves it on for the next new one
     const hidden = ui.addHidden;
     ui.addHidden = false;
-    if (note) addTo({ cast: note, count: n });
-    else addTo({ name, count: n, ...(hidden ? { hidden: true } : {}) }, `${name}${n > 1 ? ` ×${n}` : ''}`);
+    addTo({ name, count: n, ...(hidden ? { hidden: true } : {}) }, `${name}${n > 1 ? ` ×${n}` : ''}`);
   }
   // What Add and Enter take: a cast note only when the typed words truly name it (a word's start, a near typo:
   // FM.enterChoice, Task 9 fix round 2), else a blank row by the typed name (a foe made up at the table, PRENTICE review

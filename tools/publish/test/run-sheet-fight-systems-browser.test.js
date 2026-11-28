@@ -4102,6 +4102,22 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).seen === false && p.saved === "Saved" && p.pending === 0`);
       names = await order();
       assert.ok(names.includes('Lurker') && !names.includes('Security Guard 2') && names.includes('Security Guard 1'), `both ways: ${names}`);
+      // CodeRabbit #908: "add hidden" waits for a new foe; adding someone from the cast leaves it on
+      await tap(page, '#fAddHidden');
+      await page.waitFor('document.querySelector("#fAddHidden").getAttribute("aria-pressed") === "true"');
+      await tap(page, '#fAddName');
+      await page.type('Ned Pike');
+      await page.waitFor('document.querySelector("#fHits [data-faddpick]")');
+      await page.key('Enter');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Ned Pike" && r.in) && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(await attrOf(page, '#fAddHidden', 'aria-pressed'), 'true', 'still on for the next new foe');
+      await tap(page, '#fAddName');
+      await page.type('Sniper');
+      await page.waitFor('document.getElementById("fAddGo").textContent === "Add Sniper (hidden)"');
+      await page.key('Enter');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Sniper") && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(named(p, 'Sniper').seen, false);
+      assert.strictEqual(await attrOf(page, '#fAddHidden', 'aria-pressed'), 'false');
       assert.deepStrictEqual(p.errors, []);
     });
   });
