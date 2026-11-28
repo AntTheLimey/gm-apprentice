@@ -13,7 +13,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Changed
 
-- Wrap-up links the notes its open threads name, even in plain words ("the van"), so the run sheet's Possible scenes joins two threads about the same thing into one card.
+- Wrap-up links the notes its open threads name, even in plain words ("the van", kept as the link's text), so the run sheet's Possible scenes joins two threads about the same thing into one card.
 
 ## [1.12.152] — 2026-11-28
 
