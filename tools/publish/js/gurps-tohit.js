@@ -751,7 +751,7 @@
     // [{ key, label, value }] } as the fight has them now. The player site passes none, and draws neither the list
     // nor the damage line at the top. The pick is the page's for the open dialog only: never remembered.
     const FOES = Array.isArray(o.foes) ? o.foes.filter((f) => isObj(f) && typeof f.id === 'string' && typeof f.name === 'string') : null;
-    const foePick = { id: '', kind: null };
+    const foePick = { id: '', kind: null, auto: false };
     let foeChipsEl = null;
 
     // The Combat tab's own to-hit cell holds the live level (the encumbrance script changes it).
@@ -906,8 +906,20 @@
     // A foe's defences now, a Parry never against a ranged attack (B376: no parry against a beam or bullet)
     const foeDefs = (f, ranged) => (Array.isArray(f.defences) ? f.defences : [])
       .filter((d) => isObj(d) && typeof d.value === 'number' && Number.isFinite(d.value))
-      .map((d) => ({ key: String(d.key), label: String(d.label || d.key), value: d.value, ok: !(ranged && d.key === 'parry') }));
-    const bestDef = (f, ranged) => foeDefs(f, ranged).filter((d) => d.ok).reduce((b, d) => (!b || d.value > b.value ? d : b), null);
+      .map((d) => ({ key: String(d.key), label: String(d.label || d.key), value: d.value, ok: !(ranged && d.key === 'parry'), used: d.used === true }));
+    // the best defence the foe can still use: never a Parry against a ranged attack, never a Block already used
+    const bestDef = (f, ranged) => foeDefs(f, ranged).filter((d) => d.ok && !d.used).reduce((b, d) => (!b || d.value > b.value ? d : b), null);
+    // A defence the list picked by itself follows the weapon and the foe (CodeRabbit #908): re-chosen as the best one
+    // still allowed, or cleared when there is none. A defence typed (or a chip pressed) is the GM's and stays.
+    function reconcileFoe(ranged) {
+      if (!foePick.auto) return false;
+      const f = foeOf(foePick.id);
+      const b = f && bestDef(f, ranged);
+      const was = String(state.foe || '');
+      if (b) { state.foe = String(b.value); foePick.kind = b.key; } else { state.foe = ''; foePick.kind = null; foePick.auto = false; }
+      if (refs.foe) refs.foe.value = String(state.foe);
+      return was !== String(state.foe);
+    }
     const foeOf = (id) => (FOES || []).find((f) => f.id === id) || null;
     function setFoeDef(v, kind) {
       state.foe = String(v);
@@ -922,8 +934,10 @@
       sel.value = foeOf(foePick.id) ? foePick.id : '';
       sel.addEventListener('change', () => {
         foePick.id = sel.value;
-        const b = foeOf(sel.value) && bestDef(foeOf(sel.value), ranged);
-        if (b) setFoeDef(b.value, b.key); else foePick.kind = null;
+        foePick.auto = Boolean(foeOf(sel.value));
+        if (!foePick.auto) foePick.kind = null;
+        else if (!reconcileFoe(ranged) && !foePick.kind) foePick.auto = false;
+        changed();
         drawFoeChips(ranged);
       });
       return wrap('foewho', 'Which foe', sel);
@@ -938,9 +952,9 @@
       const typed = String(refs.foe ? refs.foe.value : state.foe).trim();
       for (const d of defs) {
         const on = foePick.kind === d.key && typed === String(d.value);
-        const b = h('button', { type: 'button', class: 'th-chip', id: 'th-foedef-' + d.key, 'aria-pressed': on ? 'true' : 'false', text: d.label + ' ' + d.value });
+        const b = h('button', { type: 'button', class: 'th-chip' + (d.used ? ' th-used' : ''), id: 'th-foedef-' + d.key, 'aria-pressed': on ? 'true' : 'false', text: d.label + ' ' + d.value + (d.used ? ' (used)' : '') });
         if (!d.ok) b.disabled = true;
-        b.addEventListener('click', () => { if (!d.ok) return; setFoeDef(d.value, d.key); drawFoeChips(ranged); });
+        b.addEventListener('click', () => { if (!d.ok) return; foePick.auto = false; setFoeDef(d.value, d.key); drawFoeChips(ranged); });
         el.appendChild(b);
       }
       if (ranged && defs.some((d) => d.key === 'parry')) el.appendChild(h('span', { class: 'th-from', id: 'th-noparry', text: 'No parry against a beam or bullet.' }));
@@ -998,7 +1012,9 @@
           const defBox = numBox('foe', 'Active defence (optional)', LOW, 40, '');
           if (!FOES || !FOES.length) return [defBox];
           // typing a defence wins over the pick: the chips let it go
-          refs.foe.addEventListener('input', () => { foePick.kind = null; drawFoeChips(ranged); });
+          refs.foe.addEventListener('input', () => { foePick.kind = null; foePick.auto = false; drawFoeChips(ranged); });
+          reconcileFoe(ranged);
+          refs.foe.value = boxVal(state.foe);
           return [foeWho(ranged), drawFoeChips(ranged), defBox];
         }
       }
@@ -1212,8 +1228,12 @@
       clear(dmgEl);
       if (dmgHead) {
         const w = curWeapon();
-        const what = dm && !dm.none ? 'On a hit, roll ' + (dm.text || "the weapon's damage") : 'No roll, so no damage to roll';
-        const rapid = dm && !dm.none && dm.bands && dm.bands.length ? '. Rapid fire: one more hit for each ' + dm.perHit + ' you make it by, up to ' + dm.maxHits + ': see below' : '';
+        // as the detail lines say it (CodeRabbit #908): a damage cell with no dice is no roll
+        const rolls = dm && !dm.none && (!dm.text || dm.rolled);
+        const what = !dm || dm.none ? 'No roll, so no damage to roll'
+          : rolls ? 'On a hit, roll ' + (dm.text || "the weapon's damage")
+            : 'On a hit: ' + dm.text + (dm.slam ? ' (slam damage: see the slam rules, B371)' : ' (no damage roll)');
+        const rapid = rolls && dm.bands && dm.bands.length ? '. Rapid fire: one more hit for each ' + dm.perHit + ' you make it by, up to ' + dm.maxHits + ': see below' : '';
         dmgHead.textContent = what + (w && w.name ? ' (' + w.name + ')' : '') + rapid;
       }
       if (!dm) return;

@@ -89,7 +89,8 @@
     const D = (m.rules && ((m.rules.fight && m.rules.fight.defences) || m.rules.defences)) || null;
     return f.view.rows.filter((r) => r.in && r.kind !== 'pc' && r.kind !== 'lair').map((r) => {
       const live = GMath && D ? GMath.liveDefences(r, D) || {} : {};
-      const defences = Object.values(live).filter((x) => x && !x.none && isNum(x.value)).map((x) => ({ key: x.key, label: x.label, value: x.value }));
+      // a used Block goes as used (CodeRabbit #908): the calculator never makes it the default, and its chip says so
+      const defences = Object.values(live).filter((x) => x && !x.none && isNum(x.value)).map((x) => ({ key: x.key, label: x.label, value: x.value, ...(x.used ? { used: true } : {}) }));
       return { id: r.id, name: r.gmName, defences };
     });
   }

@@ -780,6 +780,41 @@ describe('the GM page\'s foe list and damage line', () => {
     p.set('#th-shots', 3);
     assert.match(p.$('#th-dmghead').textContent, /^On a hit, roll 3d burn \(Blaster pistol\)\. Rapid fire: one more hit for each 1 you make it by, up to 3: see below$/);
   });
+  // CodeRabbit #908: an automatic pick follows the weapon and the foe; a typed defence stays; the header says no roll
+  // where the detail does; a used Block is never the default and its chip says so
+  it('an automatic pick is re-chosen on a weapon change, cleared for a foe with none; a typed one stays', () => {
+    const p = gm(FOES.concat([{ id: 'r3', name: 'Newcomer', defences: [] }]));
+    p.set('#th-weapon', 'Hatchet');
+    p.set('#th-foewho', 'r1');
+    assert.strictEqual(p.$('#th-foe').value, '9');
+    p.set('#th-weapon', 'Blaster pistol');
+    assert.strictEqual(p.$('#th-foe').value, '8', 'Parry is out against a ranged attack: Dodge');
+    assert.match(p.$('#th-notes').textContent, /Against a defence of 8/);
+    p.set('#th-foewho', 'r3');
+    assert.strictEqual(p.$('#th-foe').value, '', 'a foe with no defences clears it');
+    assert.doesNotMatch(p.$('#th-notes').textContent, /Against a defence/);
+    p.set('#th-foewho', 'r1');
+    p.set('#th-foe', 12);
+    p.set('#th-weapon', 'Hatchet');
+    assert.strictEqual(p.$('#th-foe').value, '12', 'typed: kept');
+  });
+  it('a used Block is not the default, and its chip says used', () => {
+    const p = gm([{ id: 'u', name: 'Shield Man', defences: [{ key: 'dodge', label: 'Dodge', value: 8 }, { key: 'block', label: 'Block', value: 11, used: true }] }]);
+    p.set('#th-weapon', 'Hatchet');
+    p.set('#th-foewho', 'u');
+    assert.strictEqual(p.$('#th-foe').value, '8');
+    assert.deepStrictEqual(chips(p).map((c) => c[0]), ['Dodge 8', 'Block 11 (used)']);
+  });
+  it('a damage cell with no dice: the header says no roll, as the detail does', () => {
+    const p = load(dataBlock());
+    const box = p.body.appendChild(new El('div'));
+    clear(p);
+    const d = dataBlock();
+    d.weapons = d.weapons.map((w) => (w.key === 'Hatchet' ? { ...w, damage: 'control' } : w));
+    p.api.mountIn(box, d, { foes: FOES });
+    p.set('#th-weapon', 'Hatchet');
+    assert.match(p.$('#th-dmghead').textContent, /^On a hit: control \(no damage roll\)/);
+  });
   it('the player site: no list, no damage line at the top', () => {
     const p = load(dataBlock());
     assert.strictEqual(p.$('#th-foewho'), null);
