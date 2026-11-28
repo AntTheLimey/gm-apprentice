@@ -20,7 +20,7 @@ async function shot(page, name) {
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot(path.join(SHOTS, `${name}.png`)); }
 }
 // the players' screen has drawn the fight's order, with whose turn it is (names in it stay hidden until shown)
-const PLAYERS_DRAWN = 'document.querySelectorAll("section.ord li").length > 1 && document.querySelector("section.ord li.cur") !== null';
+const PLAYERS_DRAWN = 'document.querySelectorAll("section.ord .row").length > 1 && document.querySelector("section.ord .row.cur") !== null';
 // the probe, with the error a part's probe threw (body.dataset.probeError, which gm.js catches per part) beside it, for `sane`
 const PROBE = '(() => { const p = JSON.parse(document.body.dataset.probe || "null"); if (p) p.probeError = document.body.dataset.probeError || null; return p; })()';
 const SIZES = [[1449, 762], [1280, 762], [1100, 762]];
