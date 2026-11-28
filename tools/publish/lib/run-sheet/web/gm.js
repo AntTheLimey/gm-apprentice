@@ -1674,6 +1674,7 @@
   function findType() {
     find.hits = G.model ? RS.castSearch(findables(), findInput.value, 8) : [];
     find.sel = 0;
+    find.moved = false;
     drawFind();
   }
   function findClose() { find.hits = []; find.sel = 0; drawFind(); }
@@ -1690,6 +1691,7 @@
       if (!find.hits.length) { if (findInput.value.trim()) findType(); ev.preventDefault(); return; }
       const n = find.hits.length;
       find.sel = (find.sel + (ev.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      find.moved = true;
       drawFind();
       ev.preventDefault();
       return;
@@ -1700,6 +1702,16 @@
       if (!find.hits.length && findInput.value.trim()) findType();
       // nothing to open: said beside the box, as Move them says an empty Enter (fix round 1)
       if (!find.hits.length) { findSay.textContent = findInput.value.trim() ? 'Nothing matches' : ''; return; }
+      // one rule with the Add box and Move them (PRENTICE review 7, FM.enterChoice): Enter alone opens a hit its words
+      // truly name (a word start of the name, a whole alias, a near typo), never one by words inside an alias; an arrow
+      // or a click picks any hit
+      if (!find.moved) {
+        const pick = FM ? FM.enterChoice(findables(), findInput.value, RS.castSearch) : null;
+        const at = pick ? find.hits.findIndex((h) => h.note === pick.note) : -1;
+        if (at < 0) { findSay.textContent = 'Pick one from the list (arrows, then Enter)'; return; }
+        findOpen(at);
+        return;
+      }
       findOpen(find.sel);
       return;
     }
