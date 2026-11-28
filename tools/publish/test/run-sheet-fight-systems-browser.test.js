@@ -4123,9 +4123,11 @@ describe('the folds at 1200 with a 7-row GURPS order (#897 g)', { skip: browserS
       await tap(page, '[data-faddnew]');
       p = await until(page, 'p.fight.rows.filter((r) => r.in).length >= 7 && p.saved === "Saved" && p.pending === 0');
       const L = () => until(page, 'p.saved === "Saved"').then((x) => x.layout);
-      // the order as wide as its widest row; the damage box no longer the widest item (#897 g)
+      // the damage box no longer the widest item on a row (#897 g): its short placeholder, about 75 px (it was 112 on a
+      // Mac, for "-7 / +3 / f-2")
       let l = await L();
-      assert.ok(l.orderMin <= 860, `the order's least width ${l.orderMin}`);
+      const hpw = await page.evaluate('Math.max(...Array.from(document.querySelectorAll("#side ol.to [data-fhp]"), (b) => b.offsetWidth))');
+      assert.ok(hpw < 100, `the damage box ${hpw} px; the order's least width ${l.orderMin}`);
       assert.deepStrictEqual([l.railFolded, l.folded, l.auto.rail, l.auto.pane], [true, true, true, true], 'both folded by the page');
       assert.match(await attrOf(page, '#paneOpen', 'title'), /No room beside the order at this width: it opens over the order, and Fold closes it/);
       assert.match(await attrOf(page, '#railOpen', 'title'), /No room beside the fight at this width/);
