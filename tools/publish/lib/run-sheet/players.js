@@ -17,9 +17,12 @@
 // on the actions route is the boundary (review M6).
 // Pictures go out as opaque ids (`picId(path)`); the server maps an id back to a file.
 //
-// The one place the state's own words reach the players (plan 6a Task 7 / Global Constraints (typed place)):
-// a place the GM typed tonight in Move them goes up as its plain name, the panel's caption, and as nothing
-// else. A known place a group moves to, or that Fight here puts behind a panel, is a note like any other.
+// The places the state's own words reach the players: a place the GM typed tonight in Move them goes up as its
+// plain name, the panel's caption, and as nothing else (plan 6a Task 7 / Global Constraints (typed place)); a foe
+// he made up at the table with "+ New" (no note, `addedNew`) goes up by the name he typed, once it is seen, as its
+// order row's name and nothing else (#897 k). A known place a group moves to, or that Fight here puts behind a panel,
+// is a note like any other; a row with a note, or a Plan's own no-note foe line (it has a foeKey), never goes by its
+// row's name.
 
 const FM = require('./web/fight-math');
 const { statusesOf } = require('./web/fight');
@@ -194,6 +197,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     const rowsIn = f.rows.filter((r) => r && typeof r === 'object').map((r) => ({ ...r, kind: kindOf(r) }));
     // a number is fixed under the row's own word; one that disagrees with the model's word (or repeats) is
     // dropped, and every foe is numbered again by the model's word in the stored order
+    // a foe made up tonight with "+ New", seen: its typed name, plain (#897 k)
+    const madeUp = (r) => (r.seen === true && r.addedNew === true && !r.note && !r.foeKey && typeof r.name === 'string'
+      ? r.name.replace(/\s+/g, ' ').trim().slice(0, 80) || null : null);
     const wordKey = FM.unseenKey;
     const taken = new Set();
     const clash = rowsIn.some((r) => {
@@ -212,14 +218,14 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       if (r.kind === 'lair') return { name: 'Lair', ...base, lair: true };
       if (r.kind === 'foe') {
         const p = r.seen ? person(r.note) : null;
-        const name = p && p.known ? withCopy(p.name, r) : (unseen.get(r.id) || personWord);
+        const name = madeUp(r) || (p && p.known ? withCopy(p.name, r) : (unseen.get(r.id) || personWord));
         return { name, ...base, lair: false };
       }
       let name;
       if (r.kind === 'pc') name = pcName(r.note, personWord);
       else {
         const p = person(r.note);
-        name = p && p.known ? withCopy(p.name, r) : personWord;
+        name = madeUp(r) || (p && p.known ? withCopy(p.name, r) : personWord);
       }
       const hp = isNum(r.hp) ? `${r.hp}${isNum(r.max) ? `/${r.max}` : ''}${r.temp > 0 ? ` +${r.temp}` : ''}` : null;
       const statuses = statusesOf({ conds: Array.isArray(r.conds) ? r.conds : [], exhaustion: r.exhaustion, conc: r.conc }).map(String)

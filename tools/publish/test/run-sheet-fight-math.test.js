@@ -443,7 +443,9 @@ test('join: unknown cast and an empty add are refused, a pc not in the fight is 
   assert.equal(M.joinRows({ model, derived: derivedOf(), state: here, fight: f, add: { cast: nim }, idBase: 'j' }).rows[0].kind, 'pc');
 });
 
-test('add a typed name nobody has, by choosing New: blank unseen foes numbered Name 1..N', () => {
+// #897 k changed this on purpose: a "+ New" foe starts seen (a foe not added as hidden is not hidden), `addedNew`;
+// `hidden` makes it unseen
+test('add a typed name nobody has, by choosing New: blank seen foes numbered Name 1..N, or hidden ones', () => {
   const fight = { groups: ['b1'], rows: [], thresholds: [] };
   const a = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { name: 'Bouncer', count: 3 }, idBase: 'j1' });
   assert.equal(a.refused, null);
@@ -451,7 +453,8 @@ test('add a typed name nobody has, by choosing New: blank unseen foes numbered N
   for (const r of a.rows) {
     assert.equal(r.kind, 'foe');
     assert.equal(r.neutral, false);
-    assert.equal(r.seen, false, 'a page-built row starts unseen');
+    assert.equal(r.seen, true, 'a "+ New" row starts seen');
+    assert.equal(r.addedNew, true);
     assert.equal(r.in, true);
     assert.equal(r.note, null, 'no note');
     assert.equal(r.hp, null);
@@ -464,6 +467,8 @@ test('add a typed name nobody has, by choosing New: blank unseen foes numbered N
   const more = M.joinRows({ model, derived: derivedOf(), state: here, fight: { ...fight, rows: a.rows }, add: { name: 'Bouncer', count: 2 }, idBase: 'j3' });
   assert.deepEqual(more.rows.map((r) => r.name), ['Bouncer 4', 'Bouncer 5']);
   assert.ok(M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { name: '   ', count: 2 }, idBase: 'j4' }).refused);
+  const hid = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { name: 'Lurker', count: 2, hidden: true }, idBase: 'j5' });
+  assert.deepEqual(hid.rows.map((r) => [r.name, r.seen, r.addedNew]), [['Lurker 1', false, true], ['Lurker 2', false, true]]);
   assert.equal(typeof M.blankRow, 'function', 'blankRow is exported');
 });
 

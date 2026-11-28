@@ -835,6 +835,79 @@ describe('a place typed tonight (plan 6a Task 7 / Global Constraints (typed plac
   });
 });
 
+// Changed on purpose (#897 k, Ant: "if they aren't added as a hidden name, then it shouldn't be hidden"). A foe the GM
+// makes up at the table with "+ New" (no note) starts seen, and the players' screen shows the name he typed, with its
+// number. The one widening of the fight rows, as a typed place is of the captions: only the typed name of a seen row
+// with no note that "+ New" made. One added hidden shows as an unseen foe ("Someone 1"); the seen switch then works both
+// ways. A withheld NPC, a GM alias, an unseen row and a Plan's own no-note foe line stay as they were.
+describe('a foe typed tonight (#897 k)', () => {
+  const RS = require('../lib/run-sheet/web/state');
+  const M = require('../lib/run-sheet/web/fight-math');
+  const model = readRunSheet(FIXTURE, S.PLAN, { party: S.PARTY });
+  const forbidden = forbiddenList(FIXTURE, model).map((x) => ({ ...x, hit: matcher(x) }));
+  const sandbox = { self: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'players', 'render.js'), 'utf8'), sandbox);
+  const render = sandbox.self.RunSheetPlayersRender.renderPlayers;
+  const view = (s) => forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => '0'.repeat(20) });
+  let n = 0;
+  const T0 = Date.parse('2026-11-20T19:00:00.000Z');
+  const act = (s, a) => RS.reduce(s, { id: `tf-${++n}`, ...a }, new Date(T0 + n * 60000).toISOString());
+  const gate = model.beats.find((b) => b.title === 'Ashfall Reckoning');
+  const join = (s, add) => {
+    const id = `tf-${++n}`;
+    const j = M.joinRows({ model, derived: RS.derive(model, s), state: s, fight: s.fight, add, idBase: id });
+    return RS.reduce(s, { id, type: 'fightJoin', fight: s.fight.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: add.name }, new Date(T0 + n * 60000).toISOString());
+  };
+  const names = (v) => v.panels[0].order.rows.map((r) => r.name);
+
+  it('a seen typed foe shows its name and number; one added hidden, and every note-based secret, do not', () => {
+    let s = RS.emptyState({ stateId: 's', session: 'x', plan: S.PLAN });
+    s = act(s, { type: 'move', pc: S.NOTES.ADA, to: { beat: gate.key, spot: null, title: gate.title } });
+    const id = `tf-${++n}`;
+    const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: gate.key, idBase: id });
+    s = RS.reduce(s, { id, type: 'fightStart', beat: gate.key, title: gate.title, groups: b.groups, rows: b.rows, thresholds: b.thresholds }, new Date(T0).toISOString());
+    const before = names(view(s));
+    const typed = 'Dock <b>Guard</b>';
+    s = join(s, { name: typed, count: 2 });
+    s = join(s, { name: 'Masked Stranger', count: 1, hidden: true });
+    const rows = s.fight.rows.filter((r) => !r.note && r.addedNew);
+    assert.deepEqual(rows.map((r) => [r.name, r.seen]), [[`${typed} 1`, true], [`${typed} 2`, true], ['Masked Stranger', false]]);
+    let v = view(s);
+    checkShape(v, 'typed foes');
+    const shown = names(v);
+    assert.ok(shown.includes(`${typed} 1`) && shown.includes(`${typed} 2`), `the typed names: ${shown}`);
+    // the rows before the adds are as they were; the one added hidden shows as the fixture's unseen word, numbered on
+    assert.deepEqual(shown.filter((x) => !x.startsWith('Dock ')).slice(0, before.length), before);
+    assert.deepEqual(shown.filter((x) => !x.startsWith('Dock ')).slice(before.length), ['Stranger 6']);
+    const texts = () => [JSON.stringify(v), render(v)];
+    for (const t of texts()) assert.ok(!t.includes('Masked Stranger'), 'a foe added hidden is not named');
+    assert.ok(!render(v).includes('<b>Guard</b>'), 'the name is text, never markup');
+    // Brother Venn is the Plan's ally, named in the fight before any add (as the side cases allow him)
+    const allowed = new Set(['Brother Venn']);
+    for (const x of forbidden) {
+      if (allowed.has(x.text) || (x.with && allowed.has(x.with))) continue;
+      for (const t of texts()) assert.ok(!x.hit(t), `"${x.text}" (${x.why}) reached the players`);
+    }
+    // the seen switch both ways: the hidden one seen shows its name; a seen one switched back goes to the unseen word
+    const masked = rows[2];
+    const guard2 = rows[1];
+    s = act(s, { type: 'seen', fight: s.fight.id, row: masked.id, on: true });
+    s = act(s, { type: 'seen', fight: s.fight.id, row: guard2.id, on: false });
+    v = view(s);
+    assert.ok(names(v).includes('Masked Stranger'));
+    assert.ok(!names(v).includes(`${typed} 2`));
+    for (const t of texts()) assert.ok(!t.includes(`${typed} 2`) && !t.includes('Dock &lt;b&gt;Guard&lt;/b&gt; 2'), 'switched back: its name goes');
+    // a no-note row that is no "+ New" (a Plan's own foe line, its words the Plan's), seen: still the unseen word
+    const planLine = { ...guard2, id: 'tf-plan', name: 'PLANLINE-5512 the cult enforcer', foeKey: `${gate.key}.foe.x`, addedNew: false, seen: true, in: true, unseenN: null };
+    const forged = { ...s, fight: { ...s.fight, rows: s.fight.rows.concat(planLine) } };
+    for (const t of [JSON.stringify(view(forged)), render(view(forged))]) assert.ok(!t.includes('PLANLINE'), 'a Plan\'s no-note foe line stays hidden');
+    // a note-based row marked as made up is no exception: its note's rules hold
+    const noted = s.fight.rows.find((r) => r.note && r.kind !== 'pc');
+    const forgedNote = { ...s, fight: { ...s.fight, rows: s.fight.rows.map((r) => (r.id === noted.id ? { ...r, addedNew: true, seen: false, name: 'NOTESECRET-6631' } : r)) } };
+    for (const t of [JSON.stringify(view(forgedNote)), render(view(forgedNote))]) assert.ok(!t.includes('NOTESECRET'), 'a note\'s row never goes by its typed name');
+  });
+});
+
 // Task 7 fix round 1, changed by Ant (the GM), who reversed review I3: "If the players go to a place that hasn't been
 // published, it should become visible and become published." A place need not publish to reach the players'
 // screen, but only the GM's own act puts it there: Move them, Fight here or Show. Never before; and the per-note

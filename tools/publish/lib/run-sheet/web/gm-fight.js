@@ -41,6 +41,8 @@
     ask: null, asked: {}, other: {}, addHits: [], addText: '', addCount: '1', mine: null,
     // what the last add has to say beside the Add box ("Toller Vance is one person: added once", #897 c), until the box changes
     addSay: '',
+    // "add hidden" on the Add line (#897 k): the next "+ New" foe goes in unseen; off again after that add
+    addHidden: false,
     // a stat box holding words that are not a number (review F5): { words, was }, kept through redraws
     // while the state's number is still the one it was marked against
     bad: {},
@@ -296,8 +298,10 @@
     if (box) box.value = '';
     const count = $('#fAddCount');
     if (count) count.value = '1';
+    const hidden = ui.addHidden;
+    ui.addHidden = false;
     if (note) addTo({ cast: note, count: n });
-    else addTo({ name, count: n }, `${name}${n > 1 ? ` ×${n}` : ''}`);
+    else addTo({ name, count: n, ...(hidden ? { hidden: true } : {}) }, `${name}${n > 1 ? ` ×${n}` : ''}`);
   }
   // What Add and Enter take: a cast note only when the typed words truly name it (a word's start, a near typo:
   // FM.enterChoice, Task 9 fix round 2), else a blank row by the typed name (a foe made up at the table, PRENTICE review
@@ -318,7 +322,7 @@
     const pick = FM.enterChoice(model().cast || [], name, RS.castSearch);
     const c = pick ? (model().cast || []).find((x) => x.note === pick.note) : null;
     const one = c && (c.type === 'npc' || c.type === 'pc');
-    return `Add ${c ? c.name : name}${n > 1 && !one ? ` \u00d7${n}` : ''}`;
+    return `Add ${c ? c.name : name}${n > 1 && !one ? ` \u00d7${n}` : ''}${!c && ui.addHidden ? ' (hidden)' : ''}`;
   }
   function drawAddLabel() {
     const b = $('#fAddGo');
@@ -1990,6 +1994,7 @@
       + contingencyAdds(f, d)
       + `<span class="addname"><input id="fAddName" value="${esc(ui.addText)}" placeholder="anyone, by name" autocomplete="off" aria-label="Add anyone in the cast to the fight"><span class="fhits" id="fHits">${hitsHTML()}</span></span>`
       + `<input id="fAddCount" type="number" min="1" max="20" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo" title="${esc(addLabel())}">${esc(addLabel())}</button>`
+      + `<button type="button" class="tg${ui.addHidden ? ' on' : ''}" id="fAddHidden" aria-pressed="${ui.addHidden}" title="${ui.addHidden ? 'The next new foe goes in hidden: the players see its unseen word until you mark it seen. Click: shown by name' : 'A new foe goes in seen: the players see the name you type. Click: add the next one hidden'}">add hidden</button>`
       + `<span class="note" id="fAddSay" role="status">${esc(ui.addSay)}</span></div>`;
     h += joinsHTML(f);
     if (ui.area) {
@@ -2029,7 +2034,7 @@
   }
   // The count box and the Add button are the Add control's own: a press on them keeps the list (type a name, set
   // the count, then pick "+ New").
-  const ADD_PARTS = '.addname, #fAddCount, #fAddGo';
+  const ADD_PARTS = '.addname, #fAddCount, #fAddGo, #fAddHidden';
   let closeOwed = false;
   const closeIfOwed = () => { if (!closeOwed) return; closeOwed = false; closeAddList(); };
   document.addEventListener('pointerdown', (ev) => {
@@ -2375,6 +2380,7 @@
       });
       return true;
     }
+    if (t.id === 'fAddHidden') { ui.addHidden = !ui.addHidden; RP.render(); RP.focusTo('#fAddHidden'); return true; }
     if (t.id === 'fAddGo') {
       const box = $('#fAddName');
       const text = (box || {}).value || '';

@@ -4054,4 +4054,51 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       assert.deepStrictEqual(p.errors, []);
     });
   });
+
+  // #897 k: a "+ New" foe starts seen and the players' screen shows its typed name; "add hidden" adds the next one
+  // unseen, and the row's seen switch then works both ways
+  it('GURPS: "+ New" foes go up by name; "add hidden" keeps one back until it is marked seen', async () => {
+    const run = await start('gurps');
+    const order = async () => {
+      const v = await (await fetch(`${run.base}/api/players/view`)).json();
+      const p = v.panels.find((x) => x.order);
+      return p ? p.order.rows.map((r) => r.name) : [];
+    };
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      await tap(page, '#fAddCount');
+      await page.type('2');
+      await tap(page, '#fAddName');
+      await page.type('Security Guard');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Security Guard 2") && p.saved === "Saved" && p.pending === 0');
+      assert.ok(['Security Guard 1', 'Security Guard 2'].every((n) => named(p, n).seen === true));
+      let names = await order();
+      assert.ok(names.includes('Security Guard 1') && names.includes('Security Guard 2'), `the players see them: ${names}`);
+      // the next one added hidden
+      assert.strictEqual(await attrOf(page, '#fAddHidden', 'aria-pressed'), 'false');
+      await tap(page, '#fAddHidden');
+      await page.waitFor('document.querySelector("#fAddHidden").getAttribute("aria-pressed") === "true"');
+      await tap(page, '#fAddName');
+      await page.type('Lurker');
+      await page.waitFor('document.getElementById("fAddGo").textContent === "Add Lurker (hidden)"');
+      await page.key('Enter');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Lurker") && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(named(p, 'Lurker').seen, false);
+      assert.strictEqual(await attrOf(page, '#fAddHidden', 'aria-pressed'), 'false', 'off again after that add');
+      names = await order();
+      assert.ok(!names.includes('Lurker'), `hidden: ${names}`);
+      // seen both ways: the Lurker marked seen goes up by name, a guard marked unseen comes down
+      const lurker = named(p, 'Lurker').id;
+      const guard2 = named(p, 'Security Guard 2').id;
+      await tap(page, `[data-fseen="${lurker}"]`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(lurker)}).seen === true && p.saved === "Saved" && p.pending === 0`);
+      await tap(page, `[data-fseen="${guard2}"]`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).seen === false && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.ok(names.includes('Lurker') && !names.includes('Security Guard 2') && names.includes('Security Guard 1'), `both ways: ${names}`);
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
 });

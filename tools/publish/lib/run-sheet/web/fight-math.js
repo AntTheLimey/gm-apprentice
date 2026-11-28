@@ -877,7 +877,8 @@
     const addGroup = (g) => { if (g && !(fight.groups || []).includes(g) && !out.groups.includes(g)) out.groups.push(g); };
 
     // A name nobody in the cast has (the GM chose "+ New"): `count` blank rows, built as every page-built row
-    // is, so each starts an unseen foe with no note. `Name 1 … Name N`, or the bare name for one; a second
+    // is, each a foe with no note, `addedNew`. It starts seen, so the players' screen shows the typed name (#897 k: a
+    // foe not added as hidden is not hidden), unless `hidden`. `Name 1 … Name N`, or the bare name for one; a second
     // add of the same name goes on from the highest number there.
     if (add && typeof add.name === 'string') {
       const name = add.name.replace(/\s+/g, ' ').trim();
@@ -892,7 +893,7 @@
       const foe = { key: null, note: null, name, ally: false, ac: null, hp: null, init: null };
       for (let i = 1; i <= n; i++) {
         const label = top === 0 && n === 1 ? name : `${name} ${top + i}`;
-        out.rows.push({ ...foeRowFrom(ctx, foe, { copy: null, in: true, name: label, foeKey: null }), id: id() });
+        out.rows.push({ ...foeRowFrom(ctx, foe, { copy: null, in: true, name: label, foeKey: null, seen: add.hidden !== true, addedNew: true }), id: id() });
       }
       return out;
     }
