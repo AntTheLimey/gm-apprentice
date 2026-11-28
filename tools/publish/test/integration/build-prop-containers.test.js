@@ -228,10 +228,12 @@ describe('a container listing groups by prop_group', () => {
   }, { sites: ['player'] });
   after(() => { flat.cleanup(); grouped.cleanup(); });
   const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
+  // a one-palette site's fixed mode (#885) is the only change since these were pinned
+  const withoutFixedMode = (t) => t.replace(/^<html lang="en" data-theme="(?:dark|light)">$/m, '<html lang="en">');
 
   it('a flat container is unchanged', () => {
-    assert.equal(sha(withoutCredit(flat.player.read('props', 'bookshelf.html'))), '05b2d31951664ed5e97104124218d8a4c91bfb3664a2199c146d223478a70d00');
-    assert.equal(sha(flat.gm.read('props', 'bookshelf.html')), '051ca089153f1d5fc79e772a1768863d9af44d097aa30eb7e4a193bf651ed291');
+    assert.equal(sha(withoutFixedMode(withoutCredit(flat.player.read('props', 'bookshelf.html')))), '05b2d31951664ed5e97104124218d8a4c91bfb3664a2199c146d223478a70d00');
+    assert.equal(sha(withoutFixedMode(flat.gm.read('props', 'bookshelf.html'))), '051ca089153f1d5fc79e772a1768863d9af44d097aa30eb7e4a193bf651ed291');
   });
 
   it('a container page prints its groups under headings, the sealed item last and bare', () => {

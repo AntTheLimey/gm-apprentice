@@ -98,9 +98,17 @@ function previewsAttr() { return linkPreviews !== 'off' ? ` data-previews="${lin
 // is synchronous and sets it before rendering any page. Pass it explicitly instead if
 // builds ever run concurrently in one process.
 let colorModeHead = '';
-function configureColorMode(head) { colorModeHead = head || ''; }
+// A site with one palette has one mode: `fixedMode` ('dark' or 'light') is written on <html> as data-theme, so every
+// light-mode rule (the GURPS sheet's tints among them) follows the palette, not the reader's OS setting (#885).
+let fixedMode = null;
+function configureColorMode(head, fixed) {
+  colorModeHead = head || '';
+  fixedMode = !colorModeHead && (fixed === 'dark' || fixed === 'light') ? fixed : null;
+}
 function colorModeHeadHtml() { return colorModeHead ? `\n  ${colorModeHead}` : ''; }
 function colorModeEnabled() { return Boolean(colorModeHead); }
+// The <html> tag's data-theme attribute for a one-palette site ('' when the reader picks).
+function htmlThemeAttr() { return fixedMode ? ` data-theme="${fixedMode}"` : ''; }
 
 // The vault's extra stylesheets (player_site.theme.stylesheets) the build copied, as file names under css/extra/, set
 // once per build by configureExtraStylesheets before any page renders, as the colour-mode script is. Every page links
@@ -144,7 +152,7 @@ function baseShell({ title, siteTitle, cssHref, navHtml, rootHref, content, bann
     ? scripts.map(s => `<script src="${s}"></script>`).join('\n')
     : '';
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en"${htmlThemeAttr()}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">${colorModeHeadHtml()}
@@ -310,4 +318,5 @@ module.exports = {
   extraStylesheetTags,
   EXTRA_CSS_DIR,
   colorModeEnabled,
+  htmlThemeAttr,
 };

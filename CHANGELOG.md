@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.154] — 2026-11-28
+
+### Fixed
+
+- A site with one palette (your own colours, or no genre) stays in that palette's light or dark on every reader's screen, so a GURPS sheet's shaded rows (hit locations, encumbrance) no longer turn pale and unreadable on a dark site when the reader's computer is in light mode.
+
 ## [1.12.153] — 2026-11-28
 
 ### Changed
