@@ -4253,7 +4253,8 @@ describe('quick figures for new foes, all at once (#897 e)', { skip: browserSkip
       await page.waitFor('document.querySelector("#fQuick")');
       assert.match(await text(page, '#fQuickQ'), /^Same stats for all 3 Dock Guards\?/);
       assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#fQuick [data-fq]"), (b) => b.dataset.fq)'), ['speed', 'skill', 'dodge', 'parry', 'hp', 'dr']);
-      await page.waitFor('document.activeElement === document.querySelector(\'[data-fq="speed"]\')');
+      // the cursor stays in the first new row's first box (Task 36); the strip is a click away
+      await tap(page, '[data-fq="speed"]');
       await page.type('5.5');
       for (const [k, v] of [['skill', '12'], ['dodge', '8'], ['parry', '9'], ['hp', '11']]) { await tap(page, `[data-fq="${k}"]`); await page.type(v); }
       await page.key('Enter');
@@ -4270,6 +4271,7 @@ describe('quick figures for new foes, all at once (#897 e)', { skip: browserSkip
       await tap(page, '[data-faddnew]');
       await page.waitFor('document.querySelector("#fQuick")');
       assert.match(await text(page, '#fQuickQ'), /^Quick figures for Lookout\?/);
+      await tap(page, '[data-fq="skill"]');
       await page.key('Escape');
       p = await until(page, '!document.querySelector("#fQuick") && p.saved === "Saved" && p.pending === 0');
       assert.strictEqual(named(p, 'Lookout').hp, null);
@@ -4278,7 +4280,8 @@ describe('quick figures for new foes, all at once (#897 e)', { skip: browserSkip
       await page.type('Runner');
       await page.waitFor('document.querySelector("[data-faddnew]")');
       await tap(page, '[data-faddnew]');
-      await page.waitFor('document.activeElement === document.querySelector(\'[data-fq="speed"]\')');
+      await page.waitFor('document.querySelector("#fQuick")');
+      await tap(page, '[data-fq="speed"]');
       await page.type('fast');
       await page.key('Enter');
       await page.waitFor('document.querySelector(\'[data-fq="speed"]\').getAttribute("aria-invalid") === "true"');

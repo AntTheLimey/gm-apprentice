@@ -296,7 +296,8 @@
     ui.addSay = j.once ? `${j.once} is one person: added once` : '';
     RP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carried(d), planned: Boolean(add.group || add.beat) });
     // new foes made up at the table: one strip of quick figures for all of them (#897 e); Later goes on as before
-    if (typeof add.name === 'string' && j.rows.length && quickFigures().length) { openQuick(j.rows.map((r) => r.id), add.name); return; }
+    // (the cursor still goes to the first new row's first empty box, as Task 36 has it; the strip is a click away)
+    if (typeof add.name === 'string' && j.rows.length && quickFigures().length) ui.quick = { ids: j.rows.map((r) => r.id), name: String(add.name).replace(/\s+/g, ' ').trim(), vals: {}, bad: {} };
     pickBlank(j.rows.map((r) => r.id));
   }
   // The Add box's way in: a cast note (`note`), or a typed name nobody has (`name`: a blank row, no note).
@@ -2084,11 +2085,6 @@
   const quickFigures = () => (rules().quickFigures || []).filter((q) => q && typeof q.key === 'string');
   // a figure's check: the panel's own (its STAT entry), else the row's max HP or AC box
   const quickOk = (key) => (STAT[boxStat(key)] ? STAT[boxStat(key)].ok : key === 'max' ? STAT.fmax.ok : key === 'ac' ? STAT.fac.ok : /^\d{1,3}$/);
-  function openQuick(ids, name) {
-    ui.quick = { ids, name: String(name).replace(/\s+/g, ' ').trim(), vals: {}, bad: {} };
-    RP.render();
-    RP.focusTo(attr('data-fq', quickFigures()[0].key));
-  }
   function quickHTML() {
     const q = ui.quick;
     if (!q) return '';
@@ -2105,8 +2101,8 @@
   function closeQuick(later) {
     const q = ui.quick;
     ui.quick = null;
-    if (later && q) { pickBlank(q.ids); RP.render(); return; }
     RP.render();
+    if (later && q) { pickBlank(q.ids); return; }
     RP.focusTo('#fAddName');
   }
   // Apply: the figures on the first new row, then Same for all from it (the one copy the fight already has), so every
