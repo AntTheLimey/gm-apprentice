@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.160] — 2026-11-29
+
+### Fixed
+
+- The run sheet: arrowing through a fight row's status list on Windows or Linux no longer adds a status per key press. Enter, or leaving the list, adds the one shown; Esc puts it back.
+
 ## [1.12.159] — 2026-11-28
 
 ### Added

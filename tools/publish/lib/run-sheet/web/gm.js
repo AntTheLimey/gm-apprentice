@@ -808,7 +808,8 @@
     G.drafts = {};
     document.querySelectorAll('#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat').forEach((el) => { if (el.value) G.drafts[focusKey(el)] = el.value; });
     // the box being typed in keeps its words too (an end-panel box changes the state only on blur)
-    const typing = sel && a.closest && a.closest('#sheet, #side') && /^(INPUT|TEXTAREA)$/.test(a.tagName) ? a.value : null;
+    // and a status list keeps the status arrowed to and not yet added (#867)
+    const typing = sel && a.closest && a.closest('#sheet, #side') && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || (a.matches && a.matches('select[data-fstatus]'))) ? a.value : null;
     render();
     if (typing !== null) { const el = document.querySelector(sel); if (el) el.value = typing; }
     for (const [k, v] of Object.entries(G.drafts)) { const el = k && document.querySelector(k); if (el && !el.value) el.value = v; }
