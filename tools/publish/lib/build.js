@@ -29,7 +29,7 @@ const { real, resolveGmFolder, gmFolderProblem, insideGitWorkTree, gmPage, write
 const { publishView: sharedPublishView } = require('./published-view');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads, pcOwnThreads, newestFirst } = require('./shared-threads');
 const { createMarks, markKinds, sanitize, unmark, withoutMarked } = require('./gm-marks');
-const { generateThemeCSS, googleFontNames, FONT_FORMATS, fontOutputPath } = require('./theme');
+const { generateThemeCSS, paletteScheme, googleFontNames, FONT_FORMATS, fontOutputPath } = require('./theme');
 const fontsLib = require('./fonts');
 const { KINDS, parseMoments, momentsHtml } = require('./story-moments');
 const { buildStorySpine, probeSpine, chapterShownMarkdown, gmStoryNotes, storyPagesFor, chapterOfSession, chapterMatchesSession, chapterStatus, characterStoryGroup } = require('./story-spine');
@@ -1860,9 +1860,11 @@ function buildSite(options) {
   // Only a genre preset ships two palettes. A custom palette has one, and theme.css writes
   // it after the preset, so with one set a toggle would change nothing visible.
   const twoPalettes = Boolean(genrePreset) && !publishConfig.theme.palette;
+  // One palette is one mode: the palette's own lightness (the built-in palette is light), else, for a genre the tool
+  // does not know, style.css's plain dark base (#885).
   configureColorMode(twoPalettes
     ? headScript(publishConfig.theme.default_mode, storageKey(config.siteUrl || config.siteTitle || configDir))
-    : '');
+    : '', publishConfig.theme.palette ? paletteScheme(publishConfig.theme.palette) : 'dark');
   if (!twoPalettes && publishConfig.theme.default_mode !== 'system') {
     console.warn(`${nm('player_site.theme.default_mode')} "${publishConfig.theme.default_mode}" has no effect: `
       + `it needs a genre preset (${nm('player_site.theme.genre')}) and no custom ${nm('player_site.theme.palette')}, the themes with two palettes`);

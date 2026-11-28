@@ -1,5 +1,5 @@
 const { escapeHtml, campaignImageSrc, isWebImageAddress } = require('../processor');
-const { colorModeHeadHtml, previewsAttr, extraStylesheetTags, pageTypeAttr, footerHtml } = require('./base');
+const { colorModeHeadHtml, htmlThemeAttr, previewsAttr, extraStylesheetTags, pageTypeAttr, footerHtml } = require('./base');
 
 // The 404 page loads the previews script like every page, from the site root; nothing when off.
 function previewsScriptTag(href) {
@@ -39,7 +39,7 @@ function fourOhFourTemplate(config) {
     : '';
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en"${htmlThemeAttr()}>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">${colorModeHeadHtml()}
