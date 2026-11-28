@@ -729,3 +729,60 @@ describe('the damage rolls to make', () => {
     assert.strictEqual(p.$('.th-dmg-how').textContent, 'Make 1 damage roll for each attack that hits.');
   });
 });
+
+// #897 i: the GM page passes the fight's foes. "Which foe" fills the defence box with the foe's best live defence and
+// shows its defences as chips; under a ranged attack Parry is out (B376). Typing still wins. The damage to roll is at the
+// top. The player site passes no foes and draws none of it.
+describe('the GM page\'s foe list and damage line', () => {
+  const { El } = require('./helpers/tohit-dom');
+  const FOES = [
+    { id: 'r1', name: 'Security Guard 1', defences: [{ key: 'dodge', label: 'Dodge', value: 8 }, { key: 'parry', label: 'Parry', value: 9 }, { key: 'block', label: 'Block', value: null }] },
+    { id: 'r2', name: 'Masked Shooter', defences: [{ key: 'dodge', label: 'Dodge', value: 9 }] },
+  ];
+  const gm = (foes = FOES) => {
+    const p = load(dataBlock());
+    const box = p.body.appendChild(new El('div'));
+    box.id = 'gm-box';
+    clear(p);
+    assert.ok(p.api.mountIn(box, dataBlock(), { narrow: true, foes }));
+    return p;
+  };
+  // the page's own calculator out of the way, so ids are the GM box's
+  function clear(p) { const own = p.body.querySelector('#tohit-calc'); if (own) own.children.length = 0; }
+  const chips = (p) => p.all('#th-foechips button').map((b) => [b.textContent, b.attrs['aria-pressed'], Boolean(b.disabled)]);
+  it('melee: the best defence fills the box, every defence a chip; a chip switches; typing wins', () => {
+    const p = gm();
+    p.set('#th-weapon', 'Hatchet');
+    assert.deepStrictEqual(p.all('#th-foewho option').map((o) => o.textContent), ['No one picked: type a defence', 'Security Guard 1', 'Masked Shooter']);
+    p.set('#th-foewho', 'r1');
+    assert.strictEqual(p.$('#th-foe').value, '9', 'Parry 9 beats Dodge 8');
+    assert.deepStrictEqual(chips(p), [['Dodge 8', 'false', false], ['Parry 9', 'true', false]]);
+    p.fire(p.$('#th-foedef-dodge'), 'click');
+    assert.strictEqual(p.$('#th-foe').value, '8');
+    assert.deepStrictEqual(chips(p).map((c) => c[1]), ['true', 'false']);
+    p.set('#th-foe', 11);
+    assert.deepStrictEqual(chips(p).map((c) => c[1]), ['false', 'false'], 'a typed defence wins');
+    assert.match(p.$('#th-notes').textContent, /Against a defence of 11/);
+  });
+  it('ranged: Parry is disabled and said why; the best is then Dodge', () => {
+    const p = gm();
+    p.set('#th-weapon', 'Blaster pistol');
+    p.set('#th-foewho', 'r1');
+    assert.strictEqual(p.$('#th-foe').value, '8');
+    assert.deepStrictEqual(chips(p), [['Dodge 8', 'true', false], ['Parry 9', 'false', true]]);
+    assert.strictEqual(p.$('#th-noparry').textContent, 'No parry against a beam or bullet.');
+  });
+  it('the damage to roll is at the top, rapid fire said', () => {
+    const p = gm();
+    p.set('#th-weapon', 'Hatchet');
+    assert.match(p.$('#th-dmghead').textContent, /^On a hit, roll .*cut \(Hatchet\)$/);
+    p.set('#th-weapon', 'Blaster pistol');
+    p.set('#th-shots', 3);
+    assert.match(p.$('#th-dmghead').textContent, /^On a hit, roll 3d burn \(Blaster pistol\)\. Rapid fire: one more hit for each 1 you make it by, up to 3: see below$/);
+  });
+  it('the player site: no list, no damage line at the top', () => {
+    const p = load(dataBlock());
+    assert.strictEqual(p.$('#th-foewho'), null);
+    assert.strictEqual(p.$('#th-dmghead'), null);
+  });
+});
