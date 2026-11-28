@@ -9,7 +9,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
-## [1.12.158] — 2026-11-28
+## [1.12.153] — 2026-11-28
 
 ### Changed
 
