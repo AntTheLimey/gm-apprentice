@@ -1497,11 +1497,15 @@
     if (!t) return;
     // a place the vault has is that place, as Move them takes it (PRENTICE #913 review 4)
     const known = FM ? FM.enterChoice(knownPlaces(), t, RS.castSearch) : null;
-    if (known && known.note && FM.sameName(known.name, t)) { openPlacePanel(known.note); return; }
-    const had = (G.state.improvised || []).find((i) => i.newPlace && FM && FM.sameName(i.title, t));
-    // the reducer keys it `pn-<action id>`, as Move them keys one; this is the id act() gives the next action
-    const key = had ? had.key : `pn-${`${G.clientId}-${G.seq + 1}`.replace(/\./g, '-')}`;
-    if (!had) act({ type: 'addPlace', name: t });
+    // its name or one of its aliases, whole (PRENTICE re-check b)
+    const names = (k) => [k.name, ...(k.aliases || [])].filter(Boolean);
+    if (known && known.note && names(knownPlaces().find((k) => k.note === known.note) || known).some((n) => FM.sameName(n, t))) { openPlacePanel(known.note); return; }
+    const find = () => (G.state.improvised || []).find((i) => i.newPlace && FM && FM.sameName(i.title, t));
+    if (!find()) act({ type: 'addPlace', name: t });
+    // its key read back from the state: the reducer keys it by the action's own id (PRENTICE re-check c)
+    const made = find();
+    if (!made) return;
+    const key = made.key;
     act({ type: 'openPanel', group: key });
     touch(key);
   }
@@ -2693,8 +2697,9 @@
     }
     // Enter in a person's place search takes its first hit (#913)
     if (ev.key === 'Enter' && d.pshowfind) {
-      const top = pshowChoices(t.value)[0];
-      if (top) { if (G.ui.pshowPick) delete G.ui.pshowPick[d.pshowfind]; if (G.ui.pshowHits) delete G.ui.pshowHits[d.pshowfind]; showPersonAt(d.pshowfor, `p:${top.note}`); }
+      // what the typed words truly name, as Move them takes it; else the hits stay for a click (PRENTICE re-check a)
+      const top = FM ? FM.enterChoice(knownPlaces(), t.value, RS.castSearch) : null;
+      if (top && top.note) { if (G.ui.pshowPick) delete G.ui.pshowPick[d.pshowfind]; if (G.ui.pshowHits) delete G.ui.pshowHits[d.pshowfind]; showPersonAt(d.pshowfor, `p:${top.note}`); }
       ev.preventDefault();
       return;
     }
