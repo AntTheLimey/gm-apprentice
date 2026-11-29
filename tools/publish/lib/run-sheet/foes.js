@@ -223,4 +223,107 @@ function foesFor(beat, index, seen = new Set(), carried = null, sides = null, sy
   return { foes, treasure, warnings };
 }
 
-module.exports = { foesOf, foesFor, sideOf, beatCanFight };
+// ---- a group note's stat lines (#880) ----
+// A group note (npc_group, faction, organization) holds several kinds of foe, each its own stat line, in any shape a
+// GM writes one: a heading or a line in bold names the kind ("⭐ Moreau's Veterans (all use this stat line)",
+// "Female Nurses (x6)", "4 gunmen"), and its figures follow, under sub-headings (Characteristics, Derived, Skills...)
+// or none. Each kind is read with the system's own reader, as a note's block is; a kind with no HP is no line.
+const COUNTED = /[([]\s*[x×]\s*(\d{1,3})\s*[)\]]|\s[x×]\s*(\d{1,3})\s*$/iu;
+// the words a stat block's own parts go by: a heading of one of these is a part of the kind above it, never a kind
+const PART = /^(?:characteristics|derived(?:\s+\w+)?|stats|statistics|stat block|attributes|skills|combat skills|other skills|attacks|combat attacks|weapons|armou?r|notes|traits(?:\s*[/&]\s*notes)?|special(?:\s+\w+)?|abilities|sanity(?:\s+loss)?|morale|tactics|gm notes|behaviou?r\b.*|spells|equipment|gear|(?:bonus\s+|legendary\s+|lair\s+|mythic\s+)?actions|reactions|traits|features|powers|skills?\s*&\s*\w+|melee|ranged|defen[cs]es)\s*:?$/i;
+const plainTitle = (t) => String(t).replace(/[*_`\\]/g, '').replace(/\s+/g, ' ').trim();
+// a title with its leading marks (a star, an emoji, a list number) gone
+const bare = (t) => plainTitle(t).replace(/^[^\p{L}\d]+/u, '').replace(/^\d+\.\s*/, '').trim();
+function headOf(line) {
+  const h = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/.exec(line);
+  if (h) return bare(h[2]);
+  // a line wholly in bold, short, with no figures but a count: "**⭐ Netmenders (x4)**"
+  const b = /^\s*\*\*(.+?)\*\*\s*$/.exec(line);
+  if (!b) return null;
+  const t = bare(b[1]);
+  // a leading count is the kind's own ("**4 gunmen**", CodeRabbit #908); any other figure makes it a line of figures
+  if (!t || t.length > 70 || /\d/.test(t.replace(COUNTED, '').replace(/^\d{1,3}\s+(?=\p{L})/u, ''))) return null;
+  return t;
+}
+// The label and count a kind's title gives: brackets and what follows a spaced dash or a colon go; "(x6)" or a leading
+// number is the count.
+function labelOf(title) {
+  let t = title;
+  let count = 1;
+  const c = COUNTED.exec(t);
+  if (c) { count = Number(c[1] || c[2]); t = t.replace(COUNTED, ' '); }
+  t = t.replace(/\s*\([^)]*\)/g, ' ').split(/\s+[—–-]\s+|:/)[0].replace(/\s+/g, ' ').trim();
+  const lead = /^(\d{1,3})\s+(\p{L}.*)$/u.exec(t);
+  if (lead) { count = Number(lead[1]); t = lead[2]; }
+  return { label: t, count: Math.max(1, Math.min(20, count)) };
+}
+// A line holding a run of figures ("STR 70, CON 70, DEX 60", "STR 55 | CON 60 | HP 12", "STR 75 CON 70 DEX 65") is put
+// one figure to a line, as the systems' readers take a block; a table row (it starts with |) is left as it is.
+const FIGURE = String.raw`(?:STR|CON|SIZ|DEX|INT|POW|APP|EDU|HP|MP|SAN|Luck|DB|Build|Move|MOV|Armou?r|ST|DX|IQ|HT|Will|Per|FP|Speed|Basic Speed|Dodge|Parry|Block|DR|AC|Init(?:iative)?)`;
+const FIGURE_AT = new RegExp(String.raw`(?:^|[\s,.;|*])${FIGURE}\b[\s*:]*[+-]?\d`, 'g');
+function oneFigureALine(line) {
+  if (/^\s*\|/.test(line) || (line.match(FIGURE_AT) || []).length < 2) return [line];
+  const flat = line.replace(/\*\*/g, '').replace(/^\s*[*\-\u2022]\s+/, '');
+  return flat.split(new RegExp(String.raw`\s*[,;|\u00b7]\s*|\.\s+|\s+(?=${FIGURE}\b[\s:]*[+-]?\d)`)).map((x) => x.replace(/\.\s*$/, '').trim()).filter(Boolean);
+}
+// a line giving a kind's HP: "HP 12", "**HP:** 11", "**Hit Points** 22"
+const HP_AT = /(?:^|[\s,.;|*])(?:HP|Hit Points)\b[\s*:]*\d/i;
+function kindsOf(body) {
+  const lines = String(body == null ? '' : body).replace(/\r\n?/g, '\n').split('\n');
+  let fence = false;
+  // each line with the kind title it could open, a heading's or a bold line's
+  const cand = lines.map((line) => {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    const head = fence ? null : headOf(line);
+    return head && !PART.test(head) ? { head, bold: !/^#{1,6}[ \t]/.test(line) } : null;
+  });
+  // the lines from i to the next title
+  const runHasHp = (i) => {
+    for (let j = i + 1; j < lines.length && !cand[j]; j++) if (HP_AT.test(lines[j])) return true;
+    return false;
+  };
+  const kinds = [];
+  let cur = null;
+  let curHp = false;
+  lines.forEach((line, i) => {
+    const c = cand[i];
+    // a bold line after a kind that has its HP opens another only when its own lines give one (CodeRabbit #908): a
+    // bold note or trait ("**• They run when two are down.**") stays in its kind
+    if (c && !(c.bold && cur && curHp && !runHasHp(i))) {
+      cur = { title: c.head, lines: [] };
+      curHp = false;
+      kinds.push(cur);
+      return;
+    }
+    if (!cur) return;
+    if (HP_AT.test(line)) curHp = true;
+    // a heading inside a kind is written as a bold line, so the kind's text is one block for the system's reader
+    cur.lines.push(...(/^#{1,6}[ \t]/.test(line) ? [`**${plainTitle(line.replace(/^#+/, ''))}**`] : oneFigureALine(line)));
+  });
+  return kinds;
+}
+// groupLines(notePath, index, system) -> [{ label, count, foe }]: `foe` a fight row's foe object (its key the line's
+// own), [] for a note that is no group or holds no line with figures.
+function groupLines(notePath, index, system = DND) {
+  if (!index.has(notePath)) return [];
+  const note = index.read(notePath);
+  if (!GROUP_TYPES.has(String((note.fm || {}).type || '').toLowerCase())) return [];
+  const out = [];
+  kindsOf(note.body).forEach((k) => {
+    const { label, count } = labelOf(k.title);
+    if (!label) return;
+    const text = `### Stats\n\n${k.lines.join('\n')}`;
+    // the system reads the kind as a person's note: its own frontmatter for the one read
+    const one = Object.create(index);
+    one.read = (p) => (p === notePath ? { fm: { type: 'npc', name: label }, body: text } : index.read(p));
+    const read = system.readFoe({ notePath, index: one, text });
+    if (!read.stats || !read.nums || read.nums.hp === null || read.nums.hp === undefined) return;
+    const e = { notePath, n: 1, info: { name: label, type: 'npc_group', stats: read.stats, treasure: '' }, nums: read.nums, hpStart: read.hpStart ?? null,
+      fpStart: read.fpStart ?? null, prepNote: null, side: { ally: false, allyFrom: null, allyBy: null } };
+    const [foe] = rows([e], `group.${notePath}#${out.length + 1}`, null, system);
+    out.push({ label, count, foe });
+  });
+  return out;
+}
+
+module.exports = { foesOf, foesFor, sideOf, beatCanFight, groupLines, GROUP_TYPES };

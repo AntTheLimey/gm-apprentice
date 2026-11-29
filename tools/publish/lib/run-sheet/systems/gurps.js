@@ -12,7 +12,7 @@ const { pairs, firstOf, leadingNumber, poolMax, poolNow, clean, firstLine } = re
 const { deriveGurps, drFigure } = require('../web/gurps-math');
 const { extractSections } = require('../../processor');
 const { parseGurps } = require('../../templates/gurps/parse');
-const { buildVitals } = require('../../templates/gurps/live-data');
+const { buildVitals, buildLevels, buildItems } = require('../../templates/gurps/live-data');
 const { sections } = require('../plan-text');
 
 const FOE_TYPES = new Set(['npc', 'creature']);
@@ -333,7 +333,13 @@ function readPc({ body, fm }) {
     const ht = ((model.attributes || {}).primary || {}).HT;
     const magic = magicOf(model, text);
     const drByLocation = drByLocationOf(model);
-    return { numbers: { hpNow: v.hp.cur, hpMax: v.hp.max, fpNow: v.fp.cur, fpMax: v.fp.max,
+    // the player site's roster figures (#897 b): what js/gurps-live.js deriveLive reads, so the players' turn order
+    // shows Move and Dodge as the party board does (encumbrance, gravity), never a second derivation
+    // (the levels and items as buildLiveData reads them; a sheet with no gear still has its levels)
+    const lv = buildLevels(model);
+    const roster = lv ? { levels: lv.levels, items: buildItems(model), vitals: v,
+      ...(model.gravity != null ? { gravity: model.gravity, bodyWeight: model.bodyWeight } : {}), ...(model.gravityFx ? { gravityFx: model.gravityFx } : {}) } : null;
+    return { ...(roster ? { roster } : {}), numbers: { hpNow: v.hp.cur, hpMax: v.hp.max, fpNow: v.fp.cur, fpMax: v.fp.max,
       speed: figure(v.basicSpeed), dx: figure(v.dx), ht: figure(ht && ht.value), ...sheetDefences(model), ...magic.numbers, ...(drByLocation ? { drByLocation } : {}) },
     ...(magic.spells ? { spells: magic.spells } : {}) };
   } catch (e) {
@@ -375,6 +381,19 @@ function describeGurps(id) {
   // The quick figures a GM makes up at the table come first (Task 36, Ant 2026-11-24: "the NPC speed is 5.0, main
   // combat skill is 12, his dodge is 8 and parry is 9, his HP is 10"): Speed, Skill, Dodge, Parry, Block and HP max
   // (the row's own max too), then ST, HT and DX, which work out what was not typed, and DR. FP max is on the row.
+  // the figures the Add line's strip offers for new foes, all at once (#897 e): the quick ones a GM makes up
+  // the players' turn-order table (#897 b), as the player site's party roster has it: Basic Speed, HP and FP with a bar
+  // and a third mark, Move and Dodge as the sheet's encumbrance and a Reeling or Tired halving leave them (`roster`, from
+  // js/gurps-live.js deriveLive); a foe's wound by GURPS's thresholds (a third of HP: Reeling, B419)
+  r.players = {
+    cols: [{ label: 'Speed', field: 'ini', places: 2 }, { label: 'HP', now: 'hp', max: 'max', bar: 'red' }, { label: 'FP', now: 'fp', max: 'fpMax', bar: 'blue' },
+      { label: 'Move', roster: 'move' }, { label: 'Dodge', roster: 'dodge' }],
+    wound: { low: 1 / 3, words: ['Unhurt', 'Hurt', 'Reeling', 'Down'] },
+    // Reeling and Tired halve Move and Dodge (B419, B426): marked on a PC's row, each with its tint on the screen
+    halving: [{ text: 'Reeling', tint: 'hot' }, { text: 'Tired', tint: 'cold' }],
+  };
+  r.quickFigures = [{ key: 'speed', label: 'Speed' }, { key: 'skill', label: 'Skill' }, { key: 'dodge', label: 'Dodge' },
+    { key: 'parry', label: 'Parry' }, { key: 'hp', label: 'HP' }, { key: 'dr', label: 'DR' }];
   r.panelBoxes = [
     { key: 'speed', label: 'Speed', readout: true }, { key: 'skill', label: 'Skill', readout: 'set' }, { key: 'dodge', label: 'Dodge', readout: true },
     { key: 'parry', label: 'Parry' }, { key: 'block', label: 'Block' }, { key: 'hp', label: 'HP' },
@@ -385,7 +404,13 @@ function describeGurps(id) {
   r.words = {
     ...r.words, hp: 'HP', ac: '', temp: '', initiative: 'Basic Speed', initBox: 'Spd', longRest: '', advancement: 'One line each, e.g. 3 character points', bloodied: '', noBlock: '',
     pcLine: [{ word: 'HP', now: 'hpNow', max: 'hpMax' }, { word: 'FP', now: 'fpNow', max: 'fpMax' }, { word: 'Speed', now: 'speed' }],
-    entryPlaceholder: '-7 / +3 / f-2',
+    // a short placeholder keeps the row narrow (#897 g: 13 letters made the box 112 px, the widest item a row has, as
+    // CoC's was before Task 38); the whole hint is the box's title and description
+    entryPlaceholder: '-7 / +3\u2026',
+    // the whole hint: the box's title and description (#897 f), as CoC's has
+    entryHint: 'Damage -7 (or 2d+1 cr, 9 imp vitals), healing +3, FP f-2',
+    // GURPS rolls no initiative: the order is by Basic Speed (#897 b)
+    orderTitle: 'Turn order by Basic Speed',
     // a caster's box: a spell is paid with f-3 (FP) or e-3 (Energy Reserve)
     casterPlaceholder: '\u2726 f-3',
     entryInvalid: 'Type -7 or 7 (injury), 9 imp vitals, 9 cut left arm (the side first) or 2d+1 cr (a hit), +3 (healing), f-2 (FP) or e-2 (Energy Reserve)',

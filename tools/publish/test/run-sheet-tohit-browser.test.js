@@ -375,6 +375,49 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
     });
   });
 
+  // #897 i: "Which foe" lists the fight's ticked foes in turn order; a pick fills the defence box with its best live
+  // defence (a Parry never against a ranged attack) and the damage to roll is at the top from the start
+  it('"Which foe" fills the defence from Bouncer 2\'s defences, and the damage to roll is in view', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await bouncers(page, run);
+      const b2 = named(p, 'Bouncer 2').id;
+      await fromOther(run, [{ type: 'setStat', fight: p.fight.id, row: b2, key: 'dodge', value: 8 }, { type: 'setStat', fight: p.fight.id, row: b2, key: 'parry', value: 9 }]);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).parry === 9`);
+      p = await selasTurn(page, p);
+      await tap(page, '#fToHit');
+      p = await dialogUp(page);
+      const head = await page.evaluate('(() => { const e = document.querySelector("#th-dmghead"); const r = e.getBoundingClientRect(); return { text: e.textContent, seen: e.checkVisibility(), top: r.top, bottom: r.bottom, w: r.width, ht: r.height, h: innerHeight }; })()');
+      assert.match(head.text, /^On a hit, roll /);
+      // a hidden heading has a zero box that sits "on screen" too (CodeRabbit #908): it must be seen and have a size
+      assert.ok(head.seen && head.w > 0 && head.ht > 0, `the damage line is shown: ${JSON.stringify(head)}`);
+      assert.ok(head.top >= 0 && head.bottom <= head.h, `the damage line is on screen: ${JSON.stringify(head)}`);
+      const want = p.fight.rows.filter((r) => r.in && r.kind !== 'pc' && r.kind !== 'lair').map((r) => r.name);
+      await tap(page, '#tohitDlg details[data-g="foe"] summary');
+      await page.waitFor('document.querySelector("#th-foewho") && document.querySelector("#th-foewho").checkVisibility()');
+      assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#th-foewho option"), (o) => o.textContent).slice(1)'), want);
+      await page.choose('#th-foewho', 'Bouncer 2');
+      const ranged = await page.evaluate('document.querySelector("#th-mode") ? /Ranged/.test(document.querySelector("#th-mode").textContent) : null');
+      await page.waitFor(`document.querySelector("#th-foe").value === ${q(ranged ? '8' : '9')}`);
+      // Reset lets the foe go with everything else: its defence does not come back on the rebuild (CodeRabbit #908).
+      // The actions row sits at the dialog's top, scrolled away while the foe group is open.
+      await page.evaluate('document.querySelector("#th-reset").scrollIntoView({ block: "center" })');
+      await tap(page, '#th-reset');
+      await page.waitFor('document.querySelector("#th-foe").value === "" && document.querySelector("#th-foewho").value === ""');
+      // picked again from nothing, it fills the box again
+      if (!(await page.evaluate('document.querySelector("#th-foewho").checkVisibility()'))) await tap(page, '#tohitDlg details[data-g="foe"] summary');
+      await page.waitFor('document.querySelector("#th-foewho").checkVisibility()');
+      await page.choose('#th-foewho', 'Bouncer 2');
+      await page.waitFor(`document.querySelector("#th-foe").value === ${q(ranged ? '8' : '9')}`);
+      await tap(page, '#th-foedef-dodge');
+      await page.waitFor('document.querySelector("#th-foe").value === "8" && document.querySelector("#th-foedef-dodge").getAttribute("aria-pressed") === "true"');
+      await tap(page, '#th-foe');
+      await page.key('Backspace');
+      await page.type('12');
+      await page.waitFor('document.querySelector("#th-foedef-dodge").getAttribute("aria-pressed") === "false" && /defence of 12/.test(document.querySelector("#th-notes").textContent)');
+    });
+  });
+
   it("a PC's shock and manoeuvre are read from the row at every open: what an earlier open left in the calculator's memory never stays", async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {

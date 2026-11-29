@@ -413,6 +413,41 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
       });
     });
 
+    // #897 a: the crew row puts the crew on the players' screen where the record has them, in one click; opening the
+    // page places nothing, and a record that names no place offers no button
+    it(`"Show on players' screen" on the crew row places the crew where the record has them (${width})`, async () => {
+      const run = await startRec();
+      await withPage({ width, height: HEIGHT }, async (page) => {
+        await page.goto(`${run.base}?probe=1`);
+        await settled(page);
+        const before = await api(run, '/api/players/view');
+        assert.deepStrictEqual(before.panels, [], 'opening the page places nobody');
+        assert.deepStrictEqual((await stateOf(run)).positions, {}, 'and holds no position');
+        assert.strictEqual(run.filer.calls.length, 0, 'and files nothing');
+        const btn = '#where .wrow [data-wshow]';
+        assert.strictEqual(await page.evaluate(`document.querySelector(${JSON.stringify(btn)}).textContent`), "Show on players' screen");
+        const v = await inView(page, btn);
+        assert.ok(v.found && v.whole && v.hit, `the button is on the first screen: ${JSON.stringify(v)}`);
+        await page.click(btn);
+        await settled(page);
+        await page.waitFor('!document.querySelector("#where .wrow [data-wshow]")');
+        const view = await api(run, '/api/players/view');
+        assert.strictEqual(view.panels.length, 1);
+        assert.strictEqual(view.panels[0].caption, 'The Salt Inn');
+        assert.deepStrictEqual(view.panels[0].pcs.map((p) => p.name), ['Joss', 'Mirren', 'Pell', 'Yarrow']);
+        const s = await stateOf(run);
+        assert.strictEqual(Object.keys(s.positions).length, 4);
+        assert.ok(!s.events.some((l) => /\bmove/i.test(l.text || '')), `placing the crew logs no move: ${JSON.stringify(s.events)}`);
+        assert.deepStrictEqual((await probe(page)).errors, []);
+      });
+      const bare = await startRec({ noPlace: true });
+      await withPage({ width, height: HEIGHT }, async (page) => {
+        await page.goto(`${bare.base}?probe=1`);
+        await settled(page);
+        assert.strictEqual(await page.evaluate('document.querySelector("#where .wrow [data-wshow]")'), null, 'no place on the record, no button');
+      });
+    });
+
     it(`with nowhere to go, the off-screen line says Move them first, then offers back (${width})`, async () => {
       const run = await startRec({ noPlace: true });
       const YARROW = 'Characters/PCs/Yarrow Tide.md';
@@ -843,4 +878,36 @@ describe('the audit\'s frustrations on the no-Plan page (Task 9)', { skip: brows
       });
     });
   }
+});
+
+// #897 d at one width: the pane holding the fight's cut is open beside the order at 1449
+describe('the no-Plan fight\'s jot buttons', { skip: browserSkip() }, () => {
+  // #897 d: a no-Plan fight offers no Plan words ("Bargain offered.", "Contingency fired."); "<name> dropped." names the
+  // row the GM last hurt, and every jot button says it writes that line to the fight's notes
+  it(`the jot buttons on a no-Plan fight: only "<name> dropped.", for the row last hurt`, async () => {
+    const run = await startRec();
+    await withPage({ width: 1449, height: HEIGHT }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      await page.click(`#where .wrow [data-fplace="${SALT}"]`);
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
+      await page.waitFor('document.querySelector("#fightCut")');
+      const jots = () => page.evaluate('Array.from(document.querySelectorAll("#fightCut [data-fjot]"), (b) => [b.textContent, b.title])');
+      assert.deepStrictEqual(await jots(), [], 'nobody hurt yet: no jot buttons');
+      const p = await probe(page);
+      const pc = p.fight.rows.find((r) => r.kind === 'pc' && r.in && typeof r.hp === 'number');
+      await page.click(`[data-fhp="${pc.id}"]`);
+      await page.type('-3');
+      await page.key('Enter');
+      await page.waitFor(`(() => { const p = ${PROBE}; const r = p && p.fight && p.fight.rows.find((x) => x.id === ${JSON.stringify(pc.id)}); return r && r.hp === ${pc.hp - 3} && p.saved === 'Saved' && p.pending === 0; })()`);
+      await page.waitFor('document.querySelector("#fightCut [data-fjot]")');
+      const line = `${pc.name} dropped.`;
+      assert.deepStrictEqual(await jots(), [[`Jot: ${line}`, `Writes "${line}" to the fight's notes`]]);
+      await page.click('#fightCut [data-fjot]');
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === 'Saved' && p.pending === 0 && p; })()`);
+      assert.ok((await stateOf(run)).jots.some((j) => j.text === line), 'the line is jotted');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
 });

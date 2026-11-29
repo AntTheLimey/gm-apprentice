@@ -19,6 +19,7 @@
   const RP = window.RunSheetPage;
   const TH = window.__gurpsTohit;
   const FM = window.RunSheetFightMath;
+  const GMath = window.RunSheetGurpsMath || null;
   if (!RP || !TH || typeof TH.mountIn !== 'function') return;
   const { esc } = RP;
   const $ = (s) => document.querySelector(s);
@@ -76,6 +77,22 @@
       evaluate: count(counts.evaluate),
       posture: prone ? posture.prone : 0,
     };
+  }
+
+  // The fight's ticked foes in turn order, with their defences as the fight has them now (#897 i): "Which foe" in the
+  // calculator. The GM page's own names (a hidden foe's real one); none of it reaches the players.
+  function foesNow() {
+    const d = RP.derived && RP.derived();
+    const f = d && d.fight;
+    if (!f || !f.view) return [];
+    const m = RP.model() || {};
+    const D = (m.rules && ((m.rules.fight && m.rules.fight.defences) || m.rules.defences)) || null;
+    return f.view.rows.filter((r) => r.in && r.kind !== 'pc' && r.kind !== 'lair').map((r) => {
+      const live = GMath && D ? GMath.liveDefences(r, D) || {} : {};
+      // a used Block goes as used (CodeRabbit #908): the calculator never makes it the default, and its chip says so
+      const defences = Object.values(live).filter((x) => x && !x.none && isNum(x.value)).map((x) => ({ key: x.key, label: x.label, value: x.value, ...(x.used ? { used: true } : {}) }));
+      return { id: r.id, name: r.gmName, defences };
+    });
   }
 
   // ---- the dialog ----
@@ -170,7 +187,7 @@
     const own = ui.row && (typedOn ? ui.row.kind !== 'pc' : ui.row.note === ui.from);
     const initial = own ? initialOf(rowOf(ui.row.id) || ui.row, data) : undefined;
     empty.hidden = true;
-    const drew = TH.mountIn(box, data, { storageKey: key, narrow: true, ...(initial ? { initial } : {}) });
+    const drew = TH.mountIn(box, data, { storageKey: key, narrow: true, foes: foesNow(), ...(initial ? { initial } : {}) });
     ui.mounted = drew ? (initial ? 'row' : 'plain') : null;
     if (!drew) say('Nothing on that sheet the calculator can use.');
     RP.probe();

@@ -268,7 +268,11 @@ async function addNew(page, name, count) {
   await page.type(name);
   await page.waitFor('document.querySelector("[data-faddnew]")');
   if (count !== undefined) { await tap(page, '#fAddCount'); await page.type(String(count)); }
+  const was = await page.evaluate('document.querySelectorAll("#side ol.to > li[data-frow]").length');
   await tap(page, '[data-faddnew]');
+  // the add's rows are in the page at once, its save a moment later, and the redraw the server's answer makes can come
+  // under the next press on a slow machine (CI, #908): the next step waits for the add to be saved (#852's rule)
+  await until(page, `document.querySelectorAll("#side ol.to > li[data-frow]").length > ${was} && p.saved === "Saved" && p.pending === 0`);
 }
 
 describe('the fight: adding anyone, by real input', { skip: browserSkip() }, () => {
@@ -452,7 +456,9 @@ describe('10a: the right pane holds the fight\'s beat', { skip: browserSkip() },
         ifs: Boolean(document.querySelector('#fightCut table.ifs')), jots: document.querySelectorAll('#fightCut [data-fjot]').length })`);
       let o = await only();
       assert.deepStrictEqual([o.cut, o.beats, o.sections, o.whole], [true, 0, 0, true], `the cut alone: ${JSON.stringify(o)}`);
-      assert.ok(o.pts > 0 && o.who && o.ifs && o.jots === 3, `points, who, if-they and the jots: ${JSON.stringify(o)}`);
+      // #897 d changed this on purpose: two jots (Bargain, Contingency: the Plan has a contingency beat); "<name> dropped."
+      // comes once a row is hurt or set Out
+      assert.ok(o.pts > 0 && o.who && o.ifs && o.jots === 2, `points, who, if-they and the jots: ${JSON.stringify(o)}`);
       sane(await P(page), 'cut');
       // full beat ↓, then Cut it down
       await tap(page, '#fightCut [data-pane="beat"]');
@@ -825,10 +831,12 @@ describe('10c: the folds', { skip: browserSkip() }, () => {
       sane(p, 'room again');
       await page.resize(1280, 762);
       p = await until(page, 'p.layout.railFolded');
-      // a GM click opens it: the pane narrows or folds, nothing scrolls sideways
+      // a GM click opens it. #897 g changed this on purpose: opening a column never folds the other (the pane narrows to
+      // its least, or the rail opens over the order where even that leaves no room), and nothing scrolls sideways
+      const was = p.layout.folded;
       await tap(page, '#railOpen');
       p = await until(page, '!p.layout.railFolded');
-      assert.ok(p.layout.folded, 'the pane folds to give the room');
+      assert.strictEqual(p.layout.folded, was, 'the pane stays as it was');
       sane(p, 'rail opened at 1280');
     });
   });

@@ -116,6 +116,8 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
       // a caster's spells as the sheet writes them, for the fight panel's fold (GURPS, Task 10)
       ...(typeof read.spells === 'string' && read.spells ? { spells: read.spells } : {}),
       ...(read.note ? { prepNote: read.note } : {}),
+      // GURPS's roster figures for the players' turn order (#897 b): deriveLive's input, never sent as is
+      ...(read.roster ? { roster: read.roster } : {}),
     });
   }
   pcs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));

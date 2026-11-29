@@ -118,12 +118,20 @@ describe('run sheet systems', () => {
     }
   });
 
+  // #897 f: every system's damage box has a hint: D&D's, and PF2e's (which reads as D&D's until it fights)
+  it('the damage box has a hint for D&D and PF2e', () => {
+    for (const id of ['dnd-5e-2024', 'pf2e']) assert.equal(systemFor(id).describe().words.entryHint, 'Damage -37, healing +8, temp HP t5', id);
+  });
   it('describe gives plain JSON with every key, and the fight part cut from it', () => {
     const r = systemFor('dnd-5e-2024').describe();
     assert.deepEqual(JSON.parse(JSON.stringify(r)), r);
     assert.deepEqual(Object.keys(r).sort(), ['autoOut', 'consequences', 'defences', 'family', 'fight', 'fights', 'firearmBonus',
       'hpFloor', 'id', 'initDecimals', 'initiative', 'label', 'manoeuvres', 'marks', 'orderFixed', 'panelBoxes', 'pools',
-      'prompts', 'rowNumbers', 'statuses', 'tiredAt', 'toggles', 'vitals', 'words', 'wounding'].sort());
+      'players', 'prompts', 'quickFigures', 'rowNumbers', 'statuses', 'tiredAt', 'toggles', 'vitals', 'words', 'wounding'].sort());
+    // #897 e added quickFigures on purpose: the Add line's strip for new foes, each system's own
+    assert.deepEqual(r.quickFigures.map((x) => x.key), ['max', 'ac']);
+    assert.deepEqual(systemFor('gurps-4e').describe().quickFigures.map((x) => x.label), ['Speed', 'Skill', 'Dodge', 'Parry', 'HP', 'DR']);
+    assert.deepEqual(systemFor('coc-7e').describe().quickFigures.map((x) => x.label), ['DEX', 'Fighting', 'Dodge', 'HP']);
     const FIGHT = ['initiative', 'initDecimals', 'orderFixed', 'hpFloor', 'autoOut', 'marks', 'tiredAt', 'prompts',
       'firearmBonus', 'pools', 'wounding', 'consequences', 'defences', 'manoeuvres'];
     assert.deepEqual(Object.keys(r.fight).sort(), FIGHT.slice().sort());

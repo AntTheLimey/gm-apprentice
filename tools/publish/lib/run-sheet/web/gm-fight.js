@@ -39,6 +39,16 @@
     fightId: null, peek: null, peekTurn: null,
     area: false, sel: {}, ahalf: {}, spend: {}, areaDmg: '',
     ask: null, asked: {}, other: {}, addHits: [], addText: '', addCount: '1', mine: null,
+    // what the last add has to say beside the Add box ("Toller Vance is one person: added once", #897 c), until the box changes
+    addSay: '',
+    // "add hidden" on the Add line (#897 k): the next "+ New" foe goes in unseen; off again after that add
+    addHidden: false,
+    // a group note's stat lines on offer under the Add line (#880): { note, ticks: { at: true }, counts: { at: words } }
+    offer: null,
+    // the row last hurt or set Out, read off the order as it changes (#897 d, lastHurt): { fight, hp, out, last }
+    hurt: null,
+    // the strip after a "+ New" add (#897 e): { ids, name, vals: { key: words }, bad: { key: true } }, until Apply or Later
+    quick: null,
     // a stat box holding words that are not a number (review F5): { words, was }, kept through redraws
     // while the state's number is still the one it was marked against
     bad: {},
@@ -270,6 +280,10 @@
     startFight(key);
   }
 
+  // What the Add box searches: the cast, and the group notes with stat lines (#880), which open their offer
+  const groupsOf = () => model().groups || [];
+  const groupOf = (note) => groupsOf().find((g) => g.note === note) || null;
+  const addCast = () => (model().cast || []).concat(groupsOf().map((g) => ({ note: g.note, name: g.name, type: 'group', aliases: g.aliases || [] })));
   function addTo(add, label) {
     const s = state();
     const f = s.fight;
@@ -279,11 +293,17 @@
     const j = FM.joinRows({ model: model(), derived: d, state: s, fight: f, add, idBase: id });
     if (j.refused) { RP.note(j.refused, { id: `refused:${id}` }); return; }
     if (!j.rows.length && !j.tick.length && !j.groups.length) return;
+    ui.addSay = j.once ? `${j.once} is one person: added once` : '';
     RP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carried(d), planned: Boolean(add.group || add.beat) });
+    // new foes made up at the table: one strip of quick figures for all of them (#897 e); Later goes on as before
+    // (the cursor still goes to the first new row's first empty box, as Task 36 has it; the strip is a click away)
+    if (typeof add.name === 'string' && j.rows.length && quickFigures().length) ui.quick = { ids: j.rows.map((r) => r.id), name: String(add.name).replace(/\s+/g, ' ').trim(), vals: {}, bad: {} };
     pickBlank(j.rows.map((r) => r.id));
   }
   // The Add box's way in: a cast note (`note`), or a typed name nobody has (`name`: a blank row, no note).
   function addByName(note, name) {
+    // a group note adds nothing by itself: its stat lines are offered, each to tick in (#880)
+    if (note && groupOf(note)) { openOffer(note); return; }
     const n = Math.max(1, Math.min(20, Math.floor(Number(ui.addCount)) || 1));
     ui.addText = '';
     ui.addHits = [];
@@ -293,8 +313,11 @@
     if (box) box.value = '';
     const count = $('#fAddCount');
     if (count) count.value = '1';
-    if (note) addTo({ cast: note, count: n });
-    else addTo({ name, count: n }, `${name}${n > 1 ? ` ×${n}` : ''}`);
+    if (note) { addTo({ cast: note, count: n }); return; }
+    // only a new foe takes "add hidden" (CodeRabbit #908): one from the cast leaves it on for the next new one
+    const hidden = ui.addHidden;
+    ui.addHidden = false;
+    addTo({ name, count: n, ...(hidden ? { hidden: true } : {}) }, `${name}${n > 1 ? ` ×${n}` : ''}`);
   }
   // What Add and Enter take: a cast note only when the typed words truly name it (a word's start, a near typo:
   // FM.enterChoice, Task 9 fix round 2), else a blank row by the typed name (a foe made up at the table, PRENTICE review
@@ -302,9 +325,28 @@
   function addTop(text) {
     const name = String(text || '').replace(/\s+/g, ' ').trim();
     if (!name) return false;
-    const pick = FM.enterChoice(model().cast || [], name, RS.castSearch);
+    const pick = FM.enterChoice(addCast(), name, RS.castSearch);
     if (pick) addByName(pick.note); else addByName(null, name);
     return true;
+  }
+  // What Add (and Enter) will add, on the button (#897 c): "Add Security Guard ×5" for a new foe, "Add Toller Vance" for
+  // a note the words name (a named NPC or a PC is one, whatever the count); plain "Add" with nothing typed.
+  function addLabel() {
+    const name = String(ui.addText || '').replace(/\s+/g, ' ').trim();
+    if (!name) return 'Add';
+    const n = Math.max(1, Math.min(20, Math.floor(Number(ui.addCount)) || 1));
+    const pick = FM.enterChoice(addCast(), name, RS.castSearch);
+    const c = pick ? addCast().find((x) => x.note === pick.note) : null;
+    if (c && c.type === 'group') return `Add from ${c.name}\u2026`;
+    const one = c && (c.type === 'npc' || c.type === 'pc');
+    // a new foe says how the players will see it (PRENTICE review 2): its typed name, unless added hidden
+    return `Add ${c ? c.name : name}${n > 1 && !one ? ` \u00d7${n}` : ''}${c ? '' : ui.addHidden ? ' (hidden)' : ' (shown by name)'}`;
+  }
+  function drawAddLabel() {
+    const b = $('#fAddGo');
+    if (b) { const t = addLabel(); b.textContent = t; b.title = t; }
+    const say = $('#fAddSay');
+    if (say) say.textContent = ui.addSay;
   }
   const groupPcs = (key) => ((RP.groups().find((g) => g.key === key) || {}).pcs || []);
   const groupWho = (key) => groupPcs(key).map((p) => first(pcName(p))).join(', ');
@@ -1969,7 +2011,11 @@
     h += `<div class="fadd"><span class="muted">Add:</span> ${others.map((g) => `<button type="button" data-faddgroup="${esc(g.key)}">+ ${esc(addWho(g.key))} at ${esc(RP.groupLabel(g.key, d))}</button>`).join(' ')}`
       + contingencyAdds(f, d)
       + `<span class="addname"><input id="fAddName" value="${esc(ui.addText)}" placeholder="anyone, by name" autocomplete="off" aria-label="Add anyone in the cast to the fight"><span class="fhits" id="fHits">${hitsHTML()}</span></span>`
-      + `<input id="fAddCount" type="number" min="1" max="20" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo">Add</button></div>`;
+      + `<input id="fAddCount" type="number" min="1" max="20" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo" title="${esc(addLabel())}">${esc(addLabel())}</button>`
+      + `<button type="button" class="tg${ui.addHidden ? ' on' : ''}" id="fAddHidden" aria-pressed="${ui.addHidden}" title="${ui.addHidden ? 'The next new foe goes in hidden: the players see its unseen word until you mark it seen. Click: shown by name' : 'A new foe goes in seen: the players see the name you type. Click: add the next one hidden'}">add hidden</button>`
+      + `<span class="note" id="fAddSay" role="status">${esc(ui.addSay)}</span>${groupAdds(f, d) ? ` ${groupAdds(f, d)}` : ''}</div>`;
+    h += offerHTML();
+    h += quickHTML();
     h += joinsHTML(f);
     if (ui.area) {
       const n = f.rows.filter((r) => ui.sel[r.id] && r.in).length;
@@ -2008,7 +2054,7 @@
   }
   // The count box and the Add button are the Add control's own: a press on them keeps the list (type a name, set
   // the count, then pick "+ New").
-  const ADD_PARTS = '.addname, #fAddCount, #fAddGo';
+  const ADD_PARTS = '.addname, #fAddCount, #fAddGo, #fAddHidden';
   let closeOwed = false;
   const closeIfOwed = () => { if (!closeOwed) return; closeOwed = false; closeAddList(); };
   document.addEventListener('pointerdown', (ev) => {
@@ -2029,7 +2075,7 @@
   // does (PRENTICE's PR review 2)
   function reopenAddList(t) {
     if (!t || t.id !== 'fAddName' || !t.value.trim() || ui.addHits.length) return;
-    ui.addHits = FM.addChoices(model().cast || [], t.value, RS.castSearch);
+    ui.addHits = FM.addChoices(addCast(), t.value, RS.castSearch);
     const box = $('#fHits');
     if (box) box.innerHTML = hitsHTML();
   }
@@ -2037,6 +2083,105 @@
   document.addEventListener('focusin', (ev) => reopenAddList(ev.target));
   document.addEventListener('pointerup', () => { if (closeOwed) setTimeout(closeIfOwed, 0); }, true);
   document.addEventListener('pointercancel', closeIfOwed, true);
+  // ---- quick figures for new foes, all at once (#897 e): never required, never blocking ----
+  const quickFigures = () => (rules().quickFigures || []).filter((q) => q && typeof q.key === 'string');
+  // a figure's check: the panel's own (its STAT entry), else the row's max HP or AC box
+  const quickOk = (key) => (STAT[boxStat(key)] ? STAT[boxStat(key)].ok : key === 'max' ? STAT.fmax.ok : key === 'ac' ? STAT.fac.ok : /^\d{1,3}$/);
+  function quickHTML() {
+    const q = ui.quick;
+    if (!q) return '';
+    const n = q.ids.filter((id) => rowById(id)).length;
+    if (!n) return '';
+    const many = n > 1;
+    const ask = many ? `Same stats for all ${n} ${q.name}s?` : `Quick figures for ${q.name}?`;
+    const box = (x) => `<label class="fql">${esc(x.label)}<input type="text" data-fq="${esc(x.key)}" value="${esc(q.vals[x.key] || '')}" autocomplete="off" inputmode="${x.key === 'speed' ? 'decimal' : 'numeric'}"${q.bad[x.key] ? ' aria-invalid="true"' : ''} aria-label="${esc(`${x.label} for ${many ? `all ${n}` : q.name}`)}"></label>`;
+    const hint = Object.keys(q.bad).length ? 'That box needs a plain number.' : 'Any box left empty stays empty. Enter applies, Escape closes.';
+    return `<div class="fquick" id="fQuick" role="group" aria-labelledby="fQuickQ"><p class="q" id="fQuickQ">${esc(ask)} <span class="muted">${many ? 'Give them once; each keeps its own HP after that.' : 'Leave it for later if you like.'}</span></p>`
+      + `<div class="fqf">${quickFigures().map(box).join('')}<button type="button" id="fQuickGo" class="primary">${many ? `Apply to all ${n}` : 'Apply'}</button><button type="button" id="fQuickNo">Later</button></div>`
+      + `<p class="note" id="fQuickHint">${esc(hint)}</p></div>`;
+  }
+  function closeQuick(later) {
+    const q = ui.quick;
+    ui.quick = null;
+    RP.render();
+    if (later && q) { pickBlank(q.ids); return; }
+    RP.focusTo('#fAddName');
+  }
+  // Apply: the figures on the first new row, then Same for all from it (the one copy the fight already has), so every
+  // row starts from them and keeps its own HP from then on
+  function applyQuick() {
+    const q = ui.quick;
+    if (!q) return;
+    const box = (k) => document.querySelector(attr('data-fq', k));
+    q.bad = {};
+    const got = [];
+    for (const x of quickFigures()) {
+      const el = box(x.key);
+      const v = String(el ? el.value : q.vals[x.key] || '').trim();
+      q.vals[x.key] = v;
+      if (!v) continue;
+      if (!quickOk(x.key).test(v)) { q.bad[x.key] = true; continue; }
+      got.push([x.key, /^[+-]?\d+(?:\.\d+)?$/.test(v) ? Number(v) : v]);
+    }
+    if (Object.keys(q.bad).length) { RP.render(); RP.focusTo(attr('data-fq', Object.keys(q.bad)[0])); return; }
+    const ids = q.ids.filter((id) => rowById(id));
+    if (!got.length || !ids.length) { closeQuick(false); return; }
+    const src = ids[0];
+    for (const [k, v] of got) {
+      if (k === 'max') F({ type: 'setMax', row: src, max: v });
+      else if (k === 'ac') F({ type: 'setAc', row: src, ac: v });
+      else F({ type: 'setStat', row: src, key: k, value: v });
+    }
+    if (ids.length > 1) F({ type: 'sameForAll', row: src });
+    const names = ids.map((id) => rowById(id)).filter(Boolean).map((r) => r.gmName || r.name);
+    ui.addSay = `Given to ${names.length > 1 ? `${names[0]} to ${names[names.length - 1]}` : names[0]}.`;
+    closeQuick(false);
+  }
+
+  // ---- a group note's stat lines (#880): offered to tick in, never required ----
+  function openOffer(note) {
+    const g = groupOf(note);
+    if (!g) return;
+    ui.addText = '';
+    ui.addHits = [];
+    const box = $('#fAddName');
+    if (box) box.value = '';
+    ui.offer = { note, ticks: {}, counts: Object.fromEntries(g.lines.map((l, i) => [i, String(l.count)])) };
+    RP.render();
+    RP.focusTo(attr('data-foffert', '0'));
+  }
+  function offerPicks() {
+    const o = ui.offer;
+    const g = o && groupOf(o.note);
+    if (!g) return [];
+    return g.lines.map((l, i) => ({ at: i, label: l.label, count: Math.max(1, Math.min(20, Math.floor(Number(o.counts[i])) || 1)) })).filter((p) => o.ticks[p.at]);
+  }
+  function takeOffer() {
+    const picks = offerPicks();
+    if (!picks.length) return;
+    const note = ui.offer.note;
+    ui.offer = null;
+    addTo({ lines: { note, picks: picks.map((p) => ({ at: p.at, count: p.count })) } }, picks.map((p) => `${p.label}${p.count > 1 ? ` \u00d7${p.count}` : ''}`).join(', '));
+  }
+  // The group notes this fight already names (its beat's who line links one, or a row has its note), each a button that
+  // opens its offer
+  function groupAdds(f, d) {
+    const b = (d.beats || []).find((x) => x.key === f.beat);
+    const named = new Set(f.rows.map((r) => r.note).concat(((b && b.who) || []).map((w) => w.note)).filter(Boolean));
+    return groupsOf().filter((g) => named.has(g.note) && !(ui.offer && ui.offer.note === g.note))
+      .map((g) => `<button type="button" data-foffergroup="${esc(g.note)}" title="${esc(`The stat lines in ${g.name}: tick the ones this fight uses`)}">+ from ${esc(g.name)}</button>`).join(' ');
+  }
+  function offerHTML() {
+    const o = ui.offer;
+    const g = o && groupOf(o.note);
+    if (!g) return '';
+    const n = offerPicks().length;
+    const line = (l, i) => `<span class="oline"><label><input type="checkbox" data-foffert="${i}" ${o.ticks[i] ? 'checked' : ''}> ${esc(l.label)}</label>`
+      + `<input type="number" min="1" max="20" data-fofferc="${i}" value="${esc(o.counts[i])}" aria-label="How many ${esc(l.label)}">`
+      + `<span class="muted">${esc(`HP ${l.foe.hp}`)}</span></span>`;
+    return `<div class="foffer" id="fOffer" role="group" aria-label="${esc(`Stat lines in ${g.name}`)}"><span class="muted">From ${esc(g.name)}: tick the ones in this fight</span>`
+      + `${g.lines.map(line).join('')}<button type="button" id="fOfferGo" class="primary" ${n ? '' : 'disabled'}>Add ticked</button><button type="button" id="fOfferNo">Close</button></div>`;
+  }
   function hitsHTML() {
     return ui.addHits.map((c) => (c.isNew
       ? `<button type="button" class="new" data-faddnew="${esc(c.name)}">${esc(c.label)}</button>`
@@ -2060,12 +2205,37 @@
       return `<li class="${st}"><button class="ptb ${st}" data-pt="${esc(p.key)}" data-beat="${esc(b.key)}" type="button" title="${esc(RP.PT_TITLE[st])}" aria-label="${esc(RP.PT_TITLE[st])}">${PT[st]}</button><span class="pt-t">${lit.has(p.key) ? '<b class="now">NOW</b> ' : ''}${p.textHtml || esc(p.text)}</span>${RP.ptAltHTML(p, b, st)}</li>`;
     }).join('')}</ul>`;
   }
+  // The row the GM last hurt or set Out (#897 d), read off the order as it changes by any route (the damage box, a card,
+  // another window): a row whose HP fell, or that went Out, since the last look. Null until one has.
+  function lastHurt(f) {
+    if (!ui.hurt || ui.hurt.fight !== f.id) ui.hurt = { fight: f.id, hp: null, out: {}, last: null };
+    const h = ui.hurt;
+    const rows = f.view.rows;
+    if (h.hp) {
+      for (const r of rows) {
+        const was = h.hp[r.id];
+        if ((isNum(was) && isNum(r.hp) && r.hp < was) || (r.out && !h.out[r.id])) h.last = r.id;
+      }
+    }
+    h.hp = Object.fromEntries(rows.map((r) => [r.id, r.hp]));
+    h.out = Object.fromEntries(rows.map((r) => [r.id, Boolean(r.out)]));
+    return rows.find((r) => r.id === h.last && r.in) || null;
+  }
+  // The jot buttons (#897 d): "<name> dropped." for the row last hurt or set Out; a Plan's own words only where the
+  // Plan has them: Bargain offered on a Plan sheet, Contingency fired where the session has a contingency beat.
+  function jotsHTML(d, f) {
+    const hurt = lastHurt(f);
+    const lines = [];
+    if (hurt) lines.push(`${hurt.gmName} dropped.`);
+    if (!model().record) lines.push('Bargain offered.');
+    if (d.beats.some((x) => x.contingency)) lines.push('Contingency fired.');
+    if (!lines.length) return '';
+    return `<div class="bbtns">${lines.map((t) => `<button type="button" data-fjot="${esc(t)}" title="${esc(`Writes "${t}" to the fight's notes`)}">Jot: ${esc(t)}</button>`).join('')}</div>`;
+  }
   function cutHTML(d) {
     const f = d.fight;
     const b = d.beats.find((x) => x.key === f.beat);
-    const acting = actingOf(f).row;
-    const jots = `<div class="bbtns">${[['dropped', `${acting ? acting.gmName : 'Someone'} dropped.`], ['bargain', 'Bargain offered.'], ['contingency', 'Contingency fired.']]
-      .map(([k, t]) => `<button type="button" data-fjot="${esc(t)}" title="Jot it to the fight's beat">Jot: ${esc(t)}</button>`).join('')}</div>`;
+    const jots = jotsHTML(d, f);
     if (!b) return `<div class="cut gone" id="fightCut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
     const lit = f.view.lit;
     let h = `<div class="cut" id="fightCut"><h2>⚔ ${esc(b.title)} <a class="lk" data-pane="beat" title="The whole beat in this pane">full beat ↓</a></h2>`;
@@ -2112,7 +2282,7 @@
     // count, Roll, Next, the area box…) are found by it.
     focusAttrs: ['data-fini', 'data-fhp', 'data-fmax', 'data-fac', 'data-ffpmax', 'data-fother', 'data-fstatus', 'data-ftick', 'data-fsel',
       'data-fseen', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
-      'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew',
+      'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup', 'data-fq',
       'data-fspend', 'data-fafter', 'data-fjot', 'data-fight', 'data-fplace', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
       'data-fshockset', 'data-fdef', 'data-fpdef', 'data-fretreat', 'data-fman', 'data-fmand', 'data-fmanrow',
       'data-fmelee', 'data-fmdice', 'data-fmdopen', 'data-fmlvl', 'data-fmx', 'data-fmout', 'data-fdmgdb', 'data-fdmgimp', 'data-fdmgx', 'data-fdmgclose',
@@ -2329,6 +2499,12 @@
       });
       return true;
     }
+    if (t.id === 'fQuickGo') { applyQuick(); return true; }
+    if (t.id === 'fQuickNo') { closeQuick(true); return true; }
+    if (d.foffergroup) { openOffer(d.foffergroup); return true; }
+    if (t.id === 'fOfferGo') { takeOffer(); return true; }
+    if (t.id === 'fOfferNo') { ui.offer = null; RP.render(); RP.focusTo('#fAddName'); return true; }
+    if (t.id === 'fAddHidden') { ui.addHidden = !ui.addHidden; RP.render(); RP.focusTo('#fAddHidden'); return true; }
     if (t.id === 'fAddGo') {
       const box = $('#fAddName');
       const text = (box || {}).value || '';
@@ -2383,7 +2559,8 @@
     if (d.fdef || d.fpdef) { const [rid, k] = split(d.fdef || d.fpdef); defend(rid, k, d.fdef ? 'data-fdef' : 'data-fpdef'); return true; }
     if (d.fman) { const [rid, k] = split(d.fman); pickManoeuvre(rid, k, null); return true; }
     if (d.fmand) { const [rid, k] = split(d.fmand); pickManoeuvre(rid, 'all-out defence', k); return true; }
-    if (d.fmanrow) { ui.peek = f.turn === d.fmanrow ? null : d.fmanrow; RP.render(); RP.focusTo(attr('data-fmanrow', d.fmanrow)); return true; }
+    // the row's panel, whoever it is: on a PC's own turn the panel shows a foe unless this row is picked (#897 h)
+    if (d.fmanrow) { ui.peek = d.fmanrow; ui.peekTurn = f.turn; RP.render(); RP.focusTo(attr('data-fmanrow', d.fmanrow)); return true; }
     if (d.fretreat) { const x = rowById(d.fretreat); if (x) F({ type: 'retreat', row: x.id, on: !x.retreat }); return true; }
     if (d.fmelee) { const [rid, k] = split(d.fmelee); meleeStart(rid, k); return true; }
     if (d.fmdice) { const [rid, n] = split(d.fmdice); meleeDice(rid, Number(n)); return true; }
@@ -2683,6 +2860,8 @@
     const t = ev.target;
     const d = (t && t.dataset) || {};
     if (ev.isComposing) return;
+    // the quick-figures strip (#897 e): Enter applies, Escape closes it (as Later)
+    if (d.fq !== undefined && (ev.key === 'Enter' || ev.key === 'Escape')) { ev.preventDefault(); if (ev.key === 'Enter') applyQuick(); else closeQuick(true); return; }
     if (ev.key === 'Escape' && t.closest && t.closest(ADD_PARTS) && closeAddList()) {
       const box = $('#fAddName');
       if (box) box.focus();
@@ -2880,11 +3059,19 @@
     if (t.dataset && t.dataset.fhp !== undefined) markPending(t);
     if (t.id === 'fAddName') {
       ui.addText = t.value;
-      ui.addHits = FM.addChoices(model().cast || [], t.value, RS.castSearch);
+      ui.addHits = FM.addChoices(addCast(), t.value, RS.castSearch);
       const box = $('#fHits');
       if (box) box.innerHTML = hitsHTML();
     }
     if (t.id === 'fAddCount') ui.addCount = t.value;
+    if (ui.offer && t.dataset && t.dataset.fofferc !== undefined) ui.offer.counts[t.dataset.fofferc] = t.value;
+    if (ui.quick && t.dataset && t.dataset.fq !== undefined) { ui.quick.vals[t.dataset.fq] = t.value; t.removeAttribute('aria-invalid'); delete ui.quick.bad[t.dataset.fq]; }
+    if (ui.offer && t.dataset && t.dataset.foffert !== undefined) {
+      if (t.checked) ui.offer.ticks[t.dataset.foffert] = true; else delete ui.offer.ticks[t.dataset.foffert];
+      const go = $('#fOfferGo');
+      if (go) go.disabled = !offerPicks().length;
+    }
+    if (t.id === 'fAddName' || t.id === 'fAddCount') { ui.addSay = ''; drawAddLabel(); }
     if (t.id === 'fAreaDmg') ui.areaDmg = t.value;
     // the Shoot strip's malfunction number, kept through redraws (Task 19)
     if (t.dataset && t.dataset.fshmal !== undefined && ui.shot && ui.shot.target === t.dataset.fshmal) { ui.shot.mal = t.value; rememberShot(ui.shot); }

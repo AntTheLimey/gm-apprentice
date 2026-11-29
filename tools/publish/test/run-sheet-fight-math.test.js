@@ -367,6 +367,38 @@ test('join: a creature with a count numbers on', () => {
   assert.deepEqual(b.rows.map((r) => r.copy), [3]);
 });
 
+// #897 c: "Security Guard" ×5 made five Toller Vances. A named NPC (a note typed npc) is one person: one row, said so
+test('join: a named NPC with a count is added once, and says so', () => {
+  const fight = { groups: ['b1'], rows: [], thresholds: [] };
+  const a = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { cast: 'NPCs/Gilt.md', count: 5 }, idBase: 'j1' });
+  assert.equal(a.rows.length, 1);
+  assert.equal(a.once, 'Masked Gilt');
+  const b = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { cast: 'NPCs/Gilt.md', count: 1 }, idBase: 'j2' });
+  assert.equal(b.once, undefined, 'one asked, nothing to say');
+  const c = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { cast: 'Creatures/Mephit.md', count: 3 }, idBase: 'j3' });
+  assert.equal(c.rows.length, 3, 'a creature still takes a count');
+});
+
+// #880: a group note's stat lines, ticked in the Add offer, join as foe rows with their figures and counts, one add
+test('join: a group note\'s ticked stat lines join as rows, numbered on per line', () => {
+  const line = (key, name, hp) => ({ key, note: 'F/Brawl.md', name, ally: false, ac: null, hp, init: null });
+  const m = { ...model, groups: [{ note: 'F/Brawl.md', name: 'Saltmarsh Brawl', type: 'group', aliases: [],
+    lines: [{ label: 'Tallowmen', count: 1, foe: line('group.F/Brawl.md#1', 'Tallowmen', 14) }, { label: 'Netmenders', count: 4, foe: line('group.F/Brawl.md#2', 'Netmenders', 12) }] }] };
+  const fight = { groups: ['b1'], rows: [], thresholds: [] };
+  const a = M.joinRows({ model: m, derived: derivedOf(), state: here, fight, add: { group: null, lines: { note: 'F/Brawl.md', picks: [{ at: 0, count: 2 }, { at: 1, count: 3 }] } }, idBase: 'j1' });
+  assert.equal(a.refused, null);
+  assert.deepEqual(a.rows.map((r) => [r.name, r.copy, r.hp, r.max, r.note, r.foeKey]), [
+    ['Tallowmen', 1, 14, 14, 'F/Brawl.md', 'group.F/Brawl.md#1'], ['Tallowmen', 2, 14, 14, 'F/Brawl.md', 'group.F/Brawl.md#1'],
+    ['Netmenders', 1, 12, 12, 'F/Brawl.md', 'group.F/Brawl.md#2'], ['Netmenders', 2, 12, 12, 'F/Brawl.md', 'group.F/Brawl.md#2'], ['Netmenders', 3, 12, 12, 'F/Brawl.md', 'group.F/Brawl.md#2']]);
+  assert.ok(a.rows.every((r) => r.kind === 'foe' && r.in));
+  // a second add of a line numbers on from its own rows
+  const b = M.joinRows({ model: m, derived: derivedOf(), state: here, fight: { ...fight, rows: a.rows }, add: { lines: { note: 'F/Brawl.md', picks: [{ at: 0, count: 1 }] } }, idBase: 'j2' });
+  assert.deepEqual(b.rows.map((r) => [r.name, r.copy]), [['Tallowmen', 3]]);
+  // nothing ticked, or a note that is no group: refused, nothing added
+  assert.ok(M.joinRows({ model: m, derived: derivedOf(), state: here, fight, add: { lines: { note: 'F/Brawl.md', picks: [] } }, idBase: 'j3' }).refused);
+  assert.ok(M.joinRows({ model: m, derived: derivedOf(), state: here, fight, add: { lines: { note: 'F/None.md', picks: [{ at: 0, count: 1 }] } }, idBase: 'j4' }).refused);
+});
+
 test('join refuses a named NPC already in', () => {
   const fight = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
   const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: fight.groups, rows: fight.rows, thresholds: fight.thresholds }, add: { cast: 'NPCs/Gilt.md' }, idBase: 'j' });
@@ -431,7 +463,9 @@ test('join: unknown cast and an empty add are refused, a pc not in the fight is 
   assert.equal(M.joinRows({ model, derived: derivedOf(), state: here, fight: f, add: { cast: nim }, idBase: 'j' }).rows[0].kind, 'pc');
 });
 
-test('add a typed name nobody has, by choosing New: blank unseen foes numbered Name 1..N', () => {
+// #897 k changed this on purpose: a "+ New" foe starts seen (a foe not added as hidden is not hidden), `addedNew`;
+// `hidden` makes it unseen
+test('add a typed name nobody has, by choosing New: blank seen foes numbered Name 1..N, or hidden ones', () => {
   const fight = { groups: ['b1'], rows: [], thresholds: [] };
   const a = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { name: 'Bouncer', count: 3 }, idBase: 'j1' });
   assert.equal(a.refused, null);
@@ -439,7 +473,8 @@ test('add a typed name nobody has, by choosing New: blank unseen foes numbered N
   for (const r of a.rows) {
     assert.equal(r.kind, 'foe');
     assert.equal(r.neutral, false);
-    assert.equal(r.seen, false, 'a page-built row starts unseen');
+    assert.equal(r.seen, true, 'a "+ New" row starts seen');
+    assert.equal(r.addedNew, true);
     assert.equal(r.in, true);
     assert.equal(r.note, null, 'no note');
     assert.equal(r.hp, null);
@@ -452,6 +487,8 @@ test('add a typed name nobody has, by choosing New: blank unseen foes numbered N
   const more = M.joinRows({ model, derived: derivedOf(), state: here, fight: { ...fight, rows: a.rows }, add: { name: 'Bouncer', count: 2 }, idBase: 'j3' });
   assert.deepEqual(more.rows.map((r) => r.name), ['Bouncer 4', 'Bouncer 5']);
   assert.ok(M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { name: '   ', count: 2 }, idBase: 'j4' }).refused);
+  const hid = M.joinRows({ model, derived: derivedOf(), state: here, fight, add: { name: 'Lurker', count: 2, hidden: true }, idBase: 'j5' });
+  assert.deepEqual(hid.rows.map((r) => [r.name, r.seen, r.addedNew]), [['Lurker 1', false, true], ['Lurker 2', false, true]]);
   assert.equal(typeof M.blankRow, 'function', 'blankRow is exported');
 });
 
@@ -516,6 +553,23 @@ test('enterChoice: a word-start hit or a near typo wins on Enter; a shared last 
     .map((n) => ({ note: `L/${n} Gate.md`, name: `${n} Gate`, type: 'location' }));
   assert.ok(!M.addChoices(gates, 'North Gate', RS.castSearch).some((c) => c.note === 'L/Old North Gate.md'), 'the list does not show it');
   assert.equal(M.enterChoice(gates, 'North Gate', RS.castSearch), null);
+});
+
+// #897 c: Enter never takes a note by words from the middle of an alias ("Security Guard" is not Toller Vance, whose
+// alias is "Nova Nexus Security Guard"): the name's word starts, a near typo, or a whole alias only
+test('enterChoice: an alias counts only whole, never by words from inside it', () => {
+  const RS = require('../lib/run-sheet/web/state');
+  const cast = [{ note: 'N/Toller Vance.md', name: 'Toller Vance', type: 'npc', aliases: ['Nova Nexus Security Guard'] }];
+  const at = (q) => { const c = M.enterChoice(cast, q, RS.castSearch); return c && c.note; };
+  assert.equal(at('Security Guard'), null);
+  assert.equal(at('Nexus Security'), null);
+  assert.equal(at('Nova Nexus'), null, 'an alias\'s start is not the whole alias');
+  assert.equal(at('nova nexus security guard'), 'N/Toller Vance.md', 'a whole alias');
+  assert.equal(at('Nova Nexus Securty Guard'), 'N/Toller Vance.md', 'a near typo of it');
+  assert.equal(at('Toller'), 'N/Toller Vance.md', 'the name\'s start');
+  assert.equal(at('Vance'), 'N/Toller Vance.md', 'a word start in the name (fix round 2)');
+  // the list still offers him for a click
+  assert.ok(M.addChoices(cast, 'Security Guard', RS.castSearch).some((c) => c.note === 'N/Toller Vance.md'));
 });
 
 test('placeRow: one insert at the sorted place, the rest never re-sorted', () => {

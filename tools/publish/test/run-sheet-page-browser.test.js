@@ -1237,6 +1237,19 @@ describe('the audit\'s frustrations on the Plan sheet (Task 9)', { skip: browser
         await page.type('ash');
         await page.waitFor('document.querySelector("#findHits [data-findhit]")');
         assert.deepStrictEqual((await hits()).map((h) => h.slice(0, 2)), [['Brother Ash', 'person']]);
+        await page.key('Escape');
+        // PRENTICE review 7: Enter never opens a note by words inside an alias (the Add box's rule, FM.enterChoice):
+        // "Courier" is inside Lucan Grey's GM alias "The Pale Courier". The list still offers him; an arrow picks him.
+        for (let i = 0; i < 3; i++) await page.key('Backspace');
+        await page.type("Courier");
+        await page.waitFor('document.querySelector("#findHits [data-findhit]") && /Lucan/.test(document.querySelector("#findHits").textContent)');
+        await page.key('Enter');
+        await page.waitFor('/Pick one from the list/.test(document.getElementById("findSay").textContent)');
+        assert.strictEqual(await page.evaluate('document.getElementById("drawer").classList.contains("open")'), false);
+        await page.key('ArrowDown');
+        await page.key('ArrowUp');
+        await page.key('Enter');
+        await page.waitFor('document.querySelector("#drawer.open h2") && document.querySelector("#drawer h2").textContent === "Lucan Grey"');
         assert.deepStrictEqual((await probe(page)).errors, []);
       });
     });

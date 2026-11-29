@@ -490,7 +490,6 @@
         perHit: rcl,
         bands,
         close: rapid && rapid.close ? Math.floor(rapid.mult / R.closeDamageDivisor) : null,
-        rclAssumed: ranged && w.noRcl === true && setRcl(w, st) === null && maxHits > 1,
         strong: !ranged && man === 'aos' ? [R.aosDamage, R.aosPerDie] : null,
         // Two weapons, Rapid Strike or All-Out Attack (Double): each attack that hits is rolled for.
         attacks: st.dual === true || (!ranged && (man === 'aodbl' || (st.rapid === true && man !== 'move'))),
@@ -748,6 +747,12 @@
     const refs = {};
 
     const curWeapon = () => pickWeapon(data, state.weapon);
+    // The GM page's fight (#897 i): `opts.foes`, the fight's ticked foes in turn order, each { id, name, defences:
+    // [{ key, label, value }] } as the fight has them now. The player site passes none, and draws neither the list
+    // nor the damage line at the top. The pick is the page's for the open dialog only: never remembered.
+    const FOES = Array.isArray(o.foes) ? o.foes.filter((f) => isObj(f) && typeof f.id === 'string' && typeof f.name === 'string') : null;
+    const foePick = { id: '', kind: null, auto: false };
+    let foeChipsEl = null;
 
     // The Combat tab's own to-hit cell holds the live level (the encumbrance script changes it).
     // The weapon's row is the nth row of its name in its own table (Melee Attacks or Ranged Attacks).
@@ -879,8 +884,8 @@
       const opts = sf.options.map((n) => [n, sf.mult > 1 ? n + '×' + sf.mult + ' (' + n * sf.mult + ')' : String(n)]);
       return pick('shots', 'Shots fired', opts);
     }
-    // Rcl: the row's to start, else 1 marked as not on the sheet; what the player sets is kept for
-    // this weapon and counts the hits.
+    // Rcl: the row's to start, else 1 (no Rcl listed is Rcl 1, B271, B373); what the player sets is
+    // kept for this weapon and counts the hits.
     function rclField(w) {
       const id = weaponId(w);
       const inp = h('input', { type: 'number', inputmode: 'numeric', id: 'th-rcl', min: 1, max: 99 });
@@ -894,9 +899,68 @@
       // clearing the box to type a new number must not refill it.)
       inp.addEventListener('change', () => { inp.value = String(rclFor(w, state)); });
       refs.rcl = inp;
-      return wrap('rcl', 'Rcl' + (w.noRcl === true ? ' (not on the sheet)' : ''), inp);
+      return wrap('rcl', 'Rcl', inp);
     }
 
+    // ----- the GM page's foe list (#897 i) -----
+    // A foe's defences now, a Parry never against a ranged attack (B376: no parry against a beam or bullet)
+    const foeDefs = (f, ranged) => (Array.isArray(f.defences) ? f.defences : [])
+      .filter((d) => isObj(d) && typeof d.value === 'number' && Number.isFinite(d.value))
+      .map((d) => ({ key: String(d.key), label: String(d.label || d.key), value: d.value, ok: !(ranged && d.key === 'parry'), used: d.used === true }));
+    // the best defence the foe can still use: never a Parry against a ranged attack, never a Block already used
+    const bestDef = (f, ranged) => foeDefs(f, ranged).filter((d) => d.ok && !d.used).reduce((b, d) => (!b || d.value > b.value ? d : b), null);
+    // A defence the list picked by itself follows the weapon and the foe (CodeRabbit #908): re-chosen as the best one
+    // still allowed, or cleared when there is none. A defence typed (or a chip pressed) is the GM's and stays.
+    function reconcileFoe(ranged) {
+      if (!foePick.auto) return false;
+      const f = foeOf(foePick.id);
+      const b = f && bestDef(f, ranged);
+      const was = String(state.foe || '');
+      if (b) { state.foe = String(b.value); foePick.kind = b.key; } else { state.foe = ''; foePick.kind = null; foePick.auto = false; }
+      if (refs.foe) refs.foe.value = String(state.foe);
+      return was !== String(state.foe);
+    }
+    const foeOf = (id) => (FOES || []).find((f) => f.id === id) || null;
+    function setFoeDef(v, kind) {
+      state.foe = String(v);
+      if (refs.foe) refs.foe.value = String(v);
+      foePick.kind = kind;
+      changed();
+    }
+    function foeWho(ranged) {
+      const sel = h('select', { id: 'th-foewho' });
+      sel.appendChild(h('option', { value: '', text: 'No one picked: type a defence' }));
+      for (const f of FOES) sel.appendChild(h('option', { value: f.id, text: f.name }));
+      sel.value = foeOf(foePick.id) ? foePick.id : '';
+      sel.addEventListener('change', () => {
+        foePick.id = sel.value;
+        foePick.auto = Boolean(foeOf(sel.value));
+        if (!foePick.auto) foePick.kind = null;
+        else if (!reconcileFoe(ranged) && !foePick.kind) foePick.auto = false;
+        changed();
+        drawFoeChips(ranged);
+      });
+      return wrap('foewho', 'Which foe', sel);
+    }
+    function drawFoeChips(ranged) {
+      const el = foeChipsEl && foeChipsEl.isConnected !== false ? foeChipsEl : h('div', { class: 'th-f th-foechips', id: 'th-foechips', role: 'group', 'aria-label': 'Its defences' });
+      foeChipsEl = el;
+      clear(el);
+      const f = foeOf(foePick.id);
+      if (!f) { el.appendChild(h('span', { class: 'th-from', text: 'Pick a foe to see its defences.' })); return el; }
+      const defs = foeDefs(f, ranged);
+      const typed = String(refs.foe ? refs.foe.value : state.foe).trim();
+      for (const d of defs) {
+        const on = foePick.kind === d.key && typed === String(d.value);
+        const b = h('button', { type: 'button', class: 'th-chip' + (d.used ? ' th-used' : ''), id: 'th-foedef-' + d.key, 'aria-pressed': on ? 'true' : 'false', text: d.label + ' ' + d.value + (d.used ? ' (used)' : '') });
+        if (!d.ok) b.disabled = true;
+        b.addEventListener('click', () => { if (!d.ok) return; foePick.auto = false; setFoeDef(d.value, d.key); drawFoeChips(ranged); });
+        el.appendChild(b);
+      }
+      if (ranged && defs.some((d) => d.key === 'parry')) el.appendChild(h('span', { class: 'th-from', id: 'th-noparry', text: 'No parry against a beam or bullet.' }));
+      if (!defs.length) el.appendChild(h('span', { class: 'th-from', text: 'No defences on its row yet.' }));
+      return el;
+    }
     function groupFields(id, w) {
       const ranged = w.type === 'ranged';
       const gravityTick = isObj(data.gravity) && num(data.gravity.dx) ? tick('gravity', typeof data.gravity.label === 'string' ? data.gravity.label : 'Gravity') : null;
@@ -944,8 +1008,15 @@
         case 'you':
           return (ranged ? [] : [pick('posture', 'Your posture', [[0, 'Standing'], [R.posture.low, 'Crouching, kneeling, sitting ' + sgn(R.posture.low)], [R.posture.prone, 'Crawling or lying ' + sgn(R.posture.prone)]], { parse: numeric })])
             .concat([pick('shock', 'Shock from last turn', SHOCK, { parse: numeric }), numBox('other', 'Anything else (+/−)', -30, 30, '0', { signed: true })]);
-        default:
-          return [numBox('foe', 'Active defence (optional)', LOW, 40, '')];
+        default: {
+          const defBox = numBox('foe', 'Active defence (optional)', LOW, 40, '');
+          if (!FOES || !FOES.length) return [defBox];
+          // typing a defence wins over the pick: the chips let it go
+          refs.foe.addEventListener('input', () => { foePick.kind = null; foePick.auto = false; drawFoeChips(ranged); });
+          reconcileFoe(ranged);
+          refs.foe.value = boxVal(state.foe);
+          return [foeWho(ranged), drawFoeChips(ranged), defBox];
+        }
       }
     }
 
@@ -983,6 +1054,8 @@
     const linesEl = h('tbody', { id: 'th-lines' });
     const notesEl = h('div', { class: 'th-notes', id: 'th-notes' });
     const dmgEl = h('div', { class: 'th-dmg', id: 'th-dmg' });
+    // on the GM page, the damage to roll at the top, beside the roll, so it is in view from the start (#897 i)
+    const dmgHead = FOES ? h('p', { class: 'th-dmghead', id: 'th-dmghead' }) : null;
     const resetBtn = h('button', { type: 'button', id: 'th-reset', text: 'Reset' });
     const big = (k, v) => h('div', {}, [h('div', { class: 'th-k', text: k }), v]);
 
@@ -998,6 +1071,7 @@
           h('div', { class: 'th-stick' }, [big('Roll', rollEl), big('Hit', hitEl),
             h('div', { class: 'th-sub' }, [big('Critical', critEl), big('Fumble', fumbleEl)])]),
         ]),
+        dmgHead,
         liveEl,
         stripEl,
         h('table', { class: 'th-lines' }, [linesEl]),
@@ -1085,7 +1159,7 @@
       }
       weaponSel.value = weaponId(w);
       wline.textContent = res.type === 'ranged'
-        ? ['Acc ' + int(w.acc, 0, 99), 'RoF ' + rofText(w), w.noRcl === true ? '' : 'Rcl ' + int(w.rcl, 1, 99, 1), 'Bulk −' + Math.abs(int(w.bulk, -99, 99)), String(w.range || '')].filter(Boolean).join(' · ')
+        ? ['Acc ' + int(w.acc, 0, 99), 'RoF ' + rofText(w), 'Rcl ' + int(w.rcl, 1, 99, 1), 'Bulk −' + Math.abs(int(w.bulk, -99, 99)), String(w.range || '')].filter(Boolean).join(' · ')
         : String(w.damage || '');
 
       const c = conflicts(state);
@@ -1152,6 +1226,16 @@
     // The damage rolls to make: what to roll, and how many times. It never rolls them.
     function drawDamage(dm) {
       clear(dmgEl);
+      if (dmgHead) {
+        const w = curWeapon();
+        // as the detail lines say it (CodeRabbit #908): a damage cell with no dice is no roll
+        const rolls = dm && !dm.none && (!dm.text || dm.rolled);
+        const what = !dm || dm.none ? 'No roll, so no damage to roll'
+          : rolls ? 'On a hit, roll ' + (dm.text || "the weapon's damage")
+            : 'On a hit: ' + dm.text + (dm.slam ? ' (slam damage: see the slam rules, B371)' : ' (no damage roll)');
+        const rapid = rolls && dm.bands && dm.bands.length ? '. Rapid fire: one more hit for each ' + dm.perHit + ' you make it by, up to ' + dm.maxHits + ': see below' : '';
+        dmgHead.textContent = what + (w && w.name ? ' (' + w.name + ')' : '') + rapid;
+      }
       if (!dm) return;
       if (dm.none) {
         dmgEl.appendChild(h('p', { class: 'th-dmg-how', text: 'No roll, so no damage to roll.' }));
@@ -1174,7 +1258,6 @@
       // All-Out Attack (Strong) adds to damage, so it is said only where there is damage to add to.
       if (dm.strong && (roll || dm.slam)) line('th-dmg-strong', 'All-Out Attack (Strong): add ' + sgn(dm.strong[0]) + ' to that damage, or ' + sgn(dm.strong[1]) + ' a die if better.');
       if (dm.close) line('th-dmg-close', 'Close range: each hit does ' + dm.close + ' times the damage, and the target\'s DR counts ' + dm.close + ' times against it.');
-      if (dm.rclAssumed) line('th-dmg-how', 'The sheet gives no Rcl, so this counts Rcl 1: set the real one beside Shots fired.');
     }
 
     weaponSel.addEventListener('change', () => {
@@ -1193,6 +1276,8 @@
       state = defaultState(data);
       state.weapon = keep;
       state.rcl = rcl;
+      // the picked foe goes too, or its defence comes back on the rebuild (CodeRabbit #908)
+      foePick.id = ''; foePick.kind = null; foePick.auto = false;
       open = {};
       rebuild();
       changed();

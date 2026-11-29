@@ -552,22 +552,26 @@ describe('the fight in the state', () => {
   });
 
   // Add by a typed name (no note), as the page sends it after "+ New"; answers the new state and the join's id.
-  const addNamed = (s, name, count, m = model) => {
+  const addNamed = (s, name, count, m = model, hidden = false) => {
     const id = nextId();
-    const j = M.joinRows({ model: m, derived: RS.derive(m, s), state: s, fight: s.fight, add: { name, count }, idBase: id });
+    const j = M.joinRows({ model: m, derived: RS.derive(m, s), state: s, fight: s.fight, add: { name, count, ...(hidden ? { hidden } : {}) }, idBase: id });
     assert.equal(j.refused, null, j.refused);
     return [RS.reduce(s, { id, type: 'fightJoin', fight: s.fight.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: `${name}${count > 1 ? ` ×${count}` : ''}` }, now()), id];
   };
   const playersOrder = (s) => RS.derive(model, s) && require('../lib/run-sheet/players').forPlayers(model, s, { withheldWords: { person: 'someone' } }).panels.find((p) => p.order).order.rows.map((r) => r.name);
 
-  it('add a typed name nobody has, by choosing New: three blank Bouncers, unseen', () => {
+  // #897 k changed this on purpose (Ant: "if they aren't added as a hidden name, then it shouldn't be hidden"): the
+  // Bouncers start seen and the players see their names; added hidden, they do not
+  it('add a typed name nobody has, by choosing New: three blank Bouncers, seen, by name on the players\' screen', () => {
     let s = gateFight();
     const [t, id] = addNamed(s, 'Bouncer', 3);
     s = t;
     const b = s.fight.rows.filter((r) => /^Bouncer/.test(r.name));
     assert.deepEqual(b.map((r) => r.name), ['Bouncer 1', 'Bouncer 2', 'Bouncer 3']);
-    assert.ok(b.every((r) => r.kind === 'foe' && r.seen === false && r.in && r.note === null && r.hp === null && r.joinId === id));
-    assert.ok(playersOrder(s).every((n) => !/Bouncer/.test(n)), 'the players never see a typed name');
+    assert.ok(b.every((r) => r.kind === 'foe' && r.seen === true && r.in && r.note === null && r.hp === null && r.joinId === id));
+    assert.deepEqual(playersOrder(s).filter((n) => /Bouncer/.test(n)), ['Bouncer 1', 'Bouncer 2', 'Bouncer 3']);
+    const [h] = addNamed(gateFight(), 'Bouncer', 2, model, true);
+    assert.ok(playersOrder(h).every((n) => !/Bouncer/.test(n)), 'added hidden: the players never see the typed name');
     assert.match(texts(s).at(-1), /^Bouncer ×3 join the fight\.$/);
     assert.equal(s.events.at(-1).join, id, 'the join line carries its id, for Undo');
   });
@@ -581,7 +585,8 @@ describe('the fight in the state', () => {
 
   it('sameForAll copies to the untouched only', () => {
     let s = gateFight();
-    [s] = addNamed(s, 'Bouncer', 4);
+    // added hidden, so the seen mark copied from Bouncer 1 would show (#897 k: "+ New" rows start seen)
+    [s] = addNamed(s, 'Bouncer', 4, model, true);
     const [b1, b2, b3, b4] = s.fight.rows.filter((r) => /^Bouncer/.test(r.name));
     s = F(s, { type: 'setMax', row: b1.id, max: 30 });
     s = F(s, { type: 'setAc', row: b1.id, ac: 14 });
@@ -707,7 +712,9 @@ describe('the fight in the state', () => {
     let s = gateFight();
     const labelsOf = (x) => Object.fromEntries(x.fight.rows.map((r) => [r.id, r.unseenN]));
     const before = labelsOf(s);
-    const [t, id] = addNamed(s, 'Bouncer', 3);
+    // added hidden (#897 k: a seen "+ New" row takes no unseen number), so the add takes numbers
+    const [t, id] = addNamed(s, 'Bouncer', 3, model, true);
+    assert.ok(t.fight.rows.some((r) => /^Bouncer/.test(r.name) && r.unseenN !== null), 'the add took a number');
     s = F(t, { type: 'undoAdd', join: id });
     assert.deepEqual(labelsOf(s), before);
   });

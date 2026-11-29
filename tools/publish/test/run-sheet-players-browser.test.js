@@ -68,6 +68,15 @@ async function startOn(vault, port, deps) {
 }
 const post = async (run, url, body) => (await fetch(`${run.base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: run.base }, body: JSON.stringify(body) })).json();
 
+// A made-up view's rows, shaped as forPlayers makes them (#897 b)
+const WOUND = ['Unhurt', 'Hurt', 'Reeling', 'Down'];
+function pcR(name, speed, current, [hp, max], statuses = []) {
+  return { name, ini: speed, current, out: false, lair: false, hp: `${hp}/${max}`, statuses, pic: null, flags: [], tags: [],
+    cols: [{ label: 'Speed', now: speed, places: 2 }, { label: 'HP', now: hp, max, bar: 'red' }, { label: 'FP', now: 10, max: 12, bar: 'blue' }, { label: 'Move', now: 5, max: 6 }, { label: 'Dodge', now: 8 }] };
+}
+function foeR(name, current, level, o = {}) {
+  return { name, ini: null, current, out: false, lair: false, wound: { text: WOUND[level], level }, statuses: [], pic: null, hidden: false, ...o };
+}
 // A made-up view of n panels. Pictures are null (the plain silhouette), so the page's own drawing is what is measured.
 function makeView(n, { campaign = `Test ${n}`, orderOn = [], paused = false, names = ['Ada', 'Ben'] } = {}) {
   const layout = n === 0 ? 'none' : n === 1 ? 'n1' : n === 2 ? 'n2' : n <= 4 ? 'n4' : n <= 6 ? 'n6' : n <= 8 ? 'n8' : 'n9';
@@ -83,16 +92,17 @@ function makeView(n, { campaign = `Test ${n}`, orderOn = [], paused = false, nam
       order: fighting ? {
         round: 2,
         paused,
+        // #897 b changed this on purpose: the rows as the players' view now sends them (a PC's table cells, a foe's wound)
         rows: [
-          { name: 'Ada', ini: 19, current: false, out: false, lair: false, hp: '31/38', statuses: ['Bloodied'] },
-          { name: 'Brother Venn', ini: 15, current: true, out: false, lair: false },
-          { name: 'Ben', ini: 14, current: false, out: false, lair: false, hp: '12/30 +4', statuses: ['Concentrating', 'Exhaustion 1'] },
-          { name: 'Someone 1', ini: 12, current: false, out: true, lair: false },
-          { name: 'Someone 2', ini: 9, current: false, out: false, lair: false },
-          { name: 'Lair', ini: 20, current: false, out: false, lair: true },
-          { name: 'Frost Wolf 1', ini: 8, current: false, out: false, lair: false },
-          { name: 'Frost Wolf 2', ini: 7, current: false, out: false, lair: false },
-          { name: 'Ice Mephit 1', ini: 5, current: false, out: false, lair: false },
+          pcR('Ada', 19, false, [31, 38], ['Bloodied']),
+          foeR('Brother Venn', true, 1),
+          pcR('Ben', 14, false, [12, 30], ['Concentrating', 'Exhaustion 1']),
+          foeR('Someone 1', false, 3, { out: true, hidden: true }),
+          foeR('Someone 2', false, 0, { hidden: true }),
+          { name: 'Lair', ini: null, current: false, out: false, lair: true, wound: null, statuses: [], pic: null, hidden: false },
+          foeR('Frost Wolf 1', false, 2),
+          foeR('Frost Wolf 2', false, 0),
+          foeR('Ice Mephit 1', false, 1),
         ],
       } : null,
     });
@@ -132,9 +142,11 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
       assert.ok(p.faceMinPx >= 160, `faces ${p.faceMinPx}`);
       assert.ok(p.nameMinPx >= 28, `names ${p.nameMinPx}`);
       await shot(page, 'n2');
+      // #897 b changed this on purpose: the order is a panel of its own, so two places and the order are three panels
       await show(makeView(2, { campaign: 'Test 2 fight', orderOn: [0, 1] }));
       p = await drawn(page, 'Test 2 fight');
-      assert.ok(p.faceMinPx >= 160 && p.nameMinPx >= 28, `${p.faceMinPx} / ${p.nameMinPx} with the order up`);
+      assert.ok(p.faceMinPx >= 128 && p.nameMinPx >= 24, `${p.faceMinPx} / ${p.nameMinPx} with the order up`);
+      assert.strictEqual(p.order, 1, 'one turn order for the fight');
       await shot(page, 'n2-fight');
       assert.deepStrictEqual(p.errors, []);
     });
@@ -143,7 +155,8 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
   it('three to eight: the decision 11 sizes', async () => {
     const box = { view: makeView(3) };
     const { run, show } = await viewServer(box);
-    const rules = [[3, 128, 24], [4, 128, 24], [5, 104, 22], [6, 104, 22], [7, 88, 20], [8, 88, 20]];
+    // #897 b changed this on purpose: with the order up it takes a panel's share, so n places size as n + 1 panels
+    const rules = [[3, 128, 24], [4, 104, 22], [5, 104, 22], [6, 88, 20], [7, 88, 20], [8, 88, 20]];
     await withPage({ width: 1920, height: 1080 }, async (page) => {
       await page.goto(`${run.base}/players?probe=1`);
       for (const [n, face, name] of rules) {
@@ -158,6 +171,41 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
     });
   });
 
+  // #897 b (Ant's approved prototype): the turn order is a panel with an equal share: half the screen beside one place, a
+  // third beside two. It never narrows a place panel, and nothing grows past its height (14 rows). A figure ("6.25",
+  // "10.75") never runs into the name. At 1920 x 1080 and 1280 x 720.
+  it('the turn order takes an equal share, holds 14 rows inside the screen, and no figure runs into a name', async () => {
+    const speeds = (v) => { for (const p of v.panels) if (p.order) { const r = p.order.rows; for (let i = 0; i < 5; i++) r.push(pcR(`Extra ${i + 1}`, [10.75, 6.25, 5.5, 12, 4.75][i], false, [5, 12])); } return v; };
+    const box = { view: speeds(makeView(1, { orderOn: [0] })) };
+    const { run, show } = await viewServer(box);
+    for (const [width, height] of [[1920, 1080], [1280, 720]]) {
+      await withPage({ width, height }, async (page) => {
+        await page.goto(`${run.base}/players?probe=1`);
+        for (const n of [1, 2]) {
+          const campaign = `Share ${n} at ${width}`;
+          await show(speeds(makeView(n, { campaign, orderOn: [0] })));
+          await drawn(page, campaign);
+          const m = await page.evaluate(`(() => {
+            const ws = Array.from(document.querySelectorAll('.panel'), (p) => p.getBoundingClientRect().width);
+            const ord = document.querySelector('.panel.ordp').getBoundingClientRect();
+            const bad = Array.from(document.querySelectorAll('.ord .row'), (row) => {
+              const who = row.querySelector('.who b'); const first = row.querySelector('.num, .vital');
+              if (!who || !first) return null;
+              const r = document.createRange(); r.selectNodeContents(who); const t = r.getBoundingClientRect();
+              return t.right <= first.getBoundingClientRect().left + 0.5 ? null : who.textContent;
+            }).filter(Boolean);
+            return { ws, bottom: ord.bottom, h: innerHeight, rows: document.querySelectorAll('.ord .row').length, bad, scroll: document.documentElement.scrollHeight <= innerHeight };
+          })()`);
+          assert.strictEqual(m.ws.length, n + 1);
+          assert.ok(Math.max(...m.ws) - Math.min(...m.ws) <= 2, `${n} places at ${width}: equal shares ${m.ws}`);
+          assert.ok(m.rows >= 14 && m.bottom <= m.h + 0.5 && m.scroll, `${n} places at ${width}: the order inside the screen ${JSON.stringify(m)}`);
+          assert.deepStrictEqual(m.bad, [], `${n} places at ${width}: a figure runs into a name`);
+          await shot(page, `table-${n}-${width}`);
+        }
+      });
+    }
+  });
+
   it('nine panels are all drawn', async () => {
     const box = { view: makeView(9, { orderOn: [0, 1] }) };
     const { run } = await viewServer(box);
@@ -165,7 +213,7 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
       await page.goto(`${run.base}/players?probe=1`);
       const p = await drawn(page, 'Test 9');
       assert.strictEqual(p.panels, 9);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll(".panel").length'), 9);
+      assert.strictEqual(await page.evaluate('document.querySelectorAll(".panel:not(.ordp)").length'), 9);
       assert.ok(p.faceMinPx >= 88 && p.nameMinPx >= 20);
       assert.strictEqual(await page.evaluate('document.documentElement.scrollHeight <= window.innerHeight'), true);
       await shot(page, 'n9');
@@ -186,7 +234,7 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
       await page.goto(`${run.base}/players?probe=1`);
       const p = await drawn(page, 'Marks');
       assert.deepStrictEqual(p.errors, []);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll(".panel b, .panel i, .panel img[src=x]").length'), 0, 'no element came from a name');
+      assert.strictEqual(await page.evaluate('document.querySelectorAll(".panel:not(.ordp) b, .panel:not(.ordp) i, .panel img[src=x], .ord .who b > :not(.sr)").length'), 0, 'no element came from a name');
       const text = await page.evaluate('document.querySelector(".panel").innerText');
       assert.ok(text.includes('<b>&"x'), 'the characters show as typed');
       assert.ok(text.includes('<i>"cap"</i>'));
@@ -240,24 +288,29 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
     assert.ok(view.panels[0].order, 'the panel has its order');
     await withPage({ width: 1920, height: 1080 }, async (page) => {
       await page.goto(`${run.base}/players?probe=1`);
-      await page.waitFor('document.querySelectorAll(".panel .ord li").length > 1');
+      await page.waitFor('document.querySelectorAll(".panel .ord .row").length > 1');
       const text = await page.evaluate('document.body.innerText');
-      assert.match(text, /Round 1/i);
-      assert.ok(await page.evaluate('document.querySelectorAll(".ord li.cur").length === 1'), 'one current row');
-      assert.match(await page.evaluate('document.querySelector(".ord li.cur").innerText'), /▸/);
+      // #897 b: the round in its badge ("Round" over the number)
+      assert.match(text, /Round\s*1/i);
+      assert.ok(await page.evaluate('document.querySelectorAll(".ord .row.cur").length === 1'), 'one current row');
+      // #897 b changed this on purpose: the acting row says so in words
+      assert.match(await page.evaluate('document.querySelector(".ord .row.cur").innerText'), /Acting/i);
       // every number a foe row holds is nowhere on the page, less any the players may see for another reason
       // (an initiative, the round, a PC's or an ally's HP), never less what the page happens to show
       const allowed = new Set([String(st.state.fight.round)]);
       for (const r of st.state.fight.rows) {
         if (Number.isFinite(r.ini)) allowed.add(String(Math.abs(r.ini)));
         if (r.kind === 'pc' || r.kind === 'ally') for (const n of [r.hp, r.max, r.temp]) if (Number.isFinite(n)) allowed.add(String(Math.abs(n)));
+        // #897 b: a PC's AC is a column of the D&D table now
+        if (r.kind === 'pc' && Number.isFinite(r.ac)) allowed.add(String(Math.abs(r.ac)));
       }
       const secret = new Set();
       for (const f of foes) for (const n of [f.hp, f.max, f.ac, f.mod]) if (Number.isFinite(n) && Math.abs(n) >= 10 && !allowed.has(String(Math.abs(n)))) secret.add(String(Math.abs(n)));
       assert.ok(secret.size > 0, 'there are foe numbers to look for');
       assert.ok(foes.some((f) => f.hp >= 10), 'the fixture foes have numbers to hide');
       for (const n of secret) assert.ok(!new RegExp(`\\b${n}\\b`).test(text), `${n} is not on the page`);
-      assert.ok(!/\bAC\b/.test(text), 'no armour class');
+      // #897 b changed this on purpose: "AC" is the D&D table's PC column now; no foe row has a cell under it
+      assert.strictEqual(await page.evaluate('Array.from(document.querySelectorAll(".ord .row")).filter((r) => r.querySelector(".wound") && r.querySelector(".num, .vital")).length'), 0, 'no foe figures');
       await shot(page, 'real-fight');
       assert.ok(pcRow, 'a PC row is on the order');
       assert.deepStrictEqual((await probe(page)).errors, []);
@@ -267,15 +320,17 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
   it('a long order keeps the current turn in sight', async () => {
     const view = makeView(1, { campaign: 'Long', orderOn: [0] });
     const rows = [];
-    for (let i = 0; i < 30; i++) rows.push({ name: `Frost Wolf ${i + 1}`, ini: 40 - i, current: i === 26, out: false, lair: false, hp: i % 3 ? null : '9/11' });
+    for (let i = 0; i < 30; i++) rows.push(i % 3 ? foeR(`Frost Wolf ${i + 1}`, i === 26, 0) : pcR(`Ada ${i + 1}`, 40 - i, i === 26, [9, 11]));
     view.panels[0].order.rows = rows;
     const box = { view };
     const { run } = await viewServer(box);
     await withPage({ width: 1920, height: 1080 }, async (page) => {
       await page.goto(`${run.base}/players?probe=1`);
       await drawn(page, 'Long');
-      const seen = await page.evaluate(`(() => { const li = document.querySelector('.ord li.cur'); const b = li.closest('.ord').getBoundingClientRect(); const r = li.getBoundingClientRect();
-        return { inside: r.top >= b.top && r.bottom <= b.bottom, over: li.closest('.ord').scrollHeight > li.closest('.ord').clientHeight }; })()`);
+      const seen = await page.evaluate(`(() => { const li = document.querySelector('.ord .row.cur'); const g = li.closest('.grid'); const b = g.getBoundingClientRect(); const r = li.getBoundingClientRect();
+        const panel = li.closest('.panel').getBoundingClientRect();
+        return { inside: r.top >= b.top && r.bottom <= b.bottom, over: g.scrollHeight > g.clientHeight, fits: panel.bottom <= innerHeight + 0.5 }; })()`);
+      assert.strictEqual(seen.fits, true, 'the order panel never grows past the screen');
       assert.strictEqual(seen.over, true, 'the order is longer than its panel');
       assert.strictEqual(seen.inside, true, 'the current row is in sight');
       await shot(page, 'long-order');

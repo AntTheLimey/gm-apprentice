@@ -1194,10 +1194,11 @@ describe('the damage rolls to make', () => {
     assert.strictEqual(near.maxHits, 2);
     assert.strictEqual(near.close, 4);
   });
-  it('says when the sheet gives no Rcl and none is set', () => {
-    assert.strictEqual(T.effective(gun({ noRcl: true }), { weapon: 'Blaster pistol', shots: 3 }).damage.rclAssumed, true);
-    assert.strictEqual(T.effective(gun({ noRcl: true }), { weapon: 'Blaster pistol', shots: 1 }).damage.rclAssumed, false);
-    assert.strictEqual(T.effective(gun({ noRcl: true }), { weapon: 'Blaster pistol', shots: 3, rcl: { 'Blaster pistol': 2 } }).damage.rclAssumed, false);
+  // #897 j changed this on purpose: a sheet with no Rcl is Rcl 1 (B271, B373), nothing assumed to say
+  it('a sheet with no Rcl counts Rcl 1, and says nothing of it', () => {
+    const d = T.effective(gun({ noRcl: true }), { weapon: 'Blaster pistol', shots: 3 }).damage;
+    assert.strictEqual(d.perHit, 1);
+    assert.strictEqual('rclAssumed' in d, false);
   });
   it('melee: the damage, with All-Out Attack (Strong)\'s extra, and each attack its own roll', () => {
     const plain = T.effective(mk(), { weapon: 'Knife' }).damage;

@@ -17,13 +17,17 @@
 // on the actions route is the boundary (review M6).
 // Pictures go out as opaque ids (`picId(path)`); the server maps an id back to a file.
 //
-// The one place the state's own words reach the players (plan 6a Task 7 / Global Constraints (typed place)):
-// a place the GM typed tonight in Move them goes up as its plain name, the panel's caption, and as nothing
-// else. A known place a group moves to, or that Fight here puts behind a panel, is a note like any other.
+// The places the state's own words reach the players: a place the GM typed tonight in Move them goes up as its
+// plain name, the panel's caption, and as nothing else (plan 6a Task 7 / Global Constraints (typed place)); a foe
+// he made up at the table with "+ New" (no note, `addedNew`) goes up by the name he typed, once it is seen, as its
+// order row's name and nothing else (#897 k). A known place a group moves to, or that Fight here puts behind a panel,
+// is a note like any other; a row with a note, or a Plan's own no-note foe line (it has a foeKey), never goes by its
+// row's name.
 
 const FM = require('./web/fight-math');
 const { statusesOf } = require('./web/fight');
 const { groupsOf } = require('./web/show');
+const { deriveLive } = require('../../js/gurps-live');
 
 const PERSON = new Set(['npc', 'creature', 'pc']);
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
@@ -134,6 +138,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     return (spot && spot.note) || b.place || null;
   }
 
+  const playersRules = () => (model.rules && model.rules.players) || {};
   const order = orderOf();
 
   const groups = groupsOf(model, st);
@@ -160,13 +165,27 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       if (p) people.push({ name: p.name, pic: p.pic });
     }
     const fighting = order && fightGroups.includes(g.key);
+    // the fight's seen foes on the place panel too (#897 b): a foe's own picture, else one tile per group by its name,
+    // counting the ones not Down ("Security Guard ×5"); a foe that goes by its unseen word is not drawn
+    if (fighting) {
+      const byName = new Map();
+      for (const r of order.rows) {
+        if (!('wound' in r) || r.lair || r.hidden) continue;
+        if (r.pic) { if (!people.some((x) => x.name === r.name)) people.push({ name: r.name, pic: r.pic }); continue; }
+        const base = String(r.name).replace(/\s+\d+$/, '');
+        const up = !(r.out || (r.wound && r.wound.level === 3));
+        byName.set(base, (byName.get(base) || 0) + (up ? 1 : 0));
+      }
+      for (const [base, n] of byName) if (n > 0 && !people.some((x) => x.name === base)) people.push({ name: n > 1 ? `${base} \u00d7${n}` : base, pic: null });
+    }
     return {
       id: `p${i + 1}`,
       pcs: g.pcs.map(pcOut),
       people,
       backdrop: back.backdrop,
       caption: back.caption,
-      order: fighting ? { round: order.round, paused: order.paused, rows: order.rows.map((r) => ({ ...r, ...(r.statuses ? { statuses: r.statuses.slice() } : {}) })) } : null,
+      order: fighting ? { round: order.round, paused: order.paused, title: order.title, rows: order.rows.map((r) => ({ ...r, ...(r.statuses ? { statuses: r.statuses.slice() } : {}),
+        ...(r.wound ? { wound: { ...r.wound } } : {}), ...(r.flags ? { flags: r.flags.map((x) => ({ ...x })) } : {}), ...(r.cols ? { cols: r.cols.map((c) => ({ ...c })) } : {}) })) } : null,
     };
   });
 
@@ -192,8 +211,13 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       return (c && c.unseenAs) || (n && n.unseenAs) || personWord;
     };
     const rowsIn = f.rows.filter((r) => r && typeof r === 'object').map((r) => ({ ...r, kind: kindOf(r) }));
+    const nx = f.started && f.turn ? FM.nextLive(f.rows.filter((r) => r && typeof r === 'object'), f.turn) : null;
+    const nextId = nx && nx.row && nx.row.id !== f.turn ? nx.row.id : null;
     // a number is fixed under the row's own word; one that disagrees with the model's word (or repeats) is
     // dropped, and every foe is numbered again by the model's word in the stored order
+    // a foe made up tonight with "+ New", seen: its typed name, plain (#897 k)
+    const madeUp = (r) => (r.seen === true && r.addedNew === true && !r.note && !r.foeKey && typeof r.name === 'string'
+      ? r.name.replace(/\s+/g, ' ').trim().slice(0, 80) || null : null);
     const wordKey = FM.unseenKey;
     const taken = new Set();
     const clash = rowsIn.some((r) => {
@@ -208,25 +232,99 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     const copiesIn = (note) => ticked.filter((x) => x.note === note && x.kind !== 'pc').length;
     const withCopy = (name, r) => (r.copy && copiesIn(r.note) > 1 ? `${name} ${r.copy}` : name);
     const rows = ticked.map((r) => {
-      const base = { ini: isNum(r.ini) ? r.ini : null, current: r.id === f.turn, out: Boolean(r.out) };
-      if (r.kind === 'lair') return { name: 'Lair', ...base, lair: true };
+      // Out and Next by the fight's own turn rule (CodeRabbit #908: FM.takesTurn and nextLive, as the reducer moves the
+      // turn): a Lair whose owners are all Out is skipped; a foe at 0 HP still in the order is neither
+      const base = { ini: isNum(r.ini) ? r.ini : null, current: r.id === f.turn, out: Boolean(r.out) || !FM.takesTurn(r, f.rows), next: r.id === nextId };
+      // a foe's row (#897 b): its name, a wound in words and its statuses, a picture once seen by name; never a number,
+      // its place in the order included (`ini` null)
+      const foeBase = { ...base, ini: null };
+      if (r.kind === 'lair') return { name: 'Lair', ...foeBase, lair: true, wound: null, statuses: [], pic: null, hidden: false };
+      const conds = statusesOf({ conds: Array.isArray(r.conds) ? r.conds : [], exhaustion: r.exhaustion, conc: r.conc }).map(String);
       if (r.kind === 'foe') {
         const p = r.seen ? person(r.note) : null;
-        const name = p && p.known ? withCopy(p.name, r) : (unseen.get(r.id) || personWord);
-        return { name, ...base, lair: false };
+        const made = madeUp(r);
+        const known = Boolean(made || (p && p.known));
+        const name = made || (p && p.known ? withCopy(p.name, r) : (unseen.get(r.id) || personWord));
+        return { name, ...foeBase, lair: false, wound: woundOf(r), statuses: conds, pic: known && p ? p.pic : null, hidden: !known };
       }
       let name;
       if (r.kind === 'pc') name = pcName(r.note, personWord);
       else {
         const p = person(r.note);
-        name = p && p.known ? withCopy(p.name, r) : personWord;
+        name = madeUp(r) || (p && p.known ? withCopy(p.name, r) : personWord);
       }
       const hp = isNum(r.hp) ? `${r.hp}${isNum(r.max) ? `/${r.max}` : ''}${r.temp > 0 ? ` +${r.temp}` : ''}` : null;
       const statuses = statusesOf({ conds: Array.isArray(r.conds) ? r.conds : [], exhaustion: r.exhaustion, conc: r.conc }).map(String)
         .concat(bloodiedWord && FM.isBloodied(r) ? [bloodiedWord] : []);
-      return { name, ...base, lair: false, hp, statuses };
+      return { name, ...base, lair: false, hp, statuses, ...pcTable(r) };
     });
-    return { round: f.started && isNum(f.round) ? f.round : null, paused: Boolean(f.paused), rows };
+    // the heading before round 1, a fixed word of the system's description (#897 b); D&D's for a model with none
+    const title = String((model.rules && model.rules.words && model.rules.words.orderTitle) || 'Roll initiative');
+    return { round: f.started && isNum(f.round) ? f.round : null, paused: Boolean(f.paused), rows, title };
+
+    // A foe's wound in the system's words (#897 b): { text, level } (0 unhurt to 3 down) from its HP against its max,
+    // never the figures; null with no HP.
+    function woundOf(r) {
+      const w = playersRules().wound;
+      const at = (level) => ({ text: String(w.words[level]), level });
+      if (!w || !Array.isArray(w.words) || !isNum(r.hp) || !isNum(r.max) || r.max <= 0) return r.out && w && w.words ? at(3) : null;
+      if (r.out || r.hp <= 0) return at(3);
+      if (r.hp < r.max * (isNum(w.low) ? w.low : 1 / 3)) return at(2);
+      return at(r.hp < r.max ? 1 : 0);
+    }
+    // A PC's (or a seen ally's) table cells (#897 b): the system's columns, a picture, Reeling or Tired, the encumbrance
+    function pcTable(r) {
+      const P = playersRules();
+      const pc = pcs.get(r.note) || null;
+      const info = infoOf(r.note);
+      const live = pc && pc.roster && Array.isArray(pc.roster.levels) && pc.roster.levels.length ? safeLive(pc.roster, r) : null;
+      // every row the fight's whole column list (PRENTICE review 1), so the headings never shift: a caster's column only
+      // when a caster fights; a cell a row has no figure for is empty. An ally goes up with its HP alone (plan 6a).
+      const cols = fightCols().map((c) => {
+        const out = { label: String(c.label) };
+        if ((c.caster && r.caster !== true) || (r.kind !== 'pc' && c.now !== 'hp')) return { ...out, now: null };
+        if (c.roster) {
+          const v = live && live[c.roster];
+          // no encumbrance table on the sheet: the row's own figure, as it is
+          if (!v) return { ...out, now: isNum(r[c.roster]) ? r[c.roster] : null };
+          return { ...out, now: v.cur, ...(v.cur !== v.enc ? { was: v.enc } : {}), ...(c.roster === 'move' ? { max: v.base } : {}) };
+        }
+        if (c.field) {
+          const v = r[c.field];
+          return { ...out, now: isNum(v) ? (isNum(c.places) ? Number(v.toFixed(c.places)) : v) : null, ...(isNum(c.places) ? { places: c.places } : {}) };
+        }
+        const now = r[c.now];
+        const max = r[c.max];
+        // a D&D PC's temporary HP rides in its HP cell, apart from the ordinary HP and its bar (CodeRabbit #908)
+        const temp = c.now === 'hp' && isNum(r.temp) && r.temp > 0 ? { temp: r.temp } : {};
+        return { ...out, now: isNum(now) ? now : null, max: isNum(max) ? max : null, ...temp, ...(c.bar ? { bar: String(c.bar) } : {}) };
+      });
+      const H = Array.isArray(P.halving) ? P.halving : [];
+      const flags = [];
+      const low = (now, max) => isNum(now) && isNum(max) && 3 * now < max;
+      if (H[0] && (live ? live.reeling : low(r.hp, r.max))) flags.push({ text: String(H[0].text), tint: String(H[0].tint) });
+      if (H[1] && (live ? live.tired : low(r.fp, r.fpMax))) flags.push({ text: String(H[1].text), tint: String(H[1].tint) });
+      if (r.kind !== 'pc') flags.length = 0;
+      const tags = r.kind === 'pc' && live && live.encLevel > 0 && live.encName ? [String(live.encName)] : [];
+      return { cols, flags, tags, pic: r.kind === 'pc' ? picOf((info && info.portrait) || (pc && pc.portrait)) : (person(r.note) || {}).pic || null };
+    }
+    function fightCols() {
+      const anyCaster = f.rows.some((x) => x && x.in && x.caster === true && (pcs.has(x.note) || x.kind === 'pc'));
+      return (playersRules().cols || []).filter((c) => !c.caster || anyCaster);
+    }
+    // The pools as the row shows them (CodeRabbit #908), the one source for the derivation and the flags: the row's own
+    // figure and maximum, else the sheet's
+    function poolsShown(roster, r) {
+      const v = (roster && roster.vitals) || {};
+      const pool = (now, max, sheet) => ({ cur: isNum(now) ? now : (sheet ? sheet.cur : null), max: isNum(max) ? max : (sheet ? sheet.max : null) });
+      return { hp: pool(r.hp, r.max, v.hp), fp: pool(r.fp, r.fpMax, v.fp) };
+    }
+    function safeLive(roster, r) {
+      try {
+        const shown = poolsShown(roster, r);
+        return deriveLive({ ...roster, vitals: { ...(roster.vitals || {}), hp: shown.hp, fp: shown.fp }, skills: {}, weapons: {} }, { items: {}, hp: shown.hp.cur, fp: shown.fp.cur });
+      } catch (e) { return null; }
+    }
   }
 }
 

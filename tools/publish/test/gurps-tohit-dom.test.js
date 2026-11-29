@@ -626,12 +626,17 @@ describe('the Rcl control', () => {
     return d;
   };
   const label = (p) => p.all('label').find((l) => l.attrs.for === 'th-rcl').textContent;
-  it('starts at 1 and says it is not on the sheet; a row with an Rcl starts at it', () => {
+  // #897 j changed this on purpose: no Rcl listed is Rcl 1 (B271, B373), so the calculator says Rcl 1 and spends no
+  // words on the sheet leaving it out (Ant, 2026-11-28)
+  it('starts at 1 and shows Rcl 1, plainly; a row with an Rcl starts at it', () => {
     const p = load(noRcl());
     p.set('#th-weapon', 'Blaster pistol');
     assert.strictEqual(p.$('#th-rcl').value, '1');
-    assert.strictEqual(label(p), 'Rcl (not on the sheet)');
+    assert.strictEqual(label(p), 'Rcl');
+    assert.match(p.$('#th-wline').textContent, /Rcl 1/);
     assert.doesNotMatch(p.$('#th-wline').textContent, /not on the sheet/);
+    p.set('#th-shots', 3);
+    assert.ok(!p.all('.th-dmg-how').some((x) => /Rcl/.test(x.textContent)), 'no note about the Rcl');
     p.set('#th-weapon', 'Rifle');
     assert.strictEqual(p.$('#th-rcl').value, '3');
     assert.strictEqual(label(p), 'Rcl');
@@ -722,5 +727,97 @@ describe('the damage rolls to make', () => {
     assert.strictEqual(p.$('.th-dmg-strong').textContent, 'All-Out Attack (Strong): add +2 to that damage, or +1 a die if better.');
     p.set('#th-man', 'aodbl');
     assert.strictEqual(p.$('.th-dmg-how').textContent, 'Make 1 damage roll for each attack that hits.');
+  });
+});
+
+// #897 i: the GM page passes the fight's foes. "Which foe" fills the defence box with the foe's best live defence and
+// shows its defences as chips; under a ranged attack Parry is out (B376). Typing still wins. The damage to roll is at the
+// top. The player site passes no foes and draws none of it.
+describe('the GM page\'s foe list and damage line', () => {
+  const { El } = require('./helpers/tohit-dom');
+  const FOES = [
+    { id: 'r1', name: 'Security Guard 1', defences: [{ key: 'dodge', label: 'Dodge', value: 8 }, { key: 'parry', label: 'Parry', value: 9 }, { key: 'block', label: 'Block', value: null }] },
+    { id: 'r2', name: 'Masked Shooter', defences: [{ key: 'dodge', label: 'Dodge', value: 9 }] },
+  ];
+  const gm = (foes = FOES) => {
+    const p = load(dataBlock());
+    const box = p.body.appendChild(new El('div'));
+    box.id = 'gm-box';
+    clear(p);
+    assert.ok(p.api.mountIn(box, dataBlock(), { narrow: true, foes }));
+    return p;
+  };
+  // the page's own calculator out of the way, so ids are the GM box's
+  function clear(p) { const own = p.body.querySelector('#tohit-calc'); if (own) own.children.length = 0; }
+  const chips = (p) => p.all('#th-foechips button').map((b) => [b.textContent, b.attrs['aria-pressed'], Boolean(b.disabled)]);
+  it('melee: the best defence fills the box, every defence a chip; a chip switches; typing wins', () => {
+    const p = gm();
+    p.set('#th-weapon', 'Hatchet');
+    assert.deepStrictEqual(p.all('#th-foewho option').map((o) => o.textContent), ['No one picked: type a defence', 'Security Guard 1', 'Masked Shooter']);
+    p.set('#th-foewho', 'r1');
+    assert.strictEqual(p.$('#th-foe').value, '9', 'Parry 9 beats Dodge 8');
+    assert.deepStrictEqual(chips(p), [['Dodge 8', 'false', false], ['Parry 9', 'true', false]]);
+    p.fire(p.$('#th-foedef-dodge'), 'click');
+    assert.strictEqual(p.$('#th-foe').value, '8');
+    assert.deepStrictEqual(chips(p).map((c) => c[1]), ['true', 'false']);
+    p.set('#th-foe', 11);
+    assert.deepStrictEqual(chips(p).map((c) => c[1]), ['false', 'false'], 'a typed defence wins');
+    assert.match(p.$('#th-notes').textContent, /Against a defence of 11/);
+  });
+  it('ranged: Parry is disabled and said why; the best is then Dodge', () => {
+    const p = gm();
+    p.set('#th-weapon', 'Blaster pistol');
+    p.set('#th-foewho', 'r1');
+    assert.strictEqual(p.$('#th-foe').value, '8');
+    assert.deepStrictEqual(chips(p), [['Dodge 8', 'true', false], ['Parry 9', 'false', true]]);
+    assert.strictEqual(p.$('#th-noparry').textContent, 'No parry against a beam or bullet.');
+  });
+  it('the damage to roll is at the top, rapid fire said', () => {
+    const p = gm();
+    p.set('#th-weapon', 'Hatchet');
+    assert.match(p.$('#th-dmghead').textContent, /^On a hit, roll .*cut \(Hatchet\)$/);
+    p.set('#th-weapon', 'Blaster pistol');
+    p.set('#th-shots', 3);
+    assert.match(p.$('#th-dmghead').textContent, /^On a hit, roll 3d burn \(Blaster pistol\)\. Rapid fire: one more hit for each 1 you make it by, up to 3: see below$/);
+  });
+  // CodeRabbit #908: an automatic pick follows the weapon and the foe; a typed defence stays; the header says no roll
+  // where the detail does; a used Block is never the default and its chip says so
+  it('an automatic pick is re-chosen on a weapon change, cleared for a foe with none; a typed one stays', () => {
+    const p = gm(FOES.concat([{ id: 'r3', name: 'Newcomer', defences: [] }]));
+    p.set('#th-weapon', 'Hatchet');
+    p.set('#th-foewho', 'r1');
+    assert.strictEqual(p.$('#th-foe').value, '9');
+    p.set('#th-weapon', 'Blaster pistol');
+    assert.strictEqual(p.$('#th-foe').value, '8', 'Parry is out against a ranged attack: Dodge');
+    assert.match(p.$('#th-notes').textContent, /Against a defence of 8/);
+    p.set('#th-foewho', 'r3');
+    assert.strictEqual(p.$('#th-foe').value, '', 'a foe with no defences clears it');
+    assert.doesNotMatch(p.$('#th-notes').textContent, /Against a defence/);
+    p.set('#th-foewho', 'r1');
+    p.set('#th-foe', 12);
+    p.set('#th-weapon', 'Hatchet');
+    assert.strictEqual(p.$('#th-foe').value, '12', 'typed: kept');
+  });
+  it('a used Block is not the default, and its chip says used', () => {
+    const p = gm([{ id: 'u', name: 'Shield Man', defences: [{ key: 'dodge', label: 'Dodge', value: 8 }, { key: 'block', label: 'Block', value: 11, used: true }] }]);
+    p.set('#th-weapon', 'Hatchet');
+    p.set('#th-foewho', 'u');
+    assert.strictEqual(p.$('#th-foe').value, '8');
+    assert.deepStrictEqual(chips(p).map((c) => c[0]), ['Dodge 8', 'Block 11 (used)']);
+  });
+  it('a damage cell with no dice: the header says no roll, as the detail does', () => {
+    const p = load(dataBlock());
+    const box = p.body.appendChild(new El('div'));
+    clear(p);
+    const d = dataBlock();
+    d.weapons = d.weapons.map((w) => (w.key === 'Hatchet' ? { ...w, damage: 'control' } : w));
+    p.api.mountIn(box, d, { foes: FOES });
+    p.set('#th-weapon', 'Hatchet');
+    assert.match(p.$('#th-dmghead').textContent, /^On a hit: control \(no damage roll\)/);
+  });
+  it('the player site: no list, no damage line at the top', () => {
+    const p = load(dataBlock());
+    assert.strictEqual(p.$('#th-foewho'), null);
+    assert.strictEqual(p.$('#th-dmghead'), null);
   });
 });

@@ -18,9 +18,11 @@
       return all.length ? Math.min(...all) : null;
     };
     const faceMinPx = px('.face', (e) => Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height));
-    const nameMinPx = px('.nm, .on', (e) => parseFloat(getComputedStyle(e).fontSize));
+    const nameMinPx = px('.nm, .ord .who b', (e) => parseFloat(getComputedStyle(e).fontSize));
     document.body.dataset.probe = JSON.stringify({
-      panels: document.querySelectorAll('.panel').length,
+      // the place panels; the turn order is a panel of its own (#897 b), counted apart
+      panels: document.querySelectorAll('.panel:not(.ordp)').length,
+      order: document.querySelectorAll('.panel.ordp').length,
       campaign: view ? view.campaign : null,
       faceMinPx: faceMinPx == null ? null : Math.round(faceMinPx * 10) / 10,
       nameMinPx: nameMinPx == null ? null : Math.round(nameMinPx * 10) / 10,
@@ -33,8 +35,8 @@
     screen.innerHTML = R.renderPlayers(view);
     // a long order runs past its panel (nobody scrolls a screen on the wall): it is moved so the turn
     // being taken stays in sight, a third of the way down
-    for (const li of screen.querySelectorAll('.ord li.cur')) {
-      const box = li.closest('.ord');
+    for (const li of screen.querySelectorAll('.ord .row.cur')) {
+      const box = li.closest('.grid');
       if (!box || box.scrollHeight <= box.clientHeight) continue;
       box.scrollTop += li.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
     }

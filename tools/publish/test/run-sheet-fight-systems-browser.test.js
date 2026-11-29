@@ -20,7 +20,7 @@ async function shot(page, name) {
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot(path.join(SHOTS, `${name}.png`)); }
 }
 // the players' screen has drawn the fight's order, with whose turn it is (names in it stay hidden until shown)
-const PLAYERS_DRAWN = 'document.querySelectorAll("section.ord li").length > 1 && document.querySelector("section.ord li.cur") !== null';
+const PLAYERS_DRAWN = 'document.querySelectorAll("section.ord .row").length > 1 && document.querySelector("section.ord .row.cur") !== null';
 // the probe, with the error a part's probe threw (body.dataset.probeError, which gm.js catches per part) beside it, for `sane`
 const PROBE = '(() => { const p = JSON.parse(document.body.dataset.probe || "null"); if (p) p.probeError = document.body.dataset.probeError || null; return p; })()';
 const SIZES = [[1449, 762], [1280, 762], [1100, 762]];
@@ -316,9 +316,11 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
       p = await until(page, 'true');
       assert.strictEqual(named(p, 'Lysa Venn').ini, 6.25);
       // FP now/[max] on the row, the entry box GURPS's
-      assert.strictEqual(await attrOf(page, `[data-fhp="${corin}"]`, 'placeholder'), '-7 / +3 / f-2');
-      // GURPS's box is as before Task 38 (CoC's short placeholder and hint only): its title the placeholder, no description
-      assert.deepStrictEqual([await attrOf(page, `[data-fhp="${corin}"]`, 'title'), await attrOf(page, `[data-fhp="${corin}"]`, 'aria-description')], ['-7 / +3 / f-2', null]);
+      // #897 g changed this on purpose: the short placeholder, as CoC's (the whole hint is the title)
+      assert.strictEqual(await attrOf(page, `[data-fhp="${corin}"]`, 'placeholder'), '-7 / +3\u2026');
+      // #897 f changed this on purpose: GURPS's box has a hint, as CoC's has (Task 38): its title and its description
+      const gHint = 'Damage -7 (or 2d+1 cr, 9 imp vitals), healing +3, FP f-2';
+      assert.deepStrictEqual([await attrOf(page, `[data-fhp="${corin}"]`, 'title'), await attrOf(page, `[data-fhp="${corin}"]`, 'aria-description')], [gHint, gHint]);
       assert.match(await text(page, `li[data-frow="${corin}"] .fpv`), /^FP 11\//);
       assert.strictEqual(await attrOf(page, `[data-ffpmax="${corin}"]`, 'value'), '11');
     });
@@ -443,10 +445,11 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
         const ilseRow = `li[data-frow="${named(p, 'Ilse Verrin').id}"]`;
         assert.strictEqual(await attrOf(page, `${ilseRow} .fpv`, 'title'), 'A caster: f-3 pays a spell from FP');
         assert.strictEqual(await attrOf(page, `${ilseRow} .fpv .er`, 'title'), 'Energy Reserve 4/4: e-3 spends it');
-        assert.strictEqual(await ph('Bram Holt'), '-7 / +3 / f-2');
+        // #897 g changed this on purpose: GURPS's short placeholder
+        assert.strictEqual(await ph('Bram Holt'), '-7 / +3\u2026');
         for (const n of ['Dova Lang', 'Orrin Tate']) {
           assert.strictEqual(await fpv(n), `FP ${named(p, n).fpMax}/`, n);
-          assert.strictEqual(await ph(n), '-7 / +3 / f-2', n);
+          assert.strictEqual(await ph(n), '-7 / +3\u2026', n);
         }
         // the readout and its +4 share one line, inside a row of one line
         const id = named(p, 'Ilse Verrin').id;
@@ -1208,8 +1211,9 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
         const live = await players.evaluate('document.body.textContent');
         assert.ok(!/rolled|made it|failed by/.test(live), `players' screen with the results showing: ${live.slice(0, 200)}`);
         // information only: the row's seen toggle still works with it showing
+        // #897 k changed this on purpose: a "+ New" Bouncer starts seen, so the toggle takes it back to unseen
         await tap(page, `[data-fseen="${b2}"]`);
-        p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).seen === true && p.saved === "Saved" && p.pending === 0`);
+        p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).seen === false && p.saved === "Saved" && p.pending === 0`);
         assert.strictEqual(await text(page, res), 'Parry 5: rolled 12, failed by 7', 'still there after another control');
         // and Next: on to Bouncer 2's turn, where the line goes
         for (let i = 0; i < 12 && p.fight.turn !== b2; i++) {
@@ -1277,6 +1281,26 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
     assert.equal(p.fight.turn, id);
     return p;
   }
+
+  // #897 h: on the acting PC's own turn, its "+ manoeuvre" opens that PC's manoeuvre choices in the panel (the click
+  // cleared the pick on the row's own turn, and the panel then showed the last foe)
+  it('GURPS: "+ manoeuvre" on the acting PC\'s row opens that PC\'s manoeuvres in the panel', async () => {
+    const run = await start('gurps', { randomInt: () => 4 });
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await bouncers(page, run, [['st', 11], ['ht', 10], ['dx', 10], ['parry', 9], ['block', 8]]);
+      const sela = named(p, 'Sela Drake').id;
+      p = await actFor(page, p, 'Sela Drake');
+      const chip = `li[data-frow="${sela}"] [data-fmanrow="${sela}"]`;
+      assert.strictEqual(await text(page, chip), '+ manoeuvre');
+      assert.notStrictEqual(p.fight.actingName, 'Sela Drake', 'the panel shows a foe on the PC\'s turn');
+      await tap(page, chip);
+      await page.waitFor(`document.querySelector('#acting [data-fman="${sela}|aim"]')`, 3000);
+      assert.strictEqual(await text(page, '#acting h3'), 'Sela Drake');
+      await tap(page, `#acting [data-fman="${sela}|aim"]`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(sela)}).manoeuvre === "aim" && p.saved === "Saved" && p.pending === 0`);
+      assert.strictEqual(await text(page, chip), 'Aim');
+    });
+  });
 
   // Task 37 changed this on purpose (Ant's no-locked-workflow rule): off its turn the buttons work too
   it('GURPS: off its turn the panel\'s manoeuvre buttons are live; on it All-Out Defence waits for a defence, then Parry reads 11; a PC takes a note', async () => {
@@ -3994,6 +4018,296 @@ describe('The Add box takes a made-up name on Enter (PRENTICE review), by real i
       p = await until(page, 'p.fight.rows.some((r) => r.name === "Dock Cultist" && r.in) && p.saved === "Saved" && p.pending === 0');
       assert.ok(named(p, 'Dock Cultist').note, 'the cast\'s note');
       assert.deepStrictEqual(p.errors, []);
+    });
+  });
+});
+
+// #897 c: "Security Guard" ×5 added five copies of a named NPC whose alias held those words. Enter and Add never take a
+// note by words from inside an alias; a named NPC is added once; the Add button says what it will add. Real input only.
+describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () => {
+  const NPC = 'Characters/NPCs/Odran Brassfield.md';
+  const withOdran = (vault) => fs.writeFileSync(path.join(vault, NPC),
+    '---\nname: Odran Brassfield\ntype: npc\naliases: [Quayside Dock Watchman]\n---\n\nA dock watchman.\n\n## Stats\n\n- **ST** 11 **DX** 11 **IQ** 10 **HT** 11\n- **HP** 11\n');
+  it('GURPS: typed words from inside an alias add new foes, ×5 on the button; a named NPC goes in once, said so', async () => {
+    const run = await start('gurps', {}, withOdran);
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add');
+      await tap(page, '#fAddCount');
+      await page.type('5');
+      await tap(page, '#fAddName');
+      await page.type('Dock Watchman');
+      await page.waitFor(`document.querySelector('#fHits [data-faddpick="${NPC}"]')`);
+      // PRENTICE review 2: a new foe's label says the players will see its name
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add Dock Watchman \u00d75 (shown by name)');
+      await tap(page, '#fAddGo');
+      p = await until(page, 'p.fight.rows.filter((r) => /^Dock Watchman \\d$/.test(r.name)).length === 5 && p.saved === "Saved" && p.pending === 0');
+      assert.ok(!p.fight.rows.some((r) => r.note === NPC), 'not the NPC whose alias holds the words');
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add', 'the box is empty again');
+      // a named NPC, picked by his name's start, with a count of 3: one row, and the line beside the box says why
+      await tap(page, '#fAddCount');
+      await page.type('3');
+      await tap(page, '#fAddName');
+      await page.type('Odran');
+      await page.waitFor(`document.querySelector('#fHits [data-faddpick="${NPC}"]')`);
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add Odran Brassfield');
+      await page.key('Enter');
+      p = await until(page, `p.fight.rows.some((r) => r.note === ${q(NPC)}) && p.saved === "Saved" && p.pending === 0`);
+      assert.strictEqual(p.fight.rows.filter((r) => r.note === NPC).length, 1);
+      await page.waitFor('document.getElementById("fAddSay").textContent === "Odran Brassfield is one person: added once"');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  // #897 k: a "+ New" foe starts seen and the players' screen shows its typed name; "add hidden" adds the next one
+  // unseen, and the row's seen switch then works both ways
+  it('GURPS: "+ New" foes go up by name; "add hidden" keeps one back until it is marked seen', async () => {
+    const run = await start('gurps');
+    const order = async () => {
+      const v = await (await fetch(`${run.base}/api/players/view`)).json();
+      const p = v.panels.find((x) => x.order);
+      return p ? p.order.rows.map((r) => r.name) : [];
+    };
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      await tap(page, '#fAddCount');
+      await page.type('2');
+      await tap(page, '#fAddName');
+      await page.type('Security Guard');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Security Guard 2") && p.saved === "Saved" && p.pending === 0');
+      assert.ok(['Security Guard 1', 'Security Guard 2'].every((n) => named(p, n).seen === true));
+      let names = await order();
+      assert.ok(names.includes('Security Guard 1') && names.includes('Security Guard 2'), `the players see them: ${names}`);
+      // the next one added hidden
+      assert.strictEqual(await attrOf(page, '#fAddHidden', 'aria-pressed'), 'false');
+      await tap(page, '#fAddHidden');
+      await page.waitFor('document.querySelector("#fAddHidden").getAttribute("aria-pressed") === "true"');
+      await tap(page, '#fAddName');
+      await page.type('Lurker');
+      await page.waitFor('document.getElementById("fAddGo").textContent === "Add Lurker (hidden)"');
+      await page.key('Enter');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Lurker") && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(named(p, 'Lurker').seen, false);
+      assert.strictEqual(await attrOf(page, '#fAddHidden', 'aria-pressed'), 'false', 'off again after that add');
+      names = await order();
+      assert.ok(!names.includes('Lurker'), `hidden: ${names}`);
+      // seen both ways: the Lurker marked seen goes up by name, a guard marked unseen comes down
+      const lurker = named(p, 'Lurker').id;
+      const guard2 = named(p, 'Security Guard 2').id;
+      await tap(page, `[data-fseen="${lurker}"]`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(lurker)}).seen === true && p.saved === "Saved" && p.pending === 0`);
+      await tap(page, `[data-fseen="${guard2}"]`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).seen === false && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.ok(names.includes('Lurker') && !names.includes('Security Guard 2') && names.includes('Security Guard 1'), `both ways: ${names}`);
+      // CodeRabbit #908: "add hidden" waits for a new foe; adding someone from the cast leaves it on
+      await tap(page, '#fAddHidden');
+      await page.waitFor('document.querySelector("#fAddHidden").getAttribute("aria-pressed") === "true"');
+      await tap(page, '#fAddName');
+      await page.type('Ned Pike');
+      await page.waitFor('document.querySelector("#fHits [data-faddpick]")');
+      await page.key('Enter');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Ned Pike" && r.in) && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(await attrOf(page, '#fAddHidden', 'aria-pressed'), 'true', 'still on for the next new foe');
+      await tap(page, '#fAddName');
+      await page.type('Sniper');
+      await page.waitFor('document.getElementById("fAddGo").textContent === "Add Sniper (hidden)"');
+      await page.key('Enter');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Sniper") && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(named(p, 'Sniper').seen, false);
+      assert.strictEqual(await attrOf(page, '#fAddHidden', 'aria-pressed'), 'false');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+});
+
+// #897 g: at 1200 px a 7-row GURPS order needed more room than the window had: opening the right pane folded the rail,
+// then folded the pane again, and the pane could not be opened. Opening a column never folds the other one now: where it
+// cannot fit beside the order it opens over the order's side, and its own Fold closes it. Real input only, and every wait
+// is on a condition (#896).
+describe('the folds at 1200 with a 7-row GURPS order (#897 g)', { skip: browserSkip() }, () => {
+  it('GURPS at 1200: the pane and the rail each open, over the order where there is no room, and fold again', async () => {
+    const run = await start('gurps');
+    await withPage({ width: 1200, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      await tap(page, '#fAddCount');
+      await page.type('3');
+      await tap(page, '#fAddName');
+      await page.type('Security Guard');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      p = await until(page, 'p.fight.rows.filter((r) => r.in).length >= 7 && p.saved === "Saved" && p.pending === 0');
+      const L = () => until(page, 'p.saved === "Saved"').then((x) => x.layout);
+      // the damage box no longer the widest item on a row (#897 g): its short placeholder, about 75 px (it was 112 on a
+      // Mac, for "-7 / +3 / f-2")
+      let l = await L();
+      const hpw = await page.evaluate('Math.max(...Array.from(document.querySelectorAll("#side ol.to [data-fhp]"), (b) => b.offsetWidth))');
+      assert.ok(hpw < 100, `the damage box ${hpw} px; the order's least width ${l.orderMin}`);
+      assert.deepStrictEqual([l.railFolded, l.folded, l.auto.rail, l.auto.pane], [true, true, true, true], 'both folded by the page');
+      assert.match(await attrOf(page, '#paneOpen', 'title'), /No room beside the order at this width: it opens over the order, and Fold closes it/);
+      assert.match(await attrOf(page, '#railOpen', 'title'), /No room beside the fight at this width/);
+      const paneIn = async () => {
+        const b = await page.box('#sheet');
+        return b.width >= 260 && b.right <= 1200 + 0.5 && b.left >= 0;
+      };
+      // 1. the pane opens (beside the order, now it fits); the rail stays folded
+      await tap(page, '#paneOpen');
+      l = (await until(page, '!p.layout.folded')).layout;
+      assert.strictEqual(l.railFolded, true, 'the rail stays as it was');
+      assert.ok(await paneIn(), 'the pane is in the window');
+      // 2. the rail opens too: there is no room beside both, so it opens over the order; the pane stays open
+      await tap(page, '#railOpen');
+      l = (await until(page, 'p.layout.over.rail')).layout;
+      assert.deepStrictEqual([l.railFolded, l.folded, l.over.pane], [false, false, false], 'the pane stays open');
+      const rail = await page.box('#rail');
+      const order = await page.box('#fOrder');
+      assert.ok(rail.width >= 200 && rail.left <= order.left + 1 && rail.right > order.left, `the rail lies over the order's left: ${JSON.stringify([rail, order])}`);
+      assert.strictEqual(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'no sideways scroll');
+      // its own Fold closes it, and the pane is still open
+      await tap(page, '#railFold');
+      l = (await until(page, 'p.layout.railFolded && !p.layout.over.rail')).layout;
+      assert.strictEqual(l.folded, false);
+      // 3. the other way round: pane folded, rail opened (it fits beside), then the pane opens over the order
+      await tap(page, '#paneFold');
+      await until(page, 'p.layout.folded');
+      await tap(page, '#railOpen');
+      l = (await until(page, '!p.layout.railFolded')).layout;
+      assert.strictEqual(l.over.rail, false, 'the rail beside the order');
+      await tap(page, '#paneOpen');
+      l = (await until(page, '!p.layout.folded && p.layout.over.pane')).layout;
+      assert.strictEqual(l.railFolded, false, 'opening the pane never folds the rail');
+      assert.ok(await paneIn(), 'the pane is in the window, over the order');
+      const pane = await page.box('#sheet');
+      const ord = await page.box('#fOrder');
+      assert.ok(pane.left < ord.right, 'over the order\'s right side');
+      const railNow = await page.box('#rail');
+      assert.ok(pane.left >= railNow.right - 1, `never over the rail: ${pane.left} < ${railNow.right}`);
+      // the pane's own Fold closes it, and it opens again
+      await tap(page, '#paneFold');
+      l = (await until(page, 'p.layout.folded && !p.layout.over.pane')).layout;
+      assert.strictEqual(l.railFolded, false);
+      await tap(page, '#paneOpen');
+      await until(page, '!p.layout.folded && p.layout.over.pane');
+      assert.deepStrictEqual((await until(page, 'true')).errors, []);
+    });
+  });
+});
+
+// #880: a group note's stat lines (a faction note here, as a Plan links one), offered to tick in: from the fight's own
+// "+ from" button and from Add by name. Never required: nothing is added until a line is ticked and Add ticked pressed.
+describe('a group note\'s stat lines in the fight (#880)', { skip: browserSkip() }, () => {
+  const withLines = (vault) => {
+    // the Plan's first fight links the group note on a who line of its own, as Canticle's Plans link theirs
+    const plan = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 01/Session 01 - Crates - Plan.md');
+    const t = fs.readFileSync(plan, 'utf8');
+    assert.ok(t.includes('- **[[Ned Pike]]:** watches from the roof'));
+    fs.writeFileSync(plan, t.replace('- **[[Ned Pike]]:** watches from the roof', '- **[[Ned Pike]]:** watches from the roof\n- **[[Tower Security]]:** guard the yard'));
+    const f = fs.readdirSync(vault, { recursive: true }).find((x) => String(x).endsWith('Tower Security.md'));
+    fs.writeFileSync(path.join(vault, f), ['---', 'type: faction', 'name: Tower Security', '---', '', '## Overview', '', 'The private guards who watch the grain tower.', '',
+      '## GM Notes', '', '### \u2b50 Silo Wardens (x4)', '', 'ST 11 \u00b7 DX 10 \u00b7 IQ 9 \u00b7 HT 11', 'HP 11 \u00b7 Basic Speed 5.25 \u00b7 Dodge 8', '',
+      '### \u2b50 Wardmaster \u2014 their captain', '', 'ST 12 \u00b7 DX 12 \u00b7 IQ 10 \u00b7 HT 12', 'HP 13 \u00b7 Basic Speed 6 \u00b7 Dodge 9 \u00b7 Parry 10', ''].join('\n'));
+  };
+  it('GURPS: "+ from Tower Security" and Add by name offer its lines; ticked ones join with their figures and counts', async () => {
+    const run = await start('gurps', {}, withLines);
+    const g = (run.model.groups || []).find((x) => x.name === 'Tower Security');
+    assert.ok(g, 'the model lists the group');
+    assert.deepStrictEqual(g.lines.map((l) => [l.label, l.count, l.foe.hp]), [['Silo Wardens', 4, 11], ['Wardmaster', 1, 13]]);
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 0);
+      const before = p.fight.rows.length;
+      await tap(page, `[data-foffergroup="${g.note}"]`);
+      await page.waitFor('document.querySelector("#fOffer")');
+      assert.strictEqual(await page.evaluate('document.getElementById("fOfferGo").disabled'), true, 'nothing ticked, nothing to add');
+      assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#fOffer [data-fofferc]"), (b) => b.value)'), ['4', '1']);
+      await tap(page, '#fOffer [data-foffert="1"]');
+      await page.waitFor('!document.getElementById("fOfferGo").disabled');
+      await tap(page, '#fOfferGo');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Wardmaster") && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(p.fight.rows.length, before + 1);
+      assert.deepStrictEqual([named(p, 'Wardmaster').hp, named(p, 'Wardmaster').max, named(p, 'Wardmaster').speed], [13, 13, 6]);
+      assert.strictEqual(await page.evaluate('document.querySelector("#fOffer")'), null, 'the offer closes');
+      // Add by name: the group is on the list; Enter opens its offer, two Silo Wardens ticked in
+      await tap(page, '#fAddName');
+      await page.type('Tower Sec');
+      await page.waitFor(`document.querySelector('#fHits [data-faddpick="${g.note}"]')`);
+      assert.strictEqual(await text(page, '#fAddGo'), 'Add from Tower Security\u2026');
+      await page.key('Enter');
+      await page.waitFor('document.querySelector("#fOffer")');
+      await tap(page, '#fOffer [data-foffert="0"]');
+      await tap(page, '#fOffer [data-fofferc="0"]');
+      await page.key('Backspace');
+      await page.type('2');
+      await tap(page, '#fOfferGo');
+      p = await until(page, 'p.fight.rows.filter((r) => /^Silo Wardens/.test(r.name)).length === 2 && p.saved === "Saved" && p.pending === 0');
+      assert.deepStrictEqual(p.fight.rows.filter((r) => /^Silo Wardens/.test(r.name)).map((r) => [r.name, r.hp, r.speed]), [['Silo Wardens 1', 11, 5.25], ['Silo Wardens 2', 11, 5.25]]);
+      // Close: nothing added
+      const n = p.fight.rows.length;
+      await tap(page, `[data-foffergroup="${g.note}"]`);
+      await page.waitFor('document.querySelector("#fOffer")');
+      await tap(page, '#fOfferNo');
+      await page.waitFor('!document.querySelector("#fOffer")');
+      p = await until(page, 'p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(p.fight.rows.length, n);
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+});
+
+
+// #897 e: after "+ New ×N", one strip gives them all the same quick figures; each keeps its own HP afterwards. Never
+// required: Later (or Escape) leaves the rows as they were. Real input only.
+describe('quick figures for new foes, all at once (#897 e)', { skip: browserSkip() }, () => {
+  it('GURPS: "Same stats for all 3 Dock Guards?" typed and Enter: all three take them; one hurt keeps the others whole', async () => {
+    const run = await start('gurps');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      await tap(page, '#fAddCount');
+      await page.type('3');
+      await tap(page, '#fAddName');
+      await page.type('Dock Guard');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      await page.waitFor('document.querySelector("#fQuick")');
+      assert.match(await text(page, '#fQuickQ'), /^Same stats for all 3 Dock Guards\?/);
+      assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#fQuick [data-fq]"), (b) => b.dataset.fq)'), ['speed', 'skill', 'dodge', 'parry', 'hp', 'dr']);
+      // the cursor stays in the first new row's first box (Task 36); the strip is a click away
+      await tap(page, '[data-fq="speed"]');
+      await page.type('5.5');
+      for (const [k, v] of [['skill', '12'], ['dodge', '8'], ['parry', '9'], ['hp', '11']]) { await tap(page, `[data-fq="${k}"]`); await page.type(v); }
+      await page.key('Enter');
+      p = await until(page, '!document.querySelector("#fQuick") && p.saved === "Saved" && p.pending === 0');
+      const g = (n) => named(p, `Dock Guard ${n}`);
+      assert.deepStrictEqual([1, 2, 3].map((n) => [g(n).speed, g(n).skill, g(n).dodge, g(n).parry, g(n).max, g(n).hp]), [1, 2, 3].map(() => [5.5, 12, 8, 9, 11, 11]));
+      assert.strictEqual(await text(page, '#fAddSay'), 'Given to Dock Guard 1 to Dock Guard 3.');
+      p = await typeInto(page, `[data-fhp="${g(2).id}"]`, '-4');
+      assert.deepStrictEqual([g(1).hp, g(2).hp, g(3).hp], [11, 7, 11], 'each its own HP');
+      // one new foe: "Quick figures for …?"; Escape leaves it as it was
+      await tap(page, '#fAddName');
+      await page.type('Lookout');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      await page.waitFor('document.querySelector("#fQuick")');
+      assert.match(await text(page, '#fQuickQ'), /^Quick figures for Lookout\?/);
+      await tap(page, '[data-fq="skill"]');
+      await page.key('Escape');
+      p = await until(page, '!document.querySelector("#fQuick") && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(named(p, 'Lookout').hp, null);
+      // a bad figure is marked, nothing is applied
+      await tap(page, '#fAddName');
+      await page.type('Runner');
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      await page.waitFor('document.querySelector("#fQuick")');
+      await tap(page, '[data-fq="speed"]');
+      await page.type('fast');
+      await page.key('Enter');
+      await page.waitFor('document.querySelector(\'[data-fq="speed"]\').getAttribute("aria-invalid") === "true"');
+      assert.strictEqual(named(await until(page, 'true'), 'Runner').speed ?? null, null);
+      await tap(page, '#fQuickNo');
+      await page.waitFor('!document.querySelector("#fQuick")');
+      assert.deepStrictEqual((await until(page, 'true')).errors, []);
     });
   });
 });

@@ -524,6 +524,15 @@ function describeCoc(id) {
   // the acting panel's boxes, in Tab order (the one list, Task 7 [P-C19]); `readout` ones are shown beside HP too. The
   // quick figures a Keeper makes up at the table come first, as GURPS's do (Task 36): DEX, Fighting, Dodge and HP max
   // (the row's own max too), then the rest
+  // the figures the Add line's strip offers for new foes, all at once (#897 e): the Keeper's quick ones
+  // the players' turn-order table (#897 b): HP, SAN on a PC, MP only for a caster (Ant's 6b ruling); a foe's wound in
+  // CoC's words (a Major Wound at half HP lost at once is the Keeper's; the table says Hurt until a third)
+  r.players = {
+    cols: [{ label: 'HP', now: 'hp', max: 'max', bar: 'red' }, { label: 'SAN', now: 'san', max: 'sanMax', bar: 'blue' },
+      { label: 'MP', now: 'mp', max: 'mpMax', bar: 'blue', caster: true }],
+    wound: { low: 1 / 3, words: ['Unhurt', 'Hurt', 'Badly hurt', 'Down'] },
+  };
+  r.quickFigures = [{ key: 'dex', label: 'DEX' }, { key: 'fighting', label: 'Fighting' }, { key: 'dodge', label: 'Dodge' }, { key: 'hp', label: 'HP' }];
   r.panelBoxes = [
     { key: 'dex', label: 'DEX', readout: true }, { key: 'fighting', label: 'Fighting' }, { key: 'dodge', label: 'Dodge' }, { key: 'hp', label: 'HP' },
     { key: 'firearms', label: 'Firearms' }, { key: 'mp', label: 'MP' }, { key: 'san', label: 'SAN' },
@@ -537,6 +546,8 @@ function describeCoc(id) {
     // a short placeholder keeps the row narrow (Task 38); the whole hint is the box's title and description
     entryPlaceholder: '-7 / +3\u2026',
     entryHint: 'Damage -7, healing +3, MP m-2, SAN s-5',
+    // CoC rolls no initiative: the order is by DEX (#897 b)
+    orderTitle: 'Turn order by DEX',
     entryInvalid: 'Type -7 or 7 (damage), 1D6+DB (dice), +3 (healing), m-2 (MP) or s-5 (SAN)',
     gun: 'gun', gunTitle: `Firearm ready: +${fight.firearmBonus} to DEX for the order`,
     // the melee exchange on the target's row (Task 16): a hint in our words, beside the buttons

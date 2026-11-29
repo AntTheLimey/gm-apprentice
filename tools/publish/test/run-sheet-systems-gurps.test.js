@@ -79,7 +79,10 @@ for (const crlf of [false, true]) {
       // Task 36 changed this on purpose: the quick figures first, Skill and HP added (Ant, 2026-11-24: "the NPC speed is
       // 5.0, main combat skill is 12, his dodge is 8 and parry is 9, his HP is 10")
       assert.deepEqual(d.panelBoxes.map((b) => b.label), ['Speed', 'Skill', 'Dodge', 'Parry', 'Block', 'HP', 'ST', 'HT', 'DX', 'DR']);
-      assert.equal(d.words.entryPlaceholder, '-7 / +3 / f-2');
+      // #897 g changed this on purpose: a short placeholder, the whole hint the box's title
+      assert.equal(d.words.entryPlaceholder, '-7 / +3\u2026');
+      // #897 f: the box says what it takes, in its title and description
+      assert.equal(d.words.entryHint, 'Damage -7 (or 2d+1 cr, 9 imp vitals), healing +3, FP f-2');
       assert.equal(d.toggles.gun, false);
       assert.equal(d.family, 'gurps');
       assert.equal(d.label, 'GURPS 4e');

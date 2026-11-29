@@ -403,6 +403,8 @@
   // with no note ("Tarred dockhands ×4"), the note-less rows of that name that carry a copy number. A "+ New" row
   // has its number in its name and no copy, so it counts alone.
   function copiesOf(rows, row) {
+    // a group note's stat line counts its own rows: "Gate Wardens 1, 2" beside one "Wardmaster" (#880)
+    if (row.note && String(row.foeKey || '').startsWith('group.')) return rows.filter((x) => x.foeKey === row.foeKey).length;
     if (row.note) return rows.filter((x) => x.note === row.note && x.kind !== 'pc').length;
     if (!row.copy) return 1;
     return rows.filter((x) => !x.note && x.copy && x.kind === row.kind && x.name === row.name).length;
@@ -877,7 +879,8 @@
     const addGroup = (g) => { if (g && !(fight.groups || []).includes(g) && !out.groups.includes(g)) out.groups.push(g); };
 
     // A name nobody in the cast has (the GM chose "+ New"): `count` blank rows, built as every page-built row
-    // is, so each starts an unseen foe with no note. `Name 1 … Name N`, or the bare name for one; a second
+    // is, each a foe with no note, `addedNew`. It starts seen, so the players' screen shows the typed name (#897 k: a
+    // foe not added as hidden is not hidden), unless `hidden`. `Name 1 … Name N`, or the bare name for one; a second
     // add of the same name goes on from the highest number there.
     if (add && typeof add.name === 'string') {
       const name = add.name.replace(/\s+/g, ' ').trim();
@@ -892,7 +895,23 @@
       const foe = { key: null, note: null, name, ally: false, ac: null, hp: null, init: null };
       for (let i = 1; i <= n; i++) {
         const label = top === 0 && n === 1 ? name : `${name} ${top + i}`;
-        out.rows.push({ ...foeRowFrom(ctx, foe, { copy: null, in: true, name: label, foeKey: null }), id: id() });
+        out.rows.push({ ...foeRowFrom(ctx, foe, { copy: null, in: true, name: label, foeKey: null, seen: add.hidden !== true, addedNew: true }), id: id() });
+      }
+      return out;
+    }
+
+    // A group note's stat lines the GM ticked in the Add offer (#880): `lines` { note, picks: [{ at, count }] }, each
+    // line its count of rows with that line's figures, numbered on from its own rows already in the fight.
+    if (add && add.lines) {
+      const g = (model.groups || []).find((x) => x.note === add.lines.note);
+      if (!g) { out.refused = 'That note holds no stat lines.'; return out; }
+      const picks = (add.lines.picks || []).filter((p) => p && g.lines[p.at]);
+      if (!picks.length) { out.refused = 'Tick a stat line to add.'; return out; }
+      for (const p of picks) {
+        const foe = g.lines[p.at].foe;
+        const n = Math.max(1, Math.min(20, Math.floor(p.count) || 1));
+        const top = have.concat(out.rows).filter((x) => x.foeKey === foe.key).reduce((m, x) => Math.max(m, x.copy || 0), 0);
+        for (let i = 1; i <= n; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { copy: top + i, in: true }), id: id() });
       }
       return out;
     }
@@ -915,9 +934,12 @@
       // a benched arrival ticked in may be the first lair owner able to act: its Lair row comes with it
       if (benched.length) { benched.slice(0, n).forEach(tickIn); lairIfNew(); return out; }
       if (c.type === 'npc' && mine.length) { out.refused = `${c.name} is already in this fight.`; return out; }
+      // a named NPC is one person (#897 c): one row whatever the count, and the page says so
+      const many = c.type === 'npc' ? 1 : n;
+      if (many < n) out.once = c.name;
       const foe = c.foe || { key: `cast.${c.note}`, note: c.note, name: c.name, ally: false, ac: null, hp: null, init: null };
       const top = mine.reduce((m, x) => Math.max(m, x.copy || 0), 0);
-      for (let i = 1; i <= n; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { copy: top + i, in: true }), id: id() });
+      for (let i = 1; i <= many; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { copy: top + i, in: true }), id: id() });
       lairIfNew();
       return out;
     }
@@ -1031,14 +1053,18 @@
     const q = fold(text);
     const k = nameKey(text);
     const most = Math.min(2, Math.floor(k.length / 3));
-    const names = (c) => [c.name, ...(c.aliases || []), ...(c.gmAliases || [])].filter(Boolean);
+    const aliases = (c) => [...(c.aliases || []), ...(c.gmAliases || [])].filter(Boolean);
+    const names = (c) => [c.name, ...aliases(c)].filter(Boolean);
+    const flat = (n) => fold(n).replace(/\s+/g, ' ').trim();
     // the typed words from the start of any word of the name: "Harbour Dist" is Old Harbour District (fix round 2)
     const at = new RegExp(`(^|[^\\p{L}\\p{N}])${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u');
-    const wordStart = (c) => names(c).some((n) => at.test(fold(n).replace(/\s+/g, ' ')));
+    const wordStart = (c) => Boolean(c.name) && at.test(flat(c.name));
+    // an alias only whole (#897 c): "Security Guard" is not Toller Vance, whose alias is "Nova Nexus Security Guard"
+    const wholeAlias = (c) => aliases(c).some((n) => flat(n) === flat(text));
     const typo = (c) => k.length >= 3 && names(c).some((n) => { const t = nameKey(n); return Boolean(t) && editDistance(k, t) <= most; });
     const pick = addChoices(cast, text, search, limit).filter((x) => !x.isNew).find((x) => {
       const c = (cast || []).find((y) => y.note === x.note);
-      return c && (wordStart(c) || typo(c));
+      return c && (wordStart(c) || wholeAlias(c) || typo(c));
     });
     return pick || null;
   }

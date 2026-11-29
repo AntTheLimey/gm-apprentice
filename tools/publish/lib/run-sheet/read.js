@@ -32,7 +32,7 @@ const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
 const { tableLogOf, isPlayed } = require('./sessions');
-const { readCast } = require('./cast');
+const { readCast, readGroups } = require('./cast');
 const { readSeen } = require('./seen');
 const { placeKey } = require('./keys');
 const { SIDES_SET } = require('./record');
@@ -426,6 +426,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     runLong,
     prep,
     cast: [],
+    groups: [],
     notes: {},
     links: {},
     warnings: [],
@@ -482,6 +483,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   model.placeNotes = Object.fromEntries(locations.map((p) => [p, model.notes[p] || noteOf(p)]));
   // The cast is read last: its notes are never "touched", and its warnings stay on each entry.
   model.cast = readCast(index, { carried, sides, system: sys });
+  // the group notes whose stat lines the Fight's Add offers (#880)
+  model.groups = readGroups(index, { system: sys });
   model.sidesCarried = sidesCarried;
   // Added last, so these paths make no `notes` entries or links of their own: a Plan that names no map reads as before.
   model.showableMaps = showableMaps;

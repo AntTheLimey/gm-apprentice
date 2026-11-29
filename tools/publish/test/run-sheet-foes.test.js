@@ -578,3 +578,82 @@ describe('beatCanFight with no type', () => {
     assert.strictEqual(beatCanFight(b('social'), index), false);
   });
 });
+
+// #880: a group note (npc_group, or a faction or organization) holds several kinds of foe, each its own stat line. The
+// reader finds each line, its label and a count where the note gives one, and reads its figures with the system's own
+// reader. Two shapes from real notes (made-up names here): bold lines with a star, and headings with sub-headings.
+describe('a group note\'s stat lines (#880)', () => {
+  const COC = systemFor('coc-7e');
+  const BOLD = [
+    '---', 'type: npc_group', '---',
+    '**⭐ Tallowmen (all use this stat line)**',
+    '**Characteristics:**',
+    '**STR 70, CON 70, SIZ 70, DEX 60, INT 55, POW 60, APP 45**',
+    '**Derived:**',
+    '**HP 14, SAN 60, Luck 50, DB +1D4, Build 1, Move 8, Armor 1 (coat)**',
+    '**Skills:**', '**• Fighting (Brawl) 55%**', '**• Dodge 40%**',
+    '**⸻**',
+    '**⭐ Netmenders (x4)**',
+    '**Characteristics:**',
+    '**STR 60, CON 60, SIZ 60, DEX 55, INT 50, POW 50, APP 50**',
+    '', '**Derived:**', '**HP 12, SAN 50, Luck 45, DB +0, Build 0, Move 8**',
+    '', '**Notes:**', '**• They run when two are down.**', '',
+  ].join('\n');
+  const HEADS = [
+    '---', 'type: organization', '---',
+    'Below are the stat blocks for:', '', '* **6 Netmenders**', '',
+    '# **\u{1f469} Netmenders (x6)**', '_Quick hands._', '**Characteristics**', 'STR 40. CON 60. SIZ 55. DEX 65.', '**HP:** 11  **MP:** 10  **SAN:** 45',
+    '**Combat Skills**', '* **Gutting Knife** 40% – 1D4 damage', '* **Dodge** 35%', '',
+    '# **⭐ WHARF SERGEANT — leader of the Tallowmen (Mini-Boss)**', '### **Characteristics**', '* **STR 75 CON 70 DEX 65**', '* **HP: 14**', '* **Move:** 8',
+    '### **Combat Skills**', '* **Fighting (Brawl): 65%**', '* **Dodge: 45%**', '',
+    '## 4 gunmen', '**STR 55 | CON 60 | SIZ 60 | DEX 55 | HP 12 | Move 7**', '',
+    '# **⭐ Behaviour in the fight**', '1. They open with pistols.', '',
+    '## GM Notes', '### Tactics', '* Opens with a pistol.', '',
+  ].join('\n');
+  const files = { 'Factions/Saltmarsh Brawl.md': BOLD, 'Factions/Saltmarsh Docks.md': HEADS };
+  const { groupLines } = require('../lib/run-sheet/foes');
+  it('bold lines with a star: each a line, its count where given, its figures', () => {
+    const { index } = setup(null, files);
+    const lines = groupLines('Factions/Saltmarsh Brawl.md', index, COC);
+    assert.deepStrictEqual(lines.map((l) => [l.label, l.count]), [['Tallowmen', 1], ['Netmenders', 4]]);
+    assert.deepStrictEqual(lines.map((l) => [l.foe.hp, l.foe.dex, l.foe.note, l.foe.name]), [
+      [14, 60, 'Factions/Saltmarsh Brawl.md', 'Tallowmen'], [12, 55, 'Factions/Saltmarsh Brawl.md', 'Netmenders']]);
+    assert.notStrictEqual(lines[0].foe.key, lines[1].foe.key, 'each line its own key');
+    // a bold note after a kind's HP is the kind's, not a kind of its own (CodeRabbit #908)
+    assert.match(lines[1].foe.stats, /They run when two are down/);
+  });
+  it('headings: a dash or brackets end the label, a leading number is a count; a section with no HP is no line', () => {
+    const { index } = setup(null, files);
+    const lines = groupLines('Factions/Saltmarsh Docks.md', index, COC);
+    assert.deepStrictEqual(lines.map((l) => [l.label, l.count, l.foe.hp]), [['Netmenders', 6, 11], ['WHARF SERGEANT', 1, 14], ['gunmen', 4, 12]]);
+  });
+  // CodeRabbit #908: an Actions heading (D&D's, and the like) stays inside its kind; a bold "4 gunmen" is a kind of 4,
+  // "**HP 12**" is still a figure
+  it('Actions and Reactions stay in their kind; a bold leading count is a kind', () => {
+    const DND = systemFor('dnd-5e-2024');
+    const text = ['---', 'type: npc_group', '---', '## Guards (x3)', '**AC** 16 **HP** 11', '### Actions', '***Spear.*** +3 to hit, 1d6+1', '### Reactions', '***Parry.*** +2 AC',
+      '', '**4 gunmen**', '**HP 12**', '**AC** 12', ''].join('\n');
+    const { index } = setup(null, { 'Factions/Yard.md': text });
+    const lines = groupLines('Factions/Yard.md', index, DND);
+    assert.deepStrictEqual(lines.map((l) => [l.label, l.count, l.foe.hp]), [['Guards', 3, 11], ['gunmen', 4, 12]]);
+    assert.match(lines[0].foe.stats, /Spear/);
+  });
+  // CodeRabbit #908: a bold trait after the HP keeps the attacks that follow it in the kind; a bold title with its own
+  // HP still opens the next kind
+  it('a bold trait stays in its kind with the attacks after it', () => {
+    const DND = systemFor('dnd-5e-2024');
+    const text = ['---', 'type: npc_group', '---', '**Wolves (x4)**', '**AC** 13 **HP** 11', '**Pack Tactics.**', 'Advantage beside an ally.', '### Actions',
+      '***Bite.*** +4 to hit, 2d4+2', '', '**Dire Wolf**', '**AC** 14 **HP** 22', ''].join('\n');
+    const { index } = setup(null, { 'Factions/Pack.md': text });
+    const lines = groupLines('Factions/Pack.md', index, DND);
+    assert.deepStrictEqual(lines.map((l) => [l.label, l.count, l.foe.hp]), [['Wolves', 4, 11], ['Dire Wolf', 1, 22]]);
+    assert.match(lines[0].foe.stats, /Pack Tactics/);
+    assert.match(lines[0].foe.stats, /Bite/);
+  });
+  it('a person\'s note, or a group note with no figures, gives no lines', () => {
+    const { index } = setup(null, { 'Factions/Empty Guild.md': '---\ntype: faction\n---\n\n# The guild\n\nThey trade rope.\n' });
+    assert.deepStrictEqual(groupLines('Factions/Empty Guild.md', index, COC), []);
+    assert.deepStrictEqual(groupLines('Characters/NPCs/Lucan Grey.md', index, COC), []);
+    assert.deepStrictEqual(groupLines('Nowhere.md', index, COC), []);
+  });
+});

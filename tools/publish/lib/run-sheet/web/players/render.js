@@ -19,24 +19,76 @@
   // A face and a name, as a tile. No picture: a plain silhouette.
   function face(who, cls) {
     const pic = picOf(who && who.pic);
-    return `<div class="tile ${cls}">${pic ? `<img class="face" src="${pic}" alt="">` : '<span class="face ph" aria-hidden="true"></span>'}<span class="nm">${esc(who && who.name)}</span></div>`;
+    // a person with no picture: their initials (a foe's group, "Security Guard ×5": SG, #897 b), a PC the silhouette
+    const mono = cls === 'person' && !pic ? monoOf(String((who && who.name) || '').replace(/\s*\u00d7\d+$/, '')).mono : '';
+    const blank = mono ? `<span class="face mono" aria-hidden="true">${esc(mono)}</span>` : '<span class="face ph" aria-hidden="true"></span>';
+    return `<div class="tile ${cls}">${pic ? `<img class="face" src="${pic}" alt="">` : blank}<span class="nm">${esc(who && who.name)}</span></div>`;
   }
 
-  function orderRow(r) {
-    const mark = r.current ? '▸' : '';
-    const bits = [];
-    if (r.hp) bits.push(`<span class="hp">${esc(r.hp)}</span>`);
-    for (const st of Array.isArray(r.statuses) ? r.statuses : []) bits.push(`<span class="st">${esc(st)}</span>`);
-    return `<li class="${r.current ? 'cur' : ''} ${r.out ? 'out' : ''} ${r.lair ? 'lair' : ''}">`
-      + `<span class="mk" aria-hidden="true">${mark}</span><span class="ini">${r.ini == null ? '' : esc(r.ini)}</span>`
-      + `<span class="on">${esc(r.name)}${r.current ? '<span class="sr"> (their turn)</span>' : ''}</span>`
-      + (bits.length ? `<span class="vit">${bits.join('')}</span>` : '') + '</li>';
+  // ---- the turn order (#897 b): a panel of its own, a table like the player site's party roster ----
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v));
+  // a name's initials, and its number when it ends in one ("Security Guard 3": SG, 3)
+  function monoOf(name) {
+    const m = /^(.*?)\s+(\d+)$/.exec(String(name || ''));
+    const base = m ? m[1] : String(name || '');
+    return { mono: base.split(/\s+/).filter(Boolean).map((w) => w.charAt(0)).join('').slice(0, 2).toUpperCase(), no: m ? m[2] : '' };
+  }
+  function disc(r) {
+    const pic = picOf(r.pic);
+    let inner;
+    if (pic) inner = `<img src="${pic}" alt="">`;
+    else if (r.hidden) inner = '<span class="mg blank"></span>';
+    else inner = `<span class="mg">${esc(monoOf(r.name).mono)}</span>`;
+    const no = 'wound' in r && !r.hidden && !pic && monoOf(r.name).no ? `<span class="no">${esc(monoOf(r.name).no)}</span>` : '';
+    return `<span class="disc" aria-hidden="true">${inner}${no}</span>`;
+  }
+  function cell(c) {
+    if (!c || !num(c.now)) return '<span class="num none">—</span>';
+    const now = num(c.places) ? c.now.toFixed(c.places) : String(c.now);
+    const was = num(c.was) ? `<span class="was">${esc(c.was)}</span>` : '';
+    const temp = num(c.temp) && c.temp > 0 ? `<span class="tmp">+${esc(c.temp)}</span>` : '';
+    if (c.bar && num(c.max)) {
+      const pct = c.max > 0 ? Math.max(0, Math.min(100, Math.round((c.now / c.max) * 100))) : 0;
+      return `<span class="vital"><span class="v${3 * c.now < c.max ? ' low' : ''}">${esc(now)}<span class="of">/${esc(c.max)}</span>${temp}</span>`
+        + `<span class="bar ${c.bar === 'blue' ? 'blue' : 'red'}" aria-hidden="true"><i style="width:${pct}%"></i><span class="third"></span></span></span>`;
+    }
+    return `<span class="num">${was}${esc(now)}${num(c.max) ? `<span class="of">/${esc(c.max)}</span>` : ''}${temp}</span>`;
+  }
+  function orderRow(r, labels) {
+    const cls = ['row'];
+    if (r.current) cls.push('cur');
+    // struck by the fight's own turn rule (the row's `out`), never by its wound
+    if (r.out) cls.push('out');
+    if (r.lair) cls.push('lair');
+    const flags = Array.isArray(r.flags) ? r.flags : [];
+    // the system's halving words (a PC's), each with its tint: the row takes the first one's
+    const tint = (f) => (f && f.tint === 'cold' ? 'cold' : 'hot');
+    if (flags.length) cls.push(`t-${tint(flags[0])}`);
+    const sub = [];
+    if (r.current) sub.push('<span class="now">Acting</span>');
+    else if (r.next) sub.push('<span class="nxt">Next</span>');
+    for (const t of Array.isArray(r.tags) ? r.tags : []) sub.push(`<span class="enc">${esc(t)}</span>`);
+    for (const f of flags) sub.push(`<span class="chip t-${tint(f)}">⚠ ${esc(f && f.text)}</span>`);
+    for (const st of Array.isArray(r.statuses) ? r.statuses : []) sub.push(`<span class="chip st">${esc(st)}</span>`);
+    const who = `<span class="who"><b>${esc(r.name)}${r.current ? '<span class="sr"> (their turn)</span>' : ''}</b>${sub.length ? `<span class="sub">${sub.join('')}</span>` : ''}</span>`;
+    let rest;
+    // each cell by its column's label (PRENTICE review 1): a row without one leaves it empty
+    if (Array.isArray(r.cols)) rest = labels.map((l) => cell(r.cols.find((c) => c && c.label === l))).join('');
+    else if (r.wound) rest = `<span class="wound w-${Math.max(0, Math.min(3, Number(r.wound.level) || 0))}"><i></i>${esc(r.wound.text)}</span>`;
+    else rest = '<span class="wound none"></span>';
+    return `<div class="${cls.join(' ')}">${disc(r)}${who}${rest}</div>`;
   }
 
   function order(o) {
-    const head = o.round == null ? 'Roll initiative' : `Round ${esc(o.round)}`;
-    return `<section class="ord"><header><span class="rd">${head}</span>${o.paused ? '<span class="paused">Paused</span>' : ''}</header>`
-      + `<ol>${(o.rows || []).map(orderRow).join('')}</ol></section>`;
+    const rows = Array.isArray(o.rows) ? o.rows : [];
+    const head = rows.find((r) => Array.isArray(r.cols) && r.cols.length);
+    const labels = head ? head.cols.map((c) => c.label) : [];
+    const title = esc(o.title || 'Roll initiative');
+    const round = o.round == null ? '' : `<div class="round"><small>Round</small>${esc(o.round)}</div>`;
+    return `<article class="panel ordp"><section class="ord" style="--cols:${labels.length}"><header class="ohead"><h2 class="rd">${title}</h2>`
+      + `${o.paused ? '<span class="paused">Paused</span>' : ''}${round}</header>`
+      + `<div class="grid${labels.length ? '' : ' nocols'}"><div class="ch" aria-hidden="true"><span></span><span class="l"></span>${labels.map((l) => `<span>${esc(l)}</span>`).join('')}</div>`
+      + `${rows.map((r) => orderRow(r, labels)).join('')}</div></section></article>`;
   }
 
   function panel(p) {
@@ -45,15 +97,21 @@
     const scene = `<div class="scene">${bg ? `<img class="bg" src="${bg}" alt="">` : ''}`
       + `<div class="pcs">${(p.pcs || []).map((x) => face(x, 'pc')).join('')}</div><div class="gap"></div>`
       + `<div class="ppl">${(p.people || []).map((x) => face(x, 'person')).join('')}</div>${cap}</div>`;
-    return `<article class="panel${p.order ? ' fighting' : ''}">${scene}${p.order ? order(p.order) : ''}</article>`;
+    return `<article class="panel">${scene}</article>`;
   }
+
+  // the layout by how many panels share the screen, the turn order one of them (#897 b: an equal share)
+  const layoutFor = (n) => (n === 0 ? 'none' : n === 1 ? 'n1' : n === 2 ? 'n2' : n <= 4 ? 'n4' : n <= 6 ? 'n6' : n <= 8 ? 'n8' : 'n9');
 
   function renderPlayers(view) {
     const v = view && typeof view === 'object' ? view : {};
     const layout = LAYOUTS.includes(v.layout) ? v.layout : 'none';
     const panels = Array.isArray(v.panels) ? v.panels : [];
     if (!panels.length) return `<div class="mon none"><div class="empty">${esc(v.campaign)}</div></div>`;
-    return `<div class="mon ${layout}">${panels.map(panel).join('')}</div>`;
+    // one turn order for the fight, however many panels carry it: a panel of its own after the places
+    const fight = panels.find((p) => p && p.order);
+    if (!fight) return `<div class="mon ${layout}">${panels.map(panel).join('')}</div>`;
+    return `<div class="mon ${layoutFor(panels.length + 1)} fight">${panels.map(panel).join('')}${order(fight.order)}</div>`;
   }
 
   return { renderPlayers, esc };
