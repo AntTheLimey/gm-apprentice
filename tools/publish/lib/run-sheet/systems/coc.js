@@ -202,9 +202,9 @@ function normalise(md) {
     if (h && keyOf(h[1]) !== null) { out.push(`${clean(h[1])}: ${h[2]}`); continue; }
     // a line of characteristics (`STR 70 CON 70 DEX 60`, `STR 70, CON 70, …`) is read one figure a line, as the group
     // reader reads one (#906); an attack line (`- Knife 50% (25/10), 1D4+DB, Dodge 30`, or one naming its damage or
-    // malfunction) is kept whole, so its skill, damage and gun stay together
+    // malfunction) is kept whole, so its skill, damage and gun stay together; a Damage Bonus is a characteristic
     const bold = boldPairs(lines[i]);
-    const attack = ATTACK_LINE.test(lines[i]) || /\b(?:damage|malf|malfunction)\b/i.test(lines[i]);
+    const attack = ATTACK_LINE.test(lines[i]) || /\b(?:damage(?![ \t]+bonus\b)|malf|malfunction)\b/i.test(lines[i]);
     if (bold) out.push(bold);
     else out.push(...(attack ? [lines[i]] : oneFigureALine(lines[i])));
   }

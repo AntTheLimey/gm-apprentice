@@ -339,6 +339,14 @@ describe('CoC block words', () => {
     }
     const all = nums('STR 80 CON 65 SIZ 70 DEX 65 INT 65 APP 20 POW 70 EDU 50 SAN 2 HP 13 DB: +1D4 Build: 1');
     assert.deepEqual([all.dex, all.san, all.hp, all.db, all.build], [65, 2, 13, '+1D4', 1]);
+    // a Damage Bonus is a characteristic, not an attack's damage (CodeRabbit on #923)
+    const db = nums('STR 70, CON 65, SIZ 70, DEX 60, INT 55, POW 50, Damage Bonus +1D4');
+    assert.deepEqual([db.dex, db.pow, db.db], [60, 50, '+1D4']);
+  });
+  it('what a bracket holds stays with its figure on a one-line block (CodeRabbit on #923)', () => {
+    assert.deepEqual([nums('HP 12 · Armour 2 (coat, helmet)').hp, nums('HP 12 · Armour 2 (coat, helmet)').armour], [12, '2 (coat, helmet)']);
+    const n = nums('STR 70, DEX 60 (55 when hurt. slow), HP 12, Armour 1 (thick coat; hat)');
+    assert.deepEqual([n.str, n.dex, n.hp, n.armour], [70, 60, 12, '1 (thick coat; hat)']);
   });
   it('an attack line keeps its damage with it, however many figures it names (#906)', () => {
     const n = nums('Fighting (Brawl) 50%, damage 1D3 + DB, Dodge 30');

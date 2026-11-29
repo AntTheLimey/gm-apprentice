@@ -73,13 +73,18 @@ const poolNow = (v) => {
 };
 
 // A line holding a run of figures ("STR 70, CON 70, DEX 60", "STR 55 | CON 60 | HP 12", "STR 75 CON 70 DEX 65") is put
-// one figure to a line, as the systems' readers take a block; a table row (it starts with |) is left as it is.
+// one figure to a line, as the systems' readers take a block; a table row (it starts with |) is left as it is. What a
+// bracket holds stays with its figure (`Armour 2 (coat, helmet)`): its commas and stops are not between figures.
 const FIGURE = String.raw`(?:STR|CON|SIZ|DEX|INT|POW|APP|EDU|HP|MP|SAN|Luck|DB|Build|Move|MOV|Armou?r|ST|DX|IQ|HT|Will|Per|FP|Speed|Basic Speed|Dodge|Parry|Block|DR|AC|Init(?:iative)?)`;
 const FIGURE_AT = new RegExp(String.raw`(?:^|[\s,.;|*])${FIGURE}\b[\s*:]*[+-]?\d`, 'g');
 function oneFigureALine(line) {
   if (/^\s*\|/.test(line) || (line.match(FIGURE_AT) || []).length < 2) return [line];
-  const flat = line.replace(/\*\*/g, '').replace(/^\s*[*\-\u2022]\s+/, '');
-  return flat.split(new RegExp(String.raw`\s*[,;|\u00b7]\s*|\.\s+|\s+(?=${FIGURE}\b[\s:]*[+-]?\d)`)).map((x) => x.replace(/\.\s*$/, '').trim()).filter(Boolean);
+  const HELD = { ',': '\u0001', ';': '\u0002', '|': '\u0003', '\u00b7': '\u0004', '.': '\u0005', ' ': '\u0006', '\t': '\u0007' };
+  const back = Object.fromEntries(Object.entries(HELD).map(([k, v]) => [v, k]));
+  const flat = line.replace(/\*\*/g, '').replace(/^\s*[*\-\u2022]\s+/, '')
+    .replace(/\([^()]*\)/g, (m) => m.replace(/[,;|\u00b7. \t]/g, (ch) => HELD[ch]));
+  return flat.split(new RegExp(String.raw`\s*[,;|\u00b7]\s*|\.\s+|\s+(?=${FIGURE}\b[\s:]*[+-]?\d)`))
+    .map((x) => x.replace(/\.\s*$/, '').replace(/[\u0001-\u0007]/g, (ch) => back[ch]).trim()).filter(Boolean);
 }
 
 // The first line of an error's message, for a note that says why a sheet could not be read.
