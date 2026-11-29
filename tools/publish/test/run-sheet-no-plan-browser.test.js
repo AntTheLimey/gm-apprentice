@@ -870,7 +870,10 @@ describe('the audit\'s frustrations on the no-Plan page (Task 9)', { skip: brows
           return { cards: cs.length, links: cs.reduce((n, c) => n + c.querySelectorAll('a[data-note]').length, 0),
             shows: cs.reduce((n, c) => n + Array.from(c.querySelectorAll('button')).filter((b) => /show/i.test(b.textContent + ' ' + b.title)).length, 0) }; })()`);
         assert.ok(cards.cards >= 3 && cards.links >= 3, JSON.stringify(cards));
-        assert.strictEqual(cards.shows, 0, 'no Show on a card');
+        // changed on purpose (#913, Ant: cards must act): a card's Show sits on its own row under the card, never
+        // beside a link, so a near miss still lands on nothing
+        const loose = await page.evaluate(`Array.from(document.querySelectorAll('#scenes .card button, #coming .card button')).filter((b) => /show/i.test(b.textContent + ' ' + b.title) && !b.closest('.cbtns')).length`);
+        assert.strictEqual(loose, 0, 'every card Show is in its own row');
         const a = await page.box('#scenes .card a[data-note]');
         await page.clickAt(a.right + 3, a.top + a.height / 2);
         await page.sleep(300);
@@ -952,14 +955,16 @@ describe('more than one place on the players\' screen (#914)', { skip: browserSk
         assert.strictEqual(JSON.stringify(crewPanel(view)), crewBefore, 'the crew\'s panel is as it was');
         await page.waitFor('document.querySelector("#drawer [data-pclose]") && /On screen/.test(document.querySelector("#drawer [data-pclose]").textContent)');
         await page.key('Escape');
-        // a person Shown now goes to the place just put up (it is the focused panel)
+        // a person Shown on the place just put up
         await page.click('#find');
         await page.type('venn');
         await page.waitFor('document.querySelector("#findHits [data-findhit]")');
         await page.key('Enter');
-        await page.waitFor('document.querySelector("#drawer.open #dshow [data-dshow]")');
+        // #913: the pick starts at where she was last known; Harbour District, just put up, is picked by hand
+        await page.waitFor('document.querySelector("#drawer.open #dshow [data-pshowperson]")');
         await slidIn();
-        await page.click('#drawer #dshow [data-dshow]');
+        await page.choose('#drawer select[data-pshowat="drawer"]', 'Harbour District');
+        await page.click('#drawer #dshow [data-pshowperson]');
         await settled(page);
         view = await api(run, '/api/players/view');
         assert.deepStrictEqual(view.panels.find((pn) => !pn.pcs.length).people.map((x) => x.name), ['Odalys Venn']);
@@ -1008,44 +1013,46 @@ describe('Places, Possible scenes and People rows act (#913)', { skip: browserSk
       await page.click('#where .wrow [data-wshow]');
       await settled(page);
       const view = () => api(run, '/api/players/view');
-      // a card with a place: Show puts that place up as its own panel, its people on it
-      const card = rec.cards.find((c) => (c.places || []).some((pl) => model.placeKeys[pl] && pl !== rec.whereNow.place) && (c.people || []).length);
-      assert.ok(card, 'a card with a place and people');
-      const btn = `[id="card:${card.id}"] [data-cardshow]`;
-      await page.evaluate(`document.querySelector(${JSON.stringify(btn)}).scrollIntoView({ block: 'center' })`);
-      const hit = await page.click(btn);
-      assert.ok(hit.inView && hit.hit, `the card's Show takes the click: ${JSON.stringify(hit)}`);
-      await settled(page);
-      let v = await view();
-      assert.strictEqual(v.panels.length, 2, 'the crew\'s panel and the card\'s place');
-      const cardPanel = v.panels.find((pn) => !pn.pcs.length);
-      assert.ok(cardPanel.people.length >= 1, `the card's people are on it: ${JSON.stringify(cardPanel.people)}`);
-      // People: a person with a last known place, Shown with the pick as it starts
       const at = rec.peopleAt || {};
-      const person = Object.keys(at).find((p) => model.placeKeys[at[p]] && !(card.people || []).includes(p));
-      assert.ok(person, 'someone in People with a last known place');
-      const row = await page.evaluate(`(() => { const a = Array.from(document.querySelectorAll('#people tbody tr')).find((tr) => tr.querySelector('a[data-note=${JSON.stringify(JSON.stringify(person)).slice(1, -1)}]')); if (!a) return null; const sel = a.querySelector('select[data-pshowat]'); return sel ? { id: sel.dataset.pshowat, value: sel.value } : null; })()`);
-      assert.ok(row, 'the person\'s row has a Show');
+      const placeOf = (c) => [...(c.places || []), ...(c.people || []).map((p) => at[p]).filter(Boolean)].find((pl) => model.placeKeys[pl]);
+      // People: a person last known at a place not up yet; their Show's pick starts there, as a new panel
+      const rows = await page.evaluate(`Array.from(document.querySelectorAll('#people tbody tr'), (tr) => { const a = tr.querySelector('td:first-child a[data-note]'); const sel = tr.querySelector('select[data-pshowat]'); return a && sel ? { note: a.dataset.note, id: sel.dataset.pshowat, value: sel.value } : null; }).filter(Boolean)`);
+      const row = rows.find((r) => model.placeKeys[at[r.note]] && at[r.note] !== rec.whereNow.place);
+      assert.ok(row, `someone in People last known at a place not up yet: ${JSON.stringify(rows)} ${JSON.stringify(at)}`);
+      const person = row.note;
       assert.strictEqual(row.value, `p:${at[person]}`, 'the pick starts at their last known place');
       const show = `#people button[data-pshowid="${row.id}"]`;
       await page.evaluate(`document.querySelector(${JSON.stringify(show)}).scrollIntoView({ block: 'center' })`);
       const sh = await page.click(show);
       assert.ok(sh.inView && sh.hit, `Show takes the click: ${JSON.stringify(sh)}`);
       await settled(page);
-      v = await view();
-      assert.strictEqual(v.panels.length, 3, 'a panel at their last known place');
+      let v = await view();
+      assert.strictEqual(v.panels.length, 2, 'a panel at their last known place');
       const s1 = await stateOf(run);
-      const keyAt = Object.keys(s1.panels).find((k) => (s1.panels[k].people || []).includes(person));
-      assert.ok(keyAt, 'they are on a panel');
+      const keyAt = model.placeKeys[at[person]];
+      assert.ok(s1.panels[keyAt].people.includes(person), 'they are on it');
       // Shown on the crew's panel now: they move, off the one they were on
-      const crewKey = Object.keys(s1.positions).map((pc) => s1.positions[pc].beat)[0];
-      await page.choose(`select[data-pshowat="${row.id}"]`, (await page.evaluate(`Array.from(document.querySelector('select[data-pshowat="${row.id}"]').options).find((o) => o.value === 'g:${crewKey}').textContent`)));
+      const crewKey = s1.positions[Object.keys(s1.positions)[0]].beat;
+      const label = await page.evaluate(`Array.from(document.querySelector('select[data-pshowat="${row.id}"]').options).find((o) => o.value === 'g:${crewKey}').textContent`);
+      await page.choose(`select[data-pshowat="${row.id}"]`, label);
       await page.waitFor(`document.querySelector('select[data-pshowat="${row.id}"]').value === 'g:${crewKey}'`);
       await page.click(show);
       await settled(page);
       const s2 = await stateOf(run);
       assert.ok(s2.panels[crewKey].people.includes(person), 'on the crew\'s panel');
       assert.ok(!s2.panels[keyAt].people.includes(person), 'and off the other');
+      // their card: Show puts its place's panel back to use, its people on it (they move back)
+      const card = rec.cards.find((c) => (c.people || []).includes(person) && placeOf(c) === at[person]);
+      assert.ok(card, `${person}'s card`);
+      const btn = `[id="card:${card.id}"] [data-cardshow]`;
+      await page.evaluate(`document.querySelector(${JSON.stringify(btn)}).scrollIntoView({ block: 'center' })`);
+      const hit = await page.click(btn);
+      assert.ok(hit.inView && hit.hit, `the card's Show takes the click: ${JSON.stringify(hit)}`);
+      await settled(page);
+      const s3 = await stateOf(run);
+      assert.ok(s3.panels[keyAt].people.includes(person) && !s3.panels[crewKey].people.includes(person), 'back on the card\'s place');
+      v = await view();
+      assert.strictEqual(v.panels.length, 2, 'no second panel for the same place');
       // a place typed now, up by itself
       await page.evaluate('document.getElementById("newPlace").scrollIntoView({ block: "center" })');
       await page.click('#newPlace');

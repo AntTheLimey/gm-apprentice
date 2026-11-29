@@ -1144,7 +1144,11 @@
 
   // A card's place and people, and what can be done with them (#913): Show puts its place up as its own panel with its
   // people on it (no place: its people on the focused panel); Fight here at its place.
-  const cardPlace = (c) => (c.places || []).find((p) => placePanelKey(p)) || null;
+  // its own place, else where its people were last known (most cards name people, not places)
+  const cardPlace = (c) => {
+    const at = (REC() || {}).peopleAt || {};
+    return [...(c.places || []), ...(c.people || []).map((p) => at[p]).filter(Boolean)].find((p) => placePanelKey(p)) || null;
+  };
   const cardPeople = (c) => (c.people || []).filter(showablePerson);
   function cardBtns(c) {
     const place = cardPlace(c);
@@ -1453,6 +1457,9 @@
     const on = ps.filter((g) => panelOf(g.key).people.includes(p));
     let pick = lastUp ? `g:${lastUp.key}` : (last && placePanelKey(last) ? `p:${last}` : (focusedGroup(ps) ? `g:${focusedGroup(ps)}` : ''));
     if (on.length && !lastUp) pick = `g:${on[0].key}`;
+    const held = (G.ui.pshowPick || {})[idp];
+    const valid = (v) => (v.startsWith('g:') ? ps.some((g) => `g:${g.key}` === v) : v.startsWith('p:') && knownPlaces().some((x) => `p:${x.note}` === v));
+    if (held && valid(held)) pick = held;
     const opt = (v, t) => `<option value="${esc(v)}"${v === pick ? ' selected' : ''}>${esc(t)}</option>`;
     const upKeys = new Set(ps.map((g) => groupPlaceNote(g)).filter(Boolean));
     const others = knownPlaces().filter((x) => !upKeys.has(x.note) && !ps.some((g) => g.key === placePanelKey(x.note)));
@@ -2478,6 +2485,8 @@
   }, true);
   document.addEventListener('change', (ev) => {
     const t = ev.target;
+    // a person's Show pick holds through a redraw until Show (#913)
+    if (t && t.dataset && t.dataset.pshowat) { G.ui.pshowPick = { ...(G.ui.pshowPick || {}), [t.dataset.pshowat]: t.value }; return; }
     if (!t || !t.closest || !t.closest('#coloursMenu')) return;
     const cur = sideChoice();
     if (t.name === 'scp') { saveSides({ preset: t.value, own: cur.own }); return; }
@@ -2545,7 +2554,13 @@
     if (d.unback) { act({ type: 'backdrop', group: d.unback, note: null }); return; }
     if (d.pshowplace) { openPlacePanel(d.pshowplace); return; }
     if (d.cardshow) { showCard(d.cardshow); return; }
-    if (d.pshowperson) { const sel = document.querySelector(`select[data-pshowat="${CSS.escape(d.pshowid)}"]`); showPersonAt(d.pshowperson, sel ? sel.value : ''); return; }
+    if (d.pshowperson) {
+      const sel = document.querySelector(`select[data-pshowat="${CSS.escape(d.pshowid)}"]`);
+      const v = sel ? sel.value : '';
+      if (G.ui.pshowPick) delete G.ui.pshowPick[d.pshowid];
+      showPersonAt(d.pshowperson, v);
+      return;
+    }
     if (t.id === 'newPlaceGo') { const i = $('#newPlace'); addPlaceNow(i ? i.value : ''); if (i) i.value = ''; return; }
     if (d.pclose) { act({ type: 'closePanel', group: d.pclose }); return; }
     if (d.movepick) { moveGroup(d.moveg, { note: d.movepick }); return; }

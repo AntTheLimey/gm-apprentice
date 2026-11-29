@@ -472,9 +472,10 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       // A person from outside this beat: the cast search's note, opened in the drawer by a link
       await page.evaluate('document.getElementById("sheet").insertAdjacentHTML("beforeend", \'<a id="t-sister" data-note="Characters/NPCs/Sister Fen.md">x</a>\')');
       await click(page, '#t-sister');
-      await page.waitFor('document.querySelector("#drawer.open [data-dshow]")');
+      // #913: the drawer's Show has a place list; with no record it starts at the focused panel
+      await page.waitFor('document.querySelector("#drawer.open [data-pshowperson]")');
       await shot(page, 'drawer-show-1920');
-      await click(page, '#drawer [data-dshow]');
+      await click(page, '#drawer [data-pshowperson]');
       const p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].people.some((x) => x.name === "Sister Fen")');
       assert.deepStrictEqual(p.errors, []);
       const st = (await api(run, 'GET', '/api/state')).state;
