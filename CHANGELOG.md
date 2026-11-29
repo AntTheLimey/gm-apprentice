@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.165] — 2026-11-29
+
+### Fixed
+
+- The run sheet: a Call of Cthulhu NPC note that writes its characteristics on one line (`STR 70 CON 70 DEX 60`, with spaces, commas or full stops) gives the fight row every figure, its DEX for turn order included, not just the first (#906). Publish tool 1.70.82.
+
 ## [1.12.164] — 2026-11-29
 
 ### Changed

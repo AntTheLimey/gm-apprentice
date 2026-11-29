@@ -9,6 +9,7 @@ const { itemKeys } = require('./keys');
 const { bullets, links } = require('./plan-text');
 const { startingSide } = require('./sides');
 const { systemFor } = require('./systems');
+const { oneFigureALine } = require('./systems/pairs');
 
 const DND = systemFor(null);
 // The notes that stand for several people at once (beats.js): a counted link to one gives rows.
@@ -256,15 +257,6 @@ function labelOf(title) {
   const lead = /^(\d{1,3})\s+(\p{L}.*)$/u.exec(t);
   if (lead) { count = Number(lead[1]); t = lead[2]; }
   return { label: t, count: Math.max(1, Math.min(20, count)) };
-}
-// A line holding a run of figures ("STR 70, CON 70, DEX 60", "STR 55 | CON 60 | HP 12", "STR 75 CON 70 DEX 65") is put
-// one figure to a line, as the systems' readers take a block; a table row (it starts with |) is left as it is.
-const FIGURE = String.raw`(?:STR|CON|SIZ|DEX|INT|POW|APP|EDU|HP|MP|SAN|Luck|DB|Build|Move|MOV|Armou?r|ST|DX|IQ|HT|Will|Per|FP|Speed|Basic Speed|Dodge|Parry|Block|DR|AC|Init(?:iative)?)`;
-const FIGURE_AT = new RegExp(String.raw`(?:^|[\s,.;|*])${FIGURE}\b[\s*:]*[+-]?\d`, 'g');
-function oneFigureALine(line) {
-  if (/^\s*\|/.test(line) || (line.match(FIGURE_AT) || []).length < 2) return [line];
-  const flat = line.replace(/\*\*/g, '').replace(/^\s*[*\-\u2022]\s+/, '');
-  return flat.split(new RegExp(String.raw`\s*[,;|\u00b7]\s*|\.\s+|\s+(?=${FIGURE}\b[\s:]*[+-]?\d)`)).map((x) => x.replace(/\.\s*$/, '').trim()).filter(Boolean);
 }
 // a line giving a kind's HP: "HP 12", "**HP:** 11", "**Hit Points** 22"
 const HP_AT = /(?:^|[\s,.;|*])(?:HP|Hit Points)\b[\s*:]*\d/i;

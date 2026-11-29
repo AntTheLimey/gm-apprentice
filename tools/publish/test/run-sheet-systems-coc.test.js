@@ -329,6 +329,28 @@ describe('CoC block words', () => {
       assert.deepEqual([n.str, n.con, n.siz, n.pow], [70, 60, 50, 45]);
     }
   });
+  // the shapes Ant's own CoC notes write a run of characteristics in (#906): spaces, commas, full stops, tabs, bold
+  it('every characteristic written on one line is read, not just the first (#906)', () => {
+    for (const line of ['STR 70 CON 65 SIZ 70 DEX 60 INT 55 POW 50', 'STR 70, CON 65, SIZ 70, DEX 60, INT 55, POW 50',
+      '* STR 70. CON 65. SIZ 70. DEX 60. INT 55. POW 50', 'STR 70\tCON 65\tSIZ 70\tDEX 60\tINT 55\tPOW 50',
+      '**STR 70, CON 65, SIZ 70, DEX 60, INT 55, POW 50**']) {
+      const n = nums(`### Stats\n\n${line}`);
+      assert.deepEqual([n.str, n.con, n.siz, n.dex, n.int, n.pow, n.hp, n.mp], [70, 65, 70, 60, 55, 50, 13, 10], line);
+    }
+    const all = nums('STR 80 CON 65 SIZ 70 DEX 65 INT 65 APP 20 POW 70 EDU 50 SAN 2 HP 13 DB: +1D4 Build: 1');
+    assert.deepEqual([all.dex, all.san, all.hp, all.db, all.build], [65, 2, 13, '+1D4', 1]);
+  });
+  it('an attack line keeps its damage with it, however many figures it names (#906)', () => {
+    const n = nums('Fighting (Brawl) 50%, damage 1D3 + DB, Dodge 30');
+    assert.equal(n.fighting, 50);
+    // dice straight after the skill, no word "damage", with other figures on the line (review on #906)
+    const knife = nums('- Knife 50% (25/10), 1D4+2+DB, Dodge 30, Armour 1');
+    assert.equal(knife.fighting, 50);
+    const gun = nums('- Handgun 40% (20/8), 1D10, Dodge 30, Armour 1');
+    assert.equal(gun.firearms, 40);
+    assert.deepEqual((gun.guns || []).map((g) => [g.name, g.skill, g.damage]), [['Handgun', 40, '1D10']]);
+    assert.equal(nums('- Claw 60% (30/12), 1D6+DB, Armour 2, HP 20').fighting, 60);
+  });
   it('a value that is no number is null', () => {
     const n = nums('**HP** n/a · **MP** — · **SAN** not tracked · **DEX** 7 / 13 flying');
     assert.deepEqual([n.hp, n.mp, n.san, n.dex], [null, null, null, 7]);

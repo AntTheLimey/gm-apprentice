@@ -72,7 +72,17 @@ const poolNow = (v) => {
   return m ? Number(m[1]) : null;
 };
 
+// A line holding a run of figures ("STR 70, CON 70, DEX 60", "STR 55 | CON 60 | HP 12", "STR 75 CON 70 DEX 65") is put
+// one figure to a line, as the systems' readers take a block; a table row (it starts with |) is left as it is.
+const FIGURE = String.raw`(?:STR|CON|SIZ|DEX|INT|POW|APP|EDU|HP|MP|SAN|Luck|DB|Build|Move|MOV|Armou?r|ST|DX|IQ|HT|Will|Per|FP|Speed|Basic Speed|Dodge|Parry|Block|DR|AC|Init(?:iative)?)`;
+const FIGURE_AT = new RegExp(String.raw`(?:^|[\s,.;|*])${FIGURE}\b[\s*:]*[+-]?\d`, 'g');
+function oneFigureALine(line) {
+  if (/^\s*\|/.test(line) || (line.match(FIGURE_AT) || []).length < 2) return [line];
+  const flat = line.replace(/\*\*/g, '').replace(/^\s*[*\-\u2022]\s+/, '');
+  return flat.split(new RegExp(String.raw`\s*[,;|\u00b7]\s*|\.\s+|\s+(?=${FIGURE}\b[\s:]*[+-]?\d)`)).map((x) => x.replace(/\.\s*$/, '').trim()).filter(Boolean);
+}
+
 // The first line of an error's message, for a note that says why a sheet could not be read.
 const firstLine = (e) => String((e && e.message) || e).split('\n')[0];
 
-module.exports = { pairs, firstOf, leadingNumber, poolMax, poolNow, clean, firstLine, cellsOf, isSep, isRow };
+module.exports = { pairs, firstOf, leadingNumber, poolMax, poolNow, clean, firstLine, cellsOf, isSep, isRow, oneFigureALine };
