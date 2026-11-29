@@ -1130,9 +1130,12 @@
   }
   const sameForAllCount = (rows, src, keys = SAME_KEYS) => sameForAllTakers(rows, src, keys).length;
   // Whether the join's rows can still be taken back: there are some, and none has been touched.
+  // A group or beat join (#841) counts the rows it ticked in too, and none of the thresholds it added may have lit.
   function undoable(fight, join) {
-    const mine = ((fight && fight.rows) || []).filter((r) => join != null && r.joinId === join);
-    return mine.length > 0 && mine.every((r) => untouched(r, false));
+    const mine = ((fight && fight.rows) || []).filter((r) => join != null && (r.joinId === join || r.joinTick === join));
+    const rec = fight && fight.joins && fight.joins[join];
+    const lit = rec ? Object.keys(fight.lit || {}).some((k) => rec.thresholds.includes(k.slice(0, k.lastIndexOf('|')))) : false;
+    return mine.length > 0 && !lit && mine.every((r) => untouched(r, false));
   }
 
   // The groups a fight takes in (proof M2): the ones it was given or added, and every group (`{ key, pcs }`,

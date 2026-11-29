@@ -655,8 +655,8 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
 
 // Task 7 fix round 1 (a Task 6 leftover): a group joined into the fight brings its place's foes, but is no plain
 // add, so no Undo is offered for it; an add by name is. Real input only.
-describe('Undo is offered only for an add by name', { skip: browserSkip() }, () => {
-  it('a group join shows no Undo; an add by name does, and it takes the rows back', async () => {
+describe('Undo for an add by name and for a group join (#841)', { skip: browserSkip() }, () => {
+  it('a group join and an add by name each show Undo, and each takes its own rows back', async () => {
     const run = await start({ edit: (vault) => {
       fs.writeFileSync(path.join(vault, 'Locations', 'Rat Cellar.md'), '---\nname: Rat Cellar\ntype: location\n---\n\nDamp.\n');
       fs.writeFileSync(path.join(vault, 'Creatures', 'Cellar Rat.md'), '---\nname: Cellar Rat\ntype: creature\nlocation: "[[Rat Cellar]]"\n---\n\n## GM Notes\n\n### Stats\n\nAC 10\nHP 3\nInitiative +1\n');
@@ -688,17 +688,24 @@ describe('Undo is offered only for an add by name', { skip: browserSkip() }, () 
       await settled(page);
       assert.ok(p.fight.rows.some((r) => r.note === 'Creatures/Cellar Rat.md' && r.in), 'the group brings its place\'s rat');
       assert.strictEqual(rowOf(p, BEN).in, true);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("[data-fundo]").length'), 0, 'no Undo for a group join');
+      await page.waitFor('document.querySelectorAll("[data-fundo]").length === 1');
       await press(page, '#fAddName');
       await page.type('Ice Drake');
       await press(page, '#fAddGo');
       p = await until(page, 'p.fight.rows.some((r) => r.note === "Creatures/Ice Drake.md")');
-      await page.waitFor('document.querySelectorAll("[data-fundo]").length === 1');
+      await page.waitFor('document.querySelectorAll("[data-fundo]").length === 2');
       const n = p.fight.rows.length;
+      // the newest add's Undo comes first
       await press(page, '[data-fundo]');
       p = await until(page, `p.fight.rows.length === ${n - 1}`);
       assert.ok(!p.fight.rows.some((r) => r.note === 'Creatures/Ice Drake.md'), 'the add is taken back');
       assert.ok(p.fight.rows.some((r) => r.note === 'Creatures/Cellar Rat.md'), 'the group\'s rows stay');
+      await settled(page);
+      // the group join's Undo takes its rat, its group and Ben's place in the fight back
+      await press(page, '[data-fundo]');
+      p = await until(page, 'p.fight.groups.length === 1 && !p.fight.rows.some((r) => r.note === "Creatures/Cellar Rat.md")');
+      assert.ok(!(rowOf(p, BEN) && rowOf(p, BEN).in), 'Ben is out of the fight again');
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("[data-fundo]").length'), 0, 'nothing left to undo');
       assert.deepStrictEqual(p.errors, []);
     });
   });

@@ -703,9 +703,10 @@
       const groups = (a.groups || []).filter((g) => !f.groups.includes(g));
       f.groups.push(...groups);
       const have = new Set((f.thresholds || []).map((t) => t.key));
-      let newThresholds = 0;
-      for (const t of clone(a.thresholds || [])) if (!have.has(t.key)) { f.thresholds.push(t); have.add(t.key); newThresholds += 1; }
-      for (const [note, name] of Object.entries(a.carried || {})) if (!f.carried[note]) f.carried[note] = name;
+      const newThresholds = [];
+      for (const t of clone(a.thresholds || [])) if (!have.has(t.key)) { f.thresholds.push(t); have.add(t.key); newThresholds.push(t.key); }
+      const carriedNew = [];
+      for (const [note, name] of Object.entries(a.carried || {})) if (!f.carried[note]) { f.carried[note] = name; carriedNew.push(note); }
       // newcomers go to the bottom until the next Sort; the turn stays with its row. In a fixed order after Start
       // (GURPS), a newcomer with its Speed takes its place by one insert and holds it; one without waits for it.
       for (const r of fresh.concat(ticked)) placeLate(f, r);
@@ -717,11 +718,19 @@
       const who = fresh.concat(ticked).filter((r) => r.kind !== 'lair' && r.in !== false);
       const label = String(a.label || '').trim() || who.map((r) => nameOf(s, f, r, true)).join(', ');
       if (label && who.length) say(s, f, at, `${label} ${who.length > 1 ? 'join' : 'joins'} the fight.`);
-      // a join that only added rows can be taken back: its line and its rows carry the join's id, for Undo. A group
-      // or beat join (it ticks, adds groups or thresholds) carries none, so `undoable` says no to it.
-      if (label && who.length && fresh.length && a.id != null && !ticked.length && !groups.length && !newThresholds) {
+      // A join can be taken back while nobody it brought in has been touched (#841): its line and its rows carry the
+      // join's id, and a group or beat join also records what else it changed (the rows it ticked in, the groups,
+      // thresholds and carried names it added) in `f.joins`, so Undo reverses it whole.
+      if (label && who.length && a.id != null) {
         s.events[s.events.length - 1].join = a.id;
         for (const r of fresh) r.joinId = a.id;
+        // a row an earlier join brought, benched since and ticked in here, is this join's now: undoing the earlier
+        // join never takes it out from under this one
+        for (const r of ticked) { r.joinTick = a.id; delete r.joinId; }
+        if (ticked.length || groups.length || newThresholds.length || carriedNew.length) {
+          if (!f.joins || typeof f.joins !== 'object' || Array.isArray(f.joins)) f.joins = {};
+          f.joins[a.id] = { ticked: ticked.map((r) => r.id), groups, thresholds: newThresholds, carried: carriedNew };
+        }
       }
     },
     fightTick: onRow((s, f, r, a, at) => {
@@ -1251,15 +1260,31 @@
       const ids = new Set(gone.map((r) => r.id));
       f.rows = f.rows.filter((r) => !ids.has(r.id));
       for (const r of f.rows) if (r.kind === 'lair') r.of = (r.of || []).filter((id) => !ids.has(id));
+      // a group or beat join: the rows it ticked in go back to the bench, and its groups, thresholds and carried names go
+      const rec = f.joins && f.joins[a.join];
+      const benched = f.rows.filter((r) => r.joinTick === a.join);
+      for (const r of benched) { r.in = false; delete r.joinTick; }
+      if (rec) {
+        f.groups = f.groups.filter((g) => !rec.groups.includes(g));
+        f.thresholds = (f.thresholds || []).filter((t) => !rec.thresholds.includes(t.key));
+        for (const note of rec.carried) delete f.carried[note];
+        delete f.joins[a.join];
+      }
+      numberUnseen(f);
+      lairOf(f);
       s.events.splice(line, 1);
-      // a roster line written since the join is rewritten without the undone rows
-      for (const e of s.events) {
-        if (!e.roster || !e.roster.items.some((x) => ids.has(x.id))) continue;
-        e.roster.items = e.roster.items.filter((x) => !ids.has(x.id));
+      // a roster line written since the join is rewritten without the undone rows, and without the rows it ticked in
+      // (back on the bench now); a roster line from before the join is left alone (the join's own line is gone, so
+      // from `line` on are the events written since)
+      const benchedIds = new Set(benched.map((r) => r.id));
+      for (const [i, e] of s.events.entries()) {
+        const drop = (x) => ids.has(x.id) || (i >= line && benchedIds.has(x.id));
+        if (!e.roster || !e.roster.items.some(drop)) continue;
+        e.roster.items = e.roster.items.filter((x) => !drop(x));
         e.text = rosterText(e.roster.head, e.roster.items, e.roster.tail);
       }
       const counts = new Map();
-      for (const r of gone.filter((x) => x.kind !== 'lair')) { const k = String(r.name).replace(/\s+\d+$/, ''); counts.set(k, (counts.get(k) || 0) + 1); }
+      for (const r of gone.concat(benched).filter((x) => x.kind !== 'lair')) { const k = String(r.name).replace(/\s+\d+$/, ''); counts.set(k, (counts.get(k) || 0) + 1); }
       say(s, f, at, `Took back: ${[...counts].map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', ')}.`);
       s.events[s.events.length - 1].tookBack = true;
     },

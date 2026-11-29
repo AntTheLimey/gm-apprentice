@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.164] — 2026-11-29
+
+### Changed
+
+- The run sheet: Undo now takes back a whole group or beat join too (the rows it brought, anyone it ticked in from the bench, its groups and its threshold lines), until someone it brought in is touched. Publish tool 1.70.81.
+
 ## [1.12.163] — 2026-11-29
 
 ### Fixed
