@@ -13,7 +13,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Fixed
 
-- The run sheet: the players' screen shows more than one place at once. Show on a place puts it up as its own panel, beside the others, with or without PCs there; its ✕ (or On screen ✓) takes it off, and PCs moved there join it. "Behind" keeps the old way, the place behind the focused panel. Fight here where nobody stands holds the turn order on the place's own panel, and no longer replaces the party's place; the panel stays up after End fight until its ✕.
+- The run sheet: the players' screen shows more than one place at once. Show on a place puts it up as its own panel, beside the others, with or without PCs there; its ✕ (or On screen ✓) takes it off, and PCs moved there join it. "Behind" keeps the old way, the place behind the focused panel. Fight here where nobody stands holds the turn order on the place's own panel, and no longer replaces the party's place; the panel stays up after End fight until its ✕. A place put up this way counts as seen, so wrap-up offers to publish it.
 
 ## [1.12.165] — 2026-11-29
 

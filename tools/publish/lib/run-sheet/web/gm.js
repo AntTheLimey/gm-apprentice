@@ -1402,7 +1402,7 @@
     if (!key) return;
     const plan = RS.planTarget(G.model, G.state, p);
     if (!plan && !D().beats.some((b) => b.key === key)) act({ type: 'improvise', key, title: nameOf(p), place: p, quiet: true });
-    act({ type: 'openPanel', group: key });
+    act({ type: 'openPanel', group: key, place: p });
     touch(key);
   }
 

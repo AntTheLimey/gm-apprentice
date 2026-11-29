@@ -232,7 +232,7 @@
     // it; no other panel's place changes. PCs who stand there already have it as theirs.
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in);
     const own = at && nobody ? at : null;
-    if (own) RP.dispatch({ type: 'openPanel', group: own });
+    if (own) RP.dispatch({ type: 'openPanel', group: own, place: here ? here.place : b.place || null });
     const groups2 = own && !built.groups.includes(own) ? built.groups.concat(own) : built.groups;
     RP.ui.focus = key;
     // Show goes to the fight's own panel; who fights is still the focused group of PCs (RP.focusedPcGroup)
