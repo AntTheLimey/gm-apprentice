@@ -237,7 +237,13 @@ async function withPage({ width = 1449, height = 762, chrome = findChrome(), ste
             if (r && r.errorText) throw new Error(`could not open ${url}: ${r.errorText}`);
             return r;
           },
-          reload: () => s('Page.reload', { ignoreCache: true }),
+          // Returns once the new page has loaded: Page.reload answers before the old document is gone, so a wait
+          // straight after it could pass on the old page's state (#907: a fold strip "vanished" that way).
+          async reload() {
+            await evaluate('window.__cdpOldPage = true');
+            await s('Page.reload', { ignoreCache: true });
+            await waitFor('!window.__cdpOldPage && document.readyState !== "loading"', 15000);
+          },
           // The window's size, changed as a user drags its corner: the page gets a resize event.
           resize: (w, h) => s('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }),
           // The page's prefers-color-scheme, as the machine's setting would give it ('light' or 'dark'); it holds across loads.
