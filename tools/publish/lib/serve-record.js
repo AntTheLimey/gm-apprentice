@@ -42,11 +42,23 @@ function readRecord(rec) {
 }
 
 // Written whole or not at all: a reader never sees half a record.
-function writeRecord(rec, record) {
+// Windows refuses a rename over a file another process has open (EPERM, EBUSY, EACCES): a `serve --background` or
+// `--status` reading the record as the server writes it. The rename tries again for up to about two seconds (#909).
+const BLOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
+function renameRetrying(from, to, { tries = 40, waitMs = 50 } = {}) {
+  for (let n = 1; ; n++) {
+    try { fs.renameSync(from, to); return; } catch (err) {
+      if (!BLOCKED.has(err.code) || n >= tries) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+    }
+  }
+}
+
+function writeRecord(rec, record, opts) {
   fs.mkdirSync(rec.dir, { recursive: true });
   const tmp = `${rec.file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`);
-  fs.renameSync(tmp, rec.file);
+  try { renameRetrying(tmp, rec.file, opts); } catch (err) { try { fs.rmSync(tmp, { force: true }); } catch { /* gone */ } throw err; }
 }
 
 // Removes the record only while it is still this server's: a newer server's record is left alone. With `id`, also

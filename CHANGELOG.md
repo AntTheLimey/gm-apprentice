@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.161] — 2026-11-29
+
+### Fixed
+
+- On Windows, starting the GM site server in the background no longer stops at once with "could not write its record (EPERM)" when the start reads the record as the server writes it (#909). Publish tool 1.70.78.
+
 ## [1.12.160] — 2026-11-29
 
 ### Fixed
