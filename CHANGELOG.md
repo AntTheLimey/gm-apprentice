@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.167] — 2026-11-30
+
+### Fixed
+
+- The run sheet: on a Call of Cthulhu NPC's one-line stats, a figure written in words (`Damage Bonus +1D4`, `Dexterity 60`) is read as its own figure with only spaces before it, instead of being swallowed into the armour before it (#927). Publish tool 1.70.84.
+
 ## [1.12.166] — 2026-11-29
 
 ### Fixed

@@ -343,6 +343,21 @@ describe('CoC block words', () => {
     const db = nums('STR 70, CON 65, SIZ 70, DEX 60, INT 55, POW 50, Damage Bonus +1D4');
     assert.deepEqual([db.dex, db.pow, db.db], [60, 50, '+1D4']);
   });
+  it('a figure written in words on a one-line block is split off by spaces alone (#927)', () => {
+    const rows = [
+      ['STR 50 CON 55 DEX 65 Armour 1 (apron) Damage Bonus +1D4', '1 (apron)', '+1D4'],
+      ['STR 50 CON 55 DEX 65 Armour 1 Damage Bonus +1D4', '1', '+1D4'],
+      ['STR 50 CON 55 DEX 65 Armour 2 (coat, helmet), Damage Bonus +1D4', '2 (coat, helmet)', '+1D4'],
+      ['STR 50 CON 55 DEX 65 Damage Bonus +1D4', null, '+1D4'],
+      ['STR 50 CON 55 DEX 65 Armour 1 DB +1D4', '1', '+1D4'],
+    ];
+    for (const [line, armour, db] of rows) {
+      const n = nums(line);
+      assert.deepEqual([n.str, n.dex, n.armour, n.db], [50, 65, armour, db], line);
+    }
+    const words = nums('Strength 70 Constitution 65 Size 60 Dexterity 55 Intelligence 50 Power 45 Hit Points 12 Sanity 40');
+    assert.deepEqual([words.str, words.con, words.siz, words.dex, words.int, words.pow, words.hp, words.san], [70, 65, 60, 55, 50, 45, 12, 40]);
+  });
   it('what a bracket holds stays with its figure on a one-line block (CodeRabbit on #923)', () => {
     assert.deepEqual([nums('HP 12 · Armour 2 (coat, helmet)').hp, nums('HP 12 · Armour 2 (coat, helmet)').armour], [12, '2 (coat, helmet)']);
     const n = nums('STR 70, DEX 60 (55 when hurt. slow), HP 12, Armour 1 (thick coat; hat)');
