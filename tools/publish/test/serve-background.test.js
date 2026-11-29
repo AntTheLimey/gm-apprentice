@@ -150,6 +150,27 @@ describe('serve --background, --status and --stop (#883)', () => {
 });
 
 describe('serve records', () => {
+  // Windows refuses a rename over a file another process has open: the record is written once the reader lets go,
+  // and a rename that never succeeds still says why and leaves no temp file behind (#909)
+  it('a record whose rename Windows blocks for a moment is still written', () => {
+    const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-run-'));
+    const rec = records.recordFor('/some/site-gm', { GM_APPRENTICE_RUN_DIR: runDir });
+    const real = fs.renameSync;
+    let calls = 0;
+    fs.renameSync = (...a) => { if (++calls <= 3) { const e = new Error('operation not permitted'); e.code = 'EPERM'; throw e; } return real(...a); };
+    try {
+      records.writeRecord(rec, { pid: 424245, port: 1, id: 'x', urls: [], site: 'gm', folder: '/some/site-gm' }, { waitMs: 1 });
+    } finally { fs.renameSync = real; }
+    assert.equal(calls, 4, 'three refused, the fourth went through');
+    assert.equal(records.readRecord(rec).pid, 424245);
+    fs.renameSync = () => { const e = new Error('resource busy'); e.code = 'EBUSY'; throw e; };
+    try {
+      assert.throws(() => records.writeRecord(rec, { pid: 1, port: 1, id: 'y', urls: [], site: 'gm', folder: '/some/site-gm' }, { tries: 3, waitMs: 1 }), { code: 'EBUSY' });
+    } finally { fs.renameSync = real; }
+    assert.deepEqual(fs.readdirSync(runDir).filter((n) => n.endsWith('.tmp')), [], 'no temp file left');
+    assert.equal(records.readRecord(rec).pid, 424245, 'the record before it is kept');
+    fs.rmSync(runDir, { recursive: true, force: true });
+  });
   it('a server that ended but is not yet reaped counts as stopped, and is not signalled', async () => {
     const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-run-'));
     const rec = records.recordFor('/some/site-gm', { GM_APPRENTICE_RUN_DIR: runDir });
