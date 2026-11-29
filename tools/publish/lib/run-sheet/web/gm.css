@@ -674,3 +674,11 @@ ol.to .defs input.typed.sm { width: calc(6ch + 8px); }
 .findhits .k { color: var(--muted); font: 500 .7rem var(--mono); align-self: center; }
 .findsay { display: block; font-size: .78rem; margin-top: 2px; }
 .findsay:empty { display: none; }
+
+/* a note's connections in the drawer (#915) */
+.drawer .cx { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
+.drawer .cx h3 { font: 650 1rem var(--display); margin: 0 0 6px; }
+.drawer .cx-tab summary { cursor: pointer; font-weight: 600; margin: 6px 0 2px; }
+.drawer .cx-list { list-style: none; padding: 0; margin: 2px 0 6px; }
+.drawer .cx-list li { padding: 2px 0; }
+.drawer .cx-line { display: block; font-size: .84rem; color: var(--muted); margin-left: 1em; }

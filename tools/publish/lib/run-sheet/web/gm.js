@@ -1959,8 +1959,17 @@
       return;
     }
     G.drawerNote = n;
-    showDrawer(`<div class="dh"><div><div class="ty">${esc(n.type)}${n.withheld ? ' · withheld from players' : ''}</div><h2>${esc(n.name)}</h2></div><span class="dbtns"><span id="dshow"></span><button id="closeDrawer" type="button">Close ✕</button></span></div>${n.portrait ? `<img class="big" src="${esc(picUrl(n.portrait))}" alt="">` : ''}<div class="body">${n.html || ''}</div>`);
+    showDrawer(`<div class="dh"><div><div class="ty">${esc(n.type)}${n.withheld ? ' · withheld from players' : ''}</div><h2>${esc(n.name)}</h2></div><span class="dbtns"><span id="dshow"></span><button id="closeDrawer" type="button">Close ✕</button></span></div>${n.portrait ? `<img class="big" src="${esc(picUrl(n.portrait))}" alt="">` : ''}<div class="body">${n.html || ''}</div>${connectionsHTML(n.connections)}`);
     drawerShow();
+  }
+  // A note's connections in the drawer (#915): the player site's tabs and groups (People: Knows, Allied with…), each
+  // item a link that opens its note here; the GM's whole view, so a tie the site keeps back shows too
+  function connectionsHTML(m) {
+    if (!m || (!(m.tabs || []).length && !(m.mentions || []).length)) return '';
+    const item = (it) => `<li>${it.outputPath ? link(it.outputPath, it.title) : esc(it.title)}${it.kind ? ` <span class="note">${esc(it.kind)}</span>` : ''}${it.tone ? ` <span class="chip cx-${esc(it.tone)}">${esc(it.tone)}</span>` : ''}${(it.lines || []).map((l) => `<span class="cx-line">${esc(l)}</span>`).join('')}${it.sessions ? ` <span class="note">${esc(it.sessions.count)} session${it.sessions.count === 1 ? '' : 's'}</span>` : ''}</li>`;
+    const tabs = (m.tabs || []).map((t) => `<details class="cx-tab" open><summary>${esc(t.label)} (${t.groups.reduce((n, g) => n + g.items.length, 0)})</summary>${t.groups.map((g) => `<h4 class="lab">${esc(g.label)}</h4><ul class="cx-list">${g.items.map(item).join('')}</ul>`).join('')}</details>`).join('');
+    const mentions = (m.mentions || []).length ? `<details class="cx-tab"><summary>Mentions (${m.mentions.reduce((n, g) => n + g.items.length, 0)})</summary>${m.mentions.map((g) => `<h4 class="lab">${esc(g.label)}</h4><ul class="cx-list">${g.items.map(item).join('')}</ul>`).join('')}</details>` : '';
+    return `<section class="cx" id="dconn"><h3>Connections</h3>${tabs}${mentions}</section>`;
   }
   // The drawer's Show: a person to the focused group's panel; a place, or a map the player site would
   // publish, behind it. A GM map, a scene or anything else has none.
