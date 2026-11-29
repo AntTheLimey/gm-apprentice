@@ -204,8 +204,8 @@ describe('showing things to the players', () => {
 
   it('addPlace makes a place typed tonight with nobody there, once a name; its panel opens beside the others', () => {
     const { forPlayers } = require('../lib/run-sheet/players');
-    let s = act(move(fresh(), ADA, HUB, SPOT2), { type: 'addPlace', name: 'The  Docks', key: 'pn-x-1' });
-    s = act(s, { type: 'addPlace', name: 'the docks', key: 'pn-x-2' });
+    let s = act(move(fresh(), ADA, HUB, SPOT2), { type: 'addPlace', name: 'The  Docks', id: 'x-1' });
+    s = act(s, { type: 'addPlace', name: 'the docks', id: 'x-2' });
     assert.deepEqual(s.improvised.filter((i) => i.newPlace).map((i) => [i.key, i.title]), [['pn-x-1', 'The Docks']], 'one place a name');
     assert.ok(s.events.some((e) => e.text === 'The Docks (a new place).'));
     s = act(s, { type: 'openPanel', group: 'pn-x-1' });

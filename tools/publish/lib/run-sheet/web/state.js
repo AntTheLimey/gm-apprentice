@@ -215,7 +215,8 @@
       const name = String(a.name == null ? '' : a.name).replace(/\s+/g, ' ').trim();
       if (!name) return;
       if (s.improvised.some((i) => i.newPlace && FM.sameName(i.title, name))) return;
-      const key = String(a.key || `pn-${String(a.id != null ? a.id : s.improvised.length + 1).replace(/\./g, '-')}`);
+      // keyed by the action's own id, as Move them keys one (PRENTICE #913 review 5)
+      const key = `pn-${String(a.id != null ? a.id : s.improvised.length + 1).replace(/\./g, '-')}`;
       if (s.improvised.some((i) => i.key === key)) return;
       s.improvised.push({ key, title: name, at, place: null, newPlace: true });
       log(s, at, key, `${name} (a new place).`, name);

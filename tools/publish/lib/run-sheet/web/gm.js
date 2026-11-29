@@ -722,7 +722,7 @@
 
   // ------------------------------------------------------------------ drawing
   function focusKey(el) {
-    const own = ['data-jot', 'data-bring', 'data-movebox', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback'];
+    const own = ['data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback'];
     for (const a of own.concat(...parts.map((p) => p.focusAttrs || []))) {
       const v = el.getAttribute(a);
       if (v) return `[${a}="${CSS.escape(v)}"]`;
@@ -817,7 +817,7 @@
     const sel = a && a !== document.body && a.getAttribute ? focusKey(a) : null;
     const caret = a && typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null;
     G.drafts = {};
-    document.querySelectorAll('#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat').forEach((el) => { if (el.value) G.drafts[focusKey(el)] = el.value; });
+    document.querySelectorAll('#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat, #newPlace, input[data-pshowfind], input[data-apfilter]').forEach((el) => { if (el.value) G.drafts[focusKey(el)] = el.value; });
     // the box being typed in keeps its words too (an end-panel box changes the state only on blur)
     // and a status list keeps the status arrowed to and not yet added (#867)
     const typing = sel && a.closest && a.closest('#sheet, #side') && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || (a.matches && a.matches('select[data-fstatus]'))) ? a.value : null;
@@ -1144,17 +1144,14 @@
 
   // A card's place and people, and what can be done with them (#913): Show puts its place up as its own panel with its
   // people on it (no place: its people on the focused panel); Fight here at its place.
-  // its own place, else where its people were last known (most cards name people, not places)
-  const cardPlace = (c) => {
-    const at = (REC() || {}).peopleAt || {};
-    return [...(c.places || []), ...(c.people || []).map((p) => at[p]).filter(Boolean)].find((p) => placePanelKey(p)) || null;
-  };
+  // the card's own place only (PRENTICE #913 review 1): a person's last known place is theirs, not the card's
+  const cardPlace = (c) => (c.places || []).find((p) => placePanelKey(p)) || null;
   const cardPeople = (c) => (c.people || []).filter(showablePerson);
   function cardBtns(c) {
     const place = cardPlace(c);
     const who = [...(c.places || []).map((p) => link(p)), ...(c.people || []).map((p) => `${face(p)}${link(p)}`)];
     let b = '';
-    if (place) b += `<button type="button" data-cardshow="${esc(c.id)}" title="Put ${esc(nameOf(place))} up on the players' screen as its own panel, with this card's people on it">Show</button>${fightAt(place)}`;
+    if (place) b += `<button type="button" data-cardshow="${esc(c.id)}" title="Put ${esc(nameOf(place))} up on the players' screen as its own panel, with this card's people on it">Show at ${esc(nameOf(place))}</button>${fightAt(place)}`;
     else if (cardPeople(c).length && focusedGroup()) b += `<button type="button" data-cardshow="${esc(c.id)}" title="Show this card's people on the players' screen (${esc(groupLabel(focusedGroup()))})">Show its people</button>`;
     return `${who.length ? `<p class="cwho">${who.join(' · ')}</p>` : ''}${b ? `<div class="cbtns">${b}</div>` : ''}`;
   }
@@ -1197,7 +1194,7 @@
     if (!order.length) return '<p class="muted">Nobody on the record\'s cards.</p>';
     order.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
     const at = r.peopleAt || {};
-    return `<div class="tw"><table><thead><tr><th>Name</th><th>Where</th><th>On</th><th>Players' screen</th></tr></thead><tbody>${order.map((p, i) => `<tr><td>${face(p)} ${link(p)}</td><td>${at[p] ? link(at[p]) : '<span class="muted">—</span>'}</td><td>${esc([...new Set(on.get(p))].join(' · '))}</td><td>${showablePerson(p) ? personShowHTML(p, `pp${i}`) : ''}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="tw"><table><thead><tr><th>Name</th><th>Where</th><th>On</th><th>Players' screen</th></tr></thead><tbody>${order.map((p, i) => `<tr><td>${face(p)} ${link(p)}</td><td>${at[p] ? link(at[p]) : '<span class="muted">—</span>'}</td><td>${esc([...new Set(on.get(p))].join(' · '))}</td><td>${showablePerson(p) ? personShowHTML(p, 'pp') : ''}</td></tr>`).join('')}</tbody></table></div>`;
   }
   // Every place in the vault, folded (#913): the ones the record does not rank near the crew, each with Show and Fight
   // here; and a place typed now, up on the players' screen by itself
@@ -1205,7 +1202,11 @@
     const ranked = new Set(rk.places);
     const rest = knownPlaces().filter((x) => !ranked.has(x.note));
     const open = mem.get('fold:rec-allplaces') === '1';
-    const rows = rest.map((x) => `<li>${link(x.note, x.name)} <span class="pbtns">${placeShowBtns(x.note)} ${fightAt(x.note)}</span></li>`).join('');
+    // drawn only while open, filtered by its box: a vault holds hundreds of places (PRENTICE #913 review 6)
+    const f = String((G.ui.apFilter || '')).trim().toLowerCase();
+    const shown = !open ? [] : rest.filter((x) => !f || x.name.toLowerCase().includes(f)).slice(0, 60);
+    const more = open && rest.filter((x) => !f || x.name.toLowerCase().includes(f)).length > shown.length ? '<li class="muted">More: type to narrow the list</li>' : '';
+    const rows = (open ? `<li><input data-apfilter="1" placeholder="Filter places…" aria-label="Filter the places" autocomplete="off" value="${esc(G.ui.apFilter || '')}"></li>` : '') + shown.map((x) => `<li>${link(x.note, x.name)} <span class="pbtns">${placeShowBtns(x.note)} ${fightAt(x.note)}</span></li>`).join('') + more;
     const add = `<p class="newplace"><input id="newPlace" placeholder="A new place…" aria-label="A new place, typed now" autocomplete="off"> <button type="button" id="newPlaceGo" title="Put the place typed here up on the players' screen as its own panel">Show</button></p>`;
     return `${add}${rest.length ? `<details class="fold" data-fold="rec-allplaces" ${open ? 'open' : ''}><summary>All places (${rest.length})</summary><ul class="allplaces">${rows}</ul></details>` : ''}`;
   }
@@ -1450,24 +1451,32 @@
   const panelName = (g) => `${groupLabel(g.key)}${g.pcs.length ? ` (${groupWho(g.key)})` : ''}`;
   // Where a person's Show goes (#913): each panel up now, a new panel at their last known place, or at any other place.
   // The pick starts at their last known place: its panel when it is up, else a new one there; else the focused panel.
-  function personShowHTML(p, idp) {
+  // The pick starts at their last known place: its panel when it is up, else a new one there; else the focused panel.
+  // The list holds the panels up now, a new one at their last known place, and "Another place…", which opens a search
+  // over every place (a vault holds hundreds: PRENTICE #913 review 6). `scope` keeps each person's pick apart.
+  function personShowHTML(p, scope) {
+    const idp = `${scope}:${p}`;
     const ps = panels();
     const last = ((REC() || {}).peopleAt || {})[p] || null;
     const lastUp = last ? ps.find((g) => g.key === placePanelKey(last) || groupPlaceNote(g) === last) : null;
     const on = ps.filter((g) => panelOf(g.key).people.includes(p));
-    let pick = lastUp ? `g:${lastUp.key}` : (last && placePanelKey(last) ? `p:${last}` : (focusedGroup(ps) ? `g:${focusedGroup(ps)}` : ''));
+    let pick = lastUp ? `g:${lastUp.key}` : (last && placePanelKey(last) ? `p:${last}` : (focusedGroup(ps) ? `g:${focusedGroup(ps)}` : 'find'));
     if (on.length && !lastUp) pick = `g:${on[0].key}`;
     const held = (G.ui.pshowPick || {})[idp];
-    const valid = (v) => (v.startsWith('g:') ? ps.some((g) => `g:${g.key}` === v) : v.startsWith('p:') && knownPlaces().some((x) => `p:${x.note}` === v));
+    const newAtLast = last && placePanelKey(last) && !lastUp;
+    const valid = (v) => v === 'find' || (v.startsWith('g:') ? ps.some((g) => `g:${g.key}` === v) : newAtLast && v === `p:${last}`);
     if (held && valid(held)) pick = held;
     const opt = (v, t) => `<option value="${esc(v)}"${v === pick ? ' selected' : ''}>${esc(t)}</option>`;
-    const upKeys = new Set(ps.map((g) => groupPlaceNote(g)).filter(Boolean));
-    const others = knownPlaces().filter((x) => !upKeys.has(x.note) && !ps.some((g) => g.key === placePanelKey(x.note)));
-    const lastFirst = last && others.some((x) => x.note === last) ? [others.find((x) => x.note === last), ...others.filter((x) => x.note !== last)] : others;
-    const sel = `<select data-pshowat="${esc(idp)}" aria-label="Where ${esc(nameOf(p))} goes on the players' screen">${ps.length ? `<optgroup label="On the players' screen">${ps.map((g) => opt(`g:${g.key}`, panelName(g))).join('')}</optgroup>` : ''}${lastFirst.length ? `<optgroup label="A new panel at">${lastFirst.map((x) => opt(`p:${x.note}`, `${x.name}${x.note === last ? ' (last known)' : ''}`)).join('')}</optgroup>` : ''}</select>`;
+    const sel = `<select data-pshowat="${esc(idp)}" aria-label="Where ${esc(nameOf(p))} goes on the players' screen">${ps.length ? `<optgroup label="On the players' screen">${ps.map((g) => opt(`g:${g.key}`, panelName(g))).join('')}</optgroup>` : ''}${newAtLast ? opt(`p:${last}`, `A new panel at ${nameOf(last)} (last known)`) : ''}${opt('find', 'Another place…')}</select>`;
     const where = on.length ? ` <span class="note">on: ${esc(on.map((g) => groupLabel(g.key)).join(', '))}</span>` : '';
-    return `<span class="pshow">${sel}<button type="button" data-pshowperson="${esc(p)}" data-pshowid="${esc(idp)}" title="Show ${esc(nameOf(p))} there; on another panel already, they move">Show</button>${where}</span>`;
+    if (pick === 'find') {
+      const hits = (G.ui.pshowHits || {})[idp] || [];
+      return `<span class="pshow">${sel}<span class="movebox"><input data-pshowfind="${esc(idp)}" data-pshowfor="${esc(p)}" placeholder="Find a place…" aria-label="The place ${esc(nameOf(p))} goes to" autocomplete="off"><span class="hits" data-pshowhits="${esc(idp)}">${pshowHitsHTML(p, hits)}</span></span>${where}</span>`;
+    }
+    return `<span class="pshow">${sel}<button type="button" data-pshowperson="${esc(p)}" data-pshowid="${esc(idp)}" title="Show ${esc(nameOf(p))} there${REC() ? '; on another panel already, they move' : ''}">Show</button>${where}</span>`;
   }
+  const pshowHitsHTML = (p, hits) => hits.map((c) => `<button type="button" data-pshowhit="${esc(c.note)}" data-pshowfor="${esc(p)}">${esc(c.name)}</button>`).join('');
+  const pshowChoices = (text) => (FM && String(text).trim() ? FM.addChoices(knownPlaces(), text, RS.castSearch, 8, () => '').filter((c) => !c.isNew) : []);
   function showPersonAt(p, v) {
     if (!p || !v) return;
     let group = null;
@@ -1479,15 +1488,20 @@
     }
     if (!group) return;
     touch(group);
-    act({ type: 'show', group, note: p, on: true, move: true });
+    // one person, one place (#913) on the no-Plan sheet; the Plan sheet's Shows stay as they were (PRENTICE review 3)
+    act({ type: 'show', group, note: p, on: true, ...(REC() ? { move: true } : {}) });
   }
   // A place typed tonight, up by itself (#913): its place beat, then its panel
   function addPlaceNow(name) {
     const t = String(name || '').replace(/\s+/g, ' ').trim();
     if (!t) return;
+    // a place the vault has is that place, as Move them takes it (PRENTICE #913 review 4)
+    const known = FM ? FM.enterChoice(knownPlaces(), t, RS.castSearch) : null;
+    if (known && known.note && FM.sameName(known.name, t)) { openPlacePanel(known.note); return; }
     const had = (G.state.improvised || []).find((i) => i.newPlace && FM && FM.sameName(i.title, t));
+    // the reducer keys it `pn-<action id>`, as Move them keys one; this is the id act() gives the next action
     const key = had ? had.key : `pn-${`${G.clientId}-${G.seq + 1}`.replace(/\./g, '-')}`;
-    if (!had) act({ type: 'addPlace', name: t, key });
+    if (!had) act({ type: 'addPlace', name: t });
     act({ type: 'openPanel', group: key });
     touch(key);
   }
@@ -1915,7 +1929,7 @@
     } else if (showablePerson(p)) {
       // where they go, as People's Show (#913); on a panel already, the way off it too
       const on = group && panelOf(group).people.includes(p);
-      h = `${personShowHTML(p, 'drawer')}${on ? ` ${armBtn(`unshow:${group}|${p}`, 'Remove from panel', `data-unshow="${esc(p)}" data-group="${esc(group)}"`, `Take ${n.name} off the players' screen`)}` : ''}`;
+      h = `${personShowHTML(p, 'dr')}${on ? ` ${armBtn(`unshow:${group}|${p}`, 'Remove from panel', `data-unshow="${esc(p)}" data-group="${esc(group)}"`, `Take ${n.name} off the players' screen`)}` : ''}`;
     }
     slot.innerHTML = h;
   }
@@ -2486,7 +2500,13 @@
   document.addEventListener('change', (ev) => {
     const t = ev.target;
     // a person's Show pick holds through a redraw until Show (#913)
-    if (t && t.dataset && t.dataset.pshowat) { G.ui.pshowPick = { ...(G.ui.pshowPick || {}), [t.dataset.pshowat]: t.value }; return; }
+    if (t && t.dataset && t.dataset.pshowat) {
+      G.ui.pshowPick = { ...(G.ui.pshowPick || {}), [t.dataset.pshowat]: t.value };
+      // Another place…: its search opens in place of Show. Never focused for the GM: a closed list changes on each
+      // letter typed to it, and the rest of the letters would land in the search
+      if (t.value === 'find') update();
+      return;
+    }
     if (!t || !t.closest || !t.closest('#coloursMenu')) return;
     const cur = sideChoice();
     if (t.name === 'scp') { saveSides({ preset: t.value, own: cur.own }); return; }
@@ -2554,6 +2574,12 @@
     if (d.unback) { act({ type: 'backdrop', group: d.unback, note: null }); return; }
     if (d.pshowplace) { openPlacePanel(d.pshowplace); return; }
     if (d.cardshow) { showCard(d.cardshow); return; }
+    if (d.pshowhit) {
+      const box = t.closest('.pshow') && t.closest('.pshow').querySelector('input[data-pshowfind]');
+      if (box && G.ui.pshowPick) { delete G.ui.pshowPick[box.dataset.pshowfind]; if (G.ui.pshowHits) delete G.ui.pshowHits[box.dataset.pshowfind]; }
+      showPersonAt(d.pshowfor, `p:${d.pshowhit}`);
+      return;
+    }
     if (d.pshowperson) {
       const sel = document.querySelector(`select[data-pshowat="${CSS.escape(d.pshowid)}"]`);
       const v = sel ? sel.value : '';
@@ -2561,7 +2587,7 @@
       showPersonAt(d.pshowperson, v);
       return;
     }
-    if (t.id === 'newPlaceGo') { const i = $('#newPlace'); addPlaceNow(i ? i.value : ''); if (i) i.value = ''; return; }
+    if (t.id === 'newPlaceGo') { const i = $('#newPlace'); const v = i ? i.value : ''; if (i) i.value = ''; addPlaceNow(v); return; }
     if (d.pclose) { act({ type: 'closePanel', group: d.pclose }); return; }
     if (d.movepick) { moveGroup(d.moveg, { note: d.movepick }); return; }
     if (d.movenew !== undefined) { moveGroup(d.moveg, { name: d.movenew }); return; }
@@ -2646,6 +2672,8 @@
     if (!(el instanceof HTMLDetailsElement)) return;
     if (el.dataset.ra) mem.set(`ra:${el.dataset.ra}`, el.open ? null : 'closed');
     if (el.dataset.fold) mem.set(`fold:${el.dataset.fold}`, el.open ? '1' : null);
+    // All places is drawn only while open (#913)
+    if (el.dataset.fold === 'rec-allplaces') update();
   }, true);
 
   document.addEventListener('keydown', (ev) => {
@@ -2663,8 +2691,16 @@
         return;
       }
     }
+    // Enter in a person's place search takes its first hit (#913)
+    if (ev.key === 'Enter' && d.pshowfind) {
+      const top = pshowChoices(t.value)[0];
+      if (top) { if (G.ui.pshowPick) delete G.ui.pshowPick[d.pshowfind]; if (G.ui.pshowHits) delete G.ui.pshowHits[d.pshowfind]; showPersonAt(d.pshowfor, `p:${top.note}`); }
+      ev.preventDefault();
+      return;
+    }
     // a place typed in Places' box goes up on Enter (#913)
-    if (ev.key === 'Enter' && t.id === 'newPlace') { addPlaceNow(t.value); t.value = ''; ev.preventDefault(); return; }
+    // emptied first: the redraw the place sets off keeps a box's words
+    if (ev.key === 'Enter' && t.id === 'newPlace') { const v = t.value; t.value = ''; addPlaceNow(v); ev.preventDefault(); return; }
     if (ev.key === 'Escape') { if (menuIsOpen()) { menuOpen(false); const b = document.getElementById('coloursBtn'); if (b) b.focus(); ev.preventDefault(); return; } if ($('#drawer').classList.contains('open')) { closeDrawer(); ev.preventDefault(); } return; }
     // the hit location list (GURPS, Task 25) is picked by its letters (J for Jaw): J stays in it
     const picking = t.matches && t.matches('select[data-fhlocsel]');
@@ -2716,6 +2752,15 @@
   });
 
   document.addEventListener('input', (ev) => {
+    const ti = ev.target;
+    if (ti && ti.dataset && ti.dataset.pshowfind) {
+      const id = ti.dataset.pshowfind;
+      G.ui.pshowHits = { ...(G.ui.pshowHits || {}), [id]: pshowChoices(ti.value) };
+      const box = document.querySelector(`[data-pshowhits="${CSS.escape(id)}"]`);
+      if (box) box.innerHTML = pshowHitsHTML(ti.dataset.pshowfor, G.ui.pshowHits[id]);
+      return;
+    }
+    if (ti && ti.dataset && ti.dataset.apfilter) { G.ui.apFilter = ti.value; update(); return; }
     const t = ev.target;
     if (t.setCustomValidity) t.setCustomValidity('');
     if (t.id === 'hjot' && notedNow('hjot')) clearNoted();
