@@ -9,6 +9,13 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.169] — 2026-11-30
+
+### Added
+
+- The run sheet without a Plan has Threads (the vault's open threads, as session-prep reads them: shared, each PC's, dormant and wrap-up threads on no list, with ↻) and Hand over (the handouts and maps the player site publishes, each with Show behind the focused panel).
+- `gma session-context --threads --json` prints the threads as data.
+
 ## [1.12.168] — 2026-11-30
 
 ### Added
