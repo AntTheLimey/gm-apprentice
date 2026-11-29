@@ -465,6 +465,8 @@
   function focusedGroup(gs = panels()) {
     if (!gs.length) return null;
     if (G.ui.focusGroup && gs.some((g) => g.key === G.ui.focusGroup)) return G.ui.focusGroup;
+    // a place up by itself was focused last (#914, PRENTICE review 1): among the groups of PCs, the last one touched
+    if (G.ui.pcGroup && gs.some((g) => g.key === G.ui.pcGroup)) return G.ui.pcGroup;
     const atBeat = G.ui.focus && gs.find((g) => g.beat === G.ui.focus);
     return (atBeat || gs[0]).key;
   }
@@ -484,7 +486,13 @@
     }
     return key;
   }
-  const touch = (group) => { if (group) G.ui.focusGroup = group; };
+  const touch = (group) => {
+    if (!group) return;
+    G.ui.focusGroup = group;
+    if (groups().some((g) => g.key === group)) G.ui.pcGroup = group;
+  };
+  // The focused group of PCs (#914, PRENTICE review 1): who a fight ticks and stands for; never a place up by itself.
+  const focusedPcGroup = () => focusedGroup(groups());
 
   // ------------------------------------------------------------------ Move them (plan 6a Task 7, review F13)
   // Every place in the vault the party can go: the reader's placeKeys, each with its own note's name.
@@ -1380,7 +1388,8 @@
     const mine = ps.find((g) => g.key === key || groupPlaceNote(g) === p);
     let h = '';
     if (mine) {
-      h += panelOf(mine.key).open === true && !mine.pcs.length
+      const inFight = Boolean(G.state.fight && (G.state.fight.groups || []).includes(mine.key));
+      h += panelOf(mine.key).open === true && !mine.pcs.length && !inFight
         ? `<button type="button" class="on" data-pclose="${esc(mine.key)}" aria-pressed="true" title="On the players' screen as its own panel. Click: take it off">On screen ✓</button>`
         : '<span class="note">on the players\' screen</span>';
     } else if (key) h += `<button type="button" data-pshowplace="${esc(p)}" title="Put this place up on the players' screen as its own panel, beside the others">Show</button>`;
@@ -1607,7 +1616,8 @@
       const back = pn.backdrop ? ` · <span class="muted">behind:</span> ${esc(typed ? typed.title : showableMaps().includes(pn.backdrop) ? mapName(pn.backdrop) : nameOf(pn.backdrop))} <button type="button" class="mini" data-unback="${esc(g.key)}" title="Back to the group's own place">✕</button>` : '';
       // a place up by itself says so, and it, or a panel held open after its PCs left, comes off with ✕ (#914)
       const alone = !g.pcs.length ? ' <span class="note">· nobody here yet</span>' : '';
-      const close = pn.open === true ? ` <button type="button" class="mini" data-pclose="${esc(g.key)}" title="Take this panel off the players' screen">✕</button>` : '';
+      const inFight = Boolean(G.state.fight && (G.state.fight.groups || []).includes(g.key));
+      const close = pn.open === true ? (inFight ? ' <span class="note">· in the fight</span>' : ` <button type="button" class="mini" data-pclose="${esc(g.key)}" title="Take this panel off the players' screen">✕</button>`) : '';
       return `<li class="${g.key === f ? 'focus' : ''}"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a>${alone}${g.key === f ? ' <span class="note">· Show goes here</span>' : ''}${back}${close}</li>`;
     }).join('')}</ul>`;
   }
@@ -2755,7 +2765,7 @@
     focusTo,
     parts,
     // helpers the parts share with the page
-    esc, armBtn, armed, link, face, nameOf, getJson, ptAltHTML, PT_TITLE, focusedGroup, groups, groupLabel, note, probe, cueHTML, unmaskOf, isUnmasked,
+    esc, armBtn, armed, link, face, nameOf, getJson, ptAltHTML, PT_TITLE, focusedGroup, focusedPcGroup, groups, groupLabel, note, probe, cueHTML, unmaskOf, isUnmasked,
     // the no-Plan page (Task 8): the crew the sheet has not placed stand where the record has them, before Fight here
     placeCrew,
     // the fight's layout (plan 6a Task 10)

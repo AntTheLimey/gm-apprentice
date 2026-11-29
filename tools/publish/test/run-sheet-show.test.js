@@ -145,6 +145,44 @@ describe('showing things to the players', () => {
     assert.ok(!t.improvised.some((i) => i.key === key), 'off the screen, then taken back');
   });
 
+  // #914, PRENTICE review 5: a hub spot's panel opens by the spot's key; a withheld place's panel goes up without its
+  // name; a state saved before #914 (Fight here's place behind the focused panel) still reads
+  it('a hub spot opens as its own panel by its key, beside a group at another spot', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    let s = move(fresh(), ADA, HUB, SPOT2);
+    s = act(s, { type: 'openPanel', group: SPOT1 });
+    assert.deepEqual(Show.groupsOf(model, s, { open: true }).map((g) => [g.key, g.spot, g.pcs.length]), [[SPOT1, SPOT1, 0], [SPOT2, SPOT2, 1]]);
+    assert.equal(forPlayers(model, s, {}).panels.length, 2);
+  });
+
+  it('a withheld place up by itself shows no name', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const HOUSE = 'Locations/The Gate House.md';
+    const key = model.placeKeys[HOUSE];
+    assert.ok(key, 'the reader keys every vault place');
+    let s = act(fresh(), { type: 'improvise', key, title: 'The Gate House', place: HOUSE, quiet: true });
+    s = act(s, { type: 'openPanel', group: key });
+    const v = forPlayers(model, s, { withheldWords: model.withheldWords });
+    assert.equal(v.panels.length, 1);
+    assert.equal(v.panels[0].caption, null, 'withheld: no caption');
+    assert.ok(!JSON.stringify(v).includes('Gate House'), 'its name is nowhere in the view');
+  });
+
+  it('a fight saved before #914, with its place behind the focused panel, still reads and ends', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    let s = move(fresh(), ADA, HUB, SPOT2);
+    const id = `f${++n}`;
+    const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: FIGHT.key, idBase: id });
+    s = RS.reduce(s, { id, type: 'fightStart', beat: FIGHT.key, title: FIGHT.title, groups: b.groups, rows: b.rows, thresholds: b.thresholds, backdrop: { group: SPOT2, place: GATE } }, now());
+    assert.equal(s.panels[SPOT2].backdrop, GATE);
+    const v = forPlayers(model, s, {});
+    assert.equal(v.panels.length, 1, 'no panel of its own: the old way');
+    assert.equal(v.panels[0].caption, 'The Gate');
+    s = RS.reduce(s, { id: `a${++n}`, type: 'fightEnd', fight: s.fight.id }, now());
+    assert.equal(s.fight, null);
+    assert.equal(s.panels[SPOT2].backdrop, null, 'End fight takes the place back off');
+  });
+
   it('a state with no panels yet (a 5a file) takes a show', () => {
     const s = fresh();
     delete s.panels;

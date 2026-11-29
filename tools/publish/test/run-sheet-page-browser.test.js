@@ -864,6 +864,43 @@ describe('Move them and Fight here in a browser', { skip: browserSkip() }, () =>
 
   // final review O2 and P4.7, by real input: Fight here on a Plan place takes the beat where the focused group
   // stands; with nobody there it ticks nobody, the fight reads as the place, and the group is offered on Add
+  // #914, PRENTICE review 1, by real input: a place put up by itself is the focused panel, but a fight still ticks the
+  // party: a contingency's Fight fights with the focused group of PCs, never with the empty panel
+  // #914, PRENTICE review 1, by real input: a place put up by itself is the focused panel, but Fight here still finds
+  // where the party stands. The Gate has two beats: the party at the first, Fight here is that one (an empty panel's
+  // no PCs would send it to the first unvisited one), with the party ticked
+  it('after Show on a place, Fight here takes the beat the party stands at', async () => {
+    const GATE_NOTE = 'Locations/The Gate.md';
+    const run = await start(FIXTURE, 'Session 02 - The Test');
+    const { model } = await api(run, 'GET', '/api/model');
+    const [gate, , , gate2] = model.beats;
+    assert.strictEqual(gate2.place, GATE_NOTE, 'a second beat at The Gate');
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      await page.click(`${beat(gate.key)} [data-all]`);
+      await settled(page);
+      await page.click('#find');
+      await page.type('north');
+      await page.waitFor('document.querySelector("#findHits [data-findhit]")');
+      await page.key('Enter');
+      await page.waitFor('document.querySelector("#drawer.open [data-pshowplace]") && document.querySelector("#drawer").getBoundingClientRect().right <= innerWidth + 1');
+      const show = await page.click('#drawer [data-pshowplace]');
+      assert.ok(show.inView && show.hit, `Show takes the click: ${JSON.stringify(show)}`);
+      await settled(page);
+      assert.strictEqual((await probe(page)).focusGroup, model.placeKeys['Locations/North/index.md'], 'Show goes to the place now');
+      await page.key('Escape');
+      await page.waitFor('document.querySelector("#drawer").getBoundingClientRect().left >= innerWidth');
+      const fight = await page.click(`#places [data-fplace="${GATE_NOTE}"]`);
+      assert.ok(fight.inView && fight.hit, `Fight here takes the click: ${JSON.stringify(fight)}`);
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === "Saved" && p.pending === 0 && p; })()`);
+      const s = await stateOf(run);
+      assert.strictEqual(s.fight.beat, gate.key, 'the beat the party stands at');
+      assert.deepStrictEqual(s.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [true, true], 'the party fights');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
   it('Fight here takes the beat the party stands at; with nobody there it ticks nobody and offers them on Add', async () => {
     const GATE_NOTE = 'Locations/The Gate.md';
     const run = await start(FIXTURE, 'Session 02 - The Test');

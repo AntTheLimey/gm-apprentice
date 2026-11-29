@@ -151,8 +151,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     const own = () => (asked.placeOff ? null : backdrop(placeOf(g)));
     if (typeof asked.backdrop === 'string' && asked.backdrop) {
       const shown = backdrop(asked.backdrop);
-      // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; the
-      // place a fight is at (Fight here) and a place typed tonight have no picture to defer to: their name shows
+      // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place
+      // typed tonight has no picture to defer to: its name shows. `fight.backdrop` is only in states saved before
+      // #914 (Fight here then put the place behind the focused panel; it now opens the place's own panel)
       const fightAt = st.fight && st.fight.backdrop && st.fight.backdrop.group === g.key ? st.fight.backdrop.place : null;
       if (shown && shown.backdrop === null && !typedPlace(asked.backdrop) && asked.backdrop !== fightAt) back = own() || back;
       else back = shown || back;
