@@ -348,6 +348,33 @@ class TableFileTests(unittest.TestCase):
         rows = [ln for ln in done.stdout.splitlines() if ln and not ln.startswith(("#", "="))]
         self.assertEqual(rows[0].split("\t")[:2], ["CREATED", f"{CH3}/Session 15/Session 15 - Quiet.md"])
 
+    def test_beside_files_only_the_log_beside_an_index_in_another_chapter(self):
+        # the run sheet passes --beside when prep filed tonight in a new chapter after it opened (#894)
+        root = _record_copy(self)
+        other = root / "Chapters" / "Chapter 4" / "Sessions" / "Session 01"
+        other.mkdir(parents=True)
+        (root / "Chapters" / "Chapter 4" / "Chapter 4.md").write_text(
+            "---\ntype: chapter\nstatus: active\n---\n\n# Chapter 4\n", encoding="utf-8")
+        rel = "Chapters/Chapter 4/Sessions/Session 01/Session 01 - New Leaf.md"
+        (root / rel).write_text(
+            '---\ntype: session\nsession_number: 1\nchapter: "[[Chapter 4]]"\nstatus: planned\n---\n\n# Session 01 - New Leaf\n',
+            encoding="utf-8")
+        done = _table_file(root, "--beside", rel)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse((root / CH3 / "Session 15").exists(), "no Chapter 3 index")
+        self.assertTrue((other / "Session 01 - New Leaf - Table Log.md").exists())
+        self.assertIn("table_log", (root / rel).read_text(encoding="utf-8"))
+        rows = [ln for ln in done.stdout.splitlines() if ln and not ln.startswith(("#", "="))]
+        self.assertEqual(rows[0].split("\t")[1], rel)
+
+    def test_beside_a_missing_index_refuses_and_writes_nothing(self):
+        root = _record_copy(self)
+        before = _tree(root)
+        done = _table_file(root, "--beside", "Chapters/Chapter 4/Gone.md")
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertEqual(_tree(root), before)
+        self.assertIn("no index at Chapters/Chapter 4/Gone.md", done.stdout)
+
     def test_table_file_is_hidden_from_the_command_list(self):
         self.assertNotIn("table-file", gma.COMMANDS)
 

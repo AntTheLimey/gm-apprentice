@@ -563,6 +563,9 @@ def _table_file(args: list[str]) -> int:
     ap.add_argument("--chapter")
     ap.add_argument("--title", required=True)
     ap.add_argument("--play-date", required=True, dest="play_date")
+    # the index prep filed for tonight since the sheet opened, in any
+    # chapter (#894): the Table Log is filed beside it, and no index is made
+    ap.add_argument("--beside")
     opts = ap.parse_args(args)
     import vault_write
     import vw_batch
@@ -594,13 +597,19 @@ def _table_file(args: list[str]) -> int:
            + (f" --chapter {shlex.quote(opts.chapter)}" if opts.chapter else "")
            + " --upcoming --created-by manual\n")
     beside = None
-    code, lines = batch([new, log.format(session=shlex.quote(stem))])
-    for line in lines:
-        m = re.match(r"ERROR\t\t\t.*already has an index: (.+?\.md);", line)
-        if m:   # prep filed it between the look and the batch: file beside it
-            beside = m.group(1)
-    if code != 0 and beside:
+    if opts.beside:
+        beside = opts.beside.replace("\\", "/")
+        if not (Path(opts.vault) / beside).is_file():
+            return refuse(f"no index at {beside} to file the Table Log beside")
         code, lines = batch([log.format(session=shlex.quote(beside))])
+    else:
+        code, lines = batch([new, log.format(session=shlex.quote(stem))])
+        for line in lines:
+            m = re.match(r"ERROR\t\t\t.*already has an index: (.+?\.md);", line)
+            if m:   # prep filed it between the look and the batch: file beside it
+                beside = m.group(1)
+        if code != 0 and beside:
+            code, lines = batch([log.format(session=shlex.quote(beside))])
     rows = [ln for ln in lines if ln and not ln.startswith("## ")]
     if code != 0:
         error = next((ln for ln in rows if ln.startswith("ERROR")), None)
