@@ -8,7 +8,7 @@ const path = require('node:path');
 const { SYSTEM_NAMES } = require('../../shared-lists');
 const { dnd, describeAs } = require('./dnd');
 const { statSection, combatSections, currentOf } = require('./stat-section');
-const { pairs, firstOf, leadingNumber, poolMax, poolNow, clean, firstLine, cellsOf, isSep, isRow } = require('./pairs');
+const { pairs, firstOf, leadingNumber, poolMax, poolNow, clean, firstLine, cellsOf, isSep, isRow, oneFigureALine } = require('./pairs');
 const { extractSections } = require('../../processor');
 const { parseCoC } = require('../../templates/coc/parse');
 const { buildCoCLiveData } = require('../../templates/coc/live-data');
@@ -200,7 +200,13 @@ function normalise(md) {
     }
     const h = /^#{1,6}[ \t]+(.+?):[ \t]*(\d+)[ \t]*#*[ \t]*$/.exec(lines[i]);
     if (h && keyOf(h[1]) !== null) { out.push(`${clean(h[1])}: ${h[2]}`); continue; }
-    out.push(boldPairs(lines[i]) || lines[i]);
+    // a line of characteristics (`STR 70 CON 70 DEX 60`, `STR 70, CON 70, …`) is read one figure a line, as the group
+    // reader reads one (#906); an attack line (`- Knife 50% (25/10), 1D4+DB, Dodge 30`, or one naming its damage or
+    // malfunction) is kept whole, so its skill, damage and gun stay together; a Damage Bonus is a characteristic
+    const bold = boldPairs(lines[i]);
+    const attack = ATTACK_LINE.test(lines[i]) || /\b(?:damage(?![ \t]+bonus\b)|malf|malfunction)\b/i.test(lines[i]);
+    if (bold) out.push(bold);
+    else out.push(...(attack ? [lines[i]] : oneFigureALine(lines[i])));
   }
   return out.join('\n');
 }
