@@ -399,19 +399,22 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
       await page.choose('#th-foewho', 'Bouncer 2');
       const ranged = await page.evaluate('document.querySelector("#th-mode") ? /Ranged/.test(document.querySelector("#th-mode").textContent) : null');
       await page.waitFor(`document.querySelector("#th-foe").value === ${q(ranged ? '8' : '9')}`);
+      // Reset lets the foe go with everything else: its defence does not come back on the rebuild (CodeRabbit #908).
+      // The actions row sits at the dialog's top, scrolled away while the foe group is open.
+      await page.evaluate('document.querySelector("#th-reset").scrollIntoView({ block: "center" })');
+      await tap(page, '#th-reset');
+      await page.waitFor('document.querySelector("#th-foe").value === "" && document.querySelector("#th-foewho").value === ""');
+      // picked again from nothing, it fills the box again
+      if (!(await page.evaluate('document.querySelector("#th-foewho").checkVisibility()'))) await tap(page, '#tohitDlg details[data-g="foe"] summary');
+      await page.waitFor('document.querySelector("#th-foewho").checkVisibility()');
+      await page.choose('#th-foewho', 'Bouncer 2');
+      await page.waitFor(`document.querySelector("#th-foe").value === ${q(ranged ? '8' : '9')}`);
       await tap(page, '#th-foedef-dodge');
       await page.waitFor('document.querySelector("#th-foe").value === "8" && document.querySelector("#th-foedef-dodge").getAttribute("aria-pressed") === "true"');
       await tap(page, '#th-foe');
       await page.key('Backspace');
       await page.type('12');
       await page.waitFor('document.querySelector("#th-foedef-dodge").getAttribute("aria-pressed") === "false" && /defence of 12/.test(document.querySelector("#th-notes").textContent)');
-      // Reset lets the foe go with everything else: its Parry 9 does not come back on the rebuild (CodeRabbit #908)
-      await page.choose('#th-foewho', 'Bouncer 2');
-      await page.waitFor(`document.querySelector("#th-foe").value === ${q(ranged ? '8' : '9')}`);
-      // the actions row sits at the dialog's top, scrolled away while the foe group is open
-      await page.evaluate('document.querySelector("#th-reset").scrollIntoView({ block: "center" })');
-      await tap(page, '#th-reset');
-      await page.waitFor('document.querySelector("#th-foe").value === "" && document.querySelector("#th-foewho").value === ""');
     });
   });
 
