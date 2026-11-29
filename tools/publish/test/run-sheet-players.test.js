@@ -128,6 +128,10 @@ describe('the players\' view', () => {
     assert.deepEqual(keys(ben), ['cols', 'current', 'flags', 'hp', 'ini', 'lair', 'name', 'next', 'out', 'pic', 'statuses', 'tags']);
     assert.deepEqual(ben.cols.map((c) => [c.label, c.now, c.max]), [['HP', 17, 20], ['AC', ben.cols[1].now, undefined]]);
     assert.equal(ben.hp, '17/20 +5');
+    // the temporary HP rides in the HP cell and shows beside the ordinary HP (CodeRabbit #908)
+    assert.strictEqual(ben.cols[0].temp, 5);
+    const { renderPlayers: rp } = require('../lib/run-sheet/web/players/render');
+    assert.match(rp(v), /17<span class="of">\/20<\/span><span class="tmp">\+5<\/span>/);
     assert.deepEqual(ben.statuses, ['Prone', 'Exhaustion 2', 'Concentrating']);
     const ally = orderRow(v, 'Brother Venn');
     assert.ok(ally, 'an ally is named');

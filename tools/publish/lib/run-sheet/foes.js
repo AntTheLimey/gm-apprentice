@@ -266,21 +266,40 @@ function oneFigureALine(line) {
   const flat = line.replace(/\*\*/g, '').replace(/^\s*[*\-\u2022]\s+/, '');
   return flat.split(new RegExp(String.raw`\s*[,;|\u00b7]\s*|\.\s+|\s+(?=${FIGURE}\b[\s:]*[+-]?\d)`)).map((x) => x.replace(/\.\s*$/, '').trim()).filter(Boolean);
 }
+// a line giving a kind's HP: "HP 12", "**HP:** 11", "**Hit Points** 22"
+const HP_AT = /(?:^|[\s,.;|*])(?:HP|Hit Points)\b[\s*:]*\d/i;
 function kindsOf(body) {
-  const kinds = [];
-  let cur = null;
+  const lines = String(body == null ? '' : body).replace(/\r\n?/g, '\n').split('\n');
   let fence = false;
-  for (const line of String(body == null ? '' : body).replace(/\r\n?/g, '\n').split('\n')) {
+  // each line with the kind title it could open, a heading's or a bold line's
+  const cand = lines.map((line) => {
     if (/^\s*(```|~~~)/.test(line)) fence = !fence;
     const head = fence ? null : headOf(line);
-    if (head && !PART.test(head)) {
-      cur = { title: head, lines: [] };
+    return head && !PART.test(head) ? { head, bold: !/^#{1,6}[ \t]/.test(line) } : null;
+  });
+  // the lines from i to the next title
+  const runHasHp = (i) => {
+    for (let j = i + 1; j < lines.length && !cand[j]; j++) if (HP_AT.test(lines[j])) return true;
+    return false;
+  };
+  const kinds = [];
+  let cur = null;
+  let curHp = false;
+  lines.forEach((line, i) => {
+    const c = cand[i];
+    // a bold line after a kind that has its HP opens another only when its own lines give one (CodeRabbit #908): a
+    // bold note or trait ("**• They run when two are down.**") stays in its kind
+    if (c && !(c.bold && cur && curHp && !runHasHp(i))) {
+      cur = { title: c.head, lines: [] };
+      curHp = false;
       kinds.push(cur);
-      continue;
+      return;
     }
+    if (!cur) return;
+    if (HP_AT.test(line)) curHp = true;
     // a heading inside a kind is written as a bold line, so the kind's text is one block for the system's reader
-    if (cur) cur.lines.push(...(/^#{1,6}[ \t]/.test(line) ? [`**${plainTitle(line.replace(/^#+/, ''))}**`] : oneFigureALine(line)));
-  }
+    cur.lines.push(...(/^#{1,6}[ \t]/.test(line) ? [`**${plainTitle(line.replace(/^#+/, ''))}**`] : oneFigureALine(line)));
+  });
   return kinds;
 }
 // groupLines(notePath, index, system) -> [{ label, count, foe }]: `foe` a fight row's foe object (its key the line's

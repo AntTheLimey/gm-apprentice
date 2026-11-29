@@ -88,6 +88,7 @@ body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflo
 .ord .num { font: 700 .92em/1 var(--mono); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: #fff; }
 .ord .num.none { color: #59657a; }
 .ord .of { color: #93a0b2; font-weight: 500; font-size: .66em; }
+.ord .tmp { color: #7fc8a9; font-weight: 600; font-size: .66em; margin-left: .3em; }
 .ord .was { color: #93a0b2; font-weight: 500; font-size: .6em; text-decoration: line-through; margin-right: .2em; }
 .ord .vital { text-align: right; min-width: 3.2em; }
 .ord .vital .v { font: 700 .86em/1 var(--mono); white-space: nowrap; }

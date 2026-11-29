@@ -387,8 +387,10 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
       p = await selasTurn(page, p);
       await tap(page, '#fToHit');
       p = await dialogUp(page);
-      const head = await page.evaluate('(() => { const e = document.querySelector("#th-dmghead"); const r = e.getBoundingClientRect(); return { text: e.textContent, top: r.top, bottom: r.bottom, h: innerHeight }; })()');
+      const head = await page.evaluate('(() => { const e = document.querySelector("#th-dmghead"); const r = e.getBoundingClientRect(); return { text: e.textContent, seen: e.checkVisibility(), top: r.top, bottom: r.bottom, w: r.width, ht: r.height, h: innerHeight }; })()');
       assert.match(head.text, /^On a hit, roll /);
+      // a hidden heading has a zero box that sits "on screen" too (CodeRabbit #908): it must be seen and have a size
+      assert.ok(head.seen && head.w > 0 && head.ht > 0, `the damage line is shown: ${JSON.stringify(head)}`);
       assert.ok(head.top >= 0 && head.bottom <= head.h, `the damage line is on screen: ${JSON.stringify(head)}`);
       const want = p.fight.rows.filter((r) => r.in && r.kind !== 'pc' && r.kind !== 'lair').map((r) => r.name);
       await tap(page, '#tohitDlg details[data-g="foe"] summary');
@@ -403,6 +405,13 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
       await page.key('Backspace');
       await page.type('12');
       await page.waitFor('document.querySelector("#th-foedef-dodge").getAttribute("aria-pressed") === "false" && /defence of 12/.test(document.querySelector("#th-notes").textContent)');
+      // Reset lets the foe go with everything else: its Parry 9 does not come back on the rebuild (CodeRabbit #908)
+      await page.choose('#th-foewho', 'Bouncer 2');
+      await page.waitFor(`document.querySelector("#th-foe").value === ${q(ranged ? '8' : '9')}`);
+      // the actions row sits at the dialog's top, scrolled away while the foe group is open
+      await page.evaluate('document.querySelector("#th-reset").scrollIntoView({ block: "center" })');
+      await tap(page, '#th-reset');
+      await page.waitFor('document.querySelector("#th-foe").value === "" && document.querySelector("#th-foewho").value === ""');
     });
   });
 

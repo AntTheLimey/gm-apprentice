@@ -295,7 +295,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
         }
         const now = r[c.now];
         const max = r[c.max];
-        return { ...out, now: isNum(now) ? now : null, max: isNum(max) ? max : null, ...(c.bar ? { bar: String(c.bar) } : {}) };
+        // a D&D PC's temporary HP rides in its HP cell, apart from the ordinary HP and its bar (CodeRabbit #908)
+        const temp = c.now === 'hp' && isNum(r.temp) && r.temp > 0 ? { temp: r.temp } : {};
+        return { ...out, now: isNum(now) ? now : null, max: isNum(max) ? max : null, ...temp, ...(c.bar ? { bar: String(c.bar) } : {}) };
       });
       const H = Array.isArray(P.halving) ? P.halving : [];
       const flags = [];

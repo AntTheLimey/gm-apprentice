@@ -619,6 +619,8 @@ describe('a group note\'s stat lines (#880)', () => {
     assert.deepStrictEqual(lines.map((l) => [l.foe.hp, l.foe.dex, l.foe.note, l.foe.name]), [
       [14, 60, 'Factions/Saltmarsh Brawl.md', 'Tallowmen'], [12, 55, 'Factions/Saltmarsh Brawl.md', 'Netmenders']]);
     assert.notStrictEqual(lines[0].foe.key, lines[1].foe.key, 'each line its own key');
+    // a bold note after a kind's HP is the kind's, not a kind of its own (CodeRabbit #908)
+    assert.match(lines[1].foe.stats, /They run when two are down/);
   });
   it('headings: a dash or brackets end the label, a leading number is a count; a section with no HP is no line', () => {
     const { index } = setup(null, files);
@@ -635,6 +637,18 @@ describe('a group note\'s stat lines (#880)', () => {
     const lines = groupLines('Factions/Yard.md', index, DND);
     assert.deepStrictEqual(lines.map((l) => [l.label, l.count, l.foe.hp]), [['Guards', 3, 11], ['gunmen', 4, 12]]);
     assert.match(lines[0].foe.stats, /Spear/);
+  });
+  // CodeRabbit #908: a bold trait after the HP keeps the attacks that follow it in the kind; a bold title with its own
+  // HP still opens the next kind
+  it('a bold trait stays in its kind with the attacks after it', () => {
+    const DND = systemFor('dnd-5e-2024');
+    const text = ['---', 'type: npc_group', '---', '**Wolves (x4)**', '**AC** 13 **HP** 11', '**Pack Tactics.**', 'Advantage beside an ally.', '### Actions',
+      '***Bite.*** +4 to hit, 2d4+2', '', '**Dire Wolf**', '**AC** 14 **HP** 22', ''].join('\n');
+    const { index } = setup(null, { 'Factions/Pack.md': text });
+    const lines = groupLines('Factions/Pack.md', index, DND);
+    assert.deepStrictEqual(lines.map((l) => [l.label, l.count, l.foe.hp]), [['Wolves', 4, 11], ['Dire Wolf', 1, 22]]);
+    assert.match(lines[0].foe.stats, /Pack Tactics/);
+    assert.match(lines[0].foe.stats, /Bite/);
   });
   it('a person\'s note, or a group note with no figures, gives no lines', () => {
     const { index } = setup(null, { 'Factions/Empty Guild.md': '---\ntype: faction\n---\n\n# The guild\n\nThey trade rope.\n' });

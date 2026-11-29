@@ -1276,6 +1276,8 @@
       state = defaultState(data);
       state.weapon = keep;
       state.rcl = rcl;
+      // the picked foe goes too, or its defence comes back on the rebuild (CodeRabbit #908)
+      foePick.id = ''; foePick.kind = null; foePick.auto = false;
       open = {};
       rebuild();
       changed();

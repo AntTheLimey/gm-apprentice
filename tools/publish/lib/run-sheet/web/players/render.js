@@ -46,12 +46,13 @@
     if (!c || !num(c.now)) return '<span class="num none">—</span>';
     const now = num(c.places) ? c.now.toFixed(c.places) : String(c.now);
     const was = num(c.was) ? `<span class="was">${esc(c.was)}</span>` : '';
+    const temp = num(c.temp) && c.temp > 0 ? `<span class="tmp">+${esc(c.temp)}</span>` : '';
     if (c.bar && num(c.max)) {
       const pct = c.max > 0 ? Math.max(0, Math.min(100, Math.round((c.now / c.max) * 100))) : 0;
-      return `<span class="vital"><span class="v${3 * c.now < c.max ? ' low' : ''}">${esc(now)}<span class="of">/${esc(c.max)}</span></span>`
+      return `<span class="vital"><span class="v${3 * c.now < c.max ? ' low' : ''}">${esc(now)}<span class="of">/${esc(c.max)}</span>${temp}</span>`
         + `<span class="bar ${c.bar === 'blue' ? 'blue' : 'red'}" aria-hidden="true"><i style="width:${pct}%"></i><span class="third"></span></span></span>`;
     }
-    return `<span class="num">${was}${esc(now)}${num(c.max) ? `<span class="of">/${esc(c.max)}</span>` : ''}</span>`;
+    return `<span class="num">${was}${esc(now)}${num(c.max) ? `<span class="of">/${esc(c.max)}</span>` : ''}${temp}</span>`;
   }
   function orderRow(r, labels) {
     const cls = ['row'];
