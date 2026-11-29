@@ -276,7 +276,9 @@ async function addNew(page, name, count) {
 }
 
 describe('the fight: adding anyone, by real input', { skip: browserSkip() }, () => {
-  it('count box: a real click on 1, type 3, gives 3', async () => {
+  // #888: Linux's and Windows's Chrome draw a number box's spinner over its right half (a bare 3.2rem box on Linux
+  // Chromium stepped 1 to 2 on a click 3/4 across), so the click lands there; a text box only places the cursor.
+  it('count box: a real click on 1, three quarters across, type 3, gives 3', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.goto(`${run.base}/?probe=1`);
@@ -288,7 +290,9 @@ describe('the fight: adding anyone, by real input', { skip: browserSkip() }, () 
       await until(page, 'p.fight && p.fight.rows.length > 0');
       await tap(page, '#fAddName');
       await page.type('Ice Drake');
-      await tap(page, '#fAddCount');
+      const count = await page.box('#fAddCount');
+      await tap(page, '#fAddCount', { offsetX: count.width * 0.75 });
+      assert.strictEqual(await page.evaluate('document.querySelector("#fAddCount").value'), '1', 'the click stepped nothing');
       await page.type('3');
       assert.strictEqual(await page.evaluate('document.querySelector("#fAddCount").value'), '3', 'the click selected the 1');
       await page.key('Enter');

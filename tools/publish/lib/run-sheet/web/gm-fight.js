@@ -2011,7 +2011,7 @@
     h += `<div class="fadd"><span class="muted">Add:</span> ${others.map((g) => `<button type="button" data-faddgroup="${esc(g.key)}">+ ${esc(addWho(g.key))} at ${esc(RP.groupLabel(g.key, d))}</button>`).join(' ')}`
       + contingencyAdds(f, d)
       + `<span class="addname"><input id="fAddName" value="${esc(ui.addText)}" placeholder="anyone, by name" autocomplete="off" aria-label="Add anyone in the cast to the fight"><span class="fhits" id="fHits">${hitsHTML()}</span></span>`
-      + `<input id="fAddCount" type="number" min="1" max="20" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo" title="${esc(addLabel())}">${esc(addLabel())}</button>`
+      + `<input id="fAddCount" inputmode="numeric" autocomplete="off" maxlength="2" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo" title="${esc(addLabel())}">${esc(addLabel())}</button>`
       + `<button type="button" class="tg${ui.addHidden ? ' on' : ''}" id="fAddHidden" aria-pressed="${ui.addHidden}" title="${ui.addHidden ? 'The next new foe goes in hidden: the players see its unseen word until you mark it seen. Click: shown by name' : 'A new foe goes in seen: the players see the name you type. Click: add the next one hidden'}">add hidden</button>`
       + `<span class="note" id="fAddSay" role="status">${esc(ui.addSay)}</span>${groupAdds(f, d) ? ` ${groupAdds(f, d)}` : ''}</div>`;
     h += offerHTML();

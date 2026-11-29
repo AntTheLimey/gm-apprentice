@@ -204,6 +204,7 @@
     var toggles = Array.prototype.slice.call(document.querySelectorAll('.eq-toggle'));
     var panel = document.querySelector('.gl-status-panel');
     var vitalInputs = { hp: document.querySelector('[data-gl-vital="hp"]'), fp: document.querySelector('[data-gl-vital="fp"]') };
+    var lastVital = { hp: null, fp: null };
     var store = root.__liveState.createStore({ campaignId: data.campaignId, pcSlug: data.pcSlug });
 
     function defaults() {
@@ -219,13 +220,16 @@
     function currentVitals() {
       var v = data.vitals || null;
       if (!v) return null;
-      function read(input, seed) {
+      // A box left blank (or a lone "-" mid-typing) keeps the last figure it held.
+      function read(kind, seed) {
+        var input = vitalInputs[kind];
         if (!input) return seed;
         var n = parseInt(input.value, 10);
-        return isNaN(n) ? seed : n;
+        if (!isNaN(n)) lastVital[kind] = n;
+        return lastVital[kind] != null ? lastVital[kind] : seed;
       }
-      return { hp: { cur: read(vitalInputs.hp, v.hp.cur), max: v.hp.max },
-               fp: { cur: read(vitalInputs.fp, v.fp.cur), max: v.fp.max } };
+      return { hp: { cur: read('hp', v.hp.cur), max: v.hp.max },
+               fp: { cur: read('fp', v.fp.cur), max: v.fp.max } };
     }
 
     function currentChecked() {
@@ -357,7 +361,18 @@
     });
     ['hp', 'fp'].forEach(function (kind) {
       var input = vitalInputs[kind];
-      if (input) input.addEventListener('input', function () { recalc(true); });
+      if (!input) return;
+      // A text box with a number keypad: keep it to a whole number (a leading minus allowed), so the figure shown is
+      // the figure the sheet uses and saves. A blank box or a lone "-" is left while typing and, on leaving the box,
+      // shows the figure in use again.
+      input.addEventListener('input', function () {
+        var clean = input.value.replace(/[^\d-]/g, '').replace(/(?!^)-/g, '');
+        if (clean !== input.value) input.value = clean;
+        recalc(true);
+      });
+      input.addEventListener('change', function () {
+        if (!/\d/.test(input.value)) { var v = currentVitals(); if (v) input.value = v[kind].cur; }
+      });
     });
     var reset = document.getElementById('gl-reset');
     if (reset) reset.addEventListener('click', function () {

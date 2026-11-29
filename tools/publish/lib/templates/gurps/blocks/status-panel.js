@@ -7,7 +7,7 @@ function vitalEditor(kind, label, cur, max, badgeClass, badgeText) {
   return `<div class="gl-vital" data-vital="${kind}">` +
     `<span class="gl-vital-label">${label}</span>` +
     `<button type="button" class="gl-step" data-gl-step="${kind}" data-delta="-1" aria-label="Decrease ${label}">−</button>` +
-    `<input class="gl-vital-input" data-gl-vital="${kind}" type="number" inputmode="numeric" step="1" value="${escapeHtml(String(cur))}" aria-label="Current ${label}">` +
+    `<input class="gl-vital-input" data-gl-vital="${kind}" type="text" inputmode="numeric" autocomplete="off" value="${escapeHtml(String(cur))}" aria-label="Current ${label}">` +
     `<span class="gl-vital-max">/${escapeHtml(String(max))}</span>` +
     `<button type="button" class="gl-step" data-gl-step="${kind}" data-delta="1" aria-label="Increase ${label}">+</button>` +
     `<span class="gl-badge ${badgeClass}" hidden>⚠ ${badgeText}</span>` +
