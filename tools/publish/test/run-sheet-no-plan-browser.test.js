@@ -258,7 +258,7 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         await page.goto(`${run.base}?probe=1`);
         await settled(page);
         await page.click(`#where .wrow [data-fplace="${SALT}"]`);
-        await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p; })()`);
+        await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
         await page.waitFor('document.querySelector("#side .fin .gchip")');
         const p = await probe(page);
         assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [true, true, true, true], 'the four stand there');
@@ -278,7 +278,9 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         await page.goto(`${run.base}?probe=1`);
         await settled(page);
         await page.click(`#coming .lead [data-fplace="${FESTIVAL}"]`);
-        await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p; })()`);
+        // the fight is saved before the next press: its place's own panel goes up first (#914), and the server's
+        // redraw would land under the press (#852's rule)
+        await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
         await page.waitFor('document.querySelector("#side .fadd")');
         const p = await probe(page);
         assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [false, false, false, false], 'nobody stands there');
@@ -286,7 +288,8 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         assert.deepStrictEqual(adds, ['+ the crew at The Salt Inn']);
         const chips = await page.evaluate('Array.from(document.querySelectorAll("#side .fin .gchip"), (c) => c.textContent)');
         assert.ok(chips.every((c) => !c.startsWith('—')), `no empty chip: ${chips.join(' | ')}`);
-        await page.click('#side [data-faddgroup]');
+        const hit = await page.click('#side [data-faddgroup]');
+        assert.ok(hit.inView && hit.hit, `the crew's button takes the press: ${JSON.stringify(hit)}`);
         await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.fight.rows.filter((r) => r.kind === 'pc' && r.in).length === 4 && p; })()`);
         const after = await page.evaluate('Array.from(document.querySelectorAll("#side .fin .gchip"), (c) => c.textContent)');
         assert.strictEqual(after.filter((c) => /Joss/.test(c)).length, 1, `the crew once: ${after.join(' | ')}`);
