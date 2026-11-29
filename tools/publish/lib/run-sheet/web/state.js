@@ -28,6 +28,8 @@
       end: { vitals: {}, where: {}, advancement: '' },
       attached: {},
       fight: null, fights: [], panels: {}, shownEver: {},
+      // the notes the GM pinned to the rail tonight (#925), in the order pinned
+      pins: [],
       // the notes whose rows the players saw by name in a fight that has ended (final review, ledger 86): a foe
       // starts seen from it, never an inferred ally (re-review)
       seenEver: {},
@@ -220,6 +222,13 @@
       if (s.improvised.some((i) => i.key === key)) return;
       s.improvised.push({ key, title: name, at, place: null, newPlace: true });
       log(s, at, key, `${name} (a new place).`, name);
+    },
+    // A note pinned to the rail, or taken off it (#925): the night's own list, kept with the sheet
+    pin(s, a) {
+      if (typeof a.note !== 'string' || !a.note) return;
+      if (!Array.isArray(s.pins)) s.pins = [];
+      s.pins = s.pins.filter((p) => p !== a.note);
+      if (a.on) s.pins.push(a.note);
     },
     // Take off (v8, review F13): a place typed tonight that nobody stands at goes, with its lines; never while the
     // running fight is at it or has it behind a panel (review M2).

@@ -912,6 +912,7 @@
     const unplaced = pcs().filter((p) => !posOf(p.note));
     let h = '<button type="button" class="railstrip" id="railOpen" title="Open the run list" aria-label="Open the run list">⟩</button>';
     h += '<div class="hd rhd">Run sheet<button type="button" id="railFold" title="Fold the run list to a thin strip" aria-label="Fold the run list">⟨</button></div>';
+    h += pinnedHTML();
     h += RAIL_TOP.map(([id, t]) => `<a data-go="${id}">${t}</a>`).join('');
     h += beats.map((b) => {
       const here = pcsAtBeat(b.key);
@@ -983,11 +984,19 @@
   const TITLE_BAD = /[\\/:*?"<>|#^[\]]/;
   const TITLE_BAD_TEXT = 'A title can\'t hold \\ / : * ? " < > | # ^ [ ]';
   const RAIL_REC_END = [['places', 'Places'], ['people', 'People'], ['threads', 'Threads'], ['handover', 'Hand over'], ['pcs', 'The PCs'], ['end', 'End of the night']];
+  // The notes pinned tonight (#925), folding, at the top of the rail: each opens its drawer, ✕ unpins it
+  function pinnedHTML() {
+    const pins = (G.state && Array.isArray(G.state.pins) ? G.state.pins : []).filter((p) => typeof p === 'string');
+    if (!pins.length) return '';
+    const open = mem.get('fold:pins') !== '0';
+    return `<details class="pins" data-fold="pins" ${open ? 'open' : ''}><summary>Pinned (${pins.length})</summary>${pins.map((p) => `<span class="pin"><a class="b" data-note="${esc(p)}">${esc(nameOf(p))}</a><button type="button" class="mini" data-unpin="${esc(p)}" title="Unpin ${esc(nameOf(p))}" aria-label="Unpin ${esc(nameOf(p))}">✕</button></span>`).join('')}</details>`;
+  }
   function recordRailHTML(d) {
     const rk = ranked(d);
     const card = (c) => `<a class="b" data-go="card:${esc(c.id)}">${esc(c.title)}</a>`;
     let h = '<button type="button" class="railstrip" id="railOpen" title="Open the run list" aria-label="Open the run list">⟩</button>';
     h += '<div class="hd rhd">Run sheet<button type="button" id="railFold" title="Fold the run list to a thin strip" aria-label="Fold the run list">⟨</button></div>';
+    h += pinnedHTML();
     h += '<a data-go="where">Where they are</a>';
     // the same groups as Where they are, each focusable, then the PCs off-screen
     const rows = whereGroups();
@@ -1959,7 +1968,7 @@
       return;
     }
     G.drawerNote = n;
-    showDrawer(`<div class="dh"><div><div class="ty">${esc(n.type)}${n.withheld ? ' · withheld from players' : ''}</div><h2>${esc(n.name)}</h2></div><span class="dbtns"><span id="dshow"></span><button id="closeDrawer" type="button">Close ✕</button></span></div>${n.portrait ? `<img class="big" src="${esc(picUrl(n.portrait))}" alt="">` : ''}<div class="body">${n.html || ''}</div>${connectionsHTML(n.connections)}`);
+    showDrawer(`<div class="dh"><div><div class="ty">${esc(n.type)}${n.withheld ? ' · withheld from players' : ''}</div><h2>${esc(n.name)}</h2></div><span class="dbtns"><span id="dshow"></span><button type="button" id="dpin"></button><button id="closeDrawer" type="button">Close ✕</button></span></div>${n.portrait ? `<img class="big" src="${esc(picUrl(n.portrait))}" alt="">` : ''}<div class="body">${n.html || ''}</div>${connectionsHTML(n.connections)}`);
     drawerShow();
   }
   // A note's connections in the drawer (#915): the player site's tabs and groups (People: Knows, Allied with…), each
@@ -1976,6 +1985,15 @@
   // The drawer's Show: a person to the focused group's panel; a place, or a map the player site would
   // publish, behind it. A GM map, a scene or anything else has none.
   function drawerShow() {
+    // its pin (#925)
+    const pinB = $('#dpin');
+    if (pinB && G.drawerNote) {
+      const on = (G.state.pins || []).includes(G.drawerNote.path);
+      pinB.textContent = on ? 'Pinned ✓' : 'Pin';
+      pinB.className = on ? 'on' : '';
+      pinB.setAttribute('aria-pressed', String(on));
+      pinB.title = on ? 'Pinned to the rail. Click: unpin' : 'Pin this note to the rail for tonight';
+    }
     const slot = $('#dshow');
     const n = G.drawerNote;
     if (!slot || !n || !$('#drawer').classList.contains('open')) return;
@@ -2634,6 +2652,8 @@
       return;
     }
     if (d.unback) { act({ type: 'backdrop', group: d.unback, note: null }); return; }
+    if (t.id === 'dpin' && G.drawerNote) { act({ type: 'pin', note: G.drawerNote.path, on: !(G.state.pins || []).includes(G.drawerNote.path) }); drawerShow(); return; }
+    if (d.unpin) { act({ type: 'pin', note: d.unpin, on: false }); return; }
     if (d.pshowplace) { openPlacePanel(d.pshowplace); return; }
     if (d.cardshow) { showCard(d.cardshow); return; }
     if (d.pshowhit) {
@@ -2736,6 +2756,8 @@
     const wasOpen = mem.get(`fold:${el.dataset.fold}`) === '1';
     if (el.dataset.ra) mem.set(`ra:${el.dataset.ra}`, el.open ? null : 'closed');
     if (el.dataset.fold) mem.set(`fold:${el.dataset.fold}`, el.open ? '1' : null);
+    // Pinned starts open: it keeps its shut (#925)
+    if (el.dataset.fold === 'pins') mem.set('fold:pins', el.open ? null : '0');
     // All places is drawn only while open (#913); a redraw's open fold fires toggle too, so only a change redraws
     if (el.dataset.fold === 'rec-allplaces' && wasOpen !== el.open) update();
   }, true);
