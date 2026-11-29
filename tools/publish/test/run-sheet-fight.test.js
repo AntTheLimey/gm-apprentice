@@ -1777,29 +1777,145 @@ describe('sides in the fight', () => {
   });
 });
 
-// Task 7 fix round 1 (a Task 6 leftover): a group or beat join's line carries no `join` id, so its rows carry none
-// and `undoable` says no: the Undo button is never offered for it
-describe('undo is only for a plain add', () => {
-  it('a beat or group join is not undoable; an add by name is', () => {
-    // the reviewer's case: a place beat holding a creature and a statless NPC, joined by its beat
-    const YARD = 'Locations/The Chapel Yard.md';
+// #841 (it reverses Task 7 fix round 1's rule, that only a plain add could be taken back): a group or beat join is
+// recorded as one unit and Undo reverses it whole, on the same rule as an add by name (until a row it brought is touched)
+describe('undo takes back a group or beat join whole (#841)', () => {
+  const playersOrder = (s, m = model) => require('../lib/run-sheet/players').forPlayers(m, s, { withheldWords: { person: 'someone' } }).panels.find((p) => p.order).order.rows.map((r) => r.name);
+  const YARD = 'Locations/The Chapel Yard.md';
+  // the reviewer's case: a place beat holding a creature and a statless NPC, joined by its beat
+  const beatJoin = () => {
     const m = clone(model);
     m.placePeople = { [YARD]: [DRAKE, 'Characters/NPCs/Sister Fen.md'] };
     const key = m.placeKeys[YARD];
     let s = fightAt(move(fresh(), ADA, GATE), GATE, { m });
     s = act(s, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD, quiet: true });
+    const before = clone(s);
     const id = `j${++n}`;
     const j = M.joinRows({ model: m, derived: RS.derive(m, s), state: s, fight: s.fight, add: { beat: key }, idBase: id });
     assert.ok(j.rows.some((r) => r.kind !== 'pc'), `a join that brings new rows: ${j.rows.map((r) => r.name)}`);
     assert.ok(j.groups.length, 'and a group');
     s = RS.reduce(s, { id, type: 'fightJoin', fight: s.fight.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: '', planned: true }, now());
-    assert.ok(!s.events.some((e) => e.join === id), 'its line has no join id');
-    assert.ok(!s.fight.rows.some((r) => r.joinId === id), 'nor do its rows');
-    assert.equal(M.undoable(s.fight, id), false);
-    const before = JSON.stringify(s.fight.rows);
+    return { s, id, before, m };
+  };
+
+  it('a beat join is undoable, and Undo leaves the fight, the log and the players\' screen as before it', () => {
+    const { s: joined, id, before, m } = beatJoin();
+    assert.ok(joined.events.some((e) => e.join === id), 'its line carries the join id');
+    assert.equal(M.undoable(joined.fight, id), true);
+    const s = F(joined, { type: 'undoAdd', join: id });
+    assert.deepEqual(s.fight.rows.map((r) => r.id), before.fight.rows.map((r) => r.id), 'the rows it brought are gone');
+    assert.deepEqual(s.fight.groups, before.fight.groups, 'its group is gone');
+    assert.deepEqual(s.fight.thresholds, before.fight.thresholds, 'and its thresholds');
+    assert.deepEqual(s.fight.carried, before.fight.carried, 'and its carried names');
+    assert.ok(!s.fight.joins || !s.fight.joins[id], 'its record goes');
+    assert.ok(s.events.every((e) => e.join !== id), 'the join line goes');
+    assert.match(texts(s).at(-1), /^Took back: /);
+    assert.deepEqual(playersOrder(s, m), playersOrder(before, m), 'the players\' screen is as before');
+    const { tableLogBody } = require('../lib/run-sheet/record');
+    const log = (x) => tableLogBody(m, x, { linkFor: (p) => `[[${p}]]` }).replace(/\n.*Took back: .*\n?/, '\n');
+    assert.equal(log(s).trim(), tableLogBody(m, before, { linkFor: (p) => `[[${p}]]` }).trim(), 'the Table Log is as before, but for the line saying so');
+    // a second undo does nothing
+    assert.equal(JSON.stringify(F(s, { type: 'undoAdd', join: id }).fight), JSON.stringify(s.fight));
+  });
+
+  it('a group join ticking a benched row puts it back on the bench', () => {
+    let s = gateFight();
+    const wolf = row(s, WOLF, 3);
+    s = F(s, { type: 'fightTick', row: wolf.id, in: false });
+    const id = nextId();
+    s = RS.reduce(s, { id, type: 'fightJoin', fight: s.fight.id, rows: [], tick: [wolf.id], groups: ['b-other'], thresholds: [], label: 'The pack' }, now());
+    assert.equal(row(s, WOLF, 3).in, true);
+    assert.deepEqual(s.fight.groups.slice(-1), ['b-other']);
+    assert.equal(M.undoable(s.fight, id), true);
     s = F(s, { type: 'undoAdd', join: id });
-    assert.equal(JSON.stringify(s.fight.rows), before, 'an undo of it does nothing');
-    // a plain add by name still is
+    assert.equal(row(s, WOLF, 3).in, false, 'benched again');
+    assert.ok(!s.fight.groups.includes('b-other'), 'the group it added goes');
+    assert.equal(row(s, WOLF, 3).joinTick, undefined);
+    assert.match(texts(s).at(-1), /^Took back: /);
+  });
+
+  it('a row one join brought and a later join ticked in is the later join\'s: undoing the first leaves it (CodeRabbit on #905)', () => {
+    let s = gateFight();
+    const a = nextId();
+    s = RS.reduce(s, { id: a, type: 'fightJoin', fight: s.fight.id, rows: [M.blankRow({ id: 'new-1', name: 'Gatecrasher' })], tick: [], groups: [], thresholds: [], label: 'Gatecrasher' }, now());
+    s = F(s, { type: 'fightTick', row: 'new-1', in: false });
+    const b = nextId();
+    s = RS.reduce(s, { id: b, type: 'fightJoin', fight: s.fight.id, rows: [], tick: ['new-1'], groups: ['b-other'], thresholds: [], label: 'The crowd' }, now());
+    assert.equal(M.undoable(s.fight, a), false, 'the first join has nothing of its own left to take back');
+    s = F(s, { type: 'undoAdd', join: a });
+    assert.ok(s.fight.rows.some((r) => r.id === 'new-1'), 'the row stays');
+    assert.equal(M.undoable(s.fight, b), true, 'the later join is still undoable');
+    s = F(s, { type: 'undoAdd', join: b });
+    const r = s.fight.rows.find((x) => x.id === 'new-1');
+    assert.equal(r && r.in, false, 'undoing the later join benches it');
+    assert.ok(!s.fight.groups.includes('b-other'), 'and takes its group');
+  });
+
+  it('undoing a join takes the rows it ticked in out of the roster lines written since, not before (CodeRabbit on #905)', () => {
+    let s = gateFight();
+    const wolf = row(s, WOLF, 3);
+    s = F(s, { type: 'fightTick', row: wolf.id, in: false });
+    s = next(s); // Round 1's roster, before the join: the wolf is benched
+    const id = nextId();
+    s = RS.reduce(s, { id, type: 'fightJoin', fight: s.fight.id, rows: [], tick: [wolf.id], groups: [], thresholds: [], label: 'The pack' }, now());
+    // wrap the round by hand, the way the last turn does: the round's end names everyone ticked in, the wolf too
+    s.fight.turn = s.fight.rows.filter((r) => M.takesTurn(r, s.fight.rows)).at(-1).id;
+    s = next(s);
+    const ends = () => s.events.filter((e) => e.roster && /^Round 1 ends/.test(e.text));
+    assert.ok(ends().length === 1 && ends()[0].roster.items.some((x) => x.id === wolf.id), 'the round\'s end names the wolf');
+    s.fight.rows.forEach((r) => { if (r.id === wolf.id) r.turned = false; });
+    assert.equal(M.undoable(s.fight, id), true);
+    s = F(s, { type: 'undoAdd', join: id });
+    assert.equal(row(s, WOLF, 3).in, false, 'benched again');
+    assert.ok(!ends()[0].roster.items.some((x) => x.id === wolf.id), 'the round\'s end no longer names the wolf');
+    assert.ok(!ends()[0].text.includes(`${wolf.name},`) && !ends()[0].text.endsWith(`${wolf.name}.`), 'nor does its text');
+    const r1 = s.events.find((e) => e.roster && /^Round 1:/.test(e.text));
+    assert.ok(r1 && r1.roster.items.length, 'the roster before the join is left alone');
+  });
+
+  it('a join still undoable after its beat is attached elsewhere takes its groups and thresholds back under the new keys (CodeRabbit on #905)', () => {
+    let s = gateFight();
+    const before = clone(s.fight);
+    const id = nextId();
+    s = RS.reduce(s, { id, type: 'fightJoin', fight: s.fight.id, rows: [M.blankRow({ id: 'new-1', name: 'Gatecrasher' })], tick: [], groups: ['b-x'],
+      thresholds: [{ key: 'b-x.t1', beat: 'b-x', text: 'the gate gives way', who: [], hp: 100, below: true }], label: 'Gatecrasher' }, now());
+    s = act(s, { type: 'attach', from: 'b-x', to: 'b-y' });
+    assert.ok(s.fight.groups.includes('b-y') && s.fight.thresholds.some((t) => t.key === 'b-y.t1'), 'the fight follows the beat');
+    s = F(s, { type: 'undoAdd', join: id });
+    assert.deepEqual(s.fight.groups, before.groups, 'its group goes, under its new key');
+    assert.deepEqual(s.fight.thresholds.map((t) => t.key), before.thresholds.map((t) => t.key), 'and its threshold');
+  });
+
+  it('a beat join is refused once a row it ticked in or brought is touched, or a threshold it added has lit', () => {
+    // a row it brought, hurt
+    let { s, id } = beatJoin();
+    const brought = s.fight.rows.find((r) => r.joinId === id && r.kind !== 'pc' && r.in);
+    s = F(s, { type: 'status', row: brought.id, add: 'Prone' });
+    assert.equal(M.undoable(s.fight, id), false, 'a status on a row it brought');
+    // a benched row it ticked in, then given a status
+    let t = gateFight();
+    const wolf = row(t, WOLF, 3);
+    t = F(t, { type: 'fightTick', row: wolf.id, in: false });
+    const id2 = nextId();
+    t = RS.reduce(t, { id: id2, type: 'fightJoin', fight: t.fight.id, rows: [], tick: [wolf.id], groups: [], thresholds: [], label: 'The pack' }, now());
+    t = F(t, { type: 'status', row: wolf.id, add: 'Prone' });
+    assert.equal(M.undoable(t.fight, id2), false, 'a status on a row it ticked in');
+    const n = t.fight.rows.filter((r) => r.in).length;
+    t = F(t, { type: 'undoAdd', join: id2 });
+    assert.equal(t.fight.rows.filter((r) => r.in).length, n, 'refused');
+    // a threshold it added, lit by a hit on a row already there
+    let u = gateFight();
+    const id3 = nextId();
+    u = RS.reduce(u, { id: id3, type: 'fightJoin', fight: u.fight.id, rows: [M.blankRow({ id: 'new-1', name: 'Gatecrasher' })], tick: [], groups: [],
+      thresholds: [{ key: 'b-x.t1', beat: 'b-x', text: 'the gate gives way', who: [row(u, WOLF, 1).foeKey], hp: 100, below: true }], label: 'Gatecrasher' }, now());
+    const lit = Object.keys(u.fight.lit).length;
+    u.fight.lit[`b-x.t1|${row(u, WOLF, 1).id}`] = 'now';
+    assert.equal(Object.keys(u.fight.lit).length, lit + 1);
+    assert.equal(M.undoable(u.fight, id3), false, 'a threshold it added has lit');
+  });
+
+  it('a plain add by name still is undoable after a beat join', () => {
+    let { s } = beatJoin();
     const id2 = `j${++n}`;
     const j2 = M.joinRows({ model, derived: RS.derive(model, s), state: s, fight: s.fight, add: { name: 'Bouncer', count: 2 }, idBase: id2 });
     s = RS.reduce(s, { id: id2, type: 'fightJoin', fight: s.fight.id, rows: j2.rows, tick: j2.tick, groups: j2.groups, thresholds: j2.thresholds, label: 'Bouncer ×2' }, now());

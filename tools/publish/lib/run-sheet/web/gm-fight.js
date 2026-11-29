@@ -2194,7 +2194,7 @@
   function joinsHTML(f) {
     const lines = undoLines(f);
     if (!lines.length) return '';
-    return `<div class="fjoins">${lines.map((e) => `<span class="fj">${esc(e.text)} <button type="button" data-fundo="${esc(e.join)}" title="Takes back the rows this add made">Undo</button></span>`).join('')}</div>`;
+    return `<div class="fjoins">${lines.map((e) => `<span class="fj">${esc(e.text)} <button type="button" data-fundo="${esc(e.join)}" title="Takes back this add whole: the rows it made, and anyone it brought in from the bench">Undo</button></span>`).join('')}</div>`;
   }
 
   // ------------------------------------------------------------------ drawing: the beats column

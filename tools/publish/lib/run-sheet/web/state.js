@@ -287,6 +287,11 @@
           return [i < 0 ? re(k) : `${re(k.slice(0, i))}${k.slice(i)}`, v];
         }));
         rows(f.rows);
+        // a join still undoable keeps the groups and thresholds it added under their new keys
+        for (const j of Object.values(f.joins && typeof f.joins === 'object' ? f.joins : {})) {
+          j.groups = (j.groups || []).map(re);
+          j.thresholds = (j.thresholds || []).map(re);
+        }
         if (f.backdrop && typeof f.backdrop === 'object') f.backdrop = { group: re(f.backdrop.group), place: re(f.backdrop.place) };
       }
       for (const f of s.fights || []) { f.beat = re(f.beat); rows(f.rows); }
