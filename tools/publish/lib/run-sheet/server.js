@@ -98,7 +98,7 @@ function indexesOf(listed, vaultPath, deps) {
   try { return new Set(listed(vaultPath, { deps }).map((x) => x.index).filter(Boolean)); } catch { return null; }
 }
 
-function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, deps = {} } = {}) {
+function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, threadsCmd = null, deps = {} } = {}) {
   const fs = deps.fs || nodeFs;
   const now = deps.now || (() => new Date());
   const log = deps.log || ((line) => console.error(line));
@@ -274,6 +274,23 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       finish({ ok: false, refused: code === 1 && Boolean(errorRow), why: said || (code === null ? `stopped by ${signal}` : `exit ${code}`), out });
     });
   }));
+
+  // The vault's open threads (#919), from `threadsCmd` (gma's session-context --threads --json): asked once a night,
+  // again on ?fresh=1; one run at a time. Never blocks the sheet: a failure is said in the section.
+  const runThreads = deps.runThreads || runFileLog;
+  let threads = null;
+  let threadsRun = null;
+  const threadsNow = (fresh) => {
+    if (!Array.isArray(threadsCmd)) return Promise.resolve({ threads: null, why: 'no-cmd' });
+    if (threads && !fresh) return Promise.resolve(threads);
+    if (!threadsRun) {
+      threadsRun = Promise.resolve().then(() => runThreads(threadsCmd)).then((r) => {
+        if (!r || !r.ok) return { threads: null, why: (r && r.why) || 'the threads command failed' };
+        try { return { threads: JSON.parse(r.out), at: now().toISOString() }; } catch { return { threads: null, why: 'the threads command did not print JSON' }; }
+      }, (err) => ({ threads: null, why: String((err && err.message) || err) })).then((t) => { if (t.threads) threads = t; threadsRun = null; return t; });
+    }
+    return threadsRun;
+  };
 
   let filing = null; // the filing running now: one at a time
   // The command for this filing: a session not filed yet takes the title the GM typed, else the open date (D2, D3).
@@ -829,6 +846,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           broadcast('side-colours', model.sideColours);
           refreshPlayers();
         });
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/threads',
+      handle: (req, res) => {
+        const fresh = /[?&]fresh=1\b/.test(req.url || '');
+        threadsNow(fresh).then((t) => json(res, 200, t), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
       },
     },
     {
