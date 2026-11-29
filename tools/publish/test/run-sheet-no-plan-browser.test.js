@@ -993,3 +993,82 @@ describe('more than one place on the players\' screen (#914)', { skip: browserSk
     });
   }
 });
+
+// #913, by real input: the rows act. A scene card's Show puts its place up with its people; People's Show starts at
+// the person's last known place and moves them when Shown elsewhere; a place typed in Places goes up by itself; All
+// places lists the rest, each with Show.
+describe('Places, Possible scenes and People rows act (#913)', { skip: browserSkip() }, () => {
+  it('a card\'s Show, a person\'s Show at their last known place then elsewhere, a typed place, All places', async () => {
+    const run = await startRec();
+    const { model } = await api(run, '/api/model');
+    const rec = model.record;
+    await withPage({ width: 1449, height: HEIGHT }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      await page.click('#where .wrow [data-wshow]');
+      await settled(page);
+      const view = () => api(run, '/api/players/view');
+      // a card with a place: Show puts that place up as its own panel, its people on it
+      const card = rec.cards.find((c) => (c.places || []).some((pl) => model.placeKeys[pl] && pl !== rec.whereNow.place) && (c.people || []).length);
+      assert.ok(card, 'a card with a place and people');
+      const btn = `[id="card:${card.id}"] [data-cardshow]`;
+      await page.evaluate(`document.querySelector(${JSON.stringify(btn)}).scrollIntoView({ block: 'center' })`);
+      const hit = await page.click(btn);
+      assert.ok(hit.inView && hit.hit, `the card's Show takes the click: ${JSON.stringify(hit)}`);
+      await settled(page);
+      let v = await view();
+      assert.strictEqual(v.panels.length, 2, 'the crew\'s panel and the card\'s place');
+      const cardPanel = v.panels.find((pn) => !pn.pcs.length);
+      assert.ok(cardPanel.people.length >= 1, `the card's people are on it: ${JSON.stringify(cardPanel.people)}`);
+      // People: a person with a last known place, Shown with the pick as it starts
+      const at = rec.peopleAt || {};
+      const person = Object.keys(at).find((p) => model.placeKeys[at[p]] && !(card.people || []).includes(p));
+      assert.ok(person, 'someone in People with a last known place');
+      const row = await page.evaluate(`(() => { const a = Array.from(document.querySelectorAll('#people tbody tr')).find((tr) => tr.querySelector('a[data-note=${JSON.stringify(JSON.stringify(person)).slice(1, -1)}]')); if (!a) return null; const sel = a.querySelector('select[data-pshowat]'); return sel ? { id: sel.dataset.pshowat, value: sel.value } : null; })()`);
+      assert.ok(row, 'the person\'s row has a Show');
+      assert.strictEqual(row.value, `p:${at[person]}`, 'the pick starts at their last known place');
+      const show = `#people button[data-pshowid="${row.id}"]`;
+      await page.evaluate(`document.querySelector(${JSON.stringify(show)}).scrollIntoView({ block: 'center' })`);
+      const sh = await page.click(show);
+      assert.ok(sh.inView && sh.hit, `Show takes the click: ${JSON.stringify(sh)}`);
+      await settled(page);
+      v = await view();
+      assert.strictEqual(v.panels.length, 3, 'a panel at their last known place');
+      const s1 = await stateOf(run);
+      const keyAt = Object.keys(s1.panels).find((k) => (s1.panels[k].people || []).includes(person));
+      assert.ok(keyAt, 'they are on a panel');
+      // Shown on the crew's panel now: they move, off the one they were on
+      const crewKey = Object.keys(s1.positions).map((pc) => s1.positions[pc].beat)[0];
+      await page.choose(`select[data-pshowat="${row.id}"]`, (await page.evaluate(`Array.from(document.querySelector('select[data-pshowat="${row.id}"]').options).find((o) => o.value === 'g:${crewKey}').textContent`)));
+      await page.waitFor(`document.querySelector('select[data-pshowat="${row.id}"]').value === 'g:${crewKey}'`);
+      await page.click(show);
+      await settled(page);
+      const s2 = await stateOf(run);
+      assert.ok(s2.panels[crewKey].people.includes(person), 'on the crew\'s panel');
+      assert.ok(!s2.panels[keyAt].people.includes(person), 'and off the other');
+      // a place typed now, up by itself
+      await page.evaluate('document.getElementById("newPlace").scrollIntoView({ block: "center" })');
+      await page.click('#newPlace');
+      await page.type('The Rope Walk');
+      await page.key('Enter');
+      await settled(page);
+      v = await view();
+      assert.ok(v.panels.some((pn) => pn.caption === 'The Rope Walk' && !pn.pcs.length), 'The Rope Walk is up');
+      // All places: open the fold, Show the first one listed
+      const fold = '#places details[data-fold="rec-allplaces"] summary';
+      if (await page.evaluate(`document.querySelector(${JSON.stringify(fold)}) !== null`)) {
+        const before = v.panels.length;
+        await page.evaluate(`document.querySelector(${JSON.stringify(fold)}).scrollIntoView({ block: 'center' })`);
+        await page.click(fold);
+        await page.waitFor('document.querySelector(".allplaces [data-pshowplace]") && document.querySelector(".allplaces [data-pshowplace]").checkVisibility()');
+        await page.evaluate('document.querySelector(".allplaces [data-pshowplace]").scrollIntoView({ block: "center" })');
+        const ap = await page.click('.allplaces [data-pshowplace]');
+        assert.ok(ap.inView && ap.hit, `All places' Show takes the click: ${JSON.stringify(ap)}`);
+        await settled(page);
+        assert.strictEqual((await view()).panels.length, before + 1);
+      }
+      assert.deepStrictEqual((await probe(page)).errors, []);
+      assert.strictEqual(await noSideways(page), true);
+    });
+  });
+});
