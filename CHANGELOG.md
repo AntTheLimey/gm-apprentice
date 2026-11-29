@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.161] - 2026-11-29
+
+### Fixed
+
+- `serve --background` no longer stops at startup on Windows when the record rename is briefly blocked by the process polling that record; the write is retried for a short while.
+
 ## [1.12.160] — 2026-11-29
 
 ### Fixed

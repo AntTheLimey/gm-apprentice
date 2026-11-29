@@ -41,12 +41,33 @@ function readRecord(rec) {
   } catch { return null; }
 }
 
+// Windows refuses a rename over a file another process is reading. The starting process polls the record, so
+// its own rename can be refused while it writes the record that says it is up. Retry briefly before giving up:
+// the server is not started until the record is on disk.
+const RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
+const RENAME_RETRY_MS = [50, 100, 200, 400];
+const sleepSync = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+
 // Written whole or not at all: a reader never sees half a record.
-function writeRecord(rec, record) {
+function writeRecord(rec, record, deps = {}) {
   fs.mkdirSync(rec.dir, { recursive: true });
   const tmp = `${rec.file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`);
-  fs.renameSync(tmp, rec.file);
+  const rename = deps.rename || fs.renameSync;
+  const sleep = deps.sleep || sleepSync;
+  const waits = deps.retryMs || RENAME_RETRY_MS;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rename(tmp, rec.file);
+      return;
+    } catch (err) {
+      if (!RENAME_RETRY_CODES.has(err.code) || attempt >= waits.length) {
+        try { fs.rmSync(tmp, { force: true }); } catch { /* gone already */ }
+        throw err;
+      }
+      sleep(waits[attempt]);
+    }
+  }
 }
 
 // Removes the record only while it is still this server's: a newer server's record is left alone. With `id`, also

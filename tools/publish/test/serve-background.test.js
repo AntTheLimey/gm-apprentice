@@ -150,6 +150,35 @@ describe('serve --background, --status and --stop (#883)', () => {
 });
 
 describe('serve records', () => {
+  it('a record rename blocked on Windows is retried instead of stopping the start', () => {
+    const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-run-'));
+    const rec = records.recordFor('/some/site-gm', { GM_APPRENTICE_RUN_DIR: runDir });
+    const record = { pid: 424245, port: 1, id: 'x' };
+    const realRename = fs.renameSync;
+    const waits = [];
+    let tries = 0;
+    try {
+      records.writeRecord(rec, record, {
+        rename: (from, to) => {
+          if (tries++ < 2) throw Object.assign(new Error('busy'), { code: 'EPERM' });
+          return realRename(from, to);
+        },
+        sleep: (ms) => waits.push(ms),
+        retryMs: [10, 20, 30, 40],
+      });
+      assert.equal(tries, 3);
+      assert.deepEqual(waits, [10, 20]);
+      assert.deepEqual(records.readRecord(rec), record);
+      // A different failure is not retried, and does not leave the temp file behind.
+      assert.throws(() => records.writeRecord(rec, record, {
+        rename: () => { throw Object.assign(new Error('nope'), { code: 'ENOENT' }); },
+        sleep: (ms) => waits.push(ms),
+      }), /nope/);
+      assert.deepEqual(waits, [10, 20]);
+      assert.equal(fs.readdirSync(runDir).some((name) => name.endsWith('.tmp')), false);
+    } finally { fs.rmSync(runDir, { recursive: true, force: true }); }
+  });
+
   it('a server that ended but is not yet reaped counts as stopped, and is not signalled', async () => {
     const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'serve-run-'));
     const rec = records.recordFor('/some/site-gm', { GM_APPRENTICE_RUN_DIR: runDir });
