@@ -4111,10 +4111,22 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       const guard2 = named(p, 'Security Guard 2').id;
       await tap(page, `[data-fseen="${lurker}"]`);
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(lurker)}).seen === true && p.saved === "Saved" && p.pending === 0`);
+      // #920 changed this on purpose: a named foe clicked goes undetected, off the players' screen altogether
       await tap(page, `[data-fseen="${guard2}"]`);
-      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).seen === false && p.saved === "Saved" && p.pending === 0`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).undetected === true && p.saved === "Saved" && p.pending === 0`);
       names = await order();
       assert.ok(names.includes('Lurker') && !names.includes('Security Guard 2') && names.includes('Security Guard 1'), `both ways: ${names}`);
+      assert.strictEqual(await page.evaluate(`document.querySelector('[data-fseen="${guard2}"]').textContent`), 'undetected');
+      // one more click: detected, by its unseen word; one more: named again
+      const before = names.length;
+      await tap(page, `[data-fseen="${guard2}"]`);
+      p = await until(page, `(() => { const r = p.fight.rows.find((x) => x.id === ${q(guard2)}); return !r.undetected && !r.seen; })() && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.strictEqual(names.length, before + 1, `back on the players' screen by its unseen word: ${names}`);
+      await tap(page, `[data-fseen="${guard2}"]`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).seen === true && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.ok(names.includes('Security Guard 2'), `named again: ${names}`);
       // CodeRabbit #908: "add hidden" waits for a new foe; adding someone from the cast leaves it on
       await tap(page, '#fAddHidden');
       await page.waitFor('document.querySelector("#fAddHidden").getAttribute("aria-pressed") === "true"');
