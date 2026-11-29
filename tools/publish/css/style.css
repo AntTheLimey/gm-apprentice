@@ -4426,9 +4426,7 @@ body:has(.coc-sheet-root #p-story:not([hidden])) .pull-quote-backstory{ display:
 .gl-vital-input {
   width: 3.5ch; text-align: center; font: inherit; padding: 2px 4px;
   border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text);
-  -moz-appearance: textfield;
 }
-.gl-vital-input::-webkit-outer-spin-button, .gl-vital-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .gl-vital-max { color: var(--text-muted); }
 .gl-step {
   font: inherit; line-height: 1; padding: 2px 9px; border: 1px solid var(--border);

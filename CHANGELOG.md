@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.162] — 2026-11-29
+
+### Fixed
+
+- A click in the GURPS sheet's HP or FP box, or the run sheet's "How many" box, places the cursor instead of stepping the number (Linux and Windows Chrome drew a spinner over those narrow boxes). Letters typed into the HP or FP box are dropped, so the box always shows the figure the sheet uses. Publish tool 1.70.79.
+
 ## [1.12.161] — 2026-11-29
 
 ### Fixed
