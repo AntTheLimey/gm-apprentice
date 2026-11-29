@@ -381,6 +381,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // The one publish decision, for a map and for a person's note alike.
   const publishes = (rel) => publishesPage(decidePage({ rel, frontmatter: fmOf(rel) }, { rel, publishConfig, manifest, folderMapped: folderMapped(rel) }));
   const showableMaps = !manifestRead ? [] : allMaps.filter((m) => !gmHalves.has(m) && publishes(m)).sort();
+  // The handouts that may be Shown (#919): document notes, not maps and not a GM's copy, that the player site publishes
+  const showableDocs = !manifestRead ? [] : index.notes().filter((p) => low(fmOf(p).type) === 'document' && !isMap(p) && !GM_SUFFIX.test(stemOf(p)) && publishes(p)).sort();
   for (const p of maps) {
     playerVersionWarning(p);
     pair(p, playerFor.get(p));
@@ -514,6 +516,12 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     }
   }
   // What the players' screen needs of each: its own name (never the stem) and its picture.
+  model.showableDocs = showableDocs;
+  model.docNotes = Object.fromEntries(showableDocs.map((m) => {
+    const mfm = fmOf(m);
+    const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
+    return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: low(mfm.doc_type), withheld: isWithheld(mfm), portrait: portraitOf(m) }];
+  }));
   model.mapNotes = Object.fromEntries(showableMaps.map((m) => {
     const mfm = fmOf(m);
     const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());

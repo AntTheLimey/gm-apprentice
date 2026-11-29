@@ -93,6 +93,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     if (typed) return typed;
     let info = null;
     if (showableMap(note)) info = (model.mapNotes || {})[note] || null;
+    // a handout the player site publishes (#919): its picture and name, behind the panel
+    else if ((model.showableDocs || []).includes(note) && !GM_SUFFIX.test(stemOf(note))) info = (model.docNotes || {})[note] || null;
     else {
       // a place the Plan names, else any place in the vault a group can be moved to (plan 6a Task 7)
       const n = has(notes, note) ? notes[note] : (has(model.placeNotes, note) ? model.placeNotes[note] : null);
