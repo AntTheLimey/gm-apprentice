@@ -92,9 +92,10 @@ const NO_PAGE = '.run-sheet-no-404-page';
 
 const within = (child, parent) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 
-// The session indexes in the vault now, as a set; empty when it cannot be read.
+// The session indexes in the vault now, as a set; null when it cannot be read, so no index is ever taken as filed
+// since the sheet opened on the strength of a scan that failed.
 function indexesOf(listed, vaultPath, deps) {
-  try { return new Set(listed(vaultPath, { deps }).map((x) => x.index).filter(Boolean)); } catch { return new Set(); }
+  try { return new Set(listed(vaultPath, { deps }).map((x) => x.index).filter(Boolean)); } catch { return null; }
 }
 
 function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, deps = {} } = {}) {

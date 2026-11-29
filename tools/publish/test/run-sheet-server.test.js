@@ -2308,6 +2308,22 @@ setTimeout(() => { process.stdout.write('ERROR\\t\\t\\tstill refused\\n'); proce
     assert.ok(!f.calls[0].includes('--beside'), `no --beside: ${f.calls[0].join(' ')}`);
   });
 
+  it('a vault that cannot be read as the sheet opens never has an older index taken as tonight\'s (#894)', async () => {
+    const vault = recVault();
+    const f = tableFiler(vault);
+    // the scan at open fails; the next one finds an unlogged index that may have been there all along
+    let scans = 0;
+    const listSessionsStub = () => {
+      if (++scans === 1) throw new Error('the vault was busy');
+      return [{ index: 'Chapters/Chapter 3/Session 9 - Old.md', label: 'Session 9', open: true, plan: 'Chapters/Chapter 3/Session 9 - Old - Plan.md' }];
+    };
+    const run = await startRec(vault, { runFileLog: f.runFileLog, deps: { listSessions: listSessionsStub } });
+    await jot(run, 'The crew lands.');
+    await waitFor(() => f.calls.length === 1);
+    assert.ok(scans >= 1, 'the sheet scanned the vault as it opened');
+    assert.ok(!f.calls[0].includes('--beside'), `no --beside: ${f.calls[0].join(' ')}`);
+  });
+
   it('a title the vault cannot use files under the open date, and record-filed says so (D8, the real gma table-file)', async (t) => {
     if (spawnSync('python3', ['--version']).error) { t.skip('python3 is not installed: the real gma table-file cannot run'); return; }
     const vault = recVault();
