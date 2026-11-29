@@ -13,7 +13,7 @@ const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { blankRow } = require('../lib/run-sheet/web/fight-math');
-const { sane, where, picked, landing } = require('./helpers/fight-layout');
+const { sane, where, picked, landing, arrowStatus } = require('./helpers/fight-layout');
 
 const SHOTS = process.env.RS_SHOTS || '';
 async function shot(page, name) {
@@ -420,6 +420,19 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
           if (width === 1449) for (const r of p.layout.rows) assert.ok(r.h <= 40, `${which} 1449: ${r.name} is one line (${r.h} px)`);
         });
       }
+    });
+  }
+
+  // #867: arrows on a closed status list add nothing, Enter adds the one shown (the D&D walk is in the layout tests)
+  for (const [which, at] of [['coc', 0], ['gurps', 1]]) {
+    it(`${which === 'gurps' ? 'GURPS' : 'CoC'}: arrows on a closed status list add nothing; Enter adds the one shown`, async () => {
+      const run = await start(which);
+      await withPage({ width: 1449, height: 762 }, async (page) => {
+        const p = await fightOn(page, run, at);
+        const first = p.fight.rows[0];
+        await arrowStatus(page, `[data-fstatus="${first.id}"]`, async () => (await until(page, 'true')).fight.rows.find((r) => r.id === first.id).conds);
+        assert.deepStrictEqual((await until(page, 'true')).errors, []);
+      });
     });
   }
 

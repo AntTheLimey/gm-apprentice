@@ -12,7 +12,7 @@ const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { findChrome } = require('../lib/chrome');
-const { sane, where, picked, landing } = require('./helpers/fight-layout');
+const { sane, where, picked, landing, arrowStatus } = require('./helpers/fight-layout');
 
 const PAGE = `<!doctype html><meta charset="utf-8"><body style="margin:0">
 <button id="b" style="position:absolute;left:40px;top:40px;width:120px;height:40px">go</button>
@@ -1769,6 +1769,19 @@ describe('Esc and J, from the review of the fixes', { skip: browserSkip() }, () 
       assert.deepStrictEqual(p.fight.rows.find((r) => r.id === one.id).conds, [], 'no status added');
       assert.strictEqual(await page.evaluate('document.querySelector("#hjot").value'), '', 'the J is not typed into it');
       assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  // #867: on Windows's and Linux's Chrome an arrow on a closed list changes it at once, firing `change`; a GM arrowing
+  // through the statuses to read them added one per press. Now the arrows only move the list; Enter adds what it shows,
+  // Escape puts it back. macOS opens its own menu on ArrowDown (headless draws none), so the arrows move nothing there.
+  it('#867: arrows on a closed status list add nothing; Enter adds the one shown, Esc adds none', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      const p0 = await startedFight(page, run);
+      const [one] = foes(p0);
+      await arrowStatus(page, sel('data-fstatus', one.id), async () => (await P(page)).fight.rows.find((r) => r.id === one.id).conds);
+      assert.deepStrictEqual((await P(page)).errors, []);
     });
   });
 

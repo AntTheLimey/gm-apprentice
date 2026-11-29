@@ -30,4 +30,39 @@ const landing = (page, sel) => page.evaluate(`(() => { const e = document.queryS
   return { top: e.getBoundingClientRect().top, bar, sheetTop: sheet.getBoundingClientRect().top, rbar: rbar ? rbar.offsetHeight : 0,
     scrollY, sheetScroll: sheet.scrollTop, maxY: document.documentElement.scrollHeight - innerHeight, maxSheet: sheet.scrollHeight - sheet.clientHeight }; })()`);
 
-module.exports = { sane, where, picked, landing };
+// #867's walk on a closed status list `list`, by real keys: two arrows add nothing; where they moved it (Windows, Linux),
+// Esc puts it back with nothing added, and Enter adds the one shown, once. `conds()` reads the row's statuses.
+async function arrowStatus(page, list, conds) {
+  const r = await page.click(list);
+  assert.ok(r.inView && r.hit, `click ${list}: ${JSON.stringify(r)}`);
+  await page.key('Escape');
+  assert.strictEqual(await page.evaluate(`document.activeElement === document.querySelector(${JSON.stringify(list)})`), true, 'the list has focus');
+  const value = () => page.evaluate(`document.querySelector(${JSON.stringify(list)}).value`);
+  await page.key('ArrowDown');
+  await page.key('ArrowDown');
+  await page.sleep(300);
+  assert.deepStrictEqual(await conds(), [], 'two arrows added no status');
+  const shown = await value();
+  if (process.platform === 'linux') assert.ok(shown, 'the arrows moved the closed list (Linux Chrome)');
+  if (!shown) return;
+  await page.key('Escape');
+  await page.sleep(200);
+  assert.strictEqual(await value(), '', 'Esc put the list back');
+  assert.deepStrictEqual(await conds(), [], 'Esc added nothing');
+  await page.key('ArrowDown');
+  const want = await value();
+  assert.ok(want, 'an arrow moved it again');
+  await page.key('Enter');
+  await page.waitFor(`(() => { const p = JSON.parse(document.body.dataset.probe || "null"); const r = p && p.fight.rows.find((x) => x.conds.includes(${JSON.stringify(want)})); return r && p.saved === "Saved" && p.pending === 0; })()`, 5000);
+  assert.deepStrictEqual(await conds(), [want], 'Enter added the status shown, once');
+  // Tab away from a list arrowed to a status adds it, and focus lands on the next control, not the page
+  await page.key('ArrowDown');
+  const next = await value();
+  assert.ok(next, 'an arrow moved it again');
+  await page.key('Tab');
+  await page.waitFor(`(() => { const p = JSON.parse(document.body.dataset.probe || "null"); const r = p && p.fight.rows.find((x) => x.conds.includes(${JSON.stringify(next)})); return r && p.saved === "Saved" && p.pending === 0; })()`, 5000);
+  assert.deepStrictEqual(await conds(), [want, next], 'Tab added the status shown');
+  assert.strictEqual(await page.evaluate('document.activeElement !== document.body && document.activeElement !== null'), true, 'focus is on a control after the Tab');
+}
+
+module.exports = { sane, where, picked, landing, arrowStatus };

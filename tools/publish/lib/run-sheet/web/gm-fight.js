@@ -3133,19 +3133,47 @@
     }
     if (d.fhlocsel !== undefined) { pickLocation(d.fhlocsel, t.value); return; }
     if (d.fstatus !== undefined) {
-      const v = t.value;
-      t.value = '';
-      const m = /^Exhaustion (\d)$/.exec(v);
-      if (!v) return;
-      if (v === 'other') {
-        ui.other[d.fstatus] = true;
-        RP.render();
-        const box = document.querySelector(attr('data-fother', d.fstatus));
-        if (box) box.focus();
-      } else if (m) F({ type: 'exhaustion', row: d.fstatus, level: Number(m[1]) });
-      else if (v === 'Concentrating') F({ type: 'concentrating', row: d.fstatus, on: true });
-      else F({ type: 'status', row: d.fstatus, add: v });
+      // an arrow on the closed list (Windows's and Linux's Chrome) changes it at once: that is reading the list, not a
+      // pick, so the status waits for Enter or for the list being left (#867)
+      if (arrowedAt && arrowedAt.el === t && performance.now() - arrowedAt.at < ARROW_MS) return;
+      pickStatus(t);
     }
+  });
+
+  // The status a list shows, added to its row; the list goes back to "+ status".
+  function pickStatus(t) {
+    const row = t.dataset.fstatus;
+    const v = t.value;
+    t.value = '';
+    const m = /^Exhaustion (\d)$/.exec(v);
+    if (!v) return;
+    if (v === 'other') {
+      ui.other[row] = true;
+      RP.render();
+      const box = document.querySelector(attr('data-fother', row));
+      if (box) box.focus();
+    } else if (m) F({ type: 'exhaustion', row, level: Number(m[1]) });
+    else if (v === 'Concentrating') F({ type: 'concentrating', row, on: true });
+    else F({ type: 'status', row, add: v });
+  }
+  // The keys that move a closed list's choice in Windows's and Linux's Chrome, firing `change` within the key's own
+  // task. On macOS ArrowDown opens the native menu instead, and its pick comes much later, so it is added at once.
+  const LIST_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp']);
+  const ARROW_MS = 50;
+  let arrowedAt = null;
+  document.addEventListener('keydown', (ev) => {
+    const t = ev.target;
+    if (!t.matches || !t.matches('select[data-fstatus]')) return;
+    if (LIST_KEYS.has(ev.key) && !ev.altKey) { arrowedAt = { el: t, at: performance.now() }; return; }
+    if (ev.key === 'Enter' && t.value) { ev.preventDefault(); pickStatus(t); return; }
+    if (ev.key === 'Escape' && t.value) t.value = '';
+  }, true);
+  // Leaving a list that shows a status adds it; a redraw that replaces the list is not leaving it (its choice is put back).
+  // The status goes on once focus has moved (Tab): a redraw while focus is between the two would drop it to the page.
+  document.addEventListener('focusout', (ev) => {
+    const t = ev.target;
+    if (!t.matches || !t.matches('select[data-fstatus]') || !t.value || RP.drawing()) return;
+    setTimeout(() => { if (t.isConnected && t.value && document.activeElement !== t) pickStatus(t); }, 0);
   });
 
   RP.parts.push(part);
