@@ -2374,3 +2374,22 @@ describe('the open threads (#919)', () => {
     assert.deepStrictEqual((await req(pw.port, 'GET', '/api/threads')).json, { threads: null, why: 'ValueError: no vault here' });
   });
 });
+
+// #915: a note comes with its connections, the player site's model (its tabs and groups) over the whole vault, the
+// GM's view: a relationship in the frontmatter, and the notes whose text links it
+describe('a note\'s connections (#915)', () => {
+  it('/api/note carries the connections: a relationship by its group, a link back as a mention', async () => {
+    const dir = copyOf();
+    const ash = path.join(dir, ASH);
+    fs.writeFileSync(ash, fs.readFileSync(ash, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n'));
+    const run = await start(dir);
+    const r = (await req(run.port, 'GET', `/api/note?path=${encodeURIComponent(ASH)}`)).json;
+    const people = r.connections.tabs.find((t) => t.id === 'people');
+    assert.ok(people, JSON.stringify(r.connections));
+    const items = people.groups.flatMap((g) => g.items.map((it) => [g.label, it.title, it.outputPath]));
+    assert.ok(items.some(([, title, out]) => title === 'Lucan Grey' && out === 'Characters/NPCs/Lucan Grey.md'), JSON.stringify(items));
+    const lucan = (await req(run.port, 'GET', `/api/note?path=${encodeURIComponent('Characters/NPCs/Lucan Grey.md')}`)).json;
+    const back = lucan.connections.tabs.flatMap((t) => t.groups.flatMap((g) => g.items)).some((it) => it.outputPath === ASH);
+    assert.ok(back, 'Brother Ash shows on Lucan Grey too');
+  });
+});

@@ -1150,3 +1150,30 @@ describe('Threads and Hand over with no Plan (#919)', { skip: browserSkip() }, (
     });
   });
 });
+
+// #915, by real input: a note's drawer has its connections, grouped as on the player site; a click on one opens it
+describe('a note\'s connections in the drawer (#915)', { skip: browserSkip() }, () => {
+  it('Corvin Tash: his guild and his place under their groups; a click opens the place', async () => {
+    const run = await startRec();
+    await withPage({ width: 1449, height: HEIGHT }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      await page.click('#find');
+      await page.type('corvin');
+      await page.waitFor('document.querySelector("#findHits [data-findhit]")');
+      await page.key('Enter');
+      await page.waitFor('document.querySelector("#drawer.open #dconn")');
+      await page.waitFor('(() => { const r = document.querySelector("#drawer").getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= 0; })()');
+      const text = await page.evaluate('document.getElementById("dconn").textContent');
+      assert.match(text, /Lamplighters Guild/);
+      assert.match(text, /Harbour Festival Grounds/);
+      const link = '#dconn a[data-note="Locations/Harbour Festival Grounds.md"]';
+      await page.evaluate(`document.querySelector(${JSON.stringify(link)}).scrollIntoView({ block: 'center' })`);
+      const hit = await page.click(link);
+      assert.ok(hit.inView && hit.hit, `the connection takes the click: ${JSON.stringify(hit)}`);
+      await page.waitFor('document.querySelector("#drawer.open h2") && document.querySelector("#drawer h2").textContent === "Harbour Festival Grounds"');
+      assert.match(await page.evaluate('document.getElementById("dconn") ? document.getElementById("dconn").textContent : ""'), /Corvin Tash/, 'and back the other way');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+});
