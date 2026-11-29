@@ -2279,6 +2279,51 @@ setTimeout(() => { process.stdout.write('ERROR\\t\\t\\tstill refused\\n'); proce
     assert.match(fs.readFileSync(path.join(vault, idx), 'utf8'), /table_log: "\[\[Session 15 - Prepped - Table Log\]\]"/);
   });
 
+  it('an index prep files in another chapter meanwhile gets the log beside it, no second index (#894, the real gma table-file)', async (t) => {
+    if (spawnSync('python3', ['--version']).error) { t.skip('python3 is not installed: the real gma table-file cannot run'); return; }
+    const vault = recVault();
+    const run = await startRec(vault, { fileLog: { cmd: ['python3', GMA, 'table-file', vault, '--number', '15', '--chapter', 'Chapter 3'], takesTitle: true } });
+    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.session.index, null);
+    // prep, mid-play, starts a new chapter and files tonight as its Session 1
+    fs.mkdirSync(path.join(vault, 'Chapters', 'Chapter 4'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Chapters', 'Chapter 4', 'Chapter 4.md'), '---\ntype: chapter\nstatus: active\n---\n\n# Chapter 4\n');
+    const prep = spawnSync('python3', [GMA, 'vault-write', vault, 'session-new', '--number', '1', '--title=New Leaf', '--chapter', 'Chapter 4', '--upcoming', '--created-by', 'manual', '--write'], { encoding: 'utf8' });
+    assert.strictEqual(prep.status, 0, prep.stdout + prep.stderr);
+    const idx = prep.stdout.split(/\r?\n/).map((l) => l.split('\t')).find((r) => r[0] === 'CREATED' && /Session 01 - New Leaf\.md$/.test(r[1]))[1];
+    await title(run, 'Something Else');
+    await jot(run, 'The crew lands at Dock Row.');
+    await waitFor(() => { const m = /^(.*)\.md$/.exec(idx); const log = path.join(vault, `${m[1]} - Table Log.md`); return fs.existsSync(log) && /The crew lands at Dock Row\./.test(fs.readFileSync(log, 'utf8')); }, 30000);
+    assert.deepStrictEqual(session15(vault), [], 'no Chapter 3 Session 15 index');
+    const m = (await req(run.port, 'GET', '/api/model')).json;
+    assert.strictEqual(m.session.index, idx);
+    assert.strictEqual(m.session.title, 'Session 01 - New Leaf', 'named as prep filed it');
+  });
+
+  it('an index that was in the vault when the sheet opened is never taken as tonight\'s (#894)', async () => {
+    const vault = recVault();
+    const f = tableFiler(vault);
+    const run = await startRec(vault, { runFileLog: f.runFileLog });
+    await jot(run, 'The crew lands.');
+    await waitFor(() => f.calls.length === 1);
+    assert.ok(!f.calls[0].includes('--beside'), `no --beside: ${f.calls[0].join(' ')}`);
+  });
+
+  it('a vault that cannot be read as the sheet opens never has an older index taken as tonight\'s (#894)', async () => {
+    const vault = recVault();
+    const f = tableFiler(vault);
+    // the scan at open fails; the next one finds an unlogged index that may have been there all along
+    let scans = 0;
+    const listSessionsStub = () => {
+      if (++scans === 1) throw new Error('the vault was busy');
+      return [{ index: 'Chapters/Chapter 3/Session 9 - Old.md', label: 'Session 9', open: true, plan: 'Chapters/Chapter 3/Session 9 - Old - Plan.md' }];
+    };
+    const run = await startRec(vault, { runFileLog: f.runFileLog, deps: { listSessions: listSessionsStub } });
+    await jot(run, 'The crew lands.');
+    await waitFor(() => f.calls.length === 1);
+    assert.ok(scans >= 1, 'the sheet scanned the vault as it opened');
+    assert.ok(!f.calls[0].includes('--beside'), `no --beside: ${f.calls[0].join(' ')}`);
+  });
+
   it('a title the vault cannot use files under the open date, and record-filed says so (D8, the real gma table-file)', async (t) => {
     if (spawnSync('python3', ['--version']).error) { t.skip('python3 is not installed: the real gma table-file cannot run'); return; }
     const vault = recVault();

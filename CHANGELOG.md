@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.163] — 2026-11-29
+
+### Fixed
+
+- The run sheet with no Plan: when prep files tonight's session in a new chapter while the sheet is open, the Table Log goes beside that index instead of making a second index for the same night. A vault that cannot be read as the sheet opens never has an older session taken as tonight's. Publish tool 1.70.80.
+
 ## [1.12.162] — 2026-11-29
 
 ### Fixed

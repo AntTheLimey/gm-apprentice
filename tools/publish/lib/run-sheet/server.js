@@ -37,7 +37,7 @@ const serve = require('../serve');
 const { readRunSheet } = require('./read');
 const { readRecord } = require('./read-record');
 const { buildIndex, stemName, stemOf } = require('./notes');
-const { tableLogOf, stateIdOf } = require('./sessions');
+const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
 const { forPlayers } = require('./players');
@@ -92,6 +92,12 @@ const NO_PAGE = '.run-sheet-no-404-page';
 
 const within = (child, parent) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 
+// The session indexes in the vault now, as a set; null when it cannot be read, so no index is ever taken as filed
+// since the sheet opened on the strength of a scan that failed.
+function indexesOf(listed, vaultPath, deps) {
+  try { return new Set(listed(vaultPath, { deps }).map((x) => x.index).filter(Boolean)); } catch { return null; }
+}
+
 function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, deps = {} } = {}) {
   const fs = deps.fs || nodeFs;
   const now = deps.now || (() => new Date());
@@ -105,6 +111,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     : fileLog && Array.isArray(fileLog.cmd) ? { cmd: fileLog.cmd, takesTitle: fileLog.takesTitle === true } : null;
   const index = deps.buildIndex || buildIndex;
   const vaultDeps = deps.vaultDeps;
+  // A session not filed yet: the session indexes in the vault as the sheet opened. One prep files after this, in any
+  // chapter, is tonight's, and the filing goes beside it (#894); one already there is never taken.
+  const listed = deps.listSessions || listSessions;
+  const indexesAtOpen = fileCmd && fileCmd.takesTitle && !session.index ? indexesOf(listed, vaultPath, vaultDeps) : null;
   const serverId = deps.serverId || crypto.randomUUID();
   const stateId = givenId || stateIdOf(session);
   const label = session.label;
@@ -270,7 +280,18 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   function fileCommand() {
     if (!fileCmd.takesTitle) return fileCmd.cmd;
     const title = String(store.get().state.title || '').trim() || opened.title;
-    return [...fileCmd.cmd, `--title=${title}`, '--play-date', opened.iso];
+    const beside = filedSinceOpen();
+    return [...fileCmd.cmd, `--title=${title}`, '--play-date', opened.iso, ...(beside ? ['--beside', beside] : [])];
+  }
+  // The index prep filed for tonight since the sheet opened, in whatever chapter it chose (#894): the session the vault
+  // now picks to run, when it is new, has no Table Log and is not wrapped up. Null when there is none, or the vault
+  // cannot be read (the filing then goes as before, and the same-chapter case is still caught by session-new).
+  function filedSinceOpen() {
+    if (!indexesAtOpen) return null;
+    try {
+      const now = pickSession(listed(vaultPath, { deps: vaultDeps })).session;
+      return now && now.index && !indexesAtOpen.has(now.index) && !now.tableLog && !now.wrapUp ? now.index : null;
+    } catch { return null; }
   }
   // Starts the filing in the background. Writes that land while it runs find `filing` set and are kept in the state;
   // the write after it ends renders them all.
