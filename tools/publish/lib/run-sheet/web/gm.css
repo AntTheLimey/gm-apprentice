@@ -380,6 +380,8 @@ ol.to .cnt { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; }
 ol.to button { font-size: .72rem; padding: 0 4px; line-height: 1.5; }
 .tg { font: 600 .7rem var(--mono); }
 .tg.on { background: var(--ice); color: var(--panel); border-color: var(--ice); }
+/* a foe off the players' screen altogether (#920): dashed, so the GM sees at a glance it is hidden */
+.tg.vis-undetected { border-style: dashed; color: var(--muted); }
 .chip { font: 500 .68rem var(--mono); padding: 0 4px; border: 1px solid var(--bad); color: var(--bad); border-radius: 4px; background: transparent; white-space: nowrap; }
 .chip.auto { border-color: var(--lamp); color: var(--lamp); }
 .chip.auto.mark { border-color: var(--bad); color: var(--bad); font-weight: 650; }

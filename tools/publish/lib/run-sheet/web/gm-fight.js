@@ -673,7 +673,12 @@
     const iniTitle = rolled() || !isNum(r.ini) ? '' : ` title="${esc(`${w.initiative || 'Initiative'} ${r.ini}${fromTag(r, 'ini')}`)}"`;
     h += statBox('data-fini', r, isNum(r.ini) ? r.ini : '', `class="ini" placeholder="${esc(iniHint)}" inputmode="${initPlaces() ? 'decimal' : 'numeric'}" autocomplete="off" aria-label="Initiative for ${esc(r.gmName)}"${iniTitle}`);
     h += `${name}${tags.length ? `<span class="tag">${esc(tags.join(' · '))}</span>` : ''}`;
-    if (r.kind === 'foe') h += `<button type="button" class="tg ${r.seen ? 'on' : ''}" data-fseen="${esc(r.id)}" aria-pressed="${!!r.seen}" title="${r.seen ? 'The players see its name. Click: back to its unseen word' : 'The players see its unseen word. Click: they have seen it'}">${r.seen ? 'seen' : 'unseen'}</button>`;
+    // how the players know it (#920): one click on to the next, undetected → unnamed → named → undetected
+    if (r.kind === 'foe') {
+      const vis = r.undetected ? 'undetected' : (r.seen ? 'named' : 'unnamed');
+      const tip = { undetected: 'The players do not see it at all. Click: they see it, by its unseen word', unnamed: 'The players see its unseen word. Click: they know its name', named: 'The players see its name. Click: they lose track of it (off their screen)' }[vis];
+      h += `<button type="button" class="tg vis-${vis} ${vis === 'named' ? 'on' : ''}" data-fseen="${esc(r.id)}" data-fvis="${vis}" title="${tip}">${vis}</button>`;
+    }
     if (!r.in) return `${h}</li>`;
     if (isNum(r.hp)) {
       const half = ui.area ? !!ui.ahalf[r.id] : r.half;
@@ -2625,7 +2630,13 @@
     if (d.fhalf && r) { F({ type: 'half', row: r.id, on: !r.half }); return true; }
     if (d.fres && r) { F({ type: 'resisted', row: r.id, on: !r.resisted }); return true; }
     if (d.fside && d.fsiderow) { const x = rowById(d.fsiderow); if (x && FM.isSide(d.fside)) F({ type: 'setSide', row: x.id, side: d.fside }); return true; }
-    if (d.fseen && r) { F({ type: 'seen', row: r.id, on: !r.seen }); return true; }
+    if (d.fseen && r) {
+      // undetected → unnamed (detect), unnamed → named (seen), named → undetected (#920)
+      if (r.undetected) F({ type: 'detect', row: r.id, on: true });
+      else if (!r.seen) F({ type: 'seen', row: r.id, on: true });
+      else F({ type: 'detect', row: r.id, on: false });
+      return true;
+    }
     if (d.fgun) { const x = rowById(d.fgun); if (x) F({ type: 'firearm', row: x.id, on: !x.gun }); return true; }
     if (d.fout && r) { F({ type: 'out', row: r.id, on: !r.out }); return true; }
     if (d.flr && r) { F({ type: 'counter', row: r.id, kind: 'lr', value: r.lr > 0 ? r.lr - 1 : r.lrMax }); return true; }

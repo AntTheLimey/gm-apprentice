@@ -581,8 +581,10 @@ describe('the players\' screen leak test', () => {
         '15': ({ view }) => {
           const ppl = view.panels[0].people.map((x) => x.name);
           assert.strictEqual(ppl[0], 'a stranger', 'the view moves on once forPlayers works again');
-          const named = new Set(((view.panels[0].order || {}).rows || []).filter((r) => 'wound' in r && !r.hidden).map((r) => r.name.replace(/\s+\d+$/, '')));
-          for (const n of ppl.slice(1)) assert.ok(named.has(n.replace(/\s*\u00d7\d+$/, '')), `a foe tile is a seen foe of the order: ${n}`);
+          // #921 changed this on purpose: an unseen foe is on the panel by its unseen word too; a tile still names only what
+          // the order already shows (a seen foe's name, or the word an unseen one goes by)
+          const named = new Set(((view.panels[0].order || {}).rows || []).filter((r) => 'wound' in r).map((r) => r.name.replace(/\s+\d+$/, '')));
+          for (const n of ppl.slice(1)) assert.ok(named.has(n.replace(/\s*\u00d7\d+$/, '')), `a foe tile is a foe of the order: ${n}`);
         },
       };
 
@@ -1252,7 +1254,14 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
           for (const m of r.flags || []) assert.ok((P.halving || []).some((x) => x.text === m.text), `${where}: flag ${m.text}`);
           if (r.wound) assert.strictEqual(P.wound.words[r.wound.level], r.wound.text, `${where}: wound ${r.wound.text}`);
         }
-        const bare = withoutStatuses(w);
+        // #921 changed this on purpose: a panel tile counts a group of foes ("Someone ×3") by a name the order already
+        // shows; the count is the order's own, so the tile is checked as its name, its "×N" left out of the scan
+        const said = new Set(w.panels.flatMap((p) => (p.order ? p.order.rows : [])).map((r) => String(r.name).replace(/\s+\d+$/, '')));
+        const bare0 = withoutStatuses(w);
+        const bare = { ...bare0, panels: bare0.panels.map((p) => ({ ...p, people: (p.people || []).map((x) => {
+          const m = /^(.+) \u00d7(\d+)$/.exec(String(x.name));
+          return m && said.has(m[1]) ? { ...x, name: m[1] } : x;
+        }) })) };
         for (const text of [valuesOf(bare).join(' | '), textOf(render(bare))]) {
           const m = WORDS.exec(text.replace(PICID, '/players/pic/ID'));
           assert.ok(!m, `${where}: "${m && m[0]}" reached the players: ${m && text.slice(Math.max(0, m.index - 40), m.index + 40)}`);

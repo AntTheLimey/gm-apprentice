@@ -1387,9 +1387,20 @@
       if (r.kind !== 'foe' && r.kind !== 'ally') return;
       r.seen = !!a.on;
       r.seenTick = r.seen;
+      // seen is detected (#920)
+      if (r.seen) r.undetected = false;
       touch(r, at);
       // back to unseen: a row that never had a number takes the next one
       if (!r.seen) numberUnseen(f);
+    }),
+    // How the players know a foe (#920): `undetected` (not on their screen at all), else unseen (its unseen word) or
+    // seen (its name). Detected, it takes its number then (numberUnseen); undetected, it is unseen too.
+    detect: onRow((s, f, r, a, at) => {
+      if (r.kind !== 'foe' && r.kind !== 'ally') return;
+      r.undetected = !a.on;
+      if (r.undetected) { r.seen = false; r.seenTick = false; }
+      touch(r, at);
+      numberUnseen(f);
     }),
     // The GM sets a row's side (plan 6a): ally makes it seen. Leaving ally, a row the players have seen and
     // that is ticked in stays seen (its name only, a foe's keys: plan 6a fix round 1 / review I2); else it is

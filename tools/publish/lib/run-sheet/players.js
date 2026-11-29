@@ -169,13 +169,15 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       if (p) people.push({ name: p.name, pic: p.pic });
     }
     const fighting = order && fightGroups.includes(g.key);
-    // the fight's seen foes on the place panel too (#897 b): a foe's own picture, else one tile per group by its name,
-    // counting the ones not Down ("Security Guard ×5"); a foe that goes by its unseen word is not drawn
+    // the fight's foes on the place panel too (#897 b): a foe's own picture, else one tile per group by its name,
+    // counting the ones not Down ("Security Guard ×5"); one that goes by its unseen word as that word (#921, "Someone
+    // ×2"); an undetected one is not in the order, so never here
     if (fighting) {
       const byName = new Map();
       for (const r of order.rows) {
-        if (!('wound' in r) || r.lair || r.hidden) continue;
+        if (!('wound' in r) || r.lair) continue;
         if (r.pic) { if (!people.some((x) => x.name === r.name)) people.push({ name: r.name, pic: r.pic }); continue; }
+        // an unseen one by its word, whatever its number
         const base = String(r.name).replace(/\s+\d+$/, '');
         const up = !(r.out || (r.wound && r.wound.level === 3));
         byName.set(base, (byName.get(base) || 0) + (up ? 1 : 0));
@@ -214,9 +216,20 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       const n = has(notes, r.note) ? notes[r.note] : null;
       return (c && c.unseenAs) || (n && n.unseenAs) || personWord;
     };
-    const rowsIn = f.rows.filter((r) => r && typeof r === 'object').map((r) => ({ ...r, kind: kindOf(r) }));
-    const nx = f.started && f.turn ? FM.nextLive(f.rows.filter((r) => r && typeof r === 'object'), f.turn) : null;
-    const nextId = nx && nx.row && nx.row.id !== f.turn ? nx.row.id : null;
+    // an undetected foe (#920) counts for nothing the players see, its unseen word's numbers included
+    const rowsIn = f.rows.filter((r) => r && typeof r === 'object' && !r.undetected).map((r) => ({ ...r, kind: kindOf(r) }));
+    // Next is the next row the players can see (#920): an undetected foe's turn passes unmarked
+    const all = f.rows.filter((r) => r && typeof r === 'object');
+    let nextId = null;
+    if (f.started && f.turn) {
+      let at = f.turn;
+      for (let i = 0; i < all.length; i++) {
+        const nx = FM.nextLive(all, at);
+        if (!nx || !nx.row || nx.row.id === f.turn) break;
+        if (!nx.row.undetected) { nextId = nx.row.id; break; }
+        at = nx.row.id;
+      }
+    }
     // a number is fixed under the row's own word; one that disagrees with the model's word (or repeats) is
     // dropped, and every foe is numbered again by the model's word in the stored order
     // a foe made up tonight with "+ New", seen: its typed name, plain (#897 k)

@@ -211,6 +211,13 @@ describe('the players\' view', () => {
     assert.deepEqual(orderNames(view(s)).filter((x) => /ephit/.test(x)), ['Ice Mephit 1', 'Ice Mephit 2']);
   });
 
+  // #921 changed the panels on purpose: a foe that goes by its unseen word is on the panel by that word ("Stranger ×4").
+  // These tests are about the people known by name: `known` leaves the unseen words' tiles out.
+  const known = (v, pn = 0) => {
+    const o = v.panels[pn].order;
+    const words = new Set(o ? o.rows.filter((r) => r.hidden).map((r) => String(r.name).replace(/\s+\d+$/, '')) : []);
+    return v.panels[pn].people.filter((x) => !words.has(String(x.name).replace(/ \u00d7\d+$/, '')));
+  };
   it('shown then removed stays named; unseen again on untick', () => {
     let s = benFight();
     const before = orderNames(view(s));
@@ -221,10 +228,10 @@ describe('the players\' view', () => {
     s = act(s, { type: 'show', group: FIGHT.key, note: WOLF, on: false });
     assert.equal(orderNames(view(s))[i], 'Frost Wolf');
     // #897 b changed this on purpose: a foe seen by name stands on the place panel during the fight, Shown or not
-    assert.deepEqual(view(s).panels[0].people, [{ name: 'Frost Wolf', pic: null }]);
+    assert.deepEqual(known(view(s)), [{ name: 'Frost Wolf', pic: null }]);
     s = F(s, { type: 'seen', row: rowOf(s, WOLF).id, on: false });
     assert.equal(orderNames(view(s))[i], before[i], 'its own number again');
-    assert.deepEqual(view(s).panels[0].people, [], 'unseen again: off the panel');
+    assert.deepEqual(known(view(s)), [], 'unseen again: no longer by its name');
   });
 
   it('a seen withheld foe keeps the word; a seen disguised foe keeps the disguise until Unmask', () => {
@@ -270,11 +277,11 @@ describe('the players\' view', () => {
     let s = benFight();
     s = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true });
     let v = view(s);
-    assert.deepEqual(v.panels[0].people, [{ name: 'Masked Gilt', pic: pic('_attachments/gilt-face.png') }]);
+    assert.deepEqual(known(v), [{ name: 'Masked Gilt', pic: pic('_attachments/gilt-face.png') }]);
     assert.ok(orderNames(v).includes('Masked Gilt'));
     s = act(s, { type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt' });
     v = view(s);
-    assert.deepEqual(v.panels[0].people, [{ name: 'Lucan Truename', pic: pic('_attachments/truename-face.png') }]);
+    assert.deepEqual(known(v), [{ name: 'Lucan Truename', pic: pic('_attachments/truename-face.png') }]);
     assert.ok(orderNames(v).includes('Lucan Truename'));
     assert.ok(!JSON.stringify(v).includes('Masked Gilt'));
   });
@@ -609,6 +616,29 @@ describe('the players\' order: Next and Out from the fight\'s turn rule (CodeRab
     const html = renderPlayers(v);
     assert.match(html, /<div class="row[^"]*"[^>]*>.*?Thug.*?<span class="nxt">Next<\/span>/s);
     assert.doesNotMatch(html.split('Thug')[0].split('<div class="row').pop(), /\bout\b/);
+  });
+  // #920: an undetected foe is nowhere on the players' screen: not in the order, not on the panel, no number, and Next
+  // passes it. #921: an unseen (unnamed) foe is on the panel by its unseen word.
+  it('an undetected foe is not shown, numbered or next; an unnamed one is on the panel by its word', () => {
+    const rows = [pc, foe('Lurker', { seen: false, undetected: true }), foe('Thug', { seen: false, addedNew: false }), foe('Thug2', { seen: false, addedNew: false }), foe('Guard')];
+    const v = forPlayers(m, st(rows, 'p'), {});
+    const order = v.panels[0].order.rows;
+    assert.deepStrictEqual(order.map((r) => [r.name, r.next]), [['Ann', false], ['Someone 1', true], ['Someone 2', false], ['Guard', false]], 'Lurker passed over, Next on the first visible');
+    assert.ok(!JSON.stringify(v).includes('Lurker'));
+    assert.deepStrictEqual(v.panels[0].people.map((x) => x.name).sort(), ['Guard', 'Someone \u00d72'], 'the unnamed two on the panel by their word');
+    // detected, the Lurker takes the next number
+    const RS = require('../lib/run-sheet/web/state');
+    let s = { ...RS.emptyState({ stateId: 's', session: 'x', plan: 'p' }), ...st(rows.map((r) => ({ ...r })), 'p') };
+    s = RS.reduce(s, { id: 'd1', type: 'detect', fight: 'f', row: 'Lurker', on: true }, '2026-11-29T20:00:00.000Z');
+    const r2 = s.fight.rows.find((r) => r.id === 'Lurker');
+    assert.strictEqual(r2.undetected, false);
+    assert.strictEqual(r2.seen, false);
+    assert.ok(forPlayers(m, s, {}).panels[0].order.rows.some((r) => /^Someone \d$/.test(r.name) && r.name !== 'Someone 1' && r.name !== 'Someone 2'), 'a number of its own');
+    // named, then lost track of: undetected again, unseen
+    s = RS.reduce(s, { id: 'd2', type: 'seen', fight: 'f', row: 'Lurker', on: true }, '2026-11-29T20:01:00.000Z');
+    s = RS.reduce(s, { id: 'd3', type: 'detect', fight: 'f', row: 'Lurker', on: false }, '2026-11-29T20:02:00.000Z');
+    const r3 = s.fight.rows.find((r) => r.id === 'Lurker');
+    assert.deepStrictEqual([r3.undetected, r3.seen], [true, false]);
   });
   it('a Lair whose owners are all Out is skipped: struck, never next', () => {
     const v = forPlayers(m, st([pc, foe('Dragon', { out: true, lair: true }), { id: 'L', kind: 'lair', name: 'Lair action', in: true, ini: 20, of: ['Dragon'], conds: [] }, foe('Guard')], 'p'), {});
