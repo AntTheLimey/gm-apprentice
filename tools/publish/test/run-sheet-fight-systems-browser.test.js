@@ -4188,6 +4188,11 @@ describe('the folds at 1200 with a 7-row GURPS order (#897 g)', { skip: browserS
       await tap(page, '#railOpen');
       l = (await until(page, '!p.layout.railFolded')).layout;
       assert.strictEqual(l.over.rail, false, 'the rail beside the order');
+      // a pane the GM once dragged very wide (PRENTICE review 6): over the order, it still stops short of the rail; the
+      // reload waits for the new page (#907), so the strip clicked next is the new page's
+      await page.evaluate('(() => { const v = JSON.parse(localStorage.getItem("rs:layout") || "{}"); v.rw = 2000; localStorage.setItem("rs:layout", JSON.stringify(v)); })()');
+      await page.reload();
+      await until(page, 'p.fight && p.saved === "Saved" && p.layout && document.querySelector("#fOrder") && document.querySelector("#paneOpen")');
       await tap(page, '#paneOpen');
       l = (await until(page, '!p.layout.folded && p.layout.over.pane')).layout;
       assert.strictEqual(l.railFolded, false, 'opening the pane never folds the rail');
