@@ -216,6 +216,8 @@
       if (!place || !place.newPlace) return;
       if (Object.values(s.positions).some((p) => p && p.beat === a.key)) return;
       if (placeInFight(s, a.key)) return;
+      // nor while it is up on the players' screen by itself (#914)
+      if (s.panels && s.panels[a.key] && s.panels[a.key].open === true) return;
       HANDLERS.unimprovise(s, { key: a.key });
     },
     unimprovise(s, a) {

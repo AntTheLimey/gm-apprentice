@@ -141,7 +141,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
   const playersRules = () => (model.rules && model.rules.players) || {};
   const order = orderOf();
 
-  const groups = groupsOf(model, st);
+  // every panel the players see: each group of PCs, and each place the GM put up by itself (#914)
+  const groups = groupsOf(model, st, { open: true });
   // every group holding a ticked PC shows the order, not only the groups the fight was started with (proof M2)
   const fightGroups = order ? FM.fightGroupKeys(st.fight, groups) : [];
   const panels = groups.map((g, i) => {

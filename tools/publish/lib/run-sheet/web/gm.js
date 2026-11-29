@@ -457,16 +457,19 @@
   const showableMaps = () => G.model.showableMaps || [];
   const mapName = (p) => { const m = (G.model.mapNotes || {})[p]; return (m && m.name) || stem(p); };
   const groups = () => (SHOW && G.model && G.state ? SHOW.groupsOf(G.model, G.state) : []);
+  // Every panel on the players' screen (#914): the groups of PCs and each place the GM put up by itself, as players.js
+  // draws them. Show goes to one of these; Where they are and Move them stay with the groups of PCs.
+  const panels = () => (SHOW && G.model && G.state ? SHOW.groupsOf(G.model, G.state, { open: true }) : []);
   const panelOf = (g) => (G.state.panels && G.state.panels[g]) || { people: [], backdrop: null, placeOff: false };
   // The focused group (plan decision 12): the last group whose beat the GM touched, else the first group.
-  function focusedGroup(gs = groups()) {
+  function focusedGroup(gs = panels()) {
     if (!gs.length) return null;
     if (G.ui.focusGroup && gs.some((g) => g.key === G.ui.focusGroup)) return G.ui.focusGroup;
     const atBeat = G.ui.focus && gs.find((g) => g.beat === G.ui.focus);
     return (atBeat || gs[0]).key;
   }
   // Where a beat's Show goes: the beat's own group (the focused one when a hub has several), else the focused group.
-  function groupForBeat(b, gs = groups()) {
+  function groupForBeat(b, gs = panels()) {
     const own = b.contingency ? [] : gs.filter((g) => g.beat === b.key);
     if (!own.length) return focusedGroup(gs);
     const f = focusedGroup(gs);
@@ -1163,7 +1166,7 @@
     if (!rk.places.length) return `<p class="muted">${rk.where ? 'None on the record.' : 'No place for the crew yet.'}</p>`;
     const tile = (p) => {
       const pic = portraitOf(p);
-      const btns = fightAt(p);
+      const btns = `${placeShowBtns(p)} ${fightAt(p)}`.trim();
       return `<div class="place"><div class="im">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : 'no picture yet'}</div><div class="cap">${link(p)}${btns ? ` ${btns}` : ''}</div></div>`;
     };
     return `<div class="places">${rk.places.map(tile).join('')}</div>`;
@@ -1357,10 +1360,41 @@
     return `<button type="button" data-show="${esc(p)}" data-group="${esc(group)}" title="Show ${esc(name)} on the players' screen (${esc(groupLabel(group))})">Show</button>`;
   }
   // Show for a place or a map: it goes behind the group's panel. Shown already: the click puts the group's own place back.
-  function backdropBtn(p, group, attr) {
+  function backdropBtn(p, group, attr, label = 'Show') {
     if (!group) return '';
     const on = panelOf(group).backdrop === p;
-    return `<button type="button" ${attr}="${esc(p)}" data-group="${esc(group)}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${on ? 'Behind the panel now. Click: back to the group\'s own place' : `Show behind the players' panel (${esc(groupLabel(group))})`}">${on ? 'Shown ✓' : 'Show'}</button>`;
+    return `<button type="button" ${attr}="${esc(p)}" data-group="${esc(group)}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${on ? 'Behind the panel now. Click: back to the group\'s own place' : `Show behind the players' panel (${esc(groupLabel(group))})`}">${on ? 'Behind ✓' : esc(label)}</button>`;
+  }
+  // A place's own panel on the players' screen (#914): its Plan beat or hub spot when the Plan has one, else its place
+  // beat (the reader's key, as Move them and Fight here use).
+  function placePanelKey(p) {
+    const plan = RS.planTarget(G.model, G.state, p);
+    if (plan) return plan.spot || plan.beat;
+    return (G.model.placeKeys || {})[p] || null;
+  }
+  // A place's Show (#914): up on the players' screen as its own panel, beside the ones already there; once up, ✕ takes
+  // a panel the GM opened off again. "Behind" is the old way: the place behind the focused panel, which moves nobody.
+  function placeShowBtns(p) {
+    const key = placePanelKey(p);
+    const ps = panels();
+    const mine = ps.find((g) => g.key === key || groupPlaceNote(g) === p);
+    let h = '';
+    if (mine) {
+      h += panelOf(mine.key).open === true && !mine.pcs.length
+        ? `<button type="button" class="on" data-pclose="${esc(mine.key)}" aria-pressed="true" title="On the players' screen as its own panel. Click: take it off">On screen ✓</button>`
+        : '<span class="note">on the players\' screen</span>';
+    } else if (key) h += `<button type="button" data-pshowplace="${esc(p)}" title="Put this place up on the players' screen as its own panel, beside the others">Show</button>`;
+    const f = focusedGroup(ps);
+    if (f && (!mine || mine.key !== f)) h += ` ${backdropBtn(p, f, 'data-dshow', 'Behind')}`;
+    return h;
+  }
+  function openPlacePanel(p) {
+    const key = placePanelKey(p);
+    if (!key) return;
+    const plan = RS.planTarget(G.model, G.state, p);
+    if (!plan && !D().beats.some((b) => b.key === key)) act({ type: 'improvise', key, title: nameOf(p), place: p, quiet: true });
+    act({ type: 'openPanel', group: key });
+    touch(key);
   }
 
   // A two-click button: the first click arms it (3 s), the second does it.
@@ -1437,7 +1471,8 @@
   function placesHTML() {
     const tile = (p) => {
       const pic = portraitOf(p);
-      const btns = parts.map((x) => (x.placeButtons && x.placeButtons(p)) || '').join('');
+      const own = (G.model.mapNotes || {})[p] ? '' : placeShowBtns(p);
+      const btns = `${own} ${parts.map((x) => (x.placeButtons && x.placeButtons(p)) || '').join('')}`.trim();
       return `<div class="place"><div class="im">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : 'no picture yet'}</div><div class="cap">${link(p)}${btns ? ` ${btns}` : ''}</div></div>`;
     };
     const places = G.model.places || [];
@@ -1563,14 +1598,17 @@
   const pvHost = pvbox.querySelector('#pv');
   // Under the preview: each panel's Shown backdrop, with a way back to the group's own place.
   function previewControls(d) {
-    const gs = groups();
+    const gs = panels();
     if (!gs.length) return `<p class="note">${REC() ? 'Nobody is placed yet' : 'No PC is at a beat yet'}: the players see the campaign's name.</p>`;
     const f = focusedGroup(gs);
     return `<ul class="pvlist">${gs.map((g) => {
       const pn = panelOf(g.key);
       const typed = pn.backdrop ? G.state.improvised.find((i) => i.key === pn.backdrop && i.newPlace) : null;
       const back = pn.backdrop ? ` · <span class="muted">behind:</span> ${esc(typed ? typed.title : showableMaps().includes(pn.backdrop) ? mapName(pn.backdrop) : nameOf(pn.backdrop))} <button type="button" class="mini" data-unback="${esc(g.key)}" title="Back to the group's own place">✕</button>` : '';
-      return `<li class="${g.key === f ? 'focus' : ''}"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a>${g.key === f ? ' <span class="note">· Show goes here</span>' : ''}${back}</li>`;
+      // a place up by itself says so, and it, or a panel held open after its PCs left, comes off with ✕ (#914)
+      const alone = !g.pcs.length ? ' <span class="note">· nobody here yet</span>' : '';
+      const close = pn.open === true ? ` <button type="button" class="mini" data-pclose="${esc(g.key)}" title="Take this panel off the players' screen">✕</button>` : '';
+      return `<li class="${g.key === f ? 'focus' : ''}"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a>${alone}${g.key === f ? ' <span class="note">· Show goes here</span>' : ''}${back}${close}</li>`;
     }).join('')}</ul>`;
   }
   // The notes behind a view panel's people, as forPlayers keeps them: the panel's own list, people only, once each.
@@ -1605,12 +1643,12 @@
     host.style.height = `${Math.round(hgt * PV_SCALE)}px`;
     root.innerHTML = `<link rel="stylesheet" href="/players/players.css"><style>${PV_CSS}</style><div class="pvbox" style="width:${w}px;height:${hgt}px">${R.renderPlayers(view)}</div>`;
     // a ✕ on each person, when the panel's people line up with the state's (else the view is a step behind)
-    const gs = groups();
-    const panels = root.querySelectorAll('.panel');
-    if (panels.length !== gs.length) return;
+    const gs = panels();
+    const drawn = root.querySelectorAll('.panel');
+    if (drawn.length !== gs.length) return;
     gs.forEach((g, i) => {
       const notes = panelPeople(g.key);
-      const tiles = panels[i].querySelectorAll('.ppl .tile');
+      const tiles = drawn[i].querySelectorAll('.ppl .tile');
       if (tiles.length !== notes.length) return;
       tiles.forEach((t, j) => {
         const id = `unshow:${g.key}|${notes[j]}`;
@@ -1775,7 +1813,7 @@
     let h = '';
     const isPlace = String(n.type || '').toLowerCase() === 'location';
     if (showableMaps().includes(p) || isPlace) {
-      h = backdropBtn(p, group, 'data-dshow');
+      h = isPlace && placePanelKey(p) ? placeShowBtns(p) : backdropBtn(p, group, 'data-dshow');
       // any place in the vault, not only the Plan's: a part's buttons for it (Fight here)
       if (isPlace && (G.model.placeKeys || {})[p]) h += parts.map((x) => (x.placeButtons && x.placeButtons(p)) || '').join('');
     } else if (showablePerson(p)) {
@@ -2416,6 +2454,8 @@
       return;
     }
     if (d.unback) { act({ type: 'backdrop', group: d.unback, note: null }); return; }
+    if (d.pshowplace) { openPlacePanel(d.pshowplace); return; }
+    if (d.pclose) { act({ type: 'closePanel', group: d.pclose }); return; }
     if (d.movepick) { moveGroup(d.moveg, { note: d.movepick }); return; }
     if (d.movenew !== undefined) { moveGroup(d.moveg, { name: d.movenew }); return; }
     if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to }); return; }

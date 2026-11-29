@@ -228,14 +228,17 @@
     const groups = b.contingency ? [focus].filter(Boolean) : undefined;
     const at = here ? here.at : b.placeBeat ? key : null;
     const built = FM.rowsForFight({ model: model(), derived: d, state: state(), beatKey: key, groups, idBase: id, ...(at ? { at } : {}) });
-    // Fight here puts the place behind the focused group's panel until End fight (P3); a typed place by its key.
-    // PCs who stand there already have it behind theirs.
+    // Fight here where no PC stands (#914): the place goes up as its own panel, beside the others, with the order on
+    // it; no other panel's place changes. PCs who stand there already have it as theirs.
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in);
-    const backdrop = at && focus && nobody ? { group: focus, place: here ? here.place : b.place || b.key } : undefined;
+    const own = at && nobody ? at : null;
+    if (own) RP.dispatch({ type: 'openPanel', group: own });
+    const groups2 = own && !built.groups.includes(own) ? built.groups.concat(own) : built.groups;
     RP.ui.focus = key;
+    if (own) RP.ui.focusGroup = own;
     ui.mine = id;
     RP.ui.pane = 'cut';
-    RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: built.groups, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(backdrop ? { backdrop } : {}) });
+    RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight });
     // the pane opens at its top, whatever the run sheet's scroll was (review F3)
     RP.paneTop();
     const g = state().fight;
