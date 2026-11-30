@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.173] — 2026-11-30
+
+### Changed
+
+- The run sheet: damage and healing go in the fight panel, for the row it shows, with the system's own choices (GURPS type, location and side; CoC damage bonus; ½ and resistance; FP, Energy Reserve, MP or SAN instead of HP) and a preview of the result before Apply. A vault setting brings back the type-in box on each row.
+
 ## [1.12.172] — 2026-11-30
 
 ### Added
