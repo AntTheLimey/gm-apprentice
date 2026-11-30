@@ -551,9 +551,11 @@
     for (const f of Object.keys(STAT)) {
       if (ui.bad[badKey(STAT[f].k, id)]) out.push(`<span class="badnum" role="status" data-badfor="${f}" title="${esc(statName(f))}">${BAD_NUMBER}</span>`);
     }
-    // with no box on the row (#916) the panel says these
-    if (!rowBox()) { /* the panel's Damage / healing line */ } else if (ui.refused[id]) out.push(`<span class="badnum refnum" role="status">${esc(ui.refused[id].why)}</span>`);
-    else if (ui.pending[id] && !(ui.dmg && ui.dmg.on === id)) out.push(`<span class="pendnum" role="status" title="Damage or healing typed, not applied yet">${PENDING}</span>`);
+    // with no box on the row (#916) the amount is typed in the panel, but the row still says it waits: the panel may
+    // be on another row by the time the GM looks (PRENTICE #916 review 1)
+    const typed = rowBox() ? ui.pending[id] : String((ui.pe[id] || {}).amount || '').trim();
+    if (ui.refused[id]) out.push(`<span class="badnum refnum" role="status">${esc(ui.refused[id].why)}</span>`);
+    else if (typed && !(ui.dmg && ui.dmg.on === id)) out.push(`<span class="pendnum" role="status" title="Damage or healing typed, not applied yet">${PENDING}</span>`);
     // the last hit's working (GURPS, Task 12): one line, clipped, all of it in the title
     const hit = (rowById(id) || {}).hit;
     if (hit && hit.line) out.push(`<span class="hitline" title="${esc(hit.line)}">${esc(hit.line)}</span>`);
@@ -1551,6 +1553,8 @@
       ...(typeof m.impales === 'boolean' ? { impales: m.impales } : {}), choices };
     delete ui.pending[m.on];
     delete ui.refused[m.on];
+    // the panel's own amount too: left, it would come back after the exchange and apply again (PRENTICE #916 review 2)
+    if (ui.pe[m.on]) ui.pe[m.on].amount = '';
     if (ui.dmgMine === key) ui.dmgFocus = m.on;
     ui.dmgMine = null;
   }
@@ -2114,7 +2118,7 @@
     const ph = owes ? DMG_PLACEHOLDER : W ? '12 or 2d+1' : C ? '7 or 1D6' : '12';
     let h = `<div class="pdmg" role="group" aria-label="${esc(`Damage or healing for ${name}`)}" data-fpdmg="${esc(id)}">`;
     h += `<div class="prow"><span class="lab">${esc(owed && owed.id !== r.id ? `Damage to ${name}:` : 'Damage / healing:')}</span>`;
-    h += `<input class="pamt" data-fpamt="${esc(id)}" value="${esc(amountOf(id))}" placeholder="${esc(ph)}" inputmode="${W || C ? 'text' : 'numeric'}" autocomplete="off" aria-label="${esc(`Amount for ${name}`)}" title="${esc(owes ? DMG_HINT : W ? 'A number, or the dice to roll (2d+1)' : C ? 'A number, or the dice to roll (1D6+1, 1D8+DB)' : 'A number')}">`;
+    h += `<input class="pamt" data-fpamt="${esc(id)}" value="${esc(amountOf(id))}" placeholder="${esc(ph)}" inputmode="${W || C ? 'text' : 'numeric'}" autocomplete="off" aria-label="${esc(`Amount for ${name}`)}" title="${esc(owes ? DMG_HINT : W ? 'A number; for damage, also the dice to roll (2d+1)' : C ? 'A number; for damage, also the dice to roll (1D6+1, 1D8+DB)' : 'A number')}">`;
     if (pools.length > 1) {
       h += `<label class="psel"><span class="lab">from</span><select data-fppool="${esc(id)}" aria-label="${esc(`What it comes from, for ${name}`)}">${pools.map((x) => `<option value="${esc(x.key)}"${x.key === p.pool ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>`;
     }
@@ -2140,7 +2144,8 @@
     // the exchange's line (CoC): whose damage and their DB, the DB setting, the range choices, impaling and Extreme
     if (owes) h += `<div class="prow">${dmgLine2(id)}</div>`;
     h += `<div class="prow"><button type="button" class="primary" data-fpapply="${esc(id)}">${esc(hp ? 'Apply damage' : `Lose ${poolLabel}`)}</button>`
-      + `<button type="button" data-fpheal="${esc(id)}">${esc(hp ? 'Heal' : `Regain ${poolLabel}`)}</button>`
+      // no Heal while an exchange's damage is owed: it would heal the owed total (PRENTICE #916 review 3)
+      + (owes ? '' : `<button type="button" data-fpheal="${esc(id)}">${esc(hp ? 'Heal' : `Regain ${poolLabel}`)}</button>`)
       + (tg.temp && hp && !owes ? `<button type="button" data-fptemp="${esc(id)}" title="Set its temporary HP to the amount">Set temp ${esc(words().hp || 'HP')}</button>` : '')
       + '</div>';
     const pre = panelPreview(id);

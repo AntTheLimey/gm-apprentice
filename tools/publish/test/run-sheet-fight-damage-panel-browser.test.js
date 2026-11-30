@@ -164,6 +164,11 @@ describe('#916: damage and healing in the fight panel, by real input', { skip: b
       await tap(page, `#acting [data-fpapply="${pc.id}"]`);
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(pc.id)}).fp === ${pc.fp - 2} && p.saved === "Saved" && p.pending === 0`);
       assert.strictEqual(named(p, pc.name).hp, pc.hp, 'HP untouched');
+      // an amount typed and not applied: with the panel on another row, the PC's row still says it waits
+      await typeIn(page, `#acting [data-fpamt="${pc.id}"]`, '1');
+      p = await peek(page, p, 'Vex Harrow');
+      await page.waitFor(`Boolean(document.querySelector('li[data-row2="${pc.id}"] .pendnum'))`, 3000);
+      assert.strictEqual(named(p, pc.name).fp, pc.fp - 2, 'nothing applied by moving on');
     });
   });
 
@@ -192,6 +197,8 @@ describe('#916: damage and healing in the fight panel, by real input', { skip: b
       assert.match(await text(page, `#acting [data-fpdmg="${iris}"] .dmgbox`), /Dock Cultist 1's damage, DB \+1D4:fullhalfnone/);
       // the row's second line no longer carries it
       assert.doesNotMatch(await page.evaluate(`(() => { const l = document.querySelector('li[data-row2=${q(iris)}]'); return l ? l.textContent : ''; })()`), /damage, DB/);
+      // no Heal while the damage is owed: it would heal the owed total
+      assert.strictEqual(await has(page, `#acting [data-fpheal="${iris}"]`), false, 'no Heal while owed');
       await page.type('1D6+DB');
       await page.waitFor(`document.querySelector('#acting [data-fppre="${iris}"]').textContent === 'Rolls 1D6+1D4, then takes it from HP ${hp0}'`, 3000);
       // half DB from the panel's own button
