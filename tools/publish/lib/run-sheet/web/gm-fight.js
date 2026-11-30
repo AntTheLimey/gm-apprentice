@@ -3151,7 +3151,18 @@
     if (d.fhlocsel !== undefined) { pickLocation(d.fhlocsel, t.value); return; }
     // an arrow on the closed list moves through the choices: only Enter or leaving it sets one (#867), so arrowing
     // from unnamed to undetected never stops at named
-    if (d.fvis !== undefined) { if (!(arrowedAt && arrowedAt.el === t && performance.now() - arrowedAt.at < ARROW_MS)) pickVis(t); return; }
+    if (d.fvis !== undefined) {
+      if (arrowedAt && arrowedAt.el === t && performance.now() - arrowedAt.at < ARROW_MS) return;
+      // letters typed on the closed list (macOS changes it with each one): set once the typing stops, so a redraw
+      // mid-word never drops the letters typed so far ("u" then "n" would land on named)
+      if (visTyped && visTyped.el === t && performance.now() - visTyped.at < VIS_TYPE_MS) {
+        clearTimeout(visTimer);
+        visTimer = setTimeout(() => { if (t.isConnected) pickVis(t); }, VIS_TYPE_MS);
+        return;
+      }
+      pickVis(t);
+      return;
+    }
     if (d.fstatus !== undefined) {
       // an arrow on the closed list (Windows's and Linux's Chrome) changes it at once: that is reading the list, not a
       // pick, so the status waits for Enter or for the list being left (#867)
@@ -3195,12 +3206,17 @@
   const LIST_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp']);
   const ARROW_MS = 50;
   let arrowedAt = null;
+  // the last letter typed on a foe's visibility pick, and the pick waiting for the typing to stop (#920)
+  const VIS_TYPE_MS = 800;
+  let visTyped = null;
+  let visTimer = null;
   document.addEventListener('keydown', (ev) => {
     const t = ev.target;
     if (!t.matches || !t.matches('select[data-fstatus], select[data-fvis]')) return;
     if (LIST_KEYS.has(ev.key) && !ev.altKey) { arrowedAt = { el: t, at: performance.now() }; return; }
     if (t.dataset.fvis !== undefined) {
-      if (ev.key === 'Enter') { ev.preventDefault(); pickVis(t); }
+      if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { visTyped = { el: t, at: performance.now() }; return; }
+      if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(visTimer); pickVis(t); }
       if (ev.key === 'Escape') { const r = rowById(t.dataset.fvis); if (r) t.value = visOf(r); }
       return;
     }
