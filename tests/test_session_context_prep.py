@@ -385,6 +385,30 @@ class DormantReportTests(unittest.TestCase):
         self.assertGreater(out.find(head), out.find("===== Threads"))
         self.assertGreater(out.find("--- Wrap-up threads"), out.find(head))
 
+    def test_threads_json_is_the_same_data(self) -> None:
+        """#919: `--threads --json` prints only JSON, the run sheet's
+        Threads section: the dormant entries with since, involves and hidden,
+        and the PCs' lists; `--json` alone is refused."""
+        import json
+        vault = self.vault()
+        proc = run_cli(vault, "--threads", "--json")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(set(data), {"current", "shared", "pcs", "dormant",
+                                     "unlisted"})
+        wu = next(d for d in data["dormant"] if "Wu bounty" in d["text"])
+        self.assertEqual(wu["since"], "Session 1 (left Wu)")
+        self.assertEqual(wu["involves"], ["Hero"])
+        self.assertTrue(any(d["party"] for d in data["dormant"]))
+        self.assertTrue(next(d for d in data["dormant"]
+                             if "Secret" in d["text"])["hidden"])
+        text = run_cli(vault, "--threads").stdout
+        for d in data["dormant"]:
+            self.assertIn(d["text"], text)
+        refused = run_cli(vault, "--json")
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("--json applies to --threads only", refused.stderr)
+
     def later(self, recap: str, dormant: str = DORMANT_LIST) -> Path:
         """A vault whose latest Wrap-Up is session 2's, after the session
         1 that parked the dormant list; `recap` replaces its recap line."""

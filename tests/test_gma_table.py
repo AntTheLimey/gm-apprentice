@@ -101,7 +101,10 @@ class TableTests(_Fakes):
         self.assertEqual(self.calls[1][1], [
             "table", "V", "--session", INDEX,
             "--party", json.dumps(["PCs/Ana.md", "PCs/Bo Lee.md"]),
-            "--port", "4400", "--file-log", json.dumps(cmd), "--no-open"])
+            "--port", "4400", "--file-log", json.dumps(cmd),
+            "--threads-cmd", json.dumps(gma._threads_command("V")), "--no-open"])
+        # #919: the command whose JSON is the open threads, for the Threads section
+        self.assertEqual(gma._threads_command("V")[2:], ["session-context", os.path.abspath("V"), "--threads", "--json"])
         self.assertEqual(cmd[2:], ["vault-write", os.path.abspath("V"), "table-log-new",
                                    "--session", INDEX, "--created-by", "run-sheet", "--write"])
         self.assertNotIn("Filed", out)

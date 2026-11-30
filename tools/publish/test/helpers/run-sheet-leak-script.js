@@ -102,6 +102,17 @@ const STEPS = [
     name: '4b a backdrop naming the GM map',
     run: async (t) => { await t.send([{ type: 'backdrop', group: gate(t).key, note: GM_MAP }]); },
   },
+  // #919, PRENTICE review 2: Hand over's Show, a handout behind the panel (the test writes both notes into its copy)
+  {
+    name: '4c show a published handout',
+    allow: ['Torn Letter'],
+    pics: ['gate-map.png'],
+    run: async (t) => { await t.send([{ type: 'backdrop', group: gate(t).key, note: 'Documents/Torn Letter.md' }]); },
+  },
+  {
+    name: '4d a backdrop naming an unpublished handout',
+    run: async (t) => { await t.send([{ type: 'backdrop', group: gate(t).key, note: 'Documents/Keeper Draft.md' }]); },
+  },
   {
     name: '5 fight at the Gate',
     allow: ['Brother Venn'],

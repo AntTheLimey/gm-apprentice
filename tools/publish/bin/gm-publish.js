@@ -557,7 +557,7 @@ One server per site: starting another reports the one already running.
   --help, -h         Show this help
 `,
   table: `
-gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--party <pc>]... [--file-log <json>] [--no-open]
+gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--party <pc>]... [--file-log <json>] [--threads-cmd <json>] [--no-open]
 gm-apprentice-publish table <vault> --pick [--json] [--session <name>] [--port <n>]
 
 Runs tonight's session from the run sheet: a live page on this computer only
@@ -583,6 +583,8 @@ first (stopped after 20 s); a flush that fails does not stop the sheet.
                      array of strings; run once, on the first write with
                      something in it. For a session not filed yet, {"cmd":
                      [...], "takesTitle": true}: it files the session too
+  --threads-cmd <json>  The command that prints the vault's open threads as
+                     JSON (gma table passes it), for the Threads section
   --no-open          Do not open the browser
   --pick             Choose the session and check the port, then stop: nothing is
                      served or written. With --json prints
@@ -1092,7 +1094,7 @@ if (command === 'table') {
   const parsed = parseSubcommandArgs(
     args.slice(2),
     { '--no-open': 'noOpen', '--pick': 'pick', '--json': 'json' },
-    { '--session': 'session', '--port': 'port', '--file-log': 'fileLog' },
+    { '--session': 'session', '--port': 'port', '--file-log': 'fileLog', '--threads-cmd': 'threadsCmd' },
     { '--party': 'party' },
   );
   if (parsed.error) {
@@ -1120,6 +1122,15 @@ if (command === 'table') {
       process.exit(1);
     }
   }
+  // --threads-cmd: the command whose JSON is the vault's open threads (gma table hands it over, #919)
+  let threadsCmd = null;
+  if (parsed.flags.threadsCmd !== undefined) {
+    try { threadsCmd = JSON.parse(parsed.flags.threadsCmd); } catch { threadsCmd = undefined; }
+    if (!Array.isArray(threadsCmd) || !threadsCmd.length || !threadsCmd.every((x) => typeof x === 'string')) {
+      console.error('Error: --threads-cmd needs a JSON array of strings (the command that prints the threads as JSON)');
+      process.exit(1);
+    }
+  }
   if (given.error || Number.isNaN(port) || port > 65535) {
     console.error(`Error: ${given.error || '--port needs a whole number from 0 to 65535'}`);
     process.exit(1);
@@ -1134,6 +1145,7 @@ if (command === 'table') {
     pick: !!parsed.flags.pick,
     json: !!parsed.flags.json,
     fileLog,
+    threadsCmd,
   }, { exit: exitAfterFlush }).then((r) => { if (typeof r === 'number') exitAfterFlush(r); }).catch(failAfterFlush);
   return;
 }

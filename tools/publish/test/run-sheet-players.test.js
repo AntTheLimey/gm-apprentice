@@ -295,6 +295,23 @@ describe('the players\' view', () => {
     assert.deepEqual([p.backdrop, p.caption], [pic('_attachments/gate-map.png'), 'Map of the Gate'], 'a showable map is');
   });
 
+  // #919, PRENTICE review 2: a handout behind a panel only as the reader lists it (showableDocs)
+  it('a published handout is a backdrop; an unpublished, a GM copy or a Plan-named one is not; a withheld one has no caption', () => {
+    const m = clone(model);
+    const pic0 = m.notes[GATE].portrait;
+    const doc = (p, name, over = {}) => ({ path: p, name, named: true, type: 'document', docType: 'letter', withheld: false, portrait: pic0, ...over });
+    const LETTER = 'Documents/Torn Letter.md', SEALED = 'Documents/Sealed Letter.md', GMDOC = 'Documents/Torn Letter (GM).md';
+    const HIDDEN = 'Documents/Keeper Draft.md', NAMED = 'Documents/Plan Letter.md';
+    m.showableDocs = [LETTER, SEALED, GMDOC];
+    m.docNotes = { [LETTER]: doc(LETTER, 'Torn Letter'), [SEALED]: doc(SEALED, 'Sealed Letter', { withheld: true }), [GMDOC]: doc(GMDOC, 'Torn Letter (GM)'), [HIDDEN]: doc(HIDDEN, 'Keeper Draft') };
+    m.notes[NAMED] = { ...doc(NAMED, 'Plan Letter') };
+    const on = (note) => { const v = view(act(move(fresh(), BEN, FIGHT), { type: 'backdrop', group: FIGHT.key, note }), m).panels[0]; return [v.backdrop, v.caption]; };
+    assert.deepEqual(on(LETTER), [view(act(move(fresh(), BEN, FIGHT), { type: 'backdrop', group: FIGHT.key, note: GATE })).panels[0].backdrop, 'Torn Letter'], 'published: picture and name');
+    assert.deepEqual(on(SEALED)[1], null, 'withheld: no caption');
+    assert.ok(on(SEALED)[0], 'withheld: its picture still');
+    for (const note of [GMDOC, HIDDEN, NAMED]) assert.deepEqual(on(note), [null, null], note);
+  });
+
   it('a GM map backdrop in the state shows nothing', () => {
     let s = move(fresh(), BEN, FIGHT);
     s = act(s, { type: 'backdrop', group: FIGHT.key, note: GM_MAP });

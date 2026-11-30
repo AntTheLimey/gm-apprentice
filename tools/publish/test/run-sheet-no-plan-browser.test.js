@@ -68,9 +68,19 @@ function rewriteAll(dir, fn) {
   }
 }
 
-async function startRec({ crlf = false, prepped = null, noPlace = false, underscored = false, pcOnly = false, fileDelayMs = 0 } = {}) {
+async function startRec({ crlf = false, prepped = null, noPlace = false, underscored = false, pcOnly = false, fileDelayMs = 0, threads = false, handouts = false } = {}) {
   const vault = copyRecordFixture({ crlf });
   made.push(vault);
+  // #919: two handouts, one with a picture
+  if (handouts) {
+    fs.mkdirSync(path.join(vault, 'Documents'), { recursive: true });
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, 'fixtures', 'run-sheet-players', '_attachments', 'gate-map.png'), path.join(vault, '_attachments', 'torn-letter.png'));
+    fs.writeFileSync(path.join(vault, 'Documents/Torn Letter.md'), '---\nname: Torn Letter\ntype: document\ndoc_type: letter\nportrait: "[[torn-letter.png]]"\n---\n\nA letter, torn.\n');
+    fs.writeFileSync(path.join(vault, 'Documents/Ship Manifest.md'), '---\nname: Ship Manifest\ntype: document\ndoc_type: contract\n---\n\nA list of cargo.\n');
+    // and a map, so Hand over holds both lists (#932 review: one no-panel note, not the Plan's as well)
+    fs.writeFileSync(path.join(vault, 'Documents/Harbour Map.md'), '---\nname: Harbour Map\ntype: document\ndoc_type: map\nportrait: "[[torn-letter.png]]"\n---\n\nThe harbour.\n');
+  }
   // Task 11b, F11: a vault whose notes are named by their stems with `_` (Canticle's shape): Mirren's PC note is
   // Mirren_Fell, with no name of its own, and a follow-up links an NPC note Ottilie_Marsh
   if (underscored) {
@@ -113,8 +123,11 @@ async function startRec({ crlf = false, prepped = null, noPlace = false, undersc
   assert.ok(session && session.fromRecord, 'the record gives Session 15');
   const { file, stateId } = stateFileFor(vault, session);
   const filer = tableFiler(vault, { delayMs: fileDelayMs });
+  // #919: the threads command's answer pasted from a real run on the Dead Air test vault
+  const real = threads ? fs.readFileSync(path.join(__dirname, 'fixtures', 'threads', 'dead-air-threads.json'), 'utf8') : null;
   const t = createTableServer({ vaultPath: vault, session, stateFile: file, stateId, fileLog: prepped ? ['gma', 'table-log-new'] : { cmd: CMD, takesTitle: true },
-    deps: { delayMs: 50, log: () => {}, now: () => OPENED, runFileLog: filer.runFileLog } });
+    ...(threads ? { threadsCmd: ['gma', 'session-context', vault, '--threads', '--json'] } : {}),
+    deps: { delayMs: 50, log: () => {}, now: () => OPENED, runFileLog: filer.runFileLog, ...(threads ? { runThreads: async () => ({ ok: true, out: real }) } : {}) } });
   const port = await listenLocal(t.server, 0);
   servers.push(t);
   return { ...t, vault, port, filer, base: `http://127.0.0.1:${port}/` };
@@ -140,8 +153,8 @@ const railInPageOrder = (page) => page.evaluate(`(() => { const ids = Array.from
 const cardTitles = (page, group) => page.evaluate(`Array.from(document.querySelectorAll('#scenes [data-cards="${group}"] .card h3'), (h) => h.textContent.trim())`);
 
 const BEFORE_MOVE = ['Where they are', 'Coming up', 'Odalys Venn', 'Harl Brannock', 'Unsigned notes: someone keeps slipping', 'Corvin Tash',
-  'Places', 'People', 'The PCs', 'End of the night'];
-const AFTER_MOVE = ['Where they are', 'Coming up', 'Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Places', 'People', 'The PCs', 'End of the night'];
+  'Places', 'People', 'Threads', 'Hand over', 'The PCs', 'End of the night'];
+const AFTER_MOVE = ['Where they are', 'Coming up', 'Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Places', 'People', 'Threads', 'Hand over', 'The PCs', 'End of the night'];
 
 describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
   for (const width of WIDTHS) {
@@ -166,8 +179,8 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         assert.strictEqual(await page.evaluate('document.getElementById("rtitle").placeholder'), '29 Nov 2026');
         assert.match(await page.evaluate('document.querySelector("label[for=rtitle]").textContent'), /Tonight's title \(optional\)/);
         assert.match(await page.evaluate('document.querySelector("#rleft").textContent'), /^Points to land and If-they need a Plan\.$/);
-        // the Plan sheet's sections are not drawn
-        assert.strictEqual(await page.evaluate('Boolean(document.getElementById("run") || document.getElementById("handover"))'), false);
+        // the Plan sheet's sections are not drawn (Hand over is the no-Plan one since #919: no Plan's handouts list)
+        assert.strictEqual(await page.evaluate('Boolean(document.getElementById("run") || document.querySelector("#handover [data-hand], #handover .where-party"))'), false);
         // the players' preview, with nobody placed, says so without the Plan's word "beat"
         assert.match(await page.evaluate('document.getElementById("side").textContent'), /Nobody is placed yet: the players see the campaign's name\./);
         // the party came from the last Wrap-Up, not tonight's
@@ -1093,6 +1106,47 @@ describe('Places, Possible scenes and People rows act (#913)', { skip: browserSk
       assert.strictEqual((await view()).panels.length, before + 1);
       assert.deepStrictEqual((await probe(page)).errors, []);
       assert.strictEqual(await noSideways(page), true);
+    });
+  });
+});
+
+// #919, by real input: with no Plan, Threads lists the vault's open threads (as prep reads them) and Hand over lists
+// the handouts and maps the player site publishes, each with Show behind the focused panel
+describe('Threads and Hand over with no Plan (#919)', { skip: browserSkip() }, () => {
+  it('the threads show, ↻ reads them again; a handout with a picture goes up behind the crew\'s panel', async () => {
+    const run = await startRec({ threads: true, handouts: true });
+    await withPage({ width: 1449, height: HEIGHT }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      assert.deepStrictEqual(await railNames(page), ['Where they are', 'Coming up', 'Odalys Venn', 'Harl Brannock', 'Unsigned notes: someone keeps slipping', 'Corvin Tash',
+        'Places', 'People', 'Threads', 'Hand over', 'The PCs', 'End of the night']);
+      assert.deepStrictEqual(await railInPageOrder(page), { ok: true });
+      await page.waitFor('document.querySelector("#threads .threads li")');
+      const text = await page.evaluate('document.getElementById("threads").textContent');
+      assert.match(text, /What did the Lamplighter read on air, and who sent it\?/);
+      assert.match(text, /Callum Ashdown/);
+      await page.evaluate('document.getElementById("threadsFresh").scrollIntoView({ block: "center" })');
+      const again = await page.click('#threadsFresh');
+      assert.ok(again.inView && again.hit, `↻ takes the click: ${JSON.stringify(again)}`);
+      await page.waitFor('document.querySelector("#threads .threads li")');
+      // no panel up: Hand over says once why there is no Show, in the no-Plan words (#932 review)
+      const notes = await page.evaluate('Array.from(document.querySelectorAll("#handover p.note"), (n) => n.textContent)');
+      assert.deepStrictEqual(notes, ["Put a PC or a place on the players' screen to have a panel to show them on."]);
+      assert.match(await page.evaluate('document.getElementById("handover").textContent'), /Harbour Map/);
+      // Hand over: both handouts listed; the one with no picture has no Show
+      await page.click('#where .wrow [data-wshow]');
+      await settled(page);
+      const ho = await page.evaluate('Array.from(document.querySelectorAll("#handover ul.maps:first-of-type li"), (li) => [li.querySelector("a").textContent, Boolean(li.querySelector("[data-docshow]"))])');
+      assert.deepStrictEqual(ho, [['Ship Manifest', false], ['Torn Letter', true]]);
+      const btn = '#handover [data-docshow="Documents/Torn Letter.md"]';
+      await page.evaluate(`document.querySelector(${JSON.stringify(btn)}).scrollIntoView({ block: 'center' })`);
+      const sh = await page.click(btn);
+      assert.ok(sh.inView && sh.hit, `Show takes the click: ${JSON.stringify(sh)}`);
+      await settled(page);
+      const v = await api(run, '/api/players/view');
+      assert.strictEqual(v.panels[0].caption, 'Torn Letter');
+      assert.ok(v.panels[0].backdrop, 'its picture is behind the panel');
+      assert.deepStrictEqual((await probe(page)).errors, []);
     });
   });
 });

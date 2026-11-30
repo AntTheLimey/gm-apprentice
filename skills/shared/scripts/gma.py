@@ -490,6 +490,13 @@ def _table_log_command(vault: str, index: str) -> list[str]:
             "--created-by", "run-sheet", "--write"]
 
 
+def _threads_command(vault: str) -> list[str]:
+    """The command whose JSON is the vault's open threads, for the run
+    sheet's Threads section (#919): the same list session-prep reads."""
+    return [sys.executable, str(Path(__file__).resolve()), "session-context",
+            os.path.abspath(vault), "--threads", "--json"]
+
+
 def _table_file_command(vault: str, number: object, chapter: object) -> dict[str, object]:
     """The command that files a session not in the vault yet, with its Table
     Log, as one batch. The run sheet adds `--title` and `--play-date` when
@@ -533,6 +540,7 @@ def _table(args: list[str]) -> int:
         *(["--session", index] if isinstance(index, str) and index else []),
         *(["--party", json.dumps(party)] if party else []), *port,
         *(["--file-log", json.dumps(file_log)] if not picked.get("tableLog") else []),
+        "--threads-cmd", json.dumps(_threads_command(opts.vault)),
         *(["--no-open"] if opts.no_open else [])])
 
 

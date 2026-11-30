@@ -223,7 +223,7 @@ function fetchModel(port) {
 
 // ---- the command ----
 
-async function runTable({ vault, session, port = DEFAULT_PORT, open = true, party = [], pick = false, json = false, fileLog = null } = {}, deps = {}) {
+async function runTable({ vault, session, port = DEFAULT_PORT, open = true, party = [], pick = false, json = false, fileLog = null, threadsCmd = null } = {}, deps = {}) {
   const out = deps.out || ((l) => console.log(l));
   const err = deps.err || ((l) => console.error(l));
   const refuse = (message) => {
@@ -301,7 +301,7 @@ async function runTable({ vault, session, port = DEFAULT_PORT, open = true, part
   if (late) return refuse(lockedMessage(chosen.label, late));
 
   let app;
-  try { app = (deps.createTableServer || createTableServer)({ vaultPath, session: chosen, party, stateFile, stateId, fileLog, deps: deps.server }); } catch (e) {
+  try { app = (deps.createTableServer || createTableServer)({ vaultPath, session: chosen, party, stateFile, stateId, fileLog, threadsCmd, deps: deps.server }); } catch (e) {
     if (e.code === 'LOCKED') return refuse(lockedMessage(chosen.label, e));
     if (e.code === 'IN_CLOUD') return refuse(inCloudMessage(chosen.label, vaultPath, e.file));
     throw e;

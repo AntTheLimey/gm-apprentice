@@ -301,6 +301,9 @@ describe('the players\' screen leak test', () => {
     const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-leak-'));
     made.push(vault);
     fs.cpSync(FIXTURE, vault, { recursive: true });
+    // #919: a handout the site publishes, and one it does not, its picture a secret one (steps 4c, 4d)
+    fs.writeFileSync(path.join(vault, 'Documents', 'Torn Letter.md'), '---\nname: Torn Letter\ntype: document\nportrait: "[[gate-map.png]]"\n---\n\nA letter, torn.\n');
+    fs.writeFileSync(path.join(vault, 'Documents', 'Keeper Draft.md'), '---\nname: Keeper Draft\ntype: document\npublish: false\nportrait: "[[gate-gm-secret.png]]"\n---\n\nGMNOTE-draft words.\n');
     const model = readRunSheet(vault, S.PLAN, { party: S.PARTY });
 
     // a forPlayers that can be made to throw once, with GM words in its message
@@ -327,6 +330,7 @@ describe('the players\' screen leak test', () => {
         'The Gate House', 'Ashfall Reckoning', 'Map of the Gate (GM)', 'gate-gm-secret.png', 'Died before the party came.', '2/Day', '(3)']) {
         assert.ok(forbidden.some((x) => x.text === must), `the forbidden list holds ${must}`);
       }
+      forbidden.push({ text: 'Keeper Draft', why: 'an unpublished handout\'s name (#919)', short: false, control: false });
       const checks = forbidden.map((x) => ({ ...x, hit: matcher(x) }));
 
       // the GM's own answers about every note (static over the session) for the positive control
@@ -510,6 +514,8 @@ describe('the players\' screen leak test', () => {
         },
         '4a': ({ view }) => { assert.equal(view.panels[0].caption, 'Map of the Gate'); assert.ok(view.panels[0].backdrop); },
         '4b': ({ view }) => { assert.equal(view.panels[0].backdrop, null, 'a GM map shows nothing'); assert.equal(view.panels[0].caption, null); },
+        '4c': ({ view }) => { assert.equal(view.panels[0].caption, 'Torn Letter'); assert.ok(view.panels[0].backdrop, 'its picture'); },
+        '4d': ({ view }) => { assert.deepEqual([view.panels[0].backdrop, view.panels[0].caption], [null, null], 'an unpublished handout shows nothing'); },
         '5': ({ view }) => {
           const names = view.panels[0].order.rows.map((r) => r.name);
           assert.ok(names.includes('Brother Venn') && names.includes('Mephit 1') && names.includes('Mephit 2'), names.join(', '));

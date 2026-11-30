@@ -982,7 +982,7 @@
   // same order (P2, P5). Every word comes from `model.record` and `model.rules.words`.
   const TITLE_BAD = /[\\/:*?"<>|#^[\]]/;
   const TITLE_BAD_TEXT = 'A title can\'t hold \\ / : * ? " < > | # ^ [ ]';
-  const RAIL_REC_END = [['places', 'Places'], ['people', 'People'], ['pcs', 'The PCs'], ['end', 'End of the night']];
+  const RAIL_REC_END = [['places', 'Places'], ['people', 'People'], ['threads', 'Threads'], ['handover', 'Hand over'], ['pcs', 'The PCs'], ['end', 'End of the night']];
   function recordRailHTML(d) {
     const rk = ranked(d);
     const card = (c) => `<a class="b" data-go="card:${esc(c.id)}">${esc(c.title)}</a>`;
@@ -1210,6 +1210,48 @@
     const add = `<p class="newplace"><input id="newPlace" placeholder="A new place…" aria-label="A new place, typed now" autocomplete="off"> <button type="button" id="newPlaceGo" title="Put the place typed here up on the players' screen as its own panel">Show</button></p>`;
     return `${add}${rest.length ? `<details class="fold" data-fold="rec-allplaces" ${open ? 'open' : ''}><summary>All places (${rest.length})</summary><ul class="allplaces">${rows}</ul></details>` : ''}`;
   }
+  // The vault's open threads (#919): what session-prep's thread list holds, asked of the server once (it runs gma's
+  // session-context --threads --json), drawn when it comes; ↻ asks again
+  function loadThreads(fresh) {
+    G.threadsAsked = true;
+    getJson(`/api/threads${fresh ? '?fresh=1' : ''}`).then((t) => { G.threads = t; update(); }, (e) => { G.threads = { threads: null, why: e.message }; update(); });
+  }
+  // a thread's words, plain: its links by their names, and its **bold** and *em* without their asterisks
+  const plainLinks = (t) => String(t || '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, a, b) => b || a.split('/').pop())
+    .replace(/\*\*([^*]+)\*\*/g, '$1').replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, '$1$2');
+  // Hand over with no Plan (#919): the maps and the handouts the player site publishes, each with Show behind the
+  // focused panel; a handout with no picture has nothing to put up
+  function recordHandoverHTML() {
+    const group = focusedGroup();
+    const docs = G.model.showableDocs || [];
+    const info = (p) => (G.model.docNotes || {})[p] || {};
+    const list = docs.length ? `<h4 class="lab">Handouts to show</h4><ul class="maps">${docs.map((p) => `<li>${link(p, info(p).name || stem(p))} ${info(p).portrait ? backdropBtn(p, group, 'data-docshow') : '<span class="note">no picture yet</span>'}</li>`).join('')}</ul>` : '';
+    const maps = mapsHTML({ noteless: true });
+    if (!list && !maps) return '<p class="muted">No handouts or maps the player site publishes.</p>';
+    // no panel up: the reason the buttons are missing, maps or not (PRENTICE review 6)
+    return `${list}${maps}${group ? '' : '<p class="note">Put a PC or a place on the players\' screen to have a panel to show them on.</p>'}`;
+  }
+  function recordThreadsHTML() {
+    const t = G.threads;
+    if (t === undefined) { if (!G.threadsAsked) loadThreads(false); return '<p class="muted">Reading the open threads…</p>'; }
+    const again = '<button type="button" class="mini" id="threadsFresh" title="Read the threads again">↻</button>';
+    if (!t || !t.threads) return `<p class="muted">${t && t.why === 'no-cmd' ? 'Start the sheet with <code>gma table</code> to list the vault\'s open threads.' : `The threads could not be read (${esc((t && t.why) || 'no answer')}). ${again}`}</p>`;
+    const d = t.threads;
+    const when = (x) => (x.first == null ? '<span class="note">no wrap-up names it</span>'
+      : `<span class="note">${x.first === x.last ? `session ${esc(x.first)}` : `sessions ${esc(x.first)}–${esc(x.last)}`}${x.likely ? ' (likely)' : ''}</span>${x.stale ? ' <span class="chip stale">stale</span>' : ''}`);
+    const item = (x, who) => `<li><span>${esc(plainLinks(x.text))}</span>${x.hidden ? ' <span class="note">(hidden)</span>' : ''}${who ? ` <span class="note">${esc(who)}</span>` : ''} ${when(x)}</li>`;
+    let h = `<p class="note">The vault's open threads, as prep reads them ${again}</p>`;
+    if ((d.shared || []).length) h += `<h4 class="lab">Shared</h4><ul class="threads">${d.shared.map((x) => item(x, x.party ? 'the party' : (x.involves || []).map(plainLinks).join(', '))).join('')}</ul>`;
+    for (const pc of d.pcs || []) {
+      if (!(pc.threads || []).length) continue;
+      h += `<h4 class="lab">${link(pc.pc, pc.name)}</h4><ul class="threads">${pc.threads.map((x) => item(x)).join('')}</ul>`;
+    }
+    if (!(d.shared || []).length && !(d.pcs || []).some((pc) => (pc.threads || []).length)) h += '<p class="muted">No open threads.</p>';
+    const fold = (id, title, rows) => (rows.length ? `<details class="fold" data-fold="${id}" ${mem.get(`fold:${id}`) === '1' ? 'open' : ''}><summary>${title} (${rows.length})</summary><ul class="threads">${rows.join('')}</ul></details>` : '');
+    h += fold('rec-dormant', 'Dormant', (d.dormant || []).map((x) => `<li><span>${esc(plainLinks(x.text))}</span>${x.hidden ? ' <span class="note">(hidden)</span>' : ''}${x.since ? ` <span class="note">since ${esc(plainLinks(x.since))}</span>` : ''}</li>`));
+    h += fold('rec-unlisted', 'In a wrap-up, on no thread list', (d.unlisted || []).map((x) => `<li><span>${esc(plainLinks(x.text))}</span> <span class="note">session ${esc(x.session)}</span></li>`));
+    return h;
+  }
   function recordPlacesHTML(rk) {
     if (!rk.places.length) return `<p class="muted">${rk.where ? 'None on the record.' : 'No place for the crew yet.'}</p>${allPlacesHTML(rk)}`;
     const tile = (p) => {
@@ -1239,6 +1281,8 @@
     h += sec('last', 'Last time · World', last || '<p class="muted">No record yet.</p>');
     h += sec('places', 'Places', recordPlacesHTML(rk));
     h += sec('people', 'People', recordPeopleHTML(rk));
+    h += sec('threads', 'Threads', recordThreadsHTML());
+    h += sec('handover', 'Hand over', recordHandoverHTML());
     h += sec('pcs', 'The PCs', pcsHTML());
     if (r.leftOut) h += `<p class="note" id="rleft">${esc(r.leftOut)}</p>`;
     h += sec('end', 'End of the night', endHTML(d));
@@ -1282,11 +1326,12 @@
     return `${partyWhereHTML(d)}${list.length ? handoutsHTML(list) : '<p class="muted">Nothing to hand over.</p>'}${mapsHTML()}`;
   }
   // The maps the player site would publish (decision 9), each with Show to the focused group's panel.
-  function mapsHTML() {
+  // noteless: the caller says its own no-panel note (the no-Plan Hand over, #932 review), so the Plan's is left out
+  function mapsHTML({ noteless = false } = {}) {
     const maps = showableMaps();
     if (!maps.length) return '';
     const group = focusedGroup();
-    return `<h4 class="lab">Maps to show</h4><ul class="maps">${maps.map((p) => `<li>${link(p, mapName(p))} ${backdropBtn(p, group, 'data-mapshow')}</li>`).join('')}</ul>${group ? '' : '<p class="note">Place a PC at a beat to have a panel to show them on.</p>'}`;
+    return `<h4 class="lab">Maps to show</h4><ul class="maps">${maps.map((p) => `<li>${link(p, mapName(p))} ${backdropBtn(p, group, 'data-mapshow')}</li>`).join('')}</ul>${group || noteless ? '' : '<p class="note">Place a PC at a beat to have a panel to show them on.</p>'}`;
   }
   function handoutsHTML(list) {
     return `<ul class="pts">${list.map((x) => {
@@ -2570,8 +2615,8 @@
     }
     if (d.placeoff) { act({ type: 'placeOff', group: d.placeoff, on: !panelOf(d.placeoff).placeOff }); return; }
     if (d.show) { touch(d.group); act({ type: 'show', group: d.group, note: d.show, on: true }); return; }
-    if (d.dshow || d.mapshow) {
-      const p = d.dshow || d.mapshow;
+    if (d.dshow || d.mapshow || d.docshow) {
+      const p = d.dshow || d.mapshow || d.docshow;
       touch(d.group);
       if (showablePerson(p)) act({ type: 'show', group: d.group, note: p, on: true });
       else act({ type: 'backdrop', group: d.group, note: panelOf(d.group).backdrop === p ? null : p });
@@ -2593,6 +2638,7 @@
       showPersonAt(d.pshowperson, v);
       return;
     }
+    if (t.id === 'threadsFresh') { G.threads = undefined; loadThreads(true); update(); return; }
     if (t.id === 'newPlaceGo') { const i = $('#newPlace'); const v = i ? i.value : ''; if (i) i.value = ''; addPlaceNow(v); return; }
     if (d.pclose) { act({ type: 'closePanel', group: d.pclose }); return; }
     if (d.movepick) { moveGroup(d.moveg, { note: d.movepick }); return; }

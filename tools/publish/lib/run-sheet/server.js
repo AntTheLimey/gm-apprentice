@@ -98,7 +98,7 @@ function indexesOf(listed, vaultPath, deps) {
   try { return new Set(listed(vaultPath, { deps }).map((x) => x.index).filter(Boolean)); } catch { return null; }
 }
 
-function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, deps = {} } = {}) {
+function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, threadsCmd = null, deps = {} } = {}) {
   const fs = deps.fs || nodeFs;
   const now = deps.now || (() => new Date());
   const log = deps.log || ((line) => console.error(line));
@@ -270,10 +270,32 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       // stopped on the timeout: said as that, whatever the child said as it rolled back
       if (late !== null) { finish(overTime()); return; }
       const errorRow = out.split(/\r?\n/).find((l) => l.startsWith('ERROR\t'));
-      const said = errorRow ? errorRow.split('\t').slice(3).join('\t').trim() : `${errText}\n${out}`.split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+      // a Python crash prints "Traceback (most recent call last):", after any warnings it gave first: the
+      // traceback's last line says what went wrong (#932 review)
+      const errLines = errText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const lines = [...errLines, ...out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)];
+      const crashed = errLines.some((l) => /^Traceback \(/.test(l));
+      const said = errorRow ? errorRow.split('\t').slice(3).join('\t').trim() : crashed ? errLines[errLines.length - 1] : lines[0];
       finish({ ok: false, refused: code === 1 && Boolean(errorRow), why: said || (code === null ? `stopped by ${signal}` : `exit ${code}`), out });
     });
   }));
+
+  // The vault's open threads (#919), from `threadsCmd` (gma's session-context --threads --json): asked once a night,
+  // again on ?fresh=1; one run at a time. Never blocks the sheet: a failure is said in the section.
+  const runThreads = deps.runThreads || runFileLog;
+  let threads = null;
+  let threadsRun = null;
+  const threadsNow = (fresh) => {
+    if (!Array.isArray(threadsCmd)) return Promise.resolve({ threads: null, why: 'no-cmd' });
+    if (threads && !fresh) return Promise.resolve(threads);
+    if (!threadsRun) {
+      threadsRun = Promise.resolve().then(() => runThreads(threadsCmd)).then((r) => {
+        if (!r || !r.ok) return { threads: null, why: (r && r.why) || 'the threads command failed' };
+        try { return { threads: JSON.parse(r.out), at: now().toISOString() }; } catch { return { threads: null, why: 'the threads command did not print JSON' }; }
+      }, (err) => ({ threads: null, why: String((err && err.message) || err) })).then((t) => { if (t.threads) threads = t; threadsRun = null; return t; });
+    }
+    return threadsRun;
+  };
 
   let filing = null; // the filing running now: one at a time
   // The command for this filing: a session not filed yet takes the title the GM typed, else the open date (D2, D3).
@@ -829,6 +851,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           broadcast('side-colours', model.sideColours);
           refreshPlayers();
         });
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/threads',
+      handle: (req, res) => {
+        const fresh = /[?&]fresh=1\b/.test(req.url || '');
+        threadsNow(fresh).then((t) => json(res, 200, t), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
       },
     },
     {

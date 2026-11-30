@@ -48,10 +48,10 @@ async function waitFor(fn, ms = 3000) {
   }
 }
 
-async function start(vault, asked = 'Session 02 - The Test', { party = [], deps = {} } = {}) {
+async function start(vault, asked = 'Session 02 - The Test', { party = [], deps = {}, threadsCmd = null } = {}) {
   const picked = pickSession(listSessions(vault), asked, vault);
   assert.ok(picked.session, picked.error);
-  const t = createTableServer({ vaultPath: vault, session: picked.session, party, deps: { delayMs: 20, retryMs: [20], ...deps } });
+  const t = createTableServer({ vaultPath: vault, session: picked.session, party, threadsCmd, deps: { delayMs: 20, retryMs: [20], ...deps } });
   const port = await listenLocal(t.server, 0);
   const run = { ...t, port, session: picked.session, stateId: stateIdOf(picked.session) };
   servers.push(run);
@@ -2339,5 +2339,38 @@ setTimeout(() => { process.stdout.write('ERROR\\t\\t\\tstill refused\\n'); proce
       assert.strictEqual(ev.data.index, `${S15}/Session 15 - 29 Nov 2026.md`);
       assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.session.title, 'Session 15 - 29 Nov 2026');
     } finally { sse.close(); }
+  });
+});
+
+// #919: the vault's open threads, from gma's session-context --threads --json (the answer pasted from a real run on
+// the Dead Air test vault): asked once a night, again on ?fresh=1; with no command, or a failing one, it says why
+describe('the open threads (#919)', () => {
+  const REAL = fs.readFileSync(path.join(__dirname, 'fixtures', 'threads', 'dead-air-threads.json'), 'utf8');
+  it('runs the threads command once, then again on fresh; no command says so; a failure is said', async () => {
+    const calls = [];
+    const runThreads = async (cmd) => { calls.push(cmd); return { ok: true, out: REAL }; };
+    const run = await start(copyOf(), undefined, { threadsCmd: ['gma', 'session-context', 'v', '--threads', '--json'], deps: { runThreads } });
+    const a = (await req(run.port, 'GET', '/api/threads')).json;
+    assert.strictEqual(a.threads.shared.length, 3);
+    assert.deepStrictEqual(a.threads.pcs.map((p) => p.name), ['Callum Ashdown', 'Morwenna Trevithick', 'Priya Raman-Hughes']);
+    await req(run.port, 'GET', '/api/threads');
+    assert.strictEqual(calls.length, 1, 'asked once');
+    await req(run.port, 'GET', '/api/threads?fresh=1');
+    assert.strictEqual(calls.length, 2, 'fresh asks again');
+    assert.deepStrictEqual(calls[0], ['gma', 'session-context', 'v', '--threads', '--json']);
+    const none = await start(copyOf());
+    assert.deepStrictEqual((await req(none.port, 'GET', '/api/threads')).json, { threads: null, why: 'no-cmd' });
+    const bad = await start(copyOf(), undefined, { threadsCmd: ['x'], deps: { runThreads: async () => ({ ok: false, why: 'exit 2' }) } });
+    assert.deepStrictEqual((await req(bad.port, 'GET', '/api/threads')).json, { threads: null, why: 'exit 2' });
+    const junk = await start(copyOf(), undefined, { threadsCmd: ['x'], deps: { runThreads: async () => ({ ok: true, out: 'not json' }) } });
+    assert.match((await req(junk.port, 'GET', '/api/threads')).json.why, /did not print JSON/);
+    // a real command that crashes as Python does: the reason is the traceback's last line (PRENTICE #919 review 3)
+    const crash = `process.stderr.write('Traceback (most recent call last):\\n  File "x.py", line 1\\nValueError: no vault here\\n'); process.exit(1)`;
+    const py = await start(copyOf(), undefined, { threadsCmd: [process.execPath, '-e', crash] });
+    assert.deepStrictEqual((await req(py.port, 'GET', '/api/threads')).json, { threads: null, why: 'ValueError: no vault here' });
+    // a warning before the traceback: still the traceback's last line (#932 review)
+    const warned = `process.stderr.write('UserWarning: an old setting\\nTraceback (most recent call last):\\n  File "x.py", line 1\\nValueError: no vault here\\n'); process.exit(1)`;
+    const pw = await start(copyOf(), undefined, { threadsCmd: [process.execPath, '-e', warned] });
+    assert.deepStrictEqual((await req(pw.port, 'GET', '/api/threads')).json, { threads: null, why: 'ValueError: no vault here' });
   });
 });

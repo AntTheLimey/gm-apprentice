@@ -102,6 +102,7 @@ does not point at, one line each; with no Plan it prints the same block
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -1302,18 +1303,15 @@ def dormant_lines(files, current: int, chapter, mode: str = "all",
     return lines + (out or ["(none)"])
 
 
-def thread_report(files, current: int, chapter, vault: Path,
-                  dormant: str = "all") -> str:
-    """The Campaign Overview's shared Open Threads, then per-PC Open-threads
-    ages against Wrap-Up Unresolved Threads / PC Carry-Forward bullets,
-    the Dormant Threads (`dormant`: `all` or `may-wake`, see
-    `dormant_lines`), plus wrap-up bullets that never made it onto any
-    thread list (thread-decay candidates).
-    """
-    lines = ["===== Threads ====="]
+def thread_data(files, current: int, chapter, vault: Path) -> dict:
+    """The threads report as data (`--threads --json`; the run sheet's
+    Threads section reads it): the Campaign Overview's shared Open Threads,
+    each active PC's own, the Dormant Threads and the wrap-up threads on no
+    list. A thread's `first`/`last`/`age` are None when no Wrap-Up matches
+    it; `likely` is True for a match by shared names and words, not text.
+    `thread_report` prints this same data."""
     wrap_ups = wrap_up_threads(files, chapter)
     names = NameIndex(files, chapter)
-
     not_playing = out_of_play(vault)
     stale_after = setting_or_builtin(vault, "vault.stale_after_sessions")
     pcs = [(rel, text) for rel, text, fm in files
@@ -1322,20 +1320,14 @@ def thread_report(files, current: int, chapter, vault: Path,
     overview_text = overview[1] if overview else ""
     shared = shared_threads(overview_text)
 
-    tentative = False
-
-    def tags(thread: str) -> str:
-        nonlocal tentative
-        hits, mark, _claimed = _match(thread, wrap_ups, names)
+    def aged(text: str) -> dict:
+        hits, mark, _claimed = _match(text, wrap_ups, names)
         if not hits:
-            return ("first=?\tlast=?\tage=?\t"
-                    "(no match found in a wrap-up — check it is still live)")
-        tentative = tentative or mark == "~"
-        first, last = min(hits), max(hits)
-        age = current - last
-        stale = "STALE" if age >= stale_after else ""
-        return (f"first{mark}{first}\tlast{mark}{last}"
-                f"\tage{mark}{age}\t{stale}")
+            return {"first": None, "last": None, "age": None,
+                    "stale": False, "likely": False}
+        last = max(hits)
+        return {"first": min(hits), "last": last, "age": current - last,
+                "stale": current - last >= stale_after, "likely": mark == "~"}
 
     # A PC's copy of a visible shared thread that involves them (or the
     # party) prints once, as shared; a hidden shared one shares nothing
@@ -1347,36 +1339,86 @@ def thread_report(files, current: int, chapter, vault: Path,
             shared_texts.setdefault(" ".join(t.text.split()), set()).update(
                 [""] if t.party
                 else [_pc_key(n) for n in t.involves])
-    if shared:
-        lines.append("--- Shared (Campaign Overview) ---")
-    for t in shared:
-        who = ("the party" if t.party else ", ".join(t.involves)
-               or "(none named)")
-        mark = " (hidden)" if t.hidden else ""
-        lines.append(f"{t.text}{mark}\t{tags(t.text)}\tinvolves: {who}")
-
-    if not pcs:
-        lines.append("(no active PC entities found)")
+    out_shared = [{"text": t.text, "hidden": bool(t.hidden),
+                   "party": bool(t.party), "involves": list(t.involves),
+                   **aged(t.text)} for t in shared]
+    out_pcs = []
     for rel, text in pcs:
-        lines.append(f"--- {Path(rel).stem} ---")
-        # Each thread whole on one line, as `vw threads` matches it; a
-        # hidden one (in or next to hidden text) is shown but marked, since
-        # `vw threads` refuses it.
         pc_items = pc_thread_items(text)
+        entry: dict = {"pc": rel, "name": Path(rel).stem, "threads": [],
+                       "empty": None}
         if not pc_items:
-            lines.append("(none)" if has_pc_threads(text)
-                         else "(no ## Current Status Open threads)")
+            entry["empty"] = ("none" if has_pc_threads(text)
+                              else "no-section")
+            out_pcs.append(entry)
             continue
-        own = 0
         stem = _pc_key(Path(rel).stem)
         for item in pc_items:
             flat = " ".join(item.text.split())
             if shared_texts.get(flat, set()) & {"", stem}:
                 continue  # printed once, as shared
-            own += 1
-            mark = " (hidden)" if item.hidden else ""
-            lines.append(f"{item.text}{mark}\t{tags(item.text)}")
-        if not own:
+            entry["threads"].append({"text": item.text,
+                                     "hidden": bool(item.hidden),
+                                     **aged(item.text)})
+        if not entry["threads"]:
+            entry["empty"] = "shared-only"
+        out_pcs.append(entry)
+    dormant = [{"text": t.text, "hidden": bool(t.hidden),
+                "party": bool(t.party), "involves": list(t.involves),
+                "since": t.dormant or None}
+               for t in shared_threads(overview_text, DORMANT)]
+    unlisted = [{"session": n, "text": bullet}
+                for n, bullet in unlisted_wrapup_threads(files, chapter, vault)]
+    return {"current": current, "shared": out_shared, "pcs": out_pcs,
+            "dormant": dormant, "unlisted": unlisted}
+
+
+def thread_report(files, current: int, chapter, vault: Path,
+                  dormant: str = "all") -> str:
+    """The Campaign Overview's shared Open Threads, then per-PC Open-threads
+    ages against Wrap-Up Unresolved Threads / PC Carry-Forward bullets,
+    the Dormant Threads (`dormant`: `all` or `may-wake`, see
+    `dormant_lines`), plus wrap-up bullets that never made it onto any
+    thread list (thread-decay candidates). The words of `thread_data`.
+    """
+    data = thread_data(files, current, chapter, vault)
+    lines = ["===== Threads ====="]
+    tentative = False
+
+    def tags(t: dict) -> str:
+        nonlocal tentative
+        if t["first"] is None:
+            return ("first=?\tlast=?\tage=?\t"
+                    "(no match found in a wrap-up — check it is still live)")
+        mark = "~" if t["likely"] else "="
+        tentative = tentative or t["likely"]
+        stale = "STALE" if t["stale"] else ""
+        return (f"first{mark}{t['first']}\tlast{mark}{t['last']}"
+                f"\tage{mark}{t['age']}\t{stale}")
+
+    if data["shared"]:
+        lines.append("--- Shared (Campaign Overview) ---")
+    for t in data["shared"]:
+        who = ("the party" if t["party"] else ", ".join(t["involves"])
+               or "(none named)")
+        mark = " (hidden)" if t["hidden"] else ""
+        lines.append(f"{t['text']}{mark}\t{tags(t)}\tinvolves: {who}")
+
+    if not data["pcs"]:
+        lines.append("(no active PC entities found)")
+    for pc in data["pcs"]:
+        lines.append(f"--- {pc['name']} ---")
+        # Each thread whole on one line, as `vw threads` matches it; a
+        # hidden one (in or next to hidden text) is shown but marked, since
+        # `vw threads` refuses it.
+        if pc["empty"] in ("none", "no-section"):
+            lines.append("(none)" if pc["empty"] == "none"
+                         else "(no ## Current Status Open threads)")
+            continue
+        for t in pc["threads"]:
+            mark = " (hidden)" if t["hidden"] else ""
+            lines.append(f"{t['text']}{mark}\t{tags(t)}")
+        if pc["empty"] == "shared-only":
             lines.append("(only threads held in the shared list, above)")
 
     if tentative:
@@ -1384,8 +1426,8 @@ def thread_report(files, current: int, chapter, vault: Path,
                         "not the same text: check it)")
     lines.extend(dormant_lines(files, current, chapter, dormant, vault))
     lines.append("--- Wrap-up threads not on any thread list ---")
-    orphans = [f"session {n}\t{bullet}"
-               for n, bullet in unlisted_wrapup_threads(files, chapter, vault)]
+    orphans = [f"session {u['session']}\t{u['text']}"
+               for u in data["unlisted"]]
     lines.extend(orphans if orphans else ["(none)"])
 
     return "\n".join(lines)
@@ -2231,6 +2273,12 @@ def build_parser() -> argparse.ArgumentParser:
              "vault-relative); the Wrap-Up read is the one before it in "
              "chapter and session order. Default: the latest Wrap-Up.")
     ap.add_argument(
+        "--json", action="store_true",
+        help="with --threads: the threads as JSON (the run sheet's Threads "
+             "section reads it): shared, pcs, dormant and unlisted, each "
+             "thread with its first, last and age (null with no Wrap-Up "
+             "match), stale, likely and hidden.")
+    ap.add_argument(
         "--brief", action="store_true",
         help="default mode only: Wrap-Up with the reconcile-provenance "
              "blocks stubbed (Memorable Moments; Name Conflicts, "
@@ -2268,6 +2316,9 @@ def _bundle(argv: list[str] | None, outlines: Outlines) -> int:
         print("error: --brief applies to the default bundle only",
               file=sys.stderr)
         return 2
+    if args.json and not args.threads:
+        print("error: --json applies to --threads only", file=sys.stderr)
+        return 2
     if args.before and not args.carry:
         print("error: --before applies to --carry only", file=sys.stderr)
         return 2
@@ -2303,8 +2354,14 @@ def _bundle(argv: list[str] | None, outlines: Outlines) -> int:
 
     # Session prep is the GM's job; a vault kept by a player has none.
     if setting_or_builtin(args.vault, "vault.kept_by") == "player":
-        print("This vault is kept by a player (vault.kept_by: player), so "
-              "there is no session prep to gather.")
+        notice = ("This vault is kept by a player (vault.kept_by: player), "
+                  "so there is no session prep to gather.")
+        if args.json:
+            # --json promises JSON on stdout or a failure: the run sheet's
+            # Threads section says this line as its reason (#932 review)
+            print(notice, file=sys.stderr)
+            return 1
+        print(notice)
         return 0
 
     files = list(vault_files(args.vault))
@@ -2358,6 +2415,11 @@ def _bundle(argv: list[str] | None, outlines: Outlines) -> int:
     current = chosen["n"] if chosen else (args.session or 0)
     chapter = chosen["chapter"] if chosen else None
     upcoming = current + 1
+
+    # the threads as data, and nothing else on stdout (the run sheet reads it)
+    if args.threads and args.json:
+        print(json.dumps(thread_data(files, current, chapter, args.vault)))
+        return 0
 
     if chosen:
         note = "".join(f"\n{w}" for w in warnings)

@@ -27,7 +27,7 @@ const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
 const { readSideColours } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
-const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread } = require('../processor');
+const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
@@ -380,7 +380,25 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   const folderMapped = (rel) => !Object.keys(folderMap).length || !rel.includes('/') || mapFolder(rel.slice(0, rel.lastIndexOf('/')), folderMap) !== null;
   // The one publish decision, for a map and for a person's note alike.
   const publishes = (rel) => publishesPage(decidePage({ rel, frontmatter: fmOf(rel) }, { rel, publishConfig, manifest, folderMapped: folderMapped(rel) }));
-  const showableMaps = !manifestRead ? [] : allMaps.filter((m) => !gmHalves.has(m) && publishes(m)).sort();
+  // The handouts that may be Shown (#919): the site's papers (document, its alias handout, prop), not maps and not a
+  // GM's copy, that the player site publishes as a full page (a stub page shows its name only). A prop also as the
+  // site reveals it: withheld, it is unrevealed (props/collection.js), so never Shown (PRENTICE review 1).
+  const PAPERS = new Set(['document', 'handout', 'prop']);
+  const showableDoc = (p) => {
+    const fm = fmOf(p);
+    const type = low(fm.type);
+    if (!PAPERS.has(type) || isMap(p) || GM_SUFFIX.test(stemOf(p)) || !publishes(p) || publishMode(fm) === 'stub') return false;
+    return type !== 'prop' || !isWithheld(fm);
+  };
+  // The strict publish settings, read once: the Hand over lists and the seen list below all need them.
+  let strict = null;
+  if (manifestRead) { try { strict = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps }); } catch { strict = null; } }
+  // a paper under a folder player_site.hide.folders names is never on the player site, so never Shown (#932 review);
+  // with the settings unread, no paper can be told safe
+  const hiddenDir = (rel) => matchExcludedDir(rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', strict.exclude_dirs);
+  const showableDocs = !manifestRead || !strict ? [] : index.notes().filter((p) => showableDoc(p) && !hiddenDir(p)).sort();
+  // a map too: one under a hidden folder is never Shown (#932 review, the same gap the papers had)
+  const showableMaps = !manifestRead || !strict ? [] : allMaps.filter((m) => !gmHalves.has(m) && publishes(m) && !hiddenDir(m)).sort();
   for (const p of maps) {
     playerVersionWarning(p);
     pair(p, playerFor.get(p));
@@ -496,16 +514,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   } else {
     // The strict answer, for a name the players will read: the player site is on, the note is not under a
     // hidden folder, and the page decision is made with the config-shaped settings (exclude_drafts and the
-    // rest), as the build makes it. The maps list above keeps its own, looser, reading.
-    let strict = null;
-    try { strict = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps }); } catch { strict = null; }
+    // rest), as the build makes it. The Hand over lists above take only its hidden folders, not its site switch.
     if (!strict) {
       model.warnings.push({ kind: 'seen-list', note: null, text: 'the publish settings could not be read: no foe starts seen, and names from earlier sessions are not read either' });
     } else {
       const strictMap = strict.folder_map && typeof strict.folder_map === 'object' ? strict.folder_map : {};
       const strictMapped = (rel) => !Object.keys(strictMap).length || !rel.includes('/') || mapFolder(rel.slice(0, rel.lastIndexOf('/')), strictMap) !== null;
       const publishesToPlayers = (rel) => strict.switches.site === true
-        && !matchExcludedDir(rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', strict.exclude_dirs)
+        && !hiddenDir(rel)
         && publishesPage(decidePage({ rel, frontmatter: fmOf(rel) }, { rel, publishConfig: strict, manifest, folderMapped: strictMapped(rel) }));
       // With no Plan, a session not filed yet reads every session up to and including `after` (as readCarried does).
       model.seenFrom = readSeen({
@@ -514,6 +530,12 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     }
   }
   // What the players' screen needs of each: its own name (never the stem) and its picture.
+  model.showableDocs = showableDocs;
+  model.docNotes = Object.fromEntries(showableDocs.map((m) => {
+    const mfm = fmOf(m);
+    const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
+    return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: low(mfm.doc_type), withheld: isWithheld(mfm), portrait: portraitOf(m) }];
+  }));
   model.mapNotes = Object.fromEntries(showableMaps.map((m) => {
     const mfm = fmOf(m);
     const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
