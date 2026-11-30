@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+const { rowBoxOn } = require('./helpers/row-damage-box');
 const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
@@ -224,6 +225,8 @@ async function start() {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-layout-'));
   made.push(vault);
   fs.cpSync(FIXTURE, vault, { recursive: true });
+  // these tests type into the rows' damage box (#916: a setting, off unless set)
+  rowBoxOn(vault);
   const picked = pickSession(listSessions(vault), SESSION, vault);
   assert.ok(picked.session, picked.error);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party: PARTY, deps: { delayMs: 20, log: () => {} } });

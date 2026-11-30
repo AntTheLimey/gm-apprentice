@@ -12,6 +12,7 @@ const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
+const { rowBoxOn } = require('./helpers/row-damage-box');
 const { blankRow } = require('../lib/run-sheet/web/fight-math');
 const { sane, where, picked, landing, arrowStatus } = require('./helpers/fight-layout');
 
@@ -46,6 +47,8 @@ async function start(which, more, edit) {
   const v = VAULTS[which];
   const vault = copyFixture(v.fixture);
   made.push(vault);
+  // these tests type into the rows' damage box (#916: a setting, off unless set)
+  rowBoxOn(vault);
   if (edit) edit(vault);
   const picked = pickSession(listSessions(vault), v.session, vault);
   assert.ok(picked.session, picked.error);

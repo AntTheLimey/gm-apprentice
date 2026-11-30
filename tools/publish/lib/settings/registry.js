@@ -135,6 +135,14 @@ const REGISTRY = [
     left_out: '`#646870`',
   },
 
+  // How the run sheet's fight takes damage: the acting panel's Damage / healing controls always; the old type-in box
+  // on every row only when this is on (#916).
+  {
+    name: 'vault.run_sheet.row_damage_box', type: 'switch', default: false, group: 'vault',
+    does: 'Whether each fight row on the run sheet keeps the type-in damage box (`-12`, `9 cut skull`, `f-3`) beside its HP. Off, damage and healing go in the acting panel\'s Damage / healing controls',
+    left_out: 'Off',
+  },
+
   // Numbers the vault scripts (not the site build) read
   {
     name: 'vault.stale_after_sessions', type: 'number', integer: true, min: 1, default: 3, group: 'vault',

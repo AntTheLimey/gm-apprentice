@@ -374,6 +374,13 @@
       dropKept();
       applySides();
     });
+    // Another window turned the fight rows' damage box on or off (#916): the vault's answer, drawn here too.
+    es.addEventListener('row-damage-box', (ev) => {
+      const d = data(ev);
+      if (!G.model || typeof d.on !== 'boolean' || G.model.rowDamageBox === d.on) return;
+      G.model.rowDamageBox = d.on;
+      render();
+    });
     es.addEventListener('save-failed', () => { G.saveFailed = true; indicator(); });
     es.addEventListener('state', (ev) => {
       const d = data(ev);

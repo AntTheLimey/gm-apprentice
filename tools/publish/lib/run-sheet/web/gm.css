@@ -417,6 +417,22 @@ ol.to .ds { font: 500 .7rem var(--mono); white-space: nowrap; }
 .act .hitchips .hloc { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .act .hitchips .hloc .lab { font-size: .7rem; color: var(--muted); white-space: nowrap; }
 .act .hitchips .hloc select { font: 600 .72rem var(--mono); min-width: 0; max-width: 100%; }
+/* the panel's Damage / healing controls (#916): an amount, its pool, GURPS's type and place, ½ and Res, the buttons, and
+   a line saying what Apply will do; the setting that puts the type-in box back on every row under them */
+.act .pdmg { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: 500 .72rem var(--mono); }
+.act .pdmg.pset { border: 0; padding: 0; }
+.act .pdmg .prow { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; }
+.act .pdmg .lab { color: var(--muted); white-space: nowrap; }
+.act .pdmg .pamt { width: 7rem; font: 600 .8rem var(--mono); padding: 1px 4px; }
+.act .pdmg .psel { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.act .pdmg select { font: 600 .72rem var(--mono); min-width: 0; max-width: 100%; }
+.act .pdmg .tg { padding: 1px 6px; }
+.act .pdmg .dmgbox { display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: center; }
+.act .pdmg .dmgbox .offer { font: 650 .72rem var(--mono); padding: 0 8px; border-color: var(--bad); color: var(--bad); background: var(--bg); }
+.act .pdmg .ppre { margin: 0; overflow-wrap: anywhere; }
+.act .pdmg .ppre.bad { color: var(--bad); }
+.act .pdmg .ppre.muted { color: var(--muted); }
+.act .pdmg .rowbox { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: .68rem; }
 /* GURPS's defences (Task 14): each as it stands this turn, a tap rolls it; moved by a cause it is underlined, its
    causes in the title; a used Block is struck through, and asks once before a second */
 ol.to .defs { display: inline-flex; gap: 2px; }

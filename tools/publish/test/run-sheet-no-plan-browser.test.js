@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+const { rowBoxOn } = require('./helpers/row-damage-box');
 const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
@@ -71,6 +72,8 @@ function rewriteAll(dir, fn) {
 async function startRec({ crlf = false, prepped = null, noPlace = false, underscored = false, pcOnly = false, fileDelayMs = 0, threads = false, handouts = false } = {}) {
   const vault = copyRecordFixture({ crlf });
   made.push(vault);
+  // a test here types into a row's damage box (#916: a setting, off unless set)
+  rowBoxOn(vault);
   // #919: two handouts, one with a picture
   if (handouts) {
     fs.mkdirSync(path.join(vault, 'Documents'), { recursive: true });
