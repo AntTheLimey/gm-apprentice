@@ -1398,7 +1398,18 @@
     detect: onRow((s, f, r, a, at) => {
       if (r.kind !== 'foe' && r.kind !== 'ally') return;
       r.undetected = !a.on;
-      if (r.undetected) { r.seen = false; r.seenTick = false; }
+      if (r.undetected) {
+        r.seen = false;
+        r.seenTick = false;
+        // its number goes with it, so a foe added later never skips one (#933 review); before the fight starts,
+        // the rest of its run are numbered again, so an ambusher set up hidden leaves no gap ("Guard 2, Guard 3").
+        // Once it runs, the players have seen those numbers: they stay.
+        if (!f.started) {
+          const key = FM.unseenKey(r.word || '');
+          for (const x of f.rows) if (x !== r && FM.sideOfRow(x) && FM.unseenKey(x.word || '') === key) x.unseenN = null;
+        }
+        r.unseenN = null;
+      }
       touch(r, at);
       numberUnseen(f);
     }),

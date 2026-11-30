@@ -659,6 +659,27 @@ describe('the players\' order: Next and Out from the fight\'s turn rule (CodeRab
     assert.deepStrictEqual([lurker.undetected, lurker.seen], [false, true]);
     assert.ok(forPlayers(m, s, {}).panels[0].order.rows.some((r) => r.name === 'Lurker'));
   });
+  // #933 review: with one row the players see, a hidden foe's turn leaves that row current and never Next as well
+  it('on a hidden turn with one visible row, that row is current and not Next', () => {
+    const order = forPlayers(m, st([pc, foe('Lurker', { seen: false, undetected: true })], 'Lurker'), {}).panels[0].order.rows;
+    assert.deepStrictEqual(order.map((r) => [r.name, r.current, r.next]), [['Ann', true, false]]);
+  });
+  // #933 review: a foe hidden before the fight starts leaves no gap in its run's numbers (an ambusher set up hidden);
+  // once it runs, the numbers the players have seen stay. Either way the hidden foe gives its number up.
+  it('hidden before the start, the run is numbered again; hidden once it runs, the numbers stay', () => {
+    const RS = require('../lib/run-sheet/web/state');
+    const unseen = (id, n) => foe(id, { seen: false, addedNew: false, word: 'someone', unseenN: n });
+    const names = (started) => {
+      const base = st([pc, unseen('T1', 1), unseen('T2', 2), unseen('T3', 3)], 'p');
+      base.fight.started = started;
+      let s = { ...RS.emptyState({ stateId: 's', session: 'x', plan: 'p' }), ...base };
+      s = RS.reduce(s, { id: 'h', type: 'detect', fight: 'f', row: 'T1', on: false }, '2026-11-30T15:00:00.000Z');
+      assert.strictEqual(s.fight.rows.find((r) => r.id === 'T1').unseenN, null, 'its number goes with it');
+      return forPlayers(m, s, {}).panels[0].order.rows.map((r) => r.name);
+    };
+    assert.deepStrictEqual(names(false), ['Ann', 'Someone 1', 'Someone 2'], 'before the start: no gap');
+    assert.deepStrictEqual(names(true), ['Ann', 'Someone 2', 'Someone 3'], 'running: as the players saw them');
+  });
   it('a Lair whose owners are all Out is skipped: struck, never next', () => {
     const v = forPlayers(m, st([pc, foe('Dragon', { out: true, lair: true }), { id: 'L', kind: 'lair', name: 'Lair action', in: true, ini: 20, of: ['Dragon'], conds: [] }, foe('Guard')], 'p'), {});
     const rows = v.panels[0].order.rows;

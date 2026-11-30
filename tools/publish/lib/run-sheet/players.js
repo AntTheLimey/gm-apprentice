@@ -241,6 +241,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
         if (!r.undetected && r.in && FM.takesTurn(r, f.rows)) { shownTurn = r.id; break; }
       }
     }
+    // the row shown as current is never Next as well: with one visible row, a hidden turn would light it (#933 review)
+    if (nextId !== null && nextId === shownTurn) nextId = null;
     // a number is fixed under the row's own word; one that disagrees with the model's word (or repeats) is
     // dropped, and every foe is numbered again by the model's word in the stored order
     // a foe made up tonight with "+ New", seen: its typed name, plain (#897 k)

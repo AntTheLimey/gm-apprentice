@@ -4134,6 +4134,19 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).seen === true && p.saved === "Saved" && p.pending === 0`);
       names = await order();
       assert.ok(names.includes('Security Guard 2'), `named again: ${names}`);
+      // #933 review: a letter typed on the closed pick waits for the typing to stop; another window's change redraws
+      // the page in that wait, and the choice typed is still set (it used to be dropped with the old list)
+      const g2sel = `select[data-fvis="${guard2}"]`;
+      await page.evaluate(`document.querySelector(${q(g2sel)}).focus()`);
+      const g1 = named(p, 'Security Guard 1');
+      const typedAt = Date.now();
+      await page.key('u');
+      await fromOther(run, [{ type: 'status', fight: p.fight.id, row: g1.id, add: 'Stunned' }]);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(g1.id)}).conds.includes("Stunned")`);
+      assert.ok(Date.now() - typedAt < 700, `the other change landed inside the wait (${Date.now() - typedAt} ms): else this proves nothing`);
+      p = await until(page, `(() => { const r = p.fight.rows.find((x) => x.id === ${q(guard2)}); return r.seen === false && !r.undetected; })() && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.ok(!names.includes('Security Guard 2'), `unnamed through the redraw: ${names}`);
       // CodeRabbit #908: "add hidden" waits for a new foe; adding someone from the cast leaves it on
       await tap(page, '#fAddHidden');
       await page.waitFor('document.querySelector("#fAddHidden").getAttribute("aria-pressed") === "true"');

@@ -3157,7 +3157,12 @@
       // mid-word never drops the letters typed so far ("u" then "n" would land on named)
       if (visTyped && visTyped.el === t && performance.now() - visTyped.at < VIS_TYPE_MS) {
         clearTimeout(visTimer);
-        visTimer = setTimeout(() => { if (t.isConnected) pickVis(t); }, VIS_TYPE_MS);
+        // a redraw in the wait puts a new list in its place, holding the letters' choice (gm.js update): that one is set
+        const id = d.fvis;
+        visTimer = setTimeout(() => {
+          const el = t.isConnected ? t : document.querySelector(`select[data-fvis="${CSS.escape(id)}"]`);
+          if (el) pickVis(el);
+        }, VIS_TYPE_MS);
         return;
       }
       pickVis(t);
@@ -3217,7 +3222,7 @@
     if (t.dataset.fvis !== undefined) {
       if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { visTyped = { el: t, at: performance.now() }; return; }
       if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(visTimer); pickVis(t); }
-      if (ev.key === 'Escape') { const r = rowById(t.dataset.fvis); if (r) t.value = visOf(r); }
+      if (ev.key === 'Escape') { clearTimeout(visTimer); const r = rowById(t.dataset.fvis); if (r) t.value = visOf(r); }
       return;
     }
     if (ev.key === 'Enter' && t.value) { ev.preventDefault(); pickStatus(t); return; }
