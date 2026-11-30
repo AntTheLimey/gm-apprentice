@@ -1964,10 +1964,12 @@
   }
   // A note's connections in the drawer (#915): the player site's tabs and groups (People: Knows, Allied with…), each
   // item a link that opens its note here; the GM's whole view, so a tie the site keeps back shows too
+  const CX_OPEN_MAX = 20;
   function connectionsHTML(m) {
     if (!m || (!(m.tabs || []).length && !(m.mentions || []).length)) return '';
     const item = (it) => `<li>${it.outputPath ? link(it.outputPath, it.title) : esc(it.title)}${it.kind ? ` <span class="note">${esc(it.kind)}</span>` : ''}${it.tone ? ` <span class="chip cx-${esc(it.tone)}">${esc(it.tone)}</span>` : ''}${(it.lines || []).map((l) => `<span class="cx-line">${esc(l)}</span>`).join('')}${it.sessions ? ` <span class="note">${esc(it.sessions.count)} session${it.sessions.count === 1 ? '' : 's'}</span>` : ''}</li>`;
-    const tabs = (m.tabs || []).map((t) => `<details class="cx-tab" open><summary>${esc(t.label)} (${t.groups.reduce((n, g) => n + g.items.length, 0)})</summary>${t.groups.map((g) => `<h4 class="lab">${esc(g.label)}</h4><ul class="cx-list">${g.items.map(item).join('')}</ul>`).join('')}</details>`).join('');
+    // a tab opens by itself only while it is short: a PC's can hold a hundred (PRENTICE #915 review)
+    const tabs = (m.tabs || []).map((t) => { const n = t.groups.reduce((k, g) => k + g.items.length, 0); return `<details class="cx-tab"${n <= CX_OPEN_MAX ? ' open' : ''}><summary>${esc(t.label)} (${n})</summary>${t.groups.map((g) => `<h4 class="lab">${esc(g.label)}</h4><ul class="cx-list">${g.items.map(item).join('')}</ul>`).join('')}</details>`; }).join('');
     const mentions = (m.mentions || []).length ? `<details class="cx-tab"><summary>Mentions (${m.mentions.reduce((n, g) => n + g.items.length, 0)})</summary>${m.mentions.map((g) => `<h4 class="lab">${esc(g.label)}</h4><ul class="cx-list">${g.items.map(item).join('')}</ul>`).join('')}</details>` : '';
     return `<section class="cx" id="dconn"><h3>Connections</h3>${tabs}${mentions}</section>`;
   }
