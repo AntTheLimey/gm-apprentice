@@ -406,4 +406,54 @@ function isEmpty(model) {
   return !model || (model.tabs.length === 0 && model.mentions.length === 0);
 }
 
-module.exports = { buildConnections, edgesOf, isEmpty, TABS, markdownLinkLabels, targetRef, eventTies, participantsOf };
+// The lists a session or chapter page gathers beside its written ties: who appeared and what happened in a session
+// (from its Wrap-Up when it has one, #276), and the sessions a chapter holds. One copy for the player build and the
+// run sheet's drawer (#915). Returns Map(page -> [{ group, page }]) for the pages that have any.
+function extrasFor(page, pages, backlinks, hubPairs) {
+  const extras = [];
+  if (page.frontmatter.type === 'session') {
+    // A hub whose body is withheld (#276) takes its NPCs and events from the
+    // Wrap-Up — who actually appeared — since its own links were prep, not play.
+    const source = (hubPairs && hubPairs.get(page)) || page;
+    const appearedIn = (p) => backlinksOf(backlinks, p).some(b => b.outputPath === source.outputPath);
+    for (const p of pages) if (p.frontmatter.type === 'npc' && appearedIn(p)) extras.push({ group: 'Appearing', page: p });
+    for (const p of pages) if (p.frontmatter.type === 'event' && appearedIn(p)) extras.push({ group: 'Events', page: p });
+  }
+  if (page.frontmatter.type === 'chapter') {
+    // All three comparisons below are author-typed `chapter:` ref vs filename-derived
+    // title, matched with `===`/`includes` rather than through a lookup table, so both
+    // sides are canonicalized to NFC here (#139) — otherwise an accented chapter lists
+    // no sessions.
+    const chapterTitle = canonicalNfc(String(page.frontmatter.title || page.displayTitle || ''));
+    const chapterTitleNorm = chapterTitle.toLowerCase();
+    const chapterFileTitle = canonicalNfc(page.title);
+    const chapterFilename = chapterFileTitle.replace(/_/g, ' ');
+    for (const p of pages) {
+      if (p.frontmatter.type !== 'session') continue;
+      // A labelled link names its chapter by the target; its label is words to match on too.
+      const chapterLink = linkText(p.frontmatter.chapter || '');
+      const chapterRef = canonicalNfc(chapterLink.key.trim());
+      if (!chapterRef) continue;
+      if (chapterRef === chapterFileTitle      // 1. the filename stem (e.g. "Chapter_1_Overview")
+        || chapterRef === chapterFilename      // 2. the stem with underscores as spaces
+        // 3. case-insensitive substring: the chapter's display title appears in the session's
+        //    chapter ref (e.g. "Harbour" in "Chapter 1 — Harbour: The Lantern Guild")
+        || (chapterTitleNorm && (chapterRef.toLowerCase().includes(chapterTitleNorm)
+          || canonicalNfc(chapterLink.words).toLowerCase().includes(chapterTitleNorm)))) {
+        extras.push({ group: 'Sessions', page: p });
+      }
+    }
+  }
+  return extras;
+}
+
+function connectionExtrasOf(pages, { backlinks, hubPairs } = {}) {
+  const out = new Map();
+  for (const page of pages) {
+    const extras = extrasFor(page, pages, backlinks, hubPairs);
+    if (extras.length) out.set(page, extras);
+  }
+  return out;
+}
+
+module.exports = { buildConnections, connectionExtrasOf, edgesOf, isEmpty, TABS, markdownLinkLabels, targetRef, eventTies, participantsOf };

@@ -1679,7 +1679,7 @@ function buildSite(options) {
   // What each page's subject is connected to (lib/connections.js), built once from the
   // published list. The pairs handed over are `hubWrapUps` (hub page -> its Wrap-Up, only
   // for hubs in `pages`), not the raw `hubPairs`, which also pairs unpublished hubs.
-  const { buildConnections } = require('./connections');
+  const { buildConnections, connectionExtrasOf } = require('./connections');
   const connectionExtras = new Map();
   // A name's page in any spelling, and whether a name is a note at all (published or not): a tie or a participant
   // that names a note with no page is the Keeper's side of the story, and is left off the page (#476).
@@ -1691,47 +1691,7 @@ function buildSite(options) {
   // The lists a session or chapter page gathers (who appeared, what happened, which sessions
   // a chapter holds). `for(page)` reads `connectionExtras` lazily, so filling it after the
   // index is built is sound; nothing asks for a model until a page renders.
-  function connectionExtrasFor(page) {
-    const extras = [];
-    if (page.frontmatter.type === 'session') {
-      // A hub whose body is withheld (#276) takes its NPCs and events from the
-      // Wrap-Up — who actually appeared — since its own links were prep, not play.
-      const source = hubWrapUps.get(page) || page;
-      const appearedIn = (p) => backlinksOf(backlinks, p).some(b => b.outputPath === source.outputPath);
-      for (const p of pages) if (p.frontmatter.type === 'npc' && appearedIn(p)) extras.push({ group: 'Appearing', page: p });
-      for (const p of pages) if (p.frontmatter.type === 'event' && appearedIn(p)) extras.push({ group: 'Events', page: p });
-    }
-    if (page.frontmatter.type === 'chapter') {
-      // All three comparisons below are author-typed `chapter:` ref vs filename-derived
-      // title, matched with `===`/`includes` rather than through a lookup table, so both
-      // sides are canonicalized to NFC here (#139) — otherwise an accented chapter lists
-      // no sessions.
-      const chapterTitle = canonicalNfc(String(page.frontmatter.title || page.displayTitle || ''));
-      const chapterTitleNorm = chapterTitle.toLowerCase();
-      const chapterFileTitle = canonicalNfc(page.title);
-      const chapterFilename = chapterFileTitle.replace(/_/g, ' ');
-      for (const p of pages) {
-        if (p.frontmatter.type !== 'session') continue;
-        // A labelled link names its chapter by the target; its label is words to match on too.
-        const chapterLink = linkText(p.frontmatter.chapter || '');
-        const chapterRef = canonicalNfc(chapterLink.key.trim());
-        if (!chapterRef) continue;
-        if (chapterRef === chapterFileTitle      // 1. the filename stem (e.g. "Chapter_1_Overview")
-          || chapterRef === chapterFilename      // 2. the stem with underscores as spaces
-          // 3. case-insensitive substring: the chapter's display title appears in the session's
-          //    chapter ref (e.g. "Harbour" in "Chapter 1 — Harbour: The Lantern Guild")
-          || (chapterTitleNorm && (chapterRef.toLowerCase().includes(chapterTitleNorm)
-            || canonicalNfc(chapterLink.words).toLowerCase().includes(chapterTitleNorm)))) {
-          extras.push({ group: 'Sessions', page: p });
-        }
-      }
-    }
-    return extras;
-  }
-  for (const page of pages) {
-    const extras = connectionExtrasFor(page);
-    if (extras.length) connectionExtras.set(page, extras);
-  }
+  for (const [page, extras] of connectionExtrasOf(pages, { backlinks, hubPairs: hubWrapUps })) connectionExtras.set(page, extras);
 
   // Where the timeline actually lives. Decided after field filtering — so an excluded
   // `in_game_date` can't resurrect a timeline the GM meant to suppress — but before the nav
