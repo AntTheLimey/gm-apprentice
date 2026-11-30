@@ -1506,8 +1506,9 @@
     const made = find();
     if (!made) return;
     const key = made.key;
-    act({ type: 'openPanel', group: key });
+    // the Show destination first, so the redraw the panel brings marks it (CodeRabbit #930)
     touch(key);
+    act({ type: 'openPanel', group: key });
   }
 
   // A two-click button: the first click arms it (3 s), the second does it.
@@ -2505,10 +2506,11 @@
     const t = ev.target;
     // a person's Show pick holds through a redraw until Show (#913)
     if (t && t.dataset && t.dataset.pshowat) {
+      const was = (G.ui.pshowPick || {})[t.dataset.pshowat];
       G.ui.pshowPick = { ...(G.ui.pshowPick || {}), [t.dataset.pshowat]: t.value };
-      // Another place…: its search opens in place of Show. Never focused for the GM: a closed list changes on each
-      // letter typed to it, and the rest of the letters would land in the search
-      if (t.value === 'find') update();
+      // Another place…: its search opens in place of Show, and Show comes back on leaving it (CodeRabbit #930). Never
+      // focused for the GM: a closed list changes on each letter typed to it, and the rest would land in the search
+      if (t.value === 'find' || was === 'find') update();
       return;
     }
     if (!t || !t.closest || !t.closest('#coloursMenu')) return;
@@ -2674,10 +2676,11 @@
   document.addEventListener('toggle', (ev) => {
     const el = ev.target;
     if (!(el instanceof HTMLDetailsElement)) return;
+    const wasOpen = mem.get(`fold:${el.dataset.fold}`) === '1';
     if (el.dataset.ra) mem.set(`ra:${el.dataset.ra}`, el.open ? null : 'closed');
     if (el.dataset.fold) mem.set(`fold:${el.dataset.fold}`, el.open ? '1' : null);
-    // All places is drawn only while open (#913)
-    if (el.dataset.fold === 'rec-allplaces') update();
+    // All places is drawn only while open (#913); a redraw's open fold fires toggle too, so only a change redraws
+    if (el.dataset.fold === 'rec-allplaces' && wasOpen !== el.open) update();
   }, true);
 
   document.addEventListener('keydown', (ev) => {

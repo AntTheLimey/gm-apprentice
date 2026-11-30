@@ -1080,15 +1080,17 @@ describe('Places, Possible scenes and People rows act (#913)', { skip: browserSk
       const fold = '#places details[data-fold="rec-allplaces"] summary';
       await press(fold, 'All places');
       await page.waitFor('document.querySelector("input[data-apfilter]")');
+      // a place not up yet, by the name the list shows it under: the filter keeps it, and its Show puts it up
+      const pick = await page.evaluate('(() => { const b = document.querySelector(".allplaces [data-pshowplace]"); const a = b && b.closest("li").querySelector("a[data-note]"); return a ? a.textContent.trim() : null; })()');
+      assert.ok(pick, 'All places lists a place not up yet, with Show');
       await page.click('input[data-apfilter]');
-      await page.type('salt');
-      await page.waitFor('Array.from(document.querySelectorAll(".allplaces li a[data-note]")).every((a) => /salt/i.test(a.textContent))');
+      await page.type(pick.slice(0, 5));
+      const want = JSON.stringify(pick.slice(0, 5).toLowerCase());
+      await page.waitFor(`(() => { const r = Array.from(document.querySelectorAll(".allplaces li a[data-note]")); return r.length > 0 && r.every((a) => a.textContent.toLowerCase().includes(${want})); })()`);
       const before = (await view()).panels.length;
       const first = '.allplaces [data-pshowplace]';
-      if (await page.evaluate(`document.querySelector(${JSON.stringify(first)}) !== null`)) {
-        await press(first, 'All places\' Show');
-        assert.strictEqual((await view()).panels.length, before + 1);
-      }
+      await press(first, 'All places\' Show');
+      assert.strictEqual((await view()).panels.length, before + 1);
       assert.deepStrictEqual((await probe(page)).errors, []);
       assert.strictEqual(await noSideways(page), true);
     });
