@@ -937,3 +937,20 @@ describe('the handouts Hand over may Show (#919)', () => {
       ['Documents/Brass Key.md', 'Documents/Harbour Pass.md', 'Documents/Torn Letter.md']);
   });
 });
+
+// #932 review: a paper under a folder player_site.hide.folders names is not on the player site, so Hand over never
+// offers it, though its own page decision would publish it
+describe('Hand over and hidden folders (#932 review)', () => {
+  it('a document under a hidden folder is not offered; the same note elsewhere is', () => {
+    const dir = copyRecordFixture();
+    made.push(dir);
+    for (const d of ['Documents', 'Secret Papers']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    const note = (d, name) => fs.writeFileSync(path.join(dir, d, `${name}.md`), `---\nname: ${name}\ntype: document\n---\n\nWords.\n`);
+    note('Documents', 'Open Letter');
+    note('Secret Papers', 'Hidden Letter');
+    fs.appendFileSync(path.join(dir, '_meta', 'vault-config.yaml'), '  hide:\n    folders:\n      - Secret Papers\n');
+    const docs = readRecord(dir, session()).showableDocs;
+    assert.ok(docs.includes('Documents/Open Letter.md'), 'the open one is offered');
+    assert.ok(!docs.includes('Secret Papers/Hidden Letter.md'), 'the hidden one is not');
+  });
+});

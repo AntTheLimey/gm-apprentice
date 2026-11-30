@@ -2368,5 +2368,9 @@ describe('the open threads (#919)', () => {
     const crash = `process.stderr.write('Traceback (most recent call last):\\n  File "x.py", line 1\\nValueError: no vault here\\n'); process.exit(1)`;
     const py = await start(copyOf(), undefined, { threadsCmd: [process.execPath, '-e', crash] });
     assert.deepStrictEqual((await req(py.port, 'GET', '/api/threads')).json, { threads: null, why: 'ValueError: no vault here' });
+    // a warning before the traceback: still the traceback's last line (#932 review)
+    const warned = `process.stderr.write('UserWarning: an old setting\\nTraceback (most recent call last):\\n  File "x.py", line 1\\nValueError: no vault here\\n'); process.exit(1)`;
+    const pw = await start(copyOf(), undefined, { threadsCmd: [process.execPath, '-e', warned] });
+    assert.deepStrictEqual((await req(pw.port, 'GET', '/api/threads')).json, { threads: null, why: 'ValueError: no vault here' });
   });
 });

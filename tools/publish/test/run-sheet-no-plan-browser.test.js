@@ -78,6 +78,8 @@ async function startRec({ crlf = false, prepped = null, noPlace = false, undersc
     fs.copyFileSync(path.join(__dirname, 'fixtures', 'run-sheet-players', '_attachments', 'gate-map.png'), path.join(vault, '_attachments', 'torn-letter.png'));
     fs.writeFileSync(path.join(vault, 'Documents/Torn Letter.md'), '---\nname: Torn Letter\ntype: document\ndoc_type: letter\nportrait: "[[torn-letter.png]]"\n---\n\nA letter, torn.\n');
     fs.writeFileSync(path.join(vault, 'Documents/Ship Manifest.md'), '---\nname: Ship Manifest\ntype: document\ndoc_type: contract\n---\n\nA list of cargo.\n');
+    // and a map, so Hand over holds both lists (#932 review: one no-panel note, not the Plan's as well)
+    fs.writeFileSync(path.join(vault, 'Documents/Harbour Map.md'), '---\nname: Harbour Map\ntype: document\ndoc_type: map\nportrait: "[[torn-letter.png]]"\n---\n\nThe harbour.\n');
   }
   // Task 11b, F11: a vault whose notes are named by their stems with `_` (Canticle's shape): Mirren's PC note is
   // Mirren_Fell, with no name of its own, and a follow-up links an NPC note Ottilie_Marsh
@@ -1127,10 +1129,14 @@ describe('Threads and Hand over with no Plan (#919)', { skip: browserSkip() }, (
       const again = await page.click('#threadsFresh');
       assert.ok(again.inView && again.hit, `↻ takes the click: ${JSON.stringify(again)}`);
       await page.waitFor('document.querySelector("#threads .threads li")');
+      // no panel up: Hand over says once why there is no Show, in the no-Plan words (#932 review)
+      const notes = await page.evaluate('Array.from(document.querySelectorAll("#handover p.note"), (n) => n.textContent)');
+      assert.deepStrictEqual(notes, ["Put a PC or a place on the players' screen to have a panel to show them on."]);
+      assert.match(await page.evaluate('document.getElementById("handover").textContent'), /Harbour Map/);
       // Hand over: both handouts listed; the one with no picture has no Show
       await page.click('#where .wrow [data-wshow]');
       await settled(page);
-      const ho = await page.evaluate('Array.from(document.querySelectorAll("#handover .maps li"), (li) => [li.querySelector("a").textContent, Boolean(li.querySelector("[data-docshow]"))])');
+      const ho = await page.evaluate('Array.from(document.querySelectorAll("#handover ul.maps:first-of-type li"), (li) => [li.querySelector("a").textContent, Boolean(li.querySelector("[data-docshow]"))])');
       assert.deepStrictEqual(ho, [['Ship Manifest', false], ['Torn Letter', true]]);
       const btn = '#handover [data-docshow="Documents/Torn Letter.md"]';
       await page.evaluate(`document.querySelector(${JSON.stringify(btn)}).scrollIntoView({ block: 'center' })`);

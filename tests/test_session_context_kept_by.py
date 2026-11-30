@@ -49,6 +49,14 @@ class SessionContextKeptByTests(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(r.stdout.strip(), LINE)
 
+    def test_threads_json_fails_with_the_line(self):
+        """#932 review: --threads --json prints no prose on stdout; the line
+        goes to stderr with a failing exit, for the run sheet to say."""
+        r = run(make(self, "player"), "--threads", "--json")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(r.stderr.strip(), LINE)
+
     def test_kept_by_gm_gathers_as_before(self):
         r = run(make(self, "gm"), "--brief")
         self.assertNotIn("kept by a player", r.stdout)

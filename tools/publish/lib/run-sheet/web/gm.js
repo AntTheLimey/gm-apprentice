@@ -1226,7 +1226,7 @@
     const docs = G.model.showableDocs || [];
     const info = (p) => (G.model.docNotes || {})[p] || {};
     const list = docs.length ? `<h4 class="lab">Handouts to show</h4><ul class="maps">${docs.map((p) => `<li>${link(p, info(p).name || stem(p))} ${info(p).portrait ? backdropBtn(p, group, 'data-docshow') : '<span class="note">no picture yet</span>'}</li>`).join('')}</ul>` : '';
-    const maps = mapsHTML();
+    const maps = mapsHTML({ noteless: true });
     if (!list && !maps) return '<p class="muted">No handouts or maps the player site publishes.</p>';
     // no panel up: the reason the buttons are missing, maps or not (PRENTICE review 6)
     return `${list}${maps}${group ? '' : '<p class="note">Put a PC or a place on the players\' screen to have a panel to show them on.</p>'}`;
@@ -1326,11 +1326,12 @@
     return `${partyWhereHTML(d)}${list.length ? handoutsHTML(list) : '<p class="muted">Nothing to hand over.</p>'}${mapsHTML()}`;
   }
   // The maps the player site would publish (decision 9), each with Show to the focused group's panel.
-  function mapsHTML() {
+  // noteless: the caller says its own no-panel note (the no-Plan Hand over, #932 review), so the Plan's is left out
+  function mapsHTML({ noteless = false } = {}) {
     const maps = showableMaps();
     if (!maps.length) return '';
     const group = focusedGroup();
-    return `<h4 class="lab">Maps to show</h4><ul class="maps">${maps.map((p) => `<li>${link(p, mapName(p))} ${backdropBtn(p, group, 'data-mapshow')}</li>`).join('')}</ul>${group ? '' : '<p class="note">Place a PC at a beat to have a panel to show them on.</p>'}`;
+    return `<h4 class="lab">Maps to show</h4><ul class="maps">${maps.map((p) => `<li>${link(p, mapName(p))} ${backdropBtn(p, group, 'data-mapshow')}</li>`).join('')}</ul>${group || noteless ? '' : '<p class="note">Place a PC at a beat to have a panel to show them on.</p>'}`;
   }
   function handoutsHTML(list) {
     return `<ul class="pts">${list.map((x) => {

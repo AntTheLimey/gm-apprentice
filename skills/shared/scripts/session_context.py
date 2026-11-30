@@ -2354,8 +2354,14 @@ def _bundle(argv: list[str] | None, outlines: Outlines) -> int:
 
     # Session prep is the GM's job; a vault kept by a player has none.
     if setting_or_builtin(args.vault, "vault.kept_by") == "player":
-        print("This vault is kept by a player (vault.kept_by: player), so "
-              "there is no session prep to gather.")
+        notice = ("This vault is kept by a player (vault.kept_by: player), "
+                  "so there is no session prep to gather.")
+        if args.json:
+            # --json promises JSON on stdout or a failure: the run sheet's
+            # Threads section says this line as its reason (#932 review)
+            print(notice, file=sys.stderr)
+            return 1
+        print(notice)
         return 0
 
     files = list(vault_files(args.vault))

@@ -391,7 +391,13 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     if (!PAPERS.has(type) || isMap(p) || GM_SUFFIX.test(stemOf(p)) || !publishes(p) || publishMode(fm) === 'stub') return false;
     return type !== 'prop' || !isWithheld(fm);
   };
-  const showableDocs = !manifestRead ? [] : index.notes().filter(showableDoc).sort();
+  // The strict publish settings, read once: the Hand over list and the seen list below both need them.
+  let strict = null;
+  if (manifestRead) { try { strict = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps }); } catch { strict = null; } }
+  // a paper under a folder player_site.hide.folders names is never on the player site, so never Shown (#932 review);
+  // with the settings unread, no paper can be told safe
+  const hiddenDir = (rel) => matchExcludedDir(rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', strict.exclude_dirs);
+  const showableDocs = !manifestRead || !strict ? [] : index.notes().filter((p) => showableDoc(p) && !hiddenDir(p)).sort();
   for (const p of maps) {
     playerVersionWarning(p);
     pair(p, playerFor.get(p));
@@ -508,15 +514,13 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     // The strict answer, for a name the players will read: the player site is on, the note is not under a
     // hidden folder, and the page decision is made with the config-shaped settings (exclude_drafts and the
     // rest), as the build makes it. The maps list above keeps its own, looser, reading.
-    let strict = null;
-    try { strict = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps }); } catch { strict = null; }
     if (!strict) {
       model.warnings.push({ kind: 'seen-list', note: null, text: 'the publish settings could not be read: no foe starts seen, and names from earlier sessions are not read either' });
     } else {
       const strictMap = strict.folder_map && typeof strict.folder_map === 'object' ? strict.folder_map : {};
       const strictMapped = (rel) => !Object.keys(strictMap).length || !rel.includes('/') || mapFolder(rel.slice(0, rel.lastIndexOf('/')), strictMap) !== null;
       const publishesToPlayers = (rel) => strict.switches.site === true
-        && !matchExcludedDir(rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '', strict.exclude_dirs)
+        && !hiddenDir(rel)
         && publishesPage(decidePage({ rel, frontmatter: fmOf(rel) }, { rel, publishConfig: strict, manifest, folderMapped: strictMapped(rel) }));
       // With no Plan, a session not filed yet reads every session up to and including `after` (as readCarried does).
       model.seenFrom = readSeen({
