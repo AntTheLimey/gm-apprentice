@@ -77,7 +77,10 @@ const poolNow = (v) => {
 // bracket holds stays with its figure (`Armour 2 (coat, helmet)`): its commas and stops are not between figures.
 // A figure's name may be written in words (`Damage Bonus +1D4`, `Dexterity 60`, #927): the CoC reader's own names.
 const FIGURE = String.raw`(?:Damage Bonus|Hit Points|Magic Points|Sanity|Strength|Constitution|Size|Dexterity|Intelligence|Power|Willpower|Appearance|Education|STR|CON|SIZ|DEX|INT|POW|APP|EDU|HP|MP|SAN|Luck|DB|Build|Move|MOV|Armou?r|ST|DX|IQ|HT|Will|Per|FP|Speed|Basic Speed|Dodge|Parry|Block|DR|AC|Init(?:iative)?)`;
-const FIGURE_AT = new RegExp(String.raw`(?:^|[\s,.;|*])${FIGURE}\b[\s*:]*[+-]?\d`, 'g');
+// A figure counts when its value is a number (`DEX 60`, `+1D4`) that no lowercase word runs on from (`Move 8 miles` is
+// prose, not MOV), or `none` (`Armour none`). The number is taken whole before that check (the lookahead and \1), so
+// `Move 85 miles` cannot pass by stopping at the 8.
+const FIGURE_AT = new RegExp(String.raw`(?:^|[\s,.;|*])${FIGURE}\b[\s*:]*(?:[+-]?(?=(\d[\dD.+\-]*))\1(?![ \t]+[a-z])|none\b)`, 'g');
 function oneFigureALine(line) {
   if (/^\s*\|/.test(line) || (line.match(FIGURE_AT) || []).length < 2) return [line];
   const HELD = { ',': '\u0001', ';': '\u0002', '|': '\u0003', '\u00b7': '\u0004', '.': '\u0005', ' ': '\u0006', '\t': '\u0007' };

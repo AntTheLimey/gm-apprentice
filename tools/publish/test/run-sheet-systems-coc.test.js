@@ -350,10 +350,18 @@ describe('CoC block words', () => {
       ['STR 50 CON 55 DEX 65 Armour 2 (coat, helmet), Damage Bonus +1D4', '2 (coat, helmet)', '+1D4'],
       ['STR 50 CON 55 DEX 65 Damage Bonus +1D4', null, '+1D4'],
       ['STR 50 CON 55 DEX 65 Armour 1 DB +1D4', '1', '+1D4'],
+      ['STR 50 CON 55 DEX 65 Armour none Damage Bonus +1D4', null, '+1D4'],
     ];
     for (const [line, armour, db] of rows) {
       const n = nums(line);
       assert.deepEqual([n.str, n.dex, n.armour, n.db], [50, 65, armour, db], line);
+    }
+    // a lone `Armour none` still lets the Damage Bonus after it split off (CodeRabbit on #928)
+    assert.equal(nums('Armour none Damage Bonus +1D4').db, '+1D4');
+    // prose that happens to hold figure words before numbers stays prose (CodeRabbit on #928)
+    for (const prose of ['Move 8 miles. Power 5 generators.', 'Move 8 miles. POW 5 generators.']) {
+      const n = nums(prose);
+      assert.deepEqual([n.pow, n.siz, n.str], [null, null, null], prose);
     }
     const words = nums('Strength 70 Constitution 65 Size 60 Dexterity 55 Intelligence 50 Power 45 Hit Points 12 Sanity 40');
     assert.deepEqual([words.str, words.con, words.siz, words.dex, words.int, words.pow, words.hp, words.san], [70, 65, 60, 55, 50, 45, 12, 40]);
