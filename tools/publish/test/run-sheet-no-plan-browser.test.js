@@ -151,8 +151,8 @@ const railInPageOrder = (page) => page.evaluate(`(() => { const ids = Array.from
 const cardTitles = (page, group) => page.evaluate(`Array.from(document.querySelectorAll('#scenes [data-cards="${group}"] .card h3'), (h) => h.textContent.trim())`);
 
 const BEFORE_MOVE = ['Where they are', 'Coming up', 'Odalys Venn', 'Harl Brannock', 'Unsigned notes: someone keeps slipping', 'Corvin Tash',
-  'Places', 'People', 'The PCs', 'End of the night'];
-const AFTER_MOVE = ['Where they are', 'Coming up', 'Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Places', 'People', 'The PCs', 'End of the night'];
+  'Places', 'People', 'Threads', 'Hand over', 'The PCs', 'End of the night'];
+const AFTER_MOVE = ['Where they are', 'Coming up', 'Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Places', 'People', 'Threads', 'Hand over', 'The PCs', 'End of the night'];
 
 describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
   for (const width of WIDTHS) {
@@ -177,8 +177,8 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         assert.strictEqual(await page.evaluate('document.getElementById("rtitle").placeholder'), '29 Nov 2026');
         assert.match(await page.evaluate('document.querySelector("label[for=rtitle]").textContent'), /Tonight's title \(optional\)/);
         assert.match(await page.evaluate('document.querySelector("#rleft").textContent'), /^Points to land and If-they need a Plan\.$/);
-        // the Plan sheet's sections are not drawn
-        assert.strictEqual(await page.evaluate('Boolean(document.getElementById("run") || document.getElementById("handover"))'), false);
+        // the Plan sheet's sections are not drawn (Hand over is the no-Plan one since #919: no Plan's handouts list)
+        assert.strictEqual(await page.evaluate('Boolean(document.getElementById("run") || document.querySelector("#handover [data-hand], #handover .where-party"))'), false);
         // the players' preview, with nobody placed, says so without the Plan's word "beat"
         assert.match(await page.evaluate('document.getElementById("side").textContent'), /Nobody is placed yet: the players see the campaign's name\./);
         // the party came from the last Wrap-Up, not tonight's
