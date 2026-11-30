@@ -13,7 +13,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Added
 
-- The run sheet: a foe has three states for the players: named, unnamed (its unseen word, as before), or undetected, off the players' screen altogether until the GM detects it. One button on the row steps through them; an undetected foe takes no number and Next passes it. Foes known only by their unseen word now show on the players' scene card too ("Someone ×3").
+- The run sheet: a foe has three states for the players: named, unnamed (its unseen word, as before), or undetected, off the players' screen altogether until the GM detects it. A pick on the row sets each at once; an undetected foe takes no number, Next passes it, and on its turn the order shows no empty turn. Foes known only by their unseen word now show on the players' scene card too ("Someone ×3").
 
 ## [1.12.169] — 2026-11-30
 
