@@ -432,6 +432,7 @@ ol.to .ds { font: 500 .7rem var(--mono); white-space: nowrap; }
 .act .pdmg .ppre { margin: 0; overflow-wrap: anywhere; }
 .act .pdmg .ppre.bad { color: var(--bad); }
 .act .pdmg .ppre.muted { color: var(--muted); }
+.act .pdmg [hidden] { display: none; }
 .act .pdmg .rowbox { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: .68rem; }
 /* GURPS's defences (Task 14): each as it stands this turn, a tap rolls it; moved by a cause it is underlined, its
    causes in the title; a used Block is struck through, and asks once before a second */

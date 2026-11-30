@@ -2066,6 +2066,29 @@
     el.classList.toggle('bad', Boolean(p.bad));
     el.classList.toggle('muted', !p.text);
   }
+  // GURPS's lists as the controls stand: each place labelled for the type (one it cannot hit turned off), the place list
+  // off with no type (raw injury has none), the side shown for a place that has one; then the preview.
+  function syncPanelLists(id) {
+    const W = wounding();
+    const p = peOf(id);
+    const loc = document.querySelector(`#acting ${attr('data-fploc', id)}`);
+    if (W && loc) {
+      for (const o of Array.from(loc.options)) {
+        const opt = locationOption(W, o.value, p.type);
+        if (o.textContent !== opt.label) o.textContent = opt.label;
+        if (o.disabled !== opt.disabled) o.disabled = opt.disabled;
+      }
+      loc.disabled = !p.type;
+      if (p.type) loc.removeAttribute('title'); else loc.title = 'Pick a damage type first: raw injury has no location';
+      const at = p.location || 'torso';
+      if (loc.value !== at) loc.value = at;
+      const side = document.querySelector(`#acting ${attr('data-fpside', id)}`);
+      const box = side && side.closest('.pside');
+      if (box) box.hidden = !(p.type && W.locations[at] && W.locations[at].sided);
+      if (side && side.value !== (p.side || '')) side.value = p.side || '';
+    }
+    syncPanel(id);
+  }
   function panelDmgHTML(f, r) {
     const rowLine = `<label class="rowbox" title="The vault's setting (vault.run_sheet.row_damage_box): every window shows it"><input type="checkbox" data-frowbox="1"${rowBox() ? ' checked' : ''}> Type-in damage box on each row</label>`;
     if (rowBox()) return r.kind === 'lair' ? '' : `<div class="pdmg pset">${rowLine}</div>`;
@@ -2105,9 +2128,9 @@
       h += `<div class="prow"><label class="psel"><span class="lab">Type</span><select data-fptype="${esc(id)}" aria-label="${esc(`Damage type for ${name}`)}">`
         + `<option value=""${p.type ? '' : ' selected'}>none (raw injury)</option>${types.map((k) => `<option value="${esc(k)}"${k === p.type ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></label>`
         + `<label class="psel"><span class="lab">Location</span><select data-fploc="${esc(id)}" aria-label="${esc(`Hit location for ${name}`)}"${p.type ? '' : ' disabled title="Pick a damage type first: raw injury has no location"'}>${locs.join('')}</select></label>`;
-      if (p.type && W.locations[at] && W.locations[at].sided) {
-        h += `<label class="psel"><span class="lab">Side</span><select data-fpside="${esc(id)}" aria-label="${esc(`Side for ${name}`)}"><option value="">either</option>${(W.sides || []).map((x) => `<option value="${esc(x)}"${x === p.side ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
-      }
+      // the side, for a place that has one (an arm, a leg); drawn always, shown for such a place (syncPanelLists)
+      const sided = Boolean(p.type && W.locations[at] && W.locations[at].sided);
+      h += `<label class="psel pside"${sided ? '' : ' hidden'}><span class="lab">Side</span><select data-fpside="${esc(id)}" aria-label="${esc(`Side for ${name}`)}"><option value="">either</option>${(W.sides || []).map((x) => `<option value="${esc(x)}"${x === p.side ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
       h += '</div>';
     }
     // the exchange's line (CoC): whose damage and their DB, the DB setting, the range choices, impaling and Extreme
@@ -3387,17 +3410,17 @@
       pickVis(t);
       return;
     }
-    // the panel's lists (#916): kept for the row and drawn again (a type relabels the places, a place may need a side)
-    const pick = d.fptype ?? d.fploc ?? d.fpside ?? d.fppool;
+    // the panel's lists (#916), kept for the row. The pool redraws the panel (its buttons' words, no type for a pool);
+    // a type, place or side changes the lists in place, so a list typed into by its letters keeps them (`cut` past `cr`)
+    if (d.fppool !== undefined) { peOf(d.fppool).pool = t.value || 'hp'; RP.render(); return; }
+    const pick = d.fptype ?? d.fploc ?? d.fpside;
     if (pick !== undefined) {
       const pe = peOf(pick);
       if (d.fptype !== undefined) pe.type = t.value || null;
-      else if (d.fploc !== undefined) { pe.location = t.value === 'torso' ? null : t.value; pe.side = null; } else if (d.fpside !== undefined) pe.side = t.value || null;
-      else pe.pool = t.value || 'hp';
+      else if (d.fploc !== undefined) { pe.location = t.value === 'torso' ? null : t.value; pe.side = null; } else pe.side = t.value || null;
       // a place the new type cannot hit goes back to the torso
-      const w = wounding();
-      if (w && pe.type && pe.location && FM.cannotTarget(FM.hitText({ amount: '1', type: pe.type, location: pe.location }), fightRules())) pe.location = null;
-      RP.render();
+      if (wounding() && pe.type && pe.location && FM.cannotTarget(FM.hitText({ amount: '1', type: pe.type, location: pe.location }), fightRules())) pe.location = null;
+      syncPanelLists(pick);
       return;
     }
     if (d.fstatus !== undefined) {
