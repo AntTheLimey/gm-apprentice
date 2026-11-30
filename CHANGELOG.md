@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.171] — 2026-11-30
+
+### Added
+
+- The run sheet: a note opened in the drawer shows its connections, the same people, places and links the player site's entity pages show.
+
 ## [1.12.170] — 2026-11-30
 
 ### Added
