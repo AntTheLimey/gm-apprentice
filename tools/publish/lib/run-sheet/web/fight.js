@@ -1416,7 +1416,8 @@
       r.kind = side === 'ally' ? 'ally' : 'foe';
       r.neutral = side === 'neutral';
       r.sideFrom = 'you set it';
-      if (side === 'ally') r.seen = true;
+      // an ally is on the players' order by name, so never undetected (PRENTICE #920 review 3)
+      if (side === 'ally') { r.seen = true; r.undetected = false; }
       else if (was === 'ally') {
         const shown = Boolean(r.note && ((s.shownEver && s.shownEver[r.note]) || (s.seenEver && s.seenEver[r.note])));
         const foeStart = r.seenTick === true || r.seenTick === false ? r.seenTick : (shown || Boolean(r.seenFrom));

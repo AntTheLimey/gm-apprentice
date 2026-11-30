@@ -1225,7 +1225,7 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
         assert.ok(!/rolled|made it|failed by/.test(live), `players' screen with the results showing: ${live.slice(0, 200)}`);
         // information only: the row's seen toggle still works with it showing
         // #897 k changed this on purpose: a "+ New" Bouncer starts seen, so the toggle takes it back to unseen
-        await tap(page, `[data-fseen="${b2}"]`);
+        await page.choose(`select[data-fvis="${b2}"]`, 'unnamed');
         p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).seen === false && p.saved === "Saved" && p.pending === 0`);
         assert.strictEqual(await text(page, res), 'Parry 5: rolled 12, failed by 7', 'still there after another control');
         // and Next: on to Bouncer 2's turn, where the line goes
@@ -2679,7 +2679,7 @@ describe('Tab, held rows and Same for all in CoC and GURPS (step 6b Task 23), by
       }
       assert.strictEqual(went.at(-1), '#fNext', `the walk ends on Start: ${went}`);
       for (const id of passed) assert.ok(!went.includes(`data-fini=${id}`), `passed ${id}`);
-      assert.ok(!went.some((w) => w.startsWith('data-fseen')), 'never a seen button');
+      assert.ok(!went.some((w) => w.startsWith('data-fvis')), 'never a visibility pick');
     });
   });
 
@@ -4109,21 +4109,28 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       // seen both ways: the Lurker marked seen goes up by name, a guard marked unseen comes down
       const lurker = named(p, 'Lurker').id;
       const guard2 = named(p, 'Security Guard 2').id;
-      await tap(page, `[data-fseen="${lurker}"]`);
+      // #920: the row's pick sets each state at once (PRENTICE review 1: a cycle passed through the name)
+      await page.choose(`select[data-fvis="${lurker}"]`, 'named');
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(lurker)}).seen === true && p.saved === "Saved" && p.pending === 0`);
-      // #920 changed this on purpose: a named foe clicked goes undetected, off the players' screen altogether
-      await tap(page, `[data-fseen="${guard2}"]`);
+      await page.choose(`select[data-fvis="${guard2}"]`, 'undetected');
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).undetected === true && p.saved === "Saved" && p.pending === 0`);
       names = await order();
       assert.ok(names.includes('Lurker') && !names.includes('Security Guard 2') && names.includes('Security Guard 1'), `both ways: ${names}`);
-      assert.strictEqual(await page.evaluate(`document.querySelector('[data-fseen="${guard2}"]').textContent`), 'undetected');
-      // one more click: detected, by its unseen word; one more: named again
+      assert.strictEqual(await page.evaluate(`document.querySelector('select[data-fvis="${guard2}"]').value`), 'undetected');
+      // detected, by its unseen word; then named again
       const before = names.length;
-      await tap(page, `[data-fseen="${guard2}"]`);
+      await page.choose(`select[data-fvis="${guard2}"]`, 'unnamed');
       p = await until(page, `(() => { const r = p.fight.rows.find((x) => x.id === ${q(guard2)}); return !r.undetected && !r.seen; })() && p.saved === "Saved" && p.pending === 0`);
       names = await order();
       assert.strictEqual(names.length, before + 1, `back on the players' screen by its unseen word: ${names}`);
-      await tap(page, `[data-fseen="${guard2}"]`);
+      assert.ok(!names.includes('Security Guard 2'), `by its word, not its name: ${names}`);
+      // unnamed straight to undetected: it goes, and its name never shows on the way
+      await page.choose(`select[data-fvis="${guard2}"]`, 'undetected');
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).undetected === true && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.strictEqual(names.length, before, `off again: ${names}`);
+      assert.ok(!names.includes('Security Guard 2'), `never named: ${names}`);
+      await page.choose(`select[data-fvis="${guard2}"]`, 'named');
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).seen === true && p.saved === "Saved" && p.pending === 0`);
       names = await order();
       assert.ok(names.includes('Security Guard 2'), `named again: ${names}`);

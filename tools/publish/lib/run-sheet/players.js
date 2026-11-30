@@ -230,6 +230,17 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
         at = nx.row.id;
       }
     }
+    // On an undetected foe's turn the order keeps the last row the players saw act as current (PRENTICE #920
+    // review 2): a turn with nobody in it would tell them someone hidden is acting
+    let shownTurn = f.turn;
+    const turnAt = all.findIndex((r) => r.id === f.turn);
+    if (turnAt >= 0 && all[turnAt].undetected) {
+      shownTurn = null;
+      for (let i = 1; i < all.length; i++) {
+        const r = all[(turnAt - i + all.length) % all.length];
+        if (!r.undetected && r.in && FM.takesTurn(r, f.rows)) { shownTurn = r.id; break; }
+      }
+    }
     // a number is fixed under the row's own word; one that disagrees with the model's word (or repeats) is
     // dropped, and every foe is numbered again by the model's word in the stored order
     // a foe made up tonight with "+ New", seen: its typed name, plain (#897 k)
@@ -251,7 +262,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     const rows = ticked.map((r) => {
       // Out and Next by the fight's own turn rule (CodeRabbit #908: FM.takesTurn and nextLive, as the reducer moves the
       // turn): a Lair whose owners are all Out is skipped; a foe at 0 HP still in the order is neither
-      const base = { ini: isNum(r.ini) ? r.ini : null, current: r.id === f.turn, out: Boolean(r.out) || !FM.takesTurn(r, f.rows), next: r.id === nextId };
+      const base = { ini: isNum(r.ini) ? r.ini : null, current: r.id === shownTurn, out: Boolean(r.out) || !FM.takesTurn(r, f.rows), next: r.id === nextId };
       // a foe's row (#897 b): its name, a wound in words and its statuses, a picture once seen by name; never a number,
       // its place in the order included (`ini` null)
       const foeBase = { ...base, ini: null };

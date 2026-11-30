@@ -640,6 +640,25 @@ describe('the players\' order: Next and Out from the fight\'s turn rule (CodeRab
     const r3 = s.fight.rows.find((r) => r.id === 'Lurker');
     assert.deepStrictEqual([r3.undetected, r3.seen], [true, false]);
   });
+  // PRENTICE #920 review: an undetected foe's turn shows no empty turn; unnamed to undetected never shows the name;
+  // a hidden foe turned ally is on the order
+  it('on an undetected foe\'s turn the last row seen to act stays current; hiding an unnamed foe never names it', () => {
+    const RS = require('../lib/run-sheet/web/state');
+    const rows = [pc, foe('Lurker', { seen: false, undetected: true }), foe('Thug', { seen: false, addedNew: false, name: 'Brother Kell' })];
+    const order = forPlayers(m, st(rows, 'Lurker'), {}).panels[0].order.rows;
+    assert.deepStrictEqual(order.map((r) => [r.name, r.current, r.next]), [['Ann', true, false], ['Someone', false, true]], 'Ann stays current; nobody hidden is');
+    let s = { ...RS.emptyState({ stateId: 's', session: 'x', plan: 'p' }), ...st(rows.map((r) => ({ ...r })), 'p') };
+    // the pick's one step to undetected
+    s = RS.reduce(s, { id: 'h1', type: 'detect', fight: 'f', row: 'Thug', on: false }, '2026-11-29T20:00:00.000Z');
+    const v = forPlayers(m, s, {});
+    assert.ok(!JSON.stringify(v).includes('Brother Kell') && !JSON.stringify(v).includes('Thug'), 'never named on the way');
+    assert.deepStrictEqual(v.panels[0].order.rows.map((r) => r.name), ['Ann']);
+    // a hidden watcher turned ally is on the players' order by name
+    s = RS.reduce(s, { id: 'h2', type: 'setSide', fight: 'f', row: 'Lurker', side: 'ally' }, '2026-11-29T20:01:00.000Z');
+    const lurker = s.fight.rows.find((r) => r.id === 'Lurker');
+    assert.deepStrictEqual([lurker.undetected, lurker.seen], [false, true]);
+    assert.ok(forPlayers(m, s, {}).panels[0].order.rows.some((r) => r.name === 'Lurker'));
+  });
   it('a Lair whose owners are all Out is skipped: struck, never next', () => {
     const v = forPlayers(m, st([pc, foe('Dragon', { out: true, lair: true }), { id: 'L', kind: 'lair', name: 'Lair action', in: true, ini: 20, of: ['Dragon'], conds: [] }, foe('Guard')], 'p'), {});
     const rows = v.panels[0].order.rows;
