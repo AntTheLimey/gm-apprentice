@@ -870,7 +870,10 @@ describe('the audit\'s frustrations on the no-Plan page (Task 9)', { skip: brows
           return { cards: cs.length, links: cs.reduce((n, c) => n + c.querySelectorAll('a[data-note]').length, 0),
             shows: cs.reduce((n, c) => n + Array.from(c.querySelectorAll('button')).filter((b) => /show/i.test(b.textContent + ' ' + b.title)).length, 0) }; })()`);
         assert.ok(cards.cards >= 3 && cards.links >= 3, JSON.stringify(cards));
-        assert.strictEqual(cards.shows, 0, 'no Show on a card');
+        // changed on purpose (#913, Ant: cards must act): a card's Show sits on its own row under the card, never
+        // beside a link, so a near miss still lands on nothing
+        const loose = await page.evaluate(`Array.from(document.querySelectorAll('#scenes .card button, #coming .card button')).filter((b) => /show/i.test(b.textContent + ' ' + b.title) && !b.closest('.cbtns')).length`);
+        assert.strictEqual(loose, 0, 'every card Show is in its own row');
         const a = await page.box('#scenes .card a[data-note]');
         await page.clickAt(a.right + 3, a.top + a.height / 2);
         await page.sleep(300);
@@ -952,14 +955,16 @@ describe('more than one place on the players\' screen (#914)', { skip: browserSk
         assert.strictEqual(JSON.stringify(crewPanel(view)), crewBefore, 'the crew\'s panel is as it was');
         await page.waitFor('document.querySelector("#drawer [data-pclose]") && /On screen/.test(document.querySelector("#drawer [data-pclose]").textContent)');
         await page.key('Escape');
-        // a person Shown now goes to the place just put up (it is the focused panel)
+        // a person Shown on the place just put up
         await page.click('#find');
         await page.type('venn');
         await page.waitFor('document.querySelector("#findHits [data-findhit]")');
         await page.key('Enter');
-        await page.waitFor('document.querySelector("#drawer.open #dshow [data-dshow]")');
+        // #913: the pick starts at where she was last known; Harbour District, just put up, is picked by hand
+        await page.waitFor('document.querySelector("#drawer.open #dshow [data-pshowperson]")');
         await slidIn();
-        await page.click('#drawer #dshow [data-dshow]');
+        await page.choose('#drawer select[data-pshowat^="dr:"]', 'Harbour District');
+        await page.click('#drawer #dshow [data-pshowperson]');
         await settled(page);
         view = await api(run, '/api/players/view');
         assert.deepStrictEqual(view.panels.find((pn) => !pn.pcs.length).people.map((x) => x.name), ['Odalys Venn']);
@@ -992,4 +997,102 @@ describe('more than one place on the players\' screen (#914)', { skip: browserSk
       });
     });
   }
+});
+
+// #913, by real input: the rows act. People's Show starts at the person's last known place and moves them when Shown
+// elsewhere; "Another place…" searches every place; a card's Show puts its people up (its own place when it names one);
+// a place typed in Places goes up by itself, a vault place's name being that place; All places filters and Shows.
+describe('Places, Possible scenes and People rows act (#913)', { skip: browserSkip() }, () => {
+  it('a person\'s Show at their last known place then elsewhere, Another place…, a card\'s Show, New place, All places', async () => {
+    const run = await startRec();
+    const { model } = await api(run, '/api/model');
+    const rec = model.record;
+    await withPage({ width: 1449, height: HEIGHT }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      await page.click('#where .wrow [data-wshow]');
+      await settled(page);
+      const view = () => api(run, '/api/players/view');
+      const at = rec.peopleAt || {};
+      const rows = () => page.evaluate(`Array.from(document.querySelectorAll('#people tbody tr'), (tr) => { const a = tr.querySelector('td:first-child a[data-note]'); const sel = tr.querySelector('select[data-pshowat]'); return a && sel ? { note: a.dataset.note, id: sel.dataset.pshowat, value: sel.value } : null; }).filter(Boolean)`);
+      const centre = (sel) => page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' })`);
+      const press = async (sel, what) => { await centre(sel); const h = await page.click(sel); assert.ok(h.inView && h.hit, `${what} takes the click: ${JSON.stringify(h)}`); await settled(page); };
+      // People: someone last known at a place not up yet; the pick starts there, as a new panel
+      const row = (await rows()).find((r) => model.placeKeys[at[r.note]] && at[r.note] !== rec.whereNow.place);
+      assert.ok(row, `someone last known at a place not up yet: ${JSON.stringify(await rows())}`);
+      const person = row.note;
+      assert.strictEqual(row.value, `p:${at[person]}`, 'the pick starts at their last known place');
+      const show = (r) => `#people button[data-pshowid="${r.id}"]`;
+      await press(show(row), 'Show');
+      assert.strictEqual((await view()).panels.length, 2, 'a panel at their last known place');
+      const keyAt = model.placeKeys[at[person]];
+      assert.ok((await stateOf(run)).panels[keyAt].people.includes(person));
+      // Shown on the crew's panel: they move, off the one they were on
+      const s1 = await stateOf(run);
+      const crewKey = s1.positions[Object.keys(s1.positions)[0]].beat;
+      const sel = `select[data-pshowat="${row.id}"]`;
+      const label = await page.evaluate(`Array.from(document.querySelector(${JSON.stringify(sel)}).options).find((o) => o.value === 'g:${crewKey}').textContent`);
+      await centre(sel);
+      await page.choose(sel, label);
+      await page.waitFor(`document.querySelector(${JSON.stringify(sel)}).value === 'g:${crewKey}'`);
+      await press(show(row), 'Show');
+      const s2 = await stateOf(run);
+      assert.ok(s2.panels[crewKey].people.includes(person) && !s2.panels[keyAt].people.includes(person), 'moved to the crew\'s panel');
+      // Another place…: a search over every place; Enter takes the first hit, a new panel there
+      const other = (await rows()).find((r) => r.note !== person);
+      const osel = `select[data-pshowat="${other.id}"]`;
+      await centre(osel);
+      await page.choose(osel, 'Another place');
+      const find = `input[data-pshowfind="${other.id}"]`;
+      await page.waitFor(`document.querySelector(${JSON.stringify(find)})`);
+      await page.click(find);
+      await page.type('marrow');
+      await page.waitFor(`document.querySelector('[data-pshowhits="${other.id}"] button')`);
+      assert.match(await page.evaluate(`document.querySelector('[data-pshowhits="${other.id}"] button').textContent`), /Marrow Market/);
+      await page.key('Enter');
+      await settled(page);
+      const marrow = model.placeKeys[Object.keys(model.placeKeys).find((n) => /Marrow Market/.test(n))];
+      assert.ok((await stateOf(run)).panels[marrow].people.includes(other.note), `${other.note} on Marrow Market's new panel`);
+      assert.strictEqual((await view()).panels.length, 3);
+      // a card with no place of its own: Show its people, to the focused panel (Marrow Market, just used)
+      const card = rec.cards.find((c) => !(c.places || []).length && (c.people || []).some((p) => p !== person && p !== other.note));
+      assert.ok(card, 'a card naming people and no place');
+      const btn = `[id="card:${card.id}"] [data-cardshow]`;
+      assert.match(await page.evaluate(`document.querySelector(${JSON.stringify(btn)}).textContent`), /^Show its people$/);
+      await press(btn, 'the card\'s Show');
+      const s3 = await stateOf(run);
+      const who = card.people.find((p) => p !== person && p !== other.note);
+      assert.ok(s3.panels[marrow].people.includes(who), `${who} on the focused panel`);
+      assert.strictEqual((await view()).panels.length, 3, 'no panel at anyone\'s last known place');
+      // New place: a name typed now goes up by itself; a vault place's name is that place, never a second one
+      for (const [typed, caption] of [['The Rope Walk', 'The Rope Walk'], ['harbour district', 'Harbour District']]) {
+        await centre('#newPlace');
+        await page.click('#newPlace');
+        await page.type(typed);
+        await page.key('Enter');
+        await settled(page);
+        const vv = await view();
+        assert.ok(vv.panels.some((pn) => pn.caption === caption && !pn.pcs.length), `${caption} is up: ${JSON.stringify(vv.panels.map((pn) => [pn.caption, pn.pcs.length]))} ${JSON.stringify((await stateOf(run)).improvised.map((i) => i.title))}`);
+      }
+      const typedNow = (await stateOf(run)).improvised.filter((i) => i.newPlace).map((i) => i.title);
+      assert.deepStrictEqual(typedNow, ['The Rope Walk'], 'Harbour District is the vault\'s place');
+      // All places: open, filter, Show
+      const fold = '#places details[data-fold="rec-allplaces"] summary';
+      await press(fold, 'All places');
+      await page.waitFor('document.querySelector("input[data-apfilter]")');
+      // a place not up yet, by the name the list shows it under: the filter keeps it, and its Show puts it up
+      const pick = await page.evaluate('(() => { const b = document.querySelector(".allplaces [data-pshowplace]"); const a = b && b.closest("li").querySelector("a[data-note]"); return a ? a.textContent.trim() : null; })()');
+      assert.ok(pick, 'All places lists a place not up yet, with Show');
+      await page.click('input[data-apfilter]');
+      await page.type(pick.slice(0, 5));
+      const want = JSON.stringify(pick.slice(0, 5).toLowerCase());
+      await page.waitFor(`(() => { const r = Array.from(document.querySelectorAll(".allplaces li a[data-note]")); return r.length > 0 && r.every((a) => a.textContent.toLowerCase().includes(${want})); })()`);
+      const before = (await view()).panels.length;
+      const first = '.allplaces [data-pshowplace]';
+      await press(first, 'All places\' Show');
+      assert.strictEqual((await view()).panels.length, before + 1);
+      assert.deepStrictEqual((await probe(page)).errors, []);
+      assert.strictEqual(await noSideways(page), true);
+    });
+  });
 });

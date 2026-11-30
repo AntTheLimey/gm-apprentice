@@ -209,6 +209,18 @@
       for (const pc of pcs) HANDLERS.move(s, { pc, to: { beat: place.key, spot: null, title: place.title } }, at);
       log(s, at, place.key, `${verb(said())} ${place.title}${place.newPlace ? ' (a new place)' : ''}.`, place.title);
     },
+    // A place typed tonight with nobody moved there yet (#913): its place beat, keyed `pn-<action id>` as Move them keys
+    // one, or the night's place of that name again. The page opens its panel next (`openPanel`). One Log line.
+    addPlace(s, a, at) {
+      const name = String(a.name == null ? '' : a.name).replace(/\s+/g, ' ').trim();
+      if (!name) return;
+      if (s.improvised.some((i) => i.newPlace && FM.sameName(i.title, name))) return;
+      // keyed by the action's own id, as Move them keys one (PRENTICE #913 review 5)
+      const key = `pn-${String(a.id != null ? a.id : s.improvised.length + 1).replace(/\./g, '-')}`;
+      if (s.improvised.some((i) => i.key === key)) return;
+      s.improvised.push({ key, title: name, at, place: null, newPlace: true });
+      log(s, at, key, `${name} (a new place).`, name);
+    },
     // Take off (v8, review F13): a place typed tonight that nobody stands at goes, with its lines; never while the
     // running fight is at it or has it behind a panel (review M2).
     unplace(s, a) {

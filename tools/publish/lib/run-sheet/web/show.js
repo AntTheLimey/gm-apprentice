@@ -64,6 +64,8 @@
       if (!a.group || typeof a.note !== 'string' || !a.note) return;
       const p = panelOf(s, a.group);
       if (a.on) {
+        // `move` (#913): one person stands in one place; Shown at another, they leave the panels they were on
+        if (a.move) for (const [k, other] of Object.entries(s.panels)) if (k !== a.group && isObj(other) && Array.isArray(other.people)) other.people = other.people.filter((x) => x !== a.note);
         if (!p.people.includes(a.note)) p.people.push(a.note);
         markShown(s, a.note, at);
       } else p.people = p.people.filter((x) => x !== a.note);

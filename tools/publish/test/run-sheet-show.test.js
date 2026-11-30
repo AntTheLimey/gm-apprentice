@@ -192,6 +192,30 @@ describe('showing things to the players', () => {
     assert.equal(s.panels[SPOT2].backdrop, null, 'End fight takes the place back off');
   });
 
+  // #913: a person Shown with `move` leaves the other panels; without it (the Plan sheet's Show) they stay
+  it('show with move takes the person off the other panels; plain show leaves them', () => {
+    let s = act(move(fresh(), ADA, HUB, SPOT2), { type: 'openPanel', group: FIGHT.key });
+    s = act(s, { type: 'show', group: SPOT2, note: GILT, on: true });
+    const plain = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true });
+    assert.deepEqual([plain.panels[SPOT2].people, plain.panels[FIGHT.key].people], [[GILT], [GILT]]);
+    const moved = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true, move: true });
+    assert.deepEqual([moved.panels[SPOT2].people, moved.panels[FIGHT.key].people], [[], [GILT]]);
+  });
+
+  it('addPlace makes a place typed tonight with nobody there, once a name; its panel opens beside the others', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    let s = act(move(fresh(), ADA, HUB, SPOT2), { type: 'addPlace', name: 'The  Docks', id: 'x-1' });
+    s = act(s, { type: 'addPlace', name: 'the docks', id: 'x-2' });
+    assert.deepEqual(s.improvised.filter((i) => i.newPlace).map((i) => [i.key, i.title]), [['pn-x-1', 'The Docks']], 'one place a name');
+    assert.ok(s.events.some((e) => e.text === 'The Docks (a new place).'));
+    s = act(s, { type: 'openPanel', group: 'pn-x-1' });
+    const v = forPlayers(model, s, {});
+    assert.equal(v.panels.length, 2);
+    assert.ok(v.panels.some((pn) => pn.caption === 'The Docks' && !pn.pcs.length));
+    s = act(s, { type: 'moveGroup', pcs: [BEN], name: 'the Docks' });
+    assert.equal(s.positions[BEN].beat, 'pn-x-1', 'Move them to the name is that place');
+  });
+
   it('a state with no panels yet (a 5a file) takes a show', () => {
     const s = fresh();
     delete s.panels;

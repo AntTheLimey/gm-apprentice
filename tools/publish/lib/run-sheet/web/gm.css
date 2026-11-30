@@ -633,6 +633,14 @@ ol.to .defs input.typed.sm { width: calc(6ch + 8px); }
 .where-rec .movebox { margin-left: 0; min-width: 0; width: 14rem; flex: 0 1 14rem; }
 .card { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 8px 12px; margin: 6px 0 10px; }
 .card h3 { font: 650 1rem/1.3 var(--display); margin: 0 0 4px; }
+/* a card's place and people, and its Show and Fight here (#913) */
+.card .cwho { margin: 4px 0 0; font-size: .86rem; }
+.card .cbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pshow { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.pshow select { max-width: 14em; }
+.allplaces { list-style: none; padding: 0; margin: 4px 0; }
+.allplaces li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 2px 0; }
+.newplace { display: flex; gap: 6px; align-items: center; margin: 8px 0 4px; }
 .card ul { margin: 4px 0; padding-left: 1.2rem; }
 .card.lead .bh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .card.lead .bh h3 { margin: 0; }

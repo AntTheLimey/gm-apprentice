@@ -1932,10 +1932,10 @@ describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)',
         for (const n of [MOTT, EWART]) {
           await page.click(`#scenes a[data-note="${n}"]`);
           // the drawer slides in: the button is pressed once it is wholly on screen and still
-          const at = `(() => { const b = document.querySelector('#drawer.open #dshow [data-dshow="${n}"]'); if (!b) return null; const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.left >= 0 ? Math.round(r.left) : null; })()`;
+          const at = `(() => { const b = document.querySelector('#drawer.open #dshow [data-pshowperson="${n}"]'); if (!b) return null; const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.left >= 0 ? Math.round(r.left) : null; })()`;
           await page.waitFor(at);
           for (let last = null, now = await page.evaluate(at); now !== last; last = now, now = await page.evaluate(at)) await page.sleep(100);
-          await page.click(`#dshow [data-dshow="${n}"]`);
+          await page.click(`#dshow [data-pshowperson="${n}"]`);
           await waitFor(async () => Object.values((await req(port, 'GET', '/api/state')).json.state.panels || {}).some((x) => (x.people || []).includes(n)), `${n} shown`);
           await page.key('Escape');
           await look(); clean(`Show ${n}`);

@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.168] — 2026-11-30
+
+### Added
+
+- The run sheet without a Plan: the rows act. Each Possible scenes card has Show (its place up on the players' screen with its people) and Fight here; each person in People has Show with a place list that starts at where they were last known, and a person Shown at another place moves there. Places has a box for a new place typed now and a folded list of every other place, each with Show and Fight here.
+
 ## [1.12.167] — 2026-11-30
 
 ### Fixed
