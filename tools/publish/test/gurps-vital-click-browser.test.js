@@ -27,6 +27,15 @@ describe('a GURPS sheet\'s HP box, clicked and typed in a browser', { skip: brow
       await page.goto(`file://${file.replace(/\\/g, '/').replace(/^(?=[A-Za-z]:)/, '/')}`);
       const box = '[data-gl-vital="hp"]';
       await page.waitFor(`Boolean(document.querySelector(${JSON.stringify(box)}))`, 10000);
+      // the page laid out and settled before the clicks are aimed: loaded, the box where it was a moment ago, and the
+      // box itself at its centre (a click aimed while late fonts or pictures moved it met whatever came under it)
+      await page.waitFor(`document.readyState === "complete" && (() => {
+        const e = document.querySelector(${JSON.stringify(box)}); const r = e.getBoundingClientRect();
+        const at = [Math.round(r.left), Math.round(r.top), Math.round(r.width)].join(',');
+        const still = window.__vitalAt === at; window.__vitalAt = at;
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return still && (top === e || e.contains(top));
+      })()`, 10000);
       const before = await page.evaluate(`document.querySelector(${JSON.stringify(box)}).value`);
       assert.match(before, /^\d+$/, 'the box starts at the sheet\'s HP');
       // the middle, and where a spinner sits (3/4 across and at the right edge)
