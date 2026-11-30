@@ -15,7 +15,11 @@
   // The PCs who share a position, one group each: a beat, or a spot of a beat with more than one (a hub).
   // In run order (the Plan's beats, then the improvised ones; within a beat, the beat itself, then its
   // spots), so a panel stays put when a PC joins it. Off-screen, unplaced and gone PCs are in none.
-  function groupsOf(model, state) {
+  //
+  // `{ open: true }` (#914) also gives each panel the GM opened (`panels[key].open`) where no PC stands yet: a place up
+  // on the players' screen by itself, in the same run order, so it keeps its spot when PCs arrive. Its `pcs` is [].
+  function groupsOf(model, state, { open = false } = {}) {
+    const asked = (state && isObj(state.panels)) ? state.panels : {};
     const beats = (model.beats || []).concat(((state && state.improvised) || []).map((i) => ({ key: i.key, spots: [] })));
     const positions = (state && state.positions) || {};
     const groups = [];
@@ -30,7 +34,7 @@
           const at = hub && pos.spot && spots.some((x) => x.key === pos.spot) ? pos.spot : null;
           return at === slot.spot;
         }).map((p) => p.note);
-        if (pcs.length) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs });
+        if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs });
       }
     }
     return groups;
@@ -84,6 +88,25 @@
     placeOff(s, a) {
       if (!a.group) return;
       panelOf(s, a.group).placeOff = !!a.on;
+    },
+    // A panel of its own for a place (#914), beside the ones already up, PCs there or not. The place beat it is keyed
+    // by is made first, by the page (`improvise`).
+    openPanel(s, a, at) {
+      if (typeof a.group !== 'string' || !a.group) return;
+      const p = panelOf(s, a.group);
+      p.open = true;
+      // its place, when the page names it: shown again if Place on panel had it off, and the players have seen it,
+      // so wrap-up can offer to publish it
+      if (typeof a.place === 'string' && a.place) { p.placeOff = false; markShown(s, a.place, at); }
+    },
+    // Off the players' screen: the panel and what the GM put on it. Never while the running fight shows on it; a panel
+    // PCs stand at stays (theirs), only no longer held open.
+    closePanel(s, a) {
+      if (typeof a.group !== 'string' || !a.group || !isObj(s.panels) || !isObj(s.panels[a.group])) return;
+      if (s.fight && Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group)) return;
+      const here = Object.values(isObj(s.positions) ? s.positions : {}).some((p) => p && !p.off && (p.beat === a.group || p.spot === a.group));
+      if (here) { s.panels[a.group].open = false; return; }
+      delete s.panels[a.group];
     },
   };
 

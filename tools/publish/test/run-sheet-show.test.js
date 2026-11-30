@@ -101,6 +101,97 @@ describe('showing things to the players', () => {
     }
   });
 
+  // #914: a place up on the players' screen by itself, beside the panels already there
+  it('an opened panel shows with nobody there, in run order, beside the others; PCs who arrive join it', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    let s = move(fresh(), ADA, HUB, SPOT2);
+    s = act(s, { type: 'openPanel', group: FIGHT.key });
+    assert.deepEqual(Show.groupsOf(model, s).map((g) => g.key), [SPOT2], 'the groups of PCs alone, as before');
+    const all = Show.groupsOf(model, s, { open: true });
+    const idx = (k) => model.beats.findIndex((b) => b.key === k || (b.spots || []).some((x) => x.key === k));
+    assert.deepEqual(all.map((g) => g.key), [SPOT2, FIGHT.key].sort((a, b) => idx(a) - idx(b)));
+    assert.deepEqual(all.find((g) => g.key === FIGHT.key).pcs, []);
+    const v = forPlayers(model, s, {});
+    assert.equal(v.panels.length, 2, 'two panels: Ada\'s and the opened place');
+    assert.equal(v.layout, 'n2');
+    s = move(s, BEN, FIGHT);
+    assert.deepEqual(Show.groupsOf(model, s, { open: true }).find((g) => g.key === FIGHT.key).pcs, [BEN], 'Ben joins it, one panel');
+    assert.equal(forPlayers(model, s, {}).panels.length, 2);
+  });
+
+  it('closePanel takes an empty panel off; one with PCs stays theirs; never while the fight shows on it', () => {
+    let s = act(move(fresh(), ADA, HUB, SPOT2), { type: 'openPanel', group: FIGHT.key });
+    s = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true });
+    let t = act(s, { type: 'closePanel', group: FIGHT.key });
+    assert.equal(t.panels[FIGHT.key], undefined, 'gone with its people');
+    assert.equal(Show.groupsOf(model, t, { open: true }).length, 1);
+    t = act(move(s, BEN, FIGHT), { type: 'closePanel', group: FIGHT.key });
+    assert.equal(t.panels[FIGHT.key].open, false, 'Ben stands there: the panel is his, no longer held open');
+    assert.deepEqual(t.panels[FIGHT.key].people, [GILT]);
+    t = fightAt(s, FIGHT);
+    const f = RS.reduce(t, { id: `a${++n}`, type: 'fightJoin', fight: t.fight.id, rows: [], tick: [], groups: [FIGHT.key] }, now());
+    const u = act(f, { type: 'closePanel', group: FIGHT.key });
+    assert.equal(u.panels[FIGHT.key].open, true, 'the fight shows on it: it stays');
+  });
+
+  // CodeRabbit, #924: Show of a place puts its place back on a panel that Place on panel had turned off
+  it('openPanel with a place clears Place on panel off; without one it leaves it', () => {
+    let s = act(fresh(), { type: 'placeOff', group: FIGHT.key, on: true });
+    assert.equal(act(s, { type: 'openPanel', group: FIGHT.key }).panels[FIGHT.key].placeOff, true);
+    s = act(s, { type: 'openPanel', group: FIGHT.key, place: GATE });
+    assert.equal(s.panels[FIGHT.key].placeOff, false);
+    assert.ok(s.shownEver[GATE]);
+  });
+
+  it('a place typed tonight is not taken off while its panel is up by itself', () => {
+    let s = act(fresh(), { type: 'moveGroup', pcs: [ADA], name: 'The Docks' });
+    const key = s.improvised.find((i) => i.newPlace).key;
+    s = act(s, { type: 'openPanel', group: key });
+    s = move(s, ADA, FIGHT);
+    let t = act(s, { type: 'unplace', key });
+    assert.ok(t.improvised.some((i) => i.key === key), 'kept: it is on the players\' screen');
+    t = act(act(s, { type: 'closePanel', group: key }), { type: 'unplace', key });
+    assert.ok(!t.improvised.some((i) => i.key === key), 'off the screen, then taken back');
+  });
+
+  // #914, PRENTICE review 5: a hub spot's panel opens by the spot's key; a withheld place's panel goes up without its
+  // name; a state saved before #914 (Fight here's place behind the focused panel) still reads
+  it('a hub spot opens as its own panel by its key, beside a group at another spot', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    let s = move(fresh(), ADA, HUB, SPOT2);
+    s = act(s, { type: 'openPanel', group: SPOT1 });
+    assert.deepEqual(Show.groupsOf(model, s, { open: true }).map((g) => [g.key, g.spot, g.pcs.length]), [[SPOT1, SPOT1, 0], [SPOT2, SPOT2, 1]]);
+    assert.equal(forPlayers(model, s, {}).panels.length, 2);
+  });
+
+  it('a withheld place up by itself shows no name', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const HOUSE = 'Locations/The Gate House.md';
+    const key = model.placeKeys[HOUSE];
+    assert.ok(key, 'the reader keys every vault place');
+    let s = act(fresh(), { type: 'improvise', key, title: 'The Gate House', place: HOUSE, quiet: true });
+    s = act(s, { type: 'openPanel', group: key });
+    const v = forPlayers(model, s, { withheldWords: model.withheldWords });
+    assert.equal(v.panels.length, 1);
+    assert.equal(v.panels[0].caption, null, 'withheld: no caption');
+    assert.ok(!JSON.stringify(v).includes('Gate House'), 'its name is nowhere in the view');
+  });
+
+  it('a fight saved before #914, with its place behind the focused panel, still reads and ends', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    let s = move(fresh(), ADA, HUB, SPOT2);
+    const id = `f${++n}`;
+    const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: FIGHT.key, idBase: id });
+    s = RS.reduce(s, { id, type: 'fightStart', beat: FIGHT.key, title: FIGHT.title, groups: b.groups, rows: b.rows, thresholds: b.thresholds, backdrop: { group: SPOT2, place: GATE } }, now());
+    assert.equal(s.panels[SPOT2].backdrop, GATE);
+    const v = forPlayers(model, s, {});
+    assert.equal(v.panels.length, 1, 'no panel of its own: the old way');
+    assert.equal(v.panels[0].caption, 'The Gate');
+    s = RS.reduce(s, { id: `a${++n}`, type: 'fightEnd', fight: s.fight.id }, now());
+    assert.equal(s.fight, null);
+    assert.equal(s.panels[SPOT2].backdrop, null, 'End fight takes the place back off');
+  });
+
   it('a state with no panels yet (a 5a file) takes a show', () => {
     const s = fresh();
     delete s.panels;

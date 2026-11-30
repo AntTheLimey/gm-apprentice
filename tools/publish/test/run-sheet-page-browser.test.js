@@ -689,8 +689,9 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       await click(page, `${beatSel(model.beats[1].key)} [data-placeoff]`);
       await click(page, '#handover [data-mapshow]');
       await click(page, 'a[data-note="Locations/The Gate.md"]');
-      await page.waitFor('document.querySelector("#drawer.open [data-dshow]")');
-      await click(page, '#drawer [data-dshow]');
+      // the party stands at The Gate: its drawer says the place is up already (#914), with no second Show
+      await page.waitFor('document.querySelector("#drawer.open #dshow") && /on the players. screen/.test(document.querySelector("#drawer #dshow").textContent)');
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#drawer [data-pshowplace], #drawer [data-dshow]").length'), 0);
       const p = await settled(page);
       await shot(page, 'walk-1920');
       assert.deepStrictEqual(p.errors, []);
@@ -774,7 +775,7 @@ describe('Move them and Fight here in a browser', { skip: browserSkip() }, () =>
       assert.ok(!s.improvised.some((i) => i.newPlace), 'taken back');
       // Fight here on The Chapel Yard's tile: the fight is on the Plan's hub beat, with its planned foes
       await page.click(`#places [data-fplace="${YARD}"]`);
-      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p; })()`);
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === "Saved" && p.pending === 0 && p; })()`);
       s = await stateOf(run);
       assert.strictEqual(s.fight.beat, hub.key);
       assert.ok(!s.improvised.some((i) => i.place === YARD), 'no place beat');
@@ -863,6 +864,43 @@ describe('Move them and Fight here in a browser', { skip: browserSkip() }, () =>
 
   // final review O2 and P4.7, by real input: Fight here on a Plan place takes the beat where the focused group
   // stands; with nobody there it ticks nobody, the fight reads as the place, and the group is offered on Add
+  // #914, PRENTICE review 1, by real input: a place put up by itself is the focused panel, but a fight still ticks the
+  // party: a contingency's Fight fights with the focused group of PCs, never with the empty panel
+  // #914, PRENTICE review 1, by real input: a place put up by itself is the focused panel, but Fight here still finds
+  // where the party stands. The Gate has two beats: the party at the first, Fight here is that one (an empty panel's
+  // no PCs would send it to the first unvisited one), with the party ticked
+  it('after Show on a place, Fight here takes the beat the party stands at', async () => {
+    const GATE_NOTE = 'Locations/The Gate.md';
+    const run = await start(FIXTURE, 'Session 02 - The Test');
+    const { model } = await api(run, 'GET', '/api/model');
+    const [gate, , , gate2] = model.beats;
+    assert.strictEqual(gate2.place, GATE_NOTE, 'a second beat at The Gate');
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      await page.click(`${beat(gate.key)} [data-all]`);
+      await settled(page);
+      await page.click('#find');
+      await page.type('north');
+      await page.waitFor('document.querySelector("#findHits [data-findhit]")');
+      await page.key('Enter');
+      await page.waitFor('document.querySelector("#drawer.open [data-pshowplace]") && document.querySelector("#drawer").getBoundingClientRect().right <= innerWidth + 1');
+      const show = await page.click('#drawer [data-pshowplace]');
+      assert.ok(show.inView && show.hit, `Show takes the click: ${JSON.stringify(show)}`);
+      await settled(page);
+      assert.strictEqual((await probe(page)).focusGroup, model.placeKeys['Locations/North/index.md'], 'Show goes to the place now');
+      await page.key('Escape');
+      await page.waitFor('document.querySelector("#drawer").getBoundingClientRect().left >= innerWidth');
+      const fight = await page.click(`#places [data-fplace="${GATE_NOTE}"]`);
+      assert.ok(fight.inView && fight.hit, `Fight here takes the click: ${JSON.stringify(fight)}`);
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === "Saved" && p.pending === 0 && p; })()`);
+      const s = await stateOf(run);
+      assert.strictEqual(s.fight.beat, gate.key, 'the beat the party stands at');
+      assert.deepStrictEqual(s.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [true, true], 'the party fights');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
   it('Fight here takes the beat the party stands at; with nobody there it ticks nobody and offers them on Add', async () => {
     const GATE_NOTE = 'Locations/The Gate.md';
     const run = await start(FIXTURE, 'Session 02 - The Test');
@@ -876,7 +914,7 @@ describe('Move them and Fight here in a browser', { skip: browserSkip() }, () =>
       await settled(page);
       // Ada and Ben at The Gate: Fight here on it is that beat (not the unvisited Scene 4), with its own foes
       await page.click(`#places [data-fplace="${GATE_NOTE}"]`);
-      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p; })()`);
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === "Saved" && p.pending === 0 && p; })()`);
       let s = await stateOf(run);
       assert.strictEqual(s.fight.beat, gate.key);
       const names = s.fight.rows.filter((r) => r.kind !== 'pc' && r.kind !== 'lair').map((r) => r.name);
@@ -900,11 +938,17 @@ describe('Move them and Fight here in a browser', { skip: browserSkip() }, () =>
       assert.match(head, /North/, `the beat's title: ${head}`);
       assert.doesNotMatch(head, /\bindex\b/);
       await page.click(`#places [data-fplace="${GATE_NOTE}"]`);
-      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p; })()`);
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === "Saved" && p.pending === 0 && p; })()`);
       s = await stateOf(run);
       assert.strictEqual(s.fight.beat, gate2.key, 'nobody stands at The Gate: the first unvisited beat there');
       assert.deepStrictEqual(s.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [false, false], 'nobody is ticked');
       assert.deepStrictEqual(s.fight.groups, [gate2.key]);
+      // #914: The Gate goes up as its own panel; the party's panel at North keeps its own place
+      assert.strictEqual(s.panels[gate2.key].open, true, 'The Gate has a panel of its own');
+      assert.ok(!(s.panels[northKey] && s.panels[northKey].backdrop), 'nothing behind the party\'s panel');
+      const view = await api(run, 'GET', '/api/players/view');
+      assert.strictEqual(view.panels.length, 2, 'two panels: the party at North and The Gate');
+      assert.ok(view.panels.some((pn) => !pn.pcs.length && pn.order), 'The Gate\'s panel holds the turn order');
       await page.waitFor('document.querySelector("#side .fin")');
       const fin = await page.evaluate('document.querySelector("#side .fin").textContent');
       assert.match(fin, /The Gate/, 'the fight reads as the place');

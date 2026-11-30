@@ -141,7 +141,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
   const playersRules = () => (model.rules && model.rules.players) || {};
   const order = orderOf();
 
-  const groups = groupsOf(model, st);
+  // every panel the players see: each group of PCs, and each place the GM put up by itself (#914)
+  const groups = groupsOf(model, st, { open: true });
   // every group holding a ticked PC shows the order, not only the groups the fight was started with (proof M2)
   const fightGroups = order ? FM.fightGroupKeys(st.fight, groups) : [];
   const panels = groups.map((g, i) => {
@@ -150,8 +151,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     const own = () => (asked.placeOff ? null : backdrop(placeOf(g)));
     if (typeof asked.backdrop === 'string' && asked.backdrop) {
       const shown = backdrop(asked.backdrop);
-      // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; the
-      // place a fight is at (Fight here) and a place typed tonight have no picture to defer to: their name shows
+      // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place
+      // typed tonight has no picture to defer to: its name shows. `fight.backdrop` is only in states saved before
+      // #914 (Fight here then put the place behind the focused panel; it now opens the place's own panel)
       const fightAt = st.fight && st.fight.backdrop && st.fight.backdrop.group === g.key ? st.fight.backdrop.place : null;
       if (shown && shown.backdrop === null && !typedPlace(asked.backdrop) && asked.backdrop !== fightAt) back = own() || back;
       else back = shown || back;

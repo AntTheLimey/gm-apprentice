@@ -638,6 +638,26 @@ describe('places in the record', () => {
     assert.match(sec.get('Where everyone ended'), /^- \[\[Ada Moss\]\]: \[\[The Gate\]\]$/m);
     assert.strictEqual(sec.get('Improvised beats'), '- [[The Chapel Yard]]', 'Fight here at a place: linked');
   });
+
+  // #914: a place put up on the players' screen as its own panel has been seen: linked, for reveal_scan
+  it('a place Shown as its own panel is linked under Improvised beats, nobody there', () => {
+    const key = model.placeKeys[YARD];
+    let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD, quiet: true }]);
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- The Chapel Yard');
+    s = run([{ type: 'openPanel', group: key, place: YARD }], s);
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]');
+    s = run([{ type: 'closePanel', group: key }], s);
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]', 'still seen once it comes off');
+  });
+
+  // CodeRabbit, #924: a Plan place Shown with nobody there is seen too, under Places the party went
+  it('a Plan place Shown as its own panel, no PC there, is under Places the party went', () => {
+    assert.ok(GATE.place, 'the Gate beat has a place note');
+    let s = run([{ type: 'move', pc: ADA, to: to(model.beats[1]) }]);
+    assert.ok(!/The Gate/.test(sectionsOf(R.tableLogBody(model, s, opts)).get(R.PLACES_WENT) || ''));
+    s = run([{ type: 'openPanel', group: GATE.key, place: GATE.place }], s);
+    assert.match(sectionsOf(R.tableLogBody(model, s, opts)).get(R.PLACES_WENT), /\[\[The Gate\]\]/);
+  });
 });
 
 // final review follow-up: a folder note's place is titled by its folder, in the Table Log too

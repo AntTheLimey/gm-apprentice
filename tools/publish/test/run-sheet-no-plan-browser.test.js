@@ -258,7 +258,7 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         await page.goto(`${run.base}?probe=1`);
         await settled(page);
         await page.click(`#where .wrow [data-fplace="${SALT}"]`);
-        await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p; })()`);
+        await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
         await page.waitFor('document.querySelector("#side .fin .gchip")');
         const p = await probe(page);
         assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [true, true, true, true], 'the four stand there');
@@ -278,7 +278,9 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         await page.goto(`${run.base}?probe=1`);
         await settled(page);
         await page.click(`#coming .lead [data-fplace="${FESTIVAL}"]`);
-        await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p; })()`);
+        // the fight is saved before the next press: its place's own panel goes up first (#914), and the server's
+        // redraw would land under the press (#852's rule)
+        await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
         await page.waitFor('document.querySelector("#side .fadd")');
         const p = await probe(page);
         assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [false, false, false, false], 'nobody stands there');
@@ -286,7 +288,8 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         assert.deepStrictEqual(adds, ['+ the crew at The Salt Inn']);
         const chips = await page.evaluate('Array.from(document.querySelectorAll("#side .fin .gchip"), (c) => c.textContent)');
         assert.ok(chips.every((c) => !c.startsWith('—')), `no empty chip: ${chips.join(' | ')}`);
-        await page.click('#side [data-faddgroup]');
+        const hit = await page.click('#side [data-faddgroup]');
+        assert.ok(hit.inView && hit.hit, `the crew's button takes the press: ${JSON.stringify(hit)}`);
         await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.fight.rows.filter((r) => r.kind === 'pc' && r.in).length === 4 && p; })()`);
         const after = await page.evaluate('Array.from(document.querySelectorAll("#side .fin .gchip"), (c) => c.textContent)');
         assert.strictEqual(after.filter((c) => /Joss/.test(c)).length, 1, `the crew once: ${after.join(' | ')}`);
@@ -910,4 +913,83 @@ describe('the no-Plan fight\'s jot buttons', { skip: browserSkip() }, () => {
     });
   });
 
+});
+
+// #914, by real input: a place goes up on the players' screen as its own panel beside the crew's, a person Shown goes
+// to it, Fight here with nobody there holds the order on it, and its ✕ takes it off. The crew's panel never changes.
+describe('more than one place on the players\' screen (#914)', { skip: browserSkip() }, () => {
+  for (const width of WIDTHS) {
+    it(`Show on a place adds its own panel; Fight here there leaves the crew's alone; On screen ✓ takes it off (${width})`, async () => {
+      const run = await startRec();
+      await withPage({ width, height: HEIGHT }, async (page) => {
+        await page.goto(`${run.base}?probe=1`);
+        await settled(page);
+        await page.click('#where .wrow [data-wshow]');
+        await settled(page);
+        const crewPanel = (v) => v.panels.find((pn) => pn.pcs.length);
+        let view = await api(run, '/api/players/view');
+        assert.strictEqual(view.panels.length, 1);
+        const crewBefore = JSON.stringify(crewPanel(view));
+        // the drawer slides in: a click waits until it stands in the window
+        const slidIn = () => page.waitFor('(() => { const r = document.querySelector("#drawer").getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= 0; })()');
+        const openPlace = async (word, name) => {
+          await page.click('#find');
+          await page.type(word);
+          await page.waitFor('document.querySelector("#findHits [data-findhit]")');
+          await page.key('Enter');
+          await page.waitFor(`document.querySelector("#drawer.open h2") && document.querySelector("#drawer h2").textContent === ${JSON.stringify(name)}`);
+          await slidIn();
+        };
+        await openPlace('harb', 'Harbour District');
+        const show = await page.click('#drawer [data-pshowplace]');
+        assert.ok(show.inView && show.hit, `the drawer's Show takes the click: ${JSON.stringify(show)}`);
+        await settled(page);
+        view = await api(run, '/api/players/view');
+        assert.strictEqual(view.panels.length, 2, 'two panels');
+        assert.strictEqual(view.layout, 'n2');
+        const harbour = view.panels.find((pn) => !pn.pcs.length);
+        assert.strictEqual(harbour.caption, 'Harbour District');
+        assert.strictEqual(JSON.stringify(crewPanel(view)), crewBefore, 'the crew\'s panel is as it was');
+        await page.waitFor('document.querySelector("#drawer [data-pclose]") && /On screen/.test(document.querySelector("#drawer [data-pclose]").textContent)');
+        await page.key('Escape');
+        // a person Shown now goes to the place just put up (it is the focused panel)
+        await page.click('#find');
+        await page.type('venn');
+        await page.waitFor('document.querySelector("#findHits [data-findhit]")');
+        await page.key('Enter');
+        await page.waitFor('document.querySelector("#drawer.open #dshow [data-dshow]")');
+        await slidIn();
+        await page.click('#drawer #dshow [data-dshow]');
+        await settled(page);
+        view = await api(run, '/api/players/view');
+        assert.deepStrictEqual(view.panels.find((pn) => !pn.pcs.length).people.map((x) => x.name), ['Odalys Venn']);
+        assert.deepStrictEqual(crewPanel(view).people, [], 'not on the crew\'s');
+        await page.key('Escape');
+        // Fight here at Harbour District, where nobody stands: the order goes on its panel; the crew's keeps its place
+        await openPlace('harb', 'Harbour District');
+        await page.click('#drawer [data-fplace]');
+        await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
+        view = await api(run, '/api/players/view');
+        assert.strictEqual(view.panels.length, 2);
+        assert.ok(view.panels.find((pn) => !pn.pcs.length).order, 'the order is on Harbour District\'s panel');
+        assert.strictEqual(crewPanel(view).caption, 'The Salt Inn', 'the crew\'s place is not replaced');
+        if (await page.evaluate('document.querySelector("#drawer.open") !== null')) await page.key('Escape');
+        await page.waitFor('!document.querySelector("#drawer.open") && document.querySelector("#drawer").getBoundingClientRect().left >= innerWidth && document.querySelector("#fEnd")');
+        for (let i = 0; i < 2; i++) {
+          const end = await page.click('#fEnd');
+          const over = await page.evaluate(`(() => { const e = document.elementFromPoint(${end.x}, ${end.y}); return e ? e.outerHTML.slice(0, 200) : null; })()`);
+          assert.ok(end.inView && end.hit, `End fight takes click ${i + 1}: ${JSON.stringify(end)} under it: ${over}`);
+        }
+        await page.waitFor(`(() => { const p = ${PROBE}; return p && !p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
+        // its ✕: On screen ✓ in its drawer takes it off; the crew's panel is all that is left
+        await openPlace('harb', 'Harbour District');
+        await page.click('#drawer [data-pclose]');
+        await settled(page);
+        view = await api(run, '/api/players/view');
+        assert.strictEqual(view.panels.length, 1);
+        assert.strictEqual(view.panels[0].caption, 'The Salt Inn');
+        assert.deepStrictEqual((await probe(page)).errors, []);
+      });
+    });
+  }
 });

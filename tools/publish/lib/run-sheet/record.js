@@ -127,10 +127,12 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   // even if they left, or a fight was fought there (Fight here). reveal_scan reads these links and offers to
   // publish an unpublished place: the players have seen it (Ant, Task 7 fix round 1, review I2).
   const visited = (state && state.visited) || {};
+  // a place put up on the players' screen as its own panel (#914) has been seen too
+  const shown = (state && state.shownEver) || {};
   const fought = new Set([...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].map((f) => f && f.beat));
   sec['Improvised beats'] = bullets(d.improvised.map((i) => {
     if (i.newPlace) return `${NEW_PLACE} ${one(i.title)}`;
-    if (typeof i.place === 'string' && i.place && (visited[i.key] || fought.has(i.key))) return placeLink(i.place);
+    if (typeof i.place === 'string' && i.place && (visited[i.key] || fought.has(i.key) || shown[i.place])) return placeLink(i.place);
     return one(i.title);
   }));
   // Places the party went: a Plan beat's place, a hub spot's note, a known place's own beat. A place typed tonight
@@ -149,6 +151,13 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
     } else {
       const note = b.place || (spots[0] && spots[0].note) || null;
       if (note) went.push({ note, at: v.at });
+    }
+  }
+  // a Plan place (or hub spot) the GM put up on the players' screen with Show (#914) has been seen too, no PC there
+  for (const b of beatByKey.values()) {
+    if (!b || b.newPlace) continue;
+    for (const note of [b.place, ...(b.spots || []).map((sp) => sp && sp.note)]) {
+      if (typeof note === 'string' && note && shown[note]) went.push({ note, at: typeof shown[note] === 'string' ? shown[note] : '' });
     }
   }
   went.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));

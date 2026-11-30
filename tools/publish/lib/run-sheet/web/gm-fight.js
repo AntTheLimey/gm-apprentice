@@ -224,18 +224,23 @@
     const id = RP.nextId();
     // a contingency has no PCs of its own: the focused group fights it (decision 13). Fight here ticks only the
     // PCs at the place, and nobody when none stands there (final review P4.7): the focused group is on Add.
-    const focus = RP.focusedGroup();
+    const focus = RP.focusedPcGroup();
     const groups = b.contingency ? [focus].filter(Boolean) : undefined;
     const at = here ? here.at : b.placeBeat ? key : null;
     const built = FM.rowsForFight({ model: model(), derived: d, state: state(), beatKey: key, groups, idBase: id, ...(at ? { at } : {}) });
-    // Fight here puts the place behind the focused group's panel until End fight (P3); a typed place by its key.
-    // PCs who stand there already have it behind theirs.
+    // Fight here where no PC stands (#914): the place goes up as its own panel, beside the others, with the order on
+    // it; no other panel's place changes. PCs who stand there already have it as theirs.
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in);
-    const backdrop = at && focus && nobody ? { group: focus, place: here ? here.place : b.place || b.key } : undefined;
+    const own = at && nobody ? at : null;
+    const groups2 = own && !built.groups.includes(own) ? built.groups.concat(own) : built.groups;
     RP.ui.focus = key;
+    // Show goes to the fight's own panel; who fights is still the focused group of PCs (RP.focusedPcGroup)
+    if (own) RP.ui.focusGroup = own;
     ui.mine = id;
     RP.ui.pane = 'cut';
-    RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: built.groups, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(backdrop ? { backdrop } : {}) });
+    RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight });
+    // after fightStart, so the fight takes the id nextId() reserved for its rows (CodeRabbit, #924)
+    if (own) RP.dispatch({ type: 'openPanel', group: own, place: here ? here.place : b.place || null });
     // the pane opens at its top, whatever the run sheet's scroll was (review F3)
     RP.paneTop();
     const g = state().fight;
@@ -274,7 +279,7 @@
     // a night with no Plan: the crew the sheet has not placed stand where the record has them first (Task 8, P7)
     if (model().record && RP.placeCrew) RP.placeCrew();
     // the beat or spot where a PC of the focused group stands now, else the first unvisited (final review O2)
-    const plan = RS.planTarget(model(), state(), note, groupPcs(RP.focusedGroup()));
+    const plan = RS.planTarget(model(), state(), note, groupPcs(RP.focusedPcGroup()));
     if (plan) { startFight(plan.beat, { at: plan.spot || plan.beat, place: note }); return; }
     if (!RP.derived().beats.some((b) => b.key === key)) RP.dispatch({ type: 'improvise', key, title: RP.nameOf(note), place: note, quiet: true });
     startFight(key);
