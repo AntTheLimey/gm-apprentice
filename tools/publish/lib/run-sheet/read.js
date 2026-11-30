@@ -27,7 +27,7 @@ const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
 const { readSideColours } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
-const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread } = require('../processor');
+const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
@@ -381,8 +381,17 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // The one publish decision, for a map and for a person's note alike.
   const publishes = (rel) => publishesPage(decidePage({ rel, frontmatter: fmOf(rel) }, { rel, publishConfig, manifest, folderMapped: folderMapped(rel) }));
   const showableMaps = !manifestRead ? [] : allMaps.filter((m) => !gmHalves.has(m) && publishes(m)).sort();
-  // The handouts that may be Shown (#919): document notes, not maps and not a GM's copy, that the player site publishes
-  const showableDocs = !manifestRead ? [] : index.notes().filter((p) => low(fmOf(p).type) === 'document' && !isMap(p) && !GM_SUFFIX.test(stemOf(p)) && publishes(p)).sort();
+  // The handouts that may be Shown (#919): the site's papers (document, its alias handout, prop), not maps and not a
+  // GM's copy, that the player site publishes as a full page (a stub page shows its name only). A prop also as the
+  // site reveals it: withheld, it is unrevealed (props/collection.js), so never Shown (PRENTICE review 1).
+  const PAPERS = new Set(['document', 'handout', 'prop']);
+  const showableDoc = (p) => {
+    const fm = fmOf(p);
+    const type = low(fm.type);
+    if (!PAPERS.has(type) || isMap(p) || GM_SUFFIX.test(stemOf(p)) || !publishes(p) || publishMode(fm) === 'stub') return false;
+    return type !== 'prop' || !isWithheld(fm);
+  };
+  const showableDocs = !manifestRead ? [] : index.notes().filter(showableDoc).sort();
   for (const p of maps) {
     playerVersionWarning(p);
     pair(p, playerFor.get(p));

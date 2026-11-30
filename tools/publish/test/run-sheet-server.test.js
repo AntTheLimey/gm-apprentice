@@ -2364,5 +2364,9 @@ describe('the open threads (#919)', () => {
     assert.deepStrictEqual((await req(bad.port, 'GET', '/api/threads')).json, { threads: null, why: 'exit 2' });
     const junk = await start(copyOf(), undefined, { threadsCmd: ['x'], deps: { runThreads: async () => ({ ok: true, out: 'not json' }) } });
     assert.match((await req(junk.port, 'GET', '/api/threads')).json.why, /did not print JSON/);
+    // a real command that crashes as Python does: the reason is the traceback's last line (PRENTICE #919 review 3)
+    const crash = `process.stderr.write('Traceback (most recent call last):\\n  File "x.py", line 1\\nValueError: no vault here\\n'); process.exit(1)`;
+    const py = await start(copyOf(), undefined, { threadsCmd: [process.execPath, '-e', crash] });
+    assert.deepStrictEqual((await req(py.port, 'GET', '/api/threads')).json, { threads: null, why: 'ValueError: no vault here' });
   });
 });

@@ -270,7 +270,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       // stopped on the timeout: said as that, whatever the child said as it rolled back
       if (late !== null) { finish(overTime()); return; }
       const errorRow = out.split(/\r?\n/).find((l) => l.startsWith('ERROR\t'));
-      const said = errorRow ? errorRow.split('\t').slice(3).join('\t').trim() : `${errText}\n${out}`.split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+      // a Python crash's first line is "Traceback (most recent call last):": its last line says what went wrong
+      const lines = `${errText}\n${out}`.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const said = errorRow ? errorRow.split('\t').slice(3).join('\t').trim() : /^Traceback \(/.test(lines[0] || '') ? lines[lines.length - 1] : lines[0];
       finish({ ok: false, refused: code === 1 && Boolean(errorRow), why: said || (code === null ? `stopped by ${signal}` : `exit ${code}`), out });
     });
   }));

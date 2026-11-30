@@ -915,3 +915,25 @@ describe('the subject types', () => {
     for (const t of ['pc', 'person', 'character', 'agent', 'plan', 'world_flags', 'session']) assert.ok(!ENTITY_TYPES.has(t), t);
   });
 });
+
+// #919, PRENTICE review 1: Hand over takes the site's papers (document, its alias handout, a prop) the player site
+// publishes as a full page; a prop only as the site reveals it (withheld, it is unrevealed); never a stub, an
+// unpublished note or a GM's copy
+describe('the handouts Hand over may Show (#919)', () => {
+  it('document, handout and a revealed prop; not a withheld prop, a stub, an unpublished note or a GM copy', () => {
+    const dir = copyRecordFixture();
+    made.push(dir);
+    fs.mkdirSync(path.join(dir, 'Documents'), { recursive: true });
+    const note = (name, fm) => fs.writeFileSync(path.join(dir, 'Documents', `${name}.md`), `---\nname: ${name}\n${fm}\n---\n\nWords.\n`);
+    note('Torn Letter', 'type: document');
+    note('Harbour Pass', 'type: handout');
+    note('Brass Key', 'type: prop');
+    note('Sealed Ledger', 'type: prop\nwithheld: true');
+    note('Half Page', 'type: document\npublish: stub');
+    note('Keeper Draft', 'type: document\npublish: false');
+    note('Torn Letter (GM)', 'type: document');
+    const m = readRecord(dir, session());
+    assert.deepStrictEqual(m.showableDocs.filter((p) => p.startsWith('Documents/')),
+      ['Documents/Brass Key.md', 'Documents/Harbour Pass.md', 'Documents/Torn Letter.md']);
+  });
+});

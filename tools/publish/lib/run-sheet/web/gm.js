@@ -1216,7 +1216,9 @@
     G.threadsAsked = true;
     getJson(`/api/threads${fresh ? '?fresh=1' : ''}`).then((t) => { G.threads = t; update(); }, (e) => { G.threads = { threads: null, why: e.message }; update(); });
   }
-  const plainLinks = (t) => String(t || '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, a, b) => b || a.split('/').pop());
+  // a thread's words, plain: its links by their names, and its **bold** and *em* without their asterisks
+  const plainLinks = (t) => String(t || '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, a, b) => b || a.split('/').pop())
+    .replace(/\*\*([^*]+)\*\*/g, '$1').replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, '$1$2');
   // Hand over with no Plan (#919): the maps and the handouts the player site publishes, each with Show behind the
   // focused panel; a handout with no picture has nothing to put up
   function recordHandoverHTML() {
@@ -1226,7 +1228,8 @@
     const list = docs.length ? `<h4 class="lab">Handouts to show</h4><ul class="maps">${docs.map((p) => `<li>${link(p, info(p).name || stem(p))} ${info(p).portrait ? backdropBtn(p, group, 'data-docshow') : '<span class="note">no picture yet</span>'}</li>`).join('')}</ul>` : '';
     const maps = mapsHTML();
     if (!list && !maps) return '<p class="muted">No handouts or maps the player site publishes.</p>';
-    return `${list}${maps}${group || maps ? '' : '<p class="note">Put a PC or a place on the players\' screen to have a panel to show them on.</p>'}`;
+    // no panel up: the reason the buttons are missing, maps or not (PRENTICE review 6)
+    return `${list}${maps}${group ? '' : '<p class="note">Put a PC or a place on the players\' screen to have a panel to show them on.</p>'}`;
   }
   function recordThreadsHTML() {
     const t = G.threads;
