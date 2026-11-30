@@ -673,7 +673,13 @@
     const iniTitle = rolled() || !isNum(r.ini) ? '' : ` title="${esc(`${w.initiative || 'Initiative'} ${r.ini}${fromTag(r, 'ini')}`)}"`;
     h += statBox('data-fini', r, isNum(r.ini) ? r.ini : '', `class="ini" placeholder="${esc(iniHint)}" inputmode="${initPlaces() ? 'decimal' : 'numeric'}" autocomplete="off" aria-label="Initiative for ${esc(r.gmName)}"${iniTitle}`);
     h += `${name}${tags.length ? `<span class="tag">${esc(tags.join(' · '))}</span>` : ''}`;
-    if (r.kind === 'foe') h += `<button type="button" class="tg ${r.seen ? 'on' : ''}" data-fseen="${esc(r.id)}" aria-pressed="${!!r.seen}" title="${r.seen ? 'The players see its name. Click: back to its unseen word' : 'The players see its unseen word. Click: they have seen it'}">${r.seen ? 'seen' : 'unseen'}</button>`;
+    // how the players know it (#920): a pick of the three, each reached at once, so hiding an unnamed foe never
+    // passes through its name (PRENTICE #920 review 1)
+    if (r.kind === 'foe') {
+      const vis = visOf(r);
+      const opt = (k) => `<option value="${k}"${k === vis ? ' selected' : ''}>${k}</option>`;
+      h += `<select class="vis vis-${vis}" data-fvis="${esc(r.id)}" aria-label="${esc(`What the players know of ${r.gmName}`)}" title="${esc(VIS_TIPS[vis])}">${opt('named')}${opt('unnamed')}${opt('undetected')}</select>`;
+    }
     if (!r.in) return `${h}</li>`;
     if (isNum(r.hp)) {
       const half = ui.area ? !!ui.ahalf[r.id] : r.half;
@@ -2286,7 +2292,7 @@
     // select pressed while a typed number committed lost focus to the page). Controls with an id (the Add box, the
     // count, Roll, Next, the area box…) are found by it.
     focusAttrs: ['data-fini', 'data-fhp', 'data-fmax', 'data-fac', 'data-ffpmax', 'data-fother', 'data-fstatus', 'data-ftick', 'data-fsel',
-      'data-fseen', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
+      'data-fvis', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
       'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup', 'data-fq',
       'data-fspend', 'data-fafter', 'data-fjot', 'data-fight', 'data-fplace', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
       'data-fshockset', 'data-fdef', 'data-fpdef', 'data-fretreat', 'data-fman', 'data-fmand', 'data-fmanrow',
@@ -2417,7 +2423,7 @@
           actingStatuses: Array.from(document.querySelectorAll('#acting .nums .st'), (b) => b.textContent.replace(/ ✕$/, '')),
           rows: f.view.rows.map((r) => ({
             id: r.id, note: r.note, copy: r.copy, kind: r.kind, side: sideWord(r), name: r.gmName, in: r.in, held: Boolean(r.held), ini: isNum(r.ini) ? r.ini : null, mod: r.mod,
-            hp: r.hp, max: r.max, ac: r.ac, temp: r.temp, conds: r.conds, exhaustion: r.exhaustion, conc: r.conc, out: r.out, seen: r.seen,
+            hp: r.hp, max: r.max, ac: r.ac, temp: r.temp, conds: r.conds, exhaustion: r.exhaustion, conc: r.conc, out: r.out, seen: r.seen, undetected: Boolean(r.undetected),
             recharge: (r.recharge || []).map((x) => ({ name: x.name, ready: x.ready, rolled: x.rolled })),
             // the systems' figures (step 6b)
             fp: r.fp, fpMax: r.fpMax, mp: r.mp, mpMax: r.mpMax, san: r.san, sanMax: r.sanMax, dex: r.dex, st: r.st, ht: r.ht, dx: r.dx,
@@ -2469,6 +2475,13 @@
   // ------------------------------------------------------------------ events
   // a row's name as the GM sees it now (unmasked, numbered)
   const viewName = (id) => { const f = RP.derived().fight; const v = f && f.view && f.view.rows.find((r) => r.id === id); return v ? v.gmName : null; };
+  // a foe's three states for the players (#920), and what each means, for its pick's title
+  const visOf = (r) => (r.undetected ? 'undetected' : r.seen ? 'named' : 'unnamed');
+  const VIS_TIPS = {
+    named: 'The players see its name and picture',
+    unnamed: 'The players see it by its unseen word only',
+    undetected: 'The players do not see it at all, on the order or the panel',
+  };
   const rowById = (id) => { const f = state().fight; return f ? f.rows.find((r) => r.id === id) || null : null; };
   const split = (v) => { const i = String(v).indexOf('|'); return [v.slice(0, i), v.slice(i + 1)]; };
 
@@ -2617,7 +2630,7 @@
     if (d.fdmgclose) { if (ui.dmg && ui.dmg.on === d.fdmgclose) ui.dmg = null; RP.render(); RP.focusTo(attr('data-fhp', d.fdmgclose)); return true; }
     if (d.fmout) { const x = rowById(d.fmout); if (x) F({ type: 'outnumbered', row: x.id, off: !x.outnumberedOff }); RP.focusTo(attr('data-fmout', d.fmout)); return true; }
     if (d.fface) { const x = rowById(d.fface); if (x) F({ type: 'faceOpen', row: x.id, on: !x.faceOpen }); return true; }
-    const id = d.ftick || d.fsel || d.fahalf || d.fhalf || d.fres || d.fseen || d.fout || d.flr;
+    const id = d.ftick || d.fsel || d.fahalf || d.fhalf || d.fres || d.fout || d.flr;
     const r = rowById(id || '');
     if (d.ftick && r) { F({ type: 'fightTick', row: r.id, in: t.checked }); return true; }
     if (d.fsel && r) { ui.sel[r.id] = t.checked; RP.render(); return true; }
@@ -2625,7 +2638,6 @@
     if (d.fhalf && r) { F({ type: 'half', row: r.id, on: !r.half }); return true; }
     if (d.fres && r) { F({ type: 'resisted', row: r.id, on: !r.resisted }); return true; }
     if (d.fside && d.fsiderow) { const x = rowById(d.fsiderow); if (x && FM.isSide(d.fside)) F({ type: 'setSide', row: x.id, side: d.fside }); return true; }
-    if (d.fseen && r) { F({ type: 'seen', row: r.id, on: !r.seen }); return true; }
     if (d.fgun) { const x = rowById(d.fgun); if (x) F({ type: 'firearm', row: x.id, on: !x.gun }); return true; }
     if (d.fout && r) { F({ type: 'out', row: r.id, on: !r.out }); return true; }
     if (d.flr && r) { F({ type: 'counter', row: r.id, kind: 'lr', value: r.lr > 0 ? r.lr - 1 : r.lrMax }); return true; }
@@ -3137,6 +3149,25 @@
       return;
     }
     if (d.fhlocsel !== undefined) { pickLocation(d.fhlocsel, t.value); return; }
+    // an arrow on the closed list moves through the choices: only Enter or leaving it sets one (#867), so arrowing
+    // from unnamed to undetected never stops at named
+    if (d.fvis !== undefined) {
+      if (arrowedAt && arrowedAt.el === t && performance.now() - arrowedAt.at < ARROW_MS) return;
+      // letters typed on the closed list (macOS changes it with each one): set once the typing stops, so a redraw
+      // mid-word never drops the letters typed so far ("u" then "n" would land on named)
+      if (visTyped && visTyped.el === t && performance.now() - visTyped.at < VIS_TYPE_MS) {
+        clearTimeout(visTimer);
+        // a redraw in the wait puts a new list in its place, holding the letters' choice (gm.js update): that one is set
+        const id = d.fvis;
+        visTimer = setTimeout(() => {
+          const el = t.isConnected ? t : document.querySelector(`select[data-fvis="${CSS.escape(id)}"]`);
+          if (el) pickVis(el);
+        }, VIS_TYPE_MS);
+        return;
+      }
+      pickVis(t);
+      return;
+    }
     if (d.fstatus !== undefined) {
       // an arrow on the closed list (Windows's and Linux's Chrome) changes it at once: that is reading the list, not a
       // pick, so the status waits for Enter or for the list being left (#867)
@@ -3144,6 +3175,20 @@
       pickStatus(t);
     }
   });
+
+  // What the players know of a foe (#920), set from its row's pick. Each step is sent so nothing between shows more:
+  // to unnamed, the name goes first while it is still undetected; to named, `seen` (which also detects it).
+  function pickVis(t) {
+    const r = rowById(t.dataset.fvis);
+    const v = t.value;
+    if (!r || !VIS_TIPS[v] || v === visOf(r)) return;
+    if (v === 'undetected') F({ type: 'detect', row: r.id, on: false });
+    else if (v === 'named') F({ type: 'seen', row: r.id, on: true });
+    else {
+      if (r.seen) F({ type: 'seen', row: r.id, on: false });
+      if (r.undetected) F({ type: 'detect', row: r.id, on: true });
+    }
+  }
 
   // The status a list shows, added to its row; the list goes back to "+ status".
   function pickStatus(t) {
@@ -3166,10 +3211,20 @@
   const LIST_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp']);
   const ARROW_MS = 50;
   let arrowedAt = null;
+  // the last letter typed on a foe's visibility pick, and the pick waiting for the typing to stop (#920)
+  const VIS_TYPE_MS = 800;
+  let visTyped = null;
+  let visTimer = null;
   document.addEventListener('keydown', (ev) => {
     const t = ev.target;
-    if (!t.matches || !t.matches('select[data-fstatus]')) return;
+    if (!t.matches || !t.matches('select[data-fstatus], select[data-fvis]')) return;
     if (LIST_KEYS.has(ev.key) && !ev.altKey) { arrowedAt = { el: t, at: performance.now() }; return; }
+    if (t.dataset.fvis !== undefined) {
+      if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { visTyped = { el: t, at: performance.now() }; return; }
+      if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(visTimer); pickVis(t); }
+      if (ev.key === 'Escape') { clearTimeout(visTimer); const r = rowById(t.dataset.fvis); if (r) t.value = visOf(r); }
+      return;
+    }
     if (ev.key === 'Enter' && t.value) { ev.preventDefault(); pickStatus(t); return; }
     if (ev.key === 'Escape' && t.value) t.value = '';
   }, true);
@@ -3177,6 +3232,7 @@
   // The status goes on once focus has moved (Tab): a redraw while focus is between the two would drop it to the page.
   document.addEventListener('focusout', (ev) => {
     const t = ev.target;
+    if (t.matches && t.matches('select[data-fvis]') && !RP.drawing()) { setTimeout(() => { if (t.isConnected && document.activeElement !== t) pickVis(t); }, 0); return; }
     if (!t.matches || !t.matches('select[data-fstatus]') || !t.value || RP.drawing()) return;
     setTimeout(() => { if (t.isConnected && t.value && document.activeElement !== t) pickStatus(t); }, 0);
   });

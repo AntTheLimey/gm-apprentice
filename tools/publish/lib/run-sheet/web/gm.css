@@ -380,6 +380,12 @@ ol.to .cnt { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; }
 ol.to button { font-size: .72rem; padding: 0 4px; line-height: 1.5; }
 .tg { font: 600 .7rem var(--mono); }
 .tg.on { background: var(--ice); color: var(--panel); border-color: var(--ice); }
+/* a foe off the players' screen altogether (#920): dashed, so the GM sees at a glance it is hidden */
+/* the pick sits where the seen toggle sat, at its width (51 px), in its face and with no menu arrow: the native
+   select's arrow and font made every foe row 16 px wider, and the order's least width with it, past what 1449 px
+   holds on Linux (#933). "undetected" is cut at this width: its dashed border and the title say it whole. */
+ol.to select.vis { appearance: none; -webkit-appearance: none; font: 600 .68rem var(--mono); padding: 0 3px; max-width: 3.2rem; }
+select.vis.vis-undetected { border-style: dashed; color: var(--muted); }
 .chip { font: 500 .68rem var(--mono); padding: 0 4px; border: 1px solid var(--bad); color: var(--bad); border-radius: 4px; background: transparent; white-space: nowrap; }
 .chip.auto { border-color: var(--lamp); color: var(--lamp); }
 .chip.auto.mark { border-color: var(--bad); color: var(--bad); font-weight: 650; }

@@ -1387,9 +1387,31 @@
       if (r.kind !== 'foe' && r.kind !== 'ally') return;
       r.seen = !!a.on;
       r.seenTick = r.seen;
+      // seen is detected (#920)
+      if (r.seen) r.undetected = false;
       touch(r, at);
       // back to unseen: a row that never had a number takes the next one
       if (!r.seen) numberUnseen(f);
+    }),
+    // How the players know a foe (#920): `undetected` (not on their screen at all), else unseen (its unseen word) or
+    // seen (its name). Detected, it takes its number then (numberUnseen); undetected, it is unseen too.
+    detect: onRow((s, f, r, a, at) => {
+      if (r.kind !== 'foe' && r.kind !== 'ally') return;
+      r.undetected = !a.on;
+      if (r.undetected) {
+        r.seen = false;
+        r.seenTick = false;
+        // its number goes with it, so a foe added later never skips one (#933 review); before the fight starts,
+        // the rest of its run are numbered again, so an ambusher set up hidden leaves no gap ("Guard 2, Guard 3").
+        // Once it runs, the players have seen those numbers: they stay.
+        if (!f.started) {
+          const key = FM.unseenKey(r.word || '');
+          for (const x of f.rows) if (x !== r && FM.sideOfRow(x) && FM.unseenKey(x.word || '') === key) x.unseenN = null;
+        }
+        r.unseenN = null;
+      }
+      touch(r, at);
+      numberUnseen(f);
     }),
     // The GM sets a row's side (plan 6a): ally makes it seen. Leaving ally, a row the players have seen and
     // that is ticked in stays seen (its name only, a foe's keys: plan 6a fix round 1 / review I2); else it is
@@ -1405,7 +1427,8 @@
       r.kind = side === 'ally' ? 'ally' : 'foe';
       r.neutral = side === 'neutral';
       r.sideFrom = 'you set it';
-      if (side === 'ally') r.seen = true;
+      // an ally is on the players' order by name, so never undetected (PRENTICE #920 review 3)
+      if (side === 'ally') { r.seen = true; r.undetected = false; }
       else if (was === 'ally') {
         const shown = Boolean(r.note && ((s.shownEver && s.shownEver[r.note]) || (s.seenEver && s.seenEver[r.note])));
         const foeStart = r.seenTick === true || r.seenTick === false ? r.seenTick : (shown || Boolean(r.seenFrom));

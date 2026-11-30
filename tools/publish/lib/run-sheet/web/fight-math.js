@@ -441,7 +441,8 @@
         out.set(r.id, r.unseenN);
         used.get(w).add(r.unseenN);
         top.set(w, Math.max(top.get(w) || 0, r.unseenN));
-      } else if (kept || (r.in && !r.seen)) fresh.push([r, w]);
+      // an undetected foe (#920) takes no number until it is detected: a gap would tell the players it is there
+      } else if (kept || (r.in && !r.seen && !r.undetected)) fresh.push([r, w]);
     }
     for (const [r, w] of fresh) {
       const n = (top.get(w) || 0) + 1;

@@ -1225,7 +1225,7 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
         assert.ok(!/rolled|made it|failed by/.test(live), `players' screen with the results showing: ${live.slice(0, 200)}`);
         // information only: the row's seen toggle still works with it showing
         // #897 k changed this on purpose: a "+ New" Bouncer starts seen, so the toggle takes it back to unseen
-        await tap(page, `[data-fseen="${b2}"]`);
+        await page.choose(`select[data-fvis="${b2}"]`, 'unnamed');
         p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).seen === false && p.saved === "Saved" && p.pending === 0`);
         assert.strictEqual(await text(page, res), 'Parry 5: rolled 12, failed by 7', 'still there after another control');
         // and Next: on to Bouncer 2's turn, where the line goes
@@ -2679,7 +2679,7 @@ describe('Tab, held rows and Same for all in CoC and GURPS (step 6b Task 23), by
       }
       assert.strictEqual(went.at(-1), '#fNext', `the walk ends on Start: ${went}`);
       for (const id of passed) assert.ok(!went.includes(`data-fini=${id}`), `passed ${id}`);
-      assert.ok(!went.some((w) => w.startsWith('data-fseen')), 'never a seen button');
+      assert.ok(!went.some((w) => w.startsWith('data-fvis')), 'never a visibility pick');
     });
   });
 
@@ -4109,12 +4109,48 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       // seen both ways: the Lurker marked seen goes up by name, a guard marked unseen comes down
       const lurker = named(p, 'Lurker').id;
       const guard2 = named(p, 'Security Guard 2').id;
-      await tap(page, `[data-fseen="${lurker}"]`);
+      // #933 CI: the pick is no wider than the seen toggle it replaced (51 px): wider, every foe row widened the order
+      // past what 1449 px holds on Linux, whose fonts run wider than a Mac's
+      const visW = await page.evaluate('Math.max(...Array.from(document.querySelectorAll("select.vis"), (s) => s.getBoundingClientRect().width))');
+      assert.ok(visW > 0 && visW <= 52, `the visibility pick is ${visW} px wide`);
+      // #920: the row's pick sets each state at once (PRENTICE review 1: a cycle passed through the name)
+      await page.choose(`select[data-fvis="${lurker}"]`, 'named');
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(lurker)}).seen === true && p.saved === "Saved" && p.pending === 0`);
-      await tap(page, `[data-fseen="${guard2}"]`);
-      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).seen === false && p.saved === "Saved" && p.pending === 0`);
+      await page.choose(`select[data-fvis="${guard2}"]`, 'undetected');
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).undetected === true && p.saved === "Saved" && p.pending === 0`);
       names = await order();
       assert.ok(names.includes('Lurker') && !names.includes('Security Guard 2') && names.includes('Security Guard 1'), `both ways: ${names}`);
+      assert.strictEqual(await page.evaluate(`document.querySelector('select[data-fvis="${guard2}"]').value`), 'undetected');
+      // detected, by its unseen word; then named again
+      const before = names.length;
+      await page.choose(`select[data-fvis="${guard2}"]`, 'unnamed');
+      p = await until(page, `(() => { const r = p.fight.rows.find((x) => x.id === ${q(guard2)}); return !r.undetected && !r.seen; })() && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.strictEqual(names.length, before + 1, `back on the players' screen by its unseen word: ${names}`);
+      assert.ok(!names.includes('Security Guard 2'), `by its word, not its name: ${names}`);
+      // unnamed straight to undetected: it goes, and its name never shows on the way
+      await page.choose(`select[data-fvis="${guard2}"]`, 'undetected');
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).undetected === true && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.strictEqual(names.length, before, `off again: ${names}`);
+      assert.ok(!names.includes('Security Guard 2'), `never named: ${names}`);
+      await page.choose(`select[data-fvis="${guard2}"]`, 'named');
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(guard2)}).seen === true && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.ok(names.includes('Security Guard 2'), `named again: ${names}`);
+      // #933 review: a letter typed on the closed pick waits for the typing to stop; another window's change redraws
+      // the page in that wait, and the choice typed is still set (it used to be dropped with the old list)
+      const g2sel = `select[data-fvis="${guard2}"]`;
+      await page.evaluate(`document.querySelector(${q(g2sel)}).focus()`);
+      const g1 = named(p, 'Security Guard 1');
+      const typedAt = Date.now();
+      await page.key('u');
+      await fromOther(run, [{ type: 'status', fight: p.fight.id, row: g1.id, add: 'Stunned' }]);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(g1.id)}).conds.includes("Stunned")`);
+      assert.ok(Date.now() - typedAt < 700, `the other change landed inside the wait (${Date.now() - typedAt} ms): else this proves nothing`);
+      p = await until(page, `(() => { const r = p.fight.rows.find((x) => x.id === ${q(guard2)}); return r.seen === false && !r.undetected; })() && p.saved === "Saved" && p.pending === 0`);
+      names = await order();
+      assert.ok(!names.includes('Security Guard 2'), `unnamed through the redraw: ${names}`);
       // CodeRabbit #908: "add hidden" waits for a new foe; adding someone from the cast leaves it on
       await tap(page, '#fAddHidden');
       await page.waitFor('document.querySelector("#fAddHidden").getAttribute("aria-pressed") === "true"');
