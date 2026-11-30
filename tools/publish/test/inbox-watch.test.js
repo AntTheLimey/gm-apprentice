@@ -547,12 +547,16 @@ test('--stop ends a running watcher process, which prints "WATCHER: stopped", an
 
 test('--stop ends a watcher stuck in a pull, by ending its process', async () => {
   const dir = siteDir();
-  // Holds the lock, then hangs in a pull that never returns.
-  const stuck = CHILD.replace('async list() { return { keys: [] }; }', 'list() { return new Promise(() => setInterval(() => {}, 1000)); }');
+  // Holds the lock, then hangs in a pull that never returns; the pull leaves a mark, so the stop is asked for only
+  // once it hangs (asked for sooner, the watcher reads it before the pull and stops cleanly: a flake on a slow runner)
+  const IN_PULL = '.in-pull';
+  const stuck = CHILD.replace('async list() { return { keys: [] }; }',
+    `list() { require('fs').writeFileSync(require('path').join(process.env.SITE, '${IN_PULL}'), ''); return new Promise(() => setInterval(() => {}, 1000)); }`);
   assert.notEqual(stuck, CHILD);
   const w = startChild(dir, stuck);
   try {
-    await until(() => fs.existsSync(path.join(dir, LOCK_FILE)));
+    await until(() => fs.existsSync(path.join(dir, LOCK_FILE)) && fs.existsSync(path.join(dir, IN_PULL)));
+    fs.rmSync(path.join(dir, IN_PULL));
     const r = await control(dir, ['--stop'], { graceMs: 1500 });
     assert.deepEqual(r.lines, [`Stopped the watcher (pid ${w.child.pid}).`, 'Removed the watcher files.']);
     const end = await w.closed;
