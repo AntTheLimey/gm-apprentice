@@ -963,7 +963,7 @@ describe('more than one place on the players\' screen (#914)', { skip: browserSk
         // #913: the pick starts at where she was last known; Harbour District, just put up, is picked by hand
         await page.waitFor('document.querySelector("#drawer.open #dshow [data-pshowperson]")');
         await slidIn();
-        await page.choose('#drawer select[data-pshowat="drawer"]', 'Harbour District');
+        await page.choose('#drawer select[data-pshowat^="dr:"]', 'Harbour District');
         await page.click('#drawer #dshow [data-pshowperson]');
         await settled(page);
         view = await api(run, '/api/players/view');

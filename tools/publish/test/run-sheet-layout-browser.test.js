@@ -86,7 +86,9 @@ describe('real-input page helpers', { skip: browserSkip() }, () => {
       const mark = path.join(dir, 'launched');
       const stand = path.join(dir, 'chrome.sh');
       fs.writeFileSync(stand, `#!/bin/sh\nif [ ! -f '${mark}' ]; then : > '${mark}'; exec sleep 60; fi\nexec '${findChrome()}' "$@"\n`, { mode: 0o755 });
-      const got = await withPage({ width: 600, height: 400, chrome: stand, stepMs: 3000 }, async (page) => {
+      // 10 s a step: short enough to catch the silent launch, long enough for the real one on a loaded machine
+      // (3 s failed twice in full serial runs at load 15-77: the second launch ran out too)
+      const got = await withPage({ width: 600, height: 400, chrome: stand, stepMs: 10000 }, async (page) => {
         await page.goto(URL_);
         return page.waitFor('document.getElementById("b") && "opened"');
       });
