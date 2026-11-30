@@ -232,7 +232,6 @@
     // it; no other panel's place changes. PCs who stand there already have it as theirs.
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in);
     const own = at && nobody ? at : null;
-    if (own) RP.dispatch({ type: 'openPanel', group: own, place: here ? here.place : b.place || null });
     const groups2 = own && !built.groups.includes(own) ? built.groups.concat(own) : built.groups;
     RP.ui.focus = key;
     // Show goes to the fight's own panel; who fights is still the focused group of PCs (RP.focusedPcGroup)
@@ -240,6 +239,8 @@
     ui.mine = id;
     RP.ui.pane = 'cut';
     RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight });
+    // after fightStart, so the fight takes the id nextId() reserved for its rows (CodeRabbit, #924)
+    if (own) RP.dispatch({ type: 'openPanel', group: own, place: here ? here.place : b.place || null });
     // the pane opens at its top, whatever the run sheet's scroll was (review F3)
     RP.paneTop();
     const g = state().fight;

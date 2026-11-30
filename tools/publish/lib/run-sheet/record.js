@@ -153,6 +153,13 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
       if (note) went.push({ note, at: v.at });
     }
   }
+  // a Plan place (or hub spot) the GM put up on the players' screen with Show (#914) has been seen too, no PC there
+  for (const b of beatByKey.values()) {
+    if (!b || b.newPlace) continue;
+    for (const note of [b.place, ...(b.spots || []).map((sp) => sp && sp.note)]) {
+      if (typeof note === 'string' && note && shown[note]) went.push({ note, at: typeof shown[note] === 'string' ? shown[note] : '' });
+    }
+  }
   went.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
   const wentSeen = new Set();
   sec[PLACES_WENT] = bullets(went.filter((x) => !wentSeen.has(x.note) && wentSeen.add(x.note)).map((x) => placeLink(x.note)));

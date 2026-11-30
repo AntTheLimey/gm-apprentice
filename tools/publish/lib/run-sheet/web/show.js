@@ -93,9 +93,11 @@
     // by is made first, by the page (`improvise`).
     openPanel(s, a, at) {
       if (typeof a.group !== 'string' || !a.group) return;
-      panelOf(s, a.group).open = true;
-      // its place, when the page names it: the players have seen it, so wrap-up can offer to publish it
-      if (typeof a.place === 'string' && a.place) markShown(s, a.place, at);
+      const p = panelOf(s, a.group);
+      p.open = true;
+      // its place, when the page names it: shown again if Place on panel had it off, and the players have seen it,
+      // so wrap-up can offer to publish it
+      if (typeof a.place === 'string' && a.place) { p.placeOff = false; markShown(s, a.place, at); }
     },
     // Off the players' screen: the panel and what the GM put on it. Never while the running fight shows on it; a panel
     // PCs stand at stays (theirs), only no longer held open.

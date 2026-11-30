@@ -134,6 +134,15 @@ describe('showing things to the players', () => {
     assert.equal(u.panels[FIGHT.key].open, true, 'the fight shows on it: it stays');
   });
 
+  // CodeRabbit, #924: Show of a place puts its place back on a panel that Place on panel had turned off
+  it('openPanel with a place clears Place on panel off; without one it leaves it', () => {
+    let s = act(fresh(), { type: 'placeOff', group: FIGHT.key, on: true });
+    assert.equal(act(s, { type: 'openPanel', group: FIGHT.key }).panels[FIGHT.key].placeOff, true);
+    s = act(s, { type: 'openPanel', group: FIGHT.key, place: GATE });
+    assert.equal(s.panels[FIGHT.key].placeOff, false);
+    assert.ok(s.shownEver[GATE]);
+  });
+
   it('a place typed tonight is not taken off while its panel is up by itself', () => {
     let s = act(fresh(), { type: 'moveGroup', pcs: [ADA], name: 'The Docks' });
     const key = s.improvised.find((i) => i.newPlace).key;
