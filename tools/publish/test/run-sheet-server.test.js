@@ -2374,3 +2374,43 @@ describe('the open threads (#919)', () => {
     assert.deepStrictEqual((await req(pw.port, 'GET', '/api/threads')).json, { threads: null, why: 'ValueError: no vault here' });
   });
 });
+
+// #915: a note comes with its connections, the player site's model (its tabs and groups) over the whole vault, the
+// GM's view: a relationship in the frontmatter, and the notes whose text links it
+describe('a note\'s connections (#915)', () => {
+  it('/api/note carries the connections: a relationship by its group, a link back as a mention', async () => {
+    const dir = copyOf();
+    const ash = path.join(dir, ASH);
+    fs.writeFileSync(ash, fs.readFileSync(ash, 'utf8').replace(/^---(\r?\n)/, (m, nl) => `---${nl}relationships:${nl}  - target: "[[Lucan Grey]]"${nl}    type: allied_with${nl}`));
+    const run = await start(dir);
+    const r = (await req(run.port, 'GET', `/api/note?path=${encodeURIComponent(ASH)}`)).json;
+    const people = r.connections.tabs.find((t) => t.id === 'people');
+    assert.ok(people, JSON.stringify(r.connections));
+    const items = people.groups.flatMap((g) => g.items.map((it) => [g.label, it.title, it.outputPath]));
+    assert.ok(items.some(([, title, out]) => title === 'Lucan Grey' && out === 'Characters/NPCs/Lucan Grey.md'), JSON.stringify(items));
+    const lucan = (await req(run.port, 'GET', `/api/note?path=${encodeURIComponent('Characters/NPCs/Lucan Grey.md')}`)).json;
+    const back = lucan.connections.tabs.flatMap((t) => t.groups.flatMap((g) => g.items)).some((it) => it.outputPath === ASH);
+    assert.ok(back, 'Brother Ash shows on Lucan Grey too');
+  });
+
+  it('as the player site: a link by folder path, a session\'s Appearing from its Wrap-Up, a chapter\'s Sessions (#915 review)', async () => {
+    const dir = copyOf();
+    const S1 = 'Chapters/Chapter 1/Sessions/Session 01/';
+    const HUB = S1 + 'Session 01 - The Start.md';
+    const WRAP = S1 + 'Session 01 - The Start - Wrap-Up.md';
+    fs.appendFileSync(path.join(dir, WRAP), '\n[[Characters/NPCs/Lucan Grey]] turned up at the gate.\n');
+    const run = await start(dir);
+    const note = async (rel) => (await req(run.port, 'GET', `/api/note?path=${encodeURIComponent(rel)}`)).json.connections;
+    const all = (c) => c.tabs.flatMap((t) => t.groups.flatMap((g) => g.items.map((it) => ({ group: g.label, ...it }))))
+      .concat(c.mentions.flatMap((g) => g.items.map((it) => ({ group: g.label, ...it }))));
+    // a link written with the note's folder finds it: the Wrap-Up is among Lucan Grey's connections
+    const lucan = all(await note('Characters/NPCs/Lucan Grey.md'));
+    assert.ok(lucan.some((it) => it.outputPath === WRAP || it.outputPath === HUB), JSON.stringify(lucan));
+    // the session index, paired with its Wrap-Up, lists who appeared in the Wrap-Up
+    const hub = all(await note(HUB));
+    assert.ok(hub.some((it) => it.outputPath === 'Characters/NPCs/Lucan Grey.md'), JSON.stringify(hub));
+    // the chapter lists its sessions
+    const ch = all(await note('Chapters/Chapter 1/Chapter 1.md'));
+    assert.ok(ch.some((it) => it.outputPath === HUB), JSON.stringify(ch));
+  });
+});

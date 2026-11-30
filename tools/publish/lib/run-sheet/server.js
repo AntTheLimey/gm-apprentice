@@ -36,6 +36,7 @@ const path = require('node:path');
 const serve = require('../serve');
 const { readRunSheet } = require('./read');
 const { readRecord } = require('./read-record');
+const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
@@ -134,6 +135,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   const notices = [];
   let lastModel = null;
   let lastIndex = null;
+  const connCache = new WeakMap(); // index -> its connections (#915)
   let closed = false;
   let recordRetry = null;
   let recordAttempt = 0;
@@ -700,7 +702,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         if (!p || !idx.has(p)) { json(res, 404, { error: 'no such note' }); return; }
         const { fm, body } = idx.read(p);
         const name = typeof fm.name === 'string' && fm.name.trim() ? fm.name.trim() : stemName(p);
-        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), html: toHtml(body, idx) });
+        // its connections, as the player site's entity page groups them (#915), the GM's whole view; built once an index
+        let connections = null;
+        try {
+          if (!connCache.has(idx)) connCache.set(idx, connectionsOf(idx));
+          connections = connCache.get(idx)(p);
+        } catch (err) { log(`run sheet: connections for ${p} could not be worked out (${String(err.message).split('\n')[0]})`); }
+        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), html: toHtml(body, idx), connections });
       },
     },
     {
