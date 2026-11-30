@@ -1993,10 +1993,12 @@
       },
       // emptied once the entry is sent; an entry put back (a roll that failed) is read back into the controls
       set value(v) {
-        if (owedTo(id)) { ui.dmg.entry = v; return; }
-        ui.pe[id] = v ? { ...blankParts(), ...FM.panelParts(v, fightRules()) } : blankParts();
+        if (owedTo(id)) ui.dmg.entry = v;
+        else ui.pe[id] = v ? { ...blankParts(), ...FM.panelParts(v, fightRules()) } : blankParts();
+        // the controls show it at once (a roll still out redraws nothing until it is back)
         const el = field();
-        if (el) el.value = ui.pe[id].amount;
+        if (el) el.value = amountOf(id);
+        syncPanelLists(id);
       },
       select() { const el = field(); if (el) { el.focus(); el.select(); } },
       setCustomValidity(m) { const el = field(); if (el) el.setCustomValidity(m); },
@@ -2071,6 +2073,8 @@
   function syncPanelLists(id) {
     const W = wounding();
     const p = peOf(id);
+    const type = document.querySelector(`#acting ${attr('data-fptype', id)}`);
+    if (type && type.value !== (p.type || '')) type.value = p.type || '';
     const loc = document.querySelector(`#acting ${attr('data-fploc', id)}`);
     if (W && loc) {
       for (const o of Array.from(loc.options)) {
@@ -2526,7 +2530,7 @@
     side() {
       const s = state();
       const f = s.fight;
-      if (f && ui.fightId !== f.id) { ui.fightId = f.id; endArea(); ui.other = {}; ui.peek = null; }
+      if (f && ui.fightId !== f.id) { ui.fightId = f.id; endArea(); ui.other = {}; ui.peek = null; ui.pe = {}; }
       // another window's fight won the race (decision 1)
       if (ui.mine && f && f.id !== ui.mine && !(s.fights || []).some((x) => x.id === ui.mine)) {
         ui.mine = null;
