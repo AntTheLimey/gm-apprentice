@@ -4109,6 +4109,10 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       // seen both ways: the Lurker marked seen goes up by name, a guard marked unseen comes down
       const lurker = named(p, 'Lurker').id;
       const guard2 = named(p, 'Security Guard 2').id;
+      // #933 CI: the pick is no wider than the seen toggle it replaced (51 px): wider, every foe row widened the order
+      // past what 1449 px holds on Linux, whose fonts run wider than a Mac's
+      const visW = await page.evaluate('Math.max(...Array.from(document.querySelectorAll("select.vis"), (s) => s.getBoundingClientRect().width))');
+      assert.ok(visW > 0 && visW <= 52, `the visibility pick is ${visW} px wide`);
       // #920: the row's pick sets each state at once (PRENTICE review 1: a cycle passed through the name)
       await page.choose(`select[data-fvis="${lurker}"]`, 'named');
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(lurker)}).seen === true && p.saved === "Saved" && p.pending === 0`);
