@@ -2381,7 +2381,7 @@ describe('a note\'s connections (#915)', () => {
   it('/api/note carries the connections: a relationship by its group, a link back as a mention', async () => {
     const dir = copyOf();
     const ash = path.join(dir, ASH);
-    fs.writeFileSync(ash, fs.readFileSync(ash, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n'));
+    fs.writeFileSync(ash, fs.readFileSync(ash, 'utf8').replace(/^---(\r?\n)/, (m, nl) => `---${nl}relationships:${nl}  - target: "[[Lucan Grey]]"${nl}    type: allied_with${nl}`));
     const run = await start(dir);
     const r = (await req(run.port, 'GET', `/api/note?path=${encodeURIComponent(ASH)}`)).json;
     const people = r.connections.tabs.find((t) => t.id === 'people');
