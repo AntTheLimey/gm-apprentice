@@ -72,7 +72,8 @@ function sessionParty({ index, sessionPath, planBody, given, planPath = null }) 
 
   // 1. the session index's list field
   const fm = fmOf(sessionPath);
-  const field = FIELDS.find((k) => fm[k] !== undefined && fm[k] !== null && fm[k] !== '');
+  // An empty list (the template's `pcs: []` before a wrap-up) is no answer: an older field may hold one.
+  const field = FIELDS.find((k) => fm[k] !== undefined && fm[k] !== null && fm[k] !== '' && !(Array.isArray(fm[k]) && !fm[k].length));
   if (field) {
     const v = fm[field];
     const party = collect((Array.isArray(v) ? v : String(v).split(/[,;\n]/)).map((x) => items(String(x))).filter(([l, n]) => l || n),

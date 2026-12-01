@@ -40,12 +40,14 @@ and writes it once.
 **Session index:** the batch's first block stamps it:
 
 ```text
-=== stamp "<session index>" --set status=wrap-up --set play_date=YYYY-MM-DD --set in_game_date="<fictional date>" --set documents.wrap_up="[[Chapter_CC_Session_NN_Wrap_Up]]" --set 'pcs=["[[PC Name]]", ...]'
+=== stamp "<session index>" --set status=wrap-up --set play_date=YYYY-MM-DD --set in_game_date="<fictional date>" --set documents.wrap_up="[[Chapter_CC_Session_NN_Wrap_Up]]"
 ```
 
 Use `play_date`/`in_game_date`, never `planned_date`/`actual_date`.
-`pcs` is who sat at the table: the PCs Step 3 gives a Carry-Forward
-part to.
+Who sat at the table, the PCs Step 3 gives a Carry-Forward part to,
+goes in a second stamp after any `entity-new --type pc` block, so a
+PC made this session links to its new note:
+`=== stamp "<session index>" --set 'pcs=["[[PC Name]]", ...]'`.
 After Step 1, account for each Plan-linked scene and each in its
 `--carry` Paused Scenes. One the GM confirms ran to its end (a
 paused one finishing tonight too): a block

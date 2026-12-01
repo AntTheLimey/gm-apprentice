@@ -40,6 +40,8 @@ describe('the session party', () => {
     assert.deepStrictEqual(sessionParty({ index: written, sessionPath: SESSION, planBody: PLAN, given: [CY] }), { party: [BEN, ADA], from: 'index', warnings: [] });
     const blank = vault({ indexFm: 'pcs: []\n' });
     assert.deepStrictEqual(sessionParty({ index: blank, sessionPath: SESSION, planBody: PLAN, given: [CY] }).from, 'plan');
+    const older = vault({ indexFm: 'pcs: []\nattendance:\n  - "[[Cy Doe]]"\n' });
+    assert.deepStrictEqual(sessionParty({ index: older, sessionPath: SESSION, planBody: PLAN, given: [BEN] }), { party: [CY], from: 'index', warnings: [] });
   });
 
   it('wrap-up carry-forward, Canticle heading shape', () => {
