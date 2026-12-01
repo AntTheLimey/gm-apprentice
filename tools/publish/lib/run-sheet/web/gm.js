@@ -2198,9 +2198,18 @@
     return true;
   }
   // The section the GM is reading in the long scroll: the first whose bottom is below the sticky header.
+  // The one holding the box being typed in comes first, so turning the setting on (here or from another window) never
+  // hides it; else the one across a line a third of the way down the window, so a sliver of the section above, left
+  // under the header, does not win (#918 review, both reviewers).
   function sectionInView() {
+    const list = sectionsNow();
+    const a = document.activeElement;
+    const typing = a && a !== document.body && a.closest && a.closest(SECTION);
+    if (typing && list.includes(typing)) return typing;
     const top = ($('#top') || { offsetHeight: 0 }).offsetHeight;
-    return sectionsNow().find((x) => x.getBoundingClientRect().bottom > top + 8) || null;
+    const line = top + (window.innerHeight - top) / 3;
+    return list.find((x) => { const r = x.getBoundingClientRect(); return r.top <= line && r.bottom > line; })
+      || list.find((x) => x.getBoundingClientRect().bottom > top + 8) || null;
   }
   // The setting turned (here, or the vault's answer for another window): the GM stays on what he was reading. On, the
   // section in view is the one shown; off, the long scroll comes back at the section that was shown.
@@ -2210,7 +2219,8 @@
     G.model.oneSection = on;
     // update(), not render(): a jot or a box being typed in keeps its words, focus and caret
     update();
-    const at = from && document.getElementById(from.id);
+    // one column (no rail): the sheet was the long scroll all along, so the GM stays where he is (#918 review, Codex)
+    const at = from && window.innerWidth > NARROW && document.getElementById(from.id);
     const top = at ? at.getBoundingClientRect().top : 0;
     if (at && (top < ($('#top') || { offsetHeight: 0 }).offsetHeight || top >= window.innerHeight)) at.scrollIntoView({ block: 'start' });
     probe();

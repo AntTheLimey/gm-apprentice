@@ -71,7 +71,8 @@ const marked = (page) => page.evaluate(`Array.from(document.querySelectorAll('#r
 const vaultSays = (vault) => ((YAML.parse(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8')).vault || {}).run_sheet || {}).one_section;
 // an element's top within the window, below the sticky header
 const inWindow = (page, sel) => page.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false;
-  const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.height > 0 && r.top >= 0 && r.top < innerHeight; })()`);
+  const head = (document.getElementById('top') || { getBoundingClientRect: () => ({ bottom: 0 }) }).getBoundingClientRect().bottom;
+  const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.height > 0 && r.top >= head - 1 && r.top < innerHeight; })()`);
 // a rail link, by real input, then the section it shows
 async function pick(page, go, section) {
   await page.click(`#rail a[data-go="${go}"]`);
@@ -164,6 +165,63 @@ describe('one section at a time in a browser', { skip: browserSkip() }, () => {
       assert.deepStrictEqual(await marked(page), []);
       assert.ok(await inWindow(page, '#threads'), 'Threads, the section that was shown, is in the window');
       assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
+  it('turned on mid-page: the section across the window, not a sliver above it; a box typed in when another window turns it on keeps its section, words, focus and caret (#918 review)', async () => {
+    const run = await startPlan();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settledPlan(page);
+      // a section with a tall one after it; scrolled so only a 20 px sliver of the first is left under the header
+      const pair = await page.evaluate(`(() => {
+        const head = document.getElementById('top').getBoundingClientRect().bottom;
+        const list = Array.from(document.querySelectorAll('#sheet > section.s[id]'));
+        for (let i = 0; i + 1 < list.length; i++) {
+          if (list[i + 1].getBoundingClientRect().height < innerHeight * 0.6) continue;
+          scrollBy(0, list[i].getBoundingClientRect().bottom - head - 20);
+          return [list[i].id, list[i + 1].id, Math.round(list[i].getBoundingClientRect().bottom - head)];
+        }
+        return null;
+      })()`);
+      assert.ok(pair, 'a section with a tall one after it');
+      assert.ok(pair[2] > 0 && pair[2] <= 24, `a sliver of ${pair[0]} left: ${pair[2]} px`);
+      await page.click('#oneSec');
+      const on = await until(page, 'p.oneSection === true');
+      assert.strictEqual(on.section, pair[1], `${pair[1]} shows, not the sliver of ${pair[0]}`);
+      await page.click('#oneSec');
+      await until(page, 'p.oneSection === false');
+
+      // a text box low in the window, in a section below the one across the window's upper third
+      const box = await page.evaluate(`(() => {
+        const head = document.getElementById('top').getBoundingClientRect().bottom;
+        const list = Array.from(document.querySelectorAll('#sheet > section.s[id]'));
+        const boxes = Array.from(document.querySelectorAll('#sheet > section.s[id] input:not([type]), #sheet > section.s[id] input[type="text"]'));
+        for (const b of boxes) {
+          const own = b.closest('section.s[id]');
+          if (own === list[0]) continue;
+          b.id = b.id || 'probe-box';
+          scrollBy(0, b.getBoundingClientRect().top - innerHeight * 0.85);
+          const line = head + (innerHeight - head) / 3;
+          const across = list.find((x) => { const r = x.getBoundingClientRect(); return r.top <= line && r.bottom > line; });
+          if (across && across !== own) return { sel: '#' + CSS.escape(b.id), own: own.id, across: across.id };
+          if (b.id === 'probe-box') b.removeAttribute('id');
+        }
+        return null;
+      })()`);
+      assert.ok(box, 'a box below the section across the window');
+      await page.click(box.sel);
+      await page.waitFor(`document.activeElement === document.querySelector(${JSON.stringify(box.sel)})`, 2000);
+      await page.type('zq');
+      const [typed, caret] = await page.evaluate(`(() => { const b = document.querySelector(${JSON.stringify(box.sel)}); return [b.value, b.selectionStart]; })()`);
+      assert.ok(typed.includes('zq'), typed);
+      // another window turns it on
+      const r = await fetch(`${run.base}api/settings/one-section`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) });
+      assert.strictEqual(r.status, 200);
+      const now = await until(page, 'p.oneSection === true');
+      assert.strictEqual(now.section, box.own, `the box's own ${box.own} shows, not ${box.across}`);
+      const after = await page.evaluate(`(() => { const a = document.activeElement; const r = a && a.getBoundingClientRect(); return { tag: a && a.tagName, value: a && a.value, caret: a && a.selectionStart, drawn: Boolean(r && r.height > 0) }; })()`);
+      assert.deepStrictEqual([after.tag, after.value, after.caret, after.drawn], ['INPUT', typed, caret, true], JSON.stringify(after));
     });
   });
 
