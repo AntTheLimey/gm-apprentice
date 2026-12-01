@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.172] — 2026-11-30
+
+### Added
+
+- The run sheet: Pin in the drawer keeps a note you found on a folded Pinned list in the left rail, through a reload; ✕ unpins it.
+
 ## [1.12.171] — 2026-11-30
 
 ### Added

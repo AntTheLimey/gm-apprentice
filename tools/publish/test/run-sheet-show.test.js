@@ -216,6 +216,19 @@ describe('showing things to the players', () => {
     assert.equal(s.positions[BEN].beat, 'pn-x-1', 'Move them to the name is that place');
   });
 
+  // #925: the night's pins, in the order pinned, once each; an old state with none takes one
+  it('pin adds a note once, in order; unpin takes it off; a state with no pins takes one', () => {
+    let s = act(fresh(), { type: 'pin', note: GILT, on: true });
+    s = act(s, { type: 'pin', note: QUIET, on: true });
+    s = act(s, { type: 'pin', note: GILT, on: true });
+    assert.deepEqual(s.pins, [QUIET, GILT]);
+    s = act(s, { type: 'pin', note: QUIET, on: false });
+    assert.deepEqual(s.pins, [GILT]);
+    const old = fresh();
+    delete old.pins;
+    assert.deepEqual(act(old, { type: 'pin', note: GILT, on: true }).pins, [GILT]);
+  });
+
   it('a state with no panels yet (a 5a file) takes a show', () => {
     const s = fresh();
     delete s.panels;

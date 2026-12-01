@@ -682,3 +682,9 @@ ol.to .defs input.typed.sm { width: calc(6ch + 8px); }
 .drawer .cx-list { list-style: none; padding: 0; margin: 2px 0 6px; }
 .drawer .cx-list li { padding: 2px 0; }
 .drawer .cx-line { display: block; font-size: .84rem; color: var(--muted); margin-left: 1em; }
+
+/* the notes pinned tonight, at the top of the rail (#925) */
+.rail .pins { margin: 4px 0 8px; }
+.rail .pins summary { cursor: pointer; font-weight: 600; font-size: .8rem; padding: 2px 8px; }
+.rail .pins .pin { display: flex; align-items: center; gap: 4px; }
+.rail .pins .pin a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

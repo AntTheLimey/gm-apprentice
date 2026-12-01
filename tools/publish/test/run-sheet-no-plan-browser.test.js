@@ -1177,3 +1177,42 @@ describe('a note\'s connections in the drawer (#915)', { skip: browserSkip() }, 
     });
   });
 });
+
+// #925, by real input: a note found is pinned from its drawer to a folding list at the top of the rail; the pin opens
+// it again, lasts a reload, and ✕ unpins it
+describe('pinned notes in the rail (#925)', { skip: browserSkip() }, () => {
+  it('Pin in the drawer, open from the rail, still there after a reload, ✕ unpins', async () => {
+    const run = await startRec();
+    await withPage({ width: 1449, height: HEIGHT }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      await page.click('#find');
+      await page.type('corvin');
+      await page.waitFor('document.querySelector("#findHits [data-findhit]")');
+      await page.key('Enter');
+      await page.waitFor('document.querySelector("#drawer.open #dpin") && document.querySelector("#drawer").getBoundingClientRect().right <= innerWidth + 1');
+      const pin = await page.click('#dpin');
+      assert.ok(pin.inView && pin.hit, `Pin takes the click: ${JSON.stringify(pin)}`);
+      await settled(page);
+      await page.waitFor('document.getElementById("dpin").textContent === "Pinned ✓"');
+      assert.deepStrictEqual((await stateOf(run)).pins, ['Characters/NPCs/Corvin Tash.md']);
+      await page.key('Escape');
+      await page.waitFor('document.querySelector("#drawer").getBoundingClientRect().left >= innerWidth');
+      const railPin = '#rail .pins a[data-note="Characters/NPCs/Corvin Tash.md"]';
+      await page.waitFor(`document.querySelector(${JSON.stringify(railPin)})`);
+      const open = await page.click(railPin);
+      assert.ok(open.inView && open.hit, `the pin takes the click: ${JSON.stringify(open)}`);
+      await page.waitFor('document.querySelector("#drawer.open h2") && document.querySelector("#drawer h2").textContent === "Corvin Tash"');
+      await page.key('Escape');
+      await page.reload();
+      await settled(page);
+      await page.waitFor(`document.querySelector(${JSON.stringify(railPin)})`);
+      const un = await page.click('#rail .pins [data-unpin="Characters/NPCs/Corvin Tash.md"]');
+      assert.ok(un.inView && un.hit, `✕ takes the click: ${JSON.stringify(un)}`);
+      await settled(page);
+      assert.deepStrictEqual((await stateOf(run)).pins, []);
+      await page.waitFor('!document.querySelector("#rail .pins")');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+});
