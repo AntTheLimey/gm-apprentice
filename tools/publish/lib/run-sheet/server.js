@@ -848,6 +848,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           let model;
           try { ({ model } = loadModel()); } catch {
             json(res, 200, { on: msg.on, note: 'saved, but the sheet could not be re-read' });
+            // the vault holds the new value, so every other window draws it too (#937 review)
+            broadcast('row-damage-box', { on: msg.on });
             return;
           }
           json(res, 200, { on: model.rowDamageBox });

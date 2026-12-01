@@ -145,6 +145,25 @@ describe('#916: damage and healing in the fight panel, by real input', { skip: b
     });
   });
 
+  it('the setting changed in another window keeps a jot being typed, its focus and caret (#937 review)', async () => {
+    const run = await start('gurps');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await settled(page);
+      const jot = '#sheet input[data-jot]';
+      assert.ok(await has(page, jot), 'a jot box');
+      await typeIn(page, jot, 'the crates shift');
+      // another window turns the row box on: this page hears it and redraws
+      const r = await fetch(`${run.base}/api/settings/row-damage-box`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) });
+      assert.strictEqual(r.status, 200);
+      // nothing on a sheet with no fight shows the box, so the page is given time to hear and redraw (the old code's
+      // plain redraw emptied the jot within it)
+      await page.sleep(800);
+      assert.strictEqual(await valueOf(page, jot), 'the crates shift');
+      assert.ok(await page.evaluate(`document.activeElement === document.querySelector(${q(jot)}) && document.activeElement.selectionStart === 16`), 'focus and caret kept');
+    });
+  });
+
   it('GURPS: a pool the row holds a figure in is offered: FP lost from the panel, HP untouched', async () => {
     const run = await start('gurps');
     await withPage({ width: 1449, height: 762 }, async (page) => {
@@ -164,11 +183,26 @@ describe('#916: damage and healing in the fight panel, by real input', { skip: b
       await tap(page, `#acting [data-fpapply="${pc.id}"]`);
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(pc.id)}).fp === ${pc.fp - 2} && p.saved === "Saved" && p.pending === 0`);
       assert.strictEqual(named(p, pc.name).hp, pc.hp, 'HP untouched');
-      // an amount typed and not applied: with the panel on another row, the PC's row still says it waits
+      // an amount typed and not applied: the row says it waits as it is typed, before any redraw (#937 review)
       await typeIn(page, `#acting [data-fpamt="${pc.id}"]`, '1');
+      await page.waitFor(`Boolean(document.querySelector('li[data-row2="${pc.id}"] .pendnum'))`, 3000);
+      // and with the panel on another row, still
       p = await peek(page, p, 'Vex Harrow');
       await page.waitFor(`Boolean(document.querySelector('li[data-row2="${pc.id}"] .pendnum'))`, 3000);
       assert.strictEqual(named(p, pc.name).fp, pc.fp - 2, 'nothing applied by moving on');
+      // the setting turned on: the entry typed in the panel moves to the PC's row box, never hidden (#937 review)
+      await tap(page, '#acting [data-frowbox]');
+      await page.waitFor(`Boolean(document.querySelector('#side ol.to [data-fhp="${pc.id}"]'))`, 5000);
+      // the controls went back to HP after the FP hit, so the '1' is HP damage
+      assert.strictEqual(await valueOf(page, `#side ol.to [data-fhp="${pc.id}"]`), '1');
+      // and off again: back in the panel, HP 1, still waiting, still not applied
+      await tap(page, '#acting [data-frowbox]');
+      await page.waitFor(`!document.querySelector('#side ol.to [data-fhp]')`, 5000);
+      p = await peek(page, await settled(page), pc.name);
+      assert.strictEqual(await valueOf(page, `#acting [data-fpamt="${pc.id}"]`), '1');
+      assert.strictEqual(await valueOf(page, `#acting [data-fppool="${pc.id}"]`), 'hp');
+      assert.ok(await has(page, `li[data-row2="${pc.id}"] .pendnum`), 'still waits');
+      assert.strictEqual(named(p, pc.name).fp, pc.fp - 2, 'nothing applied by the switch');
     });
   });
 
@@ -186,6 +220,10 @@ describe('#916: damage and healing in the fight panel, by real input', { skip: b
       const iris = named(p, 'Iris Calder').id;
       const c1 = named(p, 'Dock Cultist 1').id;
       const hp0 = named(p, 'Iris Calder').hp;
+      // SAN picked in Iris's panel before the exchange (#937 review): owed damage is HP's, so no pool list, HP's words
+      p = await peek(page, p, 'Iris Calder');
+      await page.choose(`#acting [data-fppool="${iris}"]`, 'SAN');
+      await page.waitFor(`/^Lose SAN$/.test(document.querySelector('#acting [data-fpapply="${iris}"]').textContent)`, 3000);
       // Iris attacks Dock Cultist 1, which Fights Back and wins: the damage is owed to Iris, in the panel, focused
       await tap(page, `[data-fmelee="${c1}|fightBack"]`);
       await until(page, 'p.fight.melee && !p.fight.melee.rolling');
@@ -193,12 +231,15 @@ describe('#916: damage and healing in the fight panel, by real input', { skip: b
       p = await until(page, `p.fight.melee === null && p.fight.dmg && p.fight.dmg.on === ${q(iris)} && p.saved === "Saved" && p.pending === 0`);
       const amt = `#acting [data-fpamt="${iris}"]`;
       await page.waitFor(`document.activeElement === document.querySelector(${q(amt)})`, 3000);
-      assert.match(await text(page, `#acting [data-fpdmg="${iris}"]`), /Damage to Iris Calder:/);
+      // Iris's own panel is open (the SAN pick above), so its heading is hers; the owed damage sits in it
+      assert.match(await text(page, `#acting [data-fpdmg="${iris}"]`), /^Damage \/ healing:/);
       assert.match(await text(page, `#acting [data-fpdmg="${iris}"] .dmgbox`), /Dock Cultist 1's damage, DB \+1D4:fullhalfnone/);
       // the row's second line no longer carries it
       assert.doesNotMatch(await page.evaluate(`(() => { const l = document.querySelector('li[data-row2=${q(iris)}]'); return l ? l.textContent : ''; })()`), /damage, DB/);
       // no Heal while the damage is owed: it would heal the owed total
       assert.strictEqual(await has(page, `#acting [data-fpheal="${iris}"]`), false, 'no Heal while owed');
+      assert.strictEqual(await has(page, `#acting [data-fppool="${iris}"]`), false, 'no pool list while owed');
+      assert.strictEqual(await text(page, `#acting [data-fpapply="${iris}"]`), 'Apply damage');
       await page.type('1D6+DB');
       await page.waitFor(`document.querySelector('#acting [data-fppre="${iris}"]').textContent === 'Rolls 1D6+1D4, then takes it from HP ${hp0}'`, 3000);
       // half DB from the panel's own button
@@ -214,6 +255,8 @@ describe('#916: damage and healing in the fight panel, by real input', { skip: b
       await until(page, 'p.fight.melee && !p.fight.melee.rolling');
       await tap(page, `[data-fmlvl="${c1}|attack|extreme"]`);
       p = await until(page, `p.fight.melee === null && p.fight.dmg && p.fight.dmg.on === ${q(c1)} && p.fight.dmg.offer && p.saved === "Saved" && p.pending === 0`);
+      // the panel is Iris's, the damage the cultist's: the heading names whose it is
+      assert.match(await text(page, `#acting [data-fpdmg="${c1}"]`), /^Damage to Dock Cultist 1:/);
       await typeIn(page, `#acting [data-fpamt="${c1}"]`, '1D8');
       await tap(page, `#acting [data-fdmgimp="${c1}"]`);
       p = await until(page, 'p.fight.dmg && p.fight.dmg.impale === true');

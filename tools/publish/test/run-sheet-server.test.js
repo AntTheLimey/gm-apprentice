@@ -1546,6 +1546,20 @@ describe('the rows\' damage box setting', () => {
     assert.strictEqual((await post(run, { on: false })).status, 200);
     assert.strictEqual(settingsOf(vault).vault.run_sheet.row_damage_box, false);
   });
+  it('saved but the sheet cannot be read again: still 200, and the open pages still hear the saved value (#937 review)', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    const events = listen(run.port);
+    await wait(50);
+    // the session's notes gone from under the sheet: the setting writes, the model cannot be built again
+    fs.rmSync(path.join(vault, 'Chapters'), { recursive: true, force: true });
+    const r = await post(run, { on: true });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.deepStrictEqual(r.json, { on: true, note: 'saved, but the sheet could not be re-read' });
+    assert.strictEqual(settingsOf(vault).vault.run_sheet.row_damage_box, true);
+    await waitFor(() => events.events.some((e) => e.event === 'row-damage-box' && e.data && e.data.on === true));
+    events.close();
+  });
   it('POST with no on, or not true or false, is 400 and writes nothing', async () => {
     const vault = copyOf();
     const run = await start(vault);

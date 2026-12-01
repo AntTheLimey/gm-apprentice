@@ -2113,13 +2113,14 @@
     const pools = poolChoices(t);
     if (!pools.some((x) => x.key === p.pool)) p.pool = 'hp';
     const poolLabel = (pools.find((x) => x.key === p.pool) || pools[0]).label.replace(/ \(spell cost\)$/, '');
-    const hp = p.pool === 'hp';
     const owes = owedTo(id);
+    // an exchange's damage owed (CoC) is HP damage whatever pool was picked before: no pool list, the HP words (#937 review)
+    const hp = owes || p.pool === 'hp';
     const ph = owes ? DMG_PLACEHOLDER : W ? '12 or 2d+1' : C ? '7 or 1D6' : '12';
     let h = `<div class="pdmg" role="group" aria-label="${esc(`Damage or healing for ${name}`)}" data-fpdmg="${esc(id)}">`;
     h += `<div class="prow"><span class="lab">${esc(owed && owed.id !== r.id ? `Damage to ${name}:` : 'Damage / healing:')}</span>`;
-    h += `<input class="pamt" data-fpamt="${esc(id)}" value="${esc(amountOf(id))}" placeholder="${esc(ph)}" inputmode="${W || C ? 'text' : 'numeric'}" autocomplete="off" aria-label="${esc(`Amount for ${name}`)}" title="${esc(owes ? DMG_HINT : W ? 'A number; for damage, also the dice to roll (2d+1)' : C ? 'A number; for damage, also the dice to roll (1D6+1, 1D8+DB)' : 'A number')}">`;
-    if (pools.length > 1) {
+    h += `<input class="pamt" data-fpamt="${esc(id)}" data-fpown="${owes ? 'owed' : 'panel'}" value="${esc(amountOf(id))}" placeholder="${esc(ph)}" inputmode="${W || C ? 'text' : 'numeric'}" autocomplete="off" aria-label="${esc(`Amount for ${name}`)}" title="${esc(owes ? DMG_HINT : W ? 'A number; for damage, also the dice to roll (2d+1)' : C ? 'A number; for damage, also the dice to roll (1D6+1, 1D8+DB)' : 'A number')}">`;
+    if (pools.length > 1 && !owes) {
       h += `<label class="psel"><span class="lab">from</span><select data-fppool="${esc(id)}" aria-label="${esc(`What it comes from, for ${name}`)}">${pools.map((x) => `<option value="${esc(x.key)}"${x.key === p.pool ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>`;
     }
     if (tg.half && hp) h += `<button type="button" class="tg ${t.half ? 'on' : ''}" data-fhalf="${esc(id)}" aria-pressed="${!!t.half}" title="Half: the next hit only (a save)">½</button>`;
@@ -2159,12 +2160,32 @@
     enterBox(t);
     if (document.querySelector(attr('data-fpamt', id))) RP.focusTo(attr('data-fpamt', id));
   }
+  // The setting turned on or off (here or in another window): an entry typed and not applied moves to where the GM can
+  // now see and apply it, the row's box or the panel, never hidden (#937 review). An exchange's owed damage stays its own.
+  function carryEntries(on) {
+    const r = fightRules();
+    if (on) {
+      for (const [id, p] of Object.entries(ui.pe)) {
+        if (!String(p.amount || '').trim() || ui.pending[id]) continue;
+        ui.pending[id] = FM.panelEntry({ ...p, kind: 'damage' }, r);
+      }
+      ui.pe = {};
+    } else {
+      for (const [id, v] of Object.entries(ui.pending)) {
+        if (!String(v || '').trim()) continue;
+        ui.pe[id] = { ...blankParts(), ...FM.panelParts(v, r) };
+      }
+      ui.pending = {};
+    }
+  }
   // The vault's setting, turned on or off here: every window redraws when the server says so.
   async function setRowBox(on) {
     try {
       const out = await postJson('/api/settings/row-damage-box', { on });
       const m = model();
-      if (m) m.rowDamageBox = Boolean(out && out.on);
+      const now = Boolean(out && out.on);
+      if (m && Boolean(m.rowDamageBox) !== now) carryEntries(now);
+      if (m) m.rowDamageBox = now;
       if (out && out.note) RP.note(String(out.note), { id: `rowbox:${out.note}` });
     } catch (e) {
       RP.note(`The damage box setting could not be saved to the vault: ${e.message}`, { kind: 'bad', id: `rowbox:${e.message}` });
@@ -2508,6 +2529,7 @@
 
   // ------------------------------------------------------------------ the part
   const part = {
+    rowBoxChanged(on) { carryEntries(on); },
     // every focusable control the fight draws that has no id, so a redraw puts focus back on it (proof N1: a status
     // select pressed while a typed number committed lost focus to the page). Controls with an id (the Add box, the
     // count, Roll, Next, the area box…) are found by it.
@@ -2987,6 +3009,7 @@
     if (t.panel) {
       if (ui.refused[id] && ui.refused[id].words !== v) delete ui.refused[id];
       syncPanel(id);
+      syncLine2(id);   // the row's waiting mark follows the amount (#937 review)
       return;
     }
     // the title keeps the words whole as they change (a narrow box clips a long place)

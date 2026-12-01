@@ -378,8 +378,10 @@
     es.addEventListener('row-damage-box', (ev) => {
       const d = data(ev);
       if (!G.model || typeof d.on !== 'boolean' || G.model.rowDamageBox === d.on) return;
+      for (const p of parts) if (p.rowBoxChanged) p.rowBoxChanged(d.on);
       G.model.rowDamageBox = d.on;
-      render();
+      // update(), not render(): a jot or a box being typed in keeps its words, focus and caret (#937 review)
+      update();
     });
     es.addEventListener('save-failed', () => { G.saveFailed = true; indicator(); });
     es.addEventListener('state', (ev) => {
@@ -829,7 +831,9 @@
     // and a status list keeps the status arrowed to and not yet added (#867), a foe's visibility pick the one typed (#933 review)
     const typing = sel && a.closest && a.closest('#sheet, #side') && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || (a.matches && a.matches('select[data-fstatus], select[data-fvis]'))) ? a.value : null;
     render();
-    if (typing !== null) { const el = document.querySelector(sel); if (el) el.value = typing; }
+    // a box whose owner changed in the redraw (the panel's amount, now an exchange's owed damage: #937 review) shows the
+    // new owner's words, never the old typing, so what it shows is what Apply sends
+    if (typing !== null) { const el = document.querySelector(sel); if (el && (el.dataset.fpown || '') === (a.dataset.fpown || '')) el.value = typing; }
     for (const [k, v] of Object.entries(G.drafts)) { const el = k && document.querySelector(k); if (el && !el.value) el.value = v; }
     if (sel) {
       const el = document.querySelector(sel);
