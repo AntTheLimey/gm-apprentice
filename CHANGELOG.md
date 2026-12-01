@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.177] — 2026-12-01
+
+### Fixed
+
+- `mobrpg pull` brings down a world's direct links, not only its events: which place lies inside which (filling `parent_location`), what an organisation, person, creature or item sits in or belongs to, cultures, parents and spouses. An event with three or more ends links its subject to each, a Generic event takes its verb from its name, and the pull prints each kind of relation read beside how many it kept.
+
 ## [1.12.176] — 2026-12-01
 
 ### Added

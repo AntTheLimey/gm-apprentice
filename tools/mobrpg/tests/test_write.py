@@ -358,3 +358,36 @@ def test_write_path_qualifies_links_to_a_stem_shared_across_folders(tmp_path):
                                   _ent("C1", "culture", "Drageby")])
     txt = (vault / "Characters/NPCs/Vela.md").read_text(encoding="utf-8")
     assert "From [[Locations/Drageby|Drageby]], of the [[Heritages/Drageby|Drageby]] folk." in txt
+
+
+def test_parent_fields_take_only_their_kind_of_target(tmp_path):
+    # #358: a place is part_of its sector and of the fleet that owns it; only
+    # the sector is its parent_location. A faction part_of a culture and an
+    # organisation takes the organisation as its part_of scalar.
+    extract = {"entities": [
+        {"id": "s1", "name": "Starbase Tosell", "kind": "political", "body_md": "",
+         "notes_public": [], "notes_gm": [], "classifiers": [], "relationships": [
+             {"target": "Fleet", "targetId": "f1", "targetKind": "organization",
+              "predicate": "part_of", "eventType": "Link", "eventId": "r1"},
+             {"target": "Sector 7-E", "targetId": "x1", "targetKind": "political",
+              "predicate": "part_of", "eventType": "Link", "eventId": "r2"}]},
+        {"id": "b1", "name": "Bureau", "kind": "organization", "body_md": "",
+         "notes_public": [], "notes_gm": [], "classifiers": [], "relationships": [
+             {"target": "Spacers", "targetId": "c1", "targetKind": "culture",
+              "predicate": "part_of", "eventType": "Link", "eventId": "r3"},
+             {"target": "Fleet", "targetId": "f1", "targetKind": "organization",
+              "predicate": "part_of", "eventType": "Link", "eventId": "r4"}]},
+    ]}
+    ep = tmp_path / "extract.json"
+    ep.write_text(json.dumps(extract), encoding="utf-8")
+    vault = tmp_path / "vault"
+    write_cmd.run([str(ep), "--out", str(vault)])
+    base = next(vault.rglob("Starbase_Tosell.md")).read_text(encoding="utf-8")
+    assert 'parent_location: "[[Sector_7-E]]"' in base
+    assert base.count("type: part_of") == 2          # both edges are kept
+    # stamped as already upstream, so suggest never re-pushes the link
+    from mobrpg import node
+    rels = node.read_node(base)["relationships"]
+    assert sorted((r["event_type"], r["event_id"]) for r in rels) == [("Link", "r1"), ("Link", "r2")]
+    bureau = next(vault.rglob("Bureau.md")).read_text(encoding="utf-8")
+    assert 'part_of: "[[Fleet]]"' in bureau
