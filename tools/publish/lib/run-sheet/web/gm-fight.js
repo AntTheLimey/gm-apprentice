@@ -730,11 +730,11 @@
       const hint = tg.half ? '' : dmgOn ? DMG_HINT : (w.entryHint || ph);
       // Resisted is a standing state, turned on and off in the panel (#842: the row's Res made a boss's row too wide for
       // the open rail at 1280 px; with no box the row never had one); the box says so while it is on
-      const resTip = tg.resisted && r.resisted ? 'Resisted: every hit halved (the panel turns it off)' : '';
+      const resTip = tg.resisted && r.resisted ? RES_TIP : '';
       const tip = [String(pend || '').trim() || hint, resTip].filter(Boolean).join('. ');
       const desc = hint && w.entryHint ? ` aria-description="${esc(hint)}"` : '';
       if (rowBox()) {
-        h += `<input class="hpin${pend && !dmgOn ? ' pending' : ''}${dmgOn ? ' dmg' : ''}" data-fhp="${esc(r.id)}" data-tip="${esc(hint)}" value="${esc(pend || '')}" placeholder="${esc(dmgOn ? DMG_PLACEHOLDER : ph)}"${wide}${tip ? ` title="${esc(tip)}"` : ''}${desc} autocomplete="off" aria-label="Damage or healing for ${esc(r.gmName)}">`;
+        h += `<input class="hpin${pend && !dmgOn ? ' pending' : ''}${dmgOn ? ' dmg' : ''}${resTip ? ' res' : ''}" data-fhp="${esc(r.id)}" data-tip="${esc(hint)}"${resTip ? ` data-restip="${esc(resTip)}"` : ''} value="${esc(pend || '')}" placeholder="${esc(dmgOn ? DMG_PLACEHOLDER : ph)}"${wide}${tip ? ` title="${esc(tip)}"` : ''}${desc} autocomplete="off" aria-label="Damage or healing for ${esc(r.gmName)}">`;
         if (tg.half) h += `<button type="button" class="tg ${half ? 'on' : ''}" ${ui.area ? 'data-fahalf' : 'data-fhalf'}="${esc(r.id)}" aria-pressed="${!!half}" title="${ui.area ? 'Half for this area: a save' : 'Half: the next hit only (a save)'}">½</button>`;
       } else if (ui.area && tg.half) {
         // the box is in the panel (#916); an area's own ½ stays on the row, where the area's rows are ticked
@@ -2123,13 +2123,15 @@
     }
     syncPanel(id);
   }
+  // a resisted row's box says so on hover, and its tinted border says so at a glance (#842: Res left the row)
+  const RES_TIP = 'Resisted: every hit halved (the panel turns it off)';
   function panelDmgHTML(f, r) {
     const rowLine = `<label class="rowbox" title="The vault's setting (vault.run_sheet.row_damage_box): every window shows it"><input type="checkbox" data-frowbox="1"${rowBox() ? ' checked' : ''}> Type-in damage box on each row</label>`;
     // with the row's box on, the amount is typed on the row; Resisted, a standing state, is set here (#842: it left the row)
     if (rowBox()) {
       if (r.kind === 'lair') return '';
       const res = toggles().resisted && r.in && isNum(r.hp) ? `<button type="button" class="tg ${r.resisted ? 'on' : ''}" data-fres="${esc(r.id)}" aria-pressed="${!!r.resisted}" title="Resisted: every hit halved until turned off">Res</button>` : '';
-      return `<div class="pdmg pset">${rowLine}${res}</div>`;
+      return `<div class="pdmg pset">${res ? `<div class="prow">${rowLine}${res}</div>` : rowLine}</div>`;
     }
     // the row an exchange's damage is owed to (CoC), else the one the panel shows
     const owed = ui.dmg && ui.dmg.fight === f.id ? viewRow(ui.dmg.on) : null;
@@ -3223,8 +3225,8 @@
       syncLine2(id);   // the row's waiting mark follows the amount (#937 review)
       return;
     }
-    // the title keeps the words whole as they change (a narrow box clips a long place)
-    const tip = v.trim() || t.dataset.tip || '';
+    // the title keeps the words whole as they change (a narrow box clips a long place), and a resisted row's warning (#842)
+    const tip = [v.trim() || t.dataset.tip || '', t.dataset.restip || ''].filter(Boolean).join('. ');
     if (tip) t.title = tip; else t.removeAttribute('title');
     // a refused entry stays refused while its words are in the box; any change clears the reason
     if (ui.refused[id] && ui.refused[id].words !== v) delete ui.refused[id];

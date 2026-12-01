@@ -1092,6 +1092,18 @@ describe('D&D entry box, ½ and Res never overlap (step 6b Task 37 fix round 2)'
           await page.waitFor(`document.querySelector('#acting .pdmg [data-fres]').getAttribute('aria-pressed') === 'true'`, 5000);
           await settled(page);
           assert.match(await page.evaluate(`document.querySelector('[data-fhp="${acting}"]').title`), /Resisted: every hit halved/);
+          // marked at a glance, and the warning stays while damage is typed into the box and cleared again (#842 review)
+          const box = `[data-fhp="${acting}"]`;
+          assert.ok(await page.evaluate(`document.querySelector(${q(box)}).classList.contains('res')`), 'the resisted box is marked');
+          await page.click(box);
+          await page.waitFor(`document.activeElement === document.querySelector(${q(box)})`, 2000);
+          await page.type('7');
+          assert.match(await page.evaluate(`document.querySelector(${q(box)}).title`), /^7\. Resisted: every hit halved/);
+          await page.key('Backspace');
+          assert.match(await page.evaluate(`document.querySelector(${q(box)}).title`), /Resisted: every hit halved/);
+          // the panel's Res shares the setting's line, not a line of its own
+          const [a, b] = await page.evaluate(`[document.querySelector('#acting .pset .rowbox'), document.querySelector('#acting .pset [data-fres]')].map((e) => e.getBoundingClientRect().top)`);
+          assert.ok(Math.abs(a - b) < 8, `Res beside the setting: ${a} vs ${b}`);
         }
       });
     });

@@ -1305,6 +1305,12 @@ describe('#842: a boss fight beside the open rail at 1280', { skip: browserSkip(
       const rch = await page.evaluate('Array.from(document.querySelectorAll("#acting [data-frch]"), (b) => b.textContent)');
       assert.ok(rch.length > 0 && rch.every((t) => /[✓✗]/.test(t)), `the recharge in the panel: ${JSON.stringify(rch)}`);
       sane(p, '1280 the Wyrm\'s panel');
+      // and it works there: a real click spends a ready recharge (#842 review)
+      const ready = named(p, 'Glacier Wyrm').recharge.find((x) => x.ready);
+      assert.ok(ready, 'the Wyrm has a ready recharge');
+      await tap(page, `#acting [data-frch="${wyrm.id}|${ready.name}"]`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).recharge.find((x) => x.name === ${JSON.stringify(ready.name)}).ready === false && p.saved === "Saved" && p.pending === 0`);
+      assert.match(await page.evaluate(`document.querySelector('#acting [data-frch="${wyrm.id}|${ready.name}"]').textContent`), /✗/);
     });
   });
 });
