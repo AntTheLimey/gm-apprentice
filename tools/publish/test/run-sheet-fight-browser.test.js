@@ -14,6 +14,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const YAML = require('yaml');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+const { rowBoxOn } = require('./helpers/row-damage-box');
 const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
@@ -52,6 +53,8 @@ async function start({ edit, deps } = {}) {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-fight-'));
   made.push(vault);
   fs.cpSync(FIXTURE, vault, { recursive: true });
+  // these tests type into the rows' damage box (#916: a setting, off unless set)
+  rowBoxOn(vault);
   if (edit) edit(vault);
   const picked = pickSession(listSessions(vault), SESSION, vault);
   assert.ok(picked.session, picked.error);

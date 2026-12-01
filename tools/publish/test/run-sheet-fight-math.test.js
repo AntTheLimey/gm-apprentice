@@ -1820,3 +1820,66 @@ test('Task 25 fix 1: the damage may come last when none leads', () => {
   // the words back with the amount first
   assert.equal(M.hitText(M.hitWords('cr jaw 3', GURPS)), '3 cr jaw');
 });
+
+// #916: the panel's Damage / healing controls build the row box's entry, read back, and say what it did
+test('panelEntry builds the entry the box takes, for every system: damage, healing, temp HP, a pool, a GURPS hit', () => {
+  const dnd = M.DND_FIGHT_RULES;
+  assert.equal(M.panelEntry({ amount: '12', kind: 'damage' }, dnd), '12');
+  assert.equal(M.panelEntry({ amount: ' -12 ', kind: 'damage' }, dnd), '12', 'the sign is the button\'s');
+  assert.equal(M.panelEntry({ amount: '5', kind: 'heal' }, dnd), '+5');
+  assert.equal(M.panelEntry({ amount: '5', kind: 'temp' }, dnd), 't5');
+  assert.equal(M.panelEntry({ amount: '', kind: 'damage' }, dnd), '');
+  assert.deepEqual(M.parseEntry(M.panelEntry({ amount: '5', kind: 'temp' }, dnd), dnd), { pool: 'temp', kind: 'temp', n: 5 });
+  // a pool by its letter; a pool the system has not is HP
+  assert.equal(M.panelEntry({ amount: '3', kind: 'damage', pool: 'san' }, COC), 's-3');
+  assert.equal(M.panelEntry({ amount: '3', kind: 'heal', pool: 'mp' }, COC), 'm+3');
+  assert.equal(M.panelEntry({ amount: '3', kind: 'damage', pool: 'fp' }, GURPS), 'f-3');
+  assert.equal(M.panelEntry({ amount: '3', kind: 'damage', pool: 'er' }, GURPS), 'e-3');
+  assert.equal(M.panelEntry({ amount: '3', kind: 'damage', pool: 'fp' }, dnd), '3');
+  // CoC's dice go as typed
+  assert.equal(M.panelEntry({ amount: '1D6+DB', kind: 'damage' }, COC), '1D6+DB');
+  // GURPS: a type, a place (the torso is no place word), a side only for a sided place; a place with no type is raw
+  assert.equal(M.panelEntry({ amount: '9', kind: 'damage', type: 'cut', location: 'skull' }, GURPS), '9 cut skull');
+  assert.equal(M.panelEntry({ amount: '9', kind: 'damage', type: 'cut', location: 'torso' }, GURPS), '9 cut');
+  assert.equal(M.panelEntry({ amount: '9', kind: 'damage', type: 'imp', location: 'arm', side: 'left' }, GURPS), '9 imp left arm');
+  assert.equal(M.panelEntry({ amount: '9', kind: 'damage', type: 'imp', location: 'skull', side: 'left' }, GURPS), '9 imp skull');
+  assert.equal(M.panelEntry({ amount: '9', kind: 'damage', location: 'skull' }, GURPS), '9');
+  assert.equal(M.panelEntry({ amount: '2d+1', kind: 'damage', type: 'cr', location: 'jaw' }, GURPS), '2d+1 cr jaw');
+  assert.equal(M.panelEntry({ amount: '9', kind: 'heal', type: 'cut', location: 'skull' }, GURPS), '+9');
+  // every one the parser reads as the hit it was built from
+  assert.deepEqual(M.parseEntry('9 imp left arm', GURPS).hit, { type: 'imp', location: 'arm', side: 'left' });
+});
+
+test('panelParts reads back every entry panelEntry builds; words it cannot place stay whole', () => {
+  const cases = [
+    [GURPS, { amount: '9', kind: 'damage', type: 'imp', location: 'arm', side: 'left' }],
+    [GURPS, { amount: '2d+1', kind: 'damage', type: 'cr', location: 'jaw' }],
+    [GURPS, { amount: '3', kind: 'damage', pool: 'fp' }],
+    [GURPS, { amount: '12', kind: 'damage' }],
+    [COC, { amount: '1D6+DB', kind: 'damage' }],
+    [COC, { amount: '4', kind: 'damage', pool: 'san' }],
+  ];
+  for (const [rules, p] of cases) {
+    const entry = M.panelEntry(p, rules);
+    const back = M.panelParts(entry, rules);
+    assert.equal(M.panelEntry({ ...back, kind: p.kind }, rules), entry, entry);
+  }
+  assert.deepEqual(M.panelParts('+5', GURPS), { amount: '5', pool: 'hp', type: null, location: null, side: null });
+  assert.deepEqual(M.panelParts('', GURPS), { amount: '', pool: 'hp', type: null, location: null, side: null });
+  assert.equal(M.panelParts('9 cut banana', GURPS).amount, '9 cut banana');
+});
+
+test('entryPreview says what the entry did, from the row before and after the reducer', () => {
+  const before = { hp: 20, temp: 0, half: false };
+  assert.equal(M.entryPreview(before, { hp: 14, temp: 0 }, { pool: 'hp', kind: 'damage', n: 6 }, M.DND_FIGHT_RULES), '6 damage: HP 20 \u2192 14');
+  assert.equal(M.entryPreview({ ...before, half: true }, { hp: 17, temp: 0 }, { pool: 'hp', kind: 'damage', n: 6 }, M.DND_FIGHT_RULES), '6 damage (\u00bd): HP 20 \u2192 17');
+  assert.equal(M.entryPreview({ hp: 3, max: 20 }, { hp: 8, max: 20 }, { pool: 'hp', kind: 'heal', n: 5 }, M.DND_FIGHT_RULES), 'Heal 5: HP 3 \u2192 8');
+  assert.equal(M.entryPreview({ hp: 20, max: 20 }, { hp: 20, max: 20 }, { pool: 'hp', kind: 'heal', n: 5 }, M.DND_FIGHT_RULES), 'Heal 5: no change');
+  assert.equal(M.entryPreview({ hp: 20, temp: 0 }, { hp: 20, temp: 5 }, { pool: 'temp', kind: 'temp', n: 5 }, M.DND_FIGHT_RULES), 'Temp HP 5: temp HP 0 \u2192 5');
+  assert.equal(M.entryPreview({ hp: 10, fp: 12 }, { hp: 10, fp: 9 }, { pool: 'fp', kind: 'damage', n: 3 }, GURPS), 'FP \u22123: FP 12 \u2192 9');
+  // GURPS's hit: the place, the reducer's working line, and HP going below zero
+  const hit = { line: '12 cut \u2212 DR 0 = 12 \u00d7 4 = 48', location: 'skull', side: null, type: 'cut', injury: 48 };
+  assert.equal(M.entryPreview({ hp: 11 }, { hp: -37, hit }, { pool: 'hp', kind: 'damage', n: 12, hit: { type: 'cut', location: 'skull' } }, GURPS),
+    'Skull: 12 cut \u2212 DR 0 = 12 \u00d7 4 = 48. HP 11 \u2192 \u221237');
+  assert.equal(M.entryPreview(null, { hp: 1 }, { pool: 'hp', kind: 'damage', n: 1 }, GURPS), '');
+});

@@ -1103,6 +1103,19 @@ describe('places the party can go', () => {
   });
 });
 
+// #916: the fight rows' type-in damage box, a vault setting beside the colours
+describe('the rows\' damage box setting', () => {
+  it('the model carries rowDamageBox: off unless the vault says true', () => {
+    assert.strictEqual(readRunSheet(copy(), PLAN, { party: PARTY }).rowDamageBox, false);
+    const dir = copy();
+    writeSettings(dir, { 'vault.system': 'dnd5e', 'vault.run_sheet.row_damage_box': true });
+    assert.strictEqual(readRunSheet(dir, PLAN, { party: PARTY }).rowDamageBox, true);
+    const off = copy();
+    writeSettings(off, { 'vault.system': 'dnd5e', 'vault.run_sheet.row_damage_box': false });
+    assert.strictEqual(readRunSheet(off, PLAN, { party: PARTY }).rowDamageBox, false);
+  });
+});
+
 // plan 6a Task 8: the side colours are a vault setting
 describe('side colours', () => {
   it('the model carries sideColours', () => {

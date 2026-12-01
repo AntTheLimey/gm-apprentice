@@ -1522,6 +1522,66 @@ describe('run sheet server: the players\' half', () => {
   });
 });
 
+// #916: POST /api/settings/row-damage-box, the fight rows' type-in box, written as the colours are
+describe('the rows\' damage box setting', () => {
+  const YAML = require('yaml');
+  const OLD_POLL = { ok: true, ours: false, spec: 'gm-apprentice-publish@1.70.40', installedBefore: '1.70.40' };
+  const cfgFile = (vault) => path.join(vault, '_meta', 'vault-config.yaml');
+  const settingsOf = (vault) => YAML.parse(fs.readFileSync(cfgFile(vault), 'utf8'));
+  const post = (run, body) => req(run.port, 'POST', '/api/settings/row-damage-box', { body });
+
+  it('POST writes the vault setting, the model carries it, and an open page hears of it', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.rowDamageBox, false);
+    const events = listen(run.port);
+    await wait(50);
+    const r = await post(run, { on: true });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.deepStrictEqual(r.json, { on: true });
+    assert.strictEqual(settingsOf(vault).vault.run_sheet.row_damage_box, true);
+    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.rowDamageBox, true);
+    await waitFor(() => events.events.some((e) => e.event === 'row-damage-box'));
+    events.close();
+    assert.strictEqual((await post(run, { on: false })).status, 200);
+    assert.strictEqual(settingsOf(vault).vault.run_sheet.row_damage_box, false);
+  });
+  it('saved but the sheet cannot be read again: still 200, and the open pages still hear the saved value (#937 review)', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    const events = listen(run.port);
+    await wait(50);
+    // the session's notes gone from under the sheet: the setting writes, the model cannot be built again
+    fs.rmSync(path.join(vault, 'Chapters'), { recursive: true, force: true });
+    const r = await post(run, { on: true });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.deepStrictEqual(r.json, { on: true, note: 'saved, but the sheet could not be re-read' });
+    assert.strictEqual(settingsOf(vault).vault.run_sheet.row_damage_box, true);
+    await waitFor(() => events.events.some((e) => e.event === 'row-damage-box' && e.data && e.data.on === true));
+    events.close();
+  });
+  it('POST with no on, or not true or false, is 400 and writes nothing', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    const before = fs.readFileSync(cfgFile(vault), 'utf8');
+    for (const body of [{}, { on: 'yes' }, { on: 1 }]) assert.strictEqual((await post(run, body)).status, 400, JSON.stringify(body));
+    assert.strictEqual(fs.readFileSync(cfgFile(vault), 'utf8'), before);
+  });
+  it('POST on a site pinned to an older tool is 409 and writes nothing', async () => {
+    const vault = copyOf();
+    const cfg = settingsOf(vault);
+    cfg.player_site = { ...cfg.player_site, folder: 'site' };
+    fs.writeFileSync(cfgFile(vault), YAML.stringify(cfg));
+    fs.mkdirSync(path.join(vault, 'site'));
+    const before = fs.readFileSync(cfgFile(vault), 'utf8');
+    const run = await start(vault, 'Session 02 - The Test', { deps: { pinCheck: () => OLD_POLL } });
+    const r = await post(run, { on: true });
+    assert.strictEqual(r.status, 409);
+    assert.match(r.json.error, /gma update/);
+    assert.strictEqual(fs.readFileSync(cfgFile(vault), 'utf8'), before);
+  });
+});
+
 // plan 6a Task 8: POST /api/settings/side-colours
 describe('the side-colours setting', () => {
   const YAML = require('yaml');

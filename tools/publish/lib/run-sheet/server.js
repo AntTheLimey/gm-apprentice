@@ -636,6 +636,24 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     });
   }
 
+  // A run sheet setting written to the vault: an older site tool stops a player build on a key it does not know under
+  // `vault`, so only a vault with a site is held, and the answer is sent here (true: nothing is to be written).
+  // A vault on the old settings layout (siteFileNamedBy gives null) is not gated: applyChanges refuses it outright (OLD_FILE_STOP), so nothing is written there either.
+  function siteToolStops(res) {
+    const site = siteFileNamedBy(vaultRoot);
+    if (!site || !fs.existsSync(site.dir)) return false;
+    let old;
+    try { old = siteToolOlderThan(site.dir, SITE_TOOL_FROM, deps.pinCheck ? { pinCheck: deps.pinCheck } : {}); } catch (err) {
+      json(res, 409, { error: `the site's publish tool version could not be checked (${String((err && err.message) || err).split('\n')[0].trim()}): nothing was written; try again, or update the site first (gma update)` });
+      return true;
+    }
+    if (old) {
+      json(res, 409, { error: `the site's publish tool (${old.shown}) is older than ${SITE_TOOL_FROM} and would stop on this setting: update the site first (gma update)` });
+      return true;
+    }
+    return false;
+  }
+
   const ROUTES = [
     { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/gm.html' }, res) },
     { method: 'GET', prefix: '/web/', handle: (req, res, u) => webFiles({ method: 'GET', url: u.raw.slice('/web'.length) }, res) },
@@ -818,6 +836,29 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     },
     {
       method: 'POST',
+      path: '/api/settings/row-damage-box',
+      handle: (req, res) => {
+        withJson(req, res, (msg) => {
+          if (!msg || typeof msg.on !== 'boolean') { json(res, 400, { error: 'the body needs { on: true | false }' }); return; }
+          if (siteToolStops(res)) return;
+          try { applyChanges(vaultRoot, [{ op: 'set', name: 'vault.run_sheet.row_damage_box', value: msg.on }]); } catch (err) {
+            json(res, 400, { error: (err && err.refusals && err.refusals.join('\n')) || String((err && err.message) || err).split('\n')[0] });
+            return;
+          }
+          let model;
+          try { ({ model } = loadModel()); } catch {
+            json(res, 200, { on: msg.on, note: 'saved, but the sheet could not be re-read' });
+            // the vault holds the new value, so every other window draws it too (#937 review)
+            broadcast('row-damage-box', { on: msg.on });
+            return;
+          }
+          json(res, 200, { on: model.rowDamageBox });
+          broadcast('row-damage-box', { on: model.rowDamageBox });
+        });
+      },
+    },
+    {
+      method: 'POST',
       path: '/api/settings/side-colours',
       handle: (req, res) => {
         withJson(req, res, (msg) => {
@@ -827,20 +868,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             json(res, 400, { error: `the body needs { preset: ${PRESETS.join(' | ')}, own?: { pc, ally, foe, neutral } } with each colour like #2c7739` });
             return;
           }
-          // An older site tool stops a player build on a key it does not know under `vault`: only a vault with a site is held.
-          // A vault on the old settings layout (siteFileNamedBy gives null) is not gated: applyChanges refuses it outright (OLD_FILE_STOP), so nothing is written there either.
-          const site = siteFileNamedBy(vaultRoot);
-          if (site && fs.existsSync(site.dir)) {
-            let old;
-            try { old = siteToolOlderThan(site.dir, SITE_TOOL_FROM, deps.pinCheck ? { pinCheck: deps.pinCheck } : {}); } catch (err) {
-              json(res, 409, { error: `the site's publish tool version could not be checked (${String((err && err.message) || err).split('\n')[0].trim()}): nothing was written; try again, or update the site first (gma update)` });
-              return;
-            }
-            if (old) {
-              json(res, 409, { error: `the site's publish tool (${old.shown}) is older than ${SITE_TOOL_FROM} and would stop on this setting: update the site first (gma update)` });
-              return;
-            }
-          }
+          if (siteToolStops(res)) return;
           const changes = [{ op: 'set', name: 'vault.run_sheet.side_colours', value: msg.preset }];
           for (const k of SIDES) if (own && own[k] !== undefined) changes.push({ op: 'set', name: `vault.run_sheet.own_colours.${k}`, value: own[k].trim().toLowerCase() });
           try { applyChanges(vaultRoot, changes); } catch (err) {

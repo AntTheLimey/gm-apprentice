@@ -92,7 +92,14 @@
     shot: null, shotMem: {},
     // while the order's measure row is drawn (measureRows): { attacker }, the attacker it is drawn against
     measure: null,
+    // the acting panel's Damage / healing controls (#916), kept through redraws: row id -> { amount, pool, type,
+    // location, side } (fight-math's panelEntry builds the row box's entry from them)
+    pe: {},
   };
+  // #916: the type-in box on each row is a vault setting (vault.run_sheet.row_damage_box), off unless set. Off, damage
+  // and healing go in the acting panel's controls, which build the entry the box would take and send it the box's way
+  // (enterBox, cocEnter, dmgExtreme), through `panelBox`: the maths stays in parseEntry and the reducer.
+  const rowBox = () => Boolean(model() && model().rowDamageBox);
 
   const model = () => RP.model();
   const state = () => RP.state();
@@ -544,14 +551,17 @@
     for (const f of Object.keys(STAT)) {
       if (ui.bad[badKey(STAT[f].k, id)]) out.push(`<span class="badnum" role="status" data-badfor="${f}" title="${esc(statName(f))}">${BAD_NUMBER}</span>`);
     }
+    // with no box on the row (#916) the amount is typed in the panel, but the row still says it waits: the panel may
+    // be on another row by the time the GM looks (PRENTICE #916 review 1)
+    const typed = rowBox() ? ui.pending[id] : String((ui.pe[id] || {}).amount || '').trim();
     if (ui.refused[id]) out.push(`<span class="badnum refnum" role="status">${esc(ui.refused[id].why)}</span>`);
-    else if (ui.pending[id] && !(ui.dmg && ui.dmg.on === id)) out.push(`<span class="pendnum" role="status" title="Damage or healing typed, not applied yet">${PENDING}</span>`);
+    else if (typed && !(ui.dmg && ui.dmg.on === id)) out.push(`<span class="pendnum" role="status" title="Damage or healing typed, not applied yet">${PENDING}</span>`);
     // the last hit's working (GURPS, Task 12): one line, clipped, all of it in the title
     const hit = (rowById(id) || {}).hit;
     if (hit && hit.line) out.push(`<span class="hitline" title="${esc(hit.line)}">${esc(hit.line)}</span>`);
     out.push(defRollLine2(id));
     out.push(meleeLine2(id));
-    out.push(dmgLine2(id));
+    if (rowBox()) out.push(dmgLine2(id));
     const st = (li && li.dataset.l2st) || '';
     if (st) out.push(`<span class="l2st">${st}</span>`);
     return out.join('');
@@ -698,9 +708,14 @@
       const hint = tg.half ? '' : dmgOn ? DMG_HINT : (w.entryHint || ph);
       const tip = String(pend || '').trim() || hint;
       const desc = hint && w.entryHint ? ` aria-description="${esc(hint)}"` : '';
-      h += `<input class="hpin${pend && !dmgOn ? ' pending' : ''}${dmgOn ? ' dmg' : ''}" data-fhp="${esc(r.id)}" data-tip="${esc(hint)}" value="${esc(pend || '')}" placeholder="${esc(dmgOn ? DMG_PLACEHOLDER : ph)}"${wide}${tip ? ` title="${esc(tip)}"` : ''}${desc} autocomplete="off" aria-label="Damage or healing for ${esc(r.gmName)}">`;
-      if (tg.half) h += `<button type="button" class="tg ${half ? 'on' : ''}" ${ui.area ? 'data-fahalf' : 'data-fhalf'}="${esc(r.id)}" aria-pressed="${!!half}" title="${ui.area ? 'Half for this area: a save' : 'Half: the next hit only (a save)'}">½</button>`;
-      if (tg.resisted) h += `<button type="button" class="tg ${r.resisted ? 'on' : ''}" data-fres="${esc(r.id)}" aria-pressed="${!!r.resisted}" title="Resisted: every hit halved until turned off">Res</button>`;
+      if (rowBox()) {
+        h += `<input class="hpin${pend && !dmgOn ? ' pending' : ''}${dmgOn ? ' dmg' : ''}" data-fhp="${esc(r.id)}" data-tip="${esc(hint)}" value="${esc(pend || '')}" placeholder="${esc(dmgOn ? DMG_PLACEHOLDER : ph)}"${wide}${tip ? ` title="${esc(tip)}"` : ''}${desc} autocomplete="off" aria-label="Damage or healing for ${esc(r.gmName)}">`;
+        if (tg.half) h += `<button type="button" class="tg ${half ? 'on' : ''}" ${ui.area ? 'data-fahalf' : 'data-fhalf'}="${esc(r.id)}" aria-pressed="${!!half}" title="${ui.area ? 'Half for this area: a save' : 'Half: the next hit only (a save)'}">½</button>`;
+        if (tg.resisted) h += `<button type="button" class="tg ${r.resisted ? 'on' : ''}" data-fres="${esc(r.id)}" aria-pressed="${!!r.resisted}" title="Resisted: every hit halved until turned off">Res</button>`;
+      } else if (ui.area && tg.half) {
+        // the box is in the panel (#916); an area's own ½ stays on the row, where the area's rows are ticked
+        h += `<button type="button" class="tg ${half ? 'on' : ''}" data-fahalf="${esc(r.id)}" aria-pressed="${!!half}" title="Half for this area: a save">½</button>`;
+      }
     }
     const maxTitle = fromTag(r, 'max') ? ` title="${esc(`Max ${w.hp || 'HP'} ${r.max}${fromTag(r, 'max')}`)}"` : '';
     h += `<span class="hpv"${maxTitle}>${esc(isNum(r.hp) ? r.hp : '?')}/${statBox('data-fmax', r, isNum(r.max) ? r.max : '', `inputmode="numeric" autocomplete="off" aria-label="Maximum HP for ${esc(r.gmName)}"`)}</span>`;
@@ -810,7 +825,7 @@
       // D&D says when a row with numbers has no block; CoC and GURPS do not: a row with HP is complete (D3d)
       else if (!nonum && (w.noBlock ?? FM.DND_NO_BLOCK)) body += `<p class="warn">${esc(w.noBlock ?? FM.DND_NO_BLOCK)}</p>`;
     }
-    return `${open}${head(r.gmName)}<div class="nums">${nums.join('')}</div>${ctr ? `<div class="nums ctr">${ctr}</div>` : ''}${boxesHTML(r)}${panelManoeuvreHTML(r)}${panelDefencesHTML(r)}${hitChipsHTML(r)}${trackHTML(r)}${body}</div>`;
+    return `${open}${head(r.gmName)}<div class="nums">${nums.join('')}</div>${ctr ? `<div class="nums ctr">${ctr}</div>` : ''}${boxesHTML(r)}${panelManoeuvreHTML(r)}${panelDefencesHTML(r)}${hitChipsHTML(r)}${panelDmgHTML(f, r)}${trackHTML(r)}${body}</div>`;
   }
   // Same for all (Task 23, D3): its number is how many of the group will take something (FM.sameForAllCount, field by
   // field); disabled, with its reason written beside it, while this row has nothing to copy or no copy can take it.
@@ -1538,6 +1553,8 @@
       ...(typeof m.impales === 'boolean' ? { impales: m.impales } : {}), choices };
     delete ui.pending[m.on];
     delete ui.refused[m.on];
+    // the panel's own amount too: left, it would come back after the exchange and apply again (PRENTICE #916 review 2)
+    if (ui.pe[m.on]) ui.pe[m.on].amount = '';
     if (ui.dmgMine === key) ui.dmgFocus = m.on;
     ui.dmgMine = null;
   }
@@ -1601,7 +1618,7 @@
       t.value = '';
       markPending(t);
       F({ type: 'hp', row: id, entry, by, exchange: g.n });
-      RP.focusTo(attr('data-fhp', id));
+      RP.focusTo(boxSel(id));
       return true;
     }
     const A = by ? rowById(by) : null;
@@ -1618,7 +1635,7 @@
   function dmgExtreme(id) {
     const g = ui.dmg;
     const f = state().fight;
-    const t = document.querySelector(attr('data-fhp', id));
+    const t = boxFor(id);
     if (!f || !g || g.on !== id || !g.offer || g.rolling || g.stale || !t) return;
     const entry = t.value.trim();
     const e = FM.parseEntry(entry, FM.rulesOf(f));
@@ -1641,9 +1658,9 @@
     markPending(t);
     if (g) g.rolling = true;
     const back = () => {
-      if (g && ui.dmg === g) { g.rolling = false; g.entry = x.entry; } else ui.pending[id] = x.entry;
+      if (g && ui.dmg === g) { g.rolling = false; g.entry = x.entry; } else putBack(id, x.entry);
       RP.render();
-      RP.focusTo(attr('data-fhp', id));
+      RP.focusTo(boxSel(id));
     };
     roll(x.asks).then((res) => {
       const now = state().fight;
@@ -1670,7 +1687,7 @@
       // before the dispatch, for the reason cocEnter gives: its redraw runs syncDmg, and the exchange was checked just above
       if (g) { g.rolling = false; g.sent = true; }
       F({ type: 'hp', row: id, entry: x.entry, by: x.by, mode: x.mode, roll: res[0], ...(g ? { exchange: g.n } : {}), ...(x.extreme ? { extreme: true, ...(res[1] ? { extra: res[1] } : {}) } : {}) });
-      RP.focusTo(attr('data-fhp', id));
+      RP.focusTo(boxSel(id));
     }, (err) => { rollFailed(err); back(); });
   }
 
@@ -1846,8 +1863,7 @@
     const to = el && (el.querySelector('button.roll:not([disabled]), button.pass:not([disabled])') || el.querySelector('button.offer') || el.querySelector('[data-fcbtn]'));
     if (to) { RP.focusTo(attr('data-fcbtn', to.dataset.fcbtn)); return; }
     // the card settled and went: the row's entry box, else the panel's first box, else its first button; never the page
-    const box = document.querySelector(attr('data-fhp', rowId));
-    if (box) { RP.focusTo(attr('data-fhp', rowId)); return; }
+    if (document.querySelector(boxSel(rowId))) { RP.focusTo(boxSel(rowId)); return; }
     const next = document.querySelector('#acting .pbox, #acting button:not([disabled])');
     const a = next && Array.from(next.attributes).find((x) => x.name.startsWith('data-f'));
     if (a) RP.focusTo(attr(a.name, a.value));
@@ -1882,7 +1898,7 @@
   // entry only (the box empties after it): the list shows Torso whenever the words name no place.
   function hitChipsHTML(r) {
     const w = wounding();
-    if (!w || !toggles().hitChips || !r.in || !isNum(r.hp)) return '';
+    if (!rowBox() || !w || !toggles().hitChips || !r.in || !isNum(r.hp)) return '';
     const last = ui.lastHit[r.id] || {};
     const now = boxHit(r.id);
     const chip = (kind, v, on) => `<button type="button" class="hchip" data-fh${kind}="${esc(`${r.id}|${v}`)}" aria-pressed="${on}">${esc(v)}</button>`;
@@ -1951,6 +1967,231 @@
     const box = document.querySelector(attr('data-fhp', id));
     if (!box) return;
     setHitWords(box, 'location', v);
+  }
+  // ---- the acting panel's Damage / healing controls (#916) ----
+  // The panel holds them for the row it shows, or for the row an exchange's damage is owed to (CoC): an amount (a number,
+  // or dice where the system rolls them), the pool it goes to where the row has more than HP (a caster's FP for a spell),
+  // GURPS's damage type and hit location, ½ and Res, then Apply damage, Heal (and D&D's temp HP), with a line saying what
+  // Apply will do. They build the entry the row's box would take (FM.panelEntry) and send it the box's own way, through
+  // `panelBox`, an object with the box's value, dataset and select: enterBox, cocEnter, dmgExtreme and sendDamage never
+  // know which they were given.
+  // The selector of the box a row's entry is typed in: its row box, or the panel's amount box.
+  const boxSel = (id) => attr(rowBox() ? 'data-fhp' : 'data-fpamt', id);
+  // The box itself: the row's input, or the panel's stand-in (always, so a roll that comes back finds it).
+  const boxFor = (id) => (rowBox() ? document.querySelector(attr('data-fhp', id)) : panelBox(id, 'damage'));
+  const blankParts = () => ({ amount: '', pool: 'hp', type: null, location: null, side: null });
+  const peOf = (id) => { if (!ui.pe[id]) ui.pe[id] = blankParts(); return ui.pe[id]; };
+  const fightRules = () => { const f = state().fight; return f ? FM.rulesOf(f) : (rules().fight || rules()); };
+  // the exchange's damage owed to this row (CoC), whose words the amount box holds while it is open
+  const owedTo = (id) => { const f = state().fight; return Boolean(f && ui.dmg && ui.dmg.on === id && ui.dmg.fight === f.id); };
+  const amountOf = (id) => (owedTo(id) ? ui.dmg.entry || '' : peOf(id).amount);
+  // `kind`: what the entry is for, 'damage' (Apply, Enter), 'heal' or 'temp'
+  function panelBox(id, kind) {
+    const field = () => document.querySelector(`#acting ${attr('data-fpamt', id)}`);
+    return {
+      panel: true,
+      dataset: { fhp: id },
+      get value() {
+        if (kind === 'damage' && owedTo(id)) return ui.dmg.entry || '';
+        return FM.panelEntry({ ...peOf(id), amount: amountOf(id), kind }, fightRules());
+      },
+      // emptied once the entry is sent; an entry put back (a roll that failed) is read back into the controls
+      set value(v) {
+        if (owedTo(id)) ui.dmg.entry = v;
+        else ui.pe[id] = v ? { ...blankParts(), ...FM.panelParts(v, fightRules()) } : blankParts();
+        // the controls show it at once (a roll still out redraws nothing until it is back)
+        const el = field();
+        if (el) el.value = amountOf(id);
+        syncPanelLists(id);
+      },
+      select() { const el = field(); if (el) { el.focus(); el.select(); } },
+      setCustomValidity(m) { const el = field(); if (el) el.setCustomValidity(m); },
+      reportValidity() { const el = field(); if (el) el.reportValidity(); },
+      classList: { toggle() {}, remove() {} },
+      removeAttribute() {},
+    };
+  }
+  // An entry that could not go (its roll failed) back where the GM typed it.
+  function putBack(id, entry) {
+    if (rowBox()) ui.pending[id] = entry; else panelBox(id, 'damage').value = entry;
+  }
+  // Why a row cannot take an entry into a pool it has no figure in (e-3 with no Energy Reserve), else ''.
+  function poolRefusal(row, e) {
+    const pool = e.pool !== 'hp' && e.pool !== 'temp' ? FM.poolOf(fightRules(), e.pool) : null;
+    if (!pool || !row || isNum(row[pool.key])) return '';
+    const own = { er: words().noReserve, fp: words().noFp }[pool.key];
+    return own || `No ${pool.label || pool.key} on this row`;
+  }
+  // The pools a row's controls offer: HP, then each pool with an entry letter the row holds a figure in.
+  function poolChoices(r) {
+    const out = [{ key: 'hp', label: words().hp || 'HP' }];
+    for (const p of FM.poolsOf(fightRules())) if (p.prefix && isNum(r[p.key])) out.push({ key: p.key, label: p.key === 'fp' && r.caster ? `${p.label} (spell cost)` : p.label });
+    return out;
+  }
+  // What Apply damage will do: { text, bad }. The reducer itself runs the entry on a copy of the state (RS.reduce never
+  // changes the state it is given), so the line says what the row's box would do with the same words.
+  function panelPreview(id) {
+    const f = state().fight;
+    const row = rowById(id);
+    if (!f || !row) return { text: '' };
+    const entry = panelBox(id, 'damage').value.trim();
+    if (!entry) return { text: '' };
+    if (ui.refused[id] && ui.refused[id].words.trim() === entry) return { text: ui.refused[id].why, bad: true };
+    const fr = FM.rulesOf(f);
+    const e = FM.parseEntry(entry, fr);
+    if (!e) return { text: (wounding() && cannotHit(entry)) || words().entryInvalid || INVALID, bad: true };
+    const no = poolRefusal(row, e);
+    if (no) return { text: no, bad: true };
+    const g = owedTo(id) ? ui.dmg : null;
+    const hpWord = words().hp || 'HP';
+    if (cocRules() && e.pool === 'hp' && e.kind === 'damage' && e.dice) {
+      const by = g ? g.by : coldAttacker(f, id);
+      const A = by ? rowById(by) : null;
+      const spec = CMath.damageRoll(e, A, g ? g.mode : 'full');
+      const why = dmgRefusal(spec, A);
+      if (why) return { text: why, bad: true };
+      return { text: `Rolls ${spec.notation}, then takes it from ${hpWord} ${row.hp}` };
+    }
+    if (e.dice) {
+      const w = wounding();
+      const loc = e.hit && w ? w.locations[e.hit.location] || {} : null;
+      const place = loc ? [e.hit.side, String(loc.name || e.hit.location).toLowerCase()].filter(Boolean).join(' ') : '';
+      return { text: `Rolls ${e.dice}${e.hit ? `, ${e.hit.type} to the ${place}` : ', raw injury'}, then takes it from ${hpWord} ${row.hp}` };
+    }
+    const a = { type: 'hp', fight: f.id, row: id, entry, ...(g && cocRules() ? { by: g.by, exchange: g.n } : {}) };
+    const after = RS.reduce(state(), a, new Date().toISOString());
+    const now = after.fight && after.fight.rows.find((x) => x.id === id);
+    return { text: FM.entryPreview(row, now, e, fr, hpWord) };
+  }
+  // The preview line redrawn in place as the amount is typed (no redraw: the cursor stays in the box).
+  function syncPanel(id) {
+    const el = document.querySelector(`#acting ${attr('data-fppre', id)}`);
+    if (!el) return;
+    const p = panelPreview(id);
+    el.textContent = p.text || 'Type an amount, then Apply damage or Heal';
+    el.classList.toggle('bad', Boolean(p.bad));
+    el.classList.toggle('muted', !p.text);
+  }
+  // GURPS's lists as the controls stand: each place labelled for the type (one it cannot hit turned off), the place list
+  // off with no type (raw injury has none), the side shown for a place that has one; then the preview.
+  function syncPanelLists(id) {
+    const W = wounding();
+    const p = peOf(id);
+    const type = document.querySelector(`#acting ${attr('data-fptype', id)}`);
+    if (type && type.value !== (p.type || '')) type.value = p.type || '';
+    const loc = document.querySelector(`#acting ${attr('data-fploc', id)}`);
+    if (W && loc) {
+      for (const o of Array.from(loc.options)) {
+        const opt = locationOption(W, o.value, p.type);
+        if (o.textContent !== opt.label) o.textContent = opt.label;
+        if (o.disabled !== opt.disabled) o.disabled = opt.disabled;
+      }
+      loc.disabled = !p.type;
+      if (p.type) loc.removeAttribute('title'); else loc.title = 'Pick a damage type first: raw injury has no location';
+      const at = p.location || 'torso';
+      if (loc.value !== at) loc.value = at;
+      const side = document.querySelector(`#acting ${attr('data-fpside', id)}`);
+      const box = side && side.closest('.pside');
+      if (box) box.hidden = !(p.type && W.locations[at] && W.locations[at].sided);
+      if (side && side.value !== (p.side || '')) side.value = p.side || '';
+    }
+    syncPanel(id);
+  }
+  function panelDmgHTML(f, r) {
+    const rowLine = `<label class="rowbox" title="The vault's setting (vault.run_sheet.row_damage_box): every window shows it"><input type="checkbox" data-frowbox="1"${rowBox() ? ' checked' : ''}> Type-in damage box on each row</label>`;
+    if (rowBox()) return r.kind === 'lair' ? '' : `<div class="pdmg pset">${rowLine}</div>`;
+    // the row an exchange's damage is owed to (CoC), else the one the panel shows
+    const owed = ui.dmg && ui.dmg.fight === f.id ? viewRow(ui.dmg.on) : null;
+    const t = owed || r;
+    if (t.kind === 'lair' || !t.in || !isNum(t.hp)) return r.kind === 'lair' ? '' : `<div class="pdmg pset">${rowLine}</div>`;
+    const id = t.id;
+    const name = t.gmName || t.name;
+    const p = peOf(id);
+    const tg = toggles();
+    const W = wounding();
+    const C = cocRules();
+    const pools = poolChoices(t);
+    if (!pools.some((x) => x.key === p.pool)) p.pool = 'hp';
+    const poolLabel = (pools.find((x) => x.key === p.pool) || pools[0]).label.replace(/ \(spell cost\)$/, '');
+    const owes = owedTo(id);
+    // an exchange's damage owed (CoC) is HP damage whatever pool was picked before: no pool list, the HP words (#937 review)
+    const hp = owes || p.pool === 'hp';
+    const ph = owes ? DMG_PLACEHOLDER : W ? '12 or 2d+1' : C ? '7 or 1D6' : '12';
+    let h = `<div class="pdmg" role="group" aria-label="${esc(`Damage or healing for ${name}`)}" data-fpdmg="${esc(id)}">`;
+    h += `<div class="prow"><span class="lab">${esc(owed && owed.id !== r.id ? `Damage to ${name}:` : 'Damage / healing:')}</span>`;
+    h += `<input class="pamt" data-fpamt="${esc(id)}" data-fpown="${owes ? 'owed' : 'panel'}" value="${esc(amountOf(id))}" placeholder="${esc(ph)}" inputmode="${W || C ? 'text' : 'numeric'}" autocomplete="off" aria-label="${esc(`Amount for ${name}`)}" title="${esc(owes ? DMG_HINT : W ? 'A number; for damage, also the dice to roll (2d+1)' : C ? 'A number; for damage, also the dice to roll (1D6+1, 1D8+DB)' : 'A number')}">`;
+    if (pools.length > 1 && !owes) {
+      h += `<label class="psel"><span class="lab">from</span><select data-fppool="${esc(id)}" aria-label="${esc(`What it comes from, for ${name}`)}">${pools.map((x) => `<option value="${esc(x.key)}"${x.key === p.pool ? ' selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>`;
+    }
+    if (tg.half && hp) h += `<button type="button" class="tg ${t.half ? 'on' : ''}" data-fhalf="${esc(id)}" aria-pressed="${!!t.half}" title="Half: the next hit only (a save)">½</button>`;
+    if (tg.resisted && hp) h += `<button type="button" class="tg ${t.resisted ? 'on' : ''}" data-fres="${esc(id)}" aria-pressed="${!!t.resisted}" title="Resisted: every hit halved until turned off">Res</button>`;
+    h += '</div>';
+    if (W && hp && !owes) {
+      const last = ui.lastHit[id] || {};
+      const types = FM.chipOrder(W.typeChips || Object.keys(W.types), last.type);
+      const at = p.location && W.locations[p.location] ? p.location : 'torso';
+      const locs = locationOrder(W).map((k) => {
+        const o = locationOption(W, k, p.type);
+        return `<option value="${esc(k)}"${k === at ? ' selected' : ''}${o.disabled ? ' disabled' : ''}>${esc(o.label)}</option>`;
+      });
+      h += `<div class="prow"><label class="psel"><span class="lab">Type</span><select data-fptype="${esc(id)}" aria-label="${esc(`Damage type for ${name}`)}">`
+        + `<option value=""${p.type ? '' : ' selected'}>none (raw injury)</option>${types.map((k) => `<option value="${esc(k)}"${k === p.type ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></label>`
+        + `<label class="psel"><span class="lab">Location</span><select data-fploc="${esc(id)}" aria-label="${esc(`Hit location for ${name}`)}"${p.type ? '' : ' disabled title="Pick a damage type first: raw injury has no location"'}>${locs.join('')}</select></label>`;
+      // the side, for a place that has one (an arm, a leg); drawn always, shown for such a place (syncPanelLists)
+      const sided = Boolean(p.type && W.locations[at] && W.locations[at].sided);
+      h += `<label class="psel pside"${sided ? '' : ' hidden'}><span class="lab">Side</span><select data-fpside="${esc(id)}" aria-label="${esc(`Side for ${name}`)}"><option value="">either</option>${(W.sides || []).map((x) => `<option value="${esc(x)}"${x === p.side ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
+      h += '</div>';
+    }
+    // the exchange's line (CoC): whose damage and their DB, the DB setting, the range choices, impaling and Extreme
+    if (owes) h += `<div class="prow">${dmgLine2(id)}</div>`;
+    h += `<div class="prow"><button type="button" class="primary" data-fpapply="${esc(id)}">${esc(hp ? 'Apply damage' : `Lose ${poolLabel}`)}</button>`
+      // no Heal while an exchange's damage is owed: it would heal the owed total (PRENTICE #916 review 3)
+      + (owes ? '' : `<button type="button" data-fpheal="${esc(id)}">${esc(hp ? 'Heal' : `Regain ${poolLabel}`)}</button>`)
+      + (tg.temp && hp && !owes ? `<button type="button" data-fptemp="${esc(id)}" title="Set its temporary HP to the amount">Set temp ${esc(words().hp || 'HP')}</button>` : '')
+      + '</div>';
+    const pre = panelPreview(id);
+    h += `<p class="ppre${pre.bad ? ' bad' : ''}${pre.text ? '' : ' muted'}" data-fppre="${esc(id)}" role="status">${esc(pre.text || 'Type an amount, then Apply damage or Heal')}</p>`;
+    return `${h}${rowLine}</div>`;
+  }
+  // Apply damage (Enter in the amount box), Heal or Set temp: the entry the controls build, sent the row box's way.
+  function applyPanel(id, kind) {
+    const t = panelBox(id, kind);
+    if (!t.value.trim()) { RP.focusTo(attr('data-fpamt', id)); return; }
+    enterBox(t);
+    if (document.querySelector(attr('data-fpamt', id))) RP.focusTo(attr('data-fpamt', id));
+  }
+  // The setting turned on or off (here or in another window): an entry typed and not applied moves to where the GM can
+  // now see and apply it, the row's box or the panel, never hidden (#937 review). An exchange's owed damage stays its own.
+  function carryEntries(on) {
+    const r = fightRules();
+    if (on) {
+      for (const [id, p] of Object.entries(ui.pe)) {
+        if (!String(p.amount || '').trim() || ui.pending[id]) continue;
+        ui.pending[id] = FM.panelEntry({ ...p, kind: 'damage' }, r);
+      }
+      ui.pe = {};
+    } else {
+      for (const [id, v] of Object.entries(ui.pending)) {
+        if (!String(v || '').trim()) continue;
+        ui.pe[id] = { ...blankParts(), ...FM.panelParts(v, r) };
+      }
+      ui.pending = {};
+    }
+  }
+  // The vault's setting, turned on or off here: every window redraws when the server says so.
+  async function setRowBox(on) {
+    try {
+      const out = await postJson('/api/settings/row-damage-box', { on });
+      const m = model();
+      const now = Boolean(out && out.on);
+      if (m && Boolean(m.rowDamageBox) !== now) carryEntries(now);
+      if (m) m.rowDamageBox = now;
+      if (out && out.note) RP.note(String(out.note), { id: `rowbox:${out.note}` });
+    } catch (e) {
+      RP.note(`The damage box setting could not be saved to the vault: ${e.message}`, { kind: 'bad', id: `rowbox:${e.message}` });
+    }
+    RP.render();
+    RP.focusTo('[data-frowbox]');
   }
   // The panel's boxes (rules.panelBoxes, in Tab order), each a typed figure for setStat; a worked-out one keeps its tag.
   function boxesHTML(r) {
@@ -2288,6 +2529,7 @@
 
   // ------------------------------------------------------------------ the part
   const part = {
+    rowBoxChanged(on) { carryEntries(on); },
     // every focusable control the fight draws that has no id, so a redraw puts focus back on it (proof N1: a status
     // select pressed while a typed number committed lost focus to the page). Controls with an id (the Add box, the
     // count, Roll, Next, the area box…) are found by it.
@@ -2298,7 +2540,8 @@
       'data-fshockset', 'data-fdef', 'data-fpdef', 'data-fretreat', 'data-fman', 'data-fmand', 'data-fmanrow',
       'data-fmelee', 'data-fmdice', 'data-fmdopen', 'data-fmlvl', 'data-fmx', 'data-fmout', 'data-fdmgdb', 'data-fdmgimp', 'data-fdmgx', 'data-fdmgclose',
       'data-fdmgpick', 'data-fshoot', 'data-fshr', 'data-fshc', 'data-fshgun', 'data-fshdive', 'data-fshdv', 'data-fshroll', 'data-fshlvl', 'data-fshx',
-      'data-fshmal', 'data-faim', 'data-faimoff', 'data-freload', 'data-ftyped', ...PANEL_KEYS.map((k) => `data-fs-${k}`)],
+      'data-fshmal', 'data-faim', 'data-faimoff', 'data-freload', 'data-ftyped',
+      'data-fpamt', 'data-fppool', 'data-fptype', 'data-fploc', 'data-fpside', 'data-fpapply', 'data-fpheal', 'data-fptemp', 'data-frowbox', ...PANEL_KEYS.map((k) => `data-fs-${k}`)],
     // Fight here on a place tile or a place's drawer (plan 6a Task 7); nothing while a fight runs
     placeButtons(note) {
       if (!allowed() || state().fight || !(model().placeKeys || {})[note]) return '';
@@ -2314,7 +2557,7 @@
     side() {
       const s = state();
       const f = s.fight;
-      if (f && ui.fightId !== f.id) { ui.fightId = f.id; endArea(); ui.other = {}; ui.peek = null; }
+      if (f && ui.fightId !== f.id) { ui.fightId = f.id; endArea(); ui.other = {}; ui.peek = null; ui.pe = {}; }
       // another window's fight won the race (decision 1)
       if (ui.mine && f && f.id !== ui.mine && !(s.fights || []).some((x) => x.id === ui.mine)) {
         ui.mine = null;
@@ -2366,6 +2609,8 @@
     bootFocus() {
       const f = state().fight;
       if (!f) return null;
+      // with no box on the rows (#916), the panel's amount box
+      if (!rowBox()) { const p = document.querySelector('#acting [data-fpamt]'); return p ? attr('data-fpamt', p.dataset.fpamt) : '#fNext'; }
       const row = (f.started && f.turn && document.querySelector(attr('data-fhp', f.turn))) || document.querySelector('#side [data-fhp]');
       return row ? attr('data-fhp', row.dataset.fhp) : '#fNext';
     },
@@ -2403,7 +2648,7 @@
         if (to) to.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
       // a damage box this page's exchange opened takes focus, after the redraw has put focus back where it was
-      if (ui.dmgFocus) { const id = ui.dmgFocus; ui.dmgFocus = null; setTimeout(() => RP.focusTo(attr('data-fhp', id)), 0); }
+      if (ui.dmgFocus) { const id = ui.dmgFocus; ui.dmgFocus = null; setTimeout(() => RP.focusTo(boxSel(id)), 0); }
       // an untouched box that shut keeps focus but not its remembered entry (the redraw puts typed words back)
       if (ui.dmgClear) {
         const id = ui.dmgClear;
@@ -2560,6 +2805,11 @@
       return true;
     }
     if (d.fhtype) { const [rid, v] = split(d.fhtype); tapHitChip(rid, v); return true; }
+    // the panel's Damage / healing controls (#916)
+    if (d.fpapply) { applyPanel(d.fpapply, 'damage'); return true; }
+    if (d.fpheal) { applyPanel(d.fpheal, 'heal'); return true; }
+    if (d.fptemp) { applyPanel(d.fptemp, 'temp'); return true; }
+    if (d.frowbox) { setRowBox(Boolean(t.checked)); return true; }
     if (d.fcardpick) { ui.peek = d.fcardpick; ui.showPanel = true; RP.render(); return true; }
     if (d.fcbtn) {
       const parts = d.fcbtn.split('|');
@@ -2604,14 +2854,14 @@
     }
     if (d.fmlvl) { const parts = d.fmlvl.split('|'); const level = parts.pop(); const side = parts.pop(); meleeTap(parts.join('|'), side, level); return true; }
     if (d.fmx) { const m = ui.melee; ui.melee = null; RP.render(); if (m) RP.focusTo(attr('data-fmelee', `${m.target}|${m.response}`)); return true; }
-    if (d.fdmgdb) { const [rid, k] = split(d.fdmgdb); if (ui.dmg && ui.dmg.on === rid && CMath.DB_MODES.includes(k)) ui.dmg.mode = k; RP.render(); RP.focusTo(attr('data-fhp', rid)); return true; }
-    if (d.fdmgimp) { const g = ui.dmg; if (g && g.on === d.fdmgimp && g.impales !== false) { const k = impaleKey(g); ui.impale[k] = !impaleOn(g); } RP.render(); RP.focusTo(attr('data-fhp', d.fdmgimp)); return true; }
+    if (d.fdmgdb) { const [rid, k] = split(d.fdmgdb); if (ui.dmg && ui.dmg.on === rid && CMath.DB_MODES.includes(k)) ui.dmg.mode = k; RP.render(); RP.focusTo(boxSel(rid)); return true; }
+    if (d.fdmgimp) { const g = ui.dmg; if (g && g.on === d.fdmgimp && g.impales !== false) { const k = impaleKey(g); ui.impale[k] = !impaleOn(g); } RP.render(); RP.focusTo(boxSel(d.fdmgimp)); return true; }
     if (d.fdmgpick) {
       const [rid, c] = split(d.fdmgpick);
       const g = ui.dmg;
       if (g && g.on === rid && !g.rolling && !g.stale) { g.entry = c; const b = document.querySelector(attr('data-fhp', rid)); if (b) { b.value = c; markPending(b); } }
       RP.render();
-      RP.focusTo(attr('data-fhp', rid));
+      RP.focusTo(boxSel(rid));
       return true;
     }
     if (d.fshoot) { shootStart(d.fshoot); return true; }
@@ -2627,7 +2877,7 @@
     if (d.faim) { F({ type: 'aim', row: d.faim, on: true }); return true; }
     if (d.faimoff) { F({ type: 'aim', row: d.faimoff, on: false }); return true; }
     if (d.fdmgx) { dmgExtreme(d.fdmgx); return true; }
-    if (d.fdmgclose) { if (ui.dmg && ui.dmg.on === d.fdmgclose) ui.dmg = null; RP.render(); RP.focusTo(attr('data-fhp', d.fdmgclose)); return true; }
+    if (d.fdmgclose) { if (ui.dmg && ui.dmg.on === d.fdmgclose) ui.dmg = null; RP.render(); RP.focusTo(boxSel(d.fdmgclose)); return true; }
     if (d.fmout) { const x = rowById(d.fmout); if (x) F({ type: 'outnumbered', row: x.id, off: !x.outnumberedOff }); RP.focusTo(attr('data-fmout', d.fmout)); return true; }
     if (d.fface) { const x = rowById(d.fface); if (x) F({ type: 'faceOpen', row: x.id, on: !x.faceOpen }); return true; }
     const id = d.ftick || d.fsel || d.fahalf || d.fhalf || d.fres || d.fout || d.flr;
@@ -2712,14 +2962,8 @@
     if (!e) { t.setCustomValidity(words().entryInvalid || INVALID); t.reportValidity(); return; }
     // the GM picks the pool: an entry into a pool the row has no figure in (e-3 with no Energy Reserve, f-3 with no
     // FP) is refused, never paid from another pool instead
-    const row = rowById(d.fhp);
-    const pool = e.pool !== 'hp' && e.pool !== 'temp' ? FM.poolOf(FM.rulesOf(state().fight), e.pool) : null;
-    if (pool && row && !isNum(row[pool.key])) {
-      const w = words();
-      const own = { er: w.noReserve, fp: w.noFp }[pool.key];
-      refuse(t, own || `No ${pool.label || pool.key} on this row`);
-      return;
-    }
+    const no = poolRefusal(rowById(d.fhp), e);
+    if (no) { refuse(t, no); return; }
     const entry = t.value;
     t.value = '';
     markPending(t);
@@ -2735,7 +2979,7 @@
     }, (err) => {
       rollFailed(err);
       // the words go back in the box, as typed
-      ui.pending[d.fhp] = entry;
+      putBack(d.fhp, entry);
       RP.render();
     });
   }
@@ -2761,6 +3005,13 @@
   function markPending(t) {
     const id = t.dataset.fhp;
     const v = t.value;
+    // the panel's controls (#916): a refusal holds while the entry they build is the one refused; the preview follows
+    if (t.panel) {
+      if (ui.refused[id] && ui.refused[id].words !== v) delete ui.refused[id];
+      syncPanel(id);
+      syncLine2(id);   // the row's waiting mark follows the amount (#937 review)
+      return;
+    }
     // the title keeps the words whole as they change (a narrow box clips a long place)
     const tip = v.trim() || t.dataset.tip || '';
     if (tip) t.title = tip; else t.removeAttribute('title');
@@ -2885,10 +3136,28 @@
       ev.preventDefault();
       return;
     }
+    // the panel's amount box (#916): Enter applies the damage, Esc empties it (a stale exchange's box shuts)
+    if (d.fpamt !== undefined && (ev.key === 'Enter' || ev.key === 'Escape')) {
+      ev.preventDefault();
+      const id = d.fpamt;
+      if (ev.key === 'Enter') { applyPanel(id, 'damage'); return; }
+      if (owedTo(id) && ui.dmg.stale) { ui.dmg = null; RP.render(); RP.focusTo(attr('data-fpamt', id)); return; }
+      t.setCustomValidity('');
+      t.value = '';
+      if (owedTo(id)) ui.dmg.entry = ''; else peOf(id).amount = '';
+      markPending(panelBox(id, 'damage'));
+      return;
+    }
+    // Enter on the panel's type, place or side list applies the damage when an amount is typed
+    if (ev.key === 'Enter' && (d.fptype ?? d.fploc ?? d.fpside) !== undefined) {
+      const id = d.fptype ?? d.fploc ?? d.fpside;
+      if (amountOf(id).trim()) { ev.preventDefault(); applyPanel(id, 'damage'); }
+      return;
+    }
     // Esc empties a damage or healing box that was typed in and not applied (PRENTICE's PR review 2, D3)
     if (ev.key === 'Escape' && d.fhp !== undefined) {
       ev.preventDefault();
-      if (ui.dmg && ui.dmg.on === d.fhp && ui.dmg.stale) { ui.dmg = null; t.value = ''; markPending(t); RP.render(); RP.focusTo(attr('data-fhp', d.fhp)); return; }
+      if (ui.dmg && ui.dmg.on === d.fhp && ui.dmg.stale) { ui.dmg = null; t.value = ''; markPending(t); RP.render(); RP.focusTo(boxSel(d.fhp)); return; }
       t.setCustomValidity('');
       t.value = '';
       markPending(t);
@@ -3074,6 +3343,11 @@
       if (ui.bad[key]) ui.bad[key].words = t.value;
     }
     if (t.dataset && t.dataset.fhp !== undefined) markPending(t);
+    if (t.dataset && t.dataset.fpamt !== undefined) {
+      const id = t.dataset.fpamt;
+      if (owedTo(id)) ui.dmg.entry = t.value; else peOf(id).amount = t.value;
+      markPending(panelBox(id, 'damage'));
+    }
     if (t.id === 'fAddName') {
       ui.addText = t.value;
       ui.addHits = FM.addChoices(addCast(), t.value, RS.castSearch);
@@ -3166,6 +3440,19 @@
         return;
       }
       pickVis(t);
+      return;
+    }
+    // the panel's lists (#916), kept for the row. The pool redraws the panel (its buttons' words, no type for a pool);
+    // a type, place or side changes the lists in place, so a list typed into by its letters keeps them (`cut` past `cr`)
+    if (d.fppool !== undefined) { peOf(d.fppool).pool = t.value || 'hp'; RP.render(); return; }
+    const pick = d.fptype ?? d.fploc ?? d.fpside;
+    if (pick !== undefined) {
+      const pe = peOf(pick);
+      if (d.fptype !== undefined) pe.type = t.value || null;
+      else if (d.fploc !== undefined) { pe.location = t.value === 'torso' ? null : t.value; pe.side = null; } else pe.side = t.value || null;
+      // a place the new type cannot hit goes back to the torso
+      if (wounding() && pe.type && pe.location && FM.cannotTarget(FM.hitText({ amount: '1', type: pe.type, location: pe.location }), fightRules())) pe.location = null;
+      syncPanelLists(pick);
       return;
     }
     if (d.fstatus !== undefined) {

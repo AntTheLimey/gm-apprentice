@@ -162,6 +162,72 @@
     return { pool: 'hp', kind: 'damage', n: null, dice: dice.toLowerCase(), db: parts.length === 2 };
   }
 
+  // ---- the acting panel's Damage / healing controls (#916) ----
+  // The controls build the one entry the row's box takes, so the reducer reads it as it reads typed words: the maths
+  // stays in parseEntry and the reducer. `p` is { amount, kind: 'damage' | 'heal' | 'temp', pool, type, location, side }:
+  // `amount` a number or dice as typed (its sign is the button's), `pool` a pool's key (`fp`, `san`; 'hp' or none for
+  // HP), `type` and `location` a wounding table's keys (GURPS; none is raw injury, a place with no type is the torso).
+  function panelEntry(p, rules) {
+    const amt = String((p && p.amount) || '').trim().replace(/^[+\u2212-]\s*/, '');
+    if (!amt) return '';
+    if (p.kind === 'temp') return `t${amt}`;
+    const pool = p.pool && p.pool !== 'hp' ? poolOf(rules, p.pool) : null;
+    if (pool) return `${pool.prefix}${p.kind === 'heal' ? '+' : '-'}${amt}`;
+    if (p.kind === 'heal') return `+${amt}`;
+    const w = rulesOf({ rules }).wounding;
+    if (!w || !p.type) return amt;
+    const location = p.location && p.location !== 'torso' && w.locations[p.location] ? p.location : null;
+    const side = location && w.locations[location].sided && (w.sides || []).includes(p.side) ? p.side : null;
+    return hitText({ amount: amt, type: p.type, side, location });
+  }
+  // An entry back into the controls' parts (an entry the page put back after a failed roll or a refusal): the reverse of
+  // panelEntry for every entry it builds. Words it cannot place stay whole in `amount`.
+  function panelParts(text, rules) {
+    const t = String(text === null || text === undefined ? '' : text).trim();
+    const out = { amount: '', pool: 'hp', type: null, location: null, side: null };
+    if (!t) return out;
+    if (parseCocDice(t, rules)) { out.amount = t.replace(/^[\u2212-]\s*/, ''); return out; }
+    const m = /^([a-z])\s*([+-])?\s*(\d+)$/i.exec(t);
+    if (m) {
+      const letter = m[1].toLowerCase();
+      const pool = poolsOf(rules).find((x) => x.prefix === letter);
+      if (letter === 't' || pool) { out.amount = m[3]; if (pool) out.pool = pool.key; return out; }
+    }
+    const heal = /^\+\s*(\d+)$/.exec(t);
+    if (heal) { out.amount = heal[1]; return out; }
+    const h = hitWords(t, rules);
+    if (!h.amount || h.rest.length) { out.amount = t; return out; }
+    out.amount = h.amount.replace(/^[+-]/, '');
+    out.type = h.type;
+    out.location = h.location;
+    out.side = h.side;
+    return out;
+  }
+  // What an entry did, read off the row before and after the reducer ran it (the page runs it on a copy of the state, so
+  // this says what Apply will do): "Skull: 12 cut − DR 2 = 10 × 4 = 40. HP 11 → −29", "6 damage (½): HP 20 → 14",
+  // "Heal 5: HP 3 → 8", "FP −3: FP 12 → 9". `e` is parseEntry's; `rules` the fight's; `hpWord` the system's HP word.
+  function entryPreview(before, after, e, rules, hpWord = 'HP') {
+    if (!before || !after || !e) return '';
+    const minus = (n) => (isNum(n) && n < 0 ? `\u2212${-n}` : String(n));
+    const pools = poolsOf(rules);
+    const label = (k) => (k === 'hp' ? hpWord : k === 'temp' ? `temp ${hpWord}` : ((pools.find((p) => p.key === k) || {}).label || k));
+    const changed = ['hp', 'temp', ...pools.map((p) => p.key)].filter((k) => (before[k] || 0) !== (after[k] || 0) && (isNum(before[k]) || isNum(after[k])))
+      .map((k) => `${label(k)} ${minus(isNum(before[k]) ? before[k] : 0)} \u2192 ${minus(isNum(after[k]) ? after[k] : 0)}`);
+    const moves = changed.length ? changed.join(', ') : 'no change';
+    const w = rulesOf({ rules }).wounding;
+    if (e.hit && after.hit && w) {
+      const loc = w.locations[after.hit.location] || {};
+      const place = [after.hit.side, String(loc.name || after.hit.location || '').toLowerCase()].filter(Boolean).join(' ');
+      return `${place ? `${place[0].toUpperCase()}${place.slice(1)}: ` : ''}${after.hit.line}. ${moves}`;
+    }
+    let lead;
+    if (e.kind === 'temp') lead = `Temp ${hpWord} ${e.n}`;
+    else if (e.pool !== 'hp') lead = `${label(e.pool)} ${e.kind === 'heal' ? '+' : '\u2212'}${e.n}`;
+    else if (e.kind === 'heal') lead = `Heal ${e.n}`;
+    else lead = `${e.n} damage${before.half ? ' (\u00bd)' : ''}${before.resisted ? ' (resisted)' : ''}`;
+    return `${lead}: ${moves}`;
+  }
+
   // The type chips in their order for a row: the one last used first, then the rest as the table lists them.
   const chipOrder = (all, last) => (last && all.includes(last) ? [last, ...all.filter((x) => x !== last)] : all.slice());
 
@@ -1150,7 +1216,7 @@
 
   return {
     DND_STATUSES, EXHAUSTION_MAX, DND_FIGHT_RULES, rulesOf, fightGroupKeys,
-    parseEntry, hitWords, hitText, cannotTarget, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
+    parseEntry, hitWords, hitText, cannotTarget, panelEntry, panelParts, entryPreview, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
     combatOf, initOf, marksOf, tiredOf,
     thresholdOf, isLit, sortRows, takesTurn, nextLive, actingRow,
     gmName, copiesOf, lairRow, unseenKey, unseenNumbers, unseenLabels, rowsForFight, joinRows, blankRow,
