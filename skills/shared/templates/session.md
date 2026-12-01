@@ -6,6 +6,7 @@ campaign: ""
 play_date: null
 in_game_date: null
 status: planned
+pcs: []
 documents:
   plan: "[[Session NN - Title - Plan]]"
   play_notes: "[[Session NN - Title - Play Notes]]"

@@ -44,6 +44,10 @@ and writes it once.
 ```
 
 Use `play_date`/`in_game_date`, never `planned_date`/`actual_date`.
+Who sat at the table, the PCs Step 3 gives a Carry-Forward part to,
+goes in a second stamp after any `entity-new --type pc` block, so a
+PC made this session links to its new note:
+`=== stamp "<session index>" --set 'pcs=["[[PC Name]]", ...]'`.
 After Step 1, account for each Plan-linked scene and each in its
 `--carry` Paused Scenes. One the GM confirms ran to its end (a
 paused one finishing tonight too): a block

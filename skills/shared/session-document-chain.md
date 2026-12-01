@@ -19,6 +19,7 @@ campaign: ""
 play_date: null
 in_game_date: null
 status: planned
+pcs: []
 documents:
   plan: "[[Session NN - Title - Plan]]"
   play_notes: "[[Session NN - Title - Play Notes]]"
@@ -44,6 +45,12 @@ sorts by it and accepts ISO dates, month-name dates (`"August 11,
 then keep time-of-day out of the field (`"Evening, 11 August 1814"`
 loses its date) — put it in prose. For a non-Earth calendar, record
 the world's own format and never fabricate a Gregorian date.
+
+**PCs:** `pcs` lists, as `[[links]]`, the PCs who sat at this
+session's table; an absent player's PC is left out. Session-wrapup
+writes it from the session's PC Carry-Forward roster, and the run sheet
+reads it first when it works out who played. Empty until the wrap-up;
+a session wrapped up before 1.12.180 has none, and readers fall back.
 
 **Status** is the furthest document that exists:
 

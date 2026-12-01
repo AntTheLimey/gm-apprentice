@@ -35,6 +35,15 @@ describe('the session party', () => {
     assert.deepStrictEqual(r, { party: [CY, ADA], from: 'index', warnings: [] });
   });
 
+  it("the wrap-up's pcs list wins; the template's empty one falls through (#861)", () => {
+    const written = vault({ indexFm: 'pcs:\n  - "[[Ben Hart]]"\n  - "[[Ada Moss]]"\n' });
+    assert.deepStrictEqual(sessionParty({ index: written, sessionPath: SESSION, planBody: PLAN, given: [CY] }), { party: [BEN, ADA], from: 'index', warnings: [] });
+    const blank = vault({ indexFm: 'pcs: []\n' });
+    assert.deepStrictEqual(sessionParty({ index: blank, sessionPath: SESSION, planBody: PLAN, given: [CY] }).from, 'plan');
+    const older = vault({ indexFm: 'pcs: []\nattendance:\n  - "[[Cy Doe]]"\n' });
+    assert.deepStrictEqual(sessionParty({ index: older, sessionPath: SESSION, planBody: PLAN, given: [BEN] }), { party: [CY], from: 'index', warnings: [] });
+  });
+
   it('wrap-up carry-forward, Canticle heading shape', () => {
     const index = vault({ wrap: '### PC Carry-Forward\n\n#### [[Ada Moss]] (Jay) — Spotlight\n\n- **Did a thing** with [[Cy Doe]]\n\n#### [[Ben Hart]] (Bo) — Quiet\n\n- **Carries forward:** on\n' });
     assert.deepStrictEqual(sessionParty({ index, sessionPath: SESSION, planBody: PLAN, given: [CY] }), { party: [ADA, BEN], from: 'wrapup', warnings: [] });
