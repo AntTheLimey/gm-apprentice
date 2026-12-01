@@ -35,10 +35,32 @@ describe('status icons (#922)', () => {
     assert.deepStrictEqual(at('Shock −4'), ['Shock', '−4']);
     assert.deepStrictEqual(at('Shock -1'), ['Shock', '−1']);
     assert.deepStrictEqual(at('crippled (arm)'), ['crippled', 'arm']);
+    // a sided place keeps its words (#922 review, Codex)
+    assert.deepStrictEqual(at('crippled (left arm)'), ['crippled', 'left arm']);
     assert.deepStrictEqual(at('bout: 1 round'), ['bout of madness', '1']);
+    assert.deepStrictEqual(at('bout: 7 rounds'), ['bout of madness', '7']);
+    // a typed status that only starts like a bout stays words (#922 review, Codex)
+    assert.strictEqual(SI.iconFor('bout: 3 rounds until the ritual ends'), null);
     assert.deepStrictEqual(at('prone'), ['Prone', '']);
     assert.strictEqual(SI.iconFor('Hidden in smoke'), null);
     assert.strictEqual(SI.iconFor(''), null);
+  });
+
+  it('each status has its own kind, so a swapped drawing or colour shows (#922 review, PRENTICE)', () => {
+    // set E as Anna approved it (Codex's kinds): the colour each status is drawn in
+    const KIND = {
+      injury: ['Poisoned', 'Down', 'Bloodied', 'Mortal wound', 'Reeling', '0 or less', 'Major wound', 'Dying'],
+      mind: ['Charmed', 'Frightened', 'Stunned', 'Temporary insanity', 'Indefinite insanity', 'bout of madness'],
+      body: ['Blinded', 'Deafened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Prone', 'Restrained', 'Unconscious', 'Kneeling', 'crippled'],
+      strain: ['Exhaustion', 'Tired', 'Shock'],
+      support: ['Stable', 'Concentrating'],
+      prompt: ['card waiting'],
+    };
+    const got = {};
+    for (const [name, [kind]] of Object.entries(SI.ICONS)) (got[kind] = got[kind] || []).push(name);
+    for (const k of Object.keys(got)) got[k].sort();
+    for (const k of Object.keys(KIND)) KIND[k].sort();
+    assert.deepStrictEqual(got, KIND);
   });
 
   it('each drawing is one colour from the page, with no ids to clash and nothing that runs', () => {

@@ -721,6 +721,9 @@ ol.to .defs input.typed.sm { width: calc(6ch + 8px); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .chip.ic:is(.ic, .auto.mark) { display: inline-flex; align-items: center; gap: 1px; padding: 0 1px; border: 0; color: var(--k); background: transparent; font: 700 .7rem/1 var(--mono); cursor: default; }
 button.chip.ic { cursor: pointer; }
+/* the rule above outranks the strip's [hidden] (:is() takes its weightiest part): a chip fitChips moved to the second
+   line must still leave the strip (#922 review) */
+ol.to .chips > .chip.ic[hidden] { display: none; }
 .chip.ic svg { width: 16px; height: 16px; display: block; flex: none; }
 .chip.ic[data-v]::after { content: attr(data-v); }
 .sti { display: inline-block; vertical-align: -3px; margin-right: 3px; color: var(--k); }

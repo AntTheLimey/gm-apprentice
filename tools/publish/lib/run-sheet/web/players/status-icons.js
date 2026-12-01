@@ -53,11 +53,12 @@
   const KINDS = { injury: {"light": "#a3302a", "dark": "#e0796f"}, mind: {"light": "#715093", "dark": "#c9a7ef"}, body: {"light": "#2c5a7a", "dark": "#8cb8d6"}, strain: {"light": "#8a4d0e", "dark": "#e7a65a"}, support: {"light": "#2f6b3a", "dark": "#7cc48a"}, prompt: {"light": "#465362", "dark": "#bdc9d5"} };
   const byName = new Map(Object.keys(ICONS).map((k) => [k.toLowerCase(), k]));
   // a status that carries a figure: its drawing's name and the figure
+  // (the bout's whole words as CoC's fight writes them, so a typed "bout: 3 rounds until dawn" stays words)
   const WITH_FIGURE = [
     [/^Exhaustion (\d+)$/i, 'Exhaustion'],
     [/^Shock\s*([\u2212-]\s*\d+)$/i, 'Shock'],
     [/^crippled \((.+)\)$/i, 'crippled'],
-    [/^bout: (\d+)/i, 'bout of madness'],
+    [/^bout: (\d+) rounds?$/i, 'bout of madness'],
   ];
   // { name, kind, svg, figure } for a label with a drawing, else null
   function iconFor(label) {
@@ -68,7 +69,8 @@
     if (!name) {
       for (const [re, base] of WITH_FIGURE) {
         const m = re.exec(s);
-        if (m) { name = base; figure = m[1].replace(/\s+/g, '').replace(/^-/, '\u2212'); break; }
+        // Shock's minus as the page writes it, its gap gone; a limb keeps its words (crippled (left arm): "left arm")
+        if (m) { name = base; figure = base === 'Shock' ? m[1].replace(/\s+/g, '').replace(/^-/, '\u2212') : m[1].trim(); break; }
       }
     }
     if (!name || !ICONS[name]) return null;

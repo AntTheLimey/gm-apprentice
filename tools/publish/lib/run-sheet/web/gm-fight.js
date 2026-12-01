@@ -491,7 +491,7 @@
     return `<select data-fstatus="${esc(r.id)}" aria-label="Add a status to ${esc(r.gmName)}"><option value="">+ status</option>${opts}${conc}${ex}<option value="other">other…</option></select>`;
   }
   // A row's statuses share one strip that takes the row's leftover width; when they do not all fit, the row gets
-  // a second line of its own that lists them by name (fitChips; final review, for the GM's eye: a boss read "+4").
+  // a second line of its own that lists them all (as icons since #922, each named in its title) (fitChips; final review, for the GM's eye: a boss read "+4").
   // So statuses never widen the order (review I1, v8's strip), and the acting panel lists them all too.
   const statusKey = (label) => (/^Exhaustion /.test(label) ? 'Exhaustion' : label);
   // The marks the fight sets (GURPS's Reeling and 0 or less, Tired) go in the same strip, never the minus-HP lines
