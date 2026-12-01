@@ -311,6 +311,21 @@
     indicator();
     if (!G.resyncTimer) G.resyncTimer = setTimeout(resync, 2000);
   }
+  // The vault's run sheet settings read again (a reconnect, #941 review): each one that changed is applied the way its
+  // own event would have applied it (update() for a redraw, so typing, focus and caret survive).
+  async function settingsAgain() {
+    let m;
+    try { m = (await getJson('/api/model')).model; } catch (e) { return; }
+    if (!G.model || !m) return;
+    if (typeof m.oneSection === 'boolean' && m.oneSection !== Boolean(G.model.oneSection)) oneSectionTurned(m.oneSection);
+    if (typeof m.rowDamageBox === 'boolean' && m.rowDamageBox !== Boolean(G.model.rowDamageBox)) {
+      for (const p of parts) if (p.rowBoxChanged) p.rowBoxChanged(m.rowDamageBox);
+      G.model.rowDamageBox = m.rowDamageBox;
+      update();
+    }
+    const c = readChoice(m.sideColours);
+    if (c && JSON.stringify(c) !== JSON.stringify(readChoice(G.model.sideColours))) { G.model.sideColours = c; dropKept(); applySides(); }
+  }
   async function resync() {
     G.resyncTimer = null;
     let st;
@@ -351,6 +366,9 @@
     const data = (ev) => { try { return JSON.parse(ev.data); } catch (e) { return {}; } };
     es.addEventListener('hello', (ev) => {
       const d = data(ev);
+      // a hello after the first is a reconnect: a setting another window changed meanwhile sent its event to nobody
+      if (G.helloSeen) settingsAgain();
+      G.helloSeen = true;
       const restarted = G.serverId && d.serverId && d.serverId !== G.serverId;
       serverIs(d.serverId); // first: a new server's revs say nothing of what the old one answered
       if (typeof d.savedRev === 'number') saved(d.savedRev);

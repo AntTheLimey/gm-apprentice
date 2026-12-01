@@ -225,6 +225,29 @@ describe('one section at a time in a browser', { skip: browserSkip() }, () => {
     });
   });
 
+  it('a window that was cut off when the setting changed picks it up on reconnecting (#941 review)', async () => {
+    const run = await startPlan();
+    const port = Number(new URL(run.base).port);
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settledPlan(page);
+      assert.strictEqual((await probe(page)).oneSection, false);
+      // the server goes; meanwhile the vault's setting changes with no event to tell this page
+      await run.close();
+      const cfg = path.join(run.vault, '_meta', 'vault-config.yaml');
+      const doc = YAML.parse(fs.readFileSync(cfg, 'utf8'));
+      doc.vault = { ...(doc.vault || {}), run_sheet: { ...((doc.vault || {}).run_sheet || {}), one_section: true } };
+      fs.writeFileSync(cfg, YAML.stringify(doc));
+      // back on the same port: the page reconnects and reads the setting again
+      const picked = pickSession(listSessions(run.vault), 'Session 02 - The Test', run.vault);
+      const t = createTableServer({ vaultPath: run.vault, session: picked.session, party: PARTY, deps: { delayMs: 50, log: () => {} } });
+      await listenLocal(t.server, port);
+      servers.push(t);
+      const now = await until(page, 'p.oneSection === true', 20000);
+      assert.deepStrictEqual(await shown(page), [now.section]);
+    });
+  });
+
   it('the Plan sheet in a fight: the rail opens the Whole run sheet at the section picked', async () => {
     const run = await startPlan();
     await withPage({ width: 1449, height: 762 }, async (page) => {
