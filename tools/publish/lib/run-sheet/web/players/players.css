@@ -124,4 +124,4 @@ body.offline .conn { display: block; }
 /* the sub-line's words are .45 of the order's size: an icon near the name's own height (26 px on a 1080p screen) */
 .ord .chip.st.ic { display: inline-flex; align-items: center; gap: .08em; padding: 0; border: 0; color: var(--k); font-size: 1.9em; letter-spacing: 0; }
 .ord .chip.st.ic svg { width: 1em; height: 1em; display: block; flex: none; }
-.ord .chip.st.ic[data-v]::after { content: attr(data-v); }
+.ord .chip.st.ic[data-v]::after { content: attr(data-v); content: attr(data-v) / ""; }   /* drawn, not read twice */

@@ -725,6 +725,8 @@ button.chip.ic { cursor: pointer; }
    line must still leave the strip (#922 review) */
 ol.to .chips > .chip.ic[hidden] { display: none; }
 .chip.ic svg { width: 16px; height: 16px; display: block; flex: none; }
-.chip.ic[data-v]::after { content: attr(data-v); }
+/* the figure is drawn, never read again: the chip's hidden name already says it ("/ ''" is its empty spoken text; a browser
+   that cannot read that keeps the line before) */
+.chip.ic[data-v]::after { content: attr(data-v); content: attr(data-v) / ""; }
 .sti { display: inline-block; vertical-align: -3px; margin-right: 3px; color: var(--k); }
 .sti svg { width: 15px; height: 15px; display: block; }

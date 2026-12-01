@@ -13,7 +13,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Changed
 
-- The run sheet: a fight row's statuses show as small icons coloured by kind (injury, mind, body, strain, support, prompt), on your sheet and on the players' screen, so a crowded row stays on one line. Hover an icon for its name; a level or a limb shows beside it (Exhaustion 3, Shock −2, crippled arm). A status you type yourself keeps its words, and the fight panel lists each status by name beside its icon.
+- The run sheet: a fight row's statuses show as small icons coloured by kind (injury, mind, body, strain, support, prompt), on your sheet and on the players' screen, so they take far less room on a crowded row (any that still don't fit move to the row's second line, as before). Hover an icon for its name; a level or a limb shows beside it (Exhaustion 3, Shock −2, crippled arm). A status you type yourself keeps its words, and the fight panel lists each status by name beside its icon.
 
 ## [1.12.173] — 2026-11-30
 
