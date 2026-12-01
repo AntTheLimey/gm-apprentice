@@ -62,8 +62,8 @@ Actions
                 skipped; a field holding text, a number or a mapping is
                 refused. Repeatable.
 
-In `entities`, `locations`, `participants` and `leads_to`, the fields
-that hold links, each item of a list --set or --add is a note: a bare
+In `entities`, `locations`, `participants`, `leads_to` and `pcs`, the
+fields that hold links, each item of a list --set or --add is a note: a bare
 name, a `[[link]]` or a vault path, resolved as a link resolves (file
 name, then alias) and written `[[File Name]]`. A name no note has yet
 is written as given, with a WARNING row (a red link is the GM's to-do);
@@ -187,9 +187,9 @@ ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 # The list fields that hold links to notes (`shared/entity-schema.md`: a
 # scene's entities and locations, a plan's participants, locations and
-# leads_to). An item given to one is resolved to a note and written as a
-# [[link]] (#761).
-LINK_FIELDS = ("entities", "locations", "participants", "leads_to")
+# leads_to, a session index's pcs). An item given to one is resolved to a
+# note and written as a [[link]] (#761, #861).
+LINK_FIELDS = ("entities", "locations", "participants", "leads_to", "pcs")
 
 # (field, item as given) -> the link body to write. Raises ValueError for
 # a name it refuses (two notes answer to it).
@@ -837,7 +837,8 @@ def vault_linker(batch: Any, warn: Callable[[str], None]) -> Linker:
     participants and locations with, red links reported through `warn`."""
     import vault_write as vw   # here: only a link field needs it
     notes = vw.NoteLinks(batch)
-    want = {"locations": vw.PLAN_PLACES, "participants": vw.PLAN_PEOPLE}
+    want = {"locations": vw.PLAN_PLACES, "participants": vw.PLAN_PEOPLE,
+            "pcs": frozenset({"pc"})}
 
     def link(key: str, raw: str) -> str:
         try:

@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.180] — 2026-12-01
+
+### Added
+
+- Wrap-up records who played: the session index gains a `pcs:` list of the PCs at the table, so the run sheet and later prep read it directly instead of inferring it. New session indexes start with `pcs: []`. Sessions wrapped up earlier are left as they are, and readers fall back as before.
+
 ## [1.12.179] — 2026-12-01
 
 ### Fixed

@@ -813,6 +813,19 @@ class ListTests(ScriptCase):
                       f"that name yet (linked as written)", out)
         self.assertIn('  - "[[Zed]]"\n  - "[[Ada Vane]]"\n', self.fm_block())
 
+    def test_pcs_links_each_pc_and_warns_on_a_note_that_is_no_pc(self):
+        # #861: wrap-up writes who sat at the table as links to PC notes.
+        self.note("Characters/PCs/Bram Holt.md", fm(
+            "---", "type: pc", "canon_status: DRAFT", "---", "",
+            "# Bram Holt"))
+        out = self.run_script(self.REL, "--set", 'pcs=["bram holt", "Ada"]',
+                              "--write")
+        self.assertIn("pcs 'Ada': Characters/NPCs/Ada Vane.md is type npc",
+                      out)
+        self.assertNotIn("pcs 'bram holt'", out)
+        self.assertIn('pcs:\n  - "[[Bram Holt]]"\n  - "[[Ada Vane]]"\n',
+                      self.fm_block())
+
     def test_a_list_field_without_links_keeps_its_items_as_text(self):
         self.run_script(self.REL, "--set", 'tags=["Ada", "night"]',
                         "--write")

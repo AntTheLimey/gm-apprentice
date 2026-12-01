@@ -329,7 +329,7 @@ publishes, else from the chapter note's `## Recap`.
 <!-- generated:fields-session (scripts/gen_field_lists.py) -->
 Template fields: `session_number`, `chapter`, `play_date`,
 `in_game_date`, `status` (planned/played/prepped/reviewed/wrap-up),
-`documents`, `world_evolved`.
+`pcs`, `documents`, `world_evolved`.
 <!-- /generated:fields-session -->
 
 Badges rendered: `session_number`, `play_date`, `status`
