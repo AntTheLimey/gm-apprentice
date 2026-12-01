@@ -142,6 +142,13 @@ const REGISTRY = [
     does: 'Whether each fight row on the run sheet keeps the type-in damage box (`-12`, `9 cut skull`, `f-3`) beside its HP. Off, damage and healing go in the acting panel\'s Damage / healing controls',
     left_out: 'Off',
   },
+  // How the run sheet's middle reads: one long scroll of every section, or only the section picked in the left
+  // rail (#918).
+  {
+    name: 'vault.run_sheet.one_section', type: 'switch', default: false, group: 'vault',
+    does: 'Whether the run sheet\'s middle shows one section at a time, the one picked in the left rail. Off, it is one long scroll of every section, and the rail jumps within it',
+    left_out: 'Off',
+  },
 
   // Numbers the vault scripts (not the site build) read
   {

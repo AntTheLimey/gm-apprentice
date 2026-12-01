@@ -444,6 +444,8 @@
   const topH = () => ($('#top') ? $('#top').offsetHeight : 52);
   function scrollTo(el, above = 0) {
     if (!el) return;
+    // a beat or the After the fight box in a section one section at a time does not show: that section first (#918)
+    RP.reveal(el);
     window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - topH() - above - 8), behavior: 'instant' });
     RP.probe();
   }
