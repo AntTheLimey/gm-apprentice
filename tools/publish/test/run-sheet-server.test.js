@@ -2534,3 +2534,37 @@ describe('a note\'s connections (#915)', () => {
     assert.ok(ch.some((it) => it.outputPath === HUB), JSON.stringify(ch));
   });
 });
+
+// The events stream's hello carries the vault's run sheet settings as they are when the page connects, so a page that
+// missed a change (cut off, or connected in the middle of one) draws the vault's values (release run 1.70.96: a slow
+// first hello missed a change made while the server was down)
+describe('hello carries the run sheet settings', () => {
+  const YAML = require('yaml');
+  const cfgPath = (vault) => path.join(vault, '_meta', 'vault-config.yaml');
+  const helloOf = async (run) => {
+    const l = listen(run.port);
+    for (let i = 0; i < 100 && !l.events.some((e) => e.event === 'hello'); i++) await new Promise((r) => setTimeout(r, 20));
+    l.close();
+    return (l.events.find((e) => e.event === 'hello') || {}).data;
+  };
+
+  it('the defaults, then a change written straight to the vault, read at the next connect', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    const first = await helloOf(run);
+    assert.deepStrictEqual([first.settings.oneSection, first.settings.rowDamageBox, first.settings.sideColours.preset], [false, false, 'pens']);
+    const cfg = YAML.parse(fs.readFileSync(cfgPath(vault), 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), one_section: true, row_damage_box: true } };
+    fs.writeFileSync(cfgPath(vault), YAML.stringify(cfg));
+    const next = await helloOf(run);
+    assert.deepStrictEqual([next.settings.oneSection, next.settings.rowDamageBox], [true, true]);
+  });
+
+  it('a vault whose settings cannot be read still says hello, with no settings', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    fs.writeFileSync(cfgPath(vault), 'vault: [unclosed\n');
+    const h = await helloOf(run);
+    assert.ok(h && h.serverId, 'hello came');
+  });
+});

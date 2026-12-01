@@ -316,6 +316,10 @@
   async function settingsAgain() {
     let m;
     try { m = (await getJson('/api/model')).model; } catch (e) { return; }
+    applySettings(m);
+  }
+  // `m` holds the settings (a model, or the hello's `settings`); each one that differs from the page's is applied.
+  function applySettings(m) {
     if (!G.model || !m) return;
     if (typeof m.oneSection === 'boolean' && m.oneSection !== Boolean(G.model.oneSection)) oneSectionTurned(m.oneSection);
     if (typeof m.rowDamageBox === 'boolean' && m.rowDamageBox !== Boolean(G.model.rowDamageBox)) {
@@ -367,7 +371,8 @@
     es.addEventListener('hello', (ev) => {
       const d = data(ev);
       // a hello after the first is a reconnect: a setting another window changed meanwhile sent its event to nobody
-      if (G.helloSeen) settingsAgain();
+      // every hello carries the vault's settings, the first too: a change made before it arrived is not missed
+      if (d.settings) applySettings(d.settings); else if (G.helloSeen) settingsAgain();
       G.helloSeen = true;
       const restarted = G.serverId && d.serverId && d.serverId !== G.serverId;
       serverIs(d.serverId); // first: a new server's revs say nothing of what the old one answered

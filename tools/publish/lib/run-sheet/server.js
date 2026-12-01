@@ -34,7 +34,7 @@ const nodeFs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const serve = require('../serve');
-const { readRunSheet } = require('./read');
+const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
@@ -944,7 +944,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       path: '/api/events',
       handle: (req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.write(`event: hello\ndata: ${JSON.stringify({ serverId, rev: store.get().rev, savedRev, status })}\n\n`);
+        // the vault's run sheet settings as they are now: a page that missed a change (cut off, or connected in the
+        // middle of one) draws them from here (#941 review; a release run found the first hello could miss it)
+        let settings = null;
+        try { settings = runSheetSettings({ vaultPath: vaultRoot, deps: vaultDeps }); } catch { settings = null; }
+        res.write(`event: hello\ndata: ${JSON.stringify({ serverId, rev: store.get().rev, savedRev, status, ...(settings ? { settings } : {}) })}\n\n`);
         clients.add(res);
         const drop = () => clients.delete(res);
         req.on('close', drop);
