@@ -6,6 +6,8 @@
   --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --lamp: #e7a65a; --bad: #ff9d93; --soft: #c9d3df;
+  /* the statuses' kinds (#922): the dark theme's, for the dark screen */
+  --k-injury: #e0796f; --k-mind: #c9a7ef; --k-body: #8cb8d6; --k-strain: #e7a65a; --k-support: #7cc48a; --k-prompt: #bdc9d5;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -111,3 +113,15 @@ body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflo
 .conn { display: none; position: fixed; right: 12px; bottom: 12px; z-index: 5; padding: 4px 12px; border-radius: 6px;
   background: #3a1f1d; color: #ffd9d4; border: 1px solid var(--bad); font: 600 16px var(--body); }
 body.offline .conn { display: block; }
+
+/* Statuses as icons (#922): the drawing in its kind's colour at the name's height, a figure after it */
+.k-injury { --k: var(--k-injury); }
+.k-mind { --k: var(--k-mind); }
+.k-body { --k: var(--k-body); }
+.k-strain { --k: var(--k-strain); }
+.k-support { --k: var(--k-support); }
+.k-prompt { --k: var(--k-prompt); }
+/* the sub-line's words are .45 of the order's size: an icon near the name's own height (26 px on a 1080p screen) */
+.ord .chip.st.ic { display: inline-flex; align-items: center; gap: .08em; padding: 0; border: 0; color: var(--k); font-size: 1.9em; letter-spacing: 0; }
+.ord .chip.st.ic svg { width: 1em; height: 1em; display: block; flex: none; }
+.ord .chip.st.ic[data-v]::after { content: attr(data-v); content: attr(data-v) / ""; }   /* drawn, not read twice */

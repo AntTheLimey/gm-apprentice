@@ -15,6 +15,15 @@
   const PIC = /^\/players\/pic\/[0-9a-f]{20}$/;
   const picOf = (p) => (typeof p === 'string' && PIC.test(p) ? p : null);
   const LAYOUTS = ['none', 'n1', 'n2', 'n4', 'n6', 'n8', 'n9'];
+  // the statuses' icons (#922): the page's global, or the module under node
+  // eslint-disable-next-line no-undef
+  const SI = typeof RunSheetStatusIcons !== 'undefined' ? RunSheetStatusIcons : (typeof require === 'function' ? require('./status-icons.js') : null);
+  // A status on the turn order: its icon when it has one (the name in the title and for a screen reader), else words
+  function statusChip(st) {
+    const ic = SI && SI.inner(st);
+    if (!ic) return `<span class="chip st">${esc(st)}</span>`;
+    return `<span class="chip st ic k-${ic.kind}" title="${esc(st)}"${ic.figure ? ` data-v="${esc(ic.figure)}"` : ''}>${ic.html}</span>`;
+  }
 
   // A face and a name, as a tile. No picture: a plain silhouette.
   function face(who, cls) {
@@ -69,7 +78,7 @@
     else if (r.next) sub.push('<span class="nxt">Next</span>');
     for (const t of Array.isArray(r.tags) ? r.tags : []) sub.push(`<span class="enc">${esc(t)}</span>`);
     for (const f of flags) sub.push(`<span class="chip t-${tint(f)}">⚠ ${esc(f && f.text)}</span>`);
-    for (const st of Array.isArray(r.statuses) ? r.statuses : []) sub.push(`<span class="chip st">${esc(st)}</span>`);
+    for (const st of Array.isArray(r.statuses) ? r.statuses : []) sub.push(statusChip(st));
     const who = `<span class="who"><b>${esc(r.name)}${r.current ? '<span class="sr"> (their turn)</span>' : ''}</b>${sub.length ? `<span class="sub">${sub.join('')}</span>` : ''}</span>`;
     let rest;
     // each cell by its column's label (PRENTICE review 1): a row without one leaves it empty
