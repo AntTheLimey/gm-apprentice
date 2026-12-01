@@ -14,11 +14,11 @@
 
   // The reducer's part of D&D's rules (step 6b Task 1): what a fight started with no `rules` (one saved before 6b)
   // runs by. systems/dnd.js describes D&D with a copy of it, so the page and the reducer share one source. The
-  // last four are GURPS's tables, null here.
+  // last four are GURPS's tables, null here; `weapons` is GURPS's foe attacks (#917), off here.
   const DND_FIGHT_RULES = {
     initiative: 'roll', initDecimals: 0, orderFixed: false, hpFloor: 0, autoOut: true, marks: [], tiredAt: null,
     prompts: { majorWoundAt: null, insanityAt: null }, firearmBonus: null, pools: [],
-    wounding: null, consequences: null, defences: null, manoeuvres: null,
+    wounding: null, consequences: null, defences: null, manoeuvres: null, weapons: false,
   };
   // shared by every fight that has none of its own, so nothing may change it
   Object.freeze(DND_FIGHT_RULES.marks); Object.freeze(DND_FIGHT_RULES.prompts); Object.freeze(DND_FIGHT_RULES.pools);
