@@ -183,7 +183,7 @@ describe('#917: a GURPS foe\'s melee and ranged attack, by real input', { skip: 
 
   // the review of #917, 2: a half-typed attack is kept through a redraw from another window, and through a move to
   // another row straight from the box
-  it('an attack typed when another window redraws the page, or left by picking another row, is kept', async () => {
+  it('an attack typed when another window redraws the page is kept when the box is left', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       let p = await fightOn(page, run, 2);
@@ -201,7 +201,17 @@ describe('#917: a GURPS foe\'s melee and ranged attack, by real input', { skip: 
       await page.key('Tab');
       p = await until(page, `${weaponsOf(vex)}.ranged && ${weaponsOf(vex)}.ranged.name === "Crossbow" && p.saved === "Saved" && p.pending === 0`);
       assert.strictEqual((await stateRow(run, vex)).weapons.ranged.name, 'Crossbow');
+    });
+  });
 
+  it('an attack typed, then another row picked straight from the box, is kept as the first row\'s', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 2);
+      p = await peek(page, p, 'Vex Harrow');
+      const vex = named(p, 'Vex Harrow').id;
+      const other = named(p, 'Bram Holt').id;
+      await openFold(page, vex);
       // typed, then another row picked straight from the box: the edit is Vex's, kept, and shown when Vex comes back
       await typeIn(page, `#acting [data-fwn="${vex}|melee"]`, 'Cudgel');
       await tap(page, `[data-fpeek="${other}"]`);
@@ -238,54 +248,66 @@ describe('#917: a GURPS foe\'s melee and ranged attack, by real input', { skip: 
     });
   });
 
-  // the review of #917, 4 and 5: a bow's damage is the bow's own ST, said and never filled; with the row damage box
-  // setting on, the offers fill the row's box
-  it('a bow is not filled from the foe\'s ST; with the row box setting on, an offer fills the row\'s box and nothing is applied', async () => {
-    const run = await start();
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      let p = await fightOn(page, run, 2);
-      p = await peek(page, p, 'Vex Harrow');
-      const vex = named(p, 'Vex Harrow').id;
-      await openFold(page, vex);
-      const find = `#acting [data-fwfind="${vex}"]`;
-      const list = `#acting [data-fwlist="${vex}"]`;
-      await typeIn(page, find, 'longbow');
-      await page.waitFor(`/^1 found/.test(document.querySelector(${q(list)}).options[0].textContent)`, 3000);
-      await page.choose(list, 'Longbow');
-      p = await until(page, `${weaponsOf(vex)}.ranged && ${weaponsOf(vex)}.ranged.name === "Longbow" && p.saved === "Saved" && p.pending === 0`);
-      assert.match(await text(page, `#acting [data-fweapons="${vex}"] .wline:nth-of-type(2) .wdice`), /the weapon's own ST/);
-      // the search's words emptied (pressed at the box's right end, each letter taken back), then the next weapon
+  // Vex with the weapons found and picked from its fold, then given Speed 9 so it acts first once the fight starts; the
+  // panel left on a PC with HP, whom Vex hits. Answers { p, vex, pc }.
+  async function vexHits(page, run, picks) {
+    let p = await fightOn(page, run, 2);
+    p = await peek(page, p, 'Vex Harrow');
+    const vex = named(p, 'Vex Harrow').id;
+    await openFold(page, vex);
+    const find = `#acting [data-fwfind="${vex}"]`;
+    const list = `#acting [data-fwlist="${vex}"]`;
+    let typed = '';
+    for (const [words, found, choice, kind] of picks) {
+      // the search's words emptied (pressed at the box's right end, each letter taken back), then the next weapon's
       const fb = await page.box(find);
       await page.clickAt(fb.right - 2, fb.top + fb.height / 2);
       await page.waitFor(`document.activeElement === document.querySelector(${q(find)})`, 2000);
-      for (let i = 0; i < 'longbow'.length; i++) await page.key('Backspace');
-      await page.type('shortsword');
-      await page.waitFor(`/^6 found/.test(document.querySelector(${q(list)}).options[0].textContent)`, 3000);
-      await page.choose(list, 'Shortsword');
-      p = await until(page, `${weaponsOf(vex)}.melee && ${weaponsOf(vex)}.melee.name === "Shortsword" && p.saved === "Saved" && p.pending === 0`);
-      // Vex acts first
-      await tap(page, `#acting [data-fs-speed="${vex}"]`);
-      await page.type('9');
-      await page.key('Enter');
-      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(vex)}).speed === 9 && p.saved === "Saved" && p.pending === 0`);
-      await tap(page, '#fNext');
-      if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
-      p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
-      assert.strictEqual(p.fight.turn, vex);
-      const pc = p.fight.rows.find((r) => r.kind === 'pc' && r.in && typeof r.hp === 'number');
-      p = await peek(page, p, pc.name);
+      for (let i = 0; i < typed.length; i++) await page.key('Backspace');
+      await page.type(words);
+      typed = words;
+      await page.waitFor(`/^${found} found/.test(document.querySelector(${q(list)}).options[0].textContent)`, 3000);
+      await page.choose(list, choice);
+      p = await until(page, `${weaponsOf(vex)}.${kind} && ${weaponsOf(vex)}.${kind}.name === ${q(choice)} && p.saved === "Saved" && p.pending === 0`);
+    }
+    await tap(page, `#acting [data-fs-speed="${vex}"]`);
+    await page.type('9');
+    await page.key('Enter');
+    p = await until(page, `p.fight.rows.find((r) => r.id === ${q(vex)}).speed === 9 && p.saved === "Saved" && p.pending === 0`);
+    await tap(page, '#fNext');
+    if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+    p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+    assert.strictEqual(p.fight.turn, vex);
+    const pc = p.fight.rows.find((r) => r.kind === 'pc' && r.in && typeof r.hp === 'number');
+    p = await peek(page, p, pc.name);
+    return { p, vex, pc };
+  }
+
+  // the review of #917, 4: a bow's damage comes from the bow's own ST: said in its fold and on its offer, never filled
+  it('a bow is not filled from the foe\'s ST, and says why', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      const { vex, pc } = await vexHits(page, run, [['longbow', 1, 'Longbow', 'ranged']]);
       const bow = `#acting [data-fpwfill="${pc.id}|${vex}|ranged"]`;
       assert.strictEqual(await page.evaluate(`document.querySelector(${q(bow)}).disabled`), true);
       assert.match(await page.evaluate(`document.querySelector(${q(bow)}).title`), /weapon's own ST/);
+      await peek(page, await settled(page), 'Vex Harrow');
+      assert.match(await text(page, `#acting [data-fweapons="${vex}"] .wline:nth-of-type(2) .wdice`), /the weapon's own ST/);
+    });
+  });
 
-      // the row damage box setting on: the offers are still in the panel, and fill the PC's own box
+  // the review of #917, 5: with the row damage box setting on, the offers fill the row's box
+  it('with the row box setting on, an offer fills the row\'s box and nothing is applied', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      const { vex, pc } = await vexHits(page, run, [['shortsword', 6, 'Shortsword', 'melee']]);
       await tap(page, '#acting [data-frowbox]');
       await page.waitFor(`Boolean(document.querySelector('#side ol.to [data-fhp="${pc.id}"]'))`, 5000);
       const sword = `#acting [data-fpwfill="${pc.id}|${vex}|melee"]`;
       await page.waitFor(`Boolean(document.querySelector(${q(sword)}))`, 3000);
       await tap(page, sword);
       await page.waitFor(`document.querySelector('[data-fhp="${pc.id}"]').value === "2d-1 cut"`, 3000);
-      p = await settled(page);
+      const p = await settled(page);
       assert.strictEqual(named(p, pc.name).hp, pc.hp, 'filled, not applied');
     });
   });

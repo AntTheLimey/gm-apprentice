@@ -187,6 +187,19 @@ describe('#917: setWeapon, a foe\'s attack in the fight', () => {
     assert.equal(guard(s).weapons, undefined);
   });
 
+  it('a GURPS fight saved before the change (its rules with no word of weapons) takes an attack, kept through a reload', () => {
+    const old = JSON.parse(JSON.stringify(GURPS));
+    delete old.weapons;
+    let s = JSON.parse(JSON.stringify(begin(old)));
+    assert.equal(s.fight.rules.weapons, undefined);
+    s = G(s, { type: 'setWeapon', row: 'r1', which: 'melee', weapon: { name: 'Mace', level: 12, dmg: 'sw+3 cr' } });
+    s = JSON.parse(JSON.stringify(s));
+    assert.deepEqual(guard(s).weapons, { melee: { name: 'Mace', skill: '', level: 12, dmg: 'sw+3 cr' } });
+    assert.equal(M.weaponsIn(old), true);
+    assert.equal(M.weaponsIn(systemFor('coc-7e').describe().fight), false);
+    assert.equal(M.weaponsIn(null), false);
+  });
+
   it('refuses a to-hit that is no whole number from 1 to 99, a PC\'s row, another kind, and a system without weapons', () => {
     let s = begin(GURPS);
     for (const level of [0, 100, 12.5, 'x', -3]) s = G(s, { type: 'setWeapon', row: 'r1', which: 'melee', weapon: { name: 'Axe', level } });
