@@ -15,6 +15,9 @@
 // page and the tab's sessionStorage only, never the run sheet's state or the Table Log; its level does too, and becomes
 // the row's Skill only as said above (on Enter, leaving the box or closing the dialog). Nothing of it reaches the
 // players' screen. Not gated by player_site.features.tohit_calculator (D7).
+//
+// A foe with a melee or ranged attack set in its panel (#917) opens on that instead: its to-hit, type, name and damage
+// (the dice its ST gives for swing or thrust); picking the other type takes that attack, when the row has one.
 (function () {
   const RP = window.RunSheetPage;
   const TH = window.__gurpsTohit;
@@ -95,6 +98,26 @@
     });
   }
 
+  // ---- a foe's own melee and ranged attack (#917), set in its panel ----
+  // The row's attack of that type with a to-hit, else null.
+  const weaponOf = (r, type) => { const w = r && r.weapons && r.weapons[type]; return w && isNum(w.level) ? w : null; };
+  // Its damage as the calculator shows it: the dice its ST gives for swing or thrust (`2d-1 cut`), else as written.
+  function damageOf(r, w) {
+    if (!w || !w.dmg) return '';
+    const m = RP.model() || {};
+    const W = m.rules && ((m.rules.fight && m.rules.fight.wounding) || m.rules.wounding);
+    const e = GMath && typeof GMath.weaponEntry === 'function' ? GMath.weaponEntry(w.dmg, r.st, W, w) : null;
+    return e && e.amount ? `${e.amount}${e.type ? ` ${e.type}` : ''}` : w.dmg;
+  }
+  // The typed skill a row's attack gives: its to-hit, type and name.
+  const fromWeapon = (type, w) => ({ level: String(w.level), type, name: w.name || '' });
+  // The damage the typed skill shows: the row's attack of the type picked, while the name is still that attack's.
+  function typedDamage() {
+    const r = ui.row && ui.row.kind !== 'pc' ? (rowOf(ui.row.id) || ui.row) : null;
+    const w = weaponOf(r, ui.typed.type);
+    return w && (w.name || '') === ui.typed.name.trim() && String(w.level) === ui.typed.level.trim() ? damageOf(r, w) : '';
+  }
+
   // ---- the dialog ----
   // `fills`: the row had no Skill as the dialog opened, so a level typed here becomes it (Task 36); `wrote`: the level
   // last written to it, so a commit writes only a change
@@ -142,7 +165,11 @@
     // the row's own Skill wins over what was typed for it before (the type and name are kept)
     const skill = r && r.kind !== 'pc' ? (rowOf(r.id) || r).skill : null;
     if (isNum(skill)) ui.typed = { ...ui.typed, level: String(skill) };
-    ui.fills = Boolean(r) && r.kind !== 'pc' && r.kind !== 'lair' && !isNum(skill);
+    // the row's own melee attack, else its ranged one (#917), wins over both: its to-hit, type, name and damage
+    const live = r && r.kind !== 'pc' ? (rowOf(r.id) || r) : null;
+    const type = weaponOf(live, 'melee') ? 'melee' : weaponOf(live, 'ranged') ? 'ranged' : null;
+    if (type) ui.typed = fromWeapon(type, weaponOf(live, type));
+    ui.fills = Boolean(r) && r.kind !== 'pc' && r.kind !== 'lair' && !isNum(skill) && !type;
     ui.wrote = null;
     d.innerHTML = frame();
     $('#thFrom').value = ui.from;
@@ -171,7 +198,7 @@
         $('#thErr').textContent = '';
         if (!level) { say("Type the skill's level."); return; }
         if (!/^\d{1,2}$/.test(level) || Number(level) < 1) { $('#thErr').textContent = 'A whole number from 1 to 99'; say(''); return; }
-        const res = await fetch('/api/tohit/typed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: Number(level), type: ui.typed.type, name: ui.typed.name }) });
+        const res = await fetch('/api/tohit/typed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: Number(level), type: ui.typed.type, name: ui.typed.name, damage: typedDamage() }) });
         const body = await res.json();
         if (!res.ok) { if (t === ui.ticket) { $('#thErr').textContent = body.error || 'Not a level the calculator takes'; say(''); } return; }
         data = body.data;
@@ -243,6 +270,12 @@
     d.addEventListener('change', (ev) => {
       const t = ev.target;
       if (t.id === 'thFrom') { ui.from = t.value; draw(); return; }
+      // the other type picked: the row's own attack of that type, when it has one (#917)
+      if (t.id === 'thType') {
+        const r = ui.row && ui.row.kind !== 'pc' ? (rowOf(ui.row.id) || ui.row) : null;
+        const w = weaponOf(r, t.value === 'ranged' ? 'ranged' : 'melee');
+        if (w) { $('#thLevel').value = String(w.level); $('#thName').value = w.name || ''; }
+      }
       if (t.id === 'thType' || t.id === 'thName') { typedChanged(); return; }
       // the level box left (or Enter): its level committed
       if (t.id === 'thLevel') { commitSkill(); return; }

@@ -370,6 +370,8 @@ function describeGurps(id) {
     consequences: CONSEQUENCES,
     // the active defences as they stand this turn (Task 14)
     defences: DEFENCES,
+    // a foe's melee and ranged attack, typed or picked from the weapon list (#917)
+    weapons: true,
   };
   Object.assign(r, { family: 'gurps', ...JSON.parse(JSON.stringify(fight)) });
   Object.assign(r.fight, fight);

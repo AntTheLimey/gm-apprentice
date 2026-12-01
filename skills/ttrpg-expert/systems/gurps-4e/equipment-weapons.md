@@ -103,32 +103,32 @@ Ranged weapons use these key statistics:
 
 ## Muscle-Powered Ranged Weapons
 
-| Weapon | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Page |
-|--------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|------|
-| Short Bow | 0 | thr imp | 1 | STx10/STx15 | 1 | 1(2) | $50 | 2 | 7† | -6 | B275 |
-| Regular Bow | 0 | thr+1 imp | 2 | STx15/STx20 | 1 | 1(2) | $100 | 2 | 10† | -7 | B275 |
-| Longbow | 0 | thr+2 imp | 3 | STx15/STx20 | 1 | 1(2) | $200 | 3 | 11† | -8 | B275 |
-| Composite Bow | 1 | thr+3 imp | 3 | STx20/STx25 | 1 | 1(2) | $900 | 4 | 10† | -7 | B275 |
-| Crossbow | 2 | thr+4 imp | 4 | STx20/STx25 | 1 | 1(4) | $150 | 6 | 7† | -6 | B276 |
-| Pistol Crossbow | 3 | thr+2 imp | 1 | STx15/STx20 | 1 | 1(4) | $150 | 4 | 7 | -4 | B276 |
-| Prodd | 3 | thr+4 pi | 2 | STx20/STx25 | 1 | 1(4) | $150 | 6 | 7† | -6 | B276 |
-| Sling | 0 | sw pi | 0 | STx6/STx10 | 1 | 1(2) | $20 | 0.5 | 6 | -4 | B276 |
-| Staff Sling | 1 | sw+1 pi | 1 | STx10/STx15 | 1 | 1(2) | $20 | 2 | 7† | -6 | B276 |
-| Blowpipe | 0 | 1d-3 pi- | 1 | STx4 | 1 | 1(2) | $30 | 1 | 2 | -6 | B275 |
-| Bolas | 0 | thr-1 cr | 0 | STx3 | 1 | T(1) | $20 | 2 | 7 | -2 | B275 |
+| Weapon | Skill | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Page |
+|--------|-------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|------|
+| Short Bow | Bow | 0 | thr imp | 1 | STx10/STx15 | 1 | 1(2) | $50 | 2 | 7† | -6 | B275 |
+| Regular Bow | Bow | 0 | thr+1 imp | 2 | STx15/STx20 | 1 | 1(2) | $100 | 2 | 10† | -7 | B275 |
+| Longbow | Bow | 0 | thr+2 imp | 3 | STx15/STx20 | 1 | 1(2) | $200 | 3 | 11† | -8 | B275 |
+| Composite Bow | Bow | 1 | thr+3 imp | 3 | STx20/STx25 | 1 | 1(2) | $900 | 4 | 10† | -7 | B275 |
+| Crossbow | Crossbow | 2 | thr+4 imp | 4 | STx20/STx25 | 1 | 1(4) | $150 | 6 | 7† | -6 | B276 |
+| Pistol Crossbow | Crossbow | 3 | thr+2 imp | 1 | STx15/STx20 | 1 | 1(4) | $150 | 4 | 7 | -4 | B276 |
+| Prodd | Crossbow | 3 | thr+4 pi | 2 | STx20/STx25 | 1 | 1(4) | $150 | 6 | 7† | -6 | B276 |
+| Sling | Sling | 0 | sw pi | 0 | STx6/STx10 | 1 | 1(2) | $20 | 0.5 | 6 | -4 | B276 |
+| Staff Sling | Sling | 1 | sw+1 pi | 1 | STx10/STx15 | 1 | 1(2) | $20 | 2 | 7† | -6 | B276 |
+| Blowpipe | Blowpipe | 0 | 1d-3 pi- | 1 | STx4 | 1 | 1(2) | $30 | 1 | 2 | -6 | B275 |
+| Bolas | Bolas | 0 | thr-1 cr | 0 | STx3 | 1 | T(1) | $20 | 2 | 7 | -2 | B275 |
 
 ### Thrown Weapons
 
-| Weapon | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Page |
-|--------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|------|
-| Hatchet | 0 | sw cut | 1 | STx1.5/STx2.5 | 1 | T(1) | $40 | 2 | 8 | -2 | B276 |
-| Throwing Axe | 0 | sw+2 cut | 2 | STx1/STx1.5 | 1 | T(1) | $60 | 4 | 11 | -3 | B276 |
-| Javelin (thrown) | 1 | thr+1 imp | 3 | STx1.5/STx2.5 | 1 | T(1) | $30 | 2 | 6 | -4 | B276 |
-| Spear (thrown) | 0 | thr+3 imp | 2 | STx1/STx1.5 | 1 | T(1) | $40 | 4 | 9 | -3 | B276 |
-| Large Knife | 0 | thr imp | 0 | STx0.8/STx1.5 | 1 | T(1) | $40 | 1 | 6 | -2 | B276 |
-| Small Knife | 0 | thr-1 imp | 0 | STx0.5/STx1 | 1 | T(1) | $30 | 0.5 | 5 | -1 | B276 |
-| Shuriken | 3 | thr-1 cut | 1 | STx0.5/STx1 | 1 | T(1) | $3 | 0.1 | 5 | 0 | B276 |
-| Harpoon | 2 | thr+5 imp | 2 | STx1/STx1.5 | 1 | T(1) | $60 | 6 | 11 | -6 | B276 |
+| Weapon | Skill | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Page |
+|--------|-------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|------|
+| Hatchet | Thrown Weapon (Axe/Mace) | 0 | sw cut | 1 | STx1.5/STx2.5 | 1 | T(1) | $40 | 2 | 8 | -2 | B276 |
+| Throwing Axe | Thrown Weapon (Axe/Mace) | 0 | sw+2 cut | 2 | STx1/STx1.5 | 1 | T(1) | $60 | 4 | 11 | -3 | B276 |
+| Javelin (thrown) | Thrown Weapon (Spear) | 1 | thr+1 imp | 3 | STx1.5/STx2.5 | 1 | T(1) | $30 | 2 | 6 | -4 | B276 |
+| Spear (thrown) | Thrown Weapon (Spear) | 0 | thr+3 imp | 2 | STx1/STx1.5 | 1 | T(1) | $40 | 4 | 9 | -3 | B276 |
+| Large Knife | Thrown Weapon (Knife) | 0 | thr imp | 0 | STx0.8/STx1.5 | 1 | T(1) | $40 | 1 | 6 | -2 | B276 |
+| Small Knife | Thrown Weapon (Knife) | 0 | thr-1 imp | 0 | STx0.5/STx1 | 1 | T(1) | $30 | 0.5 | 5 | -1 | B276 |
+| Shuriken | Thrown Weapon (Shuriken) | 3 | thr-1 cut | 1 | STx0.5/STx1 | 1 | T(1) | $3 | 0.1 | 5 | 0 | B276 |
+| Harpoon | Thrown Weapon (Harpoon) | 2 | thr+5 imp | 2 | STx1/STx1.5 | 1 | T(1) | $60 | 6 | 11 | -6 | B276 |
 
 ### Ammunition
 
@@ -146,87 +146,87 @@ Ranged weapons use these key statistics:
 
 ### Pistols
 
-| Weapon | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
-|--------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
-| Wheel-Lock Pistol, .60 | 4 | 1d+1 pi+ | 1 | 75/400 | 1 | 1(20) | $200 | 3.25 | 10 | -3 | 2 | B278 |
-| Flintlock Pistol, .51 | 4 | 2d-1 pi+ | 1 | 75/450 | 1 | 1(20) | $200 | 3 | 10 | -3 | 2 | B278 |
-| Derringer, .41 | 5 | 1d pi+ | 1 | 80/650 | 1 | 2(3i) | $100 | 0.5 | 9 | -1 | 2 | B278 |
-| Revolver, .36 | 5 | 2d-1 pi | 1 | 120/1300 | 1 | 6(3i) | $150 | 2.5 | 10 | -2 | 2 | B278 |
-| Revolver, .38 | 6 | 2d-1 pi | 2 | 120/1500 | 3 | 6(3i) | $400 | 2 | 8 | -2 | 2 | B278 |
-| Snub Revolver, .38 | 6 | 1d+2 pi | 1 | 120/1250 | 3 | 5(3i) | $250 | 1.5 | 8 | -1 | 3 | B278 |
-| Auto Pistol, .45 | 6 | 2d pi+ | 2 | 175/1700 | 3 | 7+1(3) | $300 | 3 | 10 | -2 | 3 | B278 |
-| Auto Pistol, 9mm | 6 | 2d+2 pi | 2 | 150/1850 | 3 | 8+1(3) | $350 | 2.4 | 9 | -2 | 2 | B278 |
-| Holdout Pistol, .380 | 7 | 2d pi | 1 | 125/1500 | 3 | 5+1(3) | $300 | 1.3 | 8 | -1 | 3 | B278 |
-| Auto Pistol, 9mm | 7 | 2d+2 pi | 2 | 150/1850 | 3 | 15+1(3) | $600 | 2.6 | 9 | -2 | 2 | B278 |
-| Revolver, .357M | 7 | 3d-1 pi | 2 | 185/2000 | 3 | 6(3i) | $500 | 3 | 10 | -2 | 3 | B278 |
-| Revolver, .44M | 7 | 3d pi+ | 2 | 200/2500 | 3 | 6(3i) | $900 | 3.25 | 11 | -3 | 4 | B278 |
-| Auto Pistol, .40 | 8 | 2d pi+ | 2 | 150/1900 | 3 | 15+1(3) | $640 | 2.1 | 9 | -2 | 2 | B278 |
-| Auto Pistol, .44M | 8 | 3d pi+ | 2 | 230/2500 | 3 | 9+1(3) | $750 | 4.5 | 12 | -3 | 4 | B278 |
+| Weapon | Skill | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
+|--------|-------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
+| Wheel-Lock Pistol, .60 | Guns (Pistol) | 4 | 1d+1 pi+ | 1 | 75/400 | 1 | 1(20) | $200 | 3.25 | 10 | -3 | 2 | B278 |
+| Flintlock Pistol, .51 | Guns (Pistol) | 4 | 2d-1 pi+ | 1 | 75/450 | 1 | 1(20) | $200 | 3 | 10 | -3 | 2 | B278 |
+| Derringer, .41 | Guns (Pistol) | 5 | 1d pi+ | 1 | 80/650 | 1 | 2(3i) | $100 | 0.5 | 9 | -1 | 2 | B278 |
+| Revolver, .36 | Guns (Pistol) | 5 | 2d-1 pi | 1 | 120/1300 | 1 | 6(3i) | $150 | 2.5 | 10 | -2 | 2 | B278 |
+| Revolver, .38 | Guns (Pistol) | 6 | 2d-1 pi | 2 | 120/1500 | 3 | 6(3i) | $400 | 2 | 8 | -2 | 2 | B278 |
+| Snub Revolver, .38 | Guns (Pistol) | 6 | 1d+2 pi | 1 | 120/1250 | 3 | 5(3i) | $250 | 1.5 | 8 | -1 | 3 | B278 |
+| Auto Pistol, .45 | Guns (Pistol) | 6 | 2d pi+ | 2 | 175/1700 | 3 | 7+1(3) | $300 | 3 | 10 | -2 | 3 | B278 |
+| Auto Pistol, 9mm | Guns (Pistol) | 6 | 2d+2 pi | 2 | 150/1850 | 3 | 8+1(3) | $350 | 2.4 | 9 | -2 | 2 | B278 |
+| Holdout Pistol, .380 | Guns (Pistol) | 7 | 2d pi | 1 | 125/1500 | 3 | 5+1(3) | $300 | 1.3 | 8 | -1 | 3 | B278 |
+| Auto Pistol, 9mm | Guns (Pistol) | 7 | 2d+2 pi | 2 | 150/1850 | 3 | 15+1(3) | $600 | 2.6 | 9 | -2 | 2 | B278 |
+| Revolver, .357M | Guns (Pistol) | 7 | 3d-1 pi | 2 | 185/2000 | 3 | 6(3i) | $500 | 3 | 10 | -2 | 3 | B278 |
+| Revolver, .44M | Guns (Pistol) | 7 | 3d pi+ | 2 | 200/2500 | 3 | 6(3i) | $900 | 3.25 | 11 | -3 | 4 | B278 |
+| Auto Pistol, .40 | Guns (Pistol) | 8 | 2d pi+ | 2 | 150/1900 | 3 | 15+1(3) | $640 | 2.1 | 9 | -2 | 2 | B278 |
+| Auto Pistol, .44M | Guns (Pistol) | 8 | 3d pi+ | 2 | 230/2500 | 3 | 9+1(3) | $750 | 4.5 | 12 | -3 | 4 | B278 |
 
 ### Submachine Guns
 
-| Weapon | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
-|--------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
-| SMG, .45 | 6 | 2d+1 pi+ | 3 | 190/1750 | 13 | 50+1(5) | $2,200 | 15.7 | 11† | -4 | 3 | B278 |
-| SMG, 9mm | 6 | 3d-1 pi | 3 | 160/1900 | 8! | 32(3) | $700 | 10.5 | 10† | -4 | 2 | B278 |
-| Machine Pistol, 9mm | 7 | 2d+2 pi | 2 | 160/1900 | 20 | 25+1(3) | $900 | 5.5 | 12 | -3 | 3 | B278 |
-| SMG, 9mm | 7 | 3d-1 pi | 4 | 160/1900 | 13 | 30+1(3) | $1,200 | 7.5 | 10† | -4 | 2 | B278 |
-| PDW, 4.6mm | 8 | 4d+1 pi- | 3 | 200/2000 | 15 | 20+1(3) | $800 | 3.9 | 7† | -3 | 2 | B278 |
+| Weapon | Skill | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
+|--------|-------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
+| SMG, .45 | Guns (SMG) | 6 | 2d+1 pi+ | 3 | 190/1750 | 13 | 50+1(5) | $2,200 | 15.7 | 11† | -4 | 3 | B278 |
+| SMG, 9mm | Guns (SMG) | 6 | 3d-1 pi | 3 | 160/1900 | 8! | 32(3) | $700 | 10.5 | 10† | -4 | 2 | B278 |
+| Machine Pistol, 9mm | Guns (SMG) | 7 | 2d+2 pi | 2 | 160/1900 | 20 | 25+1(3) | $900 | 5.5 | 12 | -3 | 3 | B278 |
+| SMG, 9mm | Guns (SMG) | 7 | 3d-1 pi | 4 | 160/1900 | 13 | 30+1(3) | $1,200 | 7.5 | 10† | -4 | 2 | B278 |
+| PDW, 4.6mm | Guns (SMG) | 8 | 4d+1 pi- | 3 | 200/2000 | 15 | 20+1(3) | $800 | 3.9 | 7† | -3 | 2 | B278 |
 
 ### Rifles
 
-| Weapon | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
-|--------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
-| Handgonne, .90 | 3 | 2d pi++ | 0 | 100/600 | 1 | 1(60) | $300 | 15 | 10† | -6 | 4 | B279 |
-| Matchlock Musket, .80 | 4 | 4d pi++ | 2 | 100/600 | 1 | 1(60) | $150 | 20 | 10R† | -6 | 3 | B279 |
-| Flintlock Musket, .75 | 4 | 4d pi++ | 2 | 100/1500 | 1 | 1(15) | $200 | 13 | 10† | -6 | 4 | B279 |
-| Rifle-Musket, .577 | 5 | 4d pi+ | 4 | 700/2100 | 1 | 1(15) | $150 | 8.5 | 10† | -6 | 3 | B279 |
-| Cartridge Rifle, .45 | 5 | 5d pi+ | 3 | 600/2000 | 1 | 1(4) | $200 | 6 | 10† | -6 | 3 | B279 |
-| Lever-Action Carbine, .30 | 5 | 5d pi | 4 | 450/3000 | 1 | 6+1(3i) | $300 | 7 | 10† | -4 | 2 | B279 |
-| Bolt-Action Rifle, 7.62mm | 6 | 7d pi | 5 | 1000/4200 | 1 | 5+1(3i) | $350 | 8.9 | 10† | -5 | 4 | B279 |
-| Self-Loading Rifle, 7.62mm | 6 | 7d pi | 5 | 1000/4200 | 3 | 8(3) | $600 | 10 | 10† | -5 | 3 | B279 |
-| Assault Rifle, 5.56mm | 7 | 5d pi | 5 | 500/3500 | 12 | 30+1(3) | $800 | 9 | 9† | -4 | 2 | B279 |
-| Assault Rifle, 7.62mmS | 7 | 5d+1 pi | 4 | 400/3000 | 10 | 30+1(3) | $300 | 10.5 | 10† | -4 | 2 | B279 |
-| Battle Rifle, 7.62mm | 7 | 7d pi | 5 | 1000/4200 | 11 | 20+1(3) | $900 | 11 | 11† | -5 | 3 | B279 |
-| Assault Carbine, 5.56mm | 8 | 4d+2 pi | 4 | 400/3000 | 15 | 30+1(3) | $900 | 7.3 | 9† | -3 | 2 | B279 |
-| Sniper Rifle, .338 | 8 | 9d+1 pi | 6+3 | 1500/5500 | 1 | 4+1(3) | $5,600 | 17.5 | 11B† | -6 | 4 | B279 |
-| Dart Rifle, 11mm | 8 | 1d(0.2) pi- | 5+1 | 45/145 | 1 | 1(3) | $1,200 | 6.6 | 9† | -5 | 2 | B279 |
+| Weapon | Skill | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
+|--------|-------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
+| Handgonne, .90 | Guns (Musket) | 3 | 2d pi++ | 0 | 100/600 | 1 | 1(60) | $300 | 15 | 10† | -6 | 4 | B279 |
+| Matchlock Musket, .80 | Guns (Musket) | 4 | 4d pi++ | 2 | 100/600 | 1 | 1(60) | $150 | 20 | 10R† | -6 | 3 | B279 |
+| Flintlock Musket, .75 | Guns (Musket) | 4 | 4d pi++ | 2 | 100/1500 | 1 | 1(15) | $200 | 13 | 10† | -6 | 4 | B279 |
+| Rifle-Musket, .577 | Guns (Rifle) | 5 | 4d pi+ | 4 | 700/2100 | 1 | 1(15) | $150 | 8.5 | 10† | -6 | 3 | B279 |
+| Cartridge Rifle, .45 | Guns (Rifle) | 5 | 5d pi+ | 3 | 600/2000 | 1 | 1(4) | $200 | 6 | 10† | -6 | 3 | B279 |
+| Lever-Action Carbine, .30 | Guns (Rifle) | 5 | 5d pi | 4 | 450/3000 | 1 | 6+1(3i) | $300 | 7 | 10† | -4 | 2 | B279 |
+| Bolt-Action Rifle, 7.62mm | Guns (Rifle) | 6 | 7d pi | 5 | 1000/4200 | 1 | 5+1(3i) | $350 | 8.9 | 10† | -5 | 4 | B279 |
+| Self-Loading Rifle, 7.62mm | Guns (Rifle) | 6 | 7d pi | 5 | 1000/4200 | 3 | 8(3) | $600 | 10 | 10† | -5 | 3 | B279 |
+| Assault Rifle, 5.56mm | Guns (Rifle) | 7 | 5d pi | 5 | 500/3500 | 12 | 30+1(3) | $800 | 9 | 9† | -4 | 2 | B279 |
+| Assault Rifle, 7.62mmS | Guns (Rifle) | 7 | 5d+1 pi | 4 | 400/3000 | 10 | 30+1(3) | $300 | 10.5 | 10† | -4 | 2 | B279 |
+| Battle Rifle, 7.62mm | Guns (Rifle) | 7 | 7d pi | 5 | 1000/4200 | 11 | 20+1(3) | $900 | 11 | 11† | -5 | 3 | B279 |
+| Assault Carbine, 5.56mm | Guns (Rifle) | 8 | 4d+2 pi | 4 | 400/3000 | 15 | 30+1(3) | $900 | 7.3 | 9† | -3 | 2 | B279 |
+| Sniper Rifle, .338 | Guns (Rifle) | 8 | 9d+1 pi | 6+3 | 1500/5500 | 1 | 4+1(3) | $5,600 | 17.5 | 11B† | -6 | 4 | B279 |
+| Dart Rifle, 11mm | Guns (Rifle) | 8 | 1d(0.2) pi- | 5+1 | 45/145 | 1 | 1(3) | $1,200 | 6.6 | 9† | -5 | 2 | B279 |
 
 ### Shotguns
 
-| Weapon | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
-|--------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
-| Blunderbuss, 8G | 4 | 1d pi- | 1 | 15/100 | 1x9 | 1(15) | $150 | 12 | 11† | -5 | 1 | B279 |
-| Double Shotgun, 10G | 5 | 1d+2 pi- | 3 | 50/125 | 2x9 | 2(3i) | $450 | 10 | 11† | -5 | 1 | B279 |
-| Pump Shotgun, 12G | 6 | 1d+1 pi- | 3 | 50/125 | 2x9 | 5(3i) | $240 | 8 | 10† | -5 | 1 | B279 |
-| Auto Shotgun, 12G | 7 | 1d+1 pi- | 3 | 50/125 | 3x9 | 6+1(3i) | $950 | 8.4 | 10† | -5 | 1 | B279 |
+| Weapon | Skill | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
+|--------|-------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
+| Blunderbuss, 8G | Guns (Shotgun) | 4 | 1d pi- | 1 | 15/100 | 1x9 | 1(15) | $150 | 12 | 11† | -5 | 1 | B279 |
+| Double Shotgun, 10G | Guns (Shotgun) | 5 | 1d+2 pi- | 3 | 50/125 | 2x9 | 2(3i) | $450 | 10 | 11† | -5 | 1 | B279 |
+| Pump Shotgun, 12G | Guns (Shotgun) | 6 | 1d+1 pi- | 3 | 50/125 | 2x9 | 5(3i) | $240 | 8 | 10† | -5 | 1 | B279 |
+| Auto Shotgun, 12G | Guns (Shotgun) | 7 | 1d+1 pi- | 3 | 50/125 | 3x9 | 6+1(3i) | $950 | 8.4 | 10† | -5 | 1 | B279 |
 
 Shotgun damage shown is per pellet (x9 pellets). Slug rounds
 do 4d+4 pi++ but have no pellet multiplier.
 
 ### Beam Weapons (Ultra-Tech)
 
-| Weapon | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
-|--------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
-| Electrolaser Pistol | 9 | HT-4(2) aff | 4 | 30/60 | 1 | 56(3) | $1,800 | 2.2 | 4 | -2 | 1 | B280 |
-| Electrolaser Carbine | 9 | HT-4(2) aff | 6 | 80/160 | 1 | 56(3) | $3,900 | 3.7 | 4† | -3 | 1 | B280 |
-| Laser Pistol | 10 | 3d(2) burn | 6 | 300/900 | 1 | 22(3) | $2,800 | 3.3 | 4 | -2 | 1 | B280 |
-| Laser Rifle | 10 | 6d(2) burn | 10+3 | 700/2100 | 1 | 22(3) | $10,000 | 10 | 7† | -4 | 1 | B280 |
-| Blaster Pistol | 11 | 3d(5) burn | 5 | 300/900 | 3 | 28(3) | $2,200 | 1.6 | 4 | -2 | 1 | B280 |
-| Blaster Rifle | 11 | 6d(5) burn | 10+3 | 700/2100 | 3 | 28(3) | $18,000 | 10 | 7† | -4 | 1 | B280 |
+| Weapon | Skill | TL | Dmg | Acc | Range | RoF | Shots | Cost | Wt | ST | Bulk | Rcl | Page |
+|--------|-------|-----|-----|-----|-------|-----|-------|------|-----|-----|------|-----|------|
+| Electrolaser Pistol | Beam Weapons (Pistol) | 9 | HT-4(2) aff | 4 | 30/60 | 1 | 56(3) | $1,800 | 2.2 | 4 | -2 | 1 | B280 |
+| Electrolaser Carbine | Beam Weapons (Rifle) | 9 | HT-4(2) aff | 6 | 80/160 | 1 | 56(3) | $3,900 | 3.7 | 4† | -3 | 1 | B280 |
+| Laser Pistol | Beam Weapons (Pistol) | 10 | 3d(2) burn | 6 | 300/900 | 1 | 22(3) | $2,800 | 3.3 | 4 | -2 | 1 | B280 |
+| Laser Rifle | Beam Weapons (Rifle) | 10 | 6d(2) burn | 10+3 | 700/2100 | 1 | 22(3) | $10,000 | 10 | 7† | -4 | 1 | B280 |
+| Blaster Pistol | Beam Weapons (Pistol) | 11 | 3d(5) burn | 5 | 300/900 | 3 | 28(3) | $2,200 | 1.6 | 4 | -2 | 1 | B280 |
+| Blaster Rifle | Beam Weapons (Rifle) | 11 | 6d(5) burn | 10+3 | 700/2100 | 3 | 28(3) | $18,000 | 10 | 7† | -4 | 1 | B280 |
 
 ### Hand Grenades
 
-| Grenade | TL | Dmg | Fuse | Cost | Wt | Page |
-|---------|-----|-----|------|------|-----|------|
-| Black Powder Grenade | 5 | 3d | 3-5 | $5 | 1 | B277 |
-| Concussion Grenade | 6 | 6d | 4 | $15 | 1 | B277 |
-| Fragmentation Grenade | 6 | 4d | 4 | $10 | 1 | B277 |
-| Molotov Cocktail | 6 | special | special | -- | 1 | B277 |
-| Concussion Grenade | 7 | 5dx2 | 4 | $40 | 1 | B277 |
-| Fragmentation Grenade | 7 | 8d | 4 | $40 | 1 | B277 |
-| Chemical Grenade | 7 | special | 2 | $10 | 1 | B277 |
-| Stun Grenade | 8 | HT-5 aff | 2 | $40 | 1 | B277 |
+| Grenade | Skill | TL | Dmg | Fuse | Cost | Wt | Page |
+|---------|-------|-----|-----|------|------|-----|------|
+| Black Powder Grenade | Throwing | 5 | 3d | 3-5 | $5 | 1 | B277 |
+| Concussion Grenade | Throwing | 6 | 6d | 4 | $15 | 1 | B277 |
+| Fragmentation Grenade | Throwing | 6 | 4d | 4 | $10 | 1 | B277 |
+| Molotov Cocktail | Throwing | 6 | special | special | -- | 1 | B277 |
+| Concussion Grenade | Throwing | 7 | 5dx2 | 4 | $40 | 1 | B277 |
+| Fragmentation Grenade | Throwing | 7 | 8d | 4 | $40 | 1 | B277 |
+| Chemical Grenade | Throwing | 7 | special | 2 | $10 | 1 | B277 |
+| Stun Grenade | Throwing | 8 | HT-5 aff | 2 | $40 | 1 | B277 |
 
 Grenades are thrown with Throwing skill (default DX-3). Takes
 one Ready to draw and one to pull the pin (TL6+); black powder

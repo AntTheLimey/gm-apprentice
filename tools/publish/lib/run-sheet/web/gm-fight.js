@@ -60,6 +60,9 @@
     refused: {},
     // the PCs whose spells fold is open (GURPS, Task 10): note -> true
     spellsOpen: {},
+    // a foe's Attacks fold (GURPS, #917): row id -> true while open; the weapon list once read ({ weapons, why }), the
+    // levels each note's stat block gives ({ note: { skill: level } }), and the words typed in each row's search
+    weapOpen: {}, weaponList: null, weaponLevels: {}, weaponFind: {}, weaponPicked: {}, weaponAsking: {},
     // the hit chips' memory (GURPS, Task 12): row id -> { type, location } last sent, listed first; the page's only,
     // for the night (never the vault or the Table Log)
     lastHit: {},
@@ -841,7 +844,7 @@
       // D&D says when a row with numbers has no block; CoC and GURPS do not: a row with HP is complete (D3d)
       else if (!nonum && (w.noBlock ?? FM.DND_NO_BLOCK)) body += `<p class="warn">${esc(w.noBlock ?? FM.DND_NO_BLOCK)}</p>`;
     }
-    return `${open}${head(r.gmName)}<div class="nums">${nums.join('')}</div>${ctr ? `<div class="nums ctr">${ctr}</div>` : ''}${boxesHTML(r)}${panelManoeuvreHTML(r)}${panelDefencesHTML(r)}${hitChipsHTML(r)}${panelDmgHTML(f, r)}${trackHTML(r)}${body}</div>`;
+    return `${open}${head(r.gmName)}<div class="nums">${nums.join('')}</div>${ctr ? `<div class="nums ctr">${ctr}</div>` : ''}${boxesHTML(r)}${weaponsHTML(r)}${panelManoeuvreHTML(r)}${panelDefencesHTML(r)}${hitChipsHTML(r)}${panelDmgHTML(f, r)}${trackHTML(r)}${body}</div>`;
   }
   // Same for all (Task 23, D3): its number is how many of the group will take something (FM.sameForAllCount, field by
   // field); disabled, with its reason written beside it, while this row has nothing to copy or no copy can take it.
@@ -1924,7 +1927,9 @@
       const o = locationOption(w, k, now.type);
       return `<option value="${esc(k)}"${k === at ? ' selected' : ''}${o.disabled ? ' disabled' : ''}>${esc(o.label)}</option>`;
     });
-    return `<div class="hitchips" data-fhits="${esc(r.id)}"><div class="hrow" role="group" aria-label="Damage type">${types.join('')}</div>`
+    const f = state().fight;
+    const fill = f ? weaponFillHTML(f, r) : '';
+    return `<div class="hitchips" data-fhits="${esc(r.id)}">${fill}<div class="hrow" role="group" aria-label="Damage type">${types.join('')}</div>`
       + `<label class="hloc"><span class="lab">Hit location</span><select data-fhlocsel="${esc(r.id)}" aria-label="Hit location for ${esc(r.gmName)}">${opts.join('')}</select></label></div>`;
   }
   const locationOrder = (w) => w.locationOrder || Object.keys(w.locations);
@@ -2142,6 +2147,7 @@
     if (tg.half && hp) h += `<button type="button" class="tg ${t.half ? 'on' : ''}" data-fhalf="${esc(id)}" aria-pressed="${!!t.half}" title="Half: the next hit only (a save)">½</button>`;
     if (tg.resisted && hp) h += `<button type="button" class="tg ${t.resisted ? 'on' : ''}" data-fres="${esc(id)}" aria-pressed="${!!t.resisted}" title="Resisted: every hit halved until turned off">Res</button>`;
     h += '</div>';
+    if (hp && !owes) h += weaponFillHTML(f, t);
     if (W && hp && !owes) {
       const last = ui.lastHit[id] || {};
       const types = FM.chipOrder(W.typeChips || Object.keys(W.types), last.type);
@@ -2208,6 +2214,174 @@
     }
     RP.render();
     RP.focusTo('[data-frowbox]');
+  }
+  // ---- a foe's melee and ranged attack (GURPS, #917) ----
+  // The Attacks fold in a foe's or an ally's panel: a Melee and a Ranged line, each a weapon, its to-hit (a whole number,
+  // as the To-hit dialog's level) and its damage as written (`sw+1 cut`), with the dice the row's ST gives for swing and
+  // thrust; and a search of the GURPS weapon list (weapons.js reads the skills' own file) whose pick fills the line of
+  // its kind: its name, skill and damage, and the to-hit when the foe's stat block gives its skill's level. Folded until
+  // the GM opens it, its summary saying what is set; nothing is asked for and nothing waits on it. What is set is used:
+  // the To-hit dialog opens on it, and the damage controls of whoever the row attacks offer its damage.
+  const WEAPON_KINDS = [['melee', 'Melee'], ['ranged', 'Ranged']];
+  // the running fight's own rules decide, as the reducer's do (a fight started before #917 has none of its own word)
+  const weaponsOn = () => FM.weaponsIn(fightRules());
+  // the damage a weapon does as the controls take it ({ amount, type } or { why }), the row's ST for swing and thrust
+  const weaponHit = (r, w) => (GMath && typeof GMath.weaponEntry === 'function' && w && w.dmg ? GMath.weaponEntry(w.dmg, r.st, wounding(), w) : { why: 'no damage set' });
+  const hitText = (e) => (e && e.amount ? `${e.amount}${e.type ? ` ${e.type}` : ''}` : '');
+  // one attack in a few words: `Shortsword 13, sw cut (2d-1 cut)`
+  function weaponWords(r, w) {
+    const e = weaponHit(r, w);
+    const dice = hitText(e);
+    const dmg = w.dmg ? `${w.dmg}${dice && dice !== w.dmg ? ` (${dice})` : ''}` : '';
+    return [[w.name, isNum(w.level) ? w.level : ''].filter((x) => x !== '').join(' '), dmg].filter(Boolean).join(', ');
+  }
+  function weaponsHTML(r) {
+    if (!weaponsOn() || r.kind === 'pc' || r.kind === 'lair') return '';
+    const own = r.weapons || {};
+    const set = WEAPON_KINDS.filter(([k]) => own[k]).map(([k, label]) => `${label} ${weaponWords(r, own[k])}`);
+    const open = Boolean(ui.weapOpen[r.id]);
+    let h = `<details class="fold pweap" data-fweapons="${esc(r.id)}"${open ? ' open' : ''}><summary>Attacks${set.length ? `: <span class="wsum">${esc(set.join(' · '))}</span>` : ''}</summary>`;
+    if (!open) return `${h}</details>`;
+    // drawn open for a row whose levels are not read yet (its fold left open from an earlier turn): read them now
+    if (!ui.weaponList || (r.note && !ui.weaponLevels[r.note])) setTimeout(() => loadWeapons(r), 0);
+    for (const [k, label] of WEAPON_KINDS) {
+      const w = own[k] || {};
+      const key = `${r.id}|${k}`;
+      const e = w.dmg ? weaponHit(r, w) : null;
+      const dice = hitText(e);
+      h += `<div class="wline" role="group" aria-label="${esc(`${label} attack for ${r.gmName}`)}"><span class="lab">${label}</span>`
+        + `<input class="wname" data-fwn="${esc(key)}" value="${esc(w.name || '')}" placeholder="Weapon" maxlength="60" autocomplete="off" aria-label="${esc(`${label} weapon for ${r.gmName}`)}"${w.skill ? ` title="${esc(`Skill: ${w.skill}`)}"` : ''}>`
+        + `<label class="psel"><span class="lab">To-hit</span><input class="wlvl" data-fwl="${esc(key)}" value="${esc(isNum(w.level) ? String(w.level) : '')}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="${esc(`${label} to-hit for ${r.gmName}`)}"></label>`
+        + `<label class="psel"><span class="lab">Damage</span><input class="wdmg" data-fwd="${esc(key)}" value="${esc(w.dmg || '')}" placeholder="sw+1 cut" maxlength="40" autocomplete="off" aria-label="${esc(`${label} damage for ${r.gmName}`)}"></label>`
+        + (dice && dice !== w.dmg ? `<span class="wdice" title="${esc(`With ST ${r.st}`)}">${esc(dice)}</span>`
+          : e && e.rated ? `<span class="wdice muted" title="${esc(e.why)}">the weapon's own ST</span>`
+            : e && e.why && /needs its ST/.test(e.why) ? '<span class="wdice muted">type its ST</span>' : '')
+        + '</div>';
+    }
+    const L = ui.weaponList;
+    const find = ui.weaponFind[r.id] || '';
+    h += `<div class="wfind"><label class="psel"><span class="lab">Find a weapon</span><input data-fwfind="${esc(r.id)}" value="${esc(find)}" placeholder="sword, bow, 9mm" autocomplete="off" aria-label="${esc(`Find a weapon for ${r.gmName}`)}"${L && L.weapons.length ? '' : ' disabled'}></label>`
+      + `<select data-fwlist="${esc(r.id)}" aria-label="${esc(`Weapons found for ${r.gmName}`)}"${L && L.weapons.length ? '' : ' disabled'}>${weaponOptions(find, ui.weaponPicked[r.id])}</select>`
+      + `<span class="note wsay">${esc(!L ? 'Reading the weapon list…' : L.why ? `${L.why}: type the weapon instead` : '')}</span></div>`;
+    return `${h}</details>`;
+  }
+  // The list's choices for the words typed: every weapon whose name, skill or damage holds each word, melee then ranged;
+  // `picked` (the last pick's place in the list) stays chosen, so the list says what was picked.
+  function weaponOptions(find, picked) {
+    const L = ui.weaponList;
+    if (!L || !L.weapons.length) return '<option value="">—</option>';
+    const words = String(find || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = L.weapons.map((w, i) => ({ w, i })).filter(({ w }) => {
+      const hay = `${w.name} ${w.skill} ${w.dmg}`.toLowerCase();
+      return words.every((x) => hay.includes(x));
+    });
+    const opt = ({ w, i }) => `<option value="${i}"${String(i) === String(picked) ? ' selected' : ''}>${esc(`${w.name} · ${w.dmg || '—'} · ${w.skill || '?'}${w.tl ? ` · TL${w.tl}` : ''}${w.page ? ` · ${w.page}` : ''}`)}</option>`;
+    const group = (kind, label) => { const g = hits.filter((x) => x.w.kind === kind); return g.length ? `<optgroup label="${label}">${g.map(opt).join('')}</optgroup>` : ''; };
+    return `<option value="">${esc(hits.length ? `${hits.length} found: pick one` : 'none found')}</option>${group('melee', 'Melee')}${group('ranged', 'Ranged')}`;
+  }
+  // A list or a note's levels that could not be read are asked for again (the fold opened once more).
+  function forgetFailedWeapons() {
+    if (ui.weaponList && ui.weaponList.failed) ui.weaponList = null;
+    for (const k of Object.keys(ui.weaponLevels)) if (ui.weaponLevels[k] && ui.weaponLevels[k].failed) delete ui.weaponLevels[k];
+  }
+  // The list read once a night, with the levels a note's stat block gives (asked again for a note not yet asked).
+  async function loadWeapons(r) {
+    const note = r && r.note;
+    if (ui.weaponList && (!note || ui.weaponLevels[note])) return;
+    const asking = note || '';
+    if (ui.weaponAsking[asking]) return;
+    ui.weaponAsking[asking] = true;
+    try {
+      const got = await RP.getJson(`/api/weapons${note ? `?note=${encodeURIComponent(note)}` : ''}`);
+      ui.weaponList = { weapons: Array.isArray(got.weapons) ? got.weapons : [], why: got.why || '' };
+      if (note) ui.weaponLevels[note] = got.levels && typeof got.levels === 'object' ? got.levels : {};
+    } catch (e) {
+      // kept as a failure, so a redraw does not ask again at once; opening the Attacks fold again asks again
+      ui.weaponList = { weapons: [], why: `the weapon list could not be read (${String(e.message || e).split('\n')[0]})`, failed: true };
+      if (note) ui.weaponLevels[note] = { failed: true };
+    } finally { delete ui.weaponAsking[asking]; }
+    RP.render();
+  }
+  // A line's boxes as they stand when one is left (or Enter), taken at once with the fight and the row they belong to,
+  // then sent as the row's attack (the latest entry wins): a click on another row before it goes, or a redraw, loses
+  // nothing. A to-hit that is no whole number from 1 to 99 is said on the box and not sent. The skill stays while the
+  // weapon's name is the one it came with. `el` is any of the line's boxes.
+  function weaponSnapshot(el) {
+    const key = el.dataset.fwn ?? el.dataset.fwl ?? el.dataset.fwd;
+    const line = el.closest('.wline');
+    const f = state().fight;
+    if (!key || !line || !f) return null;
+    const [id, which] = split(key);
+    const box = (a) => line.querySelector(`[${a}]`);
+    const name = box('data-fwn');
+    const lvl = box('data-fwl');
+    const dmg = box('data-fwd');
+    if (!name || !lvl || !dmg) return null;
+    const lv = lvl.value.trim();
+    if (lv && !(/^\d{1,2}$/.test(lv) && Number(lv) >= 1)) { lvl.setCustomValidity('A whole number from 1 to 99'); if (lvl.isConnected) lvl.reportValidity(); return null; }
+    lvl.setCustomValidity('');
+    return { fight: f.id, id, which, name: name.value, level: lv ? Number(lv) : null, dmg: dmg.value };
+  }
+  function sendWeapon(snap) {
+    const f = state().fight;
+    if (!snap || !f || f.id !== snap.fight) return;
+    const r = rowById(snap.id);
+    if (!r) return;
+    const was = (r.weapons || {})[snap.which] || {};
+    const weapon = { name: snap.name, skill: snap.name.trim() === (was.name || '') ? was.skill || '' : '', level: snap.level, dmg: snap.dmg };
+    if (weapon.name.trim() === (was.name || '') && weapon.level === (isNum(was.level) ? was.level : null) && weapon.dmg.trim() === (was.dmg || '')) return;
+    RP.dispatch({ fight: snap.fight, type: 'setWeapon', row: snap.id, which: snap.which, weapon });
+  }
+  const commitWeapon = (el) => sendWeapon(weaponSnapshot(el));
+  // A weapon picked from the list: the line of its kind takes its name, skill and damage, and the level the foe's stat
+  // block gives for that skill (else the line's to-hit is left for the GM).
+  function pickWeapon(id, i) {
+    const r = rowById(id);
+    const L = ui.weaponList;
+    const w = L && L.weapons[Number(i)];
+    if (!r || !w) return;
+    const levels = (r.note && ui.weaponLevels[r.note]) || {};
+    const bySkill = levels.skill || {};
+    const byName = levels.weapon || {};
+    const level = isNum(bySkill[w.skill]) ? bySkill[w.skill] : isNum(byName[w.name]) ? byName[w.name] : null;
+    ui.weaponPicked[id] = String(i);
+    F({ type: 'setWeapon', row: id, which: w.kind, weapon: { name: w.name, skill: w.skill, level, dmg: w.dmg } });
+    RP.focusTo(attr(level === null ? 'data-fwl' : 'data-fwlist', level === null ? `${id}|${w.kind}` : id));
+  }
+  // The damage controls' offer (#917): the acting row's attacks, for whoever it hits. `t` is the row taking it; the
+  // attacker is the row whose turn it is, a foe or an ally with an attack set. Each attack's button fills the amount and
+  // type; one whose damage the controls cannot take says why and is off.
+  function weaponFillHTML(f, t) {
+    if (!weaponsOn() || !f.started || !f.turn || f.turn === t.id) return '';
+    const A = viewRow(f.turn);
+    if (!A || A.kind === 'pc' || A.kind === 'lair' || !A.weapons) return '';
+    const btns = WEAPON_KINDS.filter(([k]) => A.weapons[k] && A.weapons[k].dmg).map(([k, label]) => {
+      const w = A.weapons[k];
+      const e = weaponHit(A, w);
+      const what = `${w.name || label}${e.amount ? ` ${hitText(e)}` : ''}`;
+      return `<button type="button" class="tg wfill" data-fpwfill="${esc(`${t.id}|${A.id}|${k}`)}"${e.amount ? '' : ' disabled'} title="${esc(e.amount ? `${label}: fill the damage with ${what}` : e.why)}">${esc(what)}</button>`;
+    });
+    return btns.length ? `<div class="prow wfrom"><span class="lab">${esc(`${first(A.gmName)}'s:`)}</span>${btns.join('')}</div>` : '';
+  }
+  // An attack's damage put in the controls (or the row's box, with the setting on): the amount and type, nothing applied.
+  function fillWeapon(key) {
+    const [id, by, which] = key.split('|');
+    const A = viewRow(by);
+    const w = A && A.weapons && A.weapons[which];
+    const e = w ? weaponHit(A, w) : null;
+    if (!e || !e.amount) return;
+    if (rowBox()) {
+      const box = document.querySelector(attr('data-fhp', id));
+      if (!box) return;
+      box.value = hitText(e);
+      markPending(box);
+      RP.focusTo(attr('data-fhp', id));
+      return;
+    }
+    const p = peOf(id);
+    ui.pe[id] = { ...p, amount: e.amount, pool: 'hp', type: e.type, ...(e.type ? {} : { location: null, side: null }) };
+    RP.render();
+    RP.focusTo(attr('data-fpamt', id));
   }
   // The panel's boxes (rules.panelBoxes, in Tab order), each a typed figure for setStat; a worked-out one keeps its tag.
   function boxesHTML(r) {
@@ -2332,6 +2506,14 @@
   // a PC's spells fold stays as the GM left it through redraws
   document.addEventListener('toggle', (ev) => {
     const el = ev.target;
+    // a foe's Attacks fold (#917): drawn whole once opened, the weapon list read the first time
+    if (el instanceof HTMLDetailsElement && el.dataset.fweapons !== undefined) {
+      const id = el.dataset.fweapons;
+      if (Boolean(ui.weapOpen[id]) === el.open) return;
+      if (el.open) ui.weapOpen[id] = true; else delete ui.weapOpen[id];
+      if (el.open) { forgetFailedWeapons(); RP.render(); loadWeapons(viewRow(id)); }
+      return;
+    }
     if (el instanceof HTMLDetailsElement && el.dataset.fspells !== undefined) {
       const was = Boolean(ui.spellsOpen[el.dataset.fspells]);
       if (el.open) ui.spellsOpen[el.dataset.fspells] = true; else delete ui.spellsOpen[el.dataset.fspells];
@@ -2557,7 +2739,7 @@
       'data-fmelee', 'data-fmdice', 'data-fmdopen', 'data-fmlvl', 'data-fmx', 'data-fmout', 'data-fdmgdb', 'data-fdmgimp', 'data-fdmgx', 'data-fdmgclose',
       'data-fdmgpick', 'data-fshoot', 'data-fshr', 'data-fshc', 'data-fshgun', 'data-fshdive', 'data-fshdv', 'data-fshroll', 'data-fshlvl', 'data-fshx',
       'data-fshmal', 'data-faim', 'data-faimoff', 'data-freload', 'data-ftyped',
-      'data-fpamt', 'data-fppool', 'data-fptype', 'data-fploc', 'data-fpside', 'data-fpapply', 'data-fpheal', 'data-fptemp', 'data-frowbox', ...PANEL_KEYS.map((k) => `data-fs-${k}`)],
+      'data-fwn', 'data-fwl', 'data-fwd', 'data-fwfind', 'data-fwlist', 'data-fpwfill', 'data-fpamt', 'data-fppool', 'data-fptype', 'data-fploc', 'data-fpside', 'data-fpapply', 'data-fpheal', 'data-fptemp', 'data-frowbox', ...PANEL_KEYS.map((k) => `data-fs-${k}`)],
     // Fight here on a place tile or a place's drawer (plan 6a Task 7); nothing while a fight runs
     placeButtons(note) {
       if (!allowed() || state().fight || !(model().placeKeys || {})[note]) return '';
@@ -2691,6 +2873,7 @@
             speed: r.speed, fighting: r.fighting, marks: r.marks, deepest: r.deepest, tired: r.tired, gun: r.gun, from: r.from,
             er: r.er, erMax: r.erMax, caster: r.caster, dr: r.dr, faceOpen: r.faceOpen, hit: r.hit, crippled: r.crippled,
             shock: r.shock || 0, cards: r.cards || [],
+            weapons: r.weapons || null,
             skill: r.skill, dodge: r.dodge, parry: r.parry, block: r.block, parries: r.parries || 0, blocks: r.blocks || 0, defended: r.defended || 0, retreat: Boolean(r.retreat),
             manoeuvre: r.manoeuvre || null, aodDefence: r.aodDefence || null, aim: r.aim || 0, evaluate: r.evaluate || 0,
             // CoC's melee (Task 16): the count, the switch, and what the row's buttons and stepper show
@@ -2823,6 +3006,8 @@
     if (d.fhtype) { const [rid, v] = split(d.fhtype); tapHitChip(rid, v); return true; }
     // the panel's Damage / healing controls (#916)
     if (d.fpapply) { applyPanel(d.fpapply, 'damage'); return true; }
+    // an attack's damage into the controls of the row it hits (#917)
+    if (d.fpwfill) { fillWeapon(d.fpwfill); return true; }
     if (d.fpheal) { applyPanel(d.fpheal, 'heal'); return true; }
     if (d.fptemp) { applyPanel(d.fptemp, 'temp'); return true; }
     if (d.frowbox) { setRowBox(Boolean(t.checked)); return true; }
@@ -3152,6 +3337,15 @@
       ev.preventDefault();
       return;
     }
+    // a foe's attack line (#917): Enter sends the line; Enter in the search takes its first hit
+    if (ev.key === 'Enter' && (d.fwn ?? d.fwl ?? d.fwd) !== undefined) { ev.preventDefault(); commitWeapon(t); return; }
+    if (ev.key === 'Enter' && d.fwfind !== undefined) {
+      ev.preventDefault();
+      const list = document.querySelector(`#acting ${attr('data-fwlist', d.fwfind)}`);
+      const hit = list && Array.from(list.options).find((o) => o.value !== '');
+      if (hit) pickWeapon(d.fwfind, hit.value);
+      return;
+    }
     // the panel's amount box (#916): Enter applies the damage, Esc empties it (a stale exchange's box shuts)
     if (d.fpamt !== undefined && (ev.key === 'Enter' || ev.key === 'Escape')) {
       ev.preventDefault();
@@ -3358,6 +3552,13 @@
       const key = badKey(STAT[f].k, t.dataset[f]);
       if (ui.bad[key]) ui.bad[key].words = t.value;
     }
+    // the weapon search (#917): the list beside it narrows as the words are typed (no redraw: the caret stays)
+    if (t.dataset && t.dataset.fwfind !== undefined) {
+      ui.weaponFind[t.dataset.fwfind] = t.value;
+      delete ui.weaponPicked[t.dataset.fwfind];
+      const list = document.querySelector(`#acting ${attr('data-fwlist', t.dataset.fwfind)}`);
+      if (list) list.innerHTML = weaponOptions(t.value);
+    }
     if (t.dataset && t.dataset.fhp !== undefined) markPending(t);
     if (t.dataset && t.dataset.fpamt !== undefined) {
       const id = t.dataset.fpamt;
@@ -3404,6 +3605,17 @@
       if (!t.isConnected || document.activeElement === t || committed(t)) return;
       commitStat(t);
     }, 0);
+  });
+
+  // A foe's attack line (#917): leaving any of its boxes sends the line as it stands, taken now (weaponSnapshot) and sent
+  // once focus has moved, so a Tab keeps its place through the redraw. A box a redraw put back with half-typed words fires
+  // no change when it is left, and this still sends them; never on the redraw itself (the new box holds the words).
+  document.addEventListener('focusout', (ev) => {
+    const t = ev.target;
+    const d = (t && t.dataset) || {};
+    if ((d.fwn ?? d.fwl ?? d.fwd) === undefined || RP.drawing()) return;
+    const snap = weaponSnapshot(t);
+    if (snap) setTimeout(() => sendWeapon(snap), 0);
   });
 
   // A box the redraw removes fires change in the middle of the redraw. When the redraw drew it again, its
@@ -3471,6 +3683,27 @@
       syncPanelLists(pick);
       return;
     }
+    // a foe's attack line (#917): its boxes sent as they stand when one is left; a weapon picked from the list (an arrow on
+    // the closed list is reading it, as the status list's is: Enter or leaving it picks)
+    // (sent when the box is left: the focusout below, which a redrawn box fires too)
+    if (d.fwn !== undefined || d.fwl !== undefined || d.fwd !== undefined) return;
+    if (d.fwlist !== undefined) {
+      if (arrowedAt && arrowedAt.el === t && performance.now() - arrowedAt.at < ARROW_MS) return;
+      if (RP.drawing()) return;
+      clearTimeout(wlTimer);
+      // letters typed on the closed list (macOS changes it with each one): picked once the typing stops, as the
+      // visibility list's are, so a pick mid-word never sends the next letters to the list drawn after it
+      if (wlTyped && wlTyped.el === t && performance.now() - wlTyped.at < VIS_TYPE_MS) {
+        const id = d.fwlist;
+        wlTimer = setTimeout(() => {
+          const el = t.isConnected ? t : document.querySelector(`select[data-fwlist="${CSS.escape(id)}"]`);
+          if (el && el.value !== '') pickWeapon(id, el.value);
+        }, VIS_TYPE_MS);
+        return;
+      }
+      if (t.value !== '') pickWeapon(d.fwlist, t.value);
+      return;
+    }
     if (d.fstatus !== undefined) {
       // an arrow on the closed list (Windows's and Linux's Chrome) changes it at once: that is reading the list, not a
       // pick, so the status waits for Enter or for the list being left (#867)
@@ -3518,10 +3751,18 @@
   const VIS_TYPE_MS = 800;
   let visTyped = null;
   let visTimer = null;
+  // the weapon list's letters (#917), as the visibility list's
+  let wlTyped = null;
+  let wlTimer = null;
   document.addEventListener('keydown', (ev) => {
     const t = ev.target;
-    if (!t.matches || !t.matches('select[data-fstatus], select[data-fvis]')) return;
+    if (!t.matches || !t.matches('select[data-fstatus], select[data-fvis], select[data-fwlist]')) return;
     if (LIST_KEYS.has(ev.key) && !ev.altKey) { arrowedAt = { el: t, at: performance.now() }; return; }
+    if (t.dataset.fwlist !== undefined) {
+      if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { wlTyped = { el: t, at: performance.now() }; return; }
+      if (ev.key === 'Enter' && t.value !== '') { ev.preventDefault(); clearTimeout(wlTimer); pickWeapon(t.dataset.fwlist, t.value); }
+      return;
+    }
     if (t.dataset.fvis !== undefined) {
       if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { visTyped = { el: t, at: performance.now() }; return; }
       if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(visTimer); pickVis(t); }
@@ -3536,6 +3777,12 @@
   document.addEventListener('focusout', (ev) => {
     const t = ev.target;
     if (t.matches && t.matches('select[data-fvis]') && !RP.drawing()) { setTimeout(() => { if (t.isConnected && document.activeElement !== t) pickVis(t); }, 0); return; }
+    // a weapon arrowed to on the closed list is picked on leaving it; one already picked (Enter moves focus) is not sent again
+    if (t.matches && t.matches('select[data-fwlist]') && !RP.drawing()) {
+      const id = t.dataset.fwlist;
+      setTimeout(() => { if (t.isConnected && t.value !== '' && document.activeElement !== t && ui.weaponPicked[id] !== t.value) { clearTimeout(wlTimer); pickWeapon(id, t.value); } }, 0);
+      return;
+    }
     if (!t.matches || !t.matches('select[data-fstatus]') || !t.value || RP.drawing()) return;
     setTimeout(() => { if (t.isConnected && t.value && document.activeElement !== t) pickStatus(t); }, 0);
   });

@@ -508,6 +508,15 @@ def _table_file_command(vault: str, number: object, chapter: object) -> dict[str
     return {"cmd": cmd, "takesTitle": True}
 
 
+def _weapons_args() -> list[str]:
+    """The GURPS weapon list the run sheet's weapon search reads (#917): the
+    skills' own copy, wherever this install keeps them, so a publish tool
+    fetched into the cache finds it too. None when this install has none."""
+    found = (install_layout.LAYOUT.shared.parent / "ttrpg-expert" / "systems"
+             / "gurps-4e" / "equipment-weapons.md")
+    return ["--weapons", str(found)] if found.is_file() else []
+
+
 def _table(args: list[str]) -> int:
     """The run sheet: the tool picks the session and checks the port, then
     serves with the party, and with the command that files a missing Table
@@ -541,6 +550,7 @@ def _table(args: list[str]) -> int:
         *(["--party", json.dumps(party)] if party else []), *port,
         *(["--file-log", json.dumps(file_log)] if not picked.get("tableLog") else []),
         "--threads-cmd", json.dumps(_threads_command(opts.vault)),
+        *_weapons_args(),
         *(["--no-open"] if opts.no_open else [])])
 
 

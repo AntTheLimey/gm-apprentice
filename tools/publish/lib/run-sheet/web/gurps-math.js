@@ -376,9 +376,59 @@
   const defRollText = (x) => `${x.label} ${x.value}${x.again ? ' again' : ''}: ${resultText(x)}`;
   const defRollMade = (x) => !failed(x);
 
+  // ---- a weapon's damage as the fight takes it (#917) ----
+  // Basic damage by ST (B16), as gurps_calc.py's thrust and swing: [dice, adds]. tests/shared-cases/gurps-calc.json
+  // holds the two copies to one set of answers.
+  const div = (a, b) => Math.floor(a / b);
+  function thrust(st) {
+    if (st < 19) return [1, div(st - 1, 2) - 6];
+    let v = st - 11;
+    if (st > 50) v -= 1;
+    if (st > 79) v -= 1 + div(st - 80, 5);
+    return [div(v, 8) + 1, div(v % 8, 2) - 1];
+  }
+  function swing(st) {
+    if (st < 10) return [1, div(st - 1, 2) - 5];
+    if (st < 28) { const v = st - 9; return [div(v, 4) + 1, (v % 4) - 1]; }
+    let v = st;
+    if (st > 40) v -= div(st - 40, 5);
+    if (st > 59) v += 1;
+    v += 9;
+    return [div(v, 8) + 1, div(v % 8, 2) - 1];
+  }
+  const diceText = (dice, adds) => `${dice}d${adds ? (adds > 0 ? `+${adds}` : `${adds}`) : ''}`;
+  // A weapon's damage cell (`sw+1 cut`, `thr imp`, `2d+2 pi`, `3d`) as the amount and type the damage controls take,
+  // swing and thrust by the attacker's ST: { amount, type } (type null for none), or { why } when it cannot be: no ST
+  // for sw or thr, or a cell the controls do not take (an armour divisor, a multiplier, an affliction, `special`).
+  // `wounding` is the system's table (its types and the words for them); `weapon` the attack, for a bow's own ST.
+  // A bow's or a crossbow's damage comes from the weapon's own rated ST, never its user's (B270, B373; Low-Tech p75):
+  // `weapon` ({ skill, name }) names one by its skill (Bow, Crossbow) or its name (a bow, a crossbow, a prodd).
+  const ratedSt = (weapon) => Boolean(weapon) && (/^(?:bow|crossbow)$/i.test(String(weapon.skill || '').trim()) || /\b(?:(?:short|long|composite|regular|self|recurve|cross)?bow|prodd|arbalest)\b/i.test(String(weapon.name || '')));
+  function weaponEntry(dmg, st, wounding, weapon) {
+    const text = String(dmg == null ? '' : dmg).replace(/\u2212/g, '-').trim();
+    const m = /^(sw|thr|(\d+)d)(?:\s*([+-])\s*(\d+))?(?:\s+([a-z+-]+))?$/i.exec(text);
+    if (!m) return { why: text ? `${text}: type the damage as it is rolled` : 'no damage set' };
+    let type = null;
+    if (m[5]) {
+      const w = m[5].toLowerCase();
+      const types = (wounding && wounding.types) || {};
+      type = Object.prototype.hasOwnProperty.call(types, w) ? w : ((wounding && wounding.typeWords) || {})[w] || null;
+      if (!type) return { why: `${text}: ${m[5]} is no damage type the fight knows` };
+    }
+    const add = m[3] ? (m[3] === '-' ? -1 : 1) * Number(m[4]) : 0;
+    let base;
+    if (m[2]) base = [Number(m[2]), 0];
+    else {
+      if (ratedSt(weapon)) return { why: `${text}: from the weapon's own ST, not the foe's: type the dice`, rated: true };
+      if (!isNum(st) || st < 1) return { why: `${text}: needs its ST` };
+      base = m[1].toLowerCase() === 'sw' ? swing(st) : thrust(st);
+    }
+    return { amount: diceText(base[0], base[1] + add), type };
+  }
+
   return {
     liveDefences, retreatOf, defenceText, defenceMoved, defRollOf, defRollText, defRollMade, DEFENCE_KEYS,
     deriveGurps, gurpsInjury, woundingAt, locationOption, drFigure, shockOf, cardForHit, cardsAtTurnStart, cardsAtTurnEnd, lineTarget, lineStat, lineName, lineText, resultText,
-    offersFor, rollResult, nextLine, cardDone, pending, offerOf, skippable,
+    offersFor, rollResult, nextLine, cardDone, pending, offerOf, skippable, thrust, swing, weaponEntry, ratedSt,
   };
 }));
