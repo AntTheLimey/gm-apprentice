@@ -9,6 +9,16 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.178] — 2026-12-01
+
+### Added
+
+- The run sheet (GURPS): a foe's or ally's panel has an Attacks line with a melee and a ranged attack, each a weapon, a to-hit and its damage. Type them, or find a weapon by name in the GURPS weapon list: it fills the weapon, its damage and, when the foe's note gives that skill, the to-hit. The To-hit dialog opens on the attack, and when the foe hits someone their panel offers its weapons' damage to fill in. Nothing is required.
+
+### Changed
+
+- The GURPS weapon reference lists each ranged weapon's skill.
+
 ## [1.12.177] — 2026-12-01
 
 ### Fixed
