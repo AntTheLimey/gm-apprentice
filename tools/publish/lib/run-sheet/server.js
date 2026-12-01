@@ -52,6 +52,7 @@ const { SIDES, HEX, PRESETS, SITE_TOOL_FROM, readSideColours } = require('./side
 const { readSettings } = require('../settings/read');
 const { systemFor } = require('./systems');
 const { pcTohit, typedTohit, servedCss } = require('./tohit');
+const { weaponsFileOf, weaponSource, levelsIn } = require('./weapons');
 const { slugify, pcLiveKey, displayTitleOf } = require('../scanner');
 
 const WEB_DIR = path.join(__dirname, 'web');
@@ -99,7 +100,7 @@ function indexesOf(listed, vaultPath, deps) {
   try { return new Set(listed(vaultPath, { deps }).map((x) => x.index).filter(Boolean)); } catch { return null; }
 }
 
-function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, threadsCmd = null, deps = {} } = {}) {
+function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, threadsCmd = null, weaponsFile = null, deps = {} } = {}) {
   const fs = deps.fs || nodeFs;
   const now = deps.now || (() => new Date());
   const log = deps.log || ((line) => console.error(line));
@@ -577,12 +578,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     res.end(text);
   };
   // The model, for a to-hit route: null (and a 404 sent) on a vault that is not GURPS.
-  function tohitModel(res) {
+  function tohitModel(res, what = 'the to-hit calculator') {
     const m = lastModel || loadModel().model;
     if (systemFor(m.system).id === 'gurps-4e') return m;
-    json(res, 404, { error: 'the to-hit calculator is for GURPS' });
+    json(res, 404, { error: `${what} is for GURPS` });
     return null;
   }
+  // The GURPS weapon list (#917), read from its one copy when it changed (weapons.js)
+  const weapons = weaponSource(weaponsFileOf(weaponsFile), fs);
   const webFiles = serve.handler(WEB_DIR, { notFound: NO_PAGE });
   const playersFiles = serve.handler(PLAYERS_DIR, { notFound: NO_PAGE });
 
@@ -718,6 +721,23 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           try { data = typedTohit(msg || {}); } catch (err) { json(res, 400, { error: String(err.message).split('\n')[0] }); return; }
           json(res, 200, { data });
         });
+      },
+    },
+    // The weapon search (#917): the GURPS weapon list, and with `note` the levels that foe's stat block gives for their
+    // skills. GURPS vaults only; never sent to the players' screen. A list that is not installed is said, not a fault.
+    {
+      method: 'GET',
+      path: '/api/weapons',
+      handle: (req, res, u) => {
+        if (!tohitModel(res, 'the weapon list')) return;
+        const got = weapons();
+        const note = u.query.get('note');
+        let levels = {};
+        if (note && got.weapons.length) {
+          const idx = indexNow();
+          if (idx.has(note)) levels = levelsIn(systemFor('gurps-4e').readFoe({ notePath: note, index: idx }).stats, got.weapons);
+        }
+        json(res, 200, { weapons: got.weapons, levels, ...(got.why ? { why: got.why } : {}) });
       },
     },
     { method: 'GET', path: '/api/hello', handle: (req, res) => json(res, 200, { app: 'run-sheet', session: label, serverId, pid: process.pid }) },

@@ -23,11 +23,14 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import gma  # noqa: E402
+import install_layout  # noqa: E402
 import vault_check  # noqa: E402
 import vault_write  # noqa: E402
 import vaultlib  # noqa: E402
 
 TOOL = Path("tool/bin/gm-publish.js")
+# the GURPS weapon list beside these skills (#917)
+WEAPONS = SCRIPTS.parent.parent / "ttrpg-expert" / "systems" / "gurps-4e" / "equipment-weapons.md"
 INDEX = "Chapter 1/Session 04 - Long Night.md"
 PICK_OK = {"ok": True, "index": INDEX, "plan": "Chapter 1/Session 04 - Plan.md",
            "tableLog": None, "label": "Session 4", "stateId": "chapter-1--session-04",
@@ -102,13 +105,22 @@ class TableTests(_Fakes):
             "table", "V", "--session", INDEX,
             "--party", json.dumps(["PCs/Ana.md", "PCs/Bo Lee.md"]),
             "--port", "4400", "--file-log", json.dumps(cmd),
-            "--threads-cmd", json.dumps(gma._threads_command("V")), "--no-open"])
+            "--threads-cmd", json.dumps(gma._threads_command("V")),
+            "--weapons", str(WEAPONS), "--no-open"])
         # #919: the command whose JSON is the open threads, for the Threads section
         self.assertEqual(gma._threads_command("V")[2:], ["session-context", os.path.abspath("V"), "--threads", "--json"])
         self.assertEqual(cmd[2:], ["vault-write", os.path.abspath("V"), "table-log-new",
                                    "--session", INDEX, "--created-by", "run-sheet", "--write"])
         self.assertNotIn("Filed", out)
         self.assertNotIn("played", out)
+
+    def test_the_weapon_list_is_the_skills_own_copy_and_left_out_when_missing(self):
+        # #917: the run sheet's weapon search reads the one copy beside these skills, wherever they are installed
+        self.assertTrue(WEAPONS.is_file())
+        self.assertEqual(gma._weapons_args(), ["--weapons", str(WEAPONS)])
+        elsewhere = install_layout.LAYOUT._replace(shared=Path("/nowhere/skills/shared"))
+        with mock.patch.object(install_layout, "LAYOUT", elsewhere):
+            self.assertEqual(gma._weapons_args(), [])
 
     def test_a_session_asked_for_goes_to_the_pick_only(self):
         self.run_gma(["table", "V", "--session", "Session 04"])

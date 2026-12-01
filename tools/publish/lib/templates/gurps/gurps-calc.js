@@ -60,8 +60,11 @@ function parseWeight(str) {
   return m[2] ? Math.round((n / 16) * 10000) / 10000 : n;
 }
 
+// Basic damage by ST (B16): the run sheet's page needs it, so it lives in the page's own GURPS helpers (#917).
+const { thrust, swing } = require('../../run-sheet/web/gurps-math');
+
 module.exports = {
   ENC_LEVELS, ENC_PENALIZED_SKILLS,
   basicLift, encMaxWeights, encMove, encDodge, parry, block, parseWeight,
-  halveUp, isReeling, isTired,
+  halveUp, isReeling, isTired, thrust, swing,
 };

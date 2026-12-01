@@ -11,7 +11,7 @@ import gurps_calc as gc  # noqa: E402
 
 DATA = json.loads((ROOT / "tests" / "shared-cases" / "gurps-calc.json").read_text(encoding="utf-8"))
 SHARED = ("halve_up", "is_reeling", "is_tired", "basic_lift", "enc_max_weights",
-          "enc_move", "enc_dodge", "parry", "block")
+          "enc_move", "enc_dodge", "parry", "block", "thrust", "swing")
 
 
 def test_the_case_file_holds_five_or_more_cases_for_exactly_the_listed_formulas():

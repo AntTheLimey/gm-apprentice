@@ -557,7 +557,7 @@ One server per site: starting another reports the one already running.
   --help, -h         Show this help
 `,
   table: `
-gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--party <pc>]... [--file-log <json>] [--threads-cmd <json>] [--no-open]
+gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--party <pc>]... [--file-log <json>] [--threads-cmd <json>] [--weapons <file>] [--no-open]
 gm-apprentice-publish table <vault> --pick [--json] [--session <name>] [--port <n>]
 
 Runs tonight's session from the run sheet: a live page on this computer only
@@ -585,6 +585,9 @@ first (stopped after 20 s); a flush that fails does not stop the sheet.
                      [...], "takesTitle": true}: it files the session too
   --threads-cmd <json>  The command that prints the vault's open threads as
                      JSON (gma table passes it), for the Threads section
+  --weapons <file>   The GURPS weapon list the fight's weapon search reads
+                     (gma table passes the skills' own copy). Default: the one
+                     beside the skills, when the tool sits in the plugin
   --no-open          Do not open the browser
   --pick             Choose the session and check the port, then stop: nothing is
                      served or written. With --json prints
@@ -1094,7 +1097,7 @@ if (command === 'table') {
   const parsed = parseSubcommandArgs(
     args.slice(2),
     { '--no-open': 'noOpen', '--pick': 'pick', '--json': 'json' },
-    { '--session': 'session', '--port': 'port', '--file-log': 'fileLog', '--threads-cmd': 'threadsCmd' },
+    { '--session': 'session', '--port': 'port', '--file-log': 'fileLog', '--threads-cmd': 'threadsCmd', '--weapons': 'weapons' },
     { '--party': 'party' },
   );
   if (parsed.error) {
@@ -1146,6 +1149,7 @@ if (command === 'table') {
     json: !!parsed.flags.json,
     fileLog,
     threadsCmd,
+    ...(parsed.flags.weapons ? { weaponsFile: parsed.flags.weapons } : {}),
   }, { exit: exitAfterFlush }).then((r) => { if (typeof r === 'number') exitAfterFlush(r); }).catch(failAfterFlush);
   return;
 }
