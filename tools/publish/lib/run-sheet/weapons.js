@@ -142,20 +142,23 @@ function tableLevel(stats, names) {
     const nameAt = heads.findIndex((h) => h === 'name' || h === 'skill');
     for (const r of t.rows) {
       if (!want.has(plainName(r[nameAt >= 0 ? nameAt : 0]))) continue;
-      const m = /^\s*(\d{1,2})(?!\d|\.\d)/.exec(String(r[lv] || ''));
+      const m = new RegExp(String.raw`^\s*(\d{1,2})${LEVEL_TAIL}`, 'i').exec(String(r[lv] || ''));
       if (m && Number(m[1]) >= 1) return Number(m[1]);
     }
   }
   return null;
 }
 
+// A catalog name's qualifier that names a grip or a swing or thrust of the same attack (`(2H)`, `(sw)`, `(1 yd)`), dropped
+// to find the weapon by its plain name. `(thrown)` and other qualifiers name a different attack, so they stay.
+const HAND_QUALIFIER = /\s*\((?:[12]H(?:\s+(?:sw|thr))?|sw|thr|\d+\s*yds?)\)$/i;
 // A stat block's level with a skill (or, failing that, with a weapon's own name: the template's Attacks line writes
 // `Axe (14)`), or null. Never a default, never worked out.
 function skillLevelIn(stats, skill, weaponName) {
   const raw = String(stats == null ? '' : stats);
   const names = namesOf(skill);
   const own = String(weaponName == null ? '' : weaponName).trim();
-  const tries = [names, own ? [...new Set([own, own.replace(/\s*\([^)]*\)$/, '')])] : []];
+  const tries = [names, own ? [...new Set([own, own.replace(HAND_QUALIFIER, '')])] : []];
   if (!raw.trim()) return null;
   const text = raw.replace(/[*_`]/g, '');
   for (const list of tries) {

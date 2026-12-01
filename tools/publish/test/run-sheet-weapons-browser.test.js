@@ -311,4 +311,50 @@ describe('#917: a GURPS foe\'s melee and ranged attack, by real input', { skip: 
       assert.strictEqual(named(p, pc.name).hp, pc.hp, 'filled, not applied');
     });
   });
+  // CodeRabbit on #917: a list that could not be read is asked for again when the fold is opened again
+  it('a weapon list that could not be read is asked for again when the Attacks fold opens again', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 2);
+      p = await peek(page, p, 'Vex Harrow');
+      const vex = named(p, 'Vex Harrow').id;
+      const fold = `#acting [data-fweapons="${vex}"]`;
+      // the server down for the first ask only, as a failed answer from it would be
+      await page.evaluate(`(() => { const real = window.fetch; let n = 0;
+        window.fetch = (u, o) => (String(u).startsWith('/api/weapons') && n++ === 0 ? Promise.resolve(new Response('down', { status: 503 })) : real(u, o)); })()`);
+      await tap(page, `${fold} > summary`);
+      await page.waitFor(`/could not be read/.test(document.querySelector(${q(`${fold} .wsay`)}).textContent)`, 5000);
+      assert.strictEqual(await page.evaluate(`document.querySelector(${q(`#acting [data-fwfind="${vex}"]`)}).disabled`), true);
+      await page.sleep(300);
+      assert.match(await text(page, `${fold} .wsay`), /could not be read/, 'a redraw alone does not ask again');
+      await tap(page, `${fold} > summary`);
+      await tap(page, `${fold} > summary`);
+      await page.waitFor(`(() => { const e = document.querySelector(${q(`#acting [data-fwfind="${vex}"]`)}); return e && !e.disabled; })()`, 5000);
+      assert.doesNotMatch(await text(page, `${fold} .wsay`), /could not be read/);
+    });
+  });
+
+  // CodeRabbit on #917: a weapon arrowed to on the closed list is picked when the list is left with Tab.
+  // Windows's and Linux's Chrome only: on macOS ArrowDown opens the native menu.
+  it('a weapon arrowed to on the closed list is picked on Tab', { skip: process.platform === 'darwin' && 'ArrowDown opens the native menu on macOS' }, async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 2);
+      p = await peek(page, p, 'Vex Harrow');
+      const vex = named(p, 'Vex Harrow').id;
+      await openFold(page, vex);
+      const list = `#acting [data-fwlist="${vex}"]`;
+      await typeIn(page, `#acting [data-fwfind="${vex}"]`, 'shortsword');
+      await page.waitFor(`/^6 found/.test(document.querySelector(${q(list)}).options[0].textContent)`, 3000);
+      await page.key('Tab');
+      await page.waitFor(`document.activeElement === document.querySelector(${q(list)})`, 2000);
+      await page.key('ArrowDown');
+      await page.waitFor(`document.querySelector(${q(list)}).selectedIndex > 0`, 2000);
+      const sent = await stateRow(run, vex);
+      assert.ok(!(sent.weapons && sent.weapons.melee), 'an arrow alone picks nothing');
+      await page.key('Tab');
+      p = await until(page, `${weaponsOf(vex)}.melee && ${weaponsOf(vex)}.melee.name === "Shortsword" && p.saved === "Saved" && p.pending === 0`);
+      assert.strictEqual(named(p, 'Vex Harrow').weapons.melee.level, 13);
+    });
+  });
 });

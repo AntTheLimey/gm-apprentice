@@ -114,6 +114,11 @@ describe('#917: a foe\'s level with a weapon\'s skill, from its stat block', () 
     assert.equal(W.skillLevelIn(table, 'Broadsword'), 15);
     assert.equal(W.skillLevelIn(table, 'Spear'), 13);
     assert.equal(W.skillLevelIn(table, 'Knife'), null);
+    // a level cell holding a point cost or dice is no level; a level with its bracketed cost is
+    const odd = '| Skill | Level |\n|---|---|\n| Bow | 16 points |\n| Knife | 2d-1 |\n| Spear | 13 [4] |\n';
+    assert.equal(W.skillLevelIn(odd, 'Bow'), null);
+    assert.equal(W.skillLevelIn(odd, 'Knife'), null);
+    assert.equal(W.skillLevelIn(odd, 'Spear'), 13);
   });
   it('knows a specialty by its short and long name, both ways', () => {
     assert.equal(W.skillLevelIn('Guns (Submachine Gun)-14', 'Guns (SMG)'), 14);
@@ -125,6 +130,9 @@ describe('#917: a foe\'s level with a weapon\'s skill, from its stat block', () 
     assert.equal(W.skillLevelIn('Attacks: Spear (12): thr+3 imp', 'Polearm', 'Spear (2H)'), 12, 'its name without the parenthesis');
     assert.equal(W.skillLevelIn('Broadsword-15; Axe (14)', 'Broadsword', 'Axe'), 15, 'the skill first');
     assert.equal(W.skillLevelIn('Attacks: Mace (14)', 'Knife', 'Dagger'), null);
+    // a thrown attack is not read from the melee skill of the same name
+    assert.equal(W.skillLevelIn('Skills: Spear-14', 'Thrown Weapon (Spear)', 'Spear (thrown)'), null);
+    assert.equal(W.skillLevelIn('Attacks: Axe (14)', 'Axe/Mace', 'Axe (sw)'), 14, 'a swing is the same attack');
   });
   it('gives the levels of the list\'s skills the block holds', () => {
     const ws = [{ skill: 'Shortsword', name: 'Cutlass' }, { skill: 'Knife', name: 'Dagger' }, { skill: 'Shortsword', name: 'Baton' }, { skill: '', name: 'Garrote' }];

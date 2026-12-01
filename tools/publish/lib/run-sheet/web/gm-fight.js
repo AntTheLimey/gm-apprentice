@@ -2279,6 +2279,11 @@
     const group = (kind, label) => { const g = hits.filter((x) => x.w.kind === kind); return g.length ? `<optgroup label="${label}">${g.map(opt).join('')}</optgroup>` : ''; };
     return `<option value="">${esc(hits.length ? `${hits.length} found: pick one` : 'none found')}</option>${group('melee', 'Melee')}${group('ranged', 'Ranged')}`;
   }
+  // A list or a note's levels that could not be read are asked for again (the fold opened once more).
+  function forgetFailedWeapons() {
+    if (ui.weaponList && ui.weaponList.failed) ui.weaponList = null;
+    for (const k of Object.keys(ui.weaponLevels)) if (ui.weaponLevels[k] && ui.weaponLevels[k].failed) delete ui.weaponLevels[k];
+  }
   // The list read once a night, with the levels a note's stat block gives (asked again for a note not yet asked).
   async function loadWeapons(r) {
     const note = r && r.note;
@@ -2291,8 +2296,9 @@
       ui.weaponList = { weapons: Array.isArray(got.weapons) ? got.weapons : [], why: got.why || '' };
       if (note) ui.weaponLevels[note] = got.levels && typeof got.levels === 'object' ? got.levels : {};
     } catch (e) {
-      ui.weaponList = { weapons: [], why: `the weapon list could not be read (${String(e.message || e).split('\n')[0]})` };
-      if (note) ui.weaponLevels[note] = {};
+      // kept as a failure, so a redraw does not ask again at once; opening the Attacks fold again asks again
+      ui.weaponList = { weapons: [], why: `the weapon list could not be read (${String(e.message || e).split('\n')[0]})`, failed: true };
+      if (note) ui.weaponLevels[note] = { failed: true };
     } finally { delete ui.weaponAsking[asking]; }
     RP.render();
   }
@@ -2505,7 +2511,7 @@
       const id = el.dataset.fweapons;
       if (Boolean(ui.weapOpen[id]) === el.open) return;
       if (el.open) ui.weapOpen[id] = true; else delete ui.weapOpen[id];
-      if (el.open) { RP.render(); loadWeapons(viewRow(id)); }
+      if (el.open) { forgetFailedWeapons(); RP.render(); loadWeapons(viewRow(id)); }
       return;
     }
     if (el instanceof HTMLDetailsElement && el.dataset.fspells !== undefined) {
@@ -3771,6 +3777,12 @@
   document.addEventListener('focusout', (ev) => {
     const t = ev.target;
     if (t.matches && t.matches('select[data-fvis]') && !RP.drawing()) { setTimeout(() => { if (t.isConnected && document.activeElement !== t) pickVis(t); }, 0); return; }
+    // a weapon arrowed to on the closed list is picked on leaving it; one already picked (Enter moves focus) is not sent again
+    if (t.matches && t.matches('select[data-fwlist]') && !RP.drawing()) {
+      const id = t.dataset.fwlist;
+      setTimeout(() => { if (t.isConnected && t.value !== '' && document.activeElement !== t && ui.weaponPicked[id] !== t.value) { clearTimeout(wlTimer); pickWeapon(id, t.value); } }, 0);
+      return;
+    }
     if (!t.matches || !t.matches('select[data-fstatus]') || !t.value || RP.drawing()) return;
     setTimeout(() => { if (t.isConnected && t.value && document.activeElement !== t) pickStatus(t); }, 0);
   });
