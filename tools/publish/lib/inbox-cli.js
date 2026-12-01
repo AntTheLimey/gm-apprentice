@@ -185,7 +185,7 @@ function stopAwareSleep(dir, id) {
   return async (ms) => {
     const end = Date.now() + ms;
     while (Date.now() < end && !stopAsked(dir, id)) {
-      await new Promise((r) => setTimeout(r, Math.min(500, end - Date.now())));
+      await new Promise((r) => setTimeout(r, Math.max(1, Math.min(500, end - Date.now()))));
     }
   };
 }

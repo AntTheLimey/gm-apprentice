@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.179] — 2026-12-01
+
+### Fixed
+
+- The players' inbox: a request nobody answered within a week now expires, so one from a past session can no longer turn up partway through a later one, and the inbox watcher no longer prints a negative-timeout warning.
+
 ## [1.12.178] — 2026-12-01
 
 ### Added
