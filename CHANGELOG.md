@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.182] — 2026-12-01
+
+### Fixed
+
+- The run sheet: a window that connects or reconnects draws the vault's run sheet settings as they are then (one section at a time, the row damage box, the sides' colours), even when one changed before its first word from the server arrived.
+
 ## [1.12.181] — 2026-12-01
 
 ### Changed

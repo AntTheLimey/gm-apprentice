@@ -806,4 +806,11 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   }
 }
 
-module.exports = { readRunSheet, readSheet, completeness };
+// The vault's run sheet settings as the model reads them, alone: the events stream's hello carries them, so a page that
+// reconnects (or connected while one changed) draws the vault's values without asking for the whole model.
+function runSheetSettings({ vaultPath, deps } = {}) {
+  const values = readSettings({ vaultPath, deps }).values || {};
+  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), oneSection: readOneSection(values) };
+}
+
+module.exports = { readRunSheet, readSheet, completeness, runSheetSettings };

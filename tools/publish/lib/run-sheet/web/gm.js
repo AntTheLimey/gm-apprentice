@@ -311,11 +311,9 @@
     indicator();
     if (!G.resyncTimer) G.resyncTimer = setTimeout(resync, 2000);
   }
-  // The vault's run sheet settings read again (a reconnect, #941 review): each one that changed is applied the way its
-  // own event would have applied it (update() for a redraw, so typing, focus and caret survive).
-  async function settingsAgain() {
-    let m;
-    try { m = (await getJson('/api/model')).model; } catch (e) { return; }
+  // The vault's run sheet settings as a hello carries them (#941 review): each one that differs from the page's is
+  // applied the way its own event would have applied it (update() for a redraw, so typing, focus and caret survive).
+  function applySettings(m) {
     if (!G.model || !m) return;
     if (typeof m.oneSection === 'boolean' && m.oneSection !== Boolean(G.model.oneSection)) oneSectionTurned(m.oneSection);
     if (typeof m.rowDamageBox === 'boolean' && m.rowDamageBox !== Boolean(G.model.rowDamageBox)) {
@@ -366,9 +364,10 @@
     const data = (ev) => { try { return JSON.parse(ev.data); } catch (e) { return {}; } };
     es.addEventListener('hello', (ev) => {
       const d = data(ev);
-      // a hello after the first is a reconnect: a setting another window changed meanwhile sent its event to nobody
-      if (G.helloSeen) settingsAgain();
-      G.helloSeen = true;
+      // a setting changed while this page was not listening (cut off, or before its first hello) sent its event to
+      // nobody: every hello carries the vault's settings, the first too: a change made before it arrived is not missed. A hello
+      // with none (the vault's settings could not be read) changes nothing: the model's defaults would undo the GM's.
+      if (d.settings) applySettings(d.settings);
       const restarted = G.serverId && d.serverId && d.serverId !== G.serverId;
       serverIs(d.serverId); // first: a new server's revs say nothing of what the old one answered
       if (typeof d.savedRev === 'number') saved(d.savedRev);
