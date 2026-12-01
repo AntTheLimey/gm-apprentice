@@ -323,3 +323,41 @@ test('rateLimited allows up to limit then blocks', async () => {
   }
   assert.equal(await inbox.rateLimited(kv, '1.2.3.4', { limit: 3, windowSec: 60 }), true);
 });
+
+test('a pending request expires after PENDING_TTL (#926)', async () => {
+  const puts = [];
+  const kv = fakeKV();
+  const put = kv.put;
+  kv.put = async (k, v, opts) => { puts.push([k, opts]); return put(k, v); };
+  await inbox.enqueue(kv, { id: 'x1', character: 'ana', text: 't', timestamp: '2026-07-11T14:00:00.000Z' });
+  assert.deepEqual(puts.find(([k]) => k === 'req:x1')[1], { expirationTtl: inbox.PENDING_TTL });
+});
+
+test('idTime reads the time an id was made, and null for another shape', () => {
+  assert.equal(inbox.idTime('20260823204229867-moyqj5'), Date.parse('2026-08-23T20:42:29.867Z'));
+  assert.equal(inbox.idTime('a'), null);
+});
+
+test('rebuilding a missing index leaves out a request older than PENDING_TTL (#926)', async () => {
+  const kv = fakeKV();
+  const fresh = new Date(Date.now() - 3600e3).toISOString();
+  const ago = (iso) => iso.replace(/[^0-9]/g, '') + '-abcdef';
+  const old = '2026-08-23T20:42:29.867Z';
+  for (const [id, ts] of [[ago(old), old], [ago(fresh), fresh], ['legacy', old]]) {
+    await kv.put('req:' + id, JSON.stringify(inbox.buildEntry({ id, character: 'ana', text: 'x', timestamp: ts })));
+  }
+  const pending = await inbox.readPending(kv);
+  assert.deepEqual(pending.map((e) => e.id).sort(), [ago(fresh), 'legacy'].sort());
+  assert.ok(!JSON.parse(await kv.get(inbox.INDEX_KEY)).includes(ago(old)));
+});
+
+test('an indexed request older than PENDING_TTL is dropped from the index unread (#926 review)', async () => {
+  const kv = fakeKV();
+  const fresh = new Date(Date.now() - 3600e3).toISOString();
+  const ago = (iso) => iso.replace(/[^0-9]/g, '') + '-abcdef';
+  const old = '2026-08-23T20:42:29.867Z';
+  await inbox.enqueue(kv, { id: ago(old), character: 'ana', text: 'old', timestamp: old });
+  await inbox.enqueue(kv, { id: ago(fresh), character: 'ana', text: 'new', timestamp: fresh });
+  assert.deepEqual((await inbox.readPending(kv)).map((e) => e.id), [ago(fresh)]);
+  assert.deepEqual(JSON.parse(await kv.get(inbox.INDEX_KEY)), [ago(fresh)]);
+});

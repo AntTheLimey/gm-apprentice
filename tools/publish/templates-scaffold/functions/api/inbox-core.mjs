@@ -16,6 +16,24 @@ export const RL_PREFIX = 'rl:';
 // free and the index prune already keeps readPending cheap, so days, not minutes.
 export const HANDLED_TTL = 86400;   // 24h — handled with no reply text
 export const RESPONSE_TTL = 604800; // 7d  — handled with a reply the player must still see
+// A request nobody answered within a week belongs to a past session (#926), so
+// it expires. One the index race below orphaned used to live on with no expiry
+// and came back months later, mid-session, when the index was next rebuilt
+// from a list; the rebuild now skips a stored request older than this.
+export const PENDING_TTL = 604800;  // 7d
+
+// The time an id was made, from its leading digits (request.js builds it from
+// the ISO time: 20260823204229867-moyqj5), or null for an id of another shape.
+export function idTime(id) {
+  const m = /^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d{3})-/.exec(id);
+  return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]) : null;
+}
+
+// True for an id made more than PENDING_TTL ago; an id of another shape is never old.
+function tooOld(id, nowMs) {
+  const t = idTime(id);
+  return t !== null && nowMs - t > PENDING_TTL * 1000;
+}
 
 // The request index removes kv.list() from the change-request loop's hot path.
 // The GM's inbox loop polls readPending repeatedly during a session; on the free
@@ -43,8 +61,9 @@ async function writeIndex(kv, ids) {
 // time it is missing. This is the migration bridge: a site upgraded from a
 // pre-index deployment may already hold pending `req:` entries, and seeding
 // recovers them so none are silently lost. After the seed the key exists (even
-// if empty), so this never lists again.
-async function ensureIndex(kv) {
+// if empty), so this never lists again. A stored request older than
+// PENDING_TTL is left out of the seed (#926).
+async function ensureIndex(kv, nowMs = Date.now()) {
   const existing = await readIndex(kv);
   if (existing !== null) return existing;
   // Cloudflare KV paginates list(): a single page caps at ~1,000 keys and an
@@ -56,7 +75,10 @@ async function ensureIndex(kv) {
   let cursor;
   for (;;) {
     const page = await kv.list({ prefix: PREFIX, cursor });
-    for (const { name } of (page.keys || [])) seeded.push(name.slice(PREFIX.length));
+    for (const { name } of (page.keys || [])) {
+      const id = name.slice(PREFIX.length);
+      if (!tooOld(id, nowMs)) seeded.push(id);
+    }
     if (page.list_complete || !page.cursor) break;
     cursor = page.cursor;
   }
@@ -113,7 +135,7 @@ export function buildEntry({ id, character, text, timestamp }) {
 
 export async function enqueue(kv, { id, character, text, timestamp }) {
   const entry = buildEntry({ id, character, text, timestamp });
-  await kv.put(PREFIX + id, JSON.stringify(entry));
+  await kv.put(PREFIX + id, JSON.stringify(entry), { expirationTtl: PENDING_TTL });
   await ensureIndex(kv);       // guarantee the index exists (seeds on migration)
   await addToIndex(kv, id);
   return entry;
@@ -126,12 +148,14 @@ export async function enqueue(kv, { id, character, text, timestamp }) {
 // never re-surfaced here, so it would otherwise cost a get on every poll
 // forever). The prune re-reads the index immediately before writing and removes
 // only those specific ids, so an enqueue that landed since our first read is
-// preserved.
-export async function readPending(kv) {
-  const ids = await ensureIndex(kv);
+// preserved. An id older than PENDING_TTL is dropped unread: one indexed
+// before requests had an expiry would otherwise stay pending for good (#926).
+export async function readPending(kv, nowMs = Date.now()) {
+  const ids = await ensureIndex(kv, nowMs);
   const out = [];
   const drop = [];
   for (const id of ids) {
+    if (tooOld(id, nowMs)) { drop.push(id); continue; }
     const raw = await kv.get(PREFIX + id);
     if (!raw) { drop.push(id); continue; }
     let entry;
