@@ -350,3 +350,14 @@ test('rebuilding a missing index leaves out a request older than PENDING_TTL (#9
   assert.deepEqual(pending.map((e) => e.id).sort(), [ago(fresh), 'legacy'].sort());
   assert.ok(!JSON.parse(await kv.get(inbox.INDEX_KEY)).includes(ago(old)));
 });
+
+test('an indexed request older than PENDING_TTL is dropped from the index unread (#926 review)', async () => {
+  const kv = fakeKV();
+  const fresh = new Date(Date.now() - 3600e3).toISOString();
+  const ago = (iso) => iso.replace(/[^0-9]/g, '') + '-abcdef';
+  const old = '2026-08-23T20:42:29.867Z';
+  await inbox.enqueue(kv, { id: ago(old), character: 'ana', text: 'old', timestamp: old });
+  await inbox.enqueue(kv, { id: ago(fresh), character: 'ana', text: 'new', timestamp: fresh });
+  assert.deepEqual((await inbox.readPending(kv)).map((e) => e.id), [ago(fresh)]);
+  assert.deepEqual(JSON.parse(await kv.get(inbox.INDEX_KEY)), [ago(fresh)]);
+});

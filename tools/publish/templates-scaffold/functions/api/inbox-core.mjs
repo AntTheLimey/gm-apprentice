@@ -29,6 +29,12 @@ export function idTime(id) {
   return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]) : null;
 }
 
+// True for an id made more than PENDING_TTL ago; an id of another shape is never old.
+function tooOld(id, nowMs) {
+  const t = idTime(id);
+  return t !== null && nowMs - t > PENDING_TTL * 1000;
+}
+
 // The request index removes kv.list() from the change-request loop's hot path.
 // The GM's inbox loop polls readPending repeatedly during a session; on the free
 // tier that was one list per poll against a 1,000-lists/day cap. Now enqueue
@@ -60,7 +66,6 @@ async function writeIndex(kv, ids) {
 async function ensureIndex(kv, nowMs = Date.now()) {
   const existing = await readIndex(kv);
   if (existing !== null) return existing;
-  const fresh = (id) => { const t = idTime(id); return t === null || nowMs - t <= PENDING_TTL * 1000; };
   // Cloudflare KV paginates list(): a single page caps at ~1,000 keys and an
   // empty `keys` array does NOT mean "done" — only `list_complete` does. Follow
   // the cursor so a pre-index inbox with more than one page seeds every req: key
@@ -72,7 +77,7 @@ async function ensureIndex(kv, nowMs = Date.now()) {
     const page = await kv.list({ prefix: PREFIX, cursor });
     for (const { name } of (page.keys || [])) {
       const id = name.slice(PREFIX.length);
-      if (fresh(id)) seeded.push(id);
+      if (!tooOld(id, nowMs)) seeded.push(id);
     }
     if (page.list_complete || !page.cursor) break;
     cursor = page.cursor;
@@ -143,12 +148,14 @@ export async function enqueue(kv, { id, character, text, timestamp }) {
 // never re-surfaced here, so it would otherwise cost a get on every poll
 // forever). The prune re-reads the index immediately before writing and removes
 // only those specific ids, so an enqueue that landed since our first read is
-// preserved.
-export async function readPending(kv) {
-  const ids = await ensureIndex(kv);
+// preserved. An id older than PENDING_TTL is dropped unread: one indexed
+// before requests had an expiry would otherwise stay pending for good (#926).
+export async function readPending(kv, nowMs = Date.now()) {
+  const ids = await ensureIndex(kv, nowMs);
   const out = [];
   const drop = [];
   for (const id of ids) {
+    if (tooOld(id, nowMs)) { drop.push(id); continue; }
     const raw = await kv.get(PREFIX + id);
     if (!raw) { drop.push(id); continue; }
     let entry;
