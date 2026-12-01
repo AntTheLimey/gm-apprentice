@@ -147,8 +147,13 @@ def _clean(rec: dict, file_by_id: dict | None = None) -> dict:
                               for r in rec.get("relationships", [])]}
 
 
-def _parent(rels: list[dict], name_style: str) -> str:
-    r = next((r for r in rels if r["predicate"] == "part_of"), None)
+def _parent(rels: list[dict], name_style: str, kinds: tuple = ()) -> str:
+    """The first `part_of` edge as a wikilink, for a note's parent field. Given
+    `kinds`, only a target of those kinds counts: a location's parent_location
+    is a place, not the culture or the fleet it is also part of (#358). An edge
+    from an extract pulled before targets carried a kind still counts."""
+    r = next((r for r in rels if r["predicate"] == "part_of"
+              and (not kinds or r.get("targetKind", kinds[0]) in kinds)), None)
     return f"[[{r.get('_file') or slug(r['target'], name_style)}]]" if r else ""
 
 
@@ -204,7 +209,7 @@ def build(rec: dict, campaign: str, source_doc: str, name_style: str) -> tuple[s
         md = (f"{fm}\n## Overview\n\n{body}\n\n## Motivations & Secrets\n\n"
               f"## Campaign Log\n\n## Source References\n\n- {source_doc}\n\n"
               f"> [!info] Reconstruction Note\n> Imported from mobRPG; descriptive prose is "
-              f"Tim's. Relationships derived from mobRPG event join-entities.\n\n## GM Notes\n")
+              f"Tim's. Relationships from mobRPG's direct links and event join-entities.\n\n## GM Notes\n")
 
     elif etype == "faction":
         ftype = classifier_of(rec, ("organization/type",))
@@ -226,7 +231,7 @@ def build(rec: dict, campaign: str, source_doc: str, name_style: str) -> tuple[s
             f"alliances: []\n"
             f"recentActions: []\n"
             f"status: active\n"
-            f"part_of: \"{_parent(rels, name_style)}\"\n"
+            f"part_of: \"{_parent(rels, name_style, ('organization',))}\"\n"
             f"portrait: \"\"\n"
             f"relationships:{rel_block(rels, 'headquartered_at', None, name_style)}\n"
             f"---\n"
@@ -244,7 +249,7 @@ def build(rec: dict, campaign: str, source_doc: str, name_style: str) -> tuple[s
             f"---\n"
             f"type: location\n{fm_common}"
             f"location_type: {json.dumps(ltype, ensure_ascii=False)}\n"
-            f"parent_location: \"{_parent(rels, name_style)}\"\n"
+            f"parent_location: \"{_parent(rels, name_style, ('political', 'landfeature'))}\"\n"
             f"atmosphere: \"\"\n"
             f"inhabitants: []\n"
             f"points_of_interest: []\n"

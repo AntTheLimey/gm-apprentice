@@ -290,3 +290,201 @@ def test_creature_type_classifier_is_resolved_not_dropped(monkeypatch):
     assert {"kind": "creature/type", "name": "Voidwhale"} in creature["classifiers"]
     # and the type element itself is not emitted as an entity
     assert all(e["id"] != "ct1" for e in out["entities"])
+
+
+# ---- #358: direct relations and every event end ----------------------------
+
+def _world_with_relations(rows_by_element, lists, singles):
+    """_make_fake plus each element's /relation list (rows_by_element[eid])."""
+    base = _make_fake(lists, singles)
+
+    def fake(method, path, *, token=None, query=None, body=None):
+        tail = path.strip("/").split("/")[2:]
+        if len(tail) == 3 and tail[2] == "relation":
+            return {"content": rows_by_element.get(tail[1], []), "last": True}
+        return base(method, path, token=token, query=query, body=body)
+
+    return fake
+
+
+def _el(eid, name):
+    return {"id": eid, "name": name, "description": "", "notes": [], "relations": []}
+
+
+def test_extract_reads_direct_relations(monkeypatch):
+    lists = {
+        "political": [{"id": "sec", "name": "Sector 7-E"}, {"id": "stn", "name": "Aethel"}],
+        "landfeature": [{"id": "sys", "name": "Opri System"}],
+        "organization": [{"id": "fl", "name": "Fleet"}, {"id": "bu", "name": "Safety Bureau"}],
+        "person": [{"id": "ma", "name": "Mara"}, {"id": "jo", "name": "Jon"},
+                   {"id": "ki", "name": "Kit"}],
+        "culture": [{"id": "cu", "name": "Spacers"}],
+    }
+    singles = {(k, it["id"]): _el(it["id"], it["name"]) for k, v in lists.items() for it in v}
+    link = lambda rid, s, d, t="Link": {"id": rid, "type": t, "sourceId": s, "targetId": d}
+    rows = [
+        link("r1", "sec", "sys"),            # place holds place
+        link("r2", "sec", "stn"),
+        link("r3", "stn", "bu"),             # place holds an organisation
+        link("r4", "fl", "bu"),              # organisation holds organisation
+        link("r5", "stn", "ma"),             # place holds a person
+        link("r6", "cu", "ma"),              # culture holds a person
+        link("r7", "ma", "ki", "Parent"),    # Mara is Kit's parent...
+        link("r8", "ki", "ma", "Child"),     # ...and the backend's reciprocal row
+        link("r9", "ma", "jo", "Spouse"),
+        link("r10", "jo", "ma", "Spouse"),   # the spouse row from Jon's side
+        {"id": "a1", "type": "Attribute", "sourceId": "x", "targetId": "stn"},
+    ]
+    # each row is listed by both of its ends, as /relation answers
+    by = {}
+    for r in rows:
+        for end in (r["sourceId"], r["targetId"]):
+            by.setdefault(end, []).append(r)
+    monkeypatch.setattr(client, "_request", _world_with_relations(by, lists, singles))
+    result = pull.extract("w", "tok")
+    edges = {(e["name"], r["predicate"], r["target"]) for e in result["entities"]
+             for r in e["relationships"]}
+    assert edges == {
+        ("Opri System", "part_of", "Sector 7-E"),
+        ("Aethel", "part_of", "Sector 7-E"),
+        ("Safety Bureau", "located_at", "Aethel"),
+        ("Safety Bureau", "part_of", "Fleet"),
+        ("Mara", "located_at", "Aethel"),
+        ("Mara", "part_of", "Spacers"),
+        ("Mara", "parent_of", "Kit"),
+        ("Jon", "spouse_of", "Mara"),        # one spouse edge, not two
+    }
+    opri = next(e for e in result["entities"] if e["name"] == "Opri System")
+    edge = opri["relationships"][0]
+    assert (edge["targetId"], edge["targetKind"], edge["eventType"], edge["eventId"]) == \
+        ("sec", "political", "Link", "r1")
+    assert result["relations"]["Link"] == {"read": 6, "kept": 6}
+    assert result["relations"]["Parent"] == {"read": 1, "kept": 1}
+    assert result["relations"]["Child"] == {"read": 1, "kept": 0}
+    assert result["relations"]["Spouse"] == {"read": 2, "kept": 1}
+
+
+def test_extract_relation_read_failure_raises(monkeypatch):
+    lists = {"person": [{"id": "p1", "name": "Bob"}]}
+    singles = {("person", "p1"): _el("p1", "Bob")}
+    base = _make_fake(lists, singles)
+
+    def fake(method, path, **kw):
+        if path.endswith("/relation"):
+            raise client.ApiError(500, "boom", path)
+        return base(method, path, **kw)
+
+    monkeypatch.setattr(client, "_request", fake)
+    with pytest.raises(client.ApiError):
+        pull.extract("w", "tok")
+
+
+def test_event_with_three_ends_links_the_subject_to_each(monkeypatch):
+    lists = {"person": [{"id": "p1", "name": "Swithin"}],
+             "organization": [{"id": "o1", "name": "Jonker Logistics"},
+                              {"id": "o2", "name": "Jonker Security"}],
+             "event": [{"id": "e1", "name": "Swithin, Leader of Jonker Logistics"},
+                       {"id": "e2", "name": "Lonely"}]}
+    singles = {("person", "p1"): _el("p1", "Swithin"),
+               ("organization", "o1"): _el("o1", "Jonker Logistics"),
+               ("organization", "o2"): _el("o2", "Jonker Security"),
+               ("event", "e1"): {"id": "e1", "name": "Swithin, Leader of Jonker Logistics",
+                                 "eventType": "Leadership", "relations": [
+                                     {"type": "Link", "sourceId": "e1", "targetId": "o1"},
+                                     {"type": "Link", "sourceId": "e1", "targetId": "p1"},
+                                     {"type": "Link", "sourceId": "e1", "targetId": "o2"}]},
+               ("event", "e2"): {"id": "e2", "name": "Lonely", "eventType": "Generic",
+                                 "relations": [{"type": "Link", "sourceId": "e2",
+                                                "targetId": "p1"}]}}
+    monkeypatch.setattr(client, "_request", _make_fake(lists, singles))
+    result = pull.extract("w", "tok")
+    sw = next(e for e in result["entities"] if e["name"] == "Swithin")
+    assert sorted((r["predicate"], r["target"]) for r in sw["relationships"]) == [
+        ("leads", "Jonker Logistics"), ("leads", "Jonker Security")]
+    ev = next(e for e in result["events"] if e["id"] == "e1")
+    assert ev["objects"] == ["Jonker Logistics", "Jonker Security"]
+    assert result["relations"]["Event"] == {"read": 2, "kept": 2, "no_edge": 1, "unmapped": []}
+
+
+def test_run_prints_relations_read_and_kept(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(client, "get_access_token", lambda: "tok")
+    monkeypatch.setattr(client, "_request", _fake_request_factory())
+    monkeypatch.setattr(client, "whoami", lambda token: {"id": "u1"})
+    assert pull.run(["world-1", "--out", str(tmp_path / "x.json")]) == 0
+    assert "relations Event: 1 read, 1 kept" in capsys.readouterr().out
+
+
+def test_generic_event_takes_its_verb_from_the_name(monkeypatch):
+    lists = {"person": [{"id": "p1", "name": "Agata"}, {"id": "p2", "name": "Harsha"}],
+             "event": [{"id": "e1", "name": "Agata, knows Harsha"},
+                       {"id": "e2", "name": "Agata, Harsha"}]}
+    ev = lambda eid, name: {"id": eid, "name": name, "eventType": "Generic", "relations": [
+        {"type": "Link", "sourceId": eid, "targetId": "p1"},
+        {"type": "Link", "sourceId": eid, "targetId": "p2"}]}
+    singles = {("person", "p1"): _el("p1", "Agata"), ("person", "p2"): _el("p2", "Harsha"),
+               ("event", "e1"): ev("e1", "Agata, knows Harsha"),
+               ("event", "e2"): ev("e2", "Agata, Harsha")}
+    monkeypatch.setattr(client, "_request", _make_fake(lists, singles))
+    result = pull.extract("w", "tok")
+    agata = next(e for e in result["entities"] if e["name"] == "Agata")
+    # the verb, never the off-vocabulary associated_with; and no "knows Harsha" role
+    assert [(r["predicate"], r["target"], r["role"]) for r in agata["relationships"]] == [
+        ("knows", "Harsha", None)]
+    assert result["relations"]["Event"]["unmapped"] == ["Agata, Harsha"]
+
+
+def test_generic_event_subject_is_the_end_its_name_opens_with(monkeypatch):
+    # The Guild (not the person) is the subject, and Harsha's link comes first.
+    lists = {"person": [{"id": "p1", "name": "Harsha"}, {"id": "p2", "name": "Ada"},
+                        {"id": "p3", "name": "Ada Marsh"}],
+             "organization": [{"id": "o1", "name": "The Guild"}],
+             "event": [{"id": "e1"}, {"id": "e2"}, {"id": "e3"}]}
+    ev = lambda eid, name, ends: {"id": eid, "name": name, "eventType": "Generic",
+                                  "relations": [{"type": "Link", "sourceId": eid,
+                                                 "targetId": t} for t in ends]}
+    singles = {("person", "p1"): _el("p1", "Harsha"), ("person", "p2"): _el("p2", "Ada"),
+               ("person", "p3"): _el("p3", "Ada Marsh"),
+               ("organization", "o1"): _el("o1", "The Guild"),
+               ("event", "e1"): ev("e1", "The Guild, knows Harsha", ["p1", "o1"]),
+               ("event", "e2"): ev("e2", "Ada Marsh, rival_of Ada", ["p2", "p3"]),
+               ("event", "e3"): ev("e3", "Someone, knows Harsha", ["p1", "o1"])}
+    monkeypatch.setattr(client, "_request", _make_fake(lists, singles))
+    result = pull.extract("w", "tok")
+    edges = {(e["name"], r["predicate"], r["target"]) for e in result["entities"]
+             for r in e["relationships"]}
+    assert edges == {("The Guild", "knows", "Harsha"), ("Ada Marsh", "rival_of", "Ada")}
+    assert result["relations"]["Event"]["unmapped"] == ["Someone, knows Harsha"]
+
+
+def test_generic_event_subject_tie_and_c1_names(monkeypatch):
+    # Two ends tying for the name: reported, not guessed by relation order.
+    # A cp1252 byte stored as C1 matches the entity name it was fixed in.
+    lists = {"person": [{"id": "a1", "name": "Alex"}, {"id": "a2", "name": "Alex"},
+                        {"id": "o1", "name": "O\x92Neil"}, {"id": "h1", "name": "Harsha"}],
+             "event": [{"id": "e1"}, {"id": "e2"}]}
+    ev = lambda eid, name, ends: {"id": eid, "name": name, "eventType": "Generic",
+                                  "relations": [{"type": "Link", "sourceId": eid,
+                                                 "targetId": t} for t in ends]}
+    singles = {("person", "a1"): _el("a1", "Alex"), ("person", "a2"): _el("a2", "Alex"),
+               ("person", "o1"): _el("o1", "O\x92Neil"), ("person", "h1"): _el("h1", "Harsha"),
+               ("event", "e1"): ev("e1", "Alex, knows Alex", ["a2", "a1"]),
+               ("event", "e2"): ev("e2", "O\x92Neil, knows Harsha", ["h1", "o1"])}
+    monkeypatch.setattr(client, "_request", _make_fake(lists, singles))
+    result = pull.extract("w", "tok")
+    edges = {(e["name"], r["predicate"], r["target"]) for e in result["entities"]
+             for r in e["relationships"]}
+    assert edges == {("O\u2019Neil", "knows", "Harsha")}
+    assert result["relations"]["Event"]["unmapped"] == ["Alex, knows Alex"]
+    assert {e["name"] for e in result["events"]} >= {"O\x92Neil, knows Harsha"}
+
+
+def test_parent_row_wins_over_its_child_reciprocal(monkeypatch):
+    lists = {"person": [{"id": "ma", "name": "Mara"}, {"id": "ki", "name": "Kit"}]}
+    singles = {("person", "ma"): _el("ma", "Mara"), ("person", "ki"): _el("ki", "Kit")}
+    child = {"id": "c1", "type": "Child", "sourceId": "ki", "targetId": "ma"}
+    parent = {"id": "p1", "type": "Parent", "sourceId": "ma", "targetId": "ki"}
+    by = {"ma": [child, parent], "ki": [child, parent]}     # Child read first
+    monkeypatch.setattr(client, "_request", _world_with_relations(by, lists, singles))
+    mara = next(e for e in pull.extract("w", "tok")["entities"] if e["name"] == "Mara")
+    assert [(r["predicate"], r["target"], r["eventType"], r["eventId"])
+            for r in mara["relationships"]] == [("parent_of", "Kit", "Parent", "p1")]
