@@ -282,6 +282,7 @@ def extract(world: str, token: str) -> dict:
         ends = [(r["targetId"] if r.get("sourceId") == eid else r.get("sourceId"))
                 for r in (ev.get("relations") or []) if r.get("type") == "Link"]
         ends = list(dict.fromkeys(e for e in ends if e in records))
+        nm = _md.fix_c1(ev.get("name") or "")   # as entity names are, so they match
         if et in EVENTTYPE_TO_PREDICATE:
             subj = next((e for e in ends if records[e]["kind"] == "person"),
                         ends[0] if ends else None)
@@ -289,15 +290,17 @@ def extract(world: str, token: str) -> dict:
             # A Generic event names its subject first ("Agata, knows Harsha");
             # the subject may be any kind and any position in the relation
             # list, so the name decides, and the longest prefix wins ("Ada" vs
-            # "Ada Marsh"). No end opening the name: reported, not guessed.
-            nm = ev.get("name") or ""
-            named = [e for e in ends if nm.startswith(records[e]["name"] + ",")]
-            subj = max(named, key=lambda e: len(records[e]["name"]), default=None)
+            # "Ada Marsh"). No end opening the name, or two ends tying for it
+            # ("Alex, knows Alex"): reported, not guessed.
+            named = sorted((e for e in ends if nm.startswith(records[e]["name"] + ",")),
+                           key=lambda e: -len(records[e]["name"]))
+            tied = len(named) > 1 and len(records[named[0]]["name"]) == len(records[named[1]]["name"])
+            subj = named[0] if named and not tied else None
         objs = [e for e in ends if e != subj] if subj else []
         obj = objs[0] if objs else None
-        role = role_from_event_name(ev.get("name", ""), records[subj]["name"] if subj else "")
+        role = role_from_event_name(nm, records[subj]["name"] if subj else "")
         predicate = EVENTTYPE_TO_PREDICATE.get(et) or generic_predicate(
-            ev.get("name", ""), records[subj]["name"] if subj else "")
+            nm, records[subj]["name"] if subj else "")
         if et not in EVENTTYPE_TO_PREDICATE:
             role = None      # "knows Harsha" is the verb, not a role or an occupation
         events_out.append({"id": eid, "name": ev.get("name"), "eventType": et,

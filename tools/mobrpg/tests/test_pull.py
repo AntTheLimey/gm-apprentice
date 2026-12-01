@@ -456,6 +456,28 @@ def test_generic_event_subject_is_the_end_its_name_opens_with(monkeypatch):
     assert result["relations"]["Event"]["unmapped"] == ["Someone, knows Harsha"]
 
 
+def test_generic_event_subject_tie_and_c1_names(monkeypatch):
+    # Two ends tying for the name: reported, not guessed by relation order.
+    # A cp1252 byte stored as C1 matches the entity name it was fixed in.
+    lists = {"person": [{"id": "a1", "name": "Alex"}, {"id": "a2", "name": "Alex"},
+                        {"id": "o1", "name": "O\x92Neil"}, {"id": "h1", "name": "Harsha"}],
+             "event": [{"id": "e1"}, {"id": "e2"}]}
+    ev = lambda eid, name, ends: {"id": eid, "name": name, "eventType": "Generic",
+                                  "relations": [{"type": "Link", "sourceId": eid,
+                                                 "targetId": t} for t in ends]}
+    singles = {("person", "a1"): _el("a1", "Alex"), ("person", "a2"): _el("a2", "Alex"),
+               ("person", "o1"): _el("o1", "O\x92Neil"), ("person", "h1"): _el("h1", "Harsha"),
+               ("event", "e1"): ev("e1", "Alex, knows Alex", ["a2", "a1"]),
+               ("event", "e2"): ev("e2", "O\x92Neil, knows Harsha", ["h1", "o1"])}
+    monkeypatch.setattr(client, "_request", _make_fake(lists, singles))
+    result = pull.extract("w", "tok")
+    edges = {(e["name"], r["predicate"], r["target"]) for e in result["entities"]
+             for r in e["relationships"]}
+    assert edges == {("O\u2019Neil", "knows", "Harsha")}
+    assert result["relations"]["Event"]["unmapped"] == ["Alex, knows Alex"]
+    assert {e["name"] for e in result["events"]} >= {"O\x92Neil, knows Harsha"}
+
+
 def test_parent_row_wins_over_its_child_reciprocal(monkeypatch):
     lists = {"person": [{"id": "ma", "name": "Mara"}, {"id": "ki", "name": "Kit"}]}
     singles = {("person", "ma"): _el("ma", "Mara"), ("person", "ki"): _el("ki", "Kit")}
