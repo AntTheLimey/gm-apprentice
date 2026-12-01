@@ -62,7 +62,7 @@
     spellsOpen: {},
     // a foe's Attacks fold (GURPS, #917): row id -> true while open; the weapon list once read ({ weapons, why }), the
     // levels each note's stat block gives ({ note: { skill: level } }), and the words typed in each row's search
-    weapOpen: {}, weaponList: null, weaponLevels: {}, weaponFind: {}, weaponPicked: {},
+    weapOpen: {}, weaponList: null, weaponLevels: {}, weaponFind: {}, weaponPicked: {}, weaponAsking: {},
     // the hit chips' memory (GURPS, Task 12): row id -> { type, location } last sent, listed first; the page's only,
     // for the night (never the vault or the Table Log)
     lastHit: {},
@@ -2241,6 +2241,8 @@
     const open = Boolean(ui.weapOpen[r.id]);
     let h = `<details class="fold pweap" data-fweapons="${esc(r.id)}"${open ? ' open' : ''}><summary>Attacks${set.length ? `: <span class="wsum">${esc(set.join(' · '))}</span>` : ''}</summary>`;
     if (!open) return `${h}</details>`;
+    // drawn open for a row whose levels are not read yet (its fold left open from an earlier turn): read them now
+    if (!ui.weaponList || (r.note && !ui.weaponLevels[r.note])) setTimeout(() => loadWeapons(r), 0);
     for (const [k, label] of WEAPON_KINDS) {
       const w = own[k] || {};
       const key = `${r.id}|${k}`;
@@ -2278,13 +2280,17 @@
   async function loadWeapons(r) {
     const note = r && r.note;
     if (ui.weaponList && (!note || ui.weaponLevels[note])) return;
+    const asking = note || '';
+    if (ui.weaponAsking[asking]) return;
+    ui.weaponAsking[asking] = true;
     try {
       const got = await RP.getJson(`/api/weapons${note ? `?note=${encodeURIComponent(note)}` : ''}`);
       ui.weaponList = { weapons: Array.isArray(got.weapons) ? got.weapons : [], why: got.why || '' };
       if (note) ui.weaponLevels[note] = got.levels && typeof got.levels === 'object' ? got.levels : {};
     } catch (e) {
       ui.weaponList = { weapons: [], why: `the weapon list could not be read (${String(e.message || e).split('\n')[0]})` };
-    }
+      if (note) ui.weaponLevels[note] = {};
+    } finally { delete ui.weaponAsking[asking]; }
     RP.render();
   }
   // A line's boxes as they stand, sent as the row's attack (the latest entry wins). A to-hit that is no whole number from
