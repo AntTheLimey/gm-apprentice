@@ -724,7 +724,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       },
     },
     // The weapon search (#917): the GURPS weapon list, and with `note` the levels that foe's stat block gives for their
-    // skills. GURPS vaults only; never sent to the players' screen. A list that is not installed is said, not a fault.
+    // skills, or for a weapon's own name ({ skill, weapon }). GURPS vaults only; never sent to the players' screen. A
+    // list that is not installed is said, not a fault.
     {
       method: 'GET',
       path: '/api/weapons',
@@ -732,7 +733,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         if (!tohitModel(res, 'the weapon list')) return;
         const got = weapons();
         const note = u.query.get('note');
-        let levels = {};
+        let levels = { skill: {}, weapon: {} };
         if (note && got.weapons.length) {
           const idx = indexNow();
           if (idx.has(note)) levels = levelsIn(systemFor('gurps-4e').readFoe({ notePath: note, index: idx }).stats, got.weapons);

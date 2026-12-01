@@ -88,9 +88,50 @@ describe('#917: a foe\'s level with a weapon\'s skill, from its stat block', () 
     assert.equal(W.skillLevelIn('Knife-11', 'Broadsword'), null);
     assert.equal(W.skillLevelIn('', 'Broadsword'), null);
   });
+  // the review of #917: every shape it found misread
+  it('refuses a skill inside a two-handed one, and finds the two-handed one by either name', () => {
+    assert.equal(W.skillLevelIn('Two-Handed Flail-14', 'Flail'), null);
+    assert.equal(W.skillLevelIn('Two-Handed Axe/Mace-13', 'Axe/Mace'), null);
+    assert.equal(W.skillLevelIn('2H Axe/Mace-13', 'Axe/Mace'), null);
+    assert.equal(W.skillLevelIn('Two Handed Sword-12', 'Two-Handed Sword'), null, 'not a name the file writes');
+    assert.equal(W.skillLevelIn('Two-Handed Flail-14', '2H Flail'), 14);
+    assert.equal(W.skillLevelIn('2H Axe/Mace-13', '2H Axe/Mace'), 13);
+  });
+  it('a level ends at a sentence\'s end; a decimal, dice and a point cost are no level', () => {
+    assert.equal(W.skillLevelIn('He fights with Broadsword-14.', 'Broadsword'), 14);
+    assert.equal(W.skillLevelIn('Broadsword-14 [8]', 'Broadsword'), 14);
+    assert.equal(W.skillLevelIn('Broadsword-14.5', 'Broadsword'), null);
+    assert.equal(W.skillLevelIn('Shortsword: 2d-1 cut', 'Shortsword'), null);
+    assert.equal(W.skillLevelIn('Shortsword 1d+2 cut', 'Shortsword'), null);
+    assert.equal(W.skillLevelIn('Bow (16 points)', 'Bow'), null);
+    assert.equal(W.skillLevelIn('Bow 16 points', 'Bow'), null);
+    assert.equal(W.skillLevelIn('Bow (16', 'Bow'), null, 'a parenthesised level closes its paren');
+  });
+  it('reads a stat block\'s skill table by its level column (the GURPS sheet fixture\'s Effective)', () => {
+    const ronnie = fs.readFileSync(path.join(__dirname, 'fixtures', 'gurps', 'gurps-ronnie.md'), 'utf8');
+    assert.equal(W.skillLevelIn(ronnie, 'Guns (Pistol)'), 17);
+    const table = '| Skill | Relative Level | Level |\n|---|---|---|\n| Broadsword ‡ | DX+3 | 15 |\n| Spear | DX+1 | 13 |\n';
+    assert.equal(W.skillLevelIn(table, 'Broadsword'), 15);
+    assert.equal(W.skillLevelIn(table, 'Spear'), 13);
+    assert.equal(W.skillLevelIn(table, 'Knife'), null);
+  });
+  it('knows a specialty by its short and long name, both ways', () => {
+    assert.equal(W.skillLevelIn('Guns (Submachine Gun)-14', 'Guns (SMG)'), 14);
+    assert.equal(W.skillLevelIn('Guns/TL7 (SMG)-13', 'Guns (Submachine Gun)'), 13);
+    assert.equal(W.skillLevelIn('Guns (Light Machine Gun)-12', 'Guns (LMG)'), 12);
+  });
+  it('tries the weapon\'s own name when its skill is not written', () => {
+    assert.equal(W.skillLevelIn('Attacks: Axe (14): sw+2 cut', 'Axe/Mace', 'Axe'), 14);
+    assert.equal(W.skillLevelIn('Attacks: Spear (12): thr+3 imp', 'Polearm', 'Spear (2H)'), 12, 'its name without the parenthesis');
+    assert.equal(W.skillLevelIn('Broadsword-15; Axe (14)', 'Broadsword', 'Axe'), 15, 'the skill first');
+    assert.equal(W.skillLevelIn('Attacks: Mace (14)', 'Knife', 'Dagger'), null);
+  });
   it('gives the levels of the list\'s skills the block holds', () => {
-    const ws = [{ skill: 'Shortsword' }, { skill: 'Knife' }, { skill: 'Shortsword' }, { skill: '' }];
-    assert.deepEqual(W.levelsIn('Shortsword (13): sw cut', ws), { Shortsword: 13 });
+    const ws = [{ skill: 'Shortsword', name: 'Cutlass' }, { skill: 'Knife', name: 'Dagger' }, { skill: 'Shortsword', name: 'Baton' }, { skill: '', name: 'Garrote' }];
+    assert.deepEqual(W.levelsIn('Shortsword (13): sw cut', ws), { skill: { Shortsword: 13 }, weapon: {} });
+    // a weapon whose skill the block does not give, but whose own name it does (the template's `Axe (14)`)
+    const axe = [{ skill: 'Axe/Mace', name: 'Hatchet' }, { skill: 'Thrown Weapon (Axe/Mace)', name: 'Throwing Axe' }];
+    assert.deepEqual(W.levelsIn('Attacks: Throwing Axe (12): sw+2 cut', axe), { skill: {}, weapon: { 'Throwing Axe': 12 } });
   });
 });
 
@@ -104,6 +145,18 @@ describe('#917: a weapon\'s damage as the fight takes it', () => {
     assert.deepEqual(GM.weaponEntry('4d pi++', null, WOUNDING), { amount: '4d', type: 'pi++' });
     assert.deepEqual(GM.weaponEntry('3d', null, WOUNDING), { amount: '3d', type: null });
     assert.deepEqual(GM.weaponEntry('2d crushing', null, WOUNDING), { amount: '2d', type: 'cr' });
+  });
+  it('a bow\'s or a crossbow\'s thr comes from the weapon\'s own ST, never the foe\'s: left for the GM, saying why', () => {
+    for (const w of [{ skill: 'Bow', name: 'Longbow' }, { skill: 'Crossbow', name: 'Prodd' }, { skill: '', name: 'Composite Bow' }, { skill: '', name: 'heavy crossbow' }]) {
+      const e = GM.weaponEntry('thr+2 imp', 13, WOUNDING, w);
+      assert.equal(e.amount, undefined, w.name);
+      assert.equal(e.rated, true, w.name);
+      assert.match(e.why, /weapon's own ST/, w.name);
+    }
+    // its dice typed as rolled go as typed; a sling's sw is its user's
+    assert.deepEqual(GM.weaponEntry('1d+2 imp', 13, WOUNDING, { skill: 'Bow', name: 'Longbow' }), { amount: '1d+2', type: 'imp' });
+    assert.deepEqual(GM.weaponEntry('sw pi', 13, WOUNDING, { skill: 'Sling', name: 'Sling' }), { amount: '2d-1', type: 'pi' });
+    assert.deepEqual(GM.weaponEntry('sw+1 cut', 13, WOUNDING, { skill: 'Broadsword', name: 'Elbow blade' }), { amount: '2d', type: 'cut' });
   });
   it('says why when it cannot: no ST for sw or thr, an armour divisor, a multiplier, an affliction, special', () => {
     assert.match(GM.weaponEntry('sw cut', null, WOUNDING).why, /needs its ST/);
@@ -179,12 +232,12 @@ describe('#917: the weapon search\'s route', () => {
     const all = await get(`${base}/api/weapons`);
     assert.equal(all.status, 200);
     assert.deepEqual(all.body.weapons, W.readWeapons(fs.readFileSync(REPO_FILE, 'utf8')));
-    assert.deepEqual(all.body.levels, {});
+    assert.deepEqual(all.body.levels, { skill: {}, weapon: {} });
     assert.equal(all.body.why, undefined);
     const vex = await get(`${base}/api/weapons?note=${encodeURIComponent('Characters/NPCs/Vex Harrow.md')}`);
-    assert.deepEqual(vex.body.levels, { Shortsword: 13 });
+    assert.deepEqual(vex.body.levels, { skill: { Shortsword: 13 }, weapon: {} });
     // a note the vault does not hold gives no levels
-    assert.deepEqual((await get(`${base}/api/weapons?note=${encodeURIComponent('../../etc/passwd')}`)).body.levels, {});
+    assert.deepEqual((await get(`${base}/api/weapons?note=${encodeURIComponent('../../etc/passwd')}`)).body.levels, { skill: {}, weapon: {} });
   });
 
   it('reads the file gma names (--weapons), and says so when it is not there', async () => {

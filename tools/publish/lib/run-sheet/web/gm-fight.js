@@ -2223,9 +2223,10 @@
   // the GM opens it, its summary saying what is set; nothing is asked for and nothing waits on it. What is set is used:
   // the To-hit dialog opens on it, and the damage controls of whoever the row attacks offer its damage.
   const WEAPON_KINDS = [['melee', 'Melee'], ['ranged', 'Ranged']];
-  const weaponsOn = () => Boolean((rules().fight || rules()).weapons);
+  // the running fight's own rules decide, as the reducer's do (a fight started before #917 has none of its own word)
+  const weaponsOn = () => FM.weaponsIn(fightRules());
   // the damage a weapon does as the controls take it ({ amount, type } or { why }), the row's ST for swing and thrust
-  const weaponHit = (r, w) => (GMath && typeof GMath.weaponEntry === 'function' && w && w.dmg ? GMath.weaponEntry(w.dmg, r.st, wounding()) : { why: 'no damage set' });
+  const weaponHit = (r, w) => (GMath && typeof GMath.weaponEntry === 'function' && w && w.dmg ? GMath.weaponEntry(w.dmg, r.st, wounding(), w) : { why: 'no damage set' });
   const hitText = (e) => (e && e.amount ? `${e.amount}${e.type ? ` ${e.type}` : ''}` : '');
   // one attack in a few words: `Shortsword 13, sw cut (2d-1 cut)`
   function weaponWords(r, w) {
@@ -2252,7 +2253,9 @@
         + `<input class="wname" data-fwn="${esc(key)}" value="${esc(w.name || '')}" placeholder="Weapon" maxlength="60" autocomplete="off" aria-label="${esc(`${label} weapon for ${r.gmName}`)}"${w.skill ? ` title="${esc(`Skill: ${w.skill}`)}"` : ''}>`
         + `<label class="psel"><span class="lab">To-hit</span><input class="wlvl" data-fwl="${esc(key)}" value="${esc(isNum(w.level) ? String(w.level) : '')}" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="${esc(`${label} to-hit for ${r.gmName}`)}"></label>`
         + `<label class="psel"><span class="lab">Damage</span><input class="wdmg" data-fwd="${esc(key)}" value="${esc(w.dmg || '')}" placeholder="sw+1 cut" maxlength="40" autocomplete="off" aria-label="${esc(`${label} damage for ${r.gmName}`)}"></label>`
-        + (dice && dice !== w.dmg ? `<span class="wdice" title="${esc(`With ST ${r.st}`)}">${esc(dice)}</span>` : e && e.why && /needs its ST/.test(e.why) ? `<span class="wdice muted">type its ST</span>` : '')
+        + (dice && dice !== w.dmg ? `<span class="wdice" title="${esc(`With ST ${r.st}`)}">${esc(dice)}</span>`
+          : e && e.rated ? `<span class="wdice muted" title="${esc(e.why)}">the weapon's own ST</span>`
+            : e && e.why && /needs its ST/.test(e.why) ? '<span class="wdice muted">type its ST</span>' : '')
         + '</div>';
     }
     const L = ui.weaponList;
@@ -2293,25 +2296,37 @@
     } finally { delete ui.weaponAsking[asking]; }
     RP.render();
   }
-  // A line's boxes as they stand, sent as the row's attack (the latest entry wins). A to-hit that is no whole number from
-  // 1 to 99 is said on the box and not sent. The skill stays while the weapon's name is the one it came with.
-  function commitWeapon(key) {
+  // A line's boxes as they stand when one is left (or Enter), taken at once with the fight and the row they belong to,
+  // then sent as the row's attack (the latest entry wins): a click on another row before it goes, or a redraw, loses
+  // nothing. A to-hit that is no whole number from 1 to 99 is said on the box and not sent. The skill stays while the
+  // weapon's name is the one it came with. `el` is any of the line's boxes.
+  function weaponSnapshot(el) {
+    const key = el.dataset.fwn ?? el.dataset.fwl ?? el.dataset.fwd;
+    const line = el.closest('.wline');
+    const f = state().fight;
+    if (!key || !line || !f) return null;
     const [id, which] = split(key);
-    const r = rowById(id);
-    if (!r) return;
-    const box = (a) => document.querySelector(`#acting ${attr(a, key)}`);
+    const box = (a) => line.querySelector(`[${a}]`);
     const name = box('data-fwn');
     const lvl = box('data-fwl');
     const dmg = box('data-fwd');
-    if (!name || !lvl || !dmg) return;
+    if (!name || !lvl || !dmg) return null;
     const lv = lvl.value.trim();
-    if (lv && !(/^\d{1,2}$/.test(lv) && Number(lv) >= 1)) { lvl.setCustomValidity('A whole number from 1 to 99'); lvl.reportValidity(); return; }
+    if (lv && !(/^\d{1,2}$/.test(lv) && Number(lv) >= 1)) { lvl.setCustomValidity('A whole number from 1 to 99'); if (lvl.isConnected) lvl.reportValidity(); return null; }
     lvl.setCustomValidity('');
-    const was = (r.weapons || {})[which] || {};
-    const weapon = { name: name.value, skill: name.value.trim() === (was.name || '') ? was.skill || '' : '', level: lv ? Number(lv) : null, dmg: dmg.value };
-    if ((weapon.name.trim() === (was.name || '')) && weapon.level === (isNum(was.level) ? was.level : null) && weapon.dmg.trim() === (was.dmg || '')) return;
-    F({ type: 'setWeapon', row: id, which, weapon });
+    return { fight: f.id, id, which, name: name.value, level: lv ? Number(lv) : null, dmg: dmg.value };
   }
+  function sendWeapon(snap) {
+    const f = state().fight;
+    if (!snap || !f || f.id !== snap.fight) return;
+    const r = rowById(snap.id);
+    if (!r) return;
+    const was = (r.weapons || {})[snap.which] || {};
+    const weapon = { name: snap.name, skill: snap.name.trim() === (was.name || '') ? was.skill || '' : '', level: snap.level, dmg: snap.dmg };
+    if (weapon.name.trim() === (was.name || '') && weapon.level === (isNum(was.level) ? was.level : null) && weapon.dmg.trim() === (was.dmg || '')) return;
+    RP.dispatch({ fight: snap.fight, type: 'setWeapon', row: snap.id, which: snap.which, weapon });
+  }
+  const commitWeapon = (el) => sendWeapon(weaponSnapshot(el));
   // A weapon picked from the list: the line of its kind takes its name, skill and damage, and the level the foe's stat
   // block gives for that skill (else the line's to-hit is left for the GM).
   function pickWeapon(id, i) {
@@ -2320,7 +2335,9 @@
     const w = L && L.weapons[Number(i)];
     if (!r || !w) return;
     const levels = (r.note && ui.weaponLevels[r.note]) || {};
-    const level = isNum(levels[w.skill]) ? levels[w.skill] : null;
+    const bySkill = levels.skill || {};
+    const byName = levels.weapon || {};
+    const level = isNum(bySkill[w.skill]) ? bySkill[w.skill] : isNum(byName[w.name]) ? byName[w.name] : null;
     ui.weaponPicked[id] = String(i);
     F({ type: 'setWeapon', row: id, which: w.kind, weapon: { name: w.name, skill: w.skill, level, dmg: w.dmg } });
     RP.focusTo(attr(level === null ? 'data-fwl' : 'data-fwlist', level === null ? `${id}|${w.kind}` : id));
@@ -3315,7 +3332,7 @@
       return;
     }
     // a foe's attack line (#917): Enter sends the line; Enter in the search takes its first hit
-    if (ev.key === 'Enter' && (d.fwn ?? d.fwl ?? d.fwd) !== undefined) { ev.preventDefault(); commitWeapon(d.fwn ?? d.fwl ?? d.fwd); return; }
+    if (ev.key === 'Enter' && (d.fwn ?? d.fwl ?? d.fwd) !== undefined) { ev.preventDefault(); commitWeapon(t); return; }
     if (ev.key === 'Enter' && d.fwfind !== undefined) {
       ev.preventDefault();
       const list = document.querySelector(`#acting ${attr('data-fwlist', d.fwfind)}`);
@@ -3584,6 +3601,17 @@
     }, 0);
   });
 
+  // A foe's attack line (#917): leaving any of its boxes sends the line as it stands, taken now (weaponSnapshot) and sent
+  // once focus has moved, so a Tab keeps its place through the redraw. A box a redraw put back with half-typed words fires
+  // no change when it is left, and this still sends them; never on the redraw itself (the new box holds the words).
+  document.addEventListener('focusout', (ev) => {
+    const t = ev.target;
+    const d = (t && t.dataset) || {};
+    if ((d.fwn ?? d.fwl ?? d.fwd) === undefined || RP.drawing()) return;
+    const snap = weaponSnapshot(t);
+    if (snap) setTimeout(() => sendWeapon(snap), 0);
+  });
+
   // A box the redraw removes fires change in the middle of the redraw. When the redraw drew it again, its
   // half-typed words are in the new box (sent when it is left, never on the redraw). When it is gone for good
   // (another window unticked the row), its number is sent from the old box, and focus that fell to nothing
@@ -3651,8 +3679,8 @@
     }
     // a foe's attack line (#917): its boxes sent as they stand when one is left; a weapon picked from the list (an arrow on
     // the closed list is reading it, as the status list's is: Enter or leaving it picks)
-    // (sent once focus has moved, so a Tab to the next box keeps it there through the redraw)
-    if (d.fwn !== undefined || d.fwl !== undefined || d.fwd !== undefined) { if (!RP.drawing()) { const key = d.fwn ?? d.fwl ?? d.fwd; setTimeout(() => commitWeapon(key), 0); } return; }
+    // (sent when the box is left: the focusout below, which a redrawn box fires too)
+    if (d.fwn !== undefined || d.fwl !== undefined || d.fwd !== undefined) return;
     if (d.fwlist !== undefined) {
       if (arrowedAt && arrowedAt.el === t && performance.now() - arrowedAt.at < ARROW_MS) return;
       if (RP.drawing()) return;

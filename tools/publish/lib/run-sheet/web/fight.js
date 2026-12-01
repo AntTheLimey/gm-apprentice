@@ -1138,7 +1138,7 @@
     // (the to-hit, a whole number from 1 to 99, as the To-hit dialog's) and damage as written (`sw+1 cut`), any of them
     // blank; all blank, or `weapon` null, takes the attack off. The latest entry wins. A PC's are its sheet's.
     setWeapon: onRow((s, f, r, a, at) => {
-      if (!FM.rulesOf(f).weapons || r.kind === 'lair' || r.kind === 'pc' || (a.which !== 'melee' && a.which !== 'ranged')) return;
+      if (!FM.weaponsIn(FM.rulesOf(f)) || r.kind === 'lair' || r.kind === 'pc' || (a.which !== 'melee' && a.which !== 'ranged')) return;
       const w = a.weapon && typeof a.weapon === 'object' ? a.weapon : {};
       const words = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
       const lv = w.level === null || w.level === undefined || w.level === '' ? null : figureIn(w.level, 0);

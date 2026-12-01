@@ -25,6 +25,13 @@
   Object.freeze(DND_FIGHT_RULES);
   // A fight's rules: its own (`f.rules`, from fightStart), else D&D's.
   const rulesOf = (f) => (f && f.rules && typeof f.rules === 'object' ? f.rules : DND_FIGHT_RULES);
+  // Whether a fight's rules take a foe's melee and ranged attack (#917): GURPS's do. A GURPS fight started before they
+  // said so (its rules copied at Start, with no `weapons`) is known by its wounding table and Basic Speed order.
+  const weaponsIn = (rules) => {
+    const r = rules && typeof rules === 'object' ? rules : DND_FIGHT_RULES;
+    if (typeof r.weapons === 'boolean') return r.weapons;
+    return Boolean(r.wounding) && r.initiative === 'speed';
+  };
 
   const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
   const num = (v) => {
@@ -1215,7 +1222,7 @@
   }
 
   return {
-    DND_STATUSES, EXHAUSTION_MAX, DND_FIGHT_RULES, rulesOf, fightGroupKeys,
+    DND_STATUSES, EXHAUSTION_MAX, DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
     parseEntry, hitWords, hitText, cannotTarget, panelEntry, panelParts, entryPreview, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
     combatOf, initOf, marksOf, tiredOf,
     thresholdOf, isLit, sortRows, takesTurn, nextLive, actingRow,

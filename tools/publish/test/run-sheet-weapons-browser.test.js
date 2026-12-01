@@ -12,6 +12,7 @@ const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
+const FM = require('../lib/run-sheet/web/fight-math');
 
 const PARTY = ['Characters/PCs/Corin Ash.md', 'Characters/PCs/Lysa Venn.md', 'Characters/PCs/Orrin Tate.md', 'Characters/PCs/Sela Drake.md'];
 const made = [];
@@ -61,6 +62,19 @@ async function fightOn(page, run, beat) {
   await settled(page);
   await tap(page, `[id="beat:${b.key}"] [data-fight]`);
   return until(page, 'p.fight && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0');
+}
+let otherN = 0;
+// actions sent as another window of the run sheet would send them: this page redraws when they land
+async function fromOther(run, actions) {
+  const { stateId } = await (await fetch(`${run.base}/api/state`)).json();
+  const res = await fetch(`${run.base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ stateId, base: 0, clientId: 'other-tab', actions: actions.map((a) => ({ id: `o-${++otherN}`, ...a })) }) });
+  assert.strictEqual(res.status, 200);
+}
+const stateRow = async (run, id) => (await (await fetch(`${run.base}/api/state`)).json()).state.fight.rows.find((r) => r.id === id);
+async function openFold(page, id) {
+  await tap(page, `#acting [data-fweapons="${id}"] > summary`);
+  await page.waitFor(`(() => { const e = document.querySelector(${q(`#acting [data-fwfind="${id}"]`)}); return e && !e.disabled; })()`, 5000);
 }
 async function peek(page, p, name) {
   await tap(page, `[data-fpeek="${named(p, name).id}"]`);
@@ -164,6 +178,115 @@ describe('#917: a GURPS foe\'s melee and ranged attack, by real input', { skip: 
       const view = JSON.stringify(await (await fetch(`${run.base}/api/players/view`)).json());
       assert.match(view, /"order":\{/, 'the players see the order');
       for (const word of ['Shortsword', 'Old pistol', '2d-1', '2d+2', 'sw cut']) assert.ok(!view.includes(word), `the view: ${word}`);
+    });
+  });
+
+  // the review of #917, 2: a half-typed attack is kept through a redraw from another window, and through a move to
+  // another row straight from the box
+  it('an attack typed when another window redraws the page, or left by picking another row, is kept', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 2);
+      p = await peek(page, p, 'Vex Harrow');
+      const vex = named(p, 'Vex Harrow').id;
+      const other = named(p, 'Bram Holt').id;
+      await openFold(page, vex);
+      const name = `#acting [data-fwn="${vex}|ranged"]`;
+      await typeIn(page, name, 'Crossbow');
+      // another window changes another row: this page redraws, the box put back with its words and focus
+      await fromOther(run, [{ fight: p.fight.id, type: 'setStat', row: other, key: 'dodge', value: 9 }]);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(other)}).dodge === 9 && p.saved === "Saved" && p.pending === 0`);
+      assert.strictEqual(await page.evaluate(`document.activeElement === document.querySelector(${q(name)}) && document.activeElement.value`), 'Crossbow');
+      // left with nothing more typed: a box the redraw drew fires no change, and the line still goes
+      await page.key('Tab');
+      p = await until(page, `${weaponsOf(vex)}.ranged && ${weaponsOf(vex)}.ranged.name === "Crossbow" && p.saved === "Saved" && p.pending === 0`);
+      assert.strictEqual((await stateRow(run, vex)).weapons.ranged.name, 'Crossbow');
+
+      // typed, then another row picked straight from the box: the edit is Vex's, kept, and shown when Vex comes back
+      await typeIn(page, `#acting [data-fwn="${vex}|melee"]`, 'Cudgel');
+      await tap(page, `[data-fpeek="${other}"]`);
+      p = await until(page, 'p.fight.actingName === "Bram Holt" && p.saved === "Saved" && p.pending === 0');
+      p = await until(page, `${weaponsOf(vex)}.melee && ${weaponsOf(vex)}.melee.name === "Cudgel"`, 5000);
+      assert.strictEqual((named(p, 'Bram Holt').weapons || {}).melee, undefined, 'never the row picked');
+      p = await peek(page, p, 'Vex Harrow');
+      assert.strictEqual(await valueOf(page, `#acting [data-fwn="${vex}|melee"]`), 'Cudgel');
+    });
+  });
+
+  // the review of #917, 1: a GURPS fight started before this change (its rules copied at Start, with no word of weapons)
+  it('a fight saved before the change takes an attack, and keeps it through a reload', async () => {
+    const run = await start();
+    const old = { ...run.model.rules.fight };
+    delete old.weapons;
+    await fromOther(run, [{ type: 'fightStart', title: 'Old fight', rules: JSON.parse(JSON.stringify(old)),
+      rows: [FM.blankRow({ id: 'old1', name: 'Old Guard', ini: 5, speed: 5, st: 12, hp: 10, max: 10 })] }]);
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      let p = await until(page, 'p.fight && p.fight.rows.length === 1 && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual((await (await fetch(`${run.base}/api/state`)).json()).state.fight.rules.weapons, undefined, 'the old fight\'s rules');
+      p = await peek(page, p, 'Old Guard');
+      await openFold(page, 'old1');
+      await typeIn(page, '#acting [data-fwn="old1|melee"]', 'Mace');
+      await page.key('Tab');
+      await page.type('12');
+      await page.key('Enter');
+      p = await until(page, `${weaponsOf('old1')}.melee && ${weaponsOf('old1')}.melee.level === 12 && p.saved === "Saved" && p.pending === 0`);
+      await page.reload();
+      p = await until(page, 'p.fight && p.saved === "Saved" && p.pending === 0');
+      assert.deepStrictEqual(named(p, 'Old Guard').weapons, { melee: { name: 'Mace', skill: '', level: 12, dmg: '' } });
+      assert.deepStrictEqual((await stateRow(run, 'old1')).weapons.melee.name, 'Mace');
+    });
+  });
+
+  // the review of #917, 4 and 5: a bow's damage is the bow's own ST, said and never filled; with the row damage box
+  // setting on, the offers fill the row's box
+  it('a bow is not filled from the foe\'s ST; with the row box setting on, an offer fills the row\'s box and nothing is applied', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 2);
+      p = await peek(page, p, 'Vex Harrow');
+      const vex = named(p, 'Vex Harrow').id;
+      await openFold(page, vex);
+      const find = `#acting [data-fwfind="${vex}"]`;
+      const list = `#acting [data-fwlist="${vex}"]`;
+      await typeIn(page, find, 'longbow');
+      await page.waitFor(`/^1 found/.test(document.querySelector(${q(list)}).options[0].textContent)`, 3000);
+      await page.choose(list, 'Longbow');
+      p = await until(page, `${weaponsOf(vex)}.ranged && ${weaponsOf(vex)}.ranged.name === "Longbow" && p.saved === "Saved" && p.pending === 0`);
+      assert.match(await text(page, `#acting [data-fweapons="${vex}"] .wline:nth-of-type(2) .wdice`), /the weapon's own ST/);
+      // the search's words emptied (pressed at the box's right end, each letter taken back), then the next weapon
+      const fb = await page.box(find);
+      await page.clickAt(fb.right - 2, fb.top + fb.height / 2);
+      await page.waitFor(`document.activeElement === document.querySelector(${q(find)})`, 2000);
+      for (let i = 0; i < 'longbow'.length; i++) await page.key('Backspace');
+      await page.type('shortsword');
+      await page.waitFor(`/^6 found/.test(document.querySelector(${q(list)}).options[0].textContent)`, 3000);
+      await page.choose(list, 'Shortsword');
+      p = await until(page, `${weaponsOf(vex)}.melee && ${weaponsOf(vex)}.melee.name === "Shortsword" && p.saved === "Saved" && p.pending === 0`);
+      // Vex acts first
+      await tap(page, `#acting [data-fs-speed="${vex}"]`);
+      await page.type('9');
+      await page.key('Enter');
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(vex)}).speed === 9 && p.saved === "Saved" && p.pending === 0`);
+      await tap(page, '#fNext');
+      if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+      p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(p.fight.turn, vex);
+      const pc = p.fight.rows.find((r) => r.kind === 'pc' && r.in && typeof r.hp === 'number');
+      p = await peek(page, p, pc.name);
+      const bow = `#acting [data-fpwfill="${pc.id}|${vex}|ranged"]`;
+      assert.strictEqual(await page.evaluate(`document.querySelector(${q(bow)}).disabled`), true);
+      assert.match(await page.evaluate(`document.querySelector(${q(bow)}).title`), /weapon's own ST/);
+
+      // the row damage box setting on: the offers are still in the panel, and fill the PC's own box
+      await tap(page, '#acting [data-frowbox]');
+      await page.waitFor(`Boolean(document.querySelector('#side ol.to [data-fhp="${pc.id}"]'))`, 5000);
+      const sword = `#acting [data-fpwfill="${pc.id}|${vex}|melee"]`;
+      await page.waitFor(`Boolean(document.querySelector(${q(sword)}))`, 3000);
+      await tap(page, sword);
+      await page.waitFor(`document.querySelector('[data-fhp="${pc.id}"]').value === "2d-1 cut"`, 3000);
+      p = await settled(page);
+      assert.strictEqual(named(p, pc.name).hp, pc.hp, 'filled, not applied');
     });
   });
 });

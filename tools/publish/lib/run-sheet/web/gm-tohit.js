@@ -106,7 +106,7 @@
     if (!w || !w.dmg) return '';
     const m = RP.model() || {};
     const W = m.rules && ((m.rules.fight && m.rules.fight.wounding) || m.rules.wounding);
-    const e = GMath && typeof GMath.weaponEntry === 'function' ? GMath.weaponEntry(w.dmg, r.st, W) : null;
+    const e = GMath && typeof GMath.weaponEntry === 'function' ? GMath.weaponEntry(w.dmg, r.st, W, w) : null;
     return e && e.amount ? `${e.amount}${e.type ? ` ${e.type}` : ''}` : w.dmg;
   }
   // The typed skill a row's attack gives: its to-hit, type and name.

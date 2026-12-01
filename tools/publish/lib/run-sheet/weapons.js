@@ -96,36 +96,94 @@ function weaponSource(file, fs = nodeFs) {
 }
 
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// A skill's name as a stat block may write it: `Guns (Pistol)` also as `Guns/TL8 (Pistol)`.
-function skillPattern(skill) {
-  const m = /^(.*?\S)\s*(\([^)]*\))$/.exec(skill);
-  const name = m ? `${escRe(m[1])}(?:\\/TL\\d+)?\\s*${escRe(m[2])}` : `${escRe(skill)}(?:\\/TL\\d+)?`;
-  // the level after it: `-14`, ` 14`, `: 14`, ` (14)`, or the next table cell
-  return new RegExp(`(?<![\\p{L}\\d/])${name}(?![\\p{L}\\d])[ \\t]*(?:[-\u2013\u2014:][ \\t]*|\\([ \\t]*|\\*{0,2}\\|[ \\t]*\\*{0,2})?(\\d{1,2})(?![\\d.])`, 'iu');
+// The short and long names a skill's specialty goes by: the file writes `Guns (SMG)`, a sheet `Guns (Submachine Gun)`.
+const SHORT_NAMES = [['SMG', 'Submachine Gun'], ['LMG', 'Light Machine Gun']];
+// A skill's names to look for: itself, its specialty's other name, and each of two alternatives (`Boxing/Brawling`).
+function namesOf(skill) {
+  const name = String(skill == null ? '' : skill).replace(/\s+/g, ' ').trim();
+  if (!name) return [];
+  const out = [name];
+  for (const [short, long] of SHORT_NAMES) {
+    for (const [a, b] of [[short, long], [long, short]]) {
+      const re = new RegExp(`\\(${escRe(a)}\\)`, 'i');
+      if (re.test(name)) out.push(name.replace(re, `(${b})`));
+    }
+  }
+  // `2H Flail` is also written `Two-Handed Flail`
+  if (/^2H\s/i.test(name)) out.push(name.replace(/^2H\s+/i, 'Two-Handed '));
+  else if (/^Two[- ]Handed\s/i.test(name)) out.push(name.replace(/^Two[- ]Handed\s+/i, '2H '));
+  // (`Axe/Mace` is one skill's name, never Axe or Mace)
+  if (name.includes('/') && !/\(/.test(name) && !/axe\/mace/i.test(name)) out.push(...name.split('/').map((x) => x.trim()).filter(Boolean));
+  return [...new Set(out)];
+}
+// A name as a cell holds it, for comparing: no marks, no `/TL8`, one space, any case.
+const plainName = (s) => String(s == null ? '' : s).replace(/[*_`‡◇◆†]/g, '').replace(/\/TL\d+/gi, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+// The level after a name in prose: `-14`, `– 14`, `: 14`, ` 14`, the next cell (`| 14`), or `(14)` with its closing paren. The level ends the
+// figure (`14.` at a sentence's end is 14; `14.5` is no level), and dice (`2d-1`) or a point cost (`16 points`) never
+// count. A name inside a longer skill's (`Two-Handed Flail`, `2H Axe/Mace`, `Longbow`) is not that skill.
+const LEVEL_TAIL = String.raw`(?!\d|\.\d|\s*d\b|d\d|\s*(?:points?|pts?)\b)`;
+function skillPattern(name) {
+  const m = /^(.*?\S)\s*(\([^)]*\))$/.exec(name);
+  const body = m ? `${escRe(m[1])}(?:\\/TL\\d+)?\\s*${escRe(m[2])}` : `${escRe(name)}(?:\\/TL\\d+)?`;
+  const before = String.raw`(?<![\p{L}\d/\-])(?<!\b(?:Two[- ]Handed|2H)\s)`;
+  const level = String.raw`(?:[ \t]*[-\u2013\u2014:|][ \t]*|[ \t]+)(\d{1,2})${LEVEL_TAIL}|[ \t]*\([ \t]*(\d{1,2})[ \t]*\)`;
+  return new RegExp(`${before}${body}(?![\\p{L}\\d])(?:${level})`, 'iu');
 }
 
-// A stat block's level with a skill, or null. A skill written with alternatives (`Boxing/Brawling`) is either; a name
-// the block does not give is null, never a default.
-function skillLevelIn(stats, skill) {
-  const text = String(stats == null ? '' : stats).replace(/[*_`]/g, '');
-  const name = String(skill == null ? '' : skill).trim();
-  if (!text || !name) return null;
-  const names = [name, ...(name.includes('/') && !/\(/.test(name) ? name.split('/').map((x) => x.trim()).filter(Boolean) : [])];
-  for (const n of names) {
-    const m = skillPattern(n).exec(text);
-    if (m) { const v = Number(m[1]); if (v >= 1 && v <= 99) return v; }
+// A level from the block's tables: a row whose name cell (the Name or Skill column, else the first) is the skill, and
+// a column whose header names the level (Level, Effective, Skill Level, Lvl).
+function tableLevel(stats, names) {
+  const want = new Set(names.map(plainName));
+  for (const t of tablesOf(stats)) {
+    const heads = t.head.map((h) => plainName(h));
+    const lv = heads.findIndex((h) => /^(?:level|effective|eff\.?|skill level|lvl)$/.test(h));
+    if (lv < 0) continue;
+    const nameAt = heads.findIndex((h) => h === 'name' || h === 'skill');
+    for (const r of t.rows) {
+      if (!want.has(plainName(r[nameAt >= 0 ? nameAt : 0]))) continue;
+      const m = /^\s*(\d{1,2})(?!\d|\.\d)/.exec(String(r[lv] || ''));
+      if (m && Number(m[1]) >= 1) return Number(m[1]);
+    }
   }
   return null;
 }
 
-// The levels a stat block gives for the skills of `weapons`: { skill: level }, only the ones it gives.
+// A stat block's level with a skill (or, failing that, with a weapon's own name: the template's Attacks line writes
+// `Axe (14)`), or null. Never a default, never worked out.
+function skillLevelIn(stats, skill, weaponName) {
+  const raw = String(stats == null ? '' : stats);
+  const names = namesOf(skill);
+  const own = String(weaponName == null ? '' : weaponName).trim();
+  const tries = [names, own ? [...new Set([own, own.replace(/\s*\([^)]*\)$/, '')])] : []];
+  if (!raw.trim()) return null;
+  const text = raw.replace(/[*_`]/g, '');
+  for (const list of tries) {
+    if (!list.length) continue;
+    const t = tableLevel(raw, list);
+    if (t !== null) return t;
+    for (const n of list) {
+      const m = skillPattern(n).exec(text);
+      if (m) { const v = Number(m[1] || m[2]); if (v >= 1 && v <= 99) return v; }
+    }
+  }
+  return null;
+}
+
+// The levels a stat block gives for the weapons in `weapons`: { skill: { name: level }, weapon: { name: level } }, the
+// second for a weapon whose skill the block does not give but whose own name it does.
 function levelsIn(stats, weapons) {
-  const out = {};
+  const skill = {};
+  const weapon = {};
   for (const s of new Set(weapons.map((w) => w.skill).filter(Boolean))) {
     const v = skillLevelIn(stats, s);
-    if (v !== null) out[s] = v;
+    if (v !== null) skill[s] = v;
   }
-  return out;
+  for (const n of new Set(weapons.filter((w) => !(w.skill in skill)).map((w) => w.name).filter(Boolean))) {
+    const v = skillLevelIn(stats, '', n);
+    if (v !== null) weapon[n] = v;
+  }
+  return { skill, weapon };
 }
 
 module.exports = { readWeapons, tablesOf, weaponsFileOf, weaponSource, skillLevelIn, levelsIn, BESIDE };
