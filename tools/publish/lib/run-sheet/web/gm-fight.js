@@ -20,6 +20,7 @@
   const GMath = window.RunSheetGurpsMath || null;
   // CoC's melee (Task 16): the levels, the dice on an attack and the result line, the reducer's own helpers
   const CMath = window.RunSheetCocMath || null;
+  const SI = window.RunSheetStatusIcons || null;   // the statuses' icons (#922)
   if (!RP || !FM || !RS || !Fight) return;
   const { esc } = RP;
   const $ = (s) => document.querySelector(s);
@@ -504,14 +505,27 @@
     const bout = CMath && typeof CMath.boutText === 'function' && cocRules() ? CMath.boutText(r.bout) : '';
     return [].concat(consequences() && isNum(r.shock) && r.shock > 0 ? [`Shock \u2212${r.shock}`] : [], bout ? [bout] : [], (r.cards || []).length ? [CARD_WAITING] : []);
   };
+  // A status on the row's strip as its icon (#922): the name in the title and for a screen reader, a figure it carries
+  // after it (Exhaustion 3: the 3), coloured by its kind. One with no drawing (typed by the GM) keeps its words.
+  const iconOf = (label) => (SI && SI.inner(label)) || null;
+  const icAttrs = (ic) => ` ic k-${ic.kind}"${ic.figure ? ` data-v="${esc(ic.figure)}"` : ''}`;
+  // the drawing alone, before a status's words (the panel's list, the fight's end)
+  const iconBefore = (label) => { const ic = iconOf(label); return ic ? `<span class="sti k-${ic.kind}" aria-hidden="true">${SI.iconFor(label).svg}</span>` : ''; };
   function chips(r, bloodied) {
-    const one = (label) => `<button type="button" class="chip" data-fun="${esc(`${r.id}|${statusKey(label)}`)}" title="Remove ${esc(label)}">${esc(label)} ✕</button>`;
+    const one = (label) => {
+      const ic = iconOf(label);
+      const at = `data-fun="${esc(`${r.id}|${statusKey(label)}`)}"`;
+      if (ic) return `<button type="button" class="chip${icAttrs(ic)} ${at} title="${esc(`${label}. Click: remove`)}" aria-label="${esc(`Remove ${label}`)}">${ic.html}</button>`;
+      return `<button type="button" class="chip" ${at} title="Remove ${esc(label)}">${esc(label)} ✕</button>`;
+    };
+    // a status the fight sets: its icon, or its words
+    const auto = (cls, m) => { const ic = iconOf(m); return ic ? `<span class="chip ${cls}${icAttrs(ic)} title="${esc(m)}">${ic.html}</span>` : `<span class="chip ${cls}">${esc(m)}</span>`; };
     const all = Fight.statusesOf(r);
     const bl = bloodied ? FM.bloodiedWord(words()) : '';
     const marks = marksOn(r);
     const owe = owedChips(r);
-    const h = (bl ? `<span class="chip auto">${esc(bl)}</span>` : '') + marks.map((m) => `<span class="chip auto mark">${esc(m)}</span>`).join('')
-      + owe.map((m) => `<span class="chip auto owe">${esc(m)}</span>`).join('') + all.map(one).join('');
+    const h = (bl ? auto('auto', bl) : '') + marks.map((m) => auto('auto mark', m)).join('')
+      + owe.map((m) => auto('auto owe', m)).join('') + all.map(one).join('');
     const names = (bl ? [bl] : []).concat(marks, owe, all);
     // always there, empty or not, so a first status never moves the row's other items (or the order's width)
     return `<span class="chips"${names.length ? ` title="${esc(names.join(', '))}"` : ''}>${h}</span>`;
@@ -799,7 +813,7 @@
     for (const m of marksOn(r)) nums.push(`<span class="mk">${esc(m)}</span>`);
     nums.push(...shockHTML(r));
     // every status, the ones the row's strip had no room for too; a click removes it, as on the row
-    for (const x of Fight.statusesOf(r)) nums.push(`<button type="button" class="st" data-fun="${esc(`${r.id}|${statusKey(x)}`)}" title="Remove ${esc(x)}">${esc(x)} ✕</button>`);
+    for (const x of Fight.statusesOf(r)) nums.push(`<button type="button" class="st" data-fun="${esc(`${r.id}|${statusKey(x)}`)}" title="Remove ${esc(x)}">${iconBefore(x)}${esc(x)} ✕</button>`);
     const ctr = counters(r, true);
     nums.push(sameHTML(f, r));
     // Three direct buttons, never a cycle: foe to neutral by one click must not pass through ally (an ally that
@@ -2523,7 +2537,7 @@
   }
   function afterHTML(d) {
     const a = d.afterFight;
-    return `<div class="after" id="afterFight"><div class="ah"><b>After the fight${a.title ? ` at ${esc(a.title)}` : ''}</b><span class="note">Nothing ends because the fight did: clear what the rules end.</span><button type="button" id="fAfterAll">Clear all</button></div><ul>${a.rows.map((r) => `<li><b>${esc(r.name)}</b> ${r.statuses.map((st) => `<button type="button" class="chip" data-fafter="${esc(`${r.id}|${st}`)}" title="Clear ${esc(st)}">${esc(st)} ✕</button>`).join('')}</li>`).join('')}</ul></div>`;
+    return `<div class="after" id="afterFight"><div class="ah"><b>After the fight${a.title ? ` at ${esc(a.title)}` : ''}</b><span class="note">Nothing ends because the fight did: clear what the rules end.</span><button type="button" id="fAfterAll">Clear all</button></div><ul>${a.rows.map((r) => `<li><b>${esc(r.name)}</b> ${r.statuses.map((st) => `<button type="button" class="chip" data-fafter="${esc(`${r.id}|${st}`)}" title="Clear ${esc(st)}">${iconBefore(st)}${esc(st)} ✕</button>`).join('')}</li>`).join('')}</ul></div>`;
   }
   const lastFight = () => { const fs = state().fights || []; return fs[fs.length - 1] || null; };
 

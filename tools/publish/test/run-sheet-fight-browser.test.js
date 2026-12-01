@@ -468,6 +468,13 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
       // Stunned ends Ada's concentration (SRD 5.2.1)
       await choose(page, `[data-fstatus="${ada}"]`, 'Stunned');
       now = await until(page, `!p.fight.rows.find((r) => r.id === ${q(ada)}).conc`);
+      // on the row's strip (#922): Stunned and Exhaustion as icons, the click's job said to a screen reader, the
+      // exhaustion's level after its icon; the typed Hexed in words
+      const strip = (id) => page.evaluate(`Array.from(document.querySelectorAll('li[data-frow="${id}"] .chips > .chip, li[data-row2="${id}"] .chip')).map((c) => [c.textContent.trim(), c.classList.contains('ic'), c.getAttribute('aria-label') || '', c.dataset.v || ''])`);
+      assert.ok((await strip(ada)).some((c) => c[0] === 'Stunned' && c[1] && c[2] === 'Remove Stunned'), JSON.stringify(await strip(ada)));
+      const benStrip = await strip(ben);
+      assert.ok(benStrip.some((c) => c[0] === 'Exhaustion 2' && c[1] && c[3] === '2'), JSON.stringify(benStrip));
+      assert.ok(benStrip.some((c) => c[0] === 'Hexed ✕' && !c[1]), JSON.stringify(benStrip));
       // a chip's click removes it
       await click(page, `[data-fun="${ada}|Stunned"]`);
       await until(page, `!p.fight.rows.find((r) => r.id === ${q(ada)}).conds.includes('Stunned')`);

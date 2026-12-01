@@ -358,6 +358,9 @@ describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSk
       // purpose: the hit's shock and its card (−5×HP: dead) are on the row's strip too
       const chips = await texts(page, `li[data-frow="${id}"] .chips > .chip`);
       assert.deepStrictEqual(chips, ['Reeling', '0 or less', 'Shock \u22124', 'card waiting']);
+      // each as its icon (#922): a drawing, the name in its title, Shock's figure after it, nothing visible as words
+      const icons = await page.evaluate(`Array.from(document.querySelectorAll('li[data-frow="${id}"] .chips > .chip')).map((c) => [c.classList.contains('ic'), Boolean(c.querySelector('svg')), c.title, c.dataset.v || '', getComputedStyle(c.querySelector('.sr')).width])`);
+      assert.deepStrictEqual(icons, [[true, true, 'Reeling', '', '1px'], [true, true, '0 or less', '', '1px'], [true, true, 'Shock \u22124', '\u22124', '1px'], [true, true, 'card waiting', '', '1px']]);
       assert.strictEqual(await page.evaluate(`document.querySelector('li[data-frow="${id}"]').textContent.includes('×HP')`), false);
       // the panel (still Kev's) and its track: every mark, all passed, −5×HP the deepest
       assert.strictEqual(p.fight.actingName, 'Kev');

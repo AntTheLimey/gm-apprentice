@@ -8,18 +8,22 @@
   --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --toph: 52px;
+  /* the statuses' kinds (#922), light; dark below */
+  --k-injury: #a3302a; --k-mind: #715093; --k-body: #2c5a7a; --k-strain: #8a4d0e; --k-support: #2f6b3a; --k-prompt: #465362;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #11161c; --panel: #18202a; --ink: #e2e8ee; --muted: #9aa6b4; --line: #2b3542;
     --lamp: #e7a65a; --lamp-soft: #2c2318; --ice: #8cb8d6; --ice-soft: #1c2a36; --bad: #e0796f; --bad-soft: #3a1f1d; --ok: #7cc48a;
+    --k-injury: #e0796f; --k-mind: #c9a7ef; --k-body: #8cb8d6; --k-strain: #e7a65a; --k-support: #7cc48a; --k-prompt: #bdc9d5;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #11161c; --panel: #18202a; --ink: #e2e8ee; --muted: #9aa6b4; --line: #2b3542;
   --lamp: #e7a65a; --lamp-soft: #2c2318; --ice: #8cb8d6; --ice-soft: #1c2a36; --bad: #e0796f; --bad-soft: #3a1f1d; --ok: #7cc48a;
+  --k-injury: #e0796f; --k-mind: #c9a7ef; --k-body: #8cb8d6; --k-strain: #e7a65a; --k-support: #7cc48a; --k-prompt: #bdc9d5;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -705,3 +709,19 @@ ol.to .defs input.typed.sm { width: calc(6ch + 8px); }
 .rail .pins summary { cursor: pointer; font-weight: 600; font-size: .8rem; padding: 2px 8px; }
 .rail .pins .pin { display: flex; align-items: center; gap: 4px; }
 .rail .pins .pin a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Statuses as icons (#922): the drawing in its kind's colour, a figure it carries after it, the name in the title
+   and for a screen reader; a status with no drawing stays a word chip */
+.k-injury { --k: var(--k-injury); }
+.k-mind { --k: var(--k-mind); }
+.k-body { --k: var(--k-body); }
+.k-strain { --k: var(--k-strain); }
+.k-support { --k: var(--k-support); }
+.k-prompt { --k: var(--k-prompt); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.chip.ic:is(.ic, .auto.mark) { display: inline-flex; align-items: center; gap: 1px; padding: 0 1px; border: 0; color: var(--k); background: transparent; font: 700 .7rem/1 var(--mono); cursor: default; }
+button.chip.ic { cursor: pointer; }
+.chip.ic svg { width: 16px; height: 16px; display: block; flex: none; }
+.chip.ic[data-v]::after { content: attr(data-v); }
+.sti { display: inline-block; vertical-align: -3px; margin-right: 3px; color: var(--k); }
+.sti svg { width: 15px; height: 15px; display: block; }
