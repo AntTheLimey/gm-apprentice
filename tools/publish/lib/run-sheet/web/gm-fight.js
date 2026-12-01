@@ -62,7 +62,7 @@
     spellsOpen: {},
     // a foe's Attacks fold (GURPS, #917): row id -> true while open; the weapon list once read ({ weapons, why }), the
     // levels each note's stat block gives ({ note: { skill: level } }), and the words typed in each row's search
-    weapOpen: {}, weaponList: null, weaponLevels: {}, weaponFind: {},
+    weapOpen: {}, weaponList: null, weaponLevels: {}, weaponFind: {}, weaponPicked: {},
     // the hit chips' memory (GURPS, Task 12): row id -> { type, location } last sent, listed first; the page's only,
     // for the night (never the vault or the Table Log)
     lastHit: {},
@@ -2256,12 +2256,13 @@
     const L = ui.weaponList;
     const find = ui.weaponFind[r.id] || '';
     h += `<div class="wfind"><label class="psel"><span class="lab">Find a weapon</span><input data-fwfind="${esc(r.id)}" value="${esc(find)}" placeholder="sword, bow, 9mm" autocomplete="off" aria-label="${esc(`Find a weapon for ${r.gmName}`)}"${L && L.weapons.length ? '' : ' disabled'}></label>`
-      + `<select data-fwlist="${esc(r.id)}" aria-label="${esc(`Weapons found for ${r.gmName}`)}"${L && L.weapons.length ? '' : ' disabled'}>${weaponOptions(find)}</select>`
+      + `<select data-fwlist="${esc(r.id)}" aria-label="${esc(`Weapons found for ${r.gmName}`)}"${L && L.weapons.length ? '' : ' disabled'}>${weaponOptions(find, ui.weaponPicked[r.id])}</select>`
       + `<span class="note wsay">${esc(!L ? 'Reading the weapon list…' : L.why ? `${L.why}: type the weapon instead` : '')}</span></div>`;
     return `${h}</details>`;
   }
-  // The list's choices for the words typed: every weapon whose name, skill or damage holds each word, melee then ranged.
-  function weaponOptions(find) {
+  // The list's choices for the words typed: every weapon whose name, skill or damage holds each word, melee then ranged;
+  // `picked` (the last pick's place in the list) stays chosen, so the list says what was picked.
+  function weaponOptions(find, picked) {
     const L = ui.weaponList;
     if (!L || !L.weapons.length) return '<option value="">—</option>';
     const words = String(find || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -2269,7 +2270,7 @@
       const hay = `${w.name} ${w.skill} ${w.dmg}`.toLowerCase();
       return words.every((x) => hay.includes(x));
     });
-    const opt = ({ w, i }) => `<option value="${i}">${esc(`${w.name} · ${w.dmg || '—'} · ${w.skill || '?'}${w.tl ? ` · TL${w.tl}` : ''}${w.page ? ` · ${w.page}` : ''}`)}</option>`;
+    const opt = ({ w, i }) => `<option value="${i}"${String(i) === String(picked) ? ' selected' : ''}>${esc(`${w.name} · ${w.dmg || '—'} · ${w.skill || '?'}${w.tl ? ` · TL${w.tl}` : ''}${w.page ? ` · ${w.page}` : ''}`)}</option>`;
     const group = (kind, label) => { const g = hits.filter((x) => x.w.kind === kind); return g.length ? `<optgroup label="${label}">${g.map(opt).join('')}</optgroup>` : ''; };
     return `<option value="">${esc(hits.length ? `${hits.length} found: pick one` : 'none found')}</option>${group('melee', 'Melee')}${group('ranged', 'Ranged')}`;
   }
@@ -2314,7 +2315,7 @@
     if (!r || !w) return;
     const levels = (r.note && ui.weaponLevels[r.note]) || {};
     const level = isNum(levels[w.skill]) ? levels[w.skill] : null;
-    ui.weaponFind[id] = '';
+    ui.weaponPicked[id] = String(i);
     F({ type: 'setWeapon', row: id, which: w.kind, weapon: { name: w.name, skill: w.skill, level, dmg: w.dmg } });
     RP.focusTo(attr(level === null ? 'data-fwl' : 'data-fwlist', level === null ? `${id}|${w.kind}` : id));
   }
@@ -3525,6 +3526,7 @@
     // the weapon search (#917): the list beside it narrows as the words are typed (no redraw: the caret stays)
     if (t.dataset && t.dataset.fwfind !== undefined) {
       ui.weaponFind[t.dataset.fwfind] = t.value;
+      delete ui.weaponPicked[t.dataset.fwfind];
       const list = document.querySelector(`#acting ${attr('data-fwlist', t.dataset.fwfind)}`);
       if (list) list.innerHTML = weaponOptions(t.value);
     }
@@ -3643,10 +3645,23 @@
     }
     // a foe's attack line (#917): its boxes sent as they stand when one is left; a weapon picked from the list (an arrow on
     // the closed list is reading it, as the status list's is: Enter or leaving it picks)
-    if (d.fwn !== undefined || d.fwl !== undefined || d.fwd !== undefined) { if (!RP.drawing()) commitWeapon(d.fwn ?? d.fwl ?? d.fwd); return; }
+    // (sent once focus has moved, so a Tab to the next box keeps it there through the redraw)
+    if (d.fwn !== undefined || d.fwl !== undefined || d.fwd !== undefined) { if (!RP.drawing()) { const key = d.fwn ?? d.fwl ?? d.fwd; setTimeout(() => commitWeapon(key), 0); } return; }
     if (d.fwlist !== undefined) {
       if (arrowedAt && arrowedAt.el === t && performance.now() - arrowedAt.at < ARROW_MS) return;
-      if (t.value !== '' && !RP.drawing()) pickWeapon(d.fwlist, t.value);
+      if (RP.drawing()) return;
+      clearTimeout(wlTimer);
+      // letters typed on the closed list (macOS changes it with each one): picked once the typing stops, as the
+      // visibility list's are, so a pick mid-word never sends the next letters to the list drawn after it
+      if (wlTyped && wlTyped.el === t && performance.now() - wlTyped.at < VIS_TYPE_MS) {
+        const id = d.fwlist;
+        wlTimer = setTimeout(() => {
+          const el = t.isConnected ? t : document.querySelector(`select[data-fwlist="${CSS.escape(id)}"]`);
+          if (el && el.value !== '') pickWeapon(id, el.value);
+        }, VIS_TYPE_MS);
+        return;
+      }
+      if (t.value !== '') pickWeapon(d.fwlist, t.value);
       return;
     }
     if (d.fstatus !== undefined) {
@@ -3696,11 +3711,18 @@
   const VIS_TYPE_MS = 800;
   let visTyped = null;
   let visTimer = null;
+  // the weapon list's letters (#917), as the visibility list's
+  let wlTyped = null;
+  let wlTimer = null;
   document.addEventListener('keydown', (ev) => {
     const t = ev.target;
     if (!t.matches || !t.matches('select[data-fstatus], select[data-fvis], select[data-fwlist]')) return;
     if (LIST_KEYS.has(ev.key) && !ev.altKey) { arrowedAt = { el: t, at: performance.now() }; return; }
-    if (t.dataset.fwlist !== undefined) { if (ev.key === 'Enter' && t.value !== '') { ev.preventDefault(); pickWeapon(t.dataset.fwlist, t.value); } return; }
+    if (t.dataset.fwlist !== undefined) {
+      if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { wlTyped = { el: t, at: performance.now() }; return; }
+      if (ev.key === 'Enter' && t.value !== '') { ev.preventDefault(); clearTimeout(wlTimer); pickWeapon(t.dataset.fwlist, t.value); }
+      return;
+    }
     if (t.dataset.fvis !== undefined) {
       if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { visTyped = { el: t, at: performance.now() }; return; }
       if (ev.key === 'Enter') { ev.preventDefault(); clearTimeout(visTimer); pickVis(t); }
