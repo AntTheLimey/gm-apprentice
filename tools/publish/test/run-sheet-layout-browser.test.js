@@ -451,6 +451,18 @@ async function dragGrip(page, dx) {
   await page.drag(x, y, x + dx, y, 10);
 }
 const P = (page) => page.evaluate(PROBE);
+// #842: the window where the page folds both columns of a boss fight, the widest where even the folded rail leaves the
+// order no 320 px pane (28 + the order's least + 12 + 320 over it), less 2 px. From the order's measured least, never a
+// fixed width: wider fonts (CI's Linux) widen it. The fight started first (the bar's "Setting up" is wider than "Round 1").
+async function bothFolded(page) {
+  const om = (await P(page)).layout.orderMin;
+  const w = om + 358;
+  assert.ok(w > 1000, `${w} px is still the four-column layout (the order's least ${om})`);
+  await page.resize(w, 762);
+  const p = await until(page, 'p.layout.folded && p.layout.auto.pane && p.layout.railFolded');
+  assert.ok(28 + p.layout.orderMin + 12 + 320 > w, `the order's least ${p.layout.orderMin} leaves no 320 px pane at ${w}`);
+  return { w, p };
+}
 const inside = (b, top, bottom) => b.top >= top - 0.5 && b.bottom <= bottom + 0.5;
 
 describe('10a: the right pane holds the fight\'s beat', { skip: browserSkip() }, () => {
@@ -550,9 +562,18 @@ describe('10b: the grip and the widths', { skip: browserSkip() }, () => {
       await withPage({ width: w, height: h }, async (page) => {
         let p = await fightAt(page, run);
         sane(p, 'opened');
-        // 1449: the rail open; 1280: the boss row needs 748 px, so the page folds the rail to fit (review F2)
-        assert.strictEqual(p.layout.railFolded, w < 1449, `rail folded at ${w}: ${p.layout.railFolded}`);
-        assert.strictEqual(p.layout.auto.rail, w < 1449);
+        // #842 changed this on purpose: the boss row's recharge and Res went to the acting panel, so the order fits
+        // beside the open rail at 1280 too (review F2 had the page fold it there for a 748 px row)
+        assert.strictEqual(p.layout.railFolded, false, `rail folded at ${w}: ${p.layout.railFolded}`);
+        assert.strictEqual(p.layout.auto.rail, false);
+        // the grip shows where the pane has 120 px to travel; at 1280 beside the open rail the pane has less (it sits at
+        // its 320 px least), so the GM folds the rail by hand to drag it
+        assert.strictEqual(p.layout.grip.shown, p.layout.room.max - p.layout.room.min >= 120, `the grip and its room: ${JSON.stringify(p.layout.room)}`);
+        if (!p.layout.grip.shown) {
+          await tap(page, '#railFold');
+          p = await until(page, 'p.layout.railFolded && p.layout.grip.shown');
+          sane(p, 'rail folded by hand');
+        }
         assert.ok(p.layout.grip.shown, 'the grip is there');
         const d0 = p.layout.sheetW;
         assert.strictEqual(d0, Math.min(600, p.layout.room.max - 80), 'the default width');
@@ -798,8 +819,8 @@ describe('10c: the folds', { skip: browserSkip() }, () => {
   });
 
   it('at 1100 the page opens with the rail folded and the grip moves 60 px each way', async () => {
-    // A small fight (the Tallow Alarm's Rime Imp and the party): its widest row is a plain foe's (review F2: the
-    // boss fight's 748 px row does not fit beside a 320 px pane at 1100 even with the rail folded; see below).
+    // A small fight (the Tallow Alarm's Rime Imp and the party): its widest row is a plain foe's, so the pane has room
+    // to drag (the boss fight's wider row leaves the pane at its least at 1100; see below).
     const run = await start();
     await withPage({ width: 1100, height: 762 }, async (page) => {
       let p = await fightAt(page, run, { on: run.model.beats.findIndex((b) => b.contingency) });
@@ -814,31 +835,38 @@ describe('10c: the folds', { skip: browserSkip() }, () => {
       p = await until(page, `p.layout.sheetW === ${Math.max(p.layout.room.min, d0 - 60)}`);
       sane(p, '1100 narrower');
     });
-    // the boss fight at 1100: the rail and then the pane fold; the pane opened by hand holds until a resize
+    // the boss fight at 1100: the rail folds; narrower, the pane too; the pane opened by hand holds until a resize
     const boss = await start();
     await withPage({ width: 1100, height: 762 }, async (page) => {
-      let p = await fightAt(page, boss);
-      assert.deepStrictEqual([p.layout.railFolded, p.layout.folded, p.layout.auto.pane, p.layout.grip.shown], [true, true, true, false]);
+      let p = await startedFight(page, boss);
+      // #842 changed this on purpose: the boss row lost its recharge and Res, so at 1100 folding the rail is enough
+      // and the pane stays open at its least
+      assert.deepStrictEqual([p.layout.railFolded, p.layout.auto.rail, p.layout.folded, p.layout.auto.pane], [true, true, false, false]);
       sane(p, '1100 boss');
+      const { w } = await bothFolded(page);
+      p = await P(page);
+      assert.deepStrictEqual([p.layout.railFolded, p.layout.folded, p.layout.auto.pane, p.layout.grip.shown], [true, true, true, false]);
+      sane(p, `${w} boss`);
       await tap(page, '#paneOpen');
       p = await until(page, '!p.layout.folded');
       assert.strictEqual(p.layout.saved.folded, false, 'an auto-fold is never kept');
-      sane(p, '1100 boss, pane opened');
-      await page.resize(1101, 762);
+      sane(p, `${w} boss, pane opened`);
+      await page.resize(w + 1, 762);
       p = await until(page, 'p.layout.folded');
       sane(p, 'after a resize the page folds again');
     });
   });
 
+  // #842 moved this from 1280 on purpose: the boss fight now fits beside the open rail there; at 1100 it does not
   it('an auto-fold is undone when room returns', async () => {
     const run = await start();
-    await withPage({ width: 1280, height: 762 }, async (page) => {
+    await withPage({ width: 1100, height: 762 }, async (page) => {
       let p = await fightAt(page, run);
       assert.ok(p.layout.railFolded && p.layout.auto.rail);
       await page.resize(1449, 762);
       p = await until(page, '!p.layout.railFolded');
       sane(p, 'room again');
-      await page.resize(1280, 762);
+      await page.resize(1100, 762);
       p = await until(page, 'p.layout.railFolded');
       // a GM click opens it. #897 g changed this on purpose: opening a column never folds the other (the pane narrows to
       // its least, or the rail opens over the order where even that leaves no room), and nothing scrolls sideways
@@ -846,7 +874,7 @@ describe('10c: the folds', { skip: browserSkip() }, () => {
       await tap(page, '#railOpen');
       p = await until(page, '!p.layout.railFolded');
       assert.strictEqual(p.layout.folded, was, 'the pane stays as it was');
-      sane(p, 'rail opened at 1280');
+      sane(p, 'rail opened at 1100');
     });
   });
 
@@ -1090,23 +1118,25 @@ const rowsInBox = (page) => page.evaluate(`(() => { const o = document.querySele
 
 describe('10, fix round 1', { skip: browserSkip() }, () => {
   // changed on purpose by the final review (for the GM's eye): statuses that do not fit go on the row's second line
-  // by name, where "+N" stood
+  // by name, where "+N" stood. #842 changed this on purpose: the Wyrm's row lost its recharge and Res, so at 1449 its
+  // row holds four statuses; six do not fit, on a Mac's fonts or wider ones
+  const SIX = ['Frightened', 'Prone', 'Poisoned', 'Restrained', 'Blinded', 'Charmed'];
   it('I1: statuses never widen the order: at 1449 the grip stays and moves 60 px each way, the second line names the rest', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       let p = await startedFight(page, run);
       const before = { om: p.layout.orderMin, sheetW: p.layout.sheetW };
       const wyrm = p.fight.rows.find((r) => r.note === WYRM);
-      await fromOther(run, ['Frightened', 'Prone', 'Poisoned'].map((add) => ({ type: 'status', fight: p.fight.id, row: wyrm.id, add })));
-      p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === 3`);
+      await fromOther(run, SIX.map((add) => ({ type: 'status', fight: p.fight.id, row: wyrm.id, add })));
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === 6`);
       assert.deepStrictEqual({ om: p.layout.orderMin, sheetW: p.layout.sheetW }, before, 'the order minimum and the pane did not move');
       assert.ok(p.layout.grip.shown && !p.layout.railFolded, 'the grip stays, the rail stays open');
-      sane(p, 'three statuses');
+      sane(p, 'six statuses');
       const line = await page.evaluate(`(() => { const l = document.querySelector('[data-row2="${wyrm.id}"]'); return l ? l.textContent : ''; })()`);
-      for (const x of ['Frightened', 'Prone', 'Poisoned']) assert.ok(line.includes(x), `${x} on the second line: ${line}`);
+      for (const x of SIX) assert.ok(line.includes(x), `${x} on the second line: ${line}`);
       await tap(page, `[data-fpeek="${wyrm.id}"]`);
       p = await until(page, 'p.fight.actingName === "Glacier Wyrm"');
-      assert.deepStrictEqual(p.fight.actingStatuses, ['Frightened', 'Prone', 'Poisoned'], 'the acting panel lists them all');
+      assert.deepStrictEqual(p.fight.actingStatuses, SIX, 'the acting panel lists them all');
       const d0 = p.layout.sheetW;
       await dragGrip(page, -60);
       p = await until(page, `p.layout.sheetW === ${d0 + 60}`);
@@ -1116,49 +1146,50 @@ describe('10, fix round 1', { skip: browserSkip() }, () => {
       sane(p, 'narrower');
       // a status taken off in the acting panel goes from the row too
       await tap(page, '#acting .nums .st');
-      p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === 2`);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === 5`);
       sane(p, 'one removed');
     });
   });
 
-  // final review, for the GM's eye (Part 5 C1): a boss with four statuses reads them all, on its own second line
-  for (const [w, h] of [[1449, 762], [1280, 762]]) {
-    it(`${w}: four statuses on the Wyrm are all named on its second line; the grip holds, no row clipped`, async () => {
+  // final review, for the GM's eye (Part 5 C1): a boss with four statuses reads them all, on its own second line.
+  // #842 changed this on purpose: at 1449 the Wyrm's narrower row holds four, so six go there (see I1)
+  for (const [w, h, many] of [[1449, 762, SIX], [1280, 762, SIX.slice(0, 4)]]) {
+    it(`${w}: ${many.length} statuses on the Wyrm are all named on its second line; the grip holds, no row clipped`, async () => {
       const run = await start();
       await withPage({ width: w, height: h }, async (page) => {
         let p = await startedFight(page, run);
         const om = p.layout.orderMin;
         const grip = p.layout.grip.shown;
         const wyrm = p.fight.rows.find((r) => r.note === WYRM);
-        const four = ['Frightened', 'Prone', 'Poisoned', 'Restrained'];
-        await fromOther(run, four.map((add) => ({ type: 'status', fight: p.fight.id, row: wyrm.id, add })));
-        p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === 4`);
+        await fromOther(run, many.map((add) => ({ type: 'status', fight: p.fight.id, row: wyrm.id, add })));
+        p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === ${many.length}`);
         p = await until(page, `(p.layout.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}) || {}).line2`);
         const row = p.layout.rows.find((r) => r.id === wyrm.id);
-        for (const x of four) assert.ok(row.line2.includes(x), `${x} on the second line: ${row.line2}`);
+        for (const x of many) assert.ok(row.line2.includes(x), `${x} on the second line: ${row.line2}`);
         // every name is on screen, not clipped: each chip inside the order's box
         const shown = await page.evaluate(`(() => { const o = document.querySelector('#side ol.to').getBoundingClientRect();
           return Array.from(document.querySelectorAll('[data-row2="${wyrm.id}"] .chip'), (c) => { const r = c.getBoundingClientRect();
             return r.width > 0 && r.left >= o.left - 0.5 && r.right <= o.right + 0.5; }); })()`);
-        assert.strictEqual(shown.filter(Boolean).length, 4, `four chips seen: ${shown}`);
+        assert.strictEqual(shown.filter(Boolean).length, many.length, `${many.length} chips seen: ${shown}`);
         assert.strictEqual(p.layout.orderMin, om, 'the order\'s least width did not move');
         assert.strictEqual(p.layout.grip.shown, grip, 'the grip as it was');
         if (w === 1449) assert.strictEqual(p.layout.grip.shown, true, 'the grip shown at 1449');
         // other rows stay one line
         const tall = p.layout.rows.filter((r) => r.id !== wyrm.id && r.line2);
         assert.deepStrictEqual(tall.map((r) => r.name), [], 'no other row has a second line');
-        sane(p, `${w}, four statuses`);
+        sane(p, `${w}, ${many.length} statuses`);
         // a click on a chip there takes the status off
         await tap(page, `[data-row2="${wyrm.id}"] .chip[data-fun]`);
-        p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === 3`);
+        p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === ${many.length - 1}`);
         sane(p, `${w}, one taken off`);
       });
     });
   }
 
-  it('I2: at 1280, Fold on the pane keeps the auto-folded rail folded; the preview sits beside the order, every row in view', async () => {
+  // #842 moved this from 1280 on purpose: the boss fight fits beside the open rail there now; at 1100 the page folds it
+  it('I2: at 1100, Fold on the pane keeps the auto-folded rail folded; the preview sits beside the order, every row in view', async () => {
     const run = await start();
-    await withPage({ width: 1280, height: 762 }, async (page) => {
+    await withPage({ width: 1100, height: 762 }, async (page) => {
       let p = await startedFight(page, run);
       assert.ok(p.layout.railFolded && p.layout.auto.rail);
       await tap(page, '#fPvShow');
@@ -1172,25 +1203,27 @@ describe('10, fix round 1', { skip: browserSkip() }, () => {
       assert.ok(col.left >= order.right - 1, 'beside the order');
       const rows = await rowsInBox(page);
       assert.strictEqual(rows.seen, rows.all, `every row in view: ${JSON.stringify(rows)}`);
-      sane(p, '1280 pane folded with the preview');
+      sane(p, '1100 pane folded with the preview');
     });
   });
 
-  it('M3: at 1100 a pane opened by hand keeps its width as statuses come on', async () => {
+  // #842 moved this from 1100 on purpose: the boss fight keeps its pane open there now; the page folds it narrower
+  it('M3: where the page folds the pane, one opened by hand keeps its width as statuses come on', async () => {
     const run = await start();
     await withPage({ width: 1100, height: 762 }, async (page) => {
-      let p = await startedFight(page, run);
-      assert.ok(p.layout.folded && p.layout.auto.pane);
+      await startedFight(page, run);
+      let { w, p } = await bothFolded(page);
+      sane(p, `${w} both folded`);
       await tap(page, '#paneOpen');
       p = await until(page, '!p.layout.folded');
-      const w = p.layout.sheetW;
-      assert.ok(w >= 260, `the pane ${w} px`);
+      const pw = p.layout.sheetW;
+      assert.ok(pw >= 260, `the pane ${pw} px`);
       const wyrm = p.fight.rows.find((r) => r.note === WYRM);
       await fromOther(run, ['Frightened', 'Prone', 'Poisoned', 'Restrained'].map((add) => ({ type: 'status', fight: p.fight.id, row: wyrm.id, add })));
       p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === 4`);
-      assert.strictEqual(p.layout.sheetW, w, 'the same width');
+      assert.strictEqual(p.layout.sheetW, pw, 'the same width');
       assert.strictEqual(p.layout.folded, false);
-      sane(p, '1100 statuses');
+      sane(p, `${w} statuses`);
     });
   });
 
@@ -1213,14 +1246,17 @@ describe('10, fix round 1', { skip: browserSkip() }, () => {
     });
   });
 
-  it('M5: at 1280 the preview above the order leaves at least 8 rows in view', async () => {
+  // #842 moved this from 1280 on purpose: with the boss row narrower, the preview sits beside the order there (the
+  // middle less the order's least holds its 300 px); at 1200 it does not, so it goes above
+  it('M5: at 1200 the preview above the order leaves at least 8 rows in view', async () => {
     const run = await start();
-    await withPage({ width: 1280, height: 762 }, async (page) => {
+    await withPage({ width: 1200, height: 762 }, async (page) => {
       let p = await startedFight(page, run);
       await tap(page, '#paneFold');
       await until(page, 'p.layout.folded');
       await tap(page, '#railOpen');
       p = await until(page, '!p.layout.railFolded');
+      assert.ok(1200 - 220 - 40 - p.layout.orderMin < 300, `no 300 px beside an order of ${p.layout.orderMin}`);
       await tap(page, '#fPvShow');
       p = await until(page, 'p.layout.pvOpen && p.layout.pvIn === "pvcol"');
       const col = await page.box('#side .pvcol');
@@ -1228,7 +1264,7 @@ describe('10, fix round 1', { skip: browserSkip() }, () => {
       assert.ok(col.bottom <= order.top + 1, 'the preview is above the order here');
       const rows = await rowsInBox(page);
       assert.ok(rows.seen >= 8, `rows in view: ${JSON.stringify(rows)}`);
-      sane(p, '1280 preview above the order');
+      sane(p, '1200 preview above the order');
     });
   });
 
@@ -1240,6 +1276,35 @@ describe('10, fix round 1', { skip: browserSkip() }, () => {
       await dragGrip(page, -40);
       p = await until(page, `p.layout.gripMoves > ${n0}`);
       assert.ok(p.layout.gripMoves - n0 <= 10, `${p.layout.gripMoves - n0} passes for 10 steps`);
+    });
+  });
+});
+
+// #842: a boss's recharge and its Res are spent in the acting panel, not on its row, so a boss fight fits beside the
+// open rail at 1280 x 762 (the row's type-in box on, as these tests have it)
+describe('#842: a boss fight beside the open rail at 1280', { skip: browserSkip() }, () => {
+  it('1280: the rail stays open, every row in view and whole; the Wyrm\'s row has LR and LA, its panel the recharge', async () => {
+    const run = await start();
+    await withPage({ width: 1280, height: 762 }, async (page) => {
+      let p = await startedFight(page, run);
+      assert.strictEqual(p.layout.railFolded, false, `the rail open, the order's least ${p.layout.orderMin}`);
+      assert.strictEqual(p.layout.auto.rail, false, 'the page folded nothing');
+      assert.strictEqual(p.layout.railW, 220);
+      sane(p, '1280 boss fight');
+      const rows = await rowsInBox(page);
+      assert.strictEqual(rows.seen, rows.all, `every row in view: ${JSON.stringify(rows)}`);
+      const wyrm = p.fight.rows.find((r) => r.note === WYRM);
+      const onRow = await page.evaluate(`(() => { const li = document.querySelector('#side ol.to > li[data-frow="${wyrm.id}"]');
+        const n = (s) => li.querySelectorAll(s).length;
+        return { lr: n('[data-flr]'), la: n('[data-fla]'), rch: n('[data-frch]'), res: n('[data-fres]') }; })()`);
+      assert.ok(onRow.lr > 0 && onRow.la > 0, `LR and LA on the row: ${JSON.stringify(onRow)}`);
+      assert.deepStrictEqual([onRow.rch, onRow.res], [0, 0], `no recharge and no Res on the row: ${JSON.stringify(onRow)}`);
+      // its panel, peeked by its name, has the recharge (Cold Breath ✓)
+      await tap(page, `[data-fpeek="${wyrm.id}"]`);
+      p = await until(page, 'p.fight.actingName === "Glacier Wyrm"');
+      const rch = await page.evaluate('Array.from(document.querySelectorAll("#acting [data-frch]"), (b) => b.textContent)');
+      assert.ok(rch.length > 0 && rch.every((t) => /[✓✗]/.test(t)), `the recharge in the panel: ${JSON.stringify(rch)}`);
+      sane(p, '1280 the Wyrm\'s panel');
     });
   });
 });
@@ -1428,12 +1493,14 @@ describe('stat boxes keep the mouse and the keyboard', { skip: browserSkip() }, 
     });
   });
 
-  // final review P4.2: the words are seen at every width, a narrow row's too, on the row's second line
-  it('1100: a bad number\'s words are on screen beside its row, in every layout state', async () => {
+  // final review P4.2: the words are seen at every width, a narrow row's too, on the row's second line. #842 changed
+  // this on purpose: at 1100 the boss fight keeps its pane open now, so the window is the one where the page folds both
+  it('both folded: a bad number\'s words are on screen beside its row, in every layout state', async () => {
     const run = await start();
     await withPage({ width: 1100, height: 762 }, async (page) => {
       await page.focusEvents();
       const p0 = await startedFight(page, run);
+      const { w } = await bothFolded(page);
       const wyrm = p0.fight.rows.find((r) => r.note === WYRM);
       const seen = () => page.evaluate(`(() => { const m = document.querySelector('[data-row2="${wyrm.id}"] .badnum'); if (!m) return null;
         const r = m.getBoundingClientRect(); const o = document.querySelector('#side ol.to').getBoundingClientRect();
@@ -1443,7 +1510,7 @@ describe('stat boxes keep the mouse and the keyboard', { skip: browserSkip() }, 
       await page.type('40x');
       await page.key('Enter');
       const want = { text: 'Not a number: kept as typed', inside: true, top: true };
-      assert.deepStrictEqual(await seen(), want, 'both folded (the page\'s own folds at 1100)');
+      assert.deepStrictEqual(await seen(), want, `both folded (the page's own folds at ${w})`);
       // the pane opened by hand: the narrowest order
       await tap(page, '#paneOpen');
       let p = await until(page, '!p.layout.folded');
@@ -1452,7 +1519,7 @@ describe('stat boxes keep the mouse and the keyboard', { skip: browserSkip() }, 
       await fromOther(run, ['Frightened', 'Prone', 'Poisoned'].map((add) => ({ type: 'status', fight: p.fight.id, row: wyrm.id, add })));
       p = await until(page, `p.fight.rows.find((r) => r.id === ${JSON.stringify(wyrm.id)}).conds.length === 3`);
       assert.deepStrictEqual(await seen(), want, 'with statuses');
-      sane(p, '1100, a bad number');
+      sane(p, `${w}, a bad number`);
       // a number puts it right: the words go
       await tap(page, sel('data-fmax', wyrm.id));
       await page.type('40');
@@ -1988,8 +2055,9 @@ describe('D&D: Tab, held rows and Same for all (step 6b Task 23), by real input'
         await until(page, 'p.fight && p.saved === "Saved" && p.pending === 0');
         const railState = () => page.evaluate(`(() => { const e = document.querySelector('#rail [data-go="beat:${key}"]'); if (!e) return 'none'; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? 'shown' : 'folded'; })()`);
         let railLink = await railState();
-        // the fight's layout folds the rail by itself below 1449 at this height (still the pane's own scroll, not the page's); the GM's way to a jump there is to open it
-        if (width === 1449) assert.strictEqual(railLink, 'shown', 'the rail shows in a fight at 1449');
+        // the fight's layout folds the rail by itself at 1100 (still the pane's own scroll, not the page's); the GM's way to
+        // a jump there is to open it. #842 changed this on purpose: at 1280 the boss fight fits beside the open rail
+        if (width >= 1280) assert.strictEqual(railLink, 'shown', `the rail shows in a fight at ${width}`);
         else {
           assert.strictEqual(railLink, 'folded', `${width}: the rail starts folded in a fight`);
           await tap(page, '#railOpen');

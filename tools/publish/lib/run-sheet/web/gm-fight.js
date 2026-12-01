@@ -614,7 +614,10 @@
     if (r.lrMax) c.push(`<button type="button" class="cnt ${r.lr ? '' : 'spent'}" data-flr="${esc(r.id)}" title="${r.lr ? 'Spend one Legendary Resistance' : 'None left. Click: back to full'}">${long ? 'Legendary Resistance' : 'LR'} ${r.lr}/${r.lrMax}</button>`);
     if (r.laMax && !long) c.push(`<button type="button" class="cnt ${r.la ? '' : 'spent'}" data-fla="${esc(`${r.id}|1`)}" ${r.la ? '' : 'disabled'} title="Spend one legendary action (they come back on its turn)">LA ${r.la}/${r.laMax}</button>`);
     if (r.laMax && long) c.push(`<span class="cnt">Legendary actions ${r.la}/${r.laMax}</span><button type="button" data-fla="${esc(`${r.id}|1`)}" ${r.la >= 1 ? '' : 'disabled'}>spend 1</button><button type="button" data-fla="${esc(`${r.id}|2`)}" ${r.la >= 2 ? '' : 'disabled'}>spend 2</button>`);
-    for (const x of r.recharge || []) {
+    // a recharge (a breath weapon) is rolled and spent on the creature's own turn, when its panel is up: the panel only,
+    // so a boss's row fits beside the open rail at 1280 px (#842). Legendary resistance and actions stay on the row:
+    // they are spent on other creatures' turns.
+    for (const x of long ? r.recharge || [] : []) {
       const rolled = long && x.rolled ? ` (recharge roll ${x.rolled.roll})` : '';
       c.push(`<button type="button" class="cnt ${x.ready ? '' : 'spent'}" data-frch="${esc(`${r.id}|${x.name}`)}" title="${esc(x.name)}: ${x.ready ? 'ready. Click: spent' : 'spent. Click: ready again'}">${esc(x.name)} ${x.ready ? '✓' : '✗'}${rolled}</button>`);
     }
@@ -718,19 +721,21 @@
       const pend = dmgOn ? ui.dmg.entry : ui.pending[r.id] || (ui.refused[r.id] && ui.refused[r.id].words);
       // a caster's box says how a spell is paid (GURPS's `✦ f-3`)
       const ph = (r.caster && w.casterPlaceholder) || w.entryPlaceholder || '-37/+8/t5';
-      // with no ½ or Res beside it, the box is as wide as the system's placeholder, so all of it shows, with a little
+      // with no ½ beside it, the box is as wide as the system's placeholder, so all of it shows, with a little
       // room after its last letter (Task 37 fix round: it ran into the HP figure)
       const wide = tg.half ? '' : ` style="width: calc(${ph.length}ch + 12px)"`;
       // its title: the words in it, whole (a narrow box clips a long place, Task 25), else what it takes: the system's
       // whole hint where its placeholder is a short one (CoC's `-7 / +3…`), read out as the box's description too, so
       // hovering or a screen reader finds it (Task 38)
       const hint = tg.half ? '' : dmgOn ? DMG_HINT : (w.entryHint || ph);
-      const tip = String(pend || '').trim() || hint;
+      // Resisted is a standing state, turned on and off in the panel (#842: the row's Res made a boss's row too wide for
+      // the open rail at 1280 px; with no box the row never had one); the box says so while it is on
+      const resTip = tg.resisted && r.resisted ? 'Resisted: every hit halved (the panel turns it off)' : '';
+      const tip = [String(pend || '').trim() || hint, resTip].filter(Boolean).join('. ');
       const desc = hint && w.entryHint ? ` aria-description="${esc(hint)}"` : '';
       if (rowBox()) {
         h += `<input class="hpin${pend && !dmgOn ? ' pending' : ''}${dmgOn ? ' dmg' : ''}" data-fhp="${esc(r.id)}" data-tip="${esc(hint)}" value="${esc(pend || '')}" placeholder="${esc(dmgOn ? DMG_PLACEHOLDER : ph)}"${wide}${tip ? ` title="${esc(tip)}"` : ''}${desc} autocomplete="off" aria-label="Damage or healing for ${esc(r.gmName)}">`;
         if (tg.half) h += `<button type="button" class="tg ${half ? 'on' : ''}" ${ui.area ? 'data-fahalf' : 'data-fhalf'}="${esc(r.id)}" aria-pressed="${!!half}" title="${ui.area ? 'Half for this area: a save' : 'Half: the next hit only (a save)'}">½</button>`;
-        if (tg.resisted) h += `<button type="button" class="tg ${r.resisted ? 'on' : ''}" data-fres="${esc(r.id)}" aria-pressed="${!!r.resisted}" title="Resisted: every hit halved until turned off">Res</button>`;
       } else if (ui.area && tg.half) {
         // the box is in the panel (#916); an area's own ½ stays on the row, where the area's rows are ticked
         h += `<button type="button" class="tg ${half ? 'on' : ''}" data-fahalf="${esc(r.id)}" aria-pressed="${!!half}" title="Half for this area: a save">½</button>`;
@@ -2120,7 +2125,12 @@
   }
   function panelDmgHTML(f, r) {
     const rowLine = `<label class="rowbox" title="The vault's setting (vault.run_sheet.row_damage_box): every window shows it"><input type="checkbox" data-frowbox="1"${rowBox() ? ' checked' : ''}> Type-in damage box on each row</label>`;
-    if (rowBox()) return r.kind === 'lair' ? '' : `<div class="pdmg pset">${rowLine}</div>`;
+    // with the row's box on, the amount is typed on the row; Resisted, a standing state, is set here (#842: it left the row)
+    if (rowBox()) {
+      if (r.kind === 'lair') return '';
+      const res = toggles().resisted && r.in && isNum(r.hp) ? `<button type="button" class="tg ${r.resisted ? 'on' : ''}" data-fres="${esc(r.id)}" aria-pressed="${!!r.resisted}" title="Resisted: every hit halved until turned off">Res</button>` : '';
+      return `<div class="pdmg pset">${rowLine}${res}</div>`;
+    }
     // the row an exchange's damage is owed to (CoC), else the one the panel shows
     const owed = ui.dmg && ui.dmg.fight === f.id ? viewRow(ui.dmg.on) : null;
     const t = owed || r;

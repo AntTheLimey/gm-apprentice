@@ -1043,6 +1043,8 @@ describe('sides by colour', { skip: browserSkip() }, () => {
 
 // Task 37 fix rounds 2 and 3: the box, ½ and Res never overlap, focused or not, and the box's focus ring clears ½.
 // Fix round 3 moved ½ and Res 3px on purpose (a named D&D change): on main the ring reached 2px over ½'s border.
+// #842 changed this on purpose: Res left the row (a boss's row did not fit beside the open rail at 1280 px) and is
+// in the acting panel's damage controls only; the box and ½ still never overlap, and the row has no Res at all.
 describe('D&D entry box, ½ and Res never overlap (step 6b Task 37 fix round 2)', { skip: browserSkip() }, () => {
   const clash = (page) => page.evaluate(`(() => {
     const out = [];
@@ -1059,13 +1061,16 @@ describe('D&D entry box, ½ and Res never overlap (step 6b Task 37 fix round 2)'
     return out;
   })()`);
   for (const [w, h] of [[1449, 762], [1280, 762], [1100, 762]]) {
-    it(`${w}: every row's box, ½ and Res side by side, focused and not`, async () => {
+    it(`${w}: every row's box and ½ side by side, focused and not; Res in the panel, never on a row`, async () => {
       const run = await start();
       await withPage({ width: w, height: h }, async (page) => {
         const { p } = await started(page, run);
-        // clash() reports nothing when the controls are missing: some row must draw its box, ½ and Res
-        const drawn = await page.evaluate(`Array.from(document.querySelectorAll('#side ol.to > li[data-frow] input.hpin')).filter((b) => b.parentElement.querySelector('[data-fhalf]') && b.parentElement.querySelector('[data-fres]')).length`);
-        assert.ok(drawn > 0, `${w}: a row draws its HP box with ½ and Res`);
+        // clash() reports nothing when the controls are missing: some row must draw its box and ½
+        const drawn = await page.evaluate(`Array.from(document.querySelectorAll('#side ol.to > li[data-frow] input.hpin')).filter((b) => b.parentElement.querySelector('[data-fhalf]')).length`);
+        assert.ok(drawn > 0, `${w}: a row draws its HP box with ½`);
+        // #842: no row draws Res; the acting panel's damage controls do
+        assert.strictEqual(await page.evaluate(`document.querySelectorAll('#side ol.to > li[data-frow] [data-fres]').length`), 0, `${w}: no Res on any row`);
+        assert.ok(await page.evaluate(`Boolean(document.querySelector('#acting .pdmg [data-fres]'))`), `${w}: Res in the acting panel's damage controls`);
         assert.deepStrictEqual(await clash(page), [], `${w}: nothing focused`);
         let focused = 0;
         for (const r of p.fight.rows.filter((x) => x.in && x.hp !== null && x.hp !== undefined)) {
@@ -1077,6 +1082,17 @@ describe('D&D entry box, ½ and Res never overlap (step 6b Task 37 fix round 2)'
           assert.deepStrictEqual(await clash(page), [], `${w}: ${r.name}'s box focused`);
         }
         assert.ok(focused > 0, `${w}: at least one HP box was focused and measured`);
+        // the panel's Res turns its row's Resisted on, by a real click; its box then says so (#842)
+        if (w === 1449) {
+          // the row the panel shows (clicking the boxes above may have moved it off the acting row)
+          await settled(page);
+          const acting = await page.evaluate(`document.querySelector('#acting .pdmg [data-fres]').dataset.fres`);
+          const hit = await page.click('#acting .pdmg [data-fres]');
+          assert.ok(hit.inView && hit.hit, `the click lands on the panel's Res: ${JSON.stringify(hit)}`);
+          await page.waitFor(`document.querySelector('#acting .pdmg [data-fres]').getAttribute('aria-pressed') === 'true'`, 5000);
+          await settled(page);
+          assert.match(await page.evaluate(`document.querySelector('[data-fhp="${acting}"]').title`), /Resisted: every hit halved/);
+        }
       });
     });
   }
