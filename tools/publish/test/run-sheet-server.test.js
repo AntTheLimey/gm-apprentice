@@ -2554,10 +2554,10 @@ describe('hello carries the run sheet settings', () => {
     const first = await helloOf(run);
     assert.deepStrictEqual([first.settings.oneSection, first.settings.rowDamageBox, first.settings.sideColours.preset], [false, false, 'pens']);
     const cfg = YAML.parse(fs.readFileSync(cfgPath(vault), 'utf8'));
-    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), one_section: true, row_damage_box: true } };
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), one_section: true, row_damage_box: true, side_colours: 'colour_blind' } };
     fs.writeFileSync(cfgPath(vault), YAML.stringify(cfg));
     const next = await helloOf(run);
-    assert.deepStrictEqual([next.settings.oneSection, next.settings.rowDamageBox], [true, true]);
+    assert.deepStrictEqual([next.settings.oneSection, next.settings.rowDamageBox, next.settings.sideColours.preset], [true, true, 'colour_blind']);
   });
 
   it('a vault whose settings cannot be read still says hello, with no settings', async () => {
@@ -2566,5 +2566,7 @@ describe('hello carries the run sheet settings', () => {
     fs.writeFileSync(cfgPath(vault), 'vault: [unclosed\n');
     const h = await helloOf(run);
     assert.ok(h && h.serverId, 'hello came');
+    // no defaults in their place: the page keeps what it shows
+    assert.strictEqual(h.settings, undefined);
   });
 });
