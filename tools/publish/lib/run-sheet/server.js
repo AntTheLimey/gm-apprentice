@@ -654,6 +654,34 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     return false;
   }
 
+  // A run sheet switch's route: { on: true | false } written to the vault setting `name`, answered with the model's
+  // `key` read again, and every open page told by the event `event`.
+  function switchRoute(routePath, name, event, key) {
+    return {
+      method: 'POST',
+      path: routePath,
+      handle: (req, res) => {
+        withJson(req, res, (msg) => {
+          if (!msg || typeof msg.on !== 'boolean') { json(res, 400, { error: 'the body needs { on: true | false }' }); return; }
+          if (siteToolStops(res)) return;
+          try { applyChanges(vaultRoot, [{ op: 'set', name, value: msg.on }]); } catch (err) {
+            json(res, 400, { error: (err && err.refusals && err.refusals.join('\n')) || String((err && err.message) || err).split('\n')[0] });
+            return;
+          }
+          let model;
+          try { ({ model } = loadModel()); } catch {
+            json(res, 200, { on: msg.on, note: 'saved, but the sheet could not be re-read' });
+            // the vault holds the new value, so every other window draws it too (#937 review)
+            broadcast(event, { on: msg.on });
+            return;
+          }
+          json(res, 200, { on: model[key] });
+          broadcast(event, { on: model[key] });
+        });
+      },
+    };
+  }
+
   const ROUTES = [
     { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/gm.html' }, res) },
     { method: 'GET', prefix: '/web/', handle: (req, res, u) => webFiles({ method: 'GET', url: u.raw.slice('/web'.length) }, res) },
@@ -834,29 +862,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         });
       },
     },
-    {
-      method: 'POST',
-      path: '/api/settings/row-damage-box',
-      handle: (req, res) => {
-        withJson(req, res, (msg) => {
-          if (!msg || typeof msg.on !== 'boolean') { json(res, 400, { error: 'the body needs { on: true | false }' }); return; }
-          if (siteToolStops(res)) return;
-          try { applyChanges(vaultRoot, [{ op: 'set', name: 'vault.run_sheet.row_damage_box', value: msg.on }]); } catch (err) {
-            json(res, 400, { error: (err && err.refusals && err.refusals.join('\n')) || String((err && err.message) || err).split('\n')[0] });
-            return;
-          }
-          let model;
-          try { ({ model } = loadModel()); } catch {
-            json(res, 200, { on: msg.on, note: 'saved, but the sheet could not be re-read' });
-            // the vault holds the new value, so every other window draws it too (#937 review)
-            broadcast('row-damage-box', { on: msg.on });
-            return;
-          }
-          json(res, 200, { on: model.rowDamageBox });
-          broadcast('row-damage-box', { on: model.rowDamageBox });
-        });
-      },
-    },
+    // the run sheet's on-off settings: the rows' damage box (#916), the middle's one section at a time (#918)
+    switchRoute('/api/settings/row-damage-box', 'vault.run_sheet.row_damage_box', 'row-damage-box', 'rowDamageBox'),
+    switchRoute('/api/settings/one-section', 'vault.run_sheet.one_section', 'one-section', 'oneSection'),
     {
       method: 'POST',
       path: '/api/settings/side-colours',

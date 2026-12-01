@@ -311,6 +311,21 @@
     indicator();
     if (!G.resyncTimer) G.resyncTimer = setTimeout(resync, 2000);
   }
+  // The vault's run sheet settings read again (a reconnect, #941 review): each one that changed is applied the way its
+  // own event would have applied it (update() for a redraw, so typing, focus and caret survive).
+  async function settingsAgain() {
+    let m;
+    try { m = (await getJson('/api/model')).model; } catch (e) { return; }
+    if (!G.model || !m) return;
+    if (typeof m.oneSection === 'boolean' && m.oneSection !== Boolean(G.model.oneSection)) oneSectionTurned(m.oneSection);
+    if (typeof m.rowDamageBox === 'boolean' && m.rowDamageBox !== Boolean(G.model.rowDamageBox)) {
+      for (const p of parts) if (p.rowBoxChanged) p.rowBoxChanged(m.rowDamageBox);
+      G.model.rowDamageBox = m.rowDamageBox;
+      update();
+    }
+    const c = readChoice(m.sideColours);
+    if (c && JSON.stringify(c) !== JSON.stringify(readChoice(G.model.sideColours))) { G.model.sideColours = c; dropKept(); applySides(); }
+  }
   async function resync() {
     G.resyncTimer = null;
     let st;
@@ -351,6 +366,9 @@
     const data = (ev) => { try { return JSON.parse(ev.data); } catch (e) { return {}; } };
     es.addEventListener('hello', (ev) => {
       const d = data(ev);
+      // a hello after the first is a reconnect: a setting another window changed meanwhile sent its event to nobody
+      if (G.helloSeen) settingsAgain();
+      G.helloSeen = true;
       const restarted = G.serverId && d.serverId && d.serverId !== G.serverId;
       serverIs(d.serverId); // first: a new server's revs say nothing of what the old one answered
       if (typeof d.savedRev === 'number') saved(d.savedRev);
@@ -382,6 +400,12 @@
       G.model.rowDamageBox = d.on;
       // update(), not render(): a jot or a box being typed in keeps its words, focus and caret (#937 review)
       update();
+    });
+    // Another window turned one section at a time on or off (#918): the vault's answer, drawn here too.
+    es.addEventListener('one-section', (ev) => {
+      const d = data(ev);
+      if (!G.model || typeof d.on !== 'boolean' || Boolean(G.model.oneSection) === d.on) return;
+      oneSectionTurned(d.on);
     });
     es.addEventListener('save-failed', () => { G.saveFailed = true; indicator(); });
     es.addEventListener('state', (ev) => {
@@ -786,6 +810,7 @@
     wantFocus = key;
     const el = key && document.querySelector(key);
     if (!el) return null;
+    reveal(el);
     el.focus({ preventScroll: false });
     if (el.select) el.select();
     return el;
@@ -876,6 +901,7 @@
     for (const part of parts) if (!G.pane && part.pane) G.pane = part.pane(d) || null;
     $('#rail').innerHTML = railHTML(d);
     $('#sheet').innerHTML = sheetHTML(d);
+    applyOneSection();
     placeFind();
     renderSide(d);
     if (G.pane && wasPane) $('#sheet').scrollTop = sheetTop;
@@ -924,6 +950,8 @@
     let h = '<button type="button" class="railstrip" id="railOpen" title="Open the run list" aria-label="Open the run list">⟩</button>';
     h += '<div class="hd rhd">Run sheet<button type="button" id="railFold" title="Fold the run list to a thin strip" aria-label="Fold the run list">⟨</button></div>';
     h += pinnedHTML();
+    // one section at a time (#918): every section has its link, the Brief too
+    if (oneSection() && briefKeys().length) h += '<a data-go="brief">Brief</a>';
     h += RAIL_TOP.map(([id, t]) => `<a data-go="${id}">${t}</a>`).join('');
     h += beats.map((b) => {
       const here = pcsAtBeat(b.key);
@@ -934,7 +962,7 @@
     if (canGoOff.length) h += `<div class="offs">${canGoOff.map((p) => `<button class="mini" type="button" data-off="${esc(p.note)}" title="Move ${esc(nameOf(p.note))} off-screen">${esc(first(nameOf(p.note)))}</button>`).join('')}</div>`;
     if (unplaced.length) h += `<a class="b" title="PCs the sheet has not placed at any beat yet">Not placed yet${faces(unplaced)}</a>`;
     h += RAIL_END.map(([id, t]) => `<a data-go="${id}">${t}</a>`).join('');
-    return h;
+    return h + oneSectionBox();
   }
 
   // What a part puts above a beat (the After the fight box).
@@ -945,6 +973,8 @@
     return `<section class="s" id="${id}">${btns ? `<div class="sbar"><h2>${title}</h2>${btns}</div>` : `<h2>${title}</h2>`}${body}</section>`;
   };
   const BRIEF_LABELS = { overview: 'Overview', world: 'World', stops: 'Good places to stop' };
+  // the Brief's parts that have words
+  const briefKeys = () => { const b = (G.model && G.model.brief) || {}; return Object.keys(b).filter((k) => !k.endsWith('Html') && b[`${k}Html`]); };
 
   // The right pane in a fight: a strip for when it is folded, a bar (the fight's title, the way back, Fold ⟩), then
   // the cut, the whole beat, or the whole sheet (G.ui.pane: cut, beat, whole).
@@ -970,7 +1000,7 @@
     if (!G.tableLog) h += G.tableLogOnFirst
       ? '<div class="nolog"><b>No Table Log yet:</b> it is filed on the first thing that happens at the table, so a look leaves nothing in the vault.</div>'
       : '<div class="nolog"><b>No Table Log note yet:</b> start it with <code>gma table</code> to have the record written. The sheet keeps what you do meanwhile.</div>';
-    const brief = Object.keys(m.brief || {}).filter((k) => !k.endsWith('Html') && m.brief[`${k}Html`]);
+    const brief = briefKeys();
     if (brief.length) h += sec('brief', 'Brief', brief.map((k) => `<h4 class="lab">${esc(BRIEF_LABELS[k] || k)}</h4>${m.brief[`${k}Html`]}`).join(''));
     h += sec('handover', 'Hand over', handoverHTML(d));
     h += sec('pcs', 'The PCs', pcsHTML());
@@ -1022,10 +1052,14 @@
     const off = pcs().filter((p) => { const x = posOf(p.note); return x && x.off; }).map((p) => p.note);
     if (off.length) h += `<div class="b rg">Off-screen${faces(off)}</div>`;
     h += '<a data-go="coming">Coming up</a>';
+    // one section at a time (#918): every section has its link, the cards' own and the two folded below them too
+    const one = oneSection();
+    if (one) h += '<a data-go="scenes">Possible scenes</a>';
     if (rk.here.length) h += `<div class="hd">Here</div>${rk.here.map(card).join('')}`;
     if (rk.could.length) h += `<div class="hd">Could come to them</div>${rk.could.map(card).join('')}`;
+    if (one) h += '<a data-go="background">Background</a><a data-go="last">Last time · World</a>';
     h += RAIL_REC_END.map(([id, t]) => `<a data-go="${id}">${t}</a>`).join('');
-    return h;
+    return h + oneSectionBox();
   }
 
   const filedNow = () => Boolean((G.session && G.session.filed) || (G.state && G.state.filed));
@@ -2120,6 +2154,7 @@
       openPane();
       update();
       const el = document.getElementById(id);
+      reveal(el);
       if (el && sheet.contains(el) && fightLayout()) {
         const bar = sheet.querySelector('.rbar');
         sheet.scrollTop += el.getBoundingClientRect().top - sheet.getBoundingClientRect().top - (bar ? bar.offsetHeight : 0) - 8;
@@ -2128,8 +2163,103 @@
       return;
     }
     const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ block: 'start' });
+    if (!el) return;
+    reveal(el);
+    el.scrollIntoView({ block: 'start' });
   }
+
+  // ------------------------------------------------------------------ one section at a time (#918)
+  // The vault's setting (vault.run_sheet.one_section, off unless set): the middle holds only the section picked in the
+  // rail, and the rail marks it. Whatever jumps to, focuses or scrolls to a thing in a section not shown (a rail link, End
+  // of night, Move them, a new beat, the fight's End) shows that section first (`reveal`). The section shown is kept per
+  // session in this browser (`mem` 'section'); one never kept, or no longer on the sheet, is the first. The hiding is
+  // gm.css's, and only beside the rail: one column (1000 wide and under) has no rail to pick from, so it stays the long
+  // scroll. Elements above the sections (the fight's cut or strip, the title box, a note the Plan changed) always show.
+  const oneSection = () => Boolean(G.model && G.model.oneSection);
+  const SECTION = '#sheet > section.s[id]';
+  const sectionsNow = () => Array.from(document.querySelectorAll(SECTION));
+  function wantedSection() {
+    const u = G.ui.section;
+    return u && u.stateId === G.stateId ? u.id : mem.get('section');
+  }
+  function keepSection(id) {
+    G.ui.section = { stateId: G.stateId, id };
+    mem.set('section', id);
+  }
+  // The section shown, or null (the setting off, or a sheet with no sections: the fight's cut or beat).
+  function shownSection() {
+    if (!oneSection()) return null;
+    const list = sectionsNow();
+    const want = wantedSection();
+    return list.find((x) => x.id === want) || list[0] || null;
+  }
+  function applyOneSection() {
+    const sheet = $('#sheet');
+    if (!sheet) return;
+    const cur = shownSection();
+    sheet.classList.toggle('onesec', oneSection());
+    for (const x of sectionsNow()) x.classList.toggle('cur', x === cur);
+    document.querySelectorAll('#rail a[data-go]').forEach((a) => {
+      const here = Boolean(cur) && a.dataset.go === cur.id;
+      a.classList.toggle('cur', here);
+      if (here) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+    });
+  }
+  // An element in a section not shown: that section is shown, and kept. True when it changed.
+  function reveal(el) {
+    if (!el || !oneSection() || !el.closest) return false;
+    const x = el.closest(SECTION);
+    if (!x || x.classList.contains('cur')) return false;
+    keepSection(x.id);
+    applyOneSection();
+    probe();
+    return true;
+  }
+  // The section the GM is reading in the long scroll: the first whose bottom is below the sticky header.
+  // The one holding the box being typed in comes first, so turning the setting on (here or from another window) never
+  // hides it; else the one across a line a third of the way down the window, so a sliver of the section above, left
+  // under the header, does not win (#918 review, both reviewers).
+  function sectionInView() {
+    const list = sectionsNow();
+    const a = document.activeElement;
+    const typing = a && a !== document.body && a.closest && a.closest(SECTION);
+    if (typing && list.includes(typing)) return typing;
+    const top = ($('#top') || { offsetHeight: 0 }).offsetHeight;
+    const line = top + (window.innerHeight - top) / 3;
+    return list.find((x) => { const r = x.getBoundingClientRect(); return r.top <= line && r.bottom > line; })
+      || list.find((x) => x.getBoundingClientRect().bottom > top + 8) || null;
+  }
+  // The setting turned (here, or the vault's answer for another window): the GM stays on what he was reading. On, the
+  // section in view is the one shown; off, the long scroll comes back at the section that was shown.
+  function oneSectionTurned(on) {
+    const from = on ? sectionInView() : shownSection();
+    if (on && from) keepSection(from.id);
+    G.model.oneSection = on;
+    // update(), not render(): a jot or a box being typed in keeps its words, focus and caret
+    update();
+    // one column (no rail): the sheet was the long scroll all along, so the GM stays where he is (#918 review, Codex)
+    const at = from && window.innerWidth > NARROW && document.getElementById(from.id);
+    const top = at ? at.getBoundingClientRect().top : 0;
+    if (at && (top < ($('#top') || { offsetHeight: 0 }).offsetHeight || top >= window.innerHeight)) at.scrollIntoView({ block: 'start' });
+    probe();
+  }
+  async function setOneSection(on) {
+    let why = null;
+    let out = null;
+    try {
+      const res = await fetch('/api/settings/one-section', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });
+      try { out = await res.json(); } catch (e) { /* not JSON */ }
+      if (!res.ok) why = (out && out.error) || `the server answered ${res.status}`;
+    } catch (e) { why = `the server did not answer (${e.message})`; }
+    if (why || !out || typeof out.on !== 'boolean') {
+      note(`One section at a time could not be saved to the vault: ${why || 'no answer'}.`, { kind: 'bad', id: `onesec:${why}` });
+      update(); // the box goes back to what the vault holds
+      return;
+    }
+    if (out.note) note(String(out.note), { id: `onesec:${out.note}` });
+    if (out.on !== oneSection()) oneSectionTurned(out.on); else update();
+  }
+  const oneSectionBox = () => `<label class="onesec" title="The vault's setting (vault.run_sheet.one_section): every window shows it"><input type="checkbox" id="oneSec"${oneSection() ? ' checked' : ''}> One section at a time</label>`;
 
   // ------------------------------------------------------------------ the fight's layout (plan 6a Task 10)
   // In a fight the page is four columns: the rail | the order and the acting panel | the grip | the right pane.
@@ -2912,6 +3042,7 @@
     const d = t.dataset || {};
     // the browser's change for an end-panel box a redraw removes, just sent by `update`: not twice
     if (drawing && t.matches && t.matches(COMMIT_ON_CHANGE) && d.sent !== undefined && d.sent === t.value) return;
+    if (t.id === 'oneSec') { setOneSection(Boolean(t.checked)); return; }
     if (d.loot) {
       const b = beatOfKey(d.beat);
       const tr = b && b.treasure.find((x) => x.key === d.loot);
@@ -2981,6 +3112,8 @@
       jots: Array.from(document.querySelectorAll('#sheet ul.jots:not(#tonight) li > span:not(.tm)'), (el) => el.textContent),
       tonight: Array.from(document.querySelectorAll('#tonight li > span:not(.tm)'), (el) => el.textContent),
       requests: { ...requests }, view: G.view, focusGroup: G.state ? focusedGroup() : null,
+      // one section at a time (#918): the setting, and the section shown (null with it off)
+      oneSection: oneSection(), section: (shownSection() || {}).id || null,
     };
     // one part's probe throwing must not freeze the rest: its message goes to dataset.probeError (tests only)
     for (const part of parts) {
@@ -3005,6 +3138,8 @@
     // a press of the main button is held (its redraws wait for the release): the one press state parts read
     pressing: () => press.on,
     focusTo,
+    // a thing in a section one section at a time does not show: its section is shown first (#918)
+    reveal,
     parts,
     // helpers the parts share with the page
     esc, armBtn, armed, link, face, nameOf, getJson, ptAltHTML, PT_TITLE, focusedGroup, focusedPcGroup, groups, groupLabel, note, probe, cueHTML, unmaskOf, isUnmasked,

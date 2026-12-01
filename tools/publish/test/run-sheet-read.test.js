@@ -1116,6 +1116,19 @@ describe('the rows\' damage box setting', () => {
   });
 });
 
+// #918: the middle's one section at a time, a vault setting beside the rows' damage box
+describe('the one-section setting', () => {
+  it('the model carries oneSection: off unless the vault says true', () => {
+    assert.strictEqual(readRunSheet(copy(), PLAN, { party: PARTY }).oneSection, false);
+    const dir = copy();
+    writeSettings(dir, { 'vault.system': 'dnd5e', 'vault.run_sheet.one_section': true });
+    assert.strictEqual(readRunSheet(dir, PLAN, { party: PARTY }).oneSection, true);
+    const off = copy();
+    writeSettings(off, { 'vault.system': 'dnd5e', 'vault.run_sheet.one_section': false });
+    assert.strictEqual(readRunSheet(off, PLAN, { party: PARTY }).oneSection, false);
+  });
+});
+
 // plan 6a Task 8: the side colours are a vault setting
 describe('side colours', () => {
   it('the model carries sideColours', () => {

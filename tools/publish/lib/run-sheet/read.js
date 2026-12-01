@@ -25,7 +25,7 @@ const { loadPublishConfig } = require('../config');
 const { unmaskedPlayAsOf } = require('./people-from-notes');
 const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
-const { readSideColours, readRowDamageBox } = require('./side-colours');
+const { readSideColours, readRowDamageBox, readOneSection } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
 const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
 const { canonicalNfc } = require('../unicode');
@@ -181,6 +181,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   let publishConfig = {};
   let sideColours = readSideColours({}).sideColours;
   let rowDamageBox = false;
+  let oneSection = false;
   try {
     // Settings values are nested by group: `vault.system` is values.vault.system.
     const settingsRead = readSettings({ vaultPath, deps });
@@ -194,6 +195,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     sideColours = colours.sideColours;
     add(colours.warnings);
     rowDamageBox = readRowDamageBox(values);
+    oneSection = readOneSection(values);
     const site = values.player_site || {};
     publishConfig = site;
     if (typeof site.title === 'string' && site.title.trim()) campaign = site.title.trim();
@@ -431,6 +433,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     withheldWords,
     sideColours,
     rowDamageBox,
+    oneSection,
     plan,
     session: { index: sessionIndex, title, chapter, number },
     brief: { overview: joined('overview'), world: joined('world'), stops: joined('stops') },

@@ -1,6 +1,7 @@
 'use strict';
 // The run sheet's side colours: a vault setting (vault.run_sheet.side_colours and .own_colours.*), read into the
-// model and written by the server's settings route. The rows' damage box (vault.run_sheet.row_damage_box) is read here too.
+// model and written by the server's settings route. The rows' damage box (vault.run_sheet.row_damage_box) and the
+// middle's one section at a time (vault.run_sheet.one_section) are read here too.
 const { getPath } = require('../settings/types');
 const { REGISTRY } = require('../settings/registry');
 
@@ -32,5 +33,7 @@ function readSideColours(values) {
 
 // The fight rows' type-in damage box (#916), a vault setting beside the colours: on only when the vault says true.
 const readRowDamageBox = (values) => (getPath(values, ['vault', 'run_sheet']) || {}).row_damage_box === true;
+// The middle's one section at a time (#918), the same way: on only when the vault says true.
+const readOneSection = (values) => (getPath(values, ['vault', 'run_sheet']) || {}).one_section === true;
 
-module.exports = { SIDES, HEX, PRESETS, SITE_TOOL_FROM, DEFAULT_OWN, readSideColours, readRowDamageBox };
+module.exports = { SIDES, HEX, PRESETS, SITE_TOOL_FROM, DEFAULT_OWN, readSideColours, readRowDamageBox, readOneSection };

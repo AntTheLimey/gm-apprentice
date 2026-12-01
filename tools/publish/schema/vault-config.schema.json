@@ -184,6 +184,22 @@
                   "type": "null"
                 }
               ]
+            },
+            "one_section": {
+              "description": "Whether the run sheet's middle shows one section at a time, the one picked in the left rail. Off, it is one long scroll of every section, and the rail jumps within it",
+              "default": false,
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*(?:[tT][rR][uU][eE]|[yY][eE][sS]|[oO][nN]|[fF][aA][lL][sS][eE]|[nN][oO]|[oO][fF][fF])\\s*$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },
