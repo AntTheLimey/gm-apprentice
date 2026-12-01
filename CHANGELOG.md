@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.176] — 2026-12-01
+
+### Added
+
+- The run sheet: "One section at a time", a tick box at the foot of the left rail, shows only the section you pick in the rail instead of the whole sheet as one long scroll. It is saved with the vault, every open window follows it, the section you were on comes back after a reload, and a narrow window keeps the long scroll.
+
 ## [1.12.175] — 2026-12-01
 
 ### Changed
