@@ -44,8 +44,15 @@ function withSystem(dir, id) {
 }
 
 // Deletes a copy (its temp folder too).
+// A copy lives one folder down in its own temp folder (copyFixture), so that folder goes. Never the system's temp
+// folder itself: a vault made straight in it (not by copyFixture) once had its cleanup empty the Mac's temp folder (#918).
 function removeFixture(dir) {
-  fs.rmSync(path.dirname(dir), { recursive: true, force: true, maxRetries: 3 });
+  const parent = path.resolve(path.dirname(dir));
+  const tmp = new Set([path.resolve(os.tmpdir()), fs.realpathSync(os.tmpdir())]);
+  if (tmp.has(parent) || tmp.has(fs.existsSync(parent) ? fs.realpathSync(parent) : parent) || parent === path.parse(parent).root) {
+    throw new Error(`removeFixture: ${dir} is not inside a temp folder of its own; removing its parent would remove ${parent}`);
+  }
+  fs.rmSync(parent, { recursive: true, force: true, maxRetries: 3 });
 }
 
 module.exports = { copyFixture, withSystem, removeFixture, FIXTURES };
