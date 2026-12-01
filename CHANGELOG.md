@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.181] — 2026-12-01
+
+### Changed
+
+- The run sheet (D&D): a boss's row fits beside the open left rail at 1280 px. A recharge (a breath weapon) and Resisted are set in the creature's panel, not on its row; legendary resistance and actions stay on the row. With the type-in damage box on, a resisted row's box has a tinted border and says so on hover.
+
 ## [1.12.180] — 2026-12-01
 
 ### Added
