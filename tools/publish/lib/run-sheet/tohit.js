@@ -26,11 +26,13 @@ const LEVEL_MIN = 1;
 const LEVEL_MAX = 99;
 const TYPED_NAME = 'Typed skill';
 const NAME_MAX = 60;
+const DAMAGE_MAX = 40;
 
-// A typed skill's data block: one Melee or Ranged Attacks row whose Skill cell is the level. Throws, with words
+// A typed skill's data block: one Melee or Ranged Attacks row whose Skill cell is the level (and its Damage cell the
+// damage, when one is given). Throws, with words
 // for the GM, on a level that is not a whole number the builder reads as typed. The builder's report (it calls a
 // bare number a fault on a sheet) is never asked for: a typed skill is no sheet [D8].
-function typedTohit({ name, type, level } = {}) {
+function typedTohit({ name, type, level, damage } = {}) {
   const t = type === 'ranged' ? 'ranged' : type === 'melee' ? 'melee' : null;
   if (!t) throw new Error('the type is melee or ranged');
   const n = typeof level === 'number' ? level : typeof level === 'string' && /^\s*\d+\s*$/.test(level) ? Number(level) : NaN;
@@ -38,7 +40,9 @@ function typedTohit({ name, type, level } = {}) {
   const named = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '';
   // a name the builder would read as a split link or a sheet marker is said plainly
   const weapon = named.replace(/[[\]|*◇◆†‡]/g, '').trim() || TYPED_NAME;
-  return buildTohitData({ [t]: [{ weapon, skill: String(n) }] }, { pcSlug: 'typed', campaignId: '' });
+  // a foe's weapon damage as written (#917: `sw+1 cut`, or the dice its ST gives), shown as the sheet's Damage cell is
+  const dmg = typeof damage === 'string' ? damage.replace(/\s+/g, ' ').replace(/[[\]|]/g, '').trim().slice(0, DAMAGE_MAX) : '';
+  return buildTohitData({ [t]: [{ weapon, skill: String(n), ...(dmg ? { damage: dmg } : {}) }] }, { pcSlug: 'typed', campaignId: '' });
 }
 
 // The window query the narrow layout is written under in css/tohit.css.
