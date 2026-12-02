@@ -280,7 +280,14 @@ alongside new ideas. The propose-before-write gate is the
    `gma vault-write <vault> scene-played --scene "<scene>" --dropped --write`.
    A small beat may stay inline in the scene skeleton (Plan shape): **Situation** and **Starts it**
    are required, **Place** is expected on every scene and an **NPCs** block on any scene with
-   people in it (the run sheet is built from them); every other label is optional.
+   people in it (the run sheet is built from them); every other label is optional. A scene note's
+   body carries the same labels as the skeleton below, its **NPCs** block included: the run sheet
+   reads the note, not the Plan's line about it.
+4. A set-piece at another time or place (a duel at dawn after the
+   ball) is a scene of its own, never a section inside another. A side
+   plan a player may pursue (a PC's lure, a planned theft) is an
+   **If the players...** row or a Point to land in the scene it would
+   happen in, never prose.
 
 Scenes are situations the party may walk into, in their likely order,
 never a required one. Where the party has committed to a place, build
@@ -491,7 +498,7 @@ go, Points to land, If the players..., Treasure, Complications) is
 parenthesis in the bold. **Place:** is one link, which may be followed
 by words (`[[The Cloister]], the yard`), or just the words when no
 location note fits (`the drive ground beyond the camp`). **NPCs** holds everyone in the room, never everyone referred
-to; a lead of two links (`- **[[Sister Wren]] and [[Durgan Flintmere]]:**
+to: everyone along, not only who speaks (ten at a picnic is ten bullets, one line each); a lead of two links (`- **[[Sister Wren]] and [[Durgan Flintmere]]:**
 want ...`) is one person each, and a count goes in brackets after the link
 (`- **[[Ice Mephit]] (6):** ...`). **Treasure** (one item per bullet) goes on
 a fight or hoard beat. A hub is any scene holding a **Where they can
