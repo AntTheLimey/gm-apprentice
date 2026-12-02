@@ -13,7 +13,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Changed
 
-- Session prep lists every NPC present in a beat, silent ones included, so the run sheet's **Who's here** shows everyone at a crowd scene, not only who speaks (#956).
+- Session prep lists every NPC in a scene who is not in the party, a silent one by name alone, so the run sheet's **Who's here** shows everyone at a crowd scene; the PCs and companions are left for you to place at the table (#956).
 
 ## [1.12.200] - 2026-12-02
 
