@@ -179,7 +179,7 @@ describe('the Table Log writer', () => {
     assert.ok(w[0].startsWith('- [[Ada Moss]]: ') && w[0].includes(HUB.spots[2].name));
     assert.ok(w[1].startsWith('- [[Ben Hart]]: '));
     const s2 = run([{ type: 'move', pc: ADA, to: 'off' }, { type: 'move', pc: BEN, to: to(model.beats.find((b) => b.title.startsWith('On the Road'))) }]);
-    assert.deepStrictEqual(sectionsOf(body(s2)).get('Where everyone ended').trim().split('\n'), ['- [[Ada Moss]]: off-screen', '- [[Ben Hart]]: On the Road (routing)']);
+    assert.deepStrictEqual(sectionsOf(body(s2)).get('Where everyone ended').trim().split('\n'), ['- [[Ada Moss]]: not placed', '- [[Ben Hart]]: On the Road (routing)']);
   });
 
   it('a PC left unplaced is written as not placed once others are placed', () => {

@@ -404,34 +404,6 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
       });
     });
 
-    it(`a PC goes off-screen and comes back (${width})`, async () => {
-      const run = await startRec();
-      const YARROW = 'Characters/PCs/Yarrow Tide.md';
-      await withPage({ width, height: HEIGHT }, async (page) => {
-        await page.goto(`${run.base}?probe=1`);
-        await settled(page);
-        await page.click(`#where [data-off="${YARROW}"]`);
-        await page.waitFor('document.getElementById("woff")');
-        await settled(page);
-        assert.match(await page.evaluate('document.getElementById("woff").textContent'), /Off-screen: .*Yarrow/);
-        assert.ok(!/Yarrow/.test(await page.evaluate('document.querySelector("#where .wrow").textContent')), 'not in the crew\'s row');
-        assert.match(await page.evaluate('document.getElementById("rail").textContent'), /Off-screen/);
-        assert.deepStrictEqual((await stateOf(run)).positions[YARROW], { off: true });
-        const v = await inView(page, `#woff [data-wback="${YARROW}"]`);
-        assert.ok(v.whole && v.hit, JSON.stringify(v));
-        await page.click(`#woff [data-wback="${YARROW}"]`);
-        await page.waitFor('!document.getElementById("woff")');
-        await settled(page);
-        const s = await stateOf(run);
-        assert.deepStrictEqual(s.positions[YARROW], { beat: 'pl-dcecf058', spot: null }, 'back with the crew, at the inn');
-        // that PC alone: the others stay where the record has them, not placed (fix round 3)
-        assert.deepStrictEqual(Object.keys(s.positions), [YARROW], `only Yarrow is placed: ${JSON.stringify(s.positions)}`);
-        assert.match(await page.evaluate('document.querySelector("#where .wrow").textContent'), /Yarrow/);
-        assert.ok(!s.events.some((l) => /\bmove/i.test(l.text || '')), `no move logged: ${JSON.stringify(s.events)}`);
-        assert.deepStrictEqual((await probe(page)).errors, []);
-      });
-    });
-
     // #897 a: the crew row puts the crew on the players' screen where the record has them, in one click; opening the
     // page places nothing, and a record that names no place offers no button
     it(`"Show on players' screen" on the crew row places the crew where the record has them (${width})`, async () => {
@@ -464,34 +436,6 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         await page.goto(`${bare.base}?probe=1`);
         await settled(page);
         assert.strictEqual(await page.evaluate('document.querySelector("#where .wrow [data-wshow]")'), null, 'no place on the record, no button');
-      });
-    });
-
-    it(`with nowhere to go, the off-screen line says Move them first, then offers back (${width})`, async () => {
-      const run = await startRec({ noPlace: true });
-      const YARROW = 'Characters/PCs/Yarrow Tide.md';
-      await withPage({ width, height: HEIGHT }, async (page) => {
-        await page.goto(`${run.base}?probe=1`);
-        await settled(page);
-        assert.match(await page.evaluate('document.querySelector("#where .wrow").textContent'), /a place the record does not name/);
-        await page.click(`#where [data-off="${YARROW}"]`);
-        await page.waitFor('document.getElementById("woff")');
-        await settled(page);
-        assert.strictEqual(await page.evaluate('document.querySelector("#woff [data-wback]")'), null, 'no dead "back" button');
-        assert.match(await page.evaluate('document.getElementById("woff").textContent'), /back: Move them first/);
-        // Move them gives the crew a place: "back" now goes there
-        await page.click('#where .wrow input[data-movebox]');
-        await page.type('Marrow');
-        await page.waitFor('document.querySelector("#where [data-movepick]")');
-        await page.key('Enter');
-        await settled(page);
-        await page.waitFor(`document.querySelector('#woff [data-wback="${YARROW}"]')`);
-        assert.doesNotMatch(await page.evaluate('document.getElementById("woff").textContent'), /Move them first/);
-        await page.click(`#woff [data-wback="${YARROW}"]`);
-        await page.waitFor('!document.getElementById("woff")');
-        await settled(page);
-        assert.deepStrictEqual((await stateOf(run)).positions[YARROW], { beat: 'pl-3b2cc69c', spot: null });
-        assert.deepStrictEqual((await probe(page)).errors, []);
       });
     });
 

@@ -1933,6 +1933,10 @@ describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)',
         await settled();
         await look(); clean('opened');
         const fightHere = async (where) => {
+          // the button is pressed once it stands still: a drawer just closed by Escape may still be scrolling the page back
+          const at = `(() => { const b = document.querySelector('#where .wrow [data-fplace="${SALT}"]'); if (!b || document.querySelector('#drawer.open')) return null; const r = b.getBoundingClientRect(); return Math.round(r.top) + ':' + scrollY; })()`;
+          await page.waitFor(at);
+          for (let last = null, now = await page.evaluate(at); now !== last; last = now, now = await page.evaluate(at)) await page.sleep(100);
           await page.click(`#where .wrow [data-fplace="${SALT}"]`);
           await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
           await look(); clean(where);

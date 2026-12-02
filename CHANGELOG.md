@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.187] - 2026-12-02
+
+### Removed
+
+- Run sheet: Off-screen. Show and Hide already decide who is on the players' screen; a PC at no beat is just not placed. The rail's Off-screen line, the "off" and "back" buttons and the Table Log's "off-screen" are gone; a saved state's off-screen PC reads as not placed.
+
 ## [1.12.186] - 2026-12-02
 
 ### Changed

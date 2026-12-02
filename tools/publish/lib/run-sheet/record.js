@@ -83,7 +83,6 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
     let at;
     if (w.text) at = one(w.text);
     else if (w.status === 'unplaced') at = 'not placed';
-    else if (w.status === 'off') at = 'off-screen';
     else if (w.status === 'gone') at = one(w.title);
     else if (w.place) at = `${placeLink(w.place)}${w.spotName ? ` (${one(w.spotName)})` : ''}`;
     else at = one(w.title);
