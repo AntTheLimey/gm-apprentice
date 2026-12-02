@@ -1981,17 +1981,20 @@ _LIST_PREFIX_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
 
 
 def setext_hidden_section(body: str, sections: Iterable[str]) -> bool:
-    """Whether a setext heading is titled as one of `sections`, read as
-    loosely as the publisher's `looseHeading` (processor.js) starts a
-    withheld section: an underline of `=` or `-` of any length, inside a
-    code fence too, and inside a blockquote or list. Where such a section
-    ends is not worked out: the caller refuses."""
+    """Whether a setext heading may be titled as one of `sections`, read at
+    least as loosely as the publisher's `looseHeading` (processor.js)
+    starts a withheld section: an underline of `=` or `-` of any length,
+    in a blockquote or a list item. It is looser than the publisher on
+    purpose (a closed code fence, or a list or quote line over a plain
+    `---` break, also counts): the caller refuses, which only costs the GM
+    a name to type. Where such a section ends is not worked out."""
     from vault_check import _bare_section_title
     wanted = {_bare_section_title(str(s)) for s in sections}
     lines = [_QUOTE_PREFIX_RE.sub("", line) for line in body.split("\n")]
     return any(
         lines[i].strip() and _SETEXT_UNDERLINE_RE.match(lines[i + 1])
-        and _bare_section_title(_LIST_PREFIX_RE.sub("", lines[i]).strip()) in wanted
+        and ({_bare_section_title(lines[i].strip()),
+              _bare_section_title(_LIST_PREFIX_RE.sub("", lines[i]).strip())} & wanted)
         for i in range(len(lines) - 1))
 
 
