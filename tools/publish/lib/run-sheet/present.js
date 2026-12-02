@@ -44,7 +44,9 @@ function linkWords(target, note, hit, index) {
   const byFile = Boolean(hit) && Boolean(index.byFile) && index.byFile(note);
   const alias = Boolean(hit) && Boolean(index.byFile) && !byFile;
   const own = byFile ? index.nameOf(hit) : '';
-  const words = alias ? note : own || note.split('/').pop().replace(/\.md$/i, '').replace(/_+/g, ' ').trim();
+  // with no name, the file's words: the note it opens when it resolves (a superseded name's replacement), else as written
+  const file = byFile ? hit : note;
+  const words = alias ? note : own || file.split('/').pop().replace(/\.md$/i, '').replace(/_+/g, ' ').trim();
   const head = target.includes('#') ? target.slice(target.indexOf('#') + 1).trim() : '';
   return head ? (words ? `${words} › ${head}` : head) : words;
 }

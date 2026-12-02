@@ -173,12 +173,13 @@ function buildIndex(vaultPath, { deps } = {}) {
     const k = canonicalNfc(p.path.replace(/\.md$/i, ''));
     if (!(k in table)) table[k] = p.path;
   }
-  // The keys a file's own name or path gives, before any alias: a link by one of these shows the note's name (#971).
+  // Which keys a file's own name or path gives (true) and which an alias (false), keyed as `table` is, so the lookup
+  // below picks the same winning key for both: a link by a file's name shows the note's name (#971).
   const fileKeys = Object.fromEntries(Object.keys(table).map((k) => [k, true]));
   for (const p of pages) {
     for (const a of [...nameList(p.fm.aliases), ...gmAliasList(p.fm)]) {
       const k = canonicalNfc(a);
-      if (!(k in table) && !ambiguous.has(k)) table[k] = p.path;
+      if (!(k in table) && !ambiguous.has(k)) { table[k] = p.path; fileKeys[k] = false; }
     }
   }
   // Letter case aside, as a link is followed everywhere on the site (scanner.js buildLinkMap; #790).
