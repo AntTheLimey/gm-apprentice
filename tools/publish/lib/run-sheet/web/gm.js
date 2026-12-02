@@ -938,6 +938,7 @@
     $('#ttl').textContent = [m.campaign, G.session && G.session.label].filter(Boolean).join(' · ') || 'Run sheet';
     document.title = `${(G.session && G.session.label) || 'Run sheet'} · ${m.campaign || 'run sheet'}`;
     $('#sub').textContent = m.system || '';
+    $('#sub').title = m.system || ''; // its whole text, where a tight bar clips it (#946)
     const f = G.state.fight;
     const rd = $('#round');
     if (rd) { rd.textContent = f ? `${f.round ? `Round ${f.round}` : 'Setting up'}${f.paused ? ' · paused' : ''}` : ''; rd.hidden = !f; }
