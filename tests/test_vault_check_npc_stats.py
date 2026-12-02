@@ -251,6 +251,16 @@ class ShapeTests(unittest.TestCase):
     def test_a_block_with_no_heading_counts(self):
         self.assertIsNone(self.why(npc("ST 11 · DX 12 · IQ 10 · HT 11")))
 
+    def test_a_sheet_under_its_own_headings_counts(self):
+        # #943: a sheet written before `### Stats`, its scores glossed
+        sheet = ("### **Attributes**\n\n| Attribute | Value |\n|---|---|\n"
+                 "| STR (Strength) | 70 |\n| CON (Constitution) | 60 |\n"
+                 "| DEX (Dexterity) | 65 |\n| HP | 12 |\n\n"
+                 "### **Combat Skills**\n\n| Skill | Value |\n|---|---|\n"
+                 "| Firearms (Handgun) | 55% |\n\n### **Weapons**\n\n"
+                 "| Weapon | Damage |\n|---|---|\n| Pistol | 1D10 |")
+        self.assertIsNone(self.why(npc(body=sheet)))
+
     def test_status_is_not_a_stat_heading(self):
         self.assertEqual(self.why(npc(body="## Status\n\nIn hiding.")),
                          "missing")

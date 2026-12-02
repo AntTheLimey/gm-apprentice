@@ -89,10 +89,12 @@ STOCK_RES = (
                rf"(?P<n>{_NAME})\s*$", re.I),
 )
 # A stat and its number, as a block writes them: `STR 50`, `**DEX:** 85`,
-# `| WIS | 14 |`, `HP 22`, `ST 10 · DX 12`, `Str +1`.
+# `| WIS | 14 |`, `HP 22`, `ST 10 · DX 12`, `Str +1`, and with the stat's
+# name spelt out beside it, `| STR (Strength) | 70 |` (#943).
 STAT_PAIR_RE = re.compile(
     r"\b(STR|CON|SIZ|DEX|APP|POW|EDU|INT|WIS|CHA|ST|DX|IQ|HT|HP|AC|MP|SAN|"
-    r"FP|Will|Per|Str|Dex|Con|Int|Wis|Cha)\b[^\w\n]{0,8}[+-]?\d+")
+    r"FP|Will|Per|Str|Dex|Con|Int|Wis|Cha)\b(?:\s*\([A-Za-z ]{1,20}\))?"
+    r"[^\w\n]{0,8}[+-]?\d+")
 NUMBER_RE = re.compile(r"(?<![\w.])[+-]?\d+(?:\.\d+)?%?")
 # A block with this many numbers of its own is more than a stock name.
 OWN_NUMBERS = 6
