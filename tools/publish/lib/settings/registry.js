@@ -145,9 +145,9 @@ const REGISTRY = [
   // How the run sheet's middle reads: one long scroll of every section, or only the section picked in the left
   // rail (#918).
   {
-    name: 'vault.run_sheet.one_section', type: 'switch', default: false, group: 'vault',
+    name: 'vault.run_sheet.one_section', type: 'switch', default: true, group: 'vault',
     does: 'Whether the run sheet\'s middle shows one section at a time, the one picked in the left rail. Off, it is one long scroll of every section, and the rail jumps within it',
-    left_out: 'Off',
+    left_out: 'On',
   },
 
   // Numbers the vault scripts (not the site build) read

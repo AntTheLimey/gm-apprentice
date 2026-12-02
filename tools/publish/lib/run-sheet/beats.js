@@ -200,6 +200,9 @@ function readBeats(planBody, index) {
   // `sections[i]` is the `##` title beat i was read under.
   return { beats: ordered, sections: heads.map((h) => h.section), claimed, preamble, warnings };
 
+  // A file's name as words: underscores spaced, a scene note's Scene_ prefix gone.
+  function tidyStem(n) { return String(n || '').replace(/^Scene[_\s]+/i, '').replace(/_/g, ' ').trim(); }
+
   function readBeat({ heading, text: planText, contingency }) {
     let title = heading.replace(SCENE_N, '').trim();
     let sceneNote = null;
@@ -222,6 +225,14 @@ function readBeats(planBody, index) {
         const note = index.read(sceneNote);
         noteFm = note.fm || {};
         const { pub, gm } = splitGm(note.body);
+        // the scene's own name, never its file's (#950: "Scene_Roys_Register" on the sheet): its title or name, else
+        // its first heading, else the file name without the Scene_ prefix, spaced
+        if (!l.display) {
+          const own = [noteFm.title, noteFm.name].find((v) => typeof v === 'string' && v.trim());
+          const h1 = (pub.match(/^#\s+(.+?)\s*#*\s*$/m) || [])[1];
+          const named = own ? own.trim() : h1 ? h1.replace(/[*_`]/g, '').trim() : tidyStem(l.name);
+          if (named) title = named + (mark ? ` (${mark[1].toLowerCase()})` : '');
+        }
         gmNotes = gm;
         text = pub ? `${pub}\n\n${planText}` : planText;
         planStart = pub ? pub.split('\n').length + 1 : 0;

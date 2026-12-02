@@ -464,7 +464,10 @@
   // a place goes by its title, the reader's one rule (place-name.js): never a folder note's "index"
   // the no-Plan page names every note by the record's display name first (Task 11b, F11: never a raw file stem)
   const recName = (p) => { const r = G.model && G.model.record; return (r && r.names && r.names[p]) || null; };
-  const nameOf = (p) => { const rn = recName(p); if (rn) return rn; const pc = pcOf(p); if (pc) return pc.name; const c = castOf(p); if (c) return c.name; const n = noteInfo(p); return n ? (n.title || n.name) : stem(p); };
+  // a name that is only its file's stem reads as words (#950: "Adrien_de_Montferrand" on the sheet)
+  const spaced = (p, n) => (typeof n === 'string' && n === stem(p) ? n.replace(/_/g, ' ') : n);
+  const nameOf = (p) => spaced(p, rawNameOf(p));
+  const rawNameOf = (p) => { const rn = recName(p); if (rn) return rn; const pc = pcOf(p); if (pc) return pc.name; const c = castOf(p); if (c) return c.name; const n = noteInfo(p); return n ? (n.title || n.name) : stem(p); };
   const portraitOf = (p) => { const pc = pcOf(p); if (pc && pc.portrait) return pc.portrait; const n = noteInfo(p); if (n && n.portrait) return n.portrait; const c = castOf(p); return c ? c.portrait : null; };
   const unmaskOf = (p) => { const n = noteInfo(p); return n && n.unmask ? n.unmask : null; };
   const isUnmasked = (d, p) => d.unmaskedNow.some((u) => u.note === p);
@@ -503,9 +506,10 @@
     return (atBeat || gs[0]).key;
   }
   // Where a beat's Show goes: the beat's own group (the focused one when a hub has several), else the focused group.
+  // Nothing up and nobody placed: the beat's own panel, which Show puts up (#952: no Show button anywhere, otherwise).
   function groupForBeat(b, gs = panels()) {
     const own = b.contingency ? [] : gs.filter((g) => g.beat === b.key);
-    if (!own.length) return focusedGroup(gs);
+    if (!own.length) return focusedGroup(gs) || b.key;
     const f = focusedGroup(gs);
     return own.some((g) => g.key === f) ? f : own[0].key;
   }
@@ -1410,8 +1414,13 @@
   function pcsHTML() {
     if (!pcs().length) return '<p class="muted">No party given: start the sheet with <code>gma table</code> to have the PCs on it.</p>';
     const src = { index: "the session's list", wrapup: REC() ? 'the last Wrap-Up' : "the session's wrap-up", plan: "the Plan's roster", given: 'the active PCs' }[G.model.partyFrom];
-    return `${src ? `<p class="muted">This session's party, from ${src}.</p>` : ''}<div class="tw"><table><thead><tr><th>PC</th><th>This session</th></tr></thead><tbody>${pcs().map((p) => `<tr><td style="white-space:nowrap">${face(p.note)} ${link(p.note, nameOf(p.note))}<div class="note">${esc(p.player || '')}${p.role ? ` · ${esc(p.role)}` : ''} · ${pcLine(p)}</div></td>
-      <td>${p.moment ? `<b>Moment:</b> ${md(p, 'moment')}<br>` : ''}${p.touch ? `<span class="muted">Touchpoint:</span> ${md(p, 'touch')}<br>` : ''}${p.arc ? `<span class="muted">Arc:</span> ${md(p, 'arc')}` : ''}${p.thread ? `<br><span class="muted">Thread:</span> ${md(p, 'thread')}` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+    // the PCs across the top, one column each, and the session's notes in rows beneath (Ant, #952: a PC a row left one
+    // huge cell); a row nobody has is left out
+    const ps = pcs();
+    const rows = [['moment', 'Moment'], ['touch', 'Touchpoint'], ['arc', 'Arc'], ['thread', 'Thread']].filter(([f]) => ps.some((p) => p[f]));
+    const head = ps.map((p) => `<th scope="col"><div class="pcxh">${face(p.note)} ${link(p.note, nameOf(p.note))}</div><div class="note">${esc(p.player || '')}${p.role ? ` · ${esc(p.role)}` : ''}</div><div class="note">${pcLine(p)}</div></th>`).join('');
+    const body = rows.map(([f, label]) => `<tr><th scope="row">${label}</th>${ps.map((p) => `<td>${p[f] ? md(p, f) : ''}</td>`).join('')}</tr>`).join('');
+    return `${src ? `<p class="muted">This session's party, from ${src}.</p>` : ''}<div class="tw"><table class="pcx"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
   // A point's box (and its words) marks it landed, and any mark goes back with one click (audit S7); missed and
@@ -1432,8 +1441,8 @@
       const strip = (spot, label) => {
         const to = JSON.stringify({ beat: b.key, spot: spot ? spot.key : null, title: b.title });
         const at = pcsAtSpot(b.key, spot && spot.key, hub);
-        // a hub's spots each carry their own Show and Place on panel; a plain beat's are with its buttons
-        const own = spot ? `${showBeatBtn(b, spot, gs)}${placeBtn(spot.key)}` : '';
+        // a hub's spots each carry their own Show or Hide; a plain beat's is with its buttons
+        const own = spot ? showBeatBtn(b, spot, panels()) : '';
         // the group standing here can be moved on, to any place (F13)
         const position = spot ? spot.key : b.key;
         const move = gs.some((g) => g.key === position) ? moveBoxHTML(position, 'here') : '';
@@ -1443,8 +1452,7 @@
     }
     // The beat's buttons
     const btns = [];
-    if (!hub || b.contingency) btns.push(showBeatBtn(b, null, gs));
-    if (!hub && !b.contingency) btns.push(placeBtn(b.key));
+    if (!hub || b.contingency) btns.push(showBeatBtn(b, null, panels()));
     if (b.contingency) btns.push(`<button data-fire="${esc(b.key)}" class="${G.state.fired[b.key] ? 'fired' : ''}" type="button" aria-pressed="${!!G.state.fired[b.key]}">${G.state.fired[b.key] ? 'Fired ✓' : 'It fired'}</button>`);
     const stopped = G.state.stopped && G.state.stopped.beat === b.key;
     btns.push(`<button data-stop="${esc(b.key)}" class="${stopped ? 'on' : ''}" type="button" aria-pressed="${stopped}">${stopped ? 'Stopped here ✓' : 'Stopped here'}</button>`);
@@ -1487,17 +1495,23 @@
     return h;
   }
 
-  // Show on a beat (or a hub's spot): the beat's people who have notes, and its place, to the group's panel.
-  function showBeatBtn(b, spot, gs) {
+  // Show on a beat (or a hub's spot): its scene (its place) to the group's panel; its people go up one by one. Once its own
+  // panel shows something, the same button is Hide (#952: one button, Ant; "Place on panel ✓" read as "on screen").
+  function showBeatBtn(b, spot, gs = panels()) {
+    const position = spot ? spot.key : b.key;
+    if (beatUp(b, spot, gs)) return `<button type="button" class="on" data-hidebeat="${esc(position)}" aria-pressed="true" title="On the players' screen. Click: take it off">Hide</button>`;
     const own = spot ? gs.find((g) => g.key === spot.key) : null;
-    const group = own ? own.key : groupForBeat(b, gs);
+    const group = own ? own.key : spot ? spot.key : groupForBeat(b, gs);
     if (!group) return '';
-    return `<button type="button" data-showbeat="${esc(b.key)}" data-spot="${esc(spot ? spot.key : '')}" data-group="${esc(group)}" title="Show this beat's people and place on the players' screen (${esc(groupLabel(group))})">Show</button>`;
+    return `<button type="button" data-showbeat="${esc(b.key)}" data-spot="${esc(spot ? spot.key : '')}" data-group="${esc(group)}" aria-pressed="false" title="Put this scene on the players' screen; then Show its people one by one (${esc(groupLabel(group))})">Show</button>`;
   }
-  // Place on panel: always there, kept by position, so it holds for PCs who arrive later (Review L3).
-  function placeBtn(position) {
-    const on = !panelOf(position).placeOff;
-    return `<button type="button" data-placeoff="${esc(position)}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${on ? 'The place is behind this panel. Click: take it off' : 'No place behind this panel. Click: put it back'}">${on ? 'Place on panel ✓' : 'Place on panel'}</button>`;
+  // A beat is up when its own panel is on the players' screen with its scene: its place (or a picture, or held open).
+  function beatUp(b, spot, gs = panels()) {
+    const position = spot ? spot.key : b.key;
+    if (!gs.some((g) => g.key === position)) return false;
+    const pn = panelOf(position);
+    const place = spot ? spot.note : b.place;
+    return Boolean(pn.backdrop) || pn.open === true || Boolean(place && !pn.placeOff);
   }
   // Show or Remove for one person on the group's panel. Remove takes two clicks.
   function personBtn(p, group, name) {
@@ -1811,7 +1825,7 @@
   // Under the preview: each panel's Shown backdrop, with a way back to the group's own place.
   function previewControls(d) {
     const gs = panels();
-    if (!gs.length) return `<p class="note">${REC() ? 'Nobody is placed yet' : 'No PC is at a beat yet'}: the players see the campaign's name.</p>`;
+    if (!gs.length) return `<p class="note"><b>Nothing is on the players' screen</b>: they see the campaign's name. ${REC() ? 'Place someone, or press Show on a place' : 'Press Show on a beat or a picture to put it up, or place a PC at a beat'}.</p>`;
     const f = focusedGroup(gs);
     return `<ul class="pvlist">${gs.map((g) => {
       const pn = panelOf(g.key);
@@ -2168,7 +2182,7 @@
   }
 
   // ------------------------------------------------------------------ one section at a time (#918)
-  // The vault's setting (vault.run_sheet.one_section, off unless set): the middle holds only the section picked in the
+  // The vault's setting (vault.run_sheet.one_section, on unless set off): the middle holds only the section picked in the
   // rail, and the rail marks it. Whatever jumps to, focuses or scrolls to a thing in a section not shown (a rail link, End
   // of night, Move them, a new beat, the fight's End) shows that section first (`reveal`). The section shown is kept per
   // session in this browser (`mem` 'section'); one never kept, or no longer on the sheet, is the first. The hiding is
@@ -2776,13 +2790,14 @@
       const b = beatOfKey(d.showbeat);
       if (!b || !d.group) return;
       const spot = d.spot ? (b.spots || []).find((x) => x.key === d.spot) : null;
-      const people = (b.who || []).map((w) => w.note).filter((p) => showablePerson(p));
+      // the scene first; its people go up one at a time from Who's here (Ant, #952: "place the scene and then place who
+      // is on it")
       const place = (spot ? spot.note : b.place) || undefined;
       touch(d.group);
-      act({ type: 'showBeat', group: d.group, people, place });
+      act({ type: 'showBeat', group: d.group, people: [], place });
       return;
     }
-    if (d.placeoff) { act({ type: 'placeOff', group: d.placeoff, on: !panelOf(d.placeoff).placeOff }); return; }
+    if (d.hidebeat) { act({ type: 'hideBeat', group: d.hidebeat }); return; }
     if (d.show) { touch(d.group); act({ type: 'show', group: d.group, note: d.show, on: true }); return; }
     if (d.dshow || d.mapshow || d.docshow) {
       const p = d.dshow || d.mapshow || d.docshow;

@@ -181,7 +181,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   let publishConfig = {};
   let sideColours = readSideColours({}).sideColours;
   let rowDamageBox = false;
-  let oneSection = false;
+  let oneSection = true;
   try {
     // Settings values are nested by group: `vault.system` is values.vault.system.
     const settingsRead = readSettings({ vaultPath, deps });
@@ -561,7 +561,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const portrait = portraitOf(p);
     return {
       path: p,
-      name: typeof nfm.name === 'string' && nfm.name.trim() ? nfm.name.trim() : stemOf(p),
+      // no name of its own: its file's name as words (#950); `named` keeps it off the players' screen all the same
+      name: typeof nfm.name === 'string' && nfm.name.trim() ? nfm.name.trim() : stemOf(p).replace(/_/g, ' '),
       // whether `name` is the note's own: the players' screen never shows a file's stem (5b decision 12)
       named: typeof nfm.name === 'string' && Boolean(nfm.name.trim()),
       type: low(nfm.type),

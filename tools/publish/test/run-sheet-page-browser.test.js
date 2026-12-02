@@ -416,7 +416,7 @@ async function everyoneAt(page, model) {
 }
 
 describe('the GM page shows things on the players\' screen', { skip: browserSkip() }, () => {
-  it('Show, Place on panel and Players\' screen are on a beat with PCs', async () => {
+  it('Show (then Hide) and Players\' screen are on a beat with PCs', async () => {
     const run = await startPlayers();
     const { model } = await api(run, 'GET', '/api/model');
     await withPage({ width: 1449, height: 762 }, async (page) => {
@@ -425,10 +425,13 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       const b = await everyoneAt(page, model);
       const here = await buttonsIn(page, `${beatSel(b.key)} .bbtns`);
       assert.ok(here.includes('Show'), `Show on the beat: ${here}`);
-      assert.ok(here.some((t) => t.startsWith('Place on panel')), 'Place on panel on the beat');
-      // Place on panel is there on a beat with no PCs too, keyed by position (Review L3)
+      // #952: no "Place on panel" anywhere (its tick read as "on screen" while the screen was empty); a hub with nobody
+      // placed still has a Show per spot
+      assert.ok(!here.some((t) => t.startsWith('Place on panel')), `no Place on panel: ${here}`);
       const hub = model.beats[1];
-      assert.ok((await buttonsIn(page, beatSel(hub.key))).filter((t) => t.startsWith('Place on panel')).length >= 2, 'one per hub spot');
+      const hubBtns = await buttonsIn(page, beatSel(hub.key));
+      assert.ok(!hubBtns.some((t) => t.startsWith('Place on panel')), `none at the hub: ${hubBtns}`);
+      assert.ok(hubBtns.filter((t) => t === 'Show').length >= 2, `a Show per hub spot: ${hubBtns}`);
       const header = await buttonsIn(page, '#top');
       assert.ok(header.includes('Players\' screen'), 'the header opens the players\' window');
       await page.evaluate('window.open = (u, n) => { window.__opened = [u, n]; return null; }');
@@ -442,12 +445,16 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       assert.ok(!names.includes('Hidden Abbot'), 'a withheld name never goes up');
       assert.strictEqual(p.view.panels[0].caption, 'The Gate');
       await shot(page, 'show-beat-1449');
-      // Place on panel off: the caption goes, and the state keeps it by position
-      await click(page, `${beatSel(b.key)} .bbtns [data-placeoff]`);
-      await settled(page);
-      // the beat Show set the place as the backdrop; Place on panel turns off only the group's own place
+      // Shown, the beat's button is Hide; Hide takes its place and people off, and the PCs standing there keep their panel
+      assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Hide'), 'Show turned to Hide');
+      await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
+      p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].people.length === 0 && !v.panels[0].caption');
+      assert.ok(p.view.panels[0].pcs.length > 0, 'the PCs keep their panel');
       const st = (await api(run, 'GET', '/api/state')).state;
       assert.strictEqual(st.panels[b.key].placeOff, true);
+      assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Show'), 'Hide turned back to Show');
+      await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
+      await viewOf(page, 'v.panels[0].people.length > 0 && v.panels[0].caption === "The Gate"');
       // Who's here: Remove takes two clicks
       const venn = 'Characters/NPCs/Brother Venn.md';
       await click(page, `${beatSel(b.key)} [data-unshow="${venn}"]`);
@@ -686,8 +693,8 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       // every Show control once
       await click(page, `${beatSel(b.key)} [data-show]`);
       await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
-      await click(page, `${beatSel(b.key)} .bbtns [data-placeoff]`);
-      await click(page, `${beatSel(model.beats[1].key)} [data-placeoff]`);
+      await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
+      await click(page, `${beatSel(model.beats[1].key)} [data-showbeat]`);
       await click(page, '#handover [data-mapshow]');
       await click(page, 'a[data-note="Locations/The Gate.md"]');
       // the party stands at The Gate: its drawer says the place is up already (#914), with no second Show

@@ -107,7 +107,8 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
     const portrait = index.portrait(note);
     pcs.push({
       note,
-      name: stemOf(note),
+      // its file's name as words (#950: "Adrien_de_Montferrand" on the sheet)
+      name: stemOf(note).replace(/_/g, ' '),
       player: String(fm.player_name || ''),
       portrait,
       role: '', moment: '', touch: '', arc: '',

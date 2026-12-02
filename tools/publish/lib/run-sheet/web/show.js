@@ -67,6 +67,8 @@
         // `move` (#913): one person stands in one place; Shown at another, they leave the panels they were on
         if (a.move) for (const [k, other] of Object.entries(s.panels)) if (k !== a.group && isObj(other) && Array.isArray(other.people)) other.people = other.people.filter((x) => x !== a.note);
         if (!p.people.includes(a.note)) p.people.push(a.note);
+        // Shown puts the panel up, PCs placed there or not: the GM's Show is the act that puts something on the screen
+        p.open = true;
         markShown(s, a.note, at);
       } else p.people = p.people.filter((x) => x !== a.note);
     },
@@ -80,11 +82,24 @@
         markShown(s, note, at);
       }
       if (typeof a.place === 'string' && a.place) { p.backdrop = a.place; p.placeOff = false; }
+      p.open = true;
+    },
+    // A beat's Hide (#952): what the GM put on its panel comes off, and its place. Nobody standing there, the panel goes;
+    // PCs there keep theirs, bare. Never while the running fight shows on it.
+    hideBeat(s, a) {
+      if (typeof a.group !== 'string' || !a.group || !isObj(s.panels) || !isObj(s.panels[a.group])) return;
+      if (s.fight && Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group)) return;
+      const here = Object.values(isObj(s.positions) ? s.positions : {}).some((p) => p && !p.off && (p.beat === a.group || p.spot === a.group));
+      if (!here) { delete s.panels[a.group]; return; }
+      s.panels[a.group] = { people: [], backdrop: null, placeOff: true };
     },
     // A place or a map behind the panel; null goes back to the group's own place.
     backdrop(s, a) {
       if (!a.group) return;
-      panelOf(s, a.group).backdrop = typeof a.note === 'string' && a.note ? a.note : null;
+      const p = panelOf(s, a.group);
+      p.backdrop = typeof a.note === 'string' && a.note ? a.note : null;
+      // a picture or place Shown puts the panel up, as a person Shown does
+      if (p.backdrop) p.open = true;
     },
     // Place on panel, off or on. Kept by position, so it holds for PCs who arrive later.
     placeOff(s, a) {
