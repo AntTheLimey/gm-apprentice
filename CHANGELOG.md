@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.186] - 2026-12-02
+
+### Changed
+
+- Run sheet: The PCs stacks each PC as a header row, and each of the Plan's words for them (its Spotlight and Touchpoint columns, Arc, Thread) as a thin label over a full-width paragraph. A Spotlight column that isn't a role (Hook, What pulls) is shown as words, not as the PC's role.
+
 ## [1.12.185] - 2026-12-02
 
 ### Fixed

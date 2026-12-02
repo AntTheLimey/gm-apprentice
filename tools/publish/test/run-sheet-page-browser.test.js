@@ -356,10 +356,10 @@ describe('the GM page in a browser', { skip: browserSkip() }, () => {
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.goto(`${own.base}?probe=1`);
       await settled(page);
-      const cell = await page.evaluate(`(() => { const td = Array.from(document.querySelectorAll('td')).find((t) => t.closest('table.pcx') && /salt barge/.test(t.textContent) && t.parentElement.querySelector('th').textContent === 'Thread');
+      const cell = await page.evaluate(`(() => { const td = Array.from(document.querySelectorAll('td')).find((t) => t.closest('table.pcx') && /salt barge/.test(t.textContent) && t.parentElement.previousElementSibling.textContent === 'Thread');
         return td ? { text: td.textContent.replace(/\\s+/g, ' ').trim(), bold: Array.from(td.querySelectorAll('strong, b'), (b) => b.textContent), link: Array.from(td.querySelectorAll('a[data-note]'), (a) => a.textContent) } : null; })()`);
       assert.ok(cell, 'the PCs table has the thread');
-      // #952: the PCs run across the top; Thread is its row's header, the cell holds the words alone
+      // Session 17: each PC a header row; Thread is a thin label row over its own full-width paragraph
       assert.match(cell.text, /^the debt on the salt barge owed to Ada Moss <script>window.__threadRan = 1<\/script><b>loud<\/b>$/);
       assert.strictEqual(await page.evaluate(`Array.from(document.querySelectorAll('td')).some((t) => t.querySelector('script'))`), false);
       assert.strictEqual(await page.evaluate('window.__threadRan === undefined'), true);

@@ -201,6 +201,19 @@ function tableRows(text) {
   return out;
 }
 
+// tableRows with each row's table header beside it (the header cells, or [] for a table with none): the PCs pane labels
+// each cell by its column (Ant, Session 17)
+function tableRowsWithHead(text) {
+  const all = linesOf(text);
+  const out = [];
+  for (const r of tableRanges(text)) {
+    const headed = r.start + 1 <= r.end && isSeparatorRow(all[r.start + 1]);
+    const head = headed ? cellsOf(all[r.start]) : [];
+    for (let i = headed ? r.start + 2 : r.start; i <= r.end; i++) out.push({ cells: cellsOf(all[i]), head });
+  }
+  return out;
+}
+
 // Each table's line range (header, separator and rows), fenced code skipped.
 function tableRanges(text) {
   const lines = linesOf(text);
@@ -305,4 +318,4 @@ function unclaimed(text, claimed) {
   return linesOf(text).filter((_, i) => !taken.has(i)).join('\n').replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '').trim();
 }
 
-module.exports = { FIELD_NAMES, LABEL, fenceMask, HEADING_LINE, isBlank, nameKey, blockKey, isSeparatorRow, cleanText, sections, labels, label, endsBlock, blocks, block, tableRows, tableRanges, bullets, links, readAloud, readAloudRanges, unclaimed };
+module.exports = { FIELD_NAMES, LABEL, fenceMask, HEADING_LINE, isBlank, nameKey, blockKey, isSeparatorRow, cleanText, sections, labels, label, endsBlock, blocks, block, tableRows, tableRowsWithHead, tableRanges, bullets, links, readAloud, readAloudRanges, unclaimed };

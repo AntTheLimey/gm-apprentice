@@ -1439,13 +1439,19 @@
   function pcsHTML() {
     if (!pcs().length) return '<p class="muted">No party given: start the sheet with <code>gma table</code> to have the PCs on it.</p>';
     const src = { index: "the session's list", wrapup: REC() ? 'the last Wrap-Up' : "the session's wrap-up", plan: "the Plan's roster", given: 'the active PCs' }[G.model.partyFrom];
-    // the PCs across the top, one column each, and the session's notes in rows beneath (Ant, #952: a PC a row left one
-    // huge cell); a row nobody has is left out
-    const ps = pcs();
-    const rows = [['moment', 'Moment'], ['touch', 'Touchpoint'], ['arc', 'Arc'], ['thread', 'Thread']].filter(([f]) => ps.some((p) => p[f]));
-    const head = ps.map((p) => `<th scope="col"><div class="pcxh">${face(p.note)} ${link(p.note, nameOf(p.note))}</div><div class="note">${esc(p.player || '')}${p.role ? ` · ${esc(p.role)}` : ''}</div><div class="note">${pcLine(p)}</div></th>`).join('');
-    const body = rows.map(([f, label]) => `<tr><th scope="row">${label}</th>${ps.map((p) => `<td>${p[f] ? md(p, f) : ''}</td>`).join('')}</tr>`).join('');
-    return `${src ? `<p class="muted">This session's party, from ${src}.</p>` : ''}<div class="tw"><table class="pcx"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    // Ant, Session 17: each PC a full-width header row, and under it each of the Plan's words for them as a thin label row
+    // over its paragraph, so every line has the pane's whole width (no columns: across the top left cells too narrow,
+    // a row each left one huge cell). Labels are the Plan table's own column heads.
+    const block = (label, html) => `<tr class="pcl"><th scope="row">${esc(label)}</th></tr><tr class="pct"><td>${html}</td></tr>`;
+    const body = pcs().map((p) => {
+      const parts = Array.isArray(p.parts) && p.parts.length
+        ? p.parts.map((x) => block(x.label, md(x, 'text')))
+        : [['moment', 'Moment'], ['touch', 'Touchpoint'], ['arc', 'Arc']].filter(([f]) => p[f]).map(([f, l]) => block(l, md(p, f)));
+      if (p.thread) parts.push(block('Thread', md(p, 'thread')));
+      const who = [esc(p.player || ''), p.role ? esc(p.role) : '', pcLine(p)].filter(Boolean).join(' · ');
+      return `<tbody><tr class="pch"><th scope="rowgroup"><span class="pcxh">${face(p.note)} ${link(p.note, nameOf(p.note))}</span>${who ? ` <span class="note">${who}</span>` : ''}</th></tr>${parts.join('')}</tbody>`;
+    }).join('');
+    return `${src ? `<p class="muted">This session's party, from ${src}.</p>` : ''}<table class="pcx">${body}</table>`;
   }
 
   // A point's box (and its words) marks it landed, and any mark goes back with one click (audit S7); missed and

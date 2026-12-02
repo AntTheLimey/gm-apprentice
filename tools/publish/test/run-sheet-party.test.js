@@ -62,8 +62,10 @@ describe('run sheet handouts, party and people', () => {
     assert.strictEqual(ada.player, 'Pat');
     assert.strictEqual(ada.portrait, '_attachments/ada.png');
     assert.strictEqual(ben.portrait, null);
-    assert.strictEqual(ada.role, 'Scout');
-    assert.strictEqual(ada.moment, 'sees the tracks');
+    // the template's Spotlight row is the hook and what pulls: a Hook column is the PC's words, not a role (Session 17)
+    assert.strictEqual(ada.role, '');
+    assert.strictEqual(ada.moment, 'Scout · sees the tracks');
+    assert.deepStrictEqual(ada.parts.filter((x) => x.label === 'Hook' || x.label === 'Moment').map((x) => [x.label, x.text]), [['Hook', 'Scout'], ['Moment', 'sees the tracks']]);
     assert.match(ben.touch, /the letter/);
     assert.strictEqual(ada.arc, 'Testing. Next beat: the tracks.');
     assert.strictEqual(ben.arc, 'Secretive. Next beat: the letter.');
@@ -217,6 +219,28 @@ describe('run sheet handouts, party and people', () => {
       { section: 'Touchpoint Plan', text: 'None this week.' },
     ]);
     assert.strictEqual(r.pcs[0].arc, 'stage: call.');
+  });
+
+  // Ant, Session 17: the PCs pane stacks each of the Plan's words under its own column's head, in the Plan's order
+  it('each Plan cell is a part labelled by its column', () => {
+    const { index } = setup();
+    const r = readPcs([
+      '## Spotlight Forecast', '', '| PC | Role | Moment | What pulls |', '|---|---|---|---|', '| [[Ada Moss]] | Scout | sees the tracks | her brother |', '',
+      '## Touchpoint Plan', '', '| PC | **Touchpoint** | Next beat |', '|---|---|---|', '| Ada | the letter | the gate |', '',
+      '## Spotlight', '', '- **Ada:** a bullet line', '',
+    ].join('\n'), index, [ADA]);
+    const ada = r.pcs[0];
+    assert.strictEqual(ada.role, 'Scout');
+    assert.deepStrictEqual(ada.parts.map((x) => [x.label, x.text]), [
+      ['Moment', 'sees the tracks'], ['What pulls', 'her brother'], ['Touchpoint', 'the letter'], ['Next beat', 'the gate'], ['Moment', 'a bullet line'],
+    ]);
+  });
+
+  it('a spotlight table whose second column is not a role keeps it as words', () => {
+    const { index } = setup();
+    const r = readPcs('## Spotlight Forecast\n\n| PC | Hook on the table | What pulls |\n|---|---|---|\n| [[Ada Moss]] | The drive | Surlish |\n', index, [ADA]);
+    assert.strictEqual(r.pcs[0].role, '');
+    assert.deepStrictEqual(r.pcs[0].parts.map((x) => x.label), ['Hook on the table', 'What pulls']);
   });
 
   it('a bullet spotlight line is the moment', () => {
