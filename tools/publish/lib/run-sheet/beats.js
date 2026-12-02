@@ -139,9 +139,15 @@ function headingsAsLabels(md) {
   let fence = null; // the open code fence's marker: nothing inside one is read (PRENTICE)
   let titled = false;
   for (let i = 0; i < lines.length; i++) {
-    const f = lines[i].match(/^\s*(```|~~~)/);
-    if (fence) { out.push(lines[i]); if (f && f[1] === fence) fence = null; continue; }
-    if (f) { fence = f[1]; out.push(lines[i]); continue; }
+    // CommonMark: a fence closes on the same character, at least as long, with nothing after it (CodeRabbit: a
+    // four-backtick example may hold a three-backtick line)
+    const f = lines[i].match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      out.push(lines[i]);
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) fence = null;
+      continue;
+    }
+    if (f && !(f[1][0] === '`' && f[2].includes('`'))) { fence = f[1]; out.push(lines[i]); continue; }
     // the scene's own `# title` is the beat's title already: not left to stand alone in its text (PRENTICE)
     if (!titled && /^#[ \t]+\S/.test(lines[i])) { titled = true; continue; }
     const h = lines[i].match(/^#{2,4}[ \t]+(.+?)[ \t]*(?:#+[ \t]*)?$/);
@@ -155,7 +161,13 @@ function headingsAsLabels(md) {
       // a plain paragraph only: a fence, a table, a list, a quote, a heading, a bold label or a picture ends it, so no
       // label (a Keeper map's) is ever joined into the line before it (Codex)
       while (j < lines.length && lines[j].trim() && !/^\s*(```|~~~|\||[-*+]\s|\d+[.)]\s|>|#{1,6}\s|\*\*|!\[\[)/.test(lines[j])) para.push(lines[j++].trim());
-      if (para.length) { out.push(`**${name}:** ${para.join(' ')}`); i = j - 1; continue; }
+      if (para.length) {
+        out.push(`**${name}:** ${para.join(' ')}`);
+        // a blank line keeps what stopped the paragraph (a picture) out of the field's words (CodeRabbit)
+        if (j < lines.length && lines[j].trim()) out.push('');
+        i = j - 1;
+        continue;
+      }
     }
     out.push(lines[i]);
   }

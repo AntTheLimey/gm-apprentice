@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.185] - 2026-12-02
+
+### Fixed
+
+- Run sheet: a picture right under a scene's Situation paragraph stays out of the Situation; a longer code fence in a scene note closes only on its own length; a map Shown on a closed panel the PCs have left goes up alone, without its old people.
+
 ## [1.12.184] - 2026-12-02
 
 ### Fixed

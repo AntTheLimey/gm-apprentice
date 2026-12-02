@@ -428,6 +428,25 @@ describe('run sheet beats', () => {
     assert.ok(byTitle(beats, 'The Bell Tower').who.length > 0);
   });
 
+  // CodeRabbit: a four-backtick fence holds a three-backtick line; a picture right under a Situation paragraph stays out
+  // of the field
+  it('a longer fence closes only on its own length; a picture after a Situation paragraph is not its words', () => {
+    const dir = copy();
+    fs.writeFileSync(path.join(dir, 'Chapters/Chapter 1/Scenes/Scene_Long_Fence.md'), [
+      '---', 'type: scene', '---', '# Long Fence', '',
+      '## Situation', 'Rain.', '![[route.png]]', '',
+      '````', '```', '## Situation', 'not a field', '````', '',
+    ].join('\n'));
+    const p = path.join(dir, PLAN);
+    fs.writeFileSync(p, readText(p).replace('### [[The Bell Tower]]', '### [[Scene_Long_Fence]]\n\n### [[The Bell Tower]]'));
+    const index = buildIndex(dir);
+    const { beats } = readBeats(index.read(PLAN).body, index);
+    const b = byTitle(beats, 'Long Fence');
+    assert.strictEqual(b.situation, 'Rain.');
+    assert.match(b.extra, /!\[\[route\.png\]\]/);
+    assert.match(b.extra, /````\n```\n## Situation\nnot a field\n````/);
+  });
+
   it('a heading holding a link and other words warns that no scene note is read', () => {
     const { beats, warnings } = read((s) => s.replace('### [[The Bell Tower]]', '### Up [[The Bell Tower]] at night'));
     const b = byTitle(beats, 'Up [[The Bell Tower]] at night');

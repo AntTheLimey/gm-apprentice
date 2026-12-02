@@ -2879,7 +2879,7 @@
       if (showablePerson(p)) act({ type: 'show', group: d.group, note: p, on: true });
       else {
         // a panel saved before this release may still hold people: a picture going up afresh starts it empty (CodeRabbit)
-        if (d.picshow && !panels().some((g) => g.key === d.group)) act({ type: 'hideBeat', group: d.group });
+        if ((d.picshow || d.mapshow) && !panels().some((g) => g.key === d.group)) act({ type: 'hideBeat', group: d.group });
         // a Show/Hide button does what it says, whatever a closed panel kept behind it (Codex: Show cleared a kept map)
         const pressed = t.hasAttribute('aria-pressed') && (d.picshow || d.mapshow || d.docshow) ? t.getAttribute('aria-pressed') === 'true' : panelOf(d.group).backdrop === p;
         act({ type: 'backdrop', group: d.group, note: pressed ? null : p });
