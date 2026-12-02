@@ -863,8 +863,7 @@ class HiddenTextTests(unittest.TestCase):
         self.assertIsNotNone(vl.name_fill(DISGUISED, text, ["GM Notes"]).new)
         from unittest import mock
         vault = make_vault(self, {DISGUISED: text})
-        with mock.patch.object(vl, "setting_or_builtin",
-                               lambda _v, _n: ["Secrets"]):
+        with mock.patch.object(vl, "settings", lambda _v: vault_settings(["Secrets"])):
             (item,) = mv.find_entity_name(vault)
             (row,) = CheckTests.rows(None, vault, fix=True)
         self.assertEqual(item.group, PERSON)
@@ -943,9 +942,6 @@ class R4WordingTests(unittest.TestCase):
         self.assertNotIn("no longer shows", check.plain)
         self.assertIn("withheld", check.plain)
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class HiddenMentionPersonsOnlyTests(unittest.TestCase):
@@ -1059,3 +1055,170 @@ class HiddenMentionAlwaysRefusesTests(unittest.TestCase):
                     body=("\nGuests call it The Royale.\n\n## GM Notes\n"
                           "The Royale's manager is a fence.\n"))
         self.assertIsNone(vl.name_fill("Locations/Royale_Hotel.md", text).new)
+
+
+# --- CodeRabbit on #970 ------------------------------------------------------
+
+def vault_settings(sections, origin="vault"):
+    """A vault's settings as vaultlib.settings gives them, with only the
+    hidden sections set."""
+    return vl.Settings(values={vl.HIDDEN_SECTIONS_SETTING: sections},
+                       origins={vl.HIDDEN_SECTIONS_SETTING: origin},
+                       faults=[], has_site_block=True)
+
+
+class FixWriteTests(unittest.TestCase):
+    """CR 1, 2 and 4: how vault-check --fix writes the name."""
+
+    def test_the_write_is_atomic(self):
+        from unittest import mock
+        vault = make_vault(self, {ROY: note("document")})
+
+        def fails(_path, _text):
+            raise mv.StepFailed("disk full")
+        with mock.patch.object(vc, "write_text_atomic", fails):
+            rows = CheckTests.rows(None, vault, fix=True)
+        self.assertEqual(read(vault, ROY), note("document"))
+        self.assertTrue(rows and rows[0].startswith("ERROR"), rows)
+        self.assertIn("disk full", rows[0])
+
+    def test_a_note_changed_during_the_check_is_not_written(self):
+        from unittest import mock
+        vault = make_vault(self, {ROY: note("document")})
+        real = vl.name_fill
+        edited = note("document", body="\nThe GM was typing.\n")
+
+        def meanwhile(*args, **kwargs):
+            (vault / ROY).write_text(edited, encoding="utf-8")
+            return real(*args, **kwargs)
+        with mock.patch.object(vl, "name_fill", meanwhile):
+            rows = CheckTests.rows(None, vault, fix=True)
+        self.assertEqual(read(vault, ROY), edited)
+        self.assertTrue(rows[0].startswith("ERROR"), rows)
+        self.assertIn("changed during the check", rows[0])
+
+    def test_the_rest_of_the_checks_read_the_named_note(self):
+        from unittest import mock
+        vault = make_vault(self, {ROY: note("document")})
+        seen = []
+        real = vc.frontmatter_findings
+
+        def spy(fm, *args, **kwargs):
+            seen.append(fm.get("name"))
+            return real(fm, *args, **kwargs)
+        with mock.patch.object(vc, "frontmatter_findings", spy):
+            CheckTests.rows(None, vault, fix=True)
+        self.assertEqual(seen, ["Roy's Register"])
+
+
+class EmptyFileListTests(unittest.TestCase):
+    """CR 3: an empty --file list selects nothing."""
+
+    def test_nothing_is_checked_or_written(self):
+        vault = make_vault(self, {ROY: note("document")})
+        rows = vc.check_frontmatter(vault, None, explain=lambda: vc.ToolAnswer(),
+                                    fix=True, files=[])
+        self.assertEqual(rows, [])
+        self.assertEqual(read(vault, ROY), note("document"))
+
+
+class NfcTests(unittest.TestCase):
+    """CR 5: a name in hidden text matches across Unicode forms."""
+
+    def test_both_forms(self):
+        import unicodedata
+        for rel_form, text_form in (("NFC", "NFD"), ("NFD", "NFC")):
+            with self.subTest(rel=rel_form, text=text_form):
+                rel = unicodedata.normalize(rel_form, "Characters/NPCs/José_Ruiz.md")
+                body = unicodedata.normalize(
+                    text_form, "\n## GM Notes\nJosé Ruiz is the Count.\n")
+                fill = vl.name_fill(rel, note("npc", body=body))
+                self.assertEqual(fill.why, "its hidden GM text may name it")
+
+    def test_word_boundaries_kept(self):
+        fill = vl.name_fill("Characters/NPCs/Ann.md",
+                            note("npc", body="\n## GM Notes\nThe Annual fair.\n"))
+        self.assertEqual(fill.name, "Ann")
+
+
+class MarkerKindsTests(unittest.TestCase):
+    """CR 6: a spoiler closer does not end a gm-only block."""
+
+    def test_spoiler_closer_inside_gm_only(self):
+        body = ("\n<!-- gm-only -->\nx\n<!-- /spoiler -->\n"
+                "The visitor is Count Varga.\n<!-- /gm-only -->\n")
+        fill = vl.name_fill(DISGUISED, note("npc", body=body))
+        self.assertEqual(fill.why, "its hidden GM text may name it")
+
+    def test_a_closed_block_still_ends(self):
+        body = ("\n<!-- gm-only -->\nx\n<!-- /gm-only -->\n"
+                "The visitor is Count Varga.\n")
+        self.assertEqual(vl.name_fill(DISGUISED, note("npc", body=body)).name,
+                         "Count Varga")
+
+
+class UnreadSectionsTests(unittest.TestCase):
+    """CR 7: hidden sections the vault sets but that cannot be read."""
+
+    def test_refused_when_the_vaults_list_cannot_be_read(self):
+        from unittest import mock
+        text = note("npc")
+        vault = make_vault(self, {DISGUISED: text})
+        with mock.patch.object(vl, "settings",
+                               lambda _v: vault_settings(["GM Notes"], "fault")):
+            self.assertIsNone(vl.hidden_sections(vault))
+            (item,) = mv.find_entity_name(vault)
+            (row,) = CheckTests.rows(None, vault, fix=True)
+        self.assertEqual(item.group, PERSON)
+        self.assertIn("hidden sections could not be read", item.lines[0])
+        self.assertTrue(row.startswith("ERROR"), row)
+        self.assertIn("hidden sections could not be read", row)
+        self.assertEqual(read(vault, DISGUISED), text)
+
+    def test_unreadable_settings_that_name_the_list(self):
+        from unittest import mock
+
+        def broken(_v):
+            raise vl.SettingsUnavailable("no tool")
+        vault = make_vault(self, {
+            DISGUISED: note("npc"),
+            "_meta/vault-config.yaml": "player_site:\n  hide:\n    sections: [Secrets]\n"})
+        with mock.patch.object(vl, "settings", broken):
+            self.assertIsNone(vl.hidden_sections(vault))
+        (vault / "_meta/vault-config.yaml").write_text("vault:\n  system: coc\n",
+                                                       encoding="utf-8")
+        with mock.patch.object(vl, "settings", broken):
+            self.assertEqual(vl.hidden_sections(vault), vl.builtin_hidden_sections())
+
+
+class ValidateSchemaSectionsTests(unittest.TestCase):
+    """CR 8: validate_schema reads the vault's hidden sections."""
+
+    def test_with_and_without_a_vault(self):
+        from unittest import mock
+        text = note("npc", body="\n## Secrets\nThe visitor is Count Varga.\n")
+        vault = make_vault(self, {DISGUISED: text})
+        alone = validate_schema.validate_file(vault / DISGUISED, text)
+        self.assertTrue(any("--fix sets" in m for m in alone), alone)
+        with mock.patch.object(vl, "settings", lambda _v: vault_settings(["Secrets"])):
+            within = validate_schema.validate_file(vault / DISGUISED, text, vault)
+        self.assertTrue(any("hidden GM text may name it" in m for m in within), within)
+        self.assertFalse(any("--fix sets" in m for m in within), within)
+
+
+class MainGuardTests(unittest.TestCase):
+    """CR 9: `python tests/test_entity_name.py` runs every test class."""
+
+    def test_the_guard_is_last(self):
+        import ast
+        tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+        last = tree.body[-1]
+        self.assertIsInstance(last, ast.If)
+        self.assertIn("__main__", ast.unparse(last.test))
+        guards = [n for n in tree.body if isinstance(n, ast.If)
+                  and "__name__" in ast.unparse(n.test)]
+        self.assertEqual(len(guards), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

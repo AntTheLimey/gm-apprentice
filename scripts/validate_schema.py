@@ -32,7 +32,8 @@ from schema_rules import (  # noqa: E402
     is_schema_type,
 )
 import vault_check  # noqa: E402
-from vaultlib import SettingsUnavailable, raw_frontmatter, setting_or_builtin  # noqa: E402
+from vaultlib import (SettingsUnavailable, hidden_sections,  # noqa: E402
+                      raw_frontmatter, setting_or_builtin)
 
 
 def validate_file(filepath: Path, content: str | None = None,
@@ -74,9 +75,14 @@ def validate_file(filepath: Path, content: str | None = None,
     rel = (filepath.relative_to(vault).as_posix()
            if vault is not None and filepath.is_relative_to(vault)
            else filepath.name)
+    # The hidden sections a name fix reads: the vault's own as its settings
+    # resolve them (None: set but unreadable, so no fix is offered); the
+    # built-in list when there is no vault.
+    hides = hidden_sections(vault) if vault is not None else None
     return [message for level, message
             in frontmatter_findings(frontmatter, setting, raw_frontmatter(content))
-            + name_findings(rel, content)
+            + name_findings(rel, content, hides,
+                            sections_read=vault is None or hides is not None)
             if level == "ERROR"]
 
 

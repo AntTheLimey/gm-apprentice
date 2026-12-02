@@ -223,7 +223,8 @@ def run_note_new(batch: vw.Batch, b: Block) -> None:
         # `# heading`, the run sheet has no name of its own for it. The
         # name goes on the create row, so a dry run (or a batch that
         # writes nothing) says WOULD-CREATE and a written one CREATED.
-        fill = vl.name_fill(rel, text, vl.hidden_sections(batch.vault))
+        hides = vl.hidden_sections(batch.vault)
+        fill = vl.name_fill(rel, text, hides, sections_read=hides is not None)
         if fill.new is None:
             batch.row("WARNING", rel, "", f"no name: {fill.why}, so name: is "
                       f"not set: name it yourself (add name:), or the run "

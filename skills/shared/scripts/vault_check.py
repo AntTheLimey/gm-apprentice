@@ -188,6 +188,7 @@ from typing import Any, Callable, Iterable, Sequence
 
 import qa_checks
 import vaultlib
+from migrate_core import StepFailed, write_text_atomic
 from schema_rules import (
     SESSION_PLAYED,
     extract_frontmatter,
@@ -325,27 +326,47 @@ def _escaped_empty_rows(vault: Path, rel: str, fix: bool) -> list[str]:
 
 
 def _nameless_rows(vault: Path, rel: str, text: str, fix: bool,
-                   sections: Callable[[], list[str]]) -> list[str]:
+                   sections: Callable[[], list[str] | None]) -> list[str]:
     """The row for an entity note with no name (#965): `name:` is not a
     non-blank string and no `# heading` names it (schema_rules.name_findings,
     which the repo's validator asks too). With `fix`, `name:` is filled as
     vaultlib.name_fill says and nothing else in the note changes; a note it
     leaves to the GM (a possible disguise, hidden text that may name it,
     frontmatter that cannot be edited safely) keeps its ERROR, which says
-    why. `sections` gives the vault's hidden sections, asked once."""
+    why. `sections` gives the vault's hidden sections, asked once (None:
+    the vault's own list could not be read, and nothing is filled).
+
+    The write swaps the whole file in (migrate_core.write_text_atomic), and
+    only when the note is still the bytes it was read as: a note the GM
+    saved during the check is left as they saved it, with an ERROR."""
     if not name_findings(rel, text):
         return []
     path = vault / rel
+    data = path.read_bytes()
     try:
-        raw = path.read_bytes().decode("utf-8")
+        raw = data.decode("utf-8")
     except UnicodeDecodeError:
         return [f"ERROR\t{rel}\tno name: {by_hand(vaultlib.NOT_UTF8)}"]
-    found = name_findings(rel, raw, sections())
-    fill = vaultlib.name_fill(rel, raw, sections()) if fix and found else None
+    hides = sections()
+    read = hides is not None
+    found = name_findings(rel, raw, hides, sections_read=read)
+    fill = (vaultlib.name_fill(rel, raw, hides, sections_read=read)
+            if fix and found else None)
     if fill is None or fill.new is None:
         return [f"{level}\t{rel}\t{message}" for level, message in found]
-    with path.open("w", encoding="utf-8", newline="") as f:
-        f.write(fill.new)
+    try:
+        changed = path.read_bytes() != data
+    except OSError:
+        changed = True
+    if changed:
+        return [f"ERROR\t{rel}\tno name: the note changed during the check, "
+                f"so its name was not set — run vault-check frontmatter "
+                f"--fix again"]
+    try:
+        write_text_atomic(path, fill.new)
+    except StepFailed as e:
+        return [f"ERROR\t{rel}\tno name: name: \"{fill.name}\" could not be "
+                f"written ({e})"]
     return [f"FIXED\t{rel}\tname: set to \"{fill.name}\" from {fill.source}"]
 
 
@@ -370,7 +391,7 @@ def check_frontmatter(vault: Path, folder: str | None,
     unparsed: set[str] = set()
     # `files` (`--file`) scopes the walk as `folder` does, so a fix asked
     # for one note writes only that note.
-    files = list(files) if files else None
+    files = list(files) if files is not None else None
     notes = list(vault_files(vault, folder, files))
     scoped = folder is not None or files is not None
     # Unscoped, ask even with nothing to walk here: the build walks
@@ -398,9 +419,9 @@ def check_frontmatter(vault: Path, folder: str | None,
                         f"the note — {_yaml_hint(message)}")
         unparsed = {on_disk[key] for key, _message in named if key in on_disk}
     unread: list[str] = []
-    asked: list[list[str]] = []
+    asked: list[list[str] | None] = []
 
-    def hidden() -> list[str]:
+    def hidden() -> list[str] | None:
         """The vault's hidden sections, asked once, when a note needs it."""
         if not asked:
             asked.append(vaultlib.hidden_sections(vault))
@@ -435,7 +456,12 @@ def check_frontmatter(vault: Path, folder: str | None,
             # now is, so one pass ends with a name.
             text = (vault / rel).read_text(encoding="utf-8")
             fm = extract_frontmatter(text) or fm
-        rows += _nameless_rows(vault, rel, text, fix, hidden)
+        name_rows = _nameless_rows(vault, rel, text, fix, hidden)
+        rows += name_rows
+        if any(r.startswith("FIXED") for r in name_rows):
+            # The rest of the checks read the note as it now is.
+            text = (vault / rel).read_text(encoding="utf-8")
+            fm = extract_frontmatter(text) or fm
         # The schema's rules, from the one place they live (the repo's
         # validator asks the same function); custom types are INFO.
         rows += [f"{level}\t{rel}\t{message}"

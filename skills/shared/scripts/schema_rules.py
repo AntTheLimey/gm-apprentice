@@ -291,7 +291,8 @@ def nameless(rel: str, text: str) -> bool:
 
 
 def name_findings(rel: str, text: str,
-                  sections: Iterable[str] | None = None) -> list[tuple[str, str]]:
+                  sections: Iterable[str] | None = None, *,
+                  sections_read: bool = True) -> list[tuple[str, str]]:
     """The schema's one rule that reads a note's body as well as its
     frontmatter, as (level, message): an entity note needs a name (#965).
     An ERROR, as a missing required field is. `vault_check.py frontmatter`
@@ -299,12 +300,13 @@ def name_findings(rel: str, text: str,
     offered only when `--fix` would make it (vaultlib.name_fill), with the
     name it would write; otherwise it says why the GM names it.
     `sections`: the vault's hidden sections (vaultlib.hidden_sections),
-    the built-in list when None."""
+    the built-in list when None; `sections_read` False when the vault's
+    own list could not be read (vaultlib.hidden_sections gave None)."""
     if not nameless(rel, text):
         return []
     said = (f"no name: the note has no name the run sheet can show (no "
             f"name: string, no # heading), so {_unnamed_shows(text)} — ")
-    fill = name_fill(rel, text, sections)
+    fill = name_fill(rel, text, sections, sections_read=sections_read)
     if fill.new is None:
         return [("ERROR", said + by_hand(fill.why))]
     return [("ERROR", said + f"vault-check frontmatter --fix sets name: "

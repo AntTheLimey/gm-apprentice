@@ -2170,7 +2170,8 @@ def _nameless_notes(vault: Path) -> tuple[list[tuple[str, str, str]],
             continue
         except OSError:
             continue
-        done = name_fill(rel, text, sections)
+        done = name_fill(rel, text, sections,
+                         sections_read=sections is not None)
         if done.new is not None and done.name and done.source:
             fill.append((rel, done.name, done.source))
         else:
@@ -2189,13 +2190,15 @@ def find_entity_name(vault: Path) -> list[Item]:
     row that says why: a note whose name may be a secret (an
     unmasked_name, unseen_as or gm_aliases; or hidden GM text, the vault's
     own hidden sections included, with a `# heading` in it, or with the
-    name itself, for a person or an alias fill), one the line editor cannot edit safely, and one that is not
-    UTF-8. A note that cannot be read
-    when the step runs is passed over, never stopping it. A second run
-    finds nothing to fill."""
+    name itself, for a person or an alias fill; or a vault whose own hidden
+    sections could not be read), one the line editor cannot edit safely,
+    and one that is not UTF-8. A note that cannot be read when the step
+    runs is passed over, never stopping it. A second run finds nothing to
+    fill."""
     fill, by_hand = _nameless_notes(vault)
     items = []
     sections = hidden_sections(vault) if fill else []
+    read = sections is not None
 
     def apply(_value: str | None) -> list[str]:
         done = []
@@ -2205,8 +2208,8 @@ def find_entity_name(vault: Path) -> list[Item]:
                 text = _read(path)
             except StepFailed:
                 continue        # gone or changed since it was found
-            new = (name_fill(rel, text, sections) if nameless(rel, text)
-                   else None)
+            new = (name_fill(rel, text, sections, sections_read=read)
+                   if nameless(rel, text) else None)
             if new is None or new.new is None:
                 continue        # changed since it was found: left as it is
             write_text_atomic(path, new.new)

@@ -1871,16 +1871,38 @@ def builtin_hidden_sections() -> list[str]:
         return ["GM Notes"]
 
 
-def hidden_sections(vault: Path) -> list[str]:
+SECTIONS_UNREAD = ("the vault's hidden sections could not be read "
+                   "(player_site.hide.sections), so which text is hidden "
+                   "is unknown")
+# A settings file that may set the hidden sections: its key, or an old name.
+_NAMES_HIDDEN_SECTIONS_RE = re.compile(
+    r"^[ \t]*(?:sections|exclude_sections|excludeSections)[ \t]*:", re.M)
+
+
+def hidden_sections(vault: Path) -> list[str] | None:
     """The section titles the vault's player site leaves out
-    (`player_site.hide.sections`, as the publish tool reads it); the
-    built-in list when the settings cannot be read."""
+    (`player_site.hide.sections`, as the publish tool reads it). None when
+    the vault sets its own list but it cannot be read (a value the tool
+    rejects, or settings that cannot be read while the settings file names
+    the list): a fill then refuses, never guessing which sections hide. The
+    built-in list when the vault sets none, or the settings cannot be read
+    and the file does not name it."""
     try:
-        found = setting_or_builtin(vault, HIDDEN_SECTIONS_SETTING)
-    except Exception:  # noqa: BLE001 - any failure: the built-in list
-        return builtin_hidden_sections()
-    if isinstance(found, list):
-        return [str(s) for s in found]
+        found = settings(vault)
+    except Exception:  # noqa: BLE001 - any failure: judged from the file
+        try:
+            written = (vault / SETTINGS_FILE).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return builtin_hidden_sections()
+        except (OSError, UnicodeError):
+            return None
+        return (None if _NAMES_HIDDEN_SECTIONS_RE.search(written)
+                else builtin_hidden_sections())
+    if found.origins.get(HIDDEN_SECTIONS_SETTING) == "fault":
+        return None
+    value = found.values.get(HIDDEN_SECTIONS_SETTING)
+    if isinstance(value, list):
+        return [str(v) for v in value]
     return builtin_hidden_sections()
 
 
@@ -1913,20 +1935,26 @@ def hidden_parts(body: str, sections: Iterable[str]) -> list[str]:
         starts.append(at)
         at += len(line) + 1
     parts: list[str] = []
-    depth, opened = 0, 0
+    # gm-only and spoiler blocks nest each in their own count, as the
+    # publisher strips them one kind at a time: a spoiler closer never ends
+    # a gm-only block. Text is hidden while either is open.
+    depth = {"gm-only": 0, "spoiler": 0}
+    opened = 0
     for mark in _HIDDEN_MARKER_RE.finditer(body):
+        kind = mark.group(2).lower()
+        was = sum(depth.values())
         if mark.group(1):
             row = max(i for i, st in enumerate(starts) if st <= mark.start())
-            if fenced[row] or not depth:
+            if fenced[row] or not depth[kind]:
                 continue                # a closer in a fence is no closer
-            depth -= 1
-            if not depth:
+            depth[kind] -= 1
+            if was and not sum(depth.values()):
                 parts.append(body[opened:mark.start()])
         else:
-            if not depth:
+            if not was:
                 opened = mark.end()
-            depth += 1
-    if depth:
+            depth[kind] += 1
+    if sum(depth.values()):
         parts.append(body[opened:])
     # The publisher's own heading reading (heading-key.js, ported and
     # pinned in vault_check), so `## GM Notes {#gm}` and `## **GM Notes**:`
@@ -1966,6 +1994,7 @@ def _plain_words(text: str) -> str:
     """`text` as spaced words for a name match: underscores, link brackets
     and pipes as spaces, every run of space (a wrapped line too) as one,
     case folded; padded so a match can be bounded by spaces."""
+    text = unicodedata.normalize("NFC", text)
     return " " + " ".join(re.sub(r"[_\[\]|]", " ", text).split()).casefold() + " "
 
 
@@ -2027,7 +2056,8 @@ def disguise_why(text: str) -> str | None:
 
 
 def name_fill(rel: str, text: str,
-              sections: Iterable[str] | None = None) -> NameFill:
+              sections: Iterable[str] | None = None, *,
+              sections_read: bool = True) -> NameFill:
     """How a nameless note's `name:` would be filled (fill_name, then
     with_name), or why it is left to the GM:
     - it may be in disguise (disguise_why);
@@ -2036,12 +2066,17 @@ def name_fill(rel: str, text: str,
       title-level `# heading`, or, for an npc or creature or a name taken
       from an alias, the name it would write (or its bracketed part), so
       the name may be a secret;
+    - the vault sets its own hidden sections but they could not be read
+      (`sections_read` False: hidden_sections gave None), so which text
+      is hidden is unknown;
     - its frontmatter cannot be edited safely.
     Every writer asks this: the update step, `vault-check frontmatter
     --fix` and note-new."""
     why = disguise_why(text)
     if why:
         return NameFill(why=why)
+    if not sections_read:
+        return NameFill(why=SECTIONS_UNREAD)
     fill = fill_name(rel, text)
     if fill is None:
         return NameFill(why=UNEDITABLE)
