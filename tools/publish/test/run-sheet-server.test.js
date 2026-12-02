@@ -316,6 +316,10 @@ describe('run sheet server', () => {
     fs.writeFileSync(path.join(vault, 'Items', 'Roy_Register_of_the_Thirty.md'), '---\ntype: item\nname: "Roy\'s Register of the Thirty"\naliases: [The Register]\n---\nA ledger.\n');
     fs.writeFileSync(path.join(vault, 'Items', 'Old_Map.md'), '---\ntype: item\n---\n# The **Old** Map\n');
     fs.writeFileSync(path.join(vault, 'Items', 'Bare_Key.md'), '---\ntype: item\nname: ""\n---\nNo heading.\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Secret_Box.md'), '---\ntype: item\n---\n<!-- gm-only -->\n# The Heart of Varga\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Old_Ledger.md'), '---\ntype: item\ncanon_status: SUPERSEDED\nsuperseded_by: "[[Roy_Register_of_the_Thirty]]"\n---\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Lamp.md'), '---\ntype: item\nname: Brass Lamp\naliases: [Old Items/Roy_Register_of_the_Thirty]\n---\n');
+    fs.writeFileSync(path.join(vault, 'Chapter_2_The_Ball.md'), '---\ntype: chapter\ntitle: "The Ball"\n---\n## Overview\n');
     const index = buildIndex(vault);
     const html = (t) => toHtml(t, index, { inline: true });
     const R = 'Items/Roy_Register_of_the_Thirty.md';
@@ -323,7 +327,16 @@ describe('run sheet server', () => {
     assert.strictEqual(html('[[items/roy_register_of_the_thirty.md]]'), `<a class="lk" data-note="${R}">Roy&#39;s Register of the Thirty</a>`);
     assert.strictEqual(html('[[The Register]]'), `<a class="lk" data-note="${R}">The Register</a>`);
     assert.strictEqual(html('[[Roy_Register_of_the_Thirty|the ledger]]'), `<a class="lk" data-note="${R}">the ledger</a>`);
-    assert.strictEqual(html('[[Roy_Register_of_the_Thirty#Entries]]'), `<a class="lk" data-note="${R}">Roy Register of the Thirty#Entries</a>`);
+    assert.strictEqual(html('[[Roy_Register_of_the_Thirty#Entries]]'), `<a class="lk" data-note="${R}">Roy&#39;s Register of the Thirty › Entries</a>`);
+    assert.strictEqual(html('[[Items/Old_Map#Allies/Enemies]]'), '<a class="lk" data-note="Items/Old_Map.md">The Old Map › Allies/Enemies</a>');
+    // a superseded note's name opens its replacement, and reads as it; a path-shaped alias keeps the GM's words
+    assert.strictEqual(html('[[Old_Ledger]]'), `<a class="lk" data-note="${R}">Roy&#39;s Register of the Thirty</a>`);
+    assert.strictEqual(html('[[Old Items/Roy_Register_of_the_Thirty]]'), '<a class="lk" data-note="Items/Lamp.md">Old Items/Roy_Register_of_the_Thirty</a>');
+    // a chapter goes by its title; a heading kept in a gm-only block is never a name
+    assert.strictEqual(html('[[Chapter_2_The_Ball]]'), '<a class="lk" data-note="Chapter_2_The_Ball.md">The Ball</a>');
+    assert.strictEqual(html('[[Secret_Box]]'), '<a class="lk" data-note="Items/Secret_Box.md">Secret Box</a>');
+    // a link inside a picture's alt text gives the same words
+    assert.match(toHtml('![See [[Roy_Register_of_the_Thirty]]](x.png)', index), /alt="See Roy&#39;s Register of the Thirty"/);
     // no name: the first heading, its markup dropped; neither: the file name as words
     assert.strictEqual(html('[[Old_Map]]'), '<a class="lk" data-note="Items/Old_Map.md">The Old Map</a>');
     assert.strictEqual(html('[[Bare_Key]]'), '<a class="lk" data-note="Items/Bare_Key.md">Bare Key</a>');

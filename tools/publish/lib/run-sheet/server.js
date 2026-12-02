@@ -768,7 +768,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         const idx = indexNow();
         if (!p || !idx.has(p)) { json(res, 404, { error: 'no such note' }); return; }
         const { fm, body } = idx.read(p);
-        const name = typeof fm.name === 'string' && fm.name.trim() ? fm.name.trim() : stemName(p);
+        const name = idx.nameOf(p) || stemName(p);
         // its connections, as the player site's entity page groups them (#915), the GM's whole view; built once an index
         let connections = null;
         try {
