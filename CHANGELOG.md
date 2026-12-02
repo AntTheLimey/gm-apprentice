@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.189] - 2026-12-02
+
+### Changed
+
+- Run sheet: a divider between the fight's turn order and the panel under it; drag it (or use the arrow keys on it) to give either more height. The split is kept in this browser; a double-click goes back to the default.
+
 ## [1.12.188] - 2026-12-02
 
 ### Fixed

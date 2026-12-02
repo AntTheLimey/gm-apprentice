@@ -555,6 +555,37 @@ describe('10a: the right pane holds the fight\'s beat', { skip: browserSkip() },
   });
 });
 
+// Ant, Session 17: a divider between the order and the panel under it, dragged with a real pointer, kept across a reload
+describe('the order / panel divider', { skip: browserSkip() }, () => {
+  it('drags to give the panel more height, and keeps it after a reload', async () => {
+    const run = await start();
+    await withPage({ width: 1280, height: 900 }, async (page) => {
+      await fightAt(page, run);
+      const box = () => page.evaluate('(() => { const s = document.querySelector(".fsplit"); const a = document.querySelector(".fview .act"); if (!s || !a || !s.offsetHeight) return null; const r = s.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, act: Math.round(a.getBoundingClientRect().height), order: Math.round(document.querySelector(".fview .fo").getBoundingClientRect().height) }; })()');
+      const b0 = await box();
+      assert.ok(b0, 'the divider shows between the order and the panel');
+      await page.drag(b0.x, b0.y, b0.x, b0.y - 100, 10);
+      const b1 = await box();
+      assert.ok(Math.abs(b1.act - (b0.act + 100)) <= 6, `the panel took the height: ${b0.act} -> ${b1.act}`);
+      const kept = await page.evaluate('JSON.parse(localStorage.getItem("rs:layout")).acth');
+      assert.ok(Math.abs(kept - b1.act) <= 6, `kept: ${kept}`);
+      await page.goto(`${run.base}/?probe=1`);
+      await until(page, 'p.fight && p.fight.rows.length > 0');
+      const b2 = await box();
+      assert.ok(Math.abs(b2.act - b1.act) <= 6, `the split held over a reload: ${b1.act} -> ${b2.act}`);
+      // the arrow keys move it too; a double-click puts it back
+      await page.evaluate('document.querySelector(".fsplit").focus()');
+      await page.key('ArrowUp');
+      const b3 = await box();
+      assert.ok(b3.act > b2.act, `ArrowUp: ${b2.act} -> ${b3.act}`);
+      await page.mouse('mousePressed', b3.x, b3.y, { clickCount: 2 });
+      await page.mouse('mouseReleased', b3.x, b3.y, { clickCount: 2 });
+      await page.waitFor('JSON.parse(localStorage.getItem("rs:layout")).acth === null');
+      assert.deepStrictEqual((await P(page)).errors, []);
+    });
+  });
+});
+
 describe('10b: the grip and the widths', { skip: browserSkip() }, () => {
   for (const [w, h] of SIZES.slice(0, 2)) {
     it(`the grip drags 60 px each way at ${w}`, async () => {

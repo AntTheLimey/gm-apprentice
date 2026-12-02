@@ -288,6 +288,18 @@ body.dragging, body.dragging * { cursor: col-resize !important; user-select: non
 .fview .fotop { flex: none; }
 .fview ol.to { flex: 0 1 auto; min-height: 68px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
 .fview .act { flex: 1 0 160px; min-height: 160px; overflow: auto; margin: 0; border-width: 2px 0 0; border-radius: 0; }
+/* the divider is the panel's own 2 px top line, so the order loses no room to it; its grab area reaches 5 px each side */
+.fsplit { flex: none; height: 2px; cursor: row-resize; background: var(--lamp); touch-action: none; position: relative; z-index: 2; }
+.fsplit::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
+.fsplit:hover, .fsplit:focus-visible, body.rowdrag .fsplit { background: var(--ice); outline: none; }
+.fsplit::after { content: ""; position: absolute; left: 50%; top: -3px; width: 36px; height: 8px; margin-left: -18px; border-radius: 4px; background: inherit; }
+.fview .fsplit + .act { border-top-width: 0; }
+body.rowdrag, body.rowdrag * { cursor: row-resize !important; }
+/* the GM's split (Session 17): the panel takes the height he gave it, the order the rest */
+.app.actset:not(.beside) .fview .fo { flex: 1 1 auto; }
+.app.actset:not(.beside) .fview ol.to { flex: 1 1 auto; }
+.app.actset:not(.beside) .fview .act { flex: 0 0 var(--acth); min-height: 80px; border-top-width: 0; }
+.app.part-side.beside .fview .fsplit { display: none; }
 .app.part-side.beside .fview { display: grid; grid-template-columns: var(--ordw) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .app.part-side.beside .fview .fo { height: 100%; }
 .app.part-side.beside .fview .act { height: 100%; border-width: 0 0 0 2px; }
