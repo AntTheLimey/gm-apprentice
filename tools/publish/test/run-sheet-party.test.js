@@ -243,6 +243,13 @@ describe('run sheet handouts, party and people', () => {
     assert.deepStrictEqual(r.pcs[0].parts.map((x) => x.label), ['Hook on the table', 'What pulls']);
   });
 
+  it('a column head that only contains "role" is words, not the role', () => {
+    const { index } = setup();
+    const r = readPcs('## Spotlight Forecast\n\n| PC | Roleplay cue | Moment |\n|---|---|---|\n| [[Ada Moss]] | quiet | the tracks |\n', index, [ADA]);
+    assert.strictEqual(r.pcs[0].role, '');
+    assert.deepStrictEqual(r.pcs[0].parts.map((x) => x.label), ['Roleplay cue', 'Moment']);
+  });
+
   it('a bullet spotlight line is the moment', () => {
     const { index } = setup();
     const r = readPcs('## Spotlight Forecast\n\n- **Ada:** three shards in her coat\n', index, [ADA]);

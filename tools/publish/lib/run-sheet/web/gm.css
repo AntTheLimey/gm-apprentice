@@ -298,7 +298,10 @@ body.rowdrag, body.rowdrag * { cursor: row-resize !important; }
 /* the GM's split (Session 17): the panel takes the height he gave it, the order the rest */
 .app.actset:not(.beside) .fview .fo { flex: 1 1 auto; }
 .app.actset:not(.beside) .fview ol.to { flex: 1 1 auto; }
-.app.actset:not(.beside) .fview .act { flex: 0 0 var(--acth); min-height: 80px; border-top-width: 0; }
+/* the split may shrink (a height kept from a taller window): the order keeps 120 px whatever was saved (both reviews) */
+.app.actset:not(.beside) .fview .act { flex: 0 1 var(--acth); min-height: 80px; border-top-width: 0; }
+.app.actset:not(.beside) .fview .fo { min-height: 120px; }
+@media (max-width: 1000px) { .fview .fsplit { display: none; } .app.actset .fview .act { flex: 1 0 160px; } }
 .app.part-side.beside .fview .fsplit { display: none; }
 .app.part-side.beside .fview { display: grid; grid-template-columns: var(--ordw) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .app.part-side.beside .fview .fo { height: 100%; }

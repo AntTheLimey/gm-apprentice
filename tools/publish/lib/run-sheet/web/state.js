@@ -131,9 +131,13 @@
       // #961: no Off-screen; an old page's 'off' leaves the PC not placed
       if (to === 'off' || (to && to.off)) { delete s.positions[a.pc]; return; }
       if (!to || !to.beat) return;
+      const was = s.positions[a.pc];
       s.positions[a.pc] = { beat: to.beat, spot: to.spot || null };
-      // a PC moving in brings a panel the GM had taken off back up (Ant, Session 17)
-      for (const k of [to.beat, to.spot]) if (k && s.panels && s.panels[k] && s.panels[k].hidden) delete s.panels[k].hidden;
+      // a PC moving in brings the panel they join back up (Ant, Session 17): only that one (a hub's spot, else the beat),
+      // and only on a real move (both reviews: a move to one spot un-hid the hub's own panel)
+      const joins = to.spot || to.beat;
+      const moved = !was || was.off || was.beat !== to.beat || (was.spot || null) !== (to.spot || null);
+      if (moved && s.panels && s.panels[joins] && s.panels[joins].hidden) delete s.panels[joins].hidden;
       if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at };
       // a hub's spot keeps its own first arrival, for the Table Log's Places the party went (Task 13 proof)
       const v = s.visited[to.beat];

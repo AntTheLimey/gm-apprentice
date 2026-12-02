@@ -302,6 +302,33 @@ describe('showing things to the players', () => {
     assert.equal(forPlayers(model, s, {}).panels.length, 1);
   });
 
+  // Reviews of the Session 17 train (PRENTICE, Codex)
+  it('a move brings back only the hidden panel it joins, and only on a real move', () => {
+    let s = move(fresh(), ADA, HUB);
+    s = act(s, { type: 'hideBeat', group: HUB.key });
+    assert.equal(s.panels[HUB.key].hidden, true);
+    s = move(s, BEN, HUB, SPOT1);
+    assert.equal(s.panels[HUB.key].hidden, true, 'Ben joined a spot, not the hub itself');
+    s = move(s, ADA, HUB);
+    assert.equal(s.panels[HUB.key].hidden, true, 'Ada was already there: no move');
+    s = move(s, BEN, HUB);
+    assert.equal(s.panels[HUB.key].hidden, undefined, 'Ben moved in');
+  });
+
+  it('Show of a place on an older save\'s closed panel starts it empty', () => {
+    const s = fresh();
+    s.panels = { [FIGHT.key]: { people: [GILT], backdrop: null, placeOff: false, open: false } };
+    const t = act(s, { type: 'openPanel', group: FIGHT.key });
+    assert.deepEqual(t.panels[FIGHT.key].people, []);
+  });
+
+  it('✕ leaves a panel a ticked PC of the running fight stands at', () => {
+    let f = fightAt(move(fresh(), BEN, FIGHT), FIGHT);
+    f = move(f, BEN, HUB, SPOT1);
+    f = act(f, { type: 'show', group: SPOT1, note: GILT, on: true });
+    assert.deepEqual(act(f, { type: 'closePanel', group: SPOT1 }).panels[SPOT1].people, [GILT]);
+  });
+
   // Codex's review: a beat whose place showed by default had no panel saved, so Hide did nothing; a PC in the fight
   // who moved on carries the order to the new panel, which Hide must leave alone
   it('Hide with PCs there and no panel saved yet takes the place off; Hide leaves a panel a fighting PC stands at', () => {
