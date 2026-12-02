@@ -573,7 +573,8 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       const r = await api(run, 'POST', '/api/actions', { stateId, base: 0, clientId: 'other-tab', actions: [{ type: 'closePanel', group: b.key }, { type: 'moveAll', pcs, to: 'off' }] });
       assert.deepStrictEqual(r.rejected, []);
       await viewOf(page, 'v.panels.length === 0');
-      assert.deepStrictEqual((await api(run, 'GET', '/api/state')).state.panels[b.key].people, ['Characters/NPCs/Brother Venn.md'], 'the closed panel kept its people');
+      // Session 17: a panel taken off takes its people with it (an older state's panel may still hold them)
+      assert.deepStrictEqual((await api(run, 'GET', '/api/state')).state.panels[b.key].people, [], 'the closed panel took its people off');
       await page.waitFor('document.querySelectorAll("#handover [data-mapshow]").length === 1');
       await click(page, '#handover [data-mapshow]');
       const p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].backdrop');
