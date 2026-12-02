@@ -131,13 +131,15 @@
       if (typeof a.place === 'string' && a.place) { p.placeOff = false; markShown(s, a.place, at); }
     },
     // Off the players' screen: the panel and what the GM put on it. Never while the running fight shows on it; a panel
-    // PCs stand at is hidden (Ant, Session 17: the ✕ took nothing off while PCs stood there), kept to bring back.
+    // PCs stand at is hidden and emptied (Ant, Session 17: the ✕ took nothing off while PCs stood there), kept on the GM
+    // page's list to bring back.
     closePanel(s, a) {
       if (typeof a.group !== 'string' || !a.group) return;
       if (s.fight && Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group)) return;
       const here = Object.values(isObj(s.positions) ? s.positions : {}).some((p) => p && !p.off && (p.beat === a.group || p.spot === a.group));
       // a panel PCs stand at may have no entry yet (it showed by default): made, hidden
-      if (here) { const p = panelOf(s, a.group); p.open = false; p.hidden = true; return; }
+      // everything on it goes with it (Ant: no blank pane, no faces left behind); only the GM page lists it to bring back
+      if (here) { s.panels[a.group] = { people: [], backdrop: null, placeOff: true, open: false, hidden: true }; return; }
       if (isObj(s.panels)) delete s.panels[a.group];
     },
   };

@@ -119,15 +119,17 @@ describe('showing things to the players', () => {
     assert.equal(forPlayers(model, s, {}).panels.length, 2);
   });
 
-  it('closePanel takes an empty panel off; one with PCs stays theirs; never while the fight shows on it', () => {
+  // Session 17 changed this on purpose: a panel PCs stand at comes off the players' screen too, emptied (Ant: "If the
+  // panel is removed, everything on it is removed too")
+  it('closePanel takes a panel off, with PCs there too and everything on it; never while the fight shows on it', () => {
     let s = act(move(fresh(), ADA, HUB, SPOT2), { type: 'openPanel', group: FIGHT.key });
     s = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true });
     let t = act(s, { type: 'closePanel', group: FIGHT.key });
     assert.equal(t.panels[FIGHT.key], undefined, 'gone with its people');
     assert.equal(Show.groupsOf(model, t, { open: true }).length, 1);
     t = act(move(s, BEN, FIGHT), { type: 'closePanel', group: FIGHT.key });
-    assert.equal(t.panels[FIGHT.key].open, false, 'Ben stands there: the panel is his, no longer held open');
-    assert.deepEqual(t.panels[FIGHT.key].people, [GILT]);
+    assert.equal(t.panels[FIGHT.key].hidden, true, 'Ben stands there: the panel comes off all the same');
+    assert.deepEqual(t.panels[FIGHT.key].people, [], 'and its people with it');
     t = fightAt(s, FIGHT);
     const f = RS.reduce(t, { id: `a${++n}`, type: 'fightJoin', fight: t.fight.id, rows: [], tick: [], groups: [FIGHT.key] }, now());
     const u = act(f, { type: 'closePanel', group: FIGHT.key });
@@ -288,7 +290,11 @@ describe('showing things to the players', () => {
   // Ant, Session 17: the panel list's ✕ took nothing off while PCs stood there
   it('✕ takes a panel off the players\' screen with PCs there; Show puts it back', () => {
     let s = move(fresh(), BEN, FIGHT);
+    s = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true });
+    s = act(s, { type: 'backdrop', group: FIGHT.key, note: GATE });
     s = act(s, { type: 'closePanel', group: FIGHT.key });
+    // everything on it went with it: Show puts up the PCs' bare panel, not the old people or picture
+    assert.deepEqual([s.panels[FIGHT.key].people, s.panels[FIGHT.key].backdrop], [[], null]);
     assert.deepEqual(Show.groupsOf(model, s, { open: true }).map((g) => [g.key, g.hidden]), [[FIGHT.key, true]]);
     const { forPlayers } = require('../lib/run-sheet/players');
     assert.deepEqual(forPlayers(model, s, {}).panels, [], 'the players see nothing');
