@@ -621,6 +621,36 @@ describe('a row\'s panel from the keyboard (#947)', { skip: browserSkip() }, () 
   });
 });
 
+// #946: the top bar never scrolls the page sideways above the one-column breakpoint: at 1001 to 1100 px, before a fight
+// and in one, its items shrink
+describe('the top bar fits (#946)', { skip: browserSkip() }, () => {
+  it('no sideways scroll from 1001 to 1100 px, before a fight and in one', async () => {
+    const run = await start();
+    const bad = [];
+    const WS = [1001, 1020, 1040, 1060, 1080, 1100];
+    // against the page's own width (a scrollbar shows on Linux; both reviews), the title keeping some of itself
+    const over = (page) => page.evaluate('(() => { const b = document.querySelector(".top .bar"); return { page: document.documentElement.scrollWidth - document.documentElement.clientWidth, bar: b.scrollWidth - b.clientWidth, title: Math.round(document.getElementById("ttl").getBoundingClientRect().width), items: Array.from(b.children, (c) => [c.id || c.className || c.tagName, Math.round(c.getBoundingClientRect().width)]) }; })()');
+    const at = async (page, w) => { await page.resize(w, 800); await page.waitFor(`innerWidth === ${w}`); await page.sleep(100); };
+    await withPage({ width: 1449, height: 800 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await settled(page);
+      for (const w of WS) {
+        await at(page, w);
+        const o = await over(page);
+        if (o.page > 0 || o.bar > 0 || o.title < 40) bad.push({ w, when: 'no fight', ...o });
+      }
+      await page.resize(1449, 800);
+      await fightAt(page, run);
+      for (const w of WS) {
+        await at(page, w);
+        const o = await over(page);
+        if (o.page > 0 || o.bar > 0 || o.title < 40) bad.push({ w, when: 'fight', ...o });
+      }
+    });
+    assert.deepStrictEqual(bad, []);
+  });
+});
+
 describe('10b: the grip and the widths', { skip: browserSkip() }, () => {
   for (const [w, h] of SIZES.slice(0, 2)) {
     it(`the grip drags 60 px each way at ${w}`, async () => {
