@@ -263,13 +263,13 @@ async function withPage({ width = 1449, height = 762, chrome = findChrome(), ste
           },
           // A real key press (keyDown, then keyUp) on whatever has focus: Enter, Tab, Escape, Backspace, ArrowDown, ArrowUp, Home, or one character.
           // `shift` holds Shift down, so `key('Tab', { shift: true })` goes backwards.
-          async key(name, { shift = false } = {}) {
+          async key(name, { shift = false, alt = false } = {}) {
             moved({ act: 'key', name });
             const named = { Enter: [13, '\r'], Tab: [9, ''], Escape: [27, ''], Backspace: [8, ''], ArrowDown: [40, ''], ArrowUp: [38, ''], Home: [36, ''] };
             const one = String(name).length === 1;
             if (!named[name] && !one) throw new Error(`key: no such key ${name}`);
             const [vk, text] = named[name] || [String(name).toUpperCase().charCodeAt(0), name];
-            const ev = { key: name, code: one ? `Key${String(name).toUpperCase()}` : name, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: shift ? 8 : 0 };
+            const ev = { key: name, code: one ? `Key${String(name).toUpperCase()}` : name, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: (shift ? 8 : 0) | (alt ? 1 : 0) };
             await s('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...ev, ...(text ? { text, unmodifiedText: text } : {}) });
             await s('Input.dispatchKeyEvent', { type: 'keyUp', ...ev });
           },

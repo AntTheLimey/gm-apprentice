@@ -592,6 +592,35 @@ describe('the order / panel divider', { skip: browserSkip() }, () => {
   });
 });
 
+// #947: another creature's panel opens from the keyboard: Alt+Enter on its row's control, by real key presses. The name is
+// a button outside the Tab walk through a row's boxes (#867)
+describe('a row\'s panel from the keyboard (#947)', { skip: browserSkip() }, () => {
+  it('Alt+Enter on a row\'s tick box opens that row\'s panel; the name is a button out of the Tab order', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await fightAt(page, run);
+      const pick = await page.evaluate(`(() => {
+        const head = (document.querySelector('#acting h3') || {}).textContent || '';
+        const li = Array.from(document.querySelectorAll('#side ol.to > li[data-frow]')).find((x) => { const n = x.querySelector('[data-fpeek]'); return n && n.textContent !== head && x.querySelector('input[type="checkbox"]'); });
+        if (!li) return null;
+        const n = li.querySelector('[data-fpeek]');
+        return { id: li.dataset.frow, name: n.textContent, tag: n.tagName, tab: n.getAttribute('tabindex'), head };
+      })()`);
+      assert.ok(pick, 'a row other than the one whose panel shows');
+      assert.deepStrictEqual([pick.tag, pick.tab], ['BUTTON', '-1']);
+      await page.evaluate(`document.querySelector('#side ol.to > li[data-frow="${pick.id}"] input[type="checkbox"]').focus()`);
+      await page.key('Enter', { alt: true });
+      await page.waitFor(`(document.querySelector('#acting h3') || {}).textContent === ${JSON.stringify(pick.name)}`);
+      // the cursor is still on that row's tick box (or in the panel, for a blank row)
+      const at = await page.evaluate(`(() => { const a = document.activeElement; return a ? (a.dataset.ftick || (a.closest('#acting') ? 'panel' : a.tagName)) : null; })()`);
+      assert.ok(at === pick.id || at === 'panel', `focus after: ${at}`);
+      // the shortcut is announced on the tick box; Alt+Enter on any other control does nothing (both reviews)
+      assert.strictEqual(await page.evaluate(`document.querySelector('#side ol.to > li[data-frow="${pick.id}"] input[data-ftick]').getAttribute('aria-keyshortcuts')`), 'Alt+Enter');
+      assert.deepStrictEqual((await P(page)).errors, []);
+    });
+  });
+});
+
 describe('10b: the grip and the widths', { skip: browserSkip() }, () => {
   for (const [w, h] of SIZES.slice(0, 2)) {
     it(`the grip drags 60 px each way at ${w}`, async () => {
