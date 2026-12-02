@@ -9,6 +9,14 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.192] - 2026-12-02
+
+### Fixed
+
+- Run sheet: a handout the Plan's Handouts table names gets Show by its picture whether or not the player site publishes it yet, and Show ticks that row handed over. A note any row marks as the Keeper's, a row only in a gm-only part, a withheld note, a GM's copy and a hidden folder's note stay off.
+- Run sheet: a turn-order row's panel opens from the keyboard: Alt+Enter on the row's tick box (announced to screen readers). A lair row's name takes a Tab stop of its own; the Tab walk through a row's boxes is unchanged.
+- Run sheet: the top bar no longer scrolls the page sideways between 1001 and 1080 px; the jot box gives way before the title, and its "Noted under" confirmation hides the placeholder behind it.
+
 ## [1.12.191] - 2026-12-02
 
 ### Fixed

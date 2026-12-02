@@ -16,7 +16,7 @@ const { readPcs, SECTIONS: PC_SECTIONS } = require('./party');
 const { sessionParty } = require('./session-party');
 const { readPeople, TITLE: PEOPLE_TITLE } = require('./people');
 const { readHandouts, TITLE: HANDOUTS_TITLE } = require('./handouts');
-const { showablePictures, handoutPicture } = require('./pictures');
+const { showablePictures, handoutPicture, KEEPERS } = require('./pictures');
 const { foesFor } = require('./foes');
 const { systemFor } = require('./systems');
 const { readTableLog, VITALS } = require('./table-log');
@@ -537,13 +537,41 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     }
   }
   // What the players' screen needs of each: its own name (never the stem) and its picture.
-  model.showableDocs = showableDocs;
+  // A paper a Handouts row names is the GM's to hand over, published yet or not (#959, Ant: "just because I print it
+  // out, doesnt mean I dont also want to show it on the big screen"): showable by its picture, unless the row says it is
+  // the Keeper's, the note is a GM's copy or a map, or the player site hides its folder. Unread settings: none.
+  // Held back (both reviews of #959): a note any table row of the Plan marks as the Keeper's, the comments in it
+  // included (once the Keeper's, never offered, as pictures.js rules); a row only inside a gm-only part; a withheld note
+  // (an unrevealed prop, a secret name: kept as #919 ruled); a note whose own file name, name or picture says Keeper.
+  const rowNotes = (text) => {
+    const out = [];
+    for (const line of String(text || '').split('\n')) {
+      if (!line.includes('|') || !line.includes('[[')) continue;
+      for (const m of line.matchAll(/\[\[([^\]|#]+)/g)) { const n = index.resolve(m[1].trim()); if (n) out.push({ n, line }); }
+    }
+    return out;
+  };
+  const keeperRowNotes = new Set(rowNotes(body).filter((x) => KEEPERS.test(x.line)).map((x) => x.n));
+  const publicRowNotes = new Set(rowNotes(splitGm(body).pub).map((x) => x.n));
+  const keeperNote = (p) => {
+    const fm = fmOf(p);
+    const pic = portraitOf(p);
+    return KEEPERS.test(stemOf(p)) || KEEPERS.test(String(fm.name || '')) || Boolean(pic && KEEPERS.test(path.posix.basename(pic)));
+  };
+  const handoutDocs = !manifestRead || !strict ? [] : (model.handouts || []).filter((h) => {
+    const p = h && h.note;
+    if (!p || !index.has(p) || isMap(p) || GM_SUFFIX.test(stemOf(p)) || hiddenDir(p)) return false;
+    if (!PAPERS.has(low(fmOf(p).type)) || isWithheld(fmOf(p))) return false;
+    if (keeperRowNotes.has(p) || !publicRowNotes.has(p) || keeperNote(p)) return false;
+    return !KEEPERS.test([h.name, h.scene, h.status, h.text].join(' '));
+  }).map((h) => h.note);
+  model.showableDocs = [...new Set([...showableDocs, ...handoutDocs])].sort();
   // the pictures the GM may Show (#951): embedded in a beat's own words or named by a Handouts row, never the Keeper's;
   // one under a folder the player site hides is never Shown, as a map or a paper there is not (#932 review)
   // with the publish settings unread no picture can be told safe from a hidden folder, as no map or paper can (Codex)
   model.showablePics = !manifestRead || !strict ? [] : showablePictures(beats, model.handouts, index, { planBody: body, splitGm }).filter((p) => !hiddenDir(p));
   for (const h of model.handouts || []) { const pic = handoutPicture(h.name, index); if (pic && model.showablePics.includes(pic)) h.pic = pic; }
-  model.docNotes = Object.fromEntries(showableDocs.map((m) => {
+  model.docNotes = Object.fromEntries(model.showableDocs.map((m) => {
     const mfm = fmOf(m);
     const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
     return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: low(mfm.doc_type), withheld: isWithheld(mfm), portrait: portraitOf(m) }];

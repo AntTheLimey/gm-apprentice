@@ -42,12 +42,17 @@ img { max-width: 100%; }
 /* the sticky header */
 .top { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); }
 .top .bar { display: flex; gap: 10px; align-items: center; padding: 7px 16px; min-height: 51px; white-space: nowrap; }
-.top h1 { font: 650 1.05rem/1.2 var(--display); margin: 0; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.top .sub { color: var(--muted); font-size: .85rem; }
+.top h1 { font: 650 1.05rem/1.2 var(--display); margin: 0; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 0.15; }
+/* the system label shrinks with the title where the bar is tight, taking the larger share (#946: Linux fonts left the
+   title 36 px at 1001) */
+.top .sub { color: var(--muted); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .top .sp { flex: 1; }
-.top #hjot { width: min(26rem, 26vw); min-width: 9rem; }
+/* the jot box gives way before the title where the bar is tight (#946: 1001-1080 px scrolled the page sideways), down to
+   9rem; the title (flex-shrink .15) gives a little at a time */
+.top #hjot { width: 100%; min-width: 0; }
 /* audit S4: "Noted under <beat>" for 3 s once a jot is taken: inside the header box's right end (it is empty then), beside a beat's box */
-.top .hjotw { position: relative; display: inline-flex; }
+.top .hjotw { position: relative; display: inline-flex; flex: 0 1 min(26rem, 26vw); width: min(26rem, 26vw); min-width: 9rem; }
+.top .hjotw:has(.noted:not(:empty)) #hjot::placeholder { color: transparent; } /* the confirmation never over the placeholder (Codex) */
 .top .hjotw .noted { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); pointer-events: none; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; }
 .noted { font: 600 .75rem var(--mono); color: var(--ok); white-space: nowrap; }
 .noted:empty { display: none; }
@@ -368,6 +373,9 @@ ol.to > li.side-neutral .nm { color: var(--neutral); }
 ol.to > li > * { flex-shrink: 0; }
 /* the name gives way last: chips shrink first, so a wider font (Linux, Windows) cuts a chip before a name */
 ol.to > li > .nm { flex: 1 0.01 auto; min-width: 6rem; }
+/* the name is a button (#947) that looks as the plain name did */
+ol.to > li > button.nm { font-family: inherit; font-size: inherit; line-height: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; }
+ol.to > li > button.nm:focus-visible { outline: 2px solid var(--ice); outline-offset: 1px; }
 ol.to > li > .cnt[data-frch] { flex-shrink: 1; min-width: 2.4rem; overflow: hidden; text-overflow: ellipsis; }
 /* the statuses' strip: the row's leftover width, clipped, "+N" for the rest (gm-fight.js fitChips) */
 ol.to > li > .chips { display: flex; gap: 2px; flex: 0 1 auto; min-width: 0; overflow: hidden; }

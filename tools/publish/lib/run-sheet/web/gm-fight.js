@@ -683,14 +683,16 @@
     const cls = [cur ? 'cur' : '', r.out ? 'out' : '', r.in ? '' : 'bench', ui.area && ui.sel[r.id] ? 'sel' : '', side ? `side-${side}` : ''].join(' ');
     // the name takes its side's colour; its title keeps the word and the reason, e.g. "Ferrante (neutral: you set it)",
     // and always the name, a lair's too, so a name cut short is whole there (Task 38 fix round)
-    const name = `<span class="nm" data-fpeek="${esc(r.id)}" title="${esc(side ? `${r.gmName} (${side === 'pc' ? 'PC' : side}${r.sideFrom ? `: ${r.sideFrom}` : ''}). Show this one's panel` : `${r.gmName}. Show this one's panel`)}">${esc(r.gmName)}</span>`;
+    // a button (#947: a keyboard GM opens any row's panel), kept out of the Tab walk through a row's boxes (#867, Task 23):
+    // Alt+Enter on the row's tick box presses it. A lair row has no boxes, so its name takes a Tab stop of its own.
+    const name = `<button type="button" class="nm" tabindex="${r.kind === 'lair' ? 0 : -1}" data-fpeek="${esc(r.id)}" title="${esc(side ? `${r.gmName} (${side === 'pc' ? 'PC' : side}${r.sideFrom ? `: ${r.sideFrom}` : ''}). Show this one's panel` : `${r.gmName}. Show this one's panel`)}">${esc(r.gmName)}</button>`;
     if (r.kind === 'lair') {
       const owners = (r.of || []).map((id) => view.rows.find((x) => x.id === id)).filter(Boolean).map((x) => x.gmName);
       return `<li class="${cls} lair" data-frow="${esc(r.id)}"><span class="tk"></span><span class="ini fixed">20</span>${name}<span class="tag">loses ties${owners.length ? ` · ${esc(owners.join(', '))}` : ''}</span></li>`;
     }
     const tick = ui.area
-      ? `<input type="checkbox" data-fsel="${esc(r.id)}" ${ui.sel[r.id] ? 'checked' : ''} ${r.in ? '' : 'disabled'} aria-label="${esc(r.gmName)} is in the area">`
-      : `<input type="checkbox" data-ftick="${esc(r.id)}" ${r.in ? 'checked' : ''} aria-label="${esc(r.gmName)} is in this fight" title="In this fight">`;
+      ? `<input type="checkbox" data-fsel="${esc(r.id)}" ${ui.sel[r.id] ? 'checked' : ''} ${r.in ? '' : 'disabled'} aria-label="${esc(r.gmName)} is in the area" aria-keyshortcuts="Alt+Enter">`
+      : `<input type="checkbox" data-ftick="${esc(r.id)}" ${r.in ? 'checked' : ''} aria-label="${esc(r.gmName)} is in this fight" aria-keyshortcuts="Alt+Enter" title="In this fight. Alt+Enter: show this one's panel">`;
     const tg = toggles();
     const w = words();
     const rn = rowNumbers();
@@ -3343,6 +3345,25 @@
     const t = ev.target;
     const d = (t && t.dataset) || {};
     if (ev.isComposing) return;
+    // Alt+Enter on a row's tick box opens that row's panel, as a click on its name does (#947). Only there: a status or
+    // side list, or a half-typed box, would apply what it holds first (both reviews)
+    if (ev.key === 'Enter' && ev.altKey && (d.ftick || d.fsel) && t.closest) {
+      const li = t.closest('#side ol.to > li[data-frow]');
+      const nm = li && li.querySelector('[data-fpeek]');
+      if (nm) {
+        ev.preventDefault();
+        const id = li.dataset.frow;
+        const which = d.ftick ? 'data-ftick' : 'data-fsel';
+        nm.click();
+        // the order is redrawn: the cursor goes back to the same tick box, unless the panel took it (a blank row's box)
+        requestAnimationFrame(() => {
+          if (document.activeElement && document.activeElement !== document.body) return;
+          const back = document.querySelector(`#side ol.to > li[data-frow="${CSS.escape(id)}"] input[${which}]:not(:disabled)`);
+          if (back) back.focus();
+        });
+        return;
+      }
+    }
     // the quick-figures strip (#897 e): Enter applies, Escape closes it (as Later)
     if (d.fq !== undefined && (ev.key === 'Enter' || ev.key === 'Escape')) { ev.preventDefault(); if (ev.key === 'Enter') applyQuick(); else closeQuick(true); return; }
     if (ev.key === 'Escape' && t.closest && t.closest(ADD_PARTS) && closeAddList()) {
