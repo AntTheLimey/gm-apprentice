@@ -1281,9 +1281,9 @@ class SetextTests(unittest.TestCase):
                 self.assertEqual(fill.why, "its hidden GM text may name it")
 
     def test_not_refused(self):
-        for body in ("\nOverview\n========\nHe drinks.\n",
-                     "\n```\nGM Notes\n========\n```\n",
-                     "\nGM Notes\n==\n"):
+        # A fenced or short-underlined "GM Notes" now refuses: the publisher's
+        # looseHeading starts a withheld section at either (LooseSetextTests).
+        for body in ("\nOverview\n========\nHe drinks.\n",):
             with self.subTest(body=body):
                 self.assertEqual(vl.name_fill(DISGUISED, note("npc", body=body)).name,
                                  "Count Varga")
@@ -1321,6 +1321,27 @@ class EscapedFixWriteTests(unittest.TestCase):
         self.assertEqual(read(vault, ROY), edited)
         self.assertTrue(rows[0].startswith("ERROR"), rows)
         self.assertIn("changed during the check", rows[0])
+
+
+
+class LooseSetextTests(unittest.TestCase):
+    """#970 review 8: a setext heading starts a hidden section as loosely
+    as the publisher's looseHeading reads it."""
+
+    def test_refused(self):
+        for why, body in {
+            "short = underline": "\nGM Notes\n==\nHe is Count Varga.\n",
+            "short - underline": "\nGM Notes\n--\nHe is Count Varga.\n",
+            "an unclosed fence above": "\n```\nx\nGM Notes\n---\nHe is Count Varga.\n",
+            "in a blockquote": "\n> GM Notes\n> ---\n> He is Count Varga.\n",
+            "in a list": "\n- GM Notes\n---\nHe is Count Varga.\n",
+        }.items():
+            with self.subTest(why=why):
+                self.assertIsNone(vl.name_fill(DISGUISED, note("npc", body=body)).new)
+
+    def test_an_ordinary_setext_title_fills(self):
+        fill = vl.name_fill(DISGUISED, note("npc", body="\nLooks\n--\nTall.\n"))
+        self.assertEqual(fill.name, "Count Varga")
 
 
 if __name__ == "__main__":

@@ -1974,21 +1974,24 @@ def blocks_cross(body: str) -> bool:
     return _marked_blocks(body, lines, _fenced_lines(lines))[1]
 
 
-_SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(?:={3,}|-{3,})[ \t]*$")
+# processor.js SETEXT_UNDERLINE_RE: an underline of any length.
+_SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(?:=+|-+)\s*$")
+_QUOTE_PREFIX_RE = re.compile(r"^[ \t]*(?:>[ \t]?)+")
+_LIST_PREFIX_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
 
 
 def setext_hidden_section(body: str, sections: Iterable[str]) -> bool:
-    """Whether a setext heading (a line, then `===` or `---` under it, not
-    in a fence) is titled as one of `sections`. Where such a section ends
-    is not worked out: the caller refuses."""
+    """Whether a setext heading is titled as one of `sections`, read as
+    loosely as the publisher's `looseHeading` (processor.js) starts a
+    withheld section: an underline of `=` or `-` of any length, inside a
+    code fence too, and inside a blockquote or list. Where such a section
+    ends is not worked out: the caller refuses."""
     from vault_check import _bare_section_title
     wanted = {_bare_section_title(str(s)) for s in sections}
-    lines = body.split("\n")
-    fenced = _fenced_lines(lines)
+    lines = [_QUOTE_PREFIX_RE.sub("", line) for line in body.split("\n")]
     return any(
-        lines[i].strip() and not fenced[i] and not fenced[i + 1]
-        and _SETEXT_UNDERLINE_RE.match(lines[i + 1])
-        and _bare_section_title(lines[i].strip()) in wanted
+        lines[i].strip() and _SETEXT_UNDERLINE_RE.match(lines[i + 1])
+        and _bare_section_title(_LIST_PREFIX_RE.sub("", lines[i]).strip()) in wanted
         for i in range(len(lines) - 1))
 
 
