@@ -11,7 +11,7 @@ const path = require('node:path');
 const pt = require('./plan-text');
 const { buildIndex, stemOf } = require('./notes');
 const { placeTitle } = require('./place-name');
-const { readBeats, sceneSection } = require('./beats');
+const { readBeats, sceneSection, splitGm } = require('./beats');
 const { readPcs, SECTIONS: PC_SECTIONS } = require('./party');
 const { sessionParty } = require('./session-party');
 const { readPeople, TITLE: PEOPLE_TITLE } = require('./people');
@@ -540,7 +540,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   model.showableDocs = showableDocs;
   // the pictures the GM may Show (#951): embedded in a beat's own words or named by a Handouts row, never the Keeper's;
   // one under a folder the player site hides is never Shown, as a map or a paper there is not (#932 review)
-  model.showablePics = showablePictures(beats, model.handouts, index).filter((p) => !strict || !hiddenDir(p));
+  // with the publish settings unread no picture can be told safe from a hidden folder, as no map or paper can (Codex)
+  model.showablePics = !manifestRead || !strict ? [] : showablePictures(beats, model.handouts, index, { planBody: body, splitGm }).filter((p) => !hiddenDir(p));
   for (const h of model.handouts || []) { const pic = handoutPicture(h.name, index); if (pic && model.showablePics.includes(pic)) h.pic = pic; }
   model.docNotes = Object.fromEntries(showableDocs.map((m) => {
     const mfm = fmOf(m);

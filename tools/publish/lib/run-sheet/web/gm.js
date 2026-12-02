@@ -942,7 +942,7 @@
     root.querySelectorAll('a[data-note]:not([href]), a[data-go]:not([href]), a[data-pane]:not([href])').forEach((a) => { a.tabIndex = 0; a.setAttribute('role', 'link'); });
   }
 
-  const RAIL_TOP = [['handover', 'Hand over'], ['pcs', 'The PCs'], ['run', 'The run']];
+  const RAIL_TOP = [['handover', 'Handouts'], ['pcs', 'The PCs'], ['run', 'The run']];
   const RAIL_END = [['people', 'People'], ['places', 'Places and maps'], ['threads', 'Threads'], ['long', 'If you run long'], ['end', 'End of the night'], ['prep', "Prep's working"]];
   function railHTML(d) {
     if (REC()) return recordRailHTML(d);
@@ -1005,7 +1005,7 @@
       : '<div class="nolog"><b>No Table Log note yet:</b> start it with <code>gma table</code> to have the record written. The sheet keeps what you do meanwhile.</div>';
     const brief = briefKeys();
     if (brief.length) h += sec('brief', 'Brief', brief.map((k) => `<h4 class="lab">${esc(BRIEF_LABELS[k] || k)}</h4>${m.brief[`${k}Html`]}`).join(''));
-    h += sec('handover', 'Hand over', handoverHTML(d));
+    h += sec('handover', 'Handouts', handoverHTML(d));
     h += sec('pcs', 'The PCs', pcsHTML());
     h += sec('run', 'The run', (d.beats.length ? d.beats.filter((b) => !b.contingency).concat(d.beats.filter((b) => b.contingency)).map((b) => beforeBeat(b) + beatHTML(b, d)).join('') : '<p class="muted">This Plan has no beats the sheet can read: its prep is below, under Prep\'s working.</p>')
       + '<div class="addbeat"><input id="newBeat" placeholder="Name an improvised beat (Enter)" aria-label="Name an improvised beat" autocomplete="off"><button id="addBeat" type="button">+ Beat</button></div>');
@@ -1027,7 +1027,7 @@
   // same order (P2, P5). Every word comes from `model.record` and `model.rules.words`.
   const TITLE_BAD = /[\\/:*?"<>|#^[\]]/;
   const TITLE_BAD_TEXT = 'A title can\'t hold \\ / : * ? " < > | # ^ [ ]';
-  const RAIL_REC_END = [['places', 'Places'], ['people', 'People'], ['threads', 'Threads'], ['handover', 'Hand over'], ['pcs', 'The PCs'], ['end', 'End of the night']];
+  const RAIL_REC_END = [['places', 'Places'], ['people', 'People'], ['threads', 'Threads'], ['handover', 'Handouts'], ['pcs', 'The PCs'], ['end', 'End of the night']];
   // The notes pinned tonight (#925), folding, at the top of the rail: each opens its drawer, ✕ unpins it
   function pinnedHTML() {
     const pins = (G.state && Array.isArray(G.state.pins) ? G.state.pins : []).filter((p) => typeof p === 'string');
@@ -1339,7 +1339,7 @@
     h += sec('places', 'Places', recordPlacesHTML(rk));
     h += sec('people', 'People', recordPeopleHTML(rk));
     h += sec('threads', 'Threads', recordThreadsHTML());
-    h += sec('handover', 'Hand over', recordHandoverHTML());
+    h += sec('handover', 'Handouts', recordHandoverHTML());
     h += sec('pcs', 'The PCs', pcsHTML());
     if (r.leftOut) h += `<p class="note" id="rleft">${esc(r.leftOut)}</p>`;
     h += sec('end', 'End of the night', endHTML(d));
@@ -1402,10 +1402,18 @@
     const b = (n && planned[Number(n[1]) - 1]) || beats.find((y) => (y.sceneNote && stem(y.sceneNote).toLowerCase() === sc) || String(y.title || '').toLowerCase() === sc) || beats.find((y) => !y.contingency);
     return b ? b.key : null;
   }
+  // A handout's Show (Ant, #951: "how do I show the handouts?"): a picture the row names, or a handout note the player
+  // site publishes with a picture; Hide once it is up. Nothing else has anything to put up.
+  function handoutShowBtn(x) {
+    if (x.pic) return ` ${picBtn(x.pic, handoutGroup(x))}`;
+    const info = x.note && (G.model.showableDocs || []).includes(x.note) ? (G.model.docNotes || {})[x.note] : null;
+    if (info && info.portrait) return ` ${picBtn(x.note, handoutGroup(x), 'data-docshow')}`;
+    return '';
+  }
   function handoutsHTML(list) {
     return `<ul class="pts">${list.map((x) => {
       const on = !!G.state.handouts[x.key];
-      return `<li class="${on ? 'landed' : ''}"><button class="ptb ${on ? 'landed' : ''}" data-hand="${esc(x.key)}" type="button" aria-pressed="${on}" title="${on ? 'Handed over. Click: not handed over' : 'Click: handed over'}">${on ? '✓' : ''}</button><span>${x.nameHtml || esc(x.name)}${x.scene ? ` <span class="muted">(${x.sceneHtml || esc(x.scene)})</span>` : ''} ${x.textHtml || ''}${on ? ' <span class="note">handed over</span>' : ''}${x.pic ? ` ${picBtn(x.pic, handoutGroup(x))}` : ''}</span></li>`;
+      return `<li class="${on ? 'landed' : ''}"><button class="ptb ${on ? 'landed' : ''}" data-hand="${esc(x.key)}" type="button" aria-pressed="${on}" title="${on ? 'Handed over. Click: not handed over' : 'Click: handed over'}">${on ? '✓' : ''}</button><span>${x.nameHtml || esc(x.name)}${x.scene ? ` <span class="muted">(${x.sceneHtml || esc(x.scene)})</span>` : ''} ${x.textHtml || ''}${on ? ' <span class="note">handed over</span>' : ''}${handoutShowBtn(x)}</span></li>`;
     }).join('')}</ul>`;
   }
 
@@ -1465,6 +1473,8 @@
     // The beat's buttons
     const btns = [];
     if (!hub || b.contingency) btns.push(showBeatBtn(b, null, panels()));
+    // a hub with no party listed has no Here strips: its spots' Show buttons go with the beat's (Codex)
+    else if (!pcs().length) for (const sp of b.spots || []) btns.push(showBeatBtn(b, sp, panels()));
     if (b.contingency) btns.push(`<button data-fire="${esc(b.key)}" class="${G.state.fired[b.key] ? 'fired' : ''}" type="button" aria-pressed="${!!G.state.fired[b.key]}">${G.state.fired[b.key] ? 'Fired ✓' : 'It fired'}</button>`);
     const stopped = G.state.stopped && G.state.stopped.beat === b.key;
     btns.push(`<button data-stop="${esc(b.key)}" class="${stopped ? 'on' : ''}" type="button" aria-pressed="${stopped}">${stopped ? 'Stopped here ✓' : 'Stopped here'}</button>`);
@@ -1517,10 +1527,18 @@
   // panel shows something, the same button is Hide (#952: one button, Ant; "Place on panel ✓" read as "on screen").
   function showBeatBtn(b, spot, gs = panels()) {
     const position = spot ? spot.key : b.key;
-    if (beatUp(b, spot, gs)) return `<button type="button" class="on" data-hidebeat="${esc(position)}" aria-pressed="true" title="On the players' screen. Click: take it off">Hide</button>`;
-    const own = spot ? gs.find((g) => g.key === spot.key) : null;
-    const group = own ? own.key : spot ? spot.key : groupForBeat(b, gs);
-    if (!group) return '';
+    if (beatUp(b, spot, gs)) {
+      // the running fight's order is on this panel: Hide would do nothing, so it says why instead (PRENTICE)
+      const fight = G.state.fight;
+      const here = Object.entries(G.state.positions || {}).filter(([, p]) => p && !p.off && (p.beat === position || p.spot === position)).map(([n]) => n);
+      if (fight && (((fight.groups || []).includes(position)) || (fight.rows || []).some((r) => r && here.includes(r.note)))) {
+        return '<button type="button" class="on" disabled aria-pressed="true" title="The fight is on this panel: end the fight to take it off">Hide</button>';
+      }
+      return `<button type="button" class="on" data-hidebeat="${esc(position)}" aria-pressed="true" title="On the players' screen. Click: take it off">Hide</button>`;
+    }
+    // always the beat's (or spot's) own panel, so Show and Hide name the same one and another scene's panel is never
+    // overwritten (Codex)
+    const group = position;
     return `<button type="button" data-showbeat="${esc(b.key)}" data-spot="${esc(spot ? spot.key : '')}" data-group="${esc(group)}" aria-pressed="false" title="Put this scene on the players' screen; then Show its people one by one (${esc(groupLabel(group))})">Show</button>`;
   }
   // A beat is up when its own panel is on the players' screen with its scene: its place (or a picture, or held open).
@@ -1545,10 +1563,10 @@
     return out;
   }
   // A picture's Show, or Hide once it is up on the panel (#951).
-  function picBtn(p, group) {
+  function picBtn(p, group, attr = 'data-picshow') {
     if (!group) return '';
     const on = panels().some((g) => g.key === group) && panelOf(group).backdrop === p;
-    return `<button type="button" data-picshow="${esc(p)}" data-group="${esc(group)}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${on ? 'On the players\' screen. Click: take it off' : `Put this picture on the players' screen (${esc(groupLabel(group))})`}">${on ? 'Hide' : 'Show'}</button>`;
+    return `<button type="button" ${attr}="${esc(p)}" data-group="${esc(group)}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${on ? 'On the players\' screen. Click: take it off' : `Put this picture on the players' screen (${esc(groupLabel(group))})`}">${on ? 'Hide' : 'Show'}</button>`;
   }
   // Show or Remove for one person on the group's panel. Remove takes two clicks.
   function personBtn(p, group, name) {
@@ -2831,6 +2849,9 @@
       // is on it")
       const place = (spot ? spot.note : b.place) || undefined;
       touch(d.group);
+      // a panel saved before this release may still hold people from earlier in the night: a scene going up afresh starts
+      // empty (Codex), so nobody reappears before the GM Shows them
+      if (!panels().some((g) => g.key === d.group)) act({ type: 'hideBeat', group: d.group });
       act({ type: 'showBeat', group: d.group, people: [], place });
       return;
     }

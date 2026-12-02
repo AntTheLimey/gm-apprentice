@@ -279,4 +279,20 @@ describe('showing things to the players', () => {
     const f = fightAt(act(move(fresh(), BEN, FIGHT), { type: 'show', group: FIGHT.key, note: GILT, on: true }), FIGHT);
     assert.deepEqual(act(f, { type: 'hideBeat', group: FIGHT.key }).panels[FIGHT.key].people, [GILT]);
   });
+
+  // Codex's review: a beat whose place showed by default had no panel saved, so Hide did nothing; a PC in the fight
+  // who moved on carries the order to the new panel, which Hide must leave alone
+  it('Hide with PCs there and no panel saved yet takes the place off; Hide leaves a panel a fighting PC stands at', () => {
+    let s = move(fresh(), BEN, FIGHT);
+    assert.equal((s.panels || {})[FIGHT.key], undefined);
+    s = act(s, { type: 'hideBeat', group: FIGHT.key });
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true });
+    // Show brings the place back whatever Hide left
+    s = act(s, { type: 'showBeat', group: FIGHT.key, people: [] });
+    assert.equal(s.panels[FIGHT.key].placeOff, false);
+    let f = fightAt(move(fresh(), BEN, FIGHT), FIGHT);
+    f = move(f, BEN, HUB, SPOT1);
+    f = act(f, { type: 'show', group: SPOT1, note: GILT, on: true });
+    assert.deepEqual(act(f, { type: 'hideBeat', group: SPOT1 }).panels[SPOT1].people, [GILT]);
+  });
 });

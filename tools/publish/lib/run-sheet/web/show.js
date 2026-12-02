@@ -81,16 +81,23 @@
         if (!p.people.includes(note)) p.people.push(note);
         markShown(s, note, at);
       }
-      if (typeof a.place === 'string' && a.place) { p.backdrop = a.place; p.placeOff = false; }
+      if (typeof a.place === 'string' && a.place) p.backdrop = a.place;
+      // the scene's own place shows again, a typed one too, whatever Hide or the old Place on panel left (Codex)
+      p.placeOff = false;
       p.open = true;
     },
     // A beat's Hide (#952): what the GM put on its panel comes off, and its place. Nobody standing there, the panel goes;
     // PCs there keep theirs, bare. Never while the running fight shows on it.
     hideBeat(s, a) {
-      if (typeof a.group !== 'string' || !a.group || !isObj(s.panels) || !isObj(s.panels[a.group])) return;
-      if (s.fight && Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group)) return;
-      const here = Object.values(isObj(s.positions) ? s.positions : {}).some((p) => p && !p.off && (p.beat === a.group || p.spot === a.group));
-      if (!here) { delete s.panels[a.group]; return; }
+      if (typeof a.group !== 'string' || !a.group) return;
+      const positions = isObj(s.positions) ? s.positions : {};
+      const here = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && (p.beat === a.group || p.spot === a.group); });
+      // never while the running fight shows on it: a group it was started with, or one a PC in it now stands at (Codex)
+      if (s.fight && ((Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group))
+        || (Array.isArray(s.fight.rows) && s.fight.rows.some((r) => r && here.includes(r.note))))) return;
+      if (!here.length) { if (isObj(s.panels)) delete s.panels[a.group]; return; }
+      // PCs there keep their panel, bare: made if the state had none yet (a beat whose place showed by default)
+      if (!isObj(s.panels)) s.panels = {};
       s.panels[a.group] = { people: [], backdrop: null, placeOff: true };
     },
     // A place or a map behind the panel; null goes back to the group's own place.

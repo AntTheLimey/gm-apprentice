@@ -31,10 +31,20 @@ after(async () => {
   for (const gone of made) gone();
 });
 
-async function startPlan() {
+// On by default since #952: these checks start from off, so the vault says so first, unless `asIs` leaves it unset.
+function sayOff(vault) {
+  const file = path.join(vault, '_meta', 'vault-config.yaml');
+  const doc = fs.existsSync(file) ? (YAML.parse(fs.readFileSync(file, 'utf8')) || {}) : {};
+  doc.vault = { ...(doc.vault || {}), run_sheet: { ...((doc.vault || {}).run_sheet || {}), one_section: false } };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, YAML.stringify(doc));
+}
+
+async function startPlan({ asIs = false } = {}) {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-onesec-'));
   made.push(() => fs.rmSync(vault, { recursive: true, force: true }));
   fs.cpSync(FIXTURE, vault, { recursive: true });
+  if (!asIs) sayOff(vault);
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   assert.ok(picked.session, picked.error);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party: PARTY, deps: { delayMs: 50, log: () => {} } });
@@ -48,6 +58,7 @@ async function startPlan() {
 async function startRec() {
   const vault = copyRecordFixture();
   made.push(() => removeFixture(vault));
+  sayOff(vault);
   const session = pickSession(listSessions(vault), null, vault).session;
   assert.ok(session && session.fromRecord, 'the record gives Session 15');
   const { file, stateId } = stateFileFor(vault, session);
@@ -81,6 +92,18 @@ async function pick(page, go, section) {
 }
 
 describe('one section at a time in a browser', { skip: browserSkip() }, () => {
+  // #952: a vault that never set it gets one section at a time
+  it('on by default: a vault with no setting shows one section', async () => {
+    const run = await startPlan({ asIs: true });
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settledPlan(page);
+      assert.strictEqual((await probe(page)).oneSection, true);
+      assert.strictEqual((await shown(page)).length, 1);
+      assert.strictEqual(await page.evaluate('document.getElementById("oneSec").checked'), true);
+    });
+  });
+
   it('the Plan sheet: on, the rail picks, a beat, End of night, Find, a reload, one column, off', async () => {
     const run = await startPlan();
     await withPage({ width: 1449, height: 762 }, async (page) => {
@@ -88,7 +111,7 @@ describe('one section at a time in a browser', { skip: browserSkip() }, () => {
       await settledPlan(page);
       const every = await all(page);
       assert.ok(every.length >= 8, `the sheet's sections: ${every}`);
-      // off by default: the long scroll, nothing marked, the box unticked
+      // off, as the vault says: the long scroll, nothing marked, the box unticked
       assert.strictEqual((await probe(page)).oneSection, false);
       assert.deepStrictEqual(await shown(page), every);
       assert.deepStrictEqual(await marked(page), []);

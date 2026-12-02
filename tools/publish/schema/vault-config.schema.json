@@ -187,7 +187,7 @@
             },
             "one_section": {
               "description": "Whether the run sheet's middle shows one section at a time, the one picked in the left rail. Off, it is one long scroll of every section, and the rail jumps within it",
-              "default": false,
+              "default": true,
               "anyOf": [
                 {
                   "type": "boolean"

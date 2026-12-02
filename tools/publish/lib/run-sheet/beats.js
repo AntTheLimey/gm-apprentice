@@ -169,9 +169,10 @@ function readBeats(planBody, index) {
   }
 
   const beats = heads.map((h) => readBeat(h));
-  const keys = beatKeys(beats.map((b) => ({ title: b.title, contingency: b.contingency })));
+  const keys = beatKeys(beats.map((b) => ({ title: b.keyTitle || b.title, contingency: b.contingency })));
   beats.forEach((b, i) => {
     b.key = keys[i];
+    delete b.keyTitle;
     const whoKeys = itemKeys(b.key, 'who', b.who.map((w) => w.note || w.name));
     b.who.forEach((w, j) => { w.key = whoKeys[j]; });
     const spotKeys = itemKeys(b.key, 'spot', b.spots.map((s) => s.note || s.name));
@@ -205,6 +206,7 @@ function readBeats(planBody, index) {
 
   function readBeat({ heading, text: planText, contingency }) {
     let title = heading.replace(SCENE_N, '').trim();
+    let keyTitle = null; // what the beat's key is made from, when the shown title is the scene note's own
     let sceneNote = null;
     let gmNotes = '';
     let text = planText;
@@ -231,7 +233,8 @@ function readBeats(planBody, index) {
           const own = [noteFm.title, noteFm.name].find((v) => typeof v === 'string' && v.trim());
           const h1 = (pub.match(/^#\s+(.+?)\s*#*\s*$/m) || [])[1];
           const named = own ? own.trim() : h1 ? h1.replace(/[*_`]/g, '').trim() : tidyStem(l.name);
-          if (named) title = named + (mark ? ` (${mark[1].toLowerCase()})` : '');
+          // the key keeps the link's own words, so a saved state's positions and panels still find their beat (Codex)
+          if (named) { keyTitle = title; title = named + (mark ? ` (${mark[1].toLowerCase()})` : ''); }
         }
         gmNotes = gm;
         text = pub ? `${pub}\n\n${planText}` : planText;
@@ -634,10 +637,10 @@ function readBeats(planBody, index) {
     }
 
     return {
-      type, arrivals, title, contingency, sceneNote, place, placeText, placeFrom, spots, situation, startsIt, readAloud, gmNotes,
+      type, arrivals, title, keyTitle, contingency, sceneNote, place, placeText, placeFrom, spots, situation, startsIt, readAloud, gmNotes,
       complications, trigger, then, who, points, ifs, treasure, handouts, entities, extra,
     };
   }
 }
 
-module.exports = { readBeats, sceneSection };
+module.exports = { readBeats, sceneSection, splitGm };

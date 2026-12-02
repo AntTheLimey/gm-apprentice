@@ -1,31 +1,35 @@
 'use strict';
-// The pictures the GM may Show the players (#951): every `![[picture]]` in a beat's own words (never its GM Notes, which
-// the beat reader keeps apart in `gmNotes`), and every Handouts & Props row that names a picture. A picture the Keeper's
-// alone says so: by its file's name (`map-camp-keeper.jpg`, `plan-gm.png`) or by the bold label it sits under
-// (`**Keeper map**`); such a one is never offered. Each is the vault-relative path the players' screen serves.
+// The pictures the GM may Show the players (#951): every `![[picture]]` in a beat's own words, and every Handouts &
+// Props row that names a picture, less any picture the Keeper's anywhere. A picture is the Keeper's when its file's name
+// says so (`map-camp-keeper.jpg`, `plan-gm.png`), when it sits under a label that says so (`**Keeper map**` opening a
+// line, kept until a blank line or a heading), when its Handouts row says so, or when it is embedded inside a gm-only
+// fence of the Plan, a beat's GM notes, or a `## GM Notes` section. Once the Keeper's, never offered, wherever else it
+// also appears. Each is the vault-relative path the players' screen serves.
 
 const path = require('path');
-const { links } = require('./plan-text');
+const { links, sections } = require('./plan-text');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i; // the same list as present.js
 const KEEPERS = /keeper|(^|[^a-z])gm([^a-z]|$)|gm[ _-]?only|secret/i;
 // the beat fields the players may be shown from: every block but gmNotes
 const BEAT_FIELDS = ['situation', 'startsIt', 'readAloud', 'complications', 'extra', 'then', 'trigger'];
+const EMBED = /!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g;
 
-const keepersOnly = (pic, label) => KEEPERS.test(path.posix.basename(pic)) || (label && KEEPERS.test(label));
+const keeperName = (pic) => KEEPERS.test(path.posix.basename(pic));
 
-// The pictures embedded in some markdown, each with the bold label it sits under (the last `**…**` before it, on its
-// line or an earlier one).
+// The pictures embedded in some markdown, each with the label it sits under: a `**label**` opening a line holds until a
+// blank line or a heading. A bold word inside a line is no label (Codex: "Routes to **hidden tunnels**" under a Keeper
+// label must not lift it).
 function embedsIn(md, index) {
   const out = [];
   let label = '';
   for (const line of String(md || '').split('\n')) {
-    // a line's own pieces in order: bold labels and picture embeds
-    const re = /\*\*([^*]+)\*\*|!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g;
-    let m;
-    while ((m = re.exec(line))) {
-      if (m[1] !== undefined) { label = m[1]; continue; }
-      const name = m[2].trim();
+    const t = line.trim();
+    if (!t || /^#{1,6}\s/.test(t)) { label = ''; if (!t) continue; }
+    const lead = t.match(/^\*\*([^*]+)\*\*/);
+    if (lead) label = lead[1];
+    for (const m of line.matchAll(EMBED)) {
+      const name = m[1].trim();
       if (!PICTURE.test(name)) continue;
       const pic = index.picture(name);
       if (pic) out.push({ pic, label });
@@ -36,21 +40,36 @@ function embedsIn(md, index) {
 
 // A Handouts row's picture: its first cell names a picture file, plainly or as a link.
 function handoutPicture(name, index) {
-  const first = links(name)[0] || String(name || '').trim();
+  const first = links(name)[0] || String(name || '').replace(/\*\*[^*]*\*\*/g, '').trim();
   return PICTURE.test(first) ? index.picture(first) : null;
 }
 
-function showablePictures(beats, handouts, index) {
-  const pics = new Set();
+// `planBody` is the Plan's whole text, fences and all: its gm-only parts and its `## GM Notes` section mark their
+// pictures the Keeper's.
+function showablePictures(beats, handouts, index, { planBody = '', splitGm = null } = {}) {
+  const offered = new Set();
+  const keepers = new Set();
+  const keep = (md) => { for (const { pic } of embedsIn(md, index)) keepers.add(pic); };
+  if (splitGm) keep(splitGm(planBody).gm);
+  for (const s of sections(planBody, 2)) if (/^gm notes\b/i.test(s.title)) keep(s.text);
   for (const b of beats || []) {
+    keep(b.gmNotes);
     const md = BEAT_FIELDS.map((f) => (typeof b[f] === 'string' ? b[f] : '')).concat((b.spots || []).map((s) => (typeof s.md === 'string' ? s.md : '')));
-    for (const text of md) for (const { pic, label } of embedsIn(text, index)) if (!keepersOnly(pic, label)) pics.add(pic);
+    for (const text of md) {
+      for (const { pic, label } of embedsIn(text, index)) {
+        if (keeperName(pic) || (label && KEEPERS.test(label))) keepers.add(pic);
+        else offered.add(pic);
+      }
+    }
   }
   for (const h of handouts || []) {
     const pic = handoutPicture(h.name, index);
-    if (pic && !keepersOnly(pic, '')) pics.add(pic);
+    if (!pic) continue;
+    // the whole row speaks for its picture: a Keeper word in any cell keeps it back
+    if (keeperName(pic) || KEEPERS.test([h.name, h.scene, h.status, h.text].join(' '))) keepers.add(pic);
+    else offered.add(pic);
   }
-  return [...pics].sort();
+  return [...offered].filter((p) => !keepers.has(p)).sort();
 }
 
 module.exports = { showablePictures, handoutPicture, embedsIn, KEEPERS };

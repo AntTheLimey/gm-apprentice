@@ -35,4 +35,23 @@ describe('pictures the GM may show', () => {
   it('a non-picture embed is no picture', () => {
     assert.deepEqual(showablePictures([{ extra: '![[Some Note]] ![[doc.pdf]]', spots: [] }], [], index), []);
   });
+
+  // Codex's review: each of these offered a Keeper picture before the fix
+  it('a bold word inside a line never lifts a Keeper label; the label holds until a blank line', () => {
+    const extra = '**Keeper map** (pins):\nRoutes to **hidden tunnels**\n![[routes.png]]\n\n**Show the players:**\n![[camp.png]]';
+    assert.deepEqual(showablePictures([{ extra, spots: [] }], [], index), ['_attachments/scenes/camp.png']);
+  });
+
+  it('a picture inside a gm-only fence of the Plan, or under its GM Notes, is never offered, even when a beat also embeds it', () => {
+    const { splitGm } = require('../lib/run-sheet/beats');
+    const planBody = '## GM Notes\n![[notes-map.png]]\n\n## Planned Scenes\n### Camp\n<!-- gm-only -->\n![[annotated.png]]\n<!-- /gm-only -->\n';
+    const beat = { extra: '![[annotated.png]] ![[notes-map.png]] ![[fine.png]]', spots: [] };
+    assert.deepEqual(showablePictures([beat], [], index, { planBody, splitGm }), ['_attachments/scenes/fine.png']);
+  });
+
+  it('a Handouts row that says Keeper anywhere keeps its picture back, from the beats too', () => {
+    const handouts = [{ name: '**Keeper map** [[routes.png]]', scene: '', status: '', text: '' }, { name: 'plan.png', scene: 'Scene 2', status: 'built', text: 'Keeper only: shooter pins' }];
+    const beat = { extra: '**Show the players:**\n![[routes.png]]\n![[plan.png]]', spots: [] };
+    assert.deepEqual(showablePictures([beat], handouts, index), []);
+  });
 });
