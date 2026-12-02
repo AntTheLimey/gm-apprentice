@@ -1254,3 +1254,48 @@ describe('readSheet with an index the story order lacks', () => {
     assert.strictEqual(m.cast.find((c) => c.note === 'Characters/NPCs/Corvin Tash.md').foe.hpNow, 6);
   });
 });
+
+// #959 (Ant: "just because I print it out, doesnt mean I dont also want to show it on the big screen"): a paper a
+// Handouts row names may be Shown though the site does not publish it yet. Held back (both reviews of #959): a note any
+// row marks as the Keeper's (a comment included), a row only in a gm-only part, a withheld note, a note whose own name
+// says Keeper, and a hidden folder's
+describe('a handout the Plan names is showable, published or not (#959)', () => {
+  it('an unpublished document is offered; each hold keeps its own note back', () => {
+    const dir = copy();
+    const note = (rel, fm) => write(dir, rel, `---\nname: ${path.basename(rel, '.md')}\n${fm}\nportrait: paper.png\n---\n\nWords.\n`);
+    write(dir, '_attachments/paper.png', 'png');
+    note('Documents/Roy Register.md', 'type: document\npublish: false');
+    note('Documents/Ledger A.md', 'type: document\npublish: false');
+    note('Documents/Ledger B.md', 'type: document\npublish: false');
+    note('Documents/Ledger C.md', 'type: document\npublish: false');
+    note('Documents/Twice.md', 'type: document\npublish: false');
+    note('Documents/Idol.md', 'type: prop\nwithheld: true');
+    write(dir, 'Documents/Plain Paper.md', '---\nname: "Keeper\'s Paper"\ntype: document\npublish: false\nportrait: paper.png\n---\n\nWords.\n');
+    note('Secret Papers/Hidden Note.md', 'type: document\npublish: false');
+    fs.appendFileSync(path.join(dir, '_meta', 'vault-config.yaml'), 'player_site:\n  hide:\n    folders:\n      - Secret Papers\n');
+    const p = path.join(dir, PLAN);
+    const row = (n, status, notes) => `| [[${n}]] | Scene 2 | ${status} | ${notes} |`;
+    fs.writeFileSync(p, readText(p).replace("| [[Ash's Note]] | Scene 1 | to build | What Ash passes down the wall |", [
+      "| [[Ash's Note]] | Scene 1 | to build | What Ash passes down the wall |",
+      row('Roy Register', 'printed', 'The list of the Thirty'),
+      row('Ledger A', 'Keeper only', 'not for them'),
+      row('Ledger B', 'printed', 'the full one <!-- Keeper only -->'),
+      row('Twice', 'Keeper only', 'the full one'),
+      row('Twice', 'printed', 'the copy'),
+      row('Idol', 'printed', 'the idol'),
+      row('Plain Paper', 'printed', 'a paper'),
+      row('Hidden Note', 'printed', 'in a hidden folder'),
+      '',
+      '<!-- gm-only -->',
+      '| Handout | Scene | Status | Notes |',
+      '|---|---|---|---|',
+      row('Ledger C', 'printed', 'the list'),
+      '<!-- /gm-only -->',
+    ].join('\n')));
+    const m = readRunSheet(dir, PLAN, { party: PARTY });
+    const offered = m.showableDocs.filter((x) => x.startsWith('Documents/') || x.startsWith('Secret Papers/'));
+    assert.deepStrictEqual(offered, ['Documents/Roy Register.md']);
+    assert.equal(m.docNotes['Documents/Roy Register.md'].name, 'Roy Register');
+    assert.ok(m.docNotes['Documents/Roy Register.md'].portrait, 'it has a picture, so its row gets Show');
+  });
+});

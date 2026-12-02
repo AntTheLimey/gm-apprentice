@@ -2904,6 +2904,13 @@
     if (d.show) { touch(d.group); act({ type: 'show', group: d.group, note: d.show, on: true }); return; }
     if (d.dshow || d.mapshow || d.docshow || d.picshow) {
       const p = d.dshow || d.mapshow || d.docshow || d.picshow;
+      // a handout Shown is handed over (#959): wrap-up then offers to publish it
+      if (d.docshow && t.getAttribute('aria-pressed') !== 'true') {
+        // the row whose Show was pressed (both reviews: a note two rows name ticked the first)
+        const row = t.closest('li') && t.closest('li').querySelector('[data-hand]');
+        const x = row ? (G.model.handouts || []).find((h) => h.key === row.dataset.hand && h.note === p) : null;
+        if (x && !G.state.handouts[x.key]) act({ type: 'handOver', handout: x.key, on: true, text: x.text || stem(x.note) || x.name, name: RS.handoutName(x), note: x.note });
+      }
       touch(d.group);
       if (showablePerson(p)) act({ type: 'show', group: d.group, note: p, on: true });
       else {
