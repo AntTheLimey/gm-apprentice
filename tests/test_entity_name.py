@@ -1033,32 +1033,29 @@ class RoundFiveTests(unittest.TestCase):
         self.assertIsNotNone(vl.name_fill(DISGUISED, empty).new)
 
 
-class OnlyHiddenTests(unittest.TestCase):
-    """#965 review 5: a name counts as a possible secret only when the
-    hidden text alone uses it; one the players' text also uses is no
-    secret. Real vaults: "The Royale", "the Sargasso" and an NPC named in
-    her own description were refused for nothing."""
 
-    def test_a_nickname_the_description_also_uses_fills(self):
+class HiddenMentionAlwaysRefusesTests(unittest.TestCase):
+    """#965 review 6: a name in hidden text refuses even when the players'
+    text uses it too. Subtracting hidden parts to find the players' text
+    let any text the publisher hides but this reader doesn't know (a %%
+    comment, an HTML comment, a link target, an embed's file name) count
+    as public and un-refuse the note."""
+
+    HIDDEN = "\n## GM Notes\nHe is Count Varga.\n"
+
+    def test_refused_whatever_else_the_note_says(self):
+        for shown in ("Count Varga keeps the ferry.\n",
+                      "%% Count Varga is the real name %%\n",
+                      "<!-- Count Varga -->\n",
+                      "![[Count Varga.png]]\n",
+                      "[[Count_Varga|the visitor]] waits.\n"):
+            with self.subTest(shown=shown):
+                fill = vl.name_fill(DISGUISED, note("npc", body="\n" + shown + self.HIDDEN))
+                self.assertIsNone(fill.new)
+                self.assertEqual(fill.why, "its hidden GM text may name it")
+
+    def test_a_place_nickname_in_its_gm_notes_refuses(self):
         text = note("location", name_line='name: ""\naliases: [The Royale]\n',
                     body=("\nGuests call it The Royale.\n\n## GM Notes\n"
                           "The Royale's manager is a fence.\n"))
-        self.assertEqual(vl.name_fill("Locations/Royale_Hotel.md", text).name,
-                         "The Royale")
-
-    def test_an_npc_named_in_her_description_fills(self):
-        text = note("npc", body=("\nCount Varga keeps the ferry.\n\n## GM Notes\n"
-                                 "Count Varga owes the guild.\n"))
-        self.assertEqual(vl.name_fill(DISGUISED, text).name, "Count Varga")
-
-    def test_nested_hidden_parts_still_read(self):
-        text = note("npc", body=("\nCount Varga keeps the ferry.\n\n## GM Notes\n"
-                                 "<!-- gm-only -->\nCount Varga owes.\n<!-- /gm-only -->\n"))
-        self.assertEqual(vl.name_fill(DISGUISED, text).name, "Count Varga")
-
-    def test_a_part_that_cannot_be_cut_counts_as_hidden(self):
-        from unittest import mock
-        text = note("npc", body="\nCount Varga keeps the ferry.\n")
-        with mock.patch.object(vl, "hidden_parts",
-                               lambda _b, _s: ["not in the body: Count Varga"]):
-            self.assertIsNone(vl.name_fill(DISGUISED, text).new)
+        self.assertIsNone(vl.name_fill("Locations/Royale_Hotel.md", text).new)

@@ -1976,24 +1976,15 @@ def _has_words(words: str, plain: str) -> bool:
 def hidden_may_name(body: str, names: Iterable[str],
                     sections: Iterable[str]) -> bool:
     """Whether the hidden text of `body` (hidden_parts) holds a title-level
-    `# heading`, which may name the note, or any of `names` that only the
-    hidden text uses: as whole words, in any case, across a wrapped line,
-    with underscores or in a link. A name the players' text also uses is
-    no secret ("The Royale" in the description and the GM notes alike).
-    When a hidden part cannot be cut from the body to find the players'
-    text, every name counts as hidden: the error is toward refusing."""
+    `# heading`, which may name the note, or any of `names`: as whole words,
+    in any case, across a wrapped line, with underscores or in a link.
+    A mention anywhere in hidden text refuses, even when the players' text
+    uses the name too: telling the players' text apart would mean copying
+    the publisher's whole strip chain (comments, link targets, embeds), and
+    any gap in such a copy would let a hidden name through. A refusal only
+    costs the GM a name to type."""
     wants = [w for w in (_plain_words(n).strip() for n in names) if w]
     parts = hidden_parts(body, sections)
-    public: str | None = body
-    for part in sorted(parts, key=len, reverse=True):
-        if not part:
-            continue
-        if public is None or part not in body:
-            public = None
-            break
-        public = public.replace(part, "\n")  # a nested part is already gone
-    shown = _plain_words(public) if public is not None else ""
-    wants = [w for w in wants if not _has_words(w, shown)]
     for part in parts:
         plain = _plain_words(part)
         if any(_has_words(w, plain) for w in wants):
@@ -2043,8 +2034,8 @@ def name_fill(rel: str, text: str,
     - its hidden text (hidden_parts: `sections` is the vault's
       `player_site.hide.sections`, the built-in list when None) holds a
       title-level `# heading`, or, for an npc or creature or a name taken
-      from an alias, the name it would write (or its bracketed part) where
-      the players' text never uses it, so the name may be a secret;
+      from an alias, the name it would write (or its bracketed part), so
+      the name may be a secret;
     - its frontmatter cannot be edited safely.
     Every writer asks this: the update step, `vault-check frontmatter
     --fix` and note-new."""
