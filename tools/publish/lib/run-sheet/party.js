@@ -5,7 +5,7 @@
 
 const { canonicalNfc } = require('../unicode');
 const { replaceWikilinks, parseWikilink } = require('../wikilink');
-const { sections, tableRows, tableRanges, bullets, unclaimed, labels, cleanText, links, LABEL } = require('./plan-text');
+const { sections, tableRowsWithHead, tableRanges, bullets, unclaimed, labels, cleanText, links, LABEL } = require('./plan-text');
 const { stemOf } = require('./notes');
 const { systemFor } = require('./systems');
 
@@ -112,6 +112,9 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
       player: String(fm.player_name || ''),
       portrait,
       role: '', moment: '', touch: '', arc: '',
+      // the Plan's words for this PC, each under its own label (a table's column header, else the section's word), in the
+      // Plan's order: the PCs pane stacks them full width (Ant, Session 17)
+      parts: [],
       thread: threadOf(body),
       ...read.numbers,
       // a caster's spells as the sheet writes them, for the fight panel's fold (GURPS, Task 10)
@@ -144,22 +147,29 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
   for (const sec of sections(planBody, 2)) {
     const kind = SECTIONS.find((s) => s.re.test(sec.title));
     if (!kind) continue;
-    const apply = (name, link, cells, given, raw, paren = '') => {
+    const word = { spotlight: 'Moment', touchpoint: 'Touchpoint' }[kind.field] || 'Arc';
+    const apply = (name, link, cells, given, raw, paren = '', head = []) => {
       const pc = matchPc(name, link);
       if (!pc) { unmatched.push({ section: sec.title, text: raw }); return; }
       // a parenthesis that is not the PC's player says something about the line: it is kept
       const rest = paren && low(paren) !== low(pc.player) ? `(${paren}) ${given}`.trim() : given;
+      // a spotlight table's second column is the PC's role, shown by the name, unless its head says it is something else
+      // (Canticle's "Hook on the table")
+      const roleCol = !!cells && kind.field === 'spotlight' && (!head[1] || /role/i.test(head[1]));
+      if (cells) {
+        cells.forEach((c, i) => { if (i && c && !(roleCol && i === 1)) pc.parts.push({ label: String(head[i] || '').replace(/[*_]/g, '').trim() || word, text: c }); });
+      } else if (rest) pc.parts.push({ label: word, text: rest });
       if (kind.field === 'spotlight') {
-        if (cells) { add(pc, 'role', cells[1] || ''); add(pc, 'moment', cells.slice(2).join(' · ')); } else add(pc, 'moment', rest);
+        if (cells && roleCol) { add(pc, 'role', cells[1] || ''); add(pc, 'moment', cells.slice(2).join(' · ')); } else if (cells) add(pc, 'moment', cells.slice(1).join(' · ')); else add(pc, 'moment', rest);
       } else if (kind.field === 'touchpoint') {
         add(pc, 'touch', cells ? cells.slice(1).join(' · ') : rest);
       } else {
         add(pc, 'arc', cells ? cells.slice(1).join(' · ') : rest);
       }
     };
-    for (const cells of tableRows(sec.text)) {
+    for (const { cells, head } of tableRowsWithHead(sec.text)) {
       if (!cells[0]) { if (cells.some(Boolean)) unmatched.push({ section: sec.title, text: cells.join(' | ').trim() }); continue; }
-      apply(linkedNames(cells[0]), links(cells[0])[0] || null, cells, '', cells.join(' | '));
+      apply(linkedNames(cells[0]), links(cells[0])[0] || null, cells, '', cells.join(' | '), '', head);
     }
     for (const b of bullets(sec.text)) {
       const s = bulletSubject(b.text);

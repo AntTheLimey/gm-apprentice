@@ -758,12 +758,13 @@ ol.to .chips > .chip.ic[hidden] { display: none; }
 .sti svg { width: 15px; height: 15px; display: block; }
 
 /* The PCs across the top (#952): one column each, the session's notes in rows */
-table.pcx { table-layout: fixed; width: 100%; }
-table.pcx th, table.pcx td { vertical-align: top; overflow-wrap: anywhere; }
-table.pcx thead th { text-transform: none; letter-spacing: normal; font-family: inherit; }
-table.pcx tbody th { width: 6.5em; text-align: left; white-space: nowrap; }
-table.pcx thead th:first-child { width: 6.5em; }
-.pcxh { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+table.pcx { width: 100%; border-collapse: collapse; }
+table.pcx th, table.pcx td { text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+table.pcx tr.pch th { padding: 10px 6px 4px; border-top: 2px solid var(--line, #ccc); font-family: inherit; text-transform: none; letter-spacing: normal; font-size: 1.05em; }
+table.pcx tbody:first-child tr.pch th { border-top: 0; padding-top: 2px; }
+table.pcx tr.pcl th { padding: 4px 6px 0; font-size: 0.75em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.75; border: 0; }
+table.pcx tr.pct td { padding: 0 6px 6px; border: 0; }
+.pcxh { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 
 /* A beat's pictures for the players (#951): small thumbnails, each with Show or Hide */
 .picrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 10px; }

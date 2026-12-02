@@ -100,6 +100,7 @@ function present(model, { index }) {
   for (const p of m.pcs || []) addHtml(p, ['spells'], index, false);
   // the PCs table's words (Task 34): a Thread or a Moment's `**bold**` and `[[link]]` shown as such, not as markup
   for (const p of m.pcs || []) addHtml(p, ['moment', 'touch', 'arc', 'thread'], index, true);
+  for (const p of m.pcs || []) for (const x of p.parts || []) addHtml(x, ['text'], index, true);
   for (const p of m.people || []) addHtml(p, ['playAs', 'wants', 'now', 'where'], index, true);
   // the no-Plan sheet's record (Task 8): each markdown field gains its `…Html`, so a `[[link]]` opens the drawer
   const r = m.record;
