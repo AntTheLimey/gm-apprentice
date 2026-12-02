@@ -593,13 +593,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const read = index.has(p) ? index.read(p) : { fm: ownFm || {}, unreadable: false };
     const nfm = read.fm || {};
     const portrait = portraitOf(p);
+    const own = ownName(nfm, read.body);
     return {
       path: p,
       // no name of its own: its file's name as words (#950); `named` keeps it off the players' screen all the same
       // its own name (`name:`, else its `# heading`), else its file's name as words (#950)
-      name: ownName(nfm, read.body) || stemOf(p).replace(/_/g, ' '),
+      name: own || stemOf(p).replace(/_/g, ' '),
       // whether `name` is the note's own: the players' screen never shows a file's stem (5b decision 12)
-      named: Boolean(ownName(nfm, read.body)),
+      named: Boolean(own),
       type: low(nfm.type),
       withheld: isWithheld(nfm),
       unseenAs: typeof nfm.unseen_as === 'string' ? nfm.unseen_as.trim() : '',

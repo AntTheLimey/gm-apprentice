@@ -1487,7 +1487,7 @@ def markers_in(line: str) -> list[tuple[int, str, bool]]:
 #
 # The run sheet names a person or place by its own name: `name:` when YAML
 # reads it as a non-blank string, else the first `# heading` before the
-# gm-only fence (tools/publish/lib/run-sheet/notes.js `ownName`). With
+# gm-only fence that the players' site shows (notes.js `ownName`). With
 # neither, the players' screen shows a person as "someone". What follows
 # reads a note the same way, with no YAML library: the publish tool's
 # reader is gray-matter over js-yaml 3, whose implicit types are copied
@@ -1663,12 +1663,15 @@ def field_named(text: str) -> bool:
 
 def _notes_h1(lines: list[str]) -> str:
     """notes.js `ownName`'s heading loop over `lines`: the first `# `
-    heading outside a code fence, cleaned as the run sheet shows it."""
+    heading outside a code fence that leaves a name once cleaned, as the
+    run sheet shows it. A fence closes on a bare run of its own marker at
+    least as long as the opener (`~~~html` inside `~~~md` is code)."""
     fence: str | None = None
     for line in lines:
         f = _NOTES_FENCE_RE.match(line)
         if fence is not None:
-            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence):
+            if (f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence)
+                    and not line[f.end():].strip()):
                 fence = None
             continue
         if f:
@@ -1678,16 +1681,37 @@ def _notes_h1(lines: list[str]) -> str:
         if m:
             title = _H1_ALIASED_LINK_RE.sub(r"\2", m.group(1))
             title = re.sub(r"[*_`]", "", _H1_LINK_RE.sub(r"\1", title))
-            return " ".join(title.split())
+            title = " ".join(title.split())
+            if title:
+                return title
     return ""
 
 
 def first_h1(text: str) -> str:
     """The name a note's first `# heading` gives it on the run sheet's
     players' screen (notes.js `ownName`): only the body before the gm-only
-    fence is read, a code fence is skipped; "" when there is none."""
+    fence is read, as the publish tool's strip chain leaves it (spoiler
+    blocks and HTML and `%%` comments cut: `cut_lines`, #969), a code fence
+    skipped; "" when there is none. When the tool cannot be asked, the
+    uncut text is read."""
+    lines = _before_gm_only(text)
+    try:
+        cut = cut_lines(lines)
+    except PublishToolUnavailable:
+        return _notes_h1(lines)
+    return _notes_h1([c for c in cut if c is not None])
+
+
+def heading_before_gm_only(text: str) -> bool:
+    """Whether a `# heading` stands before the gm-only fence, shown to the
+    players or kept from them in a spoiler block or a comment (#969): a
+    name the GM wrote either way. Read without the publish tool."""
+    return bool(_notes_h1(_before_gm_only(text)))
+
+
+def _before_gm_only(text: str) -> list[str]:
     _frontmatter, body = _gray_matter(text)
-    return _notes_h1(_OPENER_RE.split(body, 1)[0].split("\n"))
+    return _OPENER_RE.split(body.replace("\r", ""), 1)[0].split("\n")
 
 
 def gm_only_h1(text: str) -> bool:
@@ -1701,7 +1725,8 @@ def gm_only_h1(text: str) -> bool:
     for line in body.split("\n"):
         f = _NOTES_FENCE_RE.match(line)
         if fence is not None:
-            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence):
+            if (f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence)
+                    and not line[f.end():].strip()):
                 fence = None
             continue
         if f:

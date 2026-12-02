@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.196] - 2026-12-02
+
+### Fixed
+
+- Run sheet: a `# heading` inside a spoiler block or a comment never becomes the name the players' screen shows; vault-check reads it the same way (#969).
+
 ## [1.12.195] - 2026-12-02
 
 ### Fixed

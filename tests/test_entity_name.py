@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent
@@ -87,6 +88,15 @@ class NamelessTests(unittest.TestCase):
             # name (which may be the secret, "The Traitor").
             "Characters/NPCs/The_Traitor.md": (note("npc", body=(
                 "\n## Overview\n<!-- gm-only -->\n# Lady Anne\n")), False),
+            # #969: so is one only in a spoiler block or a comment; a
+            # public heading after a closed spoiler still names it.
+            "Characters/NPCs/Count.md": (note("npc", body=(
+                "\n<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->\n")), False),
+            "Characters/NPCs/Commented.md": (note("npc", body=(
+                "\n%%\n# Old Name\n%%\nText.\n")), False),
+            "Characters/NPCs/Masked.md": (note("npc", body=(
+                "\n<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->\n"
+                "# The Mask\n")), False),
             # `name:` as YAML types it, as the run sheet reads it: only a
             # non-blank string names the note.
             "Characters/NPCs/Null.md": (note("npc", name_line="name: null\n"), True),
@@ -352,6 +362,18 @@ BODIES = [
     "```\n<!-- gm-only -->\n# Example\n```\n",
     "<!-- gm-only -->\nsecret\n<!-- /gm-only -->\n# Public\n",
     "<!-- gm-only -->\n# Lady Anne\n<!-- /gm-only -->\n",
+    # #969: what the strip chain cuts names nothing
+    "<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->\n",
+    "<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->\n# Varga's Mask\n",
+    "<!-- spoiler -->\n# Never closed\n",
+    "%% # Hidden %%\n# Shown\n", "%%\n# Hidden\n%%\n",
+    "<!--\n# Hidden\n-->\n# Shown\n", "# Shown <!-- aside -->\n",
+    "> [!gm]\n> # In a callout\n",
+    "```dataview\n# no\n```\n# After\n",
+    "<!-- spoiler -->\r\n# Count Varga\r\n<!-- /spoiler -->\r\n# Ferryman\r\n",
+    "~~~md\n~~~html\n# Example\n~~~\n# Real\n",
+    "```\n<!-- gm-only -->\n```\n# The Mask\n",
+    "# %% draft %%  \n# The Mask\n", "#  **  **\n# Next\n",
 ]
 
 
@@ -586,6 +608,27 @@ class GmOnlyTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(schema_rules.nameless(rel, note("npc", body=body)),
                                  want)
+
+
+class HiddenHeadingTests(unittest.TestCase):
+    """#969: the name a heading gives is read as the player site leaves
+    the text: spoiler blocks and comments are cut."""
+
+    def test_first_h1_skips_what_the_site_cuts(self):
+        for body, want in (
+                ("<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->\n", ""),
+                ("<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->\n# Mask\n", "Mask"),
+                ("%% # Old %%\n# New\n", "New"),
+                ("<!--\n# Old\n-->\n# New\n", "New"),
+                ("# Shown <!-- aside -->\n", "Shown")):
+            with self.subTest(body=body):
+                self.assertEqual(vl.first_h1(note("npc", body=body)), want)
+
+    def test_without_the_tool_the_uncut_text_is_read(self):
+        text = note("npc", body="<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->\n")
+        with mock.patch.object(vl, "cut_lines",
+                               side_effect=vl.PublishToolUnavailable("no node")):
+            self.assertEqual(vl.first_h1(text), "Count Varga")
 
 
 class EscapedEmptyTests(unittest.TestCase):
