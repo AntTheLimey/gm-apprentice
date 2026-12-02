@@ -250,6 +250,13 @@ describe('run sheet handouts, party and people', () => {
     assert.deepStrictEqual(r.pcs[0].parts.map((x) => x.label), ['Roleplay cue', 'Moment']);
   });
 
+  // CodeRabbit (#966): a bold Role head is the role all the same
+  it('a **Role** head still reads as the role', () => {
+    const { index } = setup();
+    const r = readPcs('## Spotlight Forecast\n\n| PC | **Role** | Moment |\n|---|---|---|\n| [[Ada Moss]] | Scout | the tracks |\n', index, [ADA]);
+    assert.strictEqual(r.pcs[0].role, 'Scout');
+  });
+
   it('a bullet spotlight line is the moment', () => {
     const { index } = setup();
     const r = readPcs('## Spotlight Forecast\n\n- **Ada:** three shards in her coat\n', index, [ADA]);

@@ -11,12 +11,17 @@ const { splitTableRow, wikilinkSpans, parseWikilink } = require('../wikilink');
 
 // One fence rule for every reader here and beats.js's (CommonMark; both reviews of the Session 17 train): a line opens a
 // fence with three or more of ` or ~ (a backtick run with a backtick after it is inline code, not a fence) and the fence
-// closes on the same character, at least as long, with nothing after it. Returns the fence open after the line (null
-// when none) and whether the line is a fence line.
+// closes on the same character, at least as long, with nothing after it, indented at most three more than its opener
+// (CodeRabbit: a deeper run is the block's text; PRENTICE: a list item's indented block still closes on its own closer).
+// The open fence is { mark, indent } (null when none); returns it after the line, and whether the line is a fence line.
+const indentOf = (s) => { let n = 0; for (const c of s) { if (c === ' ') n += 1; else if (c === '\t') n += 4 - (n % 4); else break; } return n; };
 function fenceStep(fence, line) {
-  const f = String(line).match(/^\s*(`{3,}|~{3,})(.*)$/);
-  if (fence !== null) return (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) ? { fence: null, at: true } : { fence, at: false };
-  if (f && !(f[1][0] === '`' && f[2].includes('`'))) return { fence: f[1], at: true };
+  const f = String(line).match(/^(\s*)(`{3,}|~{3,})(.*)$/);
+  if (fence !== null) {
+    const closes = f && f[2][0] === fence.mark[0] && f[2].length >= fence.mark.length && !f[3].trim() && indentOf(f[1]) <= fence.indent + 3;
+    return closes ? { fence: null, at: true } : { fence, at: false };
+  }
+  if (f && !(f[2][0] === '`' && f[3].includes('`'))) return { fence: { mark: f[2], indent: indentOf(f[1]) }, at: true };
   return { fence: null, at: false };
 }
 

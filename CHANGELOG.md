@@ -9,6 +9,14 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.191] - 2026-12-02
+
+### Fixed
+
+- Run sheet: a Spotlight column headed `**Role**` reads as the PC's role again.
+- Run sheet: a code fence closes only on a closer indented at most three more than its opener, so a deeper run inside the block no longer ends it, and a list item's indented block still closes on its own closer.
+- Run sheet: in the one-column layout a split saved on a wider screen no longer sets the fight panel's height.
+
 ## [1.12.190] - 2026-12-02
 
 ### Fixed
