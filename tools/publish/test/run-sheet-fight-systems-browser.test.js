@@ -3875,12 +3875,17 @@ describe('A GURPS foe made up at the table: the quick figures first (step 6b Tas
       await page.key('Tab');
       const dodge = `#acting [data-fs-dodge="${id}"]`;
       await page.waitFor(`document.activeElement === document.querySelector(${q(dodge)})`, 3000);
+      // Speed and Skill have landed and Dodge is worked out before the 8 is typed (review: no late local answer stands in
+      // for the other window's redraw)
+      p = await until(page, `p.pending === 0 && (() => { const t = p.fight.rows.find((r) => r.id === ${q(id)}); return t.speed === 5 && t.skill === 12 && t.dodge === 8 && t.from.dodge === 'from Speed'; })()`);
       await page.type('8');
-      // another window's change redraws the panel now, between the 8 and the Tab: the box is drawn anew, holding the 8
+      // another window's change redraws the panel now, between the 8 and the Tab: the box is drawn anew, holding the 8,
+      // its default the worked-out 8, so leaving it fires no change of its own
       await page.evaluate(`document.querySelector(${q(dodge)}).dataset.old = ''`);
       const other = p.fight.rows.find((r) => r.id !== id);
       await fromOther(run, [{ type: 'hp', fight: p.fight.id, row: other.id, entry: '-1' }]);
-      await page.waitFor(`(() => { const b = document.querySelector(${q(dodge)}); return Boolean(b) && b.dataset.old === undefined && document.activeElement === b && b.value === '8'; })()`, 5000);
+      await page.waitFor(`(() => { const b = document.querySelector(${q(dodge)}); return Boolean(b) && b.dataset.old === undefined && document.activeElement === b && b.value === '8' && b.defaultValue === '8'; })()`, 5000);
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(other.id)}).hp !== ${q(other.hp)} && p.fight.rows.find((r) => r.id === ${q(id)}).from.dodge === 'from Speed'`);
       await page.key('Tab');
       await page.type('9');
       await page.key('Enter');
@@ -3888,6 +3893,38 @@ describe('A GURPS foe made up at the table: the quick figures first (step 6b Tas
       const t = named(p, 'Thug');
       assert.deepStrictEqual([t.speed, t.skill, t.dodge, t.parry], [5, 12, 8, 9]);
       assert.deepStrictEqual(t.from, {}, 'nothing marked worked out');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  // #940 review: the other way round. A worked-out Dodge the GM only passes through stays worked out across a redraw, and
+  // follows a Speed another window changes meanwhile.
+  it('GURPS (#940): a worked-out Dodge the GM never typed in stays worked out through a redraw and follows Speed', async () => {
+    const run = await start('gurps');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      p = await addNew(page, 'Thug');
+      const id = named(p, 'Thug').id;
+      await page.waitFor(`document.activeElement === document.querySelector('#acting [data-fs-speed="${id}"]')`, 3000);
+      await page.type('5');
+      await page.key('Tab');
+      await page.type('12');
+      await page.key('Tab');
+      const dodge = `#acting [data-fs-dodge="${id}"]`;
+      await page.waitFor(`document.activeElement === document.querySelector(${q(dodge)})`, 3000);
+      p = await until(page, `p.pending === 0 && (() => { const t = p.fight.rows.find((r) => r.id === ${q(id)}); return t.speed === 5 && t.dodge === 8 && t.from.dodge === 'from Speed'; })()`);
+      // a redraw from another window with the box untouched, then another window's Speed 6, before the Tab
+      await page.evaluate(`document.querySelector(${q(dodge)}).dataset.old = ''`);
+      const other = p.fight.rows.find((r) => r.id !== id);
+      await fromOther(run, [{ type: 'hp', fight: p.fight.id, row: other.id, entry: '-1' }]);
+      await page.waitFor(`(() => { const b = document.querySelector(${q(dodge)}); return Boolean(b) && b.dataset.old === undefined && document.activeElement === b && b.value === '8'; })()`, 5000);
+      await fromOther(run, [{ type: 'setStat', fight: p.fight.id, row: id, key: 'speed', value: 6 }]);
+      await page.waitFor(`(() => { const b = document.querySelector(${q(dodge)}); return Boolean(b) && document.activeElement === b && b.value === '9'; })()`, 5000);
+      await page.key('Tab');
+      p = await until(page, `p.saved === "Saved" && p.pending === 0 && p.fight.rows.find((r) => r.id === ${q(id)}).speed === 6`);
+      const t = named(p, 'Thug');
+      assert.deepStrictEqual([t.speed, t.dodge], [6, 9]);
+      assert.deepStrictEqual(t.from, { dodge: 'from Speed' }, 'Dodge still worked out from Speed');
       assert.deepStrictEqual(p.errors, []);
     });
   });

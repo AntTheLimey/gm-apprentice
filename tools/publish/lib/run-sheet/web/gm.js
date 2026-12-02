@@ -913,7 +913,11 @@
     // new owner's words, never the old typing, so what it shows is what Apply sends
     // and the mark that it was typed in (#940): a figure typed as the one worked out, put back into a box whose default is
     // now that figure, is still the GM's own when it is left
-    if (typing !== null) {
+    // A text box nobody typed in (still its own default, no mark) takes the redraw's figure instead (#940 review: a worked-
+    // out Dodge 8 focused while another window moves Speed to 6 shows 9 and still follows Speed; its old 8 put back would
+    // be sent on Tab as the GM's own)
+    const untouched = typing !== null && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value === a.defaultValue && a.dataset.dirty === undefined;
+    if (typing !== null && !untouched) {
       const el = document.querySelector(sel);
       if (el && (el.dataset.fpown || '') === (a.dataset.fpown || '')) {
         el.value = typing;
