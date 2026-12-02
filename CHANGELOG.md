@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.201] - 2026-12-02
+
+### Changed
+
+- Session prep lists everyone who is along in a beat's **NPCs** block, not only who speaks, so the run sheet's Who's here shows the whole party at a crowd scene (#956).
+
 ## [1.12.200] - 2026-12-02
 
 ### Fixed
