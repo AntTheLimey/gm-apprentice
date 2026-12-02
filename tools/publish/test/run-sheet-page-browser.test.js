@@ -493,6 +493,9 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       assert.deepStrictEqual(model.showablePics, ['_attachments/gatehouse-room.png'], 'the Keeper map is never offered');
       // the empty screen says so, and what to press
       assert.match(await page.evaluate('document.querySelector("#pvctl").textContent'), /Nothing is on the players. screen.*Press Show on a beat/);
+      // #954: a map has its Show with nothing up, too, and no "place a PC" note
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#handover [data-mapshow]").length'), 1);
+      assert.doesNotMatch(await page.evaluate('document.getElementById("handover").textContent'), /Place a PC at a beat to have a panel/);
       await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
       let p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].caption === "The Gate"');
       assert.deepStrictEqual(p.view.panels[0].people, [], 'the scene first: nobody until Shown');
