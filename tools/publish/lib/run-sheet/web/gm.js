@@ -1488,7 +1488,11 @@
     // the pictures this beat may show the players (#951), each with its own Show or Hide, to the beat's panel
     const bp = beatPictures(b);
     if (bp.length) {
-      const group = groupForBeat(b, panels());
+      // the beat's own panel (the focused one among a hub's), never another scene's (CodeRabbit)
+      const ps = panels();
+      const own = ps.filter((g) => g.beat === b.key);
+      const f = focusedGroup(ps);
+      const group = own.some((g) => g.key === f) ? f : own.length ? own[0].key : b.key;
       h += `<div class="picrow"><span class="lab">Show the players</span>${bp.map((p) => `<span class="pic"><img src="/vault/${esc(p.split('/').map(encodeURIComponent).join('/'))}" alt="">${picBtn(p, group)}</span>`).join('')}</div>`;
     }
     if (b.contingency) h += `<div class="kv"><b>Trigger</b><span>${b.triggerHtml || esc(b.trigger || '')}</span></div>${b.thenHtml || ''}`;
@@ -1533,7 +1537,7 @@
       // the running fight's order is on this panel: Hide would do nothing, so it says why instead (PRENTICE)
       const fight = G.state.fight;
       const here = Object.entries(G.state.positions || {}).filter(([, p]) => p && !p.off && (p.beat === position || p.spot === position)).map(([n]) => n);
-      if (fight && (((fight.groups || []).includes(position)) || (fight.rows || []).some((r) => r && here.includes(r.note)))) {
+      if (fight && (((fight.groups || []).includes(position)) || (fight.rows || []).some((r) => r && r.kind === 'pc' && r.in && here.includes(r.note)))) {
         return '<button type="button" class="on" disabled aria-pressed="true" title="The fight is on this panel: end the fight to take it off">Hide</button>';
       }
       return `<button type="button" class="on" data-hidebeat="${esc(position)}" aria-pressed="true" title="On the players' screen. Click: take it off">Hide</button>`;
@@ -1556,7 +1560,8 @@
     const offered = new Set(G.model.showablePics || []);
     const out = [];
     const html = ['situationHtml', 'startsItHtml', 'readAloudHtml', 'complicationsHtml', 'extraHtml', 'thenHtml', 'triggerHtml'].map((f) => b[f] || '')
-      .concat((b.spots || []).map((x) => x.mdHtml || '')).join('\n');
+      .concat((b.spots || []).map((x) => x.mdHtml || ''), (b.points || []).map((x) => x.textHtml || ''), (b.treasure || []).map((x) => x.textHtml || ''),
+        (b.ifs || []).map((x) => `${x.doHtml || ''} ${x.thenHtml || ''}`)).join('\n');
     for (const m of html.matchAll(/<img src="\/vault\/([^"]+)"/g)) {
       let p;
       try { p = decodeURIComponent(m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")); } catch { continue; }
@@ -2863,7 +2868,11 @@
       const p = d.dshow || d.mapshow || d.docshow || d.picshow;
       touch(d.group);
       if (showablePerson(p)) act({ type: 'show', group: d.group, note: p, on: true });
-      else act({ type: 'backdrop', group: d.group, note: panelOf(d.group).backdrop === p ? null : p });
+      else {
+        // a panel saved before this release may still hold people: a picture going up afresh starts it empty (CodeRabbit)
+        if (d.picshow && !panels().some((g) => g.key === d.group)) act({ type: 'hideBeat', group: d.group });
+        act({ type: 'backdrop', group: d.group, note: panelOf(d.group).backdrop === p ? null : p });
+      }
       return;
     }
     if (d.unback) { act({ type: 'backdrop', group: d.unback, note: null }); return; }

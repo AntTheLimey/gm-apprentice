@@ -23,16 +23,19 @@ const keeperName = (pic) => KEEPERS.test(path.posix.basename(pic));
 function embedsIn(md, index) {
   const out = [];
   let label = '';
+  let gm = false; // under a `GM Notes` heading, until the next heading (CodeRabbit: an unfenced one in a scene note)
   for (const line of String(md || '').split('\n')) {
     const t = line.trim();
-    if (!t || /^#{1,6}\s/.test(t)) { label = ''; if (!t) continue; }
+    const head = t.match(/^#{1,6}\s+(.*)$/);
+    if (head) gm = /^gm notes\b/i.test(head[1].replace(/[*_]/g, '').trim());
+    if (!t || head) { label = ''; if (!t) continue; }
     const lead = t.match(/^\*\*([^*]+)\*\*/);
     if (lead) label = lead[1];
     for (const m of line.matchAll(EMBED)) {
       const name = m[1].trim();
       if (!PICTURE.test(name)) continue;
       const pic = index.picture(name);
-      if (pic) out.push({ pic, label });
+      if (pic) out.push({ pic, label: gm ? 'GM Notes' : label });
     }
   }
   return out;
@@ -54,7 +57,11 @@ function showablePictures(beats, handouts, index, { planBody = '', splitGm = nul
   for (const s of sections(planBody, 2)) if (/^gm notes\b/i.test(s.title)) keep(s.text);
   for (const b of beats || []) {
     keep(b.gmNotes);
-    const md = BEAT_FIELDS.map((f) => (typeof b[f] === 'string' ? b[f] : '')).concat((b.spots || []).map((s) => (typeof s.md === 'string' ? s.md : '')));
+    // the structured blocks too: a picture in a point, an If row or a treasure line (CodeRabbit)
+    const md = BEAT_FIELDS.map((f) => (typeof b[f] === 'string' ? b[f] : ''))
+      .concat((b.spots || []).map((s) => (typeof s.md === 'string' ? s.md : '')))
+      .concat((b.points || []).map((x) => String((x && x.text) || '')), (b.treasure || []).map((x) => String((x && x.text) || '')))
+      .concat((b.ifs || []).map((x) => `${(x && x.do) || ''} ${(x && x.then) || ''}`));
     for (const text of md) {
       for (const { pic, label } of embedsIn(text, index)) {
         if (keeperName(pic) || (label && KEEPERS.test(label))) keepers.add(pic);

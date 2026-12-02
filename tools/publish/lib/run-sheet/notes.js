@@ -31,7 +31,17 @@ const stemName = (rel) => stemOf(rel).replace(/_+/g, ' ').replace(/\s+/g, ' ').t
 function ownName(fm, body) {
   if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
   const pub = String(body || '').split(/<!--\s*gm-only\s*-->/i)[0];
-  const h = pub.match(/^#[ \t]+(.+?)[ \t#]*$/m);
+  // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name); a fence closes on a run of
+  // its own marker at least as long as the one that opened it
+  let fence = null;
+  let h = null;
+  for (const line of pub.split('\n')) {
+    const f = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null; continue; }
+    if (f) { fence = f[1]; continue; }
+    const m = line.match(/^#[ \t]+(.+?)[ \t#]*$/);
+    if (m) { h = m; break; }
+  }
   if (!h) return '';
   return h[1].replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
 }

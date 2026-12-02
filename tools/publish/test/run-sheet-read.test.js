@@ -1119,7 +1119,11 @@ describe('the rows\' damage box setting', () => {
 // #918: the middle's one section at a time, a vault setting beside the rows' damage box
 describe('the one-section setting', () => {
   // #952: on by default since 1.12.183 (one long scroll was unusable at the table); off only when the vault says false
-  it('the model carries oneSection: on unless the vault says false', () => {
+  it('the model carries oneSection: on unless the vault says false', (t) => {
+    // the default itself, whatever GMA_ONE_SECTION_DEFAULT the run was started with (CodeRabbit)
+    const was = process.env.GMA_ONE_SECTION_DEFAULT;
+    delete process.env.GMA_ONE_SECTION_DEFAULT;
+    t.after(() => { if (was === undefined) delete process.env.GMA_ONE_SECTION_DEFAULT; else process.env.GMA_ONE_SECTION_DEFAULT = was; });
     assert.strictEqual(readRunSheet(copy(), PLAN, { party: PARTY }).oneSection, true);
     const dir = copy();
     writeSettings(dir, { 'vault.system': 'dnd5e', 'vault.run_sheet.one_section': true });

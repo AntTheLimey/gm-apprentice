@@ -54,4 +54,22 @@ describe('pictures the GM may show', () => {
     const beat = { extra: '**Show the players:**\n![[routes.png]]\n![[plan.png]]', spots: [] };
     assert.deepEqual(showablePictures([beat], handouts, index), []);
   });
+
+  // CodeRabbit: a scene note's GM Notes section with no gm-only fence stays in the beat's text
+  it('a picture under an unfenced GM Notes heading in a beat is the Keeper\'s, everywhere; one in a point is offered', () => {
+    const beat = { extra: '## The camp\n![[camp.png]]\n\n## GM Notes\n![[routes.png]]\n\n## After\n![[later.png]]', points: [{ text: 'Show them ![[point.png]]' }], spots: [] };
+    const other = { extra: '![[routes.png]]', spots: [] };
+    assert.deepEqual(showablePictures([beat, other], [], index), ['_attachments/scenes/camp.png', '_attachments/scenes/later.png', '_attachments/scenes/point.png']);
+  });
+});
+
+describe('a note\'s own name', () => {
+  const { ownName } = require('../lib/run-sheet/notes');
+  it('its name:, else its first heading outside a code fence or a gm-only fence', () => {
+    assert.equal(ownName({ name: 'Given' }, '# Heading'), 'Given');
+    assert.equal(ownName({}, '```md\n# Example\n```\n# **Marcus Hale**'), 'Marcus Hale');
+    assert.equal(ownName({}, '~~~~\n# One\n~~~\n# Two\n~~~~\n# Three'), 'Three');
+    assert.equal(ownName({}, '<!-- gm-only -->\n# Secret Name'), '');
+    assert.equal(ownName({}, 'no heading'), '');
+  });
 });

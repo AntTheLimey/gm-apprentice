@@ -92,9 +92,10 @@
       if (typeof a.group !== 'string' || !a.group) return;
       const positions = isObj(s.positions) ? s.positions : {};
       const here = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && (p.beat === a.group || p.spot === a.group); });
-      // never while the running fight shows on it: a group it was started with, or one a PC in it now stands at (Codex)
+      // never while the running fight shows on it: a group it was started with, or one a ticked PC in it now stands at,
+      // as the players' view counts it (fight-math.js fightGroupKeys; Codex, CodeRabbit)
       if (s.fight && ((Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group))
-        || (Array.isArray(s.fight.rows) && s.fight.rows.some((r) => r && here.includes(r.note))))) return;
+        || (Array.isArray(s.fight.rows) && s.fight.rows.some((r) => r && r.kind === 'pc' && r.in && here.includes(r.note))))) return;
       if (!here.length) { if (isObj(s.panels)) delete s.panels[a.group]; return; }
       // PCs there keep their panel, bare: made if the state had none yet (a beat whose place showed by default)
       if (!isObj(s.panels)) s.panels = {};
