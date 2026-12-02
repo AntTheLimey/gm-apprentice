@@ -8,6 +8,7 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { createRenderer } = require('../markdown');
+const { canonicalNfc } = require('../unicode');
 
 const md = createRenderer();
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
@@ -16,6 +17,9 @@ const SHUT = '';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const encodePath = (p) => p.split('/').map(encodeURIComponent).join('/');
+
+// A link's file part as the index matches it: its last path segment, in any letter case.
+const fileKey = (s) => canonicalNfc(String(s).split('/').pop().replace(/\.md$/i, '')).toLowerCase();
 
 function linkHtml({ bang, inner }, index) {
   const bar = inner.indexOf('|');
@@ -30,9 +34,13 @@ function linkHtml({ bang, inner }, index) {
     const alt = label && !width ? label : path.posix.basename(pic);
     return `<img src="/vault/${esc(encodePath(pic))}" alt="${esc(alt)}"${width}>`;
   }
-  // a file's underscored name reads as words on the GM page (#950: "Charles_Ashworth", "Scene_The_Sunday_Drive")
-  const text = label || shown(target || note).replace(/_+/g, ' ').trim();
   const hit = note ? index.resolve(note) : null;
+  // A link written as the note's file name shows the note's own name (#971: [[Roy_Register_of_the_Thirty]] is
+  // "Roy's Register of the Thirty"); one written as an alias, or to a #heading, keeps the GM's words. With no name,
+  // the file's underscored name reads as words (#950: "Charles_Ashworth", "Scene_The_Sunday_Drive").
+  const byFile = hit && target === note && fileKey(note) === fileKey(hit);
+  const own = byFile && typeof index.nameOf === 'function' ? index.nameOf(hit) : '';
+  const text = label || own || shown(target || note).replace(/_+/g, ' ').trim();
   if (!hit) return `<span class="lk missing">${esc(text)}</span>`;
   return `<a class="lk" data-note="${esc(hit)}">${esc(text)}</a>`;
 }

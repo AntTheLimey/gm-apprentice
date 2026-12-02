@@ -291,6 +291,11 @@ function buildIndex(vaultPath, { deps } = {}) {
       return isItem(hit) ? hit : null;
     },
     has(p) { return typeof p === 'string' && byPath.has(p); },
+    // The note's own name (`ownName`), or '' when it has none or is not a note the reader holds.
+    nameOf(p) {
+      const page = typeof p === 'string' ? byPath.get(p) : null;
+      return page ? ownName(page.fm, page.body) : '';
+    },
     // The picture an embed names (`rook.png`, `Pictures/rook.png`), vault-relative, or null: one in the
     // pictures folder by its name, else a vault path that is there. Never a folder the reader skips.
     picture(name) {

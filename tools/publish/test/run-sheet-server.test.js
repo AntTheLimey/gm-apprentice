@@ -308,6 +308,28 @@ describe('run sheet server', () => {
     assert.strictEqual(toHtml('&#xE000;0&#xE001; and &#xE000;7&#xE001;', index, { inline: true }), '\uE0000\uE001 and \uE0007\uE001');
   });
 
+  it('#971: a link by file name shows the note\'s own name; an alias, a #heading or a |label keeps the GM\'s words', () => {
+    const { toHtml } = require('../lib/run-sheet/present');
+    const { buildIndex } = require('../lib/run-sheet/notes');
+    const vault = tmp();
+    fs.mkdirSync(path.join(vault, 'Items'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Items', 'Roy_Register_of_the_Thirty.md'), '---\ntype: item\nname: "Roy\'s Register of the Thirty"\naliases: [The Register]\n---\nA ledger.\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Old_Map.md'), '---\ntype: item\n---\n# The **Old** Map\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Bare_Key.md'), '---\ntype: item\nname: ""\n---\nNo heading.\n');
+    const index = buildIndex(vault);
+    const html = (t) => toHtml(t, index, { inline: true });
+    const R = 'Items/Roy_Register_of_the_Thirty.md';
+    assert.strictEqual(html('[[Roy_Register_of_the_Thirty]]'), `<a class="lk" data-note="${R}">Roy&#39;s Register of the Thirty</a>`);
+    assert.strictEqual(html('[[items/roy_register_of_the_thirty.md]]'), `<a class="lk" data-note="${R}">Roy&#39;s Register of the Thirty</a>`);
+    assert.strictEqual(html('[[The Register]]'), `<a class="lk" data-note="${R}">The Register</a>`);
+    assert.strictEqual(html('[[Roy_Register_of_the_Thirty|the ledger]]'), `<a class="lk" data-note="${R}">the ledger</a>`);
+    assert.strictEqual(html('[[Roy_Register_of_the_Thirty#Entries]]'), `<a class="lk" data-note="${R}">Roy Register of the Thirty#Entries</a>`);
+    // no name: the first heading, its markup dropped; neither: the file name as words
+    assert.strictEqual(html('[[Old_Map]]'), '<a class="lk" data-note="Items/Old_Map.md">The Old Map</a>');
+    assert.strictEqual(html('[[Bare_Key]]'), '<a class="lk" data-note="Items/Bare_Key.md">Bare Key</a>');
+    assert.strictEqual(html('[[No_Such_Note]]'), '<span class="lk missing">No Such Note</span>');
+  });
+
   it('foes carry statsHtml and lairActionsHtml; their text is unchanged', async () => {
     const vault = copyOf();
     const wyrm = path.join(vault, 'Creatures', 'Glacier Wyrm.md');
