@@ -22,7 +22,7 @@ import vault_check as vc  # noqa: E402
 import vaultlib as vl  # noqa: E402
 
 ESC = '\\"\\"'
-NPC = f"---\ntype: npc\nnationality: {ESC}\nvoice: {ESC}\n---\n\n## Overview\n\nx\n"
+NPC = f"---\nname: Tom\ntype: npc\nnationality: {ESC}\nvoice: {ESC}\n---\n\n## Overview\n\nx\n"
 
 
 def vault_with(tmp_path: Path, files: dict[str, str]) -> Path:

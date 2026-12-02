@@ -134,6 +134,14 @@ def is_midwife_draft(rel: str) -> bool:
     return rel.split("/", 1)[0] == "_midwife"
 
 
+def run_sheet_left_out(rel: str) -> bool:
+    """Whether the run sheet's reader never reads this note
+    (tools/publish/lib/run-sheet/notes.js `isLeftOut`): a folder at any
+    depth that is hidden or is one of RUN_SHEET_LEFT_OUT, in any case."""
+    return any(seg.startswith(".") or seg.lower() in RUN_SHEET_LEFT_OUT
+               for seg in rel.split("/")[:-1])
+
+
 def is_record_copy(rel: str) -> bool:
     """A note no name means: archived, a QA report, or a Midwife draft."""
     return is_unchecked_source(rel) or is_midwife_draft(rel)
@@ -1072,6 +1080,13 @@ def ontology() -> dict[str, Any]:
     return loaded
 
 
+# The folders the run sheet's reader leaves out, lower-cased (notes.js
+# LEFT_OUT_DIRS: housekeeping, then the ontology's workspace folders).
+RUN_SHEET_LEFT_OUT = frozenset(
+    d.lower() for d in ["_Templates", "_meta", "_archive", "node_modules",
+                        *ontology()["workspace_folders"]])
+
+
 # Every `type:` spelling a Session Wrap-Up is written with in the wild.
 # One definition, because a script that knows only two of the three finds
 # a vault's wrap-ups and another one silently does not: `vault_check
@@ -1466,6 +1481,720 @@ def markers_in(line: str) -> list[tuple[int, str, bool]]:
     (position, "gm-only" or "spoiler", is a closer)."""
     return [(m.start(), m.group(2).lower(), m.group(1) == "/")
             for m in _ANY_MARKER_RE.finditer(line)]
+
+
+# --- a note's own name (#965) --------------------------------------------------
+#
+# The run sheet names a person or place by its own name: `name:` when YAML
+# reads it as a non-blank string, else the first `# heading` before the
+# gm-only fence (tools/publish/lib/run-sheet/notes.js `ownName`). With
+# neither, the players' screen shows a person as "someone". What follows
+# reads a note the same way, with no YAML library: the publish tool's
+# reader is gray-matter over js-yaml 3, whose implicit types are copied
+# below. tests/test_entity_name.py runs the same notes through notes.js.
+
+_OPENER_RE = re.compile(r"<!--\s*gm-only\s*-->", re.I)      # notes.js split
+_NOTES_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+_NOTES_H1_RE = re.compile(r"^#[ \t]+(.+?)[ \t#]*$")
+_H1_ALIASED_LINK_RE = re.compile(r"\[\[([^\]|]+)\|([^\]]+)\]\]")
+_H1_LINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
+
+# js-yaml 3's implicit scalar types (lib/js-yaml/type/*.js): a plain value
+# matching one is not a string.
+_YAML_NULL_RE = re.compile(r"^(?:~|null|Null|NULL)$")
+_YAML_BOOL_RE = re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$")
+_YAML_INT_RE = re.compile(
+    r"^[-+]?(?:0b[01_]*[01][01_]*|0x[0-9a-fA-F_]*[0-9a-fA-F][0-9a-fA-F_]*"
+    r"|0[0-7_]*|[1-9][0-9_]*(?::[0-5]?[0-9])*)$")
+_YAML_FLOAT_RE = re.compile(
+    r"^(?:[-+]?(?:0|[1-9][0-9_]*)(?:\.[0-9_]*)?(?:[eE][-+]?[0-9]+)?"
+    r"|\.[0-9_]+(?:[eE][-+]?[0-9]+)?"
+    r"|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*"
+    r"|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$")
+# js-yaml 3's two forms (type/timestamp.js): a date alone has a two-digit
+# month and day; one digit is allowed only with a time (`2023-1-2` is a
+# string).
+_YAML_DATE_RE = re.compile(
+    r"^(?:[0-9]{4}-[0-9]{2}-[0-9]{2}"
+    r"|[0-9]{4}-[0-9][0-9]?-[0-9][0-9]?"
+    r"(?:[Tt]|[ \t]+)[0-9][0-9]?:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?"
+    r"(?:[ \t]*(?:Z|[-+][0-9][0-9]?(?::[0-9]{2})?))?)$")
+# A plain value js-yaml reads as a one-key map (`a: b`), not a string.
+_YAML_MAP_RE = re.compile(r"^[^\s\"'].*?:(\s|$)")
+_NAME_KEY_RE = re.compile(r"^name[ \t]*:(?=[ \t]|$)")
+_BLOCK_SCALAR_RE = re.compile(r"^[|>][-+0-9]*$")
+
+
+def _gray_matter(text: str) -> tuple[str, str]:
+    """(frontmatter, body) as gray-matter splits a note, after the line
+    endings are made `\\n` as the run sheet's reader makes them."""
+    text = text.removeprefix("﻿").replace("\r\n", "\n").replace("\r", "\n")
+    if not text.startswith("---") or text[3:4] == "-":
+        return "", text
+    start = text.find("\n", 3)
+    if start < 0:
+        return "", text
+    close = text.find("\n---", start)
+    if close < 0:
+        return text[start + 1:], ""
+    body = text[close + 4:]
+    body = body.split("\n", 1)[1] if "\n" in body else ""
+    return text[start + 1:close], body
+
+
+def _yaml_plain_is_string(value: str) -> bool:
+    """Whether a plain (unquoted) one-line YAML value is a non-blank string
+    to js-yaml 3, not null, a boolean, a number or a date."""
+    value = value.strip()
+    if not value:
+        return False
+    if value[0] in "&!":
+        # an anchor is read past; `!!str` makes what follows a string; any
+        # other tag is no name here (the build rejects a custom one)
+        head, _, tail = value.partition(" ")
+        if head == "!!str":
+            tail = tail.strip()
+            return bool(tail[1:-1].strip() if tail[:1] in "'\"" else tail)
+        return head[0] == "&" and _name_value_named(tail, [])
+    if value[0] in "[{*":
+        return False                  # a list, a map, or an alias
+    if (_YAML_NULL_RE.match(value) or _YAML_BOOL_RE.match(value)
+            or _YAML_DATE_RE.match(value)):
+        return False
+    if (_YAML_INT_RE.match(value) or _YAML_FLOAT_RE.match(value)) \
+            and not value.endswith("_"):
+        return False
+    return True
+
+
+def _without_comment(value: str) -> str:
+    """A one-line value without a trailing ` # comment` (outside quotes)."""
+    quote = None
+    for i, ch in enumerate(value):
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in "\"'" and (not value[:i].strip()
+                              or value[:i].rstrip()[-1] in "[{,:-"):
+            quote = ch              # a quoted scalar opens here
+        elif ch == "#" and (i == 0 or value[i - 1] in " \t"):
+            return value[:i]
+    return value
+
+
+def _name_value_named(rest: str, more: list[str]) -> bool:
+    """Whether `name:`'s value (`rest`, the text after the colon, and
+    `more`, the indented lines under it) is a non-blank string to YAML."""
+    value = _without_comment(rest).strip()
+    if _BLOCK_SCALAR_RE.match(value):
+        return any(line.strip() for line in more)
+    if value[:1] in ("'", '"'):
+        joined = " ".join([value, *(line.strip() for line in more)])
+        inner = joined[1:]
+        end = inner.find(value[0])
+        return bool((inner[:end] if end >= 0 else inner).strip())
+    if not value:
+        lines = [line for line in more
+                 if line.strip() and not line.lstrip().startswith("#")]
+        if not lines:
+            return False
+        first = lines[0].strip()
+        if first.startswith("- ") or first == "-" or _YAML_MAP_RE.match(first):
+            return False              # a list or a map
+        return _name_value_named(first, [ln for ln in lines[1:]])
+    if more and any(line.strip() for line in more):
+        return True                   # a plain value carried on: a string
+    return _yaml_plain_is_string(value)
+
+
+_FLUSH_ITEM_RE = re.compile(r"^-(?:[ \t]|$)")
+_EMPTY_KEY_RE = re.compile(r"^[\w.-]+[ \t]*:[ \t]*(?:#.*)?$")
+
+
+def _flush_lists_indented(lines: list[str]) -> list[str]:
+    """`lines` with each block list written at column 0 under a key
+    (`tags:` then `- npc`, valid YAML) indented, so the line editor's
+    YAML check reads it as the indented list it is. Only for that check:
+    nothing is written from it."""
+    out, under_key = [], False
+    for line in lines:
+        bare = line.rstrip("\r\n")
+        if _FLUSH_ITEM_RE.match(bare) and under_key:
+            out.append("  " + line)
+            continue
+        if bare.strip() and not bare.lstrip().startswith("#"):
+            under_key = bool(_EMPTY_KEY_RE.match(bare))
+        out.append(line)
+    return out
+
+
+def name_lines(frontmatter: str) -> list[tuple[int, int]]:
+    """(first, end) line spans of each top-level `name:` key in a raw
+    frontmatter block: its own line and the indented lines under it."""
+    lines = frontmatter.split("\n")
+    spans = []
+    for i, line in enumerate(lines):
+        if _NAME_KEY_RE.match(line):
+            empty = not _without_comment(line.split(":", 1)[1]).strip()
+            j = i + 1
+            while j < len(lines) and (not lines[j].strip()
+                                      or lines[j][:1] in " \t"
+                                      or (empty and _FLUSH_ITEM_RE.match(lines[j]))):
+                j += 1
+            while j > i + 1 and not lines[j - 1].strip():
+                j -= 1
+            spans.append((i, j))
+    return spans
+
+
+def field_named(text: str) -> bool:
+    """Whether a note's `name:` is a non-blank string, as js-yaml reads it
+    (notes.js `ownName`'s first test). The last `name:` wins, as it does
+    for a reader that takes a duplicated key."""
+    frontmatter, _body = _gray_matter(text)
+    spans = name_lines(frontmatter)
+    if not spans:
+        return False
+    lines = frontmatter.split("\n")
+    first, end = spans[-1]
+    return _name_value_named(lines[first].split(":", 1)[1],
+                             lines[first + 1:end])
+
+
+def _notes_h1(lines: list[str]) -> str:
+    """notes.js `ownName`'s heading loop over `lines`: the first `# `
+    heading outside a code fence, cleaned as the run sheet shows it."""
+    fence: str | None = None
+    for line in lines:
+        f = _NOTES_FENCE_RE.match(line)
+        if fence is not None:
+            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence):
+                fence = None
+            continue
+        if f:
+            fence = f.group(1)
+            continue
+        m = _NOTES_H1_RE.match(line)
+        if m:
+            title = _H1_ALIASED_LINK_RE.sub(r"\2", m.group(1))
+            title = re.sub(r"[*_`]", "", _H1_LINK_RE.sub(r"\1", title))
+            return " ".join(title.split())
+    return ""
+
+
+def first_h1(text: str) -> str:
+    """The name a note's first `# heading` gives it on the run sheet's
+    players' screen (notes.js `ownName`): only the body before the gm-only
+    fence is read, a code fence is skipped; "" when there is none."""
+    _frontmatter, body = _gray_matter(text)
+    return _notes_h1(_OPENER_RE.split(body, 1)[0].split("\n"))
+
+
+def gm_only_h1(text: str) -> bool:
+    """Whether the note's first `# heading` is inside a gm-only block: a
+    name the GM kept from the players on purpose. Fences are read as
+    notes.js `ownName` reads them, and a marker inside one is no marker; a
+    heading after the block's `<!-- /gm-only -->` is public, not kept."""
+    _frontmatter, body = _gray_matter(text)
+    fence: str | None = None
+    in_gm = False
+    for line in body.split("\n"):
+        f = _NOTES_FENCE_RE.match(line)
+        if fence is not None:
+            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence):
+                fence = None
+            continue
+        if f:
+            fence = f.group(1)
+            continue
+        if _NOTES_H1_RE.match(line):
+            return in_gm
+        for m in GM_MARKER_RE.finditer(line):
+            in_gm = m.group(1) != "/"
+    return False
+
+
+def stem_name(rel: str) -> str:
+    """The name a note's file gives it: its stem, underscores as spaces
+    (`Roy's_Register.md` is "Roy's Register"), as the run sheet's
+    `stemName` reads it."""
+    stem = Path(rel).stem
+    return " ".join(stem.replace("_", " ").split()) or stem
+
+
+_FOLDER_NOTE_RE = re.compile(r"^(?:index|readme|_index)$", re.I)
+_ALIASES_KEY_RE = re.compile(r"^aliases[ \t]*:(?=[ \t]|$)")
+
+
+def _yaml_item(item: str) -> str | None | bool:
+    """One flow or block list item (or a lone scalar) as js-yaml reads it:
+    its text when a string, None when not a string (null, a number...),
+    False when it is a shape not read here (escapes, nesting, anchors)."""
+    item = item.strip()
+    if not item:
+        return None
+    if item[0] == "'":
+        if not item.endswith("'") or len(item) < 2:
+            return False
+        return item[1:-1].replace("''", "'")
+    if item[0] == '"':
+        if not item.endswith('"') or len(item) < 2 or "\\" in item:
+            return False
+        return item[1:-1]
+    if item[0] in "[{&*!|>":
+        return False
+    if _YAML_MAP_RE.match(item):
+        return None                   # `The Inn: Upstairs` is a map
+    return item if _yaml_plain_is_string(item) else None
+
+
+def _split_flow(inner: str) -> list[str] | None:
+    """A one-line flow list's items, split on commas outside quotes."""
+    items, cur, quote = [], "", None
+    for ch in inner:
+        if quote:
+            cur += ch
+            if ch == quote:
+                quote = None
+        elif ch in "\"'" and not cur.strip():
+            quote = ch
+            cur += ch
+        elif ch == ",":
+            items.append(cur)
+            cur = ""
+        elif ch in "[]{}":
+            return None
+        else:
+            cur += ch
+    if quote:
+        return None
+    if cur.strip() or items:
+        items.append(cur)
+    return items
+
+
+def first_alias(text: str) -> str | None:
+    """The note's first `aliases:` entry that is a non-blank string, as
+    place-name.js `placeTitle` takes it (trimmed); "" with none; None when
+    the value is a shape not read here."""
+    frontmatter, _body = _gray_matter(text)
+    lines = frontmatter.split("\n")
+    keys = [i for i, line in enumerate(lines) if _ALIASES_KEY_RE.match(line)]
+    if not keys:
+        return ""
+    i = keys[-1]
+    rest = _without_comment(lines[i].split(":", 1)[1]).strip()
+    items: list[str]
+    if rest.startswith("["):
+        if not rest.endswith("]"):
+            return None
+        split = _split_flow(rest[1:-1])
+        if split is None:
+            return None
+        items = split
+    elif rest:
+        items = [rest]
+    else:
+        items = []
+        for line in lines[i + 1:]:
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            body = line.strip()
+            if body == "-" or body.startswith("- "):
+                items.append(_without_comment(body[1:]))
+            elif line[:1] in " \t":
+                return None             # a carried-on or nested value
+            else:
+                break
+    for item in items:
+        value = _yaml_item(item)
+        if value is False:
+            return None
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def fill_name(rel: str, text: str) -> tuple[str, str] | None:
+    """The name to give a nameless note and where it came from: what the
+    run sheet's GM screens already call it. A place goes by place-name.js
+    `placeTitle`: its first alias, else, for a folder note (`index`,
+    `README`, `_index`), its folder's name, else its file's stem with `_`
+    as spaces; None when its aliases are written in a shape not read here.
+    Anything else goes by its file's name only, never an alias (an NPC's
+    may be a cover name, and the fill would put it on the players'
+    screen): a person as cast.js shows it (notes.js `stemName`), any other
+    note as read.js `noteOf` does (the stem with `_` as spaces)."""
+    parts = rel.split("/")
+    stem = re.sub(r"\.md$", "", parts[-1], flags=re.I)
+    etype = entity_type(extract_frontmatter(text)).strip().lower()
+    if etype in ("npc", "creature"):
+        return stem_name(rel), "the file's name"
+    if etype != "location":
+        return stem.replace("_", " "), "the file's name"
+    alias = first_alias(text)
+    if alias is None:
+        return None
+    if alias:
+        return alias, "its first alias"
+    if _FOLDER_NOTE_RE.match(stem) and len(parts) > 1 and parts[-2]:
+        return parts[-2].replace("_", " "), "its folder's name"
+    return stem.replace("_", " "), "the file's name"
+
+
+# Why a fill is left to the GM (NameFill.why), in the rows that say so.
+NOT_UTF8 = "it is not UTF-8 text"
+UNEDITABLE = "its frontmatter cannot be edited line by line"
+HIDDEN_MAY_NAME = "its hidden GM text may name it"
+BLOCKS_CROSS = ("its gm-only and spoiler blocks cross, so which text is "
+                "hidden is unclear")
+DISGUISE = "it may be in disguise (it has an unmasked_name, unseen_as or gm_aliases)"
+
+# The players never see these parts of a note. Read loosely, to err toward
+# refusing a fill: a marker split across lines counts, an opener inside a
+# code fence counts but a closer there does not, blocks nest, and one never
+# closed runs to the end of the note.
+# The publisher's one marker reading (marker_re), its spaces included.
+_HIDDEN_MARKER_RE = _ANY_MARKER_RE
+_GM_CALLOUT_RE = re.compile(r"^[ \t]*>[ \t]*\[!gm\][-+]?(.*)$", re.I)
+_SECTION_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
+# A title-level heading (`# X`, or `> # X` in a callout): the run sheet
+# names a note by its first H1, so one in hidden text may be its real name.
+# Subheadings (`### Motivations & Secrets`) are structure, not names.
+_HIDDEN_HEADING_RE = re.compile(r"^[ \t]*(?:>[ \t]*)*#(?:[ \t]|$)")
+HIDDEN_SECTIONS_SETTING = "player_site.hide.sections"
+
+
+def builtin_hidden_sections() -> list[str]:
+    """The built-in `player_site.hide.sections` (the schema file's
+    default), else "GM Notes" when even that cannot be read."""
+    try:
+        return [str(s) for s in _schema_default(HIDDEN_SECTIONS_SETTING) or []]
+    except (SettingsUnavailable, KeyError):
+        return ["GM Notes"]
+
+
+SECTIONS_UNREAD = ("the vault's hidden sections could not be read "
+                   "(player_site.hide.sections), so which text is hidden "
+                   "is unknown")
+# A settings file that may set the hidden sections: one that says
+# `sections` anywhere (a key, an old name, a comment), read loosely.
+_NAMES_HIDDEN_SECTIONS_RE = re.compile(
+    r"(?<![A-Za-z])sections(?![A-Za-z])|excludeSections")
+
+
+def hidden_sections(vault: Path) -> list[str] | None:
+    """The section titles the vault's player site leaves out
+    (`player_site.hide.sections`, as the publish tool reads it). None when
+    the vault sets its own list but it cannot be read (a value the tool
+    rejects, or settings that cannot be read while the settings file names
+    the list): a fill then refuses, never guessing which sections hide. The
+    built-in list when the vault sets none, or the settings cannot be read
+    and the file does not name it."""
+    try:
+        found = settings(vault)
+    except Exception:  # noqa: BLE001 - any failure: judged from the file
+        try:
+            written = (vault / SETTINGS_FILE).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return builtin_hidden_sections()
+        except (OSError, UnicodeError):
+            return None
+        return (None if _NAMES_HIDDEN_SECTIONS_RE.search(written)
+                else builtin_hidden_sections())
+    if found.origins.get(HIDDEN_SECTIONS_SETTING) == "fault":
+        return None
+    value = found.values.get(HIDDEN_SECTIONS_SETTING)
+    if isinstance(value, list):
+        return [str(v) for v in value]
+    return builtin_hidden_sections()
+
+
+def _fenced_lines(lines: list[str]) -> list[bool]:
+    """For each line, whether it is a code fence line or inside one
+    (notes.js `ownName`'s fence rule)."""
+    out, fence = [], None
+    for line in lines:
+        f = _NOTES_FENCE_RE.match(line)
+        if fence is not None:
+            out.append(True)
+            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence):
+                fence = None
+            continue
+        if f:
+            fence = f.group(1)
+        out.append(bool(f))
+    return out
+
+
+def _marked_blocks(body: str, lines: list[str], fenced: list[bool]
+                   ) -> tuple[list[str], bool]:
+    """(the text inside gm-only and spoiler blocks, whether two blocks
+    cross: one opens inside the other and closes outside it). Each kind
+    nests in its own count, as the publisher strips them one kind at a
+    time: a spoiler closer never ends a gm-only block, and text is hidden
+    while either is open. Crossed blocks are not modelled: the caller
+    refuses."""
+    starts: list[int] = []
+    at = 0
+    for line in lines:
+        starts.append(at)
+        at += len(line) + 1
+    parts: list[str] = []
+    depth = {"gm-only": 0, "spoiler": 0}
+    open_kinds: list[str] = []
+    crossed = False
+    opened = 0
+    for mark in _HIDDEN_MARKER_RE.finditer(body):
+        kind = "gm-only" if mark.group(2).lower().startswith("gm") else "spoiler"
+        was = sum(depth.values())
+        if mark.group(1):
+            row = max(i for i, st in enumerate(starts) if st <= mark.start())
+            if fenced[row] or not depth[kind]:
+                continue                # a closer in a fence is no closer
+            if open_kinds[-1] != kind:
+                crossed = True          # the other kind opened inside it
+            del open_kinds[len(open_kinds) - 1 - open_kinds[::-1].index(kind)]
+            depth[kind] -= 1
+            if was and not sum(depth.values()):
+                parts.append(body[opened:mark.start()])
+        else:
+            if not was:
+                opened = mark.end()
+            depth[kind] += 1
+            open_kinds.append(kind)
+    if sum(depth.values()):
+        parts.append(body[opened:])
+    return parts, crossed
+
+
+def blocks_cross(body: str) -> bool:
+    """Whether a gm-only and a spoiler block cross in `body`."""
+    lines = body.split("\n")
+    return _marked_blocks(body, lines, _fenced_lines(lines))[1]
+
+
+# processor.js SETEXT_UNDERLINE_RE: an underline of any length.
+_SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(?:=+|-+)\s*$")
+_QUOTE_PREFIX_RE = re.compile(r"^[ \t]*(?:>[ \t]?)+")
+_LIST_PREFIX_RE = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+")
+
+
+def setext_hidden_section(body: str, sections: Iterable[str]) -> bool:
+    """Whether a setext heading may be titled as one of `sections`, read at
+    least as loosely as the publisher's `looseHeading` (processor.js)
+    starts a withheld section: an underline of `=` or `-` of any length,
+    in a blockquote or a list item. It is looser than the publisher on
+    purpose (a closed code fence, or a list or quote line over a plain
+    `---` break, also counts): the caller refuses, which only costs the GM
+    a name to type. Where such a section ends is not worked out."""
+    from vault_check import _bare_section_title
+    wanted = {_bare_section_title(str(s)) for s in sections}
+    lines = [_QUOTE_PREFIX_RE.sub("", line) for line in body.split("\n")]
+    return any(
+        lines[i].strip() and _SETEXT_UNDERLINE_RE.match(lines[i + 1])
+        and ({_bare_section_title(lines[i].strip()),
+              _bare_section_title(_LIST_PREFIX_RE.sub("", lines[i]).strip())} & wanted)
+        for i in range(len(lines) - 1))
+
+
+def hidden_parts(body: str, sections: Iterable[str]) -> list[str]:
+    """The text of `body` the players never see, read loosely: gm-only and
+    spoiler blocks, `> [!gm]` callouts (title too), and each section titled
+    in `sections` (to the next heading of the same or a higher level)."""
+    lines = body.split("\n")
+    fenced = _fenced_lines(lines)
+    parts, _crossed = _marked_blocks(body, lines, fenced)
+    # The publisher's own heading reading (heading-key.js, ported and
+    # pinned in vault_check), so `## GM Notes {#gm}` and `## **GM Notes**:`
+    # are the hidden section as they are on the site. Imported here, not at
+    # the top: vault_check imports this module.
+    from vault_check import _bare_section_title
+    wanted = {_bare_section_title(str(s)) for s in sections}
+    level = 0
+    kept: list[str] = []
+    for line, fence in zip(lines, fenced):
+        head = None if fence else _SECTION_HEADING_RE.match(line)
+        if level and head and len(head.group(1)) <= level:
+            parts.append("\n".join(kept))
+            level, kept = 0, []
+        if level:
+            kept.append(line)
+            continue
+        if head and _bare_section_title(head.group(2)) in wanted:
+            level = len(head.group(1))
+    if level:
+        parts.append("\n".join(kept))
+    callout: list[str] | None = None
+    for line in lines + [""]:
+        if callout is not None:
+            if line.lstrip().startswith(">"):
+                callout.append(line)
+                continue
+            parts.append("\n".join(callout))
+            callout = None
+        opens = _GM_CALLOUT_RE.match(line)
+        if opens:
+            callout = [opens.group(1)]
+    return parts
+
+
+def _plain_words(text: str) -> str:
+    """`text` as spaced words for a name match: underscores, link brackets
+    and pipes as spaces, every run of space (a wrapped line too) as one,
+    case folded; padded so a match can be bounded by spaces."""
+    text = unicodedata.normalize("NFC", text)
+    return " " + " ".join(re.sub(r"[_\[\]|]", " ", text).split()).casefold() + " "
+
+
+def _has_words(words: str, plain: str) -> bool:
+    return re.search(r"(?<!\w)" + re.escape(words) + r"(?!\w)", plain) is not None
+
+
+def hidden_may_name(body: str, names: Iterable[str],
+                    sections: Iterable[str]) -> bool:
+    """Whether the hidden text of `body` (hidden_parts) holds a title-level
+    `# heading`, which may name the note, or any of `names`: as whole words,
+    in any case, across a wrapped line, with underscores or in a link.
+    A mention anywhere in hidden text refuses, even when the players' text
+    uses the name too: telling the players' text apart would mean copying
+    the publisher's whole strip chain (comments, link targets, embeds), and
+    any gap in such a copy would let a hidden name through. A refusal only
+    costs the GM a name to type."""
+    wants = [w for w in (_plain_words(n).strip() for n in names) if w]
+    parts = hidden_parts(body, sections)
+    for part in parts:
+        plain = _plain_words(part)
+        if any(_has_words(w, plain) for w in wants):
+            return True
+        if any(_HIDDEN_HEADING_RE.match(line) for line in part.split("\n")):
+            return True
+    return False
+
+
+@dataclass
+class NameFill:
+    """What filling a nameless note's `name:` would do: `new` (the note
+    with it set), `name` and `source` (where the name came from); or,
+    with `new` None, `why` it is left to the GM."""
+    new: str | None = None
+    name: str | None = None
+    source: str | None = None
+    why: str | None = None
+
+
+def _said(value: Any) -> bool:
+    """Whether a frontmatter value says something: not empty, and not a
+    YAML null word (`null`, `~`), which js-yaml reads as nothing."""
+    return not effectively_empty(value) and not (
+        isinstance(value, str) and value.strip().lower() in YAML_NULL_WORDS)
+
+
+def disguise_why(text: str) -> str | None:
+    """DISGUISE when the note has an `unmasked_name`, an `unseen_as` (what
+    players call it before they learn its name) or a `gm_aliases` entry,
+    else None. A disguised NPC's file may be named for who he
+    really is (run-sheet players.js), so it is never filled from it."""
+    fm = extract_frontmatter(text) or {}
+    aliases = fm.get("gm_aliases")
+    listed: list[Any] = aliases if isinstance(aliases, list) else [aliases]
+    if (_said(fm.get("unmasked_name")) or _said(fm.get("unseen_as"))
+            or any(_said(a) for a in listed)):
+        return DISGUISE
+    return None
+
+
+def name_fill(rel: str, text: str,
+              sections: Iterable[str] | None = None, *,
+              sections_read: bool = True) -> NameFill:
+    """How a nameless note's `name:` would be filled (fill_name, then
+    with_name), or why it is left to the GM:
+    - it may be in disguise (disguise_why);
+    - its hidden text (hidden_parts: `sections` is the vault's
+      `player_site.hide.sections`, the built-in list when None) holds a
+      title-level `# heading`, or, for an npc or creature or a name taken
+      from an alias, the name it would write (or its bracketed part), so
+      the name may be a secret;
+    - the vault sets its own hidden sections but they could not be read
+      (`sections_read` False: hidden_sections gave None), so which text
+      is hidden is unknown;
+    - its frontmatter cannot be edited safely.
+    Every writer asks this: the update step, `vault-check frontmatter
+    --fix` and note-new."""
+    why = disguise_why(text)
+    if why:
+        return NameFill(why=why)
+    if not sections_read:
+        return NameFill(why=SECTIONS_UNREAD)
+    fill = fill_name(rel, text)
+    if fill is None:
+        return NameFill(why=UNEDITABLE)
+    # The name in hidden text marks a possible secret for a person
+    # (players.js: a disguised NPC's file may be named for who he really
+    # is) and for any name taken from an alias (a place's alias may be its
+    # secret identity); an item or place's GM notes name it by its file as
+    # a matter of course. A bracketed part of the name (`Ferryman (Count
+    # Varga)`) is checked on its own too. A short form alone ("Varga") is
+    # not: GM notes name their own NPC by first name all the time.
+    body = _gray_matter(text)[1]
+    hides = builtin_hidden_sections() if sections is None else list(sections)
+    if blocks_cross(body):
+        return NameFill(why=BLOCKS_CROSS)
+    if setext_hidden_section(body, hides):
+        return NameFill(why=HIDDEN_MAY_NAME)
+    person = entity_type(extract_frontmatter(text)).strip().lower() in (
+        "npc", "creature")
+    names = ([fill[0], *re.findall(r"\(([^()]+)\)", fill[0])]
+             if person or "alias" in fill[1] else [])
+    if hidden_may_name(body, names, hides):
+        return NameFill(why=HIDDEN_MAY_NAME)
+    new = with_name(text, fill[0])
+    if new is None:
+        return NameFill(why=UNEDITABLE)
+    return NameFill(new, fill[0], fill[1])
+
+
+def with_name(text: str, name: str) -> str | None:
+    """`text` (read with its line endings) with its frontmatter `name:` set
+    to `name`, quoted as YAML; None when it cannot be done safely: the
+    frontmatter cannot be edited line by line, `name:` is written twice,
+    or the result would not read back as that name. An empty `name:` line
+    is rewritten in place, with any lines under it, and its trailing
+    comment kept; with none, `name:` goes first, where the templates have
+    it. Nothing else in the note changes."""
+    bom = "﻿" if text.startswith("﻿") else ""
+    lines = text[len(bom):].splitlines(keepends=True)
+    end, error = frontmatter_span(_flush_lists_indented(lines))
+    if error:
+        return None
+    eol = "\r\n" if lines[0].endswith("\r\n") else "\n"
+    value = yaml_scalar(name, quoted_int=True)
+    spans = name_lines("".join(line.rstrip("\r\n") + "\n"
+                               for line in lines[1:end]).rstrip("\n"))
+    if len(spans) > 1:
+        return None
+    if spans:
+        first, stop = spans[0][0] + 1, spans[0][1] + 1
+        line = lines[first]
+        body = line.rstrip("\r\n")
+        rest = body.split(":", 1)[1]
+        under = lines[first + 1:stop]
+        # An anchor, alias or tag is not read here: another field may
+        # lean on it, so the GM edits that note.
+        if any(c in v for v in [rest, *under] for c in "&*!"):
+            return None
+        comment = rest[len(_without_comment(rest)):].strip()
+        note = f"  {comment}" if comment else ""
+        # A comment line under an empty `name:` is no part of its value.
+        kept = [ln for ln in under if ln.lstrip().startswith("#")]
+        lines[first:stop] = [f"name: {value}{note}{line[len(body):]}", *kept]
+    else:
+        lines.insert(1, f"name: {value}{eol}")
+    new = bom + "".join(lines)
+    if not field_named(new) or extract_frontmatter(new) is None \
+            or str((extract_frontmatter(new) or {}).get("name")) != name:
+        return None
+    return new
 
 
 # --------------------------------------------------------------------------

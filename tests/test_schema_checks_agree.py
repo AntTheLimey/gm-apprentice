@@ -23,12 +23,14 @@ import validate_schema  # noqa: E402
 import vault_check as vc  # noqa: E402
 
 
-def both(front: str, settings_yaml: str | None = None
+def both(front: str, settings_yaml: str | None = None,
+         body: str = "# Note\n\nbody\n"
          ) -> tuple[list[tuple[str, str]], list[str]]:
     """(vault_check's rows as (level, message), validate_schema's errors)
     for one note with this frontmatter, in a vault whose settings file
-    holds `settings_yaml` (none: the built-in settings)."""
-    text = f"---\n{front}\n---\n\nbody\n"
+    holds `settings_yaml` (none: the built-in settings). The body's
+    `# heading` names the note (#965), unless a test gives its own."""
+    text = f"---\n{front}\n---\n\n{body}"
     with tempfile.TemporaryDirectory() as tmp:
         vault = Path(tmp)
         (vault / "Note.md").write_text(text, encoding="utf-8")
@@ -78,12 +80,23 @@ def front_of(fm: dict[str, str]) -> str:
 
 class BothChecksAgree(unittest.TestCase):
     def assertAgree(self, front: str, errors_expected: int,
-                    settings_yaml: str | None = None) -> list[str]:
-        rows, errors = both(front, settings_yaml)
+                    settings_yaml: str | None = None,
+                    body: str = "# Note\n\nbody\n") -> list[str]:
+        rows, errors = both(front, settings_yaml, body)
         vault_errors = [m for level, m in rows if level == "ERROR"]
         self.assertEqual(vault_errors, errors, front)
         self.assertEqual(len(errors), errors_expected, (front, errors))
         return errors
+
+    def test_an_entity_with_no_name_and_no_heading_is_an_error_in_both(self):
+        # #965: the run sheet's players' screen shows it as "someone".
+        errors = self.assertAgree("type: npc\ncanon_status: DRAFT", 1,
+                                  body="body\n")
+        self.assertIn('"someone"', errors[0])
+        self.assertAgree('type: npc\ncanon_status: DRAFT\nname: "Tom"', 0,
+                         body="body\n")
+        self.assertAgree("type: npc\ncanon_status: DRAFT", 0)  # its heading
+        self.assertAgree("type: scene\nstatus: planned", 0, body="body\n")
 
     def test_a_retired_pc_passes(self):
         self.assertIn("retired", sr.checked_values("pc")["status"])

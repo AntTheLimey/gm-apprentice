@@ -6,7 +6,7 @@ entity validation and campaign-qa checks into one deterministic pass;
 interpretation stays with the skill. Stdlib only.
 
 Usage:
-  vault_check.py VAULT frontmatter [--folder SUB]   (also: notes the site's build cannot parse)
+  vault_check.py VAULT frontmatter [--folder SUB] [--fix]   (also: notes the site's build cannot parse; --fix: escaped empty quotes, an entity with no name)
   vault_check.py VAULT names [--threshold RATIO]
   vault_check.py VAULT index
   vault_check.py VAULT stale-drafts
@@ -34,14 +34,15 @@ Usage:
   vault_check.py VAULT all
 
 `--file` is repeatable (`--file A.md --file B.md`) and combines with
-`--folder`/`--newer-than` by AND; `tables`, `relationships` and
-`pc-body` scope their walk to it so a run's own receipts aren't buried
-in the vault's pre-existing findings. `wrapup` takes only the first
-`--file` given — that check enumerates by `type:`, not by folder, so
-it has never taken `--folder`. `frontmatter` and `gm-leak` take
-`--folder` but not `--file`/`--newer-than`; both are accepted (and
-validated) on every command but read only by the three checks named
-above, and `all` scopes exactly the checks that would scope on their
+`--folder`/`--newer-than` by AND; `tables`, `relationships`,
+`pc-body` and `frontmatter` scope their walk to it so a run's own
+receipts aren't buried in the vault's pre-existing findings (and
+`frontmatter --fix --file X` writes only X). `wrapup` takes only the
+first `--file` given — that check enumerates by `type:`, not by folder,
+so it has never taken `--folder`. `gm-leak` takes `--folder` but not
+`--file`/`--newer-than`, and `frontmatter` not `--newer-than`; both are
+accepted (and validated) on every command but read only by the checks
+named above, and `all` scopes exactly the checks that would scope on their
 own. `--newer-than REL` is a backstop: it names a vault-relative file
 (typically the Wrap-Up, written before its own validation step) and
 keeps only files with an mtime at or after that file's own — useful
@@ -187,10 +188,13 @@ from typing import Any, Callable, Iterable, Sequence
 
 import qa_checks
 import vaultlib
+from migrate_core import StepFailed, write_text_atomic
 from schema_rules import (
     SESSION_PLAYED,
     extract_frontmatter,
     frontmatter_findings,
+    by_hand,
+    name_findings,
     chapter_key,
     parse_session_number,
 )
@@ -298,10 +302,15 @@ def _emit_tool_once() -> Callable[[str, list[str]], None]:
 def _escaped_empty_rows(vault: Path, rel: str, fix: bool) -> list[str]:
     """The rows for a note's escaped-empty-quote values (see
     `check_frontmatter`), writing the repair when `fix`. Read raw, so line
-    endings survive."""
+    endings survive; written as the name fill is (_write_if_unchanged)."""
     path = vault / rel
-    with path.open("r", encoding="utf-8", newline="") as f:
-        raw = f.read()
+    try:
+        data = path.read_bytes()
+        raw = data.decode("utf-8")
+    except UnicodeDecodeError:
+        # Report it and go on to the other notes (the name pass does too).
+        return [f"WARNING\t{rel}\tthe file is not UTF-8 text, so its "
+                f"escaped quotes were not looked for — save it as UTF-8"]
     keys, new = vaultlib.escaped_empty_keys(raw, fix=fix)
     if not keys:
         return []
@@ -310,15 +319,75 @@ def _escaped_empty_rows(vault: Path, rel: str, fix: bool) -> list[str]:
         return [f"WARNING\t{rel}\t{shown}: the value is escaped quotes "
                 f"(\\\"\\\"), a four-character string and not empty — "
                 f"vault-check frontmatter --fix writes \"\" instead"]
-    with path.open("w", encoding="utf-8", newline="") as f:
-        f.write(new)
+    failed = _write_if_unchanged(path, data, new)
+    if failed:
+        return [f"ERROR\t{rel}\t{shown}: {failed}"]
     return [f"FIXED\t{rel}\t{shown}: escaped quotes rewritten to an empty "
             f"value (\"\")"]
 
 
+CHANGED_DURING_CHECK = ("the note changed during the check, so it was not "
+                        "written — run vault-check frontmatter --fix again")
+
+
+def _write_if_unchanged(path: Path, data: bytes, new: str) -> str | None:
+    """Write `new` to `path` atomically (migrate_core.write_text_atomic),
+    only when the file is still `data`, the bytes it was read as: a note
+    the GM saved during the check is left as they saved it. None when
+    written; else why not, for an ERROR row."""
+    try:
+        changed = path.read_bytes() != data
+    except OSError:
+        changed = True
+    if changed:
+        return CHANGED_DURING_CHECK
+    try:
+        write_text_atomic(path, new)
+    except StepFailed as e:
+        return f"it could not be written ({e})"
+    return None
+
+
+def _nameless_rows(vault: Path, rel: str, text: str, fix: bool,
+                   sections: Callable[[], list[str] | None]) -> list[str]:
+    """The row for an entity note with no name (#965): `name:` is not a
+    non-blank string and no `# heading` names it (schema_rules.name_findings,
+    which the repo's validator asks too). With `fix`, `name:` is filled as
+    vaultlib.name_fill says and nothing else in the note changes; a note it
+    leaves to the GM (a possible disguise, hidden text that may name it,
+    frontmatter that cannot be edited safely) keeps its ERROR, which says
+    why. `sections` gives the vault's hidden sections, asked once (None:
+    the vault's own list could not be read, and nothing is filled).
+
+    The write swaps the whole file in (migrate_core.write_text_atomic), and
+    only when the note is still the bytes it was read as: a note the GM
+    saved during the check is left as they saved it, with an ERROR."""
+    if not name_findings(rel, text):
+        return []
+    path = vault / rel
+    data = path.read_bytes()
+    try:
+        raw = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return [f"ERROR\t{rel}\tno name: {by_hand(vaultlib.NOT_UTF8)}"]
+    hides = sections()
+    read = hides is not None
+    found = name_findings(rel, raw, hides, sections_read=read)
+    fill = (vaultlib.name_fill(rel, raw, hides, sections_read=read)
+            if fix and found else None)
+    if fill is None or fill.new is None:
+        return [f"{level}\t{rel}\t{message}" for level, message in found]
+    failed = _write_if_unchanged(path, data, fill.new)
+    if failed:
+        return [f"ERROR\t{rel}\tno name: name: \"{fill.name}\" was not set: "
+                f"{failed}"]
+    return [f"FIXED\t{rel}\tname: set to \"{fill.name}\" from {fill.source}"]
+
+
 def check_frontmatter(vault: Path, folder: str | None,
                       explain: ExplainAll | None = None,
-                      fix: bool = False) -> list[str]:
+                      fix: bool = False,
+                      files: Iterable[str] | None = None) -> list[str]:
     """Schema rules, read by vaultlib's line reader, then the one thing
     that reader cannot see: a note the site's build cannot parse at all
     (#287). The line reader takes the last of a duplicated key and accepts
@@ -334,10 +403,14 @@ def check_frontmatter(vault: Path, folder: str | None,
     the row reads FIXED."""
     rows = []
     unparsed: set[str] = set()
-    notes = list(vault_files(vault, folder))
+    # `files` (`--file`) scopes the walk as `folder` does, so a fix asked
+    # for one note writes only that note.
+    files = list(files) if files is not None else None
+    notes = list(vault_files(vault, folder, files))
+    scoped = folder is not None or files is not None
     # Unscoped, ask even with nothing to walk here: the build walks
     # folders this script skips, and names any broken note in them.
-    if notes or folder is None:
+    if notes or not scoped:
         tool = (explain or ExplainAll(vault))()
         broken, why = unparseable_files(tool)
         if broken is None and why:
@@ -350,7 +423,7 @@ def check_frontmatter(vault: Path, folder: str | None,
         # script's own walk skips (`_inbox`).
         named = sorted((key, message or "")
                        for key, message in (broken or {}).items()
-                       if key in on_disk or folder is None)
+                       if key in on_disk or not scoped)
         if named:
             rows.extend(_tool_used_row(tool.used))
         for key, message in named:
@@ -360,6 +433,13 @@ def check_frontmatter(vault: Path, folder: str | None,
                         f"the note — {_yaml_hint(message)}")
         unparsed = {on_disk[key] for key, _message in named if key in on_disk}
     unread: list[str] = []
+    asked: list[list[str] | None] = []
+
+    def hidden() -> list[str] | None:
+        """The vault's hidden sections, asked once, when a note needs it."""
+        if not asked:
+            asked.append(vaultlib.hidden_sections(vault))
+        return asked[0]
 
     def setting(name: str) -> list[Any]:
         """A setting's value, as the publish tool reads it; asked only
@@ -383,7 +463,19 @@ def check_frontmatter(vault: Path, folder: str | None,
         if fm is None:
             rows.append(f"INFO\t{rel}\tno frontmatter")
             continue
-        rows += _escaped_empty_rows(vault, rel, fix)
+        escaped = _escaped_empty_rows(vault, rel, fix)
+        rows += escaped
+        if fix and any(r.startswith("FIXED") for r in escaped):
+            # `name: \"\"` was just made `name: ""`: ask of the note as it
+            # now is, so one pass ends with a name.
+            text = (vault / rel).read_text(encoding="utf-8")
+            fm = extract_frontmatter(text) or fm
+        name_rows = _nameless_rows(vault, rel, text, fix, hidden)
+        rows += name_rows
+        if any(r.startswith("FIXED") for r in name_rows):
+            # The rest of the checks read the note as it now is.
+            text = (vault / rel).read_text(encoding="utf-8")
+            fm = extract_frontmatter(text) or fm
         # The schema's rules, from the one place they live (the repo's
         # validator asks the same function); custom types are INFO.
         rows += [f"{level}\t{rel}\t{message}"
@@ -6092,8 +6184,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="restrict the check to one vault-relative file "
                          "(e.g. \"Chapters/C3/Sessions/Session 07/"
                          "Chapter_03_Session_07_Wrap_Up.md\") — repeatable "
-                         "for tables, relationships, pc-body and "
-                         "site-faults; wrapup takes only the first if given "
+                         "for frontmatter, tables, relationships, pc-body "
+                         "and site-faults; wrapup takes only the first if given "
                          "more than one")
     ap.add_argument("--newer-than",
                     help="restrict tables/relationships/pc-body to files "
@@ -6125,7 +6217,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--fix", action="store_true",
                     help="apply the settings check's certain fixes, rewrite the "
                          "frontmatter check's escaped-quote values (\\\"\\\") to "
-                         "empty, or the "
+                         "empty (frontmatter --fix also fills a nameless "
+                         "entity's name: as the run sheet shows it; a name "
+                         "row prints as ERROR when the fill cannot apply, "
+                         "and says why), or the "
                          "wrapup or gm-leak check's mechanical "
                          "repairs (frontmatter backfills and the "
                          "Keeper-facing re-nest for wrapup; the "
@@ -6312,7 +6407,7 @@ def _main(argv: list[str] | None) -> int:
     if args.command in ("frontmatter", "all"):
         emit_rows("frontmatter", check_frontmatter(
             args.vault, args.folder, explain,
-            args.fix and args.command == "frontmatter"))
+            args.fix and args.command == "frontmatter", args.file))
     if args.command in ("names", "all"):
         threshold = (args.threshold if args.threshold is not None
                      else setting_or_builtin(args.vault, "vault.name_match"))

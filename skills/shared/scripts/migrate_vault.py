@@ -21,14 +21,15 @@ import update_record
 from migrate_core import (CHOICE, PERSON, WILL, Check, Item, StepFailed,
                           edit_frontmatter, plugin_tool, write_text_atomic)
 from schema_rules import system_id as _system_id
-from schema_rules import TEMPLATE_NAMES
+from schema_rules import TEMPLATE_NAMES, nameless
 from template_compare import compare, summary
 from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ask_publish_tool,
                          publish_list_sets, shared_threads_tool_too_old,
-                         wrapup_filename_findings)
+                         unparseable_files, wrapup_filename_findings)
 from vaultlib import (WRAP_UP_TYPES, StateUnreadable, campaign_overview,
                       delete_key, effectively_empty, opens_a_block, entity_type, extract_frontmatter, is_active_pc, out_of_play,
-                      set_key, frontmatter_span,
+                      set_key, frontmatter_span, name_fill, NOT_UTF8, UNEDITABLE,
+                      hidden_sections,
                       parse_version, plugin_version,
                       read_held, read_stamp, settings,
                       vault_files, vault_layout,
@@ -2132,6 +2133,102 @@ FACTS_LINE = " \u00b7 ".join(f"**{label}:** \u2014" for label in (
 GM_OPEN, GM_CLOSE = "<!-- gm-only -->", "<!-- /gm-only -->"
 
 
+# --- an entity note with no name ----------------------------------------------
+
+# 1.12.193 (#965): the entity templates hold `name: ""`, so a note made by
+# hand from one could keep it empty, and a PC sheet had no `name:` at all.
+# A note with neither a name nor a `# heading` showed on the run sheet's
+# players' screen as "someone". Its `name:` is filled with what the GM's
+# screens already call it (vaultlib.fill_name); a note with a name or a
+# heading is left alone.
+
+
+def _nameless_notes(vault: Path) -> tuple[list[tuple[str, str, str]],
+                                          list[tuple[str, str]]]:
+    """(the nameless entity notes to fill, as (rel, name, where the name
+    came from); those left to the GM, as (rel, why): its name may be a
+    secret, its frontmatter cannot be edited safely, or it is not UTF-8).
+    A note the site's build cannot parse is in neither: its name would
+    change nothing until it parses, and `vault-check frontmatter` names it
+    (as that check skips it)."""
+    fill: list[tuple[str, str, str]] = []
+    by_hand: list[tuple[str, str]] = []
+    found = [rel for rel, text in vault_files(vault, newline="")
+             if nameless(rel, text)]
+    if not found:
+        return fill, by_hand
+    broken, _why = unparseable_files(ask_publish_tool(vault, ["explain", "--all"]))
+    broken = broken or {}
+    sections = hidden_sections(vault)
+    for rel in found:
+        if unicodedata.normalize("NFC", rel) in broken:
+            continue
+        try:
+            text = (vault / rel).read_bytes().decode("utf-8")
+        except UnicodeDecodeError:
+            by_hand.append((rel, NOT_UTF8))
+            continue
+        except OSError:
+            continue
+        done = name_fill(rel, text, sections,
+                         sections_read=sections is not None)
+        if done.new is not None and done.name and done.source:
+            fill.append((rel, done.name, done.source))
+        else:
+            by_hand.append((rel, done.why or UNEDITABLE))
+    return fill, by_hand
+
+
+def find_entity_name(vault: Path) -> list[Item]:
+    """1.12.193: every entity note with no name (its `name:` is not a
+    non-blank string and no `# heading` names it) gets `name:`: what the
+    run sheet's GM screens already call it (vaultlib.fill_name). A place
+    goes by its first alias, else a folder note's folder, else its file's
+    name; a person, and any other note, by its file's name alone
+    (`Roy's_Register.md` is "Roy's Register"). Nothing else in the note
+    changes; line endings are kept. Left to the GM, on a Needs-a-person
+    row that says why: a note whose name may be a secret (an
+    unmasked_name, unseen_as or gm_aliases; or hidden GM text, the vault's
+    own hidden sections included, with a `# heading` in it, or with the
+    name itself, for a person or an alias fill; or a vault whose own hidden
+    sections could not be read), one the line editor cannot edit safely,
+    and one that is not UTF-8. A note that cannot be read when the step
+    runs is passed over, never stopping it. A second run finds nothing to
+    fill."""
+    fill, by_hand = _nameless_notes(vault)
+    items = []
+    sections = hidden_sections(vault) if fill else []
+    read = sections is not None
+
+    def apply(_value: str | None) -> list[str]:
+        done = []
+        for rel, _name, _source in fill:
+            path = vault / rel
+            try:
+                text = _read(path)
+            except StepFailed:
+                continue        # gone or changed since it was found
+            new = (name_fill(rel, text, sections, sections_read=read)
+                   if nameless(rel, text) else None)
+            if new is None or new.new is None:
+                continue        # changed since it was found: left as it is
+            write_text_atomic(path, new.new)
+            done.append(f'set name: "{new.name}" in {rel}')
+        return done
+
+    if fill:
+        items.append(Item("entity-name", WILL,
+                          [f'set name: "{name}" in {rel} (from {source})'
+                           for rel, name, source in fill], apply))
+    if by_hand:
+        items.append(Item("entity-name", PERSON,
+                          [f"{rel}\tthis note has no name, and {why}: name it "
+                           f"yourself (add name:), or the run sheet has no "
+                           f"name of its own for it"
+                           for rel, why in by_hand]))
+    return items
+
+
 VAULT_CHECKS: list[Check] = [
     Check("skeleton", None, 3, "the vault skeleton", find_skeleton,
           kind="bookkeeping",
@@ -2207,4 +2304,7 @@ VAULT_CHECKS: list[Check] = [
     Check("scene-type", "1.12.85", 3, "a scene note's scene_type field",
           find_scene_type, kind="bookkeeping",
           plain=("Removed the scene_type line from your scene notes: nothing read it, and a scene's own words say what it is. Nothing else in the notes changed.")),
+    Check("entity-name", "1.12.193", 3, "an entity note with no name",
+          find_entity_name, kind="bookkeeping",
+          plain=("Gave the person, place and other entity notes that had no name (no name: and no # heading) the name the run sheet already showed you for each: a place its first alias, else its folder's name for an index note, else its file's name; anyone or anything else its file's name, underscores as spaces. The run sheet can now show those notes by name to the players, except a note marked withheld, which still shows only its withheld word. A note whose name may be a secret (a disguise, or hidden GM text that may name it) or that could not be changed safely was left alone: name it yourself. Nothing else in the notes changed.")),
 ]

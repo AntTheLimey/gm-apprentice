@@ -1270,7 +1270,8 @@ class FrontmatterUnparseableTests(unittest.TestCase):
         vault, _calls = self._vault(unparseable={"PCs/Dup.md": "bad"})
         (vault / "Clean").mkdir()
         (vault / "Clean" / "Ok.md").write_text(
-            "---\ntype: npc\ncanon_status: DRAFT\n---\n", encoding="utf-8")
+            "---\nname: Ok\ntype: npc\ncanon_status: DRAFT\n---\n",
+            encoding="utf-8")
         self.assertEqual(vc.check_frontmatter(vault, "Clean"), [])
 
     def test_a_file_the_build_walks_and_this_script_skips_is_still_named(self):

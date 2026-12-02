@@ -61,6 +61,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import schema_rules
 import section as sec
 import stamp_entities as se
 import vault_write as vw
@@ -215,9 +216,26 @@ def run_note_new(batch: vw.Batch, b: Block) -> None:
     if vl.extract_frontmatter(b.body) is None:
         raise vw.WriteError(f"note-new {rel}: the body must start with "
                             f"frontmatter between --- lines")
-    batch.create(rel, b.body.rstrip("\r\n") + "\n")
+    text = b.body.rstrip("\r\n") + "\n"
+    named = ""
+    if schema_rules.nameless(rel, text):
+        # An entity is never made nameless (#965): with no `name:` and no
+        # `# heading`, the run sheet has no name of its own for it. The
+        # name goes on the create row, so a dry run (or a batch that
+        # writes nothing) says WOULD-CREATE and a written one CREATED.
+        hides = vl.hidden_sections(batch.vault)
+        fill = vl.name_fill(rel, text, hides, sections_read=hides is not None)
+        if fill.new is None:
+            batch.row("WARNING", rel, "", f"no name: {fill.why}, so name: is "
+                      f"not set: name it yourself (add name:), or the run "
+                      f"sheet has no name of its own for it")
+        else:
+            text = fill.new
+            named = f'name: "{fill.name}", from {fill.source}'
+    batch.create(rel, text)
     kind = (vl.extract_frontmatter(b.body) or {}).get("type", "")
-    batch.row("WOULD-CREATE", rel, "", f"type: {kind}" if kind else "")
+    detail = "; ".join(d for d in (f"type: {kind}" if kind else "", named) if d)
+    batch.row("WOULD-CREATE", rel, "", detail)
 
 
 def text_left_open(body: list[str]) -> str:
