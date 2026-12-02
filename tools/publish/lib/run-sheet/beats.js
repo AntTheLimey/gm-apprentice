@@ -125,6 +125,44 @@ function splitGm(body) {
   };
 }
 
+// A scene note written in sections (Ant, 2026-12-01: Canticle's Sunday Drive kept its If-table, its people and its
+// duel under `##` headings, and the sheet read none of it): a heading that names one of the scene's blocks reads as
+// that block's bold head (`## If the players...` as `**If the players...**`), and `## Situation` or `## Starts it`
+// takes its paragraph as the field's words. Any other heading stays, and its section shows under it on the page.
+// Only the blocks and fields the GM page alone reads (Codex): never Place (the players' screen captions it), Trigger or
+// Then (a planned beat shows neither), or a hub's routing heads (they would re-key saved spots).
+const HEADING_BLOCKS = new Set(['npcs', 'who', "who's here", 'points to land', 'if the players', 'treasure', 'complications']);
+const HEADING_FIELDS = new Set(['situation', 'starts it']);
+function headingsAsLabels(md) {
+  const lines = String(md || '').split('\n');
+  const out = [];
+  let fence = null; // the open code fence's marker: nothing inside one is read (PRENTICE)
+  let titled = false;
+  for (let i = 0; i < lines.length; i++) {
+    const f = lines[i].match(/^\s*(```|~~~)/);
+    if (fence) { out.push(lines[i]); if (f && f[1] === fence) fence = null; continue; }
+    if (f) { fence = f[1]; out.push(lines[i]); continue; }
+    // the scene's own `# title` is the beat's title already: not left to stand alone in its text (PRENTICE)
+    if (!titled && /^#[ \t]+\S/.test(lines[i])) { titled = true; continue; }
+    const h = lines[i].match(/^#{2,4}[ \t]+(.+?)[ \t]*(?:#+[ \t]*)?$/);
+    const name = h ? h[1].replace(/[*_]/g, '').trim() : '';
+    const key = blockKeyOf(name);
+    if (h && HEADING_BLOCKS.has(key)) { out.push(`**${key === "who's here" || key === 'who' ? 'NPCs' : name}**`); continue; }
+    if (h && HEADING_FIELDS.has(key)) {
+      let j = i + 1;
+      while (j < lines.length && !lines[j].trim()) j++;
+      const para = [];
+      // a plain paragraph only: a fence, a table, a list, a quote, a heading, a bold label or a picture ends it, so no
+      // label (a Keeper map's) is ever joined into the line before it (Codex)
+      while (j < lines.length && lines[j].trim() && !/^\s*(```|~~~|\||[-*+]\s|\d+[.)]\s|>|#{1,6}\s|\*\*|!\[\[)/.test(lines[j])) para.push(lines[j++].trim());
+      if (para.length) { out.push(`**${name}:** ${para.join(' ')}`); i = j - 1; continue; }
+    }
+    out.push(lines[i]);
+  }
+  return out.join('\n');
+}
+const blockKeyOf = (s) => String(s || '').trim().toLowerCase().replace(/(?:\.{3}|…)$/, '').replace(/:$/, '').trim();
+
 // 'planned' or 'contingency' for the two `##` sections beats are read from, else null.
 const sceneSection = (title) => ({ 'planned scenes': 'planned', 'contingency scenes': 'contingency' })[nameKey(title)] || null;
 
@@ -237,8 +275,9 @@ function readBeats(planBody, index) {
           if (named) { keyTitle = title; title = named + (mark ? ` (${mark[1].toLowerCase()})` : ''); }
         }
         gmNotes = gm;
-        text = pub ? `${pub}\n\n${planText}` : planText;
-        planStart = pub ? pub.split('\n').length + 1 : 0;
+        const own = headingsAsLabels(pub);
+        text = own ? `${own}\n\n${planText}` : planText;
+        planStart = own ? own.split('\n').length + 1 : 0;
       }
     }
 

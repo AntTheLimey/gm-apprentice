@@ -1389,8 +1389,11 @@
   function mapsHTML({ noteless = false } = {}) {
     const maps = showableMaps();
     if (!maps.length) return '';
-    const group = focusedGroup();
-    return `<h4 class="lab">Maps to show</h4><ul class="maps">${maps.map((p) => `<li>${link(p, mapName(p))} ${backdropBtn(p, group, 'data-mapshow')}</li>`).join('')}</ul>${group || noteless ? '' : '<p class="note">Place a PC at a beat to have a panel to show them on.</p>'}`;
+    // with nothing up, a map goes up on the first scene's panel, as a picture does (#954); the no-Plan sheet has no scene
+    // to fall back on, and says so itself (noteless)
+    const first = (D().beats || []).find((y) => !y.contingency && !y.impro && !y.placeBeat);
+    const group = focusedGroup() || (noteless ? null : (first ? first.key : null));
+    return `<h4 class="lab">Maps to show</h4><ul class="maps">${maps.map((p) => `<li>${link(p, mapName(p))} ${noteless ? backdropBtn(p, group, 'data-mapshow') : picBtn(p, group, 'data-mapshow')}</li>`).join('')}</ul>${group || noteless ? '' : '<p class="note">Place a PC at a beat to have a panel to show them on.</p>'}`;
   }
   // Where a Handouts row's picture goes: the focused panel when one is up, else its scene's beat (the Scene cell names the
   // beat's scene note or title), else the first beat
@@ -1516,7 +1519,13 @@
     if (b.complications) rest.push(['Complications', b.complicationsHtml]);
     if ((b.treasure || []).length) rest.push(['Treasure', lootHTML(b)]);
     if ((b.spots || []).length > 1) rest.push(['Where they can go', `<ul>${b.spots.map((s) => `<li><b>${s.note ? link(s.note, s.name) : esc(s.name)}</b>${s.mdHtml ? `: ${s.mdHtml}` : ''}</li>`).join('')}</ul>`]);
-    if (b.extra) rest.push(['More from the Plan', b.extraHtml]);
+    // the rest of the scene, open on the page (Ant, 2026-12-01: the Sunday Drive's duel and its lure were in a closed
+    // fold, so a contingency looked fuller than the main story); only the GM notes fold away
+    // open unless the GM folded it (remembered per beat), so a long scene can be put away (Codex)
+    if (b.extra) {
+      const id = `more:${b.key}`;
+      h += `<details class="fold more" data-fold="${esc(id)}" ${mem.get(`fold:${id}`) === '0' ? '' : 'open'}><summary>${b.sceneNote ? 'More from the scene' : 'More from the Plan'}</summary>${b.extraHtml || ''}</details>`;
+    }
     if (b.gmNotes) rest.push(['GM notes', b.gmNotesHtml]);
     if (rest.length) {
       const id = `rest:${b.key}`;
@@ -2871,7 +2880,9 @@
       else {
         // a panel saved before this release may still hold people: a picture going up afresh starts it empty (CodeRabbit)
         if (d.picshow && !panels().some((g) => g.key === d.group)) act({ type: 'hideBeat', group: d.group });
-        act({ type: 'backdrop', group: d.group, note: panelOf(d.group).backdrop === p ? null : p });
+        // a Show/Hide button does what it says, whatever a closed panel kept behind it (Codex: Show cleared a kept map)
+        const pressed = t.hasAttribute('aria-pressed') && (d.picshow || d.mapshow || d.docshow) ? t.getAttribute('aria-pressed') === 'true' : panelOf(d.group).backdrop === p;
+        act({ type: 'backdrop', group: d.group, note: pressed ? null : p });
       }
       return;
     }
@@ -2982,6 +2993,8 @@
     if (el.dataset.fold) mem.set(`fold:${el.dataset.fold}`, el.open ? '1' : null);
     // Pinned starts open: it keeps its shut (#925)
     if (el.dataset.fold === 'pins') mem.set('fold:pins', el.open ? null : '0');
+    // a beat's "More from the scene" is open by default too: only a fold is remembered
+    if (el.dataset.fold && el.dataset.fold.startsWith('more:')) mem.set(`fold:${el.dataset.fold}`, el.open ? null : '0');
     // All places is drawn only while open (#913); a redraw's open fold fires toggle too, so only a change redraws
     if (el.dataset.fold === 'rec-allplaces' && wasOpen !== el.open) update();
   }, true);

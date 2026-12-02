@@ -355,6 +355,79 @@ describe('run sheet beats', () => {
     assert.ok(!hub.warnings.some((w) => w.kind === 'no-npcs-block' && /Bell Tower/.test(w.text)));
   });
 
+  // Canticle's Sunday Drive (2026-12-01): a scene note in `##` sections kept its people, its If-table and its duel where
+  // the sheet read none of them
+  it('a scene note written in ## sections: its block headings read as the blocks, its other sections stay as they are', () => {
+    const dir = copy();
+    fs.writeFileSync(path.join(dir, 'Chapters/Chapter 1/Scenes/Scene_The_Drive.md'), [
+      '---', 'type: scene', '---', '# The Drive', '',
+      '## Situation', '', 'Beaters walk south toward the stream.', '',
+      '## NPCs', '', '- **[[Brother Venn]]:** at Station 6', '',
+      '## Points to land', '', '- [ ] The stations are given out', '',
+      '## If the players...', '', '| Do | Then |', '|---|---|', '| Smear the spoor | the elephant bolts |', '',
+      '## The evening: the duel', '', 'Pistols at twenty paces.', '',
+      '<!-- gm-only -->', '## GM Notes', '', 'The shooter lies in the grass.', '<!-- /gm-only -->', '',
+    ].join('\n'));
+    const p = path.join(dir, PLAN);
+    fs.writeFileSync(p, readText(p).replace('### [[The Bell Tower]]', '### [[Scene_The_Drive]]\n\n### [[The Bell Tower]]'));
+    const index = buildIndex(dir);
+    const { beats } = readBeats(index.read(PLAN).body, index);
+    const b = byTitle(beats, 'The Drive');
+    assert.ok(b, beats.map((x) => x.title).join(' | '));
+    assert.strictEqual(b.situation, 'Beaters walk south toward the stream.');
+    assert.deepStrictEqual(b.who.map((w) => w.name), ['Brother Venn']);
+    assert.deepStrictEqual(b.points.map((x) => x.text), ['The stations are given out']);
+    assert.deepStrictEqual(b.ifs.map((x) => [x.do, x.then]), [['Smear the spoor', 'the elephant bolts']]);
+    assert.match(b.extra, /## The evening: the duel\s+Pistols at twenty paces\./);
+    assert.doesNotMatch(b.extra, /## NPCs|## If the players|## Situation/);
+    assert.strictEqual(b.gmNotes, 'The shooter lies in the grass.');
+    assert.doesNotMatch(b.extra, /^# The Drive/m, 'the title is the beat\'s, not left in its text');
+  });
+
+  // Codex: a block heading inside a gm-only fence never reaches a field; Place is never converted; a Situation paragraph
+  // never swallows a Keeper label or the Points block after it
+  it('hidden and Place headings stay unread; a Situation paragraph stops at a bold label or a picture', () => {
+    const dir = copy();
+    fs.writeFileSync(path.join(dir, 'Chapters/Chapter 1/Scenes/Scene_Secret.md'), [
+      '---', 'type: scene', '---', '# Secret', '',
+      '## Situation', 'A rough map follows.', '**Keeper map**', '![[route.png]]', '',
+      '**Points to land**', '- [ ] Find the key', '',
+      '## Place', '[[Secret Vault]]', '',
+      '<!-- gm-only -->', '## NPCs', '- **[[Brother Venn]]:** the traitor', '<!-- /gm-only -->', '',
+    ].join('\n'));
+    const p = path.join(dir, PLAN);
+    fs.writeFileSync(p, readText(p).replace('### [[The Bell Tower]]', '### [[Scene_Secret]]\n\n### [[The Bell Tower]]'));
+    const index = buildIndex(dir);
+    const { beats } = readBeats(index.read(PLAN).body, index);
+    const b = byTitle(beats, 'Secret');
+    assert.strictEqual(b.situation, 'A rough map follows.');
+    assert.deepStrictEqual(b.points.map((x) => x.text), ['Find the key']);
+    assert.strictEqual(b.place, null);
+    assert.deepStrictEqual(b.who, []);
+    assert.match(b.gmNotes, /the traitor/);
+    assert.doesNotMatch(JSON.stringify({ ...b, gmNotes: '' }), /traitor/);
+  });
+
+  it('## Who reads as the people; a heading inside a code fence is left alone; a Situation paragraph stops at a list', () => {
+    const dir = copy();
+    fs.writeFileSync(path.join(dir, 'Chapters/Chapter 1/Scenes/Scene_Fenced.md'), [
+      '---', 'type: scene', '---', '# Fenced', '',
+      '## Situation', 'Rain on the roof.', '- a list item stays out', '',
+      '```', '## Situation', 'not a field', '```', '',
+      '## Who', '', '- **[[Brother Venn]]:** by the door', '',
+    ].join('\n'));
+    const p = path.join(dir, PLAN);
+    fs.writeFileSync(p, readText(p).replace('### [[The Bell Tower]]', '### [[Scene_Fenced]]\n\n### [[The Bell Tower]]'));
+    const index = buildIndex(dir);
+    const { beats } = readBeats(index.read(PLAN).body, index);
+    const b = byTitle(beats, 'Fenced');
+    assert.strictEqual(b.situation, 'Rain on the roof.');
+    assert.deepStrictEqual(b.who.map((w) => w.name), ['Brother Venn']);
+    assert.match(b.extra, /```\n## Situation\nnot a field\n```/);
+    // the Plan's own beats after it are read as before
+    assert.ok(byTitle(beats, 'The Bell Tower').who.length > 0);
+  });
+
   it('a heading holding a link and other words warns that no scene note is read', () => {
     const { beats, warnings } = read((s) => s.replace('### [[The Bell Tower]]', '### Up [[The Bell Tower]] at night'));
     const b = byTitle(beats, 'Up [[The Bell Tower]] at night');

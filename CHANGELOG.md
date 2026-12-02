@@ -9,6 +9,13 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.184] - 2026-12-02
+
+### Fixed
+
+- Run sheet: a scene note written in `##` sections works. Its NPCs, Points to land, If the players, Treasure, Complications, Situation and Starts it headings read as those blocks, and its other sections (a duel, a side plan) show open on the beat instead of in a closed fold
+- Run sheet: a map in Handouts has its Show with nothing on the players' screen yet
+
 ## [1.12.183] - 2026-12-01
 
 ### Fixed
