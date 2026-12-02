@@ -25,6 +25,26 @@ const isLeftOut = (rel) => rel.split('/').slice(0, -1).some((seg) => seg.startsW
 const stemOf = (rel) => path.posix.basename(rel, path.posix.extname(rel));
 // A name shown for a note with none of its own: its stem with underscores as spaces (`Harmonische_Wachter`).
 const stemName = (rel) => stemOf(rel).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim() || stemOf(rel);
+// A note's own name: its `name:`, else its first `# heading` (Canticle's NPCs carry no `name:` but head their page
+// "# Marcus Hale", and the players' screen put them up as "someone"); '' when it has neither. Only the text before
+// any gm-only fence is read, and a heading's markup is dropped (`# **Viscount X**`, `# [[A|B]]`).
+function ownName(fm, body) {
+  if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
+  const pub = String(body || '').split(/<!--\s*gm-only\s*-->/i)[0];
+  // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name); a fence closes on a run of
+  // its own marker at least as long as the one that opened it
+  let fence = null;
+  let h = null;
+  for (const line of pub.split('\n')) {
+    const f = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null; continue; }
+    if (f) { fence = f[1]; continue; }
+    const m = line.match(/^#[ \t]+(.+?)[ \t#]*$/);
+    if (m) { h = m; break; }
+  }
+  if (!h) return '';
+  return h[1].replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+}
 
 function wikiTarget(value) {
   const m = /\[\[([^\]|#]+)/.exec(String(value || ''));
@@ -299,4 +319,4 @@ function buildIndex(vaultPath, { deps } = {}) {
   });
 }
 
-module.exports = { buildIndex, stemOf, stemName };
+module.exports = { buildIndex, stemOf, stemName, ownName };

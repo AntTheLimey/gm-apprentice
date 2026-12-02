@@ -91,6 +91,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     if (typeof note !== 'string' || !note) return null;
     const typed = typedPlace(note);
     if (typed) return typed;
+    // a picture the Plan's beats or Handouts offer (#951): the picture itself, with no caption (its file's name is no name)
+    if ((model.showablePics || []).includes(note)) return { backdrop: picOf(note), caption: null };
     let info = null;
     if (showableMap(note)) info = (model.mapNotes || {})[note] || null;
     // a handout the player site publishes (#919): its picture and name, behind the panel

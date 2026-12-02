@@ -756,3 +756,16 @@ ol.to .chips > .chip.ic[hidden] { display: none; }
 .chip.ic[data-v]::after { content: attr(data-v); content: attr(data-v) / ""; }
 .sti { display: inline-block; vertical-align: -3px; margin-right: 3px; color: var(--k); }
 .sti svg { width: 15px; height: 15px; display: block; }
+
+/* The PCs across the top (#952): one column each, the session's notes in rows */
+table.pcx { table-layout: fixed; width: 100%; }
+table.pcx th, table.pcx td { vertical-align: top; overflow-wrap: anywhere; }
+table.pcx thead th { text-transform: none; letter-spacing: normal; font-family: inherit; }
+table.pcx tbody th { width: 6.5em; text-align: left; white-space: nowrap; }
+table.pcx thead th:first-child { width: 6.5em; }
+.pcxh { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+
+/* A beat's pictures for the players (#951): small thumbnails, each with Show or Hide */
+.picrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 10px; }
+.picrow .pic { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.picrow .pic img { height: 72px; width: auto; max-width: 140px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line, #444); }

@@ -156,8 +156,8 @@ const railInPageOrder = (page) => page.evaluate(`(() => { const ids = Array.from
 const cardTitles = (page, group) => page.evaluate(`Array.from(document.querySelectorAll('#scenes [data-cards="${group}"] .card h3'), (h) => h.textContent.trim())`);
 
 const BEFORE_MOVE = ['Where they are', 'Coming up', 'Odalys Venn', 'Harl Brannock', 'Unsigned notes: someone keeps slipping', 'Corvin Tash',
-  'Places', 'People', 'Threads', 'Hand over', 'The PCs', 'End of the night'];
-const AFTER_MOVE = ['Where they are', 'Coming up', 'Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Places', 'People', 'Threads', 'Hand over', 'The PCs', 'End of the night'];
+  'Places', 'People', 'Threads', 'Handouts', 'The PCs', 'End of the night'];
+const AFTER_MOVE = ['Where they are', 'Coming up', 'Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Places', 'People', 'Threads', 'Handouts', 'The PCs', 'End of the night'];
 
 describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
   for (const width of WIDTHS) {
@@ -185,7 +185,7 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         // the Plan sheet's sections are not drawn (Hand over is the no-Plan one since #919: no Plan's handouts list)
         assert.strictEqual(await page.evaluate('Boolean(document.getElementById("run") || document.querySelector("#handover [data-hand], #handover .where-party"))'), false);
         // the players' preview, with nobody placed, says so without the Plan's word "beat"
-        assert.match(await page.evaluate('document.getElementById("side").textContent'), /Nobody is placed yet: the players see the campaign's name\./);
+        assert.match(await page.evaluate('document.getElementById("side").textContent'), /Nothing is on the players' screen: they see the campaign's name\. Place someone, or press Show on a place\./);
         // the party came from the last Wrap-Up, not tonight's
         assert.match(await page.evaluate('document.querySelector("#pcs").textContent'), /from the last Wrap-Up/);
         // no D&D word on a GURPS sheet
@@ -1122,7 +1122,7 @@ describe('Threads and Hand over with no Plan (#919)', { skip: browserSkip() }, (
       await page.goto(`${run.base}?probe=1`);
       await settled(page);
       assert.deepStrictEqual(await railNames(page), ['Where they are', 'Coming up', 'Odalys Venn', 'Harl Brannock', 'Unsigned notes: someone keeps slipping', 'Corvin Tash',
-        'Places', 'People', 'Threads', 'Hand over', 'The PCs', 'End of the night']);
+        'Places', 'People', 'Threads', 'Handouts', 'The PCs', 'End of the night']);
       assert.deepStrictEqual(await railInPageOrder(page), { ok: true });
       await page.waitFor('document.querySelector("#threads .threads li")');
       const text = await page.evaluate('document.getElementById("threads").textContent');

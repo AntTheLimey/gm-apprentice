@@ -250,4 +250,49 @@ describe('showing things to the players', () => {
     assert.equal(s.panels[moved].placeOff, false);
     assert.equal(s.panels[SPOT1], undefined);
   });
+
+  // #952: with nobody placed, Show put people on a panel the players' screen never drew; Show is now what puts it up
+  it('Show, Show beat and a picture put a panel up with nobody placed', () => {
+    const up = (s) => Show.groupsOf(model, s, { open: true }).map((g) => g.key);
+    assert.deepEqual(up(fresh()), []);
+    assert.deepEqual(up(act(fresh(), { type: 'show', group: FIGHT.key, note: GILT, on: true })), [FIGHT.key]);
+    assert.deepEqual(up(act(fresh(), { type: 'showBeat', group: FIGHT.key, people: [], place: GATE })), [FIGHT.key]);
+    assert.deepEqual(up(act(fresh(), { type: 'backdrop', group: FIGHT.key, note: '_attachments/camp.jpg' })), [FIGHT.key]);
+    // taking the picture back off leaves the panel the GM put up
+    const s = act(act(fresh(), { type: 'backdrop', group: FIGHT.key, note: '_attachments/camp.jpg' }), { type: 'backdrop', group: FIGHT.key, note: null });
+    assert.deepEqual(up(s), [FIGHT.key]);
+    // a picture Shown is not marked seen: wrap-up offers to publish what was seen
+    assert.equal((s.shownEver || {})['_attachments/camp.jpg'], undefined);
+  });
+
+  it('Hide takes a beat off: nobody there, the panel goes; PCs there keep theirs, bare; never while the fight shows on it', () => {
+    const up = (s) => Show.groupsOf(model, s, { open: true }).map((g) => g.key);
+    let s = act(fresh(), { type: 'showBeat', group: FIGHT.key, people: [GILT], place: GATE });
+    s = act(s, { type: 'hideBeat', group: FIGHT.key });
+    assert.deepEqual(up(s), []);
+    assert.equal(s.panels[FIGHT.key], undefined);
+    s = move(fresh(), BEN, FIGHT);
+    s = act(s, { type: 'showBeat', group: FIGHT.key, people: [GILT], place: GATE });
+    s = act(s, { type: 'hideBeat', group: FIGHT.key });
+    assert.deepEqual(up(s), [FIGHT.key]);
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true });
+    const f = fightAt(act(move(fresh(), BEN, FIGHT), { type: 'show', group: FIGHT.key, note: GILT, on: true }), FIGHT);
+    assert.deepEqual(act(f, { type: 'hideBeat', group: FIGHT.key }).panels[FIGHT.key].people, [GILT]);
+  });
+
+  // Codex's review: a beat whose place showed by default had no panel saved, so Hide did nothing; a PC in the fight
+  // who moved on carries the order to the new panel, which Hide must leave alone
+  it('Hide with PCs there and no panel saved yet takes the place off; Hide leaves a panel a fighting PC stands at', () => {
+    let s = move(fresh(), BEN, FIGHT);
+    assert.equal((s.panels || {})[FIGHT.key], undefined);
+    s = act(s, { type: 'hideBeat', group: FIGHT.key });
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true });
+    // Show brings the place back whatever Hide left
+    s = act(s, { type: 'showBeat', group: FIGHT.key, people: [] });
+    assert.equal(s.panels[FIGHT.key].placeOff, false);
+    let f = fightAt(move(fresh(), BEN, FIGHT), FIGHT);
+    f = move(f, BEN, HUB, SPOT1);
+    f = act(f, { type: 'show', group: SPOT1, note: GILT, on: true });
+    assert.deepEqual(act(f, { type: 'hideBeat', group: SPOT1 }).panels[SPOT1].people, [GILT]);
+  });
 });

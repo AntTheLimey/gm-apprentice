@@ -542,7 +542,9 @@
   // The party note a PC fight row stands for: by path, then by name (decision 18); null when neither holds.
   function partyNoteOf(model, row) {
     const pcs = model.pcs || [];
-    const p = pcs.find((x) => x.note === row.note) || pcs.find((x) => lower(x.name) && lower(x.name) === lower(row.name));
+    // a row saved before #950 holds the PC's underscored file name; the model's is spaced now (Codex)
+    const nm = (x) => lower(x).replace(/_/g, ' ');
+    const p = pcs.find((x) => x.note === row.note) || pcs.find((x) => nm(x.name) && nm(x.name) === nm(row.name));
     return p ? p.note : null;
   }
   const condText = (r) => Fight.statusesOf(r).join(', ');

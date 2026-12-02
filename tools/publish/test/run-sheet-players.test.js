@@ -84,6 +84,21 @@ describe('the players\' view', () => {
     assert.deepEqual(keys(p.order), ['paused', 'round', 'rows', 'title']);
   });
 
+  // #951: a picture the model offers goes behind a panel with nobody placed, with no caption; one it does not offer, never
+  it('a picture the model offers is a backdrop, uncaptioned; one it does not offer shows nothing', () => {
+    const pic = '_attachments/scenes/camp-player.jpg';
+    const m = { ...model, showablePics: [pic] };
+    const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note: pic }, '2026-11-20T19:00:00.000Z');
+    const ids = [];
+    const v = forPlayers(m, s, { picId: (p) => { ids.push(p); return 'id1'; } });
+    assert.equal(v.panels.length, 1);
+    assert.equal(v.panels[0].backdrop, '/players/pic/id1');
+    assert.equal(v.panels[0].caption, null);
+    assert.ok(ids.includes(pic));
+    const keeper = RS.reduce(s, { id: 'p2', type: 'backdrop', group: FIGHT.key, note: '_attachments/scenes/camp-keeper.jpg' }, '2026-11-20T19:01:00.000Z');
+    assert.equal(forPlayers(m, keeper, { picId: () => 'id2' }).panels[0].backdrop, null);
+  });
+
   // #897 b: GURPS and CoC roll no initiative; the heading before round 1 is the system's own
   it('the order\'s heading before round 1 is the system\'s: Roll initiative, or the turn order by Basic Speed or DEX', () => {
     const { systemFor } = require('../lib/run-sheet/systems');

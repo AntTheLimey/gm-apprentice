@@ -356,10 +356,11 @@ describe('the GM page in a browser', { skip: browserSkip() }, () => {
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.goto(`${own.base}?probe=1`);
       await settled(page);
-      const cell = await page.evaluate(`(() => { const td = Array.from(document.querySelectorAll('td')).find((t) => /Thread:/.test(t.textContent) && /salt barge/.test(t.textContent));
+      const cell = await page.evaluate(`(() => { const td = Array.from(document.querySelectorAll('td')).find((t) => t.closest('table.pcx') && /salt barge/.test(t.textContent) && t.parentElement.querySelector('th').textContent === 'Thread');
         return td ? { text: td.textContent.replace(/\\s+/g, ' ').trim(), bold: Array.from(td.querySelectorAll('strong, b'), (b) => b.textContent), link: Array.from(td.querySelectorAll('a[data-note]'), (a) => a.textContent) } : null; })()`);
       assert.ok(cell, 'the PCs table has the thread');
-      assert.match(cell.text, /Thread: the debt on the salt barge owed to Ada Moss <script>window.__threadRan = 1<\/script><b>loud<\/b>$/);
+      // #952: the PCs run across the top; Thread is its row's header, the cell holds the words alone
+      assert.match(cell.text, /^the debt on the salt barge owed to Ada Moss <script>window.__threadRan = 1<\/script><b>loud<\/b>$/);
       assert.strictEqual(await page.evaluate(`Array.from(document.querySelectorAll('td')).some((t) => t.querySelector('script'))`), false);
       assert.strictEqual(await page.evaluate('window.__threadRan === undefined'), true);
       assert.deepStrictEqual(cell.bold, ['the salt barge'], 'the raw <b> made no bold');
@@ -407,6 +408,15 @@ const viewOf = (page, test) => page.waitFor(`(() => { const p = ${PROBE}; const 
 async function shot(page, name) {
   if (SHOTS) await page.screenshot(path.join(SHOTS, `${name}.png`));
 }
+// #952: a beat's people go up one by one; this Shows each person of a beat who has a Show, in turn.
+async function showPeople(page, key) {
+  for (let i = 0; i < 20; i++) {
+    const sel = await page.evaluate(`(() => { const x = document.querySelector(${JSON.stringify(`[id="beat:${key}"] [data-show]`)}); return x ? x.dataset.show : null; })()`);
+    if (!sel) return;
+    await click(page, `[id="beat:${key}"] [data-show="${sel}"]`);
+    await page.waitFor(`!document.querySelector(${JSON.stringify(`[id="beat:${key}"] [data-show="${sel}"]`)})`);
+  }
+}
 // Every PC to the first beat, and the page settled.
 async function everyoneAt(page, model) {
   const b = model.beats[0];
@@ -416,38 +426,48 @@ async function everyoneAt(page, model) {
 }
 
 describe('the GM page shows things on the players\' screen', { skip: browserSkip() }, () => {
-  it('Show, Place on panel and Players\' screen are on a beat with PCs', async () => {
+  it('Show (then Hide) and Players\' screen are on a beat with PCs', async () => {
     const run = await startPlayers();
     const { model } = await api(run, 'GET', '/api/model');
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.goto(`${run.base}?probe=1`);
       await settled(page);
       const b = await everyoneAt(page, model);
+      // the PCs stand where the place is: the scene is up already, so the beat's button is Hide
       const here = await buttonsIn(page, `${beatSel(b.key)} .bbtns`);
-      assert.ok(here.includes('Show'), `Show on the beat: ${here}`);
-      assert.ok(here.some((t) => t.startsWith('Place on panel')), 'Place on panel on the beat');
-      // Place on panel is there on a beat with no PCs too, keyed by position (Review L3)
+      assert.ok(here.includes('Hide'), `Hide on the beat: ${here}`);
+      // #952: no "Place on panel" anywhere (its tick read as "on screen" while the screen was empty); a hub with nobody
+      // placed still has a Show per spot
+      assert.ok(!here.some((t) => t.startsWith('Place on panel')), `no Place on panel: ${here}`);
       const hub = model.beats[1];
-      assert.ok((await buttonsIn(page, beatSel(hub.key))).filter((t) => t.startsWith('Place on panel')).length >= 2, 'one per hub spot');
+      const hubBtns = await buttonsIn(page, beatSel(hub.key));
+      assert.ok(!hubBtns.some((t) => t.startsWith('Place on panel')), `none at the hub: ${hubBtns}`);
+      assert.ok(hubBtns.filter((t) => t === 'Show').length >= 2, `a Show per hub spot: ${hubBtns}`);
       const header = await buttonsIn(page, '#top');
       assert.ok(header.includes('Players\' screen'), 'the header opens the players\' window');
       await page.evaluate('window.open = (u, n) => { window.__opened = [u, n]; return null; }');
       await click(page, '#playersBtn');
       assert.deepStrictEqual(await page.evaluate('window.__opened'), ['/players', 'run-sheet-players']);
-      // Show puts the beat's people and place on its group's panel; a withheld note goes up under its word
-      await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
+      // each person's Show puts them on the group's panel; a withheld note goes up under its word
+      await showPeople(page, b.key);
       let p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].people.length > 0');
       const names = p.view.panels[0].people.map((x) => x.name);
       assert.ok(names.includes('Glacier Wyrm') && names.includes('Brother Venn'), names.join(', '));
       assert.ok(!names.includes('Hidden Abbot'), 'a withheld name never goes up');
       assert.strictEqual(p.view.panels[0].caption, 'The Gate');
       await shot(page, 'show-beat-1449');
-      // Place on panel off: the caption goes, and the state keeps it by position
-      await click(page, `${beatSel(b.key)} .bbtns [data-placeoff]`);
-      await settled(page);
-      // the beat Show set the place as the backdrop; Place on panel turns off only the group's own place
+      // Shown, the beat's button is Hide; Hide takes its place and people off, and the PCs standing there keep their panel
+      assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Hide'), 'Show turned to Hide');
+      await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
+      p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].people.length === 0 && !v.panels[0].caption');
+      assert.ok(p.view.panels[0].pcs.length > 0, 'the PCs keep their panel');
       const st = (await api(run, 'GET', '/api/state')).state;
       assert.strictEqual(st.panels[b.key].placeOff, true);
+      assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Show'), 'Hide turned back to Show');
+      await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
+      // the scene comes back; its people wait to be Shown again
+      await viewOf(page, 'v.panels[0].people.length === 0 && v.panels[0].caption === "The Gate"');
+      await showPeople(page, b.key);
       // Who's here: Remove takes two clicks
       const venn = 'Characters/NPCs/Brother Venn.md';
       await click(page, `${beatSel(b.key)} [data-unshow="${venn}"]`);
@@ -458,6 +478,34 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       // and Show puts one person back
       await click(page, `${beatSel(b.key)} [data-show="${venn}"]`);
       await viewOf(page, 'v.panels[0].people.some((x) => x.name === "Brother Venn")');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
+  // #952 and #951, Canticle's Session 17: nobody placed, every Show button was missing and the screen stayed empty
+  it('with nobody placed, Show puts the scene up, then a person, then a picture; Hide takes it off', async () => {
+    const run = await startPlayers();
+    const { model } = await api(run, 'GET', '/api/model');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      const b = model.beats[0];
+      assert.deepStrictEqual(model.showablePics, ['_attachments/gatehouse-room.png'], 'the Keeper map is never offered');
+      // the empty screen says so, and what to press
+      assert.match(await page.evaluate('document.querySelector("#pvctl").textContent'), /Nothing is on the players. screen.*Press Show on a beat/);
+      await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
+      let p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].caption === "The Gate"');
+      assert.deepStrictEqual(p.view.panels[0].people, [], 'the scene first: nobody until Shown');
+      assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Hide'), 'Show turned to Hide');
+      await click(page, `${beatSel(b.key)} [data-show="Characters/NPCs/Brother Venn.md"]`);
+      await viewOf(page, 'v.panels[0].people.some((x) => x.name === "Brother Venn")');
+      // the beat's picture row: one picture, not the Keeper map
+      assert.strictEqual(await page.evaluate(`document.querySelectorAll(${JSON.stringify(`${beatSel(b.key)} .picrow [data-picshow]`)}).length`), 1);
+      await click(page, `${beatSel(b.key)} .picrow [data-picshow]`);
+      p = await viewOf(page, 'v.panels[0].backdrop && v.panels[0].caption === null');
+      assert.ok((await buttonsIn(page, `${beatSel(b.key)} .picrow`)).includes('Hide'), 'the picture\'s Show turned to Hide');
+      await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
+      await viewOf(page, 'v.panels.length === 0');
       assert.deepStrictEqual((await probe(page)).errors, []);
     });
   });
@@ -512,12 +560,15 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       await page.goto(`${run.base}?probe=1`);
       await settled(page);
       const b = await everyoneAt(page, model);
-      await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
+      await showPeople(page, b.key);
+      await settled(page);
       await viewOf(page, 'v.panels.length === 1 && v.panels[0].people.length > 2');
       // plan 6a Task 10: the preview starts folded; Show ▸ opens it
       await click(page, '#pvToggle');
       await page.waitFor('document.querySelector("#pv") && document.querySelector("#pv").shadowRoot && document.querySelector("#pv").shadowRoot.querySelector(".mon .panel .ppl .tile")');
       const view = await api(run, 'GET', '/api/players/view');
+      // the people went up one by one: the preview has caught up when it holds as many as the view
+      await page.waitFor(`document.querySelector("#pv").shadowRoot.querySelectorAll(".mon .panel .ppl .tile").length === ${view.panels[0].people.length}`);
       const drawn = await page.evaluate(`(() => { const m = document.querySelector("#pv").shadowRoot.querySelector(".mon").cloneNode(true);
         m.querySelectorAll(".x").forEach((x) => x.remove()); return m.outerHTML; })()`);
       assert.strictEqual(drawn, renderPlayers(view), 'the preview draws the same view with the same code');
@@ -545,7 +596,7 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       const b = await everyoneAt(page, model);
       await click(page, `${beatSel(b.key)} .ptb[data-pt]`);
       await typeEnter(page, `${beatSel(b.key)} input[data-jot]`, 'The horn sounds');
-      await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
+      await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
       const p = await settled(page);
       assert.strictEqual(p.requests['PUT /api/state'] || 0, 0, 'no whole-state PUT');
       assert.ok(p.requests['POST /api/actions'] >= 1, JSON.stringify(p.requests));
@@ -556,16 +607,16 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
   });
 
   it('a rejected action drains the queue', async () => {
-    const reduce = (s, a, at) => { if (a && a.type === 'showBeat') throw new Error('a bad show'); return RS.reduce(s, a, at); };
+    const reduce = (s, a, at) => { if (a && a.type === 'hideBeat') throw new Error('a bad hide'); return RS.reduce(s, a, at); };
     const run = await startPlayers({ reduce });
     const { model } = await api(run, 'GET', '/api/model');
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.goto(`${run.base}?probe=1`);
       await settled(page);
       const b = await everyoneAt(page, model);
-      await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
+      await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
       let p = await page.waitFor(`(() => { const p = ${PROBE}; return p && p.notes.length && p; })()`);
-      assert.deepStrictEqual(p.notes, ['One change could not be applied: showBeat.']);
+      assert.deepStrictEqual(p.notes, ['One change could not be applied: hideBeat.']);
       await click(page, `${beatSel(b.key)} .ptb[data-pt]`);
       p = await settled(page);
       assert.strictEqual(p.marked, 1);
@@ -685,9 +736,8 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       const b = await everyoneAt(page, model);
       // every Show control once
       await click(page, `${beatSel(b.key)} [data-show]`);
+      await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
       await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
-      await click(page, `${beatSel(b.key)} .bbtns [data-placeoff]`);
-      await click(page, `${beatSel(model.beats[1].key)} [data-placeoff]`);
       await click(page, '#handover [data-mapshow]');
       await click(page, 'a[data-note="Locations/The Gate.md"]');
       // the party stands at The Gate: its drawer says the place is up already (#914), with no second Show
@@ -1132,7 +1182,9 @@ describe('the audit\'s frustrations on the Plan sheet (Task 9)', { skip: browser
         };
         const closed = () => page.waitFor('!document.getElementById("drawer").classList.contains("open")', 2000);
         await openDrawer();
-        await tap(page, `${beatSel(gate.key)} .bbtns [data-showbeat]`);
+        // #952: the PCs stand at the Gate, so its scene is up and the button is Hide; a person's Show is the act here
+        const who = await page.evaluate(`(() => { const x = document.querySelector(${JSON.stringify(`[id="beat:${gate.key}"] [data-show]`)}); return x && x.dataset.show; })()`);
+        await tap(page, `${beatSel(gate.key)} [data-show="${who}"]`);
         await closed();
         await settled(page);
         const s = (await api(run, 'GET', '/api/state')).state;

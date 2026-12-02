@@ -1593,7 +1593,8 @@ describe('the one-section setting', () => {
   it('POST writes the vault setting, the model carries it, and an open page hears of it', async () => {
     const vault = copyOf();
     const run = await start(vault);
-    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.oneSection, false);
+    // on by default since #952; the vault's word below is what changes it
+    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.oneSection, true);
     const events = listen(run.port);
     await wait(50);
     const r = await post(run, { on: true });
@@ -2552,12 +2553,13 @@ describe('hello carries the run sheet settings', () => {
     const vault = copyOf();
     const run = await start(vault);
     const first = await helloOf(run);
-    assert.deepStrictEqual([first.settings.oneSection, first.settings.rowDamageBox, first.settings.sideColours.preset], [false, false, 'pens']);
+    // one section is on by default since #952
+    assert.deepStrictEqual([first.settings.oneSection, first.settings.rowDamageBox, first.settings.sideColours.preset], [true, false, 'pens']);
     const cfg = YAML.parse(fs.readFileSync(cfgPath(vault), 'utf8'));
-    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), one_section: true, row_damage_box: true, side_colours: 'colour_blind' } };
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), one_section: false, row_damage_box: true, side_colours: 'colour_blind' } };
     fs.writeFileSync(cfgPath(vault), YAML.stringify(cfg));
     const next = await helloOf(run);
-    assert.deepStrictEqual([next.settings.oneSection, next.settings.rowDamageBox, next.settings.sideColours.preset], [true, true, 'colour_blind']);
+    assert.deepStrictEqual([next.settings.oneSection, next.settings.rowDamageBox, next.settings.sideColours.preset], [false, true, 'colour_blind']);
   });
 
   it('a vault whose settings cannot be read still says hello, with no settings', async () => {

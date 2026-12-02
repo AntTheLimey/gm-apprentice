@@ -107,7 +107,8 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
     const portrait = index.portrait(note);
     pcs.push({
       note,
-      name: stemOf(note),
+      // its file's name as words (#950: "Adrien_de_Montferrand" on the sheet)
+      name: stemOf(note).replace(/_/g, ' '),
       player: String(fm.player_name || ''),
       portrait,
       role: '', moment: '', touch: '', arc: '',
@@ -125,7 +126,8 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
   const matchPc = (name, link) => {
     const target = link ? index.resolve(link) : null;
     if (target) { const hit = pcs.find((p) => p.note === target); if (hit) return hit; }
-    const k = low(name);
+    // a line's underscored file name matches the PC's spaced one (#950)
+    const k = low(name).replace(/_/g, ' ').trim();
     if (!k) return null;
     const full = pcs.find((p) => low(p.name) === k);
     if (full) return full;

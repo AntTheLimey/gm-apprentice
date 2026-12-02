@@ -9,13 +9,14 @@
 
 const path = require('node:path');
 const pt = require('./plan-text');
-const { buildIndex, stemOf } = require('./notes');
+const { buildIndex, stemOf, ownName } = require('./notes');
 const { placeTitle } = require('./place-name');
-const { readBeats, sceneSection } = require('./beats');
+const { readBeats, sceneSection, splitGm } = require('./beats');
 const { readPcs, SECTIONS: PC_SECTIONS } = require('./party');
 const { sessionParty } = require('./session-party');
 const { readPeople, TITLE: PEOPLE_TITLE } = require('./people');
 const { readHandouts, TITLE: HANDOUTS_TITLE } = require('./handouts');
+const { showablePictures, handoutPicture } = require('./pictures');
 const { foesFor } = require('./foes');
 const { systemFor } = require('./systems');
 const { readTableLog, VITALS } = require('./table-log');
@@ -25,7 +26,7 @@ const { loadPublishConfig } = require('../config');
 const { unmaskedPlayAsOf } = require('./people-from-notes');
 const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
-const { readSideColours, readRowDamageBox, readOneSection } = require('./side-colours');
+const { readSideColours, readRowDamageBox, readOneSection, oneSectionDefault } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
 const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
 const { canonicalNfc } = require('../unicode');
@@ -181,7 +182,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   let publishConfig = {};
   let sideColours = readSideColours({}).sideColours;
   let rowDamageBox = false;
-  let oneSection = false;
+  let oneSection = oneSectionDefault();
   try {
     // Settings values are nested by group: `vault.system` is values.vault.system.
     const settingsRead = readSettings({ vaultPath, deps });
@@ -195,7 +196,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     sideColours = colours.sideColours;
     add(colours.warnings);
     rowDamageBox = readRowDamageBox(values);
-    oneSection = readOneSection(values);
+    oneSection = readOneSection(values, settingsRead.origins || {});
     const site = values.player_site || {};
     publishConfig = site;
     if (typeof site.title === 'string' && site.title.trim()) campaign = site.title.trim();
@@ -537,6 +538,11 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   }
   // What the players' screen needs of each: its own name (never the stem) and its picture.
   model.showableDocs = showableDocs;
+  // the pictures the GM may Show (#951): embedded in a beat's own words or named by a Handouts row, never the Keeper's;
+  // one under a folder the player site hides is never Shown, as a map or a paper there is not (#932 review)
+  // with the publish settings unread no picture can be told safe from a hidden folder, as no map or paper can (Codex)
+  model.showablePics = !manifestRead || !strict ? [] : showablePictures(beats, model.handouts, index, { planBody: body, splitGm }).filter((p) => !hiddenDir(p));
+  for (const h of model.handouts || []) { const pic = handoutPicture(h.name, index); if (pic && model.showablePics.includes(pic)) h.pic = pic; }
   model.docNotes = Object.fromEntries(showableDocs.map((m) => {
     const mfm = fmOf(m);
     const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
@@ -561,9 +567,11 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const portrait = portraitOf(p);
     return {
       path: p,
-      name: typeof nfm.name === 'string' && nfm.name.trim() ? nfm.name.trim() : stemOf(p),
+      // no name of its own: its file's name as words (#950); `named` keeps it off the players' screen all the same
+      // its own name (`name:`, else its `# heading`), else its file's name as words (#950)
+      name: ownName(nfm, read.body) || stemOf(p).replace(/_/g, ' '),
       // whether `name` is the note's own: the players' screen never shows a file's stem (5b decision 12)
-      named: typeof nfm.name === 'string' && Boolean(nfm.name.trim()),
+      named: Boolean(ownName(nfm, read.body)),
       type: low(nfm.type),
       withheld: isWithheld(nfm),
       unseenAs: typeof nfm.unseen_as === 'string' ? nfm.unseen_as.trim() : '',
@@ -809,8 +817,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
 // The vault's run sheet settings as the model reads them, alone: the events stream's hello carries them, so a page that
 // reconnects (or connected while one changed) draws the vault's values without asking for the whole model.
 function runSheetSettings({ vaultPath, deps } = {}) {
-  const values = readSettings({ vaultPath, deps }).values || {};
-  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), oneSection: readOneSection(values) };
+  const read = readSettings({ vaultPath, deps });
+  const values = read.values || {};
+  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), oneSection: readOneSection(values, read.origins || {}) };
 }
 
 module.exports = { readRunSheet, readSheet, completeness, runSheetSettings };
