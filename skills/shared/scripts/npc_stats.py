@@ -89,10 +89,19 @@ STOCK_RES = (
                rf"(?P<n>{_NAME})\s*$", re.I),
 )
 # A stat and its number, as a block writes them: `STR 50`, `**DEX:** 85`,
-# `| WIS | 14 |`, `HP 22`, `ST 10 · DX 12`, `Str +1`.
+# `| WIS | 14 |`, `HP 22`, `ST 10 · DX 12`, `Str +1`, and with a stat's own
+# name spelt out beside it, `| STR (Strength) | 70 |`, `| **SAN** (Sanity,
+# current) | 50 |` (#943). Only a stat's name: `DEX (grab the ledge) 50%`
+# is a roll, not a score.
+STAT_GLOSS = (r"(?:Strength|Constitution|Size|Dexterity|Appearance|Power|"
+              r"Education|Intelligence|Wisdom|Charisma|Health|Hit[ -]Points|"
+              r"Magic[ -]Points|Sanity|Fatigue[ -]Points|Will(?:power)?|"
+              r"Perception|Armou?r[ -]Class)")
 STAT_PAIR_RE = re.compile(
     r"\b(STR|CON|SIZ|DEX|APP|POW|EDU|INT|WIS|CHA|ST|DX|IQ|HT|HP|AC|MP|SAN|"
-    r"FP|Will|Per|Str|Dex|Con|Int|Wis|Cha)\b[^\w\n]{0,8}[+-]?\d+")
+    r"FP|Will|Per|Str|Dex|Con|Int|Wis|Cha)\b"
+    rf"(?:[*_]{{0,2}}\s*\((?i:{STAT_GLOSS})\b[^()\n]{{0,24}}\))?"
+    r"[^\w\n]{0,8}[+-]?\d+")
 NUMBER_RE = re.compile(r"(?<![\w.])[+-]?\d+(?:\.\d+)?%?")
 # A block with this many numbers of its own is more than a stock name.
 OWN_NUMBERS = 6
@@ -102,6 +111,7 @@ EMBED_RE = re.compile(r"!\[\[([^\[\]]+)\]\]")
 SCORE_NAMES = frozenset(("STR", "CON", "SIZ", "DEX", "APP", "POW", "EDU",
                          "INT", "WIS", "CHA", "ST", "DX", "IQ", "HT"))
 TABLE_ROW_RE = re.compile(r"^\s*\|(.*)\|\s*$")
+GLOSS_RE = re.compile(r"\s*\([^()]*\)[*_ ]*$")
 TABLE_RULE_RE = re.compile(r"^[\s|:]*-[\s|:-]*$")
 
 
@@ -123,9 +133,10 @@ def _blank_table(text: str, scores_only: bool = False) -> bool:
         if not m or TABLE_RULE_RE.match(line):
             continue
         cells = [c.strip() for c in m.group(1).split("|")]
+        # a score named with its gloss (`STR (Strength)`) is that score
+        label = GLOSS_RE.sub("", cells[0]).strip("*_ ").upper()
         if len(cells) > 1 and not any(cells[1:]) and (
-                not scores_only or not cells[0]
-                or cells[0].strip("*_ ").upper() in SCORE_NAMES):
+                not scores_only or not cells[0] or label in SCORE_NAMES):
             return True
     return False
 
@@ -255,14 +266,21 @@ def classify(text: str, system: str | None = None,
     is enough."""
     body = body_of(text)
     found = _stat_sections(body)
+    plain = COMMENT_RE.sub("", body)
+    rest = body
+    for block in found:
+        rest = rest.replace(block, "")
+    # a sheet of its own outside the stat headings, whatever its heading
+    # (#943): an old stock line under `### Stats` does not hide it
+    sheet = len({m.group(1).upper() for m in
+                 STAT_PAIR_RE.finditer(COMMENT_RE.sub("", rest))}) >= 3
     if found:
         verdicts = [_section_verdict(block, system, exists)
                     for block in found]
-        return None if None in verdicts else verdicts[0]
-    plain = COMMENT_RE.sub("", body)
+        return None if None in verdicts or sheet else verdicts[0]
     if TEMPLATE_SLOT_RE.search(plain):
         return "placeholder", "the template's {STAT BLOCK: …} paragraph"
-    if len({m.group(1).upper() for m in STAT_PAIR_RE.finditer(plain)}) >= 3:
+    if sheet:
         return None
     return (_said([ln for ln in plain.splitlines() if STAT_WORD_RE.search(ln)])
             or ("missing", "no stat block"))
