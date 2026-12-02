@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.198] - 2026-12-02
+
+### Fixed
+
+- Run sheet (GURPS): a figure you type that equals the worked-out one (Dodge 8 from Speed 5) counts as yours even when the panel redraws while you type, so its "from Speed" tag goes and a later Speed change leaves it alone (#940).
+
 ## [1.12.197] - 2026-12-02
 
 ### Fixed

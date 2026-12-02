@@ -911,7 +911,19 @@
     render();
     // a box whose owner changed in the redraw (the panel's amount, now an exchange's owed damage: #937 review) shows the
     // new owner's words, never the old typing, so what it shows is what Apply sends
-    if (typing !== null) { const el = document.querySelector(sel); if (el && (el.dataset.fpown || '') === (a.dataset.fpown || '')) el.value = typing; }
+    // and the mark that it was typed in (#940): a figure typed as the one worked out, put back into a box whose default is
+    // now that figure, is still the GM's own when it is left
+    // A text box nobody typed in (still its own default, no mark) takes the redraw's figure instead (#940 review: a worked-
+    // out Dodge 8 focused while another window moves Speed to 6 shows 9 and still follows Speed; its old 8 put back would
+    // be sent on Tab as the GM's own)
+    const untouched = typing !== null && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value === a.defaultValue && a.dataset.dirty === undefined;
+    if (typing !== null && !untouched) {
+      const el = document.querySelector(sel);
+      if (el && (el.dataset.fpown || '') === (a.dataset.fpown || '')) {
+        el.value = typing;
+        if (a.dataset.dirty !== undefined) el.dataset.dirty = '';
+      }
+    }
     for (const [k, v] of Object.entries(G.drafts)) { const el = k && document.querySelector(k); if (el && !el.value) el.value = v; }
     if (sel) {
       const el = document.querySelector(sel);
