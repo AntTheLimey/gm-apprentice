@@ -30,7 +30,8 @@ function linkHtml({ bang, inner }, index) {
     const alt = label && !width ? label : path.posix.basename(pic);
     return `<img src="/vault/${esc(encodePath(pic))}" alt="${esc(alt)}"${width}>`;
   }
-  const text = label || shown(target || note);
+  // a file's underscored name reads as words on the GM page (#950: "Charles_Ashworth", "Scene_The_Sunday_Drive")
+  const text = label || shown(target || note).replace(/_+/g, ' ').trim();
   const hit = note ? index.resolve(note) : null;
   if (!hit) return `<span class="lk missing">${esc(text)}</span>`;
   return `<a class="lk" data-note="${esc(hit)}">${esc(text)}</a>`;

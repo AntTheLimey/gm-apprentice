@@ -471,7 +471,9 @@
   const portraitOf = (p) => { const pc = pcOf(p); if (pc && pc.portrait) return pc.portrait; const n = noteInfo(p); if (n && n.portrait) return n.portrait; const c = castOf(p); return c ? c.portrait : null; };
   const unmaskOf = (p) => { const n = noteInfo(p); return n && n.unmask ? n.unmask : null; };
   const isUnmasked = (d, p) => d.unmaskedNow.some((u) => u.note === p);
-  const link = (p, text) => (p ? `<a class="lk" data-note="${esc(p)}">${esc(text || nameOf(p))}</a>` : esc(text || ''));
+  // a link's words: a file's underscored name reads as words (#950: "Marcus_Hale" in Who's here)
+  const words = (t) => (typeof t === 'string' && t.includes('_') && !/\s/.test(t.trim()) ? t.replace(/_+/g, ' ').trim() : t);
+  const link = (p, text) => (p ? `<a class="lk" data-note="${esc(p)}">${esc(words(text) || nameOf(p))}</a>` : esc(words(text) || ''));
   function face(p, cls = 'face', d = null) {
     const um = d && isUnmasked(d, p) ? unmaskOf(p) : null;
     const pic = (um && um.portrait) || portraitOf(p);
@@ -1413,7 +1415,7 @@
   function handoutsHTML(list) {
     return `<ul class="pts">${list.map((x) => {
       const on = !!G.state.handouts[x.key];
-      return `<li class="${on ? 'landed' : ''}"><button class="ptb ${on ? 'landed' : ''}" data-hand="${esc(x.key)}" type="button" aria-pressed="${on}" title="${on ? 'Handed over. Click: not handed over' : 'Click: handed over'}">${on ? '✓' : ''}</button><span>${x.nameHtml || esc(x.name)}${x.scene ? ` <span class="muted">(${x.sceneHtml || esc(x.scene)})</span>` : ''} ${x.textHtml || ''}${on ? ' <span class="note">handed over</span>' : ''}${handoutShowBtn(x)}</span></li>`;
+      return `<li class="${on ? 'landed' : ''}"><button class="ptb ${on ? 'landed' : ''}" data-hand="${esc(x.key)}" type="button" aria-pressed="${on}" title="${on ? 'Handed over. Click: not handed over' : 'Click: handed over'}">${on ? '✓' : ''}</button><span>${x.nameHtml || esc(x.name)}${x.scene ? ` <span class="muted">(${x.sceneHtml && x.sceneHtml.includes('<a') ? x.sceneHtml : esc(words(x.scene))})</span>` : ''} ${x.textHtml || ''}${on ? ' <span class="note">handed over</span>' : ''}${handoutShowBtn(x)}</span></li>`;
     }).join('')}</ul>`;
   }
 

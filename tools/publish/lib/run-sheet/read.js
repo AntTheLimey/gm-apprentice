@@ -9,7 +9,7 @@
 
 const path = require('node:path');
 const pt = require('./plan-text');
-const { buildIndex, stemOf } = require('./notes');
+const { buildIndex, stemOf, ownName } = require('./notes');
 const { placeTitle } = require('./place-name');
 const { readBeats, sceneSection, splitGm } = require('./beats');
 const { readPcs, SECTIONS: PC_SECTIONS } = require('./party');
@@ -568,9 +568,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     return {
       path: p,
       // no name of its own: its file's name as words (#950); `named` keeps it off the players' screen all the same
-      name: typeof nfm.name === 'string' && nfm.name.trim() ? nfm.name.trim() : stemOf(p).replace(/_/g, ' '),
+      // its own name (`name:`, else its `# heading`), else its file's name as words (#950)
+      name: ownName(nfm, read.body) || stemOf(p).replace(/_/g, ' '),
       // whether `name` is the note's own: the players' screen never shows a file's stem (5b decision 12)
-      named: typeof nfm.name === 'string' && Boolean(nfm.name.trim()),
+      named: Boolean(ownName(nfm, read.body)),
       type: low(nfm.type),
       withheld: isWithheld(nfm),
       unseenAs: typeof nfm.unseen_as === 'string' ? nfm.unseen_as.trim() : '',

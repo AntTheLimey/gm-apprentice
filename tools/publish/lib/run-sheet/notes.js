@@ -25,6 +25,16 @@ const isLeftOut = (rel) => rel.split('/').slice(0, -1).some((seg) => seg.startsW
 const stemOf = (rel) => path.posix.basename(rel, path.posix.extname(rel));
 // A name shown for a note with none of its own: its stem with underscores as spaces (`Harmonische_Wachter`).
 const stemName = (rel) => stemOf(rel).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim() || stemOf(rel);
+// A note's own name: its `name:`, else its first `# heading` (Canticle's NPCs carry no `name:` but head their page
+// "# Marcus Hale", and the players' screen put them up as "someone"); '' when it has neither. Only the text before
+// any gm-only fence is read, and a heading's markup is dropped (`# **Viscount X**`, `# [[A|B]]`).
+function ownName(fm, body) {
+  if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
+  const pub = String(body || '').split(/<!--\s*gm-only\s*-->/i)[0];
+  const h = pub.match(/^#[ \t]+(.+?)[ \t#]*$/m);
+  if (!h) return '';
+  return h[1].replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+}
 
 function wikiTarget(value) {
   const m = /\[\[([^\]|#]+)/.exec(String(value || ''));
@@ -299,4 +309,4 @@ function buildIndex(vaultPath, { deps } = {}) {
   });
 }
 
-module.exports = { buildIndex, stemOf, stemName };
+module.exports = { buildIndex, stemOf, stemName, ownName };
