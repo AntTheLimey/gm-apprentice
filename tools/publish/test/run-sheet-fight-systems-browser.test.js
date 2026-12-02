@@ -3860,6 +3860,38 @@ describe('A GURPS foe made up at the table: the quick figures first (step 6b Tas
     });
   });
 
+  // #940: the redraw that lands after the GM typed the worked-out figure (another window's change, or a slow Speed commit
+  // under load) puts the words back into a new box whose default is now that figure. Typed is still typed.
+  it('GURPS (#940): a Dodge typed as the figure Speed gives stays the GM\'s own when a redraw lands before the Tab', async () => {
+    const run = await start('gurps');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      p = await addNew(page, 'Thug');
+      const id = named(p, 'Thug').id;
+      await page.waitFor(`document.activeElement === document.querySelector('#acting [data-fs-speed="${id}"]')`, 3000);
+      await page.type('5');
+      await page.key('Tab');
+      await page.type('12');
+      await page.key('Tab');
+      const dodge = `#acting [data-fs-dodge="${id}"]`;
+      await page.waitFor(`document.activeElement === document.querySelector(${q(dodge)})`, 3000);
+      await page.type('8');
+      // another window's change redraws the panel now, between the 8 and the Tab: the box is drawn anew, holding the 8
+      await page.evaluate(`document.querySelector(${q(dodge)}).dataset.old = ''`);
+      const other = p.fight.rows.find((r) => r.id !== id);
+      await fromOther(run, [{ type: 'hp', fight: p.fight.id, row: other.id, entry: '-1' }]);
+      await page.waitFor(`(() => { const b = document.querySelector(${q(dodge)}); return Boolean(b) && b.dataset.old === undefined && document.activeElement === b && b.value === '8'; })()`, 5000);
+      await page.key('Tab');
+      await page.type('9');
+      await page.key('Enter');
+      p = await until(page, `p.saved === "Saved" && p.pending === 0 && p.fight.rows.every((r) => !r.held) && p.fight.rows.find((r) => r.id === ${q(id)}).parry === 9`);
+      const t = named(p, 'Thug');
+      assert.deepStrictEqual([t.speed, t.skill, t.dodge, t.parry], [5, 12, 8, 9]);
+      assert.deepStrictEqual(t.from, {}, 'nothing marked worked out');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
   after(() => { if (Object.keys(MEASURED).length) process.stdout.write(`# Task 36 measured ${JSON.stringify(MEASURED)}\n`); });
   for (const [w, h] of SIZES) {
     it(`${w}: Add "Thug", 5 Tab 12 Tab 8 Tab 9 Tab Tab 10: Speed, Skill, Dodge, Parry and HP with no ST, HT or DX, placed by Speed; To-hit opens on 12; below 0 it stays in the order; Out by a tap`, async () => {
