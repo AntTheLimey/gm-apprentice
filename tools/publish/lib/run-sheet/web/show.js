@@ -124,6 +124,8 @@
     openPanel(s, a, at) {
       if (typeof a.group !== 'string' || !a.group) return;
       const p = panelOf(s, a.group);
+      // a panel that was off comes up empty: an older save's closed panel may still hold people (Codex)
+      if (p.open !== true) { p.people = []; if (!a.place) p.backdrop = null; }
       p.open = true;
       delete p.hidden;
       // its place, when the page names it: shown again if Place on panel had it off, and the players have seen it,
@@ -135,8 +137,12 @@
     // page's list to bring back.
     closePanel(s, a) {
       if (typeof a.group !== 'string' || !a.group) return;
-      if (s.fight && Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group)) return;
-      const here = Object.values(isObj(s.positions) ? s.positions : {}).some((p) => p && !p.off && (p.beat === a.group || p.spot === a.group));
+      const positions = isObj(s.positions) ? s.positions : {};
+      const standing = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && (p.beat === a.group || p.spot === a.group); });
+      // never while the running fight shows on it, as hideBeat and the players' view count it (both reviews)
+      if (s.fight && ((Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group))
+        || (Array.isArray(s.fight.rows) && s.fight.rows.some((r) => r && r.kind === 'pc' && r.in && standing.includes(r.note))))) return;
+      const here = standing.length > 0;
       // a panel PCs stand at may have no entry yet (it showed by default): made, hidden
       // everything on it goes with it (Ant: no blank pane, no faces left behind); only the GM page lists it to bring back
       if (here) { s.panels[a.group] = { people: [], backdrop: null, placeOff: true, open: false, hidden: true }; return; }

@@ -564,9 +564,15 @@ describe('the order / panel divider', { skip: browserSkip() }, () => {
       const box = () => page.evaluate('(() => { const s = document.querySelector(".fsplit"); const a = document.querySelector(".fview .act"); if (!s || !a || !s.offsetHeight) return null; const r = s.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, act: Math.round(a.getBoundingClientRect().height), order: Math.round(document.querySelector(".fview .fo").getBoundingClientRect().height) }; })()');
       const b0 = await box();
       assert.ok(b0, 'the divider shows between the order and the panel');
-      await page.drag(b0.x, b0.y, b0.x, b0.y - 100, 10);
+      await page.drag(b0.x, b0.y, b0.x, b0.y + 60, 10);
       const b1 = await box();
-      assert.ok(Math.abs(b1.act - (b0.act + 100)) <= 6, `the panel took the height: ${b0.act} -> ${b1.act}`);
+      assert.ok(Math.abs(b1.act - (b0.act - 60)) <= 6, `the order took the height: ${b0.act} -> ${b1.act}`);
+      // dragged far past the order's 120 px, it stops there
+      const s1 = await box();
+      await page.drag(s1.x, s1.y, s1.x, 20, 10);
+      const top = await page.evaluate('Math.round(document.querySelector(".fview .fo").getBoundingClientRect().height)');
+      assert.ok(top >= 118, `the order keeps 120 px: ${top}`);
+      await page.drag(s1.x, (await box()).y, s1.x, s1.y, 10);
       const kept = await page.evaluate('JSON.parse(localStorage.getItem("rs:layout")).acth');
       assert.ok(Math.abs(kept - b1.act) <= 6, `kept: ${kept}`);
       await page.goto(`${run.base}/?probe=1`);

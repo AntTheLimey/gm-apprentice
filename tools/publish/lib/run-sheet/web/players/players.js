@@ -35,17 +35,22 @@
     });
   }
 
+  // Fitted to the screen, then a long order that still runs past its panel (nobody scrolls a screen on the wall) is moved
+  // so the turn being taken stays in sight, a third of the way down; after every draw and every resize (Codex)
+  function fit() {
+    R.fitPanels(screen);
+    for (const li of screen.querySelectorAll('.ord .row.cur')) {
+      const box = li.closest('.grid');
+      if (!box) continue;
+      if (box.scrollHeight <= box.clientHeight) { box.scrollTop = 0; continue; }
+      box.scrollTop += li.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
+    }
+  }
+
   function draw(next) {
     view = next;
     screen.innerHTML = R.renderPlayers(view);
-    R.fitPanels(screen);
-    // a long order runs past its panel (nobody scrolls a screen on the wall): it is moved so the turn
-    // being taken stays in sight, a third of the way down
-    for (const li of screen.querySelectorAll('.ord .row.cur')) {
-      const box = li.closest('.grid');
-      if (!box || box.scrollHeight <= box.clientHeight) continue;
-      box.scrollTop += li.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
-    }
+    fit();
     if (view && view.campaign) document.title = `${view.campaign} - players' screen`;
     if (probing) measure();
   }
@@ -76,7 +81,7 @@
   window.addEventListener('unhandledrejection', (ev) => { errors.push(String(ev.reason)); if (probing) measure(); });
   // a window resized (the wall screen goes full-screen) fits its panels again
   let fitting = 0;
-  window.addEventListener('resize', () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(() => { R.fitPanels(screen); if (probing) measure(); }); });
+  window.addEventListener('resize', () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(() => { fit(); if (probing) measure(); }); });
   if (probing) measure();
   load();
   listen();

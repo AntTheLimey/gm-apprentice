@@ -155,7 +155,7 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
       const rest = paren && low(paren) !== low(pc.player) ? `(${paren}) ${given}`.trim() : given;
       // a spotlight table's second column is the PC's role, shown by the name, unless its head says it is something else
       // (Canticle's "Hook on the table")
-      const roleCol = !!cells && kind.field === 'spotlight' && (!head[1] || /role/i.test(head[1]));
+      const roleCol = !!cells && kind.field === 'spotlight' && (!head.length || /^\s*role\s*$/i.test(head[1] || ''));
       if (cells) {
         cells.forEach((c, i) => { if (i && c && !(roleCol && i === 1)) pc.parts.push({ label: String(head[i] || '').replace(/[*_]/g, '').trim() || word, text: c }); });
       } else if (rest) pc.parts.push({ label: word, text: rest });

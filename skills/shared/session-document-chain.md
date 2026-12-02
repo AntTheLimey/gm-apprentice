@@ -232,8 +232,8 @@ Every section is a bulleted list (links where a note exists) except
 How the run sheet writes them: `Log` is `- HH:MM Beat title: text`, or
 `- HH:MM text` with no beat; `Where everyone ended` is `- [[PC]]:
 [[Place]]` (`- [[PC]]: [[Hub place]] (spot words)` for a spot with no
-note, `- [[PC]]: Beat title` for a beat with no place, or `off-screen`,
-`not placed`); `Not reached` is one `- Beat title` per beat; each line
+note, `- [[PC]]: Beat title` for a beat with no place, or `not placed`;
+an older Table Log may still say `off-screen`); `Not reached` is one `- Beat title` per beat; each line
 the GM typed under `Advancement` is one bullet; an ally's copies are
 `| [[Guard]] 2 | 9/11 | |`, the number outside the link; a carried
 unmasking turned off tonight is `- [[Note]] masked again`. `Sides set` is carried

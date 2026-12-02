@@ -459,12 +459,16 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       // Shown, the beat's button is Hide; Hide takes the whole panel off, PCs standing there or not (Ant, Session 17: a PC
       // not shown is simply not shown), and the list under the preview offers it back
       assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Hide'), 'Show turned to Hide');
+      // the list under the preview: a panel that is up has its ✕ and no Show (both reviews: every panel read as off)
+      await page.waitFor(`document.querySelector('#pvctl [data-pclose="${b.key}"]')`);
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#pvctl [data-popen]").length'), 0, 'nothing listed as off');
       await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
       p = await viewOf(page, 'v.panels.length === 0');
       const st = (await api(run, 'GET', '/api/state')).state;
       assert.strictEqual(st.panels[b.key].placeOff, true);
       assert.strictEqual(st.panels[b.key].hidden, true);
       await page.waitFor(`document.querySelector('#pvctl [data-popen="${b.key}"]')`);
+      assert.strictEqual(await page.evaluate(`document.querySelectorAll('#pvctl [data-pclose="${b.key}"]').length`), 0, 'taken off: Show, no ✕');
       assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Show'), 'Hide turned back to Show');
       await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
       // the scene comes back; its people wait to be Shown again

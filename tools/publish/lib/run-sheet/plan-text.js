@@ -9,6 +9,17 @@
 
 const { splitTableRow, wikilinkSpans, parseWikilink } = require('../wikilink');
 
+// One fence rule for every reader here and beats.js's (CommonMark; both reviews of the Session 17 train): a line opens a
+// fence with three or more of ` or ~ (a backtick run with a backtick after it is inline code, not a fence) and the fence
+// closes on the same character, at least as long, with nothing after it. Returns the fence open after the line (null
+// when none) and whether the line is a fence line.
+function fenceStep(fence, line) {
+  const f = String(line).match(/^\s*(`{3,}|~{3,})(.*)$/);
+  if (fence !== null) return (f && f[1][0] === fence[0] && f[1].length >= fence.length && !f[2].trim()) ? { fence: null, at: true } : { fence, at: false };
+  if (f && !(f[1][0] === '`' && f[2].includes('`'))) return { fence: f[1], at: true };
+  return { fence: null, at: false };
+}
+
 function cleanText(text) {
   const src = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
   const out = [];
@@ -16,9 +27,10 @@ function cleanText(text) {
   let fence = null;
   for (const line of src) {
     if (!inComment) {
-      const f = line.match(FENCE);
-      if (fence !== null || f) {
-        if (f && (fence === null || fence === f[1])) fence = fence === null ? f[1] : null;
+      const was = fence;
+      const st = fenceStep(fence, line);
+      fence = st.fence;
+      if (was !== null || st.at) {
         out.push(line);
         continue;
       }
@@ -48,16 +60,17 @@ const linesOf = (text) => cleanText(text).split('\n');
 // true for each line inside a fenced code block, fence lines included
 function fenceMask(lines) {
   let fence = null;
+  // CommonMark, as beats.js reads a scene note (both reviews): a fence closes on its own character, at least as long, with
+  // nothing after it, so a ```` example holding a ``` line stays one block
   return lines.map((l) => {
-    const f = l.match(FENCE);
-    if (fence !== null) { if (f && f[1] === fence) fence = null; return true; }
-    if (f) { fence = f[1]; return true; }
-    return false;
+    const was = fence;
+    const st = fenceStep(fence, l);
+    fence = st.fence;
+    return was !== null || st.at;
   });
 }
 const isBlank = (l) => l.trim() === '';
 const HEADING = /^#{1,6}\s/;
-const FENCE = /^\s*(```|~~~)/;
 const LABEL = /^(?:[-*+]\s+)?\*\*([^*\n]+?):\*\*[ \t]*(.*)$/;
 const BLOCK_HEAD = /^\*\*([^*\n]+?):?\*\*[ \t]*$/;
 const BULLET = /^(?:[-*+]|\d+[.)])\s+/;
@@ -93,9 +106,10 @@ function sections(body, level) {
   let cur = { title: '', lines: [] };
   let fence = null;
   for (const line of linesOf(body)) {
-    const f = line.match(FENCE);
-    if (f) fence = fence === null ? f[1] : (fence === f[1] ? null : fence);
-    const h = fence === null && !f && n >= 1 ? line.match(HEADING_LINE) : null;
+    const was = fence;
+    const st = fenceStep(fence, line);
+    fence = st.fence;
+    const h = was === null && !st.at && n >= 1 ? line.match(HEADING_LINE) : null;
     if (h && h[1].length === n) {
       out.push(cur);
       cur = { title: h[2].trim(), lines: [] };

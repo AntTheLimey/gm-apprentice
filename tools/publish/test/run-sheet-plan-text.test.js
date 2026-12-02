@@ -198,3 +198,13 @@ test('nothing is read as a field from inside fenced code', () => {
   const claimed = t.labels(text).map((l) => ({ start: l.start, end: l.end }));
   assert.equal(t.unclaimed(text, claimed), `${F}**Situation:** fake\n> example\n${F}`.trim());
 });
+
+// Reviews of the Session 17 train: one CommonMark fence rule for every reader (a ```` example may hold a ``` line)
+test('a longer fence: no heading or label is read inside it', () => {
+  const md = ['## Situation', 'Rain.', '', '````md', '```', '## GM Notes', '**Place:** [[Secret Vault]]', '````', '', '## Then', 'On.'].join('\n');
+  assert.deepEqual(t.sections(md, 2).map((x) => x.title), ['Situation', 'Then']);
+  assert.deepEqual(t.fenceMask(md.split('\n')).map((x, i) => (x ? i : -1)).filter((i) => i >= 0), [3, 4, 5, 6, 7]);
+  assert.doesNotMatch(String(t.label(md, 'Place') || ''), /Secret/);
+  // a backtick run with a backtick after it is inline code, not a fence
+  assert.deepEqual(t.fenceMask(['```a` b', '## X']), [false, false]);
+});

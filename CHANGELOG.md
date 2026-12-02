@@ -9,6 +9,19 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.190] - 2026-12-02
+
+### Fixed
+
+- Run sheet: the list under the players' preview no longer calls every panel "off the players' screen"; a panel that is up has its ✕ again, and only a panel taken off has Show.
+- Run sheet: a PC moving into a hub's spot no longer brings back the hub's own hidden panel; only the panel a PC actually moves into comes back up.
+- Run sheet: the GM page and the players' screen agree on which panels a running fight shows, so ✕ never empties a panel the players still see.
+- Run sheet: Show of a place on a panel an older night left closed starts it empty.
+- Run sheet: a longer code fence in a Plan or scene note closes only on its own length everywhere the sheet reads it.
+- Run sheet: a Spotlight column headed "Roleplay cue" (or any head that isn't exactly Role) shows as words, not as the PC's role.
+- Players' screen: after a resize, a long turn order still keeps the current turn in sight.
+- Run sheet: the order / panel divider stops dragging when the button is let go outside the window, keeps the order at least 120 px whatever height was saved, and is off in the one-column layout.
+
 ## [1.12.189] - 2026-12-02
 
 ### Changed
