@@ -764,3 +764,8 @@ table.pcx thead th { text-transform: none; letter-spacing: normal; font-family: 
 table.pcx tbody th { width: 6.5em; text-align: left; white-space: nowrap; }
 table.pcx thead th:first-child { width: 6.5em; }
 .pcxh { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+
+/* A beat's pictures for the players (#951): small thumbnails, each with Show or Hide */
+.picrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 10px; }
+.picrow .pic { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.picrow .pic img { height: 72px; width: auto; max-width: 140px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line, #444); }

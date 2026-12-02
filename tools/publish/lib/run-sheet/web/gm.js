@@ -1390,10 +1390,22 @@
     const group = focusedGroup();
     return `<h4 class="lab">Maps to show</h4><ul class="maps">${maps.map((p) => `<li>${link(p, mapName(p))} ${backdropBtn(p, group, 'data-mapshow')}</li>`).join('')}</ul>${group || noteless ? '' : '<p class="note">Place a PC at a beat to have a panel to show them on.</p>'}`;
   }
+  // Where a Handouts row's picture goes: the focused panel when one is up, else its scene's beat (the Scene cell names the
+  // beat's scene note or title), else the first beat
+  function handoutGroup(x) {
+    const f = focusedGroup();
+    if (f) return f;
+    const sc = String(x.scene || '').replace(/\[\[|\]\]/g, '').trim().toLowerCase();
+    const beats = D().beats || [];
+    const n = sc.match(/^scene\s+(\d+)$/);
+    const planned = beats.filter((y) => !y.contingency && !y.impro && !y.placeBeat);
+    const b = (n && planned[Number(n[1]) - 1]) || beats.find((y) => (y.sceneNote && stem(y.sceneNote).toLowerCase() === sc) || String(y.title || '').toLowerCase() === sc) || beats.find((y) => !y.contingency);
+    return b ? b.key : null;
+  }
   function handoutsHTML(list) {
     return `<ul class="pts">${list.map((x) => {
       const on = !!G.state.handouts[x.key];
-      return `<li class="${on ? 'landed' : ''}"><button class="ptb ${on ? 'landed' : ''}" data-hand="${esc(x.key)}" type="button" aria-pressed="${on}" title="${on ? 'Handed over. Click: not handed over' : 'Click: handed over'}">${on ? '✓' : ''}</button><span>${x.nameHtml || esc(x.name)}${x.scene ? ` <span class="muted">(${x.sceneHtml || esc(x.scene)})</span>` : ''} ${x.textHtml || ''}${on ? ' <span class="note">handed over</span>' : ''}</span></li>`;
+      return `<li class="${on ? 'landed' : ''}"><button class="ptb ${on ? 'landed' : ''}" data-hand="${esc(x.key)}" type="button" aria-pressed="${on}" title="${on ? 'Handed over. Click: not handed over' : 'Click: handed over'}">${on ? '✓' : ''}</button><span>${x.nameHtml || esc(x.name)}${x.scene ? ` <span class="muted">(${x.sceneHtml || esc(x.scene)})</span>` : ''} ${x.textHtml || ''}${on ? ' <span class="note">handed over</span>' : ''}${x.pic ? ` ${picBtn(x.pic, handoutGroup(x))}` : ''}</span></li>`;
     }).join('')}</ul>`;
   }
 
@@ -1461,6 +1473,12 @@
     else if (b.impro) btns.push(armBtn(`unimpro:${b.key}`, 'Remove this beat', `data-unimpro="${esc(b.key)}"`));
     for (const part of parts) if (part.beatButtons) btns.push(part.beatButtons(b) || '');
     h += `<div class="bbtns">${btns.filter(Boolean).join('')}</div>`;
+    // the pictures this beat may show the players (#951), each with its own Show or Hide, to the beat's panel
+    const bp = beatPictures(b);
+    if (bp.length) {
+      const group = groupForBeat(b, panels());
+      h += `<div class="picrow"><span class="lab">Show the players</span>${bp.map((p) => `<span class="pic"><img src="/vault/${esc(p.split('/').map(encodeURIComponent).join('/'))}" alt="">${picBtn(p, group)}</span>`).join('')}</div>`;
+    }
     if (b.contingency) h += `<div class="kv"><b>Trigger</b><span>${b.triggerHtml || esc(b.trigger || '')}</span></div>${b.thenHtml || ''}`;
     // 2 Points to land
     if ((b.points || []).length) {
@@ -1512,6 +1530,25 @@
     const pn = panelOf(position);
     const place = spot ? spot.note : b.place;
     return Boolean(pn.backdrop) || pn.open === true || Boolean(place && !pn.placeOff);
+  }
+  // The pictures a beat may show (#951): those the server offers (`showablePics`) that its own words embed, GM notes apart.
+  function beatPictures(b) {
+    const offered = new Set(G.model.showablePics || []);
+    const out = [];
+    const html = ['situationHtml', 'startsItHtml', 'readAloudHtml', 'complicationsHtml', 'extraHtml', 'thenHtml', 'triggerHtml'].map((f) => b[f] || '')
+      .concat((b.spots || []).map((x) => x.mdHtml || '')).join('\n');
+    for (const m of html.matchAll(/<img src="\/vault\/([^"]+)"/g)) {
+      let p;
+      try { p = decodeURIComponent(m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")); } catch { continue; }
+      if (offered.has(p) && !out.includes(p)) out.push(p);
+    }
+    return out;
+  }
+  // A picture's Show, or Hide once it is up on the panel (#951).
+  function picBtn(p, group) {
+    if (!group) return '';
+    const on = panels().some((g) => g.key === group) && panelOf(group).backdrop === p;
+    return `<button type="button" data-picshow="${esc(p)}" data-group="${esc(group)}" class="${on ? 'on' : ''}" aria-pressed="${on}" title="${on ? 'On the players\' screen. Click: take it off' : `Put this picture on the players' screen (${esc(groupLabel(group))})`}">${on ? 'Hide' : 'Show'}</button>`;
   }
   // Show or Remove for one person on the group's panel. Remove takes two clicks.
   function personBtn(p, group, name) {
@@ -2799,8 +2836,8 @@
     }
     if (d.hidebeat) { act({ type: 'hideBeat', group: d.hidebeat }); return; }
     if (d.show) { touch(d.group); act({ type: 'show', group: d.group, note: d.show, on: true }); return; }
-    if (d.dshow || d.mapshow || d.docshow) {
-      const p = d.dshow || d.mapshow || d.docshow;
+    if (d.dshow || d.mapshow || d.docshow || d.picshow) {
+      const p = d.dshow || d.mapshow || d.docshow || d.picshow;
       touch(d.group);
       if (showablePerson(p)) act({ type: 'show', group: d.group, note: p, on: true });
       else act({ type: 'backdrop', group: d.group, note: panelOf(d.group).backdrop === p ? null : p });

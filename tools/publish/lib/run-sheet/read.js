@@ -16,6 +16,7 @@ const { readPcs, SECTIONS: PC_SECTIONS } = require('./party');
 const { sessionParty } = require('./session-party');
 const { readPeople, TITLE: PEOPLE_TITLE } = require('./people');
 const { readHandouts, TITLE: HANDOUTS_TITLE } = require('./handouts');
+const { showablePictures, handoutPicture } = require('./pictures');
 const { foesFor } = require('./foes');
 const { systemFor } = require('./systems');
 const { readTableLog, VITALS } = require('./table-log');
@@ -537,6 +538,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   }
   // What the players' screen needs of each: its own name (never the stem) and its picture.
   model.showableDocs = showableDocs;
+  // the pictures the GM may Show (#951): embedded in a beat's own words or named by a Handouts row, never the Keeper's;
+  // one under a folder the player site hides is never Shown, as a map or a paper there is not (#932 review)
+  model.showablePics = showablePictures(beats, model.handouts, index).filter((p) => !strict || !hiddenDir(p));
+  for (const h of model.handouts || []) { const pic = handoutPicture(h.name, index); if (pic && model.showablePics.includes(pic)) h.pic = pic; }
   model.docNotes = Object.fromEntries(showableDocs.map((m) => {
     const mfm = fmOf(m);
     const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());

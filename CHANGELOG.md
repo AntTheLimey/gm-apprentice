@@ -9,6 +9,16 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.183] - 2026-12-01
+
+### Fixed
+
+- Run sheet: Show puts a scene on the players' screen even before anyone is placed. Until now, with nobody placed, every Show button was missing and the screen stayed empty
+- Run sheet: each beat has one Show button, which turns to Hide once the scene is up. It replaces "Place on panel ✓", which looked like the scene was on screen when it wasn't. Show puts the scene up; its people then go up one by one
+- Run sheet: pictures embedded in a scene, and Handouts rows that name a picture, get a Show button. Pictures in GM notes, or labelled Keeper or GM, never do
+- Run sheet: the PCs run across the top, one column each, and names show instead of file names ("Adrien de Montferrand", "The Sunday Drive")
+- Run sheet: one section at a time is the default
+
 ## [1.12.182] — 2026-12-01
 
 ### Fixed

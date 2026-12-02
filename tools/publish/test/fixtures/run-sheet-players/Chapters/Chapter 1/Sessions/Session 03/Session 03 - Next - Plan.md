@@ -19,6 +19,13 @@ GMNOTE-Session 03 - Next - Plan
 **Place:** [[The Gate]]
 **Situation:** Frost and iron at the black door.
 **Starts it:** A horn from the ridge.
+
+**Show the players:**
+![[gatehouse-room.png]]
+
+**Keeper map** (the wyrm's lair):
+![[gate-place.png]]
+
 **NPCs**
 - **[[Glacier Wyrm]]:** wants the lamp out
 - **[[Rime Imp]]:** rides its shoulder

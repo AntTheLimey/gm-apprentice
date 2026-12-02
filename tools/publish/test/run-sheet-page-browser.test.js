@@ -469,6 +469,34 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
     });
   });
 
+  // #952 and #951, Canticle's Session 17: nobody placed, every Show button was missing and the screen stayed empty
+  it('with nobody placed, Show puts the scene up, then a person, then a picture; Hide takes it off', async () => {
+    const run = await startPlayers();
+    const { model } = await api(run, 'GET', '/api/model');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      const b = model.beats[0];
+      assert.deepStrictEqual(model.showablePics, ['_attachments/gatehouse-room.png'], 'the Keeper map is never offered');
+      // the empty screen says so, and what to press
+      assert.match(await page.evaluate('document.querySelector("#pvctl").textContent'), /Nothing is on the players. screen.*Press Show on a beat/);
+      await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
+      let p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].caption === "The Gate"');
+      assert.deepStrictEqual(p.view.panels[0].people, [], 'the scene first: nobody until Shown');
+      assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Hide'), 'Show turned to Hide');
+      await click(page, `${beatSel(b.key)} [data-show="Characters/NPCs/Brother Venn.md"]`);
+      await viewOf(page, 'v.panels[0].people.some((x) => x.name === "Brother Venn")');
+      // the beat's picture row: one picture, not the Keeper map
+      assert.strictEqual(await page.evaluate(`document.querySelectorAll(${JSON.stringify(`${beatSel(b.key)} .picrow [data-picshow]`)}).length`), 1);
+      await click(page, `${beatSel(b.key)} .picrow [data-picshow]`);
+      p = await viewOf(page, 'v.panels[0].backdrop && v.panels[0].caption === null');
+      assert.ok((await buttonsIn(page, `${beatSel(b.key)} .picrow`)).includes('Hide'), 'the picture\'s Show turned to Hide');
+      await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
+      await viewOf(page, 'v.panels.length === 0');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
   it('Show from the drawer puts a person on the focused group\'s panel', async () => {
     const run = await startPlayers();
     const { model } = await api(run, 'GET', '/api/model');
