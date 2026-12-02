@@ -173,14 +173,18 @@ function buildIndex(vaultPath, { deps } = {}) {
     const k = canonicalNfc(p.path.replace(/\.md$/i, ''));
     if (!(k in table)) table[k] = p.path;
   }
+  // Which keys a file's own name or path gives (true) and which an alias (false), keyed as `table` is, so the lookup
+  // below picks the same winning key for both: a link by a file's name shows the note's name (#971).
+  const fileKeys = Object.fromEntries(Object.keys(table).map((k) => [k, true]));
   for (const p of pages) {
     for (const a of [...nameList(p.fm.aliases), ...gmAliasList(p.fm)]) {
       const k = canonicalNfc(a);
-      if (!(k in table) && !ambiguous.has(k)) table[k] = p.path;
+      if (!(k in table) && !ambiguous.has(k)) { table[k] = p.path; fileKeys[k] = false; }
     }
   }
   // Letter case aside, as a link is followed everywhere on the site (scanner.js buildLinkMap; #790).
   const lookup = nfcLookupTable(table, { foldCase: true });
+  const byFileLookup = nfcLookupTable(fileKeys, { foldCase: true });
 
   // Notes in dot folders (`.trash`): the scan never walks them, so they are listed only when a link
   // fails to resolve, once. `.git` and node_modules hold no notes of the GM's.
@@ -234,6 +238,11 @@ function buildIndex(vaultPath, { deps } = {}) {
       if (!key) return null;
       const hit = lookup[key];
       return typeof hit === 'string' ? hit : null;
+    },
+    // True when the target resolves by a file's name or path (a superseded one's redirect too), not by an alias.
+    byFile(target) {
+      if (self.resolve(target) === null) return false;
+      return byFileLookup[keyOf(target)] === true;
     },
     // True when the target names several notes and so resolves to none.
     isAmbiguous(target) {
@@ -291,6 +300,18 @@ function buildIndex(vaultPath, { deps } = {}) {
       return isItem(hit) ? hit : null;
     },
     has(p) { return typeof p === 'string' && byPath.has(p); },
+    // The name the GM page shows a note by: its `name:`, else its `title:` (a chapter, a brief), else its first
+    // heading (`ownName`); '' when it has none or is not a note the reader holds. Worked out once per note.
+    nameOf(p) {
+      const page = typeof p === 'string' ? byPath.get(p) : null;
+      if (!page) return '';
+      if (page.shownName === undefined) {
+        const title = typeof page.fm.title === 'string' ? page.fm.title.trim() : '';
+        const named = typeof page.fm.name === 'string' && page.fm.name.trim();
+        page.shownName = named || !title ? ownName(page.fm, page.body) : title;
+      }
+      return page.shownName;
+    },
     // The picture an embed names (`rook.png`, `Pictures/rook.png`), vault-relative, or null: one in the
     // pictures folder by its name, else a vault path that is there. Never a folder the reader skips.
     picture(name) {

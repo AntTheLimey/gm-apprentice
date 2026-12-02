@@ -30,11 +30,25 @@ function linkHtml({ bang, inner }, index) {
     const alt = label && !width ? label : path.posix.basename(pic);
     return `<img src="/vault/${esc(encodePath(pic))}" alt="${esc(alt)}"${width}>`;
   }
-  // a file's underscored name reads as words on the GM page (#950: "Charles_Ashworth", "Scene_The_Sunday_Drive")
-  const text = label || shown(target || note).replace(/_+/g, ' ').trim();
   const hit = note ? index.resolve(note) : null;
+  const text = label || linkWords(target, note, hit, index);
   if (!hit) return `<span class="lk missing">${esc(text)}</span>`;
   return `<a class="lk" data-note="${esc(hit)}">${esc(text)}</a>`;
+}
+
+// A link's words with no |label. One written as a file's name or path shows the note's own name (#971:
+// [[Roy_Register_of_the_Thirty]] is "Roy's Register of the Thirty"); one written as an alias keeps the GM's words.
+// With no name, the file's underscored name reads as words (#950: "Charles_Ashworth"). A #heading follows the
+// note's words as "Note › Heading".
+function linkWords(target, note, hit, index) {
+  const byFile = Boolean(hit) && Boolean(index.byFile) && index.byFile(note);
+  const alias = Boolean(hit) && Boolean(index.byFile) && !byFile;
+  const own = byFile ? index.nameOf(hit) : '';
+  // with no name, the file's words: the note it opens when it resolves (a superseded name's replacement), else as written
+  const file = byFile ? hit : note;
+  const words = alias ? note : own || file.split('/').pop().replace(/\.md$/i, '').replace(/_+/g, ' ').trim();
+  const head = target.includes('#') ? target.slice(target.indexOf('#') + 1).trim() : '';
+  return head ? (words ? `${words} › ${head}` : head) : words;
 }
 
 // Markdown to HTML with the vault's links. `inline` for a one-line field (no wrapping <p>).
@@ -56,7 +70,10 @@ function toHtml(text, index, { inline = false } = {}) {
     const l = links[Number(i)];
     const bar = l.inner.indexOf('|');
     const target = (bar >= 0 ? l.inner.slice(0, bar) : l.inner).split('#')[0];
-    return esc((bar >= 0 && !l.bang ? l.inner.slice(bar + 1) : target.split('/').pop().replace(/\.md$/i, '')).trim());
+    if (bar >= 0 && !l.bang) return esc(l.inner.slice(bar + 1).trim());
+    if (l.bang && PICTURE.test(target.trim())) return esc(target.split('/').pop().trim());
+    const note = target.trim();
+    return esc(linkWords(l.inner.slice(0, bar >= 0 ? bar : undefined).trim(), note, note ? index.resolve(note) : null, index));
   };
   return html
     .replace(/="([^"]*)"/g, (attr, value) => `="${value.replace(mark, (m, i) => words(i))}"`)

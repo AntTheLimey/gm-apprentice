@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.197] - 2026-12-02
+
+### Fixed
+
+- Run sheet: a link written as a note's file name (`[[Roy_Register_of_the_Thirty]]`) shows the note's own name ("Roy's Register of the Thirty"); an alias or `|label` keeps your words (#971).
+
 ## [1.12.196] - 2026-12-02
 
 ### Fixed

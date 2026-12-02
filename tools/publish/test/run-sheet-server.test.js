@@ -308,6 +308,49 @@ describe('run sheet server', () => {
     assert.strictEqual(toHtml('&#xE000;0&#xE001; and &#xE000;7&#xE001;', index, { inline: true }), '\uE0000\uE001 and \uE0007\uE001');
   });
 
+  it('#971: a link by file name shows the note\'s own name; an alias, a #heading or a |label keeps the GM\'s words', () => {
+    const { toHtml } = require('../lib/run-sheet/present');
+    const { buildIndex } = require('../lib/run-sheet/notes');
+    const vault = tmp();
+    fs.mkdirSync(path.join(vault, 'Items'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Items', 'Roy_Register_of_the_Thirty.md'), '---\ntype: item\nname: "Roy\'s Register of the Thirty"\naliases: [The Register]\n---\nA ledger.\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Old_Map.md'), '---\ntype: item\n---\n# The **Old** Map\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Bare_Key.md'), '---\ntype: item\nname: ""\n---\nNo heading.\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Secret_Box.md'), '---\ntype: item\n---\n<!-- gm-only -->\n# The Heart of Varga\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Old_Ledger.md'), '---\ntype: item\ncanon_status: SUPERSEDED\nsuperseded_by: "[[Roy_Register_of_the_Thirty]]"\n---\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Lamp.md'), '---\ntype: item\nname: Brass Lamp\naliases: [Old Items/Roy_Register_of_the_Thirty]\n---\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Old_Key.md'), '---\ntype: item\ncanon_status: SUPERSEDED\nsuperseded_by: "[[Bare_Key]]"\n---\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Roy.md'), '---\ntype: item\nname: Roy the Box\n---\n');
+    fs.writeFileSync(path.join(vault, 'Items', 'Bell.md'), '---\ntype: item\nname: The Bell\naliases: [roy]\n---\n');
+    fs.writeFileSync(path.join(vault, 'Chapter_2_The_Ball.md'), '---\ntype: chapter\ntitle: "The Ball"\n---\n## Overview\n');
+    const index = buildIndex(vault);
+    const html = (t) => toHtml(t, index, { inline: true });
+    const R = 'Items/Roy_Register_of_the_Thirty.md';
+    assert.strictEqual(html('[[Roy_Register_of_the_Thirty]]'), `<a class="lk" data-note="${R}">Roy&#39;s Register of the Thirty</a>`);
+    assert.strictEqual(html('[[items/roy_register_of_the_thirty.md]]'), `<a class="lk" data-note="${R}">Roy&#39;s Register of the Thirty</a>`);
+    assert.strictEqual(html('[[The Register]]'), `<a class="lk" data-note="${R}">The Register</a>`);
+    assert.strictEqual(html('[[Roy_Register_of_the_Thirty|the ledger]]'), `<a class="lk" data-note="${R}">the ledger</a>`);
+    assert.strictEqual(html('[[Roy_Register_of_the_Thirty#Entries]]'), `<a class="lk" data-note="${R}">Roy&#39;s Register of the Thirty › Entries</a>`);
+    assert.strictEqual(html('[[Items/Old_Map#Allies/Enemies]]'), '<a class="lk" data-note="Items/Old_Map.md">The Old Map › Allies/Enemies</a>');
+    // a superseded note's name opens its replacement, and reads as it; a path-shaped alias keeps the GM's words
+    assert.strictEqual(html('[[Old_Ledger]]'), `<a class="lk" data-note="${R}">Roy&#39;s Register of the Thirty</a>`);
+    assert.strictEqual(html('[[Old Items/Roy_Register_of_the_Thirty]]'), '<a class="lk" data-note="Items/Lamp.md">Old Items/Roy_Register_of_the_Thirty</a>');
+    // CodeRabbit: a nameless replacement reads as its own file, not the old name; an exact alias that differs from a
+    // file's name only in case is an alias
+    assert.strictEqual(html('[[Old_Key]]'), '<a class="lk" data-note="Items/Bare_Key.md">Bare Key</a>');
+    assert.strictEqual(html('[[roy]]'), '<a class="lk" data-note="Items/Bell.md">roy</a>');
+    assert.strictEqual(html('[[Roy]]'), '<a class="lk" data-note="Items/Roy.md">Roy the Box</a>');
+    // a chapter goes by its title; a heading kept in a gm-only block is never a name
+    assert.strictEqual(html('[[Chapter_2_The_Ball]]'), '<a class="lk" data-note="Chapter_2_The_Ball.md">The Ball</a>');
+    assert.strictEqual(html('[[Secret_Box]]'), '<a class="lk" data-note="Items/Secret_Box.md">Secret Box</a>');
+    // a link inside a picture's alt text gives the same words
+    assert.match(toHtml('![See [[Roy_Register_of_the_Thirty]]](x.png)', index), /alt="See Roy&#39;s Register of the Thirty"/);
+    // no name: the first heading, its markup dropped; neither: the file name as words
+    assert.strictEqual(html('[[Old_Map]]'), '<a class="lk" data-note="Items/Old_Map.md">The Old Map</a>');
+    assert.strictEqual(html('[[Bare_Key]]'), '<a class="lk" data-note="Items/Bare_Key.md">Bare Key</a>');
+    assert.strictEqual(html('[[No_Such_Note]]'), '<span class="lk missing">No Such Note</span>');
+  });
+
   it('foes carry statsHtml and lairActionsHtml; their text is unchanged', async () => {
     const vault = copyOf();
     const wyrm = path.join(vault, 'Creatures', 'Glacier Wyrm.md');
