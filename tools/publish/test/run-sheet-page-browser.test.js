@@ -556,6 +556,30 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
     });
   });
 
+  // CodeRabbit: a panel closed while PCs stood there keeps its people; once they leave, a map Shown on it goes up alone
+  it('a map Shown on a closed panel the PCs have left starts it empty', async () => {
+    const run = await startPlayers();
+    const { model } = await api(run, 'GET', '/api/model');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      const b = await everyoneAt(page, model);
+      await click(page, `${beatSel(b.key)} [data-show="Characters/NPCs/Brother Venn.md"]`);
+      await viewOf(page, 'v.panels[0].people.some((x) => x.name === "Brother Venn")');
+      const { stateId, state } = await api(run, 'GET', '/api/state');
+      const pcs = Object.keys(state.positions);
+      const r = await api(run, 'POST', '/api/actions', { stateId, base: 0, clientId: 'other-tab', actions: [{ type: 'closePanel', group: b.key }, { type: 'moveAll', pcs, to: 'off' }] });
+      assert.deepStrictEqual(r.rejected, []);
+      await viewOf(page, 'v.panels.length === 0');
+      assert.deepStrictEqual((await api(run, 'GET', '/api/state')).state.panels[b.key].people, ['Characters/NPCs/Brother Venn.md'], 'the closed panel kept its people');
+      await page.waitFor('document.querySelectorAll("#handover [data-mapshow]").length === 1');
+      await click(page, '#handover [data-mapshow]');
+      const p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].backdrop');
+      assert.deepStrictEqual(p.view.panels[0].people, [], 'the map went up alone');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
   it('the preview matches the players\' view', async () => {
     const run = await startPlayers();
     const { model } = await api(run, 'GET', '/api/model');
