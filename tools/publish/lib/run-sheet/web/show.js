@@ -34,7 +34,9 @@
           const at = hub && pos.spot && spots.some((x) => x.key === pos.spot) ? pos.spot : null;
           return at === slot.spot;
         }).map((p) => p.note);
-        if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs });
+        // `hidden` (Ant, Session 17): the GM took it off the players' screen with PCs still there; the page lists it to bring
+        // back, the players' view leaves it out
+        if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs, ...(isObj(asked[slot.key]) && asked[slot.key].hidden === true ? { hidden: true } : {}) });
       }
     }
     return groups;
@@ -69,6 +71,7 @@
         if (!p.people.includes(a.note)) p.people.push(a.note);
         // Shown puts the panel up, PCs placed there or not: the GM's Show is the act that puts something on the screen
         p.open = true;
+        delete p.hidden;
         markShown(s, a.note, at);
       } else p.people = p.people.filter((x) => x !== a.note);
     },
@@ -85,9 +88,11 @@
       // the scene's own place shows again, a typed one too, whatever Hide or the old Place on panel left (Codex)
       p.placeOff = false;
       p.open = true;
+      delete p.hidden;
     },
     // A beat's Hide (#952): what the GM put on its panel comes off, and its place. Nobody standing there, the panel goes;
-    // PCs there keep theirs, bare. Never while the running fight shows on it.
+    // PCs there, it comes off the players' screen too (Ant, Session 17: a PC not shown is simply not shown), kept bare and
+    // hidden until something is Shown on it or a PC moves in. Never while the running fight shows on it.
     hideBeat(s, a) {
       if (typeof a.group !== 'string' || !a.group) return;
       const positions = isObj(s.positions) ? s.positions : {};
@@ -99,7 +104,7 @@
       if (!here.length) { if (isObj(s.panels)) delete s.panels[a.group]; return; }
       // PCs there keep their panel, bare: made if the state had none yet (a beat whose place showed by default)
       if (!isObj(s.panels)) s.panels = {};
-      s.panels[a.group] = { people: [], backdrop: null, placeOff: true };
+      s.panels[a.group] = { people: [], backdrop: null, placeOff: true, hidden: true };
     },
     // A place or a map behind the panel; null goes back to the group's own place.
     backdrop(s, a) {
@@ -107,7 +112,7 @@
       const p = panelOf(s, a.group);
       p.backdrop = typeof a.note === 'string' && a.note ? a.note : null;
       // a picture or place Shown puts the panel up, as a person Shown does
-      if (p.backdrop) p.open = true;
+      if (p.backdrop) { p.open = true; delete p.hidden; }
     },
     // Place on panel, off or on. Kept by position, so it holds for PCs who arrive later.
     placeOff(s, a) {
@@ -120,18 +125,20 @@
       if (typeof a.group !== 'string' || !a.group) return;
       const p = panelOf(s, a.group);
       p.open = true;
+      delete p.hidden;
       // its place, when the page names it: shown again if Place on panel had it off, and the players have seen it,
       // so wrap-up can offer to publish it
       if (typeof a.place === 'string' && a.place) { p.placeOff = false; markShown(s, a.place, at); }
     },
     // Off the players' screen: the panel and what the GM put on it. Never while the running fight shows on it; a panel
-    // PCs stand at stays (theirs), only no longer held open.
+    // PCs stand at is hidden (Ant, Session 17: the ✕ took nothing off while PCs stood there), kept to bring back.
     closePanel(s, a) {
-      if (typeof a.group !== 'string' || !a.group || !isObj(s.panels) || !isObj(s.panels[a.group])) return;
+      if (typeof a.group !== 'string' || !a.group) return;
       if (s.fight && Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group)) return;
       const here = Object.values(isObj(s.positions) ? s.positions : {}).some((p) => p && !p.off && (p.beat === a.group || p.spot === a.group));
-      if (here) { s.panels[a.group].open = false; return; }
-      delete s.panels[a.group];
+      // a panel PCs stand at may have no entry yet (it showed by default): made, hidden
+      if (here) { const p = panelOf(s, a.group); p.open = false; p.hidden = true; return; }
+      if (isObj(s.panels)) delete s.panels[a.group];
     },
   };
 

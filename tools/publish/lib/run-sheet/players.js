@@ -33,7 +33,14 @@ const PERSON = new Set(['npc', 'creature', 'pc']);
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const has = (o, k) => Boolean(o) && Object.prototype.hasOwnProperty.call(o, k);
-const firstWord = (s) => String(s || '').trim().split(/\s+/)[0] || '';
+// A PC's short name: its first word, past any title (Session 17: "Viscount Adrien de Montferrand" is Adrien, "Havildar
+// Pratap Singh" is Pratap); a name that is only titles keeps its first word. The GM page's `first` keeps the same list.
+const TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
+const firstWord = (s) => {
+  const w = String(s || '').replace(/[*_]/g, '').trim().split(/\s+/).filter(Boolean);
+  const i = w.findIndex((x) => !TITLE.test(x));
+  return w[i < 0 ? 0 : i] || '';
+};
 const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
 function layoutOf(n) {
@@ -146,9 +153,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
   const order = orderOf();
 
   // every panel the players see: each group of PCs, and each place the GM put up by itself (#914)
-  const groups = groupsOf(model, st, { open: true });
+  const all = groupsOf(model, st, { open: true });
   // every group holding a ticked PC shows the order, not only the groups the fight was started with (proof M2)
-  const fightGroups = order ? FM.fightGroupKeys(st.fight, groups) : [];
+  const fightGroups = order ? FM.fightGroupKeys(st.fight, all) : [];
+  // a panel the GM took off (hidden) stays off, unless the running fight shows on it
+  const groups = all.filter((g) => !g.hidden || fightGroups.includes(g.key));
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};
     let back = { backdrop: null, caption: null };

@@ -389,6 +389,15 @@ describe('the players\' view', () => {
     assert.deepEqual(view(s).panels[0].pcs, [{ name: 'Ada', pic: pic('_attachments/ada.png') }, { name: 'Ben', pic: null }]);
   });
 
+  // Session 17: a PC whose note's name opens with a title is called by the name after it, bold markers dropped
+  it('a PC\'s short name skips a title', () => {
+    const s = move(fresh(), ADA, FIGHT);
+    for (const [h1, want] of [['**Viscount Adrien de Montferrand**', 'Adrien'], ['Havildar Pratap Singh', 'Pratap'], ['Lieutenant Nathaniel Holt', 'Nathaniel']]) {
+      const m = reread(ADA, (t) => t.replace('type: pc', `type: pc\nname: "${h1}"`));
+      assert.equal(view(s, m).panels[0].pcs[0].name, want, h1);
+    }
+  });
+
   it('a renamed PC\'s name follows the note', () => {
     const m = reread(ADA, (t) => t.replace('type: pc', 'type: pc\nname: Adelaide Moss'));
     const s = move(fresh(), ADA, FIGHT);

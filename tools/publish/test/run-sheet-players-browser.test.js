@@ -152,6 +152,31 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
     });
   });
 
+  // Ant, Session 17: a crowded panel (6 PCs, 12 people) ran off the bottom of the screen. Its faces shrink until all fit.
+  it('a crowded panel fits everyone inside it, at one, two, four and six panels', async () => {
+    const crowd = (n, campaign) => {
+      const v = makeView(n, { campaign, names: ['Adrien de Montferrand', 'Emma Wentworth', 'Freddy Cavendish', 'Georgiana Wentworth', 'Havildar Pratap Singh', 'Katherine Ward'] });
+      for (const p of v.panels) p.people = Array.from({ length: 12 }, (_, i) => ({ name: `Hunt guest ${i + 1}`, pic: null }));
+      return v;
+    };
+    const box = { view: crowd(1, 'Crowd 1') };
+    const { run, show } = await viewServer(box);
+    await withPage({ width: 1920, height: 1080 }, async (page) => {
+      await page.goto(`${run.base}/players?probe=1`);
+      for (const n of [1, 2, 4, 6]) {
+        if (n > 1) await show(crowd(n, `Crowd ${n}`));
+        const p = await drawn(page, `Crowd ${n}`);
+        assert.strictEqual(p.overflow, 0, `${n} panels: everyone inside`);
+        // every tile wholly inside its panel
+        const out = await page.evaluate(`Array.from(document.querySelectorAll('.panel')).flatMap((pn) => { const b = pn.getBoundingClientRect(); return Array.from(pn.querySelectorAll('.tile'), (t) => t.getBoundingClientRect()).filter((r) => r.bottom > b.bottom + 1 || r.right > b.right + 1); }).length`);
+        assert.strictEqual(out, 0, `${n} panels: no tile past its panel`);
+        assert.ok(p.faceMinPx >= 16, `faces ${p.faceMinPx}`);
+        await shot(page, `crowd-n${n}`);
+      }
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
   it('three to eight: the decision 11 sizes', async () => {
     const box = { view: makeView(3) };
     const { run, show } = await viewServer(box);
@@ -214,7 +239,10 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
       const p = await drawn(page, 'Test 9');
       assert.strictEqual(p.panels, 9);
       assert.strictEqual(await page.evaluate('document.querySelectorAll(".panel:not(.ordp)").length'), 9);
-      assert.ok(p.faceMinPx >= 88 && p.nameMinPx >= 20);
+      // Session 17 changed this on purpose: at nine panels and the order, 88 px faces ran past each panel (its caption was
+      // cut off); they now shrink to fit, and nothing is clipped
+      assert.strictEqual(p.overflow, 0);
+      assert.ok(p.faceMinPx >= 56 && p.nameMinPx >= 12, `${p.faceMinPx} / ${p.nameMinPx}`);
       assert.strictEqual(await page.evaluate('document.documentElement.scrollHeight <= window.innerHeight'), true);
       await shot(page, 'n9');
       // twelve, to be sure none is dropped
@@ -317,10 +345,32 @@ describe('the players\' page in a browser', { skip: browserSkip() }, () => {
     });
   });
 
+  // Ant, Session 17: "Turn order by DEX" with 6 PCs and 10 or more foes ran off the bottom; it shrinks to fit
+  it('a long turn order shrinks until every row is inside its panel', async () => {
+    const long = (n) => { const v = makeView(n, { campaign: `Long ${n}`, orderOn: [0] }); const r = v.panels[0].order.rows; for (let i = 0; i < 10; i++) r.push(foeR(`Beater ${i + 1}`, false, i % 4)); for (let i = 0; i < 4; i++) r.push(pcR(`PC ${i + 1}`, 10 + i, false, [8, 12])); return v; };
+    const box = { view: long(1) };
+    const { run, show } = await viewServer(box);
+    // a 1080p screen at one, two and four places; a 720p one at one place (past that a few figures are pixels, not type)
+    for (const [width, height, ns] of [[1920, 1080, [1, 2, 4]], [1280, 720, [1]]]) {
+      await withPage({ width, height }, async (page) => {
+        await page.goto(`${run.base}/players?probe=1`);
+        for (const n of ns) {
+          await show(long(n));
+          await drawn(page, `Long ${n}`);
+          const m = await page.evaluate(`(() => { const g = document.querySelector(".ord .grid"); const b = g.getBoundingClientRect(); const rows = Array.from(g.querySelectorAll(".row")); return { rows: rows.length, out: rows.filter((r) => r.getBoundingClientRect().bottom > b.bottom + 1).map((r) => [r.textContent.slice(0, 20), r.getBoundingClientRect().bottom, b.bottom]), scrolled: g.scrollTop, ord: document.querySelector(".ord").style.cssText, last: rows[rows.length - 1].textContent.slice(0, 20) }; })()`);
+          assert.ok(m.rows >= 23, JSON.stringify(m));
+          assert.deepStrictEqual([m.out.length, m.scrolled], [0, 0], `${n} places at ${width}: every row inside ${JSON.stringify(m)}`);
+          await shot(page, `long-order-${n}-${width}`);
+        }
+      });
+    }
+  });
+
   it('a long order keeps the current turn in sight', async () => {
     const view = makeView(1, { campaign: 'Long', orderOn: [0] });
     const rows = [];
-    for (let i = 0; i < 30; i++) rows.push(i % 3 ? foeR(`Frost Wolf ${i + 1}`, i === 26, 0) : pcR(`Ada ${i + 1}`, 40 - i, i === 26, [9, 11]));
+    // Session 17: an order shrinks to fit, so only one past the smallest type (80 rows) still scrolls
+    for (let i = 0; i < 80; i++) rows.push(i % 3 ? foeR(`Frost Wolf ${i + 1}`, i === 70, 0) : pcR(`Ada ${i + 1}`, 90 - i, i === 70, [9, 11]));
     view.panels[0].order.rows = rows;
     const box = { view };
     const { run } = await viewServer(box);

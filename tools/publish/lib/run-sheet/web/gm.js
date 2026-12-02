@@ -64,7 +64,9 @@
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const stem = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
-  const first = (n) => String(n || '').split(' ')[0];
+  // a PC's short name, past any title (Session 17: Viscount Adrien is Adrien); players.js keeps the same list
+  const TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
+  const first = (n) => { const w = String(n || '').split(' ').filter(Boolean); const i = w.findIndex((x) => !TITLE.test(x)); return w[i < 0 ? 0 : i] || ''; };
   const encodePath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
   const picUrl = (p) => (p ? `/vault/${encodePath(p)}` : null);
   const hhmm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toTimeString().slice(0, 5); };
@@ -496,7 +498,9 @@
   const groups = () => (SHOW && G.model && G.state ? SHOW.groupsOf(G.model, G.state) : []);
   // Every panel on the players' screen (#914): the groups of PCs and each place the GM put up by itself, as players.js
   // draws them. Show goes to one of these; Where they are and Move them stay with the groups of PCs.
-  const panels = () => (SHOW && G.model && G.state ? SHOW.groupsOf(G.model, G.state, { open: true }) : []);
+  // what is up on the players' screen; allPanels also has the ones the GM took off with PCs still there (hidden)
+  const allPanels = () => (SHOW && G.model && G.state ? SHOW.groupsOf(G.model, G.state, { open: true }) : []);
+  const panels = () => allPanels().filter((g) => !g.hidden || (G.state.fight && (G.state.fight.groups || []).includes(g.key)));
   const panelOf = (g) => (G.state.panels && G.state.panels[g]) || { people: [], backdrop: null, placeOff: false };
   // The focused group (plan decision 12): the last group whose beat the GM touched, else the first group.
   function focusedGroup(gs = panels()) {
@@ -1862,17 +1866,22 @@
   const pvHost = pvbox.querySelector('#pv');
   // Under the preview: each panel's Shown backdrop, with a way back to the group's own place.
   function previewControls(d) {
-    const gs = panels();
-    if (!gs.length) return `<p class="note"><b>Nothing is on the players' screen</b>: they see the campaign's name. ${REC() ? 'Place someone, or press Show on a place' : 'Press Show on a beat or a picture to put it up, or place a PC at a beat'}.</p>`;
-    const f = focusedGroup(gs);
-    return `<ul class="pvlist">${gs.map((g) => {
+    const up = panels();
+    const gs = allPanels();
+    if (!up.length && !gs.length) return `<p class="note"><b>Nothing is on the players' screen</b>: they see the campaign's name. ${REC() ? 'Place someone, or press Show on a place' : 'Press Show on a beat or a picture to put it up, or place a PC at a beat'}.</p>`;
+    const f = focusedGroup(up);
+    const none = up.length ? '' : '<p class="note"><b>Nothing is on the players\' screen</b>: they see the campaign\'s name.</p>';
+    return `${none}<ul class="pvlist">${gs.map((g) => {
       const pn = panelOf(g.key);
+      // taken off with PCs still there (Ant, Session 17): named, with Show to put it back
+      if (!up.includes(g)) return `<li class="off"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a> <span class="note">· off the players' screen</span> <button type="button" class="mini" data-popen="${esc(g.key)}" title="Put this panel back on the players' screen">Show</button></li>`;
       const typed = pn.backdrop ? G.state.improvised.find((i) => i.key === pn.backdrop && i.newPlace) : null;
-      const back = pn.backdrop ? ` · <span class="muted">behind:</span> ${esc(typed ? typed.title : showableMaps().includes(pn.backdrop) ? mapName(pn.backdrop) : nameOf(pn.backdrop))} <button type="button" class="mini" data-unback="${esc(g.key)}" title="Back to the group's own place">✕</button>` : '';
+      const back = pn.backdrop ? ` · <span class="muted">behind:</span> ${esc(typed ? typed.title : showableMaps().includes(pn.backdrop) ? mapName(pn.backdrop) : nameOf(pn.backdrop))}` : '';
       // a place up by itself says so, and it, or a panel held open after its PCs left, comes off with ✕ (#914)
       const alone = !g.pcs.length ? ' <span class="note">· nobody here yet</span>' : '';
       const inFight = Boolean(G.state.fight && (G.state.fight.groups || []).includes(g.key));
-      const close = pn.open === true ? (inFight ? ' <span class="note">· in the fight</span>' : ` <button type="button" class="mini" data-pclose="${esc(g.key)}" title="Take this panel off the players' screen">✕</button>`) : '';
+      // one ✕ a panel (Ant, Session 17: two ✕ read as the same, and a panel PCs stood at had none): it all comes off
+      const close = inFight ? ' <span class="note">· in the fight</span>' : ` <button type="button" class="mini" data-pclose="${esc(g.key)}" title="Take this panel off the players' screen">✕</button>`;
       return `<li class="${g.key === f ? 'focus' : ''}"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a>${alone}${g.key === f ? ' <span class="note">· Show goes here</span>' : ''}${back}${close}</li>`;
     }).join('')}</ul>`;
   }
@@ -1907,6 +1916,9 @@
     pvKey = key;
     host.style.height = `${Math.round(hgt * PV_SCALE)}px`;
     root.innerHTML = `<link rel="stylesheet" href="/players/players.css"><style>${PV_CSS}</style><div class="pvbox" style="width:${w}px;height:${hgt}px">${R.renderPlayers(view)}</div>`;
+    // the preview fits its crowded panels as the players' screen does, once the players' stylesheet has its sizes
+    const css = root.querySelector('link');
+    if (R.fitPanels) { R.fitPanels(root); if (css) css.addEventListener('load', () => R.fitPanels(root), { once: true }); }
     // a ✕ on each person, when the panel's people line up with the state's (else the view is a step behind)
     const gs = panels();
     const drawn = root.querySelectorAll('.panel');
@@ -2874,6 +2886,7 @@
     if (t.id === 'threadsFresh') { G.threads = undefined; loadThreads(true); update(); return; }
     if (t.id === 'newPlaceGo') { const i = $('#newPlace'); const v = i ? i.value : ''; if (i) i.value = ''; addPlaceNow(v); return; }
     if (d.pclose) { act({ type: 'closePanel', group: d.pclose }); return; }
+    if (d.popen) { touch(d.popen); act({ type: 'openPanel', group: d.popen }); return; }
     if (d.movepick) { moveGroup(d.moveg, { note: d.movepick }); return; }
     if (d.movenew !== undefined) { moveGroup(d.moveg, { name: d.movenew }); return; }
     if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to }); return; }

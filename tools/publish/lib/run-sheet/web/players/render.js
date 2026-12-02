@@ -123,5 +123,46 @@
     return `<div class="mon ${layoutFor(panels.length + 1)} fight">${panels.map(panel).join('')}${order(fight.order)}</div>`;
   }
 
-  return { renderPlayers, esc };
+  // A crowded panel's faces and names shrink until everyone fits inside it (Ant, Session 17: 6 PCs and 12 people ran
+  // off the bottom). The layout's sizes are the most a face gets; each panel is fitted on its own, by halving between
+  // the smallest face (16px) and that. Run after every draw and resize; a place with no DOM (the tests' node) skips it.
+  function fitPanels(root) {
+    if (!root || typeof root.querySelectorAll !== 'function' || typeof getComputedStyle !== 'function') return;
+    for (const sc of root.querySelectorAll('.panel:not(.ordp) > .scene')) {
+      const box = sc.parentElement;
+      sc.style.removeProperty('--face');
+      sc.style.removeProperty('--name');
+      const fits = () => sc.scrollHeight <= box.clientHeight + 1 && sc.scrollHeight <= sc.clientHeight + 1;
+      if (!box.clientHeight || fits()) continue;
+      const cs = getComputedStyle(sc);
+      const face = parseFloat(cs.getPropertyValue('--face')) || 88;
+      const name = parseFloat(cs.getPropertyValue('--name')) || 20;
+      const set = (f) => { sc.style.setProperty('--face', `${f}px`); sc.style.setProperty('--name', `${Math.max(11, (name * f) / face)}px`); };
+      let lo = 16;
+      let hi = face;
+      for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; set(mid); if (fits()) lo = mid; else hi = mid; }
+      set(Math.floor(lo));
+    }
+    // the turn order too (Ant, Session 17: 6 PCs and 10 foes ran off the bottom): its rows and type shrink until the
+    // whole list fits its panel, down to 6px; past that the current turn is kept in sight by scrolling, as before
+    for (const ord of root.querySelectorAll('.panel.ordp > .ord')) {
+      const grid = ord.querySelector('.grid');
+      ord.style.removeProperty('--ord');
+      if (!grid) continue;
+      const fits = () => {
+        const rows = grid.querySelectorAll('.row');
+        const last = rows[rows.length - 1];
+        return grid.scrollHeight <= grid.clientHeight + 1 && (!last || last.getBoundingClientRect().bottom <= grid.getBoundingClientRect().bottom + 1);
+      };
+      if (!ord.clientHeight || fits()) continue;
+      const size = parseFloat(getComputedStyle(ord).fontSize) || 20;
+      const set = (f) => ord.style.setProperty('--ord', `${f}px`);
+      let lo = 6;
+      let hi = size;
+      for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; set(mid); if (fits()) lo = mid; else hi = mid; }
+      set(Math.floor(lo * 10) / 10);
+    }
+  }
+
+  return { renderPlayers, fitPanels, esc };
 }));

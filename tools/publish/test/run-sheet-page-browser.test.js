@@ -456,13 +456,15 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       assert.ok(!names.includes('Hidden Abbot'), 'a withheld name never goes up');
       assert.strictEqual(p.view.panels[0].caption, 'The Gate');
       await shot(page, 'show-beat-1449');
-      // Shown, the beat's button is Hide; Hide takes its place and people off, and the PCs standing there keep their panel
+      // Shown, the beat's button is Hide; Hide takes the whole panel off, PCs standing there or not (Ant, Session 17: a PC
+      // not shown is simply not shown), and the list under the preview offers it back
       assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Hide'), 'Show turned to Hide');
       await click(page, `${beatSel(b.key)} .bbtns [data-hidebeat]`);
-      p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].people.length === 0 && !v.panels[0].caption');
-      assert.ok(p.view.panels[0].pcs.length > 0, 'the PCs keep their panel');
+      p = await viewOf(page, 'v.panels.length === 0');
       const st = (await api(run, 'GET', '/api/state')).state;
       assert.strictEqual(st.panels[b.key].placeOff, true);
+      assert.strictEqual(st.panels[b.key].hidden, true);
+      await page.waitFor(`document.querySelector('#pvctl [data-popen="${b.key}"]')`);
       assert.ok((await buttonsIn(page, `${beatSel(b.key)} .bbtns`)).includes('Show'), 'Hide turned back to Show');
       await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
       // the scene comes back; its people wait to be Shown again
@@ -597,7 +599,7 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       // the people went up one by one: the preview has caught up when it holds as many as the view
       await page.waitFor(`document.querySelector("#pv").shadowRoot.querySelectorAll(".mon .panel .ppl .tile").length === ${view.panels[0].people.length}`);
       const drawn = await page.evaluate(`(() => { const m = document.querySelector("#pv").shadowRoot.querySelector(".mon").cloneNode(true);
-        m.querySelectorAll(".x").forEach((x) => x.remove()); return m.outerHTML; })()`);
+        m.querySelectorAll(".x").forEach((x) => x.remove()); m.querySelectorAll(".scene[style]").forEach((x) => x.removeAttribute("style")); return m.outerHTML; })()`);
       assert.strictEqual(drawn, renderPlayers(view), 'the preview draws the same view with the same code');
       const box = await page.evaluate('(() => { const r = document.querySelector("#pv").getBoundingClientRect(); return { w: r.width, right: r.right }; })()');
       assert.ok(box.right <= 1449, `the preview fits the window (${JSON.stringify(box)})`);
