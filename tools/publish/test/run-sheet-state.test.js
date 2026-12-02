@@ -156,7 +156,7 @@ describe('run sheet state', () => {
     assert.strictEqual(RS.derive(model, run([{ type: 'stop', beat: null }], s)).stopped, null);
   });
 
-  it('moving a PC to a hub spot and off-screen', () => {
+  it('moving a PC to a hub spot; an old page\'s off leaves them not placed', () => {
     const spot = HUB.spots[0];
     let s = run([{ type: 'move', pc: ADA, to: to(HUB, spot.key) }]);
     let w = RS.derive(model, s).whereEnded.find((x) => x.pc === ADA);
@@ -168,8 +168,10 @@ describe('run sheet state', () => {
     assert.strictEqual(w.place, HUB.place);
     assert.strictEqual(w.spot.name, words.name);
     s = run([{ type: 'move', pc: ADA, to: 'off' }], s);
-    assert.strictEqual(RS.derive(model, s).whereEnded.find((x) => x.pc === ADA).status, 'off');
-    assert.deepStrictEqual(s.positions[ADA], { off: true });
+    // #961: no Off-screen; an old page's 'off' leaves the PC not placed, and a saved one reads so
+    assert.strictEqual(RS.derive(model, s).whereEnded.find((x) => x.pc === ADA).status, 'unplaced');
+    assert.strictEqual(s.positions[ADA], undefined);
+    assert.deepStrictEqual(RS.upgrade({ ...RS.emptyState({}), positions: { [ADA]: { off: true }, [BEN]: { beat: GATE.key, spot: null } } }).positions, { [BEN]: { beat: GATE.key, spot: null } });
     // moveAll places the named PCs together
     s = run([{ type: 'moveAll', to: to(GATE), pcs: [ADA, BEN] }]);
     assert.deepStrictEqual(RS.derive(model, s).whereEnded.map((x) => x.status), ['beat', 'beat']);

@@ -911,7 +911,8 @@ describe('10c: the folds', { skip: browserSkip() }, () => {
       await tap(page, '#fEnd');
       p = await until(page, '!p.fight && p.layout.railW === 220');
       const rail = await page.evaluate('({ faces: document.querySelectorAll("#rail .fc .face").length, off: document.querySelectorAll("#rail [data-off]").length })');
-      assert.ok(rail.faces >= 2 && rail.off >= 2, `faces and Off-screen buttons back: ${JSON.stringify(rail)}`);
+      // #961: no Off-screen buttons
+      assert.ok(rail.faces >= 2 && rail.off === 0, `faces back, no Off-screen buttons: ${JSON.stringify(rail)}`);
       // folded out of a fight, it stays folded there only
       await tap(page, '#railFold');
       p = await until(page, 'p.layout.railW === 28');

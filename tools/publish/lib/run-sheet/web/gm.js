@@ -950,7 +950,6 @@
     if (REC()) return recordRailHTML(d);
     const faces = (list) => (list.length ? `<span class="fc">${list.map((p) => face(p.note)).join('')}</span>` : '');
     const beats = d.beats.filter((b) => !b.contingency).concat(d.beats.filter((b) => b.contingency));
-    const off = pcs().filter((p) => { const x = posOf(p.note); return x && x.off; });
     const unplaced = pcs().filter((p) => !posOf(p.note));
     let h = '<button type="button" class="railstrip" id="railOpen" title="Open the run list" aria-label="Open the run list">⟩</button>';
     h += '<div class="hd rhd">Run sheet<button type="button" id="railFold" title="Fold the run list to a thin strip" aria-label="Fold the run list">⟨</button></div>';
@@ -962,9 +961,6 @@
       const here = pcsAtBeat(b.key);
       return `<a class="b ${here.length ? 'here' : ''} ${b.impro ? 'impro' : ''}" data-go="beat:${esc(b.key)}" data-railbeat="1">${esc(b.contingency ? `If: ${b.title}` : b.title)}${faces(here)}</a>`;
     }).join('');
-    h += `<a class="b ${off.length ? 'here' : ''}" title="A PC in no beat (asleep, elsewhere)">Off-screen${faces(off)}</a>`;
-    const canGoOff = pcs().filter((p) => !off.includes(p));
-    if (canGoOff.length) h += `<div class="offs">${canGoOff.map((p) => `<button class="mini" type="button" data-off="${esc(p.note)}" title="Move ${esc(nameOf(p.note))} off-screen">${esc(first(nameOf(p.note)))}</button>`).join('')}</div>`;
     if (unplaced.length) h += `<a class="b" title="PCs the sheet has not placed at any beat yet">Not placed yet${faces(unplaced)}</a>`;
     h += RAIL_END.map(([id, t]) => `<a data-go="${id}">${t}</a>`).join('');
     return h + oneSectionBox();
@@ -1044,7 +1040,7 @@
     h += '<div class="hd rhd">Run sheet<button type="button" id="railFold" title="Fold the run list to a thin strip" aria-label="Fold the run list">⟨</button></div>';
     h += pinnedHTML();
     h += '<a data-go="where">Where they are</a>';
-    // the same groups as Where they are, each focusable, then the PCs off-screen
+    // the same groups as Where they are, each focusable
     const rows = whereGroups();
     const f = recFocus();
     const faces = (list) => `<span class="fc">${list.map((p) => face(p)).join('')}</span>`;
@@ -1054,8 +1050,6 @@
       const at = note ? nameOf(note) : (b ? b.title : '');
       return `<a class="b rg ${rows.length > 1 && g.key === f ? 'here' : ''}" data-pgroup="${esc(g.key)}" tabindex="0" role="link" title="Rank the cards around this group">${esc(at || '—')}${faces(g.pcs)}</a>`;
     }).join('');
-    const off = pcs().filter((p) => { const x = posOf(p.note); return x && x.off; }).map((p) => p.note);
-    if (off.length) h += `<div class="b rg">Off-screen${faces(off)}</div>`;
     h += '<a data-go="coming">Coming up</a>';
     // one section at a time (#918): every section has its link, the cards' own and the two folded below them too
     const one = oneSection();
@@ -1107,23 +1101,14 @@
     // (#897 a), quietly, as Fight here does; opening the page places nobody
     const show = g.key === CREW && note && (G.model.placeKeys || {})[note]
       ? ' <button type="button" class="mini" data-wshow="" title="Put the crew on the players\' screen at this place (logs no move)">Show on players\' screen</button>' : '';
-    // each PC a chip: picked, Move them moves the picked ones alone; "off" sends that PC off-screen (the rail's own action)
+    // each PC a chip: picked, Move them moves the picked ones alone (#961: no Off-screen; a PC not shown is just not shown)
     const chip = (p) => {
       const on = (G.ui.picked || {})[p] === g.key;
       const nm = nameOf(p);
-      return `<span class="pchip ${on ? 'on' : ''}"><button type="button" class="pick ${on ? 'on' : ''}" data-wpick="${esc(p)}" data-wrowkey="${esc(g.key)}" aria-pressed="${on}" title="${on ? `Picked: Move them moves the picked PCs. Click: unpick ${esc(nm)}` : `Pick ${esc(nm)}: Move them then moves the picked PCs alone`}">${face(p)}${esc(first(nm))}</button><button type="button" class="mini off" data-off="${esc(p)}" title="Move ${esc(nm)} off-screen" aria-label="${esc(nm)} off-screen">off</button></span>`;
+      return `<span class="pchip ${on ? 'on' : ''}"><button type="button" class="pick ${on ? 'on' : ''}" data-wpick="${esc(p)}" data-wrowkey="${esc(g.key)}" aria-pressed="${on}" title="${on ? `Picked: Move them moves the picked PCs. Click: unpick ${esc(nm)}` : `Pick ${esc(nm)}: Move them then moves the picked PCs alone`}">${face(p)}${esc(first(nm))}</button></span>`;
     };
     const lead = many ? `<a class="lk wfocus" data-pgroup="${esc(g.key)}" tabindex="0" role="link" title="Rank the cards and places around this group">${focus ? 'Focused' : 'Focus'}</a>` : '';
     return `<li class="wrow ${many && focus ? 'focus' : ''}" data-wrow="${esc(g.key)}"><span class="who">${g.pcs.map(chip).join('')}</span> <span class="at">at ${place}${from}</span>${show}${lead ? ` ${lead}` : ''} <span class="wact">${moveBoxHTML(g.key, 'where')}${fight ? ` <span class="wbtns">${fight}</span>` : ''}</span></li>`;
-  }
-  // Off-screen PCs (asleep, elsewhere): a quiet line, each with "back" to the focused row.
-  function offHTML() {
-    const off = pcs().filter((p) => { const x = posOf(p.note); return x && x.off; });
-    if (!off.length) return '';
-    // "back" only where there is somewhere to go (fix round 3): else the line says how to make one
-    const can = Boolean(backTarget());
-    const back = (p) => (can ? ` <button type="button" class="mini" data-wback="${esc(p.note)}" title="Bring ${esc(nameOf(p.note))} back to the focused group">back</button>` : '');
-    return `<p class="woff note" id="woff">Off-screen: ${off.map((p) => `<span class="pchip">${face(p.note)}${esc(first(nameOf(p.note)))}${back(p)}</span>`).join(' ')}${can ? '' : ' <span class="muted">back: Move them first</span>'}</p>`;
   }
   // A pick holds only while its PC stands in the row it was picked in: a PC moved by any route (Move them, Fight here,
   // the rail, another window) is unpicked (fix round 3). Run before each redraw (update), never inside it: a redraw
@@ -1138,33 +1123,10 @@
   }
   function recordWhereHTML(d) {
     const rows = whereGroups();
-    if (!rows.length) return (pcs().length ? '<p class="muted">Every PC is off-screen.</p>' : '<p class="muted">No party given: start the sheet with <code>gma table</code> to have the PCs on it.</p>') + offHTML();
+    if (!rows.length) return pcs().length ? '<p class="muted">Nobody is placed.</p>' : '<p class="muted">No party given: start the sheet with <code>gma table</code> to have the PCs on it.</p>';
     const f = recFocus();
-    return `<ul class="where-rec">${rows.map((g) => whereRowHTML(g, d, rows.length > 1, g.key === f)).join('')}</ul>${offHTML()}`;
+    return `<ul class="where-rec">${rows.map((g) => whereRowHTML(g, d, rows.length > 1, g.key === f)).join('')}</ul>`;
   }
-  // "back" for an off-screen PC: to the focused group's place (the Here strip's own `move`); to the crew not placed yet,
-  // where the record has them; with no group at all, where the record has the crew.
-  // Where "back" goes: the focused placed group, else (the crew not placed yet, or nobody placed) where the record has the
-  // crew, if the sheet knows that place; null when there is nowhere.
-  function backTarget() {
-    const f = recFocus();
-    const g = f && f !== CREW ? groupByKey(f) : null;
-    if (g) return { group: g };
-    const at = crewPlace();
-    return at && (G.model.placeKeys || {})[at] ? { record: at } : null;
-  }
-  function bringBack(pc) {
-    const t = backTarget();
-    if (!t) return;
-    if (t.group) {
-      const b = D().beats.find((x) => x.key === t.group.beat);
-      act({ type: 'move', pc, to: { beat: t.group.beat, spot: t.group.spot || null, title: b ? b.title : '' } });
-      return;
-    }
-    // that PC alone, where the record has the crew: the others stay where the record has them, unplaced
-    placeAtRecord([pc]);
-  }
-
   const listHTML = (htmls) => `<ul>${htmls.map((x) => `<li>${x}</li>`).join('')}</ul>`;
   // Tonight's jots, newest first: a night with no Plan has no beat to hold them (audit S4, ruling 2)
   function tonightHTML() {
@@ -1796,7 +1758,6 @@
 
   const whereText = (w) => {
     if (w.status === 'unplaced') return 'not placed';
-    if (w.status === 'off') return 'off-screen';
     return w.title || '';
   };
   // The vitals columns after Who: the system's, from the ontology (model.rules.vitals; the reader gives D&D's for a
@@ -2917,14 +2878,12 @@
     if (d.movenew !== undefined) { moveGroup(d.moveg, { name: d.movenew }); return; }
     if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to }); return; }
     if (d.all) { const to = JSON.parse(d.all); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'moveAll', pcs: pcs().map((p) => p.note), to }); return; }
-    if (d.off) { if (G.ui.picked) delete G.ui.picked[d.off]; act({ type: 'move', pc: d.off, to: 'off' }); return; }
     if (d.wpick) {
       G.ui.picked = G.ui.picked || {};
       if (G.ui.picked[d.wpick] === d.wrowkey) delete G.ui.picked[d.wpick]; else G.ui.picked[d.wpick] = d.wrowkey;
       update();
       return;
     }
-    if (d.wback) { bringBack(d.wback); return; }
     if (d.wshow !== undefined) { placeCrew(); return; }
     if (d.pt || d.ptalt) {
       const key = d.pt || d.ptkey;

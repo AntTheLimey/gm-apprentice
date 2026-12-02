@@ -84,7 +84,6 @@ img { max-width: 100%; }
 .rail .fc { display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: -3px; flex-wrap: wrap; }
 .rail .fc .face { width: 16px; height: 16px; font-size: .55rem; }
 .rail .hd { font: 500 .68rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 12px 6px 4px; }
-.rail .offs { padding: 2px 6px 0 14px; display: flex; flex-wrap: wrap; gap: 2px; }
 .sheet { padding: 14px 20px 120px; min-width: 0; }
 /* the right column: the players' screen preview, or a part's own (the fight view) */
 .side { position: sticky; top: var(--toph); height: calc(100vh - var(--toph)); overflow: auto; border-left: 1px solid var(--line); padding: 12px 12px 30px; min-width: 0; font-size: .86rem; }
@@ -700,14 +699,12 @@ ol.to .defs input.typed.sm { width: calc(6ch + 8px); }
 .card.lead .lbl { font: 600 .72rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .src { font-size: .75rem; color: var(--muted); white-space: nowrap; }
 #rleft { margin: 0 0 14px; }
-/* Where they are's PC chips (fix round 1): pick one to move it alone, or send it off-screen */
+/* Where they are's PC chips (fix round 1): pick one to move it alone */
 .where-rec .who { flex-wrap: wrap; gap: 4px; }
 .pchip { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .pchip .pick { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 2px; border-radius: 999px; font-size: .86rem; }
 .pchip .pick .face { width: 20px; height: 20px; font-size: .62rem; }
-.pchip .off { font-size: .7rem; padding: 0 5px; color: var(--muted); }
 .where-rec .wfocus { font-size: .8rem; }
-.woff { margin: 6px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .rail .rg { display: flex; flex-wrap: wrap; align-items: center; }
 
 /* The find box (audit S3, P3, P4): under the rail's heading, its hits over the rail below it */

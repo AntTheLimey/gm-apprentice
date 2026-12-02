@@ -68,6 +68,8 @@
     for (const k of ['positions', 'visited', 'points', 'fired', 'loot', 'handouts']) {
       for (const [id, v] of Object.entries(out[k])) if (kind(v) !== 'object') throw bad(`${k}.${id} is ${kind(v)}, not object`);
     }
+    // #961: a PC a saved state has off-screen is simply not placed
+    if (Object.values(out.positions).some((v) => v.off)) out.positions = Object.fromEntries(Object.entries(out.positions).filter(([, v]) => !v.off));
     for (const [id, v] of Object.entries(out.brought)) {
       if (kind(v) !== 'array') throw bad(`brought.${id} is ${kind(v)}, not array`);
       entries(v, `brought.${id}`);
@@ -126,7 +128,8 @@
     move(s, a, at) {
       if (!a.pc) return;
       const to = a.to;
-      if (to === 'off' || (to && to.off)) { s.positions[a.pc] = { off: true }; return; }
+      // #961: no Off-screen; an old page's 'off' leaves the PC not placed
+      if (to === 'off' || (to && to.off)) { delete s.positions[a.pc]; return; }
       if (!to || !to.beat) return;
       s.positions[a.pc] = { beat: to.beat, spot: to.spot || null };
       if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at };
@@ -842,7 +845,6 @@
       const text = state.end.where[pc.note] || '';
       const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text };
       if (!pos) return r;
-      if (pos.off) return { ...r, status: 'off', title: 'Off-screen' };
       const beat = byKey.get(pos.beat);
       if (!beat) return { ...r, status: 'gone', title: '(gone from the Plan)' };
       const spot = pos.spot && (beat.spots || []).length > 1 ? (beat.spots.find((x) => x.key === pos.spot) || null) : null;
