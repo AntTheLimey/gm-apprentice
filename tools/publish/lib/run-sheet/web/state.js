@@ -132,6 +132,8 @@
       if (to === 'off' || (to && to.off)) { delete s.positions[a.pc]; return; }
       if (!to || !to.beat) return;
       s.positions[a.pc] = { beat: to.beat, spot: to.spot || null };
+      // a PC moving in brings a panel the GM had taken off back up (Ant, Session 17)
+      for (const k of [to.beat, to.spot]) if (k && s.panels && s.panels[k] && s.panels[k].hidden) delete s.panels[k].hidden;
       if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at };
       // a hub's spot keeps its own first arrival, for the Table Log's Places the party went (Task 13 proof)
       const v = s.visited[to.beat];

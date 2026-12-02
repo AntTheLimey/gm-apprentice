@@ -18,14 +18,19 @@
       return all.length ? Math.min(...all) : null;
     };
     const faceMinPx = px('.face', (e) => Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height));
-    const nameMinPx = px('.nm, .ord .who b', (e) => parseFloat(getComputedStyle(e).fontSize));
+    const nameMinPx = px('.nm', (e) => parseFloat(getComputedStyle(e).fontSize));
+    // the turn order's names, apart: a long order shrinks to fit its panel (Session 17)
+    const orderMinPx = px('.ord .who b', (e) => parseFloat(getComputedStyle(e).fontSize));
     document.body.dataset.probe = JSON.stringify({
       // the place panels; the turn order is a panel of its own (#897 b), counted apart
       panels: document.querySelectorAll('.panel:not(.ordp)').length,
       order: document.querySelectorAll('.panel.ordp').length,
       campaign: view ? view.campaign : null,
+      // the place panels whose people run past their bottom edge (Session 17): none, at any count
+      overflow: Array.from(document.querySelectorAll('.panel:not(.ordp) > .scene')).filter((s) => s.scrollHeight > s.parentElement.clientHeight + 1).length,
       faceMinPx: faceMinPx == null ? null : Math.round(faceMinPx * 10) / 10,
       nameMinPx: nameMinPx == null ? null : Math.round(nameMinPx * 10) / 10,
+      orderMinPx: orderMinPx == null ? null : Math.round(orderMinPx * 10) / 10,
       errors,
     });
   }
@@ -33,6 +38,7 @@
   function draw(next) {
     view = next;
     screen.innerHTML = R.renderPlayers(view);
+    R.fitPanels(screen);
     // a long order runs past its panel (nobody scrolls a screen on the wall): it is moved so the turn
     // being taken stays in sight, a third of the way down
     for (const li of screen.querySelectorAll('.ord .row.cur')) {
@@ -68,6 +74,9 @@
 
   window.addEventListener('error', (ev) => { errors.push(String(ev.message)); if (probing) measure(); });
   window.addEventListener('unhandledrejection', (ev) => { errors.push(String(ev.reason)); if (probing) measure(); });
+  // a window resized (the wall screen goes full-screen) fits its panels again
+  let fitting = 0;
+  window.addEventListener('resize', () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(() => { R.fitPanels(screen); if (probing) measure(); }); });
   if (probing) measure();
   load();
   listen();

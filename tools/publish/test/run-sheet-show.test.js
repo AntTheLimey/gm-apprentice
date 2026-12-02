@@ -119,15 +119,17 @@ describe('showing things to the players', () => {
     assert.equal(forPlayers(model, s, {}).panels.length, 2);
   });
 
-  it('closePanel takes an empty panel off; one with PCs stays theirs; never while the fight shows on it', () => {
+  // Session 17 changed this on purpose: a panel PCs stand at comes off the players' screen too, emptied (Ant: "If the
+  // panel is removed, everything on it is removed too")
+  it('closePanel takes a panel off, with PCs there too and everything on it; never while the fight shows on it', () => {
     let s = act(move(fresh(), ADA, HUB, SPOT2), { type: 'openPanel', group: FIGHT.key });
     s = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true });
     let t = act(s, { type: 'closePanel', group: FIGHT.key });
     assert.equal(t.panels[FIGHT.key], undefined, 'gone with its people');
     assert.equal(Show.groupsOf(model, t, { open: true }).length, 1);
     t = act(move(s, BEN, FIGHT), { type: 'closePanel', group: FIGHT.key });
-    assert.equal(t.panels[FIGHT.key].open, false, 'Ben stands there: the panel is his, no longer held open');
-    assert.deepEqual(t.panels[FIGHT.key].people, [GILT]);
+    assert.equal(t.panels[FIGHT.key].hidden, true, 'Ben stands there: the panel comes off all the same');
+    assert.deepEqual(t.panels[FIGHT.key].people, [], 'and its people with it');
     t = fightAt(s, FIGHT);
     const f = RS.reduce(t, { id: `a${++n}`, type: 'fightJoin', fight: t.fight.id, rows: [], tick: [], groups: [FIGHT.key] }, now());
     const u = act(f, { type: 'closePanel', group: FIGHT.key });
@@ -274,10 +276,30 @@ describe('showing things to the players', () => {
     s = move(fresh(), BEN, FIGHT);
     s = act(s, { type: 'showBeat', group: FIGHT.key, people: [GILT], place: GATE });
     s = act(s, { type: 'hideBeat', group: FIGHT.key });
+    // Ant, Session 17: with PCs there, Hide takes the panel off too; it is listed (hidden) to bring back
     assert.deepEqual(up(s), [FIGHT.key]);
-    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true });
+    assert.deepEqual(Show.groupsOf(model, s, { open: true }).map((g) => g.hidden), [true]);
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true, hidden: true });
+    // a PC moving in brings it back
+    s = move(s, ADA, FIGHT);
+    assert.equal(s.panels[FIGHT.key].hidden, undefined);
     const f = fightAt(act(move(fresh(), BEN, FIGHT), { type: 'show', group: FIGHT.key, note: GILT, on: true }), FIGHT);
     assert.deepEqual(act(f, { type: 'hideBeat', group: FIGHT.key }).panels[FIGHT.key].people, [GILT]);
+  });
+
+  // Ant, Session 17: the panel list's ✕ took nothing off while PCs stood there
+  it('✕ takes a panel off the players\' screen with PCs there; Show puts it back', () => {
+    let s = move(fresh(), BEN, FIGHT);
+    s = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true });
+    s = act(s, { type: 'backdrop', group: FIGHT.key, note: GATE });
+    s = act(s, { type: 'closePanel', group: FIGHT.key });
+    // everything on it went with it: Show puts up the PCs' bare panel, not the old people or picture
+    assert.deepEqual([s.panels[FIGHT.key].people, s.panels[FIGHT.key].backdrop], [[], null]);
+    assert.deepEqual(Show.groupsOf(model, s, { open: true }).map((g) => [g.key, g.hidden]), [[FIGHT.key, true]]);
+    const { forPlayers } = require('../lib/run-sheet/players');
+    assert.deepEqual(forPlayers(model, s, {}).panels, [], 'the players see nothing');
+    s = act(s, { type: 'openPanel', group: FIGHT.key });
+    assert.equal(forPlayers(model, s, {}).panels.length, 1);
   });
 
   // Codex's review: a beat whose place showed by default had no panel saved, so Hide did nothing; a PC in the fight
@@ -286,10 +308,11 @@ describe('showing things to the players', () => {
     let s = move(fresh(), BEN, FIGHT);
     assert.equal((s.panels || {})[FIGHT.key], undefined);
     s = act(s, { type: 'hideBeat', group: FIGHT.key });
-    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true });
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true, hidden: true });
     // Show brings the place back whatever Hide left
     s = act(s, { type: 'showBeat', group: FIGHT.key, people: [] });
     assert.equal(s.panels[FIGHT.key].placeOff, false);
+    assert.equal(s.panels[FIGHT.key].hidden, undefined);
     let f = fightAt(move(fresh(), BEN, FIGHT), FIGHT);
     f = move(f, BEN, HUB, SPOT1);
     f = act(f, { type: 'show', group: SPOT1, note: GILT, on: true });

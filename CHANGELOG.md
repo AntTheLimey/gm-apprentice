@@ -9,6 +9,15 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.188] - 2026-12-02
+
+### Fixed
+
+- Players' screen: a crowded panel's faces and names shrink until everyone fits inside it, at any count and any number of panels, the GM's preview too. Six PCs and twelve people no longer run off the bottom; nine panels no longer cut off their captions.
+- Run sheet: a PC's short name skips a title (Viscount Adrien de Montferrand is Adrien, Havildar Pratap Singh is Pratap) on the players' screen and the GM page.
+- Run sheet: one ✕ per panel under the preview, and it takes the panel off the players' screen with everyone and everything on it, PCs standing there or not (a beat's Hide does the same); only the GM page's list keeps it, with Show to put the PCs' bare panel back. The second ✕ beside a picture is gone.
+- Players' screen: a long turn order shrinks its rows and type until every row fits its panel (it was clipping its last rows); only a very long one still scrolls to keep the current turn in sight.
+
 ## [1.12.187] - 2026-12-02
 
 ### Removed
