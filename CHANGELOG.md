@@ -9,6 +9,13 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.193] - 2026-12-02
+
+### Added
+
+- Update step `entity-name`: an NPC, creature, place, item or other entity note with no name gets the name the run sheet already shows you for it. A place takes its first alias, else its folder (for an index note), else its file name. Anything else takes its file name. A note whose name may be a secret is left for you to name: one with a disguise (`unmasked_name`, `gm_aliases`), or with hidden GM text holding a `# heading` or, for a person, the name itself.
+- vault-check: an entity note with no name is an error, and `frontmatter --fix` fills it the same way. note-new fills the name of a new nameless entity note.
+
 ## [1.12.192] - 2026-12-02
 
 ### Fixed
