@@ -32,7 +32,8 @@ const stemName = (rel) => stemOf(rel).replace(/_+/g, ' ').replace(/\s+/g, ' ').t
 // and a heading's markup is dropped (`# **Viscount X**`, `# [[A|B]]`).
 function ownName(fm, body) {
   if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
-  const pub = strippedLines(String(body || '').split(/<!--\s*gm-only\s*-->/i)[0].replace(/\r/g, ''), false).lines;
+  // the whole body as the strip chain leaves it: a heading after a closed gm-only block is the players' (#975)
+  const pub = strippedLines(String(body || '').replace(/\r/g, ''), false).lines;
   // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name); a fence closes on a bare run
   // of its own marker at least as long as the one that opened it (`~~~html` inside `~~~md` is code)
   let fence = null;
