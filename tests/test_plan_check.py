@@ -1380,7 +1380,8 @@ class RunSheetChecksTests(unittest.TestCase):
                      "- Use [[Mickey Dunne]] stats for both.\n",
                      "- They have [[Mickey Dunne]]'s stats.\n",
                      "- Each fisherman: HP 11, Fighting (Brawl) 50%, gaff hook 1D6.\n",
-                     "- Stats: use the [[Mickey Dunne]] block without the shotgun.\n"):
+                     "- Stats: use the [[Mickey Dunne]] block without the shotgun.\n",
+                     "- Each cultist: STR (Strength) 65, HP (Hit Points) 12.\n"):
             with self.subTest(then=then):
                 rows = rows_for(self.found(contingency=self.CONTINGENCY.format(then=then)),
                                 "contingency-foes")
@@ -1402,7 +1403,8 @@ class RunSheetChecksTests(unittest.TestCase):
         quiet = ("- The bell rings; SAN 0/1 for anyone who hears it.\n"
                  "- Spot Hidden 40% or Listen 50% hears the boat first.\n"
                  "- Spot Hidden 40% finds the corpse; SAN 0/1 on seeing it.\n"
-                 "- The thing rises: SAN 1D6/1D20, POW 70 to look away.\n")
+                 "- The thing rises: SAN 1D6/1D20, POW 70 to look away.\n"
+                 "- Investigators roll DEX (grab the ledge) 50% to avoid falling.\n")
         self.assertEqual(rows_for(self.found(contingency=self.CONTINGENCY.format(then=quiet)),
                                   "contingency-foes"), [])
         crib = self.scene(rest="- Wachter: STR 75, DEX 85, HP 13, Armor 1.\n")

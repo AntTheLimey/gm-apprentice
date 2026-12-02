@@ -259,7 +259,28 @@ class ShapeTests(unittest.TestCase):
                  "### **Combat Skills**\n\n| Skill | Value |\n|---|---|\n"
                  "| Firearms (Handgun) | 55% |\n\n### **Weapons**\n\n"
                  "| Weapon | Damage |\n|---|---|\n| Pistol | 1D10 |")
-        self.assertIsNone(self.why(npc(body=sheet)))
+        self.assertIsNone(self.why(npc(body=sheet), "coc-7e"))
+        # its scores' short names in bold, the gloss outside them
+        bold = sheet.replace("| STR (Strength)", "| **STR** (Strength)").replace(
+            "| CON (Constitution)", "| **CON** (Constitution)").replace(
+            "| DEX (Dexterity)", "| **DEX** (Dexterity)")
+        self.assertIsNone(self.why(npc(body=bold), "coc-7e"))
+        # a full sheet beside an old stock line under `### Stats`
+        stock = "### Stats\n\nCultist (SRD).\n\n" + sheet
+        self.assertIsNone(self.why(npc(body=stock), "coc-7e"))
+
+    def test_a_glossed_roll_is_no_score(self):
+        # rolls written with a reason in brackets are not a sheet (#943 review)
+        unbuilt = ("Calls for SAN (on seeing the body) 0/1D4, POW (resist the "
+                   "voice) 60%, CON (hold your breath) 50%.\n\nStats TBD.")
+        self.assertEqual(self.why(npc(body=unbuilt), "coc-7e"), "placeholder")
+
+    def test_a_glossed_score_table_left_empty_is_blank(self):
+        empty = ("### Stats\n\n| Char | Full | Half | Fifth |\n|---|---|---|---|\n"
+                 "| STR (Strength) | | | |\n| CON (Constitution) | | | |\n"
+                 "| HP | 12 | | |\n| MP | 10 | | |\n| SAN | 45 | | |\n"
+                 "| Dodge | 30 | 15 | 6 |")
+        self.assertEqual(self.why(npc(body=empty), "coc-7e"), "blank")
 
     def test_status_is_not_a_stat_heading(self):
         self.assertEqual(self.why(npc(body="## Status\n\nIn hiding.")),
