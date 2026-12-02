@@ -370,6 +370,10 @@ BODIES = [
     "<!--\n# Hidden\n-->\n# Shown\n", "# Shown <!-- aside -->\n",
     "> [!gm]\n> # In a callout\n",
     "```dataview\n# no\n```\n# After\n",
+    "<!-- spoiler -->\r\n# Count Varga\r\n<!-- /spoiler -->\r\n# Ferryman\r\n",
+    "~~~md\n~~~html\n# Example\n~~~\n# Real\n",
+    "```\n<!-- gm-only -->\n```\n# The Mask\n",
+    "# %% draft %%  \n# The Mask\n", "#  **  **\n# Next\n",
 ]
 
 

@@ -23,10 +23,11 @@ function readCast(index, { carried = null, sides = null, system } = {}) {
     const pc = type === 'pc';
     const foe = pc ? { foes: [], warnings: [] } : foesOf(p, index, 1, `cast.${p}`, new Set(), carried, sides, system);
     const side = pc ? { ally: false, allyFrom: null, allyBy: null } : sideOf(p, index, sides, null, foe.foes[0] ? foe.foes[0].stats : '');
+    const own = ownName(fm, body);
     cast.push({
       note: p,
-      name: ownName(fm, body) || stemName(p),
-      named: Boolean(ownName(fm, body)),
+      name: own || stemName(p),
+      named: Boolean(own),
       type,
       aliases: nameList(fm.aliases),
       gmAliases: gmAliasList(fm),

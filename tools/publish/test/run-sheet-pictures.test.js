@@ -72,4 +72,12 @@ describe('a note\'s own name', () => {
     assert.equal(ownName({}, '<!-- gm-only -->\n# Secret Name'), '');
     assert.equal(ownName({}, 'no heading'), '');
   });
+  it('#969: never a heading the player site hides: a spoiler block or a comment', () => {
+    assert.equal(ownName({}, '<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->'), '');
+    assert.equal(ownName({}, '<!-- spoiler -->\r\n# Count Varga\r\n<!-- /spoiler -->\r\n# The Ferryman'), 'The Ferryman');
+    assert.equal(ownName({}, '%%\n# Count Varga\n%%\n# The Ferryman'), 'The Ferryman');
+    assert.equal(ownName({}, '<!--\n# Count Varga\n-->'), '');
+    assert.equal(ownName({}, '# %% draft %%\n# The Ferryman'), 'The Ferryman');
+    assert.equal(ownName({}, '~~~md\n~~~html\n# Example\n~~~\n# Real'), 'Real');
+  });
 });

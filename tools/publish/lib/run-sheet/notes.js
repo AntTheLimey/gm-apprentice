@@ -26,26 +26,30 @@ const stemOf = (rel) => path.posix.basename(rel, path.posix.extname(rel));
 // A name shown for a note with none of its own: its stem with underscores as spaces (`Harmonische_Wachter`).
 const stemName = (rel) => stemOf(rel).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim() || stemOf(rel);
 // A note's own name: its `name:`, else its first `# heading` (Canticle's NPCs carry no `name:` but head their page
-// "# Marcus Hale", and the players' screen put them up as "someone"); '' when it has neither. Only the text before
-// any gm-only fence is read, as the player site leaves it, and a heading's markup is dropped (`# **Viscount X**`, `# [[A|B]]`).
+// "# Marcus Hale", and the players' screen put them up as "someone"); '' when it has neither. Only the text before any
+// gm-only fence is read, as the player site leaves it by the publisher's own strip chain (#969: a `# Count Varga` in a
+// spoiler block or a comment is no name for the players' screen; a `> # heading` in a callout never matches below),
+// and a heading's markup is dropped (`# **Viscount X**`, `# [[A|B]]`).
 function ownName(fm, body) {
   if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
-  // What else the players never see is cut by the publisher's own strip chain (#969: a `# Count Varga` in a spoiler
-  // block or a comment is no name for the players' screen). A `> # heading` in a callout never matches below.
   const pub = strippedLines(String(body || '').split(/<!--\s*gm-only\s*-->/i)[0].replace(/\r/g, ''), false).lines;
-  // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name); a fence closes on a run of
-  // its own marker at least as long as the one that opened it
+  // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name); a fence closes on a bare run
+  // of its own marker at least as long as the one that opened it (`~~~html` inside `~~~md` is code)
   let fence = null;
-  let h = null;
   for (const line of pub) {
     const f = line.match(/^\s*(`{3,}|~{3,})/);
-    if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null; continue; }
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !line.slice(f[0].length).trim()) fence = null;
+      continue;
+    }
     if (f) { fence = f[1]; continue; }
     const m = line.match(/^#[ \t]+(.+?)[ \t#]*$/);
-    if (m) { h = m; break; }
+    if (!m) continue;
+    // a heading that cleans to nothing (`# %% draft %%`) names nothing: read on
+    const name = m[1].replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+    if (name) return name;
   }
-  if (!h) return '';
-  return h[1].replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+  return '';
 }
 
 function wikiTarget(value) {
