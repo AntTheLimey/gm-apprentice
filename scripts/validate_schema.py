@@ -28,6 +28,7 @@ from schema_rules import (  # noqa: E402
     REQUIRED_FIELDS,
     extract_frontmatter,
     frontmatter_findings,
+    name_findings,
     is_schema_type,
 )
 import vault_check  # noqa: E402
@@ -70,8 +71,12 @@ def validate_file(filepath: Path, content: str | None = None,
                 return list(setting_or_builtin(vault, name) or [])
             except SettingsUnavailable:
                 return []
+    rel = (filepath.relative_to(vault).as_posix()
+           if vault is not None and filepath.is_relative_to(vault)
+           else filepath.name)
     return [message for level, message
             in frontmatter_findings(frontmatter, setting, raw_frontmatter(content))
+            + name_findings(rel, content)
             if level == "ERROR"]
 
 

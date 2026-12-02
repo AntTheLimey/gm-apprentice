@@ -42,6 +42,9 @@ from vaultlib import (  # noqa: E402,F401
     wikilink_target,
 )
 from vaultlib import ontology as _ontology  # noqa: E402
+from vaultlib import (entity_type, field_named, first_h1, gm_only_h1,  # noqa: E402
+                      is_record_copy, is_skipped_path, name_fill,
+                      run_sheet_left_out)
 
 # The short lists shared with the publish tool live in the ontology file
 # (vaultlib.ontology); everything below that names one derives from it.
@@ -258,6 +261,73 @@ PORTRAIT_TYPES = {
     "npc", "pc", "location", "faction", "organization", "item",
     "creature", "campaign_overview", "heritage", "document",
 }
+
+# Entity types whose note must carry a name (#965): every type a vault's
+# entity folders hold (TYPE_FOLDERS, subtypes included) and the prop. The
+# run sheet names a note by its `name:`, else its first `# heading`; with
+# neither, the players' screen shows a person as "someone" and a place
+# with no caption.
+# A PC is left out: its name is its file's (#756), and the run sheet shows a
+# PC by that, never as "someone".
+NAMED_TYPES: frozenset[str] = frozenset().union(
+    *TYPE_FOLDERS.values(), _descendants("prop")) - frozenset({"pc"})
+
+
+def nameless(rel: str, text: str) -> bool:
+    """Whether a note is an entity the run sheet has no name for: its
+    `name:` is not a non-blank string and no `# heading` names it
+    (vaultlib.field_named and first_h1, read as notes.js `ownName` reads
+    them). A note whose only heading is in its gm-only part is left alone:
+    the GM kept that name from the players. Archived notes, QA reports, the
+    Midwife's drafts, what vault_files skips (`_inbox`, `_Templates`) and
+    what the run sheet never reads (`_archive`, `_meta`... at any depth)
+    are never asked."""
+    if is_record_copy(rel) or is_skipped_path(rel) or run_sheet_left_out(rel):
+        return False
+    fm = extract_frontmatter(text)
+    if not fm or entity_type(fm).strip().lower() not in NAMED_TYPES:
+        return False
+    return not (field_named(text) or first_h1(text) or gm_only_h1(text))
+
+
+def name_findings(rel: str, text: str,
+                  sections: Iterable[str] | None = None) -> list[tuple[str, str]]:
+    """The schema's one rule that reads a note's body as well as its
+    frontmatter, as (level, message): an entity note needs a name (#965).
+    An ERROR, as a missing required field is. `vault_check.py frontmatter`
+    and `scripts/validate_schema.py` both ask it. The fix it names is
+    offered only when `--fix` would make it (vaultlib.name_fill), with the
+    name it would write; otherwise it says why the GM names it.
+    `sections`: the vault's hidden sections (vaultlib.hidden_sections),
+    the built-in list when None."""
+    if not nameless(rel, text):
+        return []
+    said = (f"no name: the note has no name the run sheet can show (no "
+            f"name: string, no # heading), so {_unnamed_shows(text)} — ")
+    fill = name_fill(rel, text, sections)
+    if fill.new is None:
+        return [("ERROR", said + by_hand(fill.why))]
+    return [("ERROR", said + f"vault-check frontmatter --fix sets name: "
+                             f"\"{fill.name}\" from {fill.source}")]
+
+
+def by_hand(why: str | None) -> str:
+    """The words for a nameless note no writer fills, saying why."""
+    return f"{why}, so --fix leaves it: name it yourself (add name:)"
+
+
+def _unnamed_shows(text: str) -> str:
+    """What the run sheet shows for a note with no name of its own
+    (tools/publish/lib/run-sheet/players.js): a person by the word
+    "someone", a place with no caption; anything else only by its file's
+    name, on the GM's screens."""
+    etype = entity_type(extract_frontmatter(text) or {}).strip().lower()
+    if etype in ("npc", "creature"):
+        return "the run sheet's players' screen shows it as \"someone\""
+    if etype == "location":
+        return "the run sheet's players' screen shows it with no caption"
+    return "the run sheet has only its file's name for it"
+
 
 # Deprecated field renames, keyed by entity type; "*" applies to all types
 DEPRECATED_FIELDS: dict[str, list[tuple[str, str, str]]] = {

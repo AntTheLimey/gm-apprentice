@@ -47,6 +47,7 @@ def errors_for(fm: dict[str, object]) -> list[str]:
     for key, value in fm.items():
         lines.append(f"{key}: {value}")
     lines.append("---")
+    lines.append("# Note")       # names the note (#965)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "note.md"
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
