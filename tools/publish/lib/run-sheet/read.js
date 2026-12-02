@@ -26,7 +26,7 @@ const { loadPublishConfig } = require('../config');
 const { unmaskedPlayAsOf } = require('./people-from-notes');
 const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
-const { readSideColours, readRowDamageBox, readOneSection } = require('./side-colours');
+const { readSideColours, readRowDamageBox, readOneSection, oneSectionDefault } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
 const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
 const { canonicalNfc } = require('../unicode');
@@ -182,7 +182,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   let publishConfig = {};
   let sideColours = readSideColours({}).sideColours;
   let rowDamageBox = false;
-  let oneSection = true;
+  let oneSection = oneSectionDefault();
   try {
     // Settings values are nested by group: `vault.system` is values.vault.system.
     const settingsRead = readSettings({ vaultPath, deps });
@@ -196,7 +196,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     sideColours = colours.sideColours;
     add(colours.warnings);
     rowDamageBox = readRowDamageBox(values);
-    oneSection = readOneSection(values);
+    oneSection = readOneSection(values, settingsRead.origins || {});
     const site = values.player_site || {};
     publishConfig = site;
     if (typeof site.title === 'string' && site.title.trim()) campaign = site.title.trim();
@@ -817,8 +817,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
 // The vault's run sheet settings as the model reads them, alone: the events stream's hello carries them, so a page that
 // reconnects (or connected while one changed) draws the vault's values without asking for the whole model.
 function runSheetSettings({ vaultPath, deps } = {}) {
-  const values = readSettings({ vaultPath, deps }).values || {};
-  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), oneSection: readOneSection(values) };
+  const read = readSettings({ vaultPath, deps });
+  const values = read.values || {};
+  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), oneSection: readOneSection(values, read.origins || {}) };
 }
 
 module.exports = { readRunSheet, readSheet, completeness, runSheetSettings };

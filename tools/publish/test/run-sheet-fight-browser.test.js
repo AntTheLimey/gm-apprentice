@@ -90,8 +90,11 @@ async function fightOn(page, run) {
   const b = run.model.beats[0];
   await click(page, `[id="beat:${b.key}"] [data-all]`);
   await settled(page);
+  // both PCs placed before Fight: under load the second placement could land after it (Ben had no row)
+  await page.waitFor(`document.querySelectorAll('[id="beat:${b.key}"] .pcb.on').length === 2`);
   await click(page, `[id="beat:${b.key}"] [data-fight]`);
-  const p = await until(page, 'p.fight && p.fight.rows.length > 0');
+  // both PCs in the order: under load the fight could start before the second placement landed (Ben had no row)
+  const p = await until(page, `p.fight && p.fight.rows.some((r) => r.note === ${JSON.stringify(ADA)}) && p.fight.rows.some((r) => r.note === ${JSON.stringify(BEN)})`);
   return { b, p };
 }
 // Type each PC's called-out roll with Enter.

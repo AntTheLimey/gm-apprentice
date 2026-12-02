@@ -35,6 +35,15 @@ function readSideColours(values) {
 const readRowDamageBox = (values) => (getPath(values, ['vault', 'run_sheet']) || {}).row_damage_box === true;
 // The middle's one section at a time (#918), the same way: on only when the vault says true.
 // on unless the vault turns it off (#952: one long scroll by default was unusable at the table)
-const readOneSection = (values) => (getPath(values, ['vault', 'run_sheet']) || {}).one_section !== false;
+// the default when the vault says nothing: on, unless GMA_ONE_SECTION_DEFAULT=off (the browser tests written for the
+// long scroll set it in their shared helper, test/helpers/cdp.js)
+const oneSectionDefault = () => process.env.GMA_ONE_SECTION_DEFAULT !== 'off';
+// `origins` is the settings reader's: a value it filled from the registry's default is 'default', and that one follows
+// oneSectionDefault() instead
+const readOneSection = (values, origins = {}) => {
+  const v = (getPath(values, ['vault', 'run_sheet']) || {}).one_section;
+  if (origins['vault.run_sheet.one_section'] === 'default') return oneSectionDefault();
+  return typeof v === 'boolean' ? v : oneSectionDefault();
+};
 
-module.exports = { SIDES, HEX, PRESETS, SITE_TOOL_FROM, DEFAULT_OWN, readSideColours, readRowDamageBox, readOneSection };
+module.exports = { SIDES, HEX, PRESETS, SITE_TOOL_FROM, DEFAULT_OWN, readSideColours, readRowDamageBox, readOneSection, oneSectionDefault };

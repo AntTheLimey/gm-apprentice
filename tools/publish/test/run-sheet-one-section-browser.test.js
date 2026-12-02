@@ -94,14 +94,18 @@ async function pick(page, go, section) {
 describe('one section at a time in a browser', { skip: browserSkip() }, () => {
   // #952: a vault that never set it gets one section at a time
   it('on by default: a vault with no setting shows one section', async () => {
-    const run = await startPlan({ asIs: true });
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.goto(`${run.base}?probe=1`);
-      await settledPlan(page);
-      assert.strictEqual((await probe(page)).oneSection, true);
-      assert.strictEqual((await shown(page)).length, 1);
-      assert.strictEqual(await page.evaluate('document.getElementById("oneSec").checked'), true);
-    });
+    const was = process.env.GMA_ONE_SECTION_DEFAULT;
+    process.env.GMA_ONE_SECTION_DEFAULT = 'on';
+    try {
+      const run = await startPlan({ asIs: true });
+      await withPage({ width: 1449, height: 762 }, async (page) => {
+        await page.goto(`${run.base}?probe=1`);
+        await settledPlan(page);
+        assert.strictEqual((await probe(page)).oneSection, true);
+        assert.strictEqual((await shown(page)).length, 1);
+        assert.strictEqual(await page.evaluate('document.getElementById("oneSec").checked'), true);
+      });
+    } finally { process.env.GMA_ONE_SECTION_DEFAULT = was; }
   });
 
   it('the Plan sheet: on, the rail picks, a beat, End of night, Find, a reload, one column, off', async () => {

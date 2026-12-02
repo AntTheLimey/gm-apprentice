@@ -185,7 +185,7 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         // the Plan sheet's sections are not drawn (Hand over is the no-Plan one since #919: no Plan's handouts list)
         assert.strictEqual(await page.evaluate('Boolean(document.getElementById("run") || document.querySelector("#handover [data-hand], #handover .where-party"))'), false);
         // the players' preview, with nobody placed, says so without the Plan's word "beat"
-        assert.match(await page.evaluate('document.getElementById("side").textContent'), /Nobody is placed yet: the players see the campaign's name\./);
+        assert.match(await page.evaluate('document.getElementById("side").textContent'), /Nothing is on the players' screen: they see the campaign's name\. Place someone, or press Show on a place\./);
         // the party came from the last Wrap-Up, not tonight's
         assert.match(await page.evaluate('document.querySelector("#pcs").textContent'), /from the last Wrap-Up/);
         // no D&D word on a GURPS sheet
