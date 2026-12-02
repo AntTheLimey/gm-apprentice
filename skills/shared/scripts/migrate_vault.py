@@ -2187,9 +2187,9 @@ def find_entity_name(vault: Path) -> list[Item]:
     (`Roy's_Register.md` is "Roy's Register"). Nothing else in the note
     changes; line endings are kept. Left to the GM, on a Needs-a-person
     row that says why: a note whose name may be a secret (an
-    unmasked_name, gm_aliases, or hidden GM text, under the vault's own
-    hidden sections, with a `# heading` in it or, for a person, the name
-    itself), one the line editor cannot edit safely, and one that is not
+    unmasked_name, unseen_as or gm_aliases; or hidden GM text, the vault's
+    own hidden sections included, with a `# heading` in it, or with a name
+    only the hidden text uses, for a person or an alias fill), one the line editor cannot edit safely, and one that is not
     UTF-8. A note that cannot be read
     when the step runs is passed over, never stopping it. A second run
     finds nothing to fill."""

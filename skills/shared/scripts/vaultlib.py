@@ -1846,7 +1846,7 @@ def fill_name(rel: str, text: str) -> tuple[str, str] | None:
 NOT_UTF8 = "it is not UTF-8 text"
 UNEDITABLE = "its frontmatter cannot be edited line by line"
 HIDDEN_MAY_NAME = "its hidden GM text may name it"
-DISGUISE = "it may be in disguise (it has an unmasked_name or gm_aliases)"
+DISGUISE = "it may be in disguise (it has an unmasked_name, unseen_as or gm_aliases)"
 
 # The players never see these parts of a note. Read loosely, to err toward
 # refusing a fill: a marker split across lines counts, an opener inside a
@@ -1855,7 +1855,6 @@ DISGUISE = "it may be in disguise (it has an unmasked_name or gm_aliases)"
 _HIDDEN_MARKER_RE = re.compile(r"<!--\s*(/?)\s*(gm-only|spoiler)\s*-->", re.I)
 _GM_CALLOUT_RE = re.compile(r"^[ \t]*>[ \t]*\[!gm\][-+]?(.*)$", re.I)
 _SECTION_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
-# Any heading, of any level, and one inside a callout (`> ## X`).
 # A title-level heading (`# X`, or `> # X` in a callout): the run sheet
 # names a note by its first H1, so one in hidden text may be its real name.
 # Subheadings (`### Motivations & Secrets`) are structure, not names.
@@ -1929,7 +1928,12 @@ def hidden_parts(body: str, sections: Iterable[str]) -> list[str]:
             depth += 1
     if depth:
         parts.append(body[opened:])
-    wanted = {" ".join(str(s).split()).casefold() for s in sections}
+    # The publisher's own heading reading (heading-key.js, ported and
+    # pinned in vault_check), so `## GM Notes {#gm}` and `## **GM Notes**:`
+    # are the hidden section as they are on the site. Imported here, not at
+    # the top: vault_check imports this module.
+    from vault_check import _bare_section_title
+    wanted = {_bare_section_title(str(s)) for s in sections}
     level = 0
     kept: list[str] = []
     for line, fence in zip(lines, fenced):
@@ -1940,8 +1944,7 @@ def hidden_parts(body: str, sections: Iterable[str]) -> list[str]:
         if level:
             kept.append(line)
             continue
-        if head and " ".join(re.sub(r"[*_`]", "", head.group(2)).rstrip(":").split()
-                             ).casefold() in wanted:
+        if head and _bare_section_title(head.group(2)) in wanted:
             level = len(head.group(1))
     if level:
         parts.append("\n".join(kept))
@@ -1959,12 +1962,41 @@ def hidden_parts(body: str, sections: Iterable[str]) -> list[str]:
     return parts
 
 
-def hidden_may_name(body: str, name: str, sections: Iterable[str]) -> bool:
+def _plain_words(text: str) -> str:
+    """`text` as spaced words for a name match: underscores, link brackets
+    and pipes as spaces, every run of space (a wrapped line too) as one,
+    case folded; padded so a match can be bounded by spaces."""
+    return " " + " ".join(re.sub(r"[_\[\]|]", " ", text).split()).casefold() + " "
+
+
+def _has_words(words: str, plain: str) -> bool:
+    return re.search(r"(?<!\w)" + re.escape(words) + r"(?!\w)", plain) is not None
+
+
+def hidden_may_name(body: str, names: Iterable[str],
+                    sections: Iterable[str]) -> bool:
     """Whether the hidden text of `body` (hidden_parts) holds a title-level
-    `# heading`, which may name the note, or `name` itself, in any case."""
-    want = name.casefold().strip()
-    for part in hidden_parts(body, sections):
-        if want and want in part.casefold():
+    `# heading`, which may name the note, or any of `names` that only the
+    hidden text uses: as whole words, in any case, across a wrapped line,
+    with underscores or in a link. A name the players' text also uses is
+    no secret ("The Royale" in the description and the GM notes alike).
+    When a hidden part cannot be cut from the body to find the players'
+    text, every name counts as hidden: the error is toward refusing."""
+    wants = [w for w in (_plain_words(n).strip() for n in names) if w]
+    parts = hidden_parts(body, sections)
+    public: str | None = body
+    for part in sorted(parts, key=len, reverse=True):
+        if not part:
+            continue
+        if public is None or part not in body:
+            public = None
+            break
+        public = public.replace(part, "\n")  # a nested part is already gone
+    shown = _plain_words(public) if public is not None else ""
+    wants = [w for w in wants if not _has_words(w, shown)]
+    for part in parts:
+        plain = _plain_words(part)
+        if any(_has_words(w, plain) for w in wants):
             return True
         if any(_HIDDEN_HEADING_RE.match(line) for line in part.split("\n")):
             return True
@@ -1990,13 +2022,15 @@ def _said(value: Any) -> bool:
 
 
 def disguise_why(text: str) -> str | None:
-    """DISGUISE when the note has an `unmasked_name` or a `gm_aliases`
-    entry, else None. A disguised NPC's file may be named for who he
+    """DISGUISE when the note has an `unmasked_name`, an `unseen_as` (what
+    players call it before they learn its name) or a `gm_aliases` entry,
+    else None. A disguised NPC's file may be named for who he
     really is (run-sheet players.js), so it is never filled from it."""
     fm = extract_frontmatter(text) or {}
     aliases = fm.get("gm_aliases")
     listed: list[Any] = aliases if isinstance(aliases, list) else [aliases]
-    if _said(fm.get("unmasked_name")) or any(_said(a) for a in listed):
+    if (_said(fm.get("unmasked_name")) or _said(fm.get("unseen_as"))
+            or any(_said(a) for a in listed)):
         return DISGUISE
     return None
 
@@ -2008,8 +2042,9 @@ def name_fill(rel: str, text: str,
     - it may be in disguise (disguise_why);
     - its hidden text (hidden_parts: `sections` is the vault's
       `player_site.hide.sections`, the built-in list when None) holds a
-      title-level `# heading`, or, for an npc or creature, the name it
-      would write, so the name may be a secret;
+      title-level `# heading`, or, for an npc or creature or a name taken
+      from an alias, the name it would write (or its bracketed part) where
+      the players' text never uses it, so the name may be a secret;
     - its frontmatter cannot be edited safely.
     Every writer asks this: the update step, `vault-check frontmatter
     --fix` and note-new."""
@@ -2019,12 +2054,18 @@ def name_fill(rel: str, text: str,
     fill = fill_name(rel, text)
     if fill is None:
         return NameFill(why=UNEDITABLE)
-    # The name in hidden text marks a possible disguise only for a person
+    # The name in hidden text marks a possible secret for a person
     # (players.js: a disguised NPC's file may be named for who he really
-    # is); an item or place's GM notes name it as a matter of course.
+    # is) and for any name taken from an alias (a place's alias may be its
+    # secret identity); an item or place's GM notes name it by its file as
+    # a matter of course. A bracketed part of the name (`Ferryman (Count
+    # Varga)`) is checked on its own too. A short form alone ("Varga") is
+    # not: GM notes name their own NPC by first name all the time.
     person = entity_type(extract_frontmatter(text)).strip().lower() in (
         "npc", "creature")
-    if hidden_may_name(_gray_matter(text)[1], fill[0] if person else "",
+    names = ([fill[0], *re.findall(r"\(([^()]+)\)", fill[0])]
+             if person or "alias" in fill[1] else [])
+    if hidden_may_name(_gray_matter(text)[1], names,
                        builtin_hidden_sections() if sections is None
                        else sections):
         return NameFill(why=HIDDEN_MAY_NAME)

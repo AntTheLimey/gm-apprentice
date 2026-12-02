@@ -821,12 +821,12 @@ HIDDEN_REFUSED = {
     "section names him in capitals": "\n## GM Notes\nTrue identity: COUNT VARGA\n",
     "section names him": "\n## GM Notes\nThe hooded visitor is count varga.\n",
     "DM Notes (built-in list)": "\n## DM Notes\nCount Varga, really.\n",
-    "callout heading": "\n> [!gm]\n> ## Count Varga\n",
+    "callout heading is the name": "\n> [!gm]\n> ## Count Varga\n",
     "callout names him": "\n> [!GM]- Secret\n> The visitor is Count Varga.\n",
     "callout title": "\n> [!gm] Count Varga\n> x\n",
     "spoiler heading": "\n<!-- spoiler -->\n# Twist\n<!-- /spoiler -->\n",
     "gm-only names him": "\n<!-- gm-only -->\nThe visitor is Count Varga.\n<!-- /gm-only -->\n",
-    "closer in a fence": ("\n<!-- gm-only -->\nx\n```\n<!-- /gm-only -->\n```\n"
+    "closer in a fence, then the name": ("\n<!-- gm-only -->\nx\n```\n<!-- /gm-only -->\n```\n"
                           "## Count Varga\n"),
     "spoiler never closed": "\n<!-- spoiler -->\nx\n# Who\n",
 }
@@ -834,6 +834,7 @@ HIDDEN_FILLED = {
     "section ends": "\n## GM Notes\nHe drinks.\n## Overview\n### Looks\nTall.\n",
     "gm-only, no name": "\n<!-- gm-only -->\nHe drinks.\n<!-- /gm-only -->\n",
     "a public callout": "\n> [!note]\n> ## Public\n",
+    "a hidden subheading not the name": "\n> [!gm]\n> ## The Truth\n",
     "a section not hidden": "\n## Secrets\nThe visitor is Count Varga.\n",
     "hidden subheadings are structure": "\n## GM Notes\n### Motivations & Secrets\nHe drinks.\n",
     "a hidden subheading in gm-only": "\n<!-- gm-only -->\n### Keeper Questions\nx\n<!-- /gm-only -->\n",
@@ -975,3 +976,89 @@ class HiddenMentionPersonsOnlyTests(unittest.TestCase):
         fill = vl.name_fill("Items & Artifacts/Beam_Pistol.md",
                             note("item", body="\n## GM Notes\n> # The Law Machine\n"))
         self.assertIsNone(fill.new)
+
+
+class RoundFiveTests(unittest.TestCase):
+    """#965 review 5: the name check reads a name as words, a bracketed part
+    of it on its own, an alias fill, the publisher's section headings, and
+    unseen_as."""
+
+    def refused(self, rel, text):
+        fill = vl.name_fill(rel, text)
+        self.assertIsNone(fill.new, fill)
+        return fill.why
+
+    def test_a_name_wrapped_linked_or_underscored(self):
+        for body in ("\n## GM Notes\nThe visitor is Count\nVarga.\n",
+                     "\n## GM Notes\nSee [[Count_Varga]].\n",
+                     "\n## GM Notes\nCOUNT  VARGA\n"):
+            with self.subTest(body=body):
+                self.assertEqual(self.refused(DISGUISED, note("npc", body=body)),
+                                 "its hidden GM text may name it")
+
+    def test_a_name_inside_a_longer_word_is_not_it(self):
+        fill = vl.name_fill("Characters/NPCs/Ann.md",
+                            note("npc", body="\n## GM Notes\nThe Annual fair.\n"))
+        self.assertEqual(fill.name, "Ann")
+
+    def test_the_bracketed_part_of_a_file_name(self):
+        rel = "Characters/NPCs/Ferryman_(Count_Varga).md"
+        self.refused(rel, note("npc", body=(
+            "\n<!-- gm-only -->\n## Who\nHe is Count Varga.\n"
+            "<!-- /gm-only -->\n")))
+        fill = vl.name_fill("Characters/NPCs/Ferryman.md", note("npc", body=(
+            "\n<!-- gm-only -->\n## Who\nHe is Count Varga.\n"
+            "<!-- /gm-only -->\n")))
+        self.assertEqual(fill.name, "Ferryman")
+
+    def test_a_place_s_secret_alias(self):
+        text = note("location", name_line='name: ""\naliases: [The Black Archive]\n',
+                    body="\n## GM Notes\nThe cabal meets in the Black Archive.\n")
+        self.refused("Locations/Old_Pump_House.md", text)
+
+    def test_a_place_named_by_its_file_still_fills(self):
+        text = note("location", body="\n## GM Notes\nThe Old Pump House floods.\n")
+        self.assertEqual(vl.name_fill("Locations/Old_Pump_House.md", text).name,
+                         "Old Pump House")
+
+    def test_a_section_heading_with_an_anchor_or_emphasis(self):
+        for head in ("## GM Notes {#gm}", "## **GM Notes**:", "## GM Notes ##"):
+            with self.subTest(head=head):
+                self.refused(DISGUISED, note("npc", body=f"\n{head}\nIt is Count Varga.\n"))
+
+    def test_unseen_as_is_a_disguise(self):
+        text = note("npc", name_line='name: ""\nunseen_as: "the hooded visitor"\n')
+        self.assertEqual(self.refused(DISGUISED, text), vl.DISGUISE)
+        empty = note("npc", name_line='name: ""\nunseen_as: ""\n')
+        self.assertIsNotNone(vl.name_fill(DISGUISED, empty).new)
+
+
+class OnlyHiddenTests(unittest.TestCase):
+    """#965 review 5: a name counts as a possible secret only when the
+    hidden text alone uses it; one the players' text also uses is no
+    secret. Real vaults: "The Royale", "the Sargasso" and an NPC named in
+    her own description were refused for nothing."""
+
+    def test_a_nickname_the_description_also_uses_fills(self):
+        text = note("location", name_line='name: ""\naliases: [The Royale]\n',
+                    body=("\nGuests call it The Royale.\n\n## GM Notes\n"
+                          "The Royale's manager is a fence.\n"))
+        self.assertEqual(vl.name_fill("Locations/Royale_Hotel.md", text).name,
+                         "The Royale")
+
+    def test_an_npc_named_in_her_description_fills(self):
+        text = note("npc", body=("\nCount Varga keeps the ferry.\n\n## GM Notes\n"
+                                 "Count Varga owes the guild.\n"))
+        self.assertEqual(vl.name_fill(DISGUISED, text).name, "Count Varga")
+
+    def test_nested_hidden_parts_still_read(self):
+        text = note("npc", body=("\nCount Varga keeps the ferry.\n\n## GM Notes\n"
+                                 "<!-- gm-only -->\nCount Varga owes.\n<!-- /gm-only -->\n"))
+        self.assertEqual(vl.name_fill(DISGUISED, text).name, "Count Varga")
+
+    def test_a_part_that_cannot_be_cut_counts_as_hidden(self):
+        from unittest import mock
+        text = note("npc", body="\nCount Varga keeps the ferry.\n")
+        with mock.patch.object(vl, "hidden_parts",
+                               lambda _b, _s: ["not in the body: Count Varga"]):
+            self.assertIsNone(vl.name_fill(DISGUISED, text).new)
