@@ -1685,9 +1685,28 @@ def _notes_h1(lines: list[str]) -> str:
 def first_h1(text: str) -> str:
     """The name a note's first `# heading` gives it on the run sheet's
     players' screen (notes.js `ownName`): only the body before the gm-only
-    fence is read, a code fence is skipped; "" when there is none."""
+    fence is read, as the publish tool's strip chain leaves it (spoiler
+    blocks and HTML and `%%` comments cut: `cut_lines`, #969), a code fence
+    is skipped; "" when there is none. When the tool cannot be asked, the
+    uncut text is read."""
+    lines = _before_gm_only(text)
+    try:
+        cut = cut_lines(lines)
+    except PublishToolUnavailable:
+        return _notes_h1(lines)
+    return _notes_h1([c for c in cut if c is not None])
+
+
+def hidden_h1(text: str) -> bool:
+    """Whether the note's first `# heading` before the gm-only fence is one
+    the strip chain cuts (in a spoiler block or a comment): a name the GM
+    kept from the players, as `gm_only_h1` is (#969)."""
+    return bool(_notes_h1(_before_gm_only(text))) and not first_h1(text)
+
+
+def _before_gm_only(text: str) -> list[str]:
     _frontmatter, body = _gray_matter(text)
-    return _notes_h1(_OPENER_RE.split(body, 1)[0].split("\n"))
+    return _OPENER_RE.split(body.replace("\r", ""), 1)[0].split("\n")
 
 
 def gm_only_h1(text: str) -> bool:

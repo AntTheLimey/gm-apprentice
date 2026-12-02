@@ -42,7 +42,7 @@ from vaultlib import (  # noqa: E402,F401
     wikilink_target,
 )
 from vaultlib import ontology as _ontology  # noqa: E402
-from vaultlib import (entity_type, field_named, first_h1, gm_only_h1,  # noqa: E402
+from vaultlib import (entity_type, field_named, first_h1, gm_only_h1, hidden_h1,  # noqa: E402
                       is_record_copy, is_skipped_path, name_fill,
                       run_sheet_left_out)
 
@@ -277,8 +277,9 @@ def nameless(rel: str, text: str) -> bool:
     """Whether a note is an entity the run sheet has no name for: its
     `name:` is not a non-blank string and no `# heading` names it
     (vaultlib.field_named and first_h1, read as notes.js `ownName` reads
-    them). A note whose only heading is in its gm-only part is left alone:
-    the GM kept that name from the players. Archived notes, QA reports, the
+    them). A note whose only heading is in its gm-only part, a spoiler
+    block or a comment is left alone: the GM kept that name from the
+    players. Archived notes, QA reports, the
     Midwife's drafts, what vault_files skips (`_inbox`, `_Templates`) and
     what the run sheet never reads (`_archive`, `_meta`... at any depth)
     are never asked."""
@@ -287,7 +288,8 @@ def nameless(rel: str, text: str) -> bool:
     fm = extract_frontmatter(text)
     if not fm or entity_type(fm).strip().lower() not in NAMED_TYPES:
         return False
-    return not (field_named(text) or first_h1(text) or gm_only_h1(text))
+    return not (field_named(text) or first_h1(text) or gm_only_h1(text)
+                or hidden_h1(text))
 
 
 def name_findings(rel: str, text: str,

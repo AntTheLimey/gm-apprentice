@@ -8,7 +8,7 @@
 const path = require('node:path');
 const { scanAllNotes, scanAttachments } = require('../scanner');
 const { parseNote } = require('../frontmatter');
-const { nameList, gmAliasList, portraitBasename } = require('../processor');
+const { nameList, gmAliasList, portraitBasename, strippedLines } = require('../processor');
 const { canonicalNfc, nfcLookupTable } = require('../unicode');
 const { readSettings } = require('../settings/read');
 const { readerFrom } = require('../vault-reader');
@@ -27,15 +27,17 @@ const stemOf = (rel) => path.posix.basename(rel, path.posix.extname(rel));
 const stemName = (rel) => stemOf(rel).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim() || stemOf(rel);
 // A note's own name: its `name:`, else its first `# heading` (Canticle's NPCs carry no `name:` but head their page
 // "# Marcus Hale", and the players' screen put them up as "someone"); '' when it has neither. Only the text before
-// any gm-only fence is read, and a heading's markup is dropped (`# **Viscount X**`, `# [[A|B]]`).
+// any gm-only fence is read, as the player site leaves it, and a heading's markup is dropped (`# **Viscount X**`, `# [[A|B]]`).
 function ownName(fm, body) {
   if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
-  const pub = String(body || '').split(/<!--\s*gm-only\s*-->/i)[0];
+  // What else the players never see is cut by the publisher's own strip chain (#969: a `# Count Varga` in a spoiler
+  // block or a comment is no name for the players' screen). A `> # heading` in a callout never matches below.
+  const pub = strippedLines(String(body || '').split(/<!--\s*gm-only\s*-->/i)[0].replace(/\r/g, ''), false).lines;
   // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name); a fence closes on a run of
   // its own marker at least as long as the one that opened it
   let fence = null;
   let h = null;
-  for (const line of pub.split('\n')) {
+  for (const line of pub) {
     const f = line.match(/^\s*(`{3,}|~{3,})/);
     if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null; continue; }
     if (f) { fence = f[1]; continue; }
