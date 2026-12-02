@@ -2479,6 +2479,8 @@
         + `<button type="button" id="fAreaGo" class="primary" ${n ? '' : 'disabled'}>Apply</button><button type="button" id="fAreaDone">Done</button></div>`;
     }
     h += `</div><ol class="to" data-keepscroll="order">${view.rows.map((r) => rowHTML(r, f, view)).join('')}</ol></div>`;
+    // the divider between the order and the panel under it (Ant, Session 17): drag it to share the height; gm.js keeps it
+    h += '<div class="fsplit" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Share the height between the order and the panel under it" title="Drag to give the order or the panel more height; double-click: back to the default"></div>';
     h += `${actingHTML(d)}</div>`;
     return h;
   }

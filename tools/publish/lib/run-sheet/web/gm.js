@@ -824,6 +824,43 @@
     if (el.select) el.select();
     return el;
   }
+  // The order / panel divider (Ant, Session 17): drag it, or arrow keys on it, to share the fight column's height; a
+  // double-click goes back to the default. Delegated: the fight view is redrawn under it.
+  {
+    const ACT_MIN = 80;
+    const ORDER_KEEP = 120;
+    const clampAct = (h, view) => Math.round(Math.max(ACT_MIN, Math.min(h, view.getBoundingClientRect().height - ORDER_KEEP)));
+    let drag = null;
+    document.addEventListener('pointerdown', (ev) => {
+      const t = ev.target && ev.target.closest ? ev.target.closest('.fsplit') : null;
+      if (!t || ev.button !== 0) return;
+      ev.preventDefault();
+      drag = { id: ev.pointerId };
+      document.body.classList.add('dragging', 'rowdrag');
+    });
+    document.addEventListener('pointermove', (ev) => {
+      if (!drag) return;
+      const view = document.querySelector('.fview');
+      if (!view) return;
+      L.acth = clampAct(view.getBoundingClientRect().bottom - ev.clientY, view);
+      applyLayout();
+    });
+    const end = () => { if (!drag) return; drag = null; document.body.classList.remove('dragging', 'rowdrag'); saveLayout(); };
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+    document.addEventListener('dblclick', (ev) => { if (ev.target && ev.target.closest && ev.target.closest('.fsplit')) { L.acth = null; saveLayout(); applyLayout(); } });
+    document.addEventListener('keydown', (ev) => {
+      const t = ev.target && ev.target.closest ? ev.target.closest('.fsplit') : null;
+      if (!t || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
+      ev.preventDefault();
+      const view = document.querySelector('.fview');
+      const act = view && view.querySelector('.act');
+      if (!act) return;
+      L.acth = clampAct(act.getBoundingClientRect().height + (ev.key === 'ArrowUp' ? 24 : -24), view);
+      saveLayout();
+      applyLayout();
+    });
+  }
   document.addEventListener('pointerdown', () => { wantFocus = null; }, true);
   document.addEventListener('focusin', (ev) => { if (wantFocus && ev.target.getAttribute && focusKey(ev.target) !== wantFocus) wantFocus = null; });
 
@@ -2354,12 +2391,12 @@
   const SHEET_FLOOR = 560; // the sheet's least beside the players' column, out of a fight
   const sideDefault = () => (window.innerWidth >= 1800 ? 560 : 400);
   const L = (() => {
-    const out = { railFolded: false, railFoldedFight: false, folded: false, rw: null, pv: false, sideFolded: null, sw: null };
+    const out = { railFolded: false, railFoldedFight: false, folded: false, rw: null, pv: false, sideFolded: null, sw: null, acth: null };
     try {
       const v = JSON.parse(window.localStorage.getItem(LKEY));
       if (v && typeof v === 'object') {
         for (const k of ['railFolded', 'railFoldedFight', 'folded', 'pv', 'sideFolded']) if (typeof v[k] === 'boolean') out[k] = v[k];
-        for (const k of ['rw', 'sw']) if (typeof v[k] === 'number' && Number.isFinite(v[k])) out[k] = v[k];
+        for (const k of ['rw', 'sw', 'acth']) if (typeof v[k] === 'number' && Number.isFinite(v[k])) out[k] = v[k];
       }
     } catch (e) { /* nothing kept, or no storage */ }
     out.auto = { rail: false, pane: false, side: false };
@@ -2374,7 +2411,7 @@
   const held = { rail: false, pane: false };
   const forget = () => { opened.rail = false; opened.pane = false; opened.paneW = null; opened.last = null; held.rail = false; held.pane = false; };
   function saveLayout() {
-    try { window.localStorage.setItem(LKEY, JSON.stringify({ railFolded: L.railFolded, railFoldedFight: L.railFoldedFight, folded: L.folded, rw: L.rw, pv: L.pv, sideFolded: L.sideFolded, sw: L.sw })); } catch (e) { /* not kept */ }
+    try { window.localStorage.setItem(LKEY, JSON.stringify({ railFolded: L.railFolded, railFoldedFight: L.railFoldedFight, folded: L.folded, rw: L.rw, pv: L.pv, sideFolded: L.sideFolded, sw: L.sw, acth: L.acth })); } catch (e) { /* not kept */ }
   }
   G.lay = { rail: false, pane: false, over: { rail: false, pane: false } };
   G.om = ORDER_FLOOR;
@@ -2443,6 +2480,9 @@
   function applyLayout() {
     const app = $('#app');
     if (!app || !G.state) return;
+    // the order / panel split the GM dragged (Session 17): the panel's height, kept
+    app.classList.toggle('actset', L.acth != null);
+    if (L.acth != null) app.style.setProperty('--acth', `${L.acth}px`); else app.style.removeProperty('--acth');
     const fight = fightLayout();
     const narrow = window.innerWidth <= NARROW;
     let rail = !narrow && (G.pane ? L.railFoldedFight : L.railFolded);
