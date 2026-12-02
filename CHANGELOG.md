@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.195] - 2026-12-02
+
+### Fixed
+
+- `vault-check npc-stats` counts a stat table that spells each stat out (`| STR (Strength) | 70 |`), whatever its heading, so a long-running NPC's own sheet no longer reads as MISSING (#943).
+
 ## [1.12.193] - 2026-12-02
 
 ### Added
