@@ -1921,7 +1921,8 @@ def _fenced_lines(lines: list[str]) -> list[bool]:
         f = _NOTES_FENCE_RE.match(line)
         if fence is not None:
             out.append(True)
-            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence):
+            if (f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence)
+                    and not line[f.end():].strip()):
                 fence = None
             continue
         if f:

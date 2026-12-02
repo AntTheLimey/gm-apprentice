@@ -740,6 +740,20 @@ class KeptHeadingTests(unittest.TestCase):
                 self.assertEqual(mv.find_entity_name(vault), [])
                 self.assertEqual(CheckTests.rows(None, vault, fix=True), [])
                 self.assertEqual(read(vault, DISGUISED), text)
+                code, out = batch(make_vault(self, {}),
+                                  f"=== note-new {DISGUISED}\n" + text, "--write")
+                self.assertNotIn('name: "Count Varga"', out)
+
+
+class FenceCloserTests(unittest.TestCase):
+    """#975 review: a fence line with text after its marker closes nothing,
+    in the fill guard as in notes.js, so hidden text is still seen."""
+
+    def test_hidden_name_after_a_text_fence_line(self):
+        body = ("\n<!-- gm-only -->\n~~~\n~~~ still code\n<!-- /gm-only -->\n~~~\n"
+                "# ***\nCount Varga\n<!-- /gm-only -->\n")
+        fill = vl.name_fill(DISGUISED, note("npc", body=body))
+        self.assertIsNone(fill.new)
 
 
 class SecretTests(unittest.TestCase):
