@@ -302,11 +302,11 @@ def _emit_tool_once() -> Callable[[str, list[str]], None]:
 def _escaped_empty_rows(vault: Path, rel: str, fix: bool) -> list[str]:
     """The rows for a note's escaped-empty-quote values (see
     `check_frontmatter`), writing the repair when `fix`. Read raw, so line
-    endings survive."""
+    endings survive; written as the name fill is (_write_if_unchanged)."""
     path = vault / rel
     try:
-        with path.open("r", encoding="utf-8", newline="") as f:
-            raw = f.read()
+        data = path.read_bytes()
+        raw = data.decode("utf-8")
     except UnicodeDecodeError:
         # Report it and go on to the other notes (the name pass does too).
         return [f"WARNING\t{rel}\tthe file is not UTF-8 text, so its "
@@ -319,10 +319,33 @@ def _escaped_empty_rows(vault: Path, rel: str, fix: bool) -> list[str]:
         return [f"WARNING\t{rel}\t{shown}: the value is escaped quotes "
                 f"(\\\"\\\"), a four-character string and not empty — "
                 f"vault-check frontmatter --fix writes \"\" instead"]
-    with path.open("w", encoding="utf-8", newline="") as f:
-        f.write(new)
+    failed = _write_if_unchanged(path, data, new)
+    if failed:
+        return [f"ERROR\t{rel}\t{shown}: {failed}"]
     return [f"FIXED\t{rel}\t{shown}: escaped quotes rewritten to an empty "
             f"value (\"\")"]
+
+
+CHANGED_DURING_CHECK = ("the note changed during the check, so it was not "
+                        "written — run vault-check frontmatter --fix again")
+
+
+def _write_if_unchanged(path: Path, data: bytes, new: str) -> str | None:
+    """Write `new` to `path` atomically (migrate_core.write_text_atomic),
+    only when the file is still `data`, the bytes it was read as: a note
+    the GM saved during the check is left as they saved it. None when
+    written; else why not, for an ERROR row."""
+    try:
+        changed = path.read_bytes() != data
+    except OSError:
+        changed = True
+    if changed:
+        return CHANGED_DURING_CHECK
+    try:
+        write_text_atomic(path, new)
+    except StepFailed as e:
+        return f"it could not be written ({e})"
+    return None
 
 
 def _nameless_rows(vault: Path, rel: str, text: str, fix: bool,
@@ -354,19 +377,10 @@ def _nameless_rows(vault: Path, rel: str, text: str, fix: bool,
             if fix and found else None)
     if fill is None or fill.new is None:
         return [f"{level}\t{rel}\t{message}" for level, message in found]
-    try:
-        changed = path.read_bytes() != data
-    except OSError:
-        changed = True
-    if changed:
-        return [f"ERROR\t{rel}\tno name: the note changed during the check, "
-                f"so its name was not set — run vault-check frontmatter "
-                f"--fix again"]
-    try:
-        write_text_atomic(path, fill.new)
-    except StepFailed as e:
-        return [f"ERROR\t{rel}\tno name: name: \"{fill.name}\" could not be "
-                f"written ({e})"]
+    failed = _write_if_unchanged(path, data, fill.new)
+    if failed:
+        return [f"ERROR\t{rel}\tno name: name: \"{fill.name}\" was not set: "
+                f"{failed}"]
     return [f"FIXED\t{rel}\tname: set to \"{fill.name}\" from {fill.source}"]
 
 

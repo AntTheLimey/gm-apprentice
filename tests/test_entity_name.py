@@ -1220,5 +1220,108 @@ class MainGuardTests(unittest.TestCase):
         self.assertEqual(len(guards), 1)
 
 
+
+# --- review of the CodeRabbit commit (r7) -----------------------------------
+
+class CrossedBlocksTests(unittest.TestCase):
+    """r7-1: gm-only and spoiler blocks that cross refuse the fill."""
+
+    def test_either_order(self):
+        for body in (
+                "\n<!-- gm-only -->\na\n<!-- spoiler -->\nb\n<!-- /gm-only -->\nc\n<!-- /spoiler -->\n",
+                "\n<!-- spoiler -->\na\n<!-- gm-only -->\nb\n<!-- /spoiler -->\nc\n<!-- /gm-only -->\n"):
+            with self.subTest(body=body):
+                fill = vl.name_fill("Items & Artifacts/Old_Key.md", note("item", body=body))
+                self.assertIsNone(fill.new)
+                self.assertIn("cross", fill.why)
+
+    def test_nested_still_fills(self):
+        body = "\n<!-- gm-only -->\na\n<!-- spoiler -->\nb\n<!-- /spoiler -->\nc\n<!-- /gm-only -->\n"
+        self.assertEqual(vl.name_fill("Items & Artifacts/Old_Key.md",
+                                      note("item", body=body)).name, "Old Key")
+
+
+class MarkerSpaceTests(unittest.TestCase):
+    """r7-2: the publisher's marker reading, its spaces included."""
+
+    def test_a_bom_inside_the_marker(self):
+        body = "\n<!--\ufeffgm-only\ufeff-->\nThe visitor is Count Varga.\n<!-- /gm-only -->\n"
+        self.assertEqual(vl.name_fill(DISGUISED, note("npc", body=body)).why,
+                         "its hidden GM text may name it")
+
+    def test_one_source(self):
+        self.assertIs(vl._HIDDEN_MARKER_RE, vl._ANY_MARKER_RE)
+
+
+class SettingsFileWordTests(unittest.TestCase):
+    """r7-3: a settings file that says `sections` anywhere, when unread."""
+
+    def test_any_mention(self):
+        from unittest import mock
+
+        def broken(_v):
+            raise vl.SettingsUnavailable("no tool")
+        for written in ("player_site:\n  hide: {sections: [Secrets]}\n",
+                        "player_site:\n  hide:\n    \"sections\": [Secrets]\n",
+                        "# hidden sections: see below\nvault:\n  system: coc\n"):
+            with self.subTest(written=written):
+                vault = make_vault(self, {"_meta/vault-config.yaml": written})
+                with mock.patch.object(vl, "settings", broken):
+                    self.assertIsNone(vl.hidden_sections(vault))
+
+
+class SetextTests(unittest.TestCase):
+    """r7-4: a setext heading titled as a hidden section refuses."""
+
+    def test_refused(self):
+        for body in ("\nGM Notes\n========\nHe drinks.\n",
+                     "\nIntro.\n\n**GM Notes**\n---\nHe drinks.\n"):
+            with self.subTest(body=body):
+                fill = vl.name_fill(DISGUISED, note("npc", body=body))
+                self.assertEqual(fill.why, "its hidden GM text may name it")
+
+    def test_not_refused(self):
+        for body in ("\nOverview\n========\nHe drinks.\n",
+                     "\n```\nGM Notes\n========\n```\n",
+                     "\nGM Notes\n==\n"):
+            with self.subTest(body=body):
+                self.assertEqual(vl.name_fill(DISGUISED, note("npc", body=body)).name,
+                                 "Count Varga")
+
+
+class EscapedFixWriteTests(unittest.TestCase):
+    """r7-5: the escaped-quote fix writes atomically, and not over a change."""
+
+    ESCAPED = 'voice: \\"\\"\n'
+
+    def test_atomic(self):
+        from unittest import mock
+        text = note("document", name_line='name: "Roy"\n' + self.ESCAPED)
+        vault = make_vault(self, {ROY: text})
+
+        def fails(_path, _text):
+            raise mv.StepFailed("disk full")
+        with mock.patch.object(vc, "write_text_atomic", fails):
+            rows = vc._escaped_empty_rows(vault, ROY, True)
+        self.assertEqual(read(vault, ROY), text)
+        self.assertTrue(rows[0].startswith("ERROR") and "disk full" in rows[0], rows)
+
+    def test_changed_during_the_check(self):
+        from unittest import mock
+        text = note("document", name_line='name: "Roy"\n' + self.ESCAPED)
+        edited = text + "More.\n"
+        vault = make_vault(self, {ROY: text})
+        real = vl.escaped_empty_keys
+
+        def meanwhile(*args, **kwargs):
+            (vault / ROY).write_text(edited, encoding="utf-8")
+            return real(*args, **kwargs)
+        with mock.patch.object(vl, "escaped_empty_keys", meanwhile):
+            rows = vc._escaped_empty_rows(vault, ROY, True)
+        self.assertEqual(read(vault, ROY), edited)
+        self.assertTrue(rows[0].startswith("ERROR"), rows)
+        self.assertIn("changed during the check", rows[0])
+
+
 if __name__ == "__main__":
     unittest.main()

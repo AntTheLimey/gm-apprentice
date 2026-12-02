@@ -1846,13 +1846,16 @@ def fill_name(rel: str, text: str) -> tuple[str, str] | None:
 NOT_UTF8 = "it is not UTF-8 text"
 UNEDITABLE = "its frontmatter cannot be edited line by line"
 HIDDEN_MAY_NAME = "its hidden GM text may name it"
+BLOCKS_CROSS = ("its gm-only and spoiler blocks cross, so which text is "
+                "hidden is unclear")
 DISGUISE = "it may be in disguise (it has an unmasked_name, unseen_as or gm_aliases)"
 
 # The players never see these parts of a note. Read loosely, to err toward
 # refusing a fill: a marker split across lines counts, an opener inside a
 # code fence counts but a closer there does not, blocks nest, and one never
 # closed runs to the end of the note.
-_HIDDEN_MARKER_RE = re.compile(r"<!--\s*(/?)\s*(gm-only|spoiler)\s*-->", re.I)
+# The publisher's one marker reading (marker_re), its spaces included.
+_HIDDEN_MARKER_RE = _ANY_MARKER_RE
 _GM_CALLOUT_RE = re.compile(r"^[ \t]*>[ \t]*\[!gm\][-+]?(.*)$", re.I)
 _SECTION_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
 # A title-level heading (`# X`, or `> # X` in a callout): the run sheet
@@ -1874,9 +1877,10 @@ def builtin_hidden_sections() -> list[str]:
 SECTIONS_UNREAD = ("the vault's hidden sections could not be read "
                    "(player_site.hide.sections), so which text is hidden "
                    "is unknown")
-# A settings file that may set the hidden sections: its key, or an old name.
+# A settings file that may set the hidden sections: one that says
+# `sections` anywhere (a key, an old name, a comment), read loosely.
 _NAMES_HIDDEN_SECTIONS_RE = re.compile(
-    r"^[ \t]*(?:sections|exclude_sections|excludeSections)[ \t]*:", re.M)
+    r"(?<![A-Za-z])sections(?![A-Za-z])|excludeSections")
 
 
 def hidden_sections(vault: Path) -> list[str] | None:
@@ -1923,30 +1927,34 @@ def _fenced_lines(lines: list[str]) -> list[bool]:
     return out
 
 
-def hidden_parts(body: str, sections: Iterable[str]) -> list[str]:
-    """The text of `body` the players never see, read loosely: gm-only and
-    spoiler blocks, `> [!gm]` callouts (title too), and each section titled
-    in `sections` (to the next heading of the same or a higher level)."""
-    lines = body.split("\n")
-    fenced = _fenced_lines(lines)
+def _marked_blocks(body: str, lines: list[str], fenced: list[bool]
+                   ) -> tuple[list[str], bool]:
+    """(the text inside gm-only and spoiler blocks, whether two blocks
+    cross: one opens inside the other and closes outside it). Each kind
+    nests in its own count, as the publisher strips them one kind at a
+    time: a spoiler closer never ends a gm-only block, and text is hidden
+    while either is open. Crossed blocks are not modelled: the caller
+    refuses."""
     starts: list[int] = []
     at = 0
     for line in lines:
         starts.append(at)
         at += len(line) + 1
     parts: list[str] = []
-    # gm-only and spoiler blocks nest each in their own count, as the
-    # publisher strips them one kind at a time: a spoiler closer never ends
-    # a gm-only block. Text is hidden while either is open.
     depth = {"gm-only": 0, "spoiler": 0}
+    open_kinds: list[str] = []
+    crossed = False
     opened = 0
     for mark in _HIDDEN_MARKER_RE.finditer(body):
-        kind = mark.group(2).lower()
+        kind = "gm-only" if mark.group(2).lower().startswith("gm") else "spoiler"
         was = sum(depth.values())
         if mark.group(1):
             row = max(i for i, st in enumerate(starts) if st <= mark.start())
             if fenced[row] or not depth[kind]:
                 continue                # a closer in a fence is no closer
+            if open_kinds[-1] != kind:
+                crossed = True          # the other kind opened inside it
+            del open_kinds[len(open_kinds) - 1 - open_kinds[::-1].index(kind)]
             depth[kind] -= 1
             if was and not sum(depth.values()):
                 parts.append(body[opened:mark.start()])
@@ -1954,8 +1962,43 @@ def hidden_parts(body: str, sections: Iterable[str]) -> list[str]:
             if not was:
                 opened = mark.end()
             depth[kind] += 1
+            open_kinds.append(kind)
     if sum(depth.values()):
         parts.append(body[opened:])
+    return parts, crossed
+
+
+def blocks_cross(body: str) -> bool:
+    """Whether a gm-only and a spoiler block cross in `body`."""
+    lines = body.split("\n")
+    return _marked_blocks(body, lines, _fenced_lines(lines))[1]
+
+
+_SETEXT_UNDERLINE_RE = re.compile(r"^ {0,3}(?:={3,}|-{3,})[ \t]*$")
+
+
+def setext_hidden_section(body: str, sections: Iterable[str]) -> bool:
+    """Whether a setext heading (a line, then `===` or `---` under it, not
+    in a fence) is titled as one of `sections`. Where such a section ends
+    is not worked out: the caller refuses."""
+    from vault_check import _bare_section_title
+    wanted = {_bare_section_title(str(s)) for s in sections}
+    lines = body.split("\n")
+    fenced = _fenced_lines(lines)
+    return any(
+        lines[i].strip() and not fenced[i] and not fenced[i + 1]
+        and _SETEXT_UNDERLINE_RE.match(lines[i + 1])
+        and _bare_section_title(lines[i].strip()) in wanted
+        for i in range(len(lines) - 1))
+
+
+def hidden_parts(body: str, sections: Iterable[str]) -> list[str]:
+    """The text of `body` the players never see, read loosely: gm-only and
+    spoiler blocks, `> [!gm]` callouts (title too), and each section titled
+    in `sections` (to the next heading of the same or a higher level)."""
+    lines = body.split("\n")
+    fenced = _fenced_lines(lines)
+    parts, _crossed = _marked_blocks(body, lines, fenced)
     # The publisher's own heading reading (heading-key.js, ported and
     # pinned in vault_check), so `## GM Notes {#gm}` and `## **GM Notes**:`
     # are the hidden section as they are on the site. Imported here, not at
@@ -2087,13 +2130,17 @@ def name_fill(rel: str, text: str,
     # a matter of course. A bracketed part of the name (`Ferryman (Count
     # Varga)`) is checked on its own too. A short form alone ("Varga") is
     # not: GM notes name their own NPC by first name all the time.
+    body = _gray_matter(text)[1]
+    hides = builtin_hidden_sections() if sections is None else list(sections)
+    if blocks_cross(body):
+        return NameFill(why=BLOCKS_CROSS)
+    if setext_hidden_section(body, hides):
+        return NameFill(why=HIDDEN_MAY_NAME)
     person = entity_type(extract_frontmatter(text)).strip().lower() in (
         "npc", "creature")
     names = ([fill[0], *re.findall(r"\(([^()]+)\)", fill[0])]
              if person or "alias" in fill[1] else [])
-    if hidden_may_name(_gray_matter(text)[1], names,
-                       builtin_hidden_sections() if sections is None
-                       else sections):
+    if hidden_may_name(body, names, hides):
         return NameFill(why=HIDDEN_MAY_NAME)
     new = with_name(text, fill[0])
     if new is None:
