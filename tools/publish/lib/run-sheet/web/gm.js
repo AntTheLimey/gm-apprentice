@@ -502,7 +502,10 @@
   const SHOW = window.RunSheetShow;
   const PERSON_TYPES = new Set(['npc', 'creature']);
   const typeOf = (p) => { const n = noteInfo(p) || castOf(p); return n ? String(n.type || '').toLowerCase() : ''; };
-  const showablePerson = (p) => Boolean(p) && PERSON_TYPES.has(typeOf(p));
+  // a companion is never Shown as a person (#982): it reaches the players only by being placed, so every Show (Who's here,
+  // a card's people, People, the drawer) leaves it out, and the preview's people line up with the players' view
+  const showablePerson = (p) => Boolean(p) && PERSON_TYPES.has(typeOf(p)) && !isCompanion(p);
+  const COMPANION_NOTE = '<span class="note">travels with the party: place them on the Here strip</span>';
   const showableMaps = () => G.model.showableMaps || [];
   const mapName = (p) => { const m = (G.model.mapNotes || {})[p]; return (m && m.name) || stem(p); };
   const groups = () => (SHOW && G.model && G.state ? SHOW.groupsOf(G.model, G.state) : []);
@@ -668,7 +671,7 @@
     const plan = note ? RS.planTarget(G.model, G.state, note) : null;
     if (plan) {
       key = plan.beat;
-      act({ type: 'moveGroup', pcs: g.pcs, place: note, title: nameOf(note), to: plan, names });
+      act({ type: 'moveGroup', pcs: g.pcs, companions: g.pcs.filter(isCompanion), place: note, title: nameOf(note), to: plan, names });
       G.ui.focus = key;
       touch(plan.spot || plan.beat);
       update();
@@ -678,13 +681,13 @@
     if (note) {
       key = (G.model.placeKeys || {})[note];
       if (!key) return;
-      act({ type: 'moveGroup', pcs: g.pcs, place: note, key, title: nameOf(note), names });
+      act({ type: 'moveGroup', pcs: g.pcs, companions: g.pcs.filter(isCompanion), place: note, key, title: nameOf(note), names });
     } else {
       const typed = String(name || '').replace(/\s+/g, ' ').trim();
       if (!typed) return;
       const had = G.state.improvised.find((i) => i.newPlace && FM.sameName(i.title, typed));
       key = had ? had.key : `pn-${G.clientId}-${G.seq + 1}`;
-      act({ type: 'moveGroup', pcs: g.pcs, name: typed, names });
+      act({ type: 'moveGroup', pcs: g.pcs, companions: g.pcs.filter(isCompanion), name: typed, names });
     }
     G.ui.focus = key;
     touch(key);
@@ -750,7 +753,7 @@
     const key = at ? (G.model.placeKeys || {})[at] : null;
     if (!key || !list.length) return false;
     if (!D().beats.some((b) => b.key === key)) act({ type: 'improvise', key, title: nameOf(at), place: at, quiet: true });
-    act({ type: 'moveAll', pcs: list, to: { beat: key, spot: null, title: nameOf(at) } });
+    act({ type: 'moveAll', pcs: list, companions: list.filter(isCompanion), to: { beat: key, spot: null, title: nameOf(at) } });
     return key;
   }
   function placeCrew() {
@@ -1190,7 +1193,8 @@
       const on = mine.includes(c.note);
       const nm = nameOf(c.note);
       const attrs = on ? `data-offc="${esc(c.note)}"` : `data-move="${esc(c.note)}" data-to="${esc(JSON.stringify({ beat: g.beat, spot: g.spot || null, title: groupLabel(g.key, d) }))}"`;
-      return `<span class="pchip comp ${on ? 'on' : ''}"><button type="button" class="pick comp ${on ? 'on' : ''}" ${attrs} data-pfocus="wcomp:${esc(c.note)}:${esc(g.key)}" aria-pressed="${on}" aria-label="${esc(nm)}, companion" title="${on ? `${esc(nm)} (companion) is with them. Click: take them off` : `Put ${esc(nm)} (companion) with them`}">${face(c.note)}${esc(first(nm))}</button></span>`;
+      const who = on ? showWhoBtn(c.note, nm) : '';
+      return `<span class="pchip comp ${on ? 'on' : ''}"><button type="button" class="pick comp ${on ? 'on' : ''}" ${attrs} data-pfocus="wcomp:${esc(c.note)}:${esc(g.key)}" aria-pressed="${on}" aria-label="${esc(nm)}, companion" title="${on ? `${esc(nm)} (companion) is with them. Click: take them off` : `Put ${esc(nm)} (companion) with them`}">${face(c.note)}${esc(first(nm))}</button>${who ? ` ${who}` : ''}</span>`;
     }).join('');
     return `<li class="wrow ${many && focus ? 'focus' : ''}" data-wrow="${esc(g.key)}"><span class="who">${g.pcs.map(chip).join('')}${comp}</span> <span class="at">at ${place}${from}</span>${show}${lead ? ` ${lead}` : ''} <span class="wact">${moveBoxHTML(g.key, 'where')}${fight ? ` <span class="wbtns">${fight}</span>` : ''}</span></li>`;
   }
@@ -1299,7 +1303,7 @@
     if (!order.length) return '<p class="muted">Nobody on the record\'s cards.</p>';
     order.sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
     const at = r.peopleAt || {};
-    return `<div class="tw"><table><thead><tr><th>Name</th><th>Where</th><th>On</th><th>Players' screen</th></tr></thead><tbody>${order.map((p, i) => `<tr><td>${face(p)} ${link(p)}</td><td>${at[p] ? link(at[p]) : '<span class="muted">—</span>'}</td><td>${esc([...new Set(on.get(p))].join(' · '))}</td><td>${showablePerson(p) ? personShowHTML(p, 'pp') : ''}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="tw"><table><thead><tr><th>Name</th><th>Where</th><th>On</th><th>Players' screen</th></tr></thead><tbody>${order.map((p, i) => `<tr><td>${face(p)} ${link(p)}</td><td>${at[p] ? link(at[p]) : '<span class="muted">—</span>'}</td><td>${esc([...new Set(on.get(p))].join(' · '))}</td><td>${showablePerson(p) ? personShowHTML(p, 'pp') : isCompanion(p) ? COMPANION_NOTE : ''}</td></tr>`).join('')}</tbody></table></div>`;
   }
   // Every place in the vault, folded (#913): the ones the record does not rank near the crew, each with Show and Fight
   // here; and a place typed now, up on the players' screen by itself
@@ -1517,6 +1521,20 @@
   const PT_ALT = [['missed', '✗', 'Tried and missed'], ['overtaken', '⊘', 'Overtaken']];
   const ptAltHTML = (p, b, st) => `<span class="ptalt">${PT_ALT.map(([m, sym, words]) => `<button type="button" class="mini ${st === m ? 'on' : ''}" data-ptalt="${m}" data-ptkey="${esc(p.key)}" data-ptfocus="${esc(`${p.key}:${m}`)}" data-beat="${esc(b.key)}" aria-pressed="${st === m}" title="${st === m ? `${words} ${sym}. Click: clear` : `${words} ${sym}`}" aria-label="${words}">${sym}</button>`).join('')}</span>`;
 
+  // Show who (#982): a placed companion the players have not seen goes up by its unseen word; this tells them who it is. Only
+  // where its tile is on the players' screen now: a PC stands at its slot, and that panel is not hidden, All off or PCs off
+  function companionUp(p) {
+    const x = posOf(p);
+    if (!x || x.off) return false;
+    const g = groups().find((y) => (y.companions || []).includes(p));
+    if (!g || g.hidden) return false;
+    const pn = panelOf(g.key);
+    return !pn.pcsOff && !pn.allOff;
+  }
+  function showWhoBtn(p, name) {
+    if (seenByPlayers(p) || !companionUp(p)) return '';
+    return `<button type="button" data-seec="${esc(p)}" data-pfocus="cshow:${esc(p)}" title="The players see ${esc(name)} by their unseen word. Click: show their name and picture with the party">Show who</button>`;
+  }
   // The party's companions in a Here strip (#982), after the PCs and set apart from them: pressed, one is placed here;
   // pressed again, it is taken off the scene (not placed), as the GM picks who of the party showed up
   function companionBtnsHTML(b, spot, hub, to) {
@@ -1661,6 +1679,7 @@
   }
   // Show or Remove for one person on the group's panel. Remove takes two clicks.
   function personBtn(p, group, name) {
+    if (isCompanion(p)) return COMPANION_NOTE;
     if (!group || !showablePerson(p)) return '';
     if (panelOf(group).people.includes(p)) return armBtn(`unshow:${group}|${p}`, 'Remove from panel', `data-unshow="${esc(p)}" data-group="${esc(group)}"`, `Take ${name} off the players' screen`);
     return `<button type="button" data-show="${esc(p)}" data-group="${esc(group)}" title="Show ${esc(name)} on the players' screen (${esc(groupLabel(group))})">Show</button>`;
@@ -1736,7 +1755,7 @@
   const pshowHitsHTML = (p, hits) => hits.map((c) => `<button type="button" data-pshowhit="${esc(c.note)}" data-pshowfor="${esc(p)}">${esc(c.name)}</button>`).join('');
   const pshowChoices = (text) => (FM && String(text).trim() ? FM.addChoices(knownPlaces(), text, RS.castSearch, 8, () => '').filter((c) => !c.isNew) : []);
   function showPersonAt(p, v) {
-    if (!p || !v) return;
+    if (!p || !v || isCompanion(p)) return;
     let group = null;
     if (v.startsWith('g:')) group = v.slice(2);
     else if (v.startsWith('p:')) {
@@ -1806,7 +1825,7 @@
       if (um) btns.push(`<button type="button" data-unmask="${esc(p)}" data-beat="${esc(b.key)}" class="${on ? 'on' : ''}" aria-pressed="${!!on}">${on ? `Unmasked as ${esc(um.name)}` : `Unmask (${esc(um.name)})`}</button>`);
       if (p && target && !party) btns.push(personBtn(p, target, shown));
       // a companion the players have not seen goes up by its unseen word (#982): its Show is the reveal, as a fight's Seen is
-      if (p && target && party && !seenByPlayers(p) && !on) btns.push(`<button type="button" data-show="${esc(p)}" data-group="${esc(target)}" data-pfocus="cshow:${esc(p)}" title="The players see ${esc(shown)} by their unseen word. Click: show their name and picture with the party">Show who</button>`);
+      if (p && party && !on) btns.push(showWhoBtn(p, shown));
       if (w.brought) btns.push(armBtn(`unbring:${b.key}|${p}`, 'Remove', `data-unbring="${esc(p)}" data-beat="${esc(b.key)}"`, `Take ${shown} off this beat`));
       return `<div class="who${party ? ' comp' : ''}">${p ? face(p, 'av', d) : '<span class="av"></span>'}<div><div class="wn"><b>${p ? link(p, shown) : esc(shown)}</b>${tags.join(' ')} ${btns.join(' ')}</div>${pa ? `<div class="pa">${pa}</div>` : ''}${wants ? `<div class="wa">${wants}</div>` : ''}${foe ? `<div class="note">${esc(foe.prepNote)}</div>` : ''}</div></div>`;
     };
@@ -2252,6 +2271,8 @@
       h = isPlace && placePanelKey(p) ? placeShowBtns(p) : backdropBtn(p, group, 'data-dshow');
       // any place in the vault, not only the Plan's: a part's buttons for it (Fight here)
       if (isPlace && (G.model.placeKeys || {})[p]) h += parts.map((x) => (x.placeButtons && x.placeButtons(p)) || '').join('');
+    } else if (isCompanion(p)) {
+      h = COMPANION_NOTE;
     } else if (showablePerson(p)) {
       // where they go, as People's Show (#913); on a panel already, the way off it too
       const on = group && panelOf(group).people.includes(p);
@@ -2993,9 +3014,12 @@
       return;
     }
     if (d.hidebeat) { act({ type: 'hideBeat', group: d.hidebeat }); return; }
-    if (d.show) { touch(d.group); act({ type: 'show', group: d.group, note: d.show, on: true }); return; }
+    if (d.show) { if (isCompanion(d.show)) return; touch(d.group); act({ type: 'show', group: d.group, note: d.show, on: true }); return; }
+    // Show who (#982): the players now know a placed companion by name; no panel changes
+    if (d.seec) { act({ type: 'seeCompanion', note: d.seec }); return; }
     if (d.dshow || d.mapshow || d.docshow || d.picshow) {
       const p = d.dshow || d.mapshow || d.docshow || d.picshow;
+      if (isCompanion(p)) return;
       // a handout Shown is handed over (#959): wrap-up then offers to publish it
       if (d.docshow && t.getAttribute('aria-pressed') !== 'true') {
         // the row whose Show was pressed (both reviews: a note two rows name ticked the first)
@@ -3043,8 +3067,8 @@
     // nowhere to put them yet); the state's move to 'off' is that
     // never while they are ticked into the running fight: the players' turn order would go with their panel (both reviews)
     if (d.move && t.classList.contains('pcb') && t.getAttribute('aria-pressed') === 'true') { if (isCompanion(d.move) || !inFightNow(d.move)) act({ type: 'move', pc: d.move, to: 'off' }); return; }
-    if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to, ...(isCompanion(d.move) ? { companion: true } : {}) }); return; }
-    if (d.all) { const to = JSON.parse(d.all); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'moveAll', pcs: pcs().map((p) => p.note).concat(placedCompanions()), to }); return; }
+    if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to, companion: isCompanion(d.move) }); return; }
+    if (d.all) { const to = JSON.parse(d.all); G.ui.focus = to.beat; touch(to.spot || to.beat); const all = pcs().map((p) => p.note).concat(placedCompanions()); act({ type: 'moveAll', pcs: all, companions: all.filter(isCompanion), to }); return; }
     if (d.offc) { act({ type: 'move', pc: d.offc, to: 'off' }); return; }
     if (d.wpick) {
       G.ui.picked = G.ui.picked || {};
