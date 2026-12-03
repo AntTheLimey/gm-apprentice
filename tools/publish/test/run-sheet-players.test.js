@@ -92,7 +92,7 @@ describe('the players\' view', () => {
     const m = { ...model, showablePics: [pic] };
     const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note: pic }, '2026-11-20T19:00:00.000Z');
     const ids = [];
-    const v = forPlayers(m, s, { picId: (p) => { ids.push(p); return 'id1'; } });
+    const v = forPlayers(m, s, { picId: (p) => { ids.push(p); return 'id1'; }, keeper: { has: () => false } });
     assert.equal(v.panels.length, 1);
     assert.equal(v.panels[0].backdrop, '/players/pic/id1');
     assert.equal(v.panels[0].caption, null);
@@ -127,6 +127,10 @@ describe('the players\' view', () => {
     it('the player half of a map pair shows, the Keeper half does not', () => {
       assert.equal(back('_attachments/gate-map.png').backdrop, pic('_attachments/gate-map.png'));
       assert.equal(back('_attachments/gate-gm-secret.png').backdrop, null);
+    });
+    it('with no keeper set at all, no picked picture goes up', () => {
+      const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note: '_attachments/gate-map.png' }, '2026-11-20T19:00:00.000Z');
+      assert.equal(forPlayers(model, s, { picId }).panels[0].backdrop, null);
     });
     it('_meta pictures are refused', () => {
       assert.equal(back('_meta/site/banner.png').backdrop, null);

@@ -53,9 +53,8 @@ function layoutOf(n) {
   return 'n9';
 }
 
-// A picture the GM may put up by its vault path (a hand-picked one, from Find): a picture file, not under `_meta`.
+const { pickable } = require('./keeper-pictures');
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
-const metaPicture = (p) => p.split('/').some((s) => s.toLowerCase() === '_meta');
 
 // forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
 // `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
@@ -124,8 +123,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper } = {
     if (typed) return typed;
     // a picture the Plan's beats or Handouts offer (#951), or one the GM picked by its vault path in Find: the picture
     // itself, with no caption (its file's name is no name). A Keeper plate and a `_meta` picture are never put up.
+    // Find's keeper mark means "the Stage offers no Show"; this refuses only the Keeper's plates (the rule's own).
+    // With no keeper set at all it fails closed: no picked picture goes up.
     if (PICTURE.test(note)) {
-      if (isKeeper(note) || metaPicture(note) || note.includes('\0') || note.includes('\\')) return null;
+      if (!keeper || isKeeper(note) || !pickable(note)) return null;
       return { backdrop: picOf(note), caption: null };
     }
     let info = null;

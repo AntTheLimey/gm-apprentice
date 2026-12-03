@@ -1494,6 +1494,18 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/%2e%2e%2f_attachments%2fquiet-face.png')).status, 404);
   });
 
+  it('a Keeper plate never serves, though its id was issued; a never-issued id is 404 too', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Quiet Plate (GM).md'), '---\nname: Quiet Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[quiet-face.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: QUIET, on: true }]);
+    const quiet = (await view(run)).panels[0].people[0].pic;
+    assert.match(quiet, /^\/players\/pic\/[0-9a-f]{20}$/, 'the id was issued');
+    assert.strictEqual((await req(run.port, 'GET', quiet)).status, 404, 'a Keeper plate');
+    assert.strictEqual((await req(run.port, 'GET', '/players/pic/ffffffffffffffffffff')).status, 404, 'never issued');
+  });
+
   it('a missing picture answers the fixed body', async () => {
     const lines = [];
     const run = await playersRun({ log: (l) => lines.push(l) });

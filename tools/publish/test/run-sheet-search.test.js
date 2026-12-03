@@ -148,4 +148,12 @@ describe('run sheet search', () => {
     const keeper = { has: (p) => p.endsWith('hero.png') };
     assert.equal(byName(searchVault(idx, pictureFiles(dir), 'hero', { keeper }), 'hero.png').keeper, true);
   });
+
+  it('a picture fenced gm-only in a note is the Keeper\'s in Find', () => {
+    const dir = vault();
+    fs.writeFileSync(path.join(dir, 'Locations', 'Gate.md'), '---\ntype: location\n---\n\n# Gate\n\n![[quay.png]]\n\n<!--gm-only-->\n![[lantern-dusk.png]]\n<!--/gm-only-->\n');
+    const hits = searchVault(buildIndex(dir), pictureFiles(dir), 'lantern');
+    assert.equal(byName(hits, 'lantern-dusk.png').keeper, true);
+    assert.equal(byName(searchVault(buildIndex(dir), pictureFiles(dir), 'quay'), 'quay.png').keeper, false);
+  });
 });

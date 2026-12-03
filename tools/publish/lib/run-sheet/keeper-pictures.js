@@ -24,9 +24,9 @@ function keeperPictures({ notes, shown } = {}) {
   const showable = new Set(shown || []);
   const plates = new Map(); // picture path -> map notes whose plate it is, GM or unpublished
   const open = new Set(); // pictures a players' map shows in its player-visible parts
-  const platesOf = (index, p, body) => {
+  const platesOf = (index, p, body, withPortrait = true) => {
     const out = new Set();
-    const face = index.portrait(p);
+    const face = withPortrait ? index.portrait(p) : null;
     if (face) out.add(face);
     for (const m of String(body || '').matchAll(EMBED)) {
       const name = m[1].trim();
@@ -43,7 +43,13 @@ function keeperPictures({ notes, shown } = {}) {
       if (lc(f.doc_type) !== 'map') continue;
       const gmHalf = Boolean(f.player_version) || GM_SUFFIX.test(stemOf(p));
       if (!gmHalf && showable.has(p)) {
-        for (const pic of platesOf(notes, p, splitGm(body).pub)) open.add(pic);
+        const parts = splitGm(body);
+        for (const pic of platesOf(notes, p, parts.pub)) open.add(pic);
+        // what a published map fences gm-only is the Keeper's, unless a players' map shows it in the open
+        for (const pic of platesOf(notes, p, parts.gm, false)) {
+          if (!plates.has(pic)) plates.set(pic, []);
+          plates.get(pic).push(p);
+        }
       } else {
         for (const pic of platesOf(notes, p, body)) {
           if (!plates.has(pic)) plates.set(pic, []);
@@ -56,4 +62,8 @@ function keeperPictures({ notes, shown } = {}) {
   return { has: (pic) => plates.has(pic), why: (pic) => (plates.get(pic) || []).slice(), pictures: new Set(plates.keys()) };
 }
 
-module.exports = { keeperPictures };
+// A picture path the GM may pick for the players' screen: a picture file, never under `_meta`.
+const pickable = (p) => typeof p === 'string' && PICTURE.test(p) && !p.includes('\0') && !p.includes('\\')
+  && !p.split('/').some((s) => s.toLowerCase() === '_meta');
+
+module.exports = { keeperPictures, pickable };
