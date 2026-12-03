@@ -59,6 +59,14 @@
     return h.toString(16);
   }
 
+  // A scene shown as the place alone keeps its people off the panel (they stay in the scene): whatever put someone on it
+  // (Show brings the NPCs back on) is followed by this, and a scene with no picture off keeps the place's picture off.
+  function keepSwitches(s, key, c, at) {
+    if (!isUp(s, key)) return;
+    if (c.alone) { SH.panelPart(s, { group: key, part: 'pcs', on: false }, at); SH.panelPart(s, { group: key, part: 'npcs', on: false }, at); }
+    if (c.pictureOff) SH.placeOff(s, { group: key, on: true }, at);
+  }
+
   const STAGE_HANDLERS = {
     sceneName(s, a) {
       if (!str(a.key) || typeof a.name !== 'string') return;
@@ -72,7 +80,7 @@
       const c = sceneOf(s, a.key, a);
       if (a.kind === 'thing') { add(c.things, a.note); return; }
       add(c.people, a.note);
-      if (isUp(s, a.key) && !c.hidden.includes(a.note)) SH.show(s, { group: a.key, note: a.note, on: true }, at);
+      if (isUp(s, a.key) && !c.hidden.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: true }, at); keepSwitches(s, a.key, c, at); }
     },
     sceneRemove(s, a, at) {
       if (!str(a.key) || !str(a.note)) return;
@@ -88,7 +96,7 @@
       if (!str(a.key) || !str(a.note)) return;
       const c = sceneOf(s, a.key, a);
       if (a.hidden) add(c.hidden, a.note); else c.hidden = drop(c.hidden, a.note);
-      if (isUp(s, a.key) && c.people.includes(a.note)) SH.show(s, { group: a.key, note: a.note, on: !a.hidden }, at);
+      if (isUp(s, a.key) && c.people.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: !a.hidden }, at); keepSwitches(s, a.key, c, at); }
     },
     // PCs planned for a scene that is not up.
     scenePc(s, a) {
@@ -100,7 +108,30 @@
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       c.backdrop = str(a.note) ? a.note : null;
-      if (isUp(s, a.key)) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
+      if (c.backdrop) c.pictureOff = false; // a picture chosen is a picture again
+      if (isUp(s, a.key)) { SH.backdrop(s, { group: a.key, note: c.backdrop }, at); if (c.backdrop) SH.placeOff(s, { group: a.key, on: false }, at); }
+    },
+    // The panel shows the place's picture alone: no faces, over everything. Everyone stays in the scene; only the players'
+    // screen changes, so ↩ puts them back as they were. Not up, it only says how the scene will come up.
+    scenePlaceAlone(s, a, at) {
+      if (!str(a.key)) return;
+      const c = sceneOf(s, a.key, a);
+      c.alone = a.on === true;
+      if (isUp(s, a.key)) {
+        for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: !c.alone }, at);
+      }
+    },
+    // No picture behind the scene while it keeps its place: the backdrop is cleared and the place's own picture is off.
+    // `off` false brings the place's picture back (the chosen backdrop is not restored).
+    scenePictureOff(s, a, at) {
+      if (!str(a.key)) return;
+      const c = sceneOf(s, a.key, a);
+      c.pictureOff = a.off === true;
+      if (c.pictureOff) c.backdrop = null;
+      if (isUp(s, a.key)) {
+        if (c.pictureOff) SH.backdrop(s, { group: a.key, note: null }, at);
+        SH.placeOff(s, { group: a.key, on: c.pictureOff }, at);
+      }
     },
     // Put it up: the panel, the people not hidden, the planned PCs, the picture behind. The PC plan is spent.
     // `a.people` and `a.hidden` (notes) seed a scene the table has no entry for yet, from the model's scene: the page passes
@@ -125,6 +156,7 @@
       }
       c.pcs = [];
       if (c.backdrop) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
+      keepSwitches(s, a.key, c, at);
     },
     // Take it down, keeping it: whoever stood on the panel stays in the scene, so it comes back as it was.
     sceneDown(s, a, at) {
@@ -135,7 +167,9 @@
       for (const note of on) { add(c.people, note); c.hidden = drop(c.hidden, note); }
       // up, a person the roster holds who is no longer on the panel was hidden there (the run sheet's Hide): still in the scene, hidden
       if (panel && panel.open === true) for (const note of c.people) if (!on.includes(note)) add(c.hidden, note);
+      if (c.alone) for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: true }, at); // a panel kept bare comes back whole
       SH.closePanel(s, { group: a.key }, at);
+      c.alone = false; // the place alone ends when the scene comes down
     },
     sceneSaved(s, a) {
       if (!str(a.key) || !str(a.path)) return;
