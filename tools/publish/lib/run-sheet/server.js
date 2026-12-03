@@ -41,6 +41,7 @@ const { buildIndex, stemName, stemOf } = require('./notes');
 const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
 const { parseNote } = require('../frontmatter');
 const { searchVault, pictureFiles } = require('./search');
+const { keeperPictures } = require('./keeper-pictures');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
@@ -180,7 +181,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId });
+      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model) });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -207,6 +208,17 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   }
 
   const searchPics = new WeakMap(); // the vault's picture files, listed once per index
+  // The Keeper's plates (keeper-pictures.js), worked out once per index and model (the maps the players may be shown
+  // come from the model); never per request. No index yet: nothing is held, and no picture is served either way.
+  const keeperCache = new WeakMap();
+  function keeperOf(idx, model) {
+    if (!idx) return null;
+    const hit = keeperCache.get(idx);
+    if (hit && hit.model === model) return hit.keeper;
+    const keeper = keeperPictures({ notes: idx, shown: (model && model.showableMaps) || [] });
+    keeperCache.set(idx, { model, keeper });
+    return keeper;
+  }
   const indexNow = () => {
     if (!lastIndex) lastIndex = index(vaultPath, { deps: vaultDeps });
     return lastIndex;
@@ -608,6 +620,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const rel = players.pics.get(id) || players.before.get(id);
     if (!rel) { notFound(null); return; }
     if (!PICTURE.test(rel) || rel.includes('\0') || rel.includes('\\')) { notFound(`${rel} is not a picture`); return; }
+    // a Keeper plate or a `_meta` picture is never served to the players, whatever id it was given
+    const keeper = keeperOf(lastIndex, lastModel);
+    if ((keeper && keeper.has(rel)) || rel.split('/').some((s) => s.toLowerCase() === '_meta')) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
       const real = fs.realpathSync(path.resolve(vaultRoot, ...rel.split('/')));
@@ -800,7 +815,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       handle: (req, res, u) => {
         const idx = indexNow();
         if (!searchPics.has(idx)) searchPics.set(idx, pictureFiles(vaultPath));
-        json(res, 200, { hits: searchVault(idx, searchPics.get(idx), u.query.get('q') || '') });
+        json(res, 200, { hits: searchVault(idx, searchPics.get(idx), u.query.get('q') || '', { keeper: keeperOf(idx, lastModel) }) });
       },
     },
     {

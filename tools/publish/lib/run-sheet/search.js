@@ -89,14 +89,15 @@ function embedsOf(index) {
   return got;
 }
 
-function searchVault(index, pictures, q, { limit = 24 } = {}) {
+// `keeper`: keeperPictures(...) (keeper-pictures.js); a plate it holds is marked as the Keeper's too.
+function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
   const words = fold(q).split(' ').filter(Boolean);
   if (!words.length) return [];
   const fits = (names) => { const hay = names.map(fold).join(' | '); return words.every((w) => hay.includes(w)); };
   const { byPic, byNote } = embedsOf(index);
   const pictureHit = (pic, name, from) => {
     const by = byPic.get(pic) || [];
-    return { path: pic, name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by), map: by.some((e) => e.map), from };
+    return { path: pic, name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by) || Boolean(keeper && keeper.has(pic)), map: by.some((e) => e.map), from };
   };
   const notes = [];
   const shown = new Set();
