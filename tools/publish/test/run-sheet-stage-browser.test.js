@@ -151,6 +151,10 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
       assert.ok(r2.left < mid1.right - 100, 'the right column spreads over the middle');
       assert.ok(Math.abs(mid1.width - mid0.width) <= 2, 'the middle keeps its width under it');
       assert.match(await page.evaluate('document.getElementById("rwide").textContent'), /Back/);
+      // a drag at the Wide column's edge changes nothing: Back returns to the width it had
+      await page.drag(r2.left + 3, r2.top + 200, r2.left - 150, r2.top + 200);
+      assert.ok(Math.abs((await box(page, '#right')).width - r2.width) <= 2, 'Wide is not dragged');
+      assert.strictEqual(await page.evaluate('JSON.parse(localStorage.getItem("stage:layout")).rw'), Math.round(r1.width));
       await tap(page, '#rwide');
       await page.waitFor(`Math.abs(document.getElementById("right").getBoundingClientRect().width - ${r1.width}) <= 2`);
       assert.match(await page.evaluate('document.getElementById("rwide").textContent'), /Wide/);
