@@ -5244,36 +5244,49 @@ def places_block(places: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
 
 ALSO_HERE = "Also here, with no note yet:"
 SITUATION_RE = re.compile(r"^ {0,3}\*\*Situation", re.I)
+H1_RE = re.compile(r"^ {0,3}#[ \t]")
 
 
 def also_here_line(body: list[str], names: list[str],
                    eol: str) -> tuple[list[str], list[str]]:
     """`body` with the names that have no note yet added to the end of the
-    `**Situation:**` paragraph as "Also here, with no note yet: A, B." (a
+    `**Situation:**` paragraph as "Also here, with no note yet: A; B." (a
     sentence already there gains only the names it lacks), and the names
-    added. No Situation line: one is put at the top of the body."""
+    added. Names are told apart by "; " and the sentence ends at the end of
+    its paragraph, so a name may hold a "." or a ",". No Situation line:
+    one goes after the note's title, or at the top of the body."""
     start = next((i for i, ln in enumerate(body)
                   if SITUATION_RE.match(ln)), None)
     if start is None:
         first = next((i for i, ln in enumerate(body) if ln.strip()),
                      len(body))
-        line = f"**Situation:** {ALSO_HERE} {', '.join(names)}.{eol}"
+        line = f"**Situation:** {ALSO_HERE} {'; '.join(names)}.{eol}"
+        if first < len(body) and H1_RE.match(body[first]):
+            rest = body[first + 1:]
+            gap = [eol] if rest and rest[0].strip() else []
+            return body[:first + 1] + [eol, line] + gap + rest, list(names)
         return body[:first] + [line, eol] + body[first:], list(names)
     stop = start
     while stop + 1 < len(body) and body[stop + 1].strip():
         stop += 1
     para = "".join(body[start:stop + 1])
-    m = re.search(re.escape(ALSO_HERE) + r" ([^.]*)\.", para)
-    if m:
-        have = {nfc(h.strip()).casefold() for h in m.group(1).split(",")}
+    at = para.find(ALSO_HERE)
+    if at >= 0:
+        head = para[:at + len(ALSO_HERE)]
+        tail = para[at + len(ALSO_HERE):]
+        end = tail.rstrip("\r\n")
+        eol_tail = tail[len(end):]
+        if end.endswith("."):
+            end = end[:-1]
+        have = {nfc(h.strip()).casefold() for h in end.split(";")}
         fresh = [n for n in names if nfc(n).casefold() not in have]
         if not fresh:
             return body, []
-        para = para[:m.end(1)] + ", " + ", ".join(fresh) + para[m.end(1):]
+        para = head + end + "; " + "; ".join(fresh) + "." + eol_tail
         return body[:start] + [para] + body[stop + 1:], fresh
     last = body[stop].rstrip("\r\n")
     tail = body[stop][len(last):] or eol
-    body = (body[:stop] + [f"{last} {ALSO_HERE} {', '.join(names)}.{tail}"]
+    body = (body[:stop] + [f"{last} {ALSO_HERE} {'; '.join(names)}.{tail}"]
             + body[stop + 1:])
     return body, list(names)
 
