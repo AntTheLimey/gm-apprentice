@@ -175,6 +175,25 @@ describe('the players\' view', () => {
       assert.equal(back('_attachments/npc.png', model, k).backdrop, null);
       assert.equal(back('_attachments/place.png', model, k).backdrop, pic('_attachments/place.png'));
     });
+    it('every spelling of a picture path is one identity: ./, .., a missing file', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-canon-'));
+      made.push(dir);
+      fs.mkdirSync(path.join(dir, 'Pictures'));
+      fs.mkdirSync(path.join(dir, 'Notes'));
+      fs.writeFileSync(path.join(dir, 'Pictures', 'plate.png'), 'x');
+      fs.writeFileSync(path.join(dir, 'Pictures', 'free.png'), 'x');
+      fs.writeFileSync(path.join(dir, 'Notes', 'Ref.md'), '---\ntype: reference\n---\n\n![[Pictures/plate.png]]\n');
+      const idx = buildIndex(dir);
+      const k = keeperPictures({ notes: idx, shown: [] });
+      const s = (note) => RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note }, '2026-11-20T19:00:00.000Z');
+      const got = (note) => forPlayers(model, s(note), { picId, keeper: k, picture: (p) => idx.picture(p) }).panels[0].backdrop;
+      assert.equal(got('Pictures/plate.png'), null);
+      assert.equal(got('./Pictures/plate.png'), null, 'the ./ spelling is the same file');
+      assert.equal(got('Pictures/../Pictures/plate.png'), null);
+      assert.equal(got('../outside.png'), null, 'an escape');
+      assert.equal(got('Pictures/missing.png'), null, 'a missing file');
+      assert.equal(got('./Pictures/free.png'), pic('Pictures/free.png'), 'the free picture shows, as its one identity');
+    });
     it('_meta pictures are refused', () => {
       assert.equal(back('_meta/site/banner.png').backdrop, null);
       assert.equal(back('Notes/_Meta/x.jpg').backdrop, null);

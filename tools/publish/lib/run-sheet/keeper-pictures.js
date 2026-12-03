@@ -11,8 +11,8 @@
 //          exclude_fields, overrides.fields. A shown map is read as the site shows it (processor.js: stubCut,
 //          playerSafeMarkdown, publishedFrontmatter); omitted, no section or field is hidden.
 //   offered: pictures the Stage offers to Show (the model's `showablePics`, and the portraits of its `showableDocs`),
-//          as an array or Set. Never held, even when a GM paper such as the Plan also embeds them (#951); a Plan-only
-//          picture the Plan does not offer stays held.
+//          as an array or Set. Freed from the GM-paper hold only (the Plan or a session embeds it, #951), never from a
+//          Keeper map's, a withheld note's or a reference's; a Plan-only picture the Plan does not offer stays held.
 //   shown: the map notes the players may be shown: the model's `showableMaps` (published, never a GM half), as an
 //          array or Set. A map outside it is the Keeper's; with none given, every map's plate is.
 //   has(pic): true when the vault-relative picture path is a Keeper plate. why(pic): the map notes behind it, or [].
@@ -73,7 +73,7 @@ function embedsOf(index) {
   const byNote = new Map(); // note path -> [picture path]
   for (const p of index.notes()) {
     const { fm, body } = index.read(p);
-    const info = { note: p, keeper: keeperNote(fm, p), map: isMap(fm || {}) };
+    const info = { note: p, keeper: keeperNote(fm, p), map: isMap(fm || {}), paper: GM_PAPERS.test(lc((fm || {}).type)) };
     const pics = new Set();
     const faces = new Set(); // a withheld place's own `portrait`: the GM's act of putting the place up reveals it
     for (const field of ['portrait', 'unmasked_portrait']) {
@@ -104,6 +104,7 @@ function embedsOf(index) {
 
 function keeperPictures({ notes, shown, config, offered } = {}) {
   const showable = new Set(shown || []);
+  const offeredSet = new Set(offered || []);
   const cfg = config || {};
   const hard = new Map(); // picture path -> GM-half and unpublished maps whose plate it is
   const soft = new Map(); // picture path -> shown maps' plate parts the players do not read
@@ -151,7 +152,11 @@ function keeperPictures({ notes, shown, config, offered } = {}) {
   // that act is the reveal): a picture that is a withheld note's own face is not held here, though Find still marks it.
   if (notes) {
     for (const [pic, by] of embedsOf(notes).byPic) {
-      if (!by.some((e) => e.face) && keeperPicture(by)) for (const e of by) add(hard, pic, e.note);
+      if (by.some((e) => e.face) || !keeperPicture(by)) continue;
+      // an offered picture is freed from the GM-paper hold alone (only the Plan or a session embeds it), never from a
+      // Keeper map's, a withheld note's or a reference's
+      if (offeredSet.has(pic) && by.every((e) => e.paper)) continue;
+      for (const e of by) add(hard, pic, e.note);
     }
   }
   const plates = new Map(soft);
@@ -160,7 +165,6 @@ function keeperPictures({ notes, shown, config, offered } = {}) {
   // so a copied note's portrait line cannot free a Keeper plate
   for (const pic of openEmbeds) plates.delete(pic);
   for (const pic of openFaces) if (!hard.has(pic)) plates.delete(pic);
-  for (const pic of offered || []) plates.delete(pic);
   return { has: (pic) => plates.has(pic), why: (pic) => (plates.get(pic) || []).slice(), pictures: new Set(plates.keys()) };
 }
 

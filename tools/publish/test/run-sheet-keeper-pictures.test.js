@@ -33,11 +33,12 @@ Object.assign(NOTES, {
   'NPCs/Hidden_Npc.md': '---\ntype: npc\nwithheld: true\nportrait: npc-face.png\nunmasked_portrait: npc-true.png\n---\n\nHim.\n',
   'Notes/Ref2.md': '---\ntype: reference\n---\n\n![alt text](../_attachments/md-img.png "title") <img src="_attachments/html%2Dimg.png" width="40"> ![web](https://example.com/web.png)\n',
   'Maps/Md_Map (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![k](_attachments/map-md.png)\n',
+  'Maps/Disguised (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[innocent.png]]\n',
   'Plans/Plan.md': '---\ntype: plan\n---\n\n![[plan-only.png]]\n',
 });
 const CONFIG = { exclude_sections: ['Secrets'], exclude_callouts: ['gm'] };
 const SHOWN = ['Maps/Vault_Map_Players.md', 'Maps/Cave.md', 'Maps/Stub.md', 'Maps/Sections.md', 'Maps/Copy.md'];
-const PICS = ['npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero'];
+const PICS = ['innocent', 'npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero'];
 function vault() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-'));
   made.push(dir);
@@ -83,6 +84,13 @@ describe('keeperPictures', () => {
   });
   it('reads markdown images and img tags as embeds, in notes and maps alike', () => {
     for (const n of ['md-img', 'html-img', 'map-md']) assert.ok(k.has(pic(n)), n);
+  });
+  it('an offered picture is freed from the GM-paper hold only, never from a Keeper map\'s', () => {
+    const idx = buildIndex(vault());
+    const k2 = keeperPictures({ notes: idx, shown: SHOWN, config: CONFIG, offered: [pic('innocent'), pic('ref-only'), pic('plan-only')] });
+    assert.ok(k2.has(pic('innocent')), 'a Keeper map half');
+    assert.ok(k2.has(pic('ref-only')), 'a reference');
+    assert.ok(!k2.has(pic('plan-only')), 'the Plan only');
   });
   it('lists them and answers false for a stranger', () => {
     assert.ok(k.pictures instanceof Set && k.pictures.has(pic('cave-gm')));

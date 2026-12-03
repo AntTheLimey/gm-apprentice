@@ -183,7 +183,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model) });
+      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -209,6 +209,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     for (const res of playersClients) res.write(`event: view\ndata: ${text}\n\n`);
   }
 
+  // a picture path as the index resolves it (one vault-relative identity), or null: missing, left out, or an escape
+  const pictureOf = (p) => (lastIndex ? lastIndex.picture(p) : null);
   const searchPics = new WeakMap(); // the vault's picture files, listed once per index
   // The Keeper's plates (keeper-pictures.js), worked out once per index and model (the maps the players may be shown
   // come from the model); never per request. No index yet: nothing is held, and no picture is served either way.
@@ -627,17 +629,19 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (!rel) { notFound(null); return; }
     if (!PICTURE.test(rel) || rel.includes('\0') || rel.includes('\\')) { notFound(`${rel} is not a picture`); return; }
     // a Keeper plate or a `_meta` picture is never served to the players, whatever id it was given
+    // the file by its one identity first, as the index resolves it (./ and .. folded, it must exist)
+    const canon = pictureOf(rel);
     const keeper = keeperOf(lastIndex, lastModel);
     // no index read yet means no Keeper set: refuse every picture until there is one (fail closed, on purpose)
-    if (!keeper || keeper.has(rel) || !pickable(rel)) { notFound(`${rel} is the Keeper's`); return; }
+    if (!canon || !keeper || keeper.has(canon) || !pickable(canon)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
-      const real = fs.realpathSync(path.resolve(vaultRoot, ...rel.split('/')));
+      const real = fs.realpathSync(path.resolve(vaultRoot, ...canon.split('/')));
       if (!within(real, fs.realpathSync(vaultRoot))) { notFound(`${rel} leads outside the vault`); return; }
       if (!fs.statSync(real).isFile()) { notFound(`${rel} is not a file`); return; }
       data = fs.readFileSync(real);
     } catch (err) { notFound(`${rel}: ${(err && err.code) || String((err && err.message) || err).split('\n')[0]}`); return; }
-    res.writeHead(200, { 'Content-Type': PICTURE_TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': PICTURE_TYPES[path.extname(canon).toLowerCase()] || 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store' });
     res.end(data);
   }
   const vaultFiles = serve.handler(vaultRoot, { notFound: NO_PAGE });
@@ -835,7 +839,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         let seen = null;
         try {
           const model = lastModel || loadModel().model;
-          buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'x', keeper: keeperOf(lastIndex, model), expose: (x) => { seen = x; } });
+          buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'x', keeper: keeperOf(lastIndex, model), picture: pictureOf, expose: (x) => { seen = x; } });
         } catch (err) { json(res, 200, { ok: false, why: 'the players\' view could not be worked out' }); return; }
         const ok = Boolean(seen && p && (seen.person(p) || seen.backdrop(p)));
         json(res, 200, ok ? { ok: true, why: '' } : { ok: false, why: 'the players\' screen would not show this' });
