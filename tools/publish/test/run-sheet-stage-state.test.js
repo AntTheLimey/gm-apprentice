@@ -1,0 +1,152 @@
+'use strict';
+// The Stage's scene state (Task 3): stage-state.js's actions, through state.js's one `reduce`.
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { readRunSheet } = require('../lib/run-sheet/read');
+const RS = require('../lib/run-sheet/web/state');
+
+const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
+const PLAN = 'Chapters/Chapter 1/Sessions/Session 03/Session 03 - Next - Plan.md';
+const ADA = 'Characters/PCs/Ada Moss.md';
+const BEN = 'Characters/PCs/Ben Hart.md';
+const GILT = 'Characters/NPCs/Masked Gilt.md';
+const QUIET = 'Characters/NPCs/Quiet Dead.md';
+const GATE = 'Locations/The Gate.md';
+const model = readRunSheet(FIXTURE, PLAN, { party: [ADA, BEN] });
+const HUB = model.beats.find((b) => b.spots.length > 1);
+const ONE = model.beats.find((b) => b.spots.length === 1);
+const [SPOT1, SPOT2] = HUB.spots.map((s) => s.key);
+
+let n = 0;
+const T0 = Date.parse('2026-12-03T19:00:00.000Z');
+const now = () => new Date(T0 + (++n) * 60000).toISOString();
+const fresh = () => RS.emptyState({ stateId: 's', session: 'x', plan: PLAN });
+const act = (s, a) => RS.reduce(s, { id: `a${++n}`, ...a }, now());
+
+describe('scene state', () => {
+  it('adds a person and a thing to the right lists', () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: 'Items/Lantern.md', kind: 'thing' });
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT]);
+    assert.deepEqual(s.scenes[SPOT1].things, ['Items/Lantern.md']);
+    assert.equal(s.panels[SPOT1], undefined, 'not up: the players see nothing');
+    s = act(s, { type: 'sceneName', key: SPOT1, name: '  The Fire  ' });
+    assert.equal(s.scenes[SPOT1].name, 'The Fire');
+    s = act(s, { type: 'sceneName', key: SPOT1, name: '   ' });
+    assert.equal(s.scenes[SPOT1].name, 'The Fire', 'a blank name changes nothing');
+    s = act(s, { type: 'sceneSaved', key: SPOT1, path: 'Scenes/The Fire.md' });
+    assert.equal(s.scenes[SPOT1].savedTo, 'Scenes/The Fire.md');
+    s = act(s, { type: 'sceneRemove', key: SPOT1, note: 'Items/Lantern.md' });
+    assert.deepEqual(s.scenes[SPOT1].things, []);
+  });
+
+  it('hide keeps the person in the scene', () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT]);
+    assert.deepEqual(s.scenes[SPOT1].hidden, [GILT]);
+    s = act(s, { type: 'sceneHide', key: SPOT1, note: GILT, hidden: false });
+    assert.deepEqual(s.scenes[SPOT1].hidden, []);
+  });
+
+  it('remove takes a person off the panel too when up', () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    assert.deepEqual(s.panels[SPOT1].people, [GILT]);
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: QUIET, kind: 'person' });
+    assert.deepEqual(s.panels[SPOT1].people, [GILT, QUIET], 'added while up goes on the panel');
+    s = act(s, { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET], 'hidden comes off the panel');
+    assert.ok(s.scenes[SPOT1].people.includes(GILT));
+    s = act(s, { type: 'sceneHide', key: SPOT1, note: GILT, hidden: false });
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET, GILT]);
+    s = act(s, { type: 'sceneRemove', key: SPOT1, note: QUIET });
+    assert.deepEqual(s.panels[SPOT1].people, [GILT]);
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT]);
+    s = act(s, { type: 'sceneBackdrop', key: SPOT1, note: GATE });
+    assert.equal(s.panels[SPOT1].backdrop, GATE);
+    s = act(s, { type: 'sceneBackdrop', key: SPOT1, note: null });
+    assert.equal(s.panels[SPOT1].backdrop, null);
+    assert.equal(s.scenes[SPOT1].backdrop, null);
+  });
+
+  it('sceneUp applies people, hidden, pcs and backdrop', () => {
+    let s = fresh();
+    s = act(s, { type: 'sceneAdd', key: SPOT2, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT2, note: QUIET, kind: 'person' });
+    s = act(s, { type: 'sceneHide', key: SPOT2, note: QUIET, hidden: true });
+    s = act(s, { type: 'scenePc', key: SPOT2, pc: ADA, on: true });
+    s = act(s, { type: 'scenePc', key: SPOT2, pc: BEN, on: true });
+    s = act(s, { type: 'scenePc', key: SPOT2, pc: BEN, on: false });
+    s = act(s, { type: 'sceneBackdrop', key: SPOT2, note: GATE });
+    assert.equal(s.panels[SPOT2], undefined);
+    s = act(s, { type: 'sceneUp', key: SPOT2, place: GATE });
+    assert.equal(s.panels[SPOT2].open, true);
+    assert.deepEqual(s.panels[SPOT2].people, [GILT]);
+    assert.equal(s.panels[SPOT2].backdrop, GATE);
+    assert.deepEqual(s.positions[ADA], { beat: HUB.key, spot: SPOT2 });
+    assert.equal(s.positions[BEN], undefined);
+    assert.deepEqual(s.scenes[SPOT2].pcs, [], 'the plan is spent once they are placed');
+    assert.deepEqual(s.scenes[SPOT2].hidden, [QUIET]);
+    assert.equal(s.scenes[SPOT2].place, GATE);
+    assert.ok(s.shownEver[GILT], 'shown is seen');
+    assert.equal(s.shownEver[QUIET], undefined, 'hidden is not');
+  });
+
+  it('sceneDown keeps who was on the panel', () => {
+    let s = act(fresh(), { type: 'sceneUp', key: SPOT1, place: GATE });
+    s = act(s, { type: 'show', group: SPOT1, note: GILT, on: true });
+    s = act(s, { type: 'sceneDown', key: SPOT1 });
+    assert.equal(s.panels[SPOT1], undefined, 'off the players\' screen');
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT]);
+    s = act(s, { type: 'sceneUp', key: SPOT1 });
+    assert.deepEqual(s.panels[SPOT1].people, [GILT], 'back as it was');
+  });
+
+  it('hub place key and beat key never collide', () => {
+    assert.notEqual(SPOT1, HUB.key);
+    assert.notEqual(SPOT1, SPOT2);
+    let s = act(fresh(), { type: 'sceneAdd', key: HUB.key, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: QUIET, kind: 'person' });
+    assert.deepEqual(s.scenes[HUB.key].people, [GILT]);
+    assert.deepEqual(s.scenes[SPOT1].people, [QUIET]);
+    s = act(s, { type: 'sceneUp', key: SPOT1 });
+    assert.equal(s.panels[HUB.key], undefined, 'putting up a place leaves the beat\'s own scene alone');
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET]);
+  });
+
+  it('a one-place beat uses the beat key', () => {
+    let s = act(fresh(), { type: 'scenePc', key: ONE.key, pc: ADA, on: true });
+    s = act(s, { type: 'sceneUp', key: ONE.key });
+    assert.deepEqual(s.positions[ADA], { beat: ONE.key, spot: null });
+    assert.ok(s.panels[ONE.key].open);
+  });
+
+  it('two clients interleave: both actions land', () => {
+    const base = act(fresh(), { type: 'sceneName', key: SPOT1, name: 'Fire' });
+    // both clients built their action on `base`; the server applies them in turn, the second onto the first's result
+    const a = { id: 'A1', type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' };
+    const b = { id: 'B1', type: 'sceneAdd', key: SPOT1, note: QUIET, kind: 'person' };
+    const c = { id: 'B2', type: 'sceneHide', key: SPOT1, note: GILT, hidden: true };
+    let s = RS.reduce(base, a, now());
+    s = RS.reduce(s, b, now());
+    s = RS.reduce(s, c, now());
+    s = RS.reduce(s, a, now());
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT, QUIET]);
+    assert.deepEqual(s.scenes[SPOT1].hidden, [GILT]);
+    assert.equal(s.scenes[SPOT1].name, 'Fire');
+    // the other order lands the same set
+    let t = RS.reduce(RS.reduce(RS.reduce(base, b, now()), a, now()), c, now());
+    assert.deepEqual([...t.scenes[SPOT1].people].sort(), [...s.scenes[SPOT1].people].sort());
+  });
+});
+
+describe('serving', () => {
+  it('gm.html loads stage-state.js after show.js and before state.js', () => {
+    const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'gm.html'), 'utf8');
+    const at = (f) => html.indexOf(`src="/web/${f}"`);
+    assert.ok(at('show.js') > 0 && at('stage-state.js') > at('show.js') && at('state.js') > at('stage-state.js'));
+  });
+});

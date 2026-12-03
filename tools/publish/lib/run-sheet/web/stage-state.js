@@ -1,0 +1,114 @@
+'use strict';
+// The Stage's scene state (the Stage plan, Task 3). UMD like show.js: `module.exports` under node, `window.RunSheetStage`
+// in a page, where it loads after show.js and before state.js. state.js merges STAGE_HANDLERS into its own `reduce` as it
+// does SHOW_HANDLERS, then calls `link` so a scene put up can place its PCs with state.js's own `move`.
+//
+// `s.scenes[key] = { name, people, hidden, pcs, things, backdrop, made, place, savedTo }`, keyed by position: a one-place
+// beat's key, or a hub place's spot key (`<beat>.spot.<hash>`, never the beat's own). `people` is the roster (hidden ones
+// stay in it; `hidden` says which the players do not see), `pcs` the PCs planned for a scene not up, `things` everything
+// that is not a person. `made` is 'prep' or 'table' ('table' unless the action says 'prep'). A scene is up when its panel
+// (`s.panels[key]`, the same key) is open: every effect on the players' screen goes through show.js's handlers, so the
+// Show log (`shownEver`) and the panel rules are the ones the GM already knows. Every change is an action, so a stale
+// tab's action is applied onto the newer state and nothing is lost.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./show'));
+  else root.RunSheetStage = factory(root.RunSheetShow);
+}(typeof self !== 'undefined' ? self : this, function (Show) {
+  const SH = Show.SHOW_HANDLERS;
+  const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const str = (v) => typeof v === 'string' && v !== '';
+  let move = null; // state.js's HANDLERS.move, set by `link`
+
+  // The scene for a key, made when first named. `a.made` only counts when it makes the scene.
+  function sceneOf(s, key, a) {
+    if (!isObj(s.scenes)) s.scenes = {};
+    if (!isObj(s.scenes[key])) {
+      s.scenes[key] = { name: '', people: [], hidden: [], pcs: [], things: [], backdrop: null, made: a && a.made === 'prep' ? 'prep' : 'table', place: null, savedTo: null };
+    }
+    const c = s.scenes[key];
+    for (const f of ['people', 'hidden', 'pcs', 'things']) if (!Array.isArray(c[f])) c[f] = [];
+    return c;
+  }
+  const isUp = (s, key) => isObj(s.panels) && isObj(s.panels[key]) && s.panels[key].open === true;
+  const add = (list, x) => { if (!list.includes(x)) list.push(x); };
+  const drop = (list, x) => list.filter((y) => y !== x);
+
+  // A position key to the place a PC stands at: a hub spot's key is `<beat>.spot.<hash>`.
+  function placeOfKey(key) {
+    const dot = key.indexOf('.');
+    return dot > 0 ? { beat: key.slice(0, dot), spot: key } : { beat: key, spot: null };
+  }
+
+  const STAGE_HANDLERS = {
+    sceneName(s, a) {
+      if (!str(a.key) || typeof a.name !== 'string') return;
+      const name = a.name.trim();
+      if (!name) return;
+      sceneOf(s, a.key, a).name = name;
+    },
+    // `kind`: 'person' (people and creatures) to the roster, anything else to things. Up, a shown person goes on the panel.
+    sceneAdd(s, a, at) {
+      if (!str(a.key) || !str(a.note)) return;
+      const c = sceneOf(s, a.key, a);
+      if (a.kind === 'thing') { add(c.things, a.note); return; }
+      add(c.people, a.note);
+      if (isUp(s, a.key) && !c.hidden.includes(a.note)) SH.show(s, { group: a.key, note: a.note, on: true }, at);
+    },
+    sceneRemove(s, a, at) {
+      if (!str(a.key) || !str(a.note)) return;
+      const c = sceneOf(s, a.key, a);
+      c.people = drop(c.people, a.note);
+      c.hidden = drop(c.hidden, a.note);
+      c.things = drop(c.things, a.note);
+      c.pcs = drop(c.pcs, a.note);
+      if (isUp(s, a.key)) SH.show(s, { group: a.key, note: a.note, on: false }, at);
+    },
+    // Hidden stays in the scene; only the players' screen changes.
+    sceneHide(s, a, at) {
+      if (!str(a.key) || !str(a.note)) return;
+      const c = sceneOf(s, a.key, a);
+      if (a.hidden) add(c.hidden, a.note); else c.hidden = drop(c.hidden, a.note);
+      if (isUp(s, a.key) && c.people.includes(a.note)) SH.show(s, { group: a.key, note: a.note, on: !a.hidden }, at);
+    },
+    // PCs planned for a scene that is not up.
+    scenePc(s, a) {
+      if (!str(a.key) || !str(a.pc)) return;
+      const c = sceneOf(s, a.key, a);
+      if (a.on) add(c.pcs, a.pc); else c.pcs = drop(c.pcs, a.pc);
+    },
+    sceneBackdrop(s, a, at) {
+      if (!str(a.key)) return;
+      const c = sceneOf(s, a.key, a);
+      c.backdrop = str(a.note) ? a.note : null;
+      if (isUp(s, a.key)) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
+    },
+    // Put it up: the panel, the people not hidden, the planned PCs, the picture behind. The PC plan is spent.
+    sceneUp(s, a, at) {
+      if (!str(a.key)) return;
+      const c = sceneOf(s, a.key, a);
+      if (str(a.place)) c.place = a.place;
+      SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
+      for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
+      if (move && c.pcs.length) {
+        const to = { ...placeOfKey(a.key), title: c.name || '' };
+        for (const pc of c.pcs) move(s, { pc, to }, at);
+      }
+      c.pcs = [];
+      if (c.backdrop) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
+    },
+    // Take it down, keeping it: whoever stood on the panel stays in the scene, so it comes back as it was.
+    sceneDown(s, a, at) {
+      if (!str(a.key)) return;
+      const c = sceneOf(s, a.key, a);
+      const panel = isObj(s.panels) && isObj(s.panels[a.key]) ? s.panels[a.key] : null;
+      for (const note of (panel && Array.isArray(panel.people)) ? panel.people : []) { add(c.people, note); c.hidden = drop(c.hidden, note); }
+      SH.closePanel(s, { group: a.key }, at);
+    },
+    sceneSaved(s, a) {
+      if (!str(a.key) || !str(a.path)) return;
+      sceneOf(s, a.key, a).savedTo = a.path;
+    },
+  };
+
+  return { STAGE_HANDLERS, link(handlers) { move = handlers.move; } };
+}));
