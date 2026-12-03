@@ -8,7 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession, stateIdOf } = require('../lib/run-sheet/sessions');
-const { sceneSaveCommands } = require('../lib/run-sheet/scene-save');
+const { execFile } = require('node:child_process');
+const { sceneSaveCommands, saveScene } = require('../lib/run-sheet/scene-save');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-app');
 const NOTE = 'Chapters/Chapter 1/Scenes/Dawn Camp.md';
@@ -82,13 +83,14 @@ function req(port, method, url, body) {
 }
 
 // A server on a copy of the fixture, with a fake for `gma vault-write`: every command it is handed is kept.
-async function start({ refuse = null } = {}) {
+async function start({ refuse = null, slow = 0 } = {}) {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-scene-save-'));
   made.push(vault);
   fs.cpSync(FIXTURE, vault, { recursive: true });
   const calls = [];
-  const runSceneSave = (cmd, stdin) => {
+  const runSceneSave = async (cmd, stdin) => {
     calls.push({ cmd, stdin });
+    if (slow) await new Promise((r) => { setTimeout(r, slow); });
     const sub = cmd[cmd.indexOf('vault-write') + 2];
     const write = cmd.includes('--write');
     if (refuse && refuse === sub && !write) return { ok: false, refused: true, why: 'a note named "The Quay" already exists' };
@@ -144,4 +146,58 @@ describe('POST /api/scene-save', () => {
     const r = await req(run.port, 'POST', '/api/scene-save', { key: 'nope' });
     assert.strictEqual(r.status, 404);
   });
+});
+
+describe('guards and notes', () => {
+  it('two posts for one scene: one save, one 409', async () => {
+    const run = await start({ slow: 80 });
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }]);
+    const [a, b] = await Promise.all([req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' }), req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' })]);
+    assert.deepStrictEqual([a.status, b.status].sort(), [200, 409]);
+    assert.match((a.status === 409 ? a : b).json.error, /already saving/);
+    assert.strictEqual(run.calls.filter((c) => c.cmd.includes('scene-new') && c.cmd.includes('--write')).length, 1);
+  });
+
+  it('close() waits for a save that is running', async () => {
+    const run = await start({ slow: 100 });
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }]);
+    const posted = req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
+    await new Promise((r) => { setTimeout(r, 30); });
+    await run.close();
+    assert.strictEqual(run.calls.filter((c) => c.cmd.includes('--write')).length, 2, 'both writes finished before close returned');
+    await posted.catch(() => {});
+  });
+
+  it('made-up people at a hub place are named in the answer, not lost silently', async () => {
+    const cmds = sceneSaveCommands(scene({ made: 'prep', people: ['new:Raj', 'NPCs/Roy.md'] }), { key: 'b1.spot.ab', hub: true, place: 'Locations/Chapel.md', sceneNote: NOTE }, session);
+    assert.deepStrictEqual(cmds.notWritten, ['Raj']);
+    assert.ok(!('also_here' in pkgOf(cmds[0])));
+  });
+
+  // the real gma on a copy of the fixture: awkward titles through scene-new, then scene-package on the path it made
+  for (const title of ["Roy's Register", 'Wächter', 'Margaret "Meg" Cavendish']) {
+    it(`real gma: ${title}`, async () => {
+      const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-scene-real-'));
+      made.push(vault);
+      fs.cpSync(FIXTURE, vault, { recursive: true });
+      const gma = path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py');
+      const run = (cmd, stdin) => new Promise((resolve) => {
+        const child = execFile(cmd[0], cmd.slice(1), { maxBuffer: 1 << 20 }, (err, out, errText) => resolve(err ? { ok: false, why: (out.split('\n').find((l) => l.startsWith('ERROR')) || errText || err.message).trim() } : { ok: true, out }));
+        child.stdin.end(stdin);
+      });
+      const cmds = sceneSaveCommands(scene({ name: title, people: ['new:Old Tam', 'Characters/NPCs/Brother Ash.md'] }), null, { chapter: 'Chapters/Chapter 1/Chapter 1.md' });
+      const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run });
+      if (title.includes('"')) { // not a legal file name: the vault refuses at the preview and nothing is written
+        assert.strictEqual(r.ok, false);
+        assert.match(r.error, /cannot be a file name/);
+        assert.ok(!fs.existsSync(path.join(vault, 'Chapters/Chapter 1/Scenes', `${title}.md`)));
+        return;
+      }
+      assert.strictEqual(r.ok, true, r.error);
+      const text = fs.readFileSync(path.join(vault, r.path), 'utf8');
+      assert.match(text, /made_at: table/);
+      assert.match(text, /\[\[Brother Ash\]\]/);
+      assert.match(text, /Also here, with no note yet: Old Tam\./);
+    });
+  }
 });

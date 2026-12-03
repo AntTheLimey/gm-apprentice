@@ -35,7 +35,9 @@ function sceneSaveCommands(scene, modelScene, session, { kindOf = () => 'entity'
   const hubPlace = ms.hub && String(ms.key || '').includes('.spot.') ? (ms.place || sc.place) : null;
   if (hubPlace) {
     if (!note) throw new Error('this hub place has no scene note to save into');
-    return [{ args: ['scene-package', '--scene', note, '--place', hubPlace], stdin: JSON.stringify(pkg) }];
+    const one = [{ args: ['scene-package', '--scene', note, '--place', hubPlace], stdin: JSON.stringify(pkg) }];
+    one.notWritten = madeUp; // a place's block has no Situation line to put them in
+    return one;
   }
   if (madeUp.length) pkg.also_here = madeUp;
   if (note) return [{ args: ['scene-package', '--scene', note], stdin: JSON.stringify(pkg) }];

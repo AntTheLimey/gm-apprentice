@@ -986,6 +986,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             const r = store.apply({ stateId, actions: [{ type: 'sceneSaved', key, path: p }], reduce });
             if (!r.conflict) { broadcast('state', { rev: r.rev, clientId: typeof msg.clientId === 'string' ? msg.clientId : null }); refreshPlayers(); }
           };
+          if (savingKeys.has(key)) { json(res, 409, { error: 'already saving that scene' }); return; }
+          savingKeys.add(key);
+          let done;
+          const running = new Promise((r) => { done = r; });
+          savingNow.add(running);
           try {
             const modelScene = ((lastModel || loadModel().model).scenes || []).find((x) => x.key === key);
             const kindOf = (n) => {
@@ -998,8 +1003,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog, onCreated: dispatch });
             if (!r.ok) { json(res, 409, { error: r.error }); return; }
             dispatch(r.path);
-            json(res, 200, { path: r.path });
-          } catch (err) { json(res, 409, { error: String((err && err.message) || err).split('\n')[0] }); }
+            const left = cmds.notWritten && cmds.notWritten.length ? `not written: ${cmds.notWritten.join(', ')} (a hub place's block has no Situation line)` : null;
+            json(res, 200, left ? { path: r.path, note: left } : { path: r.path });
+          } catch (err) {
+            json(res, 409, { error: String((err && err.message) || err).split('\n')[0] });
+          } finally { savingKeys.delete(key); savingNow.delete(running); done(); }
         });
       },
     },
@@ -1118,6 +1126,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     }
   });
 
+  // Scene saves running now (one per scene key); close() waits for them, as it does for a filing.
+  const savingKeys = new Set();
+  const savingNow = new Set();
   let closing = null;
   function close() {
     if (closing) return closing;
@@ -1135,6 +1146,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         }
       };
       await settle();
+      while (savingNow.size) await Promise.all([...savingNow]);
       // A record write still waiting on its retry gets one last try; if it fails, the next start's
       // reconcile brings the log up to date (it was the server's own last write, or the skeleton).
       if (recordRetry) { clearTimeout(recordRetry); recordRetry = null; if (lastWritten) writeRecord(lastWritten); }

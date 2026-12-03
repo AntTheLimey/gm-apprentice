@@ -104,10 +104,10 @@ class ScenePackage(unittest.TestCase):
                                  "--write")
         self.assertEqual(code, 0, out)
         want = ("**Situation:** Rain on the quay. Also here, with no note "
-                "yet: Mahout Raj, Old Tam.\n")
+                "yet: Mahout Raj; Old Tam.\n")
         self.assertIn(want, self.text())
         self.run_cmd({"also_here": ["old tam", "Dee"]}, "--write")
-        self.assertIn("yet: Mahout Raj, Old Tam, Dee.\n", self.text())
+        self.assertIn("yet: Mahout Raj; Old Tam; Dee.\n", self.text())
         code, out = self.run_cmd({"also_here": ["Dee"]}, "--write")
         self.assertIn("SKIP", out)
         self.assertEqual(self.text().count("Also here"), 1)
@@ -117,6 +117,26 @@ class ScenePackage(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("---\n\n**Situation:** Also here, with no note yet: "
                       "Raj.\n\nBody.\n", self.text())
+
+    def test_also_here_names_with_a_dot_or_comma_are_idempotent(self):
+        scene = HEAD.replace("Body.", "**Situation:** Rain.")
+        self.vault = make_vault(self, scene)
+        pkg = {"also_here": ["Dr. Smith", "Raj, Jr."]}
+        self.run_cmd(pkg, "--write")
+        once = self.text()
+        self.assertIn("yet: Dr. Smith; Raj, Jr..\n", once)
+        code, out = self.run_cmd(pkg, "--write")
+        self.assertIn("SKIP", out)
+        self.assertEqual(self.text(), once)
+        self.run_cmd({"also_here": ["Dr. Smith", "Eve"]}, "--write")
+        self.assertIn("yet: Dr. Smith; Raj, Jr.; Eve.\n", self.text())
+
+    def test_also_here_goes_after_the_title(self):
+        scene = HEAD.replace("Body.", "# The Docks\n\nBody.")
+        self.vault = make_vault(self, scene)
+        self.run_cmd({"also_here": ["Raj"]}, "--write")
+        self.assertIn("# The Docks\n\n**Situation:** Also here, with no "
+                      "note yet: Raj.\n\nBody.\n", self.text())
 
     def test_also_here_refused_with_a_place(self):
         code, out = self.run_cmd({"also_here": ["Raj"]}, "--place", "Mill")
