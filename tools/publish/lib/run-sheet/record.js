@@ -1,5 +1,5 @@
 'use strict';
-// The Table Log writer: the 17-section body a session's state renders to, and the rewrite of a Table
+// The Table Log writer: the 19-section body a session's state renders to, and the rewrite of a Table
 // Log note around it (skills/shared/session-document-chain.md §3c; the reader is table-log.js).
 // Pure: it reads no file and no clock. The server (step 7) decides when to write and what to keep aside.
 
@@ -14,13 +14,15 @@ const SIDES_SET = 'Sides set';
 // every known place a PC stood at tonight, linked, in order of first arrival (Task 13 proof: Ant's ruling, a place the
 // players go to becomes visible and published; reveal_scan reads this section)
 const PLACES_WENT = 'Places the party went';
+// The Stage's scenes made at the table that the GM never saved to the vault; wrap-up offers them as Scene notes.
+const UNSAVED_SCENES = 'Scenes made at the table, not saved';
 // The same list as `TABLE_LOG_SECTIONS` in skills/shared/scripts/vault_write.py; a test compares the two.
 const TABLE_LOG_SECTIONS = [
   'Where everyone ended', 'Stopped in', 'Points landed',
   'Tried and missed', 'Overtaken', 'Reached but not landed',
   'Not reached', 'Changed since play started',
   'Contingencies that fired', 'Improvised beats', PLACES_WENT,
-  'Unmasked this session', SIDES_SET, 'Handouts handed over', 'Log', 'Loot',
+  'Unmasked this session', SIDES_SET, 'Handouts handed over', UNSAVED_SCENES, 'Log', 'Loot',
   'Vitals at the end', 'Advancement',
 ];
 const VITALS = 'Vitals at the end';
@@ -169,6 +171,24 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   sec[SIDES_SET] = bullets(d.sidesSet.map((x) => `${link(x.note)}: ${x.side}`));
   sec['Handouts handed over'] = bullets(d.handedOver.map((h) => (h.note ? link(h.note) : one(h.name || h.text))));
 
+  // Scenes made at the table and never saved (`made: 'table'`, no `savedTo`), each with its package. A table file
+  // from before the Stage has no `scenes`; anything odd reads as nothing, never a throw.
+  const pkg = (list) => (Array.isArray(list) ? list : []).map((x) => (x && typeof x === 'object' ? x.note || x.name || x.title || '' : x))
+    .filter((x) => typeof x === 'string' && x).map((x) => (/\.md$/i.test(x) ? link(x) : one(x)));
+  const scenes = state && state.scenes && typeof state.scenes === 'object' && !Array.isArray(state.scenes) ? Object.values(state.scenes) : [];
+  sec[UNSAVED_SCENES] = bullets(scenes.filter((sc) => sc && typeof sc === 'object' && sc.made === 'table' && !sc.savedTo).map((sc) => {
+    const hidden = new Set(pkg(sc.hidden));
+    const parts = [];
+    if (typeof sc.place === 'string' && sc.place) parts.push(`place: ${/\.md$/i.test(sc.place) ? link(sc.place) : one(sc.place)}`);
+    const people = pkg(sc.people).map((p) => (hidden.has(p) ? `${p} (hidden)` : p));
+    if (people.length) parts.push(`people: ${people.join(', ')}`);
+    if (pkg(sc.pcs).length) parts.push(`PCs: ${pkg(sc.pcs).join(', ')}`);
+    if (pkg(sc.things).length) parts.push(`things: ${pkg(sc.things).join(', ')}`);
+    if (typeof sc.backdrop === 'string' && sc.backdrop) parts.push(`backdrop: ${one(sc.backdrop)}`);
+    const name = one(sc.name) || '(unnamed scene)';
+    return parts.length ? `${name}; ${parts.join('; ')}` : name;
+  }));
+
   // the GM's "Took back" line stays on the page: the Table Log keeps no trace of an add that never was
   sec.Log = bullets(d.log.filter((l) => !l.tookBack).map((l) => `${timeOf(l.at)} ${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}`));
 
@@ -230,8 +250,8 @@ function isTableLog(fileText) {
   return !!m && /^type:\s*["']?session-table-log["']?\s*$/m.test(m[1]);
 }
 
-// The note with its 17 sections replaced by `body`: the frontmatter, everything above the first `##`
-// and any `##` section that is not one of the 17 (kept after Advancement, in order) stay as they are.
+// The note with its 19 sections replaced by `body`: the frontmatter, everything above the first `##`
+// and any `##` section that is not one of the 19 (kept after Advancement, in order) stay as they are.
 function rewriteTableLog(fileText, body) {
   if (!isTableLog(fileText)) {
     const e = new Error('not a Table Log note (type: session-table-log): not written');
@@ -246,7 +266,7 @@ function rewriteTableLog(fileText, body) {
   return crlf ? out.replace(/\n/g, '\r\n') : out;
 }
 
-// The file's 17-section body, normalised: LF, trimmed, in file order. What a hash is taken over.
+// The file's 19-section body, normalised: LF, trimmed, in file order. What a hash is taken over.
 function recordBodyOf(fileText) {
   return render(split(fileText).sections.filter((s) => TITLES.has(low(s.title)))).trim();
 }

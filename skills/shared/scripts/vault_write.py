@@ -3980,7 +3980,7 @@ TABLE_LOG_SECTIONS: tuple[str, ...] = (
     "Not reached", "Changed since play started",
     "Contingencies that fired", "Improvised beats", "Places the party went",
     "Unmasked this session", "Sides set", "Handouts handed over",
-    "Log", "Loot",
+    "Scenes made at the table, not saved", "Log", "Loot",
     "Vitals at the end", "Advancement",
 )
 # D&D's vitals header, and a vault's with no system or none of its own: the

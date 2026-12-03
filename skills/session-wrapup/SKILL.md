@@ -66,6 +66,10 @@ with the snapshot as its body; `--new` only for a scene with no note
 that finished get no file. One the GM says won't be finished:
 `=== scene-played --scene "<scene>" --dropped`. Unplayed ones go
 under Skipped Prep.
+A Table Log's `Scenes made at the table, not saved` lists scenes the GM
+made at the table and never saved: offer each as a Scene note
+(`made_at: table`), its package as the note's links, through the
+vault-write scene command; the GM picks all, some or none.
 Leave the index body alone: handoffs and notes for next session go in
 this Wrap-Up's GM Notes.
 
