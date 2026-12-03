@@ -28,10 +28,11 @@ after(async () => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 });
 
-async function start() {
+async function start(edit) {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-comp-page-'));
   made.push(vault);
   fs.cpSync(FIXTURE, vault, { recursive: true });
+  if (edit) edit(vault);
   const picked = pickSession(listSessions(vault), SESSION, vault);
   assert.ok(picked.session, picked.error);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party: [ADA, BEN], deps: { delayMs: 20, log: () => {} } });
@@ -67,19 +68,29 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       await settled(page);
       let s = await getState(run);
       assert.deepStrictEqual(s.positions[LUCAN], { beat: beat.key, spot: null, companion: true });
-      // Who's here lists Lucan with the party, apart from the scene's own people, with no Show of his own
-      const who = await page.evaluate(`(() => { const box = document.querySelector(${q(`[id="beat:${beat.key}"] .party-here`)}); return box && { text: box.innerText, show: Boolean(box.querySelector('[data-show]')) }; })()`);
+      // Who's here lists Lucan with the party, apart from the scene's own people; the players have not seen him, so his one
+      // button is Show who, the reveal
+      const who = await page.evaluate(`(() => { const box = document.querySelector(${q(`[id="beat:${beat.key}"] .party-here`)}); return box && { text: box.innerText, shows: [...box.querySelectorAll('[data-show]')].map((b) => b.textContent) }; })()`);
       assert.ok(who && /With the party/i.test(who.text) && who.text.includes('Lucan Grey') && /companion/.test(who.text), JSON.stringify(who));
-      assert.strictEqual(who.show, false);
+      assert.deepStrictEqual(who.shows, ['Show who']);
       await shot(page, 'gm-1280');
 
-      // the players' screen: Ada and Lucan on one panel, Lucan as the party's companion
+      // the players' screen: Ada and, unseen, the person word for Lucan, with no picture
       const players = await page.newTab(`${run.base}/players?probe=1`);
       await players.waitFor('Boolean(document.querySelector(".tile.comp"))');
-      const seen = await players.evaluate('(() => ({ pcs: [...document.querySelectorAll(".tile.pc .nm")].map((e) => e.textContent), party: [...document.querySelectorAll(".tile.comp .nm")].map((e) => e.textContent), text: document.body.innerText }))()');
+      const tiles = () => players.evaluate('(() => ({ pcs: [...document.querySelectorAll(".tile.pc .nm")].map((e) => e.textContent), party: [...document.querySelectorAll(".tile.comp .nm")].map((e) => e.textContent), pics: document.querySelectorAll(".tile.comp img").length, text: document.body.innerText }))()');
+      let seen = await tiles();
       assert.deepStrictEqual(seen.pcs, ['Ada']);
+      assert.deepStrictEqual(seen.party, [run.model.withheldWords.person]);
+      assert.ok(!seen.text.includes('Lucan') && !seen.text.includes('Pale Courier'), seen.text);
+      // Show who, by mouse: his name goes up with the party, once
+      await page.click(`[id="beat:${beat.key}"] .party-here button[data-show="${LUCAN}"]`);
+      await players.waitFor('[...document.querySelectorAll(".tile.comp .nm")].some((e) => e.textContent === "Lucan Grey")');
+      await settled(page);
+      seen = await tiles();
       assert.deepStrictEqual(seen.party, ['Lucan Grey']);
       assert.ok(!seen.text.includes('Pale Courier'), 'never the gm alias');
+      assert.strictEqual(await players.evaluate('[...document.querySelectorAll(".nm")].filter((e) => e.textContent === "Lucan Grey").length'), 1, 'once, with the party');
       await shot(players, 'players-1280');
 
       // Enter on the pressed button takes him off the scene: not placed, and off the players' screen
@@ -113,8 +124,98 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       await settled(page);
       s = await getState(run);
       for (const p of [ADA, BEN, LUCAN]) assert.strictEqual(s.positions[p].beat, b2.key, p);
+      // an improvised beat lists nobody: with a companion there, Who's here has the party, and no "Nobody listed"
+      await page.click('#newBeat');
+      await page.type('The Shed');
+      await page.key('Enter');
+      await page.waitFor('[...document.querySelectorAll(".beat h3")].some((h) => h.textContent === "The Shed")');
+      await settled(page);
+      const shed = await page.evaluate('[...document.querySelectorAll(".beat")].find((b) => b.querySelector("h3").textContent === "The Shed").dataset.beat');
+      const shedStrip = `[id="beat:${shed}"] .here-strip`;
+      assert.match(await page.evaluate(`document.querySelector(${q(`[id="beat:${shed}"]`)}).innerText`), /Nobody listed/);
+      await page.click(`${shedStrip} button[data-move="${BEN}"]`);
+      await settled(page);
+      await page.click(`${shedStrip} button.pcb.comp[data-move="${LUCAN}"]`);
+      await page.waitFor(`Boolean(document.querySelector(${q(`[id="beat:${shed}"] .party-here`)}))`);
+      await settled(page);
+      assert.doesNotMatch(await page.evaluate(`document.querySelector(${q(`[id="beat:${shed}"]`)}).innerText`), /Nobody listed/);
       const p = await page.evaluate(PROBE);
       assert.deepStrictEqual(p.errors || [], []);
+    });
+  });
+
+  it('400 wide, three companions: the strip wraps inside the page, and the keyboard places them with focus kept', async () => {
+    const run = await start((vault) => {
+      fs.writeFileSync(path.join(vault, 'Characters', 'NPCs', 'Tamsin Reed.md'), '---\nname: Tamsin Reed\ntype: npc\ncompanion: true\n---\n\nA guide.\n');
+      fs.mkdirSync(path.join(vault, 'Creatures'), { recursive: true });
+      fs.writeFileSync(path.join(vault, 'Creatures', 'Bramble.md'), '---\nname: Bramble the Mule\ntype: creature\ncompanion: true\n---\n\nA mule.\n');
+    });
+    assert.deepStrictEqual(run.model.companions.map((c) => c.name), ['Bramble the Mule', 'Lucan Grey', 'Tamsin Reed']);
+    const beat = run.model.beats.find((b) => b.title === 'Ashfall Reckoning');
+    const strip = `[id="beat:${beat.key}"] .here-strip`;
+    await withPage({ width: 400, height: 860 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await settled(page);
+      const fit = () => page.evaluate(`(() => { const st = document.querySelector(${q(strip)}); const r = st.getBoundingClientRect();
+        return { page: document.documentElement.scrollWidth <= innerWidth, chips: [...st.querySelectorAll('button.pcb.comp')].map((b) => { const x = b.getBoundingClientRect(); return x.left >= r.left - 1 && x.right <= r.right + 1; }) }; })()`);
+      assert.deepStrictEqual(await fit(), { page: true, chips: [true, true, true] });
+      const key = (note) => `pcb:${note}:${beat.key}`;
+      const BRAMBLE = 'Creatures/Bramble.md';
+      // focus Bramble's chip, then real keys: Enter places her and focus stays on her chip through the redraw; Tab goes
+      // on to Lucan's, Enter places him
+      await page.evaluate(`document.querySelector(${q(`${strip} button.pcb.comp[data-move="${BRAMBLE}"]`)}).focus()`);
+      await page.key('Enter');
+      await page.waitFor(`Boolean(document.querySelector(${q(`${strip} button.pcb.comp.on[data-move="${BRAMBLE}"]`)}))`);
+      await settled(page);
+      assert.strictEqual(await page.evaluate('document.activeElement && document.activeElement.dataset.pfocus'), key(BRAMBLE));
+      await page.key('Tab');
+      assert.strictEqual(await page.evaluate('document.activeElement && document.activeElement.dataset.pfocus'), key(LUCAN));
+      await page.key('Enter');
+      await page.waitFor(`Boolean(document.querySelector(${q(`${strip} button.pcb.comp.on[data-move="${LUCAN}"]`)}))`);
+      await settled(page);
+      const s = await getState(run);
+      assert.deepStrictEqual([s.positions[BRAMBLE], s.positions[LUCAN]].map((x) => x && x.beat), [beat.key, beat.key]);
+      assert.ok(!('Characters/NPCs/Tamsin Reed.md' in s.positions));
+      assert.deepStrictEqual(await fit(), { page: true, chips: [true, true, true] });
+      await shot(page, 'gm-400-three');
+    });
+  });
+
+  it('no Plan: Where they are\'s companion chips place and take off a companion with the group, by mouse and keyboard', async () => {
+    const { copyRecordFixture } = require('./helpers/record-fixture');
+    const { removeFixture } = require('./helpers/systems-fixture');
+    const { stateFileFor } = require('../lib/run-sheet/sessions');
+    const vault = copyRecordFixture();
+    after(() => removeFixture(vault));
+    fs.writeFileSync(path.join(vault, 'Characters', 'NPCs', 'Wren Hollis.md'), '---\nname: Wren Hollis\ntype: npc\ncompanion: true\n---\n\nA deckhand.\n');
+    const WREN = 'Characters/NPCs/Wren Hollis.md';
+    const session = pickSession(listSessions(vault), null, vault).session;
+    const { file, stateId } = stateFileFor(vault, session);
+    const t = createTableServer({ vaultPath: vault, session, stateFile: file, stateId, deps: { delayMs: 20, log: () => {} } });
+    const port = await listenLocal(t.server, 0);
+    servers.push(t);
+    const run = { base: `http://127.0.0.1:${port}` };
+    await withPage({ width: 1280, height: 900 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === 'Saved' && document.getElementById('where') && p; })()`);
+      // the crew, put up where the record has them
+      await page.click('[data-wshow]');
+      const chip = `.wrow button.pick.comp[data-pfocus^="wcomp:${WREN}:"]`;
+      await page.waitFor(`Boolean(document.querySelector(${q(chip)}))`);
+      await settled(page);
+      await page.click(chip);
+      await page.waitFor(`Boolean(document.querySelector(${q(`${chip}.on`)}))`);
+      await settled(page);
+      let s = await getState(run);
+      assert.strictEqual(s.positions[WREN].companion, true);
+      // keyboard: Enter on the lit chip takes Wren off, and focus comes back to the chip
+      await page.evaluate(`document.querySelector(${q(`${chip}.on`)}).focus()`);
+      await page.key('Enter');
+      await page.waitFor(`Boolean(document.querySelector(${q(`${chip}:not(.on)`)}))`);
+      await settled(page);
+      s = await getState(run);
+      assert.ok(!(WREN in s.positions));
+      assert.match(String(await page.evaluate('document.activeElement && document.activeElement.dataset.pfocus')), /^wcomp:/);
     });
   });
 });

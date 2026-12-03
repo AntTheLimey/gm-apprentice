@@ -75,7 +75,9 @@ const HUB = model.beats.find((b) => b.spots.length > 1);
 const [SPOT1, SPOT2] = HUB.spots.map((s) => s.key);
 
 const picId = (p) => crypto.createHash('sha256').update(p).digest('hex').slice(0, 20);
-const view = (s, m = model) => forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId });
+// the players have seen Lucan (on the player site, say): his name is theirs; `model` itself leaves him unseen
+const seenModel = { ...model, seenFrom: { [LUCAN]: 'on the player site' } };
+const view = (s, m = seenModel) => forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId });
 let n = 0;
 const T0 = Date.parse('2026-12-02T19:00:00.000Z');
 const now = () => new Date(T0 + (++n) * 60000).toISOString();
@@ -126,10 +128,10 @@ describe('the party\'s companions: placing them', () => {
     // at a hub, by spot
     s = move(move(s, ADA, HUB, SPOT2), LUCAN, HUB, SPOT2);
     assert.deepEqual(Show.groupsOf(model, s).map((g) => [g.key, g.pcs, g.companions]), [[FIGHT.key, [BEN], undefined], [SPOT2, [ADA], [LUCAN]]]);
-    // a panel the GM opened where only the companion stands shows it there
+    // a panel the GM opened where only the companion stands: no PC, so no companion on it (only PCs make a scene)
     s = act(fresh(), { type: 'openPanel', group: FIGHT.key });
     s = move(s, LUCAN, FIGHT);
-    assert.deepEqual(Show.groupsOf(model, s, { open: true }).map((g) => [g.key, g.pcs, g.companions]), [[FIGHT.key, [], [LUCAN]]]);
+    assert.deepEqual(Show.groupsOf(model, s, { open: true }).map((g) => [g.key, g.pcs, g.companions]), [[FIGHT.key, [], undefined]]);
   });
 
   it('moving everyone takes the placed companions along; Move them moves the group with its companions', () => {
@@ -182,6 +184,57 @@ describe('the party\'s companions and the panel switches (#984)', () => {
     assert.deepEqual(view(s).panels[0].party.map((x) => x.name), ['Lucan Grey']);
   });
 
+  it('a companion arriving brings no panel back: hidden, All off and closed stay so', () => {
+    const base = () => act(move(fresh(), BEN, FIGHT), { type: 'show', group: FIGHT.key, note: 'Characters/NPCs/Brother Venn.md', on: true });
+    // hidden by Hide
+    let s = act(base(), { type: 'hideBeat', group: FIGHT.key });
+    s = placedC(s, FIGHT);
+    assert.equal(s.panels[FIGHT.key].hidden, true);
+    assert.deepEqual(view(s).panels, []);
+    // All off
+    s = act(base(), { type: 'panelPart', group: FIGHT.key, part: 'all', on: false });
+    s = placedC(s, FIGHT);
+    assert.equal(s.panels[FIGHT.key].allOff, true);
+    assert.deepEqual(view(s).panels, []);
+    // closed with the ✕
+    s = act(base(), { type: 'closePanel', group: FIGHT.key });
+    s = placedC(s, FIGHT);
+    assert.equal(s.panels[FIGHT.key].hidden, true);
+    assert.deepEqual(view(s).panels, []);
+    // a PC arriving still brings it back
+    s = act(s, { type: 'move', pc: ADA, to: { beat: FIGHT.key, spot: null, title: FIGHT.title } });
+    assert.equal(view(s).panels.length, 1);
+  });
+
+  it('only PCs make a scene: no visit, Hide and the ✕ count PCs, Take off this place takes a lone companion along', () => {
+    // a companion placed alone records no visit
+    let s = placedC(fresh(), FIGHT);
+    assert.deepEqual(s.visited, {});
+    // with only a companion there, Hide and ✕ take the panel away outright (no PC keeps it, hidden)
+    s = act(act(s, { type: 'openPanel', group: FIGHT.key }), { type: 'hideBeat', group: FIGHT.key });
+    assert.ok(!s.panels[FIGHT.key], JSON.stringify(s.panels));
+    s = act(act(s, { type: 'openPanel', group: FIGHT.key }), { type: 'closePanel', group: FIGHT.key });
+    assert.ok(!s.panels[FIGHT.key], JSON.stringify(s.panels));
+    // a place typed tonight with only a companion left there can be taken off, and the companion with it
+    s = act(move(fresh(), BEN, FIGHT), { type: 'improvise', key: 'pn-x', title: 'The Shed', newPlace: true });
+    s.improvised[0].newPlace = true;
+    s = act(s, { type: 'move', pc: LUCAN, companion: true, to: { beat: 'pn-x', spot: null, title: 'The Shed' } });
+    s = act(s, { type: 'unplace', key: 'pn-x' });
+    assert.ok(!s.improvised.some((i) => i.key === 'pn-x'), 'taken off');
+    assert.ok(!(LUCAN in s.positions), 'the companion with it');
+  });
+
+  it('a hub: a PC at a named spot keeps that spot\'s switches, never the hub\'s own', () => {
+    let s = move(move(fresh(), ADA, HUB, SPOT1), BEN, HUB);
+    assert.deepEqual(Show.groupsOf(model, s).map((g) => g.key), [HUB.key, SPOT1]);
+    s = act(s, { type: 'panelPart', group: HUB.key, part: 'npcs', on: false });
+    s = act(s, { type: 'panelPart', group: SPOT1, part: 'npcs', on: false });
+    // Ben leaves the hub's own panel: its switches clear, though Ada still stands at a spot of it
+    s = act(s, { type: 'move', pc: BEN, to: 'off' });
+    assert.ok(!s.panels[HUB.key] || !s.panels[HUB.key].npcsOff, JSON.stringify(s.panels[HUB.key]));
+    assert.equal(s.panels[SPOT1].npcsOff, true, 'Ada keeps her spot\'s');
+  });
+
   it('the last PC leaving clears the switches, even with a companion still standing there (no PCs, no scene)', () => {
     let s = placedC(move(fresh(), BEN, FIGHT), FIGHT);
     s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'pcs', on: false });
@@ -191,6 +244,59 @@ describe('the party\'s companions and the panel switches (#984)', () => {
     // Ben back: the panel shows the party again
     s = move(s, BEN, FIGHT);
     assert.deepEqual(view(s).panels[0].party.map((x) => x.name), ['Lucan Grey']);
+  });
+});
+
+// The leak review's case: a disguised companion with an unseen word and two pictures, its public one and its true one.
+describe('the party\'s companions: an unseen, disguised companion', () => {
+  const GILT = 'Characters/NPCs/Masked Gilt.md';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-comp-gilt-'));
+  made2.push(dir);
+  fs.cpSync(FIXTURE, dir, { recursive: true });
+  const file = path.join(dir, ...GILT.split('/'));
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace('type: npc\n', 'type: npc\ncompanion: true\nunseen_as: a courier\n'));
+  const m = readRunSheet(dir, PLAN, { party: [ADA, BEN] });
+  const PUBLIC = `/players/pic/${picId('_attachments/gilt-face.png')}`;
+  const TRUE = `/players/pic/${picId('_attachments/truename-face.png')}`;
+  const placedGilt = () => act(move(fresh(), BEN, FIGHT), { type: 'move', pc: GILT, companion: true, to: { beat: FIGHT.key, spot: null, title: FIGHT.title } });
+  const v = (s) => forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId });
+  const secrets = ['Masked Gilt', 'Lucan Truename', 'The Pale Courier Two', 'GMNOTE', PUBLIC.slice(-20), TRUE.slice(-20)];
+  const clean = (view, allow = []) => { const j = JSON.stringify(view); for (const x of secrets) if (!allow.includes(x)) assert.ok(!j.includes(x), x); };
+
+  it('is a companion of the party, with both pictures known to the GM', () => {
+    assert.ok(m.companions.some((c) => c.note === GILT));
+    assert.equal(m.notes[GILT].unseenAs, 'a courier');
+  });
+  it('placed, unseen: its unseen word, no picture, nothing it hides', () => {
+    const view = v(placedGilt());
+    assert.deepEqual(view.panels[0].party, [{ name: 'a courier', pic: null }]);
+    clean(view);
+  });
+  it('unmasked: its true self, true picture; masked again: the unseen word, no picture', () => {
+    let s = act(placedGilt(), { type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt', beat: FIGHT.key, title: FIGHT.title });
+    let view = v(s);
+    assert.deepEqual(view.panels[0].party, [{ name: 'Lucan Truename', pic: TRUE }]);
+    clean(view, ['Lucan Truename', TRUE.slice(-20)]);
+    s = act(s, { type: 'unmask', note: GILT, on: false, was: 'Masked Gilt', beat: FIGHT.key, title: FIGHT.title });
+    view = v(s);
+    assert.deepEqual(view.panels[0].party, [{ name: 'a courier', pic: null }]);
+    clean(view);
+  });
+  it('Shown tonight: its public name and public picture, never the true ones', () => {
+    const s = act(placedGilt(), { type: 'show', group: FIGHT.key, note: GILT, on: true });
+    const view = v(s);
+    assert.deepEqual(view.panels[0].party, [{ name: 'Masked Gilt', pic: PUBLIC }]);
+    clean(view, ['Masked Gilt', PUBLIC.slice(-20)]);
+  });
+  it('fought as a foe, its tile stays off the place panel: the party row is its only place', () => {
+    let s = act(placedGilt(), { type: 'show', group: FIGHT.key, note: GILT, on: true });
+    const M2 = require('../lib/run-sheet/web/fight-math');
+    const id = 'fx1';
+    const b = M2.rowsForFight({ model: m, derived: RS.derive(m, s), state: s, beatKey: FIGHT.key, idBase: id });
+    s = RS.reduce(s, { id, type: 'fightStart', beat: FIGHT.key, title: FIGHT.title, groups: b.groups, rows: b.rows, thresholds: b.thresholds }, now());
+    const p = v(s).panels[0];
+    assert.ok(!p.people.some((x) => x.name === 'Masked Gilt'), JSON.stringify(p.people));
+    assert.deepEqual(p.party.map((x) => x.name), ['Masked Gilt']);
   });
 });
 
@@ -228,6 +334,23 @@ describe('the party\'s companions: the players\' screen', () => {
     const p = view(s).panels[0];
     assert.deepEqual(p.party.map((x) => x.name), ['Lucan Grey']);
     assert.ok(!p.people.some((x) => x.name === 'Lucan Grey'), JSON.stringify(p.people));
+  });
+
+  it('a companion reaches the players only by placement: a kept Show is no tile once unplaced, or with PCs off', () => {
+    let s = act(placed(), { type: 'show', group: FIGHT.key, note: LUCAN, on: true });
+    s = act(s, { type: 'move', pc: LUCAN, to: 'off' });
+    assert.deepEqual(view(s).panels[0].people.map((x) => x.name).filter((n) => /Lucan/.test(n)), []);
+    s = move(s, LUCAN, FIGHT);
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'pcs', on: false });
+    assert.ok(!JSON.stringify(view(s)).includes('Lucan'), 'the PCs switch is the party\'s: Shown or not');
+  });
+
+  it('an unseen companion goes by the person word with no picture; Shown tonight, by its name', () => {
+    let s = placed();
+    assert.deepEqual(view(s, model).panels[0].party, [{ name: model.withheldWords.person, pic: null }]);
+    assert.ok(!JSON.stringify(view(s, model)).includes('Lucan'));
+    s = act(s, { type: 'show', group: FIGHT.key, note: LUCAN, on: true });
+    assert.deepEqual(view(s, model).panels[0].party, [{ name: 'Lucan Grey', pic: null }]);
   });
 
   it('a vault with no companions sends what it sent before: no party key', () => {
