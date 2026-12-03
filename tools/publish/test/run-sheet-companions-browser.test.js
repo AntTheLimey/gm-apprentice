@@ -260,7 +260,7 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       assert.ok(row && !row.show && /travels with the party/.test(row.text), JSON.stringify(row));
       // the drawer, opened by a real click on his name
       await page.click(`[id="beat:${beat.key}"] .who a[data-note="${GILT}"]`);
-      await page.waitFor('document.getElementById("drawer").classList.contains("open") && Boolean(document.getElementById("dshow"))');
+      await page.waitFor('document.getElementById("drawer").classList.contains("open") && Boolean(document.getElementById("dshow")) && /travels with the party/.test(document.getElementById("dshow").innerText)');
       const dr = await page.evaluate('(() => { const d = document.getElementById("dshow"); return { text: d.innerText, buttons: d.querySelectorAll("button, select").length }; })()');
       assert.ok(/travels with the party/.test(dr.text) && dr.buttons === 0, JSON.stringify(dr));
       await page.key('Escape');
