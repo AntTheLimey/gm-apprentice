@@ -314,6 +314,62 @@ class ShapeTests(unittest.TestCase):
         one = "### Profile\n\n**Drives:** coin, quiet, revenge"
         self.assertEqual(self.why(npc(body=one), "fitd"), "missing")
 
+    def test_a_column_table_under_stats_itself_counts(self):
+        # #973 review: under `### Stats` it read PLACEHOLDER (under 6 numbers)
+        coc = ("### Stats\n\n| STR | CON | DEX | INT | POW |\n|-----|-----|-----|"
+               "-----|-----|\n| 50  | 60  | 65  | 70  | 55  |")
+        self.assertIsNone(self.why(npc(body=coc), "coc-7e"))
+        gurps = "### Stats\n\n| ST | DX | IQ | HT |\n|---|---|---|---|\n| 11 | 12 | 10 | 11 |"
+        self.assertIsNone(self.why(npc(body=gurps), "gurps-4e"))
+        pairs = "### Stats\n\nST 11 · DX 12 · IQ 10"
+        self.assertIsNone(self.why(npc(body=pairs), "gurps-4e"))
+        # still unbuilt when the scores are not there
+        words = "### Stats\n\nStats TBD, tough and quick."
+        self.assertEqual(self.why(npc(body=words), "coc-7e"), "placeholder")
+
+    def test_fitd_labels_must_start_a_field(self):
+        prose = ("### Profile\n\nHer **drives** are unclear, her **traits** "
+                 "shift, and her **tier** is a rumour.")
+        self.assertEqual(self.why(npc(body=prose), "fitd"), "missing")
+        later = ("### Profile\n\n**Drives:** coin · **Traits:** patient · "
+                 "**Good at:** waiting")
+        self.assertIsNone(self.why(npc(body=later), "fitd"))
+        for empty in ("TBD", "TODO", "?", "—", "", "*TBD*"):
+            text = (f"### Profile\n\n**Drives:** {empty}\n**Traits:** {empty}\n"
+                    f"**Good at:** {empty}\n**Quality:** fine")
+            with self.subTest(empty=empty):
+                self.assertEqual(self.why(npc(body=text), "fitd"), "missing")
+        italic = ("### Profile\n\n**Drives:** *money, revenge*\n"
+                  "**Traits:** _patient_\n**Good at:** *waiting*")
+        self.assertIsNone(self.why(npc(body=italic), "fitd"))
+
+    def test_derived_stats_are_not_a_sheet(self):
+        for head, vals in (("| Foe | HP | AC | MP | Init |", "| Wolf | 11 | 13 | 4 | 12 |"),
+                           ("| Event | SAN | HP | MP |", "| Fall | 1 | 2 | 3 |"),
+                           ("| STR | STR | STR |", "| 10 | 11 | 12 |"),
+                           ("| STR (minimum) | CON (minimum) | DEX (minimum) |",
+                            "| 50 | 60 | 65 |")):
+            rule = "|" + "---|" * (head.count("|") - 1)
+            with self.subTest(head=head):
+                text = f"### Gear\n\n{head}\n{rule}\n{vals}"
+                self.assertEqual(self.why(npc(body=text), "coc-7e"), "missing")
+
+    def test_full_names_and_spacer_rows_count(self):
+        full = ("### Profile\n\n| Strength | Dexterity | Constitution |\n"
+                "|---|---|---|\n| 10 (+0) | 14 (+2) | 12 (+1) |")
+        self.assertIsNone(self.why(npc(body=full), "dnd-5e-2024"))
+        spacer = ("### Profile\n\n| STR | CON | DEX |\n|---|---|---|\n"
+                  "| Strength | Constitution | Dexterity |\n| 50 | 60 | 65 |")
+        self.assertIsNone(self.why(npc(body=spacer), "coc-7e"))
+        modrow = ("### Profile\n\n| STR | CON | DEX |\n|---|---|---|\n"
+                  "| Score (Mod) | Score (Mod) | Score (Mod) |\n| 10 | 12 | 14 |")
+        self.assertIsNone(self.why(npc(body=modrow), "dnd-5e-2024"))
+
+    def test_a_table_in_a_callout_counts(self):
+        quoted = ("> [!info] Profile\n> | STR | CON | DEX |\n> |---|---|---|\n"
+                  "> | 50 | 60 | 65 |")
+        self.assertIsNone(self.why(npc(body=quoted), "coc-7e"))
+
     def test_a_glossed_roll_is_no_score(self):
         # rolls written with a reason in brackets are not a sheet (#943 review)
         unbuilt = ("Calls for SAN (on seeing the body) 0/1D4, POW (resist the "
