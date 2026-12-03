@@ -128,8 +128,10 @@
   function clearLeftSwitches(s, key) {
     const p = s.panels && s.panels[key];
     if (!p || typeof p !== 'object' || p.open === true) return;
-    // only a PC staying keeps them: a companion left alone makes no scene (#982: no PCs, no scene; it is off camera)
-    const stays = Object.values(s.positions || {}).some((x) => x && !x.off && !x.companion && (x.spot === key || (!x.spot && x.beat === key) || x.beat === key));
+    // only a PC staying keeps them: a companion left alone makes no scene (#982: no PCs, no scene; it is off camera). A PC
+    // stays on this panel by groupsOf's slot rule: its spot's panel at a hub, else its beat's, so a PC at a hub's named spot
+    // never keeps the hub's own panel (the reducer has no model: a position's spot is set only at a hub)
+    const stays = Object.values(s.positions || {}).some((x) => x && !x.off && !x.companion && (x.spot || x.beat) === key);
     if (stays) return;
     delete p.pcsOff; delete p.npcsOff; delete p.allOff;
   }
@@ -154,10 +156,13 @@
       // and only on a real move (both reviews: a move to one spot un-hid the hub's own panel)
       const joins = to.spot || to.beat;
       const moved = !was || was.off || was.beat !== to.beat || (was.spot || null) !== (to.spot || null);
-      if (moved && s.panels && s.panels[joins] && s.panels[joins].hidden) delete s.panels[joins].hidden;
+      // only a PC: a companion arriving brings no panel back and records no visit (#982: no PCs, no scene)
+      const pc = !s.positions[a.pc].companion;
+      if (pc && moved && s.panels && s.panels[joins] && s.panels[joins].hidden) delete s.panels[joins].hidden;
       // and from All off too (review: an hour later the party came back and its panel never showed)
-      if (moved && s.panels && s.panels[joins]) delete s.panels[joins].allOff;
+      if (pc && moved && s.panels && s.panels[joins]) delete s.panels[joins].allOff;
       if (moved && was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
+      if (!pc) return;
       if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at };
       // a hub's spot keeps its own first arrival, for the Table Log's Places the party went (Task 13 proof)
       const v = s.visited[to.beat];
@@ -264,7 +269,8 @@
     unplace(s, a) {
       const place = s.improvised.find((i) => i.key === a.key);
       if (!place || !place.newPlace) return;
-      if (Object.values(s.positions).some((p) => p && p.beat === a.key)) return;
+      // a PC standing there keeps it; a companion left there alone goes with it (#982: no PCs, no scene)
+      if (Object.values(s.positions).some((p) => p && p.beat === a.key && !p.companion)) return;
       if (placeInFight(s, a.key)) return;
       // nor while it is up on the players' screen by itself (#914)
       if (s.panels && s.panels[a.key] && s.panels[a.key].open === true) return;
