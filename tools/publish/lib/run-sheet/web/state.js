@@ -128,7 +128,8 @@
   function clearLeftSwitches(s, key) {
     const p = s.panels && s.panels[key];
     if (!p || typeof p !== 'object' || p.open === true) return;
-    const stays = Object.values(s.positions || {}).some((x) => x && !x.off && (x.spot === key || (!x.spot && x.beat === key) || x.beat === key));
+    // only a PC staying keeps them: a companion left alone makes no scene (#982: no PCs, no scene; it is off camera)
+    const stays = Object.values(s.positions || {}).some((x) => x && !x.off && !x.companion && (x.spot === key || (!x.spot && x.beat === key) || x.beat === key));
     if (stays) return;
     delete p.pcsOff; delete p.npcsOff; delete p.allOff;
   }
@@ -146,7 +147,9 @@
       }
       if (!to || !to.beat) return;
       const was = s.positions[a.pc];
-      s.positions[a.pc] = { beat: to.beat, spot: to.spot || null };
+      // a companion's position says so (#982), so the switches' rule can tell it from a PC's without the model; set by the
+      // page's companion chips, and kept on every later move (Everyone, Move them)
+      s.positions[a.pc] = { beat: to.beat, spot: to.spot || null, ...(a.companion === true || (was && was.companion === true) ? { companion: true } : {}) };
       // a PC moving in brings the panel they join back up (Ant, Session 17): only that one (a hub's spot, else the beat),
       // and only on a real move (both reviews: a move to one spot un-hid the hub's own panel)
       const joins = to.spot || to.beat;

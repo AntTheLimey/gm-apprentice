@@ -13,6 +13,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Added
 
+- Run sheet: the party is the PCs plus every living NPC marked `companion: true`. Each companion has its own button in a scene's Here strip (and in Where they are with no Plan): press it to bring them along, press it again to leave them out. A placed companion is listed "With the party" in Who's here, goes up on the players' screen with the PCs (the panel's PCs switch covers them too), and moves when Everyone or Move them does.
+
+## [1.12.202] - 2026-12-02
+
+### Added
+
 - Run sheet: each panel in the Players' screen preview has PCs, NPCs and All switches, so you can show the players a map without the faces on it, or take the whole panel down and put it back as it was.
 - Run sheet: clicking a PC who is already on a scene's Here strip takes them off it to Not placed yet, for a PC placed by accident.
 

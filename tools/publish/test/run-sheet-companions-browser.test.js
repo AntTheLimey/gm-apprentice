@@ -66,7 +66,7 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       await page.waitFor(`Boolean(document.querySelector(${q(`${strip} button.pcb.comp.on[data-move="${LUCAN}"][aria-pressed="true"]`)}))`);
       await settled(page);
       let s = await getState(run);
-      assert.deepStrictEqual(s.positions[LUCAN], { beat: beat.key, spot: null });
+      assert.deepStrictEqual(s.positions[LUCAN], { beat: beat.key, spot: null, companion: true });
       // Who's here lists Lucan with the party, apart from the scene's own people, with no Show of his own
       const who = await page.evaluate(`(() => { const box = document.querySelector(${q(`[id="beat:${beat.key}"] .party-here`)}); return box && { text: box.innerText, show: Boolean(box.querySelector('[data-show]')) }; })()`);
       assert.ok(who && /With the party/i.test(who.text) && who.text.includes('Lucan Grey') && /companion/.test(who.text), JSON.stringify(who));

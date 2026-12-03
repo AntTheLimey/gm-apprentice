@@ -156,6 +156,44 @@ describe('the party\'s companions: placing them', () => {
   });
 });
 
+describe('the party\'s companions and the panel switches (#984)', () => {
+  const placedC = (s, beat) => act(s, { type: 'move', pc: LUCAN, companion: true, to: { beat: beat.key, spot: null, title: beat.title } });
+
+  it('a companion\'s position says so, and keeps it through Everyone', () => {
+    let s = placedC(move(fresh(), BEN, FIGHT), FIGHT);
+    assert.deepEqual(s.positions[LUCAN], { beat: FIGHT.key, spot: null, companion: true });
+    assert.deepEqual(s.positions[BEN], { beat: FIGHT.key, spot: null }, 'a PC\'s is as before');
+    s = act(s, { type: 'moveAll', pcs: [ADA, BEN, LUCAN], to: { beat: HUB.key, spot: SPOT1, title: HUB.title } });
+    assert.deepEqual(s.positions[LUCAN], { beat: HUB.key, spot: SPOT1, companion: true });
+  });
+
+  it('the PCs switch is the party\'s: off, the companions leave the panel with the PCs; on, they are back', () => {
+    let s = placedC(move(fresh(), BEN, FIGHT), FIGHT);
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'pcs', on: false });
+    let p = view(s).panels[0];
+    assert.deepEqual(p.pcs, []);
+    assert.equal(p.party, undefined);
+    assert.ok(!JSON.stringify(view(s)).includes('Lucan'));
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'pcs', on: true });
+    p = view(s).panels[0];
+    assert.deepEqual(p.party.map((x) => x.name), ['Lucan Grey']);
+    // the NPCs switch leaves the party up
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'npcs', on: false });
+    assert.deepEqual(view(s).panels[0].party.map((x) => x.name), ['Lucan Grey']);
+  });
+
+  it('the last PC leaving clears the switches, even with a companion still standing there (no PCs, no scene)', () => {
+    let s = placedC(move(fresh(), BEN, FIGHT), FIGHT);
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'pcs', on: false });
+    s = act(s, { type: 'move', pc: BEN, to: 'off' });
+    assert.ok(s.positions[LUCAN], 'Lucan still stands there');
+    assert.ok(!s.panels[FIGHT.key] || !s.panels[FIGHT.key].pcsOff, JSON.stringify(s.panels[FIGHT.key]));
+    // Ben back: the panel shows the party again
+    s = move(s, BEN, FIGHT);
+    assert.deepEqual(view(s).panels[0].party.map((x) => x.name), ['Lucan Grey']);
+  });
+});
+
 describe('the party\'s companions: the players\' screen', () => {
   const placed = () => move(move(fresh(), BEN, FIGHT), LUCAN, FIGHT);
 

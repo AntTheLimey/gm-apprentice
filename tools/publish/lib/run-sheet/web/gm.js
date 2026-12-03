@@ -2004,7 +2004,7 @@
         return `<button type="button" class="mini ptog ${on ? 'on' : ''}" data-ppart="${part}" data-pg="${esc(g.key)}" data-pfocus="${part}:${esc(g.key)}" aria-pressed="${on}"${held ? ' disabled' : ''} title="${says}">${label}</button>`;
       };
       const ord = inFight ? ' (the turn order still lists them)' : '';
-      const parts = `<span class="ptogs">${tog('pcs', 'pcsOff', 'PCs', `The PCs' faces${ord}`)}${tog('npcs', 'npcsOff', 'NPCs', `The NPCs and creatures${ord}`)}${tog('all', 'allOff', 'All', 'This whole panel', inFight)}</span>`;
+      const parts = `<span class="ptogs">${tog('pcs', 'pcsOff', 'PCs', `The party's faces (PCs and companions)${ord}`)}${tog('npcs', 'npcsOff', 'NPCs', `The NPCs and creatures${ord}`)}${tog('all', 'allOff', 'All', 'This whole panel', inFight)}</span>`;
       return `<li class="${g.key === f ? 'focus' : ''}"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a>${alone}${g.key === f ? ' <span class="note">· Show goes here</span>' : ''}${back}${close}${parts}</li>`;
     }).join('')}</ul>`;
   }
@@ -3027,7 +3027,7 @@
     // nowhere to put them yet); the state's move to 'off' is that
     // never while they are ticked into the running fight: the players' turn order would go with their panel (both reviews)
     if (d.move && t.classList.contains('pcb') && t.getAttribute('aria-pressed') === 'true') { if (isCompanion(d.move) || !inFightNow(d.move)) act({ type: 'move', pc: d.move, to: 'off' }); return; }
-    if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to }); return; }
+    if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to, ...(isCompanion(d.move) ? { companion: true } : {}) }); return; }
     if (d.all) { const to = JSON.parse(d.all); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'moveAll', pcs: pcs().map((p) => p.note).concat(placedCompanions()), to }); return; }
     if (d.offc) { act({ type: 'move', pc: d.offc, to: 'off' }); return; }
     if (d.wpick) {
