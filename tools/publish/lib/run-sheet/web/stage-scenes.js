@@ -26,17 +26,9 @@
   const modelScene = (key) => (M().scenes || []).find((x) => x.key === key) || null;
   const stateScene = (key) => (S().scenes || {})[key] || null;
   const improvised = (key) => (S().improvised || []).find((i) => i.key === key) || null;
-  // Up is what the players' view shows (players.js): show.js's groups, open panels and PCs' alike, less those taken off
-  // (hidden, All off), unless the running fight shows on them. A PC moved there from / puts it up; All off takes it down.
-  function visibleGroups() {
-    if (!SH) return [];
-    const st = S();
-    const all = SH.groupsOf(M(), st, { open: true });
-    const FM = window.RunSheetFightMath;
-    const fighting = st.fight && typeof st.fight === 'object' && Array.isArray(st.fight.rows);
-    const fightGroups = fighting && FM ? FM.fightGroupKeys(st.fight, all) : [];
-    return all.filter((g) => !g.hidden || fightGroups.includes(g.key));
-  }
+  // Up is what the players' view shows: show.js's visibleGroups, the one rule players.js uses too (open panels and PCs'
+  // groups alike, less those taken off unless the fight shows there). A PC moved there from / puts it up; All off downs it.
+  const visibleGroups = () => (SH ? SH.visibleGroups(M(), S(), { fightGroupKeys: window.RunSheetFightMath && window.RunSheetFightMath.fightGroupKeys }).groups : []);
   const isUp = (key) => visibleGroups().some((g) => g.key === key);
   function nameOf(key) {
     const c = stateScene(key);

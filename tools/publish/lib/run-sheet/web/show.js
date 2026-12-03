@@ -181,5 +181,17 @@
     },
   };
 
-  return { groupsOf, SHOW_HANDLERS };
+  // The one answer to "which panels do the players see" (players.js and the Stage both ask it): every group, the GM's
+  // open panels too, less the ones taken off (hidden, or All off: groupsOf marks both), unless the running fight shows
+  // on them. `fightGroupKeys` is fight-math.js's (passed in: show.js loads without it); with no fight running, or none
+  // given, no group is the fight's. Gives { groups, fightGroups }.
+  function visibleGroups(model, state, { fightGroupKeys = null } = {}) {
+    const all = groupsOf(model, state, { open: true });
+    const f = state && state.fight;
+    const fighting = !!(f && typeof f === 'object' && Array.isArray(f.rows));
+    const fightGroups = fighting && typeof fightGroupKeys === 'function' ? fightGroupKeys(f, all) : [];
+    return { groups: all.filter((g) => !g.hidden || fightGroups.includes(g.key)), fightGroups };
+  }
+
+  return { groupsOf, visibleGroups, SHOW_HANDLERS };
 }));
