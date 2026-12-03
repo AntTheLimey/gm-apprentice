@@ -473,6 +473,7 @@
     // typing a title is not play (D2)
     if (!s.startedAt && action.type !== 'setTitle') s.startedAt = at || null;
     HANDLERS[action.type](s, remapAction(s.attached, action), at || null);
+    Stage.settle(state, s);
     if (action.id != null) {
       s.applied = (s.applied || []).concat(action.id).slice(-APPLIED_KEEP);
     }

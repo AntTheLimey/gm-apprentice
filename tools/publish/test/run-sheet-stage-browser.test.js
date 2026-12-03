@@ -932,7 +932,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
     };
 
     it('💾 Save writes and flips to ✓ Saved to <note> · Save again; a change returns it to 💾; Save again writes again', async () => {
-      const run = await start('canticle', { saver: {} });
+      const run = await start('canticle', { saver: {}, edit: (vault) => write(vault, 'Items/The Brass Compass.md', '---\ntype: item\n---\n\n# The Brass Compass\n') });
       await withPage({}, async (page) => {
         await open(page, run);
         const key = await newScene(page, run);
@@ -945,10 +945,17 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         const subs = run.runSceneSave.calls.map((c) => `${c[c.indexOf('vault-write') + 2]}${c.includes('--write') ? ' --write' : ''}`);
         assert.deepStrictEqual(subs, ['scene-new', 'scene-new --write', 'scene-package', 'scene-package --write'], 'each previewed, then written');
         assert.ok(fs.existsSync(path.join(run.vault, st.scenes[key].savedTo)));
-        // a change: back to 💾
+        // a rename is not a change to what was saved
         await tap(page, '#dPen');
         await page.type(' two');
         await page.key('Enter');
+        await page.waitFor('document.querySelector("#detail h2").textContent.includes("two")');
+        assert.match(await text(page, '#dSave'), /✓ Saved to/);
+        // a change to the package: back to 💾
+        await tap(page, '#addQ');
+        await page.type('compass');
+        await page.waitFor('!!document.querySelector("#dAddRes [data-add]")');
+        await tap(page, '#dAddRes [data-add]');
         await page.waitFor('/💾 Save to the vault/.test(document.getElementById("dSave").textContent)');
         await tap(page, '#dSave');
         await page.waitFor('/✓ Saved to .* · Save again/.test(document.getElementById("dSave").textContent)');

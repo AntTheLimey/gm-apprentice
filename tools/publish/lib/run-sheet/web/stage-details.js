@@ -338,8 +338,9 @@
     else if (t.id === 'dBackPlace') { send(v.pictureOff ? { type: 'scenePictureOff', key, off: false } : { type: 'sceneBackdrop', key, note: null }); }
     else if (t.id === 'dNoPic') { send({ type: 'scenePictureOff', key, off: true }); }
     else if (t.id === 'dAlone') {
-      if (!v.up && !v.alone) SC().putUp(key); // alone is on the players' screen, so a scene not up goes up for it
       send({ type: 'scenePlaceAlone', key, on: !v.alone });
+      // alone is on the players' screen, so a scene not up goes up for it; asked first, so the people never flash up
+      if (!v.up && !v.alone) SC().putUp(key);
     } else if (t.id === 'dSave') save(key);
     else if (d.back != null) {
       if (!showable(d.back)) return;
@@ -363,17 +364,21 @@
       const FP = window.RunSheetStage.fingerprint;
       let held = false;
       for (let i = 0; i < 50 && !held; i++) {
-        const st = await P.getJson('/api/state').catch(() => null);
+        const st = await fetch('/api/state', { signal: AbortSignal.timeout(10000) }).then((x) => x.json()).catch(() => null);
         const there = st && st.state && st.state.scenes && st.state.scenes[key];
         held = !!there && SC().scene(key) && FP(there) === FP(SC().scene(key));
         if (!held) await new Promise((r) => { setTimeout(r, 100); });
       }
       if (!held) throw new Error('the page has not finished saving the scene to the table yet; try again');
-      const r = await fetch('/api/scene-save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+      const r = await fetch('/api/scene-save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }), signal: AbortSignal.timeout(60000) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) UI.saveErr = j.error || `the save failed (${r.status})`;
       else if (j.note) UI.saveNote = j.note;
-    } catch (err) { UI.saveErr = String((err && err.message) || err); }
+    } catch (err) {
+      UI.saveErr = err && (err.name === 'TimeoutError' || err.name === 'AbortError')
+        ? 'the server did not answer in time; check whether the scene was saved before trying again'
+        : String((err && err.message) || err);
+    }
     UI.saving = false;
     P.render();
   }
