@@ -9,11 +9,11 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
-## [1.12.210] - 2026-12-03
+## [1.12.205] - 2026-12-03
 
 ### Fixed
 
-- `npc-stats` counts a score table with the stats across its header row, and a filled FitD profile, as a stat block under any heading (#973)
+- `npc-stats` counts a score table with the stats across its header row, and a filled FitD profile, as a stat block under any heading, `### Stats` included; derived stats alone (HP, AC, SAN) are not a sheet (#973)
 
 ## [1.12.204] - 2026-12-03
 
