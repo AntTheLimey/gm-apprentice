@@ -39,6 +39,15 @@
     return dot > 0 ? { beat: key.slice(0, dot), spot: key } : { beat: key, spot: null };
   }
 
+  // A key that is not the Plan's: a beat is `b-`/`c-<hash>` and a hub spot `<beat>.spot.<hash>`; a carry-over scene (`sn-`) or one
+  // made at the table is neither. Such a scene's PCs stand at an improvised beat of its key, so show.js's `groupsOf` gives them
+  // a panel and the run sheet has a beat row for them.
+  const isPlanKey = (key) => key.includes('.') || /^[bc]-/.test(key);
+  function ensureBeat(s, key, c, at) {
+    if (isPlanKey(key) || !Array.isArray(s.improvised) || s.improvised.some((i) => i.key === key)) return;
+    s.improvised.push({ key, title: c.name || 'A scene', at, ...(c.place ? { place: c.place } : {}) });
+  }
+
   const STAGE_HANDLERS = {
     sceneName(s, a) {
       if (!str(a.key) || typeof a.name !== 'string') return;
@@ -90,6 +99,7 @@
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
       if (move && c.pcs.length) {
+        ensureBeat(s, a.key, c, at);
         const to = { ...placeOfKey(a.key), title: c.name || '' };
         for (const pc of c.pcs) move(s, { pc, to }, at);
       }
