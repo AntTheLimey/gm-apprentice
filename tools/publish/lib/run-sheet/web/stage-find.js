@@ -77,14 +77,19 @@
     }).catch(() => { /* stays unsure: never offered to the players */ });
   }
   const isPerson = (it) => PEOPLE.has(it.kind);
-  // What the Show button may offer: only what the server will put up. Never a Keeper-only or unvouched note, never a
-  // GM half; a person, a place, or a map, handout or picture the Plan or the vault's published set offers.
+  // What the Show button may offer: only what the players' view itself would put up. The server answers that
+  // (`/api/showable`, players.js's own decision with the current Keeper set), once per path; until it has answered,
+  // and for anything Keeper's, vouched for by nobody or a GM half, there is no Show.
+  const eligible = new Map(); // path -> true | false | 'asking'
   function showable(it, withheld) {
+    if (isNew(it.path)) return true;
     if (!it.sure || it.keeper || withheld || /\bGM\b/.test(it.name) || /\(GM\)/i.test(it.path)) return false;
-    const m = M();
-    if (isPerson(it) || it.kind === 'Places') return true;
-    if ((m.showablePics || []).includes(it.path) || (m.showableDocs || []).includes(it.path) || (m.showableMaps || []).includes(it.path)) return true;
-    return it.kind === 'Pictures' && seen.has(it.path) && seen.get(it.path).keeper === false;
+    const got = eligible.get(it.path);
+    if (got === undefined) {
+      eligible.set(it.path, 'asking');
+      P.getJson(`/api/showable?path=${encodeURIComponent(it.path)}`).then((r) => { eligible.set(it.path, Boolean(r && r.ok)); P.render(); }).catch(() => { eligible.delete(it.path); });
+    }
+    return got === true;
   }
 
   // ------------------------------------------------------------------ the scene it acts on
@@ -107,7 +112,10 @@
     if (needScene()) return;
     const it = infoOf(p);
     const key = sel();
-    act({ type: 'sceneAdd', key, note: p, kind: isPerson(it) ? 'person' : 'thing', made: SC().made(key) });
+    const made = SC().made(key);
+    // adding is not showing: on a scene that is up, a person comes in hidden and the GM Shows them on their own
+    if (isPerson(it) && SC().isUp(key)) act({ type: 'sceneHide', key, note: p, hidden: true, made });
+    act({ type: 'sceneAdd', key, note: p, kind: isPerson(it) ? 'person' : 'thing', made });
   }
   function removeFrom(p) {
     if (needScene()) return;
@@ -127,9 +135,12 @@
     const made = SC().made(key);
     const panel = (S().panels || {})[key];
     if (isPerson(it)) {
-      if (shownNow(p)) { act({ type: 'show', key, group: key, note: p, on: false }); return; }
-      if (!SC().isUp(key)) SC().putUp(key); // the scene's package first, so the panel is not half a scene
+      const up = SC().isUp(key);
+      if (shownNow(p)) { act(up ? { type: 'sceneHide', key, note: p, hidden: true, made } : { type: 'show', key, group: key, note: p, on: false }); return; }
+      // this one person only: a scene not up gets a panel with them alone (▶ is the only way the whole scene goes up)
       if (!inScene(p)) act({ type: 'sceneAdd', key, note: p, kind: 'person', made });
+      const c = SC().scene(key);
+      if (c && c.hidden.includes(p)) act({ type: 'sceneHide', key, note: p, hidden: false, made });
       act({ type: 'show', key, group: key, note: p, on: true });
       return;
     }
@@ -391,6 +402,7 @@
 
   P.parts.push({
     name: 'find',
+    onModel() { eligible.clear(); },
     render() {
       mount();
       drawFind();

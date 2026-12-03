@@ -59,7 +59,7 @@ const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 // forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
 // `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
 // Keeper's plate and is never put up, picked or offered. Without it nothing is held back on that count.
-function forPlayers(model, state, { withheldWords, campaign, picId, keeper } = {}) {
+function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose } = {}) {
   const isKeeper = (p) => Boolean(keeper && typeof keeper.has === 'function' && keeper.has(p));
   const st = state || {};
   const words = withheldWords || model.withheldWords || {};
@@ -145,6 +145,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper } = {
     if (!info) return null;
     return { backdrop: picOf(info.portrait), caption: info.withheld || !info.named ? null : info.name };
   }
+
+  // The GM side asks the same decisions (`GET /api/showable`): what this view would put up, never a second rule.
+  if (typeof expose === 'function') expose({ person, backdrop });
 
   // A PC's name: the first word of its note's own name, else of the party's.
   const pcs = new Map((model.pcs || []).map((p) => [p.note, p]));
