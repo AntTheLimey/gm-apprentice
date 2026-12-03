@@ -490,8 +490,10 @@ go, Points to land, If the players..., Treasure, Complications) is
 `**X**` or `**X:**` at the left margin, never bulleted, never with a
 parenthesis in the bold. **Place:** is one link, which may be followed
 by words (`[[The Cloister]], the yard`), or just the words when no
-location note fits (`the drive ground beyond the camp`). **NPCs** holds everyone in the room, never everyone referred
-to; a lead of two links (`- **[[Sister Wren]] and [[Durgan Flintmere]]:**
+location note fits (`the drive ground beyond the camp`). **NPCs** holds every NPC and creature the notes put in this
+scene who is not in the party, silent ones included, never everyone referred to: someone who stayed
+behind or comes later is not listed. The party (the PCs and every `companion: true` NPC) is never
+listed: the GM places who of it shows up at the table. A lead of two links (`- **[[Sister Wren]] and [[Durgan Flintmere]]:**
 want ...`) is one person each, and a count goes in brackets after the link
 (`- **[[Ice Mephit]] (6):** ...`). **Treasure** (one item per bullet) goes on
 a fight or hoard beat. A hub is any scene holding a **Where they can

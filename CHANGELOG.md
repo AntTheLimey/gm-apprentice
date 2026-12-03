@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.201] - 2026-12-02
+
+### Changed
+
+- Session prep lists every NPC in a scene who is not in the party, silent ones included, and leaves the party (the PCs and companions) for you to place at the table (#956).
+
 ## [1.12.200] - 2026-12-02
 
 ### Fixed
