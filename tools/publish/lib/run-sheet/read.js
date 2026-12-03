@@ -901,7 +901,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
             made: low(nfm.made_at) === 'table' ? 'table' : 'prep',
             hub: hub ? b.key : null,
             contingency: Boolean(b.contingency),
-            people: uniqBy([...own, ...block.people, ...base.people.filter((x) => base.hidden.includes(x.note))], (p) => p.note || p.name),
+            // a one-place beat also holds the people the scene note lists (saved at the table), after the Plan's own with their counts
+            people: uniqBy([...own, ...block.people, ...(hub ? base.people.filter((x) => base.hidden.includes(x.note)) : base.people)], (p) => p.note || p.name),
             hidden: uniqBy([...base.hidden, ...block.hidden], (x) => x),
             things: uniqBy([...base.things, ...block.things], (x) => x),
             maps: uniqBy([...base.maps, ...block.maps], (x) => x),

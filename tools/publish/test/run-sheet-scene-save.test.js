@@ -261,3 +261,76 @@ describe('what is saved, and read back', () => {
     assert.strictEqual(run.calls.length, 0);
   });
 });
+
+describe('saves and later changes', () => {
+  const { fingerprint } = require('../lib/run-sheet/web/stage-state');
+  it('a thing added while a save runs leaves the scene unsaved', async () => {
+    const run = await start({ slow: 120 });
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }]);
+    const posted = req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
+    await new Promise((r) => { setTimeout(r, 40); });
+    await act(run, [{ type: 'sceneAdd', key: 'sn-1', note: 'Items/Lantern.md', kind: 'thing' }]);
+    assert.strictEqual((await posted).status, 200);
+    const sc = run.store.get().state.scenes['sn-1'];
+    assert.ok(sc.savedTo);
+    assert.notStrictEqual(sc.savedRev, fingerprint(sc), 'the lantern was not in what was written');
+  });
+
+  it('a refused package after scene-new keeps the note path but no saved revision', async () => {
+    const run = await start({ refuse: 'scene-package' });
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }]);
+    await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
+    const sc = run.store.get().state.scenes['sn-1'];
+    assert.strictEqual(sc.savedTo, 'Chapters/Chapter 1/Scenes/The Quay.md');
+    assert.ok(!sc.savedRev);
+  });
+
+  it('a completed save matches the scene', async () => {
+    const run = await start();
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }]);
+    await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
+    const sc = run.store.get().state.scenes['sn-1'];
+    assert.strictEqual(sc.savedRev, fingerprint(sc));
+  });
+});
+
+describe('read back', () => {
+  const { readRunSheet } = require('../lib/run-sheet/read');
+  const PLAN = 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Plan.md';
+  const gma = path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py');
+  const realRun = (cmd, stdin) => new Promise((resolve) => {
+    const child = execFile(cmd[0], cmd.slice(1), { maxBuffer: 1 << 20 }, (err, out, errText) => resolve(err ? { ok: false, why: (out.split('\n').find((l) => l.startsWith('ERROR')) || errText || err.message).trim() } : { ok: true, out }));
+    child.stdin.end(stdin);
+  });
+  it('two notes sharing a stem: the saved link still names the one picked', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-scene-amb-'));
+    made.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    for (const rel of ['Items/Roy\'s Register.md', 'Documents/Roy\'s Register.md']) {
+      fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+      fs.writeFileSync(path.join(vault, rel), '---\ntype: item\n---\n');
+    }
+    const cmds = sceneSaveCommands(scene({ things: ['Items/Roy\'s Register.md'] }), null, { chapter: 'Chapters/Chapter 1/Chapter 1.md' });
+    const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    assert.match(fs.readFileSync(path.join(vault, r.path), 'utf8'), /\[\[Items\/Roy's Register\]\]/);
+    const sc = readRunSheet(vault, PLAN).scenes.find((x) => x.sceneNote === r.path);
+    assert.deepStrictEqual(sc.things, ["Items/Roy's Register.md"]);
+  });
+
+  it('a person saved to a one-place Plan scene appears in its people, the Plan\'s own first', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-scene-who-'));
+    made.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const model = readRunSheet(vault, PLAN);
+    const beat = model.scenes.find((x) => x.sceneNote);
+    if (!beat) return; // the fixture's Plan holds no scene note: covered by the carry-over round trip above
+    const before = beat.people.map((p) => p.note);
+    const cmds = sceneSaveCommands(scene({ made: 'prep', people: ['Characters/NPCs/Brother Ash.md'] }), { sceneNote: beat.sceneNote, name: beat.name }, { chapter: 'x' });
+    const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    const after = readRunSheet(vault, PLAN).scenes.find((x) => x.sceneNote === beat.sceneNote);
+    assert.deepStrictEqual(after.people.slice(0, before.length).map((p) => p.note), before);
+    assert.ok(after.people.some((p) => p.note === 'Characters/NPCs/Brother Ash.md'));
+  });
+});

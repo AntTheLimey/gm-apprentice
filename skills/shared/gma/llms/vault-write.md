@@ -496,7 +496,10 @@ lacks as [[Stem]] (a picture as [[file.svg]]); never removes.
 A list is written in block form (items kept verbatim; a flow
 list or a comment on its key is not kept). hidden: people in
 the scene the players are not shown. An existing backdrop is
-kept unless --replace-backdrop. name: the title as typed when
+kept unless --replace-backdrop. A note sharing its name with
+another keeps its folder in the link ([[Folder/Name]]). A field
+using a YAML anchor or alias is refused, nothing written.
+name: the title as typed when
 the file name had to drop characters.
 --place puts entities, hidden, maps, handouts and backdrop in
 places["[[Place]]"] instead of the top level.

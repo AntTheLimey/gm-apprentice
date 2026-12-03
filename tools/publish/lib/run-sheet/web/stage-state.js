@@ -48,6 +48,17 @@
     s.improvised.push({ key, title: c.name || 'A scene', at, ...(c.place ? { place: c.place } : {}) });
   }
 
+  // What a save writes, as one short word: the package as it stands. `savedRev` holds the word of the package a save
+  // actually wrote, so a scene changed since (or whose package was refused) reads as unsaved. Order does not matter.
+  function fingerprint(c) {
+    const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice().sort() : []);
+    const o = c && typeof c === 'object' ? c : {};
+    const text = JSON.stringify([String(o.name || ''), String(o.place || ''), list(o.people), list(o.hidden), list(o.things), String(o.backdrop || '')]);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16);
+  }
+
   const STAGE_HANDLERS = {
     sceneName(s, a) {
       if (!str(a.key) || typeof a.name !== 'string') return;
@@ -126,9 +137,11 @@
     },
     sceneSaved(s, a) {
       if (!str(a.key) || !str(a.path)) return;
-      sceneOf(s, a.key, a).savedTo = a.path;
+      const c = sceneOf(s, a.key, a);
+      c.savedTo = a.path; // the note made, whether or not its package went in
+      if (str(a.rev)) c.savedRev = a.rev; // the package a save wrote, by `fingerprint`
     },
   };
 
-  return { STAGE_HANDLERS, link(handlers) { move = handlers.move; } };
+  return { STAGE_HANDLERS, fingerprint, link(handlers) { move = handlers.move; } };
 }));

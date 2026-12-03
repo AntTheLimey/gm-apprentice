@@ -40,6 +40,7 @@ const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
 const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
 const { parseNote } = require('../frontmatter');
+const { fingerprint } = require('./web/stage-state');
 const { searchVault, pictureFiles } = require('./search');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
@@ -982,8 +983,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           const c = fileCmd && fileCmd.cmd;
           const base = deps.sceneBase || (c && c.length >= 4 ? [c[0], c[1], 'vault-write', c[3]] : null);
           if (!base) { json(res, 409, { error: 'the sheet was started without gma, so it cannot write the vault' }); return; }
-          const dispatch = (p) => {
-            const r = store.apply({ stateId, actions: [{ type: 'sceneSaved', key, path: p }], reduce });
+          // `rev`: the package this save wrote, taken from the scene as it was when the save began; a change since leaves
+          // the scene unsaved in the Table Log's eyes. The note made by scene-new is told without one.
+          const dispatch = (p, rev) => {
+            const r = store.apply({ stateId, actions: [{ type: 'sceneSaved', key, path: p, ...(rev ? { rev } : {}) }], reduce });
             if (!r.conflict) { broadcast('state', { rev: r.rev, clientId: typeof msg.clientId === 'string' ? msg.clientId : null }); refreshPlayers(); }
           };
           if (savingKeys.has(key)) { json(res, 409, { error: 'already saving that scene' }); return; }
@@ -1006,9 +1009,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
               } catch { return 'entity'; }
             };
             const cmds = sceneSaveCommands(scene, modelScene, session, { kindOf });
-            const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog, onCreated: dispatch });
+            const rev = fingerprint(scene);
+            const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog, onCreated: (p) => dispatch(p) });
             if (!r.ok) { json(res, 409, { error: r.error }); return; }
-            dispatch(r.path);
+            dispatch(r.path, rev);
             const left = cmds.notWritten && cmds.notWritten.length ? `not written: ${cmds.notWritten.join(', ')} (a hub place's block has no Situation line)` : null;
             json(res, 200, left ? { path: r.path, note: left } : { path: r.path });
           } catch (err) {

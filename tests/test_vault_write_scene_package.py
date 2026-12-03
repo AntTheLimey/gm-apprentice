@@ -160,6 +160,37 @@ class ScenePackage(unittest.TestCase):
         self.assertIn('name: "Margaret \\"Meg\\" C"', self.text())
         self.assertNotIn("Other", self.text())
 
+    def test_anchor_in_a_touched_field_is_refused(self):
+        scene = HEAD.replace("entities: []", "entities: &crew\n  - Roy")
+        self.vault = make_vault(self, scene)
+        before = self.text()
+        code, out = self.run_cmd({"entities": ["Meg"]}, "--write")
+        self.assertEqual(code, 1, out)
+        self.assertIn("anchor", out)
+        self.assertEqual(self.text(), before)
+        # an anchor in a field the package leaves alone is no matter
+        code, out = self.run_cmd({"maps": ["m.svg"]}, "--write")
+        self.assertEqual(code, 0, out)
+        # a quoted & or * is not an anchor
+        scene = HEAD.replace("entities: []", 'entities:\n  - "[[Fish & *Chips]]"')
+        self.vault = make_vault(self, scene)
+        code, out = self.run_cmd({"entities": ["Meg"]}, "--write")
+        self.assertEqual(code, 0, out)
+
+    def test_ambiguous_stem_keeps_its_folders(self):
+        for rel in ("NPCs/Roy.md", "Items/Roy.md", "NPCs/Meg.md"):
+            path = self.vault / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("---\ntype: npc\n---\n", encoding="utf-8")
+        code, out = self.run_cmd({"entities": ["NPCs/Roy.md", "NPCs/Meg.md",
+                                               "Elsewhere/Gone.md"]},
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        text = self.text()
+        self.assertIn('"[[NPCs/Roy]]"', text)
+        self.assertIn('"[[Meg]]"', text)
+        self.assertIn('"[[Gone]]"', text)
+
     def test_also_here_refused_with_a_place(self):
         code, out = self.run_cmd({"also_here": ["Raj"]}, "--place", "Mill")
         self.assertEqual(code, 1, out)
