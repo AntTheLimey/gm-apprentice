@@ -70,7 +70,7 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       assert.deepStrictEqual(s.positions[LUCAN], { beat: beat.key, spot: null, companion: true });
       // Who's here lists Lucan with the party, apart from the scene's own people; the players have not seen him, so his one
       // button is Show who, the reveal
-      const who = await page.evaluate(`(() => { const box = document.querySelector(${q(`[id="beat:${beat.key}"] .party-here`)}); return box && { text: box.innerText, shows: [...box.querySelectorAll('[data-show]')].map((b) => b.textContent) }; })()`);
+      const who = await page.evaluate(`(() => { const box = document.querySelector(${q(`[id="beat:${beat.key}"] .party-here`)}); return box && { text: box.innerText, shows: [...box.querySelectorAll('[data-show], [data-seec]')].map((b) => b.textContent) }; })()`);
       assert.ok(who && /With the party/i.test(who.text) && who.text.includes('Lucan Grey') && /companion/.test(who.text), JSON.stringify(who));
       assert.deepStrictEqual(who.shows, ['Show who']);
       await shot(page, 'gm-1280');
@@ -84,7 +84,7 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       assert.deepStrictEqual(seen.party, [run.model.withheldWords.person]);
       assert.ok(!seen.text.includes('Lucan') && !seen.text.includes('Pale Courier'), seen.text);
       // Show who, by mouse: his name goes up with the party, once
-      await page.click(`[id="beat:${beat.key}"] .party-here button[data-show="${LUCAN}"]`);
+      await page.click(`[id="beat:${beat.key}"] .party-here button[data-seec="${LUCAN}"]`);
       await players.waitFor('[...document.querySelectorAll(".tile.comp .nm")].some((e) => e.textContent === "Lucan Grey")');
       await settled(page);
       seen = await tiles();
@@ -221,6 +221,16 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       await settled(page);
       let s = await getState(run);
       assert.strictEqual(s.positions[WREN].companion, true);
+      // the players have not seen Wren: Show who beside his chip tells them, and changes no panel
+      const model = (await (await fetch(`${run.base}/api/model`)).json()).model;
+      assert.ok(!(model.seenFrom || {})[WREN], 'Wren starts unseen');
+      const panelsBefore = JSON.stringify(s.panels);
+      await page.click(`.wrow button[data-seec="${WREN}"]`);
+      await page.waitFor(`!document.querySelector(${q(`.wrow button[data-seec="${WREN}"]`)})`);
+      await settled(page);
+      s = await getState(run);
+      assert.ok(s.shownEver[WREN], 'seen');
+      assert.strictEqual(JSON.stringify(s.panels), panelsBefore, 'no panel changed');
       // keyboard: Enter on the lit chip takes Wren off, and focus comes back to the chip
       await page.evaluate(`document.querySelector(${q(`${chip}.on`)}).focus()`);
       await page.key('Enter');
@@ -229,6 +239,35 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       s = await getState(run);
       assert.ok(!(WREN in s.positions));
       assert.match(String(await page.evaluate('document.activeElement && document.activeElement.dataset.pfocus')), /^wcomp:/);
+    });
+  });
+
+  it('a companion has no plain Show anywhere: Who\'s here, People and the drawer say it travels with the party', async () => {
+    const GILT = 'Characters/NPCs/Masked Gilt.md';
+    const run = await start((vault) => {
+      const f = path.join(vault, ...GILT.split('/'));
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace('type: npc\n', 'type: npc\ncompanion: true\n'));
+    });
+    const beat = run.model.beats.find((b) => b.title === 'Ashfall Reckoning');
+    await withPage({ width: 1280, height: 900 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await settled(page);
+      // Ben at the gate, so the beat has a panel to Show to; Gilt is in its NPCs line, not placed
+      await page.click(`[id="beat:${beat.key}"] .here-strip button[data-move="${BEN}"]`);
+      await settled(page);
+      const row = await page.evaluate(`(() => { const a = document.querySelector(${q(`[id="beat:${beat.key}"] .who a[data-note="${GILT}"]`)}); const r = a && a.closest('.who');
+        return r && { show: Boolean(r.querySelector('[data-show], [data-seec], [data-unshow]')), text: r.innerText }; })()`);
+      assert.ok(row && !row.show && /travels with the party/.test(row.text), JSON.stringify(row));
+      // the drawer, opened by a real click on his name
+      await page.click(`[id="beat:${beat.key}"] .who a[data-note="${GILT}"]`);
+      await page.waitFor('document.getElementById("drawer").classList.contains("open") && Boolean(document.getElementById("dshow"))');
+      const dr = await page.evaluate('(() => { const d = document.getElementById("dshow"); return { text: d.innerText, buttons: d.querySelectorAll("button, select").length }; })()');
+      assert.ok(/travels with the party/.test(dr.text) && dr.buttons === 0, JSON.stringify(dr));
+      await page.key('Escape');
+      // nothing put him on the players' screen
+      const s = await getState(run);
+      assert.ok(!s.shownEver || !s.shownEver[GILT]);
+      assert.ok(!Object.values(s.panels || {}).some((x) => (x.people || []).includes(GILT)));
     });
   });
 });

@@ -300,6 +300,63 @@ describe('the party\'s companions: an unseen, disguised companion', () => {
   });
 });
 
+describe('the party\'s companions: round two (#982 reviews)', () => {
+  const VENN = 'Characters/NPCs/Brother Venn.md';
+  const placedC = (s, beat, spot) => act(s, { type: 'move', pc: LUCAN, companion: true, to: { beat: beat.key, spot: spot || null, title: beat.title } });
+
+  it('Show who (seeCompanion) marks the companion seen and changes no panel: switches, hidden and people stay', () => {
+    // Ben at the gate with Lucan; Ada at the hub's spot, its panel with Venn Shown and switched off in parts
+    let s = placedC(move(fresh(), BEN, FIGHT), FIGHT);
+    s = move(s, ADA, HUB, SPOT1);
+    s = act(s, { type: 'show', group: SPOT1, note: VENN, on: true });
+    s = act(s, { type: 'panelPart', group: SPOT1, part: 'npcs', on: false });
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'npcs', on: false });
+    const before = JSON.parse(JSON.stringify(s.panels));
+    const unseen = view(s, model);
+    assert.deepEqual(unseen.panels[0].party, [{ name: model.withheldWords.person, pic: null }]);
+    s = act(s, { type: 'seeCompanion', note: LUCAN });
+    assert.ok(s.shownEver[LUCAN], 'seen');
+    assert.deepEqual(s.panels, before, 'no panel changed');
+    const after = view(s, model);
+    assert.deepEqual(after.panels[0].party, [{ name: 'Lucan Grey', pic: null }]);
+    // everything else the players see is as it was: the other panel untouched, no people back
+    assert.deepEqual(after.panels[1], unseen.panels[1]);
+    assert.deepEqual(after.panels[0].people, unseen.panels[0].people);
+    // a hidden panel stays hidden: Show who never opens it
+    let h = act(placedC(move(fresh(), BEN, FIGHT), FIGHT), { type: 'hideBeat', group: FIGHT.key });
+    const hb = JSON.parse(JSON.stringify(h.panels));
+    h = act(h, { type: 'seeCompanion', note: LUCAN });
+    assert.deepEqual(h.panels, hb);
+    assert.deepEqual(view(h, model).panels, []);
+  });
+
+  it('a withheld companion goes by the withheld word before its unseen word', () => {
+    const w = withLucan((t) => t.replace('companion: true', 'companion: true\nwithheld: true\nunseen_as: a scout'));
+    const s = placedC(move(fresh(), BEN, FIGHT), FIGHT);
+    assert.deepEqual(forPlayers(w, s, { withheldWords: w.withheldWords, picId }).panels[0].party, [{ name: w.withheldWords.person, pic: null }]);
+    // not withheld: the unseen word
+    const u = withLucan((t) => t.replace('companion: true', 'companion: true\nunseen_as: a scout'));
+    assert.deepEqual(forPlayers(u, s, { withheldWords: u.withheldWords, picId }).panels[0].party, [{ name: 'a scout', pic: null }]);
+  });
+
+  it('the companion flag follows the action: an explicit boolean wins over the position\'s, on single and group moves', () => {
+    let s = placedC(fresh(), FIGHT);
+    assert.equal(s.positions[LUCAN].companion, true);
+    // made a PC tonight: the page says false on his next move
+    s = act(s, { type: 'move', pc: LUCAN, companion: false, to: { beat: HUB.key, spot: SPOT1, title: HUB.title } });
+    assert.deepEqual(s.positions[LUCAN], { beat: HUB.key, spot: SPOT1 });
+    // an action that does not say keeps what the position had
+    s = act(s, { type: 'move', pc: BEN, companion: true, to: { beat: FIGHT.key, spot: null, title: FIGHT.title } });
+    s = act(s, { type: 'move', pc: BEN, to: { beat: HUB.key, spot: SPOT2, title: HUB.title } });
+    assert.equal(s.positions[BEN].companion, true);
+    // Everyone and Move them say per note
+    s = act(s, { type: 'moveAll', pcs: [ADA, BEN, LUCAN], companions: [LUCAN], to: { beat: FIGHT.key, spot: null, title: FIGHT.title } });
+    assert.deepEqual([ADA, BEN, LUCAN].map((p) => Boolean(s.positions[p].companion)), [false, false, true]);
+    s = act(s, { type: 'moveGroup', pcs: [ADA, BEN, LUCAN], companions: [], to: { beat: HUB.key, spot: SPOT1, title: HUB.title }, title: HUB.title, names: ['Ada', 'Ben', 'Lucan'] });
+    assert.deepEqual([ADA, BEN, LUCAN].map((p) => Boolean(s.positions[p].companion)), [false, false, false]);
+  });
+});
+
 describe('the party\'s companions: the players\' screen', () => {
   const placed = () => move(move(fresh(), BEN, FIGHT), LUCAN, FIGHT);
 
