@@ -193,5 +193,12 @@
     return { groups: all.filter((g) => !g.hidden || fightGroups.includes(g.key)), fightGroups };
   }
 
-  return { groupsOf, visibleGroups, SHOW_HANDLERS };
+  // The people the players see on a panel, by the same switches players.js applies: none when the panel is off the screen
+  // (hidden, All off) or its NPCs are off. `panel` is `state.panels[key]`; a missing one shows nobody.
+  function panelPeople(panel) {
+    if (!isObj(panel) || panel.hidden === true || panel.allOff === true || panel.npcsOff === true) return [];
+    return Array.isArray(panel.people) ? panel.people.filter((x) => typeof x === 'string' && x) : [];
+  }
+
+  return { groupsOf, visibleGroups, panelPeople, SHOW_HANDLERS };
 }));
