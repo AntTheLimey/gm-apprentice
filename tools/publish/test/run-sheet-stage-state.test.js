@@ -141,6 +141,31 @@ describe('scene state', () => {
     let t = RS.reduce(RS.reduce(RS.reduce(base, b, now()), a, now()), c, now());
     assert.deepEqual([...t.scenes[SPOT1].people].sort(), [...s.scenes[SPOT1].people].sort());
   });
+
+  for (const [label, key] of [['a carry-over scene', 'sn-abcd1234'], ['a scene made at the table', 'tbl-7']]) {
+    it(`${label} put up with PCs keeps them on the players' screen`, () => {
+      const { forPlayers } = require('../lib/run-sheet/players');
+      let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: ONE.key, spot: null } });
+      s = act(s, { type: 'sceneName', key, name: 'Supper' });
+      s = act(s, { type: 'scenePc', key, pc: ADA, on: true });
+      s = act(s, { type: 'sceneAdd', key, note: GILT, kind: 'person' });
+      s = act(s, { type: 'sceneUp', key });
+      assert.deepEqual(s.positions[ADA], { beat: key, spot: null });
+      assert.deepEqual(s.improvised.map((i) => [i.key, i.title]), [[key, 'Supper']]);
+      const v = forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'id' });
+      assert.equal(v.panels.length, 1, 'the PC and the scene are on the screen');
+      assert.ok(v.panels[0].people.length >= 1, 'the shown person too');
+      s = act(s, { type: 'sceneUp', key });
+      assert.equal(s.improvised.length, 1, 'put up again, not registered twice');
+    });
+  }
+
+  it('a plan beat put up is never registered as an improvised one', () => {
+    const s = act(fresh(), { type: 'sceneUp', key: ONE.key });
+    assert.deepEqual(s.improvised, []);
+    const t = act(fresh(), { type: 'sceneUp', key: SPOT1 });
+    assert.deepEqual(t.improvised, []);
+  });
 });
 
 describe('serving', () => {
