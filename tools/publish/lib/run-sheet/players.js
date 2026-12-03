@@ -92,7 +92,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
   function partyPerson(note) {
     const info = infoOf(note);
     if (!info || !PERSON.has(String(info.type || '').toLowerCase())) return null;
-    if (unmasked(note, info) || seenNow(note)) return person(note);
+    // withheld first: its word, whatever its unseen word (an explicit Unmask still shows its true self, as `person` rules)
+    if (unmasked(note, info) || info.withheld || seenNow(note)) return person(note);
     const c = cast.get(note);
     const word = (c && c.unseenAs) || info.unseenAs || personWord;
     return { name: word, pic: null, known: false };
