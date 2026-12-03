@@ -82,6 +82,7 @@ quiet exit is ever needed.
 **Points to land**
 - [ ] Bruyère knew the courier personally.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | Ada plays along | Bruyère grows direct by the scene's end |
@@ -104,6 +105,7 @@ quiet exit is ever needed.
 **Points to land**
 - [ ] The storeroom holds whatever the staff won't discuss.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | Pick the lock | The lock is stiffer than expected, and takes real effort |

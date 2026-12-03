@@ -513,6 +513,7 @@ Place or NPCs.
 - [ ] A fact the GM must convey however the improv goes; the scene is
   done when these are ticked.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | A choice the table may make | What the situation does in reply |

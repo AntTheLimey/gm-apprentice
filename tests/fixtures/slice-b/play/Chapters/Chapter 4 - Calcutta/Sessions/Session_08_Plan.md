@@ -25,6 +25,7 @@ in coin or in blood.
 **Points to land**
 - [ ] The manifest names a buyer.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | Pay the bribe | The harbourmaster hands it over quietly |
@@ -42,6 +43,7 @@ in coin or in blood.
 **Points to land**
 - [ ] The debt is real and overdue.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | Repay in coin | Bram lets the matter drop |

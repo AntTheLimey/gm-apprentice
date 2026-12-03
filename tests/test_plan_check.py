@@ -1818,6 +1818,50 @@ class RunSheetChecksTests(unittest.TestCase):
                          ["if-table-unlabelled"])
 
 
+class TableGapTests(unittest.TestCase):
+    """#998: a table whose header row comes straight under a text line is
+    not a table in Obsidian; the run sheet still reads it, so a WARNING."""
+
+    TABLE = "| Do | Then |\n|---|---|\n| a | b |\n"
+
+    def rows(self, body: str) -> list[pc.Finding]:
+        text = ("---\ntype: session-plan\n---\n\n## Scenes\n\n" + body)
+        return rows_for(pc.run_checks("p.md", text, {"type": "session-plan"},
+                                      False), "table-gap")
+
+    def test_a_table_straight_under_a_text_line_warns(self):
+        rows = self.rows("**If the players...**\n" + self.TABLE)
+        self.assertEqual(len(rows), 1, rows)
+        self.assertEqual(rows[0].level, "WARNING")
+        self.assertIn(":8", rows[0].locus)
+        self.assertIn("blank line", rows[0].message)
+
+    def test_a_blank_line_above_is_clean(self):
+        self.assertEqual(self.rows("**If the players...**\n\n" + self.TABLE), [])
+
+    def test_a_heading_above_is_not_flagged(self):
+        self.assertEqual(self.rows("#### Notes\n" + self.TABLE), [])
+
+    def test_a_table_under_a_table_is_not_flagged(self):
+        self.assertEqual(self.rows(self.TABLE), [])
+
+    def test_a_fenced_table_is_ignored(self):
+        self.assertEqual(self.rows("text\n```\n" + self.TABLE + "```\n"), [])
+
+    def test_a_piped_line_with_no_separator_row_is_not_a_table(self):
+        self.assertEqual(self.rows("text\n| a | b |\nmore\n"), [])
+
+    def test_the_shipped_template_and_reference_leave_a_blank_line(self):
+        for path in (ShippedTemplateTests.TEMPLATE,
+                     ShippedTemplateTests.REFERENCE):
+            with self.subTest(path=path.name):
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual(
+                    [r.row for r in rows_for(pc.run_checks(
+                        str(path), text, {"type": "session-plan"}, False),
+                        "table-gap")], [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

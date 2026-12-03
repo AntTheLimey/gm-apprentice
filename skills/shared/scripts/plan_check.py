@@ -131,6 +131,11 @@ Checks, by id, level, and the rule they mechanise:
   table         ERROR    no aliased-link/escaped-pipe table cells
                          (shared/session-principles.md, wiki-link rule;
                          vault_check.table_findings)
+  table-gap     WARNING  a table whose header row comes straight under a
+                         text line, with no blank line: Obsidian shows it
+                         as plain text with pipes (the run sheet still
+                         reads its rows). A heading, a list item, a quote,
+                         a comment or a table above is not flagged (#998)
   guess         WARNING  "(apprentice guess" only appears in Open Questions
                          (SKILL.md, Hard Guard)
   hard-guard    ERROR    --headless only: no settled creative spine, every
@@ -1501,6 +1506,40 @@ def check_table(rel: str, text: str) -> list[Finding]:
     return findings
 
 
+_SEPARATOR_ROW_RE = re.compile(
+    r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$|^\s*\|\s*:?-+:?\s*\|\s*$")
+_NOT_TEXT_ABOVE_RE = re.compile(
+    r"^\s*(?:#{1,6}(?:\s|$)|[-*+]\s|\d+[.)]\s|>|<|\||---+\s*$|\*\*\*+\s*$"
+    r"|(?:```|~~~))")
+
+
+def check_table_gap(rel: str, text: str) -> list[Finding]:
+    """A table header straight under a plain text line (#998). Only a text
+    line is flagged: a heading above renders, and a list item or quote above
+    was not seen to fail, so it is left alone."""
+    findings: list[Finding] = []
+    lines = list(vc.iter_body_lines(text))
+    fence: str | None = None
+    for i, (lineno, ln) in enumerate(lines):
+        m = _FENCE_RE.match(ln)
+        if m:
+            fence = None if fence == m.group(1) else (fence or m.group(1))
+            continue
+        if fence or i == 0 or i + 1 >= len(lines):
+            continue
+        above = lines[i - 1][1]
+        if (not ln.lstrip().startswith("|") or not above.strip()
+                or _NOT_TEXT_ABOVE_RE.match(above)
+                or not _SEPARATOR_ROW_RE.match(lines[i + 1][1])):
+            continue
+        findings.append(Finding(
+            "table-gap", "WARNING", f"{rel}:{lineno}",
+            "table-gap: this table starts on the line straight under a text "
+            "line, so Obsidian shows it as plain text with pipes; put a "
+            "blank line above its header row"))
+    return findings
+
+
 def check_guess(rel: str, states: list[vl.LineState]) -> list[Finding]:
     findings = []
     open_q_norm = _norm_title(OPEN_QUESTIONS_TITLE)
@@ -1715,6 +1754,7 @@ def run_checks(rel: str, text: str, fm: dict[str, Any], headless: bool,
     findings.extend(check_pc_state(rel, states))
     findings.extend(check_read_aloud(rel, states))
     findings.extend(check_table(rel, text))
+    findings.extend(check_table_gap(rel, text))
     findings.extend(check_guess(rel, states))
     findings.extend(check_prep_state(rel, text))
     if vault is not None:

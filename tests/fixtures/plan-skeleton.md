@@ -111,6 +111,7 @@ from *this* PC.
 **Points to land**
 - [ ] A fact you must convey however the improv goes.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | A choice the table may make | What the situation does in reply |
