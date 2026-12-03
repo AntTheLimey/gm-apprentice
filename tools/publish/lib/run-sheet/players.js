@@ -156,7 +156,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
   const all = groupsOf(model, st, { open: true });
   // every group holding a ticked PC shows the order, not only the groups the fight was started with (proof M2)
   const fightGroups = order ? FM.fightGroupKeys(st.fight, all) : [];
-  // a panel the GM took off (hidden) stays off, unless the running fight shows on it
+  // a panel the GM took off (hidden, or All off: groupsOf marks both) stays off, unless the running fight shows on it
   const groups = all.filter((g) => !g.hidden || fightGroups.includes(g.key));
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};
@@ -197,8 +197,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     }
     return {
       id: `p${i + 1}`,
-      pcs: g.pcs.map(pcOut),
-      people,
+      // the GM's PCs or NPCs switch off on this panel (panelPart): those faces leave it, the place stays
+      pcs: asked.pcsOff === true ? [] : g.pcs.map(pcOut),
+      people: asked.npcsOff === true ? [] : people,
       backdrop: back.backdrop,
       caption: back.caption,
       order: fighting ? { round: order.round, paused: order.paused, title: order.title, rows: order.rows.map((r) => ({ ...r, ...(r.statuses ? { statuses: r.statuses.slice() } : {}),

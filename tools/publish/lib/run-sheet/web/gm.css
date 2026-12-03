@@ -103,6 +103,10 @@ img { max-width: 100%; }
 .side .pvlist { list-style: none; padding: 0; margin: 8px 0 0; }
 .side .pvlist li { padding: 2px 4px; border-radius: 5px; }
 .side .pvlist li.focus { background: var(--lamp-soft); }
+/* a panel's PCs / NPCs / All switches: lit when the players see that part */
+.side .pvlist .ptogs { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: middle; }
+.side .pvlist .ptog { opacity: .55; text-decoration: line-through; }
+.side .pvlist .ptog.on { opacity: 1; text-decoration: none; }
 .top .round { font: 650 .9rem var(--mono); color: var(--lamp); }
 /* a wide window gives the preview more room: nearer the players' own 1920-wide layout */
 @media (min-width: 1800px) { .app { --sidew: 560px; } }

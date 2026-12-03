@@ -426,6 +426,58 @@ async function everyoneAt(page, model) {
 }
 
 describe('the GM page shows things on the players\' screen', { skip: browserSkip() }, () => {
+  it('Ant, 2026-12-02: each panel\'s PCs, NPCs and All switches under the preview; a PC placed by accident comes off with a second click', async () => {
+    const run = await startPlayers();
+    const { model } = await api(run, 'GET', '/api/model');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      const b = await everyoneAt(page, model);
+      await showPeople(page, b.key);
+      let p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].pcs.length > 1 && v.panels[0].people.length > 0');
+      const pcsAt = p.view.panels[0].pcs.length;
+      const sw = (part) => `#pvctl [data-ppart="${part}"][data-pg="${b.key}"]`;
+      await page.waitFor(`document.querySelector('${sw('pcs')}')`);
+      // PCs off: their faces leave the players' panel, the NPCs and the place stay
+      await click(page, sw('pcs'));
+      p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].pcs.length === 0 && v.panels[0].people.length > 0');
+      await page.waitFor(`document.querySelector('${sw('pcs')}').getAttribute('aria-pressed') === 'false'`);
+      await shot(page, 'panel-pcs-off-1449');
+      // from the keyboard: focused and pressed with Enter, the redraw keeps the switch focused (both reviews)
+      await page.evaluate(`document.querySelector('${sw('pcs')}').focus()`);
+      await page.key('Enter');
+      await viewOf(page, `v.panels[0].pcs.length === ${pcsAt}`);
+      await page.waitFor(`document.activeElement && document.activeElement.dataset.pfocus === 'pcs:${b.key}'`);
+      await page.key('Enter');
+      await viewOf(page, 'v.panels[0].pcs.length === 0');
+      // NPCs off too, then both back
+      await click(page, sw('npcs'));
+      await viewOf(page, 'v.panels[0].pcs.length === 0 && v.panels[0].people.length === 0');
+      await click(page, sw('pcs'));
+      await click(page, sw('npcs'));
+      await viewOf(page, `v.panels[0].pcs.length === ${pcsAt} && v.panels[0].people.length > 0`);
+      // All off: the panel leaves the players' screen, the switches stay on the GM page; All on puts it all back
+      await click(page, sw('all'));
+      await viewOf(page, 'v.panels.length === 0');
+      await page.waitFor(`document.querySelector('${sw('all')}')`);
+      await click(page, sw('all'));
+      await viewOf(page, `v.panels.length === 1 && v.panels[0].pcs.length === ${pcsAt} && v.panels[0].people.length > 0`);
+      // a lit PC chip on the beat's Here strip, clicked, takes that PC off the scene to Not placed yet
+      const pc = model.pcs[0].note;
+      const chip = `${beatSel(b.key)} .pcb[data-move="${pc}"]`;
+      await page.waitFor(`document.querySelector(${JSON.stringify(chip)}).getAttribute('aria-pressed') === 'true'`);
+      await click(page, chip);
+      await page.waitFor(`document.querySelector(${JSON.stringify(chip)}).getAttribute('aria-pressed') === 'false'`);
+      const st = (await api(run, 'GET', '/api/state')).state;
+      assert.strictEqual(st.positions[pc], undefined, 'placed nowhere');
+      await viewOf(page, `v.panels[0].pcs.length === ${pcsAt - 1}`);
+      // and a click puts them back
+      await click(page, chip);
+      await viewOf(page, `v.panels[0].pcs.length === ${pcsAt}`);
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
   it('Show (then Hide) and Players\' screen are on a beat with PCs', async () => {
     const run = await startPlayers();
     const { model } = await api(run, 'GET', '/api/model');
