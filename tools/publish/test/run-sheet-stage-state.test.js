@@ -215,6 +215,35 @@ describe('scene state', () => {
   });
 });
 
+describe('sceneSeed', () => {
+  it('writes the whole package once; a hidden person never reaches an open panel', () => {
+    let s = act(fresh(), { type: 'openPanel', group: SPOT1 });
+    s = act(s, { type: 'sceneSeed', key: SPOT1, people: [GILT, QUIET], hidden: [QUIET], things: ['Items/Lantern.md'], made: 'prep' });
+    assert.deepEqual(s.panels[SPOT1].people, [GILT], 'hidden stays off the panel');
+    assert.deepEqual(s.scenes[SPOT1].hidden, [QUIET]);
+    assert.deepEqual([...s.scenes[SPOT1].people].sort(), [GILT, QUIET].sort());
+    assert.deepEqual(s.scenes[SPOT1].things, ['Items/Lantern.md']);
+    assert.equal(s.scenes[SPOT1].made, 'prep');
+  });
+
+  it('a stale tab\'s seed after another tab\'s removal re-adds nobody', () => {
+    const pkg = { type: 'sceneSeed', key: SPOT1, people: [GILT], made: 'prep' };
+    // tab A seeds and removes Gilt; tab B, stale, seeds again before its own edit
+    let s = act(fresh(), pkg);
+    s = act(s, { type: 'sceneRemove', key: SPOT1, note: GILT });
+    s = act(s, pkg);
+    s = act(s, { type: 'sceneName', key: SPOT1, name: 'From B' });
+    assert.deepEqual(s.scenes[SPOT1].people, []);
+    assert.equal(s.scenes[SPOT1].name, 'From B');
+  });
+
+  it('an empty package still makes the entry', () => {
+    const s = act(fresh(), { type: 'sceneSeed', key: SPOT2, made: 'prep' });
+    assert.deepEqual(s.scenes[SPOT2].people, []);
+    assert.equal(s.scenes[SPOT2].made, 'prep');
+  });
+});
+
 describe('the place alone, and no picture', () => {
   const up = () => {
     let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
