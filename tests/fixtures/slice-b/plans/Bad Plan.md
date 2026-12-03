@@ -129,10 +129,12 @@ The weather has turned cold enough that most of the delegation carriages are que
 - **Bram:** presses gently, hoping Ada names the courier herself rather than making him ask outright.
 - Tuesday morning puts the papers on the tray and the regrets in two of them.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | Ada presses for the friend's name | Bram flinches and changes the subject |
 | Ada brushes him off | He tries again later, more directly |
+
 **Complications**
 - A Brotherhood aide passes close enough to overhear part of the exchange and lingers afterward.
 

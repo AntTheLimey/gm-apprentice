@@ -131,6 +131,14 @@ Checks, by id, level, and the rule they mechanise:
   table         ERROR    no aliased-link/escaped-pipe table cells
                          (shared/session-principles.md, wiki-link rule;
                          vault_check.table_findings)
+  table-gap     WARNING  a table whose header row comes straight under a
+                         text line, with no blank line: Obsidian shows it
+                         as plain text with pipes (the run sheet still
+                         reads its rows). A text, list, quote or callout
+                         line above is flagged; a blank line, heading,
+                         rule, comment or table row is not. And a plain
+                         text line straight under a table's last row,
+                         which is read as one more row (#998)
   guess         WARNING  "(apprentice guess" only appears in Open Questions
                          (SKILL.md, Hard Guard)
   hard-guard    ERROR    --headless only: no settled creative spine, every
@@ -1501,6 +1509,88 @@ def check_table(rel: str, text: str) -> list[Finding]:
     return findings
 
 
+# A heading, a thematic break (three or more of - * _, spaces allowed), or
+# an HTML block or comment (an autolink like <https://...> is text, not HTML)
+_HEADING_RULE_HTML = (
+    r"#{1,6}(?:\s|$)"
+    r"|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$"
+    r"|<(?:!--|/?[A-Za-z][A-Za-z0-9-]*(?:[\s/>]|$))")
+_NOT_TEXT_ABOVE_RE = re.compile(rf"^\s*(?:{_HEADING_RULE_HTML})")
+_DELIM_CELL_RE = re.compile(r"^:?-+:?$")
+# A line that starts a block of its own, so it ends a table above it
+# instead of joining it as a row: a heading, rule, HTML, list item, quote or
+# fence.
+_BLOCK_START_RE = re.compile(
+    rf"^\s*(?:{_HEADING_RULE_HTML}|[-*+]\s|\d+[.)]\s|>|```|~~~)")
+
+
+def _table_cells(line: str) -> list[str]:
+    """A table row's cells, outer pipes optional, `\\|` kept in its cell."""
+    body = line.strip()
+    body = body[1:] if body.startswith("|") else body
+    body = body[:-1] if body.endswith("|") and not body.endswith("\\|") else body
+    return [c.strip() for c in re.split(r"(?<!\\)\|", body)]
+
+
+def _is_table_start(header: str, delim: str) -> bool:
+    """GFM: a header row with a pipe, and under it a delimiter row of the
+    same number of `:?-+:?` cells (a one-column table needs its pipes)."""
+    if "|" not in header or "|" not in delim:
+        return False
+    cells = _table_cells(delim)
+    return (all(_DELIM_CELL_RE.match(c) for c in cells)
+            and len(cells) == len(_table_cells(header)))
+
+
+def check_table_gap(rel: str, text: str) -> list[Finding]:
+    """A table header straight under a line of text, a list item, a quote
+    or a callout (#998): the pipe line is read as more of that block, so
+    Obsidian shows plain text with pipes. And a line of plain text straight
+    under a table's last row, which GFM reads as one more row. A blank line, a heading, a rule,
+    a comment or another table row above is fine. Code fences and HTML
+    comments (the line states `scan_body` gives) are neither read nor
+    counted as text above."""
+    findings: list[Finding] = []
+    states, _problems = vl.scan_body(text)
+    in_table = False
+    for i, st in enumerate(states):
+        ln = st.line
+        if st.in_code or st.comment or not ln.strip():
+            in_table = False
+            continue
+        if in_table and "|" in ln:
+            continue
+        if in_table and not _BLOCK_START_RE.match(ln):
+            # GFM ends a table only at a blank line or a new block: a line
+            # of plain text straight under the last row is read as one more
+            # row, so the label after the table disappears into it
+            in_table = False
+            findings.append(Finding(
+                "table-gap", "WARNING", f"{rel}:{st.lineno}",
+                "table-gap: this line comes straight under a table, so "
+                "Obsidian reads it as one more row of the table; put a "
+                "blank line under the table's last row"))
+            continue
+        in_table = False
+        if i == 0 or i + 1 >= len(states):
+            continue
+        nxt = states[i + 1]
+        if nxt.in_code or nxt.comment or not _is_table_start(ln, nxt.line):
+            continue
+        in_table = True
+        above = states[i - 1]
+        if (above.in_code or above.comment or not above.line.strip()
+                or _NOT_TEXT_ABOVE_RE.match(above.line)
+                or above.line.lstrip().startswith("|")):
+            continue
+        findings.append(Finding(
+            "table-gap", "WARNING", f"{rel}:{st.lineno}",
+            "table-gap: this table starts on the line straight under text, "
+            "a list item or a quote, so Obsidian shows it as plain text "
+            "with pipes; put a blank line above its header row"))
+    return findings
+
+
 def check_guess(rel: str, states: list[vl.LineState]) -> list[Finding]:
     findings = []
     open_q_norm = _norm_title(OPEN_QUESTIONS_TITLE)
@@ -1715,6 +1805,7 @@ def run_checks(rel: str, text: str, fm: dict[str, Any], headless: bool,
     findings.extend(check_pc_state(rel, states))
     findings.extend(check_read_aloud(rel, states))
     findings.extend(check_table(rel, text))
+    findings.extend(check_table_gap(rel, text))
     findings.extend(check_guess(rel, states))
     findings.extend(check_prep_state(rel, text))
     if vault is not None:

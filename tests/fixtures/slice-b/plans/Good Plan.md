@@ -82,10 +82,12 @@ quiet exit is ever needed.
 **Points to land**
 - [ ] Bruyère knew the courier personally.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | Ada plays along | Bruyère grows direct by the scene's end |
 | Ada deflects | He moves to Winslow and asks about her instead |
+
 **Complications**
 - Winslow spots the exchange and starts asking his own questions.
 - A Brotherhood aide summons Bruyère at the worst moment.
@@ -104,10 +106,12 @@ quiet exit is ever needed.
 **Points to land**
 - [ ] The storeroom holds whatever the staff won't discuss.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | Pick the lock | The lock is stiffer than expected, and takes real effort |
 | Wait for the corridor to clear | Traffic thins after eleven, but a supervisor starts a headcount |
+
 **Complications**
 - A delegation aide takes the same corridor as a shortcut partway through.
 
