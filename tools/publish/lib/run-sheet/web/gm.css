@@ -388,7 +388,8 @@ ol.to > li > * { flex-shrink: 0; }
    the pointer is on the row or the button has focus */
 ol.to > li:has(> .fmore) { position: relative; }
 ol.to > li > .fmore { position: absolute; top: -1px; right: 2px; padding: 0 5px; font-size: .62rem; line-height: 1.2; opacity: 0; }
-ol.to > li:hover > .fmore, ol.to > li > .fmore:focus-visible { opacity: 1; }
+ol.to > li:hover > .fmore, ol.to > li:focus-within > .fmore, ol.to > li > .fmore:focus-visible { opacity: 1; }
+@media (hover: none) { ol.to > li > .fmore { opacity: 1; } }
 /* the name gives way last: chips shrink first, so a wider font (Linux, Windows) cuts a chip before a name */
 ol.to > li > .nm { flex: 1 0.01 auto; min-width: 6rem; }
 /* the name is a button (#947) that looks as the plain name did */
