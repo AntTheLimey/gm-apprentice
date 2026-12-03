@@ -757,7 +757,7 @@
     if (ui.other[r.id]) h += `<input class="other" data-fother="${esc(r.id)}" placeholder="${esc(RP.OTHER_STATUS_PLACEHOLDER)}" autocomplete="off" aria-label="A status for ${esc(r.gmName)}, typed">`;
     if (r.kind === 'foe') h += `<button type="button" class="tg ${r.out ? 'on' : ''}" data-fout="${esc(r.id)}" aria-pressed="${!!r.out}">${r.out ? 'Back in' : 'Out'}</button>`;
     // one more of this note (Stage Task 13): a numbered copy with the same note, portrait and figures
-    if (r.kind === 'foe' && r.note) h += `<button type="button" class="tg" data-fmore="${esc(r.id)}" title="${esc(`One more ${r.name}: a numbered copy with the same figures`)}" aria-label="${esc(`One more ${r.name}`)}">+1</button>`;
+    if (r.kind === 'foe' && r.note) h += `<button type="button" class="tg fmore" tabindex="-1" data-fmore="${esc(r.id)}" title="${esc(`One more ${r.name}: a numbered copy with the same figures`)}" aria-label="${esc(`One more ${r.name}`)}">+1</button>`;
     if (tg.deathSaves && (r.kind === 'pc' || r.kind === 'ally') && (r.conds || []).includes('Down')) {
       const ds = r.ds || { s: 0, f: 0 };
       h += `<span class="ds">Saves <button type="button" data-fds="${esc(`${r.id}|s`)}" title="Death save successes (click: one more)">✓${ds.s}</button><button type="button" data-fds="${esc(`${r.id}|f`)}" title="Death save failures (click: one more)">✗${ds.f}</button></span>`;
