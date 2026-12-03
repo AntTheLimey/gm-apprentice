@@ -68,11 +68,13 @@ that finished get no file. One the GM says won't be finished:
 under Skipped Prep.
 A Table Log's `Scenes made at the table, not saved` lists scenes the GM
 made at the table and never saved: offer each as a Scene note
-(`made_at: table`); the GM picks all, some or none. Each: `scene-new
---chapter C --title T`, then `scene-package --scene T` with JSON on
-stdin: people to `entities`, the place to `locations` (`--place` for a
-hub place), `made_at: table`; `things` (items, maps, handouts mixed)
-sorted into `entities`/`maps`/`handouts` by reading each note.
+(`made_at: table`); the GM picks all, some or none. In the one batch, per
+scene: `=== scene-new --chapter C --title T`, then
+`=== scene-package --scene T` with JSON as its body: people to
+`entities` (the ones marked hidden to `hidden`), the place to
+`locations` (`--place` for a hub place), `made_at: table`; `things`
+(items, maps, handouts mixed) sorted into `entities`/`maps`/`handouts`
+by reading each note.
 Leave the index body alone: handoffs and notes for next session go in
 this Wrap-Up's GM Notes.
 
