@@ -174,7 +174,8 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
       assert.ok(await page.evaluate('document.querySelector("details[data-sec=scenes]").open'));
       await tap(page, 'details[data-sec=scenes] > summary');
       await page.waitFor('!document.querySelector("details[data-sec=scenes]").open');
-      assert.strictEqual(await visible(page, '#scenes'), false);
+      // its content is hidden (a closed details keeps a box for it, so the box's size says nothing)
+      assert.strictEqual(await page.evaluate('document.getElementById("scenes").checkVisibility()'), false);
       await page.reload();
       await ready(page);
       assert.strictEqual(await page.evaluate('document.querySelector("details[data-sec=scenes]").open'), false);
@@ -196,6 +197,172 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
       const pins = await box(page, 'details[data-sec=pins] > summary');
       assert.ok(pins.top >= find.bottom - 1 && pins.top - find.bottom < 40, `Pinned at ${pins.top}, Find ends ${find.bottom}`);
       assert.ok(Math.abs(pins.left - find.left) <= 2);
+    });
+  });
+});
+
+// The Scenes list (Task 10): choosing a scene shows the players nothing; only ▶ does, and ■ takes it down to come back
+// as it was. A hub beat folds to "n up"; + on a place makes a scene made at the table; ✎ renames it.
+describe('the Stage scenes list', { skip: browserSkip() }, () => {
+  const S = `(${PROBE}).scenes`;
+  const server = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
+  const settled = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.pending === 0 && p.saved === "Saved"; })()`);
+  const upOn = (st, key) => !!(st.panels && st.panels[key] && st.panels[key].open === true);
+  const rowText = (page, key) => page.evaluate(`(document.querySelector('[data-row=${q(key)}]') || {}).textContent || null`);
+
+  it('clicking a scene opens its details and shows players nothing', async () => {
+    const run = await start('canticle');
+    const first = run.model.scenes[0];
+    await withPage({}, async (page) => {
+      const p0 = await open(page, run);
+      await tap(page, `[data-sel=${q(first.key)}]`);
+      await page.waitFor(`${S}.sel === ${q(first.key)}`);
+      const p = await page.evaluate(PROBE);
+      assert.strictEqual(p.pending, 0, 'nothing sent');
+      assert.strictEqual(p.rev, p0.rev);
+      assert.deepStrictEqual(p.errors, []);
+      const st = await server(run);
+      assert.ok(!upOn(st, first.key), 'not up');
+      assert.match(await page.evaluate('document.getElementById("detnote").textContent'), /not shown yet/);
+      assert.ok(await page.evaluate(`document.querySelector('[data-row=${q(first.key)}]').classList.contains('sel')`));
+      assert.ok(await page.evaluate(`document.getElementById("detail").textContent.includes(${q(first.name)})`), 'its details open');
+    });
+  });
+
+  it('▶ puts it up with its package; ■ takes it down; back up as it was', async () => {
+    const run = await start('canticle');
+    const sc = run.model.scenes.find((x) => x.people.length >= 2);
+    const people = sc.people.map((x) => x.note).filter(Boolean);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-go=${q(sc.key)}]`);
+      await page.waitFor(`!!document.querySelector('[data-down=${q(sc.key)}]')`);
+      assert.ok(!(await page.evaluate(`!!document.querySelector('[data-go=${q(sc.key)}]')`)), '▶ became ■');
+      await settled(page);
+      let st = await server(run);
+      assert.ok(upOn(st, sc.key));
+      assert.deepStrictEqual([...st.panels[sc.key].people].sort(), [...people].sort(), 'its people are on the panel');
+      assert.ok(await page.evaluate(`document.querySelector('[data-row=${q(sc.key)}]').classList.contains('up')`), 'the dot says up');
+      await tap(page, `[data-down=${q(sc.key)}]`);
+      await page.waitFor(`!!document.querySelector('[data-go=${q(sc.key)}]')`);
+      await settled(page);
+      st = await server(run);
+      assert.ok(!upOn(st, sc.key), 'down');
+      assert.deepStrictEqual([...st.scenes[sc.key].people].sort(), [...people].sort(), 'kept for next time');
+      await tap(page, `[data-go=${q(sc.key)}]`);
+      await page.waitFor(`!!document.querySelector('[data-down=${q(sc.key)}]')`);
+      await settled(page);
+      st = await server(run);
+      assert.deepStrictEqual([...st.panels[sc.key].people].sort(), [...people].sort(), 'back as it was');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('a hub beat folds and shows n up', async () => {
+    const run = await start('snowbound');
+    const spots = run.model.scenes.filter((x) => x.hub);
+    assert.ok(spots.length > 1, 'the fixture has a hub');
+    const hub = spots[0].hub;
+    await withPage({}, async (page) => {
+      await open(page, run);
+      for (const sp of spots) assert.ok(await visible(page, `[data-row=${q(sp.key)}]`), `${sp.name} shows under its beat`);
+      await tap(page, `[data-go=${q(spots[0].key)}]`);
+      await page.waitFor(`!!document.querySelector('[data-down=${q(spots[0].key)}]')`);
+      await tap(page, `[data-hub=${q(hub)}]`);
+      await page.waitFor(`document.querySelector('[data-hub=${q(hub)}]').getAttribute('aria-expanded') === 'false'`);
+      for (const sp of spots) assert.strictEqual(await visible(page, `[data-row=${q(sp.key)}]`), false);
+      assert.match(await page.evaluate(`document.querySelector('[data-hub=${q(hub)}]').textContent`), /1 up/);
+      await tap(page, `[data-hub=${q(hub)}]`);
+      await page.waitFor(`document.querySelector('[data-hub=${q(hub)}]').getAttribute('aria-expanded') === 'true'`);
+      assert.ok(await visible(page, `[data-row=${q(spots[1].key)}]`));
+      // the beat's own key never stands for one of its places
+      assert.strictEqual(await page.evaluate(`!!document.querySelector('[data-row=${q(hub)}]')`), false);
+    });
+  });
+
+  it('+ on a place makes a scene made at the table, selected', async () => {
+    const run = await start('canticle');
+    const place = Object.keys(run.model.placeKeys)[0];
+    const name = place.split('/').pop().replace(/\.md$/, '');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await page.choose('#sceneNew', name);
+      assert.strictEqual((await page.evaluate(PROBE)).scenes.sel, null, 'choosing the place alone makes nothing');
+      await tap(page, '#sceneNewGo');
+      await page.waitFor(`(() => { const s = ${S}; return s.sel && s.rows.some((r) => r.key === s.sel && r.made === 'table'); })()`);
+      const s = (await page.evaluate(PROBE)).scenes;
+      const row = s.rows.find((r) => r.key === s.sel);
+      assert.strictEqual(row.name, name);
+      assert.strictEqual(row.up, false, 'made, not shown');
+      assert.match(await page.evaluate('document.getElementById("scenes").textContent'), /Made at the table/);
+      await settled(page);
+      const st = await server(run);
+      assert.strictEqual(st.scenes[s.sel].made, 'table');
+      assert.ok(!upOn(st, s.sel));
+      // ▶ puts it up at its place
+      await tap(page, `[data-go=${q(s.sel)}]`);
+      await settled(page);
+      assert.ok(upOn(await server(run), s.sel));
+    });
+  });
+
+  it('rename with ✎, Enter saves, Esc cancels, the list and panel follow', async () => {
+    const run = await start('canticle');
+    const sc = run.model.scenes[0];
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-go=${q(sc.key)}]`);
+      await tap(page, `[data-sel=${q(sc.key)}]`);
+      await tap(page, `[data-rename=${q(sc.key)}]`);
+      await page.waitFor('document.activeElement && document.activeElement.id === "renameIn"');
+      await page.type('Fog on the stair');
+      await page.key('Enter');
+      await page.waitFor(`((document.querySelector('[data-row=${q(sc.key)}]') || {}).textContent || '').includes('Fog on the stair')`);
+      assert.ok(await page.evaluate(`document.querySelector('#panels [data-panel=${q(sc.key)}]').textContent.includes('Fog on the stair')`), 'the panel follows');
+      await settled(page);
+      assert.strictEqual((await server(run)).scenes[sc.key].name, 'Fog on the stair');
+      await tap(page, `[data-rename=${q(sc.key)}]`);
+      await page.waitFor('document.activeElement && document.activeElement.id === "renameIn"');
+      await page.type('Wrong');
+      await page.key('Escape');
+      await page.waitFor('!document.getElementById("renameIn")');
+      assert.match(await rowText(page, sc.key), /Fog on the stair/);
+      assert.doesNotMatch(await rowText(page, sc.key), /Wrong/);
+    });
+  });
+
+  it("the open scene's panel is tagged; a scene not up says so above the panels", async () => {
+    const run = await start('canticle');
+    const [a, b] = run.model.scenes;
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-go=${q(a.key)}]`);
+      await tap(page, `[data-sel=${q(a.key)}]`);
+      await page.waitFor(`!!document.querySelector('#panels [data-panel=${q(a.key)}] .det')`);
+      assert.strictEqual(await page.evaluate('document.getElementById("detnote").textContent'), '');
+      await tap(page, `[data-sel=${q(b.key)}]`);
+      await page.waitFor(`!document.querySelector('#panels .det')`);
+      const line = await page.evaluate('document.getElementById("detnote").textContent');
+      assert.ok(line.includes(b.name) && /not shown yet/.test(line), line);
+    });
+  });
+
+  it('Dead End: only made-at-the-table scenes', async () => {
+    const run = await start('deadEnd');
+    await withPage({}, async (page) => {
+      const p = await open(page, run);
+      assert.deepStrictEqual(p.errors, []);
+      assert.deepStrictEqual(p.scenes.rows.filter((r) => r.made !== 'table'), []);
+      assert.match(await page.evaluate('document.getElementById("scenes").textContent'), /Made at the table/);
+      const place = Object.keys(run.model.placeKeys || {})[0];
+      assert.ok(place, 'the record has places');
+      await page.choose('#sceneNew', place.split('/').pop().replace(/\.md$/, ''));
+      await tap(page, '#sceneNewGo');
+      await page.waitFor(`${S}.rows.length === 1 && ${S}.sel === ${S}.rows[0].key`);
+      await tap(page, `[data-go=${q((await page.evaluate(PROBE)).scenes.sel)}]`);
+      await settled(page);
+      assert.ok(upOn(await server(run), (await page.evaluate(PROBE)).scenes.sel), 'up on the players\' screen');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
 });
