@@ -111,7 +111,10 @@
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       const panel = isObj(s.panels) && isObj(s.panels[a.key]) ? s.panels[a.key] : null;
-      for (const note of (panel && Array.isArray(panel.people)) ? panel.people : []) { add(c.people, note); c.hidden = drop(c.hidden, note); }
+      const on = panel && Array.isArray(panel.people) ? panel.people : [];
+      for (const note of on) { add(c.people, note); c.hidden = drop(c.hidden, note); }
+      // up, a person the roster holds who is no longer on the panel was hidden there (the run sheet's Hide): still in the scene, hidden
+      if (panel && panel.open === true) for (const note of c.people) if (!on.includes(note)) add(c.hidden, note);
       SH.closePanel(s, { group: a.key }, at);
     },
     sceneSaved(s, a) {
