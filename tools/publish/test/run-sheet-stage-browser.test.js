@@ -479,6 +479,71 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
     });
   });
 
+  it('seeding a scene whose panel is already open never shows a hidden person, at any revision', async () => {
+    const run = await start('snowbound', { edit: (vault) => {
+      const f = path.join(vault, 'Chapters/Chapter 1/Scenes/The Bell Tower.md');
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('entities: ["[[Brother Ash]]"]', 'entities: ["[[Brother Ash]]"]\nhidden: ["[[Brother Ash]]"]'));
+    } });
+    const sc = run.model.scenes.find((x) => x.sceneNote && x.sceneNote.endsWith('The Bell Tower.md'));
+    const ash = 'Characters/NPCs/Brother Ash.md';
+    // the panel is open (as the old run sheet opens one) and the scene has no entry yet
+    const st0 = await getState(run);
+    await post(run, '/api/actions', { stateId: st0.stateId, base: st0.rev, actions: [{ id: 'op-1', type: 'openPanel', group: sc.key }] });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      // watch the state after every action the page reduces
+      await page.evaluate(`(() => { const RS = window.RunSheetState; const r = RS.reduce; window.__seen = [];
+        RS.reduce = (s, a, at) => { const out = r(s, a, at); const p = (out.panels || {})[${q(sc.key)}];
+          window.__seen.push({ type: a.type, people: p ? (p.people || []).slice() : null }); return out; }; })()`);
+      await tap(page, `[data-sel=${q(sc.key)}]`);
+      await tap(page, `[data-rename=${q(sc.key)}]`);
+      await page.waitFor('document.activeElement && document.activeElement.id === "renameIn"');
+      await page.type('Up the tower');
+      await page.key('Enter');
+      await settled(page);
+      const seen = await page.evaluate('window.__seen');
+      assert.ok(seen.some((x) => x.type === 'sceneSeed'), `seeded: ${q(seen.map((x) => x.type))}`);
+      for (const x of seen) assert.ok(!(x.people || []).includes(ash), `after ${x.type}: ${q(x.people)}`);
+      const st = (await getState(run)).state;
+      assert.ok(!st.panels[sc.key].people.includes(ash));
+      assert.ok(st.panels[sc.key].people.includes('Characters/NPCs/Sister Fen.md'), 'the others are shown');
+      assert.deepStrictEqual(st.scenes[sc.key].hidden, [ash]);
+    });
+  });
+
+  it('▶ and ■ follow what the players see: a PC moved there from / shows it, All off takes it down', async () => {
+    const run = await start('canticle');
+    const sc = run.model.scenes[1];
+    const pc = VAULTS.canticle.party[0];
+    const send = async (actions) => { const st = await getState(run); return post(run, '/api/actions', { stateId: st.stateId, base: st.rev, actions }); };
+    await withPage({}, async (page) => {
+      await open(page, run);
+      assert.ok(await page.evaluate(`!!document.querySelector('[data-go=${q(sc.key)}]')`));
+      await send([{ id: 'mv-1', type: 'move', pc, to: { beat: sc.key, spot: null, title: sc.name } }]);
+      await page.waitFor(`!!document.querySelector('#scenes [data-down=${q(sc.key)}]') && !!document.querySelector('#panels [data-panel=${q(sc.key)}]')`);
+      await send([{ id: 'ao-1', type: 'panelPart', group: sc.key, part: 'all', on: false }]);
+      await page.waitFor(`!!document.querySelector('#scenes [data-go=${q(sc.key)}]') && !document.querySelector('#panels [data-panel=${q(sc.key)}]')`);
+      assert.match(await page.evaluate('document.getElementById("panels").textContent'), /Nothing on the players' screen/);
+    });
+  });
+
+  it('an empty prep scene gets its entry on the first edit', async () => {
+    const run = await start('canticle');
+    const sc = run.model.scenes.find((x) => !x.people.length && !x.contingency);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(sc.key)}]`);
+      await tap(page, `[data-rename=${q(sc.key)}]`);
+      await page.waitFor('document.activeElement && document.activeElement.id === "renameIn"');
+      await page.type('Down below');
+      await page.key('Enter');
+      await settled(page);
+      const st = (await getState(run)).state;
+      assert.equal(st.scenes[sc.key].made, 'prep');
+      assert.equal(st.scenes[sc.key].name, 'Down below');
+    });
+  });
+
   it('a hub beat folds and shows n up', async () => {
     const run = await start('snowbound');
     const spots = run.model.scenes.filter((x) => x.hub);

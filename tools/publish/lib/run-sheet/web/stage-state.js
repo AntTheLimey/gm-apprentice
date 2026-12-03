@@ -104,6 +104,23 @@
       const c = sceneOf(s, a.key, a);
       if (a.on) add(c.pcs, a.pc); else c.pcs = drop(c.pcs, a.pc);
     },
+    // A prep scene's package, written whole the first time a tab acts on it (Task 10 review): only when the scene has no
+    // entry, so a stale tab's seed never re-adds someone another tab removed, and an empty package still makes the entry.
+    // Hidden people are hidden as they arrive: with the panel already open they never reach the players' screen.
+    sceneSeed(s, a, at) {
+      if (!str(a.key)) return;
+      if (isObj(s.scenes) && isObj(s.scenes[a.key])) return;
+      const c = sceneOf(s, a.key, { made: a.made === 'table' ? 'table' : 'prep' });
+      const list = (v) => (Array.isArray(v) ? v.filter(str) : []);
+      for (const n of list(a.hidden)) { add(c.hidden, n); add(c.people, n); }
+      for (const n of list(a.people)) add(c.people, n);
+      for (const n of list(a.things)) add(c.things, n);
+      if (str(a.backdrop)) c.backdrop = a.backdrop;
+      if (str(a.place)) c.place = a.place;
+      if (!isUp(s, a.key)) return;
+      for (const n of c.people) if (!c.hidden.includes(n)) SH.show(s, { group: a.key, note: n, on: true }, at);
+      if (c.backdrop) { SH.backdrop(s, { group: a.key, note: c.backdrop }, at); SH.placeOff(s, { group: a.key, on: false }, at); }
+    },
     sceneBackdrop(s, a, at) {
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);

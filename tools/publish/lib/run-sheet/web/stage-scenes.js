@@ -26,7 +26,18 @@
   const modelScene = (key) => (M().scenes || []).find((x) => x.key === key) || null;
   const stateScene = (key) => (S().scenes || {})[key] || null;
   const improvised = (key) => (S().improvised || []).find((i) => i.key === key) || null;
-  const isUp = (key) => { const p = (S().panels || {})[key]; return !!(p && p.open === true); };
+  // Up is what the players' view shows (players.js): show.js's groups, open panels and PCs' alike, less those taken off
+  // (hidden, All off), unless the running fight shows on them. A PC moved there from / puts it up; All off takes it down.
+  function visibleGroups() {
+    if (!SH) return [];
+    const st = S();
+    const all = SH.groupsOf(M(), st, { open: true });
+    const FM = window.RunSheetFightMath;
+    const fighting = st.fight && typeof st.fight === 'object' && Array.isArray(st.fight.rows);
+    const fightGroups = fighting && FM ? FM.fightGroupKeys(st.fight, all) : [];
+    return all.filter((g) => !g.hidden || fightGroups.includes(g.key));
+  }
+  const isUp = (key) => visibleGroups().some((g) => g.key === key);
   function nameOf(key) {
     const c = stateScene(key);
     if (c && c.name) return c.name;
@@ -46,41 +57,26 @@
     document.dispatchEvent(new CustomEvent('stage:select', { detail: { key: UI.sel } }));
     P.render();
   }
-  // A prep scene's package goes into the table state the first time it is acted on: its people (those the scene note
-  // hides, hidden) and the picture behind. Things, maps and handouts stay the model's (Task 11 shows them from there).
-  // A planned person with no note stays out: a name is not a path.
+  // A prep scene's package, as one sceneSeed: the reducer writes it only when the scene has no entry (so a stale tab
+  // re-adds nobody, and an empty package still makes the entry), hidden people hidden as they arrive. Every edit sends
+  // it first. A planned person with no note stays out: a name is not a path.
   const notes = (m) => (m.people || []).map((p) => p.note).filter(Boolean);
-  const thingsOf = (m) => [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []))].filter(Boolean);
   function seed(key) {
     const m = modelScene(key);
-    if (!m || stateScene(key)) return;
-    const made = m.made === 'table' ? 'table' : 'prep';
-    const hidden = m.hidden || [];
-    for (const note of notes(m).concat(hidden.filter((h) => !notes(m).includes(h)))) P.dispatch({ type: 'sceneAdd', key, note, kind: 'person', made });
-    for (const note of hidden) P.dispatch({ type: 'sceneHide', key, note, hidden: true, made });
-    for (const note of thingsOf(m)) P.dispatch({ type: 'sceneAdd', key, note, kind: 'thing', made });
-    if (m.backdrop) P.dispatch({ type: 'sceneBackdrop', key, note: m.backdrop, made });
+    if (!m) return;
+    P.dispatch({ type: 'sceneSeed', key, made: m.made === 'table' ? 'table' : 'prep', people: notes(m), hidden: (m.hidden || []).slice(),
+      things: [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []).filter((x) => typeof x === 'string'))], backdrop: m.backdrop || null, ...(m.place ? { place: m.place } : {}) });
   }
-  // Every scene edit goes through here (Tasks 11 and 12 too): the scene is seeded first, so its package is never lost.
+  // Every scene edit goes through here (Tasks 11 and 12 too): the seed first, then the edit.
   function act(a) {
     if (a && a.key) seed(a.key);
     P.dispatch(a);
   }
-  // ▶: a scene with no state entry goes up in one action, its package riding on it (sceneUp seeds a fresh scene).
   function putUp(key) {
     const place = placeOf(key);
-    const m = modelScene(key);
-    const base = { type: 'sceneUp', key, made: madeOf(key), companions: (M().companions || []).map((c) => c.note), ...(place ? { place } : {}) };
-    if (m && !stateScene(key)) {
-      const hidden = m.hidden || [];
-      P.dispatch({ ...base, people: notes(m).filter((n) => !hidden.includes(n)), hidden });
-      for (const note of thingsOf(m)) P.dispatch({ type: 'sceneAdd', key, note, kind: 'thing', made: base.made });
-      if (m.backdrop) P.dispatch({ type: 'sceneBackdrop', key, note: m.backdrop, made: base.made });
-      return;
-    }
-    P.dispatch(base);
+    act({ type: 'sceneUp', key, made: madeOf(key), companions: (M().companions || []).map((c) => c.note), ...(place ? { place } : {}) });
   }
-  function takeDown(key) { P.dispatch({ type: 'sceneDown', key }); }
+  function takeDown(key) { act({ type: 'sceneDown', key }); }
   // + on a place: a new scene there, made at the table, named after the place, selected at once. The players' screen
   // knows a panel by a beat or an improvised place, so the scene is an improvised place too.
   function makeAt(place) {
@@ -154,7 +150,7 @@
   function renderPanels() {
     const el = $('#panels');
     if (!el) return;
-    const ps = SH ? SH.groupsOf(M(), S(), { open: true }).filter((g) => !g.hidden && isUp(g.key)) : [];
+    const ps = visibleGroups();
     el.innerHTML = ps.length
       ? `<div class="spanels">${ps.map((g) => `<div class="spanel" data-panel="${esc(g.key)}">${UI.sel === g.key ? '<span class="det">Details below ↓</span>' : ''}<button type="button" class="nm" data-sel="${esc(g.key)}" title="Open its details">${esc(nameOf(g.key))}</button><button type="button" class="go on" data-down="${esc(g.key)}" title="Take it off the players' screen">■ Take it down</button></div>`).join('')}</div>`
       : '<p class="none">Nothing on the players\' screen yet. ▶ beside a scene puts it up.</p>';
