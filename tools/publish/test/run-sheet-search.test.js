@@ -21,9 +21,16 @@ const NOTES = {
   'Maps/Vault_Map.md': '---\ntype: document\ndoc_type: map\nplayer_version: "[[Vault_Map_Players]]"\n---\n\n# Vault Map\n\n![[vault-keeper.png]]\n',
   'Maps/Vault_Map_Players.md': '---\ntype: document\ndoc_type: map\n---\n\n# Vault Map Players\n\n![[vault-players.png]]\n',
   'Plans/Hound_Plan.md': '---\ntype: plan\n---\n\n# Hound Plan\n',
+  'NPCs/Villain.md': '---\ntype: npc\nwithheld: true\nportrait: villain.png\n---\n\n# Villain\n\n![[plot.png]] ![[both.png]]\n',
+  'NPCs/Hero.md': '---\ntype: npc\nportrait: hero.png\n---\n\n# Hero\n',
+  'Locations/Docks.md': '---\ntype: location\n---\n\n# Docks\n\n![[both.png]]\n',
+  'Sessions/Session_1.md': '---\ntype: session\n---\n\n# Session 1\n\n![[gm-paper.png]] ![[paper-and-scene.png]]\n',
+  'Scenes/Docks_Scene.md': '---\ntype: scene\npublished: false\n---\n\n# Docks Scene\n\n![[scene-only.png]] ![[paper-and-scene.png]]\n',
+  "NPCs/Roy's_Register.md": '---\ntype: document\n---\n\n# Roy\u2019s Register\n',
+  'NPCs/Meg_Cavendish.md': '---\ntype: npc\nname: Meg \u2014 Cavendish\n---\n\nMeg.\n',
   '_Templates/Hound_Template.md': '---\ntype: npc\n---\n\n# Hound\n',
 };
-const PICS = ['hound.png', 'quay.png', 'shared.png', 'vault-plan.png', 'vault-keeper.png', 'vault-players.png', 'lantern-dusk.png'];
+const PICS = ['villain.png', 'hero.png', 'plot.png', 'both.png', 'gm-paper.png', 'scene-only.png', 'paper-and-scene.png', 'hound.png', 'quay.png', 'shared.png', 'vault-plan.png', 'vault-keeper.png', 'vault-players.png', 'lantern-dusk.png'];
 
 function vault() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-search-'));
@@ -107,5 +114,29 @@ describe('run sheet search', () => {
   it('an empty search finds nothing; the limit holds', () => {
     assert.deepEqual(find('  '), []);
     assert.equal(find('a', { limit: 2 }).length, 2);
+  });
+
+  it('a withheld NPC\'s portrait is keeper; a published NPC\'s is not', () => {
+    assert.equal(find('villain.png').find((h) => h.path.endsWith('villain.png')).keeper, true);
+    assert.equal(find('hero.png').find((h) => h.path.endsWith('hero.png')).keeper, false);
+  });
+
+  it('a withheld note is keeper, so is its picture, unless a published note embeds it too', () => {
+    const hits = find('villain');
+    assert.equal(byName(hits, 'Villain').keeper, true);
+    assert.equal(find('plot').find((h) => h.path.endsWith('plot.png')).keeper, true);
+    assert.equal(find('both').find((h) => h.path.endsWith('both.png')).keeper, false);
+  });
+
+  it('pictures only in a GM paper are keeper; an unpublished scene note is not keeper on its own', () => {
+    assert.equal(find('gm paper').find((h) => h.path.endsWith('gm-paper.png')).keeper, true);
+    assert.equal(find('scene only').find((h) => h.path.endsWith('scene-only.png')).keeper, false);
+    assert.equal(find('paper and scene').find((h) => h.path.endsWith('paper-and-scene.png')).keeper, false);
+  });
+
+  it('apostrophes and dashes in names do not stop a match', () => {
+    assert.ok(byName(find('roys register'), 'Roy\u2019s Register'));
+    assert.ok(byName(find('meg cavendish'), 'Meg \u2014 Cavendish'));
+    assert.ok(byName(find('meg \u2014 cavendish'), 'Meg \u2014 Cavendish'));
   });
 });

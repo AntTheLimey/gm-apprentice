@@ -29,8 +29,8 @@ const isMap = (fm) => lc(fm.doc_type) === 'map';
 const keeperNote = (fm) => isWithheld(fm) || lc(fm.type) === 'reference' || (isMap(fm) && Boolean(fm.player_version));
 const skipped = (p, fm) => p.split('/').slice(0, -1).some((s) => SKIP_DIRS.has(s.toLowerCase())) || SKIP_TYPES.test(lc(fm.type));
 
-// Letters only, accents dropped, `-` and `_` as spaces.
-const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+// Letters only, accents dropped, quotes dropped, dashes and `_` as spaces.
+const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’"“”]/g, '').replace(/[-_–—]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 // Every picture file in the vault: lowercase file name -> vault-relative path (the first, by path order).
 function pictureFiles(vaultPath) {
@@ -64,8 +64,14 @@ function embedsOf(index) {
   const byNote = new Map(); // note path -> [picture path]
   for (const p of index.notes()) {
     const { fm, body } = index.read(p);
-    const info = { note: p, keeper: keeperNote(fm || {}), map: isMap(fm || {}) };
+    // a plan, session, wrap-up, chapter or campaign note is the Keeper's own paper: nothing in it is player-facing
+    const info = { note: p, keeper: keeperNote(fm || {}) || SKIP_TYPES.test(lc((fm || {}).type)), map: isMap(fm || {}) };
     const pics = new Set();
+    // a note's portraits are its embeds too: a withheld NPC's own picture is the Keeper's
+    for (const field of ['portrait', 'unmasked_portrait']) {
+      const pic = index.portrait(p, field);
+      if (pic) pics.add(pic);
+    }
     for (const m of String(body || '').matchAll(EMBED)) {
       const name = m[1].trim();
       if (!PICTURE.test(name)) continue;
@@ -115,8 +121,10 @@ function searchVault(index, pictures, q, { limit = 24 } = {}) {
       pics.push(pictureHit(pic, path.posix.basename(pic), p));
     }
   }
-  for (const [file, rel] of pictures || []) {
-    if (shown.has(rel) || !fits([file, file.replace(PICTURE, '')])) continue;
+  for (let [file, rel] of pictures || []) {
+    if (!fits([file, file.replace(PICTURE, '')])) continue;
+    rel = index.picture(path.posix.basename(rel)) || rel; // the copy the embeds resolve to
+    if (shown.has(rel)) continue;
     shown.add(rel);
     pics.push(pictureHit(rel, path.posix.basename(rel), ''));
   }
