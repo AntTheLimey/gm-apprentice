@@ -40,7 +40,9 @@ const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
 const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
 const { parseNote } = require('../frontmatter');
+const { fingerprint } = require('./web/stage-state');
 const { searchVault, pictureFiles } = require('./search');
+const { keeperPictures, pickable } = require('./keeper-pictures');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
@@ -180,7 +182,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId });
+      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model) });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -207,6 +209,17 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   }
 
   const searchPics = new WeakMap(); // the vault's picture files, listed once per index
+  // The Keeper's plates (keeper-pictures.js), worked out once per index and model (the maps the players may be shown
+  // come from the model); never per request. No index yet: nothing is held, and no picture is served either way.
+  const keeperCache = new WeakMap();
+  function keeperOf(idx, model) {
+    if (!idx) return null;
+    const hit = keeperCache.get(idx);
+    if (hit && hit.model === model) return hit.keeper;
+    const keeper = keeperPictures({ notes: idx, shown: (model && model.showableMaps) || [] });
+    keeperCache.set(idx, { model, keeper });
+    return keeper;
+  }
   const indexNow = () => {
     if (!lastIndex) lastIndex = index(vaultPath, { deps: vaultDeps });
     return lastIndex;
@@ -608,6 +621,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const rel = players.pics.get(id) || players.before.get(id);
     if (!rel) { notFound(null); return; }
     if (!PICTURE.test(rel) || rel.includes('\0') || rel.includes('\\')) { notFound(`${rel} is not a picture`); return; }
+    // a Keeper plate or a `_meta` picture is never served to the players, whatever id it was given
+    const keeper = keeperOf(lastIndex, lastModel);
+    if (!keeper || keeper.has(rel) || !pickable(rel)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
       const real = fs.realpathSync(path.resolve(vaultRoot, ...rel.split('/')));
@@ -800,7 +816,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       handle: (req, res, u) => {
         const idx = indexNow();
         if (!searchPics.has(idx)) searchPics.set(idx, pictureFiles(vaultPath));
-        json(res, 200, { hits: searchVault(idx, searchPics.get(idx), u.query.get('q') || '') });
+        json(res, 200, { hits: searchVault(idx, searchPics.get(idx), u.query.get('q') || '', { keeper: keeperOf(idx, lastModel) }) });
       },
     },
     {
@@ -982,8 +998,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           const c = fileCmd && fileCmd.cmd;
           const base = deps.sceneBase || (c && c.length >= 4 ? [c[0], c[1], 'vault-write', c[3]] : null);
           if (!base) { json(res, 409, { error: 'the sheet was started without gma, so it cannot write the vault' }); return; }
-          const dispatch = (p) => {
-            const r = store.apply({ stateId, actions: [{ type: 'sceneSaved', key, path: p }], reduce });
+          // `rev`: the package this save wrote, taken from the scene as it was when the save began; a change since leaves
+          // the scene unsaved in the Table Log's eyes. The note made by scene-new is told without one.
+          const dispatch = (p, rev) => {
+            const r = store.apply({ stateId, actions: [{ type: 'sceneSaved', key, path: p, ...(rev ? { rev } : {}) }], reduce });
             if (!r.conflict) { broadcast('state', { rev: r.rev, clientId: typeof msg.clientId === 'string' ? msg.clientId : null }); refreshPlayers(); }
           };
           if (savingKeys.has(key)) { json(res, 409, { error: 'already saving that scene' }); return; }
@@ -993,6 +1011,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           savingNow.add(running);
           try {
             const modelScene = ((lastModel || loadModel().model).scenes || []).find((x) => x.key === key);
+            // a path that leaves the vault is not read, and is not saved
+            for (const n of [...(scene.things || []), ...(scene.people || []), ...(scene.hidden || [])]) {
+              if (String(n).startsWith('new:')) continue;
+              const rel = path.relative(vaultRoot, path.resolve(vaultRoot, String(n)));
+              if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`${n} is outside the vault`);
+            }
             const kindOf = (n) => {
               try {
                 const fm = parseNote(fs.readFileSync(path.join(vaultRoot, n), 'utf8')).data || {};
@@ -1000,9 +1024,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
               } catch { return 'entity'; }
             };
             const cmds = sceneSaveCommands(scene, modelScene, session, { kindOf });
-            const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog, onCreated: dispatch });
+            const rev = fingerprint(scene);
+            const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog, onCreated: (p) => dispatch(p) });
             if (!r.ok) { json(res, 409, { error: r.error }); return; }
-            dispatch(r.path);
+            dispatch(r.path, rev);
             const left = cmds.notWritten && cmds.notWritten.length ? `not written: ${cmds.notWritten.join(', ')} (a hub place's block has no Situation line)` : null;
             json(res, 200, left ? { path: r.path, note: left } : { path: r.path });
           } catch (err) {

@@ -114,7 +114,6 @@
       if (b) { show(Number(b.dataset.sec), b.dataset.sub); return; }
       if (e.target.closest('#rdPrev')) show(sec - 1);
       else if (e.target.closest('#rdNext')) show(sec + 1);
-      else if (e.target.closest('a[data-note]')) e.preventDefault();
     });
     P().parts.push({
       name: 'read',

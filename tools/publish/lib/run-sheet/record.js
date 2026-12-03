@@ -6,6 +6,7 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const RS = require('./web/state');
+const { fingerprint } = require('./web/stage-state');
 const { fenceMask } = require('./plan-text');
 const { vitalsColumns } = require('../shared-lists');
 
@@ -176,7 +177,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   const pkg = (list) => (Array.isArray(list) ? list : [])
     .filter((x) => typeof x === 'string' && x).map((x) => (/\.md$/i.test(x) ? link(x) : one(x)));
   const scenes = state && state.scenes && typeof state.scenes === 'object' && !Array.isArray(state.scenes) ? Object.values(state.scenes) : [];
-  sec[UNSAVED_SCENES] = bullets(scenes.filter((sc) => sc && typeof sc === 'object' && sc.made === 'table' && !sc.savedTo).map((sc) => {
+  sec[UNSAVED_SCENES] = bullets(scenes.filter((sc) => sc && typeof sc === 'object' && sc.made === 'table' && (!sc.savedTo || fingerprint(sc) !== sc.savedRev)).map((sc) => {
     const hidden = new Set(pkg(sc.hidden));
     const parts = [];
     if (typeof sc.place === 'string' && sc.place) parts.push(`place: ${/\.md$/i.test(sc.place) ? link(sc.place) : one(sc.place)}`);

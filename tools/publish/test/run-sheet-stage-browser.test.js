@@ -8,6 +8,8 @@
 // stays folded after a reload; Pinned sits under Find. The browser keeps only layout (one localStorage key).
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
@@ -16,8 +18,6 @@ const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { copyRecordFixture } = require('./helpers/record-fixture');
 const RS = require('../lib/run-sheet/web/state');
 const FM = require('../lib/run-sheet/web/fight-math');
-const fs = require('node:fs');
-const path = require('node:path');
 const { makePng } = require('./helpers/make-png');
 
 const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
@@ -34,13 +34,13 @@ after(async () => {
   for (const d of made) removeFixture(d);
 });
 
-async function start(which, extras = null) {
+async function start(which, { edit } = {}) {
   const v = VAULTS[which];
   let t;
   if (v.record) {
     const vault = copyRecordFixture();
     made.push(vault);
-    if (extras) extras(vault);
+    if (edit) edit(vault);
     const session = pickSession(listSessions(vault), null, vault).session;
     assert.ok(session && session.fromRecord, 'the record gives a session');
     const { file, stateId } = stateFileFor(vault, session);
@@ -48,7 +48,7 @@ async function start(which, extras = null) {
   } else {
     const vault = copyFixture(v.fixture);
     made.push(vault);
-    if (extras) extras(vault);
+    if (edit) edit(vault);
     const picked = pickSession(listSessions(vault), v.session, vault);
     assert.ok(picked.session, picked.error);
     t = createTableServer({ vaultPath: vault, session: picked.session, party: v.party, deps: { delayMs: 20, log: () => {} } });
@@ -428,6 +428,27 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
     });
   });
 
+  it('▶ keeps a scene note\'s hidden people off the panel, still in the scene', async () => {
+    const run = await start('snowbound', { edit: (vault) => {
+      const f = path.join(vault, 'Chapters/Chapter 1/Scenes/The Bell Tower.md');
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('entities: ["[[Brother Ash]]"]', 'entities: ["[[Brother Ash]]"]\nhidden: ["[[Brother Ash]]"]'));
+    } });
+    const sc = run.model.scenes.find((x) => x.sceneNote && x.sceneNote.endsWith('The Bell Tower.md'));
+    const ash = 'Characters/NPCs/Brother Ash.md';
+    assert.deepStrictEqual(sc.hidden, [ash], 'the model reads hidden');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-go=${q(sc.key)}]`);
+      await page.waitFor(`!!document.querySelector('[data-down=${q(sc.key)}]')`);
+      await settled(page);
+      const st = await server(run);
+      assert.ok(!st.panels[sc.key].people.includes(ash), 'hidden is not shown');
+      assert.ok(st.panels[sc.key].people.includes('Characters/NPCs/Sister Fen.md'), 'the others are');
+      assert.deepStrictEqual(st.scenes[sc.key].hidden, [ash]);
+      assert.ok(st.scenes[sc.key].people.includes(ash), 'still in the scene');
+    });
+  });
+
   it('a hub beat folds and shows n up', async () => {
     const run = await start('snowbound');
     const spots = run.model.scenes.filter((x) => x.hub);
@@ -564,7 +585,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
   const nv = (page, id) => page.evaluate(`(document.getElementById(${q(id)}) || {}).textContent || null`);
 
   it("Find lists tonight's people first, then the vault", async () => {
-    const run = await start('canticle', extras);
+    const run = await start('canticle', { edit: extras });
     await withPage({}, async (page) => {
       await open(page, run);
       const empty = (await page.evaluate(PROBE)).find;
@@ -580,7 +601,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
   });
 
   it('+ becomes − once in the scene, and back', async () => {
-    const run = await start('canticle', extras);
+    const run = await start('canticle', { edit: extras });
     const sc = scene(run);
     const person = 'Characters/NPCs/Edda Voss.md';
     await withPage({}, async (page) => {
@@ -608,7 +629,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
   });
 
   it('a note opens on the right with Add/Remove, Show/Take it down and Pin/Unpin, each flipping', async () => {
-    const run = await start('canticle', extras);
+    const run = await start('canticle', { edit: extras });
     const sc = scene(run);
     const person = 'Characters/NPCs/Edda Voss.md';
     await withPage({}, async (page) => {
@@ -655,7 +676,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
   });
 
   it('a picture opens on the right, not "could not be opened"', async () => {
-    const run = await start('canticle', extras);
+    const run = await start('canticle', { edit: extras });
     await withPage({}, async (page) => {
       await open(page, run);
       await tap(page, `[data-sel=${q(scene(run).key)}]`);
@@ -673,7 +694,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
   });
 
   it('Keeper results are marked and offer no Show', async () => {
-    const run = await start('canticle', extras);
+    const run = await start('canticle', { edit: extras });
     await withPage({}, async (page) => {
       await open(page, run);
       await tap(page, `[data-sel=${q(scene(run).key)}]`);
@@ -690,7 +711,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
   });
 
   it('+ (new) adds someone made up at the table', async () => {
-    const run = await start('canticle', extras);
+    const run = await start('canticle', { edit: extras });
     const sc = scene(run);
     await withPage({}, async (page) => {
       await open(page, run);
@@ -705,7 +726,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
   });
 
   it('with no scene chosen, + says so and changes nothing', async () => {
-    const run = await start('canticle', extras);
+    const run = await start('canticle', { edit: extras });
     await withPage({}, async (page) => {
       await open(page, run);
       await typeInFind(page, 'brass');
@@ -716,7 +737,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
   });
 
   it('a note link in Read opens the note on the right, back on Table', async () => {
-    const run = await start('canticle', extras);
+    const run = await start('canticle', { edit: extras });
     await withPage({}, async (page) => {
       await open(page, run);
       await tap(page, '#mRead');
@@ -732,8 +753,35 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
     });
   });
 
+  it('Maps and handouts lists them, and Show flips to Take it down', async () => {
+    const run = await start('snowbound', { edit: (vault) => {
+      fs.mkdirSync(path.join(vault, 'Maps'), { recursive: true });
+      fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+      fs.writeFileSync(path.join(vault, 'Maps', 'Wolf Trail.md'), '---\ntype: document\ndoc_type: map\nname: Wolf Trail\n---\n\n# Wolf Trail\n\n![[trail.png]]\n');
+      fs.writeFileSync(path.join(vault, '_attachments', 'trail.png'), makePng(8, 8));
+    } });
+    const handout = (run.model.handouts || []).find((h) => h.note);
+    const wanted = [...(run.model.showableMaps || []), ...(handout ? [handout.note] : [])];
+    assert.ok(wanted.length >= 1, `the model offers something: ${q({ maps: run.model.showableMaps, handouts: run.model.handouts })}`);
+    const key = run.model.scenes[0].key;
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(key)}]`);
+      for (const p of wanted) assert.ok(await page.evaluate(`!!document.querySelector(${q(`#handouts [data-hit="${p}"]`)})`), `listed: ${p}`);
+      const target = wanted[0];
+      const btn = `#handouts [data-hit="${target}"] [data-show]`;
+      assert.ok(await page.evaluate(`!!document.querySelector(${q(btn)})`), 'it offers Show');
+      await tap(page, btn);
+      await page.waitFor(`document.querySelector(${q(btn)}).textContent === "■ Take it down"`);
+      await settled(page);
+      assert.ok(Object.values((await server(run)).panels).some((pn) => pn.backdrop === target || (pn.people || []).includes(target)), 'on a panel');
+      await tap(page, btn);
+      await page.waitFor(`document.querySelector(${q(btn)}).textContent !== "■ Take it down"`);
+    });
+  });
+
   it('the Note line sends a jot', async () => {
-    const run = await start('canticle', extras);
+    const run = await start('canticle', { edit: extras });
     await withPage({}, async (page) => {
       await open(page, run);
       await tap(page, '#noteIn');

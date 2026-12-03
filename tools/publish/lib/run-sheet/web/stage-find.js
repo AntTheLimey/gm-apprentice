@@ -71,9 +71,8 @@
     const m = SC().model(key);
     return Boolean(m) && ((m.people || []).some((x) => x.note === p) || [].concat(m.things || [], m.maps || [], m.handouts || []).includes(p));
   }
-  // Every scene edit goes through here: Task 10's `StageScenes.act` seeds a prep scene, then dispatches. Until it is
-  // on the branch: seed, then dispatch. The swap is this one line.
-  const act = (a) => (SC().act || ((x) => { SC().seed(x.key); P.dispatch(x); }))(a);
+  // Every scene edit goes through StageScenes.act (it seeds a prep scene, then dispatches).
+  const act = (a) => SC().act(a);
   function needScene() {
     if (sel()) return false;
     P.note('Choose a scene first, then +.', { id: 'find-no-scene' });
@@ -108,7 +107,8 @@
       act({ type: 'show', key, group: key, note: p, on: true });
       return;
     }
-    act({ type: 'sceneBackdrop', key, note: panel && panel.backdrop === p ? null : p, made });
+    // the panel's own backdrop (show.js), so Show puts it on the players' screen at once, the scene up or not
+    act({ type: 'backdrop', key, group: key, note: panel && panel.backdrop === p ? null : p });
   }
   const togglePin = (p) => P.dispatch({ type: 'pin', note: p, on: !pins().includes(p) });
 

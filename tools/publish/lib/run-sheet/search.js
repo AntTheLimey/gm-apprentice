@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { isWithheld } = require('../processor');
+const { splitGm } = require('./beats');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 const EMBED = /!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g;
@@ -30,7 +31,7 @@ const keeperNote = (fm) => isWithheld(fm) || lc(fm.type) === 'reference' || (isM
 const skipped = (p, fm) => p.split('/').slice(0, -1).some((s) => SKIP_DIRS.has(s.toLowerCase())) || SKIP_TYPES.test(lc(fm.type));
 
 // Letters only, accents dropped, quotes dropped, dashes and `_` as spaces.
-const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’"“”]/g, '').replace(/[-_–—]+/g, ' ').replace(/\s+/g, ' ').trim();
+const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['‘’‛"“”″]/g, '').replace(/[-_‐‑–—]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 // Every picture file in the vault: lowercase file name -> vault-relative path (the first, by path order).
 function pictureFiles(vaultPath) {
@@ -72,16 +73,23 @@ function embedsOf(index) {
       const pic = index.portrait(p, field);
       if (pic) pics.add(pic);
     }
-    for (const m of String(body || '').matchAll(EMBED)) {
-      const name = m[1].trim();
-      if (!PICTURE.test(name)) continue;
-      const pic = index.picture(name);
-      if (pic) pics.add(pic);
+    // a fenced gm-only part is the Keeper's, whatever the note is
+    const parts = splitGm(body);
+    const fenced = new Set();
+    for (const [text, gm] of [[parts.pub, false], [parts.gm, true]]) {
+      for (const m of String(text || '').matchAll(EMBED)) {
+        const name = m[1].trim();
+        if (!PICTURE.test(name)) continue;
+        const pic = index.picture(name);
+        if (!pic) continue;
+        pics.add(pic);
+        if (gm) fenced.add(pic);
+      }
     }
     byNote.set(p, [...pics]);
     for (const pic of pics) {
       if (!byPic.has(pic)) byPic.set(pic, []);
-      byPic.get(pic).push(info);
+      byPic.get(pic).push(fenced.has(pic) && !info.keeper ? { ...info, keeper: true } : info);
     }
   }
   const got = { byPic, byNote };
@@ -89,14 +97,15 @@ function embedsOf(index) {
   return got;
 }
 
-function searchVault(index, pictures, q, { limit = 24 } = {}) {
+// `keeper`: keeperPictures(...) (keeper-pictures.js); a plate it holds is marked as the Keeper's too.
+function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
   const words = fold(q).split(' ').filter(Boolean);
   if (!words.length) return [];
   const fits = (names) => { const hay = names.map(fold).join(' | '); return words.every((w) => hay.includes(w)); };
   const { byPic, byNote } = embedsOf(index);
   const pictureHit = (pic, name, from) => {
     const by = byPic.get(pic) || [];
-    return { path: pic, name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by), map: by.some((e) => e.map), from };
+    return { path: pic, name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by) || Boolean(keeper && keeper.has(pic)), map: by.some((e) => e.map), from };
   };
   const notes = [];
   const shown = new Set();
