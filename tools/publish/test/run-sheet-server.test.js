@@ -260,6 +260,27 @@ describe('run sheet server', () => {
     assert.strictEqual(answers[6].status, 200);
   });
 
+  it("only the players' page may be framed (by the sheet itself); every other route keeps frame-ancestors 'none'", async () => {
+    const run = await start(copyOf());
+    const NONE = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    const SELF = NONE.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
+    const players = await req(run.port, 'GET', '/players');
+    assert.strictEqual(players.status, 200);
+    assert.strictEqual(players.headers['content-security-policy'], SELF);
+    assert.strictEqual((await req(run.port, 'GET', '/players/players.js')).headers['content-security-policy'], SELF);
+    for (const route of ['/', '/stage', '/api/model', '/api/state', '/api/players/view', '/web/state.js', '/nope', '/playersx']) {
+      assert.strictEqual((await req(run.port, 'GET', route)).headers['content-security-policy'], NONE, route);
+    }
+  });
+
+  it('/api/search answers { hits } for the Find box', async () => {
+    const run = await start(copyOf());
+    const r = await req(run.port, 'GET', `/api/search?q=${encodeURIComponent('brother ash')}`);
+    assert.strictEqual(r.status, 200);
+    assert.ok(r.json.hits.some((h) => h.path === ASH && h.kind === 'People'));
+    assert.deepStrictEqual((await req(run.port, 'GET', '/api/search')).json, { hits: [] });
+  });
+
   it("the drawer's note html runs no raw HTML", async () => {
     const vault = copyOf();
     const p = path.join(vault, ASH);
@@ -502,7 +523,7 @@ describe('run sheet server', () => {
     const r = await req(run.port, 'GET', '/api/record');
     assert.strictEqual(r.status, 200);
     // 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual((r.json.text.match(/^## /gm) || []).length, 18);
+    assert.strictEqual((r.json.text.match(/^## /gm) || []).length, 19);
     assert.match(r.json.text, /## Points landed\n\n- The Gate: the tracks/);
   });
 
@@ -1471,6 +1492,18 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/0123456789abcdef0123')).status, 404);
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/../x')).status, 404);
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/%2e%2e%2f_attachments%2fquiet-face.png')).status, 404);
+  });
+
+  it('a Keeper plate never serves, though its id was issued; a never-issued id is 404 too', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Quiet Plate (GM).md'), '---\nname: Quiet Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[quiet-face.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: QUIET, on: true }]);
+    const quiet = (await view(run)).panels[0].people[0].pic;
+    assert.match(quiet, /^\/players\/pic\/[0-9a-f]{20}$/, 'the id was issued');
+    assert.strictEqual((await req(run.port, 'GET', quiet)).status, 404, 'a Keeper plate');
+    assert.strictEqual((await req(run.port, 'GET', '/players/pic/ffffffffffffffffffff')).status, 404, 'never issued');
   });
 
   it('a missing picture answers the fixed body', async () => {

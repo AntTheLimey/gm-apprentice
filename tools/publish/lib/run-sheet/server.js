@@ -38,6 +38,12 @@ const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
+const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
+const { parseNote } = require('../frontmatter');
+const { fingerprint } = require('./web/stage-state');
+const { searchVault, pictureFiles, keeperNote } = require('./search');
+const { keeperPictures, pickable } = require('./keeper-pictures');
+const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
@@ -65,6 +71,8 @@ const PICTURE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'ima
 // What every players' route answers on any error: never the error's own words.
 const UNAVAILABLE = { error: 'unavailable' };
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+// the players' page alone: the same, but the sheet's own page may frame it (the Stage's Preview mirror)
+const CSP_PLAYERS = CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
 const RECORD_RETRY_MS = [2000, 5000, 10000, 30000];
 const FILE_LOG_TIMEOUT_MS = 60000;
 // After the timeout's SIGINT (POSIX), the child's time to roll its batch back before SIGTERM; then as long again before SIGKILL.
@@ -175,7 +183,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId });
+      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model) });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -201,6 +209,21 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     for (const res of playersClients) res.write(`event: view\ndata: ${text}\n\n`);
   }
 
+  const searchPics = new WeakMap(); // the vault's picture files, listed once per index
+  // The Keeper's plates (keeper-pictures.js), worked out once per index and model (the maps the players may be shown
+  // come from the model); never per request. No index yet: nothing is held, and no picture is served either way.
+  const keeperCache = new WeakMap();
+  function keeperOf(idx, model) {
+    if (!idx) return null;
+    const hit = keeperCache.get(idx);
+    if (hit && hit.model === model) return hit.keeper;
+    // the site's own settings decide what a players' map shows; unreadable, no map is shown (as read.js has it)
+    let config = null;
+    try { config = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps: vaultDeps }); } catch { config = null; }
+    const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config });
+    keeperCache.set(idx, { model, keeper });
+    return keeper;
+  }
   const indexNow = () => {
     if (!lastIndex) lastIndex = index(vaultPath, { deps: vaultDeps });
     return lastIndex;
@@ -236,9 +259,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // has no SIGINT to send: kill() as before.
   const timeoutMs = deps.fileLogTimeoutMs || FILE_LOG_TIMEOUT_MS;
   const graceMs = deps.fileLogGraceMs || FILE_LOG_GRACE_MS;
-  const runFileLog = deps.runFileLog || ((cmd) => new Promise((resolve) => {
+  const runFileLog = deps.runFileLog || ((cmd, stdin) => new Promise((resolve) => {
     let child;
-    try { child = spawn(cmd[0], cmd.slice(1), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (err) {
+    try { child = spawn(cmd[0], cmd.slice(1), { windowsHide: true, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }); } catch (err) {
       resolve({ ok: false, why: err.message });
       return;
     }
@@ -262,6 +285,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         late = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* already gone */ } }, graceMs);
       }, graceMs);
     }, timeoutMs);
+    // a command with text for stdin (scene-save's JSON) gets it, then its end
+    if (stdin !== undefined && child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(stdin); }
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (c) => { out += c; });
@@ -600,6 +625,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const rel = players.pics.get(id) || players.before.get(id);
     if (!rel) { notFound(null); return; }
     if (!PICTURE.test(rel) || rel.includes('\0') || rel.includes('\\')) { notFound(`${rel} is not a picture`); return; }
+    // a Keeper plate or a `_meta` picture is never served to the players, whatever id it was given
+    const keeper = keeperOf(lastIndex, lastModel);
+    if (!keeper || keeper.has(rel) || !pickable(rel)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
       const real = fs.realpathSync(path.resolve(vaultRoot, ...rel.split('/')));
@@ -783,7 +811,16 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           if (!connCache.has(idx)) connCache.set(idx, connectionsOf(idx));
           connections = connCache.get(idx)(p);
         } catch (err) { log(`run sheet: connections for ${p} could not be worked out (${String(err.message).split('\n')[0]})`); }
-        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), html: toHtml(body, idx), connections });
+        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm), html: toHtml(body, idx), connections });
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/search',
+      handle: (req, res, u) => {
+        const idx = indexNow();
+        if (!searchPics.has(idx)) searchPics.set(idx, pictureFiles(vaultPath));
+        json(res, 200, { hits: searchVault(idx, searchPics.get(idx), u.query.get('q') || '', { keeper: keeperOf(idx, lastModel) }) });
       },
     },
     {
@@ -952,6 +989,58 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       },
     },
     {
+      // Saves a Stage scene into the vault through `gma vault-write` (scene-save.js): the notes' own commands, previewed
+      // then written; a refused preview writes nothing and answers 409 with its message.
+      method: 'POST',
+      path: '/api/scene-save',
+      handle: (req, res) => {
+        withJson(req, res, async (msg) => {
+          if (closing) { json(res, 503, { error: STOPPING }); return; }
+          const key = msg && typeof msg.key === 'string' ? msg.key : '';
+          const scene = key && store.get().state.scenes ? store.get().state.scenes[key] : null;
+          if (!scene) { json(res, 404, { error: 'that scene is not on the Stage' }); return; }
+          const c = fileCmd && fileCmd.cmd;
+          const base = deps.sceneBase || (c && c.length >= 4 ? [c[0], c[1], 'vault-write', c[3]] : null);
+          if (!base) { json(res, 409, { error: 'the sheet was started without gma, so it cannot write the vault' }); return; }
+          // `rev`: the package this save wrote, taken from the scene as it was when the save began; a change since leaves
+          // the scene unsaved in the Table Log's eyes. The note made by scene-new is told without one.
+          const dispatch = (p, rev) => {
+            const r = store.apply({ stateId, actions: [{ type: 'sceneSaved', key, path: p, ...(rev ? { rev } : {}) }], reduce });
+            if (!r.conflict) { broadcast('state', { rev: r.rev, clientId: typeof msg.clientId === 'string' ? msg.clientId : null }); refreshPlayers(); }
+          };
+          if (savingKeys.has(key)) { json(res, 409, { error: 'already saving that scene' }); return; }
+          savingKeys.add(key);
+          let done;
+          const running = new Promise((r) => { done = r; });
+          savingNow.add(running);
+          try {
+            const modelScene = ((lastModel || loadModel().model).scenes || []).find((x) => x.key === key);
+            // a path that leaves the vault is not read, and is not saved
+            for (const n of [...(scene.things || []), ...(scene.people || []), ...(scene.hidden || [])]) {
+              if (String(n).startsWith('new:')) continue;
+              const rel = path.relative(vaultRoot, path.resolve(vaultRoot, String(n)));
+              if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`${n} is outside the vault`);
+            }
+            const kindOf = (n) => {
+              try {
+                const fm = parseNote(fs.readFileSync(path.join(vaultRoot, n), 'utf8')).data || {};
+                return String(fm.doc_type || '').toLowerCase() === 'map' ? 'map' : HANDOUT_TYPES.has(String(fm.type || '').toLowerCase()) ? 'handout' : 'entity';
+              } catch { return 'entity'; }
+            };
+            const cmds = sceneSaveCommands(scene, modelScene, session, { kindOf });
+            const rev = fingerprint(scene);
+            const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog, onCreated: (p) => dispatch(p) });
+            if (!r.ok) { json(res, 409, { error: r.error }); return; }
+            dispatch(r.path, rev);
+            const left = cmds.notWritten && cmds.notWritten.length ? `not written: ${cmds.notWritten.join(', ')} (a hub place's block has no Situation line)` : null;
+            json(res, 200, left ? { path: r.path, note: left } : { path: r.path });
+          } catch (err) {
+            json(res, 409, { error: String((err && err.message) || err).split('\n')[0] });
+          } finally { savingKeys.delete(key); savingNow.delete(running); done(); }
+        });
+      },
+    },
+    {
       method: 'GET',
       path: '/api/record',
       handle: (req, res) => {
@@ -1015,7 +1104,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   if (ping.unref) ping.unref();
 
   const server = http.createServer((req, res) => {
-    res.setHeader('Content-Security-Policy', CSP);
+    // Only the players' own page may be framed, and only by the GM page (the Stage's Preview); every other answer keeps 'none'
+    const framed = /^\/players(?:[/?#]|$)/.test(String(req.url || ''));
+    res.setHeader('Content-Security-Policy', framed ? CSP_PLAYERS : CSP);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -1064,6 +1155,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     }
   });
 
+  // Scene saves running now (one per scene key); close() waits for them, as it does for a filing.
+  const savingKeys = new Set();
+  const savingNow = new Set();
   let closing = null;
   function close() {
     if (closing) return closing;
@@ -1081,6 +1175,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         }
       };
       await settle();
+      while (savingNow.size) await Promise.all([...savingNow]);
       // A record write still waiting on its retry gets one last try; if it fails, the next start's
       // reconcile brings the log up to date (it was the server's own last write, or the skeleton).
       if (recordRetry) { clearTimeout(recordRetry); recordRetry = null; if (lastWritten) writeRecord(lastWritten); }

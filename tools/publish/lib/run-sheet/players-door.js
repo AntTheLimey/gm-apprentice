@@ -6,6 +6,7 @@
 const http = require('node:http');
 const os = require('node:os');
 
+// It relies on Node's default HTTP request limits (header size and timeouts): it is for a home network, not the internet.
 const allowed = (p) => p === '/players' || p.startsWith('/players/') || p.startsWith('/api/players/');
 
 // True for a request target the door passes on: an origin-form path whose decoded form stays inside the players' half.
@@ -57,25 +58,42 @@ function createPlayersDoor({ innerPort, port = 0, host = '0.0.0.0', addresses = 
     });
   }
 
-  async function start() {
-    if (server) return bound;
-    try { server = await listen(port); } catch (e) {
-      if (e.code !== 'EADDRINUSE' || !port) throw e;
-      server = await listen(0);
-    }
-    bound = server.address().port;
-    return bound;
+  // One start at a time (every caller gets the same pending answer), and a stop waits for a start or stop under way, so a
+  // second tab's toggle can never leave a listener that nothing tracks.
+  let starting = null;
+  let stopping = null;
+
+  function start() {
+    if (starting) return starting;
+    starting = (async () => {
+      if (stopping) await stopping;
+      if (server) return bound;
+      let s;
+      try { s = await listen(port); } catch (e) {
+        if (e.code !== 'EADDRINUSE' || !port) throw e;
+        s = await listen(0);
+      }
+      server = s;
+      bound = s.address().port;
+      return bound;
+    })().finally(() => { starting = null; });
+    return starting;
   }
 
   function stop() {
-    const s = server;
-    server = null;
-    bound = null;
-    if (!s) return Promise.resolve();
-    return new Promise((resolve) => {
-      s.close(() => resolve());
-      for (const c of sockets) c.destroy();
-    });
+    if (stopping) return stopping;
+    stopping = (async () => {
+      if (starting) { try { await starting; } catch { /* nothing listens then */ } }
+      const s = server;
+      server = null;
+      bound = null;
+      if (!s) return;
+      await new Promise((resolve) => {
+        s.close(() => resolve());
+        for (const c of sockets) c.destroy();
+      });
+    })().finally(() => { stopping = null; });
+    return stopping;
   }
 
   return {

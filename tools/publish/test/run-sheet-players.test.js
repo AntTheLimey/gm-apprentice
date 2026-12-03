@@ -11,6 +11,8 @@ const { readRunSheet } = require('../lib/run-sheet/read');
 const RS = require('../lib/run-sheet/web/state');
 const M = require('../lib/run-sheet/web/fight-math');
 const { forPlayers } = require('../lib/run-sheet/players');
+const { keeperPictures } = require('../lib/run-sheet/keeper-pictures');
+const { buildIndex } = require('../lib/run-sheet/notes');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
 const PLAN = 'Chapters/Chapter 1/Sessions/Session 03/Session 03 - Next - Plan.md';
@@ -85,18 +87,79 @@ describe('the players\' view', () => {
   });
 
   // #951: a picture the model offers goes behind a panel with nobody placed, with no caption; one it does not offer, never
-  it('a picture the model offers is a backdrop, uncaptioned; one it does not offer shows nothing', () => {
+  it('a picture the model offers is a backdrop, uncaptioned; a Keeper plate shows nothing', () => {
     const pic = '_attachments/scenes/camp-player.jpg';
     const m = { ...model, showablePics: [pic] };
     const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note: pic }, '2026-11-20T19:00:00.000Z');
     const ids = [];
-    const v = forPlayers(m, s, { picId: (p) => { ids.push(p); return 'id1'; } });
+    const v = forPlayers(m, s, { picId: (p) => { ids.push(p); return 'id1'; }, keeper: { has: () => false } });
     assert.equal(v.panels.length, 1);
     assert.equal(v.panels[0].backdrop, '/players/pic/id1');
     assert.equal(v.panels[0].caption, null);
     assert.ok(ids.includes(pic));
     const keeper = RS.reduce(s, { id: 'p2', type: 'backdrop', group: FIGHT.key, note: '_attachments/scenes/camp-keeper.jpg' }, '2026-11-20T19:01:00.000Z');
-    assert.equal(forPlayers(m, keeper, { picId: () => 'id2' }).panels[0].backdrop, null);
+    assert.equal(forPlayers(m, keeper, { picId: () => 'id2', keeper: { has: (p) => p === '_attachments/scenes/camp-keeper.jpg' } }).panels[0].backdrop, null);
+  });
+
+  // Task 8 (Stage): the GM's hand-picked pictures, the Keeper's plates, the sizes
+  describe('picked pictures and the Keeper', () => {
+    const keeper = keeperPictures({ notes: buildIndex(FIXTURE), shown: model.showableMaps });
+    const back = (note, m = model, k = keeper) => {
+      const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note }, '2026-11-20T19:00:00.000Z');
+      return forPlayers(m, s, { picId, keeper: k }).panels[0];
+    };
+    it('a hand-picked player picture shows as overlay and backdrop', () => {
+      const p = back('_attachments/gate-map.png');
+      assert.deepEqual([p.backdrop, p.caption], [pic('_attachments/gate-map.png'), null]);
+      const q = back('_attachments/ada.png', { ...model, showablePics: [] });
+      assert.equal(q.backdrop, pic('_attachments/ada.png'), 'not on the offered list: still the GM\'s pick');
+      assert.ok(keeper.has('_attachments/gate-gm-secret.png'));
+      assert.ok(!keeper.has('_attachments/gate-map.png'), 'the players\' map shows its plate');
+    });
+    it('a Keeper plate is refused as overlay and as backdrop', () => {
+      const secret = '_attachments/gate-gm-secret.png';
+      for (const m of [model, { ...model, showablePics: [secret] }]) {
+        const p = back(secret, m);
+        assert.equal(p.backdrop, null);
+        assert.ok(!JSON.stringify(p).includes(picId(secret)));
+      }
+    });
+    it('the player half of a map pair shows, the Keeper half does not', () => {
+      assert.equal(back('_attachments/gate-map.png').backdrop, pic('_attachments/gate-map.png'));
+      assert.equal(back('_attachments/gate-gm-secret.png').backdrop, null);
+    });
+    it('with no keeper set at all, no picked picture goes up', () => {
+      const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note: '_attachments/gate-map.png' }, '2026-11-20T19:00:00.000Z');
+      assert.equal(forPlayers(model, s, { picId }).panels[0].backdrop, null);
+    });
+    it('a picture only Keeper notes embed is refused as a backdrop; reverse cases show', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-keeper-'));
+      made.push(dir);
+      fs.mkdirSync(path.join(dir, '_attachments'));
+      const write = (rel, text) => { fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+      for (const n of ['ref-only', 'npc-only', 'both', 'scene-only']) fs.writeFileSync(path.join(dir, '_attachments', `${n}.png`), 'x');
+      write('Notes/Ref.md', '---\ntype: reference\n---\n\n![[ref-only.png]] ![[both.png]]\n');
+      write('NPCs/Villain.md', '---\ntype: npc\nwithheld: true\n---\n\n![[npc-only.png]]\n');
+      write('Locations/Docks.md', '---\ntype: location\n---\n\n![[both.png]]\n');
+      write('Scenes/S.md', '---\ntype: scene\npublished: false\n---\n\n![[scene-only.png]]\n');
+      const k = keeperPictures({ notes: buildIndex(dir), shown: [] });
+      for (const n of ['ref-only', 'npc-only']) {
+        const p = back(`_attachments/${n}.png`, model, k);
+        assert.deepEqual([p.backdrop, p.caption], [null, null], n);
+        assert.ok(!JSON.stringify(p).includes(picId(`_attachments/${n}.png`)), n);
+      }
+      for (const n of ['both', 'scene-only']) assert.equal(back(`_attachments/${n}.png`, model, k).backdrop, pic(`_attachments/${n}.png`), n);
+    });
+    it('_meta pictures are refused', () => {
+      assert.equal(back('_meta/site/banner.png').backdrop, null);
+      assert.equal(back('Notes/_Meta/x.jpg').backdrop, null);
+    });
+    it('a withheld place\'s portrait still shows as a backdrop when the GM puts it up, caption hidden', () => {
+      const m = clone(model);
+      m.notes[GATE].withheld = true;
+      const p = back(GATE, m);
+      assert.deepEqual([p.backdrop, p.caption], [pic(m.notes[GATE].portrait), null]);
+    });
   });
 
   // #897 b: GURPS and CoC roll no initiative; the heading before round 1 is the system's own

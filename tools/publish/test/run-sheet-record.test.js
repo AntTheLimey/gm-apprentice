@@ -72,15 +72,29 @@ describe('the Table Log writer', () => {
   it('unsaved table scenes appear in the night\'s summary; saved ones do not', () => {
     const s = fresh();
     s.scenes = {
-      'table-1': { name: 'The Docks', made: 'table', place: 'Locations/The Gate.md', people: ['Characters/NPCs/Guard.md', 'Mahouts'], hidden: ['Mahouts'], pcs: [ADA], things: ['Brass key'], backdrop: 'Images/docks.png', savedTo: null },
+      'table-1': { name: 'The Docks', made: 'table', place: 'Locations/The Gate.md', people: ['Characters/NPCs/Guard.md', 'Characters/NPCs/Mahouts.md'], hidden: ['Characters/NPCs/Mahouts.md'], pcs: [ADA], things: ['Brass key'], backdrop: 'Images/docks.png', savedTo: null },
       'table-2': { name: 'Saved already', made: 'table', savedTo: 'Chapters/Chapter 1/Scenes/Saved already.md', people: [] },
       'prep-1': { name: 'From the Plan', made: 'prep', people: ['Characters/NPCs/Guard.md'] },
     };
+    s.scenes['table-2'].savedRev = require('../lib/run-sheet/web/stage-state').fingerprint(s.scenes['table-2']);
     const lines = sectionsOf(body(s)).get('Scenes made at the table, not saved').trim().split('\n');
     assert.strictEqual(lines.length, 1);
     assert.match(lines[0], /^- The Docks/);
-    for (const bit of ['place: [[The Gate]]', 'people: [[Guard]], Mahouts (hidden)', 'PCs: [[Ada Moss]]', 'things: Brass key', 'backdrop: Images/docks.png']) assert.ok(lines[0].includes(bit), bit);
+    for (const bit of ['place: [[The Gate]]', 'people: [[Guard]], [[Characters/NPCs/Mahouts]] (hidden)', 'PCs: [[Ada Moss]]', 'things: Brass key', 'backdrop: Images/docks.png']) assert.ok(lines[0].includes(bit), bit);
     assert.ok(!body(s).includes('Saved already') && !body(s).includes('From the Plan'));
+  });
+
+  it('a scene saved, then changed or never packaged, is still offered', () => {
+    const { fingerprint } = require('../lib/run-sheet/web/stage-state');
+    const s = fresh();
+    const sc = { name: 'The Docks', made: 'table', people: [], things: [], hidden: [], savedTo: 'Chapters/Chapter 1/Scenes/The Docks.md' };
+    s.scenes = { a: sc };
+    const offered = () => sectionsOf(body(s)).get('Scenes made at the table, not saved').trim();
+    assert.match(offered(), /The Docks/, 'the note exists but no package was written');
+    sc.savedRev = fingerprint(sc);
+    assert.strictEqual(offered(), '');
+    sc.things.push('Items/Lantern.md');
+    assert.match(offered(), /The Docks/, 'a handout added after the save');
   });
 
   it('a table file with no scenes, or an odd one, offers nothing and never throws', () => {

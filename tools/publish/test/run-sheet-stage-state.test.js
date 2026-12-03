@@ -141,6 +141,103 @@ describe('scene state', () => {
     let t = RS.reduce(RS.reduce(RS.reduce(base, b, now()), a, now()), c, now());
     assert.deepEqual([...t.scenes[SPOT1].people].sort(), [...s.scenes[SPOT1].people].sort());
   });
+
+  for (const [label, key] of [['a carry-over scene', 'sn-abcd1234'], ['a scene made at the table', 'tbl-7']]) {
+    it(`${label} put up with PCs keeps them on the players' screen`, () => {
+      const { forPlayers } = require('../lib/run-sheet/players');
+      let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: ONE.key, spot: null } });
+      s = act(s, { type: 'sceneName', key, name: 'Supper' });
+      s = act(s, { type: 'scenePc', key, pc: ADA, on: true });
+      s = act(s, { type: 'sceneAdd', key, note: GILT, kind: 'person' });
+      s = act(s, { type: 'sceneUp', key });
+      assert.deepEqual(s.positions[ADA], { beat: key, spot: null });
+      assert.deepEqual(s.improvised.map((i) => [i.key, i.title]), [[key, 'Supper']]);
+      const v = forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'id' });
+      assert.equal(v.panels.length, 1, 'the PC and the scene are on the screen');
+      assert.ok(v.panels[0].people.length >= 1, 'the shown person too');
+      s = act(s, { type: 'sceneUp', key });
+      assert.equal(s.improvised.length, 1, 'put up again, not registered twice');
+    });
+  }
+
+  it('a person hidden on the run sheet stays hidden when the scene is taken down and put up again', () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: QUIET, kind: 'person' });
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    s = act(s, { type: 'show', group: SPOT1, note: GILT, on: false }); // the old run sheet's Hide
+    s = act(s, { type: 'sceneDown', key: SPOT1 });
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT, QUIET]);
+    assert.deepEqual(s.scenes[SPOT1].hidden, [GILT]);
+    s = act(s, { type: 'sceneUp', key: SPOT1 });
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET], 'Gilt does not come back');
+  });
+
+  it('a plan beat put up is never registered as an improvised one', () => {
+    const s = act(fresh(), { type: 'sceneUp', key: ONE.key });
+    assert.deepEqual(s.improvised, []);
+    const t = act(fresh(), { type: 'sceneUp', key: SPOT1 });
+    assert.deepEqual(t.improvised, []);
+  });
+});
+
+describe('the place alone, and no picture', () => {
+  const up = () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: QUIET, kind: 'person' });
+    return act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+  };
+
+  it('place alone takes the people off the panel, keeps them in the scene, and ↩ puts them back', () => {
+    let s = act(up(), { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    assert.equal(s.panels[SPOT1].npcsOff, true);
+    assert.equal(s.panels[SPOT1].pcsOff, true);
+    assert.equal(s.panels[SPOT1].allOff, undefined, 'the place stays');
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT, QUIET]);
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: 'Characters/NPCs/New.md', kind: 'person' });
+    assert.equal(s.panels[SPOT1].npcsOff, true, 'a person added meanwhile does not break it');
+    s = act(s, { type: 'scenePlaceAlone', key: SPOT1, on: false });
+    assert.equal(s.panels[SPOT1].npcsOff, undefined);
+    assert.equal(s.panels[SPOT1].pcsOff, undefined);
+  });
+
+  it('place alone set before ▶ applies when the scene goes up, and ends when it comes down', () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    assert.equal(s.panels[SPOT1].npcsOff, true);
+    s = act(s, { type: 'sceneDown', key: SPOT1 });
+    assert.equal(s.scenes[SPOT1].alone, false);
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT]);
+  });
+
+  it('no picture clears the backdrop and keeps the place; back to the place brings it back', () => {
+    let s = act(up(), { type: 'sceneBackdrop', key: SPOT1, note: 'Maps/Quay.png' });
+    assert.equal(s.panels[SPOT1].backdrop, 'Maps/Quay.png');
+    s = act(s, { type: 'scenePictureOff', key: SPOT1, off: true });
+    assert.equal(s.scenes[SPOT1].backdrop, null);
+    assert.equal(s.scenes[SPOT1].place, GATE, 'the place stays');
+    assert.equal(s.panels[SPOT1].backdrop, null);
+    assert.equal(s.panels[SPOT1].placeOff, true);
+    s = act(s, { type: 'scenePictureOff', key: SPOT1, off: false });
+    assert.equal(s.panels[SPOT1].placeOff, false);
+    assert.equal(s.scenes[SPOT1].pictureOff, false);
+  });
+
+  it('a picture chosen after no picture is a picture again; a scene not up carries it to ▶', () => {
+    let s = act(fresh(), { type: 'scenePictureOff', key: SPOT1, off: true });
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    assert.equal(s.panels[SPOT1].placeOff, true);
+    s = act(s, { type: 'sceneBackdrop', key: SPOT1, note: 'Maps/Quay.png' });
+    assert.equal(s.scenes[SPOT1].pictureOff, false);
+    assert.equal(s.panels[SPOT1].placeOff, false);
+    assert.equal(s.panels[SPOT1].backdrop, 'Maps/Quay.png');
+  });
+
+  it('both ignore an action with no key', () => {
+    const s = fresh();
+    assert.deepEqual(act(s, { type: 'scenePlaceAlone', on: true }).scenes, s.scenes);
+    assert.deepEqual(act(s, { type: 'scenePictureOff', off: true }).scenes, s.scenes);
+  });
 });
 
 describe('serving', () => {

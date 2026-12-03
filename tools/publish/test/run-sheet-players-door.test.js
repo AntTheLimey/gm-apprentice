@@ -21,7 +21,7 @@ after(async () => {
 
 function get(port, url, { method = 'GET', headers = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const r = http.request({ host: '127.0.0.1', port, method, path: url, headers }, (res) => {
+    const r = http.request({ host: '127.0.0.1', port, method, path: url, headers, agent: false }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
@@ -109,7 +109,7 @@ describe('the players door', () => {
       const r = http.request({ host: '127.0.0.1', port: t.port, method: 'POST', path: '/api/settings/players-door', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(offBody) } }, (x) => { x.resume(); x.on('end', resolve); });
       r.on('error', reject); r.end(offBody);
     });
-    await assert.rejects(get(door, '/players'), /ECONNREFUSED/);
+    await assert.rejects(get(door, '/players'), /ECONNREFUSED|socket hang up/);
   });
 
   it('POST and other methods are refused', async () => {
@@ -155,6 +155,34 @@ describe('the players door', () => {
     });
     assert.equal((await get(door, '/players')).status, 200);
     await t.close();
-    await assert.rejects(get(door, '/players'), /ECONNREFUSED/);
+    await assert.rejects(get(door, '/players'), /ECONNREFUSED|socket hang up/);
+  });
+
+  it('overlapping toggles leave one listener, and an off leaves none', async () => {
+    const door = createPlayersDoor({ innerPort: () => 1, port: 0 });
+    closers.push(() => door.stop());
+    const [a, b] = await Promise.all([door.start(), door.start()]);
+    assert.equal(a, b);
+    assert.equal(door.port(), a);
+    await door.stop();
+    await assert.rejects(get(a, '/players'), /ECONNREFUSED|socket hang up/);
+    // a start and a stop sent together: the stop wins, nothing listens after
+    const busy = createPlayersDoor({ innerPort: () => 1, port: 0 });
+    const started = busy.start();
+    await busy.stop();
+    const p = await started;
+    assert.equal(busy.isOn(), false);
+    await assert.rejects(get(p, '/players'), /ECONNREFUSED|socket hang up/);
+    // a busy asked port: two starts together still give one listener on the same fallback port
+    const holder = http.createServer().listen(0, '0.0.0.0');
+    await new Promise((r) => holder.once('listening', r));
+    closers.push(() => new Promise((r) => holder.close(r)));
+    const fb = createPlayersDoor({ innerPort: () => 1, port: holder.address().port });
+    closers.push(() => fb.stop());
+    const [c, d] = await Promise.all([fb.start(), fb.start()]);
+    assert.equal(c, d);
+    assert.notEqual(c, holder.address().port);
+    await fb.stop();
+    await assert.rejects(get(c, '/players'), /ECONNREFUSED|socket hang up/);
   });
 });

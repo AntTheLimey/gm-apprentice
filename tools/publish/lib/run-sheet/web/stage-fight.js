@@ -35,16 +35,20 @@
   })();
 
   // Who a fight from this scene takes: { pcs: [notes planned here], people: [{ note, n }] }. A scene up shows what its
-  // panel holds; one not up, its roster less the hidden. PCs standing there come from the fight rows' own groups.
+  // panel holds; one not up, its roster less the hidden. A prep scene nobody has acted on yet is the model's package.
+  // PCs standing there come from the fight rows' own groups.
   function who(key) {
     const s = SP.state();
-    const sc = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : {};
+    const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
+    const m = sceneOf(key);
+    const sc = c || {};
     const panel = isObj(s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;
     const up = Boolean(panel && panel.open === true);
-    const hidden = new Set(list(sc.hidden));
+    const roster = c ? list(c.people) : list(m && m.people).map((x) => x && x.note).filter(Boolean);
+    const hidden = new Set(c ? list(c.hidden) : list(m && m.hidden));
     const pcNotes = new Set(list(SP.model().pcs).map((p) => p.note));
-    const names = up ? list(panel.people) : list(sc.people).filter((n) => !hidden.has(n));
-    const counts = isObj(sc.counts) ? sc.counts : {};
+    const names = up ? list(panel.people) : roster.filter((n) => !hidden.has(n));
+    const counts = c ? (isObj(c.counts) ? c.counts : {}) : Object.fromEntries(list(m && m.people).filter((x) => x && x.note && x.count > 1).map((x) => [x.note, x.count]));
     const seen = new Set();
     const people = [];
     for (const note of names) {
@@ -85,7 +89,7 @@
     const groups = [key].concat(held.filter((g) => g !== key));
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in && r.group === key);
     const title = titleOf(key, w.sc);
-    SP.dispatch({ type: 'fightStart', beat: beatOf(key), title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight });
+    SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight });
     const f = SP.state().fight;
     if (!f) { SP.note('The fight did not start.', { kind: 'bad' }); return false; }
     // where nobody stands, the scene's place goes up as its own panel, as Fight here does on the run sheet
@@ -107,13 +111,13 @@
   // The beat's planned foes the running fight does not hold: what "+ the planned foes" would add.
   function plannedLeft() {
     const f = SP.state() && SP.state().fight;
-    if (!f || !f.beat) return 0;
+    if (!f || !f.beat || !f.scene) return 0;
     const j = FM.joinRows({ model: SP.model(), derived: SP.derived(), state: SP.state(), fight: f, add: { beat: f.beat, foesOnly: true }, idBase: 'probe' });
     return j.refused ? 0 : j.rows.length;
   }
   function addPlanned() {
     const f = SP.state() && SP.state().fight;
-    if (f && f.beat) join({ beat: f.beat, foesOnly: true }, 'the planned foes');
+    if (f && f.beat && f.scene) join({ beat: f.beat, foesOnly: true }, 'the planned foes');
   }
 
   const part = {

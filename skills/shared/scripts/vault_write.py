@@ -33,7 +33,7 @@
     vault_write.py VAULT scene-played --scene T (--session S | --dropped)
                                [--write]
     vault_write.py VAULT scene-package --scene T [--place P]
-                               [--write]                                < JSON
+                               [--replace-backdrop] [--write]           < JSON
     vault_write.py VAULT prop-new --chapter C --title T [--kind K]
                                [--style S | --file F]
                                [--hand ID [--hand-font FAMILY]
@@ -761,8 +761,10 @@ def checked_lead(doc: Doc, rel: str, hides: Iterable[str] = ()
 
 def _tight_with(above: str, first: str) -> bool:
     """Whether `first` follows `above` with no blank line between: a list
-    item under a list item, or a table row under a table row."""
-    return bool(LIST_RE.match(above)
+    item under a list item, or a table row under a table row. A table
+    under a list item is no table in Obsidian, so it gets its blank line
+    (#998)."""
+    return bool((LIST_RE.match(above) and LIST_RE.match(first))
                 or (above.lstrip().startswith("|")
                     and first.lstrip().startswith("|")))
 
@@ -5021,6 +5023,12 @@ def scene_matches(batch: Batch, name: str) -> list[str]:
     """The scene notes `name` means: its name, or its vault-relative path."""
     raw = bare_link(name)
     scene_notes = [rel for rel, _t in notes_of_type(batch.vault, "scene")]
+    # A scene an earlier block of this batch made is not on disk yet.
+    scene_notes += [rel for rel, before in batch.originals.items()
+                    if before is None and rel in batch.texts
+                    and rel not in scene_notes
+                    and vl.entity_type(vl.extract_frontmatter(
+                        batch.texts[rel])) == "scene"]
     if "/" in raw:
         # A vault-relative path names one of several scenes of a name.
         want = nfc(raw.removesuffix(".md")).casefold()
@@ -5127,26 +5135,65 @@ def cmd_scene_played(batch: Batch, args: argparse.Namespace,
 
 # --- scene-package ------------------------------------------------------------
 
-PACKAGE_LISTS = ("entities", "locations", "maps", "handouts")
-PLACE_LISTS = ("entities", "maps", "handouts")
+PACKAGE_LISTS = ("entities", "hidden", "locations", "maps", "handouts")
+PLACE_LISTS = ("entities", "hidden", "maps", "handouts")
 MADE_AT = ("prep", "table")
 PLACE_KEY_RE = re.compile(r'^  ("(?:[^"\\]|\\.)*"):\s*$')
-PLACE_FIELD_RE = re.compile(r"^    (entities|maps|handouts|backdrop):(.*)$")
+PLACE_FIELD_RE = re.compile(r"^    (entities|hidden|maps|handouts|backdrop):(.*)$")
 PLACE_ITEM_RE = re.compile(r'^      - ("(?:[^"\\]|\\.)*")\s*$')
 
 
-def package_link(raw: Any) -> str:
+def package_link(raw: Any, batch: Batch | None = None) -> str:
     """`[[Stem]]` for a name, a `[[link]]` or a vault path; a picture or
-    any file with an extension other than .md keeps its file name."""
+    any file with an extension other than .md keeps its file name. A path
+    to a note whose stem two notes share keeps its folders
+    (`[[Folder/Stem]]`), or the link would name the other one."""
     if not isinstance(raw, str):
         raise WriteError(f"scene-package: {raw!r} is not a name")
-    name = re.split(r"[|#^]", bare_link(raw), maxsplit=1)[0].strip()
-    name = name.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].strip()
+    full = re.split(r"[|#^]", bare_link(raw), maxsplit=1)[0].strip()
+    full = full.replace("\\", "/").rstrip("/")
+    name = full.rsplit("/", 1)[-1].strip()
     if name.lower().endswith(".md"):
         name = name[:-3]
     if not name:
         raise WriteError(f"scene-package: {raw!r} names nothing")
+    if batch is not None and "/" in full:
+        path = full if full.lower().endswith(".md") else full + ".md"
+        same = batch.with_stem(name)
+        if len(same) > 1 and path in same:
+            return f"[[{path[:-3]}]]"
     return f"[[{name}]]"
+
+
+ANCHOR_RE = re.compile(r"(?:^|[\s\[{,:-])[&*][^\s,\]}]+")
+QUOTED_RE = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'')
+
+
+def field_lines(fm: list[str], field: str) -> list[str]:
+    """The frontmatter lines of one top-level field: its key line and the
+    indented or blank lines below."""
+    start = next((i for i, ln in enumerate(fm)
+                  if ln.startswith(field + ":")), None)
+    if start is None:
+        return []
+    out = [fm[start]]
+    for ln in fm[start + 1:]:
+        if ln.strip() and not ln[:1].isspace() and not ln.startswith("-"):
+            break
+        out.append(ln)
+    return out
+
+
+def refuse_anchors(fm: list[str], fields: Iterable[str], rel: str) -> None:
+    """A YAML anchor or alias in a field the package rewrites would be
+    lost or left undefined: refuse before anything is written."""
+    for field in fields:
+        for ln in field_lines(fm, field):
+            if ANCHOR_RE.search(QUOTED_RE.sub('""', ln.split(" #", 1)[0])):
+                raise WriteError(
+                    f"{rel}: its {field} uses a YAML anchor or alias, "
+                    f"which scene-package would break; edit that field "
+                    f"by hand or remove the anchor first")
 
 
 def _unquote(token: str) -> str:
@@ -5242,6 +5289,64 @@ def places_block(places: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
     return "", out
 
 
+ALSO_HERE = "Also here, with no note yet:"
+SITUATION_RE = re.compile(r"^ {0,3}\*\*Situation", re.I)
+H1_RE = re.compile(r"^ {0,3}#[ \t]")
+
+
+def _names_end(names: list[str]) -> str:
+    """The names joined by "; ", ended by one ".": a name that ends in one
+    is its own."""
+    text = "; ".join(names)
+    return text if text.endswith(".") else text + "."
+
+
+def also_here_line(body: list[str], names: list[str],
+                   eol: str) -> tuple[list[str], list[str]]:
+    """`body` with the names that have no note yet added to the end of the
+    `**Situation:**` paragraph as "Also here, with no note yet: A; B." (a
+    sentence already there gains only the names it lacks), and the names
+    added. Names are told apart by "; " and the sentence ends at the end of
+    its paragraph, so a name may hold a "." or a ",". No Situation line:
+    one goes after the note's title, or at the top of the body."""
+    start = next((i for i, ln in enumerate(body)
+                  if SITUATION_RE.match(ln)), None)
+    if start is None:
+        first = next((i for i, ln in enumerate(body) if ln.strip()),
+                     len(body))
+        line = f"**Situation:** {ALSO_HERE} {_names_end(names)}{eol}"
+        if first < len(body) and H1_RE.match(body[first]):
+            rest = body[first + 1:]
+            gap = [eol] if rest and rest[0].strip() else []
+            return body[:first + 1] + [eol, line] + gap + rest, list(names)
+        return body[:first] + [line, eol] + body[first:], list(names)
+    stop = start
+    while stop + 1 < len(body) and body[stop + 1].strip():
+        stop += 1
+    para = "".join(body[start:stop + 1])
+    at = para.find(ALSO_HERE)
+    if at >= 0:
+        head = para[:at + len(ALSO_HERE)]
+        tail = para[at + len(ALSO_HERE):]
+        end = tail.rstrip("\r\n")
+        eol_tail = tail[len(end):]
+        have = {nfc(h.strip()).rstrip(".").casefold()
+                for h in end.split(";")}
+        fresh = [n for n in names
+                 if nfc(n).rstrip(".").casefold() not in have]
+        if not fresh:
+            return body, []
+        if end.endswith("."):
+            end = end[:-1]
+        para = head + end + "; " + _names_end(fresh) + eol_tail
+        return body[:start] + [para] + body[stop + 1:], fresh
+    last = body[stop].rstrip("\r\n")
+    tail = body[stop][len(last):] or eol
+    body = (body[:stop] + [f"{last} {ALSO_HERE} {_names_end(names)}{tail}"]
+            + body[stop + 1:])
+    return body, list(names)
+
+
 def cmd_scene_package(batch: Batch, args: argparse.Namespace,
                       text: str) -> None:
     try:
@@ -5250,7 +5355,8 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
         raise WriteError(f"scene-package: stdin is not JSON ({e})") from None
     if not isinstance(pkg, dict):
         raise WriteError("scene-package: stdin must be a JSON object")
-    unknown = sorted(set(pkg) - {*PACKAGE_LISTS, "backdrop", "made_at"})
+    unknown = sorted(set(pkg) - {*PACKAGE_LISTS, "backdrop", "made_at",
+                                 "also_here", "name"})
     if unknown:
         raise WriteError(f"scene-package: unknown field(s) "
                          f"{', '.join(unknown)}")
@@ -5263,17 +5369,23 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
         items = pkg.get(field) or []
         if not isinstance(items, list):
             raise WriteError(f"scene-package: {field} must be a list")
-        new[field] = [package_link(x) for x in items]
+        new[field] = [package_link(x, batch) for x in items]
+    also = pkg.get("also_here") or []
+    if (not isinstance(also, list)
+            or not all(isinstance(x, str) and x.strip() for x in also)):
+        raise WriteError("scene-package: also_here must be a list of names")
+    also = [x.strip() for x in also]
     backdrop = pkg.get("backdrop") or ""
     if not isinstance(backdrop, str):
         raise WriteError("scene-package: backdrop must be text")
-    backdrop = package_link(backdrop) if backdrop.strip() else ""
+    backdrop = package_link(backdrop, batch) if backdrop.strip() else ""
     place = None
     if args.place:
-        place = package_link(args.place)
-        if new["locations"] or made_at:
-            raise WriteError("scene-package: with --place, locations and "
-                             "made_at belong to the scene, not a place")
+        place = package_link(args.place, batch)
+        if new["locations"] or made_at or also or pkg.get("name"):
+            raise WriteError("scene-package: with --place, locations, "
+                             "made_at, also_here and name belong to the "
+                             "scene, not a place")
     rel = find_scene(batch, args.scene)
     note = batch.read(rel)
     lines = note.splitlines(keepends=True)
@@ -5283,6 +5395,16 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     eol = "\r\n" if lines[0].endswith("\r\n") else "\n"
     fm = [ln.rstrip("\r\n") for ln in lines[1:end]]
     have = vl.extract_frontmatter(note) or {}
+    touched = [f for f in PACKAGE_LISTS if new[f]]
+    if backdrop:
+        touched.append("backdrop")
+    if place is not None:
+        touched.append("places")
+    if made_at:
+        touched.append("made_at")
+    if pkg.get("name"):
+        touched.append("name")
+    refuse_anchors(fm, touched, rel)
     changes: list[str] = []
 
     def merge(old: list[str], field: str) -> list[str]:
@@ -5304,9 +5426,17 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
                           [f"  - {vl.yaml_scalar(x)}" for x in merged])
         was_bd = str(have.get("backdrop") or "").strip()
         if backdrop and was_bd != backdrop:
-            set_block(fm, "backdrop", vl.yaml_scalar(backdrop))
-            changes.append(f"backdrop {was_bd} -> {backdrop}" if was_bd
-                           else f"backdrop {backdrop}")
+            if was_bd and not args.replace_backdrop:
+                batch.row("SKIP", rel, "", f"backdrop {was_bd} kept "
+                          f"(--replace-backdrop sets {backdrop})")
+            else:
+                set_block(fm, "backdrop", vl.yaml_scalar(backdrop))
+                changes.append(f"backdrop {was_bd} -> {backdrop}" if was_bd
+                               else f"backdrop {backdrop}")
+        name = str(pkg.get("name") or "").strip()
+        if name and not str(have.get("name") or "").strip():
+            set_block(fm, "name", vl.yaml_scalar(name))
+            changes.append(f"name {name}")
     else:
         places = read_places(fm, rel)
         key = next((k for k in places
@@ -5321,20 +5451,29 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
             data[field] = merged
         was_bd = data.get("backdrop") or ""
         if backdrop and was_bd != backdrop:
-            data["backdrop"] = backdrop
-            changes.append(f"places {key} backdrop {was_bd} -> {backdrop}"
-                           if was_bd else
-                           f"places {key} backdrop {backdrop}")
+            if was_bd and not args.replace_backdrop:
+                batch.row("SKIP", rel, "", f"places {key} backdrop {was_bd} "
+                          f"kept (--replace-backdrop sets {backdrop})")
+            else:
+                data["backdrop"] = backdrop
+                changes.append(f"places {key} backdrop {was_bd} -> "
+                               f"{backdrop}" if was_bd else
+                               f"places {key} backdrop {backdrop}")
         if changes:
             set_block(fm, "places", *places_block(places))
     if made_at and str(have.get("made_at") or "").strip() != made_at:
         set_block(fm, "made_at", made_at)
         changes.append(f"made_at {made_at}")
+    body = lines[end + 1:]
+    if also:
+        body, added = also_here_line(body, also, eol)
+        if added:
+            changes.append(f"situation also here {', '.join(added)}")
     if not changes:
         batch.row("SKIP", rel, "", "package already there")
         return
     batch.put(rel, "---" + eol + eol.join(fm) + eol + "---" + eol
-              + "".join(lines[end + 1:]))
+              + "".join(body))
     for change in changes:
         batch.row("WOULD-ADD", rel, "", change)
 
@@ -6053,13 +6192,26 @@ def build_parser() -> argparse.ArgumentParser:
         "scene-package", help="add a scene's package to its note",
         formatter_class=raw, description=(
             "Reads JSON on stdin: {locations, entities, maps, handouts,\n"
-            "backdrop, made_at} (names or paths). Adds the links the scene\n"
+            "backdrop, made_at, also_here, hidden, name} (names or paths; also_here:\n"
+            "with no note, added to the Situation line). Adds the links the scene\n"
             "lacks as [[Stem]] (a picture as [[file.svg]]); never removes.\n"
-            "--place puts entities, maps, handouts and backdrop in\n"
+            "A list is written in block form (items kept verbatim; a flow\n"
+            "list or a comment on its key is not kept). hidden: people in\n"
+            "the scene the players are not shown. An existing backdrop is\n"
+            "kept unless --replace-backdrop. A note sharing its name with\n"
+            "another keeps its folder in the link ([[Folder/Name]]). A field\n"
+            "using a YAML anchor or alias is refused, nothing written.\n"
+            "name: the title as typed when\n"
+            "the file name had to drop characters.\n"
+            "--place puts entities, hidden, maps, handouts and backdrop in\n"
             "places[\"[[Place]]\"] instead of the top level."))
     pk.add_argument("--scene", required=True,
                     help="the scene note's name, or its vault-relative path")
     pk.add_argument("--place", help="a hub scene's place note")
+    pk.add_argument("--replace-backdrop", dest="replace_backdrop",
+                    action="store_true",
+                    help="set the backdrop even when the note has another "
+                    "(default: the one there is kept)")
     pk.add_argument("--write", action="store_true", help="write it (default: preview)")
     pr = sub.add_parser(
         "prop-new", help="file a new prop in its chapter's Props folder",

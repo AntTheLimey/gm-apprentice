@@ -658,6 +658,8 @@
         rows: clone(a.rows).map((r) => entered(r, at)), thresholds: clone(a.thresholds || []), lit: {}, startedAt: at,
         carried: clone(a.carried || {}),
       };
+      // the Stage scene it started from, when it did (the planned foes are offered only for such a fight)
+      if (typeof a.scene === 'string' && a.scene) f.scene = a.scene;
       // the system's part for the reducer (model.rules.fight, step 6b): a fight with none runs as D&D (FM.rulesOf)
       if (a.rules && typeof a.rules === 'object' && !Array.isArray(a.rules)) f.rules = clone(a.rules);
       numberUnseen(f);

@@ -25,10 +25,12 @@ in coin or in blood.
 **Points to land**
 - [ ] The manifest names a buyer.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | Pay the bribe | The harbourmaster hands it over quietly |
 | Force the issue | Word spreads faster than the party can act on it |
+
 **Complications**
 - A rival crew is also asking after the manifest.
 
@@ -42,10 +44,12 @@ in coin or in blood.
 **Points to land**
 - [ ] The debt is real and overdue.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | Repay in coin | Bram lets the matter drop |
 | Refuse outright | Bram's crew steps out of the shadows |
+
 **Complications**
 - Bram's crew is watching from the shadows.
 

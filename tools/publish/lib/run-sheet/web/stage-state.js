@@ -39,6 +39,34 @@
     return dot > 0 ? { beat: key.slice(0, dot), spot: key } : { beat: key, spot: null };
   }
 
+  // A key that is not the Plan's: a beat is `b-`/`c-<hash>` and a hub spot `<beat>.spot.<hash>`; a carry-over scene (`sn-`) or one
+  // made at the table is neither. Such a scene's PCs stand at an improvised beat of its key, so show.js's `groupsOf` gives them
+  // a panel and the run sheet has a beat row for them.
+  const isPlanKey = (key) => key.includes('.') || /^[bc]-/.test(key);
+  function ensureBeat(s, key, c, at) {
+    if (isPlanKey(key) || !Array.isArray(s.improvised) || s.improvised.some((i) => i.key === key)) return;
+    s.improvised.push({ key, title: c.name || 'A scene', at, ...(c.place ? { place: c.place } : {}) });
+  }
+
+  // What a save writes, as one short word: the package as it stands. `savedRev` holds the word of the package a save
+  // actually wrote, so a scene changed since (or whose package was refused) reads as unsaved. Order does not matter.
+  function fingerprint(c) {
+    const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice().sort() : []);
+    const o = c && typeof c === 'object' ? c : {};
+    const text = JSON.stringify([String(o.name || ''), String(o.place || ''), list(o.people), list(o.hidden), list(o.things), String(o.backdrop || '')]);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16);
+  }
+
+  // A scene shown as the place alone keeps its people off the panel (they stay in the scene): whatever put someone on it
+  // (Show brings the NPCs back on) is followed by this, and a scene with no picture off keeps the place's picture off.
+  function keepSwitches(s, key, c, at) {
+    if (!isUp(s, key)) return;
+    if (c.alone) { SH.panelPart(s, { group: key, part: 'pcs', on: false }, at); SH.panelPart(s, { group: key, part: 'npcs', on: false }, at); }
+    if (c.pictureOff) SH.placeOff(s, { group: key, on: true }, at);
+  }
+
   const STAGE_HANDLERS = {
     sceneName(s, a) {
       if (!str(a.key) || typeof a.name !== 'string') return;
@@ -52,7 +80,7 @@
       const c = sceneOf(s, a.key, a);
       if (a.kind === 'thing') { add(c.things, a.note); return; }
       add(c.people, a.note);
-      if (isUp(s, a.key) && !c.hidden.includes(a.note)) SH.show(s, { group: a.key, note: a.note, on: true }, at);
+      if (isUp(s, a.key) && !c.hidden.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: true }, at); keepSwitches(s, a.key, c, at); }
     },
     sceneRemove(s, a, at) {
       if (!str(a.key) || !str(a.note)) return;
@@ -69,7 +97,7 @@
       if (!str(a.key) || !str(a.note)) return;
       const c = sceneOf(s, a.key, a);
       if (a.hidden) add(c.hidden, a.note); else c.hidden = drop(c.hidden, a.note);
-      if (isUp(s, a.key) && c.people.includes(a.note)) SH.show(s, { group: a.key, note: a.note, on: !a.hidden }, at);
+      if (isUp(s, a.key) && c.people.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: !a.hidden }, at); keepSwitches(s, a.key, c, at); }
     },
     // PCs planned for a scene that is not up.
     scenePc(s, a) {
@@ -81,29 +109,68 @@
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       c.backdrop = str(a.note) ? a.note : null;
-      if (isUp(s, a.key)) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
+      if (c.backdrop) c.pictureOff = false; // a picture chosen is a picture again
+      if (isUp(s, a.key)) { SH.backdrop(s, { group: a.key, note: c.backdrop }, at); if (c.backdrop) SH.placeOff(s, { group: a.key, on: false }, at); }
     },
-    // Put it up: the panel, the people not hidden, the planned PCs, the picture behind. The PC plan is spent.
-    sceneUp(s, a, at) {
+    // The panel shows the place's picture alone: no faces, over everything. Everyone stays in the scene; only the players'
+    // screen changes, so ↩ puts them back as they were. Not up, it only says how the scene will come up.
+    scenePlaceAlone(s, a, at) {
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
+      c.alone = a.on === true;
+      if (isUp(s, a.key)) {
+        for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: !c.alone }, at);
+      }
+    },
+    // No picture behind the scene while it keeps its place: the backdrop is cleared and the place's own picture is off.
+    // `off` false brings the place's picture back (the chosen backdrop is not restored).
+    scenePictureOff(s, a, at) {
+      if (!str(a.key)) return;
+      const c = sceneOf(s, a.key, a);
+      c.pictureOff = a.off === true;
+      if (c.pictureOff) c.backdrop = null;
+      if (isUp(s, a.key)) {
+        if (c.pictureOff) SH.backdrop(s, { group: a.key, note: null }, at);
+        SH.placeOff(s, { group: a.key, on: c.pictureOff }, at);
+      }
+    },
+    // Put it up: the panel, the people not hidden, the planned PCs, the picture behind. The PC plan is spent.
+    // `a.people` and `a.hidden` (notes) seed a scene the table has no entry for yet, from the model's scene: the page passes
+    // `model.scenes[key].people` (notes) and `.hidden`, so a person saved as hidden comes up hidden. An entry that exists is kept.
+    sceneUp(s, a, at) {
+      if (!str(a.key)) return;
+      const fresh = !isObj(s.scenes) || !isObj(s.scenes[a.key]);
+      const c = sceneOf(s, a.key, a);
+      if (fresh) {
+        for (const n of Array.isArray(a.people) ? a.people : []) if (str(n)) add(c.people, n);
+        for (const n of Array.isArray(a.hidden) ? a.hidden : []) if (str(n)) { add(c.people, n); add(c.hidden, n); }
+      }
       if (str(a.place)) c.place = a.place;
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
       if (move && c.pcs.length) {
+        ensureBeat(s, a.key, c, at);
         const to = { ...placeOfKey(a.key), title: c.name || '' };
-        for (const pc of c.pcs) move(s, { pc, to }, at);
+        // `companions` (#982): which of the planned are the party's companions, as the page knows it
+        const comp = Array.isArray(a.companions) ? a.companions : null;
+        for (const pc of c.pcs) move(s, { pc, to, ...(comp ? { companion: comp.includes(pc) } : {}) }, at);
       }
       c.pcs = [];
       if (c.backdrop) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
+      keepSwitches(s, a.key, c, at);
     },
     // Take it down, keeping it: whoever stood on the panel stays in the scene, so it comes back as it was.
     sceneDown(s, a, at) {
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       const panel = isObj(s.panels) && isObj(s.panels[a.key]) ? s.panels[a.key] : null;
-      for (const note of (panel && Array.isArray(panel.people)) ? panel.people : []) { add(c.people, note); c.hidden = drop(c.hidden, note); }
+      const on = panel && Array.isArray(panel.people) ? panel.people : [];
+      for (const note of on) { add(c.people, note); c.hidden = drop(c.hidden, note); }
+      // up, a person the roster holds who is no longer on the panel was hidden there (the run sheet's Hide): still in the scene, hidden
+      if (panel && panel.open === true) for (const note of c.people) if (!on.includes(note)) add(c.hidden, note);
+      if (c.alone) for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: true }, at); // a panel kept bare comes back whole
       SH.closePanel(s, { group: a.key }, at);
+      c.alone = false; // the place alone ends when the scene comes down
     },
     // A face x N before the fight (Stage Task 13): `counts[note]` = how many of this one note fight (2 to 20; 1 clears it).
     sceneCount(s, a) {
@@ -115,9 +182,11 @@
     },
     sceneSaved(s, a) {
       if (!str(a.key) || !str(a.path)) return;
-      sceneOf(s, a.key, a).savedTo = a.path;
+      const c = sceneOf(s, a.key, a);
+      c.savedTo = a.path; // the note made, whether or not its package went in
+      if (str(a.rev)) c.savedRev = a.rev; // the package a save wrote, by `fingerprint`
     },
   };
 
-  return { STAGE_HANDLERS, link(handlers) { move = handlers.move; } };
+  return { STAGE_HANDLERS, fingerprint, link(handlers) { move = handlers.move; } };
 }));

@@ -1,0 +1,129 @@
+// Read mode (Task 14): the Plan, or the record when a campaign has no Plan (Dead End), as a page to read, one section
+// at a time: the Brief, then each beat; a hub beat's places are sub-sections of it. A sidebar jumps to any section or
+// place; ← Previous / Next → step through them. Every field of a beat shows (When, Who, If they…, …). The top bar's
+// Table | Read switch hides the Stage's three columns while reading; nothing here changes the play state.
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const P = () => window.StagePage;
+  const esc = (s) => P().esc(s);
+  const html = (h, md) => h || esc(md || '');
+  const nameOf = (note) => String(note || '').replace(/^.*\//, '').replace(/\.md$/i, '');
+  let read; let mode = 'table'; let sec = 0; let secs = [];
+
+  function beatBody(b) {
+    const part = (t, x) => (x ? `<p class="lab">${t}</p>${x}` : '');
+    const who = (b.who || []).map((w) => `<li><b>${esc(w.note ? nameOf(w.note) : String(w.name || '').replace(/_/g, ' '))}</b>${w.count > 1 ? ` ×${w.count}` : ''}${w.dead ? ' (dead)' : ''}${w.wantsHtml || w.wants ? `: ${w.wantsHtml || esc(w.wants)}` : ''}${w.playAsHtml || w.playAs ? `<br><i>Play as:</i> ${w.playAsHtml || esc(w.playAs)}` : ''}</li>`).join('');
+    const ifs = (b.ifs || []).map((x) => `<li><b>${x.doHtml || esc(x.do || '')}</b> → ${x.thenHtml || esc(x.then || '')}</li>`).join('');
+    const points = (b.points || []).map((x) => `<li>${x.textHtml || esc(x.text || '')}</li>`).join('');
+    return part('When', b.triggerHtml) + (b.situationHtml || '') + part('Starts with', b.startsItHtml)
+      + (b.readAloudHtml ? `<blockquote>${b.readAloudHtml}</blockquote>` : '')
+      + part('Who', who ? `<ul>${who}</ul>` : '') + part('If they…', ifs ? `<ul>${ifs}</ul>` : '')
+      + part('Points', points ? `<ul>${points}</ul>` : '') + part('Complications', b.complicationsHtml)
+      + part('Then', b.thenHtml) + (b.extraHtml || '');
+  }
+
+  // [{ title, html, subs: [{ title, html }] }]: the page's sections in order
+  function sections(m) {
+    const out = [];
+    const head = `<p class="lab">${esc(m.campaign)} · ${esc((m.session && m.session.title) || '')} · ${m.plan ? 'from the Plan' : 'no Plan'}</p>`;
+    if (m.record) {
+      const r = m.record;
+      let h = head;
+      if (r.comingUp) {
+        h += `<h3>Handoff</h3><p>${html(r.comingUp.handoffHtml, r.comingUp.handoff)}</p>`;
+        const said = [].concat(r.comingUp.intentionsHtml || []);
+        if (said.length) h += `<h3>What the players said they'd do</h3><ul>${said.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+      }
+      if (r.world) h += `<h3>The world</h3><ul>${r.world.date ? `<li><b>Date:</b> ${esc(r.world.date)}</li>` : ''}${(r.world.threats || []).map((x) => `<li><b>Threat:</b> ${esc(x)}</li>`).join('')}${(r.world.clocks || []).map((x) => `<li><b>Clock:</b> ${esc(x)}</li>`).join('')}</ul>`;
+      if (r.lastTime) h += `<h3>Last time</h3><p>${html(r.lastTime.recapHtml, r.lastTime.recap)}</p>`;
+      if ((r.background || []).length) h += `<h3>Background</h3><ul>${r.background.map((b) => `<li>${html(b.mdHtml, b.md)}</li>`).join('')}</ul>`;
+      out.push({ title: r.header || 'Tonight', html: h, subs: [] });
+      for (const c of r.cards || []) out.push({ title: c.title, html: (c.items || []).map((i) => `<p>${html(i.mdHtml, i.md)}</p>`).join(''), subs: [] });
+      return out;
+    }
+    if (m.brief) {
+      let h = `${head}${html(m.brief.overviewHtml, m.brief.overview)}<h3>The world</h3>${html(m.brief.worldHtml, m.brief.world)}${m.brief.stopsHtml ? `<h3>Stops</h3>${m.brief.stopsHtml}` : ''}`;
+      for (const p of m.prep || []) h += `<h3>${esc(p.title)}</h3>${html(p.mdHtml, p.md)}`;
+      out.push({ title: 'The Brief', html: h, subs: [] });
+    }
+    for (const b of m.beats || []) {
+      const subs = [];
+      let h = head && !out.length ? head : '';
+      h += beatBody(b);
+      if ((b.spots || []).length > 1) {
+        for (const sp of b.spots) {
+          const t = sp.note ? nameOf(sp.note) : String(sp.name || '').replace(/_/g, ' ');
+          subs.push({ title: t });
+          h += `<h3 id="rd-${out.length}-${subs.length - 1}">${esc(t)}</h3>${sp.mdHtml || (sp.md ? `<p>${esc(sp.md)}</p>` : '')}`;
+        }
+      }
+      h += b.gmNotesHtml || '';
+      out.push({ title: b.title, html: h, subs, contingency: !!b.contingency });
+    }
+    if (!out.length) out.push({ title: 'Nothing to read', html: `${head}<p>This session has no Plan and no record to read.</p>`, subs: [] });
+    return out;
+  }
+
+  function draw() {
+    const m = P().model();
+    if (!m) return;
+    secs = sections(m);
+    sec = Math.max(0, Math.min(secs.length - 1, sec));
+    const toc = secs.map((s, i) => `<button type="button" class="h2" data-sec="${i}">${esc(s.title)}</button>${s.subs.map((x, j) => `<button type="button" class="h3" data-sec="${i}" data-sub="${i}-${j}">${esc(x.title)}</button>`).join('')}`).join('');
+    const body = secs.map((s, i) => {
+      return `<section data-sec="${i}"${s.contingency ? ' class="contingency"' : ''}><h2>${esc(s.title)}</h2>${s.html}</section>`;
+    }).join('');
+    read.innerHTML = `<nav class="toc" aria-label="Sections">${toc}</nav><article class="readbody">${body}<div class="secnav"><button type="button" class="pill" id="rdPrev">← Previous</button><span class="sp"></span><button type="button" class="pill" id="rdNext">Next →</button></div></article>`;
+    show(sec);
+  }
+  // a hub's place has its own heading, `rd-<section>-<place>`, for its sidebar button to scroll to
+  function show(i, sub) {
+    if (!secs.length) return;
+    sec = Math.max(0, Math.min(secs.length - 1, i));
+    for (const s of read.querySelectorAll('.readbody section')) s.hidden = Number(s.dataset.sec) !== sec;
+    for (const b of read.querySelectorAll('.toc button')) b.classList.toggle('on', Number(b.dataset.sec) === sec && (b.classList.contains('h2') ? !sub : b.dataset.sub === sub));
+    $('#rdPrev').disabled = sec === 0;
+    $('#rdNext').disabled = sec === secs.length - 1;
+    const target = sub ? read.querySelector(`#rd-${sub}`) : null;
+    if (target) target.scrollIntoView(); else read.scrollTop = 0;
+    if (P()) P().probe();
+  }
+
+  function setMode(next) {
+    mode = next;
+    const on = next === 'read';
+    read.hidden = !on;
+    $('#grid').hidden = on;
+    for (const [id, val] of [['#mTable', !on], ['#mRead', on]]) { $(id).classList.toggle('on', val); $(id).setAttribute('aria-pressed', String(val)); }
+    if (on) draw();
+    P().probe();
+  }
+
+  function init() {
+    if (!window.StagePage || !$('#mRead')) return;
+    read = document.createElement('div');
+    read.className = 'read';
+    read.id = 'read';
+    read.hidden = true;
+    $('#grid').after(read);
+    $('#mTable').addEventListener('click', () => setMode('table'));
+    $('#mRead').addEventListener('click', () => setMode('read'));
+    read.addEventListener('click', (e) => {
+      const b = e.target.closest('.toc button');
+      if (b) { show(Number(b.dataset.sec), b.dataset.sub); return; }
+      if (e.target.closest('#rdPrev')) show(sec - 1);
+      else if (e.target.closest('#rdNext')) show(sec + 1);
+    });
+    P().parts.push({
+      name: 'read',
+      render() {},
+      onModel() { if (mode === 'read') { const was = read.scrollTop; draw(); read.scrollTop = was; } },
+      probe() {
+        const shown = mode === 'read' ? Array.from(read.querySelectorAll('.readbody section'), (s) => !s.hidden) : [];
+        return { read: { mode, sec, sections: secs.length, shown: shown.filter(Boolean).length, record: !!(P().model() || {}).record } };
+      },
+    });
+  }
+  init();
+}());
