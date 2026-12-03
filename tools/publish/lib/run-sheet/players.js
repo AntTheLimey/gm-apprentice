@@ -24,6 +24,7 @@
 // is a note like any other; a row with a note, or a Plan's own no-note foe line (it has a foeKey), never goes by its
 // row's name.
 
+const path = require('node:path');
 const FM = require('./web/fight-math');
 const { statusesOf } = require('./web/fight');
 const { visibleGroups } = require('./web/show');
@@ -59,7 +60,15 @@ const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 // forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
 // `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
 // Keeper's plate and is never put up, picked or offered. Without it nothing is held back on that count.
-function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose } = {}) {
+function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture } = {}) {
+  // A picture path as one vault-relative identity, or null: `./` and `..` folded, an escape or a backslash refused, and
+  // with `picture` (the index's resolver) the file found there, else null.
+  const canonicalPicture = (raw) => {
+    if (typeof raw !== 'string' || raw.includes('\0') || raw.includes('\\')) return null;
+    const norm = path.posix.normalize(raw.replace(/^\/+/, ''));
+    if (!norm || norm === '.' || norm === '..' || norm.startsWith('../')) return null;
+    return typeof picture === 'function' ? (picture(norm) || null) : norm;
+  };
   const isKeeper = (p) => Boolean(keeper && typeof keeper.has === 'function' && keeper.has(p));
   const st = state || {};
   const words = withheldWords || model.withheldWords || {};
@@ -127,8 +136,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     // embed), and Find marks the same set.
     // With no keeper set at all it fails closed: no picked picture goes up.
     if (PICTURE.test(note)) {
-      if (!keeper || isKeeper(note) || !pickable(note)) return null;
-      return { backdrop: picOf(note), caption: null };
+      // one canonical identity first (./ and .. folded, the file found, as the index resolves a picture), so a spelling
+      // never gets past the Keeper check that another would not
+      const canon = canonicalPicture(note);
+      if (!canon || !keeper || isKeeper(canon) || !pickable(canon)) return null;
+      return { backdrop: picOf(canon), caption: null };
     }
     let info = null;
     if (showableMap(note)) info = (model.mapNotes || {})[note] || null;

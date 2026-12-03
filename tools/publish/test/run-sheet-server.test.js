@@ -1516,6 +1516,18 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/ffffffffffffffffffff')).status, 404, 'never issued');
   });
 
+  it('/api/showable: one identity per picture; a ./ spelling of a Keeper plate, a ../ escape and a missing file all say no', async () => {
+    const run = await playersRun();
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture');
+    assert.strictEqual(await ask('./_attachments/gate-map.png'), true, 'the same picture, ./ spelling');
+    assert.strictEqual(await ask('_attachments/gate-gm-secret.png'), false, 'the Keeper plate');
+    assert.strictEqual(await ask('./_attachments/gate-gm-secret.png'), false, 'the Keeper plate, ./ spelling');
+    assert.strictEqual(await ask('_attachments/../_attachments/gate-gm-secret.png'), false);
+    assert.strictEqual(await ask('../outside.png'), false, 'an escape');
+    assert.strictEqual(await ask('_attachments/nope.png'), false, 'a missing file');
+  });
+
   it('a missing picture answers the fixed body', async () => {
     const lines = [];
     const run = await playersRun({ log: (l) => lines.push(l) });
