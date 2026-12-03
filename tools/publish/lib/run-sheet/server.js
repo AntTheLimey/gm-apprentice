@@ -38,6 +38,8 @@ const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
+const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
+const { parseNote } = require('../frontmatter');
 const { searchVault, pictureFiles } = require('./search');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
@@ -238,9 +240,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // has no SIGINT to send: kill() as before.
   const timeoutMs = deps.fileLogTimeoutMs || FILE_LOG_TIMEOUT_MS;
   const graceMs = deps.fileLogGraceMs || FILE_LOG_GRACE_MS;
-  const runFileLog = deps.runFileLog || ((cmd) => new Promise((resolve) => {
+  const runFileLog = deps.runFileLog || ((cmd, stdin) => new Promise((resolve) => {
     let child;
-    try { child = spawn(cmd[0], cmd.slice(1), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (err) {
+    try { child = spawn(cmd[0], cmd.slice(1), { windowsHide: true, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }); } catch (err) {
       resolve({ ok: false, why: err.message });
       return;
     }
@@ -264,6 +266,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         late = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* already gone */ } }, graceMs);
       }, graceMs);
     }, timeoutMs);
+    // a command with text for stdin (scene-save's JSON) gets it, then its end
+    if (stdin !== undefined && child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(stdin); }
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (c) => { out += c; });
@@ -960,6 +964,41 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       handle: (req, res) => {
         const fresh = /[?&]fresh=1\b/.test(req.url || '');
         threadsNow(fresh).then((t) => json(res, 200, t), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
+      },
+    },
+    {
+      // Saves a Stage scene into the vault through `gma vault-write` (scene-save.js): the notes' own commands, previewed
+      // then written; a refused preview writes nothing and answers 409 with its message.
+      method: 'POST',
+      path: '/api/scene-save',
+      handle: (req, res) => {
+        withJson(req, res, async (msg) => {
+          if (closing) { json(res, 503, { error: STOPPING }); return; }
+          const key = msg && typeof msg.key === 'string' ? msg.key : '';
+          const scene = key && store.get().state.scenes ? store.get().state.scenes[key] : null;
+          if (!scene) { json(res, 404, { error: 'that scene is not on the Stage' }); return; }
+          const c = fileCmd && fileCmd.cmd;
+          const base = deps.sceneBase || (c && c.length >= 4 ? [c[0], c[1], 'vault-write', c[3]] : null);
+          if (!base) { json(res, 409, { error: 'the sheet was started without gma, so it cannot write the vault' }); return; }
+          const dispatch = (p) => {
+            const r = store.apply({ stateId, actions: [{ type: 'sceneSaved', key, path: p }], reduce });
+            if (!r.conflict) { broadcast('state', { rev: r.rev, clientId: typeof msg.clientId === 'string' ? msg.clientId : null }); refreshPlayers(); }
+          };
+          try {
+            const modelScene = ((lastModel || loadModel().model).scenes || []).find((x) => x.key === key);
+            const kindOf = (n) => {
+              try {
+                const fm = parseNote(fs.readFileSync(path.join(vaultRoot, n), 'utf8')).data || {};
+                return String(fm.doc_type || '').toLowerCase() === 'map' ? 'map' : HANDOUT_TYPES.has(String(fm.type || '').toLowerCase()) ? 'handout' : 'entity';
+              } catch { return 'entity'; }
+            };
+            const cmds = sceneSaveCommands(scene, modelScene, session, { kindOf });
+            const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog, onCreated: dispatch });
+            if (!r.ok) { json(res, 409, { error: r.error }); return; }
+            dispatch(r.path);
+            json(res, 200, { path: r.path });
+          } catch (err) { json(res, 409, { error: String((err && err.message) || err).split('\n')[0] }); }
+        });
       },
     },
     {
