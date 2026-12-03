@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.200] - 2026-12-02
+
+### Fixed
+
+- Run sheet: a person's `# heading` after a closed gm-only block (or after a gm-only marker inside a code block) now names them on the players' screen, instead of "someone"; vault-check no longer flags such notes as nameless.
+
 ## [1.12.198] - 2026-12-02
 
 ### Fixed

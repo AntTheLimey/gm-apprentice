@@ -42,8 +42,8 @@ from vaultlib import (  # noqa: E402,F401
     wikilink_target,
 )
 from vaultlib import ontology as _ontology  # noqa: E402
-from vaultlib import (entity_type, field_named, gm_only_h1,  # noqa: E402
-                      heading_before_gm_only,
+from vaultlib import (entity_type, field_named,  # noqa: E402
+                      has_heading,
                       is_record_copy, is_skipped_path, name_fill,
                       run_sheet_left_out)
 
@@ -276,10 +276,10 @@ NAMED_TYPES: frozenset[str] = frozenset().union(
 
 def nameless(rel: str, text: str) -> bool:
     """Whether a note is an entity the run sheet has no name for: its
-    `name:` is not a non-blank string and no `# heading` before the
-    gm-only fence names it (vaultlib.field_named and
-    heading_before_gm_only, read as notes.js `ownName` reads them, with
-    no call to the publish tool). A note whose only heading is in its gm-only part, a spoiler
+    `name:` is not a non-blank string and its body has no `# heading`
+    outside a code fence (vaultlib.field_named and has_heading, read as
+    notes.js `ownName` reads them, with no call to the publish tool). A
+    note whose only heading is in a gm-only part, a spoiler
     block or a comment is left alone: the GM kept that name from the
     players. Archived notes, QA reports, the Midwife's drafts, what vault_files skips (`_inbox`, `_Templates`) and
     what the run sheet never reads (`_archive`, `_meta`... at any depth)
@@ -289,8 +289,7 @@ def nameless(rel: str, text: str) -> bool:
     fm = extract_frontmatter(text)
     if not fm or entity_type(fm).strip().lower() not in NAMED_TYPES:
         return False
-    return not (field_named(text) or heading_before_gm_only(text)
-                or gm_only_h1(text))
+    return not (field_named(text) or has_heading(text))
 
 
 def name_findings(rel: str, text: str,

@@ -374,6 +374,7 @@ BODIES = [
     "~~~md\n~~~html\n# Example\n~~~\n# Real\n",
     "```\n<!-- gm-only -->\n```\n# The Mask\n",
     "# %% draft %%  \n# The Mask\n", "#  **  **\n# Next\n",
+    "<!-- gm-only -->\n# Lady Anne\n<!-- /gm-only -->\n# Anne\n",
 ]
 
 
@@ -596,18 +597,29 @@ class CommentTests(unittest.TestCase):
 
 
 class GmOnlyTests(unittest.TestCase):
-    """Fix 6: fences and the closing gm-only marker, as notes.js reads them."""
+    """Fix 6: fences and the closing gm-only marker, as notes.js reads them.
+    #975: a heading after a closed block names the note."""
 
     def test_fenced_marker_and_closed_block(self):
         rel = "Characters/NPCs/Some_One.md"
         for body, want in (
                 ("\n```\n<!-- gm-only -->\n# Example\n```\n", True),
-                ("\n<!-- gm-only -->\nsecret\n<!-- /gm-only -->\n# Public\n", True),
+                ("\n<!-- gm-only -->\nsecret\n<!-- /gm-only -->\n# Public\n", False),
                 ("\n<!-- gm-only -->\n# Lady Anne\n<!-- /gm-only -->\n", False),
                 ("\n<!-- gm-only -->\n```\n<!-- /gm-only -->\n```\n# Anne\n", False)):
             with self.subTest(body=body):
                 self.assertEqual(schema_rules.nameless(rel, note("npc", body=body)),
                                  want)
+
+
+    def test_heading_after_the_block_is_the_name(self):
+        for body, want in (
+                ("<!-- gm-only -->\nsecret\n<!-- /gm-only -->\n# Marcus Hale\n", "Marcus Hale"),
+                ("```\n<!-- gm-only -->\n```\n# The Mask\n", "The Mask"),
+                ("<!-- gm-only -->\n# Lady Anne\n<!-- /gm-only -->\n# Anne\n", "Anne"),
+                ("<!-- gm-only -->\n# Never closed\n", "")):
+            with self.subTest(body=body):
+                self.assertEqual(vl.first_h1(note("npc", body=body)), want)
 
 
 class HiddenHeadingTests(unittest.TestCase):
@@ -706,11 +718,42 @@ SECRETS = {
     "unmasked": note("npc", name_line='name: ""\nunmasked_name: "Count Varga"\n'),
     "gm_aliases": note("npc", name_line='name: ""\ngm_aliases: ["Count Varga"]\n'),
     "gm_aliases list": note("npc", name_line='name: ""\ngm_aliases:\n  - Count Varga\n'),
-    "nested": note("npc", body="\n<!-- gm-only -->\n<!-- gm-only -->\nx\n<!-- /gm-only -->\n# Who\n<!-- /gm-only -->\n"),
-    "split opener": note("npc", body="\n## Overview\n<!--\ngm-only -->\n# Who\n"),
-    "marker in a fence": note("npc", body="\n```\n<!-- gm-only -->\n```\n# Who\n"),
     "callout title heading": note("npc", body="\n<!-- gm-only -->\nx\n\n> # Who\n<!-- /gm-only -->\n"),
 }
+
+
+# #975: a heading in a gm-only block, however the block is written, is a
+# name the GM kept: the note is not nameless, so nothing fills it.
+KEPT_HEADINGS = {
+    "nested": note("npc", body="\n<!-- gm-only -->\n<!-- gm-only -->\nx\n<!-- /gm-only -->\n# Who\n<!-- /gm-only -->\n"),
+    "split opener": note("npc", body="\n## Overview\n<!--\ngm-only -->\n# Who\n"),
+}
+
+
+class KeptHeadingTests(unittest.TestCase):
+    def test_left_alone(self):
+        for why, text in KEPT_HEADINGS.items():
+            with self.subTest(why=why):
+                self.assertEqual(vl.first_h1(text), "")
+                self.assertFalse(schema_rules.nameless(DISGUISED, text))
+                vault = make_vault(self, {DISGUISED: text})
+                self.assertEqual(mv.find_entity_name(vault), [])
+                self.assertEqual(CheckTests.rows(None, vault, fix=True), [])
+                self.assertEqual(read(vault, DISGUISED), text)
+                code, out = batch(make_vault(self, {}),
+                                  f"=== note-new {DISGUISED}\n" + text, "--write")
+                self.assertNotIn('name: "Count Varga"', out)
+
+
+class FenceCloserTests(unittest.TestCase):
+    """#975 review: a fence line with text after its marker closes nothing,
+    in the fill guard as in notes.js, so hidden text is still seen."""
+
+    def test_hidden_name_after_a_text_fence_line(self):
+        body = ("\n<!-- gm-only -->\n~~~\n~~~ still code\n<!-- /gm-only -->\n~~~\n"
+                "# ***\nCount Varga\n<!-- /gm-only -->\n")
+        fill = vl.name_fill(DISGUISED, note("npc", body=body))
+        self.assertIsNone(fill.new)
 
 
 class SecretTests(unittest.TestCase):

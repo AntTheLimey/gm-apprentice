@@ -1689,54 +1689,32 @@ def _notes_h1(lines: list[str]) -> str:
 
 def first_h1(text: str) -> str:
     """The name a note's first `# heading` gives it on the run sheet's
-    players' screen (notes.js `ownName`): only the body before the gm-only
-    fence is read, as the publish tool's strip chain leaves it (spoiler
-    blocks and HTML and `%%` comments cut: `cut_lines`, #969), a code fence
-    skipped; "" when there is none. When the tool cannot be asked, the
-    uncut text is read."""
-    lines = _before_gm_only(text)
+    players' screen (notes.js `ownName`): the whole body as the publish
+    tool's strip chain leaves it (gm-only and spoiler blocks and HTML and
+    `%%` comments cut: `cut_lines`, #969, #975), a code fence skipped; ""
+    when there is none. When the tool cannot be asked, only the uncut text
+    before the first gm-only opener is read: never a hidden heading."""
+    _frontmatter, body = _gray_matter(text)
+    lines = body.replace("\r", "").split("\n")
     try:
         cut = cut_lines(lines)
     except PublishToolUnavailable:
-        return _notes_h1(lines)
+        return _notes_h1(_before_gm_only(text))
     return _notes_h1([c for c in cut if c is not None])
 
 
-def heading_before_gm_only(text: str) -> bool:
-    """Whether a `# heading` stands before the gm-only fence, shown to the
-    players or kept from them in a spoiler block or a comment (#969): a
-    name the GM wrote either way. Read without the publish tool."""
-    return bool(_notes_h1(_before_gm_only(text)))
+def has_heading(text: str) -> bool:
+    """Whether a `# heading` stands anywhere in the body outside a code
+    fence: shown to the players, or kept from them in a gm-only or spoiler
+    block or a comment (#969, #975). A name the GM wrote either way, so the
+    note is never filled from its file. Read without the publish tool."""
+    _frontmatter, body = _gray_matter(text)
+    return bool(_notes_h1(body.replace("\r", "").split("\n")))
 
 
 def _before_gm_only(text: str) -> list[str]:
     _frontmatter, body = _gray_matter(text)
     return _OPENER_RE.split(body.replace("\r", ""), 1)[0].split("\n")
-
-
-def gm_only_h1(text: str) -> bool:
-    """Whether the note's first `# heading` is inside a gm-only block: a
-    name the GM kept from the players on purpose. Fences are read as
-    notes.js `ownName` reads them, and a marker inside one is no marker; a
-    heading after the block's `<!-- /gm-only -->` is public, not kept."""
-    _frontmatter, body = _gray_matter(text)
-    fence: str | None = None
-    in_gm = False
-    for line in body.split("\n"):
-        f = _NOTES_FENCE_RE.match(line)
-        if fence is not None:
-            if (f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence)
-                    and not line[f.end():].strip()):
-                fence = None
-            continue
-        if f:
-            fence = f.group(1)
-            continue
-        if _NOTES_H1_RE.match(line):
-            return in_gm
-        for m in GM_MARKER_RE.finditer(line):
-            in_gm = m.group(1) != "/"
-    return False
 
 
 def stem_name(rel: str) -> str:
@@ -1943,7 +1921,8 @@ def _fenced_lines(lines: list[str]) -> list[bool]:
         f = _NOTES_FENCE_RE.match(line)
         if fence is not None:
             out.append(True)
-            if f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence):
+            if (f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence)
+                    and not line[f.end():].strip()):
                 fence = None
             continue
         if f:
