@@ -110,8 +110,8 @@ class GateTests(unittest.TestCase):
         code, _, err = call([str(vault), "plan"], [], floor=REAL_FLOOR)
         self.assertEqual(code, 2)
         self.assertEqual(REAL_FLOOR, "1.12.0")
-        self.assertIn("older than 1.12.0: update it first with 1.12.204", err)
-        self.assertIn("archive/refs/tags/v1.12.204.tar.gz", err)
+        self.assertIn("older than 1.12.0: update it first with 1.12.205", err)
+        self.assertIn("archive/refs/tags/v1.12.205.tar.gz", err)
         self.assertNotIn("1.10.134 or later", err)   # it is moved: no 1.10 bridge
 
     def test_a_moved_vault_stamped_1_10_121_passes(self):

@@ -1067,7 +1067,7 @@ MIGRATION_HINT = ("run campaign-organizer's migration workflow "
 # whose own update takes anything the floor refuses (or names the release
 # before it). A minor bump moves both and deletes `dead_checks`.
 MOVED_FLOOR = "1.12.0"       # the oldest stamp the update accepts
-FLOOR_HOP = "1.12.204"         # the release a vault below the floor updates with first
+FLOOR_HOP = "1.12.205"         # the release a vault below the floor updates with first
 HOP_SOURCE = ("https://github.com/AntTheLimey/gm-apprentice/archive/refs/"
               "tags/v{hop}.tar.gz")
 MOVED_TOOL = "1.27.0"        # the oldest site publish tool it accepts

@@ -28,6 +28,17 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 ### Fixed
 
 - A Keeper picture, or a picture that only lives in a Keeper note, is refused on the players' screen.
+## [1.12.205] - 2026-12-03
+
+### Fixed
+
+- `npc-stats` counts a score table with the stats across its header row, and a filled FitD profile, as a stat block under any heading, `### Stats` included; derived stats alone (HP, AC, SAN) are not a sheet (#973)
+
+## [1.12.204] - 2026-12-03
+
+### Fixed
+
+- plan-check warns (`table-gap`) about a table whose header row sits straight under a text line, which Obsidian shows as plain text with pipes, such as `**If the players...**` followed by `| Do | Then |`. The Session Plan template and session-prep's example now leave the blank line, and vault-write no longer glues a table's first row under a list item (#998).
 
 ## [1.12.203] - 2026-12-02
 

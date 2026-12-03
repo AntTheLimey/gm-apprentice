@@ -1065,6 +1065,13 @@ class LogTests(unittest.TestCase):
                       text)
         self.assertIn("lied.\n" + S2 + "it was fake.\n\n<!-- /gm-only", text)
 
+    def test_a_table_row_under_a_list_item_gets_a_blank_line_above(self):
+        # #998: the first row of a new table is not glued to a list line
+        vault = make_vault(self, {NPC_REL: NPC})
+        code, out = log(vault, f"{NPC_REL}\tCampaign Log\t| a | b |\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("met the party.\n\n| a | b |\n", read(vault, NPC_REL))
+
     def test_dry_run_writes_nothing(self):
         vault = make_vault(self, {NPC_REL: NPC})
         code, out = run(vault, "log",

@@ -371,7 +371,7 @@ class VersionCommandTests(unittest.TestCase):
         (token, path, message), code = self.verdict(FIXTURES / "version-behind")
         self.assertEqual(token, "REFUSED")
         self.assertEqual(path, "_meta/vault-state.json")
-        self.assertIn("older than 1.12.0: update it first with 1.12.204", message)
+        self.assertIn("older than 1.12.0: update it first with 1.12.205", message)
         self.assertEqual(code, 1)
 
     def test_comparison_is_numeric_not_lexical(self):

@@ -761,8 +761,10 @@ def checked_lead(doc: Doc, rel: str, hides: Iterable[str] = ()
 
 def _tight_with(above: str, first: str) -> bool:
     """Whether `first` follows `above` with no blank line between: a list
-    item under a list item, or a table row under a table row."""
-    return bool(LIST_RE.match(above)
+    item under a list item, or a table row under a table row. A table
+    under a list item is no table in Obsidian, so it gets its blank line
+    (#998)."""
+    return bool((LIST_RE.match(above) and LIST_RE.match(first))
                 or (above.lstrip().startswith("|")
                     and first.lstrip().startswith("|")))
 
