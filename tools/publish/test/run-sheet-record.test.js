@@ -49,8 +49,8 @@ const skeleton = () => FM + R.TABLE_LOG_SECTIONS.map((s) => `\n## ${s}\n${s === 
 describe('the Table Log writer', () => {
   it("the sections are vault_write's", () => {
     assert.deepStrictEqual(R.TABLE_LOG_SECTIONS, pySections());
-    // 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual(R.TABLE_LOG_SECTIONS.length, 18);
+    // 19 since the Stage added Scenes made at the table, not saved; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
+    assert.strictEqual(R.TABLE_LOG_SECTIONS.length, 19);
     assert.match(PY, /TABLE_LOG_VITALS_HEAD = "\\n\| Who \| HP \| Conditions \|\\n\| --- \| --- \| --- \|\\n"/);
   });
 
@@ -67,6 +67,28 @@ describe('the Table Log writer', () => {
       '- Vitals for [[Guard]] 2: HP 3/11; no longer in the Plan',
     ]);
     assert.ok(!lines.some((l) => l.includes('b-gone')), 'never the key');
+  });
+
+  it('unsaved table scenes appear in the night\'s summary; saved ones do not', () => {
+    const s = fresh();
+    s.scenes = {
+      'table-1': { name: 'The Docks', made: 'table', place: 'Locations/The Gate.md', people: ['Characters/NPCs/Guard.md', 'Mahouts'], hidden: ['Mahouts'], pcs: [ADA], things: ['Brass key'], backdrop: 'Images/docks.png', savedTo: null },
+      'table-2': { name: 'Saved already', made: 'table', savedTo: 'Chapters/Chapter 1/Scenes/Saved already.md', people: [] },
+      'prep-1': { name: 'From the Plan', made: 'prep', people: ['Characters/NPCs/Guard.md'] },
+    };
+    const lines = sectionsOf(body(s)).get('Scenes made at the table, not saved').trim().split('\n');
+    assert.strictEqual(lines.length, 1);
+    assert.match(lines[0], /^- The Docks/);
+    for (const bit of ['place: [[The Gate]]', 'people: [[Guard]], Mahouts (hidden)', 'PCs: [[Ada Moss]]', 'things: Brass key', 'backdrop: Images/docks.png']) assert.ok(lines[0].includes(bit), bit);
+    assert.ok(!body(s).includes('Saved already') && !body(s).includes('From the Plan'));
+  });
+
+  it('a table file with no scenes, or an odd one, offers nothing and never throws', () => {
+    for (const scenes of [undefined, null, [], 'x', { a: null, b: 5, c: { made: 'table' } }]) {
+      const s = fresh();
+      if (scenes !== undefined) s.scenes = scenes;
+      assert.strictEqual(sectionsOf(body(s)).get('Scenes made at the table, not saved').trim(), scenes && scenes.c ? '- (unnamed scene)' : '');
+    }
   });
 
   it('an untouched session writes 16 bare headings', () => {
@@ -224,7 +246,7 @@ describe('the Table Log writer', () => {
     const b = R.tableLogBody(m, s, OPTS);
     const r = readTableLog(b);
     // 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.deepStrictEqual([...r.sections.keys()].length, 18);
+    assert.deepStrictEqual([...r.sections.keys()].length, 19);
     assert.deepStrictEqual(r.vitals.map((v) => [v.who, v.hpNow, v.hpMax, v.conditions]), [
       ['Ada Moss', 9, 30, 'Winded'], ['Guard', 4, 11, ''], ['Guard', 7, 11, '']]);
     assert.deepStrictEqual(r.vitals.map((v) => v.copy), [null, null, 2]);
@@ -252,7 +274,7 @@ describe('the Table Log writer', () => {
     const r = readTableLog(b);
     assert.deepStrictEqual(r.vitals.map((v) => [v.who, v.conditions]), [['Ada Moss', 'Winded'], ['Ben Hart', '']]);
     // 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual([...r.sections.keys()].length, 18);
+    assert.strictEqual([...r.sections.keys()].length, 19);
   });
 
   it('an ambiguous stem is linked by path', () => {
