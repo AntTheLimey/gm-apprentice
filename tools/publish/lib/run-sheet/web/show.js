@@ -114,6 +114,15 @@
       // a picture or place Shown puts the panel up, as a person Shown does
       if (p.backdrop) { p.open = true; delete p.hidden; }
     },
+    // What a panel shows the players, part by part (Ant, 2026-12-02: "show/hide the PCs, the NPCs, or everything"):
+    // `part` pcs, npcs or all, `on` false to hide it. Only the asking changes: who stands there and what was Shown are
+    // kept, so turning a part back on puts it back as it was. Kept by position, as Place on panel is.
+    panelPart(s, a) {
+      if (typeof a.group !== 'string' || !a.group || !['pcs', 'npcs', 'all'].includes(a.part)) return;
+      const p = panelOf(s, a.group);
+      const key = { pcs: 'pcsOff', npcs: 'npcsOff', all: 'allOff' }[a.part];
+      if (a.on) delete p[key]; else p[key] = true;
+    },
     // Place on panel, off or on. Kept by position, so it holds for PCs who arrive later.
     placeOff(s, a) {
       if (!a.group) return;

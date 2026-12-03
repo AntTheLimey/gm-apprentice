@@ -9,6 +9,13 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.202] - 2026-12-02
+
+### Added
+
+- Run sheet: each panel in the Players' screen preview has PCs, NPCs and All switches, so you can show the players a map without the faces on it, or take the whole panel down and put it back as it was.
+- Run sheet: clicking a PC who is already on a scene's Here strip takes them off it to Not placed yet, for a PC placed by accident.
+
 ## [1.12.201] - 2026-12-02
 
 ### Changed

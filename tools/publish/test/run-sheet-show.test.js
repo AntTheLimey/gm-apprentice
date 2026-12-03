@@ -136,6 +136,42 @@ describe('showing things to the players', () => {
     assert.equal(u.panels[FIGHT.key].open, true, 'the fight shows on it: it stays');
   });
 
+  it('panelPart (Ant, 2026-12-02): PCs, NPCs or All off on a panel hide that part from the players and keep it; on puts it back', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const view = (st) => forPlayers(model, st, { picId: () => 'id' });
+    let s = act(move(move(fresh(), ADA, FIGHT), BEN, FIGHT), { type: 'show', group: FIGHT.key, note: GILT, on: true });
+    const panel = (st) => view(st).panels.find((p) => p.pcs.length || p.people.length || p.backdrop);
+    assert.equal(panel(s).pcs.length, 2);
+    assert.equal(panel(s).people.length, 1);
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'pcs', on: false });
+    assert.equal(s.panels[FIGHT.key].pcsOff, true);
+    assert.deepEqual(view(s).panels[0].pcs, [], 'the PCs\' faces leave the panel');
+    assert.equal(view(s).panels[0].people.length, 1, 'the NPC stays');
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'npcs', on: false });
+    assert.deepEqual(view(s).panels[0].people, [], 'the NPCs leave too');
+    assert.deepEqual(s.panels[FIGHT.key].people, [GILT], 'what was Shown is kept');
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'pcs', on: true });
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'npcs', on: true });
+    assert.equal(view(s).panels[0].pcs.length, 2, 'back as it was');
+    assert.equal(view(s).panels[0].people.length, 1);
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'all', on: false });
+    assert.equal(view(s).panels.length, 0, 'All off: the panel is off the players\' screen');
+    assert.equal(Show.groupsOf(model, s, { open: true }).length, 1, 'the GM page still lists it');
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'all', on: true });
+    assert.equal(view(s).panels[0].pcs.length, 2, 'All on: everything back');
+    assert.equal(view(s).panels[0].people.length, 1);
+    // nonsense changes nothing
+    assert.deepEqual(act(s, { type: 'panelPart', group: FIGHT.key, part: 'maps', on: false }).panels, s.panels);
+    assert.deepEqual(act(s, { type: 'panelPart', part: 'pcs', on: false }).panels, s.panels);
+  });
+
+  it('a PC placed by accident comes off the scene to Not placed yet (Ant, 2026-12-02)', () => {
+    let s = move(move(fresh(), ADA, FIGHT), BEN, FIGHT);
+    s = act(s, { type: 'move', pc: BEN, to: 'off' });
+    assert.equal(s.positions[BEN], undefined, 'Ben is placed nowhere');
+    assert.deepEqual(Show.groupsOf(model, s)[0].pcs, [ADA], 'Ada still stands there');
+  });
+
   // CodeRabbit, #924: Show of a place puts its place back on a panel that Place on panel had turned off
   it('openPanel with a place clears Place on panel off; without one it leaves it', () => {
     let s = act(fresh(), { type: 'placeOff', group: FIGHT.key, on: true });

@@ -1500,7 +1500,7 @@
         // the group standing here can be moved on, to any place (F13)
         const position = spot ? spot.key : b.key;
         const move = gs.some((g) => g.key === position) ? moveBoxHTML(position, 'here') : '';
-        return `<div class="here-strip">${label ? `<span class="sl">${label}</span>` : 'Here:'} ${pcs().map((p) => `<button class="pcb ${at.includes(p) ? 'on' : ''}" data-move="${esc(p.note)}" data-to="${esc(to)}" type="button" title="Put ${esc(p.name)} here" aria-pressed="${at.includes(p)}">${face(p.note)}${esc(first(p.name))}</button>`).join('')} <button data-all="${esc(to)}" type="button">Everyone</button>${own ? `<span class="pv-btns">${own}</span>` : ''}${move}</div>`;
+        return `<div class="here-strip">${label ? `<span class="sl">${label}</span>` : 'Here:'} ${pcs().map((p) => `<button class="pcb ${at.includes(p) ? 'on' : ''}" data-move="${esc(p.note)}" data-to="${esc(to)}" type="button" title="${at.includes(p) ? `${esc(p.name)} is here. Click: take them off this scene (not placed)` : `Put ${esc(p.name)} here`}" aria-pressed="${at.includes(p)}">${face(p.note)}${esc(first(p.name))}</button>`).join('')} <button data-all="${esc(to)}" type="button">Everyone</button>${own ? `<span class="pv-btns">${own}</span>` : ''}${move}</div>`;
       };
       h += hub ? b.spots.map((s) => strip(s, s.note ? link(s.note, s.name) : esc(s.name))).join('') : strip(null, '');
     }
@@ -1942,7 +1942,13 @@
       const inFight = fk.includes(g.key);
       // one ✕ a panel (Ant, Session 17: two ✕ read as the same, and a panel PCs stood at had none): it all comes off
       const close = inFight ? ' <span class="note">· in the fight</span>' : ` <button type="button" class="mini" data-pclose="${esc(g.key)}" title="Take this panel off the players' screen">✕</button>`;
-      return `<li class="${g.key === f ? 'focus' : ''}"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a>${alone}${g.key === f ? ' <span class="note">· Show goes here</span>' : ''}${back}${close}</li>`;
+      // what the players see on it, part by part: PCs, NPCs, or all of it (Ant, 2026-12-02); All stays on in a fight
+      const tog = (part, key, label, title) => {
+        const on = pn[key] !== true;
+        return `<button type="button" class="mini ptog ${on ? 'on' : ''}" data-ppart="${part}" data-pg="${esc(g.key)}" aria-pressed="${on}" title="${title}${on ? ': on the players\' screen. Click: hide' : ': hidden. Click: show'}">${label}</button>`;
+      };
+      const parts = `<span class="ptogs">${tog('pcs', 'pcsOff', 'PCs', 'The PCs\' faces')}${tog('npcs', 'npcsOff', 'NPCs', 'The NPCs and creatures')}${inFight ? '' : tog('all', 'allOff', 'All', 'This whole panel')}</span>`;
+      return `<li class="${g.key === f ? 'focus' : ''}"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a>${alone}${g.key === f ? ' <span class="note">· Show goes here</span>' : ''}${back}${close}${parts}</li>`;
     }).join('')}</ul>`;
   }
   // The notes behind a view panel's people, as forPlayers keeps them: the panel's own list, people only, once each.
@@ -2956,9 +2962,13 @@
     if (t.id === 'threadsFresh') { G.threads = undefined; loadThreads(true); update(); return; }
     if (t.id === 'newPlaceGo') { const i = $('#newPlace'); const v = i ? i.value : ''; if (i) i.value = ''; addPlaceNow(v); return; }
     if (d.pclose) { act({ type: 'closePanel', group: d.pclose }); return; }
+    if (d.ppart) { act({ type: 'panelPart', group: d.pg, part: d.ppart, on: t.getAttribute('aria-pressed') !== 'true' }); return; }
     if (d.popen) { touch(d.popen); act({ type: 'openPanel', group: d.popen }); return; }
     if (d.movepick) { moveGroup(d.moveg, { note: d.movepick }); return; }
     if (d.movenew !== undefined) { moveGroup(d.moveg, { name: d.movenew }); return; }
+    // a PC already here, clicked again, comes off the scene to Not placed yet (Ant, 2026-12-02: placed by accident,
+    // nowhere to put them yet); the state's move to 'off' is that
+    if (d.move && t.classList.contains('pcb') && t.getAttribute('aria-pressed') === 'true') { act({ type: 'move', pc: d.move, to: 'off' }); return; }
     if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to }); return; }
     if (d.all) { const to = JSON.parse(d.all); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'moveAll', pcs: pcs().map((p) => p.note), to }); return; }
     if (d.wpick) {
