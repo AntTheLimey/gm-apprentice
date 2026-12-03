@@ -5150,16 +5150,22 @@ def package_link(raw: Any) -> str:
 
 
 def _unquote(token: str) -> str:
-    return token[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+    return re.sub(r'\\(["\\])', r"\1", token[1:-1])
 
 
 def _add_links(have: list[str], new: list[str]) -> list[str]:
-    """`have` plus the links of `new` it lacks (NFC, case-folded)."""
-    seen = {nfc(x).casefold() for x in have}
+    """`have` verbatim plus the links of `new` whose target it lacks (NFC,
+    case-folded; `|alias`, `#heading` and plain items count by target)."""
+    def targets(item: str) -> set[str]:
+        return {nfc(t).casefold() for t in vl.link_targets(item)}
+
+    seen: set[str] = set()
+    for item in have:
+        seen |= targets(item)
     out = list(have)
     for link in new:
-        if nfc(link).casefold() not in seen:
-            seen.add(nfc(link).casefold())
+        if not targets(link) <= seen:
+            seen |= targets(link)
             out.append(link)
     return out
 
@@ -5279,24 +5285,28 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     have = vl.extract_frontmatter(note) or {}
     changes: list[str] = []
 
-    def merge(have_links: list[str], field: str) -> list[str]:
-        merged = _add_links([f"[[{t}]]" for t in have_links], new[field])
-        added = merged[len(have_links):]
-        if added:
-            changes.append(f"{field} + {', '.join(added)}")
+    def merge(old: list[str], field: str) -> list[str]:
+        merged = _add_links(old, new[field])
+        if merged[len(old):]:
+            changes.append(f"{field} + {', '.join(merged[len(old):])}")
         return merged
 
     if place is None:
         for field in PACKAGE_LISTS:
             if not new[field]:
                 continue
-            merged = merge(vl.link_targets(have.get(field)), field)
-            if len(merged) > len(vl.link_targets(have.get(field))):
-                set_block(fm, field, *link_list([bare_link(x)
-                                                 for x in merged]))
-        if backdrop and str(have.get("backdrop") or "").strip() != backdrop:
+            was = have.get(field)
+            old = [str(x) for x in (was if isinstance(was, list) else [was])
+                   if x not in (None, "")] if was else []
+            merged = merge(old, field)
+            if len(merged) > len(old):
+                set_block(fm, field, "",
+                          [f"  - {vl.yaml_scalar(x)}" for x in merged])
+        was_bd = str(have.get("backdrop") or "").strip()
+        if backdrop and was_bd != backdrop:
             set_block(fm, "backdrop", vl.yaml_scalar(backdrop))
-            changes.append(f"backdrop {backdrop}")
+            changes.append(f"backdrop {was_bd} -> {backdrop}" if was_bd
+                           else f"backdrop {backdrop}")
     else:
         places = read_places(fm, rel)
         key = next((k for k in places
@@ -5309,9 +5319,12 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
                 changes.append(f"places {key} {field} + "
                                f"{', '.join(merged[len(old):])}")
             data[field] = merged
-        if backdrop and data.get("backdrop") != backdrop:
+        was_bd = data.get("backdrop") or ""
+        if backdrop and was_bd != backdrop:
             data["backdrop"] = backdrop
-            changes.append(f"places {key} backdrop {backdrop}")
+            changes.append(f"places {key} backdrop {was_bd} -> {backdrop}"
+                           if was_bd else
+                           f"places {key} backdrop {backdrop}")
         if changes:
             set_block(fm, "places", *places_block(places))
     if made_at and str(have.get("made_at") or "").strip() != made_at:
