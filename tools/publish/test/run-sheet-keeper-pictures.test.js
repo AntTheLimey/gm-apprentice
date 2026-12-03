@@ -30,11 +30,14 @@ Object.assign(NOTES, {
   'Locations/Docks.md': '---\ntype: location\n---\n\n![[ref-and-npc.png]]\n',
   'Scenes/Docks_Scene.md': '---\ntype: scene\npublished: false\n---\n\n![[scene-only.png]]\n',
   'Locations/Hidden_Gate.md': '---\ntype: location\nwithheld: true\nportrait: hidden-face.png\n---\n\nA gate.\n',
+  'NPCs/Hidden_Npc.md': '---\ntype: npc\nwithheld: true\nportrait: npc-face.png\nunmasked_portrait: npc-true.png\n---\n\nHim.\n',
+  'Notes/Ref2.md': '---\ntype: reference\n---\n\n![alt text](../_attachments/md-img.png "title") <img src="_attachments/html%2Dimg.png" width="40"> ![web](https://example.com/web.png)\n',
+  'Maps/Md_Map (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![k](_attachments/map-md.png)\n',
   'Plans/Plan.md': '---\ntype: plan\n---\n\n![[plan-only.png]]\n',
 });
 const CONFIG = { exclude_sections: ['Secrets'], exclude_callouts: ['gm'] };
 const SHOWN = ['Maps/Vault_Map_Players.md', 'Maps/Cave.md', 'Maps/Stub.md', 'Maps/Sections.md', 'Maps/Copy.md'];
-const PICS = ['hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero'];
+const PICS = ['npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero'];
 function vault() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-'));
   made.push(dir);
@@ -67,6 +70,19 @@ describe('keeperPictures', () => {
   it('holds a picture only Keeper notes embed; one also in a published note, or only in an unpublished scene, is free', () => {
     for (const n of ['ref-only', 'withheld-body', 'plan-only']) assert.ok(k.has(pic(n)), n);
     for (const n of ['ref-and-npc', 'scene-only', 'hidden-face']) assert.ok(!k.has(pic(n)), n);
+  });
+  it('a picture the Stage offers is never held, though the Plan embeds it; one the Plan does not offer is', () => {
+    const idx = buildIndex(vault());
+    const both = keeperPictures({ notes: idx, shown: SHOWN, config: CONFIG, offered: [pic('plan-only')] });
+    assert.ok(!both.has(pic('plan-only')));
+    assert.ok(keeperPictures({ notes: idx, shown: SHOWN, config: CONFIG, offered: [] }).has(pic('plan-only')));
+  });
+  it('holds a withheld NPC\'s portraits; only a withheld place\'s own portrait is let through', () => {
+    assert.ok(k.has(pic('npc-face')) && k.has(pic('npc-true')));
+    assert.ok(!k.has(pic('hidden-face')));
+  });
+  it('reads markdown images and img tags as embeds, in notes and maps alike', () => {
+    for (const n of ['md-img', 'html-img', 'map-md']) assert.ok(k.has(pic(n)), n);
   });
   it('lists them and answers false for a stranger', () => {
     assert.ok(k.pictures instanceof Set && k.pictures.has(pic('cave-gm')));

@@ -220,7 +220,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     // the site's own settings decide what a players' map shows; unreadable, no map is shown (as read.js has it)
     let config = null;
     try { config = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps: vaultDeps }); } catch { config = null; }
-    const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config });
+    const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config,
+      offered: model ? (model.showablePics || []).concat(Object.values(model.docNotes || {}).map((d) => d && d.portrait).filter(Boolean)) : [] });
     keeperCache.set(idx, { model, keeper });
     return keeper;
   }
@@ -811,7 +812,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           if (!connCache.has(idx)) connCache.set(idx, connectionsOf(idx));
           connections = connCache.get(idx)(p);
         } catch (err) { log(`run sheet: connections for ${p} could not be worked out (${String(err.message).split('\n')[0]})`); }
-        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm), html: toHtml(body, idx), connections });
+        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm, p), html: toHtml(body, idx), connections });
       },
     },
     {
