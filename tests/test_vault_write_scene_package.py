@@ -96,6 +96,43 @@ class ScenePackage(unittest.TestCase):
             self.assertIn(want, text)
         self.assertEqual(text.count("[[note.png]]"), 2)
 
+    def test_existing_items_kept_verbatim(self):
+        scene = HEAD.replace("entities: []",
+                             'entities:\n  - "[[Roy|the Sergeant]]"\n  - Meg')
+        self.vault = make_vault(self, scene)
+        code, out = self.run_cmd({"entities": ["Roy", "Ann"]}, "--write")
+        self.assertEqual(code, 0, out)
+        text = self.text()
+        self.assertIn('"[[Roy|the Sergeant]]"', text)
+        self.assertIn('  - "Meg"', text)
+        self.assertNotIn('"[[Meg]]"', text)
+        self.assertEqual(text.count("[[Roy"), 1)
+        self.assertIn('"[[Ann]]"', text)
+
+    def test_place_items_kept_verbatim_and_backdrop_replace_row(self):
+        self.run_cmd({"entities": ["Roy|the Sergeant"], "backdrop": "a.png"},
+                     "--place", "Mill", "--write")
+        code, out = self.run_cmd({"entities": ["Roy"], "backdrop": "b.png"},
+                                 "--place", "Mill", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("[[Mill]] backdrop [[a.png]] -> [[b.png]]", out)
+        self.assertEqual(self.text().count("[[Roy"), 1)
+
+    def test_place_awkward_names_round_trip(self):
+        place = 'Margaret "Meg" Cavendish\'s Mill ä'
+        names = ["Roy's Register", "Wächter", 'Meg "Cavendish"']
+        for _ in range(2):
+            code, out = self.run_cmd({"entities": names}, "--place", place,
+                                     "--write")
+            self.assertEqual(code, 0, out)
+        code, out = self.run_cmd({"entities": ["New"]}, "--place", "Other",
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        text = self.text()
+        for n in names:
+            self.assertEqual(text.count(vw.vl.yaml_scalar(f"[[{n}]]")), 1)
+        self.assertIn(vw.vl.yaml_scalar(f"[[{place}]]") + ":", text)
+
     def test_unreadable_places_block_refused_untouched(self):
         odd = HEAD.replace("places: {}", 'places: {"[[A]]": {entities: []}}')
         self.vault = make_vault(self, odd)
