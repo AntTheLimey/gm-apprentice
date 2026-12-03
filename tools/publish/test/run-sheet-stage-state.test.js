@@ -195,6 +195,18 @@ describe('scene state', () => {
     assert.deepEqual(pv(act(quiet, { type: 'sceneUp', key: 'sn-11' })).panels.flatMap((p) => p.people), []);
   });
 
+  it('the scene name stays GM-side: the players see no heading or caption from it', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const key = 'sn-00ff00ff';
+    let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: ONE.key, spot: null } });
+    s = act(s, { type: 'sceneName', key, name: 'Zzyzx Ambush Secret' });
+    s = act(s, { type: 'scenePc', key, pc: ADA, on: true });
+    s = act(s, { type: 'sceneUp', key });
+    const v = forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'id' });
+    assert.equal(v.panels.length, 1);
+    assert.ok(!JSON.stringify(v).includes('Zzyzx'));
+  });
+
   it('a plan beat put up is never registered as an improvised one', () => {
     const s = act(fresh(), { type: 'sceneUp', key: ONE.key });
     assert.deepEqual(s.improvised, []);
