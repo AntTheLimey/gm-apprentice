@@ -1072,12 +1072,47 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       assert.match(carried.sceneNote, /Scenes\/.+\.md$/);
     });
 
-    it('⤢ Show the place alone puts the place up with no people; ↩ brings them back; they stay in the scene', async () => {
-      const run = await start('canticle');
-      const sc = run.model.scenes.find((x) => x.people.length >= 1 && !x.hub && x.place);
+    it('a picture file name with an apostrophe still draws in the preview; a person is not offered as a backdrop', async () => {
+      const run = await start('canticle', { edit: (vault) => {
+        write(vault, "_attachments/the lamp's room.png", makePng(8, 8));
+        write(vault, 'Locations/The Lamp Room.md', "---\ntype: location\nname: The Lamp Room\nportrait: the lamp's room.png\n---\n\n## Overview\n\nA room.\n");
+      } });
+      const sc = run.model.scenes.find((x) => x.place === 'Locations/The Lamp Room.md');
       await withPage({}, async (page) => {
         await open(page, run);
         await choose(page, sc.key);
+        await page.waitFor('!!document.querySelector("#dPrev img.pbg")');
+        const ok = await page.evaluate('(() => { const i = document.querySelector("#dPrev img.pbg"); return i.complete && i.naturalWidth > 0; })()');
+        assert.ok(ok, 'the picture loaded');
+        assert.ok(await page.evaluate('!!document.getElementById("dAlone")'), 'place alone is offered with a picture');
+        await tap(page, '#dAlone');
+        await page.waitFor('document.getElementById("dAlone").textContent.includes("people again")');
+        await settled(page);
+        const st = await server(run);
+        assert.ok(st.panels[sc.key].open);
+        assert.deepStrictEqual(st.panels[sc.key].people, [], 'the cast never went up');
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+      });
+    });
+
+    it('place alone is not offered when the scene has no picture', async () => {
+      const run = await start('canticle');
+      const sc = run.model.scenes.find((x) => !x.hub);
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await choose(page, sc.key);
+        await page.waitFor('!!document.getElementById("dUp")');
+        assert.strictEqual(await page.evaluate('!!document.getElementById("dAlone")'), false);
+      });
+    });
+
+    it('⤢ Show the place alone puts the place up with no people; ↩ brings them back; they stay in the scene', async () => {
+      const run = await start('canticle', { edit: pictures });
+      const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await choose(page, sc.key);
+        await page.waitFor('!!document.getElementById("dAlone")');
         await tap(page, '#dAlone');
         await page.waitFor('document.getElementById("dAlone").textContent.includes("Show the people again")');
         await settled(page);
@@ -1085,7 +1120,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         assert.ok(st.panels[sc.key].open, 'it is up');
         assert.strictEqual(st.panels[sc.key].npcsOff, true);
         assert.strictEqual(st.panels[sc.key].pcsOff, true);
-        assert.ok(st.scenes[sc.key].people.length >= 1, 'everyone stays in the scene');
+        assert.strictEqual(st.scenes[sc.key].people.length, sc.people.length, 'everyone stays in the scene');
         await tap(page, '#dAlone');
         await page.waitFor('document.getElementById("dAlone").textContent.includes("Show the place alone")');
         await settled(page);

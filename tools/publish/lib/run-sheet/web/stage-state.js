@@ -81,7 +81,7 @@
       const c = sceneOf(s, a.key, a);
       if (a.kind === 'thing') { add(c.things, a.note); return; }
       add(c.people, a.note);
-      if (isUp(s, a.key) && !c.hidden.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: true }, at); keepSwitches(s, a.key, c, at); }
+      if (isUp(s, a.key) && !c.alone && !c.hidden.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: true }, at); keepSwitches(s, a.key, c, at); }
     },
     sceneRemove(s, a, at) {
       if (!str(a.key) || !str(a.note)) return;
@@ -97,7 +97,7 @@
       if (!str(a.key) || !str(a.note)) return;
       const c = sceneOf(s, a.key, a);
       if (a.hidden) add(c.hidden, a.note); else c.hidden = drop(c.hidden, a.note);
-      if (isUp(s, a.key) && c.people.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: !a.hidden }, at); keepSwitches(s, a.key, c, at); }
+      if (isUp(s, a.key) && !c.alone && c.people.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: !a.hidden }, at); keepSwitches(s, a.key, c, at); }
     },
     // PCs planned for a scene that is not up.
     scenePc(s, a) {
@@ -135,9 +135,16 @@
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       c.alone = a.on === true;
-      if (isUp(s, a.key)) {
-        for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: !c.alone }, at);
+      if (c.alone && !isUp(s, a.key)) {
+        // one step: the panel comes up already bare, so no revision ever shows the people. `a.place`, `a.companions`
+        // are what ▶ would carry (the page knows them).
+        STAGE_HANDLERS.sceneUp(s, { key: a.key, made: a.made, ...(str(a.place) ? { place: a.place } : {}), ...(Array.isArray(a.companions) ? { companions: a.companions } : {}) }, at);
+        return;
       }
+      if (!isUp(s, a.key)) return;
+      for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: !c.alone }, at);
+      // back from alone: who the GM had showing comes back on the panel
+      if (!c.alone) for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
     },
     // No picture behind the scene while it keeps its place: the backdrop is cleared and the place's own picture is off.
     // `off` false brings the place's picture back (the chosen backdrop is not restored).
@@ -165,7 +172,7 @@
       if (str(a.place)) c.place = a.place;
       ensureBeat(s, a.key, c, at); // crew or not: a scene with nobody planned still needs its beat to be a panel
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
-      for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
+      if (!c.alone) for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
       if (move && c.pcs.length) {
         const to = { ...placeOfKey(a.key), title: c.name || '' };
         // `companions` (#982): which of the planned are the party's companions, as the page knows it
@@ -184,7 +191,7 @@
       const on = panel && Array.isArray(panel.people) ? panel.people : [];
       for (const note of on) { add(c.people, note); c.hidden = drop(c.hidden, note); }
       // up, a person the roster holds who is no longer on the panel was hidden there (the run sheet's Hide): still in the scene, hidden
-      if (panel && panel.open === true) for (const note of c.people) if (!on.includes(note)) add(c.hidden, note);
+      if (panel && panel.open === true && !c.alone) for (const note of c.people) if (!on.includes(note)) add(c.hidden, note);
       if (c.alone) for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: true }, at); // a panel kept bare comes back whole
       SH.closePanel(s, { group: a.key }, at);
       c.alone = false; // the place alone ends when the scene comes down
