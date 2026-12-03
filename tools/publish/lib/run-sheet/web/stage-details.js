@@ -29,7 +29,7 @@
     event: 'Events',
   };
   const PIC = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
-  const UI = { key: null, saving: false, saveNote: '', saveErr: '',  renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), timers: {} };
+  const UI = { key: null, saving: false, saveNote: '', saveErr: '',  renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), ok: {}, timers: {} };
 
   const M = () => P.model() || {};
   const S = () => P.state() || {};
@@ -82,6 +82,18 @@
   const keep = (hits) => { for (const h of hits || []) UI.known[h.path] = h; };
   const showable = (p) => { const i = info(p); return i.sure && !i.keeper; };
   const pictureOf = (p) => { const i = info(p); return i.portrait; };
+  // Whether the players' view would put this up (/api/showable: its own decision), asked once per path until the model
+  // changes. Unanswered counts as no: nothing is offered or outlined that the players may not see.
+  function okToShow(p) {
+    if (!p) return false;
+    if (p in UI.ok) return UI.ok[p] === true;
+    UI.ok[p] = null;
+    fetch(`/api/showable?path=${encodeURIComponent(p)}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).then((j) => { UI.ok[p] = !!(j && j.ok); P.render(); })
+      .catch(() => { delete UI.ok[p]; });
+    return false;
+  }
+  // a person is never a backdrop, whatever /api/showable says of them as a person
+  const pickable = (p) => showable(p) && info(p).kind !== 'People' && !!pictureOf(p) && okToShow(p);
 
   // ------------------------------------------------------------------ the scene as the table has it
   function view(key) {
@@ -169,8 +181,9 @@
   const face = (n) => { const pic = showable(n) ? pictureOf(n) : null; return `<span class="pfi" title="${esc(info(n).name)}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : esc(info(n).name.slice(0, 2))}</span>`; };
   function preview(v, behind) {
     const faces = v.planned.concat(v.people.filter((n) => !v.hidden.includes(n)));
-    const pic = behind && showable(behind) ? pictureOf(behind) : null;
-    return `<div class="prev" id="dPrev"${pic ? ` style="background-image:url('${esc(picUrl(pic))}')" data-pic="${esc(pic)}"` : ''}><span class="pl">What they'll see</span><div class="pf">${faces.slice(0, 14).map(face).join('')}${faces.length > 14 ? `<span class="pfi more">+${faces.length - 14}</span>` : ''}</div><span class="pn">${esc(v.name)}</span></div>`;
+    const pic = behind && pickable(behind) ? pictureOf(behind) : null;
+    // an <img>, not a CSS url('…'): a file name with an apostrophe would end the quotes
+    return `<div class="prev" id="dPrev"${pic ? ` data-pic="${esc(pic)}"` : ''}>${pic ? `<img class="pbg" src="${esc(picUrl(pic))}" alt="">` : ''}<span class="pl">What they'll see</span><div class="pf">${faces.slice(0, 14).map(face).join('')}${faces.length > 14 ? `<span class="pfi more">+${faces.length - 14}</span>` : ''}</div><span class="pn">${esc(v.name)}</span></div>`;
   }
   function header(v) {
     const nm = UI.renaming
@@ -179,7 +192,9 @@
     const go = v.up
       ? `<button type="button" class="pill on" id="dDown" title="Take it off the players' screen (it keeps everything)">■ Take it off their screen</button>`
       : `<button type="button" class="pill primary" id="dUp" title="Put it up for the players now">▶ Put it up for the players</button>`;
-    const alone = `<button type="button" class="pill" id="dAlone" aria-pressed="${v.alone}" title="${v.alone ? 'Show the people on the players\' screen again' : 'Show only the place\'s picture, over everything (the people stay in the scene)'}">${v.alone ? '↩ Show the people again' : '⤢ Show the place alone'}</button>`;
+    const here = v.pictureOff ? null : v.backdrop || v.place || null;
+    const canAlone = v.alone || (here && pickable(here));
+    const alone = !canAlone ? '' : `<button type="button" class="pill" id="dAlone" aria-pressed="${v.alone}" title="${v.alone ? 'Show the people on the players\' screen again' : 'Show only the place\'s picture, over everything (the people stay in the scene)'}">${v.alone ? '↩ Show the people again' : '⤢ Show the place alone'}</button>`;
     const done = v.saved && v.saved.now;
     const save = UI.saving ? `<button type="button" class="pill" id="dSave" disabled>Saving…</button>`
       : done ? `<button type="button" class="pill on" id="dSave" title="Write it to the vault again">✓ Saved to ${esc(stem(v.saved.path))} · Save again</button>`
@@ -192,16 +207,16 @@
     return `<button type="button" class="bth${p === current ? ' on' : ''}" data-back="${esc(p)}" aria-pressed="${p === current}" title="${p === current ? 'Behind the scene now' : `Put ${esc(i.name)} behind the scene`}"><img src="${esc(picUrl(i.portrait))}" alt=""><span>${esc(i.name.replace(/[-_]/g, ' '))}</span></button>`;
   }
   function behindRow(v, current) {
-    const own = uniq([v.place].concat(v.things, v.backdrop ? [v.backdrop] : [])).filter((p) => showable(p) && pictureOf(p));
+    const own = uniq([v.place].concat(v.things, v.backdrop ? [v.backdrop] : [])).filter(pickable);
     let h = `<div class="backrow"><span class="lab">Picture behind</span><div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
-    const placePic = v.place && showable(v.place) && pictureOf(v.place);
+    const placePic = v.place && pickable(v.place);
     if (placePic) {
       if (v.backdrop || v.pictureOff) h += `<button type="button" class="pill sm" id="dBackPlace">Back to the place</button>`;
       if (!v.pictureOff) h += `<button type="button" class="pill sm" id="dNoPic" title="No picture behind the scene (it keeps its place)">No picture</button>`;
     } else if (v.backdrop) h += `<button type="button" class="pill sm" id="dBackPlace">No picture</button>`;
     h += `<input id="backQ" class="q" placeholder="Find another picture…" value="${esc(UI.backQ)}" autocomplete="off" aria-label="Find another picture"></div>`;
     if (UI.backQ.trim() && UI.backHits) {
-      const found = UI.backHits.filter((x) => !x.keeper && x.portrait && !own.includes(x.path)).map((x) => x.path);
+      const found = UI.backHits.filter((x) => !x.keeper && x.portrait && !own.includes(x.path) && okToShow(x.path)).map((x) => x.path);
       h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || '<span class="none">No picture by that name.</span>'}</div>`;
     }
     return `${h}</div>`;
@@ -338,12 +353,11 @@
     else if (t.id === 'dBackPlace') { send(v.pictureOff ? { type: 'scenePictureOff', key, off: false } : { type: 'sceneBackdrop', key, note: null }); }
     else if (t.id === 'dNoPic') { send({ type: 'scenePictureOff', key, off: true }); }
     else if (t.id === 'dAlone') {
-      send({ type: 'scenePlaceAlone', key, on: !v.alone });
-      // alone is on the players' screen, so a scene not up goes up for it; asked first, so the people never flash up
-      if (!v.up && !v.alone) SC().putUp(key);
+      // one action: a scene not up comes up already bare (the reducer does it in one step), so the people never show
+      send({ type: 'scenePlaceAlone', key, on: !v.alone, ...(v.place ? { place: v.place } : {}), companions: (M().companions || []).map((c) => c.note) });
     } else if (t.id === 'dSave') save(key);
     else if (d.back != null) {
-      if (!showable(d.back)) return;
+      if (!pickable(d.back)) return;
       send({ type: 'sceneBackdrop', key, note: d.back === v.place ? null : d.back });
     } else if (who) crewOn(v, who, !isHere(v, who.note));
     else if (t.id === 'dAll' || t.id === 'dNone') crewAll(v, t.id === 'dAll');
@@ -408,7 +422,8 @@
   // ------------------------------------------------------------------ looks (kept here so the part is one file)
   const css = document.createElement('style');
   css.textContent = `
-#detail .prev { position: relative; height: 120px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel) center / cover no-repeat; margin-bottom: 8px; overflow: hidden; }
+#detail .prev { position: relative; height: 120px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); margin-bottom: 8px; overflow: hidden; }
+#detail .prev .pbg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #detail .prev .pl { position: absolute; top: 4px; left: 6px; font: 600 11px var(--mono); color: var(--muted); background: var(--panel); padding: 0 4px; border-radius: 3px; }
 #detail .prev .pf { position: absolute; bottom: 24px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px; }
 #detail .prev .pfi { width: 26px; height: 26px; border-radius: 50%; background: var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; overflow: hidden; color: var(--ink); }
@@ -460,6 +475,7 @@
   // ------------------------------------------------------------------ the part
   P.parts.push({
     name: 'details',
+    onModel() { UI.ok = {}; },
     render: draw,
     probe() {
       const key = P.selected ? P.selected() : null;
