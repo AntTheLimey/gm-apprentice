@@ -47,7 +47,7 @@
     const roster = c ? list(c.people) : list(m && m.people).map((x) => x && x.note).filter(Boolean);
     const hidden = new Set(c ? list(c.hidden) : list(m && m.hidden));
     const pcNotes = new Set(list(SP.model().pcs).map((p) => p.note));
-    const names = up ? list(panel.people) : roster.filter((n) => !hidden.has(n));
+    const names = up ? (window.RunSheetShow ? window.RunSheetShow.panelPeople(panel) : list(panel.people)) : roster.filter((n) => !hidden.has(n));
     const counts = c ? (isObj(c.counts) ? c.counts : {}) : Object.fromEntries(list(m && m.people).filter((x) => x && x.note && x.count > 1).map((x) => [x.note, x.count]));
     const seen = new Set();
     const people = [];

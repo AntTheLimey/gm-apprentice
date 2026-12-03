@@ -69,6 +69,14 @@
   }
 
   const STAGE_HANDLERS = {
+    // The run sheet's Show, with one addition: shown on a carried-over (`sn-`) or table-made (`t-`) scene that has no beat yet,
+    // it registers the scene's beat in the same step, so the panel is a group the players' screen has.
+    show(s, a, at) {
+      if (a && a.on && str(a.group) && !isPlanKey(a.group) && (/^(sn|t)-/.test(a.group) || (isObj(s.scenes) && isObj(s.scenes[a.group])))) {
+        ensureBeat(s, a.group, isObj(s.scenes) && isObj(s.scenes[a.group]) ? s.scenes[a.group] : {}, at);
+      }
+      SH.show(s, a, at);
+    },
     sceneName(s, a) {
       if (!str(a.key) || typeof a.name !== 'string') return;
       const name = a.name.trim();
@@ -81,7 +89,12 @@
       const c = sceneOf(s, a.key, a);
       if (a.kind === 'thing') { add(c.things, a.note); return; }
       add(c.people, a.note);
-      if (isUp(s, a.key) && !c.alone && !c.hidden.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: true }, at); keepSwitches(s, a.key, c, at); }
+      // roster only (final review): adding to a scene that is up never puts anyone on the players' screen. Show, the play
+      // button or the arrow back do that; a person already on the panel stays there
+      if (isUp(s, a.key)) {
+        const on = isObj(s.panels[a.key]) && Array.isArray(s.panels[a.key].people) && s.panels[a.key].people.includes(a.note);
+        if (!on) add(c.hidden, a.note);
+      }
     },
     sceneRemove(s, a, at) {
       if (!str(a.key) || !str(a.note)) return;

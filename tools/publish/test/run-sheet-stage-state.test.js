@@ -56,7 +56,10 @@ describe('scene state', () => {
     s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
     assert.deepEqual(s.panels[SPOT1].people, [GILT]);
     s = act(s, { type: 'sceneAdd', key: SPOT1, note: QUIET, kind: 'person' });
-    assert.deepEqual(s.panels[SPOT1].people, [GILT, QUIET], 'added while up goes on the panel');
+    assert.deepEqual(s.panels[SPOT1].people, [GILT], 'added while up is roster only: not on the panel');
+    assert.deepEqual(s.scenes[SPOT1].hidden, [QUIET]);
+    s = act(s, { type: 'show', group: SPOT1, note: QUIET, on: true });
+    assert.deepEqual(s.panels[SPOT1].people, [GILT, QUIET], 'Show puts them on');
     s = act(s, { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
     assert.deepEqual(s.panels[SPOT1].people, [QUIET], 'hidden comes off the panel');
     assert.ok(s.scenes[SPOT1].people.includes(GILT));
@@ -205,6 +208,19 @@ describe('scene state', () => {
     const v = forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'id' });
     assert.equal(v.panels.length, 1);
     assert.ok(!JSON.stringify(v).includes('Zzyzx'));
+  });
+
+  it('Show of one NPC on a carried-over scene that is not up registers its group: one panel with that NPC', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const key = 'sn-5a5a5a5a';
+    let s = act(fresh(), { type: 'sceneAdd', key, note: GILT, kind: 'person' });
+    s = act(s, { type: 'show', group: key, note: GILT, on: true });
+    assert.deepEqual(s.improvised.map((i) => i.key), [key]);
+    const v = forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'id' });
+    assert.equal(v.panels.length, 1);
+    assert.equal(v.panels[0].people.length, 1);
+    s = act(s, { type: 'show', group: ONE.key, note: QUIET, on: true });
+    assert.equal(s.improvised.length, 1, 'a Plan beat is never registered');
   });
 
   it('a plan beat put up is never registered as an improvised one', () => {

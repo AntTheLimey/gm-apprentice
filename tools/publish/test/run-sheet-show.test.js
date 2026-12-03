@@ -414,3 +414,14 @@ describe('showing things to the players', () => {
     assert.deepEqual(act(f, { type: 'hideBeat', group: SPOT1 }).panels[SPOT1].people, [GILT]);
   });
 });
+
+describe('panelPeople', () => {
+  const { panelPeople } = require('../lib/run-sheet/web/show');
+  it('is who the players see: none off the screen or with NPCs off', () => {
+    assert.deepEqual(panelPeople({ people: ['a', 'b'] }), ['a', 'b']);
+    assert.deepEqual(panelPeople({ people: ['a'], npcsOff: true }), []);
+    assert.deepEqual(panelPeople({ people: ['a'], allOff: true }), []);
+    assert.deepEqual(panelPeople({ people: ['a'], hidden: true }), []);
+    assert.deepEqual(panelPeople(null), []);
+  });
+});
