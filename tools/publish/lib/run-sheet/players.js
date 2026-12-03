@@ -171,7 +171,16 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       if (shown && shown.backdrop === null && !typedPlace(asked.backdrop) && asked.backdrop !== fightAt) back = own() || back;
       else back = shown || back;
     } else back = own() || back;
-    const seenPeople = new Set();
+    // the party's companions standing here (#982), beside the PCs: each by the one rule for a person on the players'
+    // screen (`person`: its own name, the withheld word, its unmasked self), never as a PC is named
+    const companions = new Set((model.companions || []).map((c) => c.note));
+    const party = [];
+    for (const note of Array.isArray(g.companions) ? g.companions : []) {
+      const p = companions.has(note) ? person(note) : null;
+      if (p) party.push({ name: p.name, pic: p.pic });
+    }
+    // one the GM also Showed as a person here is on the panel once, with the party
+    const seenPeople = new Set(Array.isArray(g.companions) ? g.companions.filter((n) => companions.has(n)) : []);
     const people = [];
     for (const note of Array.isArray(asked.people) ? asked.people : []) {
       if (seenPeople.has(note)) continue;
@@ -197,8 +206,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     }
     return {
       id: `p${i + 1}`,
-      // the GM's PCs or NPCs switch off on this panel (panelPart): those faces leave it, the place stays
+      // the GM's PCs or NPCs switch off on this panel (panelPart): those faces leave it, the place stays. The PCs switch is
+      // the party's: the companions standing here (#982) go with it
       pcs: asked.pcsOff === true ? [] : g.pcs.map(pcOut),
+      // only when a companion stands here and the party is on: a vault with none sends what it sent before
+      ...(party.length && asked.pcsOff !== true ? { party } : {}),
       people: asked.npcsOff === true ? [] : people,
       backdrop: back.backdrop,
       caption: back.caption,

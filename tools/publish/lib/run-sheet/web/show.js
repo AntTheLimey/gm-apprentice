@@ -12,7 +12,8 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
-  // The PCs who share a position, one group each: a beat, or a spot of a beat with more than one (a hub).
+  // The PCs who share a position, one group each: a beat, or a spot of a beat with more than one (a hub). The party's
+  // companions standing there are the group's `companions` (#982).
   // In run order (the Plan's beats, then the improvised ones; within a beat, the beat itself, then its
   // spots), so a panel stays put when a PC joins it. Off-screen, unplaced and gone PCs are in none.
   //
@@ -28,15 +29,20 @@
       const hub = spots.length > 1;
       const slots = [{ key: b.key, spot: null }].concat(hub ? spots.map((x) => ({ key: x.key, spot: x.key })) : []);
       for (const slot of slots) {
-        const pcs = (model.pcs || []).filter((p) => {
+        const standing = (p) => {
           const pos = positions[p.note];
           if (!pos || pos.off || pos.beat !== b.key) return false;
           const at = hub && pos.spot && spots.some((x) => x.key === pos.spot) ? pos.spot : null;
           return at === slot.spot;
-        }).map((p) => p.note);
+        };
+        const pcs = (model.pcs || []).filter(standing).map((p) => p.note);
+        // the party's companions standing here (#982) go with the group; they make none of their own (no PC, no scene: it
+        // happens off camera), so a companion placed alone shows only on a panel the GM put up there. The key is there
+        // only when one stands here, so a vault with none reads as before.
+        const companions = (model.companions || []).filter(standing).map((p) => p.note);
         // `hidden` (Ant, Session 17): the GM took it off the players' screen with PCs still there; the page lists it to bring
         // back, the players' view leaves it out. All off (panelPart) is the same to both pages: one rule (both reviews)
-        if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs, ...(isObj(asked[slot.key]) && (asked[slot.key].hidden === true || asked[slot.key].allOff === true) ? { hidden: true } : {}) });
+        if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs, ...(companions.length ? { companions } : {}), ...(isObj(asked[slot.key]) && (asked[slot.key].hidden === true || asked[slot.key].allOff === true) ? { hidden: true } : {}) });
       }
     }
     return groups;

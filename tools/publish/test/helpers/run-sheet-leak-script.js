@@ -19,6 +19,7 @@ const ADA = 'Characters/PCs/Ada Moss.md';
 const BEN = 'Characters/PCs/Ben Hart.md';
 const PARTY = [ADA, BEN];
 const GILT = 'Characters/NPCs/Masked Gilt.md';
+const LUCAN = 'Characters/NPCs/Lucan Grey.md';
 const ABBOT = 'Characters/NPCs/Hidden Abbot.md';
 const WYRM = 'Creatures/Glacier Wyrm.md';
 const MEPHIT = 'Creatures/Ice Mephit.md';
@@ -72,6 +73,17 @@ const STEPS = [
         { type: 'move', pc: ADA, to: { beat: gate(t).key, spot: null, title: gate(t).title } },
         { type: 'move', pc: BEN, to: { beat: hub(t).key, spot: gateHouse(t).key, title: hub(t).title } },
       ]);
+    },
+  },
+  {
+    // #982: the party's companion placed with Ada goes up with her, by its own name and nothing else (its gm alias, its
+    // GM notes stay back)
+    name: '1b the party\'s companion placed with Ada',
+    allow: ['Lucan Grey'],
+    run: async (t) => {
+      await t.send([{ type: 'move', pc: LUCAN, to: { beat: gate(t).key, spot: null, title: gate(t).title } }]);
+      const v = await t.view();
+      if (!v.panels.some((p) => (p.party || []).some((x) => x.name === 'Lucan Grey'))) throw new Error(`the companion is not up with Ada: ${JSON.stringify(v.panels)}`);
     },
   },
   {

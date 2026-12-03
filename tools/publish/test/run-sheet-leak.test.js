@@ -225,6 +225,8 @@ function matcher(x) {
 // ---- the players' whitelist ----
 const VIEW_KEYS = ['campaign', 'layout', 'panels'].sort();
 const PANEL_KEYS = ['backdrop', 'caption', 'id', 'order', 'pcs', 'people'].sort();
+// #982 added `party` on purpose, only on a panel where one of the party's companions stands: each a person's name and pic
+const PARTY_PANEL_KEYS = [...PANEL_KEYS, 'party'].sort();
 const WHO_KEYS = ['name', 'pic'];
 // #897 b changed this on purpose: `title`, the order's heading before round 1 in the system's words (a fixed word of
 // the system's description, never the state's or a note's)
@@ -245,9 +247,10 @@ function checkShape(view, where) {
   assert.deepEqual(keys(view), VIEW_KEYS, `${where}: view keys`);
   assert.ok(['none', 'n1', 'n2', 'n4', 'n6', 'n8', 'n9'].includes(view.layout), `${where}: layout`);
   for (const p of view.panels) {
-    assert.deepEqual(keys(p), PANEL_KEYS, `${where}: panel keys`);
+    assert.deepEqual(keys(p), 'party' in p ? PARTY_PANEL_KEYS : PANEL_KEYS, `${where}: panel keys`);
+    if ('party' in p) assert.ok(Array.isArray(p.party) && p.party.length > 0, `${where}: a party list is never empty`);
     assert.ok(p.backdrop === null || PIC.test(p.backdrop), `${where}: backdrop ${p.backdrop}`);
-    for (const w of p.pcs.concat(p.people)) {
+    for (const w of p.pcs.concat(p.people, p.party || [])) {
       assert.deepEqual(keys(w), WHO_KEYS, `${where}: person keys`);
       assert.ok(w.pic === null || PIC.test(w.pic), `${where}: pic ${w.pic}`);
     }
@@ -362,6 +365,7 @@ describe('the players\' screen leak test', () => {
         vault,
         id: () => `lk-${++seq}`,
         state: async () => { const r = await req(port, 'GET', '/api/state'); return { state: r.json.state, rev: r.json.rev }; },
+        view: async () => (await req(port, 'GET', '/api/players/view')).json,
         send: async (actions) => {
           const r = await req(port, 'POST', '/api/actions', { stateId, base: 0, actions: actions.map((a) => ({ id: `lk-${++seq}`, ...a })) });
           assert.equal(r.status, 200, r.text);
@@ -387,7 +391,7 @@ describe('the players\' screen leak test', () => {
         },
         missingPicture: async (rel) => {
           const v = (await req(port, 'GET', '/api/players/view')).json;
-          const urls = v.panels.flatMap((p) => [p.backdrop, ...p.pcs.map((x) => x.pic), ...p.people.map((x) => x.pic)]).filter(Boolean);
+          const urls = v.panels.flatMap((p) => [p.backdrop, ...p.pcs.map((x) => x.pic), ...p.people.map((x) => x.pic), ...(p.party || []).map((x) => x.pic)]).filter(Boolean);
           const url = urls.find((u) => picPath(u) === rel);
           assert.ok(url, `${rel} is on the view`);
           const keep = fs.readFileSync(path.join(vault, ...rel.split('/')));

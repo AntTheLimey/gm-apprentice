@@ -29,7 +29,7 @@
   function face(who, cls) {
     const pic = picOf(who && who.pic);
     // a person with no picture: their initials (a foe's group, "Security Guard ×5": SG, #897 b), a PC the silhouette
-    const mono = cls === 'person' && !pic ? monoOf(String((who && who.name) || '').replace(/\s*\u00d7\d+$/, '')).mono : '';
+    const mono = String(cls).split(' ').includes('person') && !pic ? monoOf(String((who && who.name) || '').replace(/\s*\u00d7\d+$/, '')).mono : '';
     const blank = mono ? `<span class="face mono" aria-hidden="true">${esc(mono)}</span>` : '<span class="face ph" aria-hidden="true"></span>';
     return `<div class="tile ${cls}">${pic ? `<img class="face" src="${pic}" alt="">` : blank}<span class="nm">${esc(who && who.name)}</span></div>`;
   }
@@ -104,7 +104,8 @@
     const bg = picOf(p.backdrop);
     const cap = p.caption ? `<div class="cap">${esc(p.caption)}</div>` : '';
     const scene = `<div class="scene">${bg ? `<img class="bg" src="${bg}" alt="">` : ''}`
-      + `<div class="pcs">${(p.pcs || []).map((x) => face(x, 'pc')).join('')}</div><div class="gap"></div>`
+      // the party's companions (#982) stand with the PCs, each drawn as a person is (no picture: their initials)
+      + `<div class="pcs">${(p.pcs || []).map((x) => face(x, 'pc')).join('')}${(Array.isArray(p.party) ? p.party : []).map((x) => face(x, 'person comp')).join('')}</div><div class="gap"></div>`
       + `<div class="ppl">${(p.people || []).map((x) => face(x, 'person')).join('')}</div>${cap}</div>`;
     return `<article class="panel">${scene}</article>`;
   }

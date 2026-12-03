@@ -34,6 +34,7 @@ const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
 const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
+const { readCompanions } = require('./companions');
 const { readSeen } = require('./seen');
 const { placeKey } = require('./keys');
 const { SIDES_SET } = require('./record');
@@ -99,8 +100,8 @@ function completeness(planBody, model, { resolve } = {}) {
       default: return [prepOf(title)];
     }
   };
-  // A party PC is on the page in its own row, whichever section links it.
-  const party = (m.pcs || []).map((p) => p.note);
+  // A party PC is on the page in its own row, whichever section links it; a companion is on it too, in the Here strips (#982).
+  const party = (m.pcs || []).map((p) => p.note).concat((m.companions || []).map((c) => c.note));
   const out = [];
   const seen = new Set();
   for (const sec of pt.sections(planBody, 2)) {
@@ -440,6 +441,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     brief: { overview: joined('overview'), world: joined('world'), stops: joined('stops') },
     handouts: handoutsRead.handouts,
     pcs: pcsRead.pcs,
+    // the party's companions (#982): every living `companion: true` npc or creature, placed on a scene as a PC is
+    companions: readCompanions(index),
     partyFrom: own.from,
     unmatchedPcLines: pcsRead.unmatched,
     beats,
