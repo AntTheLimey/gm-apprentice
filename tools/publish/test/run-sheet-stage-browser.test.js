@@ -14,6 +14,8 @@ const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { copyRecordFixture } = require('./helpers/record-fixture');
+const RS = require('../lib/run-sheet/web/state');
+const FM = require('../lib/run-sheet/web/fight-math');
 
 const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
 const VAULTS = {
@@ -196,6 +198,169 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
       const pins = await box(page, 'details[data-sec=pins] > summary');
       assert.ok(pins.top >= find.bottom - 1 && pins.top - find.bottom < 40, `Pinned at ${pins.top}, Find ends ${find.bottom}`);
       assert.ok(Math.abs(pins.left - find.left) <= 2);
+    });
+  });
+});
+
+const post = async (run, url, body) => (await fetch(`${run.base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: run.base }, body: JSON.stringify(body) })).json();
+const getState = async (run) => (await fetch(`${run.base}/api/state`)).json();
+
+describe('Preview, the mirror of the players\' screen', { skip: browserSkip() }, () => {
+  it('Preview is closed until pressed, floats, drags by its bar, resizes, remembers', async () => {
+    const run = await start('snowbound');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      assert.strictEqual(await visible(page, '#preview'), false, 'closed at first');
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("iframe").length === 0 || !document.querySelector("iframe").getAttribute("src")'), true, 'nothing loaded while closed');
+      await tap(page, '#previewBtn');
+      await page.waitFor(`(() => { const e = document.getElementById("preview"); return e && !e.hidden; })()`);
+      assert.strictEqual(await page.evaluate('getComputedStyle(document.getElementById("preview")).position'), 'fixed');
+      // it is the real players' page, framed
+      await page.waitFor(`(() => { const f = document.querySelector("#preview iframe"); try { return f.contentDocument && f.contentDocument.title && f.contentDocument.body.children.length > 0; } catch (e) { return false; } })()`);
+      assert.strictEqual(await page.evaluate('document.querySelector("#preview iframe").getAttribute("src")'), '/players');
+      // drag by the bar
+      const b0 = await box(page, '#pvbar');
+      await page.drag(b0.x + 60, b0.y + b0.height / 2, b0.x - 140, b0.y + 160);
+      const b1 = await box(page, '#preview');
+      assert.ok(Math.abs(b1.left - (b0.left - 200)) <= 3, `moved left by 200: ${b0.left} -> ${b1.left}`);
+      assert.ok(b1.top > b0.top + 100, `moved down: ${b0.top} -> ${b1.top}`);
+      // resize from the corner
+      const g = await box(page, '#pvgrip');
+      await page.drag(g.x + g.width / 2, g.y + g.height / 2, g.x + g.width / 2 + 120, g.y + g.height / 2 + 60);
+      const b2 = await box(page, '#preview');
+      assert.ok(Math.abs(b2.width - b1.width - 120) <= 3, `wider by ${b2.width - b1.width}`);
+      assert.ok(Math.abs(b2.left - b1.left) <= 1, 'the corner grows it, the top left stays');
+      const shape = await page.evaluate('(() => { const v = document.getElementById("pvview").getBoundingClientRect(); return v.width / v.height; })()');
+      assert.ok(Math.abs(shape - 16 / 9) < 0.03, `the screen keeps its shape: ${shape}`);
+      // remembered in the layout key, which stays the page's only key
+      assert.deepStrictEqual(await stored(page), ['stage:layout']);
+      const kept = await page.evaluate('JSON.parse(localStorage.getItem("stage:layout")).preview');
+      assert.ok(Math.abs(kept.x - b2.left) <= 1 && Math.abs(kept.y - b2.top) <= 1 && Math.abs(kept.w - b2.width) <= 1, JSON.stringify(kept));
+      // close, reload: still closed; pressed again it comes back where it was and as big
+      await tap(page, '#pvclose');
+      await page.waitFor('document.getElementById("preview").hidden');
+      await page.reload();
+      await ready(page);
+      assert.strictEqual(await visible(page, '#preview'), false);
+      await tap(page, '#previewBtn');
+      await page.waitFor('!document.getElementById("preview").hidden');
+      const b3 = await box(page, '#preview');
+      assert.ok(Math.abs(b3.left - b2.left) <= 1 && Math.abs(b3.top - b2.top) <= 1 && Math.abs(b3.width - b2.width) <= 1, `remembered ${q(b2)} vs ${q(b3)}`);
+      // the layout's own keys were not lost by saving the preview's
+      await tap(page, '#lfold');
+      assert.ok((await page.evaluate('JSON.parse(localStorage.getItem("stage:layout"))')).preview, 'the preview survives a layout save');
+      assert.deepStrictEqual((await open(page, run)).errors, []);
+    });
+  });
+
+  it('it shows the turn order when a fight runs', async () => {
+    const run = await start('snowbound');
+    const model = run.model;
+    const st0 = await getState(run);
+    const derived = RS.derive(model, st0.state);
+    const beat = model.beats.find((b) => (b.foes || []).length && FM.rowsForFight({ model, derived, state: st0.state, beatKey: b.key, idBase: 'fb' }).rows.some((r) => r.kind === 'foe'));
+    assert.ok(beat, 'a beat with foes');
+    const b = FM.rowsForFight({ model, derived, state: st0.state, beatKey: beat.key, idBase: 'fb' });
+    let seq = 0;
+    const act = (a) => ({ id: `pv-${++seq}`, ...a });
+    const send = async (actions) => post(run, '/api/actions', { stateId: st0.stateId, base: (await getState(run)).rev, actions });
+    await send([act({ type: 'move', pc: run.party ? run.party[0] : VAULTS.snowbound.party[0], to: { beat: beat.key, spot: null, title: beat.title } }),
+      act({ type: 'fightStart', beat: beat.key, title: beat.title, groups: b.groups, rows: b.rows, thresholds: b.thresholds })]);
+    let st = await getState(run);
+    const fightId = st.state.fight.id;
+    const values = {};
+    st.state.fight.rows.forEach((r, i) => { values[r.id] = 20 - i; });
+    await send([act({ type: 'rollInit', fight: fightId, values }), act({ type: 'fightSort', fight: fightId })]);
+    await send([act({ type: 'fightNext', fight: fightId, from: null, round: 0 })]);
+    st = await getState(run);
+    assert.ok(st.state.fight.started, 'the fight runs');
+    await withPage({ width: 1600, height: 900 }, async (page) => {
+      await open(page, run);
+      await tap(page, '#previewBtn');
+      await page.waitFor(`(() => { try { return document.querySelector("#preview iframe").contentDocument.querySelectorAll(".panel .ord .row").length > 1; } catch (e) { return false; } })()`);
+      const text = await page.evaluate('document.querySelector("#preview iframe").contentDocument.body.innerText');
+      assert.match(text, /Round\s*1/i);
+    });
+  });
+});
+
+describe('Read mode', { skip: browserSkip() }, () => {
+  const shown = (page) => page.evaluate('Array.from(document.querySelectorAll("#read .readbody section"), (s) => !s.hidden)');
+  const headed = (page) => page.evaluate('(() => { const s = Array.from(document.querySelectorAll("#read .readbody section")).find((x) => !x.hidden); return s ? s.querySelector("h2").textContent : null; })()');
+
+  it('Read shows one section at a time with a sidebar; a hub\'s places are sub-sections; Next/Previous', async () => {
+    const run = await start('snowbound');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      assert.strictEqual(await visible(page, '#read'), false, 'Table mode first');
+      await tap(page, '#mRead');
+      await page.waitFor('document.getElementById("read") && !document.getElementById("read").hidden');
+      assert.strictEqual(await visible(page, '#grid'), false, 'the columns step aside');
+      const secs = await shown(page);
+      assert.ok(secs.length >= 3);
+      assert.strictEqual(secs.filter(Boolean).length, 1, 'one section at a time');
+      assert.strictEqual(await headed(page), 'The Brief');
+      const hub = run.model.beats.find((b) => (b.spots || []).length > 1);
+      assert.ok(hub, 'the fixture has a hub');
+      // the sidebar lists every beat; the hub's places hang under it
+      const toc = await page.evaluate('Array.from(document.querySelectorAll("#read .toc button"), (b) => [b.className, b.textContent])');
+      for (const b of run.model.beats) assert.ok(toc.some(([c, t]) => c === 'h2' && t === b.title), `${b.title} in the sidebar`);
+      const hubAt = toc.findIndex(([c, t]) => c === 'h2' && t === hub.title);
+      assert.strictEqual(toc.slice(hubAt + 1, hubAt + 1 + hub.spots.length).filter(([c]) => c === 'h3').length, hub.spots.length, 'its places are sub-sections');
+      // Next and Previous
+      assert.strictEqual(await page.evaluate('document.getElementById("rdPrev").disabled'), true);
+      await tap(page, '#rdNext');
+      assert.strictEqual(await headed(page), run.model.beats[0].title);
+      await tap(page, '#rdPrev');
+      assert.strictEqual(await headed(page), 'The Brief');
+      // the sidebar jumps; a place opens its beat and scrolls to the place
+      const place = await page.evaluate(`(() => { const b = Array.from(document.querySelectorAll("#read .toc button.h3"))[0]; return b.dataset.sub; })()`);
+      await tap(page, `#read .toc button[data-sub="${place}"]`);
+      assert.strictEqual(await headed(page), hub.title);
+      assert.strictEqual((await shown(page)).filter(Boolean).length, 1);
+      assert.ok(await visible(page, `#rd-${place}`), 'the place heading is in view');
+      // the last section: Next is off
+      await tap(page, `#read .toc button.h2:last-of-type`);
+      assert.strictEqual(await page.evaluate('document.getElementById("rdNext").disabled'), true);
+      // back to the Table
+      await tap(page, '#mTable');
+      assert.ok(await visible(page, '#grid'));
+      assert.strictEqual(await visible(page, '#read'), false);
+      assert.deepStrictEqual((await ready(page)).errors, []);
+    });
+  });
+
+  it('Read shows the beat\'s fields on a Plan, and the record where there is no Plan', async () => {
+    const withPlan = await start('canticle');
+    await withPage({}, async (page) => {
+      await open(page, withPlan);
+      await tap(page, '#mRead');
+      await page.waitFor('document.getElementById("read") && !document.getElementById("read").hidden');
+      assert.strictEqual(await page.evaluate('document.querySelector("#read .lab").textContent.includes("from the Plan")'), true);
+    });
+    const dead = await start('deadEnd');
+    await withPage({}, async (page) => {
+      await open(page, dead);
+      await tap(page, '#mRead');
+      await page.waitFor('document.getElementById("read") && !document.getElementById("read").hidden');
+      const p = await ready(page);
+      assert.strictEqual(p.read.record, true);
+      assert.ok(p.read.sections >= 1);
+      assert.strictEqual(p.read.shown, 1);
+      assert.strictEqual(await page.evaluate('document.querySelector("#read .lab").textContent.includes("no Plan")'), true);
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  it('Read pictures are capped', async () => {
+    const run = await start('snowbound');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, '#mRead');
+      await page.waitFor('document.getElementById("read") && !document.getElementById("read").hidden');
+      const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200"><rect width="1200" height="1200" fill="red"/></svg>')}`;
+      const h = await page.evaluate(`(() => { const s = document.querySelector("#read .readbody section:not([hidden])"); const i = document.createElement("img"); i.src = ${q(svg)}; s.appendChild(i); return new Promise((ok) => { i.onload = () => ok(i.getBoundingClientRect().height); }); })()`);
+      assert.ok(h > 0 && h <= 260, `a tall picture is ${h}px`);
     });
   });
 });
