@@ -282,6 +282,22 @@ class ScenePackage(unittest.TestCase):
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn('"[[Roy]]"', self.text())
 
+    def test_batch_creates_and_packages_one_scene(self):
+        block = ('=== scene-new --chapter "Lyon" --title "The Market"\n'
+                 '=== scene-package --scene "The Market"\n'
+                 + json.dumps({"entities": ["Roy"], "made_at": "table"})
+                 + "\n")
+        f = self.vault / "new-pkg-batch.txt"
+        f.write_text(block, encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            code = vw.main([str(self.vault), "batch", str(f), "--write"])
+        self.assertEqual(code, 0, out.getvalue())
+        text = (self.vault / LYON / "Scenes" / "The Market.md").read_text(
+            encoding="utf-8")
+        self.assertIn('"[[Roy]]"', text)
+        self.assertIn("made_at: table", text)
+
 
 if __name__ == "__main__":
     unittest.main()

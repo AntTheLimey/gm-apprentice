@@ -5021,6 +5021,12 @@ def scene_matches(batch: Batch, name: str) -> list[str]:
     """The scene notes `name` means: its name, or its vault-relative path."""
     raw = bare_link(name)
     scene_notes = [rel for rel, _t in notes_of_type(batch.vault, "scene")]
+    # A scene an earlier block of this batch made is not on disk yet.
+    scene_notes += [rel for rel, before in batch.originals.items()
+                    if before is None and rel in batch.texts
+                    and rel not in scene_notes
+                    and vl.entity_type(vl.extract_frontmatter(
+                        batch.texts[rel])) == "scene"]
     if "/" in raw:
         # A vault-relative path names one of several scenes of a name.
         want = nfc(raw.removesuffix(".md")).casefold()
