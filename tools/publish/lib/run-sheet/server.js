@@ -960,6 +960,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             return;
           }
           json(res, 200, doorState());
+          broadcast('door', doorState()); // every other Stage tab draws the same switch
         });
       },
     },
