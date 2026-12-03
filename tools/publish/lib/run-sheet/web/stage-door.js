@@ -190,5 +190,11 @@
     return ask(opts).then(draw, fail);
   }
 
+  // The Stage page carries an empty #stage-door; fill it once the page is parsed.
+  if (typeof document !== 'undefined') {
+    const go = () => { const el = document.getElementById('stage-door'); if (el) mount(el); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+  }
+
   return { qr, drawQr, mount };
 }));
