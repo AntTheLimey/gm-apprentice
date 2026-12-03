@@ -1004,6 +1004,23 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
     });
   });
 
+  it('a Keeper note pinned and reloaded still offers no Show (unvouched paths fail closed)', async () => {
+    const run = await start('canticle', { edit: extras });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(scene(run).key)}]`);
+      await typeInFind(page, 'ledger');
+      await tap(page, `${row(LEDGER)} [data-pin]`);
+      await settled(page);
+      await page.reload();
+      await ready(page);
+      await tap(page, `#pins [data-hit=${q(LEDGER)}] [data-open]`);
+      await page.waitFor(`${F}.open && ${F}.open.loaded`);
+      assert.ok(await page.evaluate('!document.getElementById("nvShow")'), 'no Show');
+      assert.match(await page.evaluate('document.getElementById("noteView").textContent'), /KEEPER/);
+    });
+  });
+
   it('+ (new) adds someone made up at the table', async () => {
     const run = await start('canticle', { edit: extras });
     const sc = scene(run);
