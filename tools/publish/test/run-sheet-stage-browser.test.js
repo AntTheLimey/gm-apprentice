@@ -207,6 +207,7 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
       assert.ok(await page.evaluate('document.querySelector("details[data-sec=scenes]").open'));
       await tap(page, 'details[data-sec=scenes] > summary');
       await page.waitFor('!document.querySelector("details[data-sec=scenes]").open');
+      await page.waitFor('(JSON.parse(localStorage.getItem("stage:layout") || "{}").shut || []).includes("scenes")');
       // its content is hidden (a closed details keeps a box for it, so the box's size says nothing)
       assert.strictEqual(await page.evaluate('document.getElementById("scenes").checkVisibility()'), false);
       // the save rides the details' toggle event, a task after the click: the reload waits for it, as no hand can beat it
@@ -855,6 +856,48 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       assert.ok(st.scenes[sc.key].people.includes(note));
       assert.ok(!st.panels[sc.key].people.includes(note), 'never on the panel');
       assert.ok(!(st.shownEver || {})[note], 'never seen');
+    });
+  });
+
+  it('a Keeper reference note in the scene is never a picture behind, even when the model knows it', async () => {
+    const run = await start('canticle', { edit: (vault) => {
+      pictures(vault);
+      write(vault, 'Reference/Lamp Plan.md', '---\ntype: reference\nportrait: fog-plan.png\n---\n\n# Lamp Plan\n');
+      const f = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 01/Session 01 - Fog Bound - Plan.md');
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('**Entities:** [[Warden Hale]], [[Nurse Orla Penn]]', '**Entities:** [[Lamp Plan]], [[Warden Hale]], [[Nurse Orla Penn]]'));
+    } });
+    const note = 'Reference/Lamp Plan.md';
+    const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      // set-up only: the scene holds the Keeper note (the add box would mark it from the search; this is the model's route)
+      await page.evaluate(`StageScenes.act({ type: 'sceneAdd', key: ${q(sc.key)}, note: ${q(note)}, kind: 'thing', made: 'prep' })`);
+      await page.waitFor(`!!document.querySelector(${q(`[data-in=${q(note)}]`)})`);
+      await page.waitFor('!!document.querySelector(\'#dOwn [data-back="Locations/The Landing.md"]\')');
+      assert.strictEqual(await page.evaluate(`!!document.querySelector(${q(`[data-back=${q(note)}]`)})`), false, 'not offered as a picture behind');
+      assert.strictEqual(await page.evaluate(`StageDetails.info(${q(note)}).keeper`), true);
+      assert.doesNotMatch(await page.evaluate('document.getElementById("detail").innerHTML'), /fog-plan\.png/, 'its picture is nowhere on the details');
+    });
+  });
+
+  it('a PC planned for one scene not up moves when planned for another', async () => {
+    const run = await start('snowbound');
+    const [a, b] = run.model.scenes.filter((x) => !x.hub && !x.contingency);
+    const ada = run.model.pcs[0].note;
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, a.key);
+      await tap(page, `[data-crew=${q(ada)}]`);
+      await page.waitFor(`${D}.crew.find((c) => c.note === ${q(ada)}).here`);
+      await choose(page, b.key);
+      assert.match(await text(page, `[data-crew=${q(ada)}]`), new RegExp(`at ${a.name}`));
+      await tap(page, `[data-crew=${q(ada)}]`);
+      await page.waitFor(`${D}.crew.find((c) => c.note === ${q(ada)}).here`);
+      await settled(page);
+      const st = await server(run);
+      assert.deepStrictEqual(st.scenes[b.key].pcs, [ada]);
+      assert.deepStrictEqual(st.scenes[a.key].pcs, [], 'off the first plan');
     });
   });
 

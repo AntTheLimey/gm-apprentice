@@ -51,15 +51,20 @@
     const hit = UI.known[p];
     if (hit) return { name: hit.name || stem(p), kind: hit.kind || 'Other', portrait: hit.portrait || null, keeper: hit.keeper === true, sure: true };
     const c = (m.cast || []).find((x) => x.note === p);
-    if (c) return { name: c.name, kind: KIND_OF_TYPE[String(c.type).toLowerCase()] || 'People', portrait: c.portrait || null, keeper: c.withheld === true, sure: true };
+    if (c) return { name: c.name, kind: KIND_OF_TYPE[String(c.type).toLowerCase()] || 'People', portrait: c.portrait || null, keeper: c.withheld === true || String(c.type).toLowerCase() === 'reference', sure: true };
+    // a note that is not a person shows only when the model lists it as the players' (or the search vouched, above): a
+    // withheld note, a Keeper reference and the Keeper half of a map pair never do
     const map = (m.mapNotes || {})[p];
-    if (map) return { name: map.name || stem(p), kind: 'Maps', portrait: map.portrait || null, keeper: map.withheld === true, sure: true };
-    const doc = (m.docNotes || {})[p] || (m.notes || {})[p];
-    if (doc) {
-      const kind = String(doc.docType).toLowerCase() === 'map' ? 'Maps' : (KIND_OF_TYPE[String(doc.type || '').toLowerCase()] || 'Other');
-      return { name: doc.title || doc.name || stem(p), kind: (m.placeKeys || {})[p] ? 'Places' : kind, portrait: doc.portrait || null, keeper: doc.withheld === true, sure: true };
+    const doc = map || (m.docNotes || {})[p] || (m.notes || {})[p];
+    const place = Boolean((m.placeKeys || {})[p]);
+    if (doc || place) {
+      const d = doc || {};
+      const kind = place ? 'Places' : map || String(d.docType).toLowerCase() === 'map' ? 'Maps' : (KIND_OF_TYPE[String(d.type || '').toLowerCase()] || 'Other');
+      const listed = place || [].concat(m.showableDocs || [], m.showableMaps || [], m.showablePics || []).includes(p);
+      const keeper = d.withheld === true || String(d.type || '').toLowerCase() === 'reference' || !listed;
+      if (keeper && !listed) lookup(p);
+      return { name: d.title || d.name || stem(p), kind, portrait: d.portrait || null, keeper, sure: !keeper || d.withheld === true || String(d.type || '').toLowerCase() === 'reference' };
     }
-    if ((m.placeKeys || {})[p]) return { name: stem(p), kind: 'Places', portrait: null, keeper: false, sure: true };
     lookup(p);
     return PIC.test(p)
       ? { name: stem(p), kind: 'Pictures', portrait: p, keeper: true, sure: false }
@@ -130,7 +135,29 @@
       else if (!on && here) P.dispatch({ type: 'move', pc: who.note, to: 'off', companion: who.comp });
       return;
     }
-    if (on !== v.planned.includes(who.note)) send({ type: 'scenePc', key: v.key, pc: who.note, on });
+    if (on === v.planned.includes(who.note)) return;
+    // a PC is planned for one scene at a time: planning them here takes them off the other's plan
+    if (on) { const was = plannedAt(who.note); if (was && was !== v.key) send({ type: 'scenePc', key: was, pc: who.note, on: false }); }
+    send({ type: 'scenePc', key: v.key, pc: who.note, on });
+  }
+  // the scene not up a note is planned for, if any
+  function plannedAt(note) {
+    const all = S().scenes || {};
+    return Object.keys(all).find((k) => all[k] && Array.isArray(all[k].pcs) && all[k].pcs.includes(note)) || null;
+  }
+  // All here / None on a scene up: one move for the whole crew, companions said, as the run sheet does
+  function crewAll(v, on) {
+    if (!v.up) { for (const p of crewList()) crewOn(view(v.key), p, on); return; }
+    const list = crewList().filter((p) => (on ? standsAt(p.note) !== v.key : standsAt(p.note) === v.key));
+    if (!list.length) return;
+    const comps = list.filter((p) => p.comp).map((p) => p.note);
+    if (!on) { P.dispatch({ type: 'moveAll', pcs: list.map((p) => p.note), companions: comps, to: 'off' }); return; }
+    if (!isPlanKey(v.key) && !(S().improvised || []).some((i) => i.key === v.key)) {
+      P.dispatch({ type: 'improvise', key: v.key, title: v.name, ...(v.place ? { place: v.place } : {}), quiet: true });
+    }
+    const dot = v.key.indexOf('.');
+    const to = dot > 0 ? { beat: v.key.slice(0, dot), spot: v.key } : { beat: v.key, spot: null };
+    P.dispatch({ type: 'moveAll', pcs: list.map((p) => p.note), companions: comps, to: { ...to, title: v.name } });
   }
   const isHere = (v, note) => (v.up ? standsAt(note) === v.key : v.planned.includes(note));
   function onNoScene() {
@@ -184,7 +211,8 @@
     if (!crew.length) return '';
     const btn = (p) => {
       const here = isHere(v, p.note);
-      const at = standsAt(p.note);
+      // standing at a scene up, else planned for one not up yet
+      const at = standsAt(p.note) || plannedAt(p.note);
       const st = here ? 'on' : at ? 'else' : 'loose';
       const tip = here ? 'Here. Click to take them out of this scene' : at ? `At ${SC().name(at)}. Click to move them here` : 'On no scene. Click to put them here';
       return `<button type="button" class="cr ${st}" data-crew="${esc(p.note)}" aria-pressed="${here}" title="${esc(tip)}">${p.portrait ? `<img src="${esc(picUrl(p.portrait))}" alt="">` : ''}<span>${esc(String(p.name).split(' ')[0])}${p.comp ? '<i> (companion)</i>' : ''}<small>${here ? 'here' : at ? `at ${esc(SC().name(at))}` : 'no scene'}</small></span></button>`;
@@ -317,7 +345,7 @@
       if (!showable(d.back)) return;
       send({ type: 'sceneBackdrop', key, note: d.back === v.place ? null : d.back });
     } else if (who) crewOn(v, who, !isHere(v, who.note));
-    else if (t.id === 'dAll' || t.id === 'dNone') { for (const p of crewList()) crewOn(view(key), p, t.id === 'dAll'); }
+    else if (t.id === 'dAll' || t.id === 'dNone') crewAll(v, t.id === 'dAll');
     else if (d.showp != null) {
       if (info(d.showp).keeper) return;
       send({ type: 'sceneHide', key, note: d.showp, hidden: shownNow(v, d.showp) });
