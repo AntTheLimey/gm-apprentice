@@ -150,6 +150,31 @@ describe('the players\' view', () => {
       }
       for (const n of ['both', 'scene-only']) assert.equal(back(`_attachments/${n}.png`, model, k).backdrop, pic(`_attachments/${n}.png`), n);
     });
+    it('a Plan-only picture shows when the model offers it, and is refused when it does not', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-offered-'));
+      made.push(dir);
+      fs.mkdirSync(path.join(dir, '_attachments'));
+      fs.mkdirSync(path.join(dir, 'Plans'));
+      for (const n of ['offered', 'plain']) fs.writeFileSync(path.join(dir, '_attachments', `${n}.png`), 'x');
+      fs.writeFileSync(path.join(dir, 'Plans', 'P.md'), '---\ntype: plan\n---\n\n![[offered.png]] ![[plain.png]]\n');
+      const idx = buildIndex(dir);
+      const k = keeperPictures({ notes: idx, shown: [], offered: ['_attachments/offered.png'] });
+      assert.equal(back('_attachments/offered.png', { ...model, showablePics: ['_attachments/offered.png'] }, k).backdrop, pic('_attachments/offered.png'));
+      assert.equal(back('_attachments/plain.png', model, k).backdrop, null);
+    });
+    it('a withheld NPC\'s portrait named as a backdrop is refused; a withheld place\'s still shows', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-withheld-'));
+      made.push(dir);
+      fs.mkdirSync(path.join(dir, '_attachments'));
+      fs.mkdirSync(path.join(dir, 'NPCs'));
+      fs.mkdirSync(path.join(dir, 'Locations'));
+      for (const n of ['npc', 'place']) fs.writeFileSync(path.join(dir, '_attachments', `${n}.png`), 'x');
+      fs.writeFileSync(path.join(dir, 'NPCs', 'N.md'), '---\ntype: npc\nwithheld: true\nportrait: npc.png\n---\n\nHim.\n');
+      fs.writeFileSync(path.join(dir, 'Locations', 'L.md'), '---\ntype: location\nwithheld: true\nportrait: place.png\n---\n\nIt.\n');
+      const k = keeperPictures({ notes: buildIndex(dir), shown: [] });
+      assert.equal(back('_attachments/npc.png', model, k).backdrop, null);
+      assert.equal(back('_attachments/place.png', model, k).backdrop, pic('_attachments/place.png'));
+    });
     it('_meta pictures are refused', () => {
       assert.equal(back('_meta/site/banner.png').backdrop, null);
       assert.equal(back('Notes/_Meta/x.jpg').backdrop, null);

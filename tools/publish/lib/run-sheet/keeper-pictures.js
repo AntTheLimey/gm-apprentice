@@ -10,6 +10,9 @@
 //   config: the player site's publish settings (config.js loadPublishConfig): exclude_sections, exclude_callouts,
 //          exclude_fields, overrides.fields. A shown map is read as the site shows it (processor.js: stubCut,
 //          playerSafeMarkdown, publishedFrontmatter); omitted, no section or field is hidden.
+//   offered: pictures the Stage offers to Show (the model's `showablePics`, and the portraits of its `showableDocs`),
+//          as an array or Set. Never held, even when a GM paper such as the Plan also embeds them (#951); a Plan-only
+//          picture the Plan does not offer stays held.
 //   shown: the map notes the players may be shown: the model's `showableMaps` (published, never a GM half), as an
 //          array or Set. A map outside it is the Keeper's; with none given, every map's plate is.
 //   has(pic): true when the vault-relative picture path is a Keeper plate. why(pic): the map notes behind it, or [].
@@ -25,6 +28,26 @@ const GM_SUFFIX = /\s*\(GM\)\s*$/i;
 const GM_PAPERS = /^(plan|session|wrap|chapter|campaign)/;
 const lc = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+
+const MD_IMAGE = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+const HTML_IMAGE = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+// The picture names a text embeds, in every syntax a note is read in: `![[wikilink]]`, `![alt](path)` and `<img src>`.
+// A web address is no vault picture.
+function pictureRefs(text) {
+  const out = [];
+  const src = String(text || '');
+  for (const m of src.matchAll(EMBED)) out.push(m[1].trim());
+  const local = (raw) => {
+    let r = String(raw || '').trim().replace(/^<|>$/g, '').split(/[?#]/)[0];
+    if (!r || /^[a-z][a-z0-9+.-]*:/i.test(r) || r.startsWith('//')) return;
+    try { r = decodeURIComponent(r); } catch { /* as written */ }
+    // `../_attachments/x.png` from a note's folder: the picture is found by its name or its vault path
+    out.push(r.replace(/^(?:\.\.?\/)+/, ''));
+  };
+  for (const m of src.matchAll(MD_IMAGE)) local(m[1]);
+  for (const m of src.matchAll(HTML_IMAGE)) local(m[1] || m[2]);
+  return out.filter((n) => PICTURE.test(n));
+}
 
 const isMap = (fm) => lc(fm.doc_type) === 'map';
 // A note the players must not see: withheld, a Keeper reference, a map's GM half, or one of the GM's own papers.
@@ -52,17 +75,15 @@ function embedsOf(index) {
     const { fm, body } = index.read(p);
     const info = { note: p, keeper: keeperNote(fm, p), map: isMap(fm || {}) };
     const pics = new Set();
-    const faces = new Set(); // portraits of a withheld note: its own face, which the GM's act of putting it up reveals
+    const faces = new Set(); // a withheld place's own `portrait`: the GM's act of putting the place up reveals it
     for (const field of ['portrait', 'unmasked_portrait']) {
       const pic = index.portrait(p, field);
-      if (pic) { pics.add(pic); if (isWithheld(fm || {})) faces.add(pic); }
+      if (pic) { pics.add(pic); if (field === 'portrait' && isWithheld(fm || {}) && lc((fm || {}).type) === 'location') faces.add(pic); }
     }
     const parts = splitGm(body);
     const fenced = new Set();
     for (const [text, gm] of [[parts.pub, false], [parts.gm, true]]) {
-      for (const m of String(text || '').matchAll(EMBED)) {
-        const name = m[1].trim();
-        if (!PICTURE.test(name)) continue;
+      for (const name of pictureRefs(text)) {
         const pic = index.picture(name);
         if (!pic) continue;
         pics.add(pic);
@@ -81,7 +102,7 @@ function embedsOf(index) {
   return got;
 }
 
-function keeperPictures({ notes, shown, config } = {}) {
+function keeperPictures({ notes, shown, config, offered } = {}) {
   const showable = new Set(shown || []);
   const cfg = config || {};
   const hard = new Map(); // picture path -> GM-half and unpublished maps whose plate it is
@@ -91,9 +112,7 @@ function keeperPictures({ notes, shown, config } = {}) {
   const add = (map, pic, p) => { if (!map.has(pic)) map.set(pic, []); map.get(pic).push(p); };
   const bodyEmbeds = (index, body) => {
     const out = new Set();
-    for (const m of String(body || '').matchAll(EMBED)) {
-      const name = m[1].trim();
-      if (!PICTURE.test(name)) continue;
+    for (const name of pictureRefs(body)) {
       const pic = index.picture(name);
       if (pic) out.add(pic);
     }
@@ -141,6 +160,7 @@ function keeperPictures({ notes, shown, config } = {}) {
   // so a copied note's portrait line cannot free a Keeper plate
   for (const pic of openEmbeds) plates.delete(pic);
   for (const pic of openFaces) if (!hard.has(pic)) plates.delete(pic);
+  for (const pic of offered || []) plates.delete(pic);
   return { has: (pic) => plates.has(pic), why: (pic) => (plates.get(pic) || []).slice(), pictures: new Set(plates.keys()) };
 }
 
@@ -148,4 +168,4 @@ function keeperPictures({ notes, shown, config } = {}) {
 const pickable = (p) => typeof p === 'string' && PICTURE.test(p) && !p.includes('\0') && !p.includes('\\')
   && !p.split('/').some((s) => s.toLowerCase() === '_meta');
 
-module.exports = { keeperPictures, pickable, keeperNote, keeperPicture, embedsOf, GM_PAPERS };
+module.exports = { keeperPictures, pickable, keeperNote, keeperPicture, embedsOf, pictureRefs, GM_PAPERS };
