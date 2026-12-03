@@ -139,4 +139,13 @@ describe('run sheet search', () => {
     assert.ok(byName(find('meg cavendish'), 'Meg \u2014 Cavendish'));
     assert.ok(byName(find('meg \u2014 cavendish'), 'Meg \u2014 Cavendish'));
   });
+
+  it('marks a plate the players\' view would refuse as the Keeper\'s', () => {
+    const dir = vault();
+    const idx = buildIndex(dir);
+    const plain = byName(searchVault(idx, pictureFiles(dir), 'hero'), 'hero.png');
+    assert.equal(plain.keeper, false);
+    const keeper = { has: (p) => p.endsWith('hero.png') };
+    assert.equal(byName(searchVault(idx, pictureFiles(dir), 'hero', { keeper }), 'hero.png').keeper, true);
+  });
 });

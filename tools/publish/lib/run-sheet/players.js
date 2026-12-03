@@ -53,8 +53,15 @@ function layoutOf(n) {
   return 'n9';
 }
 
-// forPlayers(model, state, { withheldWords, campaign, picId }) -> PlayersView
-function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
+// A picture the GM may put up by its vault path (a hand-picked one, from Find): a picture file, not under `_meta`.
+const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+const metaPicture = (p) => p.split('/').some((s) => s.toLowerCase() === '_meta');
+
+// forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
+// `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
+// Keeper's plate and is never put up, picked or offered. Without it nothing is held back on that count.
+function forPlayers(model, state, { withheldWords, campaign, picId, keeper } = {}) {
+  const isKeeper = (p) => Boolean(keeper && typeof keeper.has === 'function' && keeper.has(p));
   const st = state || {};
   const words = withheldWords || model.withheldWords || {};
   const personWord = String(words.person || '');
@@ -115,8 +122,12 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     if (typeof note !== 'string' || !note) return null;
     const typed = typedPlace(note);
     if (typed) return typed;
-    // a picture the Plan's beats or Handouts offer (#951): the picture itself, with no caption (its file's name is no name)
-    if ((model.showablePics || []).includes(note)) return { backdrop: picOf(note), caption: null };
+    // a picture the Plan's beats or Handouts offer (#951), or one the GM picked by its vault path in Find: the picture
+    // itself, with no caption (its file's name is no name). A Keeper plate and a `_meta` picture are never put up.
+    if (PICTURE.test(note)) {
+      if (isKeeper(note) || metaPicture(note) || note.includes('\0') || note.includes('\\')) return null;
+      return { backdrop: picOf(note), caption: null };
+    }
     let info = null;
     if (showableMap(note)) info = (model.mapNotes || {})[note] || null;
     // a handout the player site publishes (#919): its picture and name, behind the panel
