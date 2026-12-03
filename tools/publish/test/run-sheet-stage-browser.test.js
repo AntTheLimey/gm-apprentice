@@ -1218,6 +1218,40 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
     });
   });
 
+  it('+ on a live scene adds hidden; Show reveals them alone; a scene not up gets only that person', async () => {
+    const run = await start('canticle', { edit: extras });
+    const sc = scene(run);
+    const person = 'Characters/NPCs/Edda Voss.md';
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(sc.key)}]`);
+      await tap(page, `[data-go=${q(sc.key)}]`);
+      await settled(page);
+      await typeInFind(page, 'edda');
+      await tap(page, `${row(person)} [data-add]`);
+      await settled(page);
+      let st = await server(run);
+      assert.ok(st.scenes[sc.key].people.includes(person) && st.scenes[sc.key].hidden.includes(person), 'in the scene, hidden');
+      assert.ok(!st.panels[sc.key].people.includes(person), 'not on the players\' panel');
+      await tap(page, `${row(person)} [data-open]`);
+      await page.waitFor(`${F}.open && ${F}.open.loaded`);
+      await tap(page, '#nvShow');
+      await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
+      await settled(page);
+      st = await server(run);
+      assert.ok(st.panels[sc.key].people.includes(person) && !st.scenes[sc.key].hidden.includes(person));
+      // a scene that is not up: Show brings up that one person only
+      const other = run.model.scenes.find((x) => x.key !== sc.key && x.people.length >= 2);
+      await tap(page, `[data-sel=${q(other.key)}]`);
+      await page.waitFor(`document.getElementById("nvShow").textContent === "Show to table"`);
+      await tap(page, '#nvShow');
+      await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
+      await settled(page);
+      st = await server(run);
+      assert.deepStrictEqual(st.panels[other.key].people, [person], 'only that person');
+    });
+  });
+
   it('+ (new) adds someone made up at the table', async () => {
     const run = await start('canticle', { edit: extras });
     const sc = scene(run);

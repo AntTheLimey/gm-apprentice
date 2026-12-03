@@ -824,6 +824,22 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       },
     },
     {
+      // Whether the players' view would put this note or picture up (a person, a place, a map, a handout, a picked
+      // picture): players.js's own person() and backdrop(), so a Show button never claims what the players won't see.
+      method: 'GET',
+      path: '/api/showable',
+      handle: (req, res, u) => {
+        const p = u.query.get('path') || '';
+        let seen = null;
+        try {
+          const model = lastModel || loadModel().model;
+          buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'x', keeper: keeperOf(lastIndex, model), expose: (x) => { seen = x; } });
+        } catch (err) { json(res, 200, { ok: false, why: 'the players\' view could not be worked out' }); return; }
+        const ok = Boolean(seen && p && (seen.person(p) || seen.backdrop(p)));
+        json(res, 200, ok ? { ok: true, why: '' } : { ok: false, why: 'the players\' screen would not show this' });
+      },
+    },
+    {
       method: 'GET',
       path: '/api/person',
       handle: (req, res, u) => {

@@ -281,6 +281,16 @@ describe('run sheet server', () => {
     assert.deepStrictEqual((await req(run.port, 'GET', '/api/search')).json, { hits: [] });
   });
 
+  it('/api/showable answers what the players\' view would put up', async () => {
+    const run = await start(copyOf());
+    const ask = async (x) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(x)}`)).json;
+    assert.strictEqual((await ask(ASH)).ok, true, 'a person the model holds');
+    const no = await ask('Notes/Nothing There.md');
+    assert.strictEqual(no.ok, false);
+    assert.ok(no.why);
+    assert.strictEqual((await ask('')).ok, false);
+  });
+
   it("the drawer's note html runs no raw HTML", async () => {
     const vault = copyOf();
     const p = path.join(vault, ASH);
