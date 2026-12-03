@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""vault_write.py scene-package."""
+
+import io
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parent.parent
+SCRIPTS = REPO / "skills" / "shared" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+import vault_write as vw  # noqa: E402
+
+LYON = "Chapters/Chapter 2 - Lyon"
+SCENE = f"{LYON}/Scenes/The Docks.md"
+HEAD = ('---\ntype: scene\nchapter: "[[Chapter 2 - Lyon]]"\nstatus: planned\n'
+        "played_in: []\nentities: []\nlocations: []\nmaps: []\n"
+        'handouts: []\nbackdrop: ""\nmade_at: prep\nplaces: {}\ntags: []\n'
+        "---\n\nBody.\n")
+CHAPTER = '---\ntype: chapter\ntitle: "Lyon"\n---\n'
+
+
+def make_vault(case, scene=HEAD):
+    vault = Path(tempfile.mkdtemp(prefix="vw-pkg-"))
+    case.addCleanup(shutil.rmtree, vault, ignore_errors=True)
+    for rel, text in ((f"{LYON}/Lyon.md", CHAPTER), (SCENE, scene)):
+        path = vault / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+    return vault
+
+
+class ScenePackage(unittest.TestCase):
+    def setUp(self):
+        self.vault = make_vault(self)
+
+    def run_cmd(self, package, *argv):
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out), mock.patch("sys.stderr",
+                                                       io.StringIO()):
+            code = vw.main([str(self.vault), "scene-package", "--scene",
+                            "The Docks", *argv], stdin=json.dumps(package))
+        return code, out.getvalue()
+
+    def text(self):
+        return (self.vault / SCENE).read_text(encoding="utf-8")
+
+    def test_adds_links_without_duplicates(self):
+        pkg = {"entities": ["Roy", "[[Roy]]", "NPCs/Roy.md"],
+               "locations": ["The Docks"], "made_at": "table"}
+        code, out = self.run_cmd(pkg, "--write")
+        self.assertEqual(code, 0, out)
+        self.run_cmd(pkg, "--write")
+        text = self.text()
+        self.assertEqual(text.count('"[[Roy]]"'), 1, text)
+        self.assertIn('  - "[[The Docks]]"', text)
+        self.assertIn("made_at: table", text)
+        self.assertTrue(text.endswith("---\n\nBody.\n"))
+
+    def test_never_removes(self):
+        self.run_cmd({"entities": ["Roy"]}, "--write")
+        self.run_cmd({"entities": ["Meg"], "handouts": []}, "--write")
+        text = self.text()
+        self.assertIn('"[[Roy]]"', text)
+        self.assertIn('"[[Meg]]"', text)
+
+    def test_place_block_for_hub_place(self):
+        code, out = self.run_cmd({"entities": ["Roy"], "maps": ["m.svg"],
+                                  "backdrop": "b.png"},
+                                 "--place", "[[Old Quay]]", "--write")
+        self.assertEqual(code, 0, out)
+        text = self.text()
+        self.assertIn('"[[Old Quay]]":', text)
+        self.assertIn('      - "[[Roy]]"', text)
+        self.assertIn('backdrop: "[[b.png]]"', text)
+        self.assertIn("entities: []", text.split("places:")[0])
+
+    def test_two_existing_places_survive_a_third(self):
+        for place in ("Old Quay", "Mill"):
+            self.run_cmd({"entities": [f"Who at {place}"],
+                          "handouts": ["note.png"]},
+                         "--place", place, "--write")
+        code, out = self.run_cmd({"entities": ["Roy"]}, "--place", "Chapel",
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        self.run_cmd({"entities": ["More"]}, "--place", "Mill", "--write")
+        text = self.text()
+        for want in ('"[[Old Quay]]":', '"[[Mill]]":', '"[[Chapel]]":',
+                     '"[[Who at Old Quay]]"', '"[[Who at Mill]]"',
+                     '"[[More]]"', '"[[Roy]]"'):
+            self.assertIn(want, text)
+        self.assertEqual(text.count("[[note.png]]"), 2)
+
+    def test_unreadable_places_block_refused_untouched(self):
+        odd = HEAD.replace("places: {}", 'places: {"[[A]]": {entities: []}}')
+        self.vault = make_vault(self, odd)
+        code, out = self.run_cmd({"entities": ["Roy"]}, "--place", "B",
+                                 "--write")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.text(), odd)
+
+    def test_picture_paths_become_bare_file_links(self):
+        self.run_cmd({"maps": [f"{LYON}/calcutta-1814-map-player.svg"],
+                      "handouts": ["[[a.png]]"]}, "--write")
+        text = self.text()
+        self.assertIn('"[[calcutta-1814-map-player.svg]]"', text)
+        self.assertIn('"[[a.png]]"', text)
+        self.assertNotIn("Chapters/", text.split("---")[1])
+
+    def test_awkward_names_round_trip(self):
+        names = ["Roy's Register", "Harmonische_Wächter",
+                 'Margaret "Meg" Cavendish']
+        code, out = self.run_cmd({"entities": names}, "--write")
+        self.assertEqual(code, 0, out)
+        have = vw.vl.extract_frontmatter(self.text())
+        self.assertEqual(vw.vl.link_targets(have["entities"]), names)
+
+    def test_preview_writes_nothing(self):
+        before = self.text()
+        code, out = self.run_cmd({"entities": ["Roy"]})
+        self.assertEqual(code, 0, out)
+        self.assertIn("WOULD-ADD", out)
+        self.assertIn("Roy", out)
+        self.assertEqual(self.text(), before)
+
+    def test_bad_made_at_refused(self):
+        code, out = self.run_cmd({"made_at": "later"}, "--write")
+        self.assertEqual(code, 1)
+        self.assertIn("made_at", out)
+
+    def test_batch_op(self):
+        block = ('=== scene-package --scene "The Docks"\n'
+                 + json.dumps({"entities": ["Roy"], "made_at": "table"})
+                 + "\n")
+        f = self.vault / "pkg-batch.txt"
+        f.write_text(block, encoding="utf-8")
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            code = vw.main([str(self.vault), "batch", str(f), "--write"])
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertIn('"[[Roy]]"', self.text())
+
+
+if __name__ == "__main__":
+    unittest.main()

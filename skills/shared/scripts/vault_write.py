@@ -32,6 +32,8 @@
                                [--write]                                < snapshot
     vault_write.py VAULT scene-played --scene T (--session S | --dropped)
                                [--write]
+    vault_write.py VAULT scene-package --scene T [--place P]
+                               [--write]                                < JSON
     vault_write.py VAULT prop-new --chapter C --title T [--kind K]
                                [--style S | --file F]
                                [--hand ID [--hand-font FAMILY]
@@ -5123,6 +5125,207 @@ def cmd_scene_played(batch: Batch, args: argparse.Namespace,
                  f"[[{session}]]"))
 
 
+# --- scene-package ------------------------------------------------------------
+
+PACKAGE_LISTS = ("entities", "locations", "maps", "handouts")
+PLACE_LISTS = ("entities", "maps", "handouts")
+MADE_AT = ("prep", "table")
+PLACE_KEY_RE = re.compile(r'^  ("(?:[^"\\]|\\.)*"):\s*$')
+PLACE_FIELD_RE = re.compile(r"^    (entities|maps|handouts|backdrop):(.*)$")
+PLACE_ITEM_RE = re.compile(r'^      - ("(?:[^"\\]|\\.)*")\s*$')
+
+
+def package_link(raw: Any) -> str:
+    """`[[Stem]]` for a name, a `[[link]]` or a vault path; a picture or
+    any file with an extension other than .md keeps its file name."""
+    if not isinstance(raw, str):
+        raise WriteError(f"scene-package: {raw!r} is not a name")
+    name = re.split(r"[|#^]", bare_link(raw), maxsplit=1)[0].strip()
+    name = name.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1].strip()
+    if name.lower().endswith(".md"):
+        name = name[:-3]
+    if not name:
+        raise WriteError(f"scene-package: {raw!r} names nothing")
+    return f"[[{name}]]"
+
+
+def _unquote(token: str) -> str:
+    return token[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+
+
+def _add_links(have: list[str], new: list[str]) -> list[str]:
+    """`have` plus the links of `new` it lacks (NFC, case-folded)."""
+    seen = {nfc(x).casefold() for x in have}
+    out = list(have)
+    for link in new:
+        if nfc(link).casefold() not in seen:
+            seen.add(nfc(link).casefold())
+            out.append(link)
+    return out
+
+
+def read_places(fm: list[str], rel: str) -> dict[str, dict[str, Any]]:
+    """The `places:` block of the frontmatter lines, in the block shape
+    this command writes. The repo's frontmatter reader cannot hold a
+    nested map, so the lines are read here; any other shape is refused,
+    never rewritten."""
+    start = next((i for i, ln in enumerate(fm) if ln.startswith("places:")),
+                 None)
+    if start is None:
+        return {}
+    value = fm[start][len("places:"):].split(" #", 1)[0].strip()
+    rows = []
+    for ln in fm[start + 1:]:
+        if ln.strip() and not ln[:1].isspace():
+            break
+        if ln.strip():
+            rows.append(ln)
+    if value in ("{}", "") and not rows:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    cur: dict[str, Any] | None = None
+    field: str | None = None
+    if value:
+        rows = ["?"]
+    for ln in rows:
+        m = PLACE_KEY_RE.match(ln)
+        if m:
+            cur = out.setdefault(_unquote(m.group(1)), {})
+            field = None
+            continue
+        m = PLACE_FIELD_RE.match(ln)
+        if m and cur is not None:
+            field, rest = m.group(1), m.group(2).split(" #", 1)[0].strip()
+            if field == "backdrop":
+                if not (len(rest) >= 2 and rest[0] == rest[-1] == '"'):
+                    break
+                cur[field] = _unquote(rest)
+            elif rest == "[]":
+                cur[field] = []
+            elif rest == "":
+                cur[field] = []
+            else:
+                break
+            continue
+        m = PLACE_ITEM_RE.match(ln)
+        if m and cur is not None and field in PLACE_LISTS:
+            cur[field].append(_unquote(m.group(1)))
+            continue
+        break
+    else:
+        return out
+    raise WriteError(f"{rel}: the places: block is not in the shape "
+                     f"scene-package writes; edit it by hand or fix its "
+                     f"layout first")
+
+
+def places_block(places: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
+    if not places:
+        return "{}", []
+    out: list[str] = []
+    for place, data in places.items():
+        out.append(f"  {vl.yaml_scalar(place)}:")
+        for field in PLACE_LISTS:
+            items = data.get(field) or []
+            if not items:
+                out.append(f"    {field}: []")
+                continue
+            out.append(f"    {field}:")
+            out += [f"      - {vl.yaml_scalar(x)}" for x in items]
+        out.append(f"    backdrop: {vl.yaml_scalar(data.get('backdrop') or '')}")
+    return "", out
+
+
+def cmd_scene_package(batch: Batch, args: argparse.Namespace,
+                      text: str) -> None:
+    try:
+        pkg = json.loads(text) if text.strip() else {}
+    except ValueError as e:
+        raise WriteError(f"scene-package: stdin is not JSON ({e})") from None
+    if not isinstance(pkg, dict):
+        raise WriteError("scene-package: stdin must be a JSON object")
+    unknown = sorted(set(pkg) - {*PACKAGE_LISTS, "backdrop", "made_at"})
+    if unknown:
+        raise WriteError(f"scene-package: unknown field(s) "
+                         f"{', '.join(unknown)}")
+    made_at = pkg.get("made_at")
+    if made_at is not None and made_at not in MADE_AT:
+        raise WriteError(f"scene-package: made_at is prep or table, not "
+                         f"{made_at!r}")
+    new: dict[str, list[str]] = {}
+    for field in PACKAGE_LISTS:
+        items = pkg.get(field) or []
+        if not isinstance(items, list):
+            raise WriteError(f"scene-package: {field} must be a list")
+        new[field] = [package_link(x) for x in items]
+    backdrop = pkg.get("backdrop") or ""
+    if not isinstance(backdrop, str):
+        raise WriteError("scene-package: backdrop must be text")
+    backdrop = package_link(backdrop) if backdrop.strip() else ""
+    place = None
+    if args.place:
+        place = package_link(args.place)
+        if new["locations"] or made_at:
+            raise WriteError("scene-package: with --place, locations and "
+                             "made_at belong to the scene, not a place")
+    rel = find_scene(batch, args.scene)
+    note = batch.read(rel)
+    lines = note.splitlines(keepends=True)
+    end, error = vl.frontmatter_span(lines)
+    if error:
+        raise WriteError(f"{rel}: {error}")
+    eol = "\r\n" if lines[0].endswith("\r\n") else "\n"
+    fm = [ln.rstrip("\r\n") for ln in lines[1:end]]
+    have = vl.extract_frontmatter(note) or {}
+    changes: list[str] = []
+
+    def merge(have_links: list[str], field: str) -> list[str]:
+        merged = _add_links([f"[[{t}]]" for t in have_links], new[field])
+        added = merged[len(have_links):]
+        if added:
+            changes.append(f"{field} + {', '.join(added)}")
+        return merged
+
+    if place is None:
+        for field in PACKAGE_LISTS:
+            if not new[field]:
+                continue
+            merged = merge(vl.link_targets(have.get(field)), field)
+            if len(merged) > len(vl.link_targets(have.get(field))):
+                set_block(fm, field, *link_list([bare_link(x)
+                                                 for x in merged]))
+        if backdrop and str(have.get("backdrop") or "").strip() != backdrop:
+            set_block(fm, "backdrop", vl.yaml_scalar(backdrop))
+            changes.append(f"backdrop {backdrop}")
+    else:
+        places = read_places(fm, rel)
+        key = next((k for k in places
+                    if nfc(k).casefold() == nfc(place).casefold()), place)
+        data = places.setdefault(key, {})
+        for field in PLACE_LISTS:
+            old = data.get(field) or []
+            merged = _add_links(old, new[field])
+            if merged[len(old):]:
+                changes.append(f"places {key} {field} + "
+                               f"{', '.join(merged[len(old):])}")
+            data[field] = merged
+        if backdrop and data.get("backdrop") != backdrop:
+            data["backdrop"] = backdrop
+            changes.append(f"places {key} backdrop {backdrop}")
+        if changes:
+            set_block(fm, "places", *places_block(places))
+    if made_at and str(have.get("made_at") or "").strip() != made_at:
+        set_block(fm, "made_at", made_at)
+        changes.append(f"made_at {made_at}")
+    if not changes:
+        batch.row("SKIP", rel, "", "package already there")
+        return
+    batch.put(rel, "---" + eol + eol.join(fm) + eol + "---" + eol
+              + "".join(lines[end + 1:]))
+    for change in changes:
+        batch.row("WOULD-ADD", rel, "", change)
+
+
 H12_RE = re.compile(r"^ {0,3}#{1,2}(?:[ \t]+(.*))?$")
 AFTER_RE = re.compile(r"^After \[\[(.+?)\]\]\.\s*$")
 
@@ -5833,6 +6036,18 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dropped", action="store_true",
                     help="the scene will not be played; no session")
     sp.add_argument("--write", action="store_true", help="write it (default: preview)")
+    pk = sub.add_parser(
+        "scene-package", help="add a scene's package to its note",
+        formatter_class=raw, description=(
+            "Reads JSON on stdin: {locations, entities, maps, handouts,\n"
+            "backdrop, made_at} (names or paths). Adds the links the scene\n"
+            "lacks as [[Stem]] (a picture as [[file.svg]]); never removes.\n"
+            "--place puts entities, maps, handouts and backdrop in\n"
+            "places[\"[[Place]]\"] instead of the top level."))
+    pk.add_argument("--scene", required=True,
+                    help="the scene note's name, or its vault-relative path")
+    pk.add_argument("--place", help="a hub scene's place note")
+    pk.add_argument("--write", action="store_true", help="write it (default: preview)")
     pr = sub.add_parser(
         "prop-new", help="file a new prop in its chapter's Props folder",
         formatter_class=raw, description=(
@@ -5979,6 +6194,7 @@ COMMANDS: dict[str, Command] = {"wrapup-new": cmd_wrapup_new,
                                 "chapter-new": cmd_chapter_new,
                                 "scene-new": cmd_scene_new,
                                 "scene-played": cmd_scene_played,
+                                "scene-package": cmd_scene_package,
                                 "scene-paused": cmd_scene_paused,
                                 "prop-new": cmd_prop_new,
                                 "entity-new": cmd_entity_new,
