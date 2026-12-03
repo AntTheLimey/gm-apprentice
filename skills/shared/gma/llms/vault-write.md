@@ -490,9 +490,15 @@ gma vault-write <vault> scene-package --scene SCENE [options]
 
 ```text
 Reads JSON on stdin: {locations, entities, maps, handouts,
-backdrop, made_at} (names or paths). Adds the links the scene
+backdrop, made_at, also_here, hidden, name} (names or paths; also_here:
+with no note, added to the Situation line). Adds the links the scene
 lacks as [[Stem]] (a picture as [[file.svg]]); never removes.
---place puts entities, maps, handouts and backdrop in
+A list is written in block form (items kept verbatim; a flow
+list or a comment on its key is not kept). hidden: people in
+the scene the players are not shown. An existing backdrop is
+kept unless --replace-backdrop. name: the title as typed when
+the file name had to drop characters.
+--place puts entities, hidden, maps, handouts and backdrop in
 places["[[Place]]"] instead of the top level.
 
 Several writes at once: put this as a '=== scene-package ...' block in `gma vault-write <vault> batch FILE`.
@@ -502,6 +508,7 @@ Several writes at once: put this as a '=== scene-package ...' block in `gma vaul
 |---|---|---|
 | `--scene` | `SCENE` | the scene note's name, or its vault-relative path |
 | `--place` | `PLACE` | a hub scene's place note |
+| `--replace-backdrop` |  | set the backdrop even when the note has another (default: the one there is kept) |
 | `--write` |  | write it (default: preview) |
 <!-- END GENERATED -->
 

@@ -124,12 +124,12 @@ class ScenePackage(unittest.TestCase):
         pkg = {"also_here": ["Dr. Smith", "Raj, Jr."]}
         self.run_cmd(pkg, "--write")
         once = self.text()
-        self.assertIn("yet: Dr. Smith; Raj, Jr..\n", once)
+        self.assertIn("yet: Dr. Smith; Raj, Jr.\n", once)
         code, out = self.run_cmd(pkg, "--write")
         self.assertIn("SKIP", out)
         self.assertEqual(self.text(), once)
         self.run_cmd({"also_here": ["Dr. Smith", "Eve"]}, "--write")
-        self.assertIn("yet: Dr. Smith; Raj, Jr.; Eve.\n", self.text())
+        self.assertIn("yet: Dr. Smith; Raj, Jr; Eve.\n", self.text())
 
     def test_also_here_goes_after_the_title(self):
         scene = HEAD.replace("Body.", "# The Docks\n\nBody.")
@@ -137,6 +137,28 @@ class ScenePackage(unittest.TestCase):
         self.run_cmd({"also_here": ["Raj"]}, "--write")
         self.assertIn("# The Docks\n\n**Situation:** Also here, with no "
                       "note yet: Raj.\n\nBody.\n", self.text())
+
+    def test_hidden_list_merges_and_a_place_block_holds_it(self):
+        self.run_cmd({"hidden": ["Roy"]}, "--write")
+        self.run_cmd({"hidden": ["Roy", "Meg"]}, "--write")
+        self.run_cmd({"hidden": ["Ann"]}, "--place", "Mill", "--write")
+        text = self.text()
+        self.assertIn('hidden:\n  - "[[Roy]]"\n  - "[[Meg]]"', text)
+        self.assertIn('    hidden:\n      - "[[Ann]]"', text)
+
+    def test_existing_backdrop_kept_unless_replace(self):
+        self.run_cmd({"backdrop": "a.png"}, "--write")
+        code, out = self.run_cmd({"backdrop": "b.png"}, "--write")
+        self.assertIn("SKIP", out)
+        self.assertIn('backdrop: "[[a.png]]"', self.text())
+        self.run_cmd({"backdrop": "b.png"}, "--replace-backdrop", "--write")
+        self.assertIn('backdrop: "[[b.png]]"', self.text())
+
+    def test_name_is_set_once(self):
+        self.run_cmd({"name": 'Margaret "Meg" C'}, "--write")
+        self.run_cmd({"name": "Other"}, "--write")
+        self.assertIn('name: "Margaret \\"Meg\\" C"', self.text())
+        self.assertNotIn("Other", self.text())
 
     def test_also_here_refused_with_a_place(self):
         code, out = self.run_cmd({"also_here": ["Raj"]}, "--place", "Mill")
@@ -159,7 +181,8 @@ class ScenePackage(unittest.TestCase):
         self.run_cmd({"entities": ["Roy|the Sergeant"], "backdrop": "a.png"},
                      "--place", "Mill", "--write")
         code, out = self.run_cmd({"entities": ["Roy"], "backdrop": "b.png"},
-                                 "--place", "Mill", "--write")
+                                 "--place", "Mill", "--replace-backdrop",
+                                 "--write")
         self.assertEqual(code, 0, out)
         self.assertIn("[[Mill]] backdrop [[a.png]] -> [[b.png]]", out)
         self.assertEqual(self.text().count("[[Roy"), 1)

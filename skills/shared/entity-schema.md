@@ -258,13 +258,14 @@ status: planned            # planned | paused
                            # played | dropped
 played_in: []              # sessions, written by wrap-up
 entities: []
+hidden: []                 # people here the players are not shown
 locations: []
 maps: []
 handouts: []               # handout files, as [[file]] links
 backdrop: ""               # the picture behind the scene, a [[file]] link
 made_at: prep              # prep | table (made during play)
 places: {}                 # a hub scene's per-place package:
-                           # "[[Place]]": {entities, maps, handouts, backdrop}
+                           # "[[Place]]": {entities, hidden, maps, handouts, backdrop}
 tags: []
 ---
 ```

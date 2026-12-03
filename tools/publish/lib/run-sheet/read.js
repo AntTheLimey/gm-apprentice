@@ -837,8 +837,13 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     };
     // the scene note's own package (`places` aside), as plain lists
     const packageOf = (nfm) => {
-      const out = { people: [], things: [], maps: refs(nfm.maps), handouts: refs(nfm.handouts), backdrop: refs(nfm.backdrop)[0] || '' };
+      const out = { people: [], hidden: [], things: [], maps: refs(nfm.maps), handouts: refs(nfm.handouts), backdrop: refs(nfm.backdrop)[0] || '' };
       for (const p of targets(nfm.entities).map((t) => index.resolve(t)).filter(Boolean)) (isPerson(p) ? out.people.push(personOf(p)) : out.things.push(p));
+      // `hidden`: people in the scene the players are not shown (the Stage saves them here)
+      for (const p of targets(nfm.hidden).map((t) => index.resolve(t)).filter(Boolean)) {
+        out.hidden.push(p);
+        if (!out.people.some((x) => x.note === p)) out.people.push(personOf(p));
+      }
       return out;
     };
     const uniqBy = (list, keyOf) => { const seen = new Set(); return list.filter((x) => { const k = keyOf(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
@@ -886,7 +891,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         const hub = spots.length > 1;
         const whoPeople = (b.who || []).map((w) => personOf(w.note, w.name, w.count || 1));
         for (const one of hub ? spots : [spots[0] || null]) {
-          const block = hub ? packageOf(blockFor(one)) : { people: [], things: [], maps: [], handouts: [], backdrop: '' };
+          const block = hub ? packageOf(blockFor(one)) : { people: [], hidden: [], things: [], maps: [], handouts: [], backdrop: '' };
           const own = hub ? (one.people || []).map((p) => personOf(p)) : (one && one.people && one.people.length ? one.people.map((p) => personOf(p)) : whoPeople);
           out.push({
             key: hub ? one.key : b.key,
@@ -896,7 +901,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
             made: low(nfm.made_at) === 'table' ? 'table' : 'prep',
             hub: hub ? b.key : null,
             contingency: Boolean(b.contingency),
-            people: uniqBy([...own, ...block.people], (p) => p.note || p.name),
+            people: uniqBy([...own, ...block.people, ...base.people.filter((x) => base.hidden.includes(x.note))], (p) => p.note || p.name),
+            hidden: uniqBy([...base.hidden, ...block.hidden], (x) => x),
             things: uniqBy([...base.things, ...block.things], (x) => x),
             maps: uniqBy([...base.maps, ...block.maps], (x) => x),
             handouts: uniqBy([...base.handouts, ...block.handouts, ...(b.handouts || []), ...rows], (x) => x),
@@ -919,6 +925,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
           hub: null,
           contingency: false,
           people: pk.people,
+          hidden: pk.hidden,
           things: pk.things,
           maps: pk.maps,
           handouts: pk.handouts,
