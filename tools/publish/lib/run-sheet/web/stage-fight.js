@@ -1,0 +1,141 @@
+// Fights from a scene (the Stage plan, Task 13). A fight started from a scene takes exactly what is on it: the PCs
+// standing there (or planned for it), and the people the players can see on its panel (a hidden person stays out). The
+// beat's planned foes are never added silently: while the fight runs, "+ the planned foes" offers them, and the GM
+// clicks. A face can be x N (`scenes[key].counts[note]`): one note, N numbered foes (fight-math's `more`). People made up
+// at the table (`new:Name`) join as blank rows by name. Everything goes through the page's actions, so a second window
+// and a reload see the same fight. The details pane (Task 11) calls `window.StageFight.start(sceneKey)`.
+//
+// `model.scenes` (read.js, Task 4) says which beat a scene belongs to (`hub` for a hub's place, else `beat`); with none,
+// the beat is the key's own, or the part before `.spot.`. A scene with no beat has no planned foes to offer.
+(function () {
+  'use strict';
+  const SP = window.StagePage;
+  const FM = window.RunSheetFightMath;
+  if (!SP || !FM) return;
+  const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const NEW = /^new:/;
+  const newName = (n) => String(n).replace(NEW, '').replace(/\s+/g, ' ').trim();
+  const nameOf = (note) => {
+    if (NEW.test(note)) return newName(note);
+    const c = list(SP.model().cast).concat(list(SP.model().pcs)).find((x) => x.note === note);
+    return (c && c.name) || String(note).split('/').pop().replace(/\.md$/, '');
+  };
+
+  const sceneOf = (key) => list(SP.model().scenes).find((x) => x && x.key === key) || null;
+  // The beat a scene fights under: a real beat of the Plan, else none.
+  function beatOf(key) {
+    const ms = sceneOf(key);
+    const cand = ms ? (ms.hub || ms.beat || null) : String(key).split('.spot.')[0];
+    return cand && list(SP.derived().beats).some((b) => b.key === cand) ? cand : null;
+  }
+  const titleOf = (key, sc) => (sc && sc.name) || (sceneOf(key) || {}).name || (() => {
+    const p = (sceneOf(key) || {}).place || (sc && sc.place);
+    return p ? nameOf(p) : 'the scene';
+  })();
+
+  // Who a fight from this scene takes: { pcs: [notes planned here], people: [{ note, n }] }. A scene up shows what its
+  // panel holds; one not up, its roster less the hidden. A prep scene nobody has acted on yet is the model's package.
+  // PCs standing there come from the fight rows' own groups.
+  function who(key) {
+    const s = SP.state();
+    const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
+    const m = sceneOf(key);
+    const sc = c || {};
+    const panel = isObj(s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;
+    const up = Boolean(panel && panel.open === true);
+    const roster = c ? list(c.people) : list(m && m.people).map((x) => x && x.note).filter(Boolean);
+    const hidden = new Set(c ? list(c.hidden) : list(m && m.hidden));
+    const pcNotes = new Set(list(SP.model().pcs).map((p) => p.note));
+    const names = up ? list(panel.people) : roster.filter((n) => !hidden.has(n));
+    const counts = c ? (isObj(c.counts) ? c.counts : {}) : Object.fromEntries(list(m && m.people).filter((x) => x && x.note && x.count > 1).map((x) => [x.note, x.count]));
+    const seen = new Set();
+    const people = [];
+    for (const note of names) {
+      if (typeof note !== 'string' || seen.has(note) || pcNotes.has(note)) continue;
+      seen.add(note);
+      people.push({ note, n: Math.max(1, Math.min(20, Math.floor(Number(counts[note])) || 1)) });
+    }
+    return { pcs: list(sc.pcs), people, up, sc };
+  }
+
+  const carriedOf = (d) => Object.fromEntries(list(d.unmaskedNow).filter((u) => u.carried).map((u) => [u.note, u.name]));
+
+  // One join, as the fight screen's Add makes it. False when nothing came of it.
+  function join(add, label) {
+    const f = SP.state().fight;
+    if (!f) return false;
+    const id = SP.nextId();
+    const d = SP.derived();
+    const j = FM.joinRows({ model: SP.model(), derived: d, state: SP.state(), fight: f, add, idBase: id });
+    if (j.refused || (!j.rows.length && !j.tick.length && !j.groups.length)) return false;
+    SP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carriedOf(d), planned: Boolean(add.beat) });
+    return true;
+  }
+
+  // Fight from a scene. Answers true when a fight started.
+  function start(key) {
+    if (!SP.state() || !SP.model()) return false;
+    if (SP.state().fight) { SP.note('A fight is running already.', { id: 'stage-fight-running' }); return false; }
+    const model = SP.model();
+    const d = SP.derived();
+    const w = who(key);
+    const id = SP.nextId();
+    // no beat given: only PCs, ticked below by where they stand; the beat's foes are the GM's to ask for
+    const built = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id });
+    const planned = new Set(w.pcs);
+    for (const r of built.rows) if (r.kind === 'pc') r.in = r.group === key || planned.has(r.note);
+    const held = [...new Set(built.rows.filter((r) => r.kind === 'pc' && r.in && r.group && r.group !== 'off').map((r) => r.group))];
+    const groups = [key].concat(held.filter((g) => g !== key));
+    const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in && r.group === key);
+    const title = titleOf(key, w.sc);
+    SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight });
+    const f = SP.state().fight;
+    if (!f) { SP.note('The fight did not start.', { kind: 'bad' }); return false; }
+    // where nobody stands, the scene's place goes up as its own panel, as Fight here does on the run sheet
+    const place = (sceneOf(key) || {}).place || w.sc.place || null;
+    if (nobody && !w.up) SP.dispatch({ type: 'openPanel', group: key, place });
+    const skipped = [];
+    for (const p of w.people) {
+      const name = nameOf(p.note);
+      if (NEW.test(p.note)) { join({ name, count: p.n }, p.n > 1 ? `${name} ×${p.n}` : name); continue; }
+      if (!list(model.cast).some((c) => c.note === p.note)) { skipped.push(name); continue; }
+      join({ cast: p.note }, '');
+      if (p.n > 1) join({ more: p.note, count: p.n - 1 }, `${name} ×${p.n}`);
+    }
+    const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name).concat(w.people.map((p) => nameOf(p.note)));
+    SP.note(`Fight at ${title}: ${names.join(', ') || 'nobody yet'} in.${skipped.length ? ` Not in the cast, left out: ${skipped.join(', ')}.` : ''}`, { id: `stage-fight:${id}` });
+    return true;
+  }
+
+  // The beat's planned foes the running fight does not hold: what "+ the planned foes" would add.
+  function plannedLeft() {
+    const f = SP.state() && SP.state().fight;
+    if (!f || !f.beat || !f.scene) return 0;
+    const j = FM.joinRows({ model: SP.model(), derived: SP.derived(), state: SP.state(), fight: f, add: { beat: f.beat, foesOnly: true }, idBase: 'probe' });
+    return j.refused ? 0 : j.rows.length;
+  }
+  function addPlanned() {
+    const f = SP.state() && SP.state().fight;
+    if (f && f.beat && f.scene) join({ beat: f.beat, foesOnly: true }, 'the planned foes');
+  }
+
+  const part = {
+    name: 'stage-fight',
+    render() {
+      const el = document.getElementById('fightOffer');
+      if (!el) return;
+      const n = plannedLeft();
+      const f = SP.state() && SP.state().fight;
+      el.innerHTML = f && n ? `<div class="fightoffer"><span>Fight: <b>${SP.esc(f.title)}</b></span><button type="button" class="pill" data-sfplanned="1" title="The beat's planned foes and allies, added as you ask">+ the planned foes (${n})</button></div>` : '';
+    },
+    probe() { return { plannedOffer: plannedLeft() }; },
+  };
+  SP.parts.push(part);
+  document.addEventListener('click', (ev) => {
+    const t = ev.target.closest && ev.target.closest('[data-sfplanned]');
+    if (t) addPlanned();
+  });
+
+  window.StageFight = { start, who, plannedLeft, addPlanned };
+}());

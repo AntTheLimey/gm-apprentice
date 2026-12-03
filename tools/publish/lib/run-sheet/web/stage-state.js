@@ -90,6 +90,7 @@
       c.hidden = drop(c.hidden, a.note);
       c.things = drop(c.things, a.note);
       c.pcs = drop(c.pcs, a.note);
+      if (isObj(c.counts)) delete c.counts[a.note];
       if (isUp(s, a.key)) SH.show(s, { group: a.key, note: a.note, on: false }, at);
     },
     // Hidden stays in the scene; only the players' screen changes.
@@ -195,6 +196,14 @@
       if (c.alone) for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: true }, at); // a panel kept bare comes back whole
       SH.closePanel(s, { group: a.key }, at);
       c.alone = false; // the place alone ends when the scene comes down
+    },
+    // A face x N before the fight (Stage Task 13): `counts[note]` = how many of this one note fight (2 to 20; 1 clears it).
+    sceneCount(s, a) {
+      if (!str(a.key) || !str(a.note)) return;
+      const c = sceneOf(s, a.key, a);
+      if (!isObj(c.counts)) c.counts = {};
+      const n = Math.max(1, Math.min(20, Math.floor(Number(a.n)) || 1));
+      if (n > 1) c.counts[a.note] = n; else delete c.counts[a.note];
     },
     sceneSaved(s, a) {
       if (!str(a.key) || !str(a.path)) return;

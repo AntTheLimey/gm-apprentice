@@ -534,6 +534,27 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
   });
 });
 
+describe('+1 on a named foe row (Stage Task 13)', { skip: browserSkip() }, () => {
+  it('+1 on a fight row makes Name 1 and Name 2', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      const { p } = await fightOn(page, run);
+      const wyrm = rowOf(p, WYRM);
+      const btn = `[data-fmore="${wyrm.id}"]`;
+      const r = await page.click(btn);
+      assert.ok(r.inView && r.hit, `the +1 button is a real click target: ${JSON.stringify(r)}`);
+      const now = await until(page, `p.fight.rows.filter((r) => r.note === ${q(WYRM)}).length === 2`);
+      const copies = now.fight.rows.filter((r) => r.note === WYRM);
+      assert.deepStrictEqual(copies.map((x) => x.copy), [1, 2]);
+      assert.strictEqual(copies[1].hp, copies[0].hp, 'the same figures');
+      assert.strictEqual(copies[1].in, true);
+      const names = await page.evaluate('[...document.querySelectorAll("[data-fpeek]")].map((e) => e.textContent)');
+      assert.ok(names.includes('Glacier Wyrm 1') && names.includes('Glacier Wyrm 2'), names.join('|'));
+      assert.deepStrictEqual(now.errors, []);
+    });
+  });
+});
+
 describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: browserSkip() }, () => {
   const PLAN_FILE = (v) => path.join(v, ...PLAN.split('/'));
   const GILT = 'Characters/NPCs/Masked Gilt.md';

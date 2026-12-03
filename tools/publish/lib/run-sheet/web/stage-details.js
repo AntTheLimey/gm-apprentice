@@ -102,6 +102,7 @@
     const people = c ? c.people.slice() : uniq(((m && m.people) || []).map((x) => x.note));
     return {
       key, m, c, people,
+      counts: c ? { ...(c.counts || {}) } : Object.fromEntries(((m && m.people) || []).filter((x) => x.note && x.count > 1).map((x) => [x.note, x.count])),
       hidden: c ? c.hidden.slice() : uniq((m && m.hidden) || []),
       things: c ? c.things.slice() : uniq([].concat((m && m.things) || [], (m && m.maps) || [], (m && m.handouts) || [])),
       backdrop: c ? c.backdrop || null : (m && m.backdrop) || null,
@@ -199,8 +200,9 @@
     const save = UI.saving ? `<button type="button" class="pill" id="dSave" disabled>Saving…</button>`
       : done ? `<button type="button" class="pill on" id="dSave" title="Write it to the vault again">✓ Saved to ${esc(stem(v.saved.path))} · Save again</button>`
         : `<button type="button" class="pill" id="dSave" title="Write this scene into the vault as a Scene note">💾 Save to the vault</button>`;
+    const fight = `<button type="button" class="pill" id="dFight" ${S().fight ? 'disabled' : ''} title="${S().fight ? 'A fight is running' : 'Start a fight with the PCs here and the people shown: the beat\'s planned foes are offered, not added'}">\u2694 Fight here</button>`;
     const said = UI.saveErr ? `<span class="saverr" id="dSaveMsg" role="alert">${esc(UI.saveErr)}</span>` : UI.saveNote ? `<span class="none" id="dSaveMsg">${esc(UI.saveNote)}</span>` : '';
-    return `<div class="dhead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}${alone}${save}${said}</div>`;
+    return `<div class="dhead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}${alone}${fight}${save}${said}</div>`;
   }
   function thumb(p, current) {
     const i = info(p);
@@ -246,7 +248,9 @@
       const toggle = i.keeper
         ? `<span class="cr hid keeper" title="${i.sure ? 'From a Keeper note: never shown to the players' : 'Checking whether the players may see this…'}"><span>${esc(i.name)}<small>${i.sure ? 'KEEPER · hidden' : 'hidden'}</small></span></span>`
         : `<button type="button" class="cr ${on ? 'on' : 'hid'}" data-showp="${esc(n)}" aria-pressed="${on}" title="${on ? 'Shown: click to hide from the players (stays in the scene)' : 'Hidden: click to show to the players'}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${on ? 'shown' : 'hidden'}</small></span></button>`;
-      put(n, `<span class="np" data-in="${esc(n)}">${toggle}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene altogether" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
+      const cnt = Math.max(1, v.counts[n] || 1);
+      const times = i.keeper ? '' : `<button type="button" class="npx npn" data-cnt="${esc(n)}" title="How many fight: click to count up (back to 1 after 6)" aria-label="${esc(`${i.name}: ${cnt} in a fight`)}">\u00d7${cnt}</button>`;
+      put(n, `<span class="np" data-in="${esc(n)}">${toggle}${times}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene altogether" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
     }
     for (const n of v.things) {
       const i = info(n);
@@ -349,6 +353,8 @@
     const who = d.crew != null ? crewList().find((p) => p.note === d.crew) : null;
     if (t.id === 'dUp') SC().putUp(key);
     else if (t.id === 'dDown') SC().takeDown(key);
+    else if (t.id === 'dFight') { if (window.StageFight) window.StageFight.start(key); }
+    else if (d.cnt != null) { const n = v.counts[d.cnt] || 1; send({ type: 'sceneCount', key, note: d.cnt, n: n >= 6 ? 1 : n + 1 }); }
     else if (t.id === 'dPen') { UI.renaming = true; P.render(); }
     else if (t.id === 'dBackPlace') { send(v.pictureOff ? { type: 'scenePictureOff', key, off: false } : { type: 'sceneBackdrop', key, note: null }); }
     else if (t.id === 'dNoPic') { send({ type: 'scenePictureOff', key, off: true }); }

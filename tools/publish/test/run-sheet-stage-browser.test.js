@@ -1472,3 +1472,151 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
     });
   });
 });
+
+// Fights from a scene (Task 13): the players' fixture's Session 03, whose first beat plans a Glacier Wyrm, a Rime Imp, Ice
+// Mephits, Brother Venn and Masked Gilt. The scene is the beat's key; the people are put on it with the scene actions.
+describe('fights from a scene', { skip: browserSkip() }, () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
+  const PARTY = ['Characters/PCs/Ada Moss.md', 'Characters/PCs/Ben Hart.md'];
+  const [ADA, BEN] = PARTY;
+  const GILT = 'Characters/NPCs/Masked Gilt.md';
+  const IMP = 'Creatures/Rime Imp.md';
+  const WYRM = 'Creatures/Glacier Wyrm.md';
+  const ABBOT = 'Characters/NPCs/Hidden Abbot.md';
+
+  const mine = [];
+  after(() => { for (const d of mine) fs.rmSync(d, { recursive: true, force: true }); });
+  async function startPlayers() {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-stagefight-'));
+    mine.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const picked = pickSession(listSessions(vault), 'Session 03 - Next', vault);
+    assert.ok(picked.session, picked.error);
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: PARTY, deps: { delayMs: 20, log: () => {} } });
+    const port = await listenLocal(t.server, 0);
+    servers.push(t);
+    const base = `http://127.0.0.1:${port}`;
+    const model = (await (await fetch(`${base}/api/model`)).json()).model;
+    return { ...t, base, model, key: model.beats[0].key };
+  }
+  const act = (page, a) => page.evaluate(`window.StageScenes.act(${q(a)})`);
+  const rows = (page) => page.evaluate('(window.StagePage.state().fight || { rows: [] }).rows.map((r) => ({ note: r.note, kind: r.kind, name: r.name, copy: r.copy, in: r.in }))');
+  const settled = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === "Saved" && p.pending === 0 && p; })()`);
+  // the details pane's own button, clicked for real
+  async function fightHere(page, key) {
+    await page.evaluate(`window.StageScenes.select(${q(key)})`);
+    await page.waitFor('!!document.querySelector("#dFight")');
+    await tap(page, '#dFight');
+    await page.waitFor('!!window.StagePage.state().fight');
+  }
+  async function setUp(page, run, extra) {
+    await open(page, run);
+    const key = run.key;
+    await act(page, { type: 'scenePc', key, pc: ADA, on: true });
+    // the beat's scene comes packed with its whole cast (model.scenes): leave Gilt and the Imp, take the rest out, hide the Abbot
+    for (const n of run.model.scenes.find((x) => x.key === key).people.map((x) => x.note)) {
+      if (n !== GILT && n !== IMP && n !== ABBOT) await act(page, { type: 'sceneRemove', key, note: n });
+    }
+    await act(page, { type: 'sceneHide', key, note: ABBOT, hidden: true });
+    for (const a of extra || []) await act(page, a);
+    await settled(page);
+    return key;
+  }
+
+  it('Fight on a scene takes exactly its PCs and shown people', async () => {
+    const run = await startPlayers();
+    for (const n of [GILT, IMP, ABBOT, WYRM]) assert.ok(run.model.cast.some((c) => c.note === n), `${n} is in the cast`);
+    await withPage({}, async (page) => {
+      const key = await setUp(page, run);
+      await fightHere(page, key);
+      await settled(page);
+      const r = await rows(page);
+      const on = r.filter((x) => x.in).map((x) => x.note).sort();
+      assert.deepStrictEqual(on, [GILT, IMP, ADA].sort(), `ticked in: ${q(on)}`);
+      assert.ok(r.every((x) => x.note !== ABBOT), 'the hidden one stays out');
+      assert.ok(r.every((x) => x.note !== WYRM), 'no planned foe came along');
+      assert.strictEqual(r.find((x) => x.note === BEN).in, false, 'Ben is not on the scene');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('the beat\'s planned foes are offered, not added', async () => {
+    const run = await startPlayers();
+    await withPage({}, async (page) => {
+      const key = await setUp(page, run);
+      await fightHere(page, key);
+      await settled(page);
+      assert.ok((await rows(page)).every((x) => x.note !== WYRM), 'not added');
+      await page.waitFor('!!document.querySelector("[data-sfplanned]")');
+      assert.match(await page.evaluate('document.querySelector("[data-sfplanned]").textContent'), /\+ the planned foes \(\d+\)/);
+      await tap(page, '[data-sfplanned]');
+      await page.waitFor(`window.StagePage.state().fight.rows.some((r) => r.note === ${q(WYRM)})`);
+      await settled(page);
+      assert.strictEqual(await page.evaluate('!!document.querySelector("[data-sfplanned]")'), false, 'the offer is spent');
+      const r = await rows(page);
+      assert.strictEqual(r.filter((x) => x.note === IMP).length, 1, 'the imp already there is not made twice');
+      assert.ok(r.some((x) => x.note === ADA && x.kind === 'pc'));
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('a face ×2 on a panel joins as two rows', async () => {
+    const run = await startPlayers();
+    await withPage({}, async (page) => {
+      const key = await setUp(page, run, [{ type: 'sceneCount', key: run.key, note: GILT, n: 2 }]);
+      await fightHere(page, key);
+      await settled(page);
+      const gilts = (await rows(page)).filter((x) => x.note === GILT);
+      assert.deepStrictEqual(gilts.map((x) => x.copy), [1, 2]);
+      assert.ok(gilts.every((x) => x.in));
+    });
+  });
+
+  it('made-up people join as blank rows by name', async () => {
+    const run = await startPlayers();
+    await withPage({}, async (page) => {
+      const key = await setUp(page, run, [{ type: 'sceneAdd', key: run.key, note: 'new:Tollman', kind: 'person' }, { type: 'sceneAdd', key: run.key, note: 'new:Ferryman', kind: 'person' }, { type: 'sceneCount', key: run.key, note: 'new:Tollman', n: 2 }]);
+      await fightHere(page, key);
+      await settled(page);
+      const blanks = (await rows(page)).filter((x) => !x.note && x.kind === 'foe');
+      assert.deepStrictEqual(blanks.map((x) => x.name).sort(), ['Ferryman', 'Tollman 1', 'Tollman 2']);
+      assert.ok(blanks.every((x) => x.in));
+    });
+  });
+
+  it('the model\'s scene is fought as it stands, with no edit first, and ×N is clicked on a face', async () => {
+    const run = await startPlayers();
+    const ms = run.model.scenes.find((x) => x.key === run.key);
+    assert.ok(ms, 'model.scenes has the beat\'s scene');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await page.evaluate(`window.StageScenes.select(${q(run.key)})`);
+      await page.waitFor('!!document.querySelector("[data-cnt]")');
+      const first = await page.evaluate('document.querySelector("[data-cnt]").dataset.cnt');
+      await tap(page, '[data-cnt]');
+      await page.waitFor(`(window.StagePage.state().scenes[${q(run.key)}].counts || {})[${q(first)}] === 2`);
+      await tap(page, '#dFight');
+      await page.waitFor('!!window.StagePage.state().fight');
+      await settled(page);
+      const f = await page.evaluate('window.StagePage.state().fight');
+      assert.strictEqual(f.scene, run.key, 'the fight remembers its scene');
+      assert.strictEqual(f.rows.filter((r) => r.note === first).length, 2, 'the face x2 is two rows');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('a fight not started from a scene is offered no planned foes', async () => {
+    const run = await startPlayers();
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await page.evaluate(`(() => { const id = window.StagePage.nextId(); const b = window.StagePage.model().beats[0];
+        window.StagePage.dispatch({ type: 'fightStart', beat: b.key, title: 'By hand', groups: [b.key], rows: [], thresholds: [], carried: {} }); })()`);
+      await page.waitFor('!!window.StagePage.state().fight');
+      assert.strictEqual(await page.evaluate('window.StageFight.plannedLeft()'), 0);
+      assert.strictEqual(await page.evaluate('!!document.querySelector("[data-sfplanned]")'), false);
+    });
+  });
+});

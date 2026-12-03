@@ -328,3 +328,18 @@ describe('serving', () => {
     assert.ok(at('show.js') > 0 && at('stage-state.js') > at('show.js') && at('state.js') > at('stage-state.js'));
   });
 });
+
+describe('scene counts (Task 13)', () => {
+  it('sceneCount keeps a face x N, 1 clears it, removing the person clears it', () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneCount', key: SPOT1, note: GILT, n: 2 });
+    assert.deepEqual(s.scenes[SPOT1].counts, { [GILT]: 2 });
+    s = act(s, { type: 'sceneCount', key: SPOT1, note: GILT, n: 99 });
+    assert.equal(s.scenes[SPOT1].counts[GILT], 20);
+    s = act(s, { type: 'sceneCount', key: SPOT1, note: GILT, n: 1 });
+    assert.deepEqual(s.scenes[SPOT1].counts, {});
+    s = act(s, { type: 'sceneCount', key: SPOT1, note: GILT, n: 3 });
+    s = act(s, { type: 'sceneRemove', key: SPOT1, note: GILT });
+    assert.deepEqual(s.scenes[SPOT1].counts, {});
+  });
+});

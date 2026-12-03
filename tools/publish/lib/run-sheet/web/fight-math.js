@@ -990,6 +990,27 @@
       return out;
     }
 
+    // More of a named note already in the fight (Stage Task 13): `count` numbered copies (default one), each with the
+    // figures its first row came from (the beat's foe line, a group's stat line, the cast's), never refused for being
+    // a named NPC: "+1" on a row, and a face x2 on a panel (the Orion Energy Operatives: one note, two men).
+    if (add && add.more) {
+      const mine = have.filter((x) => x.note === add.more && x.kind !== 'pc' && x.kind !== 'lair');
+      if (!mine.length) { out.refused = 'Nobody by that note is in this fight to copy.'; return out; }
+      const keyed = (k) => {
+        if (!k) return null;
+        for (const b of ctx.beats) { const f = (b.foes || []).find((x) => x.key === k); if (f) return f; }
+        for (const g of model.groups || []) { const l = (g.lines || []).find((x) => x.foe && x.foe.key === k); if (l) return l.foe; }
+        return null;
+      };
+      const c = castOf(model, add.more);
+      const first = mine[0];
+      const foe = keyed(first.foeKey) || (c && c.foe) || { key: first.foeKey || `cast.${add.more}`, note: add.more, name: (c && c.name) || first.name, ally: first.kind === 'ally', ac: null, hp: null, init: null };
+      const n = Math.max(1, Math.min(20, Math.floor(add.count) || 1));
+      const top = mine.reduce((m, x) => Math.max(m, x.copy || 1), 0);
+      for (let i = 1; i <= n; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { copy: top + i, in: true }), id: id() });
+      return out;
+    }
+
     if (add && add.cast) {
       const c = castOf(model, add.cast);
       if (!c) { out.refused = 'That note is not in the cast.'; return out; }
@@ -1027,9 +1048,12 @@
       addGroup(add.group);
     } else if (add && add.beat) {
       beat = ctx.byKey.get(add.beat) || null;
-      pcsIn = beat ? (model.pcs || []).filter((p) => ctx.inBeat(p.note, beat)) : [];
-      const gs = [...new Set(pcsIn.map((p) => ctx.groupOf(p.note)))];
-      (gs.length ? gs : [add.beat]).forEach(addGroup);
+      // `foesOnly` (the Stage's "+ the planned foes"): the beat's foes and allies alone, no PCs and no groups
+      pcsIn = beat && !add.foesOnly ? (model.pcs || []).filter((p) => ctx.inBeat(p.note, beat)) : [];
+      if (!add.foesOnly) {
+        const gs = [...new Set(pcsIn.map((p) => ctx.groupOf(p.note)))];
+        (gs.length ? gs : [add.beat]).forEach(addGroup);
+      }
     } else { out.refused = 'Nothing to add.'; return out; }
     for (const p of pcsIn) {
       const r = have.find((x) => x.note === p.note);
@@ -1045,7 +1069,15 @@
       }
       // A named NPC already in the fight from another beat is the same person: ticked in if benched, never a
       // second row (the rule Add by name keeps). A beat listing a note twice still makes both.
-      const foes = beatFoes(ctx, beat).filter((x) => !have.some((r) => r.foeKey === x.foe.key)).filter((x) => {
+      // the Stage's planned foes (`foesOnly`) count by note: one already in the fight, brought by hand or by an earlier
+      // ask, stands for one the beat plans, so asking again or after a hand-made add never doubles it
+      const left = new Map();
+      if (add.foesOnly) for (const r of have) if (r.note && r.kind !== 'pc') left.set(r.note, (left.get(r.note) || 0) + 1);
+      const foes = beatFoes(ctx, beat).filter((x) => add.foesOnly || !have.some((r) => r.foeKey === x.foe.key)).filter((x) => {
+        const n = left.get(x.foe.note) || 0;
+        if (n > 0) { left.set(x.foe.note, n - 1); return false; }
+        return true;
+      }).filter((x) => {
         const mine = typeOf(ctx.model, x.foe) === 'npc' ? have.filter((r) => r.note === x.foe.note) : [];
         if (!mine.length) return true;
         if (x.on) mine.filter((r) => !r.in).slice(0, 1).forEach(tickIn);
