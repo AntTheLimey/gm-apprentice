@@ -23,11 +23,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Changed
 
-- The update now starts from 1.12.0. A vault stamped older than that is told to update with 1.12.204 first.
+- The update now starts from 1.12.0. A vault stamped older than that is told to update with 1.12.205 first.
 
 ### Fixed
 
 - A Keeper picture, or a picture that only lives in a Keeper note, is refused on the players' screen.
+
 ## [1.12.205] - 2026-12-03
 
 ### Fixed

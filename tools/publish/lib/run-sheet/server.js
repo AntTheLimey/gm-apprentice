@@ -628,6 +628,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (!PICTURE.test(rel) || rel.includes('\0') || rel.includes('\\')) { notFound(`${rel} is not a picture`); return; }
     // a Keeper plate or a `_meta` picture is never served to the players, whatever id it was given
     const keeper = keeperOf(lastIndex, lastModel);
+    // no index read yet means no Keeper set: refuse every picture until there is one (fail closed, on purpose)
     if (!keeper || keeper.has(rel) || !pickable(rel)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
