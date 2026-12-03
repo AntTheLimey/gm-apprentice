@@ -50,6 +50,7 @@ const { applyChanges } = require('../settings/write');
 const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
 const { SIDES, HEX, PRESETS, SITE_TOOL_FROM, readSideColours } = require('./side-colours');
 const { readSettings } = require('../settings/read');
+const { createPlayersDoor } = require('./players-door');
 const { systemFor } = require('./systems');
 const { pcTohit, typedTohit, servedCss } = require('./tohit');
 const { weaponsFileOf, weaponSource, levelsIn } = require('./weapons');
@@ -685,6 +686,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     };
   }
 
+  // The players' door (#994): off at every start, and never kept by a setting, so the sheet is not on the network unless the GM
+  // turned it on this time. 47900 is asked first, so a bookmark on a phone keeps working; a busy port takes a free one.
+  const playersDoor = createPlayersDoor({ innerPort: () => { const a = server.address(); return a && typeof a === 'object' ? a.port : 0; }, port: deps.playersDoorPort === undefined ? 47900 : deps.playersDoorPort });
+  const doorState = () => ({ on: playersDoor.isOn(), port: playersDoor.port(), urls: playersDoor.urls() });
+
   const ROUTES = [
     { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/gm.html' }, res) },
     { method: 'GET', prefix: '/web/', handle: (req, res, u) => webFiles({ method: 'GET', url: u.raw.slice('/web'.length) }, res) },
@@ -883,6 +889,23 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         });
       },
     },
+    // the players' door's switch: the GM's page turns it on or off; the door itself is GET-only and players-only (players-door.js)
+    { method: 'GET', path: '/api/settings/players-door', handle: (req, res) => json(res, 200, doorState()) },
+    {
+      method: 'POST',
+      path: '/api/settings/players-door',
+      handle: (req, res) => {
+        withJson(req, res, async (msg) => {
+          if (!msg || typeof msg.on !== 'boolean') { json(res, 400, { error: 'the body needs { on: true | false }' }); return; }
+          if (closing) { json(res, 503, { error: STOPPING }); return; }
+          try { await (msg.on ? playersDoor.start() : playersDoor.stop()); } catch (err) {
+            json(res, 500, { error: `the players' door could not be turned ${msg.on ? 'on' : 'off'}: ${String((err && err.message) || err).split('\n')[0]}` });
+            return;
+          }
+          json(res, 200, doorState());
+        });
+      },
+    },
     // the run sheet's on-off settings: the rows' damage box (#916), the middle's one section at a time (#918)
     switchRoute('/api/settings/row-damage-box', 'vault.run_sheet.row_damage_box', 'row-damage-box', 'rowDamageBox'),
     switchRoute('/api/settings/one-section', 'vault.run_sheet.one_section', 'one-section', 'oneSection'),
@@ -1044,6 +1067,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (closing) return closing;
     closing = (async () => {
       clearInterval(ping);
+      await playersDoor.stop();
       let saveError = null;
       // A filing running now ends first, so the log it files gets the play it was filed for, and no child is left
       // writing the vault after the sheet has stopped.
