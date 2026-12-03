@@ -123,7 +123,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper } = {
     if (typed) return typed;
     // a picture the Plan's beats or Handouts offer (#951), or one the GM picked by its vault path in Find: the picture
     // itself, with no caption (its file's name is no name). A Keeper plate and a `_meta` picture are never put up.
-    // Find's keeper mark means "the Stage offers no Show"; this refuses only the Keeper's plates (the rule's own).
+    // The players' view refuses every Keeper picture (keeper-pictures.js: a Keeper plate, or one only Keeper notes
+    // embed), and Find marks the same set.
     // With no keeper set at all it fails closed: no picked picture goes up.
     if (PICTURE.test(note)) {
       if (!keeper || isKeeper(note) || !pickable(note)) return null;

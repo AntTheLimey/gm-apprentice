@@ -15,13 +15,71 @@
 //   has(pic): true when the vault-relative picture path is a Keeper plate. why(pic): the map notes behind it, or [].
 //   pictures: the Set of those paths.
 
-const { playerSafeMarkdown, stubCut, publishMode, publishedFrontmatter } = require('../processor');
+const { playerSafeMarkdown, stubCut, publishMode, publishedFrontmatter, isWithheld } = require('../processor');
+const { splitGm } = require('./beats');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 const EMBED = /!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g;
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
+// Plans, sessions, wrap-ups, chapters and the campaign note are the Keeper's own papers.
+const GM_PAPERS = /^(plan|session|wrap|chapter|campaign)/;
 const lc = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+
+const isMap = (fm) => lc(fm.doc_type) === 'map';
+// A note the players must not see: withheld, a Keeper reference, a map's GM half, or one of the GM's own papers.
+// (An unpublished scene note is none of these: it embeds player-safe place pictures.)
+const keeperNote = (fm, p = '') => {
+  const f = fm || {};
+  return isWithheld(f) || lc(f.type) === 'reference' || GM_PAPERS.test(lc(f.type))
+    || (isMap(f) && (Boolean(f.player_version) || GM_SUFFIX.test(stemOf(p))));
+};
+
+// The one place that decides whether a picture is the Keeper's by where it is embedded: only in Keeper notes.
+// `embeddedIn` is the notes embedding it, as { note, keeper }. To follow another rule, change this function only.
+function keeperPicture(embeddedIn) {
+  return embeddedIn.length > 0 && embeddedIn.every((e) => e.keeper);
+}
+
+// Per index: which notes embed which pictures (body embeds read through splitGm, a gm-only fenced one counts as the
+// Keeper's whatever the note is, plus portrait and unmasked_portrait). Worked out once.
+const embedCache = new WeakMap();
+function embedsOf(index) {
+  if (embedCache.has(index)) return embedCache.get(index);
+  const byPic = new Map(); // picture path -> [{ note, keeper, map }]
+  const byNote = new Map(); // note path -> [picture path]
+  for (const p of index.notes()) {
+    const { fm, body } = index.read(p);
+    const info = { note: p, keeper: keeperNote(fm, p), map: isMap(fm || {}) };
+    const pics = new Set();
+    const faces = new Set(); // portraits of a withheld note: its own face, which the GM's act of putting it up reveals
+    for (const field of ['portrait', 'unmasked_portrait']) {
+      const pic = index.portrait(p, field);
+      if (pic) { pics.add(pic); if (isWithheld(fm || {})) faces.add(pic); }
+    }
+    const parts = splitGm(body);
+    const fenced = new Set();
+    for (const [text, gm] of [[parts.pub, false], [parts.gm, true]]) {
+      for (const m of String(text || '').matchAll(EMBED)) {
+        const name = m[1].trim();
+        if (!PICTURE.test(name)) continue;
+        const pic = index.picture(name);
+        if (!pic) continue;
+        pics.add(pic);
+        faces.delete(pic);
+        if (gm) fenced.add(pic);
+      }
+    }
+    byNote.set(p, [...pics]);
+    for (const pic of pics) {
+      if (!byPic.has(pic)) byPic.set(pic, []);
+      byPic.get(pic).push({ ...(fenced.has(pic) && !info.keeper ? { ...info, keeper: true } : info), ...(faces.has(pic) ? { face: true } : {}) });
+    }
+  }
+  const got = { byPic, byNote };
+  embedCache.set(index, got);
+  return got;
+}
 
 function keeperPictures({ notes, shown, config } = {}) {
   const showable = new Set(shown || []);
@@ -31,7 +89,7 @@ function keeperPictures({ notes, shown, config } = {}) {
   const openEmbeds = new Set(); // pictures a players' map shows in its player-visible reading
   const openFaces = new Set(); // a players' map's portrait the site keeps
   const add = (map, pic, p) => { if (!map.has(pic)) map.set(pic, []); map.get(pic).push(p); };
-  const embedsOf = (index, body) => {
+  const bodyEmbeds = (index, body) => {
     const out = new Set();
     for (const m of String(body || '').matchAll(EMBED)) {
       const name = m[1].trim();
@@ -49,7 +107,7 @@ function keeperPictures({ notes, shown, config } = {}) {
       const face = notes.portrait(p);
       const gmHalf = Boolean(f.player_version) || GM_SUFFIX.test(stemOf(p));
       if (gmHalf || !showable.has(p)) {
-        for (const pic of embedsOf(notes, body)) add(hard, pic, p);
+        for (const pic of bodyEmbeds(notes, body)) add(hard, pic, p);
         if (face) add(hard, face, p);
         continue;
       }
@@ -60,13 +118,21 @@ function keeperPictures({ notes, shown, config } = {}) {
       const cut = publishMode(f) === 'stub'
         ? stubCut(mine, Array.isArray(f.publish_include_sections) ? f.publish_include_sections : [], rules).text : mine;
       const read = playerSafeMarkdown(cut, rules).text;
-      const seen = embedsOf(notes, read);
+      const seen = bodyEmbeds(notes, read);
       for (const pic of seen) openEmbeds.add(pic);
-      for (const pic of embedsOf(notes, body)) if (!seen.has(pic)) add(soft, pic, p);
+      for (const pic of bodyEmbeds(notes, body)) if (!seen.has(pic)) add(soft, pic, p);
       if (face) {
         const kept = Object.prototype.hasOwnProperty.call(publishedFrontmatter(f, cfg.exclude_fields || [], ((cfg.overrides || {}).fields || {})[p] || {}), 'portrait');
         if (kept) openFaces.add(face); else add(soft, face, p);
       }
+    }
+  }
+  // and a picture only Keeper notes embed (the same rule Find marks by)
+  // A withheld place's own portrait is the exception (Ant, Task 7: a backdrop is only ever set by the GM's own act, and
+  // that act is the reveal): a picture that is a withheld note's own face is not held here, though Find still marks it.
+  if (notes) {
+    for (const [pic, by] of embedsOf(notes).byPic) {
+      if (!by.some((e) => e.face) && keeperPicture(by)) for (const e of by) add(hard, pic, e.note);
     }
   }
   const plates = new Map(soft);
@@ -82,4 +148,4 @@ function keeperPictures({ notes, shown, config } = {}) {
 const pickable = (p) => typeof p === 'string' && PICTURE.test(p) && !p.includes('\0') && !p.includes('\\')
   && !p.split('/').some((s) => s.toLowerCase() === '_meta');
 
-module.exports = { keeperPictures, pickable };
+module.exports = { keeperPictures, pickable, keeperNote, keeperPicture, embedsOf, GM_PAPERS };

@@ -132,6 +132,24 @@ describe('the players\' view', () => {
       const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note: '_attachments/gate-map.png' }, '2026-11-20T19:00:00.000Z');
       assert.equal(forPlayers(model, s, { picId }).panels[0].backdrop, null);
     });
+    it('a picture only Keeper notes embed is refused as a backdrop; reverse cases show', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-keeper-'));
+      made.push(dir);
+      fs.mkdirSync(path.join(dir, '_attachments'));
+      const write = (rel, text) => { fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+      for (const n of ['ref-only', 'npc-only', 'both', 'scene-only']) fs.writeFileSync(path.join(dir, '_attachments', `${n}.png`), 'x');
+      write('Notes/Ref.md', '---\ntype: reference\n---\n\n![[ref-only.png]] ![[both.png]]\n');
+      write('NPCs/Villain.md', '---\ntype: npc\nwithheld: true\n---\n\n![[npc-only.png]]\n');
+      write('Locations/Docks.md', '---\ntype: location\n---\n\n![[both.png]]\n');
+      write('Scenes/S.md', '---\ntype: scene\npublished: false\n---\n\n![[scene-only.png]]\n');
+      const k = keeperPictures({ notes: buildIndex(dir), shown: [] });
+      for (const n of ['ref-only', 'npc-only']) {
+        const p = back(`_attachments/${n}.png`, model, k);
+        assert.deepEqual([p.backdrop, p.caption], [null, null], n);
+        assert.ok(!JSON.stringify(p).includes(picId(`_attachments/${n}.png`)), n);
+      }
+      for (const n of ['both', 'scene-only']) assert.equal(back(`_attachments/${n}.png`, model, k).backdrop, pic(`_attachments/${n}.png`), n);
+    });
     it('_meta pictures are refused', () => {
       assert.equal(back('_meta/site/banner.png').backdrop, null);
       assert.equal(back('Notes/_Meta/x.jpg').backdrop, null);
