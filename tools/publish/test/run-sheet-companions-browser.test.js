@@ -1,0 +1,120 @@
+'use strict';
+// The party's companions on the GM page and the players' screen (#982), in a real browser against the real server, on a
+// copy of the players' fixture (Lucan Grey is the party's companion). Every press is real input through the page's own
+// controls: a mouse click on a Here strip's button, or Enter on the focused one. Skipped without Chrome, except on CI.
+// RS_SHOTS=<dir> keeps screenshots.
+const { describe, it, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+const { browserSkip } = require('./helpers/browser');
+const { withPage } = require('./helpers/cdp');
+
+const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
+const SESSION = 'Session 03 - Next';
+const ADA = 'Characters/PCs/Ada Moss.md';
+const BEN = 'Characters/PCs/Ben Hart.md';
+const LUCAN = 'Characters/NPCs/Lucan Grey.md';
+const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
+const SHOTS = process.env.RS_SHOTS || '';
+
+const made = [];
+const servers = [];
+after(async () => {
+  for (const s of servers) { try { await s.close(); } catch { /* closed already */ } }
+  for (const d of made) fs.rmSync(d, { recursive: true, force: true });
+});
+
+async function start() {
+  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-comp-page-'));
+  made.push(vault);
+  fs.cpSync(FIXTURE, vault, { recursive: true });
+  const picked = pickSession(listSessions(vault), SESSION, vault);
+  assert.ok(picked.session, picked.error);
+  const t = createTableServer({ vaultPath: vault, session: picked.session, party: [ADA, BEN], deps: { delayMs: 20, log: () => {} } });
+  const port = await listenLocal(t.server, 0);
+  servers.push(t);
+  const base = `http://127.0.0.1:${port}`;
+  const model = (await (await fetch(`${base}/api/model`)).json()).model;
+  return { ...t, base, model };
+}
+const getState = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
+const settled = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === "Saved" && p.pending === 0 && p; })()`);
+const q = (s) => JSON.stringify(s);
+async function shot(page, name) {
+  if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot(path.join(SHOTS, `${name}.png`)); }
+}
+
+describe('the party\'s companions in a browser', { skip: browserSkip() }, () => {
+  it('a companion is placed from the Here strip, listed with the party, up on the players\' screen, and taken off', async () => {
+    const run = await start();
+    const beat = run.model.beats.find((b) => b.title === 'Ashfall Reckoning');
+    const strip = `[id="beat:${beat.key}"] .here-strip`;
+    await withPage({ width: 1280, height: 900 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await settled(page);
+      // the companion's button is in the strip, after the PCs, set apart as a companion
+      const btn = await page.evaluate(`(() => { const b = document.querySelector(${q(`${strip} button.pcb.comp[data-move="${LUCAN}"]`)}); return b && { label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed') }; })()`);
+      assert.deepStrictEqual(btn, { label: 'Lucan Grey, companion', pressed: 'false' });
+      // Ada, then Lucan, by mouse
+      await page.click(`${strip} button[data-move="${ADA}"]`);
+      await settled(page);
+      await page.click(`${strip} button.pcb.comp[data-move="${LUCAN}"]`);
+      await page.waitFor(`Boolean(document.querySelector(${q(`${strip} button.pcb.comp.on[data-move="${LUCAN}"][aria-pressed="true"]`)}))`);
+      await settled(page);
+      let s = await getState(run);
+      assert.deepStrictEqual(s.positions[LUCAN], { beat: beat.key, spot: null });
+      // Who's here lists Lucan with the party, apart from the scene's own people, with no Show of his own
+      const who = await page.evaluate(`(() => { const box = document.querySelector(${q(`[id="beat:${beat.key}"] .party-here`)}); return box && { text: box.innerText, show: Boolean(box.querySelector('[data-show]')) }; })()`);
+      assert.ok(who && /With the party/i.test(who.text) && who.text.includes('Lucan Grey') && /companion/.test(who.text), JSON.stringify(who));
+      assert.strictEqual(who.show, false);
+      await shot(page, 'gm-1280');
+
+      // the players' screen: Ada and Lucan on one panel, Lucan as the party's companion
+      const players = await page.newTab(`${run.base}/players?probe=1`);
+      await players.waitFor('Boolean(document.querySelector(".tile.comp"))');
+      const seen = await players.evaluate('(() => ({ pcs: [...document.querySelectorAll(".tile.pc .nm")].map((e) => e.textContent), party: [...document.querySelectorAll(".tile.comp .nm")].map((e) => e.textContent), text: document.body.innerText }))()');
+      assert.deepStrictEqual(seen.pcs, ['Ada']);
+      assert.deepStrictEqual(seen.party, ['Lucan Grey']);
+      assert.ok(!seen.text.includes('Pale Courier'), 'never the gm alias');
+      await shot(players, 'players-1280');
+
+      // Enter on the pressed button takes him off the scene: not placed, and off the players' screen
+      await page.evaluate(`document.querySelector(${q(`${strip} button.pcb.comp.on[data-move="${LUCAN}"]`)}).focus()`);
+      await page.key('Enter');
+      await page.waitFor(`Boolean(document.querySelector(${q(`${strip} button.pcb.comp[data-move="${LUCAN}"][aria-pressed="false"]`)}))`);
+      await settled(page);
+      s = await getState(run);
+      assert.ok(!(LUCAN in s.positions), 'not placed');
+      await players.waitFor('!document.querySelector(".tile.comp") && document.querySelectorAll(".tile.pc").length === 1');
+    });
+  });
+
+  it('Everyone takes a placed companion along, and leaves one not placed where it is', async () => {
+    const run = await start();
+    // beat 1, then the hub (its first spot's strip)
+    const [b1, b2] = run.model.beats.filter((b) => !b.contingency);
+    assert.ok(b1 && b2 && b2.spots.length > 1, 'a beat and a hub');
+    await withPage({ width: 1280, height: 900 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await settled(page);
+      // Everyone at beat 1 with no companion placed: the PCs only
+      await page.click(`[id="beat:${b1.key}"] .here-strip button[data-all]`);
+      await settled(page);
+      let s = await getState(run);
+      assert.ok(s.positions[ADA] && s.positions[BEN] && !(LUCAN in s.positions), JSON.stringify(s.positions));
+      // Lucan placed at beat 1, then Everyone to beat 2: he goes too
+      await page.click(`[id="beat:${b1.key}"] .here-strip button.pcb.comp[data-move="${LUCAN}"]`);
+      await settled(page);
+      await page.click(`[id="beat:${b2.key}"] .here-strip button[data-all]`);
+      await settled(page);
+      s = await getState(run);
+      for (const p of [ADA, BEN, LUCAN]) assert.strictEqual(s.positions[p].beat, b2.key, p);
+      const p = await page.evaluate(PROBE);
+      assert.deepStrictEqual(p.errors || [], []);
+    });
+  });
+});

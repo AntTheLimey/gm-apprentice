@@ -171,6 +171,15 @@ button.fired { background: var(--lamp); border-color: var(--lamp); color: var(--
 .here-strip .sl { min-width: 8rem; font-weight: 600; color: var(--ink); }
 .pcb { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 2px; border-radius: 999px; font-size: .82rem; opacity: .55; }
 .pcb.on { opacity: 1; background: var(--lamp-soft); border-color: var(--lamp); color: var(--ink); }
+/* the party's companions (#982): placed as a PC is, drawn apart: a dashed edge and a square face */
+.compsep { align-self: stretch; width: 1px; margin: 2px 2px; background: var(--line); }
+.pcb.comp { border-style: dashed; border-radius: 8px; }
+.pcb.comp .face { border-radius: 5px; }
+.party-here { margin: 2px 0 6px; padding: 2px 10px 4px; border-left: 3px solid var(--ice); background: var(--ice-soft); border-radius: 0 6px 6px 0; }
+.party-here .plead { font: 600 .72rem var(--mono); color: var(--ice); text-transform: uppercase; letter-spacing: .06em; padding-top: 4px; }
+.party-here .who { border-top: none; padding: 4px 0; }
+.party-here .av { background: var(--panel); }
+.ptag { font: 600 .72rem var(--mono); color: var(--ice); border: 1px solid var(--ice); border-radius: 4px; padding: 0 5px; }
 .cue { margin: 6px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 6px; font-size: .92rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cue b { color: var(--lamp); }
 
@@ -732,6 +741,9 @@ ol.to .defs input.typed.sm { width: calc(6ch + 8px); }
 .pchip { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .pchip .pick { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 2px; border-radius: 999px; font-size: .86rem; }
 .pchip .pick .face { width: 20px; height: 20px; font-size: .62rem; }
+.pchip .pick.comp { border-style: dashed; border-radius: 8px; opacity: .6; }
+.pchip .pick.comp.on { opacity: 1; }
+.pchip .pick.comp .face { border-radius: 5px; }
 .where-rec .wfocus { font-size: .8rem; }
 .rail .rg { display: flex; flex-wrap: wrap; align-items: center; }
 

@@ -484,7 +484,14 @@
     return `<span class="${cls}" aria-hidden="true">${esc(String(nm || '?').trim().charAt(0).toUpperCase())}</span>`;
   }
   const pcs = () => G.model.pcs || [];
+  // the party's companions (#982): placed on a scene as a PC is, never a PC (no player, no sheet)
+  const companions = () => G.model.companions || [];
+  const isCompanion = (p) => companions().some((c) => c.note === p);
   const posOf = (pc) => G.state.positions[pc] || null;
+  // the companions placed anywhere: Everyone and Move them take them along with the PCs; one not placed stays where it is
+  const placedCompanions = () => companions().filter((c) => posOf(c.note)).map((c) => c.note);
+  // a group's party: its PCs, then its companions
+  const partyOf = (g) => (g ? g.pcs.concat(g.companions || []) : []);
   const pcsAtBeat = (key) => pcs().filter((p) => { const x = posOf(p.note); return x && x.beat === key; });
   const pcsAtSpot = (key, spot, hub) => pcs().filter((p) => { const x = posOf(p.note); return x && x.beat === key && (hub ? x.spot === spot : true); });
 
@@ -596,7 +603,7 @@
       ? `<button type="button" class="new" data-movenew="${esc(c.name)}" data-moveg="${esc(group)}">${esc(c.label)}</button>`
       : `<button type="button" data-movepick="${esc(c.note)}" data-moveg="${esc(group)}">${esc(c.name)}</button>`)).join('');
   }
-  const groupWho = (key) => ((groupByKey(key) || {}).pcs || []).map((p) => first(nameOf(p))).join(', ');
+  const groupWho = (key) => partyOf(groupByKey(key)).map((p) => first(nameOf(p))).join(', ');
   // The Move list closes on Esc and on any press outside its box (final review P-A1), as the Colours menu does: the
   // press goes on to do what it says, and the typed words stay in the box. `keep` is the box pressed in, if any.
   function closeMoveLists(keep = null) {
@@ -646,7 +653,8 @@
     // on the no-Plan page the GM may pick PCs in the row (Task 8 fix round 1): Move them moves those as a group of their
     // own, else the whole row
     const picked = whole.pcs.filter((p) => (G.ui.picked || {})[p] === whole.key);
-    const g = { ...whole, pcs: picked.length ? picked : whole.pcs };
+    // the whole group takes its companions along (#982); PCs picked on the no-Plan page go alone
+    const g = { ...whole, pcs: picked.length ? picked : partyOf(whole) };
     for (const p of g.pcs) if (G.ui.picked) delete G.ui.picked[p];
     if (G.ui.moveHits) for (const k of Object.keys(G.ui.moveHits)) if (k.endsWith(`|${group}`)) delete G.ui.moveHits[k];
     if (G.ui.moveSay) for (const k of Object.keys(G.ui.moveSay)) if (k.endsWith(`|${group}`)) delete G.ui.moveSay[k];
@@ -751,7 +759,7 @@
   function partyWhereHTML(d) {
     const gs = groups();
     if (!gs.length) return '';
-    return `<h4 class="lab">Where the party is</h4><ul class="where-party">${gs.map((g) => `<li><span class="fc">${g.pcs.map((p) => face(p)).join('')}</span> <b>${esc(groupWho(g.key))}</b> at ${groupPlace(g, d)} ${moveBoxHTML(g.key, 'handover')}</li>`).join('')}</ul>`;
+    return `<h4 class="lab">Where the party is</h4><ul class="where-party">${gs.map((g) => `<li><span class="fc">${partyOf(g).map((p) => face(p)).join('')}</span> <b>${esc(groupWho(g.key))}</b> at ${groupPlace(g, d)} ${moveBoxHTML(g.key, 'handover')}</li>`).join('')}</ul>`;
   }
 
   // The beat the header jot writes to: the one last worked on, else where the first placed PC stands.
@@ -1171,7 +1179,16 @@
       return `<span class="pchip ${on ? 'on' : ''}"><button type="button" class="pick ${on ? 'on' : ''}" data-wpick="${esc(p)}" data-wrowkey="${esc(g.key)}" aria-pressed="${on}" title="${on ? `Picked: Move them moves the picked PCs. Click: unpick ${esc(nm)}` : `Pick ${esc(nm)}: Move them then moves the picked PCs alone`}">${face(p)}${esc(first(nm))}</button></span>`;
     };
     const lead = many ? `<a class="lk wfocus" data-pgroup="${esc(g.key)}" tabindex="0" role="link" title="Rank the cards and places around this group">${focus ? 'Focused' : 'Focus'}</a>` : '';
-    return `<li class="wrow ${many && focus ? 'focus' : ''}" data-wrow="${esc(g.key)}"><span class="who">${g.pcs.map(chip).join('')}</span> <span class="at">at ${place}${from}</span>${show}${lead ? ` ${lead}` : ''} <span class="wact">${moveBoxHTML(g.key, 'where')}${fight ? ` <span class="wbtns">${fight}</span>` : ''}</span></li>`;
+    // the party's companions (#982): pressed, one stands with this group; pressed again, it is taken off (not placed). The
+    // crew the sheet has not placed stands nowhere yet, so its row offers none.
+    const mine = g.companions || [];
+    const comp = g.key === CREW ? '' : companions().map((c) => {
+      const on = mine.includes(c.note);
+      const nm = nameOf(c.note);
+      const attrs = on ? `data-offc="${esc(c.note)}"` : `data-move="${esc(c.note)}" data-to="${esc(JSON.stringify({ beat: g.beat, spot: g.spot || null, title: groupLabel(g.key, d) }))}"`;
+      return `<span class="pchip comp ${on ? 'on' : ''}"><button type="button" class="pick comp ${on ? 'on' : ''}" ${attrs} aria-pressed="${on}" aria-label="${esc(nm)}, companion" title="${on ? `${esc(nm)} (companion) is with them. Click: take them off` : `Put ${esc(nm)} (companion) with them`}">${face(c.note)}${esc(first(nm))}</button></span>`;
+    }).join('');
+    return `<li class="wrow ${many && focus ? 'focus' : ''}" data-wrow="${esc(g.key)}"><span class="who">${g.pcs.map(chip).join('')}${comp}</span> <span class="at">at ${place}${from}</span>${show}${lead ? ` ${lead}` : ''} <span class="wact">${moveBoxHTML(g.key, 'where')}${fight ? ` <span class="wbtns">${fight}</span>` : ''}</span></li>`;
   }
   // A pick holds only while its PC stands in the row it was picked in: a PC moved by any route (Move them, Fight here,
   // the rail, another window) is unpicked (fix round 3). Run before each redraw (update), never inside it: a redraw
@@ -1486,6 +1503,19 @@
   const PT_ALT = [['missed', '✗', 'Tried and missed'], ['overtaken', '⊘', 'Overtaken']];
   const ptAltHTML = (p, b, st) => `<span class="ptalt">${PT_ALT.map(([m, sym, words]) => `<button type="button" class="mini ${st === m ? 'on' : ''}" data-ptalt="${m}" data-ptkey="${esc(p.key)}" data-ptfocus="${esc(`${p.key}:${m}`)}" data-beat="${esc(b.key)}" aria-pressed="${st === m}" title="${st === m ? `${words} ${sym}. Click: clear` : `${words} ${sym}`}" aria-label="${words}">${sym}</button>`).join('')}</span>`;
 
+  // The party's companions in a Here strip (#982), after the PCs and set apart from them: pressed, one is placed here;
+  // pressed again, it is taken off the scene (not placed), as the GM picks who of the party showed up
+  function companionBtnsHTML(b, spot, hub, to) {
+    if (!companions().length) return '';
+    const here = (c) => { const x = posOf(c.note); return Boolean(x) && x.beat === b.key && (!hub || x.spot === (spot ? spot.key : null)); };
+    return ` <span class="compsep" aria-hidden="true"></span>${companions().map((c) => {
+      const on = here(c);
+      const nm = nameOf(c.note);
+      // one chip for PCs and companions (#984): lit, a click takes them off the scene (the page's .pcb rule); a companion
+      // is never a fight's PC row, so no fight holds them here
+      return `<button class="pcb comp ${on ? 'on' : ''}" data-move="${esc(c.note)}" data-to="${esc(to)}" data-pfocus="pcb:${esc(c.note)}:${esc(spot ? spot.key : b.key)}" type="button" title="${on ? `${esc(nm)} (companion) is here. Click: take them off this scene` : `Put ${esc(nm)} (companion) here`}" aria-label="${esc(nm)}, companion" aria-pressed="${on}">${face(c.note)}${esc(first(nm))}</button>`;
+    }).join('')}`;
+  }
   function beatHTML(b, d) {
     const lbl = b.contingency ? 'If triggered' : b.newPlace ? 'New place (typed tonight)' : b.placeBeat ? 'Place' : b.impro ? 'Improvised' : (b.place ? esc(nameOf(b.place)) : esc(b.placeText || ''));
     const here = pcsAtBeat(b.key);
@@ -1502,7 +1532,7 @@
         // the group standing here can be moved on, to any place (F13)
         const position = spot ? spot.key : b.key;
         const move = gs.some((g) => g.key === position) ? moveBoxHTML(position, 'here') : '';
-        return `<div class="here-strip">${label ? `<span class="sl">${label}</span>` : 'Here:'} ${pcs().map((p) => `<button class="pcb ${at.includes(p) ? 'on' : ''}" data-move="${esc(p.note)}" data-to="${esc(to)}" type="button" data-pfocus="pcb:${esc(p.note)}:${esc(spot ? spot.key : b.key)}" title="${at.includes(p) ? (inFightNow(p.note) ? `${esc(p.name)} is here, in the running fight: end the fight or tick them out before taking them off` : `${esc(p.name)} is here. Click: take them off this scene (not placed)`) : `Put ${esc(p.name)} here`}" aria-pressed="${at.includes(p)}">${face(p.note)}${esc(first(p.name))}</button>`).join('')} <button data-all="${esc(to)}" type="button">Everyone</button>${own ? `<span class="pv-btns">${own}</span>` : ''}${move}</div>`;
+        return `<div class="here-strip">${label ? `<span class="sl">${label}</span>` : 'Here:'} ${pcs().map((p) => `<button class="pcb ${at.includes(p) ? 'on' : ''}" data-move="${esc(p.note)}" data-to="${esc(to)}" type="button" data-pfocus="pcb:${esc(p.note)}:${esc(spot ? spot.key : b.key)}" title="${at.includes(p) ? (inFightNow(p.note) ? `${esc(p.name)} is here, in the running fight: end the fight or tick them out before taking them off` : `${esc(p.name)} is here. Click: take them off this scene (not placed)`) : `Put ${esc(p.name)} here`}" aria-pressed="${at.includes(p)}">${face(p.note)}${esc(first(p.name))}</button>`).join('')}${companionBtnsHTML(b, spot, hub, to)} <button data-all="${esc(to)}" type="button">Everyone</button>${own ? `<span class="pv-btns">${own}</span>` : ''}${move}</div>`;
       };
       h += hub ? b.spots.map((s) => strip(s, s.note ? link(s.note, s.name) : esc(s.name))).join('') : strip(null, '');
     }
@@ -1736,7 +1766,13 @@
   function whoHTML(b, d) {
     const inWho = new Set((b.who || []).map((w) => w.note).filter(Boolean));
     const target = groupForBeat(b);
-    let h = (b.who || []).map((w) => {
+    // The party's companions placed at this beat (#982) are listed first, apart from the scene's own people: they go up on
+    // the players' screen with the PCs, so they have no Show of their own. An older Plan's NPCs line naming one gives its
+    // row there (its words, its Unmask); a companion it names that is not placed here stays among the people, marked.
+    const hub = (b.spots || []).length > 1;
+    const placed = companions().filter((c) => { const x = posOf(c.note); return Boolean(x) && x.beat === b.key; });
+    const placedHere = new Set(placed.map((c) => c.note));
+    const row = (w, party) => {
       const p = w.note;
       const um = p ? unmaskOf(p) : null;
       const on = p && um && isUnmasked(d, p);
@@ -1745,6 +1781,8 @@
       const wants = w.wantsHtml || esc(w.wants || '');
       const foe = p && (b.foes || []).find((f) => f.note === p && f.prepNote);
       const tags = [];
+      if (p && isCompanion(p)) tags.push(`<span class="ptag" title="${party ? 'With the party: placed from the Here strip' : 'Of the party: place them with the Here strip'}">companion</span>`);
+      if (party && hub) { const x = posOf(p); const sp = x && x.spot ? (b.spots || []).find((y) => y.key === x.spot) : null; if (sp) tags.push(`<span class="muted">at ${esc(sp.name)}</span>`); }
       if (w.count > 1) tags.push(`×${w.count}`);
       if (w.knownAs && w.knownAs !== w.name && w.knownAs !== shown) tags.push(`<span class="muted">(known as ${esc(w.knownAs)})</span>`);
       if (w.dead) tags.push('<span class="dead">dead (per the note)</span>');
@@ -1752,11 +1790,22 @@
       if (!p) tags.push('<span class="warn">no note: a Plan line, not a person</span>');
       const btns = [];
       if (um) btns.push(`<button type="button" data-unmask="${esc(p)}" data-beat="${esc(b.key)}" class="${on ? 'on' : ''}" aria-pressed="${!!on}">${on ? `Unmasked as ${esc(um.name)}` : `Unmask (${esc(um.name)})`}</button>`);
-      if (p && target) btns.push(personBtn(p, target, shown));
+      if (p && target && !party) btns.push(personBtn(p, target, shown));
       if (w.brought) btns.push(armBtn(`unbring:${b.key}|${p}`, 'Remove', `data-unbring="${esc(p)}" data-beat="${esc(b.key)}"`, `Take ${shown} off this beat`));
-      return `<div class="who">${p ? face(p, 'av', d) : '<span class="av"></span>'}<div><div class="wn"><b>${p ? link(p, shown) : esc(shown)}</b>${tags.join(' ')} ${btns.join(' ')}</div>${pa ? `<div class="pa">${pa}</div>` : ''}${wants ? `<div class="wa">${wants}</div>` : ''}${foe ? `<div class="note">${esc(foe.prepNote)}</div>` : ''}</div></div>`;
-    }).join('');
-    if (!(b.who || []).length) h += '<p class="muted">Nobody listed.</p>';
+      return `<div class="who${party ? ' comp' : ''}">${p ? face(p, 'av', d) : '<span class="av"></span>'}<div><div class="wn"><b>${p ? link(p, shown) : esc(shown)}</b>${tags.join(' ')} ${btns.join(' ')}</div>${pa ? `<div class="pa">${pa}</div>` : ''}${wants ? `<div class="wa">${wants}</div>` : ''}${foe ? `<div class="note">${esc(foe.prepNote)}</div>` : ''}</div></div>`;
+    };
+    let h = '';
+    if (placed.length) {
+      h += `<div class="party-here"><div class="plead">With the party</div>${placed.map((c) => {
+        const w = (b.who || []).find((x) => x.note === c.note);
+        if (w) return row(w, true);
+        const cast = castOf(c.note) || {};
+        return row({ note: c.note, name: nameOf(c.note), playAs: cast.playAs || '', wants: cast.wants || '' }, true);
+      }).join('')}</div>`;
+    }
+    const who = (b.who || []).filter((w) => !(w.note && placedHere.has(w.note)));
+    h += who.map((w) => row(w, false)).join('');
+    if (!who.length) h += '<p class="muted">Nobody listed.</p>';
     for (const a of b.arrivals || []) h += cueHTML(b, a, inWho);
     const hits = G.ui.hits[b.key] || [];
     h += `<div class="bring"><input data-bring="${esc(b.key)}" placeholder="Bring anyone in: type a name" aria-label="Bring someone into ${esc(b.title)}" autocomplete="off"><div class="hits" data-hits="${esc(b.key)}">${hitsHTML(b.key, hits)}</div></div>`;
@@ -2977,9 +3026,10 @@
     // a PC already here, clicked again, comes off the scene to Not placed yet (Ant, 2026-12-02: placed by accident,
     // nowhere to put them yet); the state's move to 'off' is that
     // never while they are ticked into the running fight: the players' turn order would go with their panel (both reviews)
-    if (d.move && t.classList.contains('pcb') && t.getAttribute('aria-pressed') === 'true') { if (!inFightNow(d.move)) act({ type: 'move', pc: d.move, to: 'off' }); return; }
+    if (d.move && t.classList.contains('pcb') && t.getAttribute('aria-pressed') === 'true') { if (isCompanion(d.move) || !inFightNow(d.move)) act({ type: 'move', pc: d.move, to: 'off' }); return; }
     if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to }); return; }
-    if (d.all) { const to = JSON.parse(d.all); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'moveAll', pcs: pcs().map((p) => p.note), to }); return; }
+    if (d.all) { const to = JSON.parse(d.all); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'moveAll', pcs: pcs().map((p) => p.note).concat(placedCompanions()), to }); return; }
+    if (d.offc) { act({ type: 'move', pc: d.offc, to: 'off' }); return; }
     if (d.wpick) {
       G.ui.picked = G.ui.picked || {};
       if (G.ui.picked[d.wpick] === d.wrowkey) delete G.ui.picked[d.wpick]; else G.ui.picked[d.wpick] = d.wrowkey;
