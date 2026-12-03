@@ -41,7 +41,7 @@ const { buildIndex, stemName, stemOf } = require('./notes');
 const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
 const { parseNote } = require('../frontmatter');
 const { fingerprint } = require('./web/stage-state');
-const { searchVault, pictureFiles } = require('./search');
+const { searchVault, pictureFiles, keeperNote } = require('./search');
 const { keeperPictures, pickable } = require('./keeper-pictures');
 const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
@@ -811,7 +811,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           if (!connCache.has(idx)) connCache.set(idx, connectionsOf(idx));
           connections = connCache.get(idx)(p);
         } catch (err) { log(`run sheet: connections for ${p} could not be worked out (${String(err.message).split('\n')[0]})`); }
-        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), html: toHtml(body, idx), connections });
+        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm), html: toHtml(body, idx), connections });
       },
     },
     {

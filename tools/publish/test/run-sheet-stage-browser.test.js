@@ -174,6 +174,8 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
     });
   });
 
+  // the Scenes section's fold, as the browser has kept it (true: kept folded)
+  const shutSaved = (on) => `(() => { try { const s = (JSON.parse(localStorage.getItem('stage:layout') || '{}').shut || []).includes('scenes'); return s === ${on}; } catch (e) { return false; } })()`;
   it('a folded section stays folded after reload', async () => {
     const run = await start('canticle');
     await withPage({}, async (page) => {
@@ -183,11 +185,14 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
       await page.waitFor('!document.querySelector("details[data-sec=scenes]").open');
       // its content is hidden (a closed details keeps a box for it, so the box's size says nothing)
       assert.strictEqual(await page.evaluate('document.getElementById("scenes").checkVisibility()'), false);
+      // the save rides the details' toggle event, a task after the click: the reload waits for it, as no hand can beat it
+      await page.waitFor(shutSaved(true));
       await page.reload();
       await ready(page);
       assert.strictEqual(await page.evaluate('document.querySelector("details[data-sec=scenes]").open'), false);
       assert.ok(await page.evaluate('document.querySelector("details[data-sec=crew]").open'), 'the others stay open');
       await tap(page, 'details[data-sec=scenes] > summary');
+      await page.waitFor(shutSaved(false));
       await page.reload();
       await ready(page);
       assert.ok(await page.evaluate('document.querySelector("details[data-sec=scenes]").open'));
@@ -1001,6 +1006,23 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       assert.ok(await page.evaluate('!!document.getElementById("nvAdd")'), 'Add to scene is still there');
       assert.ok(await page.evaluate('!document.getElementById("nvShow")'), 'no Show');
       assert.ok(await page.evaluate(`!document.querySelector(${q(`${row(LEDGER)} [data-show]`)})`), 'no Show on the row');
+    });
+  });
+
+  it('a Keeper note pinned and reloaded still offers no Show (unvouched paths fail closed)', async () => {
+    const run = await start('canticle', { edit: extras });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(scene(run).key)}]`);
+      await typeInFind(page, 'ledger');
+      await tap(page, `${row(LEDGER)} [data-pin]`);
+      await settled(page);
+      await page.reload();
+      await ready(page);
+      await tap(page, `#pins [data-hit=${q(LEDGER)}] [data-open]`);
+      await page.waitFor(`${F}.open && ${F}.open.loaded`);
+      assert.ok(await page.evaluate('!document.getElementById("nvShow")'), 'no Show');
+      assert.match(await page.evaluate('document.getElementById("noteView").textContent'), /KEEPER/);
     });
   });
 

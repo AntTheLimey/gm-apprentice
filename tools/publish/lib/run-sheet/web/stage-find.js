@@ -30,36 +30,61 @@
   // ------------------------------------------------------------------ what a path is
   const castOf = (p) => (M().cast || []).find((c) => c.note === p) || null;
   const pcOf = (p) => (M().pcs || []).find((c) => c.note === p) || null;
+  const noteKeeper = new Map(); // path -> what /api/note said (keeper or not) once the note was opened
+  const asked = new Set();
+  // { path, name, kind, portrait, keeper, map, type, sure }. `sure` is false until the model, a search or the note itself
+  // vouched for the path; an unsure path is taken for Keeper's (never offered as Show) and looked up once.
   function infoOf(p) {
-    if (isNew(p)) return { path: p, name: p.slice(4), kind: 'People', portrait: null, keeper: false, map: false, type: 'new' };
+    if (isNew(p)) return { path: p, name: p.slice(4), kind: 'People', portrait: null, keeper: false, map: false, type: 'new', sure: true };
     const m = M();
     const v = seen.get(p);
     const c = castOf(p);
     const pc = pcOf(p);
     const place = (m.placeKeys || {})[p] ? ((m.placeNotes || {})[p] || {}) : null;
-    const doc = (m.docNotes || {})[p] || (m.mapNotes || {})[p] || null;
-    const isMap = Boolean((m.mapNotes || {})[p]) || (m.showableMaps || []).includes(p);
+    const mapNote = (m.mapNotes || {})[p] || null;
+    const doc = mapNote || (m.docNotes || {})[p] || null;
+    const isMap = Boolean(mapNote) || (m.showableMaps || []).includes(p);
+    const pic = PICFILE.test(p);
     let kind = v ? v.kind : null;
     if (!kind) {
       if (pc || (c && c.type !== 'creature')) kind = 'People';
       else if (c) kind = 'Creatures';
       else if (place) kind = 'Places';
       else if (isMap) kind = 'Maps';
-      else if (PICFILE.test(p) || (m.showablePics || []).includes(p)) kind = 'Pictures';
+      else if (pic || (m.showablePics || []).includes(p)) kind = 'Pictures';
       else if (doc) kind = 'Documents and handouts';
       else kind = 'Other';
     }
     const name = (v && v.name) || (pc && pc.name) || (c && c.name) || (place && place.name) || (doc && doc.name) || stem(p);
-    const portrait = (v && v.portrait) || (pc && pc.portrait) || (c && c.portrait) || (place && place.portrait) || (doc && doc.portrait) || (PICFILE.test(p) ? p : null);
-    return { path: p, name, kind, portrait: portrait || null, keeper: Boolean(v && v.keeper), map: isMap || Boolean(v && v.map), type: (v && v.type) || '' };
+    const portrait = (v && v.portrait) || (pc && pc.portrait) || (c && c.portrait) || (place && place.portrait) || (doc && doc.portrait) || (pic ? p : null);
+    const vouched = Boolean(v || c || pc || place || doc || noteKeeper.has(p) || (m.showablePics || []).includes(p));
+    let keeper = true;
+    if (v) keeper = v.keeper === true;
+    else if (noteKeeper.has(p)) keeper = noteKeeper.get(p);
+    else if (pc || place) keeper = false;
+    else if (c || doc) keeper = ((c || doc).withheld === true);
+    else if ((m.showablePics || []).includes(p)) keeper = false;
+    if (!vouched) lookup(p);
+    return { path: p, name, kind, portrait: portrait || null, keeper, map: isMap || Boolean(v && v.map), type: (v && v.type) || '', sure: vouched };
+  }
+  // The search, once, for a path nothing here knows (a pin after a reload, a link in Read).
+  function lookup(p) {
+    if (asked.has(p)) return;
+    asked.add(p);
+    P.getJson(`/api/search?q=${encodeURIComponent(stem(p).replace(/_/g, ' '))}`).then((r) => {
+      const hit = ((r && r.hits) || []).find((h) => h.path === p);
+      if (hit) { seen.set(p, hit); P.render(); }
+    }).catch(() => { /* stays unsure: never offered to the players */ });
   }
   const isPerson = (it) => PEOPLE.has(it.kind);
-  // what the Show button may offer: never a Keeper-only note; a person, a place, a map, a handout or a picture the Plan offers
+  // What the Show button may offer: only what the server will put up. Never a Keeper-only or unvouched note, never a
+  // GM half; a person, a place, or a map, handout or picture the Plan or the vault's published set offers.
   function showable(it, withheld) {
-    if (it.keeper || withheld) return false;
+    if (!it.sure || it.keeper || withheld || /\bGM\b/.test(it.name) || /\(GM\)/i.test(it.path)) return false;
     const m = M();
-    return isPerson(it) || it.kind === 'Places' || it.kind === 'Maps' || it.map
-      || (m.showablePics || []).includes(it.path) || (m.showableDocs || []).includes(it.path) || (m.showableMaps || []).includes(it.path);
+    if (isPerson(it) || it.kind === 'Places') return true;
+    if ((m.showablePics || []).includes(it.path) || (m.showableDocs || []).includes(it.path) || (m.showableMaps || []).includes(it.path)) return true;
+    return it.kind === 'Pictures' && seen.has(it.path) && seen.get(it.path).keeper === false;
   }
 
   // ------------------------------------------------------------------ the scene it acts on
@@ -103,6 +128,7 @@
     const panel = (S().panels || {})[key];
     if (isPerson(it)) {
       if (shownNow(p)) { act({ type: 'show', key, group: key, note: p, on: false }); return; }
+      if (!SC().isUp(key)) SC().putUp(key); // the scene's package first, so the panel is not half a scene
       if (!inScene(p)) act({ type: 'sceneAdd', key, note: p, kind: 'person', made });
       act({ type: 'show', key, group: key, note: p, on: true });
       return;
@@ -170,11 +196,9 @@
     else if (q && !a.length && !b.length) h += '<p class="none">Nothing by that name.</p>';
     if (q) {
       const np = `new:${q}`;
-      const it = infoOf(np);
       h += inScene(np)
         ? `<div class="fchip new" data-hit="${esc(np)}"><span class="pic"></span><span class="fn">${esc(q)}<br><span class="fk">someone new, in this scene</span></span><button type="button" class="add on" data-unadd="${esc(np)}" title="Take out of the scene" aria-label="Remove ${esc(q)}">−</button></div>`
         : `<button type="button" class="pill addnew" data-new="${esc(q)}" title="Someone made up at the table: on the scene by name; wrap-up can make the note">+ ${esc(q)} (new)</button>`;
-      void it;
     }
     if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
   }
@@ -233,7 +257,7 @@
     // a picture or a map's picture is no note: it shows itself, here
     if (PICFILE.test(p)) { done((o) => { o.loaded = true; o.pic = p; o.html = ''; o.name = info.name; o.type = 'picture'; }); return; }
     P.getJson(`/api/note?path=${encodeURIComponent(p)}`).then((n) => {
-      done((o) => { o.loaded = true; o.name = n.name; o.type = n.type || ''; o.withheld = Boolean(n.withheld); o.pic = n.portrait || null; o.html = n.html || ''; });
+      done((o) => { o.loaded = true; o.name = n.name; o.type = n.type || ''; o.withheld = Boolean(n.withheld); noteKeeper.set(p, n.keeper === true || n.withheld === true); o.pic = n.portrait || null; o.html = n.html || ''; });
     }).catch((e) => {
       done((o) => { o.loaded = true; o.failed = String((e && e.message) || e); o.name = info.name; });
     });
@@ -260,7 +284,6 @@
       el.dataset.drawn = key;
       el.innerHTML = `${head}<h3 class="nvname">${esc(o.name || it.name)}</h3><div class="nvbtns" id="nvBtns"></div>`
         + (!o.loaded ? '<p class="none">Opening…</p>' : o.failed ? `<p class="bad">That note could not be opened (${esc(o.failed)}).</p>` : `${o.pic ? `<img class="nvpic" src="${esc(picUrl(o.pic))}" alt="">` : ''}<div class="nvbody">${o.html || ''}</div>`);
-      for (const a of el.querySelectorAll('a[data-note]:not([href])')) { a.tabIndex = 0; a.setAttribute('role', 'link'); }
       el.scrollTop = 0;
     }
     const b = $('#nvBtns');
@@ -279,7 +302,7 @@
   });
   document.addEventListener('focusin', (e) => { if (e.target.id === 'findIn') e.target.select(); });
   document.addEventListener('keydown', (e) => {
-    if (e.target.id === 'findIn' && e.key === 'Escape') { e.target.value = ''; UI.q = ''; e.target.blur(); search(); return; }
+    if (e.target.id === 'findIn' && e.key === 'Escape' && !e.isComposing) { e.target.value = ''; UI.q = ''; e.target.blur(); search(); return; }
     if (e.target.id === 'noteIn') {
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
@@ -314,6 +337,11 @@
     const a = e.target.closest && e.target.closest('a[data-note]:not([href])');
     if (a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNote(a.dataset.note); }
   });
+
+  // a note link is reached by keyboard too: marked once, wherever it is drawn (Read, the note on the right)
+  const decorate = (root) => { for (const a of root.querySelectorAll ? root.querySelectorAll('a[data-note]:not([href]):not([role])') : []) { a.tabIndex = 0; a.setAttribute('role', 'link'); } };
+  new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) decorate(n); }).observe(document.body, { childList: true, subtree: true });
+  decorate(document.body);
 
   // ------------------------------------------------------------------ looks
   const css = document.createElement('style');
