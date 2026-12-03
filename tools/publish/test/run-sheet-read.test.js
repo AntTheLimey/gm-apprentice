@@ -484,7 +484,8 @@ describe('run sheet reader', () => {
       if (Array.isArray(v)) v.forEach(walk);
       else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (k === 'key') keys.push(x); else walk(x); }
     };
-    walk(m);
+    // model.scenes echoes the beats' and spots' keys on purpose (the Stage's scene keys); its own are checked in run-sheet-scenes-model
+    walk({ ...m, scenes: undefined });
     assert.ok(keys.length > 20);
     assert.deepStrictEqual(keys.filter((k, i) => keys.indexOf(k) !== i), []);
     assert.strictEqual(m.beats[0].foes.filter((f) => f.note === 'Creatures/Frost Wolf.md').length, 5);
