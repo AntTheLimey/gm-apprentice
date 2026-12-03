@@ -1,0 +1,396 @@
+// The Stage's details pane (the Stage plan, Task 11), a part of stage-main.js. It draws #detail for the scene chosen in
+// the Scenes list (`StagePage.selected()`), and reads the scene through `window.StageScenes` (stage-scenes.js).
+//
+// From the top: a preview of what the players will see (a scene not up only: the picture behind, the faces, the name),
+// the header (the name with ✎, On their screen / Not shown yet, ▶ / ■), the picture behind (the scene's own pictures
+// first, "Find another picture…" over the whole vault, the current one outlined, Back to the place), the crew (every PC
+// and companion: here, at another scene, or on no scene; a click moves; All here / None; who is on no scene), In this
+// scene (the add box over the whole vault; everything grouped by kind; people show or hide with a click and stay in the
+// scene, anything leaves with ×), then the prep text (the place's own, then the beat's When, Who, If they…, ...).
+//
+// Safety: a note or picture the search marks Keeper, a withheld note, and a picture nobody has vouched for yet are never
+// offered as Show or as a picture behind. A Keeper person added from the add box goes in hidden.
+//
+// Every edit is an action (stage-state.js); a prep scene's package is seeded into the table state before its first one.
+(function () {
+  'use strict';
+  const P = window.StagePage;
+  const esc = P.esc;
+  const $ = (s) => document.querySelector(s);
+  const KINDS = ['People', 'Creatures', 'Items', 'Organisations', 'Places', 'Maps', 'Pictures', 'Documents and handouts', 'Events', 'Other'];
+  // as search.js files a note by its type
+  const KIND_OF_TYPE = {
+    npc: 'People', pc: 'People', person: 'People',
+    creature: 'Creatures', monster: 'Creatures',
+    item: 'Items', prop: 'Items',
+    faction: 'Organisations', organisation: 'Organisations', organization: 'Organisations',
+    location: 'Places', place: 'Places',
+    document: 'Documents and handouts', handout: 'Documents and handouts', reference: 'Documents and handouts',
+    event: 'Events',
+  };
+  const PIC = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const UI = { key: null, renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), timers: {} };
+
+  const M = () => P.model() || {};
+  const S = () => P.state() || {};
+  const SC = () => window.StageScenes;
+  const stem = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+  const encodePath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
+  const picUrl = (p) => `/vault/${encodePath(p)}`;
+  const html = (h, plain) => h || (plain ? esc(plain) : '');
+  const uniq = (xs) => [...new Set(xs.filter(Boolean))];
+
+  // ------------------------------------------------------------------ what the page knows of a note or picture
+  // { name, kind, portrait, keeper, sure }: `sure` is false until something vouched for it (the model or the search), and
+  // a note not yet sure is looked up once; until then it is never offered as Show or a picture behind.
+  function info(p) {
+    const m = M();
+    if (String(p).startsWith('new:')) return { name: p.slice(4), kind: 'People', portrait: null, keeper: false, sure: true };
+    const pc = (m.pcs || []).find((x) => x.note === p) || (m.companions || []).find((x) => x.note === p);
+    if (pc) return { name: pc.name, kind: 'People', portrait: pc.portrait || null, keeper: false, sure: true };
+    const hit = UI.known[p];
+    if (hit) return { name: hit.name || stem(p), kind: hit.kind || 'Other', portrait: hit.portrait || null, keeper: hit.keeper === true, sure: true };
+    const c = (m.cast || []).find((x) => x.note === p);
+    if (c) return { name: c.name, kind: KIND_OF_TYPE[String(c.type).toLowerCase()] || 'People', portrait: c.portrait || null, keeper: c.withheld === true, sure: true };
+    const map = (m.mapNotes || {})[p];
+    if (map) return { name: map.name || stem(p), kind: 'Maps', portrait: map.portrait || null, keeper: map.withheld === true, sure: true };
+    const doc = (m.docNotes || {})[p] || (m.notes || {})[p];
+    if (doc) {
+      const kind = String(doc.docType).toLowerCase() === 'map' ? 'Maps' : (KIND_OF_TYPE[String(doc.type || '').toLowerCase()] || 'Other');
+      return { name: doc.title || doc.name || stem(p), kind: (m.placeKeys || {})[p] ? 'Places' : kind, portrait: doc.portrait || null, keeper: doc.withheld === true, sure: true };
+    }
+    if ((m.placeKeys || {})[p]) return { name: stem(p), kind: 'Places', portrait: null, keeper: false, sure: true };
+    lookup(p);
+    return PIC.test(p)
+      ? { name: stem(p), kind: 'Pictures', portrait: p, keeper: true, sure: false }
+      : { name: stem(p).replace(/_/g, ' '), kind: 'Other', portrait: null, keeper: true, sure: false };
+  }
+  // Ask the search once for a note the model does not know (one added from the add box before a reload).
+  function lookup(p) {
+    if (UI.asked.has(p)) return;
+    UI.asked.add(p);
+    P.getJson(`/api/search?q=${encodeURIComponent(stem(p).replace(/_/g, ' '))}`).then((r) => {
+      const hit = ((r && r.hits) || []).find((h) => h.path === p);
+      if (hit) { UI.known[p] = hit; P.render(); }
+    }).catch(() => { /* stays unsure: never offered to the players */ });
+  }
+  const keep = (hits) => { for (const h of hits || []) UI.known[h.path] = h; };
+  const showable = (p) => { const i = info(p); return i.sure && !i.keeper; };
+  const pictureOf = (p) => { const i = info(p); return i.portrait; };
+
+  // ------------------------------------------------------------------ the scene as the table has it
+  function view(key) {
+    const m = SC().model(key);
+    const c = SC().scene(key);
+    const people = c ? c.people.slice() : uniq(((m && m.people) || []).map((x) => x.note));
+    return {
+      key, m, c, people,
+      hidden: c ? c.hidden.slice() : uniq((m && m.hidden) || []),
+      things: c ? c.things.slice() : uniq([].concat((m && m.things) || [], (m && m.maps) || [], (m && m.handouts) || [])),
+      backdrop: c ? c.backdrop || null : (m && m.backdrop) || null,
+      planned: c ? c.pcs.slice() : [],
+      place: SC().place(key),
+      up: SC().isUp(key),
+      name: SC().name(key),
+    };
+  }
+  function shownNow(v, note) {
+    if (v.up) { const p = (S().panels || {})[v.key]; return !!(p && Array.isArray(p.people) && p.people.includes(note)); }
+    return !v.hidden.includes(note);
+  }
+  // Every scene edit goes through one door: StageScenes.act seeds a prep scene from the model first, then dispatches.
+  const send = (a) => { const x = { made: SC().made(a.key), ...a }; (SC().act || ((y) => { SC().seed(y.key); P.dispatch(y); }))(x); };
+
+  // ------------------------------------------------------------------ the crew
+  const crewList = () => (M().pcs || []).map((p) => ({ note: p.note, name: p.name, portrait: p.portrait, comp: false }))
+    .concat((M().companions || []).map((p) => ({ note: p.note, name: p.name, portrait: p.portrait, comp: true })));
+  // The scene key a note stands at: a hub's spot, else the beat.
+  function standsAt(note) {
+    const pos = (S().positions || {})[note];
+    if (!pos || pos.off || !pos.beat) return null;
+    const b = (M().beats || []).find((x) => x.key === pos.beat);
+    return b && (b.spots || []).length > 1 && pos.spot ? pos.spot : pos.beat;
+  }
+  const isPlanKey = (key) => key.includes('.') || /^[bc]-/.test(key);
+  function moveHere(v, who) {
+    if (!isPlanKey(v.key) && !(S().improvised || []).some((i) => i.key === v.key)) {
+      P.dispatch({ type: 'improvise', key: v.key, title: v.name, ...(v.place ? { place: v.place } : {}), quiet: true });
+    }
+    const dot = v.key.indexOf('.');
+    const to = dot > 0 ? { beat: v.key.slice(0, dot), spot: v.key } : { beat: v.key, spot: null };
+    P.dispatch({ type: 'move', pc: who.note, to: { ...to, title: v.name }, companion: who.comp });
+  }
+  function crewOn(v, who, on) {
+    if (v.up) {
+      const here = standsAt(who.note) === v.key;
+      if (on && !here) moveHere(v, who);
+      else if (!on && here) P.dispatch({ type: 'move', pc: who.note, to: 'off', companion: who.comp });
+      return;
+    }
+    if (on !== v.planned.includes(who.note)) send({ type: 'scenePc', key: v.key, pc: who.note, on });
+  }
+  const isHere = (v, note) => (v.up ? standsAt(note) === v.key : v.planned.includes(note));
+  function onNoScene() {
+    const planned = new Set(Object.values(S().scenes || {}).flatMap((c) => (c && Array.isArray(c.pcs) ? c.pcs : [])));
+    return crewList().filter((p) => !standsAt(p.note) && !planned.has(p.note));
+  }
+
+  // ------------------------------------------------------------------ drawing
+  const face = (n) => { const pic = showable(n) ? pictureOf(n) : null; return `<span class="pfi" title="${esc(info(n).name)}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : esc(info(n).name.slice(0, 2))}</span>`; };
+  function preview(v, behind) {
+    const faces = v.planned.concat(v.people.filter((n) => !v.hidden.includes(n)));
+    const pic = behind && showable(behind) ? pictureOf(behind) : null;
+    return `<div class="prev" id="dPrev"${pic ? ` style="background-image:url('${esc(picUrl(pic))}')" data-pic="${esc(pic)}"` : ''}><span class="pl">What they'll see</span><div class="pf">${faces.slice(0, 14).map(face).join('')}${faces.length > 14 ? `<span class="pfi more">+${faces.length - 14}</span>` : ''}</div><span class="pn">${esc(v.name)}</span></div>`;
+  }
+  function header(v) {
+    const nm = UI.renaming
+      ? `<input class="rename" id="dRename" value="${esc(v.name)}" aria-label="The scene's name" autocomplete="off">`
+      : `<h2>${esc(v.name)}</h2><button type="button" class="pen" id="dPen" title="Rename this scene" aria-label="Rename this scene">✎</button>`;
+    const go = v.up
+      ? `<button type="button" class="pill on" id="dDown" title="Take it off the players' screen (it keeps everything)">■ Take it off their screen</button>`
+      : `<button type="button" class="pill primary" id="dUp" title="Put it up for the players now">▶ Put it up for the players</button>`;
+    return `<div class="dhead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}</div>`;
+  }
+  function thumb(p, current) {
+    const i = info(p);
+    return `<button type="button" class="bth${p === current ? ' on' : ''}" data-back="${esc(p)}" aria-pressed="${p === current}" title="${p === current ? 'Behind the scene now' : `Put ${esc(i.name)} behind the scene`}"><img src="${esc(picUrl(i.portrait))}" alt=""><span>${esc(i.name.replace(/[-_]/g, ' '))}</span></button>`;
+  }
+  function behindRow(v, current) {
+    const own = uniq([v.place].concat(v.things, v.backdrop ? [v.backdrop] : [])).filter((p) => showable(p) && pictureOf(p));
+    let h = `<div class="backrow"><span class="lab">Picture behind</span><div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
+    if (v.backdrop) h += `<button type="button" class="pill sm" id="dBackPlace">${v.place && showable(v.place) && pictureOf(v.place) ? 'Back to the place' : 'No picture'}</button>`;
+    h += `<input id="backQ" class="q" placeholder="Find another picture…" value="${esc(UI.backQ)}" autocomplete="off" aria-label="Find another picture"></div>`;
+    if (UI.backQ.trim() && UI.backHits) {
+      const found = UI.backHits.filter((x) => !x.keeper && x.portrait && !own.includes(x.path)).map((x) => x.path);
+      h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || '<span class="none">No picture by that name.</span>'}</div>`;
+    }
+    return `${h}</div>`;
+  }
+  function crewRow(v) {
+    const crew = crewList();
+    if (!crew.length) return '';
+    const btn = (p) => {
+      const here = isHere(v, p.note);
+      const at = standsAt(p.note);
+      const st = here ? 'on' : at ? 'else' : 'loose';
+      const tip = here ? 'Here. Click to take them out of this scene' : at ? `At ${SC().name(at)}. Click to move them here` : 'On no scene. Click to put them here';
+      return `<button type="button" class="cr ${st}" data-crew="${esc(p.note)}" aria-pressed="${here}" title="${esc(tip)}">${p.portrait ? `<img src="${esc(picUrl(p.portrait))}" alt="">` : ''}<span>${esc(String(p.name).split(' ')[0])}${p.comp ? '<i> (companion)</i>' : ''}<small>${here ? 'here' : at ? `at ${esc(SC().name(at))}` : 'no scene'}</small></span></button>`;
+    };
+    const loose = onNoScene();
+    return `<div class="crewrow" id="dCrew"><span class="lab">The crew</span>${crew.map(btn).join('')}<span class="sp"></span><button type="button" class="pill sm" id="dAll">All here</button><button type="button" class="pill sm" id="dNone">None</button></div>`
+      + `<p class="placed ${loose.length ? 'miss' : 'ok'}" id="dLoose">${loose.length ? `On no scene: <b>${loose.map((p) => esc(String(p.name).split(' ')[0])).join(', ')}</b>` : 'Every PC is on a scene.'}</p>`;
+  }
+  function inScene(v) {
+    const groups = {};
+    const put = (n, chip) => { const k = info(n).kind; (groups[k] = groups[k] || []).push(chip); };
+    for (const n of v.people) {
+      const i = info(n);
+      const on = shownNow(v, n);
+      const pic = showable(n) ? i.portrait : null;
+      const toggle = i.keeper
+        ? `<span class="cr hid keeper" title="${i.sure ? 'From a Keeper note: never shown to the players' : 'Checking whether the players may see this…'}"><span>${esc(i.name)}<small>${i.sure ? 'KEEPER · hidden' : 'hidden'}</small></span></span>`
+        : `<button type="button" class="cr ${on ? 'on' : 'hid'}" data-showp="${esc(n)}" aria-pressed="${on}" title="${on ? 'Shown: click to hide from the players (stays in the scene)' : 'Hidden: click to show to the players'}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${on ? 'shown' : 'hidden'}</small></span></button>`;
+      put(n, `<span class="np" data-in="${esc(n)}">${toggle}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene altogether" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
+    }
+    for (const n of v.things) {
+      const i = info(n);
+      const pic = showable(n) ? i.portrait : null;
+      put(n, `<span class="np thing" data-in="${esc(n)}"><span class="cr th">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name.replace(/_/g, ' '))}${i.keeper && i.sure ? '<small>KEEPER</small>' : ''}</span></span><button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
+    }
+    const inIt = new Set(v.people.concat(v.things));
+    let results = '';
+    if (UI.addQ.trim() && UI.addHits) {
+      results = `<div class="addres" id="dAddRes">${UI.addHits.slice(0, 10).map((x) => {
+        const has = inIt.has(x.path);
+        return `<div class="hit"><span class="hn">${esc(x.name)}<small>${x.keeper ? 'KEEPER · ' : ''}${esc(x.kind)}</small></span>${has
+          ? `<button type="button" class="add on" data-unadd="${esc(x.path)}" title="Take it out of ${esc(v.name)}" aria-label="Remove ${esc(x.name)} from the scene">− Remove</button>`
+          : `<button type="button" class="add" data-add="${esc(x.path)}" title="Add it to ${esc(v.name)}" aria-label="Add ${esc(x.name)} to the scene">+ Add</button>`}</div>`;
+      }).join('') || '<span class="none">Nothing by that name.</span>'}</div>`;
+    }
+    const kinds = KINDS.filter((k) => groups[k]);
+    return `<div class="inscene" id="dIn"><div class="ishead"><span class="lab">In this scene</span><input id="addQ" class="q" placeholder="+ Add anyone or anything…" value="${esc(UI.addQ)}" autocomplete="off" aria-label="Add anyone or anything to this scene"></div>${results}`
+      + `${kinds.map((k) => `<div class="kgrp" data-kind="${esc(k)}"><span class="kl">${esc(k)}</span><div class="kchips">${groups[k].join('')}</div></div>`).join('') || '<p class="none">Nothing in it yet.</p>'}</div>`;
+  }
+  function beatBody(b) {
+    const part = (t, x) => (x ? `<p class="lab">${t}</p>${x}` : '');
+    const nm = (w) => (w.note ? info(w.note).name : String(w.name || '').replace(/_/g, ' '));
+    const who = (b.who || []).map((w) => `<li><b>${esc(nm(w))}</b>${w.count > 1 ? ` ×${w.count}` : ''}${w.dead ? ' (dead)' : ''}${w.wantsHtml || w.wants ? `: ${html(w.wantsHtml, w.wants)}` : ''}${w.playAsHtml || w.playAs ? `<br><i>Play as:</i> ${html(w.playAsHtml, w.playAs)}` : ''}</li>`).join('');
+    const ifs = (b.ifs || []).map((x) => `<li><b>${html(x.doHtml, x.do)}</b> → ${html(x.thenHtml, x.then)}</li>`).join('');
+    const points = (b.points || []).map((x) => `<li>${html(x.textHtml, x.text)}</li>`).join('');
+    const para = (h, t) => { const x = html(h, t); return x ? `<p>${x}</p>` : ''; };
+    return part('When', para(b.triggerHtml, b.trigger)) + para(b.situationHtml, b.situation) + part('Starts with', para(b.startsItHtml, b.startsIt))
+      + (b.readAloudHtml || b.readAloud ? `<blockquote>${html(b.readAloudHtml, b.readAloud)}</blockquote>` : '')
+      + part('Who', who ? `<ul>${who}</ul>` : '') + part('If they…', ifs ? `<ul>${ifs}</ul>` : '')
+      + part('Points', points ? `<ul>${points}</ul>` : '') + part('Complications', para(b.complicationsHtml, b.complications))
+      + part('Then', b.thenHtml || (b.then ? `<p>${esc(b.then)}</p>` : '')) + (b.extraHtml || '');
+  }
+  function prepText(v) {
+    const b = v.m && v.m.beat ? (M().beats || []).find((x) => x.key === v.m.beat) : null;
+    if (!b) return `<div class="prep" id="dPrep"><p class="none">${v.m ? 'No prep text for this scene.' : 'Made at the table: nothing prepped.'}</p></div>`;
+    const sp = v.m.hub ? (b.spots || []).find((x) => x.key === v.key) : null;
+    let h = '';
+    if (sp && (sp.mdHtml || sp.md)) h += `<p class="lab">The place</p>${html(sp.mdHtml, sp.md)}`;
+    if (b.title !== v.name || sp) h += `<p class="lab">${sp ? 'The beat' : 'From prep'}: ${esc(b.title)}</p>`;
+    return `<div class="prep" id="dPrep">${h}${beatBody(b)}</div>`;
+  }
+  function draw() {
+    const el = $('#detail');
+    if (!el) return;
+    const key = P.selected ? P.selected() : null;
+    let h;
+    if (!key || !SC()) h = '<p class="none">Click a scene on the left to open it here. ▶ beside it puts it up for the players.</p>';
+    else {
+      const v = view(key);
+      const current = v.backdrop || v.place || null;
+      h = (v.up ? '' : preview(v, current)) + header(v) + behindRow(v, current) + crewRow(v) + inScene(v) + prepText(v);
+    }
+    if (el.dataset.drawn === h) return;
+    const f = document.activeElement;
+    const keepId = f && el.contains(f) && /^(backQ|addQ|dRename)$/.test(f.id) ? f.id : null;
+    const caret = keepId ? f.selectionStart : null;
+    el.innerHTML = h;
+    el.dataset.drawn = h;
+    if (keepId) { const n = document.getElementById(keepId); if (n) { n.focus(); try { n.setSelectionRange(caret, caret); } catch (e) { /* not a text box */ } } }
+    if (UI.renaming && !keepId) { const n = $('#dRename'); if (n) { n.focus(); n.select(); } }
+  }
+
+  // ------------------------------------------------------------------ input
+  function search(which, q) {
+    clearTimeout(UI.timers[which]);
+    UI.timers[which] = setTimeout(async () => {
+      const t = q.trim();
+      if (!t) { UI[`${which}Hits`] = null; P.render(); return; }
+      try {
+        const r = await P.getJson(`/api/search?q=${encodeURIComponent(t)}`);
+        if (UI[`${which}Q`] !== q) return;
+        keep(r.hits);
+        UI[`${which}Hits`] = r.hits || [];
+      } catch (e) { UI[`${which}Hits`] = []; }
+      P.render();
+    }, 150);
+  }
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'backQ') { UI.backQ = e.target.value; search('back', UI.backQ); }
+    else if (e.target.id === 'addQ') { UI.addQ = e.target.value; search('add', UI.addQ); }
+  });
+  function add(v, path) {
+    const hit = UI.known[path] || {};
+    if (hit.kind === 'People' || hit.kind === 'Creatures') {
+      // a Keeper person goes in hidden: hidden first, so they never reach the panel
+      if (hit.keeper) send({ type: 'sceneHide', key: v.key, note: path, hidden: true });
+      send({ type: 'sceneAdd', key: v.key, note: path, kind: 'person' });
+    } else send({ type: 'sceneAdd', key: v.key, note: path, kind: 'thing' });
+  }
+  document.addEventListener('click', (e) => {
+    const el = $('#detail');
+    if (!el || !el.contains(e.target)) return;
+    const key = P.selected ? P.selected() : null;
+    if (!key) return;
+    const v = view(key);
+    const t = e.target.closest('button');
+    if (!t) return;
+    const d = t.dataset;
+    const who = d.crew != null ? crewList().find((p) => p.note === d.crew) : null;
+    if (t.id === 'dUp') SC().putUp(key);
+    else if (t.id === 'dDown') SC().takeDown(key);
+    else if (t.id === 'dPen') { UI.renaming = true; P.render(); }
+    else if (t.id === 'dBackPlace') { send({ type: 'sceneBackdrop', key, note: null }); }
+    else if (d.back != null) {
+      if (!showable(d.back)) return;
+      send({ type: 'sceneBackdrop', key, note: d.back === v.place ? null : d.back });
+    } else if (who) crewOn(v, who, !isHere(v, who.note));
+    else if (t.id === 'dAll' || t.id === 'dNone') { for (const p of crewList()) crewOn(view(key), p, t.id === 'dAll'); }
+    else if (d.showp != null) {
+      if (info(d.showp).keeper) return;
+      send({ type: 'sceneHide', key, note: d.showp, hidden: shownNow(v, d.showp) });
+    } else if (d.rm != null || d.unadd != null) { send({ type: 'sceneRemove', key, note: d.rm != null ? d.rm : d.unadd }); }
+    else if (d.add != null) add(v, d.add);
+  });
+  let cancelled = false;
+  document.addEventListener('keydown', (e) => {
+    if (e.target.id !== 'dRename') return;
+    if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+    else if (e.key === 'Escape') { e.preventDefault(); cancelled = true; e.target.blur(); }
+  });
+  document.addEventListener('focusout', (e) => {
+    if (e.target.id !== 'dRename' || !UI.renaming) return;
+    UI.renaming = false;
+    const key = P.selected ? P.selected() : null;
+    if (!cancelled && key) SC().rename(key, e.target.value);
+    cancelled = false;
+    P.render();
+  });
+  document.addEventListener('stage:select', (e) => {
+    const key = e.detail && e.detail.key;
+    if (key === UI.key) return;
+    UI.key = key;
+    UI.renaming = false;
+    UI.backQ = ''; UI.backHits = null; UI.addQ = ''; UI.addHits = null;
+  });
+
+  // ------------------------------------------------------------------ looks (kept here so the part is one file)
+  const css = document.createElement('style');
+  css.textContent = `
+#detail .prev { position: relative; height: 120px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel) center / cover no-repeat; margin-bottom: 8px; overflow: hidden; }
+#detail .prev .pl { position: absolute; top: 4px; left: 6px; font: 600 11px var(--mono); color: var(--muted); background: var(--panel); padding: 0 4px; border-radius: 3px; }
+#detail .prev .pf { position: absolute; bottom: 24px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px; }
+#detail .prev .pfi { width: 26px; height: 26px; border-radius: 50%; background: var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; overflow: hidden; color: var(--ink); }
+#detail .prev .pfi img { width: 100%; height: 100%; object-fit: cover; }
+#detail .prev .pn { position: absolute; bottom: 4px; left: 6px; font-weight: 600; color: var(--ink); background: var(--panel); padding: 0 4px; border-radius: 3px; }
+#detail .dhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+#detail .dhead h2 { margin: 0; }
+#detail .dhead .rename { font: inherit; font-size: 18px; padding: 2px 6px; }
+#detail .state { font-size: 12px; color: var(--muted); }
+#detail .state.live { color: var(--live); }
+#detail .pen, #detail .npx { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 1px 6px; cursor: pointer; }
+#detail .lab { color: var(--muted); font: 600 12px var(--body); margin: 8px 0 4px; display: block; }
+#detail .backrow .bths { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#detail .bth { width: 84px; border: 2px solid transparent; border-radius: 6px; background: var(--panel); padding: 2px; cursor: pointer; color: var(--ink); font-size: 11px; }
+#detail .bth.on { border-color: var(--lamp); }
+#detail .bth img { width: 100%; height: 50px; object-fit: cover; display: block; border-radius: 4px; }
+#detail .bth span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#detail .q { font: inherit; padding: 3px 6px; min-width: 0; max-width: 100%; }
+#detail .bths.found { margin-top: 6px; }
+#detail .crewrow, #detail .kchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#detail .crewrow .sp { flex: 1; }
+#detail .cr { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 16px; padding: 2px 8px; background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+#detail .cr img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+#detail .cr small { display: block; font-size: 10px; color: var(--muted); }
+#detail .cr.on { border-color: var(--live); background: var(--lamp-soft); }
+#detail .cr.else { border-color: var(--lamp); }
+#detail .cr.loose { border: 1px dashed var(--bad, #b33); }
+#detail .cr.hid { opacity: .7; border-style: dashed; }
+#detail .cr.keeper, #detail .cr.th { cursor: default; }
+#detail .placed { font-size: 13px; margin: 4px 0; }
+#detail .placed.miss { color: var(--bad, #b33); }
+#detail .np { display: inline-flex; align-items: center; gap: 2px; }
+#detail .ishead { display: flex; gap: 8px; align-items: center; }
+#detail .ishead .q { flex: 1; }
+#detail .addres { border: 1px solid var(--line); border-radius: 6px; padding: 4px; margin: 4px 0; }
+#detail .addres .hit { display: flex; align-items: center; gap: 6px; padding: 2px; }
+#detail .addres .hn { flex: 1; }
+#detail .addres small { margin-left: 6px; color: var(--muted); font-size: 11px; }
+#detail .add { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 1px 7px; cursor: pointer; }
+#detail .add.on { color: var(--live); border-color: var(--live); }
+#detail .kgrp { margin: 4px 0; }
+#detail .kl { font: 600 11px var(--mono); color: var(--muted); display: block; margin-bottom: 2px; }
+#detail .none { color: var(--muted); font-size: 13px; }
+#detail .prep { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+`;
+  document.head.appendChild(css);
+
+  // ------------------------------------------------------------------ the part
+  P.parts.push({
+    name: 'details',
+    render: draw,
+    probe() {
+      const key = P.selected ? P.selected() : null;
+      if (!key || !SC()) return { details: { key: null } };
+      const v = view(key);
+      const groups = {};
+      for (const n of v.people.concat(v.things)) (groups[info(n).kind] = groups[info(n).kind] || []).push(n);
+      return { details: { key, up: v.up, behind: v.backdrop || v.place || null, groups, crew: crewList().map((p) => ({ note: p.note, here: isHere(v, p.note), at: standsAt(p.note) })) } };
+    },
+  });
+  window.StageDetails = { info };
+}());

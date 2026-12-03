@@ -101,7 +101,9 @@
       if (move && c.pcs.length) {
         ensureBeat(s, a.key, c, at);
         const to = { ...placeOfKey(a.key), title: c.name || '' };
-        for (const pc of c.pcs) move(s, { pc, to }, at);
+        // `companions` (#982): which of the planned are the party's companions, as the page knows it
+        const comp = Array.isArray(a.companions) ? a.companions : null;
+        for (const pc of c.pcs) move(s, { pc, to, ...(comp ? { companion: comp.includes(pc) } : {}) }, at);
       }
       c.pcs = [];
       if (c.backdrop) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);

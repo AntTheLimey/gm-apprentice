@@ -31,12 +31,13 @@ after(async () => {
   for (const d of made) removeFixture(d);
 });
 
-async function start(which) {
+async function start(which, prep) {
   const v = VAULTS[which];
   let t;
   if (v.record) {
     const vault = copyRecordFixture();
     made.push(vault);
+    if (prep) prep(vault);
     const session = pickSession(listSessions(vault), null, vault).session;
     assert.ok(session && session.fromRecord, 'the record gives a session');
     const { file, stateId } = stateFileFor(vault, session);
@@ -44,6 +45,7 @@ async function start(which) {
   } else {
     const vault = copyFixture(v.fixture);
     made.push(vault);
+    if (prep) prep(vault);
     const picked = pickSession(listSessions(vault), v.session, vault);
     assert.ok(picked.session, picked.error);
     t = createTableServer({ vaultPath: vault, session: picked.session, party: v.party, deps: { delayMs: 20, log: () => {} } });
@@ -527,6 +529,300 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
       await tap(page, `[data-go=${q((await page.evaluate(PROBE)).scenes.sel)}]`);
       await settled(page);
       assert.ok(upOn(await server(run), (await page.evaluate(PROBE)).scenes.sel), 'up on the players\' screen');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+});
+
+// The details (Task 11): the scene chosen in the list, below the panels. A scene not up draws a preview that follows each
+// change; the picture behind offers the scene's own pictures, then the vault's (never a Keeper one); the crew row places
+// PCs and companions; In this scene is grouped by kind, people show or hide and stay in the scene, × takes anything out;
+// the add box searches the whole vault; the prep text follows.
+describe('the Stage details', { skip: browserSkip() }, () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { makePng } = require('./helpers/make-png');
+  const D = `(${PROBE}).details`;
+  const server = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
+  const settled = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.pending === 0 && p.saved === "Saved"; })()`);
+  const write = (vault, rel, text) => { fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true }); fs.writeFileSync(path.join(vault, rel), text); };
+  const text = (page, sel) => page.evaluate(`(document.querySelector(${q(sel)}) || {}).textContent || ''`);
+  const choose = async (page, key) => { await tap(page, `[data-sel=${q(key)}]`); await page.waitFor(`${D}.key === ${q(key)}`); };
+  const faces = (page) => page.evaluate('document.querySelectorAll("#dPrev .pfi").length');
+  const inKind = (page, kind) => page.evaluate(`Array.from(document.querySelectorAll('#dIn .kgrp[data-kind=${q(kind)}] [data-in]'), (e) => e.dataset.in)`);
+  // pictures: the Landing has one, a loose picture to find, and a plate only a Keeper note shows
+  const pictures = (vault) => {
+    for (const f of ['landing.png', 'fog-stair.png', 'fog-plan.png']) write(vault, `_attachments/${f}`, makePng(8, 8));
+    write(vault, 'Locations/The Landing.md', '---\ntype: location\nname: The Landing\nportrait: landing.png\n---\n\n## Overview\n\nA slick stone quay below the light.\n');
+    write(vault, 'Reference/Keeper Secrets.md', '---\ntype: reference\n---\n\n# Keeper Secrets\n\n![[fog-plan.png]]\n');
+  };
+
+  it('a scene not up draws its preview and it follows each change', async () => {
+    const run = await start('canticle');
+    const sc = run.model.scenes.find((x) => x.people.length >= 2 && !x.hub);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await page.waitFor('!!document.getElementById("dPrev")');
+      assert.match(await text(page, '#dPrev'), new RegExp(sc.name));
+      const n0 = await faces(page);
+      assert.strictEqual(n0, sc.people.length, 'every person in the package has a face');
+      const who = sc.people[0].note;
+      await tap(page, `[data-showp=${q(who)}]`);
+      await page.waitFor(`document.querySelectorAll("#dPrev .pfi").length === ${n0 - 1}`);
+      const pc = run.model.pcs[0].note;
+      await tap(page, `[data-crew=${q(pc)}]`);
+      await page.waitFor(`document.querySelectorAll("#dPrev .pfi").length === ${n0}`);
+      await tap(page, '#dPen');
+      await page.waitFor('document.activeElement && document.activeElement.id === "dRename"');
+      await page.type('Lantern on the quay');
+      await page.key('Enter');
+      await page.waitFor('document.getElementById("dPrev").textContent.includes("Lantern on the quay")');
+      assert.match(await text(page, `[data-row=${q(sc.key)}]`), /Lantern on the quay/);
+      await settled(page);
+      const st = await server(run);
+      assert.ok(!(st.panels && st.panels[sc.key] && st.panels[sc.key].open), 'nothing went up');
+      assert.ok(st.scenes[sc.key].hidden.includes(who));
+      // up, the preview gives way to the panel itself
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.getElementById("dDown") && !document.getElementById("dPrev")');
+      assert.match(await text(page, '#detail .state'), /On their screen/);
+      await tap(page, '#dDown');
+      await page.waitFor('!!document.getElementById("dUp") && !!document.getElementById("dPrev")');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('picture behind: own thumbnails first, search finds others, the chosen one outlined, back to the place', async () => {
+    const run = await start('canticle', pictures);
+    const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      const landing = '#dOwn [data-back="Locations/The Landing.md"]';
+      await page.waitFor(`!!document.querySelector(${q(landing)})`);
+      assert.ok(await page.evaluate(`document.querySelector(${q(landing)}).classList.contains('on')`), 'the place is behind by default, outlined');
+      assert.match(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), /landing\.png/);
+      await tap(page, '#backQ');
+      await page.type('fog');
+      await page.waitFor('!!document.getElementById("dFound")');
+      const found = await page.evaluate('Array.from(document.querySelectorAll("#dFound [data-back]"), (b) => b.dataset.back)');
+      assert.ok(found.some((p) => p.endsWith('fog-stair.png')), `found ${found}`);
+      assert.ok(!found.some((p) => p.endsWith('fog-plan.png')), 'a Keeper plate is never offered');
+      assert.strictEqual(await page.evaluate('document.activeElement.id'), 'backQ', 'typing keeps its box');
+      const stair = found.find((p) => p.endsWith('fog-stair.png'));
+      await tap(page, `#dFound [data-back=${q(stair)}]`);
+      await page.waitFor(`!!document.querySelector('#dOwn [data-back=${q(stair)}].on')`);
+      assert.ok(!(await page.evaluate(`document.querySelector(${q(landing)}).classList.contains('on')`)), 'one outlined');
+      assert.match(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), /fog-stair\.png/);
+      await settled(page);
+      assert.strictEqual((await server(run)).scenes[sc.key].backdrop, stair);
+      await tap(page, '#dBackPlace');
+      await page.waitFor(`document.querySelector(${q(landing)}).classList.contains('on')`);
+      assert.strictEqual(await page.evaluate('!!document.getElementById("dBackPlace")'), false);
+      await settled(page);
+      assert.strictEqual((await server(run)).scenes[sc.key].backdrop, null);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('the crew row shows here / at another scene / no scene, moves on click, All here / None, the no-scene line', async () => {
+    const run = await start('snowbound');
+    const [a, b] = run.model.scenes.filter((x) => !x.hub && !x.contingency);
+    const comp = run.model.companions[0].note;
+    const [ada, ben] = run.model.pcs.map((p) => p.note);
+    const cls = (page, note) => page.evaluate(`document.querySelector('[data-crew=${q(note)}]').className`);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, a.key);
+      for (const n of [ada, ben, comp]) assert.match(await cls(page, n), /loose/);
+      assert.match(await text(page, '#dLoose'), /On no scene: .*Ada.*Ben.*Lucan/);
+      await tap(page, `[data-crew=${q(ada)}]`);
+      await page.waitFor(`/\\bon\\b/.test(document.querySelector('[data-crew=${q(ada)}]').className)`);
+      assert.strictEqual(await page.evaluate(`document.querySelector('[data-crew=${q(ada)}]').getAttribute('aria-pressed')`), 'true');
+      await tap(page, '#dAll');
+      await page.waitFor(`${D}.crew.every((c) => c.here)`);
+      assert.strictEqual(await text(page, '#dLoose'), 'Every PC is on a scene.');
+      await tap(page, '#dUp');
+      await settled(page);
+      let st = await server(run);
+      for (const n of [ada, ben, comp]) assert.strictEqual(st.positions[n].beat, a.key, `${n} stands at ${a.name}`);
+      assert.strictEqual(st.positions[comp].companion, true, 'the companion stays a companion');
+      assert.ok(!st.positions[ada].companion);
+      // another scene, up: the crew are at the first; a click moves one here
+      await choose(page, b.key);
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.getElementById("dDown")');
+      assert.match(await cls(page, ben), /else/);
+      assert.match(await text(page, `[data-crew=${q(ben)}]`), new RegExp(`at ${a.name}`));
+      await tap(page, `[data-crew=${q(ben)}]`);
+      await page.waitFor(`/\\bon\\b/.test(document.querySelector('[data-crew=${q(ben)}]').className)`);
+      await settled(page);
+      st = await server(run);
+      assert.strictEqual(st.positions[ben].beat, b.key);
+      assert.strictEqual(st.positions[ada].beat, a.key, 'the others stay');
+      await tap(page, '#dAll');
+      await page.waitFor(`${D}.crew.every((c) => c.here)`);
+      await tap(page, '#dNone');
+      await page.waitFor(`${D}.crew.every((c) => !c.here && !c.at)`);
+      assert.match(await text(page, '#dLoose'), /On no scene: .*Ada.*Ben.*Lucan/);
+      await settled(page);
+      st = await server(run);
+      for (const n of [ada, ben, comp]) assert.ok(!st.positions[n], `${n} is on no scene`);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('in this scene is grouped by kind', async () => {
+    const run = await start('snowbound');
+    const sc = run.model.scenes.find((x) => x.handouts.length && x.people.length);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await page.waitFor('!!document.querySelector("#dIn .kgrp")');
+      const kinds = await page.evaluate('Array.from(document.querySelectorAll("#dIn .kgrp"), (g) => g.dataset.kind)');
+      const order = ['People', 'Creatures', 'Items', 'Organisations', 'Places', 'Maps', 'Pictures', 'Documents and handouts', 'Events', 'Other'];
+      assert.deepStrictEqual(kinds, order.filter((k) => kinds.includes(k)), 'in the fixed order');
+      assert.ok((await inKind(page, 'People')).includes('Characters/NPCs/Brother Ash.md'));
+      assert.deepStrictEqual(await inKind(page, 'Creatures'), ['Creatures/Frost Wolf.md']);
+      assert.deepStrictEqual(await inKind(page, 'Items'), sc.handouts, 'the handout (a prop) rides with the scene');
+    });
+  });
+
+  it('show/hide keeps the person in the scene', async () => {
+    const run = await start('canticle');
+    const sc = run.model.scenes.find((x) => x.people.length >= 2 && !x.hub);
+    const who = sc.people[0].note;
+    const btn = `[data-showp=${q(who)}]`;
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.getElementById("dDown")');
+      await settled(page);
+      assert.ok((await server(run)).panels[sc.key].people.includes(who));
+      assert.strictEqual(await page.evaluate(`document.querySelector(${q(btn)}).getAttribute('aria-pressed')`), 'true');
+      await tap(page, btn);
+      await page.waitFor(`document.querySelector(${q(btn)}).getAttribute('aria-pressed') === 'false'`);
+      assert.match(await text(page, btn), /hidden/);
+      await settled(page);
+      let st = await server(run);
+      assert.ok(!st.panels[sc.key].people.includes(who), 'off the panel');
+      assert.ok(st.scenes[sc.key].people.includes(who), 'still in the scene');
+      assert.ok(await page.evaluate(`!!document.querySelector('[data-in=${q(who)}]')`), 'still listed');
+      await tap(page, btn);
+      await page.waitFor(`document.querySelector(${q(btn)}).getAttribute('aria-pressed') === 'true'`);
+      assert.match(await text(page, btn), /shown/);
+      await settled(page);
+      st = await server(run);
+      assert.ok(st.panels[sc.key].people.includes(who), 'back on the panel');
+    });
+  });
+
+  it('× takes anything out', async () => {
+    const run = await start('snowbound');
+    const sc = run.model.scenes.find((x) => x.handouts.length && x.people.length);
+    const who = 'Creatures/Frost Wolf.md';
+    const thing = sc.handouts[0];
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await tap(page, `[data-rm=${q(who)}]`);
+      await page.waitFor(`!document.querySelector('[data-in=${q(who)}]')`);
+      await tap(page, `[data-rm=${q(thing)}]`);
+      await page.waitFor(`!document.querySelector(${q(`[data-in=${q(thing)}]`)})`);
+      await settled(page);
+      const st = await server(run);
+      assert.ok(!st.scenes[sc.key].people.includes(who));
+      assert.ok(!st.scenes[sc.key].things.includes(thing));
+      assert.ok(st.scenes[sc.key].people.includes('Characters/NPCs/Brother Ash.md'), 'the rest stay');
+      // put up, it stays out
+      await tap(page, '#dUp');
+      await settled(page);
+      assert.ok(!(await server(run)).panels[sc.key].people.includes(who));
+    });
+  });
+
+  it('the add box finds the Wächter, the compass and the Order and files each in its group', async () => {
+    const run = await start('canticle', (vault) => {
+      write(vault, 'Characters/NPCs/Wächter.md', '---\ntype: npc\nstatus: alive\n---\n\n# Wächter\n');
+      write(vault, 'Items/The Brass Compass.md', '---\ntype: item\n---\n\n# The Brass Compass\n');
+      write(vault, 'Factions/The Silent Order.md', '---\ntype: faction\n---\n\n# The Silent Order\n');
+    });
+    const sc = run.model.scenes.find((x) => !x.people.length && !x.contingency);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      const cases = [['wachter', 'Characters/NPCs/Wächter.md', 'People'], ['compass', 'Items/The Brass Compass.md', 'Items'], ['order', 'Factions/The Silent Order.md', 'Organisations']];
+      for (const [typed, note, kind] of cases) {
+        await tap(page, '#addQ');
+        await page.evaluate('document.getElementById("addQ").select()');
+        await page.type(typed);
+        await page.waitFor(`!!document.querySelector('#dAddRes [data-add=${q(note)}]')`);
+        await tap(page, `#dAddRes [data-add=${q(note)}]`);
+        await page.waitFor(`!!document.querySelector('#dAddRes [data-unadd=${q(note)}]')`);
+        assert.deepStrictEqual(await inKind(page, kind), [note], `${note} under ${kind}`);
+      }
+      await settled(page);
+      const st = await server(run);
+      assert.deepStrictEqual(st.scenes[sc.key].people, ['Characters/NPCs/Wächter.md']);
+      assert.deepStrictEqual(st.scenes[sc.key].things.sort(), ['Factions/The Silent Order.md', 'Items/The Brass Compass.md']);
+      // − takes it back out
+      await tap(page, `#dAddRes [data-unadd="Factions/The Silent Order.md"]`);
+      await page.waitFor('!!document.querySelector(\'#dAddRes [data-add="Factions/The Silent Order.md"]\')');
+      assert.deepStrictEqual(await inKind(page, 'Organisations'), []);
+      // a reload keeps every group (the page asks the search what each is)
+      await page.reload();
+      await ready(page);
+      await choose(page, sc.key);
+      await page.waitFor(`${D}.groups.Items && ${D}.groups.People`);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).details.groups, { People: ['Characters/NPCs/Wächter.md'], Items: ['Items/The Brass Compass.md'] });
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('a Keeper person from the add box goes in hidden and offers no Show', async () => {
+    const run = await start('canticle', (vault) => write(vault, 'Characters/NPCs/The Drowned Man.md', '---\ntype: npc\nstatus: alive\nwithheld: true\n---\n\n# The Drowned Man\n'));
+    const sc = run.model.scenes.find((x) => x.people.length && !x.hub);
+    const note = 'Characters/NPCs/The Drowned Man.md';
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.getElementById("dDown")');
+      await tap(page, '#addQ');
+      await page.type('drowned');
+      await page.waitFor(`!!document.querySelector('#dAddRes [data-add=${q(note)}]')`);
+      assert.match(await text(page, '#dAddRes'), /KEEPER/);
+      await tap(page, `#dAddRes [data-add=${q(note)}]`);
+      await page.waitFor(`!!document.querySelector('[data-in=${q(note)}]')`);
+      assert.strictEqual(await page.evaluate(`!!document.querySelector('[data-showp=${q(note)}]')`), false, 'no Show');
+      await settled(page);
+      const st = await server(run);
+      assert.ok(st.scenes[sc.key].people.includes(note));
+      assert.ok(!st.panels[sc.key].people.includes(note), 'never on the panel');
+      assert.ok(!(st.shownEver || {})[note], 'never seen');
+    });
+  });
+
+  it('the prep text shows When, Who, If they… for a contingency', async () => {
+    const run = await start('canticle', (vault) => {
+      const f = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 01/Session 01 - Fog Bound - Plan.md');
+      const plan = fs.readFileSync(f, 'utf8').replace('**Then**\n- [[Warden Hale]] shouts',
+        '**NPCs**\n- **[[Warden Hale]]:** wants the match out\n**If the players...**\n| Do | Then |\n|---|---|\n| run for the boat | Tobias is already there |\n\n**Then**\n- [[Warden Hale]] shouts');
+      fs.writeFileSync(f, plan);
+    });
+    const sc = run.model.scenes.find((x) => x.contingency);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await page.waitFor('!!document.getElementById("dPrep")');
+      const t = await text(page, '#dPrep');
+      for (const bit of ['When', 'Someone strikes a match in the lamp room.', 'Who', 'Warden Hale', 'wants the match out', 'If they…', 'run for the boat → Tobias is already there', 'Then']) {
+        assert.ok(t.includes(bit), `${bit} in: ${t}`);
+      }
+      assert.ok(t.indexOf('When') < t.indexOf('Who') && t.indexOf('Who') < t.indexOf('If they…'), 'in order');
+      // the scenes list keeps it in italics; nothing went up
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });

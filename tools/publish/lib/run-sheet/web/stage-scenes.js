@@ -43,8 +43,8 @@
     document.dispatchEvent(new CustomEvent('stage:select', { detail: { key: UI.sel } }));
     P.render();
   }
-  // A prep scene's package goes into the table state the first time it is acted on: its people and the picture behind.
-  // Things, maps and handouts stay the model's (Task 11 shows them from there).
+  // A prep scene's package goes into the table state the first time it is acted on: its people, its things, maps and
+  // handouts, and the picture behind. After that the table state is the scene (the details show it from there).
   function seed(key) {
     const m = modelScene(key);
     if (!m || stateScene(key)) return;
@@ -53,12 +53,15 @@
       const note = p.note || p.name;
       if (note) P.dispatch({ type: 'sceneAdd', key, note, kind: 'person', made });
     }
+    for (const note of new Set([].concat(m.things || [], m.maps || [], m.handouts || []))) {
+      if (note) P.dispatch({ type: 'sceneAdd', key, note, kind: 'thing', made });
+    }
     if (m.backdrop) P.dispatch({ type: 'sceneBackdrop', key, note: m.backdrop, made });
   }
   function putUp(key) {
     seed(key);
     const place = placeOf(key);
-    P.dispatch({ type: 'sceneUp', key, made: madeOf(key), ...(place ? { place } : {}) });
+    P.dispatch({ type: 'sceneUp', key, made: madeOf(key), companions: (M().companions || []).map((c) => c.note), ...(place ? { place } : {}) });
   }
   function takeDown(key) { P.dispatch({ type: 'sceneDown', key }); }
   // + on a place: a new scene there, made at the table, named after the place, selected at once. The players' screen
