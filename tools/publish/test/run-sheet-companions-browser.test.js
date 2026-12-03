@@ -40,7 +40,7 @@ async function start(edit) {
   servers.push(t);
   const base = `http://127.0.0.1:${port}`;
   const model = (await (await fetch(`${base}/api/model`)).json()).model;
-  return { ...t, base, model };
+  return { ...t, vault, base, model };
 }
 const getState = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
 const settled = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === "Saved" && p.pending === 0 && p; })()`);
@@ -124,6 +124,19 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       await settled(page);
       s = await getState(run);
       for (const p of [ADA, BEN, LUCAN]) assert.strictEqual(s.positions[p].beat, b2.key, p);
+      // Lucan's flag taken off mid-session: his saved place is a stray, on no panel; the page lists it to take off
+      const note = path.join(run.vault, ...LUCAN.split('/'));
+      fs.writeFileSync(note, fs.readFileSync(note, 'utf8').replace('companion: true', 'companion: false'));
+      await page.reload();
+      await settled(page);
+      assert.match(await page.evaluate('(document.getElementById("stray") || {}).innerText || ""'), /Lucan Grey/);
+      await page.click(`#stray button[data-offc="${LUCAN}"]`);
+      await page.waitFor('!document.getElementById("stray")');
+      await settled(page);
+      assert.ok(!(LUCAN in (await getState(run)).positions), 'taken off');
+      fs.writeFileSync(note, fs.readFileSync(note, 'utf8').replace('companion: false', 'companion: true'));
+      await page.reload();
+      await settled(page);
       // an improvised beat lists nobody: with a companion there, Who's here has the party, and no "Nobody listed"
       await page.click('#newBeat');
       await page.type('The Shed');
