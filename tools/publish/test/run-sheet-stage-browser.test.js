@@ -34,7 +34,29 @@ after(async () => {
   for (const d of made) removeFixture(d);
 });
 
-async function start(which, { edit } = {}) {
+// A fake for `gma vault-write` (scene saves): every command is kept; scene-new --write makes a real Scene note in the
+// chapter's Scenes folder (type: scene, made_at: table) as the script does; `refuse` names a subcommand whose preview refuses.
+function fakeSaver(vault, { refuse = null } = {}) {
+  const calls = [];
+  const run = async (cmd) => {
+    calls.push(cmd);
+    const sub = cmd[cmd.indexOf('vault-write') + 2];
+    const write = cmd.includes('--write');
+    if (refuse && refuse === sub && !write) return { ok: false, refused: true, why: 'a note by that name already exists' };
+    if (sub === 'scene-new' && write) {
+      const title = cmd[cmd.indexOf('--title') + 1];
+      const rel = `Chapters/Chapter 1/Scenes/${title}.md`;
+      fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+      fs.writeFileSync(path.join(vault, rel), `---\ntype: scene\nname: ${title}\nmade_at: table\nstatus: draft\n---\n\n# ${title}\n`);
+      return { ok: true, out: `CREATED\t${rel}\t\tscene template\n` };
+    }
+    return { ok: true, out: '' };
+  };
+  run.calls = calls;
+  return run;
+}
+
+async function start(which, { edit, saver } = {}) {
   const v = VAULTS[which];
   let t;
   if (v.record) {
@@ -51,7 +73,9 @@ async function start(which, { edit } = {}) {
     if (edit) edit(vault);
     const picked = pickSession(listSessions(vault), v.session, vault);
     assert.ok(picked.session, picked.error);
-    t = createTableServer({ vaultPath: vault, session: picked.session, party: v.party, deps: { delayMs: 20, log: () => {} } });
+    const runSceneSave = saver ? fakeSaver(vault, saver) : null;
+    t = createTableServer({ vaultPath: vault, session: picked.session, party: v.party, ...(runSceneSave ? { fileLog: ['py', 'gma.py', 'vault-write', vault, 'table-log-new'] } : {}), deps: { delayMs: 20, log: () => {}, ...(runSceneSave ? { runSceneSave, runFileLog: () => ({ ok: true }) } : {}) } });
+    t.vault = vault; t.picked = picked.session; t.runSceneSave = runSceneSave; t.party = v.party;
   }
   const port = await listenLocal(t.server, 0);
   servers.push(t);
@@ -853,6 +877,131 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       assert.ok(t.indexOf('When') < t.indexOf('Who') && t.indexOf('Who') < t.indexOf('If they…'), 'in order');
       // the scenes list keeps it in italics; nothing went up
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+  describe('save to the vault, the place alone, no picture', () => {
+    const newScene = async (page, run) => {
+      const place = Object.keys(run.model.placeKeys)[0];
+      await page.choose('#sceneNew', place.split('/').pop().replace(/\.md$/, ''));
+      await tap(page, '#sceneNewGo');
+      await page.waitFor('!!document.getElementById("dSave")');
+      return page.evaluate(`${D}.key`);
+    };
+
+    it('💾 Save writes and flips to ✓ Saved to <note> · Save again; a change returns it to 💾; Save again writes again', async () => {
+      const run = await start('canticle', { saver: {} });
+      await withPage({}, async (page) => {
+        await open(page, run);
+        const key = await newScene(page, run);
+        assert.match(await text(page, '#dSave'), /💾 Save to the vault/);
+        await tap(page, '#dSave');
+        await page.waitFor('/✓ Saved to .* · Save again/.test(document.getElementById("dSave").textContent)');
+        const st = await server(run);
+        assert.ok(/^Chapters\/Chapter 1\/Scenes\/.+\.md$/.test(st.scenes[key].savedTo), st.scenes[key].savedTo);
+        assert.ok(st.scenes[key].savedRev, 'the package written is remembered');
+        const subs = run.runSceneSave.calls.map((c) => `${c[c.indexOf('vault-write') + 2]}${c.includes('--write') ? ' --write' : ''}`);
+        assert.deepStrictEqual(subs, ['scene-new', 'scene-new --write', 'scene-package', 'scene-package --write'], 'each previewed, then written');
+        assert.ok(fs.existsSync(path.join(run.vault, st.scenes[key].savedTo)));
+        // a change: back to 💾
+        await tap(page, '#dPen');
+        await page.type(' two');
+        await page.key('Enter');
+        await page.waitFor('/💾 Save to the vault/.test(document.getElementById("dSave").textContent)');
+        await tap(page, '#dSave');
+        await page.waitFor('/✓ Saved to .* · Save again/.test(document.getElementById("dSave").textContent)');
+        const after = run.runSceneSave.calls.map((c) => c[c.indexOf('vault-write') + 2]);
+        assert.strictEqual(after.filter((x) => x === 'scene-new').length, 2, 'only the first save made the note');
+        // Save again, nothing changed: still saved, and it writes again
+        const n = run.runSceneSave.calls.length;
+        await tap(page, '#dSave');
+        await page.waitFor(`document.getElementById("dSave").textContent.includes("Saved to")`);
+        assert.ok(run.runSceneSave.calls.length > n, 'Save again wrote again');
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+      });
+    });
+
+    it('a refused save says why and writes nothing', async () => {
+      const run = await start('canticle', { saver: { refuse: 'scene-new' } });
+      await withPage({}, async (page) => {
+        await open(page, run);
+        const key = await newScene(page, run);
+        await tap(page, '#dSave');
+        await page.waitFor('!!document.getElementById("dSaveMsg")');
+        assert.match(await text(page, '#dSaveMsg'), /a note by that name already exists/);
+        assert.match(await text(page, '#dSave'), /💾 Save to the vault/);
+        assert.ok(run.runSceneSave.calls.every((c) => !c.includes('--write')), 'no write was sent');
+        assert.ok(!fs.existsSync(path.join(run.vault, 'Chapters/Chapter 1/Scenes')), 'no note');
+        assert.ok(!(await server(run)).scenes[key].savedTo);
+      });
+    });
+
+    it('a saved table scene is listed next session (carry-over)', async () => {
+      const run = await start('canticle', { saver: {} });
+      let name;
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await newScene(page, run);
+        name = await page.evaluate(`${D}.key && document.querySelector('#detail h2').textContent`);
+        await tap(page, '#dSave');
+        await page.waitFor('/✓ Saved to/.test(document.getElementById("dSave").textContent)');
+      });
+      // the next session's Stage, on the same vault: a fresh server reads the chapter's Scene notes
+      const next = createTableServer({ vaultPath: run.vault, session: run.picked, party: run.party, deps: { delayMs: 20, log: () => {} } });
+      servers.push(next);
+      const port = await listenLocal(next.server, 0);
+      const model = (await (await fetch(`http://127.0.0.1:${port}/api/model`)).json()).model;
+      const carried = model.scenes.find((x) => x.name === name);
+      assert.ok(carried, `${name} in ${model.scenes.map((x) => x.name)}`);
+      assert.strictEqual(carried.made, 'table');
+      assert.match(carried.key, /^sn-/);
+      assert.match(carried.sceneNote, /Scenes\/.+\.md$/);
+    });
+
+    it('⤢ Show the place alone puts the place up with no people; ↩ brings them back; they stay in the scene', async () => {
+      const run = await start('canticle');
+      const sc = run.model.scenes.find((x) => x.people.length >= 1 && !x.hub && x.place);
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await choose(page, sc.key);
+        await tap(page, '#dAlone');
+        await page.waitFor('document.getElementById("dAlone").textContent.includes("Show the people again")');
+        await settled(page);
+        let st = await server(run);
+        assert.ok(st.panels[sc.key].open, 'it is up');
+        assert.strictEqual(st.panels[sc.key].npcsOff, true);
+        assert.strictEqual(st.panels[sc.key].pcsOff, true);
+        assert.ok(st.scenes[sc.key].people.length >= 1, 'everyone stays in the scene');
+        await tap(page, '#dAlone');
+        await page.waitFor('document.getElementById("dAlone").textContent.includes("Show the place alone")');
+        await settled(page);
+        st = await server(run);
+        assert.ok(!st.panels[sc.key].npcsOff && !st.panels[sc.key].pcsOff);
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+      });
+    });
+
+    it('No picture clears the backdrop and keeps the place; Back to the place returns it', async () => {
+      const run = await start('canticle', { edit: pictures });
+      const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await choose(page, sc.key);
+        await page.waitFor('!!document.getElementById("dNoPic")');
+        assert.match(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), /landing\.png/);
+        await tap(page, '#dNoPic');
+        await page.waitFor('!document.getElementById("dNoPic") && !!document.getElementById("dBackPlace")');
+        assert.strictEqual(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), '');
+        assert.strictEqual((await page.evaluate(PROBE)).details.behind, null);
+        await settled(page);
+        const st = await server(run);
+        assert.strictEqual(st.scenes[sc.key].pictureOff, true);
+        assert.strictEqual(st.scenes[sc.key].backdrop, null);
+        assert.strictEqual(sc.place, 'Locations/The Landing.md', 'the place stays');
+        await tap(page, '#dBackPlace');
+        await page.waitFor('!!document.getElementById("dNoPic") && !document.getElementById("dBackPlace")');
+        assert.match(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), /landing\.png/);
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+      });
     });
   });
 });

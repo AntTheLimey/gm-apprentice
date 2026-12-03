@@ -29,7 +29,7 @@
     event: 'Events',
   };
   const PIC = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
-  const UI = { key: null, renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), timers: {} };
+  const UI = { key: null, saving: false, saveNote: '', saveErr: '',  renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), timers: {} };
 
   const M = () => P.model() || {};
   const S = () => P.state() || {};
@@ -92,6 +92,9 @@
       place: SC().place(key),
       up: SC().isUp(key),
       name: SC().name(key),
+      alone: !!(c && c.alone),
+      pictureOff: !!(c && c.pictureOff),
+      saved: c && c.savedTo ? { path: c.savedTo, now: !!c.savedRev && c.savedRev === window.RunSheetStage.fingerprint(c) } : null,
     };
   }
   function shownNow(v, note) {
@@ -149,7 +152,13 @@
     const go = v.up
       ? `<button type="button" class="pill on" id="dDown" title="Take it off the players' screen (it keeps everything)">■ Take it off their screen</button>`
       : `<button type="button" class="pill primary" id="dUp" title="Put it up for the players now">▶ Put it up for the players</button>`;
-    return `<div class="dhead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}</div>`;
+    const alone = `<button type="button" class="pill" id="dAlone" aria-pressed="${v.alone}" title="${v.alone ? 'Show the people on the players\' screen again' : 'Show only the place\'s picture, over everything (the people stay in the scene)'}">${v.alone ? '↩ Show the people again' : '⤢ Show the place alone'}</button>`;
+    const done = v.saved && v.saved.now;
+    const save = UI.saving ? `<button type="button" class="pill" id="dSave" disabled>Saving…</button>`
+      : done ? `<button type="button" class="pill on" id="dSave" title="Write it to the vault again">✓ Saved to ${esc(stem(v.saved.path))} · Save again</button>`
+        : `<button type="button" class="pill" id="dSave" title="Write this scene into the vault as a Scene note">💾 Save to the vault</button>`;
+    const said = UI.saveErr ? `<span class="saverr" id="dSaveMsg" role="alert">${esc(UI.saveErr)}</span>` : UI.saveNote ? `<span class="none" id="dSaveMsg">${esc(UI.saveNote)}</span>` : '';
+    return `<div class="dhead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}${alone}${save}${said}</div>`;
   }
   function thumb(p, current) {
     const i = info(p);
@@ -158,7 +167,11 @@
   function behindRow(v, current) {
     const own = uniq([v.place].concat(v.things, v.backdrop ? [v.backdrop] : [])).filter((p) => showable(p) && pictureOf(p));
     let h = `<div class="backrow"><span class="lab">Picture behind</span><div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
-    if (v.backdrop) h += `<button type="button" class="pill sm" id="dBackPlace">${v.place && showable(v.place) && pictureOf(v.place) ? 'Back to the place' : 'No picture'}</button>`;
+    const placePic = v.place && showable(v.place) && pictureOf(v.place);
+    if (placePic) {
+      if (v.backdrop || v.pictureOff) h += `<button type="button" class="pill sm" id="dBackPlace">Back to the place</button>`;
+      if (!v.pictureOff) h += `<button type="button" class="pill sm" id="dNoPic" title="No picture behind the scene (it keeps its place)">No picture</button>`;
+    } else if (v.backdrop) h += `<button type="button" class="pill sm" id="dBackPlace">No picture</button>`;
     h += `<input id="backQ" class="q" placeholder="Find another picture…" value="${esc(UI.backQ)}" autocomplete="off" aria-label="Find another picture"></div>`;
     if (UI.backQ.trim() && UI.backHits) {
       const found = UI.backHits.filter((x) => !x.keeper && x.portrait && !own.includes(x.path)).map((x) => x.path);
@@ -241,7 +254,7 @@
     if (!key || !SC()) h = '<p class="none">Click a scene on the left to open it here. ▶ beside it puts it up for the players.</p>';
     else {
       const v = view(key);
-      const current = v.backdrop || v.place || null;
+      const current = v.pictureOff ? null : v.backdrop || v.place || null;
       h = (v.up ? '' : preview(v, current)) + header(v) + behindRow(v, current) + crewRow(v) + inScene(v) + prepText(v);
     }
     if (el.dataset.drawn === h) return;
@@ -294,7 +307,12 @@
     if (t.id === 'dUp') SC().putUp(key);
     else if (t.id === 'dDown') SC().takeDown(key);
     else if (t.id === 'dPen') { UI.renaming = true; P.render(); }
-    else if (t.id === 'dBackPlace') { send({ type: 'sceneBackdrop', key, note: null }); }
+    else if (t.id === 'dBackPlace') { send(v.pictureOff ? { type: 'scenePictureOff', key, off: false } : { type: 'sceneBackdrop', key, note: null }); }
+    else if (t.id === 'dNoPic') { send({ type: 'scenePictureOff', key, off: true }); }
+    else if (t.id === 'dAlone') {
+      if (!v.up && !v.alone) SC().putUp(key); // alone is on the players' screen, so a scene not up goes up for it
+      send({ type: 'scenePlaceAlone', key, on: !v.alone });
+    } else if (t.id === 'dSave') save(key);
     else if (d.back != null) {
       if (!showable(d.back)) return;
       send({ type: 'sceneBackdrop', key, note: d.back === v.place ? null : d.back });
@@ -306,6 +324,31 @@
     } else if (d.rm != null || d.unadd != null) { send({ type: 'sceneRemove', key, note: d.rm != null ? d.rm : d.unadd }); }
     else if (d.add != null) add(v, d.add);
   });
+  // 💾: the scene is seeded into the table state first (the server saves what the table holds), then the server writes it.
+  async function save(key) {
+    if (UI.saving) return;
+    SC().seed(key);
+    UI.saving = true; UI.saveErr = ''; UI.saveNote = '';
+    P.render();
+    try {
+      // the server saves what it holds: wait until it holds this scene as the page has it
+      const FP = window.RunSheetStage.fingerprint;
+      let held = false;
+      for (let i = 0; i < 50 && !held; i++) {
+        const st = await P.getJson('/api/state').catch(() => null);
+        const there = st && st.state && st.state.scenes && st.state.scenes[key];
+        held = !!there && SC().scene(key) && FP(there) === FP(SC().scene(key));
+        if (!held) await new Promise((r) => { setTimeout(r, 100); });
+      }
+      if (!held) throw new Error('the page has not finished saving the scene to the table yet; try again');
+      const r = await fetch('/api/scene-save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) UI.saveErr = j.error || `the save failed (${r.status})`;
+      else if (j.note) UI.saveNote = j.note;
+    } catch (err) { UI.saveErr = String((err && err.message) || err); }
+    UI.saving = false;
+    P.render();
+  }
   let cancelled = false;
   document.addEventListener('keydown', (e) => {
     if (e.target.id !== 'dRename') return;
@@ -325,6 +368,7 @@
     if (key === UI.key) return;
     UI.key = key;
     UI.renaming = false;
+    UI.saveErr = ''; UI.saveNote = '';
     UI.backQ = ''; UI.backHits = null; UI.addQ = ''; UI.addHits = null;
   });
 
@@ -374,6 +418,7 @@
 #detail .add.on { color: var(--live); border-color: var(--live); }
 #detail .kgrp { margin: 4px 0; }
 #detail .kl { font: 600 11px var(--mono); color: var(--muted); display: block; margin-bottom: 2px; }
+#detail .saverr { color: var(--bad, #b33); font-size: 13px; }
 #detail .none { color: var(--muted); font-size: 13px; }
 #detail .prep { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
 `;
@@ -389,7 +434,7 @@
       const v = view(key);
       const groups = {};
       for (const n of v.people.concat(v.things)) (groups[info(n).kind] = groups[info(n).kind] || []).push(n);
-      return { details: { key, up: v.up, behind: v.backdrop || v.place || null, groups, crew: crewList().map((p) => ({ note: p.note, here: isHere(v, p.note), at: standsAt(p.note) })) } };
+      return { details: { key, up: v.up, alone: v.alone, pictureOff: v.pictureOff, saved: v.saved, behind: v.pictureOff ? null : v.backdrop || v.place || null, groups, crew: crewList().map((p) => ({ note: p.note, here: isHere(v, p.note), at: standsAt(p.note) })) } };
     },
   });
   window.StageDetails = { info };

@@ -180,6 +180,66 @@ describe('scene state', () => {
   });
 });
 
+describe('the place alone, and no picture', () => {
+  const up = () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: QUIET, kind: 'person' });
+    return act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+  };
+
+  it('place alone takes the people off the panel, keeps them in the scene, and ↩ puts them back', () => {
+    let s = act(up(), { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    assert.equal(s.panels[SPOT1].npcsOff, true);
+    assert.equal(s.panels[SPOT1].pcsOff, true);
+    assert.equal(s.panels[SPOT1].allOff, undefined, 'the place stays');
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT, QUIET]);
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: 'Characters/NPCs/New.md', kind: 'person' });
+    assert.equal(s.panels[SPOT1].npcsOff, true, 'a person added meanwhile does not break it');
+    s = act(s, { type: 'scenePlaceAlone', key: SPOT1, on: false });
+    assert.equal(s.panels[SPOT1].npcsOff, undefined);
+    assert.equal(s.panels[SPOT1].pcsOff, undefined);
+  });
+
+  it('place alone set before ▶ applies when the scene goes up, and ends when it comes down', () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    assert.equal(s.panels[SPOT1].npcsOff, true);
+    s = act(s, { type: 'sceneDown', key: SPOT1 });
+    assert.equal(s.scenes[SPOT1].alone, false);
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT]);
+  });
+
+  it('no picture clears the backdrop and keeps the place; back to the place brings it back', () => {
+    let s = act(up(), { type: 'sceneBackdrop', key: SPOT1, note: 'Maps/Quay.png' });
+    assert.equal(s.panels[SPOT1].backdrop, 'Maps/Quay.png');
+    s = act(s, { type: 'scenePictureOff', key: SPOT1, off: true });
+    assert.equal(s.scenes[SPOT1].backdrop, null);
+    assert.equal(s.scenes[SPOT1].place, GATE, 'the place stays');
+    assert.equal(s.panels[SPOT1].backdrop, null);
+    assert.equal(s.panels[SPOT1].placeOff, true);
+    s = act(s, { type: 'scenePictureOff', key: SPOT1, off: false });
+    assert.equal(s.panels[SPOT1].placeOff, false);
+    assert.equal(s.scenes[SPOT1].pictureOff, false);
+  });
+
+  it('a picture chosen after no picture is a picture again; a scene not up carries it to ▶', () => {
+    let s = act(fresh(), { type: 'scenePictureOff', key: SPOT1, off: true });
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    assert.equal(s.panels[SPOT1].placeOff, true);
+    s = act(s, { type: 'sceneBackdrop', key: SPOT1, note: 'Maps/Quay.png' });
+    assert.equal(s.scenes[SPOT1].pictureOff, false);
+    assert.equal(s.panels[SPOT1].placeOff, false);
+    assert.equal(s.panels[SPOT1].backdrop, 'Maps/Quay.png');
+  });
+
+  it('both ignore an action with no key', () => {
+    const s = fresh();
+    assert.deepEqual(act(s, { type: 'scenePlaceAlone', on: true }).scenes, s.scenes);
+    assert.deepEqual(act(s, { type: 'scenePictureOff', off: true }).scenes, s.scenes);
+  });
+});
+
 describe('serving', () => {
   it('gm.html loads stage-state.js after show.js and before state.js', () => {
     const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'gm.html'), 'utf8');
