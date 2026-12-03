@@ -487,6 +487,9 @@
   // the party's companions (#982): placed on a scene as a PC is, never a PC (no player, no sheet)
   const companions = () => G.model.companions || [];
   const isCompanion = (p) => companions().some((c) => c.note === p);
+  // whether the players have seen a person by name: Shown tonight, named in a fight, or the reader's seenFrom (the players'
+  // view's rule for a companion, players.js partyPerson)
+  const seenByPlayers = (p) => Boolean((G.state.shownEver || {})[p] || (G.state.seenEver || {})[p] || (G.model.seenFrom || {})[p]);
   const posOf = (pc) => G.state.positions[pc] || null;
   // the companions placed anywhere: Everyone and Move them take them along with the PCs; one not placed stays where it is
   const placedCompanions = () => companions().filter((c) => posOf(c.note)).map((c) => c.note);
@@ -1068,6 +1071,7 @@
     let h = '';
     for (const part of parts) if (part.sheetTop) h += part.sheetTop(d) || '';
     if (d.orphans.length) h += changedHTML(d);
+    h += strayHTML(d);
     // #855: started by gma table, the log is filed on the first thing that happens; a look leaves nothing.
     if (!G.tableLog) h += G.tableLogOnFirst
       ? '<div class="nolog"><b>No Table Log yet:</b> it is filed on the first thing that happens at the table, so a look leaves nothing in the vault.</div>'
@@ -1186,7 +1190,7 @@
       const on = mine.includes(c.note);
       const nm = nameOf(c.note);
       const attrs = on ? `data-offc="${esc(c.note)}"` : `data-move="${esc(c.note)}" data-to="${esc(JSON.stringify({ beat: g.beat, spot: g.spot || null, title: groupLabel(g.key, d) }))}"`;
-      return `<span class="pchip comp ${on ? 'on' : ''}"><button type="button" class="pick comp ${on ? 'on' : ''}" ${attrs} aria-pressed="${on}" aria-label="${esc(nm)}, companion" title="${on ? `${esc(nm)} (companion) is with them. Click: take them off` : `Put ${esc(nm)} (companion) with them`}">${face(c.note)}${esc(first(nm))}</button></span>`;
+      return `<span class="pchip comp ${on ? 'on' : ''}"><button type="button" class="pick comp ${on ? 'on' : ''}" ${attrs} data-pfocus="wcomp:${esc(c.note)}:${esc(g.key)}" aria-pressed="${on}" aria-label="${esc(nm)}, companion" title="${on ? `${esc(nm)} (companion) is with them. Click: take them off` : `Put ${esc(nm)} (companion) with them`}">${face(c.note)}${esc(first(nm))}</button></span>`;
     }).join('');
     return `<li class="wrow ${many && focus ? 'focus' : ''}" data-wrow="${esc(g.key)}"><span class="who">${g.pcs.map(chip).join('')}${comp}</span> <span class="at">at ${place}${from}</span>${show}${lead ? ` ${lead}` : ''} <span class="wact">${moveBoxHTML(g.key, 'where')}${fight ? ` <span class="wbtns">${fight}</span>` : ''}</span></li>`;
   }
@@ -1368,6 +1372,7 @@
     let h = '';
     for (const part of parts) if (part.sheetTop) h += part.sheetTop(d) || '';
     if (d.orphans.length) h += changedHTML(d);
+    h += strayHTML(d);
     h += `<div class="rtop"><div class="rhead" id="rhead">${esc(r.header || '')}</div>${r.noPlanLine ? `<div class="note">${esc(r.noPlanLine)}</div>` : ''}${titleHTML()}</div>`;
     h += sec('where', 'Where they are', recordWhereHTML(d));
     h += sec('coming', 'Coming up', comingHTML());
@@ -1390,6 +1395,15 @@
     return h;
   }
 
+  // Placed people the party no longer has (#982): a companion that died or lost its flag, or a PC gone from the party, still
+  // standing somewhere in the saved state. No group or panel counts them; each can be taken off here.
+  function strayHTML(d) {
+    const known = new Set(pcs().map((p) => p.note).concat(companions().map((c) => c.note)));
+    const stray = Object.entries(G.state.positions || {}).filter(([n, x]) => x && !x.off && !known.has(n));
+    if (!stray.length) return '';
+    const where = (x) => { const b = d.beats.find((y) => y.key === x.beat); return b ? b.title : ''; };
+    return `<div class="changed" id="stray"><b>Placed, no longer in the party:</b> not on any panel; take them off when you like.<ul>${stray.map(([n, x]) => `<li>${esc(nameOf(n))}${where(x) ? ` <span class="note">at ${esc(where(x))}</span>` : ''} <button type="button" data-offc="${esc(n)}" data-pfocus="stray:${esc(n)}">Take off</button></li>`).join('')}</ul></div>`;
+  }
   function changedHTML(d) {
     const options = (kind) => {
       const out = [];
@@ -1791,6 +1805,8 @@
       const btns = [];
       if (um) btns.push(`<button type="button" data-unmask="${esc(p)}" data-beat="${esc(b.key)}" class="${on ? 'on' : ''}" aria-pressed="${!!on}">${on ? `Unmasked as ${esc(um.name)}` : `Unmask (${esc(um.name)})`}</button>`);
       if (p && target && !party) btns.push(personBtn(p, target, shown));
+      // a companion the players have not seen goes up by its unseen word (#982): its Show is the reveal, as a fight's Seen is
+      if (p && target && party && !seenByPlayers(p) && !on) btns.push(`<button type="button" data-show="${esc(p)}" data-group="${esc(target)}" data-pfocus="cshow:${esc(p)}" title="The players see ${esc(shown)} by their unseen word. Click: show their name and picture with the party">Show who</button>`);
       if (w.brought) btns.push(armBtn(`unbring:${b.key}|${p}`, 'Remove', `data-unbring="${esc(p)}" data-beat="${esc(b.key)}"`, `Take ${shown} off this beat`));
       return `<div class="who${party ? ' comp' : ''}">${p ? face(p, 'av', d) : '<span class="av"></span>'}<div><div class="wn"><b>${p ? link(p, shown) : esc(shown)}</b>${tags.join(' ')} ${btns.join(' ')}</div>${pa ? `<div class="pa">${pa}</div>` : ''}${wants ? `<div class="wa">${wants}</div>` : ''}${foe ? `<div class="note">${esc(foe.prepNote)}</div>` : ''}</div></div>`;
     };
@@ -1805,7 +1821,7 @@
     }
     const who = (b.who || []).filter((w) => !(w.note && placedHere.has(w.note)));
     h += who.map((w) => row(w, false)).join('');
-    if (!who.length) h += '<p class="muted">Nobody listed.</p>';
+    if (!who.length && !placed.length) h += '<p class="muted">Nobody listed.</p>';
     for (const a of b.arrivals || []) h += cueHTML(b, a, inWho);
     const hits = G.ui.hits[b.key] || [];
     h += `<div class="bring"><input data-bring="${esc(b.key)}" placeholder="Bring anyone in: type a name" aria-label="Bring someone into ${esc(b.title)}" autocomplete="off"><div class="hits" data-hits="${esc(b.key)}">${hitsHTML(b.key, hits)}</div></div>`;
