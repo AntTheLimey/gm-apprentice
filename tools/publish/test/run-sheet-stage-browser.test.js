@@ -1292,6 +1292,9 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await page.waitFor(`${F}.open && ${F}.open.path === ${q(note)} && ${F}.open.loaded`);
       assert.strictEqual((await page.evaluate(PROBE)).read.mode, 'table');
       assert.ok(await visible(page, '#noteView'));
+      await tap(page, '#nvBack');
+      await page.waitFor(`${PROBE}.tonight.shown && ${PROBE}.tonight.beats > 0`);
+      assert.ok(await visible(page, '#cards'), '← Tonight shows Tonight again');
     });
   });
 
@@ -1319,6 +1322,33 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       assert.ok(Object.values((await server(run)).panels).some((pn) => pn.backdrop === target || (pn.people || []).includes(target)), 'on a panel');
       await tap(page, btn);
       await page.waitFor(`document.querySelector(${q(btn)}).textContent !== "■ Take it down"`);
+    });
+  });
+
+  it('Tonight shows the brief and the beats; a beat selects its scene', async () => {
+    const run = await start('canticle');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const t = (await page.evaluate(PROBE)).tonight;
+      assert.ok(t.shown && t.cards >= 1, 'the brief');
+      assert.strictEqual(t.beats, run.model.beats.length);
+      const b = run.model.beats[0];
+      assert.match(await page.evaluate('document.getElementById("cards").textContent'), new RegExp(b.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+      const key = await page.evaluate('document.querySelector("#cards [data-tbeat]:not([disabled])").dataset.tbeat');
+      await tap(page, `#cards [data-tbeat=${q(key)}]`);
+      await page.waitFor(`(${PROBE}).scenes.sel === ${q(key)}`);
+      assert.strictEqual((await page.evaluate(PROBE)).pending, 0, 'nothing sent');
+    });
+  });
+
+  it('Tonight shows the record\'s cards when there is no Plan', async () => {
+    const run = await start('deadEnd');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const t = (await page.evaluate(PROBE)).tonight;
+      assert.ok(t.cards >= 1 && t.beats === 0, q(t));
+      assert.ok((await page.evaluate('document.getElementById("cards").textContent')).length > 20);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
 

@@ -100,6 +100,9 @@
     P().probe();
   }
 
+  // Tonight (stage-tonight.js) draws the record's cards from the same sections Read does
+  window.StageRead = { sections };
+
   function init() {
     if (!window.StagePage || !$('#mRead')) return;
     read = document.createElement('div');
