@@ -160,6 +160,18 @@ describe('scene state', () => {
     });
   }
 
+  it('a person hidden on the run sheet stays hidden when the scene is taken down and put up again', () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: QUIET, kind: 'person' });
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    s = act(s, { type: 'show', group: SPOT1, note: GILT, on: false }); // the old run sheet's Hide
+    s = act(s, { type: 'sceneDown', key: SPOT1 });
+    assert.deepEqual(s.scenes[SPOT1].people, [GILT, QUIET]);
+    assert.deepEqual(s.scenes[SPOT1].hidden, [GILT]);
+    s = act(s, { type: 'sceneUp', key: SPOT1 });
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET], 'Gilt does not come back');
+  });
+
   it('a plan beat put up is never registered as an improvised one', () => {
     const s = act(fresh(), { type: 'sceneUp', key: ONE.key });
     assert.deepEqual(s.improvised, []);
