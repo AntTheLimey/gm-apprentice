@@ -57,6 +57,12 @@ Claude keeps responses to 1-5 sentences. No analysis, no unsolicited suggestions
 
 If the last session stopped part-way through a scene, play opens on that scene and where it stood when your Plan points at it or there is no Plan. When your Plan leaves it out, play names it in one line under "Paused, not in this Plan".
 
+## The Stage
+
+`gma table <vault>` opens the run sheet on your computer. Beside it is a newer page, the Stage: add `/stage` to the same address (for example `http://127.0.0.1:PORT/stage`, using the port `gma table` prints). The old run sheet still works at `/`, and the two share the night's state.
+
+On the Stage a scene is a package: a place, the people, the things and the pictures you gather for it. You choose a scene before the players see it, press ▶ to show it and ■ to take it down. Find searches the whole vault, Preview shows a scene as the players will see it, Read goes through a prepared scene beat by beat, and a fight starts from a scene with exactly the people on it. A scene you built is saved to the vault as a scene note, and wrap-up offers the table scenes not yet saved. Keeper pictures are never offered to the players' screen.
+
 ## Tips
 
 - Keep prompts short. Claude matches your energy — brief in, brief out.
