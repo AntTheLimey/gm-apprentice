@@ -693,6 +693,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
 
   const ROUTES = [
     { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/gm.html' }, res) },
+    // the Stage (Task 9): the run sheet rebuilt around scenes, beside the run sheet until it takes `/` over
+    { method: 'GET', path: '/stage', handle: (req, res) => webFiles({ method: 'GET', url: '/stage.html' }, res) },
     { method: 'GET', prefix: '/web/', handle: (req, res, u) => webFiles({ method: 'GET', url: u.raw.slice('/web'.length) }, res) },
     // The GURPS to-hit calculator (Task 24, D7): the site's own script as it is, its styles with the narrow copy, and
     // the data blocks, a PC's from the sheet or a typed skill's. GURPS vaults only; never sent to the players' screen.
