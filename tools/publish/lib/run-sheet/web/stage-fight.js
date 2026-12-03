@@ -96,15 +96,20 @@
     const place = (sceneOf(key) || {}).place || w.sc.place || null;
     if (nobody && !w.up) SP.dispatch({ type: 'openPanel', group: key, place });
     const skipped = [];
+    const joined = [];
     for (const p of w.people) {
       const name = nameOf(p.note);
-      if (NEW.test(p.note)) { join({ name, count: p.n }, p.n > 1 ? `${name} ×${p.n}` : name); continue; }
-      if (!list(model.cast).some((c) => c.note === p.note)) { skipped.push(name); continue; }
-      join({ cast: p.note }, '');
-      if (p.n > 1) join({ more: p.note, count: p.n - 1 }, `${name} ×${p.n}`);
+      const label = p.n > 1 ? `${name} \u00d7${p.n}` : name;
+      let ok = false;
+      if (NEW.test(p.note)) ok = join({ name, count: p.n }, label);
+      else if (list(model.cast).some((c) => c.note === p.note)) {
+        ok = join({ cast: p.note }, '');
+        if (ok && p.n > 1) join({ more: p.note, count: p.n - 1 }, label);
+      }
+      (ok ? joined : skipped).push(name);
     }
-    const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name).concat(w.people.map((p) => nameOf(p.note)));
-    SP.note(`Fight at ${title}: ${names.join(', ') || 'nobody yet'} in.${skipped.length ? ` Not in the cast, left out: ${skipped.join(', ')}.` : ''}`, { id: `stage-fight:${id}` });
+    const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name).concat(joined);
+    SP.note(`Fight at ${title}: ${names.join(', ') || 'nobody yet'} in.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}`, { id: `stage-fight:${id}` });
     return true;
   }
 
