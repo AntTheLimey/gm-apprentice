@@ -1,0 +1,379 @@
+// The Stage's Find, Pinned and Maps-and-handouts lists, the note that reads on the right, and the one-line Note box (the
+// Stage plan, Task 12), a part of stage-main.js. Find lists tonight's people and places first (the Plan's cast, then
+// anything the vault search adds); a hit is one chip: a picture, its name and kind, ☆/★ (pin for tonight) and +/−
+// (in the scene or not). The name opens the note in the right column, over Tonight, with ← Tonight to go back; any
+// `a[data-note]` link anywhere does the same, Read mode's too (the page goes back to Table). Every control shows the
+// state it is in and what a click does: + Add to scene / − Remove, Show to table / ■ Take it down, ☆ Pin for tonight /
+// ★ Pinned · Unpin. A Keeper-only result is marked KEEPER and never offers Show (the server holds it back as well).
+// The scene acted on is the selected one (`StagePage.selected()`); a prep scene's package is seeded first. "+ name (new)"
+// adds someone made up at the table, `new:Name`. A place's + makes a scene there (`StageScenes.makeAt`).
+(function () {
+  'use strict';
+  const P = window.StagePage;
+  const RS = window.RunSheetState;
+  const esc = P.esc;
+  const $ = (s) => document.querySelector(s);
+  const UI = { q: '', hits: [], busy: false, err: '', ticket: 0, open: null, openTicket: 0 };
+  const seen = new Map(); // path -> what a vault search said of it
+
+  const M = () => P.model() || {};
+  const S = () => P.state() || {};
+  const SC = () => window.StageScenes;
+  const PICFILE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const stem = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+  const isNew = (p) => typeof p === 'string' && p.startsWith('new:');
+  const picUrl = (p) => `/vault/${String(p).split('/').map(encodeURIComponent).join('/')}`;
+  const PEOPLE = new Set(['People', 'Creatures']);
+  const sel = () => (P.selected ? P.selected() : null);
+  const pins = () => (S().pins || []).filter((p) => typeof p === 'string');
+
+  // ------------------------------------------------------------------ what a path is
+  const castOf = (p) => (M().cast || []).find((c) => c.note === p) || null;
+  const pcOf = (p) => (M().pcs || []).find((c) => c.note === p) || null;
+  function infoOf(p) {
+    if (isNew(p)) return { path: p, name: p.slice(4), kind: 'People', portrait: null, keeper: false, map: false, type: 'new' };
+    const m = M();
+    const v = seen.get(p);
+    const c = castOf(p);
+    const pc = pcOf(p);
+    const place = (m.placeKeys || {})[p] ? ((m.placeNotes || {})[p] || {}) : null;
+    const doc = (m.docNotes || {})[p] || (m.mapNotes || {})[p] || null;
+    const isMap = Boolean((m.mapNotes || {})[p]) || (m.showableMaps || []).includes(p);
+    let kind = v ? v.kind : null;
+    if (!kind) {
+      if (pc || (c && c.type !== 'creature')) kind = 'People';
+      else if (c) kind = 'Creatures';
+      else if (place) kind = 'Places';
+      else if (isMap) kind = 'Maps';
+      else if (PICFILE.test(p) || (m.showablePics || []).includes(p)) kind = 'Pictures';
+      else if (doc) kind = 'Documents and handouts';
+      else kind = 'Other';
+    }
+    const name = (v && v.name) || (pc && pc.name) || (c && c.name) || (place && place.name) || (doc && doc.name) || stem(p);
+    const portrait = (v && v.portrait) || (pc && pc.portrait) || (c && c.portrait) || (place && place.portrait) || (doc && doc.portrait) || (PICFILE.test(p) ? p : null);
+    return { path: p, name, kind, portrait: portrait || null, keeper: Boolean(v && v.keeper), map: isMap || Boolean(v && v.map), type: (v && v.type) || '' };
+  }
+  const isPerson = (it) => PEOPLE.has(it.kind);
+  // what the Show button may offer: never a Keeper-only note; a person, a place, a map, a handout or a picture the Plan offers
+  function showable(it, withheld) {
+    if (it.keeper || withheld) return false;
+    const m = M();
+    return isPerson(it) || it.kind === 'Places' || it.kind === 'Maps' || it.map
+      || (m.showablePics || []).includes(it.path) || (m.showableDocs || []).includes(it.path) || (m.showableMaps || []).includes(it.path);
+  }
+
+  // ------------------------------------------------------------------ the scene it acts on
+  function inScene(p) {
+    const key = sel();
+    if (!key) return false;
+    const c = SC().scene(key);
+    if (c) return [].concat(c.people, c.things, c.pcs).includes(p);
+    const m = SC().model(key);
+    return Boolean(m) && ((m.people || []).some((x) => x.note === p) || [].concat(m.things || [], m.maps || [], m.handouts || []).includes(p));
+  }
+  // Every scene edit goes through here: Task 10's `StageScenes.act` seeds a prep scene, then dispatches. Until it is
+  // on the branch: seed, then dispatch. The swap is this one line.
+  const act = (a) => (SC().act || ((x) => { SC().seed(x.key); P.dispatch(x); }))(a);
+  function needScene() {
+    if (sel()) return false;
+    P.note('Choose a scene first, then +.', { id: 'find-no-scene' });
+    return true;
+  }
+  function addTo(p) {
+    if (needScene()) return;
+    const it = infoOf(p);
+    const key = sel();
+    act({ type: 'sceneAdd', key, note: p, kind: isPerson(it) ? 'person' : 'thing', made: SC().made(key) });
+  }
+  function removeFrom(p) {
+    if (needScene()) return;
+    const key = sel();
+    act({ type: 'sceneRemove', key, note: p, made: SC().made(key) });
+  }
+  function shownNow(p) {
+    const key = sel();
+    const panel = key ? (S().panels || {})[key] : null;
+    if (!panel) return false;
+    return (panel.people || []).includes(p) || panel.backdrop === p;
+  }
+  function toggleShow(p) {
+    if (needScene()) return;
+    const key = sel();
+    const it = infoOf(p);
+    const made = SC().made(key);
+    const panel = (S().panels || {})[key];
+    if (isPerson(it)) {
+      if (shownNow(p)) { act({ type: 'show', key, group: key, note: p, on: false }); return; }
+      if (!inScene(p)) act({ type: 'sceneAdd', key, note: p, kind: 'person', made });
+      act({ type: 'show', key, group: key, note: p, on: true });
+      return;
+    }
+    act({ type: 'sceneBackdrop', key, note: panel && panel.backdrop === p ? null : p, made });
+  }
+  const togglePin = (p) => P.dispatch({ type: 'pin', note: p, on: !pins().includes(p) });
+
+  // ------------------------------------------------------------------ the chip
+  const kindLabel = (it) => `${it.keeper ? 'KEEPER · ' : ''}${it.kind}`;
+  function addBtn(it, big = false) {
+    const p = esc(it.path);
+    const where = sel() ? SC().name(sel()) : 'scene';
+    if (it.kind === 'Places' && !isNew(it.path)) {
+      return `<button type="button" ${big ? 'id="nvAdd" ' : ''}class="add" data-newscene="${p}" title="A new scene at this place, made at the table (the players see nothing yet)" aria-label="New scene at ${esc(it.name)}">${big ? '+ New scene here' : '+'}</button>`;
+    }
+    if (inScene(it.path)) {
+      return `<button type="button" ${big ? 'id="nvAdd" ' : ''}class="add on" data-unadd="${p}" title="Take out of ${esc(where)}" aria-label="Remove ${esc(it.name)} from ${esc(where)}">${big ? `− Remove from ${esc(where)}` : '−'}</button>`;
+    }
+    return `<button type="button" ${big ? 'id="nvAdd" ' : ''}class="add" data-add="${p}" title="Add to ${esc(where)}" aria-label="Add ${esc(it.name)} to ${esc(where)}">${big ? `+ Add to ${esc(where)}` : '+'}</button>`;
+  }
+  function pinBtn(it, big = false) {
+    const on = pins().includes(it.path);
+    const p = esc(it.path);
+    return `<button type="button" ${big ? 'id="nvPin" ' : ''}class="pinb${on ? ' on' : ''}" data-pin="${p}" aria-pressed="${on}" title="${on ? 'Pinned for tonight. Click to unpin' : 'Not pinned. Click to pin for tonight'}" aria-label="${on ? 'Unpin' : 'Pin'} ${esc(it.name)}">${big ? (on ? '★ Pinned · Unpin' : '☆ Pin for tonight') : (on ? '★' : '☆')}</button>`;
+  }
+  function showBtn(it, big = false, withheld = false) {
+    if (!showable(it, withheld)) return '';
+    const on = shownNow(it.path);
+    const p = esc(it.path);
+    return `<button type="button" ${big ? 'id="nvShow" ' : ''}class="showb${on ? ' on' : ''}" data-show="${p}" aria-pressed="${on}" title="${on ? 'On the players\' screen. Click to take it down' : 'Show it on the players\' screen, in the scene chosen'}">${on ? '■ Take it down' : (big ? 'Show to table' : '⤢')}</button>`;
+  }
+  function chip(it, { show = false } = {}) {
+    const pic = it.portrait ? `<img class="pic" src="${esc(picUrl(it.portrait))}" alt="">` : '<span class="pic"></span>';
+    return `<div class="fchip${it.keeper ? ' keeper' : ''}" data-hit="${esc(it.path)}">${pic}<button type="button" class="fn" data-open="${esc(it.path)}" title="Read the note here">${esc(it.name)}<br><span class="fk">${esc(kindLabel(it))}</span></button>${pinBtn(it)}${show ? showBtn(it) : ''}${addBtn(it)}</div>`;
+  }
+
+  // ------------------------------------------------------------------ Find
+  function tonight(q) {
+    const m = M();
+    const cast = (m.cast || []).filter((c) => c.type !== 'pc' && c.note);
+    if (!q) return cast.slice(0, 12).map((c) => infoOf(c.note));
+    const all = cast.concat((m.pcs || []).map((x) => ({ note: x.note, name: x.name })))
+      .concat(Object.keys(m.placeKeys || {}).map((note) => ({ note, name: ((m.placeNotes || {})[note] || {}).name || stem(note).replace(/_/g, ' '), aliases: ((m.placeNotes || {})[note] || {}).aliases || [] })));
+    return RS.castSearch(all, q, 8).map((c) => infoOf(c.note));
+  }
+  function findRows() {
+    const q = UI.q.trim();
+    const mine = tonight(q);
+    const have = new Set(mine.map((x) => x.path));
+    const rest = (q ? UI.hits : []).filter((h) => !have.has(h.path)).map((h) => infoOf(h.path));
+    return { tonight: mine, vault: rest };
+  }
+  function drawFind() {
+    const el = $('#findRows');
+    if (!el) return;
+    const q = UI.q.trim();
+    const { tonight: a, vault: b } = findRows();
+    let h = '';
+    if (a.length) h += `<div class="flab">${q ? 'Tonight' : 'Tonight\'s people'}</div>${a.map((x) => chip(x)).join('')}`;
+    if (b.length) h += `<div class="flab">From the vault</div>${b.map((x) => chip(x)).join('')}`;
+    if (UI.busy) h += '<p class="none">Searching…</p>';
+    else if (UI.err) h += `<p class="none bad">${esc(UI.err)}</p>`;
+    else if (q && !a.length && !b.length) h += '<p class="none">Nothing by that name.</p>';
+    if (q) {
+      const np = `new:${q}`;
+      const it = infoOf(np);
+      h += inScene(np)
+        ? `<div class="fchip new" data-hit="${esc(np)}"><span class="pic"></span><span class="fn">${esc(q)}<br><span class="fk">someone new, in this scene</span></span><button type="button" class="add on" data-unadd="${esc(np)}" title="Take out of the scene" aria-label="Remove ${esc(q)}">−</button></div>`
+        : `<button type="button" class="pill addnew" data-new="${esc(q)}" title="Someone made up at the table: on the scene by name; wrap-up can make the note">+ ${esc(q)} (new)</button>`;
+      void it;
+    }
+    if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
+  }
+  async function search() {
+    const q = UI.q.trim();
+    const ticket = ++UI.ticket;
+    UI.err = '';
+    if (!q) { UI.hits = []; UI.busy = false; drawFind(); P.probe(); return; }
+    UI.busy = true;
+    drawFind();
+    P.probe();
+    let hits = [];
+    try {
+      const j = await P.getJson(`/api/search?q=${encodeURIComponent(q)}`);
+      hits = Array.isArray(j.hits) ? j.hits : [];
+    } catch (e) {
+      if (ticket !== UI.ticket) return;
+      UI.err = 'The vault search did not answer.';
+    }
+    if (ticket !== UI.ticket) return;
+    for (const h of hits) seen.set(h.path, h);
+    UI.hits = hits;
+    UI.busy = false;
+    drawFind();
+    P.probe();
+  }
+
+  // ------------------------------------------------------------------ Pinned, Maps and handouts
+  function drawPins() {
+    const el = $('#pins');
+    if (!el) return;
+    const list = pins();
+    const h = list.length ? list.map((p) => chip(infoOf(p))).join('') : '<p class="none">☆ a note to pin it here for the night.</p>';
+    if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
+  }
+  function drawHandouts() {
+    const el = $('#handouts');
+    if (!el) return;
+    const m = M();
+    const paths = [...new Set([].concat(m.showablePics || [], m.showableMaps || [], (m.handouts || []).map((x) => x.note).filter(Boolean)))];
+    const h = paths.length ? paths.map((p) => chip(infoOf(p), { show: true })).join('') : '<p class="none">None tonight.</p>';
+    if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
+  }
+
+  // ------------------------------------------------------------------ the note on the right
+  function openNote(p) {
+    if (!p) return;
+    if ($('#read') && !$('#read').hidden && $('#mTable')) $('#mTable').click();
+    if ($('#grid') && $('#grid').classList.contains('rfold') && $('#runfold')) $('#runfold').click();
+    const ticket = ++UI.openTicket;
+    const info = infoOf(p);
+    UI.open = { path: p, loaded: false, withheld: false, type: '' };
+    drawNote();
+    P.probe();
+    const done = (fn) => { if (ticket !== UI.openTicket || !UI.open) return; fn(UI.open); drawNote(); P.probe(); };
+    // a picture or a map's picture is no note: it shows itself, here
+    if (PICFILE.test(p)) { done((o) => { o.loaded = true; o.pic = p; o.html = ''; o.name = info.name; o.type = 'picture'; }); return; }
+    P.getJson(`/api/note?path=${encodeURIComponent(p)}`).then((n) => {
+      done((o) => { o.loaded = true; o.name = n.name; o.type = n.type || ''; o.withheld = Boolean(n.withheld); o.pic = n.portrait || null; o.html = n.html || ''; });
+    }).catch((e) => {
+      done((o) => { o.loaded = true; o.failed = String((e && e.message) || e); o.name = info.name; });
+    });
+  }
+  function closeNote() {
+    UI.open = null;
+    UI.openTicket++;
+    drawNote();
+    P.probe();
+  }
+  // The static part (the words and the picture) is drawn once per opening; the buttons again at every render.
+  function drawNote() {
+    const el = $('#noteView');
+    const cards = $('#cards');
+    if (!el) return;
+    const o = UI.open;
+    el.hidden = !o;
+    if (cards) cards.hidden = Boolean(o);
+    if (!o) { el.innerHTML = ''; el.dataset.drawn = ''; return; }
+    const it = infoOf(o.path);
+    const head = `<div class="nvhead"><button type="button" class="pill" id="nvBack">← Tonight</button><span class="fk">${esc(it.keeper || o.withheld ? 'KEEPER · ' : '')}${esc(o.type || it.kind)}${o.withheld ? ' · withheld from players' : ''}</span></div>`;
+    const key = `${o.path}|${o.loaded}|${o.failed || ''}`;
+    if (el.dataset.drawn !== key) {
+      el.dataset.drawn = key;
+      el.innerHTML = `${head}<h3 class="nvname">${esc(o.name || it.name)}</h3><div class="nvbtns" id="nvBtns"></div>`
+        + (!o.loaded ? '<p class="none">Opening…</p>' : o.failed ? `<p class="bad">That note could not be opened (${esc(o.failed)}).</p>` : `${o.pic ? `<img class="nvpic" src="${esc(picUrl(o.pic))}" alt="">` : ''}<div class="nvbody">${o.html || ''}</div>`);
+      for (const a of el.querySelectorAll('a[data-note]:not([href])')) { a.tabIndex = 0; a.setAttribute('role', 'link'); }
+      el.scrollTop = 0;
+    }
+    const b = $('#nvBtns');
+    if (b) {
+      const html = `${addBtn(it, true)}${showBtn(it, true, o.withheld)}${pinBtn(it, true)}`;
+      if (b.dataset.drawn !== html) { b.innerHTML = html; b.dataset.drawn = html; }
+    }
+  }
+
+  // ------------------------------------------------------------------ input
+  const input = () => $('#findIn');
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'findIn') return;
+    UI.q = e.target.value;
+    search();
+  });
+  document.addEventListener('focusin', (e) => { if (e.target.id === 'findIn') e.target.select(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.id === 'findIn' && e.key === 'Escape') { e.target.value = ''; UI.q = ''; e.target.blur(); search(); return; }
+    if (e.target.id === 'noteIn') {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        const text = e.target.value.trim();
+        if (text) { P.dispatch({ type: 'jot', text }); P.note('Noted for wrap-up.', { id: `jot-${Date.now()}` }); }
+        e.target.value = '';
+      } else if (e.key === 'Escape') e.target.blur();
+      return;
+    }
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || '')) || e.target.isContentEditable;
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === '/' && input()) { e.preventDefault(); input().focus(); }
+    else if ((e.key === 'n' || e.key === 'N') && $('#noteIn')) { e.preventDefault(); $('#noteIn').focus(); }
+  });
+  document.addEventListener('click', (e) => {
+    const link = e.target.closest('a[data-note]');
+    if (link) { e.preventDefault(); openNote(link.dataset.note); return; }
+    const t = e.target.closest('#find button, #pins button, #handouts button, #noteView button');
+    if (!t) return;
+    const d = t.dataset;
+    if (d.open != null) openNote(d.open);
+    else if (d.pin != null) togglePin(d.pin);
+    else if (d.add != null) addTo(d.add);
+    else if (d.unadd != null) removeFrom(d.unadd);
+    else if (d.show != null) toggleShow(d.show);
+    else if (d.newscene != null) SC().makeAt(d.newscene);
+    else if (d.new != null) { if (!needScene()) addTo(`new:${d.new}`); }
+    else if (t.id === 'nvBack') closeNote();
+  });
+  // A note link in the right column's own text, or in Read mode, opens here (stage-read.js leaves them to this part)
+  document.addEventListener('keydown', (e) => {
+    const a = e.target.closest && e.target.closest('a[data-note]:not([href])');
+    if (a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNote(a.dataset.note); }
+  });
+
+  // ------------------------------------------------------------------ looks
+  const css = document.createElement('style');
+  css.textContent = `
+#findIn, #noteIn { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.flab { color: var(--muted); font: 600 12px var(--body); padding: 8px 2px 2px; }
+.fchip { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
+.fchip .pic { width: 30px; height: 30px; flex: none; border-radius: 5px; object-fit: cover; background: var(--line); }
+.fchip .fn { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--ink); font: inherit; font-size: 13px; line-height: 1.25; padding: 2px 4px; cursor: pointer; overflow-wrap: anywhere; }
+.fk { color: var(--muted); font: 500 11px var(--mono); }
+.fchip.keeper .fk { color: var(--bad); }
+.fchip button.pinb, .fchip button.add, .fchip button.showb { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; min-width: 26px; padding: 2px 6px; cursor: pointer; }
+.fchip button.pinb.on { color: var(--lamp); border-color: var(--lamp); }
+.fchip button.add.on, .fchip button.showb.on { color: var(--live); border-color: var(--live); }
+#find .none, #pins .none, #handouts .none { color: var(--muted); font-size: 13px; margin: 4px; }
+#find .addnew { display: block; margin-top: 6px; }
+#noteView[hidden] { display: none; }
+.nvhead { display: flex; align-items: center; gap: 8px; }
+.nvname { font-family: var(--display); margin: 8px 0; }
+.nvbtns { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.nvbtns button { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+.nvbtns button.on, .nvbtns button#nvPin[aria-pressed="true"] { border-color: var(--lamp); color: var(--lamp); }
+.nvbtns button.showb.on { border-color: var(--live); color: var(--live); }
+.nvpic { max-width: 100%; max-height: 320px; object-fit: contain; border-radius: 8px; display: block; margin: 8px 0; }
+.nvbody { line-height: 1.5; font-size: 14px; }
+.nvbody img { max-width: 100%; max-height: 240px; height: auto; object-fit: contain; }
+.nvbody a[data-note] { color: var(--lamp); cursor: pointer; }
+`;
+  document.head.appendChild(css);
+
+  // ------------------------------------------------------------------ mount, once
+  function mount() {
+    const f = $('#find');
+    if (f && !$('#findIn')) f.innerHTML = '<input id="findIn" type="search" placeholder="Find anyone or anything (/)" aria-label="Find anyone or anything" autocomplete="off"><div id="findRows"></div>';
+    const n = $('#noteBar');
+    if (n && !$('#noteIn')) n.innerHTML = '<input id="noteIn" type="text" placeholder="Note for wrap-up (N)" aria-label="A note for wrap-up" autocomplete="off">';
+    const c = $('#cards');
+    if (c && !$('#noteView')) {
+      const v = document.createElement('div');
+      v.id = 'noteView';
+      v.className = 'mount';
+      v.hidden = true;
+      c.before(v);
+    }
+  }
+  mount();
+
+  P.parts.push({
+    name: 'find',
+    render() {
+      mount();
+      drawFind();
+      drawPins();
+      drawHandouts();
+      drawNote();
+    },
+    probe() {
+      const { tonight: a, vault: b } = findRows();
+      const row = (src) => (x) => ({ path: x.path, src, kind: x.kind, keeper: x.keeper, in: inScene(x.path), pinned: pins().includes(x.path) });
+      return { find: { q: UI.q, busy: UI.busy, rows: a.map(row('tonight')).concat(b.map(row('vault'))), open: UI.open ? { path: UI.open.path, loaded: UI.open.loaded } : null, pins: pins().length } };
+    },
+  });
+}());

@@ -16,6 +16,9 @@ const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { copyRecordFixture } = require('./helpers/record-fixture');
 const RS = require('../lib/run-sheet/web/state');
 const FM = require('../lib/run-sheet/web/fight-math');
+const fs = require('node:fs');
+const path = require('node:path');
+const { makePng } = require('./helpers/make-png');
 
 const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
 const VAULTS = {
@@ -31,12 +34,13 @@ after(async () => {
   for (const d of made) removeFixture(d);
 });
 
-async function start(which) {
+async function start(which, extras = null) {
   const v = VAULTS[which];
   let t;
   if (v.record) {
     const vault = copyRecordFixture();
     made.push(vault);
+    if (extras) extras(vault);
     const session = pickSession(listSessions(vault), null, vault).session;
     assert.ok(session && session.fromRecord, 'the record gives a session');
     const { file, stateId } = stateFileFor(vault, session);
@@ -44,6 +48,7 @@ async function start(which) {
   } else {
     const vault = copyFixture(v.fixture);
     made.push(vault);
+    if (extras) extras(vault);
     const picked = pickSession(listSessions(vault), v.session, vault);
     assert.ok(picked.session, picked.error);
     t = createTableServer({ vaultPath: vault, session: picked.session, party: v.party, deps: { delayMs: 20, log: () => {} } });
@@ -528,6 +533,215 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
       await settled(page);
       assert.ok(upOn(await server(run), (await page.evaluate(PROBE)).scenes.sel), 'up on the players\' screen');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+});
+
+describe('Find, pins, the right column', { skip: browserSkip() }, () => {
+  const F = `(${PROBE}).find`;
+  const settled = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.pending === 0 && p.saved === "Saved"; })()`);
+  const server = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
+  const LANTERN = 'Items/Brass Lantern.md';
+  const LEDGER = 'Notes/Keeper Ledger.md';
+  const COVE_MAP = 'Maps/Cove Chart.md';
+  const COVE_PNG = '_attachments/cove.png';
+  // a vault note that is not tonight's, a Keeper-only one, and a map with a picture
+  const extras = (vault) => {
+    const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true }); fs.writeFileSync(path.join(vault, rel), text); };
+    put(LANTERN, '---\ntype: item\nname: Brass Lantern\n---\n\nA lantern of brass.\n');
+    put(LEDGER, '---\ntype: reference\nname: Keeper Ledger\n---\n\nWhat the Keeper knows.\n');
+    put(COVE_MAP, '---\ntype: document\ndoc_type: map\nname: Cove Chart\n---\n\n# Cove Chart\n\n![[cove.png]]\n');
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, COVE_PNG), makePng(8, 8));
+  };
+  const scene = (run) => run.model.scenes.find((x) => x.people.length >= 2);
+  const row = (path_) => `#find [data-hit=${q(path_)}]`;
+  async function typeInFind(page, text) {
+    await tap(page, '#findIn');
+    await page.type(text);
+    await page.waitFor(`${F}.q === ${q(text)} && ${F}.busy === false`);
+  }
+  const nv = (page, id) => page.evaluate(`(document.getElementById(${q(id)}) || {}).textContent || null`);
+
+  it("Find lists tonight's people first, then the vault", async () => {
+    const run = await start('canticle', extras);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const empty = (await page.evaluate(PROBE)).find;
+      assert.ok(empty.rows.length > 0 && empty.rows.every((r) => r.src === 'tonight'), 'nothing typed: tonight\'s people');
+      await typeInFind(page, 'a');
+      const rows = (await page.evaluate(PROBE)).find.rows;
+      const firstVault = rows.findIndex((r) => r.src === 'vault');
+      assert.ok(firstVault > 0, `tonight's first: ${q(rows.map((r) => r.src))}`);
+      assert.ok(rows.slice(firstVault).every((r) => r.src === 'vault'), 'then only the vault');
+      assert.ok(rows.some((r) => r.path === LANTERN && r.src === 'vault'), 'a note from outside tonight is found');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('+ becomes − once in the scene, and back', async () => {
+    const run = await start('canticle', extras);
+    const sc = scene(run);
+    const person = 'Characters/NPCs/Edda Voss.md';
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(sc.key)}]`);
+      await typeInFind(page, 'brass');
+      await tap(page, `${row(LANTERN)} [data-add]`);
+      await page.waitFor(`!!document.querySelector(${q(`${row(LANTERN)} [data-unadd]`)})`);
+      await settled(page);
+      let st = await server(run);
+      assert.ok(st.scenes[sc.key].things.includes(LANTERN), 'a thing goes to the package');
+      assert.ok(sc.people.every((x) => st.scenes[sc.key].people.includes(x.note)), 'the prep package was seeded first');
+      await tap(page, `${row(LANTERN)} [data-unadd]`);
+      await page.waitFor(`!!document.querySelector(${q(`${row(LANTERN)} [data-add]`)})`);
+      await settled(page);
+      st = await server(run);
+      assert.ok(!st.scenes[sc.key].things.includes(LANTERN));
+      // a person goes to the roster
+      await typeInFind(page, 'edda');
+      await tap(page, `${row(person)} [data-add]`);
+      await settled(page);
+      assert.ok((await server(run)).scenes[sc.key].people.includes(person));
+      await page.waitFor(`!!document.querySelector(${q(`${row(person)} [data-unadd]`)})`);
+    });
+  });
+
+  it('a note opens on the right with Add/Remove, Show/Take it down and Pin/Unpin, each flipping', async () => {
+    const run = await start('canticle', extras);
+    const sc = scene(run);
+    const person = 'Characters/NPCs/Edda Voss.md';
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(sc.key)}]`);
+      await typeInFind(page, 'edda');
+      await tap(page, `${row(person)} [data-open]`);
+      await page.waitFor(`${F}.open && ${F}.open.path === ${q(person)} && ${F}.open.loaded`);
+      assert.ok(await visible(page, '#noteView'), 'the note reads on the right');
+      assert.match(await page.evaluate('document.getElementById("noteView").textContent'), /Edda Voss/);
+      const scName = run.model.scenes.find((x) => x.key === sc.key).name;
+      assert.strictEqual(await nv(page, 'nvAdd'), `+ Add to ${scName}`);
+      await tap(page, '#nvAdd');
+      await page.waitFor(`document.getElementById("nvAdd").textContent === ${q(`− Remove from ${scName}`)}`);
+      await tap(page, '#nvAdd');
+      await page.waitFor(`document.getElementById("nvAdd").textContent === ${q(`+ Add to ${scName}`)}`);
+      // Show / Take it down
+      assert.strictEqual(await nv(page, 'nvShow'), 'Show to table');
+      await tap(page, '#nvShow');
+      await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
+      await settled(page);
+      assert.ok(((await server(run)).panels[sc.key] || {}).people.includes(person), 'on the players\' panel');
+      await tap(page, '#nvShow');
+      await page.waitFor('document.getElementById("nvShow").textContent === "Show to table"');
+      await settled(page);
+      assert.ok(!((await server(run)).panels[sc.key] || { people: [] }).people.includes(person));
+      // Pin / Unpin, and the Pinned list follows
+      assert.strictEqual(await nv(page, 'nvPin'), '☆ Pin for tonight');
+      await tap(page, '#nvPin');
+      await page.waitFor('document.getElementById("nvPin").textContent === "★ Pinned · Unpin"');
+      await settled(page);
+      assert.ok((await server(run)).pins.includes(person));
+      assert.ok(await page.evaluate(`!!document.querySelector('#pins [data-open=${q(person)}]')`), 'listed under Pinned');
+      await tap(page, '#nvPin');
+      await page.waitFor('document.getElementById("nvPin").textContent === "☆ Pin for tonight"');
+      await settled(page);
+      assert.ok(!(await server(run)).pins.includes(person));
+      // the way back
+      await tap(page, '#nvBack');
+      await page.waitFor(`!(${F}.open)`);
+      assert.ok(!(await visible(page, '#noteView')));
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('a picture opens on the right, not "could not be opened"', async () => {
+    const run = await start('canticle', extras);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(scene(run).key)}]`);
+      await typeInFind(page, 'cove');
+      const rows = (await page.evaluate(PROBE)).find.rows;
+      const pic = rows.find((r) => r.kind === 'Pictures');
+      assert.ok(pic, `a picture hit: ${q(rows)}`);
+      await tap(page, `${row(pic.path)} [data-open]`);
+      await page.waitFor(`${F}.open && ${F}.open.path === ${q(pic.path)} && ${F}.open.loaded`);
+      const t = await page.evaluate('document.getElementById("noteView").textContent');
+      assert.ok(!/could not be opened/.test(t), t);
+      assert.ok(await page.evaluate('(() => { const i = document.querySelector("#noteView img"); return !!i && i.complete && i.naturalWidth > 0; })()'), 'the picture itself');
+      assert.ok(await page.evaluate('!!document.getElementById("nvPin")'), 'it pins');
+    });
+  });
+
+  it('Keeper results are marked and offer no Show', async () => {
+    const run = await start('canticle', extras);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(scene(run).key)}]`);
+      await typeInFind(page, 'ledger');
+      const hit = (await page.evaluate(PROBE)).find.rows.find((r) => r.path === LEDGER);
+      assert.ok(hit && hit.keeper, 'the row says keeper');
+      assert.match(await page.evaluate(`document.querySelector(${q(row(LEDGER))}).textContent`), /KEEPER/);
+      await tap(page, `${row(LEDGER)} [data-open]`);
+      await page.waitFor(`${F}.open && ${F}.open.path === ${q(LEDGER)} && ${F}.open.loaded`);
+      assert.ok(await page.evaluate('!!document.getElementById("nvAdd")'), 'Add to scene is still there');
+      assert.ok(await page.evaluate('!document.getElementById("nvShow")'), 'no Show');
+      assert.ok(await page.evaluate(`!document.querySelector(${q(`${row(LEDGER)} [data-show]`)})`), 'no Show on the row');
+    });
+  });
+
+  it('+ (new) adds someone made up at the table', async () => {
+    const run = await start('canticle', extras);
+    const sc = scene(run);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-sel=${q(sc.key)}]`);
+      await typeInFind(page, 'Mahouts');
+      assert.match(await page.evaluate('document.querySelector("#find [data-new]").textContent'), /Mahouts \(new\)/);
+      await tap(page, '#find [data-new]');
+      await settled(page);
+      assert.ok((await server(run)).scenes[sc.key].people.includes('new:Mahouts'));
+      await page.waitFor(`!!document.querySelector('#find [data-unadd="new:Mahouts"]')`);
+    });
+  });
+
+  it('with no scene chosen, + says so and changes nothing', async () => {
+    const run = await start('canticle', extras);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await typeInFind(page, 'brass');
+      await tap(page, `${row(LANTERN)} [data-add]`);
+      await page.waitFor('(document.getElementById("notices").textContent || "").includes("Choose a scene")');
+      assert.strictEqual((await page.evaluate(PROBE)).pending, 0);
+    });
+  });
+
+  it('a note link in Read opens the note on the right, back on Table', async () => {
+    const run = await start('canticle', extras);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, '#mRead');
+      // find a section with a note link and go to it by its sidebar button
+      const at = await page.evaluate(`(() => { const s = Array.from(document.querySelectorAll('.readbody section')).find((x) => x.querySelector('a[data-note]')); return s ? Number(s.dataset.sec) : -1; })()`);
+      assert.ok(at >= 0, 'the Canticle plan links a note somewhere');
+      await tap(page, `.toc button.h2[data-sec="${at}"]`);
+      const note = await page.evaluate(`(() => { const a = document.querySelector('.readbody section:not([hidden]) a[data-note]'); a.id = 'rdlink'; return a.dataset.note; })()`);
+      await tap(page, '#rdlink');
+      await page.waitFor(`${F}.open && ${F}.open.path === ${q(note)} && ${F}.open.loaded`);
+      assert.strictEqual((await page.evaluate(PROBE)).read.mode, 'table');
+      assert.ok(await visible(page, '#noteView'));
+    });
+  });
+
+  it('the Note line sends a jot', async () => {
+    const run = await start('canticle', extras);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, '#noteIn');
+      await page.type('Mabel dropped the key');
+      await page.key('Enter');
+      await settled(page);
+      assert.ok((await server(run)).jots.some((j) => j.text === 'Mabel dropped the key'));
+      assert.strictEqual(await page.evaluate('document.getElementById("noteIn").value'), '');
     });
   });
 });
