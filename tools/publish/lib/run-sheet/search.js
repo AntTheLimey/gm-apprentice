@@ -141,4 +141,4 @@ function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
   return [...notes.map(({ rank, ...hit }) => hit), ...pics].slice(0, limit);
 }
 
-module.exports = { searchVault, pictureFiles, keeperPicture, KINDS };
+module.exports = { searchVault, pictureFiles, keeperPicture, keeperNote, KINDS };
