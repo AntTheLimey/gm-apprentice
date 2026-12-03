@@ -993,6 +993,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           savingNow.add(running);
           try {
             const modelScene = ((lastModel || loadModel().model).scenes || []).find((x) => x.key === key);
+            // a path that leaves the vault is not read, and is not saved
+            for (const n of [...(scene.things || []), ...(scene.people || []), ...(scene.hidden || [])]) {
+              if (String(n).startsWith('new:')) continue;
+              const rel = path.relative(vaultRoot, path.resolve(vaultRoot, String(n)));
+              if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`${n} is outside the vault`);
+            }
             const kindOf = (n) => {
               try {
                 const fm = parseNote(fs.readFileSync(path.join(vaultRoot, n), 'utf8')).data || {};

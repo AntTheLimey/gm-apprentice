@@ -28,7 +28,7 @@ describe('sceneSaveCommands', () => {
   it('made at the table: scene-new then scene-package', () => {
     const cmds = sceneSaveCommands(scene({ people: ['NPCs/Roy.md'], place: 'Locations/Quay.md', backdrop: 'Pictures/q.png' }), null, session);
     assert.deepStrictEqual(cmds[0].args, ['scene-new', '--chapter', 'Chapter 1 - Start', '--title', 'The Quay']);
-    assert.deepStrictEqual(cmds[1].args, ['scene-package', '--scene', 'The Quay']);
+    assert.deepStrictEqual(cmds[1].args, ['scene-package', '--scene', 'The Quay', '--replace-backdrop']);
     assert.deepStrictEqual(pkgOf(cmds[1]), { entities: ['NPCs/Roy.md'], backdrop: 'Pictures/q.png', locations: ['Locations/Quay.md'], made_at: 'table' });
   });
 
@@ -54,7 +54,7 @@ describe('sceneSaveCommands', () => {
   it('things are sorted by what each note is; hidden people are in the scene', () => {
     const kinds = { 'Maps/Quay.md': 'map', 'Docs/Letter.md': 'handout' };
     const cmds = sceneSaveCommands(scene({ people: ['NPCs/Roy.md'], hidden: ['NPCs/Roy.md', 'NPCs/Spy.md'], things: ['Maps/Quay.md', 'Docs/Letter.md', 'Items/Lantern.md'] }), null, session, { kindOf: (n) => kinds[n] || 'entity' });
-    assert.deepStrictEqual(pkgOf(cmds[1]), { entities: ['NPCs/Roy.md', 'NPCs/Spy.md', 'Items/Lantern.md'], maps: ['Maps/Quay.md'], handouts: ['Docs/Letter.md'], made_at: 'table' });
+    assert.deepStrictEqual(pkgOf(cmds[1]), { entities: ['Items/Lantern.md'], hidden: ['NPCs/Roy.md', 'NPCs/Spy.md'], maps: ['Maps/Quay.md'], handouts: ['Docs/Letter.md'], made_at: 'table' });
   });
 
   it('made-up people go in the Situation line, not the links', () => {
@@ -187,17 +187,77 @@ describe('guards and notes', () => {
       });
       const cmds = sceneSaveCommands(scene({ name: title, people: ['new:Old Tam', 'Characters/NPCs/Brother Ash.md'] }), null, { chapter: 'Chapters/Chapter 1/Chapter 1.md' });
       const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run });
-      if (title.includes('"')) { // not a legal file name: the vault refuses at the preview and nothing is written
-        assert.strictEqual(r.ok, false);
-        assert.match(r.error, /cannot be a file name/);
-        assert.ok(!fs.existsSync(path.join(vault, 'Chapters/Chapter 1/Scenes', `${title}.md`)));
-        return;
-      }
       assert.strictEqual(r.ok, true, r.error);
       const text = fs.readFileSync(path.join(vault, r.path), 'utf8');
+      if (title.includes('"')) { // the file name drops the quotes; the title as typed is kept in `name`
+        assert.ok(!r.path.includes('"'));
+        assert.match(text, /^name: "Margaret \\"Meg\\" Cavendish"$/m);
+      }
       assert.match(text, /made_at: table/);
       assert.match(text, /\[\[Brother Ash\]\]/);
       assert.match(text, /Also here, with no note yet: Old Tam\./);
     });
   }
+});
+
+describe('what is saved, and read back', () => {
+  const other = { chapter: 'Chapters/Chapter 1/Chapter 1.md' };
+  const gma = path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py');
+  const realRun = (cmd, stdin) => new Promise((resolve) => {
+    const child = execFile(cmd[0], cmd.slice(1), { maxBuffer: 1 << 20 }, (err, out, errText) => resolve(err ? { ok: false, why: (out.split('\n').find((l) => l.startsWith('ERROR')) || errText || err.message).trim() } : { ok: true, out }));
+    child.stdin.end(stdin);
+  });
+  const copy = () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-scene-rt-'));
+    made.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    return vault;
+  };
+  const { readRunSheet } = require('../lib/run-sheet/read');
+  const PLAN = 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Plan.md';
+  const ASH = 'Characters/NPCs/Brother Ash.md';
+
+  it('a picture thing is a handout, and a read keeps it', async () => {
+    const vault = copy();
+    fs.mkdirSync(path.join(vault, 'Pictures'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Pictures', 'quay.png'), 'x');
+    const cmds = sceneSaveCommands(scene({ things: ['Pictures/quay.png'] }), null, other);
+    assert.deepStrictEqual(pkgOf(cmds[1]).handouts, ['Pictures/quay.png']);
+    assert.ok(!pkgOf(cmds[1]).entities);
+    const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    const sc = readRunSheet(vault, PLAN).scenes.find((x) => x.sceneNote === r.path);
+    assert.ok(sc && sc.handouts.some((h) => /quay\.png$/.test(h)), JSON.stringify(sc));
+  });
+
+  it('a hidden person is saved as hidden, read back hidden, and the first put-up leaves them off the panel', async () => {
+    const vault = copy();
+    const cmds = sceneSaveCommands(scene({ people: [ASH], hidden: [ASH] }), null, other);
+    assert.deepStrictEqual(pkgOf(cmds[1]).hidden, [ASH]);
+    assert.ok(!pkgOf(cmds[1]).entities);
+    const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    const sc = readRunSheet(vault, PLAN).scenes.find((x) => x.sceneNote === r.path);
+    assert.deepStrictEqual(sc.hidden, [ASH]);
+    assert.ok(sc.people.some((p) => p.note === ASH));
+    const RS = require('../lib/run-sheet/web/state');
+    const up = RS.reduce(RS.emptyState({}), { type: 'sceneUp', key: sc.key, people: sc.people.map((p) => p.note), hidden: sc.hidden }, new Date().toISOString());
+    assert.deepStrictEqual(up.scenes[sc.key].hidden, [ASH]);
+    assert.ok(!JSON.stringify(up.panels[sc.key] || {}).includes('Brother Ash'), 'not on the players screen');
+  });
+
+  it('the Stage backdrop replaces a hand-set one only through --replace-backdrop', () => {
+    const cmds = sceneSaveCommands(scene({ backdrop: 'Pictures/q.png', savedTo: NOTE }), null, other);
+    assert.ok(cmds[0].args.includes('--replace-backdrop'));
+    assert.ok(!sceneSaveCommands(scene({ savedTo: NOTE }), null, other)[0].args.includes('--replace-backdrop'));
+  });
+
+  it('a path that leaves the vault is refused, not read', async () => {
+    const run = await start();
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }, { type: 'sceneAdd', key: 'sn-1', note: '../../etc/hosts', kind: 'thing' }]);
+    const r = await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
+    assert.strictEqual(r.status, 409);
+    assert.match(r.json.error, /outside the vault/);
+    assert.strictEqual(run.calls.length, 0);
+  });
 });

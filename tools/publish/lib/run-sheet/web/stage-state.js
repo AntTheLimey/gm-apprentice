@@ -83,9 +83,16 @@
       if (isUp(s, a.key)) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
     },
     // Put it up: the panel, the people not hidden, the planned PCs, the picture behind. The PC plan is spent.
+    // `a.people` and `a.hidden` (notes) seed a scene the table has no entry for yet, from the model's scene: the page passes
+    // `model.scenes[key].people` (notes) and `.hidden`, so a person saved as hidden comes up hidden. An entry that exists is kept.
     sceneUp(s, a, at) {
       if (!str(a.key)) return;
+      const fresh = !isObj(s.scenes) || !isObj(s.scenes[a.key]);
       const c = sceneOf(s, a.key, a);
+      if (fresh) {
+        for (const n of Array.isArray(a.people) ? a.people : []) if (str(n)) add(c.people, n);
+        for (const n of Array.isArray(a.hidden) ? a.hidden : []) if (str(n)) { add(c.people, n); add(c.hidden, n); }
+      }
       if (str(a.place)) c.place = a.place;
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);

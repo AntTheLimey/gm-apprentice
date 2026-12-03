@@ -30,7 +30,7 @@ const keeperNote = (fm) => isWithheld(fm) || lc(fm.type) === 'reference' || (isM
 const skipped = (p, fm) => p.split('/').slice(0, -1).some((s) => SKIP_DIRS.has(s.toLowerCase())) || SKIP_TYPES.test(lc(fm.type));
 
 // Letters only, accents dropped, quotes dropped, dashes and `_` as spaces.
-const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['’"“”]/g, '').replace(/[-_–—]+/g, ' ').replace(/\s+/g, ' ').trim();
+const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['‘’‛"“”″]/g, '').replace(/[-_‐‑–—]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 // Every picture file in the vault: lowercase file name -> vault-relative path (the first, by path order).
 function pictureFiles(vaultPath) {
