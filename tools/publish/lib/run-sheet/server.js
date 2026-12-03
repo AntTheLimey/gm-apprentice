@@ -43,6 +43,7 @@ const { parseNote } = require('../frontmatter');
 const { fingerprint } = require('./web/stage-state');
 const { searchVault, pictureFiles } = require('./search');
 const { keeperPictures, pickable } = require('./keeper-pictures');
+const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
@@ -216,7 +217,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (!idx) return null;
     const hit = keeperCache.get(idx);
     if (hit && hit.model === model) return hit.keeper;
-    const keeper = keeperPictures({ notes: idx, shown: (model && model.showableMaps) || [] });
+    // the site's own settings decide what a players' map shows; unreadable, no map is shown (as read.js has it)
+    let config = null;
+    try { config = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps: vaultDeps }); } catch { config = null; }
+    const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config });
     keeperCache.set(idx, { model, keeper });
     return keeper;
   }
