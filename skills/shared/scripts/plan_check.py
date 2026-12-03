@@ -134,8 +134,9 @@ Checks, by id, level, and the rule they mechanise:
   table-gap     WARNING  a table whose header row comes straight under a
                          text line, with no blank line: Obsidian shows it
                          as plain text with pipes (the run sheet still
-                         reads its rows). A heading, a list item, a quote,
-                         a comment or a table above is not flagged (#998)
+                         reads its rows). A text, list, quote or callout
+                         line above is flagged; a blank line, heading,
+                         rule, comment or table row is not (#998)
   guess         WARNING  "(apprentice guess" only appears in Open Questions
                          (SKILL.md, Hard Guard)
   hard-guard    ERROR    --headless only: no settled creative spine, every
@@ -1506,37 +1507,63 @@ def check_table(rel: str, text: str) -> list[Finding]:
     return findings
 
 
-_SEPARATOR_ROW_RE = re.compile(
-    r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$|^\s*\|\s*:?-+:?\s*\|\s*$")
 _NOT_TEXT_ABOVE_RE = re.compile(
-    r"^\s*(?:#{1,6}(?:\s|$)|[-*+]\s|\d+[.)]\s|>|<|\||---+\s*$|\*\*\*+\s*$"
-    r"|(?:```|~~~))")
+    r"^\s*(?:#{1,6}(?:\s|$)|<|---+\s*$|\*\*\*+\s*$)")
+_DELIM_CELL_RE = re.compile(r"^:?-+:?$")
+
+
+def _table_cells(line: str) -> list[str]:
+    """A table row's cells, outer pipes optional, `\\|` kept in its cell."""
+    body = line.strip()
+    body = body[1:] if body.startswith("|") else body
+    body = body[:-1] if body.endswith("|") and not body.endswith("\\|") else body
+    return [c.strip() for c in re.split(r"(?<!\\)\|", body)]
+
+
+def _is_table_start(header: str, delim: str) -> bool:
+    """GFM: a header row with a pipe, and under it a delimiter row of the
+    same number of `:?-+:?` cells (a one-column table needs its pipes)."""
+    if "|" not in header or "|" not in delim:
+        return False
+    cells = _table_cells(delim)
+    return (all(_DELIM_CELL_RE.match(c) for c in cells)
+            and len(cells) == len(_table_cells(header)))
 
 
 def check_table_gap(rel: str, text: str) -> list[Finding]:
-    """A table header straight under a plain text line (#998). Only a text
-    line is flagged: a heading above renders, and a list item or quote above
-    was not seen to fail, so it is left alone."""
+    """A table header straight under a line of text, a list item, a quote
+    or a callout (#998): the pipe line is read as more of that block, so
+    Obsidian shows plain text with pipes. A blank line, a heading, a rule,
+    a comment or another table row above is fine. Code fences and HTML
+    comments (the line states `scan_body` gives) are neither read nor
+    counted as text above."""
     findings: list[Finding] = []
-    lines = list(vc.iter_body_lines(text))
-    fence: str | None = None
-    for i, (lineno, ln) in enumerate(lines):
-        m = _FENCE_RE.match(ln)
-        if m:
-            fence = None if fence == m.group(1) else (fence or m.group(1))
+    states, _problems = vl.scan_body(text)
+    in_table = False
+    for i, st in enumerate(states):
+        ln = st.line
+        if st.in_code or st.comment or not ln.strip():
+            in_table = False
             continue
-        if fence or i == 0 or i + 1 >= len(lines):
+        if in_table and "|" in ln:
             continue
-        above = lines[i - 1][1]
-        if (not ln.lstrip().startswith("|") or not above.strip()
-                or _NOT_TEXT_ABOVE_RE.match(above)
-                or not _SEPARATOR_ROW_RE.match(lines[i + 1][1])):
+        in_table = False
+        if i == 0 or i + 1 >= len(states):
+            continue
+        nxt = states[i + 1]
+        if nxt.in_code or nxt.comment or not _is_table_start(ln, nxt.line):
+            continue
+        in_table = True
+        above = states[i - 1]
+        if (above.in_code or above.comment or not above.line.strip()
+                or _NOT_TEXT_ABOVE_RE.match(above.line)
+                or above.line.lstrip().startswith("|")):
             continue
         findings.append(Finding(
-            "table-gap", "WARNING", f"{rel}:{lineno}",
-            "table-gap: this table starts on the line straight under a text "
-            "line, so Obsidian shows it as plain text with pipes; put a "
-            "blank line above its header row"))
+            "table-gap", "WARNING", f"{rel}:{st.lineno}",
+            "table-gap: this table starts on the line straight under text, "
+            "a list item or a quote, so Obsidian shows it as plain text "
+            "with pipes; put a blank line above its header row"))
     return findings
 
 

@@ -1843,7 +1843,7 @@ class TableGapTests(unittest.TestCase):
         self.assertEqual(self.rows("#### Notes\n" + self.TABLE), [])
 
     def test_a_table_under_a_table_is_not_flagged(self):
-        self.assertEqual(self.rows(self.TABLE), [])
+        self.assertEqual(self.rows(self.TABLE + self.TABLE), [])
 
     def test_a_fenced_table_is_ignored(self):
         self.assertEqual(self.rows("text\n```\n" + self.TABLE + "```\n"), [])
@@ -1851,15 +1851,71 @@ class TableGapTests(unittest.TestCase):
     def test_a_piped_line_with_no_separator_row_is_not_a_table(self):
         self.assertEqual(self.rows("text\n| a | b |\nmore\n"), [])
 
-    def test_the_shipped_template_and_reference_leave_a_blank_line(self):
-        for path in (ShippedTemplateTests.TEMPLATE,
-                     ShippedTemplateTests.REFERENCE):
-            with self.subTest(path=path.name):
-                text = path.read_text(encoding="utf-8")
-                self.assertEqual(
-                    [r.row for r in rows_for(pc.run_checks(
-                        str(path), text, {"type": "session-plan"}, False),
-                        "table-gap")], [])
+    def test_the_template_leaves_a_blank_line(self):
+        text = ShippedTemplateTests.TEMPLATE.read_text(encoding="utf-8")
+        self.assertEqual(
+            rows_for(pc.run_checks("t.md", text, {"type": "session-plan"},
+                                   False), "table-gap"), [])
+        self.assertEqual(self.rows(text.split("---", 2)[2]), [])
+
+    @staticmethod
+    def example_gap(text: str) -> str:
+        """The line under `**If the players...**` in the SKILL.md example,
+        which sits in a fence, so the check itself never reads it."""
+        lines = text.splitlines()
+        at = next(i for i, ln in enumerate(lines)
+                  if ln.startswith("**If the players...**")
+                  and "| Do | Then |" in "".join(lines[i + 1:i + 3]))
+        return lines[at + 1]
+
+    def test_the_skill_example_has_a_blank_line_under_the_label(self):
+        text = ShippedTemplateTests.REFERENCE.read_text(encoding="utf-8")
+        self.assertEqual(self.example_gap(text), "")
+        # and the assertion bites: without the blank line it is the table
+        broken = text.replace("**If the players...**\n\n| Do",
+                              "**If the players...**\n| Do")
+        self.assertNotEqual(broken, text)
+        self.assertNotEqual(self.example_gap(broken), "")
+
+    def test_a_list_checkbox_numbered_quote_or_callout_above_warns(self):
+        for above in ("- item", "* item", "- [ ] a fact", "1. first",
+                      "2) second", "> quoted", "> [!note] Callout"):
+            with self.subTest(above=above):
+                self.assertEqual(len(self.rows(above + "\n" + self.TABLE)), 1)
+
+    def test_a_bold_only_line_two_trailing_spaces_and_indent_warn(self):
+        for body in ("**Treasure**\n" + self.TABLE,
+                     "text  \n" + self.TABLE,
+                     "text\n  | Do | Then |\n  |---|---|\n  | a | b |\n"):
+            with self.subTest(body=body):
+                self.assertEqual(len(self.rows(body)), 1)
+
+    def test_a_rule_or_comment_line_above_is_not_flagged(self):
+        for above in ("---", "<!-- gm-only -->", "<!-- /gm-only -->"):
+            with self.subTest(above=above):
+                self.assertEqual(self.rows(above + "\n" + self.TABLE), [])
+
+    def test_a_multi_line_comment_above_is_not_text(self):
+        self.assertEqual(
+            self.rows("<!-- a\nb -->\n" + self.TABLE), [])
+        # a table inside the comment is not read either
+        self.assertEqual(
+            self.rows("<!-- a\ntext\n" + self.TABLE + "-->\n"), [])
+
+    def test_a_four_backtick_fence_holding_a_fence_line(self):
+        body = ("````\n```\ntext\n" + self.TABLE + "````\n"
+                "Real text\n" + self.TABLE)
+        rows = self.rows(body)
+        self.assertEqual(len(rows), 1, rows)
+        self.assertIn(":15", rows[0].locus)
+
+    def test_a_table_with_no_outer_pipes_warns(self):
+        self.assertEqual(
+            len(self.rows("Notes\nDo | Then\n---|---\na | b\n")), 1)
+
+    def test_a_text_line_with_a_pipe_is_no_table(self):
+        self.assertEqual(self.rows("Notes\nthis | that\nmore text\n"), [])
+        self.assertEqual(self.rows("Notes\nthis | that\n---\n"), [])
 
 
 if __name__ == "__main__":
