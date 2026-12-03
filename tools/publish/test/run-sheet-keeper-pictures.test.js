@@ -18,7 +18,15 @@ const NOTES = {
   'Maps/Unpublished.md': '---\ntype: document\ndoc_type: map\n---\n\n![[unpub.png]]\n',
   'NPCs/Hero.md': '---\ntype: npc\nportrait: hero.png\n---\n\n# Hero\n',
 };
-const PICS = ['keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero'];
+Object.assign(NOTES, {
+  'Maps/Stub.md': '---\ntype: document\ndoc_type: map\npublish: stub\npublish_include_sections: [Overview]\n---\n\n## Overview\n\n![[stub-open.png]]\n\n## Rest\n\n![[stub-cut.png]]\n',
+  'Maps/Sections.md': '---\ntype: document\ndoc_type: map\nportrait: face-hidden.png\npublish_exclude_fields: [portrait]\n---\n\n## Notes\n\n![[sec-open.png]]\n\n## Secrets\n\n![[sec-hidden.png]]\n\n> [!gm]\n> ![[callout.png]]\n',
+  'Maps/Copy (GM).md': '---\ntype: document\ndoc_type: map\nportrait: copied.png\n---\n\nKeeper.\n',
+  'Maps/Copy.md': '---\ntype: document\ndoc_type: map\nportrait: copied.png\n---\n\nPlayers.\n',
+});
+const CONFIG = { exclude_sections: ['Secrets'], exclude_callouts: ['gm'] };
+const SHOWN = ['Maps/Vault_Map_Players.md', 'Maps/Cave.md', 'Maps/Stub.md', 'Maps/Sections.md', 'Maps/Copy.md'];
+const PICS = ['stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero'];
 function vault() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-'));
   made.push(dir);
@@ -33,13 +41,20 @@ function vault() {
 const pic = (n) => `_attachments/${n}.png`;
 
 describe('keeperPictures', () => {
-  const k = keeperPictures({ notes: buildIndex(vault()), shown: ['Maps/Vault_Map_Players.md', 'Maps/Cave.md'] });
+  const k = keeperPictures({ notes: buildIndex(vault()), shown: SHOWN, config: CONFIG });
   it('holds the plate of a GM half and of a map the site does not publish', () => {
     for (const n of ['keeper-plate', 'cave-gm', 'unpub', 'fenced']) assert.ok(k.has(pic(n)), n);
     assert.deepEqual(k.why(pic('unpub')), ['Maps/Unpublished.md']);
   });
   it('lets a players\' map show its portrait and its public embeds, even when a GM half embeds them too', () => {
     for (const n of ['players-plate', 'both', 'cave', 'hero']) assert.ok(!k.has(pic(n)), n);
+  });
+  it('reads a shown map as the site does: stub cut, excluded sections, callouts, a dropped portrait', () => {
+    for (const n of ['stub-open', 'sec-open']) assert.ok(!k.has(pic(n)), n);
+    for (const n of ['stub-cut', 'sec-hidden', 'callout', 'face-hidden']) assert.ok(k.has(pic(n)), n);
+  });
+  it('a twin\'s portrait naming the Keeper half\'s file does not free it', () => {
+    assert.ok(k.has(pic('copied')));
   });
   it('lists them and answers false for a stranger', () => {
     assert.ok(k.pictures instanceof Set && k.pictures.has(pic('cave-gm')));
