@@ -68,6 +68,8 @@ const PICTURE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'ima
 // What every players' route answers on any error: never the error's own words.
 const UNAVAILABLE = { error: 'unavailable' };
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+// the players' page alone: the same, but the sheet's own page may frame it (the Stage's Preview mirror)
+const CSP_PLAYERS = CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
 const RECORD_RETRY_MS = [2000, 5000, 10000, 30000];
 const FILE_LOG_TIMEOUT_MS = 60000;
 // After the timeout's SIGINT (POSIX), the child's time to roll its batch back before SIGTERM; then as long again before SIGKILL.
@@ -1065,7 +1067,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   if (ping.unref) ping.unref();
 
   const server = http.createServer((req, res) => {
-    res.setHeader('Content-Security-Policy', CSP);
+    // Only the players' own page may be framed, and only by the GM page (the Stage's Preview); every other answer keeps 'none'
+    const framed = /^\/players(?:[/?#]|$)/.test(String(req.url || ''));
+    res.setHeader('Content-Security-Policy', framed ? CSP_PLAYERS : CSP);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');

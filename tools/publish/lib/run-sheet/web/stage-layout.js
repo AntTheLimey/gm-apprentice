@@ -118,5 +118,10 @@
     };
   }
 
-  window.StageLayout = { init, probe, KEY };
+  // a part keeps its own small piece under the same key (Preview's place and size): read and written whole, so the
+  // layout's own keys are never lost
+  function getPart(name) { const v = L[name]; return v && typeof v === 'object' && !Array.isArray(v) ? v : null; }
+  function setPart(name, value) { if (value == null) delete L[name]; else L[name] = value; keep(); }
+
+  window.StageLayout = { init, probe, KEY, getPart, setPart };
 }());

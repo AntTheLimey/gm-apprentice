@@ -260,6 +260,19 @@ describe('run sheet server', () => {
     assert.strictEqual(answers[6].status, 200);
   });
 
+  it("only the players' page may be framed (by the sheet itself); every other route keeps frame-ancestors 'none'", async () => {
+    const run = await start(copyOf());
+    const NONE = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    const SELF = NONE.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
+    const players = await req(run.port, 'GET', '/players');
+    assert.strictEqual(players.status, 200);
+    assert.strictEqual(players.headers['content-security-policy'], SELF);
+    assert.strictEqual((await req(run.port, 'GET', '/players/players.js')).headers['content-security-policy'], SELF);
+    for (const route of ['/', '/stage', '/api/model', '/api/state', '/api/players/view', '/web/state.js', '/nope', '/playersx']) {
+      assert.strictEqual((await req(run.port, 'GET', route)).headers['content-security-policy'], NONE, route);
+    }
+  });
+
   it('/api/search answers { hits } for the Find box', async () => {
     const run = await start(copyOf());
     const r = await req(run.port, 'GET', `/api/search?q=${encodeURIComponent('brother ash')}`);
