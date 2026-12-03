@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Stage</title>
+<link rel="stylesheet" href="/web/stage.css">
+</head>
+<body>
+<header class="top" id="top">
+  <h1 class="t" id="ttl">The Stage</h1>
+  <span class="sp"></span>
+  <span class="tools" id="topTools"></span>
+  <a class="pill" href="/players" target="_blank" rel="noopener">Players' screen ↗</a>
+  <span class="saved" id="saved" role="status" aria-live="polite">Saved</span>
+</header>
+<div class="notes-bar" id="notices" role="status" aria-live="polite"></div>
+<div class="grid3" id="grid">
+  <aside class="col left" id="left" aria-label="Find, scenes and the crew">
+    <div class="colhead"><span class="lab">The table</span><button type="button" class="fold" id="lfold" title="Fold this column" aria-label="Fold the left column">⟨</button></div>
+    <details class="sec" data-sec="find" open><summary class="lab">Find</summary><div class="mount" id="find"></div></details>
+    <details class="sec" data-sec="pins" open><summary class="lab">Pinned</summary><div class="mount" id="pins"></div></details>
+    <details class="sec" data-sec="scenes" open><summary class="lab">Scenes</summary><div class="mount" id="scenes"></div></details>
+    <details class="sec" data-sec="handouts" open><summary class="lab">Maps and handouts</summary><div class="mount" id="handouts"></div></details>
+    <details class="sec" data-sec="crew" open><summary class="lab">The crew</summary><div class="mount" id="crew"></div></details>
+    <div class="vgrip" id="lgrip" data-side="l" role="separator" aria-orientation="vertical" aria-label="Drag to widen the left column" title="Drag to widen"></div>
+  </aside>
+  <main class="middle" id="middle">
+    <div class="stagetop" id="stageTop">
+      <div class="live"><span class="dot"></span>Live: what the players see</div>
+      <div class="mount" id="detnote"></div>
+      <div class="mount" id="panels"></div>
+    </div>
+    <div class="split" id="split" role="separator" aria-orientation="horizontal" aria-label="Drag to share the room between the panels and the details" title="Drag to resize"></div>
+    <div class="detail mount" id="detail"></div>
+    <div class="notebar mount" id="noteBar"></div>
+  </main>
+  <aside class="col right" id="right" aria-label="Tonight">
+    <div class="vgrip" id="rgrip" data-side="r" role="separator" aria-orientation="vertical" aria-label="Drag to widen the right column" title="Drag to widen"></div>
+    <div class="colhead"><span class="lab">Tonight</span><span class="sp"></span><button type="button" class="pill sm" id="rwide" title="Spread over the middle while you read">⟨ Wide</button><button type="button" class="fold" id="rfold" title="Fold this column" aria-label="Fold the right column">⟩</button></div>
+    <div class="mount" id="cards"></div>
+  </aside>
+  <button type="button" class="unfold l" id="lunfold" title="Open the left column" aria-label="Open the left column">⟩</button>
+  <button type="button" class="unfold r" id="runfold" title="Open the right column" aria-label="Open the right column">⟨</button>
+</div>
+<script src="/web/coc-math.js"></script>
+<script src="/web/fight-math.js"></script>
+<script src="/web/record-rank.js"></script>
+<script src="/web/gurps-math.js"></script>
+<script src="/web/fight.js"></script>
+<script src="/web/show.js"></script>
+<script src="/web/state.js"></script>
+<script src="/web/stage-layout.js"></script>
+<script src="/web/stage-main.js"></script>
+</body>
+</html>

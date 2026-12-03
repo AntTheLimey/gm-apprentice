@@ -1,0 +1,344 @@
+// The Stage's page (Task 9): boot, the server link and the render loop, on the same client protocol as the run sheet
+// (gm.js). The page keeps one { model, state, rev, stateId }; every GM act is an action: `RunSheetState.reduce` here at
+// once, queued, and sent in order to `POST /api/actions`, which runs the same reduce on its own state. A 409 'stale'
+// takes the server's state and re-applies the queue; a 409 'session' reloads model and state and drops the queue; no
+// answer keeps the queue and asks `/api/state` again every 2 s. `/api/events` says when another window wrote, when the
+// server saved, and when it restarted (a new serverId: what it answered but never saved goes again).
+//
+// The page draws nothing of its own beyond the title and the save word: each part (stage-scenes.js, stage-details.js,
+// stage-find.js, ...) plugs in through `window.StagePage.parts.push({ render, probe?, onEvent?, onModel? })` and draws
+// into its mount (see stage.html: #find #pins #scenes #handouts #crew, #detnote #panels, #detail, #noteBar, #cards,
+// #topTools). A part that throws is reported and skipped; the others still draw. Layout is stage-layout.js's.
+(function () {
+  'use strict';
+  const RS = window.RunSheetState;
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const params = new URLSearchParams(location.search);
+  const PROBE = params.get('probe') === '1';
+  const probeErrors = [];
+  if (PROBE) {
+    window.addEventListener('error', (e) => { probeErrors.push(String(e.message || e)); });
+    window.addEventListener('unhandledrejection', (e) => { probeErrors.push(String((e.reason && e.reason.message) || e.reason)); });
+  }
+  const randomId = () => {
+    const c = window.crypto || {};
+    if (c.randomUUID) return c.randomUUID().slice(0, 8);
+    return `${Date.now().toString(16)}${Math.floor(performance.now()).toString(16)}`.slice(-8);
+  };
+
+  const G = {
+    model: null, session: null, stateId: null, serverId: null, tableLog: null,
+    state: null, rev: 0, ready: false,
+    pending: [], answered: [], inflight: false, clientId: randomId(), seq: 0, switching: false,
+    down: false, putFailing: false, saveFailed: false, putRev: 0, savedRev: 0, heardRev: 0,
+    retry: null, resyncTimer: null, notes: [],
+  };
+  const parts = [];
+  const MAX_SEND = 200; // the server takes at most 200 actions in one POST
+
+  // ------------------------------------------------------------------ talking to the server
+  async function getJson(url) {
+    const res = await fetch(url, { cache: 'no-store' });
+    let body = null;
+    try { body = await res.json(); } catch (e) { /* not JSON */ }
+    if (!res.ok) { const err = new Error((body && body.error) || `${url}: ${res.status}`); err.status = res.status; throw err; }
+    return body;
+  }
+
+  function note(text, { kind = '', id = null } = {}) {
+    if (id && G.notes.some((n) => n.id === id)) return;
+    G.notes.push({ text, kind, id: id || `n${G.notes.length}-${Date.now()}` });
+    renderNotes();
+  }
+  function renderNotes() {
+    const el = $('#notices');
+    if (el) el.innerHTML = G.notes.map((n) => `<p class="${esc(n.kind)}">${esc(n.text)}</p>`).join('');
+  }
+
+  function takeModel(m) {
+    G.model = m.model;
+    G.session = m.session;
+    G.tableLog = m.tableLog;
+    serverIs(m.serverId);
+    for (const n of m.notices || []) {
+      if (n.kind === 'state-broken') note(n.text, { kind: 'bad', id: `broken:${n.path}` });
+    }
+    G.saveFailed = (m.notices || []).some((n) => n.kind === 'save-failing');
+    for (const p of parts) if (p.onModel) safely(p, () => p.onModel(G.model));
+  }
+
+  function serverIs(id) {
+    if (G.serverId && id && id !== G.serverId) {
+      const queued = new Set(G.pending.map((p) => p.a.id));
+      G.pending = G.answered.filter((x) => !queued.has(x.a.id)).map(({ a, at }) => ({ a, at })).concat(G.pending);
+      G.answered = [];
+      G.putRev = 0;
+      G.savedRev = 0;
+      G.heardRev = 0;
+    }
+    if (id) G.serverId = id;
+  }
+  function saved(rev) { G.savedRev = Math.max(G.savedRev, rev); prune(); }
+  function prune() { G.answered = G.answered.filter((x) => x.rev > G.savedRev); }
+
+  function rebase(serverState, rev) {
+    let s = serverState;
+    for (const p of G.pending) s = RS.reduce(s, p.a, p.at);
+    G.state = s;
+    G.rev = rev;
+  }
+
+  // Every change: reduce, redraw, send.
+  function act(a) {
+    if (G.switching || !G.state) return;
+    a.id = `${G.clientId}-${++G.seq}`;
+    const at = new Date().toISOString();
+    a.at = at;
+    G.state = RS.reduce(G.state, a, at);
+    G.pending.push({ a, at });
+    render();
+    pump();
+  }
+
+  async function pump() {
+    if (G.inflight || !G.pending.length || G.down || G.retry || G.switching) return;
+    G.inflight = true;
+    const batch = G.pending.slice(0, MAX_SEND);
+    indicator();
+    let res;
+    try {
+      res = await fetch('/api/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stateId: G.stateId, base: G.rev, actions: batch.map((p) => p.a), clientId: G.clientId }),
+      });
+    } catch (e) {
+      G.inflight = false;
+      lost();
+      return;
+    }
+    let body = null;
+    try { body = await res.json(); } catch (e) { /* not JSON */ }
+    G.inflight = false;
+    if (res.ok && body && typeof body.rev === 'number' && body.state && typeof body.state === 'object') {
+      const sent = new Set(batch.map((p) => p.a.id));
+      G.pending = G.pending.filter((p) => !sent.has(p.a.id));
+      const rejected = Array.isArray(body.rejected) ? body.rejected : [];
+      const bad = new Set(rejected.map((x) => x.id));
+      for (const p of batch) if (!bad.has(p.a.id)) G.answered.push({ a: p.a, at: p.at, rev: body.rev });
+      for (const x of rejected) note(`One change could not be applied: ${x.type}.`, { kind: 'bad', id: `rejected:${x.id}` });
+      G.putRev = Math.max(G.putRev, body.rev);
+      G.putFailing = false;
+      const before = JSON.stringify(G.state);
+      rebase(body.state, body.rev);
+      prune();
+      if (JSON.stringify(G.state) !== before) render();
+      else indicator();
+      if (!G.pending.length && G.heardRev > G.rev) refresh();
+      pump();
+      return;
+    }
+    if (res.status === 409 && body) { await conflict(body); return; }
+    if (res.status === 400) {
+      const sent = new Set(batch.map((p) => p.a.id));
+      G.pending = G.pending.filter((p) => !sent.has(p.a.id));
+      const what = batch.length === 1 ? 'One change' : `${batch.length} changes`;
+      note(`${what} could not be applied: ${(body && body.error) || 'the server refused them'}.`, { kind: 'bad', id: `refused:${batch[0].a.id}` });
+      try {
+        const st = await getJson('/api/state');
+        if (st.stateId === G.stateId) rebase(st.state, st.rev);
+      } catch (e) { lost(); return; }
+      render();
+      pump();
+      return;
+    }
+    G.putFailing = true;
+    indicator();
+    G.retry = setTimeout(() => { G.retry = null; pump(); }, 2000);
+  }
+
+  async function conflict(body) {
+    if (body.reason === 'session') {
+      const was = G.session ? G.session.label : 'another session';
+      G.pending = [];
+      G.answered = [];
+      G.switching = true;
+      try {
+        const m = await getJson('/api/model');
+        const st = await getJson('/api/state');
+        takeModel(m);
+        G.stateId = st.stateId;
+        G.serverId = st.serverId || G.serverId;
+        G.state = st.state;
+        G.rev = st.rev;
+        G.putRev = st.rev;
+        G.savedRev = st.rev;
+      } catch (e) { G.switching = false; lost(); return; }
+      G.switching = false;
+      note(`This page was showing ${was}; it now shows ${body.label || (G.session && G.session.label) || 'another session'}.`);
+      render();
+      return;
+    }
+    try {
+      const st = await getJson('/api/state');
+      serverIs(st.serverId);
+      rebase(st.state, st.rev);
+    } catch (e) { lost(); return; }
+    note('Another window changed the sheet; reloaded.', { id: `stale:${G.rev}` });
+    render();
+    pump();
+  }
+
+  function lost() {
+    G.down = true;
+    indicator();
+    if (!G.resyncTimer) G.resyncTimer = setTimeout(resync, 2000);
+  }
+  async function resync() {
+    G.resyncTimer = null;
+    let st;
+    try { st = await getJson('/api/state'); } catch (e) { lost(); return; }
+    if (st.stateId !== G.stateId) { await conflict({ reason: 'session', label: st.label || '' }); G.down = false; indicator(); return; }
+    if (st.serverId && st.serverId === G.serverId && st.rev < G.rev) { G.down = false; indicator(); pump(); return; }
+    serverIs(st.serverId);
+    rebase(st.state, st.rev);
+    G.down = false;
+    render();
+    pump();
+  }
+
+  // Another window wrote: take the server's state when nothing of ours is waiting.
+  async function refresh() {
+    if (G.inflight || G.pending.length) return;
+    try {
+      const st = await getJson('/api/state');
+      if (G.inflight || G.pending.length || st.stateId !== G.stateId) return;
+      if (st.serverId && st.serverId !== G.serverId) { serverIs(st.serverId); rebase(st.state, st.rev); render(); pump(); return; }
+      if (st.rev <= G.rev) return;
+      G.state = st.state;
+      G.rev = st.rev;
+      render();
+    } catch (e) { lost(); }
+  }
+
+  // The events a part may want as they come (onEvent(name, data)); the page's own handling comes first.
+  const PASSED = ['hello', 'saved', 'state', 'players-ok', 'side-colours', 'row-damage-box', 'one-section', 'record-kept', 'save-failed'];
+  function listen() {
+    let es;
+    try { es = new EventSource('/api/events'); } catch (e) { return; }
+    const data = (ev) => { try { return JSON.parse(ev.data); } catch (e) { return {}; } };
+    const own = {
+      hello: (d) => {
+        const restarted = G.serverId && d.serverId && d.serverId !== G.serverId;
+        serverIs(d.serverId);
+        if (typeof d.savedRev === 'number') saved(d.savedRev);
+        if (d.status) G.saveFailed = d.status.saving === 'failing';
+        if (G.down || restarted) { if (G.resyncTimer) { clearTimeout(G.resyncTimer); G.resyncTimer = null; } resync(); }
+        indicator();
+      },
+      saved: (d) => { saved(d.rev || 0); G.saveFailed = false; indicator(); },
+      'save-failed': () => { G.saveFailed = true; indicator(); },
+      state: (d) => {
+        if (d.clientId === G.clientId) return;
+        if (typeof d.rev === 'number') G.heardRev = Math.max(G.heardRev, d.rev);
+        refresh();
+      },
+    };
+    for (const name of PASSED) {
+      es.addEventListener(name, (ev) => {
+        const d = data(ev);
+        if (own[name]) own[name](d);
+        for (const p of parts) if (p.onEvent) safely(p, () => p.onEvent(name, d));
+      });
+    }
+    es.onerror = () => { if (es.readyState === EventSource.CLOSED) lost(); };
+  }
+
+  // ------------------------------------------------------------------ drawing
+  function saveWord() {
+    if (G.down) return ['Not connected', 'bad', 'The server is not answering; the page keeps what you do and sends it when it is back.'];
+    if (G.putFailing || G.saveFailed) return ['Not saving', 'bad', 'The server could not keep the last change; it keeps trying.'];
+    if (G.inflight || G.pending.length || G.savedRev < G.putRev) return ['Saving…', 'wait', 'On its way to the vault.'];
+    return ['Saved', '', 'Kept in the vault.'];
+  }
+  function indicator() {
+    const [word, cls, title] = saveWord();
+    const el = $('#saved');
+    if (el) { el.textContent = word; el.className = `saved ${cls}`; el.title = title; }
+    probe();
+  }
+
+  function safely(p, fn) {
+    try { fn(); } catch (e) {
+      const msg = `${p.name || 'a part'}: ${String((e && e.message) || e)}`;
+      if (PROBE) probeErrors.push(msg);
+      if (window.console) console.error(e); // eslint-disable-line no-console
+    }
+  }
+
+  function render() {
+    if (!G.model || !G.state) return;
+    const m = G.model;
+    const label = G.session && G.session.label;
+    $('#ttl').textContent = [m.campaign, label].filter(Boolean).join(' · ') || 'The Stage';
+    document.title = `Stage · ${label || m.campaign || 'run sheet'}`;
+    for (const p of parts) if (p.render) safely(p, () => p.render());
+    indicator();
+  }
+
+  // ------------------------------------------------------------------ the probe (tests only)
+  function probe() {
+    if (!PROBE || !document.body) return;
+    const out = {
+      ready: G.ready, saved: ($('#saved') || {}).textContent || '', errors: probeErrors.slice(),
+      notes: G.notes.map((n) => n.text), rev: G.rev, pending: G.pending.length, stateId: G.stateId, clientId: G.clientId,
+      layout: window.StageLayout ? window.StageLayout.probe() : null,
+    };
+    for (const p of parts) if (p.probe) safely(p, () => Object.assign(out, p.probe()));
+    document.body.dataset.probe = JSON.stringify(out);
+  }
+
+  // ------------------------------------------------------------------ the seam
+  window.StagePage = {
+    dispatch: act,
+    nextId: () => `${G.clientId}-${G.seq + 1}`,
+    model: () => G.model,
+    state: () => G.state,
+    session: () => G.session,
+    derived: () => RS.derive(G.model, G.state),
+    render,
+    parts,
+    getJson, note, esc, probe,
+  };
+
+  window.addEventListener('beforeunload', (ev) => {
+    if (!G.pending.length) return;
+    ev.preventDefault();
+    ev.returnValue = '';
+  });
+
+  // ------------------------------------------------------------------ start
+  async function start() {
+    if (window.StageLayout) window.StageLayout.init();
+    try {
+      takeModel(await getJson('/api/model'));
+      const st = await getJson('/api/state');
+      G.stateId = st.stateId;
+      G.state = st.state;
+      G.rev = st.rev;
+      G.savedRev = st.rev;
+    } catch (e) {
+      $('#detail').innerHTML = `<h2>The Stage could not start</h2><p class="bad">${esc(e.message)}</p><p>Reload the page once the server is running.</p>`;
+      if (PROBE) probeErrors.push(String(e.message));
+      probe();
+      return;
+    }
+    G.ready = true;
+    render();
+    listen();
+  }
+  // parts load after this file and push themselves in; the start waits for them
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+}());

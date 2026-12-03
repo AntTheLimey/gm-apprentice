@@ -1,0 +1,120 @@
+// The Stage's layout (Task 9): the side columns fold to nothing (a small floating tab at the edge opens each again)
+// and widen by dragging their inner edge; the right column spreads over the middle with ⟨ Wide; the divider between
+// the live panels and the details drags; the left column's sections fold. All of it is remembered per browser under
+// one localStorage key, `stage:layout`, which holds layout only, never play state. A browser that keeps nothing
+// (a private window, storage blocked) still works: the page starts from the defaults.
+(function () {
+  'use strict';
+  const KEY = 'stage:layout';
+  const MIN_SIDE = 200;
+  const MIN_TOP = 100; // the panels keep at least this much
+  const MIN_DETAIL = 120; // and so do the details
+  const $ = (s) => document.querySelector(s);
+
+  function read() {
+    try {
+      const v = JSON.parse(window.localStorage.getItem(KEY) || '{}');
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    } catch (e) { return {}; }
+  }
+  const L = read();
+  function keep() { try { window.localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) { /* not kept */ } }
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const clampSide = (w) => Math.round(Math.max(MIN_SIDE, Math.min(window.innerWidth * 0.6, w)));
+
+  let grid;
+  function setSide(side, px, save) {
+    const w = clampSide(px);
+    grid.style.setProperty(side === 'l' ? '--lw' : '--rw', `${w}px`);
+    if (save) { L[`${side}w`] = w; keep(); }
+  }
+  function setTop(px, save) {
+    const mid = $('#middle');
+    const room = mid ? mid.getBoundingClientRect().height : window.innerHeight;
+    const max = Math.max(MIN_TOP, room - MIN_DETAIL);
+    const h = Math.round(Math.max(MIN_TOP, Math.min(max, px)));
+    document.documentElement.style.setProperty('--top', `${h}px`);
+    if (save) { L.split = h; keep(); }
+  }
+  function flag(cls, on) {
+    grid.classList.toggle(cls, on);
+    L[cls] = on;
+    if (cls === 'rwide') $('#rwide').textContent = on ? '⟩ Back' : '⟨ Wide';
+  }
+
+  // a held press on a handle, followed until it is let go (pointer capture: the move goes on off the handle)
+  function dragging(handle, onMove, onEnd) {
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      try { handle.setPointerCapture(e.pointerId); } catch (err) { /* no capture: moves still reach the handle */ }
+      handle.classList.add('on');
+      const start = onMove.start(e);
+      const mv = (ev) => onMove(ev, start);
+      const up = () => {
+        handle.removeEventListener('pointermove', mv);
+        handle.removeEventListener('pointerup', up);
+        handle.removeEventListener('pointercancel', up);
+        handle.classList.remove('on');
+        onEnd();
+      };
+      handle.addEventListener('pointermove', mv);
+      handle.addEventListener('pointerup', up);
+      handle.addEventListener('pointercancel', up);
+    });
+  }
+
+  function init() {
+    grid = $('#grid');
+    if (num(L.lw)) setSide('l', L.lw, false);
+    if (num(L.rw)) setSide('r', L.rw, false);
+    if (num(L.split)) setTop(L.split, false);
+    grid.classList.toggle('lfold', L.lfold === true);
+    grid.classList.toggle('rfold', L.rfold === true);
+    flag('rwide', L.rwide === true && L.rfold !== true);
+
+    $('#lfold').addEventListener('click', () => { flag('lfold', true); keep(); });
+    $('#lunfold').addEventListener('click', () => { flag('lfold', false); keep(); });
+    $('#rfold').addEventListener('click', () => { flag('rfold', true); flag('rwide', false); keep(); });
+    $('#runfold').addEventListener('click', () => { flag('rfold', false); keep(); });
+    $('#rwide').addEventListener('click', () => { flag('rwide', !grid.classList.contains('rwide')); keep(); });
+
+    for (const g of document.querySelectorAll('.vgrip')) {
+      const side = g.dataset.side;
+      const col = side === 'l' ? $('#left') : $('#right');
+      const move = (ev, s) => setSide(side, s.w + (side === 'l' ? ev.clientX - s.x : s.x - ev.clientX), false);
+      move.start = (e) => ({ x: e.clientX, w: col.getBoundingClientRect().width });
+      dragging(g, move, () => setSide(side, col.getBoundingClientRect().width, true));
+    }
+
+    const split = $('#split');
+    const top = $('#stageTop');
+    const moveSplit = (ev, s) => setTop(s.h + ev.clientY - s.y, false);
+    moveSplit.start = (e) => ({ y: e.clientY, h: top.getBoundingClientRect().height });
+    dragging(split, moveSplit, () => setTop(top.getBoundingClientRect().height, true));
+    // double-click puts the divider back where it started
+    split.addEventListener('dblclick', () => { document.documentElement.style.removeProperty('--top'); delete L.split; keep(); });
+
+    const shut = new Set(Array.isArray(L.shut) ? L.shut.filter((x) => typeof x === 'string') : []);
+    for (const d of document.querySelectorAll('details.sec[data-sec]')) {
+      if (shut.has(d.dataset.sec)) d.open = false;
+      d.addEventListener('toggle', () => {
+        if (d.open) shut.delete(d.dataset.sec); else shut.add(d.dataset.sec);
+        L.shut = [...shut];
+        keep();
+      });
+    }
+  }
+
+  // what the layout is now, for the page's probe (tests only)
+  function probe() {
+    return {
+      lfold: grid.classList.contains('lfold'),
+      rfold: grid.classList.contains('rfold'),
+      rwide: grid.classList.contains('rwide'),
+      shut: Array.from(document.querySelectorAll('details.sec[data-sec]:not([open])'), (d) => d.dataset.sec),
+    };
+  }
+
+  window.StageLayout = { init, probe, KEY };
+}());
