@@ -9,6 +9,26 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.13.0] - 2026-12-03
+
+### Added
+
+- The Stage: a new run sheet page at `/stage`, built around scenes, beside the old run sheet at `/`. You pick a scene and look it over before the players see it, then press ▶ to show it and ■ to take it down.
+- A scene is a package of place, people, things and pictures. It is saved to the vault as a scene note, so you can put it up again later.
+- Find searches the whole vault. Preview shows what the players will see. Read goes through a prepared scene beat by beat.
+- Fights start from a scene and take exactly the people on it.
+- Players can watch the players' screen on their own phones and tablets over your home network. It is off until you turn it on, and the GM page stays on your computer (#994).
+- Scene notes can carry handouts, a backdrop, a made-at time, places and a hidden list. Old scene notes work as they are; nothing needs updating.
+- Wrap-up offers the scenes you built at the table that are not saved yet.
+
+### Changed
+
+- The update now starts from 1.12.0. A vault stamped older than that is told to update with 1.12.204 first.
+
+### Fixed
+
+- A Keeper picture, or a picture that only lives in a Keeper note, is refused on the players' screen.
+
 ## [1.12.203] - 2026-12-02
 
 ### Added

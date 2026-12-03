@@ -499,7 +499,7 @@ class HideAdditionTests(unittest.TestCase):
 
     def test_hide_additions_the_left_text_says_the_no_is_recorded(self):
         for check in ms.SITE_CHECKS:
-            if check.name in ("hide-fields-voice", "hide-sections-dormant"):
+            if check.name in ("hide-sections-dormant",):
                 self.assertIn(ms.DECLINED, check.left)
 
     def test_hide_additions_keep_the_gms_own_entries(self):
@@ -534,13 +534,6 @@ class HideAdditionTests(unittest.TestCase):
     def test_hide_additions_other_release_offers_nothing(self):
         vault = self.owning(self.old_fields())
         self.assertEqual(ms.find_hide_additions(vault, "1.10.47"), [])
-
-    def test_the_check_asks_at_1_11_2(self):
-        (check,) = [c for c in ms.SITE_CHECKS if c.name == "hide-fields-voice"]
-        self.assertEqual((check.release, check.band, check.asks_site,
-                          check.choices, check.kind),
-                         ("1.11.2", 2, True, ("hide-add:",), "asks"))
-        self.assertTrue(check.plain and check.ask and check.left)
 
     def test_the_question_leads_with_plain_words(self):
         (item,) = ms.find_hide_additions(self.owning(self.old_fields()), "1.11.2")
@@ -737,8 +730,12 @@ class HideAdditionStampTests(unittest.TestCase):
     FIELDS = "player_site.hide.fields"
 
     def setUp(self):
-        (self.check,) = [c for c in ms.SITE_CHECKS
-                         if c.name == "hide-fields-voice"]
+        # The stock voice check was retired with the 1.12 floor; the same
+        # question is rebuilt here so the stamp-holding is still pinned.
+        self.check = migrate.Check(
+            "hide-fields-voice", "1.11.2", 2, "the voice field kept off the site",
+            lambda v: ms.find_hide_additions(v, "1.11.2"), asks_site=True,
+            choices=("hide-add:",), kind="asks", plain="p", ask="a.", left="l.")
         for target, value in ((migrate, ("1.11.2", "test")),):
             p = mock.patch.object(target, "plugin_version", return_value=value)
             p.start()
