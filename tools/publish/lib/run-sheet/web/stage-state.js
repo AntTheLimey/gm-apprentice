@@ -145,10 +145,10 @@
         for (const n of Array.isArray(a.hidden) ? a.hidden : []) if (str(n)) { add(c.people, n); add(c.hidden, n); }
       }
       if (str(a.place)) c.place = a.place;
+      ensureBeat(s, a.key, c, at); // crew or not: a scene with nobody planned still needs its beat to be a panel
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
       if (move && c.pcs.length) {
-        ensureBeat(s, a.key, c, at);
         const to = { ...placeOfKey(a.key), title: c.name || '' };
         // `companions` (#982): which of the planned are the party's companions, as the page knows it
         const comp = Array.isArray(a.companions) ? a.companions : null;

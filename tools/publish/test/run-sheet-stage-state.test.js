@@ -172,6 +172,29 @@ describe('scene state', () => {
     assert.deepEqual(s.panels[SPOT1].people, [QUIET], 'Gilt does not come back');
   });
 
+  it('a carried-over scene with no crew, put up with a backdrop, is one panel for the players', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const key = 'sn-00ff00ff';
+    let s = act(fresh(), { type: 'sceneName', key, name: 'Empty hall' });
+    s = act(s, { type: 'sceneBackdrop', key, note: GATE });
+    s = act(s, { type: 'sceneUp', key });
+    const v = forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'id' });
+    assert.equal(v.panels.length, 1);
+  });
+
+  it('someone made up at the table shows by name only, and only when shown', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const key = 'sn-00ff00ff';
+    const pv = (s) => forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'id' });
+    let s = act(fresh(), { type: 'sceneAdd', key, note: 'new:  Old   Tom ', kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key, note: 'new:Secret Sam', kind: 'person' });
+    s = act(s, { type: 'sceneHide', key, note: 'new:Secret Sam', hidden: true });
+    s = act(s, { type: 'sceneUp', key });
+    assert.deepEqual(pv(s).panels[0].people, [{ name: 'Old Tom', pic: null }]);
+    const quiet = act(fresh(), { type: 'sceneAdd', key, note: 'new:Not Up', kind: 'person' });
+    assert.deepEqual(pv(act(quiet, { type: 'sceneUp', key: 'sn-11' })).panels.flatMap((p) => p.people), []);
+  });
+
   it('a plan beat put up is never registered as an improvised one', () => {
     const s = act(fresh(), { type: 'sceneUp', key: ONE.key });
     assert.deepEqual(s.improvised, []);

@@ -215,6 +215,12 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper } = {
     for (const note of Array.isArray(asked.people) ? asked.people : []) {
       if (seenPeople.has(note) || companionNotes.has(note)) continue;
       seenPeople.add(note);
+      // someone made up at the table (`new:Name`) and shown: their typed name, plain; no portrait, no link, no lookup
+      if (typeof note === 'string' && note.startsWith('new:')) {
+        const name = note.slice(4).replace(/\s+/g, ' ').trim().slice(0, 80);
+        if (name) people.push({ name, pic: null });
+        continue;
+      }
       const p = person(note);
       if (p) people.push({ name: p.name, pic: p.pic });
     }
