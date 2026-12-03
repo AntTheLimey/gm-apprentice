@@ -185,4 +185,23 @@ describe('the players door', () => {
     await fb.stop();
     await assert.rejects(get(c, '/players'), /ECONNREFUSED|socket hang up/);
   });
+
+  it('a toggle is broadcast to every open page on the events stream', async () => {
+    const t = await runSheet();
+    let text = '';
+    const stream = http.get({ host: '127.0.0.1', port: t.port, path: '/api/events', headers: { Host: `127.0.0.1:${t.port}` }, agent: false }, (x) => { x.on('data', (c) => { text += c; }); });
+    stream.on('error', () => {});
+    closers.push(async () => stream.destroy());
+    const post = (on) => new Promise((resolve, reject) => {
+      const body = JSON.stringify({ on });
+      const r = http.request({ host: '127.0.0.1', port: t.port, method: 'POST', path: '/api/settings/players-door', agent: false, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (x) => { x.resume(); x.on('end', resolve); });
+      r.on('error', reject); r.end(body);
+    });
+    const until = async (re) => { for (let i = 0; i < 200 && !re.test(text); i++) await new Promise((r) => { setTimeout(r, 10); }); assert.match(text, re); };
+    await until(/event: hello/);
+    await post(true);
+    await until(/event: door\ndata: \{"on":true,"port":\d+/);
+    await post(false);
+    await until(/event: door\ndata: \{"on":false,"port":null/);
+  });
 });

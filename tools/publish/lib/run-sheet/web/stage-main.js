@@ -223,7 +223,7 @@
   }
 
   // The events a part may want as they come (onEvent(name, data)); the page's own handling comes first.
-  const PASSED = ['hello', 'saved', 'state', 'players-ok', 'side-colours', 'row-damage-box', 'one-section', 'record-kept', 'save-failed'];
+  const PASSED = ['hello', 'saved', 'state', 'players-ok', 'side-colours', 'row-damage-box', 'one-section', 'door', 'record-kept', 'save-failed'];
   function listen() {
     let es;
     try { es = new EventSource('/api/events'); } catch (e) { return; }

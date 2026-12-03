@@ -187,6 +187,14 @@
     }
     const fail = (e) => { note.textContent = `The switch did not work: ${e.message}`; };
     box.addEventListener('change', () => { ask(opts, { on: box.checked }).then(draw, (e) => { box.checked = !box.checked; fail(e); }); });
+    // Another tab's toggle arrives as a `door` event, and a reconnect (the stream's hello) asks again, so no tab keeps a stale switch.
+    const page = (opts && opts.page) || (typeof window !== 'undefined' ? window.StagePage : null);
+    if (page && page.parts) {
+      page.parts.push({ onEvent: (name, d) => {
+        if (name === 'door' && d && typeof d.on === 'boolean') draw({ urls: [], ...d });
+        else if (name === 'hello') ask(opts).then(draw, fail);
+      } });
+    }
     return ask(opts).then(draw, fail);
   }
 
