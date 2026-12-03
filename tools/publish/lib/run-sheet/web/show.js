@@ -68,6 +68,12 @@
   }
 
   const SHOW_HANDLERS = {
+    // Show who (#982): the players now know a placed companion by name. Only that: no panel is made, opened or changed, so
+    // nothing the GM switched off comes back; its tile is on whichever panel it stands with
+    seeCompanion(s, a, at) {
+      if (typeof a.note !== 'string' || !a.note) return;
+      markShown(s, a.note, at);
+    },
     // On a panel, or off it. Off leaves the person seen: the players have seen them.
     show(s, a, at) {
       if (!a.group || typeof a.note !== 'string' || !a.note) return;

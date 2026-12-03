@@ -119,6 +119,9 @@
     return out;
   }
 
+  // A group move's word on one of its notes (#982): companion or not, when the action lists its companions; nothing (keep
+  // what the position had) when it does not
+  const flagOf = (a, pc) => (Array.isArray(a.companions) ? { companion: a.companions.includes(pc) } : {});
   const log = (s, at, beat, text, title) => { s.events.push({ at, beat: beat || null, text, ...(title ? { title } : {}) }); };
 
   // Each handler changes the (already cloned) state `s`. `a.id` is made by the page; fields beyond
@@ -149,9 +152,11 @@
       }
       if (!to || !to.beat) return;
       const was = s.positions[a.pc];
-      // a companion's position says so (#982), so the switches' rule can tell it from a PC's without the model; set by the
-      // page's companion chips, and kept on every later move (Everyone, Move them)
-      s.positions[a.pc] = { beat: to.beat, spot: to.spot || null, ...(a.companion === true || (was && was.companion === true) ? { companion: true } : {}) };
+      // a companion's position says so (#982), so the switches' rule can tell it from a PC's without the model. The page
+      // says on every move (`companion`, a boolean: the note's own flag now, so a henchman made a PC tonight counts as one
+      // from its next move); an action that does not say (an older page's) keeps what the position had
+      const companion = typeof a.companion === 'boolean' ? a.companion : Boolean(was && was.companion === true);
+      s.positions[a.pc] = { beat: to.beat, spot: to.spot || null, ...(companion ? { companion: true } : {}) };
       // a PC moving in brings the panel they join back up (Ant, Session 17): only that one (a hub's spot, else the beat),
       // and only on a real move (both reviews: a move to one spot un-hid the hub's own panel)
       const joins = to.spot || to.beat;
@@ -171,7 +176,8 @@
         if (!v.spots[to.spot]) v.spots[to.spot] = at;
       }
     },
-    moveAll(s, a, at) { for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to }, at); },
+    // `companions` (#982): which of `pcs` are the party's companions, as the page knows it now
+    moveAll(s, a, at) { for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at); },
     mark(s, a, at) {
       if (!a.point) return;
       if (!POINT_MARKS.includes(a.mark)) { delete s.points[a.point]; return; }
@@ -219,7 +225,7 @@
       const verb = (names) => `${names.join(', ')} ${names.length > 1 ? 'move' : 'moves'} to`;
       if (a.to && typeof a.to === 'object' && typeof a.to.beat === 'string' && a.to.beat) {
         const to = { beat: a.to.beat, spot: a.to.spot || null, title: String(a.to.title || '') };
-        for (const pc of pcs) HANDLERS.move(s, { pc, to }, at);
+        for (const pc of pcs) HANDLERS.move(s, { pc, to, ...flagOf(a, pc) }, at);
         const where = String(a.title || '').trim() || stem(a.place) || to.title;
         const label = String(a.to.label || to.title || '').trim();
         log(s, at, to.beat, `${verb(said())} ${where}${label ? ` (the Plan's beat: ${label})` : ''}.`, to.title);
@@ -242,7 +248,7 @@
           s.improvised.push(place);
         }
       }
-      for (const pc of pcs) HANDLERS.move(s, { pc, to: { beat: place.key, spot: null, title: place.title } }, at);
+      for (const pc of pcs) HANDLERS.move(s, { pc, to: { beat: place.key, spot: null, title: place.title }, ...flagOf(a, pc) }, at);
       log(s, at, place.key, `${verb(said())} ${place.title}${place.newPlace ? ' (a new place)' : ''}.`, place.title);
     },
     // A place typed tonight with nobody moved there yet (#913): its place beat, keyed `pn-<action id>` as Move them keys
