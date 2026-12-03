@@ -41,7 +41,7 @@ body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflo
 .ph { position: relative; overflow: hidden; }
 .ph::before { content: ""; position: absolute; left: 33%; top: 16%; width: 34%; height: 34%; border-radius: 50%; background: #55627a; }
 .ph::after { content: ""; position: absolute; left: 17%; top: 54%; width: 66%; height: 60%; border-radius: 50% 50% 0 0; background: #55627a; }
-.nm { display: block; width: 100%; margin-top: 4px; padding: 2px 4px; text-align: center; font: 650 calc(var(--name) * .72)/1.15 var(--display);
+.nm { display: block; width: 100%; margin-top: 4px; padding: 2px 4px; text-align: center; font: 650 var(--name)/1.15 var(--display);
   color: #fff; background: rgba(0, 0, 0, .8); border-radius: 6px; overflow-wrap: break-word; hyphens: auto; }
 .cap { padding: 6px 10px; border-radius: 6px; background: rgba(0, 0, 0, .8); color: #fff; font: 650 calc(var(--name) * 1.15)/1.15 var(--display); }
 

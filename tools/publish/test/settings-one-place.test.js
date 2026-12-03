@@ -359,7 +359,7 @@ test('a build step is run only by the steps module', () => {
   // D9): it is `spawn` now, not `spawnSync`, so the server answers while the filing runs.
   const serverSrc = code(path.join(ROOT, 'lib', 'run-sheet', 'server.js'));
   assert.equal((serverSrc.match(/\bspawn(?:Sync)?\(/g) || []).length, 1, 'server.js: one call');
-  assert.match(serverSrc, /spawn\(cmd\[0\], cmd\.slice\(1\), \{ windowsHide: true, stdio: \['ignore', 'pipe', 'pipe'\] \}\)/);
+  assert.match(serverSrc, /spawn\(cmd\[0\], cmd\.slice\(1\), \{ windowsHide: true, stdio: \[stdin === undefined \? 'ignore' : 'pipe', 'pipe', 'pipe'\] \}\)/);
   assert.doesNotMatch(serverSrc, /\bshell\s*:/, 'server.js: no shell');
   // site-tool.js starts exactly one process: this tool, to ask update-pin about the site.
   const spawns = code(path.join(SETTINGS, 'site-tool.js')).match(/\bspawnSync\(/g) || [];
