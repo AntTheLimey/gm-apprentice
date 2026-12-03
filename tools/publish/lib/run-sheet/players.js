@@ -26,7 +26,7 @@
 
 const FM = require('./web/fight-math');
 const { statusesOf } = require('./web/fight');
-const { groupsOf } = require('./web/show');
+const { visibleGroups } = require('./web/show');
 const { deriveLive } = require('../../js/gurps-live');
 
 const PERSON = new Set(['npc', 'creature', 'pc']);
@@ -185,12 +185,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   const playersRules = () => (model.rules && model.rules.players) || {};
   const order = orderOf();
 
-  // every panel the players see: each group of PCs, and each place the GM put up by itself (#914)
-  const all = groupsOf(model, st, { open: true });
-  // every group holding a ticked PC shows the order, not only the groups the fight was started with (proof M2)
-  const fightGroups = order ? FM.fightGroupKeys(st.fight, all) : [];
-  // a panel the GM took off (hidden, or All off: groupsOf marks both) stays off, unless the running fight shows on it
-  const groups = all.filter((g) => !g.hidden || fightGroups.includes(g.key));
+  // every panel the players see: each group of PCs, and each place the GM put up by itself (#914), less the ones taken
+  // off unless the running fight shows on them; every group holding a ticked PC shows the order, not only the groups
+  // the fight was started with (proof M2). show.js's visibleGroups is the one rule; the Stage asks it too.
+  const { groups, fightGroups } = visibleGroups(model, st, { fightGroupKeys: FM.fightGroupKeys });
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};
     let back = { backdrop: null, caption: null };
