@@ -8,6 +8,8 @@
 // stays folded after a reload; Pinned sits under Find. The browser keeps only layout (one localStorage key).
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
@@ -31,13 +33,13 @@ after(async () => {
   for (const d of made) removeFixture(d);
 });
 
-async function start(which, prep) {
+async function start(which, { edit } = {}) {
   const v = VAULTS[which];
   let t;
   if (v.record) {
     const vault = copyRecordFixture();
     made.push(vault);
-    if (prep) prep(vault);
+    if (edit) edit(vault);
     const session = pickSession(listSessions(vault), null, vault).session;
     assert.ok(session && session.fromRecord, 'the record gives a session');
     const { file, stateId } = stateFileFor(vault, session);
@@ -45,7 +47,7 @@ async function start(which, prep) {
   } else {
     const vault = copyFixture(v.fixture);
     made.push(vault);
-    if (prep) prep(vault);
+    if (edit) edit(vault);
     const picked = pickSession(listSessions(vault), v.session, vault);
     assert.ok(picked.session, picked.error);
     t = createTableServer({ vaultPath: vault, session: picked.session, party: v.party, deps: { delayMs: 20, log: () => {} } });
@@ -425,6 +427,27 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
     });
   });
 
+  it('▶ keeps a scene note\'s hidden people off the panel, still in the scene', async () => {
+    const run = await start('snowbound', { edit: (vault) => {
+      const f = path.join(vault, 'Chapters/Chapter 1/Scenes/The Bell Tower.md');
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('entities: ["[[Brother Ash]]"]', 'entities: ["[[Brother Ash]]"]\nhidden: ["[[Brother Ash]]"]'));
+    } });
+    const sc = run.model.scenes.find((x) => x.sceneNote && x.sceneNote.endsWith('The Bell Tower.md'));
+    const ash = 'Characters/NPCs/Brother Ash.md';
+    assert.deepStrictEqual(sc.hidden, [ash], 'the model reads hidden');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-go=${q(sc.key)}]`);
+      await page.waitFor(`!!document.querySelector('[data-down=${q(sc.key)}]')`);
+      await settled(page);
+      const st = await server(run);
+      assert.ok(!st.panels[sc.key].people.includes(ash), 'hidden is not shown');
+      assert.ok(st.panels[sc.key].people.includes('Characters/NPCs/Sister Fen.md'), 'the others are');
+      assert.deepStrictEqual(st.scenes[sc.key].hidden, [ash]);
+      assert.ok(st.scenes[sc.key].people.includes(ash), 'still in the scene');
+    });
+  });
+
   it('a hub beat folds and shows n up', async () => {
     const run = await start('snowbound');
     const spots = run.model.scenes.filter((x) => x.hub);
@@ -594,7 +617,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
   });
 
   it('picture behind: own thumbnails first, search finds others, the chosen one outlined, back to the place', async () => {
-    const run = await start('canticle', pictures);
+    const run = await start('canticle', { edit: pictures });
     const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
     await withPage({}, async (page) => {
       await open(page, run);
@@ -744,11 +767,11 @@ describe('the Stage details', { skip: browserSkip() }, () => {
   });
 
   it('the add box finds the Wächter, the compass and the Order and files each in its group', async () => {
-    const run = await start('canticle', (vault) => {
+    const run = await start('canticle', { edit: (vault) => {
       write(vault, 'Characters/NPCs/Wächter.md', '---\ntype: npc\nstatus: alive\n---\n\n# Wächter\n');
       write(vault, 'Items/The Brass Compass.md', '---\ntype: item\n---\n\n# The Brass Compass\n');
       write(vault, 'Factions/The Silent Order.md', '---\ntype: faction\n---\n\n# The Silent Order\n');
-    });
+    } });
     const sc = run.model.scenes.find((x) => !x.people.length && !x.contingency);
     await withPage({}, async (page) => {
       await open(page, run);
@@ -782,7 +805,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
   });
 
   it('a Keeper person from the add box goes in hidden and offers no Show', async () => {
-    const run = await start('canticle', (vault) => write(vault, 'Characters/NPCs/The Drowned Man.md', '---\ntype: npc\nstatus: alive\nwithheld: true\n---\n\n# The Drowned Man\n'));
+    const run = await start('canticle', { edit: (vault) => write(vault, 'Characters/NPCs/The Drowned Man.md', '---\ntype: npc\nstatus: alive\nwithheld: true\n---\n\n# The Drowned Man\n') });
     const sc = run.model.scenes.find((x) => x.people.length && !x.hub);
     const note = 'Characters/NPCs/The Drowned Man.md';
     await withPage({}, async (page) => {
@@ -806,12 +829,12 @@ describe('the Stage details', { skip: browserSkip() }, () => {
   });
 
   it('the prep text shows When, Who, If they… for a contingency', async () => {
-    const run = await start('canticle', (vault) => {
+    const run = await start('canticle', { edit: (vault) => {
       const f = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 01/Session 01 - Fog Bound - Plan.md');
       const plan = fs.readFileSync(f, 'utf8').replace('**Then**\n- [[Warden Hale]] shouts',
         '**NPCs**\n- **[[Warden Hale]]:** wants the match out\n**If the players...**\n| Do | Then |\n|---|---|\n| run for the boat | Tobias is already there |\n\n**Then**\n- [[Warden Hale]] shouts');
       fs.writeFileSync(f, plan);
-    });
+    } });
     const sc = run.model.scenes.find((x) => x.contingency);
     await withPage({}, async (page) => {
       await open(page, run);

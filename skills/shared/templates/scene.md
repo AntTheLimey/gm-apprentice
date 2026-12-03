@@ -4,12 +4,13 @@ chapter: "[[Chapter N - Title]]"
 status: planned          # planned | paused | played | dropped
 played_in: []            # sessions, written by wrap-up
 entities: []
+hidden: []               # people here the players are not shown; the Stage puts them up hidden (scene-package writes it)
 locations: []
 maps: []
 handouts: []             # handout files for this scene, as [[file]] links
 backdrop: ""             # the picture behind the scene, as a [[file]] link
 made_at: prep            # prep | table (table: made during play)
-places: {}               # a hub scene's per-place package: "[[Place]]": {entities, maps, handouts, backdrop}
+places: {}               # a hub scene's per-place package: "[[Place]]": {entities, hidden, maps, handouts, backdrop}
 tags: []
 ---
 

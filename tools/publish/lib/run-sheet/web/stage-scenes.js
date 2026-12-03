@@ -6,6 +6,9 @@
 // ✎ renames (Enter or leaving the box saves, Esc cancels). A place chosen at the foot, then +, makes a scene made at the
 // table (Find's + on a place, Task 12, calls `StageScenes.makeAt`).
 //
+// Every scene edit from any part goes through `StageScenes.act(action)`, never `StagePage.dispatch` directly: it seeds
+// a prep scene's package (people, hidden, picture behind) into the table state first, so the first edit cannot lose it.
+//
 // Selection is the page's, not the state's (another window keeps its own): `StagePage.selected()` gives the key,
 // `StageScenes.select(key)` sets it, and every change fires `stage:select` on document ({ detail: { key } }) before the
 // page redraws. The details pane (Task 11) reads the rest through `window.StageScenes` (see the bottom of this file).
@@ -43,25 +46,39 @@
     document.dispatchEvent(new CustomEvent('stage:select', { detail: { key: UI.sel } }));
     P.render();
   }
-  // A prep scene's package goes into the table state the first time it is acted on: its people, its things, maps and
-  // handouts, and the picture behind. After that the table state is the scene (the details show it from there).
+  // A prep scene's package goes into the table state the first time it is acted on: its people (those the scene note
+  // hides, hidden) and the picture behind. Things, maps and handouts stay the model's (Task 11 shows them from there).
+  // A planned person with no note stays out: a name is not a path.
+  const notes = (m) => (m.people || []).map((p) => p.note).filter(Boolean);
+  const thingsOf = (m) => [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []))].filter(Boolean);
   function seed(key) {
     const m = modelScene(key);
     if (!m || stateScene(key)) return;
     const made = m.made === 'table' ? 'table' : 'prep';
-    for (const p of m.people || []) {
-      const note = p.note || p.name;
-      if (note) P.dispatch({ type: 'sceneAdd', key, note, kind: 'person', made });
-    }
-    for (const note of new Set([].concat(m.things || [], m.maps || [], m.handouts || []))) {
-      if (note) P.dispatch({ type: 'sceneAdd', key, note, kind: 'thing', made });
-    }
+    const hidden = m.hidden || [];
+    for (const note of notes(m).concat(hidden.filter((h) => !notes(m).includes(h)))) P.dispatch({ type: 'sceneAdd', key, note, kind: 'person', made });
+    for (const note of hidden) P.dispatch({ type: 'sceneHide', key, note, hidden: true, made });
+    for (const note of thingsOf(m)) P.dispatch({ type: 'sceneAdd', key, note, kind: 'thing', made });
     if (m.backdrop) P.dispatch({ type: 'sceneBackdrop', key, note: m.backdrop, made });
   }
+  // Every scene edit goes through here (Tasks 11 and 12 too): the scene is seeded first, so its package is never lost.
+  function act(a) {
+    if (a && a.key) seed(a.key);
+    P.dispatch(a);
+  }
+  // ▶: a scene with no state entry goes up in one action, its package riding on it (sceneUp seeds a fresh scene).
   function putUp(key) {
-    seed(key);
     const place = placeOf(key);
-    P.dispatch({ type: 'sceneUp', key, made: madeOf(key), companions: (M().companions || []).map((c) => c.note), ...(place ? { place } : {}) });
+    const m = modelScene(key);
+    const base = { type: 'sceneUp', key, made: madeOf(key), companions: (M().companions || []).map((c) => c.note), ...(place ? { place } : {}) };
+    if (m && !stateScene(key)) {
+      const hidden = m.hidden || [];
+      P.dispatch({ ...base, people: notes(m).filter((n) => !hidden.includes(n)), hidden });
+      for (const note of thingsOf(m)) P.dispatch({ type: 'sceneAdd', key, note, kind: 'thing', made: base.made });
+      if (m.backdrop) P.dispatch({ type: 'sceneBackdrop', key, note: m.backdrop, made: base.made });
+      return;
+    }
+    P.dispatch(base);
   }
   function takeDown(key) { P.dispatch({ type: 'sceneDown', key }); }
   // + on a place: a new scene there, made at the table, named after the place, selected at once. The players' screen
@@ -77,7 +94,7 @@
   }
   function rename(key, name) {
     const n = String(name || '').trim();
-    if (n && n !== nameOf(key)) P.dispatch({ type: 'sceneName', key, name: n, made: madeOf(key) });
+    if (n && n !== nameOf(key)) act({ type: 'sceneName', key, name: n, made: madeOf(key) });
   }
   function startRename(key) { UI.renaming = key; P.render(); }
 
@@ -188,37 +205,15 @@
     P.render();
   });
 
-  // ------------------------------------------------------------------ looks (kept here so the part is one file)
-  const css = document.createElement('style');
-  css.textContent = `
-#scenes .srow { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
-#scenes .srow.sel { background: var(--lamp-soft); }
-#scenes .srow.sub { padding-left: 14px; }
-#scenes .srow.if .sn { font-style: italic; }
-#scenes .sbtn, .spanel .nm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0; color: var(--ink); font: inherit; padding: 4px 6px; cursor: pointer; }
-#scenes .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--muted); flex: none; }
-#scenes .srow.up .dot { background: var(--live); border-color: var(--live); }
-#scenes .go, .spanel .go { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 2px 7px; cursor: pointer; }
-#scenes .go.on, .spanel .go.on { color: var(--live); border-color: var(--live); }
-#scenes .sbeat { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--muted); font: 600 12px var(--body); padding: 6px 4px 2px; cursor: pointer; }
-#scenes .cnt { color: var(--live); font-weight: 500; }
-#scenes .slab { color: var(--muted); font: 600 12px var(--body); padding: 8px 4px 2px; }
-#scenes .none, #panels .none { color: var(--muted); font-size: 13px; margin: 4px; }
-#scenes .rename { flex: 1; min-width: 0; font: inherit; padding: 3px 6px; }
-#scenes .snew { display: flex; gap: 4px; margin-top: 8px; }
-#sceneNew { flex: 1; min-width: 0; font: inherit; }
-.spanels { display: flex; flex-wrap: wrap; gap: 8px; }
-.spanel { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--panel); }
-.spanel .det { font: 600 11px var(--mono); color: var(--lamp); }
-#detnote { color: var(--lamp); font-size: 13px; }
-`;
-  document.head.appendChild(css);
-
   // ------------------------------------------------------------------ the part and its seam
   P.parts.push({
     name: 'scenes',
     render() {
-      if (UI.sel && !rows().some((r) => r.key === UI.sel) && !isUp(UI.sel)) UI.sel = null;
+      if (UI.sel && !rows().some((r) => r.key === UI.sel) && !isUp(UI.sel)) {
+        UI.sel = null;
+        UI.renaming = null;
+        document.dispatchEvent(new CustomEvent('stage:select', { detail: { key: null } }));
+      }
       renderList();
       renderPanels();
       renderDetail();
@@ -228,5 +223,5 @@
     },
   });
   P.selected = () => UI.sel;
-  window.StageScenes = { selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, seed, putUp, takeDown, makeAt, rename, startRename, model: modelScene, scene: stateScene };
+  window.StageScenes = { selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, seed, act, putUp, takeDown, makeAt, rename, startRename, model: modelScene, scene: stateScene };
 }());

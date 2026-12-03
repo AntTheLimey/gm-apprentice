@@ -139,4 +139,21 @@ describe('run sheet search', () => {
     assert.ok(byName(find('meg cavendish'), 'Meg \u2014 Cavendish'));
     assert.ok(byName(find('meg \u2014 cavendish'), 'Meg \u2014 Cavendish'));
   });
+
+  it('marks a plate the players\' view would refuse as the Keeper\'s', () => {
+    const dir = vault();
+    const idx = buildIndex(dir);
+    const plain = byName(searchVault(idx, pictureFiles(dir), 'hero'), 'hero.png');
+    assert.equal(plain.keeper, false);
+    const keeper = { has: (p) => p.endsWith('hero.png') };
+    assert.equal(byName(searchVault(idx, pictureFiles(dir), 'hero', { keeper }), 'hero.png').keeper, true);
+  });
+
+  it('a picture fenced gm-only in a note is the Keeper\'s in Find', () => {
+    const dir = vault();
+    fs.writeFileSync(path.join(dir, 'Locations', 'Gate.md'), '---\ntype: location\n---\n\n# Gate\n\n![[quay.png]]\n\n<!--gm-only-->\n![[lantern-dusk.png]]\n<!--/gm-only-->\n');
+    const hits = searchVault(buildIndex(dir), pictureFiles(dir), 'lantern');
+    assert.equal(byName(hits, 'lantern-dusk.png').keeper, true);
+    assert.equal(byName(searchVault(buildIndex(dir), pictureFiles(dir), 'quay'), 'quay.png').keeper, false);
+  });
 });

@@ -7,6 +7,8 @@
 const path = require('node:path');
 
 const NEW = 'new:';
+const PICTURE = /\.(png|jpe?g|webp|gif|svg)$/i;
+const BAD_FILE_CHARS = /[\\/:*?"<>|#^[\]]/g; // what vault-write refuses in a file name
 const HANDOUT_TYPES = new Set(['document', 'handout', 'prop']);
 const stemOf = (p) => path.posix.basename(String(p).replace(/\\/g, '/')).replace(/\.md$/i, '');
 const uniq = (list) => [...new Set(list)];
@@ -21,35 +23,42 @@ function sceneSaveCommands(scene, modelScene, session, { kindOf = () => 'entity'
   const title = String(sc.name || ms.name || '').trim();
   const pkg = {};
   const people = uniq([...(sc.people || []), ...(sc.hidden || [])]); // hidden people are in the scene, only unseen
-  const real = people.filter((p) => !String(p).startsWith(NEW));
+  const real = people.filter((p) => !String(p).startsWith(NEW) && !(sc.hidden || []).includes(p));
+  const hiddenReal = uniq((sc.hidden || []).filter((p) => !String(p).startsWith(NEW)));
   const madeUp = people.filter((p) => String(p).startsWith(NEW)).map((p) => String(p).slice(NEW.length).trim()).filter(Boolean);
   const lists = { entities: [...real], maps: [], handouts: [] };
   for (const t of sc.things || []) {
-    const k = kindOf(t);
+    const k = PICTURE.test(String(t)) ? 'handout' : kindOf(t); // a picture is a handout: it is not a note, and a read keeps it
     lists[k === 'map' ? 'maps' : k === 'handout' ? 'handouts' : 'entities'].push(t);
   }
   for (const [f, v] of Object.entries(lists)) if (v.length) pkg[f] = uniq(v);
+  if (hiddenReal.length) pkg.hidden = hiddenReal;
   if (sc.backdrop) pkg.backdrop = sc.backdrop;
+  const replace = sc.backdrop ? ['--replace-backdrop'] : []; // the Stage's backdrop is the GM's choice this session
 
   // a hub's place (`<beat>.spot.<hash>`) keeps its own package, in the scene note's `places` block
   const hubPlace = ms.hub && String(ms.key || '').includes('.spot.') ? (ms.place || sc.place) : null;
   if (hubPlace) {
     if (!note) throw new Error('this hub place has no scene note to save into');
-    const one = [{ args: ['scene-package', '--scene', note, '--place', hubPlace], stdin: JSON.stringify(pkg) }];
+    const one = [{ args: ['scene-package', '--scene', note, '--place', hubPlace, ...replace], stdin: JSON.stringify(pkg) }];
     one.notWritten = madeUp; // a place's block has no Situation line to put them in
     return one;
   }
   if (madeUp.length) pkg.also_here = madeUp;
-  if (note) return [{ args: ['scene-package', '--scene', note], stdin: JSON.stringify(pkg) }];
+  if (note) return [{ args: ['scene-package', '--scene', note, ...replace], stdin: JSON.stringify(pkg) }];
 
   if (!title) throw new Error('name the scene first: it needs a title to be a note');
+  // the file name drops what a file name cannot hold; the title as typed is kept in the note's `name`
+  const fileTitle = title.replace(BAD_FILE_CHARS, '').replace(/\s+/g, ' ').trim();
+  if (!fileTitle) throw new Error('that title has nothing a file name can hold');
+  if (fileTitle !== title.replace(/\s+/g, ' ')) pkg.name = title;
   if (!session || !session.chapter) throw new Error('this session has no chapter to put a new scene in');
   const place = sc.place || ms.place;
   if (place) pkg.locations = [place];
   pkg.made_at = 'table';
   return [
-    { args: ['scene-new', '--chapter', stemOf(session.chapter), '--title', title], stdin: '' },
-    { args: ['scene-package', '--scene', title], stdin: JSON.stringify(pkg) },
+    { args: ['scene-new', '--chapter', stemOf(session.chapter), '--title', fileTitle], stdin: '' },
+    { args: ['scene-package', '--scene', fileTitle, ...replace], stdin: JSON.stringify(pkg) },
   ];
 }
 

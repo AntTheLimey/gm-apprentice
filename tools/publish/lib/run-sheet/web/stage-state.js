@@ -48,6 +48,17 @@
     s.improvised.push({ key, title: c.name || 'A scene', at, ...(c.place ? { place: c.place } : {}) });
   }
 
+  // What a save writes, as one short word: the package as it stands. `savedRev` holds the word of the package a save
+  // actually wrote, so a scene changed since (or whose package was refused) reads as unsaved. Order does not matter.
+  function fingerprint(c) {
+    const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice().sort() : []);
+    const o = c && typeof c === 'object' ? c : {};
+    const text = JSON.stringify([String(o.name || ''), String(o.place || ''), list(o.people), list(o.hidden), list(o.things), String(o.backdrop || '')]);
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16);
+  }
+
   const STAGE_HANDLERS = {
     sceneName(s, a) {
       if (!str(a.key) || typeof a.name !== 'string') return;
@@ -92,9 +103,16 @@
       if (isUp(s, a.key)) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
     },
     // Put it up: the panel, the people not hidden, the planned PCs, the picture behind. The PC plan is spent.
+    // `a.people` and `a.hidden` (notes) seed a scene the table has no entry for yet, from the model's scene: the page passes
+    // `model.scenes[key].people` (notes) and `.hidden`, so a person saved as hidden comes up hidden. An entry that exists is kept.
     sceneUp(s, a, at) {
       if (!str(a.key)) return;
+      const fresh = !isObj(s.scenes) || !isObj(s.scenes[a.key]);
       const c = sceneOf(s, a.key, a);
+      if (fresh) {
+        for (const n of Array.isArray(a.people) ? a.people : []) if (str(n)) add(c.people, n);
+        for (const n of Array.isArray(a.hidden) ? a.hidden : []) if (str(n)) { add(c.people, n); add(c.hidden, n); }
+      }
       if (str(a.place)) c.place = a.place;
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
@@ -113,14 +131,19 @@
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       const panel = isObj(s.panels) && isObj(s.panels[a.key]) ? s.panels[a.key] : null;
-      for (const note of (panel && Array.isArray(panel.people)) ? panel.people : []) { add(c.people, note); c.hidden = drop(c.hidden, note); }
+      const on = panel && Array.isArray(panel.people) ? panel.people : [];
+      for (const note of on) { add(c.people, note); c.hidden = drop(c.hidden, note); }
+      // up, a person the roster holds who is no longer on the panel was hidden there (the run sheet's Hide): still in the scene, hidden
+      if (panel && panel.open === true) for (const note of c.people) if (!on.includes(note)) add(c.hidden, note);
       SH.closePanel(s, { group: a.key }, at);
     },
     sceneSaved(s, a) {
       if (!str(a.key) || !str(a.path)) return;
-      sceneOf(s, a.key, a).savedTo = a.path;
+      const c = sceneOf(s, a.key, a);
+      c.savedTo = a.path; // the note made, whether or not its package went in
+      if (str(a.rev)) c.savedRev = a.rev; // the package a save wrote, by `fingerprint`
     },
   };
 
-  return { STAGE_HANDLERS, link(handlers) { move = handlers.move; } };
+  return { STAGE_HANDLERS, fingerprint, link(handlers) { move = handlers.move; } };
 }));

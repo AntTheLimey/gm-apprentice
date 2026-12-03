@@ -235,6 +235,8 @@
         if (typeof d.savedRev === 'number') saved(d.savedRev);
         if (d.status) G.saveFailed = d.status.saving === 'failing';
         if (G.down || restarted) { if (G.resyncTimer) { clearTimeout(G.resyncTimer); G.resyncTimer = null; } resync(); }
+        // another window wrote between our load and this stream (or while it reconnected): the hello's rev says so
+        else if (typeof d.rev === 'number' && d.rev > G.rev) { G.heardRev = Math.max(G.heardRev, d.rev); refresh(); }
         indicator();
       },
       saved: (d) => { saved(d.rev || 0); G.saveFailed = false; indicator(); },

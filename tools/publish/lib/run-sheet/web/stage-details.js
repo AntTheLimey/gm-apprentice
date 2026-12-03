@@ -99,7 +99,7 @@
     return !v.hidden.includes(note);
   }
   // Every scene edit goes through one door: StageScenes.act seeds a prep scene from the model first, then dispatches.
-  const send = (a) => { const x = { made: SC().made(a.key), ...a }; (SC().act || ((y) => { SC().seed(y.key); P.dispatch(y); }))(x); };
+  const send = (a) => SC().act({ made: SC().made(a.key), ...a });
 
   // ------------------------------------------------------------------ the crew
   const crewList = () => (M().pcs || []).map((p) => ({ note: p.note, name: p.name, portrait: p.portrait, comp: false }))
