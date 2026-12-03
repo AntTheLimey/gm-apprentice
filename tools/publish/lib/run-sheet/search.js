@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { isWithheld } = require('../processor');
+const { splitGm } = require('./beats');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 const EMBED = /!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g;
@@ -72,16 +73,23 @@ function embedsOf(index) {
       const pic = index.portrait(p, field);
       if (pic) pics.add(pic);
     }
-    for (const m of String(body || '').matchAll(EMBED)) {
-      const name = m[1].trim();
-      if (!PICTURE.test(name)) continue;
-      const pic = index.picture(name);
-      if (pic) pics.add(pic);
+    // a fenced gm-only part is the Keeper's, whatever the note is
+    const parts = splitGm(body);
+    const fenced = new Set();
+    for (const [text, gm] of [[parts.pub, false], [parts.gm, true]]) {
+      for (const m of String(text || '').matchAll(EMBED)) {
+        const name = m[1].trim();
+        if (!PICTURE.test(name)) continue;
+        const pic = index.picture(name);
+        if (!pic) continue;
+        pics.add(pic);
+        if (gm) fenced.add(pic);
+      }
     }
     byNote.set(p, [...pics]);
     for (const pic of pics) {
       if (!byPic.has(pic)) byPic.set(pic, []);
-      byPic.get(pic).push(info);
+      byPic.get(pic).push(fenced.has(pic) && !info.keeper ? { ...info, keeper: true } : info);
     }
   }
   const got = { byPic, byNote };

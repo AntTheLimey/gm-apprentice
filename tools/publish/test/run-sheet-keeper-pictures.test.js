@@ -35,7 +35,7 @@ const pic = (n) => `_attachments/${n}.png`;
 describe('keeperPictures', () => {
   const k = keeperPictures({ notes: buildIndex(vault()), shown: ['Maps/Vault_Map_Players.md', 'Maps/Cave.md'] });
   it('holds the plate of a GM half and of a map the site does not publish', () => {
-    for (const n of ['keeper-plate', 'cave-gm', 'unpub']) assert.ok(k.has(pic(n)), n);
+    for (const n of ['keeper-plate', 'cave-gm', 'unpub', 'fenced']) assert.ok(k.has(pic(n)), n);
     assert.deepEqual(k.why(pic('unpub')), ['Maps/Unpublished.md']);
   });
   it('lets a players\' map show its portrait and its public embeds, even when a GM half embeds them too', () => {

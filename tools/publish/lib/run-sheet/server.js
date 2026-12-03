@@ -42,7 +42,7 @@ const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
 const { parseNote } = require('../frontmatter');
 const { fingerprint } = require('./web/stage-state');
 const { searchVault, pictureFiles } = require('./search');
-const { keeperPictures } = require('./keeper-pictures');
+const { keeperPictures, pickable } = require('./keeper-pictures');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
@@ -623,7 +623,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (!PICTURE.test(rel) || rel.includes('\0') || rel.includes('\\')) { notFound(`${rel} is not a picture`); return; }
     // a Keeper plate or a `_meta` picture is never served to the players, whatever id it was given
     const keeper = keeperOf(lastIndex, lastModel);
-    if ((keeper && keeper.has(rel)) || rel.split('/').some((s) => s.toLowerCase() === '_meta')) { notFound(`${rel} is the Keeper's`); return; }
+    if (!keeper || keeper.has(rel) || !pickable(rel)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
       const real = fs.realpathSync(path.resolve(vaultRoot, ...rel.split('/')));
