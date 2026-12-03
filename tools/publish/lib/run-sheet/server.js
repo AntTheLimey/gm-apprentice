@@ -38,6 +38,7 @@ const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
+const { searchVault, pictureFiles } = require('./search');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
@@ -201,6 +202,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     for (const res of playersClients) res.write(`event: view\ndata: ${text}\n\n`);
   }
 
+  const searchPics = new WeakMap(); // the vault's picture files, listed once per index
   const indexNow = () => {
     if (!lastIndex) lastIndex = index(vaultPath, { deps: vaultDeps });
     return lastIndex;
@@ -784,6 +786,15 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           connections = connCache.get(idx)(p);
         } catch (err) { log(`run sheet: connections for ${p} could not be worked out (${String(err.message).split('\n')[0]})`); }
         json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), html: toHtml(body, idx), connections });
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/search',
+      handle: (req, res, u) => {
+        const idx = indexNow();
+        if (!searchPics.has(idx)) searchPics.set(idx, pictureFiles(vaultPath));
+        json(res, 200, { hits: searchVault(idx, searchPics.get(idx), u.query.get('q') || '') });
       },
     },
     {

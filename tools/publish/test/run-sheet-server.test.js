@@ -260,6 +260,14 @@ describe('run sheet server', () => {
     assert.strictEqual(answers[6].status, 200);
   });
 
+  it('/api/search answers { hits } for the Find box', async () => {
+    const run = await start(copyOf());
+    const r = await req(run.port, 'GET', `/api/search?q=${encodeURIComponent('brother ash')}`);
+    assert.strictEqual(r.status, 200);
+    assert.ok(r.json.hits.some((h) => h.path === ASH && h.kind === 'People'));
+    assert.deepStrictEqual((await req(run.port, 'GET', '/api/search')).json, { hits: [] });
+  });
+
   it("the drawer's note html runs no raw HTML", async () => {
     const vault = copyOf();
     const p = path.join(vault, ASH);
