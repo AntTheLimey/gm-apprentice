@@ -1119,7 +1119,7 @@
       const note = groupPlaceNote(g, d);
       const b = g.key === CREW ? null : d.beats.find((x) => x.key === g.beat);
       const at = note ? nameOf(note) : (b ? b.title : '');
-      return `<a class="b rg ${rows.length > 1 && g.key === f ? 'here' : ''}" data-pgroup="${esc(g.key)}" tabindex="0" role="link" title="Rank the cards around this group">${esc(at || '—')}${faces(g.pcs)}</a>`;
+      return `<a class="b rg ${rows.length > 1 && g.key === f ? 'here' : ''}" data-pgroup="${esc(g.key)}" tabindex="0" role="link" title="Rank the cards around this group">${esc(at || '—')}${faces(partyOf(g))}</a>`;
     }).join('');
     h += '<a data-go="coming">Coming up</a>';
     // one section at a time (#918): every section has its link, the cards' own and the two folded below them too
