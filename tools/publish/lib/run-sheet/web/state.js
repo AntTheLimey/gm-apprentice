@@ -119,6 +119,9 @@
     return out;
   }
 
+  // A group move's word on one of its notes (#982): companion or not, when the action lists its companions; nothing (keep
+  // what the position had) when it does not
+  const flagOf = (a, pc) => (Array.isArray(a.companions) ? { companion: a.companions.includes(pc) } : {});
   const log = (s, at, beat, text, title) => { s.events.push({ at, beat: beat || null, text, ...(title ? { title } : {}) }); };
 
   // Each handler changes the (already cloned) state `s`. `a.id` is made by the page; fields beyond
@@ -128,7 +131,10 @@
   function clearLeftSwitches(s, key) {
     const p = s.panels && s.panels[key];
     if (!p || typeof p !== 'object' || p.open === true) return;
-    const stays = Object.values(s.positions || {}).some((x) => x && !x.off && (x.spot === key || (!x.spot && x.beat === key) || x.beat === key));
+    // only a PC staying keeps them: a companion left alone makes no scene (#982: no PCs, no scene; it is off camera). A PC
+    // stays on this panel by groupsOf's slot rule: its spot's panel at a hub, else its beat's, so a PC at a hub's named spot
+    // never keeps the hub's own panel (the reducer has no model: a position's spot is set only at a hub)
+    const stays = Object.values(s.positions || {}).some((x) => x && !x.off && !x.companion && (x.spot || x.beat) === key);
     if (stays) return;
     delete p.pcsOff; delete p.npcsOff; delete p.allOff;
   }
@@ -146,15 +152,22 @@
       }
       if (!to || !to.beat) return;
       const was = s.positions[a.pc];
-      s.positions[a.pc] = { beat: to.beat, spot: to.spot || null };
+      // a companion's position says so (#982), so the switches' rule can tell it from a PC's without the model. The page
+      // says on every move (`companion`, a boolean: the note's own flag now, so a henchman made a PC tonight counts as one
+      // from its next move); an action that does not say (an older page's) keeps what the position had
+      const companion = typeof a.companion === 'boolean' ? a.companion : Boolean(was && was.companion === true);
+      s.positions[a.pc] = { beat: to.beat, spot: to.spot || null, ...(companion ? { companion: true } : {}) };
       // a PC moving in brings the panel they join back up (Ant, Session 17): only that one (a hub's spot, else the beat),
       // and only on a real move (both reviews: a move to one spot un-hid the hub's own panel)
       const joins = to.spot || to.beat;
       const moved = !was || was.off || was.beat !== to.beat || (was.spot || null) !== (to.spot || null);
-      if (moved && s.panels && s.panels[joins] && s.panels[joins].hidden) delete s.panels[joins].hidden;
+      // only a PC: a companion arriving brings no panel back and records no visit (#982: no PCs, no scene)
+      const pc = !s.positions[a.pc].companion;
+      if (pc && moved && s.panels && s.panels[joins] && s.panels[joins].hidden) delete s.panels[joins].hidden;
       // and from All off too (review: an hour later the party came back and its panel never showed)
-      if (moved && s.panels && s.panels[joins]) delete s.panels[joins].allOff;
+      if (pc && moved && s.panels && s.panels[joins]) delete s.panels[joins].allOff;
       if (moved && was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
+      if (!pc) return;
       if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at };
       // a hub's spot keeps its own first arrival, for the Table Log's Places the party went (Task 13 proof)
       const v = s.visited[to.beat];
@@ -163,7 +176,8 @@
         if (!v.spots[to.spot]) v.spots[to.spot] = at;
       }
     },
-    moveAll(s, a, at) { for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to }, at); },
+    // `companions` (#982): which of `pcs` are the party's companions, as the page knows it now
+    moveAll(s, a, at) { for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at); },
     mark(s, a, at) {
       if (!a.point) return;
       if (!POINT_MARKS.includes(a.mark)) { delete s.points[a.point]; return; }
@@ -211,7 +225,7 @@
       const verb = (names) => `${names.join(', ')} ${names.length > 1 ? 'move' : 'moves'} to`;
       if (a.to && typeof a.to === 'object' && typeof a.to.beat === 'string' && a.to.beat) {
         const to = { beat: a.to.beat, spot: a.to.spot || null, title: String(a.to.title || '') };
-        for (const pc of pcs) HANDLERS.move(s, { pc, to }, at);
+        for (const pc of pcs) HANDLERS.move(s, { pc, to, ...flagOf(a, pc) }, at);
         const where = String(a.title || '').trim() || stem(a.place) || to.title;
         const label = String(a.to.label || to.title || '').trim();
         log(s, at, to.beat, `${verb(said())} ${where}${label ? ` (the Plan's beat: ${label})` : ''}.`, to.title);
@@ -234,7 +248,7 @@
           s.improvised.push(place);
         }
       }
-      for (const pc of pcs) HANDLERS.move(s, { pc, to: { beat: place.key, spot: null, title: place.title } }, at);
+      for (const pc of pcs) HANDLERS.move(s, { pc, to: { beat: place.key, spot: null, title: place.title }, ...flagOf(a, pc) }, at);
       log(s, at, place.key, `${verb(said())} ${place.title}${place.newPlace ? ' (a new place)' : ''}.`, place.title);
     },
     // A place typed tonight with nobody moved there yet (#913): its place beat, keyed `pn-<action id>` as Move them keys
@@ -261,7 +275,8 @@
     unplace(s, a) {
       const place = s.improvised.find((i) => i.key === a.key);
       if (!place || !place.newPlace) return;
-      if (Object.values(s.positions).some((p) => p && p.beat === a.key)) return;
+      // a PC standing there keeps it; a companion left there alone goes with it (#982: no PCs, no scene)
+      if (Object.values(s.positions).some((p) => p && p.beat === a.key && !p.companion)) return;
       if (placeInFight(s, a.key)) return;
       // nor while it is up on the players' screen by itself (#914)
       if (s.panels && s.panels[a.key] && s.panels[a.key].open === true) return;

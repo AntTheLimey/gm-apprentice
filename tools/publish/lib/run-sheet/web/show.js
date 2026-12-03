@@ -12,7 +12,8 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
-  // The PCs who share a position, one group each: a beat, or a spot of a beat with more than one (a hub).
+  // The PCs who share a position, one group each: a beat, or a spot of a beat with more than one (a hub). The party's
+  // companions standing there are the group's `companions` (#982).
   // In run order (the Plan's beats, then the improvised ones; within a beat, the beat itself, then its
   // spots), so a panel stays put when a PC joins it. Off-screen, unplaced and gone PCs are in none.
   //
@@ -28,15 +29,21 @@
       const hub = spots.length > 1;
       const slots = [{ key: b.key, spot: null }].concat(hub ? spots.map((x) => ({ key: x.key, spot: x.key })) : []);
       for (const slot of slots) {
-        const pcs = (model.pcs || []).filter((p) => {
+        const standing = (p) => {
           const pos = positions[p.note];
           if (!pos || pos.off || pos.beat !== b.key) return false;
           const at = hub && pos.spot && spots.some((x) => x.key === pos.spot) ? pos.spot : null;
           return at === slot.spot;
-        }).map((p) => p.note);
+        };
+        const pcs = (model.pcs || []).filter(standing).map((p) => p.note);
+        // the party's companions standing here (#982) go with the group; they make none of their own (no PC, no scene: it
+        // happens off camera), so a companion placed alone shows only on a panel the GM put up there. The key is there
+        // only when one stands here, so a vault with none reads as before.
+        // only with a PC here: a panel the GM opened, or a fight's or a backdrop's, shows no companion standing there alone
+        const companions = pcs.length ? (model.companions || []).filter(standing).map((p) => p.note) : [];
         // `hidden` (Ant, Session 17): the GM took it off the players' screen with PCs still there; the page lists it to bring
         // back, the players' view leaves it out. All off (panelPart) is the same to both pages: one rule (both reviews)
-        if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs, ...(isObj(asked[slot.key]) && (asked[slot.key].hidden === true || asked[slot.key].allOff === true) ? { hidden: true } : {}) });
+        if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs, ...(companions.length ? { companions } : {}), ...(isObj(asked[slot.key]) && (asked[slot.key].hidden === true || asked[slot.key].allOff === true) ? { hidden: true } : {}) });
       }
     }
     return groups;
@@ -61,6 +68,12 @@
   }
 
   const SHOW_HANDLERS = {
+    // Show who (#982): the players now know a placed companion by name. Only that: no panel is made, opened or changed, so
+    // nothing the GM switched off comes back; its tile is on whichever panel it stands with
+    seeCompanion(s, a, at) {
+      if (typeof a.note !== 'string' || !a.note) return;
+      markShown(s, a.note, at);
+    },
     // On a panel, or off it. Off leaves the person seen: the players have seen them.
     show(s, a, at) {
       if (!a.group || typeof a.note !== 'string' || !a.note) return;
@@ -102,7 +115,8 @@
     hideBeat(s, a) {
       if (typeof a.group !== 'string' || !a.group) return;
       const positions = isObj(s.positions) ? s.positions : {};
-      const here = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && (p.beat === a.group || p.spot === a.group); });
+      // PCs only: a companion alone makes no scene (#982)
+      const here = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && !p.companion && (p.beat === a.group || p.spot === a.group); });
       // never while the running fight shows on it: a group it was started with, or one a ticked PC in it now stands at,
       // as the players' view counts it (fight-math.js fightGroupKeys; Codex, CodeRabbit)
       if (s.fight && ((Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group))
@@ -154,7 +168,8 @@
     closePanel(s, a) {
       if (typeof a.group !== 'string' || !a.group) return;
       const positions = isObj(s.positions) ? s.positions : {};
-      const standing = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && (p.beat === a.group || p.spot === a.group); });
+      // PCs only: a companion alone makes no scene (#982)
+      const standing = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && !p.companion && (p.beat === a.group || p.spot === a.group); });
       // never while the running fight shows on it, as hideBeat and the players' view count it (both reviews)
       if (s.fight && ((Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group))
         || (Array.isArray(s.fight.rows) && s.fight.rows.some((r) => r && r.kind === 'pc' && r.in && standing.includes(r.note))))) return;

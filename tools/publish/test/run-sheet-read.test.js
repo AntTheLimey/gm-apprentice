@@ -420,8 +420,10 @@ describe('run sheet reader', () => {
     // the title line is the lead text: kept, not dropped
     assert.deepStrictEqual(m.prep, [{ title: '', md: '# Lonely' }]);
     assert.deepStrictEqual(m.links, {});
-    // only the Plan's own note: the index's warning about a broken note this sheet never touches is left out
-    assert.deepStrictEqual(Object.keys(m.notes), ['Lonely - Plan.md']);
+    // only the Plan's own note and the party's companion (#982: every sheet has the party's companions to place): the
+    // index's warning about a broken note this sheet never touches is left out
+    assert.deepStrictEqual(Object.keys(m.notes), ['Lonely - Plan.md', 'Characters/NPCs/Lucan Grey.md']);
+    assert.deepStrictEqual(m.companions.map((c) => c.note), ['Characters/NPCs/Lucan Grey.md']);
     assert.ok(!m.warnings.some((w) => w.note === 'Characters/NPCs/Broken.md'));
     // a vault-wide one (note null) stays
     assert.ok(m.warnings.some((w) => w.kind === 'ambiguous-name'));

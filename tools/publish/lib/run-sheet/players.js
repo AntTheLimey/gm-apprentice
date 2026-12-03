@@ -82,6 +82,23 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     return { name: info.name, pic: picOf(info.portrait), known: true };
   }
 
+  // The party's companions (#982), and one as the players may see it on the party row: as a fight names a person, its
+  // unseen word with no picture (its `unseen_as`, else the person word) until the players have seen it (Shown tonight,
+  // named in a fight, on the player site or named in an earlier session: fight-math's seen rule), or the GM unmasked it;
+  // then `person`, so withheld still gives only the withheld word.
+  const companionNotes = new Set((model.companions || []).map((c) => c.note));
+  const seenNow = (note) => Boolean((st.shownEver && st.shownEver[note]) || (st.seenEver && st.seenEver[note])
+    || (model.seenFrom && typeof model.seenFrom[note] === 'string' && model.seenFrom[note]));
+  function partyPerson(note) {
+    const info = infoOf(note);
+    if (!info || !PERSON.has(String(info.type || '').toLowerCase())) return null;
+    // withheld first: its word, whatever its unseen word (an explicit Unmask still shows its true self, as `person` rules)
+    if (unmasked(note, info) || info.withheld || seenNow(note)) return person(note);
+    const c = cast.get(note);
+    const word = (c && c.unseenAs) || info.unseenAs || personWord;
+    return { name: word, pic: null, known: false };
+  }
+
   // A showable map: one the player site publishes, never the GM half of a pair.
   const gmMaps = new Set((model.mapPairs || []).map((x) => x.gm));
   const showableMap = (note) => (model.showableMaps || []).includes(note) && !gmMaps.has(note) && !GM_SUFFIX.test(stemOf(note));
@@ -171,10 +188,19 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
       if (shown && shown.backdrop === null && !typedPlace(asked.backdrop) && asked.backdrop !== fightAt) back = own() || back;
       else back = shown || back;
     } else back = own() || back;
+    // the party's companions standing here (#982), beside the PCs, each as a fight names a person (partyPerson): its
+    // unseen word with no picture until the players have seen it, never as a PC is named
+    const party = [];
+    for (const note of Array.isArray(g.companions) ? g.companions : []) {
+      const p = companionNotes.has(note) ? partyPerson(note) : null;
+      if (p) party.push({ name: p.name, pic: p.pic });
+    }
+    // a companion reaches the players only by being placed (#982): never as one of a panel's people (a Show kept from
+    // before it was placed, or from before it died), so the PCs switch, the party's, takes it off whatever was Shown
     const seenPeople = new Set();
     const people = [];
     for (const note of Array.isArray(asked.people) ? asked.people : []) {
-      if (seenPeople.has(note)) continue;
+      if (seenPeople.has(note) || companionNotes.has(note)) continue;
       seenPeople.add(note);
       const p = person(note);
       if (p) people.push({ name: p.name, pic: p.pic });
@@ -185,8 +211,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     // ×2"); an undetected one is not in the order, so never here
     if (fighting) {
       const byName = new Map();
-      for (const r of order.rows) {
+      for (const [k, r] of order.rows.entries()) {
         if (!('wound' in r) || r.lair) continue;
+        // a companion fought as a foe is in the order, never a tile here: the party row is its only place (#982)
+        if (companionNotes.has(order.notes[k])) continue;
         if (r.pic) { if (!people.some((x) => x.name === r.name)) people.push({ name: r.name, pic: r.pic }); continue; }
         // an unseen one by its word, whatever its number
         const base = String(r.name).replace(/\s+\d+$/, '');
@@ -197,8 +225,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     }
     return {
       id: `p${i + 1}`,
-      // the GM's PCs or NPCs switch off on this panel (panelPart): those faces leave it, the place stays
+      // the GM's PCs or NPCs switch off on this panel (panelPart): those faces leave it, the place stays. The PCs switch is
+      // the party's: the companions standing here (#982) go with it
       pcs: asked.pcsOff === true ? [] : g.pcs.map(pcOut),
+      // only when a companion stands here and the party is on: a vault with none sends what it sent before
+      ...(party.length && asked.pcsOff !== true ? { party } : {}),
       people: asked.npcsOff === true ? [] : people,
       backdrop: back.backdrop,
       caption: back.caption,
@@ -302,7 +333,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId } = {}) {
     });
     // the heading before round 1, a fixed word of the system's description (#897 b); D&D's for a model with none
     const title = String((model.rules && model.rules.words && model.rules.words.orderTitle) || 'Roll initiative');
-    return { round: f.started && isNum(f.round) ? f.round : null, paused: Boolean(f.paused), rows, title };
+    // `notes` (#982) is the panel's own: each row's note, so the place panel leaves the party's companions out; the panel
+    // copies round, paused, title and rows by name, never this
+    return { round: f.started && isNum(f.round) ? f.round : null, paused: Boolean(f.paused), rows, title, notes: ticked.map((r) => r.note) };
 
     // A foe's wound in the system's words (#897 b): { text, level } (0 unhurt to 3 down) from its HP against its max,
     // never the figures; null with no HP.

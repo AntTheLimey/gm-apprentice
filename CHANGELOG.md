@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.12.203] - 2026-12-02
+
+### Added
+
+- Run sheet: the party is the PCs plus every living NPC marked `companion: true`. Each companion has its own button in a scene's Here strip (and in Where they are with no Plan): press it to bring them along, press it again to leave them out. A placed companion is listed "With the party" in Who's here, goes up on the players' screen with the PCs (the panel's PCs switch covers them too), and moves when Everyone or Move them does.
+
 ## [1.12.202] - 2026-12-02
 
 ### Added

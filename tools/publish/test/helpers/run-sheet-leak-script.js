@@ -19,6 +19,7 @@ const ADA = 'Characters/PCs/Ada Moss.md';
 const BEN = 'Characters/PCs/Ben Hart.md';
 const PARTY = [ADA, BEN];
 const GILT = 'Characters/NPCs/Masked Gilt.md';
+const LUCAN = 'Characters/NPCs/Lucan Grey.md';
 const ABBOT = 'Characters/NPCs/Hidden Abbot.md';
 const WYRM = 'Creatures/Glacier Wyrm.md';
 const MEPHIT = 'Creatures/Ice Mephit.md';
@@ -72,6 +73,28 @@ const STEPS = [
         { type: 'move', pc: ADA, to: { beat: gate(t).key, spot: null, title: gate(t).title } },
         { type: 'move', pc: BEN, to: { beat: hub(t).key, spot: gateHouse(t).key, title: hub(t).title } },
       ]);
+    },
+  },
+  {
+    // #982: the party's companion placed with Ada, as the page sends it (`move` with `companion: true`), goes up with her
+    // by the person word and no picture: the players have not seen Lucan yet, so neither his name nor his gm alias
+    name: '1b the party\'s companion placed with Ada, unseen',
+    run: async (t) => {
+      await t.send([{ type: 'move', pc: LUCAN, companion: true, to: { beat: gate(t).key, spot: null, title: gate(t).title } }]);
+      const v = await t.view();
+      const word = t.model.withheldWords.person;
+      if (!v.panels.some((p) => (p.party || []).some((x) => x.name === word && x.pic === null))) throw new Error(`the companion is not up with Ada by the person word: ${JSON.stringify(v.panels)}`);
+    },
+  },
+  {
+    // Shown, he is seen: his own name, with the party (never also among the panel's people)
+    name: '1c the companion Shown',
+    allow: ['Lucan Grey'],
+    run: async (t) => {
+      await t.send([{ type: 'show', group: gate(t).key, note: LUCAN, on: true }]);
+      const v = await t.view();
+      if (!v.panels.some((p) => (p.party || []).some((x) => x.name === 'Lucan Grey'))) throw new Error(`Lucan is not up by name: ${JSON.stringify(v.panels)}`);
+      if (v.panels.some((p) => p.people.some((x) => x.name === 'Lucan Grey'))) throw new Error('Lucan is also among the people');
     },
   },
   {
