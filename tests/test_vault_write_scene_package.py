@@ -96,6 +96,32 @@ class ScenePackage(unittest.TestCase):
             self.assertIn(want, text)
         self.assertEqual(text.count("[[note.png]]"), 2)
 
+    def test_also_here_goes_in_the_situation_line(self):
+        scene = HEAD.replace("Body.", "**Situation:** Rain on the quay.\n\n"
+                             "**Starts it:** A shout.")
+        self.vault = make_vault(self, scene)
+        code, out = self.run_cmd({"also_here": ["Mahout Raj", "Old Tam"]},
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        want = ("**Situation:** Rain on the quay. Also here, with no note "
+                "yet: Mahout Raj, Old Tam.\n")
+        self.assertIn(want, self.text())
+        self.run_cmd({"also_here": ["old tam", "Dee"]}, "--write")
+        self.assertIn("yet: Mahout Raj, Old Tam, Dee.\n", self.text())
+        code, out = self.run_cmd({"also_here": ["Dee"]}, "--write")
+        self.assertIn("SKIP", out)
+        self.assertEqual(self.text().count("Also here"), 1)
+
+    def test_also_here_without_a_situation_line(self):
+        code, out = self.run_cmd({"also_here": ["Raj"]}, "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("---\n\n**Situation:** Also here, with no note yet: "
+                      "Raj.\n\nBody.\n", self.text())
+
+    def test_also_here_refused_with_a_place(self):
+        code, out = self.run_cmd({"also_here": ["Raj"]}, "--place", "Mill")
+        self.assertEqual(code, 1, out)
+
     def test_existing_items_kept_verbatim(self):
         scene = HEAD.replace("entities: []",
                              'entities:\n  - "[[Roy|the Sergeant]]"\n  - Meg')

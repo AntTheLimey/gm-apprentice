@@ -5242,6 +5242,42 @@ def places_block(places: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
     return "", out
 
 
+ALSO_HERE = "Also here, with no note yet:"
+SITUATION_RE = re.compile(r"^ {0,3}\*\*Situation", re.I)
+
+
+def also_here_line(body: list[str], names: list[str],
+                   eol: str) -> tuple[list[str], list[str]]:
+    """`body` with the names that have no note yet added to the end of the
+    `**Situation:**` paragraph as "Also here, with no note yet: A, B." (a
+    sentence already there gains only the names it lacks), and the names
+    added. No Situation line: one is put at the top of the body."""
+    start = next((i for i, ln in enumerate(body)
+                  if SITUATION_RE.match(ln)), None)
+    if start is None:
+        first = next((i for i, ln in enumerate(body) if ln.strip()),
+                     len(body))
+        line = f"**Situation:** {ALSO_HERE} {', '.join(names)}.{eol}"
+        return body[:first] + [line, eol] + body[first:], list(names)
+    stop = start
+    while stop + 1 < len(body) and body[stop + 1].strip():
+        stop += 1
+    para = "".join(body[start:stop + 1])
+    m = re.search(re.escape(ALSO_HERE) + r" ([^.]*)\.", para)
+    if m:
+        have = {nfc(h.strip()).casefold() for h in m.group(1).split(",")}
+        fresh = [n for n in names if nfc(n).casefold() not in have]
+        if not fresh:
+            return body, []
+        para = para[:m.end(1)] + ", " + ", ".join(fresh) + para[m.end(1):]
+        return body[:start] + [para] + body[stop + 1:], fresh
+    last = body[stop].rstrip("\r\n")
+    tail = body[stop][len(last):] or eol
+    body = (body[:stop] + [f"{last} {ALSO_HERE} {', '.join(names)}.{tail}"]
+            + body[stop + 1:])
+    return body, list(names)
+
+
 def cmd_scene_package(batch: Batch, args: argparse.Namespace,
                       text: str) -> None:
     try:
@@ -5250,7 +5286,8 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
         raise WriteError(f"scene-package: stdin is not JSON ({e})") from None
     if not isinstance(pkg, dict):
         raise WriteError("scene-package: stdin must be a JSON object")
-    unknown = sorted(set(pkg) - {*PACKAGE_LISTS, "backdrop", "made_at"})
+    unknown = sorted(set(pkg) - {*PACKAGE_LISTS, "backdrop", "made_at",
+                                 "also_here"})
     if unknown:
         raise WriteError(f"scene-package: unknown field(s) "
                          f"{', '.join(unknown)}")
@@ -5264,6 +5301,11 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
         if not isinstance(items, list):
             raise WriteError(f"scene-package: {field} must be a list")
         new[field] = [package_link(x) for x in items]
+    also = pkg.get("also_here") or []
+    if (not isinstance(also, list)
+            or not all(isinstance(x, str) and x.strip() for x in also)):
+        raise WriteError("scene-package: also_here must be a list of names")
+    also = [x.strip() for x in also]
     backdrop = pkg.get("backdrop") or ""
     if not isinstance(backdrop, str):
         raise WriteError("scene-package: backdrop must be text")
@@ -5271,9 +5313,10 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     place = None
     if args.place:
         place = package_link(args.place)
-        if new["locations"] or made_at:
-            raise WriteError("scene-package: with --place, locations and "
-                             "made_at belong to the scene, not a place")
+        if new["locations"] or made_at or also:
+            raise WriteError("scene-package: with --place, locations, "
+                             "made_at and also_here belong to the scene, "
+                             "not a place")
     rel = find_scene(batch, args.scene)
     note = batch.read(rel)
     lines = note.splitlines(keepends=True)
@@ -5330,11 +5373,16 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     if made_at and str(have.get("made_at") or "").strip() != made_at:
         set_block(fm, "made_at", made_at)
         changes.append(f"made_at {made_at}")
+    body = lines[end + 1:]
+    if also:
+        body, added = also_here_line(body, also, eol)
+        if added:
+            changes.append(f"situation also here {', '.join(added)}")
     if not changes:
         batch.row("SKIP", rel, "", "package already there")
         return
     batch.put(rel, "---" + eol + eol.join(fm) + eol + "---" + eol
-              + "".join(lines[end + 1:]))
+              + "".join(body))
     for change in changes:
         batch.row("WOULD-ADD", rel, "", change)
 
@@ -6053,7 +6101,8 @@ def build_parser() -> argparse.ArgumentParser:
         "scene-package", help="add a scene's package to its note",
         formatter_class=raw, description=(
             "Reads JSON on stdin: {locations, entities, maps, handouts,\n"
-            "backdrop, made_at} (names or paths). Adds the links the scene\n"
+            "backdrop, made_at, also_here} (names or paths; also_here: names\n"
+            "with no note, added to the Situation line). Adds the links the scene\n"
             "lacks as [[Stem]] (a picture as [[file.svg]]); never removes.\n"
             "--place puts entities, maps, handouts and backdrop in\n"
             "places[\"[[Place]]\"] instead of the top level."))
