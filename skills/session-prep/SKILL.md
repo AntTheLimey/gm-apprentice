@@ -518,6 +518,7 @@ Place or NPCs.
 |---|---|
 | A choice the table may make | What the situation does in reply |
 | Nobody engages by [time] | What the NPCs do on their own |
+
 **Treasure**
 - An item the scene holds, one per bullet.
 **Complications**

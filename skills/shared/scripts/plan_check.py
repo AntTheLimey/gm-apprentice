@@ -136,7 +136,9 @@ Checks, by id, level, and the rule they mechanise:
                          as plain text with pipes (the run sheet still
                          reads its rows). A text, list, quote or callout
                          line above is flagged; a blank line, heading,
-                         rule, comment or table row is not (#998)
+                         rule, comment or table row is not. And a plain
+                         text line straight under a table's last row,
+                         which is read as one more row (#998)
   guess         WARNING  "(apprentice guess" only appears in Open Questions
                          (SKILL.md, Hard Guard)
   hard-guard    ERROR    --headless only: no settled creative spine, every
@@ -1507,9 +1509,19 @@ def check_table(rel: str, text: str) -> list[Finding]:
     return findings
 
 
-_NOT_TEXT_ABOVE_RE = re.compile(
-    r"^\s*(?:#{1,6}(?:\s|$)|<|---+\s*$|\*\*\*+\s*$)")
+# A heading, a thematic break (three or more of - * _, spaces allowed), or
+# an HTML block or comment (an autolink like <https://...> is text, not HTML)
+_HEADING_RULE_HTML = (
+    r"#{1,6}(?:\s|$)"
+    r"|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$"
+    r"|<(?:!--|/?[A-Za-z][A-Za-z0-9-]*(?:[\s/>]|$))")
+_NOT_TEXT_ABOVE_RE = re.compile(rf"^\s*(?:{_HEADING_RULE_HTML})")
 _DELIM_CELL_RE = re.compile(r"^:?-+:?$")
+# A line that starts a block of its own, so it ends a table above it
+# instead of joining it as a row: a heading, rule, HTML, list item, quote or
+# fence.
+_BLOCK_START_RE = re.compile(
+    rf"^\s*(?:{_HEADING_RULE_HTML}|[-*+]\s|\d+[.)]\s|>|```|~~~)")
 
 
 def _table_cells(line: str) -> list[str]:
@@ -1533,7 +1545,8 @@ def _is_table_start(header: str, delim: str) -> bool:
 def check_table_gap(rel: str, text: str) -> list[Finding]:
     """A table header straight under a line of text, a list item, a quote
     or a callout (#998): the pipe line is read as more of that block, so
-    Obsidian shows plain text with pipes. A blank line, a heading, a rule,
+    Obsidian shows plain text with pipes. And a line of plain text straight
+    under a table's last row, which GFM reads as one more row. A blank line, a heading, a rule,
     a comment or another table row above is fine. Code fences and HTML
     comments (the line states `scan_body` gives) are neither read nor
     counted as text above."""
@@ -1546,6 +1559,17 @@ def check_table_gap(rel: str, text: str) -> list[Finding]:
             in_table = False
             continue
         if in_table and "|" in ln:
+            continue
+        if in_table and not _BLOCK_START_RE.match(ln):
+            # GFM ends a table only at a blank line or a new block: a line
+            # of plain text straight under the last row is read as one more
+            # row, so the label after the table disappears into it
+            in_table = False
+            findings.append(Finding(
+                "table-gap", "WARNING", f"{rel}:{st.lineno}",
+                "table-gap: this line comes straight under a table, so "
+                "Obsidian reads it as one more row of the table; put a "
+                "blank line under the table's last row"))
             continue
         in_table = False
         if i == 0 or i + 1 >= len(states):

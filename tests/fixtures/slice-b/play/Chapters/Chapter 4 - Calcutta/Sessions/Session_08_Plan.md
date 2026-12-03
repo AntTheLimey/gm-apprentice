@@ -30,6 +30,7 @@ in coin or in blood.
 |---|---|
 | Pay the bribe | The harbourmaster hands it over quietly |
 | Force the issue | Word spreads faster than the party can act on it |
+
 **Complications**
 - A rival crew is also asking after the manifest.
 
@@ -48,6 +49,7 @@ in coin or in blood.
 |---|---|
 | Repay in coin | Bram lets the matter drop |
 | Refuse outright | Bram's crew steps out of the shadows |
+
 **Complications**
 - Bram's crew is watching from the shadows.
 

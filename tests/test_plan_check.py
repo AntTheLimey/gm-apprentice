@@ -1845,6 +1845,33 @@ class TableGapTests(unittest.TestCase):
     def test_a_table_under_a_table_is_not_flagged(self):
         self.assertEqual(self.rows(self.TABLE + self.TABLE), [])
 
+    def test_text_straight_under_a_table_warns(self):
+        # GFM reads the label after the table as one more row of it
+        rows = self.rows("**If the players...**\n\n" + self.TABLE
+                         + "**Treasure**\n- a coin\n")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertIn(":12", rows[0].locus)
+        self.assertIn("one more row", rows[0].message)
+
+    def test_a_block_or_blank_line_under_a_table_is_clean(self):
+        for after in ("\n**Treasure**\n", "- a coin\n", "#### Next\n",
+                      "> a quote\n", "---\n", "<!-- note -->\n",
+                      "```\ncode\n```\n", "1. first\n"):
+            with self.subTest(after=after):
+                self.assertEqual(
+                    self.rows("**If the players...**\n\n" + self.TABLE + after),
+                    [])
+
+    def test_an_autolink_line_above_warns_and_every_rule_form_is_clean(self):
+        rows = self.rows("<https://example.com>\n" + self.TABLE)
+        self.assertEqual(len(rows), 1, rows)
+        for rule in ("___", "* * *", "- - -", "_ _ _", "***", "---"):
+            with self.subTest(rule=rule):
+                self.assertEqual(self.rows(rule + "\n" + self.TABLE), [])
+        for html in ("<div>", "<!-- note -->", "</div>", "<br/>"):
+            with self.subTest(html=html):
+                self.assertEqual(self.rows(html + "\n" + self.TABLE), [])
+
     def test_a_fenced_table_is_ignored(self):
         self.assertEqual(self.rows("text\n```\n" + self.TABLE + "```\n"), [])
 
