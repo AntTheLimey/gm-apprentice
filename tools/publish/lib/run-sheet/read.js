@@ -7,6 +7,7 @@
 // Nothing the Plan holds is dropped silently: a section no field takes goes to `prep`, and so do
 // the lines a section's reader left over.
 
+const crypto = require('node:crypto');
 const path = require('node:path');
 const pt = require('./plan-text');
 const { buildIndex, stemOf, ownName } = require('./notes');
@@ -36,7 +37,7 @@ const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
 const { readSeen } = require('./seen');
-const { placeKey } = require('./keys');
+const { placeKey, normalise } = require('./keys');
 const { SIDES_SET } = require('./record');
 const { isSide } = require('./web/fight-math');
 
@@ -427,6 +428,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   }
 
   const runLong = readRunLong();
+  const scenes = readScenes();
 
   const model = {
     system,
@@ -446,6 +448,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     partyFrom: own.from,
     unmatchedPcLines: pcsRead.unmatched,
     beats,
+    scenes,
     people: peopleRead.people,
     places,
     maps,
@@ -802,6 +805,131 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         return found.get(id);
       },
     };
+  }
+
+  // The Stage's scenes (plan Task 4): a Plan's beats in Plan order, a hub's places each one scene, then the chapter's
+  // Scene notes still to play that no beat holds (carry-over). Nothing here throws: a note that does not read
+  // gives the entry what it has. The package comes from links the vault holds (the scene note's entities, maps,
+  // handouts, backdrop, its `places` block, the Plan's Handouts table by scene), never from a file's name.
+  // people: [{ note, name, count }]; things, maps, handouts: strings (a note's path, else the link's target or the
+  // row's words); backdrop: a string or ''.
+  function readScenes() {
+    const typeOf = (p) => low(fmOf(p).type);
+    const isPerson = (p) => ['pc', 'npc', 'creature'].includes(typeOf(p));
+    const targets = (v) => (Array.isArray(v) ? v : (v ? [v] : [])).flatMap((x) => {
+      const t = String(x == null ? '' : x);
+      const ls = pt.links(t);
+      return ls.length ? ls : (t.trim() ? [t.trim()] : []);
+    });
+    // a link as the package holds it: the note's path, else the target as written (a picture file)
+    const refOf = (t) => index.resolve(t) || String(t).replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim();
+    const refs = (v) => targets(v).map(refOf).filter(Boolean);
+    const personOf = (note, name, count = 1) => ({ note, name: name || (note ? stemOf(note) : ''), count });
+    const sceneName = (n) => {
+      const nfm = fmOf(n);
+      const own = [nfm.title, nfm.name].find((v) => typeof v === 'string' && v.trim());
+      const h1 = (splitGm(index.read(n).body).pub.match(/^#\s+(.+?)\s*#*\s*$/m) || [])[1];
+      return own ? own.trim() : h1 ? h1.replace(/[*_`]/g, '').trim() : stemOf(n).replace(/^Scene[_\s]+/i, '').replace(/_/g, ' ');
+    };
+    const placesOf = (nfm) => {
+      const v = nfm && nfm.places;
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    };
+    // the scene note's own package (`places` aside), as plain lists
+    const packageOf = (nfm) => {
+      const out = { people: [], things: [], maps: refs(nfm.maps), handouts: refs(nfm.handouts), backdrop: refs(nfm.backdrop)[0] || '' };
+      for (const p of targets(nfm.entities).map((t) => index.resolve(t)).filter(Boolean)) (isPerson(p) ? out.people.push(personOf(p)) : out.things.push(p));
+      return out;
+    };
+    const uniqBy = (list, keyOf) => { const seen = new Set(); return list.filter((x) => { const k = keyOf(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
+    const keyFor = (notePath) => `sn-${crypto.createHash('sha1').update(String(notePath)).digest('hex').slice(0, 8)}`;
+
+    // The Plan's `### Scene N: ...` headings, paired with the beats in order, so a Handouts row's "Scene 2" finds its beat.
+    const norm = (t) => normalise(String(t).replace(/^\s*scene\s+\d+\s*:\s*/i, '').replace(/\((?:hub|routing)\)/gi, '').replace(/\[\[([^\]|]*)\|?([^\]]*)\]\]/g, (_m, a, b) => b || a));
+    const numbers = new Map(); // beat key -> the number in its heading
+    const headings = [];
+    for (const m of String(body).matchAll(/^###\s+(.*?)\s*#*\s*$/gm)) {
+      const n = /^\s*scene\s+(\d+)\b/i.exec(m[1]);
+      if (n) headings.push({ n: Number(n[1]), text: m[1], link: (pt.links(m[1])[0] || null) });
+    }
+    const taken = new Set();
+    for (const h of headings) {
+      const b = beats.find((x) => !taken.has(x.key) && ((h.link && x.sceneNote && index.resolve(h.link) === x.sceneNote) || norm(h.text) === norm(x.title)));
+      if (b) { taken.add(b.key); numbers.set(b.key, h.n); }
+    }
+    const rowsFor = (b) => handoutsRead.handouts.filter((h) => String(h.scene || '').split(/[,;&]|\band\b/i).some((tok) => {
+      const t = tok.trim();
+      if (!t) return false;
+      const link = pt.links(t)[0];
+      if (link && b.sceneNote && index.resolve(link) === b.sceneNote) return true;
+      const num = /^scene\s*(\d+)\s*$/i.exec(t);
+      if (num) return numbers.get(b.key) === Number(num[1]);
+      return norm(t) === norm(b.title);
+    })).map((h) => h.note || h.name).filter(Boolean);
+
+    const out = [];
+    try {
+      for (const b of beats) {
+        const nfm = b.sceneNote ? fmOf(b.sceneNote) : {};
+        const base = packageOf(nfm);
+        const rows = rowsFor(b);
+        const placeBlocks = placesOf(nfm);
+        const blockFor = (spot) => {
+          for (const k of Object.keys(placeBlocks)) {
+            const t = pt.links(k)[0] || k;
+            const hit = index.resolve(t);
+            if ((hit && hit === spot.note) || (!hit && norm(t) === norm(spot.name))) return placeBlocks[k] && typeof placeBlocks[k] === 'object' ? placeBlocks[k] : {};
+          }
+          return {};
+        };
+        const spots = b.spots || [];
+        const hub = spots.length > 1;
+        const whoPeople = (b.who || []).map((w) => personOf(w.note, w.name, w.count || 1));
+        for (const one of hub ? spots : [spots[0] || null]) {
+          const block = hub ? packageOf(blockFor(one)) : { people: [], things: [], maps: [], handouts: [], backdrop: '' };
+          const own = hub ? (one.people || []).map((p) => personOf(p)) : (one && one.people && one.people.length ? one.people.map((p) => personOf(p)) : whoPeople);
+          out.push({
+            key: hub ? one.key : b.key,
+            name: hub ? one.name : b.title,
+            beat: b.key,
+            place: hub ? (one.note || null) : ((one && one.note) || b.place || null),
+            made: low(nfm.made_at) === 'table' ? 'table' : 'prep',
+            hub: hub ? b.key : null,
+            contingency: Boolean(b.contingency),
+            people: uniqBy([...own, ...block.people], (p) => p.note || p.name),
+            things: uniqBy([...base.things, ...block.things], (x) => x),
+            maps: uniqBy([...base.maps, ...block.maps], (x) => x),
+            handouts: uniqBy([...base.handouts, ...block.handouts, ...(b.handouts || []), ...rows], (x) => x),
+            backdrop: block.backdrop || base.backdrop,
+            sceneNote: b.sceneNote || null,
+          });
+        }
+      }
+      const held = new Set(beats.map((b) => b.sceneNote).filter(Boolean));
+      for (const n of runLong.scenes) {
+        if (held.has(n)) continue;
+        const nfm = fmOf(n);
+        const pk = packageOf(nfm);
+        out.push({
+          key: keyFor(n),
+          name: sceneName(n),
+          beat: null,
+          place: targets(nfm.locations).map((t) => index.resolve(t)).find(Boolean) || pk.things.find((p) => typeOf(p) === 'location') || null,
+          made: low(nfm.made_at) === 'table' ? 'table' : 'prep',
+          hub: null,
+          contingency: false,
+          people: pk.people,
+          things: pk.things,
+          maps: pk.maps,
+          handouts: pk.handouts,
+          backdrop: pk.backdrop,
+          sceneNote: n,
+        });
+      }
+    } catch (err) {
+      warnings.push({ kind: 'scenes-unreadable', note: null, text: `the Stage's scenes could not all be read (${firstLine(err.message)})` });
+    }
+    return out;
   }
 
   // If you run long: never above the chapter. The chapter folder is the chapter note's folder,
