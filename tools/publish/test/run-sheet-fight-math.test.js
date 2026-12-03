@@ -1883,3 +1883,57 @@ test('entryPreview says what the entry did, from the row before and after the re
     'Skull: 12 cut \u2212 DR 0 = 12 \u00d7 4 = 48. HP 11 \u2192 \u221237');
   assert.equal(M.entryPreview(null, { hp: 1 }, { pool: 'hp', kind: 'damage', n: 1 }, GURPS), '');
 });
+
+// Task 13 (the Stage): one note, several foes.
+test('more adds a numbered copy of a named note with its figures', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
+  const gilt1 = start.rows.find((x) => x.note === 'NPCs/Gilt.md');
+  // a named NPC refuses a second by name, but More makes the numbered copy
+  assert.ok(M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows, thresholds: [] }, add: { cast: 'NPCs/Gilt.md' }, idBase: 'j' }).refused);
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows, thresholds: [] }, add: { more: 'NPCs/Gilt.md' }, idBase: 'j' });
+  assert.equal(r.refused, null);
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.rows[0].note, 'NPCs/Gilt.md');
+  assert.equal(r.rows[0].copy, (gilt1.copy || 1) + 1);
+  assert.equal(r.rows[0].ac, gilt1.ac);
+  assert.equal(r.rows[0].hp, gilt1.hp);
+  assert.equal(r.rows[0].in, true);
+  // a count makes that many, numbered on
+  const three = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows.concat(r.rows), thresholds: [] }, add: { more: 'NPCs/Gilt.md', count: 2 }, idBase: 'k' });
+  assert.deepEqual(three.rows.map((x) => x.copy), [3, 4]);
+  // nobody to copy, or a PC: refused, nothing made
+  const none = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: [], thresholds: [] }, add: { more: 'NPCs/Gilt.md' }, idBase: 'j' });
+  assert.ok(none.refused);
+  assert.ok(M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows, thresholds: [] }, add: { more: kael }, idBase: 'j' }).refused);
+});
+
+test('a copy keeps the beat figures its first row had', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
+  const imp1 = start.rows.find((x) => x.note === 'Creatures/Imp.md');
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows, thresholds: [] }, add: { more: 'Creatures/Imp.md' }, idBase: 'j' });
+  assert.equal(r.rows[0].foeKey, imp1.foeKey);
+  assert.equal(r.rows[0].hp, imp1.hp);
+});
+
+test('the planned foes of a beat join alone: no PCs, no groups', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'nope', at: 'b1', idBase: 'a' });
+  assert.equal(start.rows.filter((x) => x.kind === 'foe').length, 0);
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: start.rows, thresholds: [] }, add: { beat: 'b1', foesOnly: true }, idBase: 'p' });
+  assert.ok(r.rows.some((x) => x.note === 'Creatures/Wyrm.md'));
+  assert.ok(r.rows.every((x) => x.kind !== 'pc'));
+  assert.deepEqual(r.tick, []);
+  assert.deepEqual(r.groups, []);
+});
+
+test('the planned foes skip a note the fight already holds, once for each', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'nope', at: 'b1', idBase: 'a' });
+  const imp = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: start.rows, thresholds: [] }, add: { cast: 'Creatures/Imp.md' }, idBase: 'i' });
+  const meph = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: start.rows.concat(imp.rows), thresholds: [] }, add: { cast: 'Creatures/Mephit.md' }, idBase: 'm' });
+  const have = start.rows.concat(imp.rows, meph.rows);
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: have, thresholds: [] }, add: { beat: 'b1', foesOnly: true }, idBase: 'p' });
+  assert.equal(r.rows.filter((x) => x.note === 'Creatures/Imp.md').length, 0);
+  assert.equal(r.rows.filter((x) => x.note === 'Creatures/Mephit.md').length, 1, 'the beat plans two; one is there');
+  assert.ok(r.rows.some((x) => x.note === 'Creatures/Wyrm.md'));
+  const again = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: have.concat(r.rows), thresholds: [] }, add: { beat: 'b1', foesOnly: true }, idBase: 'q' });
+  assert.equal(again.rows.length, 0, 'nothing left to offer');
+});

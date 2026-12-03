@@ -756,6 +756,8 @@
     h += statusSelect(r);
     if (ui.other[r.id]) h += `<input class="other" data-fother="${esc(r.id)}" placeholder="${esc(RP.OTHER_STATUS_PLACEHOLDER)}" autocomplete="off" aria-label="A status for ${esc(r.gmName)}, typed">`;
     if (r.kind === 'foe') h += `<button type="button" class="tg ${r.out ? 'on' : ''}" data-fout="${esc(r.id)}" aria-pressed="${!!r.out}">${r.out ? 'Back in' : 'Out'}</button>`;
+    // one more of this note (Stage Task 13): a numbered copy with the same note, portrait and figures
+    if (r.kind === 'foe' && r.note) h += `<button type="button" class="tg" data-fmore="${esc(r.id)}" title="${esc(`One more ${r.name}: a numbered copy with the same figures`)}" aria-label="${esc(`One more ${r.name}`)}">+1</button>`;
     if (tg.deathSaves && (r.kind === 'pc' || r.kind === 'ally') && (r.conds || []).includes('Down')) {
       const ds = r.ds || { s: 0, f: 0 };
       h += `<span class="ds">Saves <button type="button" data-fds="${esc(`${r.id}|s`)}" title="Death save successes (click: one more)">✓${ds.s}</button><button type="button" data-fds="${esc(`${r.id}|f`)}" title="Death save failures (click: one more)">✗${ds.f}</button></span>`;
@@ -2748,7 +2750,7 @@
     // select pressed while a typed number committed lost focus to the page). Controls with an id (the Add box, the
     // count, Roll, Next, the area box…) are found by it.
     focusAttrs: ['data-fini', 'data-fhp', 'data-fmax', 'data-fac', 'data-ffpmax', 'data-fother', 'data-fstatus', 'data-ftick', 'data-fsel',
-      'data-fvis', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
+      'data-fvis', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fmore', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
       'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup', 'data-fq',
       'data-fspend', 'data-fafter', 'data-fjot', 'data-fight', 'data-fplace', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
       'data-fshockset', 'data-fdef', 'data-fpdef', 'data-fretreat', 'data-fman', 'data-fmand', 'data-fmanrow',
@@ -2953,6 +2955,7 @@
     if (d.fight) { startFight(d.fight); return true; }
     if (d.fplace) { fightHere(d.fplace); return true; }
     if (d.faddbeat) { addTo({ beat: d.faddbeat }); return true; }
+    if (d.fmore) { const x = rowById(d.fmore); if (x && x.note) addTo({ more: x.note }); return true; }
     if (d.fafter) { const [row, st] = split(d.fafter); const lf = lastFight(); if (lf) RP.dispatch({ type: 'afterClear', fight: lf.id, row, status: st }); return true; }
     if (t.id === 'fAfterAll') { const lf = lastFight(); if (lf) RP.dispatch({ type: 'afterClearAll', fight: lf.id }); return true; }
     if (!f) return false;
