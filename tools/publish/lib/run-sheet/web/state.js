@@ -11,11 +11,11 @@
 //
 // The fight (plan 5b) lives here too: fight-math.js holds its pure helpers and fight.js its handlers, which
 // `reduce` takes as its own. In a page both load before this file; under node it requires them. show.js
-// (what the GM shows the players) joins the same way.
+// (what the GM shows the players) and stage-state.js (the Stage's scenes) join the same way.
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./fight-math'), require('./fight'), require('./show'));
-  else root.RunSheetState = factory(root.RunSheetFightMath, root.RunSheetFight, root.RunSheetShow);
-}(typeof self !== 'undefined' ? self : this, function (FM, Fight, Show) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./fight-math'), require('./fight'), require('./show'), require('./stage-state'));
+  else root.RunSheetState = factory(root.RunSheetFightMath, root.RunSheetFight, root.RunSheetShow, root.RunSheetStage);
+}(typeof self !== 'undefined' ? self : this, function (FM, Fight, Show, Stage) {
   const APPLIED_KEEP = 500;
   const POINT_MARKS = ['landed', 'missed', 'overtaken'];
 
@@ -400,7 +400,8 @@
       s.end.longRestAt = at;
     },
   };
-  Object.assign(HANDLERS, Fight.FIGHT_HANDLERS, Show.SHOW_HANDLERS);
+  Object.assign(HANDLERS, Fight.FIGHT_HANDLERS, Show.SHOW_HANDLERS, Stage.STAGE_HANDLERS);
+  Stage.link(HANDLERS);
 
   // Whether the running fight is at a place beat, or has it behind a panel.
   const placeInFight = (s, key) => Boolean(s.fight && (s.fight.beat === key || (s.fight.backdrop && s.fight.backdrop.place === key)));
