@@ -102,6 +102,17 @@ STAT_PAIR_RE = re.compile(
     r"FP|Will|Per|Str|Dex|Con|Int|Wis|Cha)\b"
     rf"(?:[*_]{{0,2}}\s*\((?i:{STAT_GLOSS})\b[^()\n]{{0,24}}\))?"
     r"[^\w\n]{0,8}[+-]?\d+")
+# A score table written across its header row (#973): the stats' names in
+# the header, a number under each in the row below.
+STAT_NAME_RE = re.compile(
+    r"^(?:STR|CON|SIZ|DEX|APP|POW|EDU|INT|WIS|CHA|ST|DX|IQ|HT|HP|AC|MP|SAN|"
+    r"FP|Will|Per)$", re.I)
+SCORE_CELL_RE = re.compile(r"^[+\-\u2212]?\d+")
+# A FitD NPC's profile (`shared/templates/npc-stats/fitd.md`): its bold
+# labels, each with something after it up to the next `·` or label.
+FITD_FIELD_RE = re.compile(
+    r"\*\*(Drives|Traits|Tier|Quality|Scale|Good at|Harm / threat):?\*\*:?"
+    r"[ \t]*([^\n*·]*)", re.I)
 NUMBER_RE = re.compile(r"(?<![\w.])[+-]?\d+(?:\.\d+)?%?")
 # A block with this many numbers of its own is more than a stock name.
 OWN_NUMBERS = 6
@@ -122,6 +133,43 @@ def _short(text: str, width: int = 70) -> str:
 
 def _is_true(value: Any) -> bool:
     return value is True or str(value).strip().lower() in TRUE_WORDS
+
+
+def _cells(line: str) -> list[str] | None:
+    """The cells of a table row, bold and glosses dropped, else None."""
+    m = TABLE_ROW_RE.match(line)
+    if not m or TABLE_RULE_RE.match(line):
+        return None
+    return [GLOSS_RE.sub("", c.strip()).strip("*_ ")
+            for c in m.group(1).split("|")]
+
+
+def _column_scores(text: str) -> bool:
+    """A score table written across its header row: three or more different
+    stat names in a header row, and a number under at least three of them
+    in the row below (`| STR | CON | DEX |` over `| 50 | 60 | 65 |`)."""
+    lines = text.splitlines()
+    for at, line in enumerate(lines[:-1]):
+        head = _cells(line)
+        if not head:
+            continue
+        names = {c.upper() for c in head if STAT_NAME_RE.match(c)}
+        if len(names) < 3:
+            continue
+        below = next((c for c in map(_cells, lines[at + 1:at + 3]) if c), None)
+        if below and sum(1 for n, v in zip(head, below)
+                         if STAT_NAME_RE.match(n)
+                         and SCORE_CELL_RE.match(v)) >= 3:
+            return True
+    return False
+
+
+def _fitd_profile(text: str) -> bool:
+    """A filled FitD profile: three of the template's labelled fields with
+    something written after them (not a `{field}` left as it came)."""
+    filled = {m.group(1).lower() for m in FITD_FIELD_RE.finditer(text)
+              if m.group(2).strip() and "{" not in m.group(2)}
+    return len(filled) >= 3
 
 
 def _blank_table(text: str, scores_only: bool = False) -> bool:
@@ -272,8 +320,11 @@ def classify(text: str, system: str | None = None,
         rest = rest.replace(block, "")
     # a sheet of its own outside the stat headings, whatever its heading
     # (#943): an old stock line under `### Stats` does not hide it
-    sheet = len({m.group(1).upper() for m in
-                 STAT_PAIR_RE.finditer(COMMENT_RE.sub("", rest))}) >= 3
+    outside = COMMENT_RE.sub("", rest)
+    sheet = (len({m.group(1).upper() for m in
+                  STAT_PAIR_RE.finditer(outside)}) >= 3
+             or _column_scores(outside)
+             or (system == "fitd" and _fitd_profile(outside)))
     if found:
         verdicts = [_section_verdict(block, system, exists)
                     for block in found]
