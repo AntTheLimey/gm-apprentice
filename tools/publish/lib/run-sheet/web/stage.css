@@ -84,6 +84,7 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .vgrip:hover, .vgrip.on { background: color-mix(in srgb, var(--lamp) 30%, transparent); }
 
 /* ⟨ Wide: the right column spreads over the middle while it is read; the middle keeps its size under it */
+.grid3.rwide .right .vgrip { display: none; }
 .grid3.rwide .right { position: absolute; right: 0; top: 0; bottom: 0; width: min(70vw, 980px); z-index: 20; box-shadow: -20px 0 40px #0005; }
 
 /* the middle: the live panels over the selected scene's details, a divider between */

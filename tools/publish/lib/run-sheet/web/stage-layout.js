@@ -38,7 +38,7 @@
   }
   function flag(cls, on) {
     grid.classList.toggle(cls, on);
-    L[cls] = on;
+    if (on) L[cls] = true; else delete L[cls];
     if (cls === 'rwide') $('#rwide').textContent = on ? '⟩ Back' : '⟨ Wide';
   }
 
@@ -46,6 +46,8 @@
   function dragging(handle, onMove, onEnd) {
     handle.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      // Wide spreads the right column over the middle: its width then is not the column's own, never to be kept
+      if (handle.dataset.side === 'r' && grid.classList.contains('rwide')) return;
       e.preventDefault();
       try { handle.setPointerCapture(e.pointerId); } catch (err) { /* no capture: moves still reach the handle */ }
       handle.classList.add('on');
