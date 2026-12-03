@@ -165,6 +165,38 @@ describe('showing things to the players', () => {
     assert.deepEqual(act(s, { type: 'panelPart', part: 'pcs', on: false }).panels, s.panels);
   });
 
+  it('panelPart reviews: All off is hidden to both pages; a Show or a PC moving in brings it back; the last PC leaving resets the switches; Hide and ✕ start afresh', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const view = (st) => forPlayers(model, st, { picId: () => 'id' });
+    let s = move(fresh(), ADA, FIGHT);
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'all', on: false });
+    assert.equal(Show.groupsOf(model, s, { open: true })[0].hidden, true, 'the GM page reads All off as off, as the players\' view does');
+    // a person Shown brings the panel back with its NPCs on: what the GM reveals, the players see
+    s = act(s, { type: 'panelPart', group: FIGHT.key, part: 'npcs', on: false });
+    let t = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true });
+    assert.equal(t.panels[FIGHT.key].allOff, undefined);
+    assert.equal(t.panels[FIGHT.key].npcsOff, undefined);
+    assert.equal(view(t).panels[0].people.length, 1);
+    // a picture or place Shown, or the panel opened, brings it back too
+    assert.equal(act(s, { type: 'backdrop', group: FIGHT.key, note: GATE }).panels[FIGHT.key].allOff, undefined);
+    assert.equal(act(s, { type: 'openPanel', group: FIGHT.key }).panels[FIGHT.key].allOff, undefined);
+    // a PC moving in brings an All-off panel back
+    t = act(s, { type: 'panelPart', group: FIGHT.key, part: 'pcs', on: false });
+    t = move(t, BEN, FIGHT);
+    assert.equal(t.panels[FIGHT.key].allOff, undefined);
+    assert.equal(t.panels[FIGHT.key].pcsOff, true, 'PCs off stays while the scene is played');
+    // the last PC leaving (moved on, or unplaced) resets the switches
+    t = move(move(t, ADA, HUB, SPOT1), BEN, HUB, SPOT1);
+    assert.equal(t.panels[FIGHT.key].pcsOff, undefined);
+    t = act(move(fresh(), ADA, FIGHT), { type: 'panelPart', group: FIGHT.key, part: 'npcs', on: false });
+    t = act(t, { type: 'move', pc: ADA, to: 'off' });
+    assert.equal(t.panels[FIGHT.key].npcsOff, undefined);
+    // Hide and ✕ start the panel afresh, switches and all
+    t = act(move(fresh(), ADA, FIGHT), { type: 'panelPart', group: FIGHT.key, part: 'pcs', on: false });
+    assert.equal(act(t, { type: 'hideBeat', group: FIGHT.key }).panels[FIGHT.key].pcsOff, undefined);
+    assert.equal(act(t, { type: 'closePanel', group: FIGHT.key }).panels[FIGHT.key].pcsOff, undefined);
+  });
+
   it('a PC placed by accident comes off the scene to Not placed yet (Ant, 2026-12-02)', () => {
     let s = move(move(fresh(), ADA, FIGHT), BEN, FIGHT);
     s = act(s, { type: 'move', pc: BEN, to: 'off' });

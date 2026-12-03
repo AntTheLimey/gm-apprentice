@@ -35,8 +35,8 @@
           return at === slot.spot;
         }).map((p) => p.note);
         // `hidden` (Ant, Session 17): the GM took it off the players' screen with PCs still there; the page lists it to bring
-        // back, the players' view leaves it out
-        if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs, ...(isObj(asked[slot.key]) && asked[slot.key].hidden === true ? { hidden: true } : {}) });
+        // back, the players' view leaves it out. All off (panelPart) is the same to both pages: one rule (both reviews)
+        if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs, ...(isObj(asked[slot.key]) && (asked[slot.key].hidden === true || asked[slot.key].allOff === true) ? { hidden: true } : {}) });
       }
     }
     return groups;
@@ -72,6 +72,10 @@
         // Shown puts the panel up, PCs placed there or not: the GM's Show is the act that puts something on the screen
         p.open = true;
         delete p.hidden;
+        // the GM's Show is the reveal: the panel and its NPCs come back on (both reviews: a person Shown on a panel with
+        // NPCs or All off was marked seen, and named in the order, while the players saw nothing)
+        delete p.allOff;
+        delete p.npcsOff;
         markShown(s, a.note, at);
       } else p.people = p.people.filter((x) => x !== a.note);
     },
@@ -89,6 +93,8 @@
       p.placeOff = false;
       p.open = true;
       delete p.hidden;
+      delete p.allOff;
+      if ((Array.isArray(a.people) ? a.people : []).length) delete p.npcsOff;
     },
     // A beat's Hide (#952): what the GM put on its panel comes off, and its place. Nobody standing there, the panel goes;
     // PCs there, it comes off the players' screen too (Ant, Session 17: a PC not shown is simply not shown), kept bare and
@@ -112,7 +118,7 @@
       const p = panelOf(s, a.group);
       p.backdrop = typeof a.note === 'string' && a.note ? a.note : null;
       // a picture or place Shown puts the panel up, as a person Shown does
-      if (p.backdrop) { p.open = true; delete p.hidden; }
+      if (p.backdrop) { p.open = true; delete p.hidden; delete p.allOff; }
     },
     // What a panel shows the players, part by part (Ant, 2026-12-02: "show/hide the PCs, the NPCs, or everything"):
     // `part` pcs, npcs or all, `on` false to hide it. Only the asking changes: who stands there and what was Shown are
@@ -137,6 +143,7 @@
       if (p.open !== true) { p.people = []; if (!a.place) p.backdrop = null; }
       p.open = true;
       delete p.hidden;
+      delete p.allOff;
       // its place, when the page names it: shown again if Place on panel had it off, and the players have seen it,
       // so wrap-up can offer to publish it
       if (typeof a.place === 'string' && a.place) { p.placeOff = false; markShown(s, a.place, at); }

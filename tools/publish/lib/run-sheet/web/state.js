@@ -123,13 +123,27 @@
 
   // Each handler changes the (already cloned) state `s`. `a.id` is made by the page; fields beyond
   // the action's own words (titles, text) are the words to keep for an orphan or the Log.
+  // A panel's PCs / NPCs / All switches (panelPart) are for the scene being played: the last PC leaving a panel that is not
+  // up by itself resets them, so a place returned to later starts as it was shown (review).
+  function clearLeftSwitches(s, key) {
+    const p = s.panels && s.panels[key];
+    if (!p || typeof p !== 'object' || p.open === true) return;
+    const stays = Object.values(s.positions || {}).some((x) => x && !x.off && (x.spot === key || (!x.spot && x.beat === key) || x.beat === key));
+    if (stays) return;
+    delete p.pcsOff; delete p.npcsOff; delete p.allOff;
+  }
   const HANDLERS = {
     setTitle(s, a) { s.title = cleanTitle(a.title); },
     move(s, a, at) {
       if (!a.pc) return;
       const to = a.to;
       // #961: no Off-screen; an old page's 'off' leaves the PC not placed
-      if (to === 'off' || (to && to.off)) { delete s.positions[a.pc]; return; }
+      if (to === 'off' || (to && to.off)) {
+        const was = s.positions[a.pc];
+        delete s.positions[a.pc];
+        if (was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
+        return;
+      }
       if (!to || !to.beat) return;
       const was = s.positions[a.pc];
       s.positions[a.pc] = { beat: to.beat, spot: to.spot || null };
@@ -138,6 +152,9 @@
       const joins = to.spot || to.beat;
       const moved = !was || was.off || was.beat !== to.beat || (was.spot || null) !== (to.spot || null);
       if (moved && s.panels && s.panels[joins] && s.panels[joins].hidden) delete s.panels[joins].hidden;
+      // and from All off too (review: an hour later the party came back and its panel never showed)
+      if (moved && s.panels && s.panels[joins]) delete s.panels[joins].allOff;
+      if (moved && was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
       if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at };
       // a hub's spot keeps its own first arrival, for the Table Log's Places the party went (Task 13 proof)
       const v = s.visited[to.beat];

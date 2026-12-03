@@ -443,6 +443,13 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
       p = await viewOf(page, 'v.panels.length === 1 && v.panels[0].pcs.length === 0 && v.panels[0].people.length > 0');
       await page.waitFor(`document.querySelector('${sw('pcs')}').getAttribute('aria-pressed') === 'false'`);
       await shot(page, 'panel-pcs-off-1449');
+      // from the keyboard: focused and pressed with Enter, the redraw keeps the switch focused (both reviews)
+      await page.evaluate(`document.querySelector('${sw('pcs')}').focus()`);
+      await page.key('Enter');
+      await viewOf(page, `v.panels[0].pcs.length === ${pcsAt}`);
+      await page.waitFor(`document.activeElement && document.activeElement.dataset.pfocus === 'pcs:${b.key}'`);
+      await page.key('Enter');
+      await viewOf(page, 'v.panels[0].pcs.length === 0');
       // NPCs off too, then both back
       await click(page, sw('npcs'));
       await viewOf(page, 'v.panels[0].pcs.length === 0 && v.panels[0].people.length === 0');

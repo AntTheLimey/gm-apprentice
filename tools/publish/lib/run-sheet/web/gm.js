@@ -765,9 +765,11 @@
     return null;
   }
 
+  // Whether a PC is ticked into the running fight.
+  const inFightNow = (note) => Boolean(G.state.fight && Array.isArray(G.state.fight.rows) && G.state.fight.rows.some((r) => r && r.note === note && r.in));
   // ------------------------------------------------------------------ drawing
   function focusKey(el) {
-    const own = ['data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback'];
+    const own = ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback'];
     for (const a of own.concat(...parts.map((p) => p.focusAttrs || []))) {
       const v = el.getAttribute(a);
       if (v) return `[${a}="${CSS.escape(v)}"]`;
@@ -1500,7 +1502,7 @@
         // the group standing here can be moved on, to any place (F13)
         const position = spot ? spot.key : b.key;
         const move = gs.some((g) => g.key === position) ? moveBoxHTML(position, 'here') : '';
-        return `<div class="here-strip">${label ? `<span class="sl">${label}</span>` : 'Here:'} ${pcs().map((p) => `<button class="pcb ${at.includes(p) ? 'on' : ''}" data-move="${esc(p.note)}" data-to="${esc(to)}" type="button" title="${at.includes(p) ? `${esc(p.name)} is here. Click: take them off this scene (not placed)` : `Put ${esc(p.name)} here`}" aria-pressed="${at.includes(p)}">${face(p.note)}${esc(first(p.name))}</button>`).join('')} <button data-all="${esc(to)}" type="button">Everyone</button>${own ? `<span class="pv-btns">${own}</span>` : ''}${move}</div>`;
+        return `<div class="here-strip">${label ? `<span class="sl">${label}</span>` : 'Here:'} ${pcs().map((p) => `<button class="pcb ${at.includes(p) ? 'on' : ''}" data-move="${esc(p.note)}" data-to="${esc(to)}" type="button" data-pfocus="pcb:${esc(p.note)}:${esc(spot ? spot.key : b.key)}" title="${at.includes(p) ? (inFightNow(p.note) ? `${esc(p.name)} is here, in the running fight: end the fight or tick them out before taking them off` : `${esc(p.name)} is here. Click: take them off this scene (not placed)`) : `Put ${esc(p.name)} here`}" aria-pressed="${at.includes(p)}">${face(p.note)}${esc(first(p.name))}</button>`).join('')} <button data-all="${esc(to)}" type="button">Everyone</button>${own ? `<span class="pv-btns">${own}</span>` : ''}${move}</div>`;
       };
       h += hub ? b.spots.map((s) => strip(s, s.note ? link(s.note, s.name) : esc(s.name))).join('') : strip(null, '');
     }
@@ -1934,7 +1936,10 @@
     return `${none}<ul class="pvlist">${gs.map((g) => {
       const pn = panelOf(g.key);
       // taken off with PCs still there (Ant, Session 17): named, with Show to put it back
-      if (!upKeys.has(g.key)) return `<li class="off">${esc(groupLabel(g.key, d))} <span class="note">· off the players' screen</span> <button type="button" class="mini" data-popen="${esc(g.key)}" title="Put this panel back on the players' screen">Show</button></li>`;
+      // All off (panelPart) is listed the same way, its switch the way back (Show would clear what was on it)
+      if (!upKeys.has(g.key)) return pn.allOff === true
+        ? `<li class="off">${esc(groupLabel(g.key, d))} <span class="note">· off the players' screen</span> <span class="ptogs"><button type="button" class="mini ptog" data-ppart="all" data-pg="${esc(g.key)}" data-pfocus="all:${esc(g.key)}" aria-pressed="false" title="This whole panel: hidden. Click: show it as it was">All</button></span></li>`
+        : `<li class="off">${esc(groupLabel(g.key, d))} <span class="note">· off the players' screen</span> <button type="button" class="mini" data-popen="${esc(g.key)}" title="Put this panel back on the players' screen">Show</button></li>`;
       const typed = pn.backdrop ? G.state.improvised.find((i) => i.key === pn.backdrop && i.newPlace) : null;
       const back = pn.backdrop ? ` · <span class="muted">behind:</span> ${esc(typed ? typed.title : showableMaps().includes(pn.backdrop) ? mapName(pn.backdrop) : nameOf(pn.backdrop))}` : '';
       // a place up by itself says so, and it, or a panel held open after its PCs left, comes off with ✕ (#914)
@@ -1943,11 +1948,14 @@
       // one ✕ a panel (Ant, Session 17: two ✕ read as the same, and a panel PCs stood at had none): it all comes off
       const close = inFight ? ' <span class="note">· in the fight</span>' : ` <button type="button" class="mini" data-pclose="${esc(g.key)}" title="Take this panel off the players' screen">✕</button>`;
       // what the players see on it, part by part: PCs, NPCs, or all of it (Ant, 2026-12-02); All stays on in a fight
-      const tog = (part, key, label, title) => {
+      // the fight's own turn order still names everyone in it; All waits for the fight to end (both reviews)
+      const tog = (part, key, label, title, held) => {
         const on = pn[key] !== true;
-        return `<button type="button" class="mini ptog ${on ? 'on' : ''}" data-ppart="${part}" data-pg="${esc(g.key)}" aria-pressed="${on}" title="${title}${on ? ': on the players\' screen. Click: hide' : ': hidden. Click: show'}">${label}</button>`;
+        const says = held ? `${title}: the fight shows on this panel${on ? '' : ', hidden again once it ends'}` : `${title}${on ? ': on the players\' screen. Click: hide' : ': hidden. Click: show'}`;
+        return `<button type="button" class="mini ptog ${on ? 'on' : ''}" data-ppart="${part}" data-pg="${esc(g.key)}" data-pfocus="${part}:${esc(g.key)}" aria-pressed="${on}"${held ? ' disabled' : ''} title="${says}">${label}</button>`;
       };
-      const parts = `<span class="ptogs">${tog('pcs', 'pcsOff', 'PCs', 'The PCs\' faces')}${tog('npcs', 'npcsOff', 'NPCs', 'The NPCs and creatures')}${inFight ? '' : tog('all', 'allOff', 'All', 'This whole panel')}</span>`;
+      const ord = inFight ? ' (the turn order still lists them)' : '';
+      const parts = `<span class="ptogs">${tog('pcs', 'pcsOff', 'PCs', `The PCs' faces${ord}`)}${tog('npcs', 'npcsOff', 'NPCs', `The NPCs and creatures${ord}`)}${tog('all', 'allOff', 'All', 'This whole panel', inFight)}</span>`;
       return `<li class="${g.key === f ? 'focus' : ''}"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a>${alone}${g.key === f ? ' <span class="note">· Show goes here</span>' : ''}${back}${close}${parts}</li>`;
     }).join('')}</ul>`;
   }
@@ -2968,7 +2976,8 @@
     if (d.movenew !== undefined) { moveGroup(d.moveg, { name: d.movenew }); return; }
     // a PC already here, clicked again, comes off the scene to Not placed yet (Ant, 2026-12-02: placed by accident,
     // nowhere to put them yet); the state's move to 'off' is that
-    if (d.move && t.classList.contains('pcb') && t.getAttribute('aria-pressed') === 'true') { act({ type: 'move', pc: d.move, to: 'off' }); return; }
+    // never while they are ticked into the running fight: the players' turn order would go with their panel (both reviews)
+    if (d.move && t.classList.contains('pcb') && t.getAttribute('aria-pressed') === 'true') { if (!inFightNow(d.move)) act({ type: 'move', pc: d.move, to: 'off' }); return; }
     if (d.move) { const to = JSON.parse(d.to); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'move', pc: d.move, to }); return; }
     if (d.all) { const to = JSON.parse(d.all); G.ui.focus = to.beat; touch(to.spot || to.beat); act({ type: 'moveAll', pcs: pcs().map((p) => p.note), to }); return; }
     if (d.wpick) {
