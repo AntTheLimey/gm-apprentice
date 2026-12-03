@@ -510,7 +510,7 @@ describe('run sheet server', () => {
     const r = await req(run.port, 'GET', '/api/record');
     assert.strictEqual(r.status, 200);
     // 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual((r.json.text.match(/^## /gm) || []).length, 18);
+    assert.strictEqual((r.json.text.match(/^## /gm) || []).length, 19);
     assert.match(r.json.text, /## Points landed\n\n- The Gate: the tracks/);
   });
 
