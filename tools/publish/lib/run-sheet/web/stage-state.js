@@ -53,7 +53,8 @@
   function fingerprint(c) {
     const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice().sort() : []);
     const o = c && typeof c === 'object' ? c : {};
-    const text = JSON.stringify([String(o.name || ''), String(o.place || ''), list(o.people), list(o.hidden), list(o.things), String(o.backdrop || '')]);
+    // once a scene is saved its note keeps the name it was saved under: renaming it later is not an unsaved change
+    const text = JSON.stringify([o.savedTo ? '' : String(o.name || ''), String(o.place || ''), list(o.people), list(o.hidden), list(o.things), String(o.backdrop || '')]);
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return h.toString(16);
@@ -179,5 +180,19 @@
     },
   };
 
-  return { STAGE_HANDLERS, fingerprint, link(handlers) { move = handlers.move; } };
+  // After any action: a scene whose panel was open and no longer is (▶ off, a panel's ✕, Hide, whatever route) is no longer
+  // shown as the place alone nor without its picture. `prev` is the state before the action.
+  function settle(prev, s) {
+    if (!isObj(s.scenes) || !isObj(prev && prev.panels)) return;
+    for (const [key, c] of Object.entries(s.scenes)) {
+      if (!isObj(c) || !(c.alone || c.pictureOff)) continue;
+      if (!isObj(prev.panels[key]) || prev.panels[key].open !== true) continue;
+      if (isObj(s.panels) && isObj(s.panels[key]) && s.panels[key].open === true) continue;
+      if (c.alone && isObj(s.panels) && isObj(s.panels[key])) { delete s.panels[key].pcsOff; delete s.panels[key].npcsOff; }
+      c.alone = false;
+      c.pictureOff = false;
+    }
+  }
+
+  return { STAGE_HANDLERS, settle, fingerprint, link(handlers) { move = handlers.move; } };
 }));

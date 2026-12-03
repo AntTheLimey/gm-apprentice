@@ -1045,7 +1045,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
               } catch { return 'entity'; }
             };
             const cmds = sceneSaveCommands(scene, modelScene, session, { kindOf });
-            const rev = fingerprint(scene);
+            const rev = fingerprint({ ...scene, savedTo: scene.savedTo || true }); // the name stays out once a note is made
             const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog, onCreated: (p) => dispatch(p) });
             if (!r.ok) { json(res, 409, { error: r.error }); return; }
             dispatch(r.path, rev);

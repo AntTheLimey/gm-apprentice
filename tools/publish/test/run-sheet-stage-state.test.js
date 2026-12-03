@@ -268,6 +268,23 @@ describe('the place alone, and no picture', () => {
     assert.equal(s.panels[SPOT1].backdrop, 'Maps/Quay.png');
   });
 
+  it('the place alone and no picture end when the panel closes by any route', () => {
+    let s = act(up(), { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    s = act(s, { type: 'scenePictureOff', key: SPOT1, off: true });
+    s = act(s, { type: 'closePanel', group: SPOT1 });
+    assert.equal(s.scenes[SPOT1].alone, false);
+    assert.equal(s.scenes[SPOT1].pictureOff, false);
+    // set on a scene not up it holds until the scene goes up
+    const t = act(fresh(), { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    assert.equal(t.scenes[SPOT1].alone, true);
+  });
+
+  it('once saved, a rename is not an unsaved change', () => {
+    const { fingerprint } = require('../lib/run-sheet/web/stage-state');
+    assert.notEqual(fingerprint({ name: 'A' }), fingerprint({ name: 'B' }));
+    assert.equal(fingerprint({ name: 'A', savedTo: 'x.md' }), fingerprint({ name: 'B', savedTo: 'x.md' }));
+  });
+
   it('both ignore an action with no key', () => {
     const s = fresh();
     assert.deepEqual(act(s, { type: 'scenePlaceAlone', on: true }).scenes, s.scenes);
