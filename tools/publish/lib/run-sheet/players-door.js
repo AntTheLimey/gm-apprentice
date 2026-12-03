@@ -6,6 +6,7 @@
 const http = require('node:http');
 const os = require('node:os');
 
+// It relies on Node's default HTTP request limits (header size and timeouts): it is for a home network, not the internet.
 const allowed = (p) => p === '/players' || p.startsWith('/players/') || p.startsWith('/api/players/');
 
 // True for a request target the door passes on: an origin-form path whose decoded form stays inside the players' half.

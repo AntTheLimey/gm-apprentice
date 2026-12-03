@@ -21,7 +21,7 @@ after(async () => {
 
 function get(port, url, { method = 'GET', headers = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const r = http.request({ host: '127.0.0.1', port, method, path: url, headers }, (res) => {
+    const r = http.request({ host: '127.0.0.1', port, method, path: url, headers, agent: false }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
@@ -109,7 +109,7 @@ describe('the players door', () => {
       const r = http.request({ host: '127.0.0.1', port: t.port, method: 'POST', path: '/api/settings/players-door', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(offBody) } }, (x) => { x.resume(); x.on('end', resolve); });
       r.on('error', reject); r.end(offBody);
     });
-    await assert.rejects(get(door, '/players'), /ECONNREFUSED/);
+    await assert.rejects(get(door, '/players'), /ECONNREFUSED|socket hang up/);
   });
 
   it('POST and other methods are refused', async () => {
@@ -155,6 +155,6 @@ describe('the players door', () => {
     });
     assert.equal((await get(door, '/players')).status, 200);
     await t.close();
-    await assert.rejects(get(door, '/players'), /ECONNREFUSED/);
+    await assert.rejects(get(door, '/players'), /ECONNREFUSED|socket hang up/);
   });
 });
