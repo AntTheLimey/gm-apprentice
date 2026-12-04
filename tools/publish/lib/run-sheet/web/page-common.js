@@ -91,16 +91,30 @@
   // The action a point's box (`data-pt`) or one of its small buttons (`data-ptalt`, `data-ptkey`) sends: the box goes
   // unmarked to landed and any mark back to none; a button sets its mark, or none when the point already has it. The
   // Table Log line is written from the action's beat title and the point's words. Null for anything else.
+  // A beat's point, or a hub place's own (`beat.spots[].points[]`): the point and the place it belongs to (null for the beat's).
+  function findPoint(beat, key) {
+    if (!beat) return {};
+    const own = (beat.points || []).find((x) => x.key === key);
+    if (own) return { p: own, sp: null };
+    for (const sp of beat.spots || []) {
+      const p = (sp.points || []).find((x) => x.key === key);
+      if (p) return { p, sp };
+    }
+    return {};
+  }
+  // A hub place's point says its place in the Table Log title (`Beat · Place`), as state.js's derive does.
   function pointMark(dataset, state, beats) {
     const d = dataset || {};
     if (!d.pt && !d.ptalt) return null;
     const key = d.pt || d.ptkey;
     const b = (beats || []).find((x) => x.key === d.beat) || null;
-    const p = b && (b.points || []).find((x) => x.key === key);
+    const { p, sp } = findPoint(b, key);
     const cur = (state && state.points && state.points[key] && state.points[key].mark) || '';
     const want = d.pt ? (cur ? '' : 'landed') : (cur === d.ptalt ? '' : d.ptalt);
-    return { type: 'mark', point: key, mark: want, beat: d.beat, beatTitle: b ? b.title : '', text: p ? p.text : '' };
+    return { type: 'mark', point: key, mark: want, beat: d.beat, beatTitle: b ? (sp ? `${b.title} · ${sp.name}` : b.title) : '', text: p ? p.text : '' };
   }
+  // A point's row: its box, its words (a click on them takes the box), and the two small buttons. `st` is its mark.
+  const pointRow = (p, b, st) => `<li class="${st}"><button class="ptb ${st}" data-pt="${esc(p.key)}" data-beat="${esc(b.key)}" type="button" title="${esc(PT_TITLE[st])}" aria-label="${esc(PT_TITLE[st])}">${PT[st]}</button><span class="pt-t">${p.textHtml || esc(p.text)}</span>${ptAltHTML(p, b, st)}</li>`;
 
   // ------------------------------------------------------------------ panels
   // A group's name for the GM: the beat's title, and the spot at a hub (`d` is the derived state: its beats).
@@ -115,5 +129,5 @@
   // The groups of PCs on the players' screen (show.js decides).
   const groups = (model, state) => (SHOW && model && state ? SHOW.groupsOf(model, state) : []);
 
-  return { esc, stem, encodePath, picUrl, words, names, createArm, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, groupLabel, groups };
+  return { esc, stem, encodePath, picUrl, words, names, createArm, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, groupLabel, groups };
 }));

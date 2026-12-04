@@ -132,6 +132,7 @@ section.s > .sbar > h2 { margin: 0; }
 .rail .onesec { display: flex; align-items: center; gap: 6px; margin: 12px 6px 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: .8rem; color: var(--muted); cursor: pointer; }
 h3, h4, h5 { margin: 10px 0 4px; font-size: .95rem; }
 h4.lab { font: 600 .72rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 12px 0 4px; }
+.ptplace { margin: 6px 0 2px; font-weight: 600; color: var(--ink); }
 p { margin: 4px 0; }
 ul { margin: 4px 0; padding-left: 1.2em; }
 blockquote, .ra { margin: 6px 0; padding: 8px 12px; border-left: 3px solid var(--lamp); background: var(--lamp-soft); font-family: var(--display); font-style: italic; }

@@ -957,6 +957,45 @@ describe('more than one place on the players\' screen (#914)', { skip: browserSk
       });
     });
   }
+  // off means off (decision 2), FW: a place panel a fight started on has the same On screen control as any other,
+  // not the words "on the players' screen"; its click takes the panel down and the fight runs on
+  it('a place panel the fight started on keeps its On screen control, and it takes the panel down mid-fight', async () => {
+    const run = await startRec();
+    await withPage({ width: 1449, height: HEIGHT }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      await page.click('#where .wrow [data-wshow]');
+      await settled(page);
+      const slidIn = () => page.waitFor('(() => { const r = document.querySelector("#drawer").getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= 0; })()');
+      const openPlace = async () => {
+        await page.click('#find');
+        await page.type('harb');
+        await page.waitFor('document.querySelector("#findHits [data-findhit]")');
+        await page.key('Enter');
+        await page.waitFor('document.querySelector("#drawer.open h2") && document.querySelector("#drawer h2").textContent === "Harbour District"');
+        await slidIn();
+      };
+      await openPlace();
+      await page.click('#drawer [data-pshowplace]');
+      await settled(page);
+      await page.click('#drawer [data-fplace]');
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
+      let view = await api(run, '/api/players/view');
+      assert.ok(view.panels.find((pn) => !pn.pcs.length).order, 'the order is on Harbour District\'s panel');
+      if (!(await page.evaluate('document.querySelector("#drawer.open") !== null'))) await openPlace();
+      await page.waitFor('document.querySelector("#drawer [data-pclose]")');
+      assert.ok(/On screen/.test(await page.evaluate('document.querySelector("#drawer [data-pclose]").textContent')), 'the control is On screen');
+      assert.ok(!/on the players' screen/.test(await page.evaluate('document.querySelector("#drawer").textContent')), 'not the words');
+      await page.click('#drawer [data-pclose]');
+      // the fight's page has no #where: wait on the save alone
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === 'Saved' && p.pending === 0 && p; })()`);
+      view = await api(run, '/api/players/view');
+      assert.strictEqual(view.panels.filter((pn) => !pn.pcs.length).length, 0, 'Harbour District is down');
+      assert.ok((await probe(page)).fight, 'the fight runs on');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
 });
 
 // #913, by real input: the rows act. People's Show starts at the person's last known place and moves them when Shown

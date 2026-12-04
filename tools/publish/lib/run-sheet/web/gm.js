@@ -1324,7 +1324,7 @@
 
   // A point's box (and its words) marks it landed, and any mark goes back with one click (audit S7); missed and
   // overtaken have a small button each, and a second click on the same one clears it.
-  const { PT, PT_TITLE, ptAltHTML } = PC;
+  const { PT_TITLE, ptAltHTML } = PC;
 
   // Show who (#982): a placed companion the players have not seen goes up by its unseen word; this tells them who it is. Only
   // where its tile is on the players' screen now: a PC stands at its slot, and that panel is not hidden, All off or PCs off
@@ -1397,12 +1397,16 @@
       h += `<div class="picrow"><span class="lab">Show the players</span>${bp.map((p) => `<span class="pic"><img src="/vault/${esc(p.split('/').map(encodeURIComponent).join('/'))}" alt="">${picBtn(p, group)}</span>`).join('')}</div>`;
     }
     if (b.contingency) h += `<div class="kv"><b>Trigger</b><span>${b.triggerHtml || esc(b.trigger || '')}</span></div>${b.thenHtml || ''}`;
-    // 2 Points to land
-    if ((b.points || []).length) {
-      h += `<h4 class="lab">Points to land</h4><ul class="pts">${b.points.map((p) => {
-        const st = (G.state.points[p.key] && G.state.points[p.key].mark) || '';
-        return `<li class="${st}"><button class="ptb ${st}" data-pt="${esc(p.key)}" data-beat="${esc(b.key)}" type="button" title="${esc(PT_TITLE[st])}" aria-label="${esc(PT_TITLE[st])}">${PT[st]}</button><span class="pt-t">${p.textHtml || esc(p.text)}</span>${ptAltHTML(p, b, st)}</li>`;
-      }).join('')}</ul>`;
+    // 2 Points to land: a hub place's own first (each under its place's name), then the beat's ("Anywhere here" once a place has some)
+    {
+      const marks = G.state.points || {};
+      const list = (pts) => `<ul class="pts">${pts.map((p) => PC.pointRow(p, b, (marks[p.key] && marks[p.key].mark) || '')).join('')}</ul>`;
+      const placed = (b.spots || []).filter((s) => (s.points || []).length);
+      if (placed.length || (b.points || []).length) {
+        h += '<h4 class="lab">Points to land</h4>';
+        for (const s of placed) h += `<p class="ptplace">${s.note ? link(s.note, s.name) : esc(s.name)}</p>${list(s.points)}`;
+        if ((b.points || []).length) h += `${placed.length ? '<p class="ptplace">Anywhere here</p>' : ''}${list(b.points)}`;
+      }
     }
     // 3 Who's here
     h += `<h4 class="lab">Who's here</h4>${whoHTML(b, d)}`;
@@ -1506,8 +1510,8 @@
     const mine = ps.find((g) => g.key === key || groupPlaceNote(g) === p);
     let h = '';
     if (mine) {
-      const inFight = Boolean(G.state.fight && (G.state.fight.groups || []).includes(mine.key));
-      h += panelOf(mine.key).open === true && !mine.pcs.length && !inFight
+      // off means off (decision 2): a panel a fight started on is taken down like any other
+      h += panelOf(mine.key).open === true && !mine.pcs.length
         ? `<button type="button" class="on" data-pclose="${esc(mine.key)}" aria-pressed="true" title="On the players' screen as its own panel. Click: take it off">On screen ✓</button>`
         : '<span class="note">on the players\' screen</span>';
     } else if (key) h += `<button type="button" data-pshowplace="${esc(p)}" title="Put this place up on the players' screen as its own panel, beside the others">Show</button>`;

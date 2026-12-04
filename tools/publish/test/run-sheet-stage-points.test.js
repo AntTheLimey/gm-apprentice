@@ -137,6 +137,23 @@ describe('the one mark action', () => {
   });
 });
 
+describe('one source with the run sheet (page-common.js)', () => {
+  const PC = require('../lib/run-sheet/web/page-common');
+  it('a Stage mark and row are a / mark and row: the same functions, for a beat point and a hub place\'s', () => {
+    const bs = derived(state0()).beats;
+    for (const [p, b] of [[road.points[0], road], [chapel.points[0], hub]]) {
+      const d = { pt: p.key, beat: b.key };
+      assert.deepEqual(SP.markAction(bs, {}, d), PC.pointMark(d, { points: {} }, bs));
+      for (const m of ['', 'landed', 'missed', 'overtaken']) assert.equal(SP.rowHtml(p, b, m ? { [p.key]: { mark: m } } : {}), PC.pointRow(p, b, m));
+    }
+  });
+  it('the labels and symbols are page-common\'s own, not copies', () => {
+    assert.strictEqual(SP.PT, PC.PT);
+    assert.strictEqual(SP.PT_TITLE, PC.PT_TITLE);
+    assert.strictEqual(SP.PT_ALT, PC.PT_ALT);
+  });
+});
+
 describe('the row', () => {
   it('is the run sheet\'s: a box with its three states, the words, the two small buttons', () => {
     const p = road.points[1];

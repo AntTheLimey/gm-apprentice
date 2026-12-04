@@ -302,19 +302,9 @@
   }
 
   // ------------------------------------------------------------------ the seam
-  // The Stage's one rule for a note's name, the run sheet's own (gm.js rawNameOf + spaced): the record's display name, the
-  // PC's, the cast's, the note's title, else its file stem; a name that is only the file's stem reads as words (#950, never
-  // `Charles_Ashworth`). Every person's name on the Stage goes through this.
-  const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
-  function nameOf(p) {
-    const m = G.model || {};
-    const n = (m.notes && m.notes[p]) || (m.placeNotes && m.placeNotes[p]) || null;
-    const rec = m.record && m.record.names && m.record.names[p];
-    const pc = (m.pcs || []).find((x) => x.note === p);
-    const cast = (m.cast || []).find((c) => c.note === p);
-    const raw = rec || (pc && pc.name) || (cast && cast.name) || (n && (n.title || n.name)) || stemOf(p);
-    return typeof raw === 'string' && raw === stemOf(p) ? raw.replace(/_/g, ' ') : raw;
-  }
+  // The Stage's one rule for a note's name is page-common's (the run sheet's own: record name, PC, cast, note title, else the
+  // stem read as words, #950). Every person's name on the Stage goes through StagePage.nameOf.
+  const { nameOf } = window.RunSheetPageCommon.names(() => G.model);
 
   window.StagePage = {
     dispatch: act,

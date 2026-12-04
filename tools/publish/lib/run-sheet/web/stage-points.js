@@ -12,17 +12,15 @@
 // small button its mark, or none when it is already that. A hub place's point says its place in the row's title
 // (`Beat · Place`), as state.js's derive does for the Table Log.
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
+  if (typeof module === 'object' && module.exports) module.exports = factory(null);
   else root.StagePoints = factory(root);
 }(typeof self !== 'undefined' ? self : this, function (root) {
-  // the run sheet's own words and symbols for a point's states (gm.js PT, PT_TITLE, PT_ALT)
-  const PT = { '': '', landed: '✓', missed: '✗', overtaken: '⊘' };
-  const PT_TITLE = { '': 'Not marked. Click: landed ✓', landed: 'Landed ✓. Click: clear', missed: 'Tried and missed ✗. Click: clear', overtaken: 'Overtaken ⊘. Click: clear' };
-  const PT_ALT = [['missed', '✗', 'Tried and missed'], ['overtaken', '⊘', 'Overtaken']];
+  // the run sheet's own marks, words and row (page-common.js): one source for `/` and the Stage
+  const PC = root && root.RunSheetPageCommon ? root.RunSheetPageCommon : require('./page-common');
+  const { PT, PT_TITLE, PT_ALT } = PC;
   const ANYWHERE = 'Anywhere here';
 
   const list = (v) => (Array.isArray(v) ? v : []);
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const markOf = (marks, key) => (marks && marks[key] && marks[key].mark) || '';
   const isOpen = (marks, p) => { const m = markOf(marks, p.key); return m !== 'landed' && m !== 'overtaken'; };
 
@@ -54,38 +52,13 @@
   // how many points a scene (or a panel, the same key) still has open; 0 for none
   const openCount = (beats, scenes, marks, key) => openIn(groupsForScene(beatFor(beats, scenes, key), key), marks);
 
-  // the point with this key on this beat (its own or a place's), and the place if it is one
-  function findPoint(beat, key) {
-    if (!beat) return {};
-    const own = list(beat.points).find((x) => x.key === key);
-    if (own) return { p: own, sp: null };
-    for (const sp of list(beat.spots)) {
-      const p = list(sp.points).find((x) => x.key === key);
-      if (p) return { p, sp };
-    }
-    return {};
-  }
-  // The one mark action: `d` is a button's dataset (data-pt, or data-ptalt with data-ptkey, and data-beat). Null when the
-  // button names no point.
-  function markAction(beats, marks, d) {
-    const key = d && (d.pt || d.ptkey);
-    if (!key) return null;
-    const beat = list(beats).find((x) => x.key === d.beat) || null;
-    const { p, sp } = findPoint(beat, key);
-    const cur = markOf(marks, key);
-    // the box: unmarked to landed, any mark back to none; a button: its mark, or none when it is already that
-    const want = d.pt ? (cur ? '' : 'landed') : (cur === d.ptalt ? '' : d.ptalt);
-    return { type: 'mark', point: key, mark: want, beat: d.beat, beatTitle: beat ? (sp ? `${beat.title} · ${sp.name}` : beat.title) : '', text: p ? p.text : '' };
-  }
+  // The one mark action: `d` is a button's dataset (data-pt, or data-ptalt with data-ptkey, and data-beat): page-common's
+  // pointMark, the one `/` sends too. Null when the button names no point.
+  const markAction = (beats, marks, d) => PC.pointMark(d, { points: marks }, beats);
+  // A point's row, the run sheet's markup (page-common's pointRow)
+  const rowHtml = (p, beat, marks) => PC.pointRow(p, beat, markOf(marks, p.key));
 
-  // A point's row, the run sheet's markup: its box, its words (a click on them takes the box), and the two small buttons.
-  const altHtml = (p, beat, st) => `<span class="ptalt">${PT_ALT.map(([m, sym, words]) => `<button type="button" class="mini ${st === m ? 'on' : ''}" data-ptalt="${m}" data-ptkey="${esc(p.key)}" data-ptfocus="${esc(`${p.key}:${m}`)}" data-beat="${esc(beat.key)}" aria-pressed="${st === m}" title="${st === m ? `${words} ${sym}. Click: clear` : `${words} ${sym}`}" aria-label="${words}">${sym}</button>`).join('')}</span>`;
-  function rowHtml(p, beat, marks) {
-    const st = markOf(marks, p.key);
-    return `<li class="${st}"><button class="ptb ${st}" data-pt="${esc(p.key)}" data-beat="${esc(beat.key)}" type="button" title="${esc(PT_TITLE[st])}" aria-label="${esc(PT_TITLE[st])}">${PT[st]}</button><span class="pt-t">${p.textHtml || esc(p.text)}</span>${altHtml(p, beat, st)}</li>`;
-  }
-
-  const api = { PT, PT_TITLE, PT_ALT, ANYWHERE, markOf, isOpen, beatFor, groupsForScene, groupsForBeat, openIn, totalIn, openCount, findPoint, markAction, rowHtml };
+  const api = { PT, PT_TITLE, PT_ALT, ANYWHERE, markOf, isOpen, beatFor, groupsForScene, groupsForBeat, openIn, totalIn, openCount, findPoint: PC.findPoint, markAction, rowHtml };
 
   // ------------------------------------------------------------------ in the page: the one click handler
   // Any `.stgpts` list (the details panel's, Tonight's) takes the box, the words and the two buttons here.

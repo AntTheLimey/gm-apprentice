@@ -87,6 +87,16 @@ describe('pointMark: the action a point sends (the Table Log line on /)', () => 
   it('a point whose beat is gone still marks, with no title or words', () => {
     assert.deepEqual(PC.pointMark({ pt: 'x.p0', beat: 'x' }, st(''), beats), { type: 'mark', point: 'x.p0', mark: 'landed', beat: 'x', beatTitle: '', text: '' });
   });
+  it('a hub place\'s own point marks too, its place in the title (the one rule for / and the Stage)', () => {
+    const hub = [{ key: 'h', title: 'The Abbey', points: [], spots: [{ key: 'h.spot.chapel', name: 'The chapel', points: [{ key: 'h.spot.chapel.p0', text: 'The bell tolls' }] }] }];
+    assert.deepEqual(PC.pointMark({ pt: 'h.spot.chapel.p0', beat: 'h' }, { points: {} }, hub),
+      { type: 'mark', point: 'h.spot.chapel.p0', mark: 'landed', beat: 'h', beatTitle: 'The Abbey · The chapel', text: 'The bell tolls' });
+    assert.equal(PC.pointMark({ ptalt: 'overtaken', ptkey: 'h.spot.chapel.p0', beat: 'h' }, { points: { 'h.spot.chapel.p0': { mark: 'landed' } } }, hub).mark, 'overtaken');
+  });
+  it('pointRow draws the one row: box, words, two small buttons', () => {
+    const h = PC.pointRow(beats[0].points[0], beats[0], 'landed');
+    assert.match(h, /^<li class="landed"><button class="ptb landed" data-pt="b1.p0" data-beat="b1"[^>]*>✓<\/button><span class="pt-t">Hale lies about the ship<\/span><span class="ptalt">/);
+  });
   it('anything else is no point', () => {
     assert.equal(PC.pointMark({ note: ADA }, st(''), beats), null);
   });
