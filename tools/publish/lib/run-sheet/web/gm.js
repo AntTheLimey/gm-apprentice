@@ -60,7 +60,7 @@
     state: null, rev: 0,
     pending: [], answered: [], inflight: false, clientId: randomId(), seq: 0, switching: false,
     down: false, putFailing: false, saveFailed: false, putRev: 0, savedRev: 0, heardRev: 0,
-    retry: null, resyncTimer: null, notes: [], drafts: {},
+    retry: null, resyncTimer: null, notes: [],
     // badVital: an end-panel figure refused (`rowId|field` -> { text, why, saved }), kept as typed and never saved, until
     // the saved figure changes by another route
     ui: { focus: null, focusGroup: null, armed: null, record: '', copyMsg: '', hits: {}, badVital: {} },
@@ -730,67 +730,26 @@
   // Whether a PC is ticked into the running fight.
   const inFightNow = (note) => Boolean(G.state.fight && Array.isArray(G.state.fight.rows) && G.state.fight.rows.some((r) => r && r.note === note && r.in));
   // ------------------------------------------------------------------ drawing
-  function focusKey(el) {
-    const own = ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback'];
-    for (const a of own.concat(...parts.map((p) => p.focusAttrs || []))) {
-      const v = el.getAttribute(a);
-      if (v) return `[${a}="${CSS.escape(v)}"]`;
-    }
-    return el.id ? `#${CSS.escape(el.id)}` : null;
-  }
   // An end-panel box saves on `change`, which a redraw would swallow: the box is replaced, its words put
   // back, and leaving it then fires nothing. So a box whose words differ from the saved ones commits first.
   const COMMIT_ON_CHANGE = '#sheet [data-where], #sheet [data-vhp], #sheet [data-vkey], #sheet [data-vcond], #sheet #advance';
-  let committing = false;
-  let renders = 0;
-
-  // A press holds the redraws (review F1). Pressing the mouse leaves the box being edited, and its commit
-  // redraws; a redraw between press and release replaces what is under the pointer, so no click fires.
-  // The commit's action goes at once; the redraw waits until after the click (or a release with no click,
-  // a cancelled press or the window losing focus), and then focus goes where the click put it. However long
-  // the press is held: only a release that never comes is cut off, after 2 s.
-  // `n` counts presses: a timer set for one press never ends the next (#852). On a slow machine a click's handler
-  // can run long enough for the next press to be waiting; the browser takes that press before the timer the last
-  // release set, and the timer would then drop the new press's hold, so a redraw mid-press ate its click.
-  const press = { on: false, owed: false, timer: null, n: 0 };
-  function endHold() {
-    clearTimeout(press.timer);
-    press.on = false;
-    if (press.owed) { press.owed = false; update(); }
-    // what a part owes the release, after the click has landed and the redraw has come (Task 23, D3c: the fight's held
-    // rows are placed now, never on the press, so nothing moves under the pointer)
-    for (const p of parts) if (p.afterPress) p.afterPress();
-  }
-  const endHoldOf = (n) => () => { if (press.n === n) endHold(); };
-  document.addEventListener('pointerdown', (ev) => {
-    if (ev.button !== 0) return;
-    press.on = true;
-    press.n++;
-    clearTimeout(press.timer);
-    // A release that never comes is cut off after 2 s. A press held that long ends its hold here, mid-press: the
-    // redraw owed comes, and afterPress may place the fight's held rows (Task 23) while the button is still down.
-    press.timer = setTimeout(endHoldOf(press.n), 2000);
-  }, true);
-  // the click's own handlers redraw as usual (capture, before them); a redraw still owed comes after them
-  window.addEventListener('click', () => { press.on = false; }, true);
-  window.addEventListener('click', endHold);
-  // a release with no click: the click, when there is one, comes in the same task as the release
-  document.addEventListener('pointerup', () => { if (press.on) setTimeout(endHoldOf(press.n), 0); }, true);
-  document.addEventListener('pointercancel', endHold, true);
-  window.addEventListener('blur', () => { if (press.on) endHold(); });
-
-  // Focus a part moved on purpose (Tab to the next box): a redraw that finds focus on nothing puts it back
-  // there, by the box's key, wherever its row now stands. Any press, or focus going elsewhere, forgets it.
-  let wantFocus = null;
-  function focusTo(key) {
-    wantFocus = key;
-    const el = key && document.querySelector(key);
-    if (!el) return null;
-    reveal(el);
-    el.focus({ preventScroll: false });
-    if (el.select) el.select();
-    return el;
-  }
+  // The redraw loop (redraw.js, shared with the Stage): every change redraws, then puts focus, caret and half-typed words
+  // back; a press of the mouse holds the redraws until its click has landed (#852); a focus a part moved on purpose is
+  // put back when a redraw finds focus on nothing.
+  const RD = window.RunSheetRedraw.create({
+    draw: () => draw(),
+    ready: () => Boolean(G.model && G.state),
+    parts,
+    focusAttrs: ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback'],
+    commitOnChange: COMMIT_ON_CHANGE,
+    drafts: '#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat, #newPlace, input[data-pshowfind], input[data-apfilter]',
+    typingScope: '#sheet, #side',
+    typingSelects: 'select[data-fstatus], select[data-fvis]',
+    // A refused end-panel figure stands until the saved one changes by another route (pruneBadVitals, below)
+    beforeUpdate: () => { pruneBadVitals(); prunePicks(); },
+    reveal: (el) => reveal(el),
+  });
+  const { update, render, focusTo } = RD;
   // The order / panel divider (Ant, Session 17): drag it, or arrow keys on it, to share the fight column's height; a
   // double-click goes back to the default. Delegated: the fight view is redrawn under it.
   {
@@ -832,10 +791,6 @@
       applyLayout();
     });
   }
-  document.addEventListener('pointerdown', () => { wantFocus = null; }, true);
-  document.addEventListener('focusin', (ev) => { if (wantFocus && ev.target.getAttribute && focusKey(ev.target) !== wantFocus) wantFocus = null; });
-
-  // Every change: redraw, then put focus, caret and half-typed words back.
   // A refused end-panel figure stands until the saved one changes by another route (another window, a long rest): then
   // the box shows what is saved. Pruned here, where the figure changes, not while the panel is drawn.
   function pruneBadVitals() {
@@ -848,67 +803,8 @@
       if (!v || String(G.ui.badVital[key].saved ?? '') !== String(v[key.slice(at + 1)] ?? '')) delete G.ui.badVital[key];
     }
   }
-  function update() {
-    if (press.on) { press.owed = true; return; }
-    // called from inside a redraw (a box the redraw removes fires blur and change): once it is done
-    if (drawing) { drawAgain = true; return; }
-    press.owed = false;
-    pruneBadVitals();
-    prunePicks();
-    let a = document.activeElement;
-    if ((!a || a === document.body) && wantFocus) a = document.querySelector(wantFocus) || a;
-    if (!committing && a && a.matches && a.matches(COMMIT_ON_CHANGE) && a.value.trim() !== a.defaultValue.trim()) {
-      const before = renders;
-      committing = true;
-      // the redraw that follows removes the box, and the browser fires its own `change`: that one sends nothing
-      a.dataset.sent = a.value;
-      try { a.dispatchEvent(new Event('change', { bubbles: true })); } finally { committing = false; }
-      if (renders !== before) return; // the change's action redrew
-    }
-    const sel = a && a !== document.body && a.getAttribute ? focusKey(a) : null;
-    const caret = a && typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null;
-    G.drafts = {};
-    document.querySelectorAll('#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat, #newPlace, input[data-pshowfind], input[data-apfilter]').forEach((el) => { if (el.value) G.drafts[focusKey(el)] = el.value; });
-    // the box being typed in keeps its words too (an end-panel box changes the state only on blur)
-    // and a status list keeps the status arrowed to and not yet added (#867), a foe's visibility pick the one typed (#933 review)
-    const typing = sel && a.closest && a.closest('#sheet, #side') && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || (a.matches && a.matches('select[data-fstatus], select[data-fvis]'))) ? a.value : null;
-    render();
-    // a box whose owner changed in the redraw (the panel's amount, now an exchange's owed damage: #937 review) shows the
-    // new owner's words, never the old typing, so what it shows is what Apply sends
-    // and the mark that it was typed in (#940): a figure typed as the one worked out, put back into a box whose default is
-    // now that figure, is still the GM's own when it is left
-    // A text box nobody typed in (still its own default, no mark) takes the redraw's figure instead (#940 review: a worked-
-    // out Dodge 8 focused while another window moves Speed to 6 shows 9 and still follows Speed; its old 8 put back would
-    // be sent on Tab as the GM's own)
-    const untouched = typing !== null && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value === a.defaultValue && a.dataset.dirty === undefined;
-    if (typing !== null && !untouched) {
-      const el = document.querySelector(sel);
-      if (el && (el.dataset.fpown || '') === (a.dataset.fpown || '')) {
-        el.value = typing;
-        if (a.dataset.dirty !== undefined) el.dataset.dirty = '';
-      }
-    }
-    for (const [k, v] of Object.entries(G.drafts)) { const el = k && document.querySelector(k); if (el && !el.value) el.value = v; }
-    if (sel) {
-      const el = document.querySelector(sel);
-      if (el) { el.focus({ preventScroll: true }); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch (e) { /* not a text box */ } }
-    }
-  }
-
-  // A focused box the redraw removes fires blur and change while `innerHTML` is being set; a redraw from
-  // in there would throw ("the node to be removed is no longer a child"), leave the page half drawn and
-  // focus on nothing. So the handlers can tell (`drawing()`), and a redraw asked for meanwhile comes after.
-  let drawing = false;
-  let drawAgain = false;
-  function render() {
-    if (drawing) { drawAgain = true; return; }
-    drawing = true;
-    try { draw(); } finally { drawing = false; }
-    if (drawAgain) { drawAgain = false; setTimeout(update, 0); }
-  }
   function draw() {
     if (!G.model || !G.state) return;
-    renders++;
     const d = D();
     const m = G.model;
     $('#ttl').textContent = [m.campaign, G.session && G.session.label].filter(Boolean).join(' · ') || 'Run sheet';
@@ -3207,7 +3103,7 @@
     const t = ev.target;
     const d = t.dataset || {};
     // the browser's change for an end-panel box a redraw removes, just sent by `update`: not twice
-    if (drawing && t.matches && t.matches(COMMIT_ON_CHANGE) && d.sent !== undefined && d.sent === t.value) return;
+    if (RD.drawing() && t.matches && t.matches(COMMIT_ON_CHANGE) && d.sent !== undefined && d.sent === t.value) return;
     if (t.id === 'oneSec') { setOneSection(Boolean(t.checked)); return; }
     if (d.loot) {
       const b = beatOfKey(d.beat);
@@ -3248,7 +3144,7 @@
   // fires focusout and change while drawing, and is never a commit: the words typed so far are kept as a draft (fix
   // round 1, minor 3). Any other action sends a draft first (`act`).
   document.addEventListener('focusout', (ev) => {
-    if (ev.target && ev.target.id === 'rtitle' && !drawing && ev.target.isConnected) commitTitle();
+    if (ev.target && ev.target.id === 'rtitle' && !RD.drawing() && ev.target.isConnected) commitTitle();
   });
 
   // A header that wraps on a narrower window is taller: the jump offset follows it.
@@ -3300,9 +3196,9 @@
     derived: () => D(),
     ui: G.ui,
     render: update,
-    drawing: () => drawing,
+    drawing: RD.drawing,
     // a press of the main button is held (its redraws wait for the release): the one press state parts read
-    pressing: () => press.on,
+    pressing: RD.pressing,
     focusTo,
     // a thing in a section one section at a time does not show: its section is shown first (#918)
     reveal,
