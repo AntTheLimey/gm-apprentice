@@ -223,6 +223,22 @@ describe('scene state', () => {
     assert.equal(s.improvised.length, 1, 'a Plan beat is never registered');
   });
 
+  it('Show of a picture on a carried-over scene that is not up registers its group and opens the panel', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const key = 'sn-5a5a5a5a';
+    let s = act(fresh(), { type: 'sceneAdd', key, note: GILT, kind: 'person' });
+    s = act(s, { type: 'backdrop', key, group: key, note: GATE });
+    assert.deepEqual(s.improvised.map((i) => i.key), [key]);
+    assert.equal(s.panels[key].open, true);
+    const v = forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'id' });
+    assert.equal(v.panels.length, 1, 'the players have the panel');
+    assert.ok(v.panels[0].backdrop, 'and the picture');
+    s = act(s, { type: 'backdrop', key: ONE.key, group: ONE.key, note: GATE });
+    assert.equal(s.improvised.length, 1, 'a Plan beat is never registered');
+    const t = act(fresh(), { type: 'backdrop', key, group: key, note: null });
+    assert.deepEqual(t.improvised, [], 'taking a picture down registers nothing');
+  });
+
   it('a plan beat put up is never registered as an improvised one', () => {
     const s = act(fresh(), { type: 'sceneUp', key: ONE.key });
     assert.deepEqual(s.improvised, []);

@@ -1551,6 +1551,35 @@ describe('fights from a scene', { skip: browserSkip() }, () => {
     });
   });
 
+  // Fight takes who the players' projection shows (show.js panelShows / panelPeople): a panel's switches decide.
+  async function fightWith(part) {
+    const run = await startPlayers();
+    let out;
+    await withPage({}, async (page) => {
+      const key = await setUp(page, run);
+      await act(page, { type: 'sceneUp', key });
+      await page.evaluate(`window.StagePage.dispatch(${q({ type: 'panelPart', group: key, part, on: false })})`);
+      await settled(page);
+      await fightHere(page, key);
+      await settled(page);
+      out = await rows(page);
+    });
+    return out;
+  }
+  const ticked = (r) => r.filter((x) => x.in).map((x) => x.note).sort();
+
+  it('Fight with the panel\'s NPCs off takes no NPC, and its PCs', async () => {
+    assert.deepStrictEqual(ticked(await fightWith('npcs')), [ADA]);
+  });
+
+  it('Fight with the panel\'s PC faces off ticks no PC, and takes its NPCs', async () => {
+    assert.deepStrictEqual(ticked(await fightWith('pcs')), [GILT, IMP].sort());
+  });
+
+  it('Fight on a panel that is off the screen (All off) ticks no PC and takes the roster less the hidden', async () => {
+    assert.deepStrictEqual(ticked(await fightWith('all')), [GILT, IMP].sort());
+  });
+
   it('the beat\'s planned foes are offered, not added', async () => {
     const run = await startPlayers();
     await withPage({}, async (page) => {

@@ -425,3 +425,15 @@ describe('panelPeople', () => {
     assert.deepEqual(panelPeople(null), []);
   });
 });
+
+describe('panelShows', () => {
+  const { panelShows } = require('../lib/run-sheet/web/show');
+  it('says what the players see of a panel, as players.js applies it', () => {
+    assert.deepEqual(panelShows({}), { pcs: true, npcs: true });
+    assert.deepEqual(panelShows({ pcsOff: true }), { pcs: false, npcs: true });
+    assert.deepEqual(panelShows({ npcsOff: true }), { pcs: true, npcs: false });
+    assert.deepEqual(panelShows({ allOff: true }), { pcs: false, npcs: false });
+    assert.deepEqual(panelShows({ hidden: true }), { pcs: false, npcs: false });
+    assert.deepEqual(panelShows(null), { pcs: false, npcs: false });
+  });
+});

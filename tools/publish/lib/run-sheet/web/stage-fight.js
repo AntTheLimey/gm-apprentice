@@ -43,7 +43,9 @@
     const m = sceneOf(key);
     const sc = c || {};
     const panel = isObj(s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;
-    const up = Boolean(panel && panel.open === true);
+    const shows = window.RunSheetShow ? window.RunSheetShow.panelShows(panel) : { pcs: true, npcs: true };
+    // up as the players see it: open, and not hidden or All off (those take the panel off the screen, so the roster rules apply)
+    const up = Boolean(panel && panel.open === true && panel.hidden !== true && panel.allOff !== true);
     const roster = c ? list(c.people) : list(m && m.people).map((x) => x && x.note).filter(Boolean);
     const hidden = new Set(c ? list(c.hidden) : list(m && m.hidden));
     const pcNotes = new Set(list(SP.model().pcs).map((p) => p.note));
@@ -56,7 +58,7 @@
       seen.add(note);
       people.push({ note, n: Math.max(1, Math.min(20, Math.floor(Number(counts[note])) || 1)) });
     }
-    return { pcs: list(sc.pcs), people, up, sc };
+    return { pcs: list(sc.pcs), people, up, sc, pcsShown: !panel || shows.pcs };
   }
 
   const carriedOf = (d) => Object.fromEntries(list(d.unmaskedNow).filter((u) => u.carried).map((u) => [u.note, u.name]));
@@ -84,7 +86,7 @@
     // no beat given: only PCs, ticked below by where they stand; the beat's foes are the GM's to ask for
     const built = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id });
     const planned = new Set(w.pcs);
-    for (const r of built.rows) if (r.kind === 'pc') r.in = r.group === key || planned.has(r.note);
+    for (const r of built.rows) if (r.kind === 'pc') r.in = w.pcsShown && (r.group === key || planned.has(r.note));
     const held = [...new Set(built.rows.filter((r) => r.kind === 'pc' && r.in && r.group && r.group !== 'off').map((r) => r.group))];
     const groups = [key].concat(held.filter((g) => g !== key));
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in && r.group === key);

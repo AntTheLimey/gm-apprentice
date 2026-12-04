@@ -193,12 +193,19 @@
     return { groups: all.filter((g) => !g.hidden || fightGroups.includes(g.key)), fightGroups };
   }
 
-  // The people the players see on a panel, by the same switches players.js applies: none when the panel is off the screen
-  // (hidden, All off) or its NPCs are off. `panel` is `state.panels[key]`; a missing one shows nobody.
+  // What the players see of a panel, by the switches players.js applies: nothing when the panel is off the screen (hidden,
+  // All off), no PCs when their faces are off, no NPCs when theirs are. A missing panel shows nobody. The Stage's Fight
+  // builds its roster from this, so the fight starts with who the players see.
+  function panelShows(panel) {
+    const off = !isObj(panel) || panel.hidden === true || panel.allOff === true;
+    return { pcs: !off && panel.pcsOff !== true, npcs: !off && panel.npcsOff !== true };
+  }
+
+  // The people the players see on a panel. `panel` is `state.panels[key]`.
   function panelPeople(panel) {
-    if (!isObj(panel) || panel.hidden === true || panel.allOff === true || panel.npcsOff === true) return [];
+    if (!panelShows(panel).npcs) return [];
     return Array.isArray(panel.people) ? panel.people.filter((x) => typeof x === 'string' && x) : [];
   }
 
-  return { groupsOf, visibleGroups, panelPeople, SHOW_HANDLERS };
+  return { groupsOf, visibleGroups, panelPeople, panelShows, SHOW_HANDLERS };
 }));

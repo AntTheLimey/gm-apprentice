@@ -68,14 +68,25 @@
     if (c.pictureOff) SH.placeOff(s, { group: key, on: true }, at);
   }
 
+  // A carried-over (`sn-`) or table-made (`t-`) scene that has no beat yet gets its beat in the same step as a Show.
+  function registerScene(s, group, at) {
+    if (str(group) && !isPlanKey(group) && (/^(sn|t)-/.test(group) || (isObj(s.scenes) && isObj(s.scenes[group])))) {
+      ensureBeat(s, group, isObj(s.scenes) && isObj(s.scenes[group]) ? s.scenes[group] : {}, at);
+    }
+  }
+
   const STAGE_HANDLERS = {
     // The run sheet's Show, with one addition: shown on a carried-over (`sn-`) or table-made (`t-`) scene that has no beat yet,
     // it registers the scene's beat in the same step, so the panel is a group the players' screen has.
     show(s, a, at) {
-      if (a && a.on && str(a.group) && !isPlanKey(a.group) && (/^(sn|t)-/.test(a.group) || (isObj(s.scenes) && isObj(s.scenes[a.group])))) {
-        ensureBeat(s, a.group, isObj(s.scenes) && isObj(s.scenes[a.group]) ? s.scenes[a.group] : {}, at);
-      }
+      if (a && a.on) registerScene(s, a.group, at);
       SH.show(s, a, at);
+    },
+    // A picture or place Shown is a Show as much as a person is: the same registration, so the panel is a group the
+    // players' screen has (review: a backdrop on a scene not up used to write a panel nobody saw).
+    backdrop(s, a, at) {
+      if (a && typeof a.note === 'string' && a.note) registerScene(s, a.group, at);
+      SH.backdrop(s, a, at);
     },
     sceneName(s, a) {
       if (!str(a.key) || typeof a.name !== 'string') return;
