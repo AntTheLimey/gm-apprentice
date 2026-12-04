@@ -130,6 +130,8 @@ function present(model, { index }) {
     // the In-game date and the Clocks, as the record wrote them, links as links (Task 11b, F5 and F9)
     if (r.world && typeof r.world.date === 'string' && r.world.date) r.world.dateHtml = r.world.date.split('\n').map((t) => toHtml(t, index, { inline: true })).join('<br>');
     if (r.world && Array.isArray(r.world.clocks)) r.world.clocksHtml = r.world.clocks.map((t) => toHtml(t, index, { inline: true }));
+    // the Active threats too (fix wave FV, S2: the Stage's Tonight showed `[[X|Y]]` and `**` raw)
+    if (r.world && Array.isArray(r.world.threats)) r.world.threatsHtml = r.world.threats.map((t) => toHtml(t, index, { inline: true }));
     const cu = r.comingUp || {};
     addHtml(cu, ['handoff'], index, false);
     if (Array.isArray(cu.intentions)) cu.intentionsHtml = cu.intentions.map((t) => toHtml(t, index, { inline: true }));

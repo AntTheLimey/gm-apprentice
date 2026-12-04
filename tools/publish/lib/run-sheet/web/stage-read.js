@@ -30,13 +30,22 @@
     if (m.record) {
       const r = m.record;
       let h = head;
+      // the record's markdown as the rest of the Stage draws it (fix wave FV, S2): links and bold rendered, never raw; a
+      // heading with nothing under it is not drawn
       if (r.comingUp) {
-        h += `<h3>Handoff</h3><p>${html(r.comingUp.handoffHtml, r.comingUp.handoff)}</p>`;
+        const ho = html(r.comingUp.handoffHtml, r.comingUp.handoff);
+        if (ho.trim()) h += `<h3>Handoff</h3><p>${ho}</p>`;
         const said = [].concat(r.comingUp.intentionsHtml || []);
         if (said.length) h += `<h3>What the players said they'd do</h3><ul>${said.map((x) => `<li>${x}</li>`).join('')}</ul>`;
       }
-      if (r.world) h += `<h3>The world</h3><ul>${r.world.date ? `<li><b>Date:</b> ${esc(r.world.date)}</li>` : ''}${(r.world.threats || []).map((x) => `<li><b>Threat:</b> ${esc(x)}</li>`).join('')}${(r.world.clocks || []).map((x) => `<li><b>Clock:</b> ${esc(x)}</li>`).join('')}</ul>`;
-      if (r.lastTime) h += `<h3>Last time</h3><p>${html(r.lastTime.recapHtml, r.lastTime.recap)}</p>`;
+      if (r.world) {
+        const w = r.world;
+        const each = (xs, hs) => (xs || []).map((x, i) => html((hs || [])[i], x));
+        const li = (w.date ? [`<li><b>Date:</b> ${html(w.dateHtml, w.date)}</li>`] : [])
+          .concat(each(w.threats, w.threatsHtml).map((x) => `<li><b>Threat:</b> ${x}</li>`), each(w.clocks, w.clocksHtml).map((x) => `<li><b>Clock:</b> ${x}</li>`));
+        if (li.length) h += `<h3>The world</h3><ul>${li.join('')}</ul>`;
+      }
+      if (r.lastTime && html(r.lastTime.recapHtml, r.lastTime.recap).trim()) h += `<h3>Last time</h3><p>${html(r.lastTime.recapHtml, r.lastTime.recap)}</p>`;
       if ((r.background || []).length) h += `<h3>Background</h3><ul>${r.background.map((b) => `<li>${html(b.mdHtml, b.md)}</li>`).join('')}</ul>`;
       out.push({ title: r.header || 'Tonight', html: h, subs: [] });
       for (const c of r.cards || []) out.push({ title: c.title, html: (c.items || []).map((i) => `<p>${html(i.mdHtml, i.md)}</p>`).join(''), subs: [] });

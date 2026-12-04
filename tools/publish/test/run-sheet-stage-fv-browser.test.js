@@ -360,3 +360,38 @@ describe('a place goes by the name the players\' caption uses (fix wave FV, S1)'
     });
   });
 });
+
+// Special Forces had no Plan: Tonight was built from the last Wrap-Up, and showed `[[X|Y]]`, `**bold**` and an empty Handoff
+describe('Tonight from a Wrap-Up (no Plan) renders its markup (fix wave FV, S2)', { skip: browserSkip() }, () => {
+  it('links and bold as the rest of the Stage, no raw markup; an empty Handoff draws no heading', async () => {
+    const { copyRecordFixture } = require('./helpers/record-fixture');
+    const vault = copyRecordFixture();
+    made.push(() => removeFixture(vault));
+    const wrap = path.join(vault, 'Chapters', 'Chapter 3', 'Sessions', 'Session 14', 'Session 14 - Ledger - Wrap-Up.md');
+    let t = fs.readFileSync(wrap, 'utf8');
+    t = t.replace('- **In-game date:** Day 11', '- **In-game date:** Day 11, around [[The Salt Inn|the old inn]]\'s **festival** eve')
+      .replace('- **Active threats:** Corvin\'s guild wants payback.', '- **Active threats:** [[Harl Brannock|Harl]] **wants** payback.')
+      .replace('- **Ticking clocks:** The Harbour Festival', '- **Ticking clocks:** The **Harbour** Festival')
+      .replace(/(### Handoff to session-prep\n\n)[^\n]*\n/, '$1');
+    fs.writeFileSync(wrap, t);
+    const session = pickSession(listSessions(vault), null, vault).session;
+    assert.ok(session && session.fromRecord);
+    const { stateFileFor } = require('../lib/run-sheet/sessions');
+    const { file, stateId } = stateFileFor(vault, session);
+    const srv = createTableServer({ vaultPath: vault, session, stateFile: file, stateId, deps: { delayMs: 20, log: () => {} } });
+    const port = await listenLocal(srv.server, 0);
+    servers.push(srv);
+    const run = { base: `http://127.0.0.1:${port}` };
+    await withPage({}, async (page) => {
+      await openStage(page, run);
+      await page.waitFor('!!document.querySelector("#cards .tcard")');
+      const c = await page.evaluate(`(() => { const e = document.querySelector('#cards'); return { text: e.textContent, heads: Array.from(e.querySelectorAll('h3'), (h) => h.textContent),
+        links: Array.from(e.querySelectorAll('a'), (a) => a.textContent), bold: Array.from(e.querySelectorAll('b, strong'), (b) => b.textContent) }; })()`);
+      assert.ok(!/\[\[|\]\]|\*\*/.test(c.text), `no raw markup: ${c.text}`);
+      assert.ok(c.links.includes('the old inn') && c.links.includes('Harl'), `the links as links: ${q(c.links)}`);
+      assert.ok(c.bold.includes('festival') && c.bold.includes('wants') && c.bold.includes('Harbour'), `bold as bold: ${q(c.bold)}`);
+      assert.ok(!c.heads.includes('Handoff'), `no empty Handoff heading: ${q(c.heads)}`);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+});
