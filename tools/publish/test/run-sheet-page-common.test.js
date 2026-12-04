@@ -246,3 +246,39 @@ describe("the fight's cut: the places it is at (placesOfFight)", () => {
     assert.match(fs.readFileSync(path.join(WEB, 'gm-fight.js'), 'utf8'), /RunSheetPageCommon\.placesOfFight\(f, b\)/);
   });
 });
+
+// Sol final review (I): "Put back up" targets the panel the players' view draws for the fight's scene in the Plan as it is
+// now. A hub cut down to one place answers to its beat's key, so the button must send that key, not the stale spot key.
+describe('the stranded note\'s put-back key follows the current Plan', () => {
+  const RS = require(path.join(WEB, 'state.js'));
+  const SHOW = require(path.join(WEB, 'show.js'));
+  const FM = require(path.join(WEB, 'fight-math.js'));
+  const BEN = 'Characters/PCs/Ben Hart.md';
+  const chapel = { key: 'b-hub.spot.chapel', name: 'Chapel', note: 'Locations/Chapel.md' };
+  const plan = (spots) => ({ pcs: [{ note: ADA, name: 'Ada Moss' }, { note: BEN, name: 'Ben Hart' }], beats: [{ key: 'b-gate', title: 'Gate', spots: [] }, { key: 'b-hub', title: 'Hub', spots }] });
+  // the fight started at the chapel; Ada stands at the Gate, whose panel the GM took down; the chapel's panel is not up
+  const state = () => {
+    let s = RS.emptyState({ stateId: 'x', session: 1, plan: 'p' });
+    s = RS.reduce(s, { id: 'a1', type: 'move', pc: ADA, to: { beat: 'b-gate', spot: null, title: 'Gate' } }, '2026-12-04T10:00:00.000Z');
+    s = RS.reduce(s, { id: 'a2', type: 'closePanel', group: 'b-gate' }, '2026-12-04T10:01:00.000Z');
+    s.fight = { id: 'f1', beat: 'b-hub', scene: chapel.key, groups: [chapel.key], rows: [{ id: 'r1', kind: 'pc', note: ADA, in: true }], thresholds: [] };
+    return s;
+  };
+  const opts = { fightGroupKeys: FM.fightGroupKeys, nameOf: (n) => n, label: (k) => k };
+  it('a hub of two places: the chapel\'s own key', () => {
+    const r = PC.stranded(plan([chapel, { key: 'b-hub.spot.ferry', name: 'Ferry' }]), state(), opts);
+    assert.strictEqual(r.putBack, chapel.key);
+  });
+  it('the hub cut down to the chapel alone: the beat\'s key, which the players\' view then draws', () => {
+    const m = plan([chapel]);
+    const r = PC.stranded(m, state(), opts);
+    assert.strictEqual(r.putBack, 'b-hub');
+    assert.match(r.html, /data-strand-up="b-hub"/);
+    const s = RS.reduce(state(), { id: 'a3', type: 'openPanel', group: r.putBack }, '2026-12-04T10:02:00.000Z');
+    assert.ok(SHOW.visibleGroups(m, s).groups.some((g) => g.key === 'b-hub'), 'the put-back panel is on the players\' screen');
+  });
+  it('the chapel gone from its beat: the beat\'s key; a key in no beat is itself', () => {
+    assert.strictEqual(PC.stranded(plan([{ key: 'b-hub.spot.yard', name: 'Yard' }, { key: 'b-hub.spot.ferry', name: 'Ferry' }]), state(), opts).putBack, 'b-hub');
+    assert.strictEqual(PC.panelKeyNow(plan([]), 'pn-1'), 'pn-1');
+  });
+});
