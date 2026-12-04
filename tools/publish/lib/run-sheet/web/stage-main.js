@@ -47,11 +47,14 @@
   }
 
   // `more`: words shown only on demand, behind a small "who?" (fix wave FV, C9: the fight's notice named everyone in it)
-  function note(text, { kind = '', id = null, more = '' } = {}) {
+  // `of`: the id of the action the notice tells of; when the server (or a rebase) refuses that action, the notice goes with
+  // it (PRENTICE FE review, M2: a refused Fight first said "Fight at X: 3 in.", then that it did not start)
+  function note(text, { kind = '', id = null, more = '', of = null } = {}) {
     if (id && G.notes.some((n) => n.id === id)) return;
-    G.notes.push({ text, kind, more: String(more || ''), id: id || `n${G.notes.length}-${Date.now()}` });
+    G.notes.push({ text, kind, more: String(more || ''), id: id || `n${G.notes.length}-${Date.now()}`, ...(of != null ? { of } : {}) });
     renderNotes();
   }
+  const dropNotesOf = (actionId) => { G.notes = G.notes.filter((n) => n.of === undefined || n.of !== actionId); };
   // Each notice has a ✕ (a fight posts many, and they piled up): gone from this page only.
   function renderNotes() {
     const el = $('#notices');
@@ -102,7 +105,7 @@
   // A queued action the reducer refuses on the newer state (the stranded Move onto a panel taken down since) is dropped
   // with its words for the GM, as the server drops it, and the rest go on (Sol review I1, PRENTICE M1): one refusal never
   // stops the queue or leaves the page down.
-  function refused(e, a) { note(e && e.say ? String(e.say) : `One change could not be applied: ${a.type}.`, { kind: 'bad', id: `rejected:${a.id}` }); }
+  function refused(e, a) { dropNotesOf(a.id); note(e && e.say ? String(e.say) : `One change could not be applied: ${a.type}.`, { kind: 'bad', id: `rejected:${a.id}` }); }
   function rebase(serverState, rev) {
     let s = serverState;
     const kept = [];
@@ -152,6 +155,7 @@
       const rejected = Array.isArray(body.rejected) ? body.rejected : [];
       const bad = new Set(rejected.map((x) => x.id));
       for (const p of batch) if (!bad.has(p.a.id)) G.answered.push({ a: p.a, at: p.at, rev: body.rev });
+      for (const x of rejected) dropNotesOf(x.id);
       for (const x of rejected) note(x.say ? String(x.say) : `One change could not be applied: ${x.type}.`, { kind: 'bad', id: `rejected:${x.id}` });
       G.putRev = Math.max(G.putRev, body.rev);
       G.putFailing = false;

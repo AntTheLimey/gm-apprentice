@@ -19,7 +19,10 @@ const at = (n) => new Date(Date.parse(T0) + n * 60000).toISOString();
 
 let n = 0;
 const act = (a) => ({ id: `t-${++n}`, ...a });
-const run = (actions, start) => actions.reduce((s, a, i) => RS.reduce(s, act(a), at(i)), start || fresh());
+// a Fight from a scene sends who it saw could be seen there (fix wave FG): as a current page would, from the state it acts on
+const Stage = require('../lib/run-sheet/web/stage-state');
+const printed = (s, a) => (a.type === 'fightStart' && typeof a.scene === 'string' && a.scenePrint === undefined ? { ...a, scenePrint: Stage.seenPrint(s, a.scene) } : a);
+const run = (actions, start) => actions.reduce((s, a, i) => RS.reduce(s, act(printed(s, a)), at(i)), start || fresh());
 const fresh = () => RS.emptyState({ stateId: 'chapter-1--session-02', session: model.session.index, plan: PLAN });
 const to = (b, spot) => ({ beat: b.key, spot: spot || null, title: b.title });
 const deepFreeze = (o) => { Object.values(o).forEach((v) => { if (v && typeof v === 'object') deepFreeze(v); }); return Object.freeze(o); };

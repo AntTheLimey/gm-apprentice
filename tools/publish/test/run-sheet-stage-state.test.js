@@ -467,8 +467,8 @@ describe('▶ again never brings back a person the GM hid on the scene', () => {
     let s = act(move(scene(), ADA, SPOT1), { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
     const id = `f${++n}`;
     const b = FM.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT1, idBase: id });
-    // `sceneRev` as the page sends it (fix wave FE)
-    s = RS.reduce(s, { id, type: 'fightStart', beat: null, scene: SPOT1, sceneRev: require('../lib/run-sheet/web/stage-state').seenRevOf(s, SPOT1), title: 'Fire', groups: [SPOT1], rows: b.rows, thresholds: [] }, now());
+    // `scenePrint` as the page sends it (fix wave FG)
+    s = RS.reduce(s, { id, type: 'fightStart', beat: null, scene: SPOT1, scenePrint: require('../lib/run-sheet/web/stage-state').seenPrint(s, SPOT1), title: 'Fire', groups: [SPOT1], rows: b.rows, thresholds: [] }, now());
     assert.ok(s.fight);
     s = upAgain(s);
     assert.ok(s.fight, 'the fight runs on');

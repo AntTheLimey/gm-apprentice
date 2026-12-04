@@ -262,10 +262,15 @@
     const panel = own && S && S.fightMayOpen(asked) ? { group: own, place: here ? here.place : b.place || null, downs: S.downsOf(asked) } : null;
     // Fight here records where it is as the Stage's Fight does (`scene`: the hub place's key, else the beat's), so after
     // End the Stage's Clear all finds that place's row (Sol review, minor)
-    // `sceneRev`: the revision of who can be seen there that this page holds (stage-state.js bumpSeen); the reducer refuses
-    // the start when another window has changed it since (fix wave FE)
-    const sceneRev = here && here.at && window.RunSheetStage ? window.RunSheetStage.seenRevOf(state(), here.at) : 0;
-    RP.dispatch({ type: 'fightStart', beat: key, ...(here && here.at ? { scene: here.at, sceneRev } : {}), title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(panel ? { panel } : {}) });
+    // `scenePrint`: who can be seen there as this page holds it (stage-state.js seenPrint); the reducer works it out again
+    // and refuses the start when another window has changed it since (fix wave FG)
+    const scenePrint = here && here.at ? window.RunSheetStage.seenPrint(state(), here.at) : null;
+    // a prep scene no tab has acted on yet: the people its package keeps hidden start unseen, as the reducer starts the
+    // ones the scene's own entry keeps off (stage-state.js keptOff; Sol FE review, Critical 2)
+    const sc = here && here.at && !(state().scenes && state().scenes[here.at]) ? (model().scenes || []).find((x) => x && x.key === here.at) : null;
+    const pkgHidden = new Set(sc && Array.isArray(sc.hidden) ? sc.hidden : []);
+    for (const r of built.rows) if (r.kind !== 'pc' && r.kind !== 'lair' && pkgHidden.has(r.note)) r.seen = false;
+    RP.dispatch({ type: 'fightStart', beat: key, ...(here && here.at ? { scene: here.at, scenePrint } : {}), title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(panel ? { panel } : {}) });
     // the pane opens at its top, whatever the run sheet's scroll was (review F3)
     RP.paneTop();
     const g = state().fight;

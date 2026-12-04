@@ -299,32 +299,47 @@
     return !c || (Array.isArray(c.people) && c.people.includes(person));
   }
 
-  // Who can be seen at a key, as one word: the scene's roster, hidden list, counts, planned PCs and "place alone", and the
-  // panel's people and every switch on it (open, hidden, All off, PCs off, NPCs off, place off, take-downs). The panel's
-  // picture is left out: it shows nobody.
+  // Who can be seen at a key, as one short word (fix wave FG, replacing FE's revision counter, which two different changes
+  // could each take to the same number: Sol FE review, Critical 1). Made of the scene's roster, hidden list, counts,
+  // planned PCs and "place alone"; the panel's people and the switches that take faces off it (open, hidden, All off,
+  // PCs off, NPCs off, take-downs); and where the PCs stand: every position at the key, and where each PC planned for the
+  // scene stands (PRENTICE FE M3, Sol FE "PC moved"). The panel's picture (backdrop, place off) is left out: it shows
+  // nobody, so a picture change never refuses a Fight. Computed from the state alone, by the page that builds a Fight and
+  // again by the reducer that applies it, so nothing is stored; lists are sorted, so only what they hold counts.
   function seenPrint(s, key) {
     const c = isObj(s && s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
     const p = isObj(s && s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;
-    const l = (v) => (Array.isArray(v) ? v : []);
-    return JSON.stringify([
-      c ? [l(c.people), l(c.hidden), isObj(c.counts) ? Object.entries(c.counts).sort() : [], l(c.pcs), c.alone === true] : null,
-      p ? [l(p.people), p.open === true, p.hidden === true, p.allOff === true, p.pcsOff === true, p.npcsOff === true, p.placeOff === true, p.downs || 0] : null,
+    const l = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice().sort() : []);
+    const pos = isObj(s && s.positions) ? s.positions : {};
+    const where = (x) => (isObj(x) && !x.off ? [x.beat || null, x.spot || null, x.companion === true] : null);
+    const at = Object.keys(pos).filter((pc) => isObj(pos[pc]) && !pos[pc].off && (pos[pc].beat === key || pos[pc].spot === key)).sort();
+    const planned = c ? l(c.pcs) : [];
+    const text = JSON.stringify([
+      c ? [l(c.people), l(c.hidden), isObj(c.counts) ? Object.entries(c.counts).sort() : [], planned, c.alone === true] : null,
+      p ? [l(p.people), p.open === true, p.hidden === true, p.allOff === true, p.pcsOff === true, p.npcsOff === true, Number.isInteger(p.downs) ? p.downs : 0] : null,
+      at.map((pc) => [pc, where(pos[pc])]),
+      planned.map((pc) => [pc, where(pos[pc])]),
     ]);
-  }
-  // The revision of who can be seen at a key (a scene's, and the panel at its key): 0 until something there first changes.
-  const seenRevOf = (s, key) => (isObj(s && s.seenRevs) && Number.isInteger(s.seenRevs[key]) ? s.seenRevs[key] : 0);
-  // After any action (state.js reduce): every key whose word changed has its revision bumped, whatever handler or page
-  // changed it (the Stage, `/`, an Attach), so a Fight built from an older view of the scene can be told (fix wave FE: three
-  // reviews in a row found one more route by which a stale tab's Fight named someone the GM had kept off).
-  function bumpSeen(prev, s) {
-    const keys = new Set();
-    for (const st of [prev, s]) for (const m of ['scenes', 'panels']) if (isObj(st && st[m])) for (const k of Object.keys(st[m])) keys.add(k);
-    for (const k of keys) {
-      if (seenPrint(prev, k) === seenPrint(s, k)) continue;
-      if (!isObj(s.seenRevs)) s.seenRevs = {};
-      s.seenRevs[k] = seenRevOf(s, k) + 1;
-    }
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return `${h.toString(16)}.${text.length.toString(16)}`;
   }
 
-  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, seenRevOf, bumpSeen, link(handlers) { move = handlers.move; } };
+  // Who the players are kept from seeing at a key (Sol FE review, Critical 2: `/`'s Fight here built its rows from the
+  // beat's planned foes, and a creature the GM had Shown once and then hidden started seen, named in the players' order):
+  // the scene's hidden list, and while its panel is up, anyone on the scene's roster the players do not see on it (hidden
+  // there by `/`'s Hide, or the place shown alone). A Fight from the scene starts them unseen (state.js fightStart).
+  function keptOff(s, key) {
+    const c = isObj(s && s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
+    const p = isObj(s && s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;
+    const l = (v) => (Array.isArray(v) ? v.filter(str) : []);
+    const out = new Set(c ? l(c.hidden) : []);
+    if (c && p && p.open === true) {
+      const on = new Set(Show.panelPeople(p));
+      for (const n of l(c.people)) if (!on.has(n)) out.add(n);
+    }
+    return out;
+  }
+
+  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, link(handlers) { move = handlers.move; } };
 }));

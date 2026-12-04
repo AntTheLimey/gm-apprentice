@@ -1042,7 +1042,7 @@ describe('the fight in the state', () => {
     const id = nextId();
     let s = move(fresh(), ADA, HUB, SPOT);
     const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT, idBase: id });
-    s = RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT, title: 'Spot', groups: [SPOT], rows: b.rows, thresholds: [] }, now());
+    s = RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT, scenePrint: require('../lib/run-sheet/web/stage-state').seenPrint(s, SPOT), title: 'Spot', groups: [SPOT], rows: b.rows, thresholds: [] }, now());
     assert.equal(s.fight.scene, SPOT);
     s = end(s);
     assert.equal(s.fights.at(-1).scene, SPOT);
