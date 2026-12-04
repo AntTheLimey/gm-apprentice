@@ -569,7 +569,7 @@ describe('strandedPcs', () => {
     let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT1, title: HUB.title } });
     const id = `f${++n}`;
     const b = M.rowsForFight({ model: one, derived: RS.derive(one, s), state: s, beatKey: HUB.key, idBase: id });
-    s = RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: HUB.key, title: 'Chapel', groups: [HUB.key], rows: b.rows, thresholds: [] }, now());
+    s = RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: HUB.key, scenePrint: require('../lib/run-sheet/web/stage-state').seenPrint(s, HUB.key), title: 'Chapel', groups: [HUB.key], rows: b.rows, thresholds: [] }, now());
     s = tick(s, BEN);
     assert.deepEqual(forPlayers(one, s, {}).panels.map((p) => p.pcs.length), [1], 'the players see Ada on the beat\'s panel');
     const r = Show.strandedPcs(one, s, fgk);
@@ -603,9 +603,9 @@ describe('a fight\'s own panel is part of its start', () => {
     const id = `f${++n}`;
     const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT1, idBase: id });
     for (const r of b.rows) r.in = false;
-    // `sceneRev`: the revision of the scene the page built its fight from, as both pages send it (fix wave FE)
-    const sceneRev = require('../lib/run-sheet/web/stage-state').seenRevOf(s, SPOT1);
-    return RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT1, sceneRev, title: 'Fire', groups: [SPOT1], rows: b.rows, thresholds: [], panel: { group: SPOT1, place: GATE }, ...extra }, now());
+    // `scenePrint`: who could be seen at the scene the page built its fight from, as both pages send it (fix wave FG)
+    const scenePrint = require('../lib/run-sheet/web/stage-state').seenPrint(s, SPOT1);
+    return RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT1, scenePrint, title: 'Fire', groups: [SPOT1], rows: b.rows, thresholds: [], panel: { group: SPOT1, place: GATE }, ...extra }, now());
   };
 
   it('an accepted start puts the place up as its own panel', () => {

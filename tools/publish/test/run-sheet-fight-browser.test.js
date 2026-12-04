@@ -469,7 +469,7 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
         const id = RP.nextId();
         const built = FM.rowsForFight({ model: RP.model(), derived: RP.derived(), state: RP.state(), beatKey: null, at: ${q(b.key)}, idBase: id });
         for (const r of built.rows) if (r.kind === 'pc') r.in = r.group === ${q(b.key)};
-        RP.dispatch({ type: 'fightStart', beat: null, scene: 'improv-tiger-pit', title: 'The Tiger Pit', groups: [${q(b.key)}], rows: built.rows, thresholds: [], carried: {}, rules: RP.model().rules.fight });
+        RP.dispatch({ type: 'fightStart', beat: null, scene: 'improv-tiger-pit', scenePrint: window.RunSheetStage.seenPrint(RP.state(), 'improv-tiger-pit'), title: 'The Tiger Pit', groups: [${q(b.key)}], rows: built.rows, thresholds: [], carried: {}, rules: RP.model().rules.fight });
         window.RunSheetFightView.started(id);
         return id;
       })()`);

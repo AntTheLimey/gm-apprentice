@@ -93,9 +93,9 @@
     const model = SP.model();
     const d = SP.derived();
     const w = who(key);
-    // the revision of who can be seen at the scene that `who` read (stage-state.js bumpSeen): the reducer refuses the start
-    // when another window has changed anything there since, and the joins when it changes after (fix wave FE)
-    const sceneRev = window.RunSheetStage ? window.RunSheetStage.seenRevOf(SP.state(), key) : 0;
+    // who can be seen at the scene as `who` read it (stage-state.js seenPrint): the reducer works it out again and refuses
+    // the start when another window has changed anything there since, and the joins when it changes after (fix wave FG)
+    const scenePrint = window.RunSheetStage.seenPrint(SP.state(), key);
     const id = SP.nextId();
     // no beat given: only PCs, ticked below by where they stand; the beat's foes are the GM's to ask for
     const built = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id });
@@ -114,7 +114,8 @@
     const asked = isObj(SP.state().panels) ? SP.state().panels[key] : null;
     // `downs`: the take-downs this page has seen of it, so the server keeps down one taken down since (Sol review, C1)
     const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place, downs: S.downsOf(asked) } : null;
-    SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, sceneRev, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) });
+    const begin = { type: 'fightStart', beat: beatOf(key), scene: key, scenePrint, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) };
+    SP.dispatch(begin);
     const f = SP.state().fight;
     if (!f) { SP.note('The fight did not start.', { kind: 'bad' }); return false; }
     const skipped = [];
@@ -149,7 +150,8 @@
     // out is said in full, as that asks something of the GM
     const n = names.length;
     SP.note(`Fight at ${title}: ${n ? `${n} in` : 'nobody yet in'}.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}${hiddenNow.length ? ` Hidden or taken off the scene meanwhile, left out: ${hiddenNow.join(', ')}.` : ''}`,
-      { id: `stage-fight:${id}`, more: n ? names.join(', ') : '' });
+      // `of`: the start's own action, so a start the server refuses takes this notice away (PRENTICE FE review, M2)
+      { id: `stage-fight:${id}`, more: n ? names.join(', ') : '', of: begin.id });
     // the fight view takes it from here (gm-fight.js): the two-window race note, the cut at its top, focus on the first
     // blank row's panel box, else Start; never left on the hidden Fight button
     if (window.RunSheetFightView) window.RunSheetFightView.started(f.id);

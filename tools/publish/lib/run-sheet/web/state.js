@@ -125,15 +125,24 @@
   // Whichever entry wins, a switch that takes faces off the players' screen (hidden, All off, PCs off) on either survives
   // into it (Sol FS review, Critical 2: a PC whose panel the GM took down was shown by an Attach onto a live panel). Off
   // means off: the merged panel stays down rather than show someone the GM took off.
-  const OFF_SWITCHES = ['hidden', 'allOff', 'pcsOff'];
+  // NPCs off and the place's picture off too (Sol FE review, I: the destination's NPCs off was dropped, and Brother Venn
+  // came back on).
+  const OFF_SWITCHES = ['hidden', 'allOff', 'pcsOff', 'npcsOff', 'placeOff'];
   function rekeyPanels(obj, re) {
     const out = {};
     const moved = [];
     for (const [k, v] of Object.entries(obj || {})) { if (re(k) === k) out[k] = v; else moved.push([re(k), v]); }
     for (const [k, v] of moved) {
       if (!has(out, k)) { out[k] = v; continue; }
-      const [win, lose] = !bareDown(v) || bareDown(out[k]) ? [v, out[k]] : [out[k], v];
-      const off = OFF_SWITCHES.filter((f) => lose && typeof lose === 'object' && lose[f] === true && !(win && win[f] === true));
+      const destWins = !(!bareDown(v) || bareDown(out[k]));
+      const [win, lose] = destWins ? [out[k], v] : [v, out[k]];
+      let off = OFF_SWITCHES.filter((f) => lose && typeof lose === 'object' && lose[f] === true && !(win && win[f] === true));
+      // the moved place's take-down (with PCs on it) onto a destination the GM has up (PRENTICE FE review, M4): the
+      // destination stays up with its picture, and the PCs stay off it (PCs off), never shown
+      if (destWins && off.includes('hidden') && win && typeof win === 'object' && win.open === true) {
+        off = off.filter((f) => f !== 'hidden');
+        if (win.pcsOff !== true && !off.includes('pcsOff')) off.push('pcsOff');
+      }
       out[k] = off.length && win && typeof win === 'object' ? { ...win, ...Object.fromEntries(off.map((f) => [f, true])) } : win;
     }
     return out;
@@ -388,6 +397,12 @@
         const t = old && typeof old === 'object' && old.spots && typeof old.spots === 'object' ? old.spots[a.to] : undefined;
         if (t !== undefined) {
           delete old.spots[a.to];
+          // the old hub's first arrival was this place's (no PC stood at the hub itself first): it goes with the place,
+          // and the hub's first arrival is its earliest place left, if any (Sol FE review, Minor: two visited places
+          // moved out left the hub reached by the first one's arrival)
+          const fromHere = old.at != null && String(old.at) === String(t);
+          const rest = Object.values(old.spots).map(String).sort();
+          if (fromHere && rest.length) old.at = rest[0];
           if (!s.visited[toBeat] || typeof s.visited[toBeat] !== 'object') s.visited[toBeat] = { title: String(a.title || ''), at: t };
           const v = s.visited[toBeat];
           if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
@@ -396,7 +411,7 @@
           // something else reached it. Kept when another of its places was visited, when the hub was reached before this
           // place (an earlier first arrival: a PC stood at the hub itself), or when a PC stands there now
           const left = Object.keys(old.spots).length > 0;
-          const earlier = old.at != null && String(old.at) < String(t);
+          const earlier = !fromHere && old.at != null && String(old.at) < String(t);
           const standing = Object.values(s.positions).some((p) => p && !p.off && !p.companion && p.beat === fromBeat);
           if (!left && !earlier && !standing) delete s.visited[fromBeat];
         }
@@ -485,18 +500,32 @@
   // and only when the start is accepted (a losing start or a stale tab's puts nothing up) and the panel is neither up nor
   // switched off as it stands now (show.js fightMayOpen: off means off)
   const fightStartOnly = HANDLERS.fightStart;
+  // a row of someone the players are kept from seeing at the scene (stage-state.js keptOff): it goes in unseen
+  const unseenIn = (off, r) => Boolean(r) && typeof r === 'object' && r.kind !== 'pc' && r.kind !== 'lair' && off.has(r.note);
   HANDLERS.fightStart = (s, a, at) => {
     const had = s.fight;
-    // A Stage Fight (`scene`) says which revision of who can be seen there it built its list from (`sceneRev`,
-    // stage-state.js bumpSeen). One that has moved since (another window hid, showed, counted, put up or took down
-    // anything there) is refused whole, fail closed: no PC and nobody from the scene goes on the players' order from a
-    // view the GM has changed (fix wave FE). A page that sends none has seen none (0).
-    if (!had && typeof a.scene === 'string' && a.scene && (Number.isInteger(a.sceneRev) ? a.sceneRev : 0) !== Stage.seenRevOf(s, a.scene)) {
-      const err = new Error(`fightStart: ${a.scene} changed since the page built its fight`);
-      err.say = 'The scene changed in another window: the fight did not start. Check it and press Fight again.';
-      throw err;
+    // A Fight from a scene (`scene`: the Stage's, and `/`'s Fight here) says who it saw could be seen there when it built
+    // its list (`scenePrint`, stage-state.js seenPrint: the scene, its panel and where the PCs stand, never the picture).
+    // The reducer works it out again from the state it holds and refuses the start whole on any difference, fail closed:
+    // no PC and nobody from the scene goes on the players' order from a view the GM has changed (fix wave FG, replacing
+    // FE's counter, which two different changes could take to the same number).
+    if (!had && typeof a.scene === 'string' && a.scene) {
+      // a page older than the sheet sends none: pressing Fight again there would only be refused again (PRENTICE FE M1)
+      if (typeof a.scenePrint !== 'string') {
+        const err = new Error(`fightStart: ${a.scene} sent no scenePrint (a page older than the server)`);
+        err.say = 'This page is older than the sheet: reload it, then press Fight.';
+        throw err;
+      }
+      if (a.scenePrint !== Stage.seenPrint(s, a.scene)) {
+        const err = new Error(`fightStart: ${a.scene} changed since the page built its fight`);
+        err.say = 'The scene changed in another window: the fight did not start. Check it and press Fight again.';
+        throw err;
+      }
     }
-    fightStartOnly(s, a, at);
+    // whoever the players are kept from seeing at the scene starts unseen, so the order never names them, whatever an
+    // earlier Show marked (Sol FE review, Critical 2)
+    const off = !had && typeof a.scene === 'string' && a.scene && Array.isArray(a.rows) ? Stage.keptOff(s, a.scene) : null;
+    fightStartOnly(s, off && off.size ? { ...a, rows: a.rows.map((r) => (unseenIn(off, r) ? { ...r, seen: false } : r)) } : a, at);
     const p = a.panel;
     if (had || !s.fight || !p || typeof p !== 'object' || typeof p.group !== 'string' || !p.group) return;
     // `p.downs`: the take-downs the page had seen of it; one since (another tab's) keeps it down (Sol review, C1)
@@ -507,13 +536,17 @@
   // again of the scene as it is when the join is applied, so a person another tab hid meanwhile never joins (Sol final
   // review, Critical). Refused, the page says who and why.
   const fightJoinOnly = HANDLERS.fightJoin;
-  HANDLERS.fightJoin = (s, a, at) => {
+  HANDLERS.fightJoin = (s, a0, at) => {
+    // "+ the planned foes" on a fight from a scene: the beat's planned foes the players are kept from seeing there join
+    // unseen, as at the start (Sol FE review, Critical 2)
+    const off = a0 && a0.planned && s.fight && s.fight.id === a0.fight && typeof s.fight.scene === 'string' && Array.isArray(a0.rows) ? Stage.keptOff(s, s.fight.scene) : null;
+    const a = off && off.size ? { ...a0, rows: a0.rows.map((r) => (unseenIn(off, r) ? { ...r, seen: false } : r)) } : a0;
     // a scene's join, onto the fight it was sent for: refused whole when who can be seen there has changed since the start
-    // (the start's own panel counts as part of the start: reduce records the revision after it, `f.sceneRev`)
+    // (the start's own panel counts as part of the start: reduce records the print after it, `f.scenePrint`)
     const f = s.fight;
     // no fight of its own running (its start was refused, or it ended): nothing joins, and nothing more is said
     if (!a || a.scene === undefined || !f || f.id !== a.fight) { fightJoinOnly(s, a, at); return; }
-    if (f.scene !== a.scene || !Number.isInteger(f.sceneRev) || f.sceneRev !== Stage.seenRevOf(s, a.scene)) {
+    if (f.scene !== a.scene || typeof f.scenePrint !== 'string' || f.scenePrint !== Stage.seenPrint(s, a.scene)) {
       const err = new Error(`fightJoin: ${String(a.scene)} changed since the fight started`);
       err.say = 'The scene changed in another window: nobody from it joined. Check it, then add them on the fight screen.';
       throw err;
@@ -599,9 +632,8 @@
     if (!s.startedAt && action.type !== 'setTitle') s.startedAt = at || null;
     HANDLERS[action.type](s, remapAction(s.attached, action), at || null);
     Stage.settle(state, s);
-    Stage.bumpSeen(state, s);
-    // a Stage Fight's start: the revision of its scene after the start itself (its own panel opened), which its joins ask
-    if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.sceneRev = Stage.seenRevOf(s, s.fight.scene);
+    // a Fight from a scene: who could be seen there after the start itself (its own panel opened), which its joins ask
+    if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.scenePrint = Stage.seenPrint(s, s.fight.scene);
     if (action.id != null) {
       s.applied = (s.applied || []).concat(action.id).slice(-APPLIED_KEEP);
     }
