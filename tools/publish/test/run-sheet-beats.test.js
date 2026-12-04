@@ -290,6 +290,22 @@ describe('run sheet beats', () => {
         assert.ok(two.spots.every((s) => s.points === undefined));
         assert.match(two.extra, /A point here/);
       });
+      // fix wave FQ (Sol review I3): a full stop inside a name is the name's, never a file extension
+      it("St. Mary's Chapel and St. John's Chapel stay apart; an exact heading attaches", () => {
+        const john = hubWith("- **St. Mary's Chapel:** candles.", `**Points to land** (at St. John's Chapel)${list}`);
+        assert.strictEqual(john.spots[0].points, undefined, "St. John's is not St. Mary's");
+        assert.match(john.extra, /St\. John's Chapel/);
+        const both = "- **St. Mary's Chapel:** candles.\n- **St. John's Chapel:** bells.";
+        const mary = hubWith(both, `**Points to land** (at St. Mary's Chapel)${list}`);
+        assert.deepStrictEqual(pointsOf(mary, 0), ['A point here.']);
+        assert.strictEqual(mary.spots[1].points, undefined);
+        assert.strictEqual(mary.extra, '');
+        const jn = hubWith(both, `**Points to land** (at st. john's chapel)${list}`);
+        assert.deepStrictEqual(pointsOf(jn, 1), ['A point here.']);
+        // a linked note's `.md` is still its file's
+        const linked = hubWith("- **[[St. Mary's Chapel]]:** candles.", `**Points to land** (at [[St. Mary's Chapel.md]])${list}`, { "Locations/St. Mary's Chapel.md": loc() });
+        assert.deepStrictEqual(pointsOf(linked, 0), ['A point here.']);
+      });
     });
 
     it('a Plan without per-place lists reads byte-identically: no `points` field on any place', () => {

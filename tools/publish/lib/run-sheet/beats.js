@@ -10,7 +10,7 @@
 
 const pt = require('./plan-text');
 const fate = require('../fate');
-const { stemOf, stemName } = require('./notes');
+const { stemOf } = require('./notes');
 const { nameList, gmAliasList } = require('../processor');
 const { beatKeys, itemKeys } = require('./keys');
 const { playAsOf } = require('./people-from-notes');
@@ -637,8 +637,10 @@ function readBeats(planBody, index) {
     // name matches exactly once "at/in/by", "the" and case are set aside, never on the beat; a heading that names
     // no place of this scene, or has no bullets, is left as read before (in extra), never dropped or guessed at.
     const placeKey = (n) => String(n || '').toLowerCase().replace(/[\u2019']/g, "'").replace(/^(?:at|in|by)\s+/, '').replace(/^the\s+/, '').replace(/\s+/g, ' ').trim();
-    // A name as the reader shows it (an underscored stem reads with spaces, notes.js stemName), then placeKey's words.
-    const nameWords = (n) => placeKey(stemName(String(n || '').trim()));
+    // A name as the reader shows it (an underscored stem reads with spaces), then placeKey's words.
+    // Only a real note extension (`.md`) is a file's: a full stop inside a name is the name's ("St. Mary's Chapel", Sol
+    // review I3), never an extension to cut.
+    const nameWords = (n) => placeKey(String(n || '').trim().replace(/\.md$/i, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim());
     // The names a place answers to: as its bullet names it, and (when it links a note) the note's own name, stem and aliases.
     const namesOfSpot = (sp) => {
       const out = [nameWords(sp.name)];
