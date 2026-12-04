@@ -1,12 +1,13 @@
 'use strict';
-// The GM page's fight view (spec §6.4, §6.5; plan 5b Task 10): one `RunSheetPage.parts` entry, loaded after
-// gm.js. Every change is an action through the page's one `dispatch` (fight.js reduces it, here and on the
-// server); rows are built with fight-math's `rowsForFight`/`joinRows` and travel in the action, so `reduce`
-// never sees the model. Rolls come from the server's `/api/roll`: no dice here.
+// The GM pages' one fight view (spec §6.4, §6.5; plan 5b Task 10): one `RunSheetPage.parts` entry, loaded after
+// gm.js on `/` or after stage-fight-host.js (which defines `RunSheetPage` for it) on the Stage. Every change is
+// an action through the page's one `dispatch` (fight.js reduces it, here and on the server); rows are built
+// with fight-math's `rowsForFight`/`joinRows` and travel in the action, so `reduce` never sees the model.
+// Rolls come from the server's `/api/roll`: no dice here.
 //
 // While a fight runs (and is not paused) it takes the middle column, `#side`: the turn order, one line per
 // row, in its own scroll box under a toolbar that stays put, with the acting creature's panel under it (beside
-// it once the middle is wide enough: gm.js's layout). The right pane, `#sheet`, holds only the fight's beat cut
+// it once the middle is wide enough: the page's layout, gm.js or stage-fight-host.js). The right pane, `#sheet`, holds only the fight's beat cut
 // (`pane`). Paused, the beats come back with a strip of the order kept at the top. After End fight, a box above
 // the beat lists every status still on.
 //
@@ -2493,7 +2494,7 @@
         + `<button type="button" id="fAreaGo" class="primary" ${n ? '' : 'disabled'}>Apply</button><button type="button" id="fAreaDone">Done</button></div>`;
     }
     h += `</div><ol class="to" data-keepscroll="order">${view.rows.map((r) => rowHTML(r, f, view)).join('')}</ol></div>`;
-    // the divider between the order and the panel under it (Ant, Session 17): drag it to share the height; gm.js keeps it
+    // the divider between the order and the panel under it (Ant, Session 17): drag it to share the height; the page keeps it
     h += '<div class="fsplit" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Share the height between the order and the panel under it" title="Drag to give the order or the panel more height; double-click: back to the default"></div>';
     h += `${actingHTML(d)}</div>`;
     return h;
@@ -2831,7 +2832,7 @@
       return d.afterFight ? afterHTML(d) : '';
     },
     click(ev) { return onClick(ev); },
-    // Rows the order's least width is measured with as well as its own (gm.js orderMin, Task 34): a foe row with the
+    // Rows the order's least width is measured with as well as its own (the page's orderMin, gm.js or stage-fight-host.js; Task 34): a foe row with the
     // fight's longest name and two-digit figures, once acting and once not, so the order's column is as wide from Fight
     // as its rows can grow and the split beside it holds still as they gain numbers. It reserves only what this fight
     // can show: a Block where some foe or ally has one, a gun's Shoot and aim where some row can shoot. CoC measures it
@@ -2840,7 +2841,7 @@
     // every kind would cost the run list at 1449 in every fight (the coordinator's ruling, Task 34 fix round). CoC and
     // GURPS only (D&D's rows keep today's measure). `d` is the render's own.
     // the rem a row's name may reserve in the order's least width, where the system sets one (CoC's 11, Task 38 fix
-    // round); none keeps gm.js's own
+    // round); none keeps the page's own
     nameCap(d) {
       const f = d && d.fight;
       const fr = rules().fight || rules();
@@ -2878,7 +2879,7 @@
       };
       return [as(true), as(false)];
     },
-    // after every layout pass (gm.js applyLayout): the rows' status strips fit their room
+    // after every layout pass (the page's applyLayout): the rows' status strips fit their room
     afterLayout() {
       fitChips();
       showNewCards();
@@ -3726,7 +3727,7 @@
       // mid-word never drops the letters typed so far ("u" then "n" would land on named)
       if (visTyped && visTyped.el === t && performance.now() - visTyped.at < VIS_TYPE_MS) {
         clearTimeout(visTimer);
-        // a redraw in the wait puts a new list in its place, holding the letters' choice (gm.js update): that one is set
+        // a redraw in the wait puts a new list in its place, holding the letters' choice (the page's update): that one is set
         const id = d.fvis;
         visTimer = setTimeout(() => {
           const el = t.isConnected ? t : document.querySelector(`select[data-fvis="${CSS.escape(id)}"]`);
