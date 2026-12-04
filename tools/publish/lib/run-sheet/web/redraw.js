@@ -32,10 +32,15 @@
     }, opts);
     let drafts = {};
 
+    // A control inside a pane marked `data-fscope` (the fight's cut) is named with its pane: the same point can be drawn
+    // in the hidden scene details too, earlier on the page, and the plain key would find that copy first (Sol review).
+    // Controls in no such pane keep their plain key.
     function focusKey(el) {
+      const scope = el.closest ? el.closest('[data-fscope]') : null;
+      const pre = scope ? `[data-fscope="${CSS.escape(scope.getAttribute('data-fscope'))}"] ` : '';
       for (const a of o.focusAttrs.concat(...o.parts.map((p) => p.focusAttrs || []))) {
         const v = el.getAttribute(a);
-        if (v) return `[${a}="${CSS.escape(v)}"]`;
+        if (v) return `${pre}[${a}="${CSS.escape(v)}"]`;
       }
       return el.id ? `#${CSS.escape(el.id)}` : null;
     }
