@@ -10,7 +10,8 @@
 
 const pt = require('./plan-text');
 const fate = require('../fate');
-const { stemOf } = require('./notes');
+const { stemOf, stemName } = require('./notes');
+const { nameList, gmAliasList } = require('../processor');
 const { beatKeys, itemKeys } = require('./keys');
 const { playAsOf } = require('./people-from-notes');
 const { parseWikilink } = require('../wikilink');
@@ -636,13 +637,35 @@ function readBeats(planBody, index) {
     // name matches exactly once "at/in/by", "the" and case are set aside, never on the beat; a heading that names
     // no place of this scene, or has no bullets, is left as read before (in extra), never dropped or guessed at.
     const placeKey = (n) => String(n || '').toLowerCase().replace(/[\u2019']/g, "'").replace(/^(?:at|in|by)\s+/, '').replace(/^the\s+/, '').replace(/\s+/g, ' ').trim();
+    // A name as the reader shows it (an underscored stem reads with spaces, notes.js stemName), then placeKey's words.
+    const nameWords = (n) => placeKey(stemName(String(n || '').trim()));
+    // The names a place answers to: as its bullet names it, and (when it links a note) the note's own name, stem and aliases.
+    const namesOfSpot = (sp) => {
+      const out = [nameWords(sp.name)];
+      if (sp.note && index.has(sp.note)) {
+        const fm = index.read(sp.note).fm || {};
+        out.push(nameWords(stemOf(sp.note)), nameWords(index.nameOf(sp.note)));
+        for (const a of [...nameList(fm.aliases), ...gmAliasList(fm)]) out.push(nameWords(a));
+      }
+      return out.filter(Boolean);
+    };
+    // A heading's place: a `[[link]]` (its note, and the words it shows) or plain words (the note they resolve to, if any).
+    const headOf = (raw) => {
+      const text = String(raw || '').trim().replace(/^(?:at|in|by)\s+/i, '');
+      const lm = text.match(/^\[\[([^\]]+)\]\]$/);
+      if (lm) {
+        const l = linkParts(lm[1]);
+        return { note: index.resolve(l.target), words: [nameWords(l.display), nameWords(l.name)].filter(Boolean) };
+      }
+      return { note: index.resolve(text), words: [nameWords(text)].filter(Boolean) };
+    };
     lines.forEach((line, i) => {
       if (fenced[i]) return;
       const m = line.match(/^\*\*Points to land:?\*\*[ \t]*\(([^)]*)\)[ \t]*$/i);
       if (!m) return;
-      const want = placeKey(m[1]);
-      if (!want) return;
-      const hits = spots.filter((x) => placeKey(x.name) === want);
+      const head = headOf(m[1]);
+      if (!head.note && !head.words.length) return;
+      const hits = spots.filter((x) => (head.note && head.note === x.note) || namesOfSpot(x).some((n) => head.words.includes(n)));
       if (hits.length !== 1) return;
       let end = i;
       let j = i + 1;

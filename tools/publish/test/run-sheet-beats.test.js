@@ -239,6 +239,59 @@ describe('run sheet beats', () => {
       assert.strictEqual(b.spots.find((s) => s.name === 'The guest wing').points.length, 2);
     });
 
+    // PRENTICE review I1: the reader's own way of naming a place (a link, an underscored note, the note's own name or alias)
+    describe('a place is named the way its bullet names it', () => {
+      const hubWith = (spotLines, headings, notes = {}) => {
+        const dir = copy();
+        for (const [rel, body] of Object.entries(notes)) { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), body); }
+        const plan = `## Planned Scenes\n\n### Scene 1: The Abbey (hub)\n**Where they can go**\n${spotLines}\n- **The walls:** the lamp carvings.\n\n${headings}\n`;
+        return readBeats(plan, buildIndex(dir)).beats[0];
+      };
+      const loc = (extra = '') => `---\ntype: location\n${extra}---\n# Place\n`;
+      const list = '\n- [ ] A point here.\n';
+      const pointsOf = (b, i) => (b.spots[i].points || []).map((p) => p.text);
+
+      it('a link in the heading and a link in the bullet', () => {
+        const b = hubWith('- **[[The Gate House]]:** the lodge.', `**Points to land** (at [[The Gate House]])${list}`);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+        assert.strictEqual(b.extra, '');
+      });
+      it('a link with an alias in the heading, plain words in the bullet', () => {
+        const b = hubWith('- **The Gate House:** the lodge.', `**Points to land** (at [[The Gate House|the lodge]])${list}`);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+      });
+      it('a bullet link shown by an alias, the heading by the note name', () => {
+        const b = hubWith('- **[[The Gate House|Lodge]]:** the lodge.', `**Points to land** (at The Gate House)${list}`);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+      });
+      it('an underscored note name against the words with spaces, both ways', () => {
+        const notes = { 'Locations/The_Old_Mill.md': loc() };
+        const a = hubWith('- **[[The_Old_Mill]]:** wheel.', `**Points to land** (at The Old Mill)${list}`, notes);
+        assert.deepStrictEqual(pointsOf(a, 0), ['A point here.']);
+        const c = hubWith('- **[[The_Old_Mill]]:** wheel.', `**Points to land** (at [[The_Old_Mill]])${list}`, notes);
+        assert.deepStrictEqual(pointsOf(c, 0), ['A point here.']);
+        const d = hubWith('- **The Old Mill:** wheel.', `**Points to land** (at [[The_Old_Mill]])${list}`, notes);
+        assert.deepStrictEqual(pointsOf(d, 0), ['A point here.']);
+      });
+      it("the place's note's own alias or name", () => {
+        const notes = { 'Locations/Mill.md': loc('aliases: [The Wheelhouse]\nname: Grinding Hall\n') };
+        for (const head of ['The Wheelhouse', 'Grinding Hall', '[[Mill]]']) {
+          const b = hubWith('- **[[Mill]]:** wheel.', `**Points to land** (at ${head})${list}`, notes);
+          assert.deepStrictEqual(pointsOf(b, 0), ['A point here.'], head);
+          assert.strictEqual(b.extra, '', head);
+        }
+      });
+      it('still exact: a near name, or a name two places answer to, stays in extra', () => {
+        const notes = { 'Locations/Mill.md': loc('aliases: [Wheelhouse]\n') };
+        const near = hubWith('- **[[Mill]]:** wheel.', `**Points to land** (at Wheelhouse yard)${list}`, notes);
+        assert.strictEqual(near.spots[0].points, undefined);
+        assert.match(near.extra, /Wheelhouse yard/);
+        const two = hubWith('- **[[Mill]]:** wheel.\n- **Wheelhouse:** a second one.', `**Points to land** (at Wheelhouse)${list}`, notes);
+        assert.ok(two.spots.every((s) => s.points === undefined));
+        assert.match(two.extra, /A point here/);
+      });
+    });
+
     it('a Plan without per-place lists reads byte-identically: no `points` field on any place', () => {
       const b = readBeats(readText(path.join(__dirname, 'fixtures', 'run-sheet-hub-plan.md')), buildIndex(copy())).beats[0];
       for (const s of b.spots) assert.ok(!('points' in s), s.name);

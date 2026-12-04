@@ -547,7 +547,7 @@ blank line, not a bullet (a bullet is a place wherever it sits).
 ```
 
 A thing the GM wants to land at a hub place is that place's own
-**Points to land** (at the place's name, as its bullet names it), not an
+**Points to land** (at the place's name or its `[[link]]`, as its bullet gives it; an underscored note name is fine), not an
 If/Then row: the sheet reads it as that place's point, and the Table Log
 counts it. If/Then rows stay for true contingencies,
 where the players do something. The parenthesis goes after the bold,
