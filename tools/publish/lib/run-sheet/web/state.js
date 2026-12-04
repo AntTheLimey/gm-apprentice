@@ -877,11 +877,17 @@
         else if (reached.has(b.key)) pointsBy.open.push(row);
       }
       // a hub place's own points: the row says the place, and counts with the beat it hangs on
+      // (open only once that place was reached: a hub's visits are kept by place; a beat of one place is as the beat)
+      const visited = state.visited[b.key];
+      const hubSpot = (b.spots || []).length > 1;
+      const placeReached = (sp) => reached.has(b.key) && (!hubSpot
+        || Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
+        || state.jots.some((j) => j.beat === b.key && j.spot === sp.key));
       for (const sp of b.spots || []) for (const p of sp.points || []) {
         const mark = state.points[p.key] && state.points[p.key].mark;
         const row = { key: p.key, beat: b.key, beatTitle: `${b.title} \u00b7 ${sp.name}`, text: p.text };
         if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
-        else if (reached.has(b.key)) pointsBy.open.push(row);
+        else if (placeReached(sp)) pointsBy.open.push(row);
       }
     }
     const notReached = beats

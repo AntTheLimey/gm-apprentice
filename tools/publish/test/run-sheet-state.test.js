@@ -172,6 +172,21 @@ describe('run sheet state', () => {
       assert.deepStrictEqual(d.pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key), sp.points.map((p) => p.key));
     });
 
+    // Sol I3: the reducer records visits by spot, so a hub place's open points read "reached" only for a place that was
+    it('a hub place point is open only once that place was reached, not when another place of the beat was', () => {
+      const { m, hub, sp } = withSpotPoints();
+      const other = { key: `${HUB.key}-spot-b`, name: 'The ferry', note: null, md: '', people: [], points: [{ key: `${HUB.key}-spot-b-pt-1`, text: 'The ferry is late', box: true }] };
+      hub.spots.push(other);
+      const open = (s) => RS.derive(m, s).pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key).sort();
+      const at = (spot) => run([{ type: 'move', pc: ADA, to: to(hub, spot.key) }]);
+      assert.deepStrictEqual(open(at(sp)), sp.points.map((p) => p.key).sort(), 'only the chapel was reached');
+      assert.deepStrictEqual(open(at(other)), [other.points[0].key]);
+      assert.deepStrictEqual(open(fresh()), []);
+      // the beat's own points are open once the beat is reached, whichever place
+      hub.points = [{ key: `${HUB.key}-pt-1`, text: 'Whole scene', box: true }];
+      assert.ok(open(at(other)).includes(`${HUB.key}-pt-1`));
+    });
+
     it('a mark whose point left the Plan is still an orphan; one on a place point is not', () => {
       const { m, hub, sp } = withSpotPoints();
       const s = run([mark(hub, sp, { key: 'gone-pt', text: 'x' }, 'landed'), mark(hub, sp, sp.points[0], 'landed')]);
