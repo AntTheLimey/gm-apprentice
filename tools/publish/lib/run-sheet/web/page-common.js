@@ -102,6 +102,18 @@
     }
     return {};
   }
+  // A place's scene key, the one rule (stage-points.js and the fight's cut both ask it): a hub's place is its own scene; a
+  // beat of one place (a hub cut down to one, or a non-hub beat with `(at <its place>)`) is the beat's own scene, so its
+  // lone place answers to the beat's key.
+  const sceneKeyOf = (beat, sp) => ((beat && beat.spots) || []).length > 1 ? sp.key : beat.key;
+  // The places of a fight's beat `b` with Points to land of their own that the fight is at: the Stage scene it started from
+  // and the places its panels stand for, each by its spot key or (a beat of one place) the beat's key (Sol review I5): a fight
+  // on a beat of one place is at that place. In the beat's order.
+  function placesOfFight(f, b) {
+    if (!f || !b) return [];
+    const at = new Set([f.scene, f.beat].concat(f.groups || []).filter(Boolean));
+    return (b.spots || []).filter((sp) => (at.has(sp.key) || at.has(sceneKeyOf(b, sp))) && (sp.points || []).length);
+  }
   // Every point a beat holds as [key, label] for the Attach menu: the beat's own, then each place's (labelled with its place).
   function attachablePoints(b) {
     return (b.points || []).map((p) => [p.key, `${b.title}: ${p.text}`])
@@ -157,5 +169,5 @@
     return { html, action: to ? s.move(to) : null };
   }
 
-  return { esc, stem, encodePath, picUrl, words, names, createArm, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, attachablePoints, groupLabel, groups, stranded };
+  return { esc, stem, encodePath, picUrl, words, names, createArm, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, sceneKeyOf, placesOfFight, attachablePoints, groupLabel, groups, stranded };
 }));

@@ -256,7 +256,8 @@
     // fightMayOpen, asked here of the panel this page sees and again by the reducer of the panel as it stands)
     const S = window.RunSheetShow;
     const asked = own && state().panels ? state().panels[own] : null;
-    const panel = own && S && S.fightMayOpen(asked) ? { group: own, place: here ? here.place : b.place || null } : null;
+    // `downs`: the take-downs this page has seen of it, so the server keeps down one taken down since (Sol review, C1)
+    const panel = own && S && S.fightMayOpen(asked) ? { group: own, place: here ? here.place : b.place || null, downs: S.downsOf(asked) } : null;
     RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(panel ? { panel } : {}) });
     // the pane opens at its top, whatever the run sheet's scroll was (review F3)
     RP.paneTop();
@@ -2709,10 +2710,8 @@
   }
   // The hub places this fight is at that have Points to land of their own: the Stage scene it started from, and the places
   // its panels stand for (Fight here on the run sheet has no scene). In the beat's order.
-  function placesOfFight(f, b) {
-    const at = new Set([f.scene].concat(f.groups || []).filter(Boolean));
-    return (b.spots || []).filter((sp) => at.has(sp.key) && (sp.points || []).length);
-  }
+  // page-common's: a beat of one place answers to the beat's key too (Sol review I5), the rule stage-points.js uses
+  const placesOfFight = (f, b) => window.RunSheetPageCommon.placesOfFight(f, b);
   function cutHTML(d) {
     const f = d.fight;
     const b = d.beats.find((x) => x.key === f.beat);
