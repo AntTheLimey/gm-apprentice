@@ -93,7 +93,9 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 
 /* the middle: the live panels over the selected scene's details, a divider between */
 .middle { min-width: 0; display: flex; flex-direction: column; padding: 12px 14px; overflow: hidden; }
-.stagetop { flex: none; height: var(--top); min-height: 100px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+/* the live area takes the height its content needs, up to the GM's divider (fix wave FV, C1: one chip row took ~400 px and
+   pushed the details' Points to land below the fold); the divider he saved is a maximum, the details get the rest */
+.stagetop { flex: none; height: auto; max-height: var(--top); min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
 .live { font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 25%, transparent); }
 .split { flex: none; height: 12px; margin: 2px 0; cursor: row-resize; position: relative; touch-action: none; }

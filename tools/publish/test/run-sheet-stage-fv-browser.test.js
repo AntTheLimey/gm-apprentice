@@ -118,3 +118,98 @@ describe('a scene made at the table finds its place\'s own picture (fix wave FV,
     });
   });
 });
+
+// The players fixture's Session 02 with a Plan whose scenes have Points to land (as run-sheet-stage-fight-fixes has it)
+const S2 = 'Chapters/Chapter 1/Sessions/Session 02/';
+const PLAN = `${S2}Session 02 - The Test - Plan.md`;
+const PLAN_TEXT = `---
+type: session-plan
+session: "[[Session 02 - The Test]]"
+chapter: "[[Chapter 1]]"
+---
+
+## Session Intent
+
+The abbey, the road and a quiet night.
+
+## Planned Scenes
+
+### Scene 1: The Abbey (hub)
+**Where they can go**
+- **The guest wing:** [[Brother Ash]] at the stair.
+- **The chapel:** [[Sister Fen]], caught with a knife.
+- **The walls:** the lamp carvings.
+
+**Points to land**
+- [ ] The abbey bell rings once before dawn.
+
+### Scene 2: The Road
+**Place:** [[The Gate]]
+**Situation:** Frost and a long way to go.
+
+**Points to land**
+- [ ] Ada spots the tracks at the gate.
+- [ ] A rider is seen on the ridge.
+
+${['The Ridge above the long frozen valley', 'The Ford where the drovers cross', 'The Barn behind the abbey kitchens', 'The Old Watchtower on the cliff',
+  'The Miller\'s Cottage by the weir', 'The Hermit\'s Cave under the falls', 'The Shepherd\'s Hut on the high moor', 'The Toll Bridge at the county line',
+  'The Charcoal Burners\' Camp', 'The Ruined Chapel of Saint Hild'].map((t, i) => `### Scene ${i + 3}: ${t}\n**Situation:** Wind.\n`).join('\n')}`;
+async function pointsRun(more) {
+  const run = await serve({ write: (v) => { fs.writeFileSync(path.join(v, PLAN), PLAN_TEXT); if (more) more(v); } });
+  const road = run.model.beats.find((b) => b.title === 'The Road');
+  assert.ok(road && road.points.length === 2, `the Plan reads: ${run.model.beats.map((b) => b.title)}`);
+  return { ...run, road };
+}
+
+describe('the live area takes only the room it needs (fix wave FV, C1)', { skip: browserSkip() }, () => {
+  it('at 1449x762 with one panel up, the first Point to land is in view without scrolling; the saved divider is a maximum, kept', async () => {
+    const run = await pointsRun();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}/stage?probe=1`);
+      // the GM's own divider, saved from an earlier night: 300 px
+      await page.evaluate('localStorage.setItem("stage:layout", JSON.stringify({ split: 300 }))');
+      await openStage(page, run);
+      await tap(page, `#scenes [data-sel=${q(run.road.key)}]`);
+      await page.waitFor('!!document.querySelector("#detail .dhead") && !!document.querySelector("#dUp")');
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await settled(page);
+      const at = await page.evaluate(`(() => { const d = document.querySelector('#detail'); const li = d.querySelector('.dpts li');
+        const top = document.querySelector('#stageTop').getBoundingClientRect(); const b = li.getBoundingClientRect(); const db = d.getBoundingClientRect();
+        return { scrolled: d.scrollTop, li: [Math.round(b.top), Math.round(b.bottom)], detail: [Math.round(db.top), Math.round(db.bottom)], top: Math.round(top.height), vh: innerHeight }; })()`);
+      assert.strictEqual(at.scrolled, 0);
+      assert.ok(at.li[1] <= at.detail[1] && at.li[1] <= at.vh, `the first point is in view: ${q(at)}`);
+      assert.ok(at.top < 300, `the live area is its content's height, under the saved 300: ${q(at)}`);
+      assert.strictEqual(JSON.parse(await page.evaluate('localStorage.getItem("stage:layout")')).split, 300, 'the saved divider is never rewritten by this');
+      // many panels: the live area grows to the saved divider and no further
+      for (const b of run.model.beats.filter((x) => x.key !== run.road.key && !(x.spots || []).length)) await page.evaluate(`window.StageScenes.putUp(${q(b.key)})`);
+      for (const sp of run.model.beats[0].spots) await page.evaluate(`window.StageScenes.putUp(${q(sp.key)})`);
+      await settled(page);
+      await page.waitFor('document.querySelectorAll("#panels .spanel").length >= 12');
+      const h = await page.evaluate('Math.round(document.querySelector("#stageTop").getBoundingClientRect().height)');
+      assert.strictEqual(h, 300, 'many panels: the saved divider height holds');
+      assert.strictEqual(JSON.parse(await page.evaluate('localStorage.getItem("stage:layout")')).split, 300);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('a drag of the divider below the content keeps where it was let go as the maximum, not the content\'s height', async () => {
+    const run = await pointsRun();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}/stage?probe=1`);
+      await page.evaluate('localStorage.removeItem("stage:layout")');
+      await openStage(page, run);
+      await page.evaluate(`window.StageScenes.putUp(${q(run.road.key)})`);
+      await settled(page);
+      await page.waitFor('document.querySelectorAll("#panels .spanel").length === 1');
+      const s = await page.box('#split');
+      const x = s.left + s.width / 2;
+      const y = s.top + s.height / 2;
+      await page.drag(x, y, x, y + 200);
+      await page.waitFor('!!JSON.parse(localStorage.getItem("stage:layout") || "{}").split');
+      const kept = JSON.parse(await page.evaluate('localStorage.getItem("stage:layout")')).split;
+      const top = await page.evaluate('Math.round(document.querySelector("#stageTop").getBoundingClientRect().height)');
+      assert.ok(kept > top + 150, `kept ${kept}, the live area ${top}`);
+    });
+  });
+});
