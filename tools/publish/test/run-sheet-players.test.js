@@ -856,4 +856,16 @@ describe('one person on the panel and in the fight shows once (fix wave FV, D1)'
     const w = forPlayers(named, st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2 })]), { picId });
     assert.strictEqual(w.panels[0].people.length, 2, JSON.stringify(w.panels[0].people));
   });
+  // Sol final review (Minor): the x2 cases above have a portrait; without one the second copy's tile went by the same
+  // name as the panel's and was folded into it
+  it('two copies without a portrait, named and unnamed: two tiles', () => {
+    const bare = (named) => ({ ...m, notes: { [CLUB]: { ...m.notes[CLUB], portrait: null, named } } });
+    const v = forPlayers(bare(true), st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2 })]), { picId });
+    assert.deepStrictEqual(v.panels[0].people, [{ name: 'Clubber', pic: null }, { name: 'Clubber', pic: null }]);
+    assert.deepStrictEqual(v.panels[0].order.rows.map((r) => r.name), ['Ann', 'Clubber 1', 'Clubber 2']);
+    const u = forPlayers(bare(false), st([pc, club('c1'), club('c2', { copy: 2 })]), { picId });
+    assert.strictEqual(u.panels[0].people.length, 2, JSON.stringify(u.panels[0].people));
+    // one copy only: still one tile
+    assert.strictEqual(forPlayers(bare(true), st([pc, club('c1', { seen: true })]), { picId }).panels[0].people.length, 1);
+  });
 });
