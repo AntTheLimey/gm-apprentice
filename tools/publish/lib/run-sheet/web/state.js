@@ -380,6 +380,7 @@
       // a spot attached to a place in another hub (Sol final review): who stood there, the jots there and the place's first
       // arrival move to that hub too, so the PC stands at the new place and its points read reached
       const [fromBeat, toBeat] = [spotBeat(a.from), spotBeat(a.to)];
+      let movedFight = null;
       if (fromBeat && toBeat && fromBeat !== toBeat) {
         for (const p of Object.values(s.positions)) if (p && p.beat === fromBeat && p.spot === a.to) p.beat = toBeat;
         for (const j of s.jots) if (j.beat === fromBeat && j.spot === a.to) j.beat = toBeat;
@@ -391,7 +392,27 @@
           const v = s.visited[toBeat];
           if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
           if (!has(v.spots, a.to) || String(t) < String(v.spots[a.to])) v.spots[a.to] = t;
+          // the old hub's visit emptied (Sol FS review, PRENTICE FS M1): it goes, so the old hub is "not reached" unless
+          // something else reached it. Kept when another of its places was visited, when the hub was reached before this
+          // place (an earlier first arrival: a PC stood at the hub itself), or when a PC stands there now
+          const left = Object.keys(old.spots).length > 0;
+          const earlier = old.at != null && String(old.at) < String(t);
+          const standing = Object.values(s.positions).some((p) => p && !p.off && !p.companion && p.beat === fromBeat);
+          if (!left && !earlier && !standing) delete s.visited[fromBeat];
         }
+        // the fights at that place go with it (Sol FS review, PRENTICE FS M1): the running one's beat (so "+ the planned
+        // foes" offers the new hub's) and an ended one's (so the record files it under the new hub), with their Log lines
+        const atPlace = (f) => f && f.beat === fromBeat && (f.scene === a.to || (!f.scene && Array.isArray(f.groups) && f.groups.length > 0 && f.groups.every((g) => g === a.to)));
+        // run after the rekeys below (the fights' keys rewritten first); a running fight has no `endedAt`
+        movedFight = (f) => {
+          if (!atPlace(f)) return;
+          f.beat = toBeat;
+          for (const e of s.events) {
+            if (!e || !e.fight || e.beat !== fromBeat || String(e.at) < String(f.startedAt)) continue;
+            if (f.endedAt != null && String(e.at) > String(f.endedAt)) continue;
+            e.beat = toBeat;
+          }
+        };
       }
       for (const e of s.events) e.beat = re(e.beat);
       // the fight, its thresholds and lit marks, and the ended fights follow the beat (Review M10)
@@ -417,6 +438,7 @@
         if (f.backdrop && typeof f.backdrop === 'object') f.backdrop = { group: re(f.backdrop.group), place: re(f.backdrop.place) };
       }
       for (const f of s.fights || []) { f.beat = re(f.beat); if (typeof f.scene === 'string') f.scene = re(f.scene); rows(f.rows); }
+      if (movedFight) { if (s.fight) movedFight(s.fight); for (const f of s.fights || []) movedFight(f); }
       // the players' panels are kept by position, so they move with it (Review M10)
       if (s.panels && typeof s.panels === 'object') s.panels = rekeyPanels(s.panels, re);
       s.attached[a.from] = a.to;

@@ -269,11 +269,53 @@ describe('run sheet state', () => {
       s = run([{ type: 'attach', from: old, to: chapel.key, title: TOWER.title }], s);
       assert.deepStrictEqual(s.positions[ADA], { beat: TOWER.key, spot: chapel.key });
       assert.ok(s.visited[TOWER.key] && s.visited[TOWER.key].spots[chapel.key], 'the visit moved to the new hub');
-      assert.strictEqual(s.visited[HUB.key].spots[chapel.key], undefined);
+      // fix wave FE (Sol FS review, PRENTICE FS M1): the old hub's emptied visit goes with it, not left behind empty
+      assert.strictEqual(s.visited[HUB.key], undefined);
       assert.deepStrictEqual([s.jots[0].beat, s.jots[0].spot], [TOWER.key, chapel.key]);
       const d = RS.derive(m, s);
       assert.strictEqual(d.whereEnded.find((w) => w.pc === ADA).status, 'spot', 'she stands at the new chapel, not the old hub');
       assert.ok(d.pointsBy.open.some((x) => x.key === chapel.points[0].key), 'the new chapel\'s point is reached but not landed');
+    });
+
+    // Sol FS review (I) and PRENTICE FS M1: visit only the old hub's chapel, fight there, then the Plan moves the chapel to
+    // another hub and the GM attaches it. The old hub is not reached any more (its point is not "Reached but not landed"),
+    // the fight is the new hub's ("+ the planned foes" offers the new hub's foes), and the record files it there
+    it('attaching across hubs takes the old hub\'s emptied visit away and moves the fight\'s beat, running or ended', () => {
+      const FM = require('../lib/run-sheet/web/fight-math');
+      const m = clone(model);
+      const hub = m.beats.find((b) => b.key === HUB.key);
+      const tower = m.beats.find((b) => b.key === TOWER.key);
+      const chapel = { key: `${TOWER.key}.spot.chapel`, name: 'The chapel', note: null, md: '', people: [], points: [] };
+      tower.spots = [chapel, { key: `${TOWER.key}.spot.ferry`, name: 'The ferry', note: null, md: '', people: [], points: [] }];
+      hub.points = [{ key: `${HUB.key}.pt.dawn`, text: 'Dawn breaks', box: true }];
+      const foe = (key, name, note) => ({ key, note, name, ally: false, ac: 12, hp: 9, init: 1 });
+      hub.foes = [foe(`${HUB.key}.foe.guard`, 'Old Hub Guard', 'Characters/NPCs/Brother Ash.md')];
+      tower.foes = [foe(`${TOWER.key}.foe.wolf`, 'New Hub Wolf', 'Creatures/Frost Wolf.md')];
+      const old = `${HUB.key}.spot.old`;
+      const ok = (s) => {
+        const d = RS.derive(m, s);
+        assert.strictEqual(s.visited[HUB.key], undefined, 'the old hub\'s emptied visit is gone');
+        assert.ok(d.notReached.some((b) => b.key === HUB.key), 'the old hub is not reached');
+        assert.ok(!d.pointsBy.open.some((x) => x.key === `${HUB.key}.pt.dawn`), 'its point is not "Reached but not landed"');
+        assert.ok(d.reached.has(TOWER.key));
+      };
+      const begin = [{ type: 'move', pc: ADA, to: to(HUB, old) }, { id: 'xf1', type: 'fightStart', beat: HUB.key, scene: old, title: 'Knives', groups: [old], rows: [], thresholds: [] }];
+      // the running fight
+      let s = run([...begin, { type: 'attach', from: old, to: chapel.key, title: TOWER.title }]);
+      ok(s);
+      assert.strictEqual(s.fight.beat, TOWER.key, 'the running fight is the new hub\'s');
+      const offer = FM.joinRows({ model: m, derived: RS.derive(m, s), state: s, fight: s.fight, add: { beat: s.fight.beat, foesOnly: true }, idBase: 'p' });
+      assert.deepStrictEqual(offer.rows.map((r) => r.note), ['Creatures/Frost Wolf.md'], '"+ the planned foes" offers the new hub\'s foes');
+      assert.ok(s.events.filter((e) => e.fight).every((e) => e.beat === TOWER.key), 'its Log lines too');
+      // an ended fight
+      let e = run([...begin.map((x) => ({ ...x, ...(x.id ? { id: 'xf2' } : {}) })), { type: 'fightEnd', fight: 'xf2' }, { type: 'attach', from: old, to: chapel.key, title: TOWER.title }]);
+      ok(e);
+      assert.strictEqual(e.fights[0].beat, TOWER.key, 'the ended fight is filed under the new hub');
+      assert.ok(e.events.filter((x) => x.fight).every((x) => x.beat === TOWER.key));
+      // another of the old hub's places visited: the old hub stays reached
+      const k = run([{ type: 'move', pc: BEN, to: to(HUB, hub.spots[1].key) }, ...begin.map((x) => ({ ...x, ...(x.id ? { id: 'xf3' } : {}) })), { type: 'attach', from: old, to: chapel.key, title: TOWER.title }]);
+      assert.ok(k.visited[HUB.key], 'kept: Ben\'s visit there');
+      assert.ok(RS.derive(m, k).reached.has(HUB.key));
     });
 
     // Sol final review (I): the old spot's bare down entry never overwrites a live panel at the new key
