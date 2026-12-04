@@ -245,6 +245,52 @@ describe('guards and notes', () => {
   }
 });
 
+// A root picture is listed as ./plate.png on the Stage. Saved, it is linked [[plate.png]], never [[./plate.png]] (Obsidian
+// reads ./ from the note's folder; the site does not know it). If a same-named picture in the pictures folder would take
+// that bare name, that one picture is not saved, the GM is told, and the rest of the scene is.
+describe('a root picture saved from the Stage', () => {
+  const { readRunSheet } = require('../lib/run-sheet/read');
+  const PLAN2 = 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Plan.md';
+  const ASH = 'Characters/NPCs/Brother Ash.md';
+  const savedText = (run, r) => fs.readFileSync(path.join(run.vault, r.json.path), 'utf8');
+  it('saves as [[plate.png]] and reads back as the root file', async () => {
+    const run = await start({ real: true });
+    fs.writeFileSync(path.join(run.vault, 'plate.png'), 'root');
+    fs.writeFileSync(path.join(run.vault, 'deck.png'), 'root deck');
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }, { type: 'sceneAdd', key: 'sn-1', note: ASH, kind: 'person' },
+      { type: 'sceneAdd', key: 'sn-1', note: './deck.png', kind: 'thing' }, { type: 'sceneBackdrop', key: 'sn-1', note: './plate.png' }]);
+    const r = await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+    assert.ok(!r.json.note, 'nothing refused');
+    const text = savedText(run, r);
+    assert.match(text, /^backdrop: "\[\[plate\.png\]\]"$/m);
+    assert.match(text, /"\[\[deck\.png\]\]"/);
+    assert.doesNotMatch(text, /\.\//, 'no ./ in the note');
+    const sc = readRunSheet(run.vault, PLAN2).scenes.find((x) => x.sceneNote === r.json.path);
+    assert.strictEqual(sc.backdrop, 'plate.png');
+    const { buildIndex } = require('../lib/run-sheet/notes');
+    assert.strictEqual(buildIndex(run.vault).picture(sc.backdrop), 'plate.png', 'the root file');
+  });
+  it('with a same-named attachment, that picture is refused by name and nothing else is lost', async () => {
+    const run = await start({ real: true });
+    fs.writeFileSync(path.join(run.vault, 'plate.png'), 'root');
+    fs.writeFileSync(path.join(run.vault, 'deck.png'), 'root deck');
+    fs.mkdirSync(path.join(run.vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(run.vault, '_attachments', 'plate.png'), 'the site\'s');
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }, { type: 'sceneAdd', key: 'sn-1', note: ASH, kind: 'person' },
+      { type: 'sceneAdd', key: 'sn-1', note: './deck.png', kind: 'thing' }, { type: 'sceneAdd', key: 'sn-1', note: './plate.png', kind: 'thing' },
+      { type: 'sceneBackdrop', key: 'sn-1', note: './plate.png' }]);
+    const r = await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+    assert.match(String(r.json.note), /not saved: plate\.png/);
+    const text = savedText(run, r);
+    assert.doesNotMatch(text, /plate\.png/, 'the picture is not linked');
+    assert.match(text, /^backdrop: ""$/m);
+    assert.match(text, /\[\[Brother Ash\]\]/);
+    assert.match(text, /"\[\[deck\.png\]\]"/, 'the rest of the scene is saved');
+  });
+});
+
 describe('what is saved, and read back', () => {
   const other = { chapter: 'Chapters/Chapter 1/Chapter 1.md' };
   const gma = path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py');

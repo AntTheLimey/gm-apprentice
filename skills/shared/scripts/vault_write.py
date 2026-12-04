@@ -75,6 +75,7 @@ import argparse
 import calendar
 import difflib
 import json
+import posixpath
 import re
 import sys
 import unicodedata
@@ -5158,6 +5159,39 @@ PLACE_FIELD_RE = re.compile(
 PLACE_ITEM_RE = re.compile(r'^      - ("(?:[^"\\]|\\.)*")\s*$')
 
 
+def attachments_folder(vault: Path) -> str:
+    """The vault's pictures folder, as the site reads it (`vault.attachments`,
+    else the default). Unreadable settings give the default."""
+    try:
+        named = vl.settings(vault).get("vault.attachments")
+    except Exception:  # noqa: BLE001 - any failure: the default folder
+        named = None
+    if not isinstance(named, str) or not named.strip():
+        named = vl.settings_default("vault.attachments")
+    return str(named).strip().replace("\\", "/").strip("/")
+
+
+def root_picture_link(name: str, batch: Batch) -> None:
+    """Refuses a picture at the vault's root whose bare name would open a
+    different file: a link `[[plate.png]]` is read the site's way, the
+    pictures folder first, so a same-named picture anywhere in that folder
+    takes it. Fail closed, never a guess."""
+    here = batch.vault / name
+    if not here.is_file():
+        raise WriteError(f"scene-package: {name} is not a picture at the "
+                         "vault's root")
+    folder = batch.vault / attachments_folder(batch.vault)
+    want = nfc(name).lower()
+    if folder.is_dir():
+        for found in folder.rglob("*"):
+            if found.is_file() and nfc(found.name).lower() == want:
+                raise WriteError(
+                    f"scene-package: {name} at the vault's root shares its "
+                    f"name with {found.relative_to(batch.vault).as_posix()}"
+                    f"; a link to {name} opens that one, so it is not "
+                    "saved")
+
+
 def package_link(raw: Any, batch: Batch | None = None) -> str:
     """`[[Stem]]` for a name, a `[[link]]` or a vault path; a picture or
     any file with an extension other than .md keeps its file name. A path
@@ -5167,6 +5201,18 @@ def package_link(raw: Any, batch: Batch | None = None) -> str:
         raise WriteError(f"scene-package: {raw!r} is not a name")
     full = re.split(r"[|#^]", bare_link(raw), maxsplit=1)[0].strip()
     full = full.replace("\\", "/").rstrip("/")
+    is_picture = Path(full).suffix.lstrip(".").lower() in PICTURE_EXTS
+    if is_picture and "/" in full:
+        # `./plate.png` (the Stage's name for a root picture), `/plate.png`
+        # or `Maps/../plate.png` is a vault path: never written with `./`,
+        # which Obsidian reads from the note's own folder and the site not
+        # at all
+        folded = posixpath.normpath(full.lstrip("/"))
+        if "/" not in folded and folded not in (".", ".."):
+            if batch is not None:
+                root_picture_link(folded, batch)
+            return f"[[{folded}]]"
+        full = folded
     name = full.rsplit("/", 1)[-1].strip()
     if name.lower().endswith(".md"):
         name = name[:-3]

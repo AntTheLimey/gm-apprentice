@@ -1060,6 +1060,20 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
               const rel = path.relative(vaultRoot, path.resolve(vaultRoot, String(n)));
               if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`${n} is outside the vault`);
             }
+            // A picture as a saved note links it: a listed root picture (`./plate.png`) by its bare name, never `./`
+            // (Obsidian reads that from the note's folder, the site not at all). When that bare name would open a
+            // same-named attachment instead (the site's rule, notes.js `picture`), it is not saved, and the GM is told.
+            const savedPicture = (p) => {
+              const raw = String(p).replace(/\\/g, '/');
+              const norm = path.posix.normalize(raw.replace(/^\/+/, ''));
+              if (!raw.includes('/') || norm.includes('/')) return { link: norm };
+              const idx = indexNow();
+              const exact = idx.pictureAt(norm);
+              if (exact && idx.picture(norm) === exact) return { link: norm };
+              return { refused: exact
+                ? `not saved: ${norm} (a picture of that name in the pictures folder would be opened instead; give the root one its own name)`
+                : `not saved: ${raw} (no such picture)` };
+            };
             const kindOf = (n) => {
               try {
                 const fm = parseNote(fs.readFileSync(path.join(vaultRoot, n), 'utf8')).data || {};
@@ -1071,13 +1085,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             // are now (a save a moment ago included), so two scenes made at Quay never both pick "Quay - Scene".
             let cmds;
             const r = await serialSave(async () => {
-              cmds = sceneSaveCommands(scene, modelScene, session, { kindOf });
+              cmds = sceneSaveCommands(scene, modelScene, session, { kindOf, pictureLink: savedPicture });
               // a new note and its package are one batch: refused, nothing is written and the scene stays unsaved
               return saveScene(cmds, { base, run: deps.runSceneSave || runFileLog });
             });
             if (!r.ok) { json(res, 409, { error: r.error }); return; }
             dispatch(r.path, rev);
-            const left = cmds.notWritten && cmds.notWritten.length ? `not written: ${cmds.notWritten.join(', ')} (a hub place's block has no Situation line)` : null;
+            const left = [cmds.notWritten && cmds.notWritten.length ? `not written: ${cmds.notWritten.join(', ')} (a hub place's block has no Situation line)` : null,
+              ...(cmds.refused || [])].filter(Boolean).join('; ') || null;
             json(res, 200, left ? { path: r.path, note: left } : { path: r.path });
           } catch (err) {
             json(res, 409, { error: String((err && err.message) || err).split('\n')[0] });

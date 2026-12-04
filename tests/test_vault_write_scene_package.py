@@ -196,6 +196,32 @@ class ScenePackage(unittest.TestCase):
         self.assertIn('hidden:\n  - "[[Roy]]"\n  - "[[Meg]]"', text)
         self.assertIn('    hidden:\n      - "[[Ann]]"', text)
 
+    def test_root_picture_saved_without_dot_slash(self):
+        # the Stage lists a root picture as ./plate.png; a note links it
+        # [[plate.png]], never [[./plate.png]]
+        (self.vault / "plate.png").write_bytes(b"root")
+        code, out = self.run_cmd({"backdrop": "./plate.png",
+                                  "handouts": ["/plate.png"]}, "--write")
+        self.assertEqual(code, 0, out)
+        text = self.text()
+        self.assertIn('backdrop: "[[plate.png]]"', text)
+        self.assertIn('  - "[[plate.png]]"', text)
+        self.assertNotIn("./", text)
+
+    def test_root_picture_shadowed_by_attachment_refused(self):
+        (self.vault / "plate.png").write_bytes(b"root")
+        (self.vault / "_attachments" / "maps").mkdir(parents=True)
+        (self.vault / "_attachments" / "maps" / "Plate.png").write_bytes(b"x")
+        before = self.text()
+        code, out = self.run_cmd({"backdrop": "./plate.png"}, "--write")
+        self.assertNotEqual(code, 0)
+        self.assertIn("_attachments/maps/Plate.png", out)
+        self.assertEqual(self.text(), before)
+        # a bare name is the site's own reading: written as it is
+        code, out = self.run_cmd({"backdrop": "plate.png"}, "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('backdrop: "[[plate.png]]"', self.text())
+
     def test_existing_backdrop_kept_unless_replace(self):
         self.run_cmd({"backdrop": "a.png"}, "--write")
         code, out = self.run_cmd({"backdrop": "b.png"}, "--write")

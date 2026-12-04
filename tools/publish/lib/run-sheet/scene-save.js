@@ -19,8 +19,26 @@ const uniq = (list) => [...new Set(list)];
 // A saved scene (`scene.savedTo`) or a prep scene with a note (`modelScene.sceneNote`) is only given its package; any other
 // scene is made first, in the session's chapter, titled as the GM named it. Its file name is the writer's to pick (see
 // saveScene), so the Stage and `vault-write` never disagree on what a clash is.
-function sceneSaveCommands(scene, modelScene, session, { kindOf = () => 'entity' } = {}) {
-  const sc = scene || {};
+// `pictureLink(p)`: what a picture is saved as, { link } or { refused: why } (the server's, from the notes index: a
+// listed root picture `./plate.png` is saved as `plate.png` unless that bare name opens a same-named attachment).
+// A refused picture is left out alone and named in the result's `refused`; the rest of the scene is saved.
+function sceneSaveCommands(scene, modelScene, session, { kindOf = () => 'entity', pictureLink = (p) => ({ link: p }) } = {}) {
+  const refused = [];
+  const pic = (p) => {
+    const got = pictureLink(p) || {};
+    if (got.link) return got.link;
+    refused.push(got.refused || `not saved: ${p}`);
+    return null;
+  };
+  const cmds = commandsFor(scene, modelScene, session, kindOf, pic);
+  cmds.refused = refused;
+  return cmds;
+}
+
+function commandsFor(scene, modelScene, session, kindOf, pic) {
+  const sc = { ...(scene || {}) };
+  if (sc.backdrop && PICTURE_EXT.test(String(sc.backdrop))) sc.backdrop = pic(sc.backdrop);
+  sc.things = (sc.things || []).map((t) => (PICTURE_EXT.test(String(t)) ? pic(t) : t)).filter(Boolean);
   const ms = modelScene || {};
   const note = sc.savedTo || ms.sceneNote || null;
   const title = String(sc.name || ms.name || '').trim();
