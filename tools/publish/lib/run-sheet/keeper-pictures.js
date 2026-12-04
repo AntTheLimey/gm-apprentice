@@ -33,6 +33,13 @@ const MD_IMAGE = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s
 const HTML_IMAGE = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 // The picture names a text embeds, in every syntax a note is read in: `![[wikilink]]`, `![alt](path)` and `<img src>`.
 // A web address is no vault picture.
+// The files an embed in note `from` names, as the index's identities (notes.js `picturesFor`: by vault path, by path
+// from the note's folder, else by name), so a Keeper hold covers every file the embed could open.
+function refPictures(index, name, from) {
+  if (typeof index.picturesFor === 'function') return index.picturesFor(name, from);
+  const pic = index.picture(name);
+  return pic ? [pic] : [];
+}
 function pictureRefs(text) {
   const out = [];
   const src = String(text || '');
@@ -41,8 +48,8 @@ function pictureRefs(text) {
     let r = String(raw || '').trim().replace(/^<|>$/g, '').split(/[?#]/)[0];
     if (!r || /^[a-z][a-z0-9+.-]*:/i.test(r) || r.startsWith('//')) return;
     try { r = decodeURIComponent(r); } catch { /* as written */ }
-    // `../_attachments/x.png` from a note's folder: the picture is found by its name or its vault path
-    out.push(r.replace(/^(?:\.\.?\/)+/, ''));
+    // `../_attachments/x.png` from a note's folder: kept as written, the index finds it from the note's folder too
+    out.push(r);
   };
   for (const m of src.matchAll(MD_IMAGE)) local(m[1]);
   for (const m of src.matchAll(HTML_IMAGE)) local(m[1] || m[2]);
@@ -84,11 +91,11 @@ function embedsOf(index) {
     const fenced = new Set();
     for (const [text, gm] of [[parts.pub, false], [parts.gm, true]]) {
       for (const name of pictureRefs(text)) {
-        const pic = index.picture(name);
-        if (!pic) continue;
-        pics.add(pic);
-        faces.delete(pic);
-        if (gm) fenced.add(pic);
+        for (const pic of refPictures(index, name, p)) {
+          pics.add(pic);
+          faces.delete(pic);
+          if (gm) fenced.add(pic);
+        }
       }
     }
     byNote.set(p, [...pics]);
@@ -111,11 +118,12 @@ function keeperPictures({ notes, shown, config, offered } = {}) {
   const openEmbeds = new Set(); // pictures a players' map shows in its player-visible reading
   const openFaces = new Set(); // a players' map's portrait the site keeps
   const add = (map, pic, p) => { if (!map.has(pic)) map.set(pic, []); map.get(pic).push(p); };
-  const bodyEmbeds = (index, body) => {
+  // `sure`: only an embed that names one file (one that could mean two frees neither, fail closed)
+  const bodyEmbeds = (index, body, from, sure = false) => {
     const out = new Set();
     for (const name of pictureRefs(body)) {
-      const pic = index.picture(name);
-      if (pic) out.add(pic);
+      const pics = refPictures(index, name, from);
+      if (!sure || pics.length === 1) for (const pic of pics) out.add(pic);
     }
     return out;
   };
@@ -127,7 +135,7 @@ function keeperPictures({ notes, shown, config, offered } = {}) {
       const face = notes.portrait(p);
       const gmHalf = Boolean(f.player_version) || GM_SUFFIX.test(stemOf(p));
       if (gmHalf || !showable.has(p)) {
-        for (const pic of bodyEmbeds(notes, body)) add(hard, pic, p);
+        for (const pic of bodyEmbeds(notes, body, p)) add(hard, pic, p);
         if (face) add(hard, face, p);
         continue;
       }
@@ -138,9 +146,9 @@ function keeperPictures({ notes, shown, config, offered } = {}) {
       const cut = publishMode(f) === 'stub'
         ? stubCut(mine, Array.isArray(f.publish_include_sections) ? f.publish_include_sections : [], rules).text : mine;
       const read = playerSafeMarkdown(cut, rules).text;
-      const seen = bodyEmbeds(notes, read);
+      const seen = bodyEmbeds(notes, read, p, true);
       for (const pic of seen) openEmbeds.add(pic);
-      for (const pic of bodyEmbeds(notes, body)) if (!seen.has(pic)) add(soft, pic, p);
+      for (const pic of bodyEmbeds(notes, body, p)) if (!seen.has(pic)) add(soft, pic, p);
       if (face) {
         const kept = Object.prototype.hasOwnProperty.call(publishedFrontmatter(f, cfg.exclude_fields || [], ((cfg.overrides || {}).fields || {})[p] || {}), 'portrait');
         if (kept) openFaces.add(face); else add(soft, face, p);

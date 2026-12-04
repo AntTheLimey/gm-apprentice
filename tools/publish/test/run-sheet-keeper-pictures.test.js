@@ -103,3 +103,37 @@ describe('keeperPictures', () => {
     assert.ok(none.has(pic('cave')) && none.has(pic('players-plate')));
   });
 });
+
+// One identity per picture (Codex C2, PRENTICE M1): an embed is held as every file it could open, named by its real path.
+describe('keeperPictures: one identity per picture', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-id-'));
+  made.push(dir);
+  const put = (rel, text) => { fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+  put('Maps/Cellar (GM).md', '---\ntype: document\ndoc_type: map\n---\n\n![[./Pictures/plate.png]]\n');
+  put('Maps/Local (GM).md', '---\ntype: document\ndoc_type: map\n---\n\n![k](./local.png)\n');
+  put('Maps/Players.md', '---\ntype: document\ndoc_type: map\n---\n\n![[./both.png]]\n');
+  for (const p of ['Pictures/plate.png', 'Maps/local.png', 'Maps/both.png', 'both.png', '_attachments/keeper.png']) put(p, makePng(8, 8));
+  put('Maps/Keeper (GM).md', '---\ntype: document\ndoc_type: map\nportrait: keeper.png\n---\n\nK.\n');
+  const idx = buildIndex(dir);
+  const k = keeperPictures({ notes: idx, shown: ['Maps/Players.md'], config: {} });
+  it('a wiki embed with ./ and a folder outside the pictures folder is held as that file', () => {
+    assert.ok(k.has('Pictures/plate.png'));
+    assert.deepEqual([...new Set(k.why('Pictures/plate.png'))], ['Maps/Cellar (GM).md']);
+  });
+  it('a markdown embed from the note\'s own folder is held as that file', () => {
+    assert.ok(k.has('Maps/local.png'));
+  });
+  it('a players\' map embed that could mean two files frees neither', () => {
+    assert.ok(k.has('Maps/both.png') && k.has('both.png'), JSON.stringify([...k.pictures]));
+  });
+  it('the index names a picture by its real path: ./ and a/../ folded, the disk\'s own letter case', () => {
+    assert.strictEqual(idx.picture('./Pictures/plate.png'), 'Pictures/plate.png');
+    assert.strictEqual(idx.picture('Maps/../Pictures/plate.png'), 'Pictures/plate.png');
+    assert.strictEqual(idx.picture('../plate.png'), null);
+    const blind = fs.existsSync(path.join(dir, '_attachments', 'KEEPER.PNG'));
+    if (blind) {
+      assert.strictEqual(idx.picture('_attachments/KEEPER.png'), '_attachments/keeper.png');
+      assert.ok(k.has(idx.picture('_Attachments/Keeper.png')));
+    }
+  });
+});

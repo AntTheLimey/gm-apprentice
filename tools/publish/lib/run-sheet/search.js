@@ -82,7 +82,7 @@ function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
   }
   for (let [file, rel] of pictures || []) {
     if (!fits([file, file.replace(PICTURE, '')])) continue;
-    rel = index.picture(path.posix.basename(rel)) || rel; // the copy the embeds resolve to
+    rel = index.picture(rel) || rel; // the file's one identity (notes.js), never a same-named copy elsewhere
     if (shown.has(rel)) continue;
     shown.add(rel);
     pics.push(pictureHit(rel, path.posix.basename(rel), ''));

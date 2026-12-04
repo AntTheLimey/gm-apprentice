@@ -571,6 +571,26 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
     });
   });
 
+  // Codex C1, PRENTICE I1: a Plan picture a Keeper map also holds has no Show on `/`, so no button turns to Hide for
+  // a picture the players never see
+  it('a Plan picture that is a Keeper map\'s plate has no Show on the run sheet', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-page-pl-'));
+    made.push(vault);
+    fs.cpSync(PL_FIXTURE, vault, { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Documents', 'Room Plate (GM).md'), '---\nname: Room Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[gatehouse-room.png]]\n');
+    const run = await startPlayers({}, { vault });
+    const { model } = await api(run, 'GET', '/api/model');
+    assert.deepStrictEqual(model.showablePics, []);
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      const b = model.beats[0];
+      assert.ok(await page.evaluate(`Boolean(document.querySelector(${JSON.stringify(beatSel(b.key))}))`), 'the beat is on the page');
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("[data-picshow]").length'), 0, 'no picture Show anywhere');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
   it('Show from the drawer puts a person on the focused group\'s panel', async () => {
     const run = await startPlayers();
     const { model } = await api(run, 'GET', '/api/model');

@@ -5,6 +5,7 @@
 // keeps its name, reads as `{}` and is marked unreadable; a sub-folder that cannot be listed is
 // left out; pictures that cannot be listed give no portraits.
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { scanAllNotes, scanAttachments } = require('../scanner');
 const { parseNote } = require('../frontmatter');
@@ -21,6 +22,7 @@ const LEFT_OUT_DIRS = ['_Templates', '_meta', '_archive', 'node_modules', ...WOR
 const LEFT_OUT = new Set(LEFT_OUT_DIRS.map((d) => d.toLowerCase()));
 
 const toPosix = (p) => p.split(path.sep).join('/');
+const PICTURE_FILE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 const isLeftOut = (rel) => rel.split('/').slice(0, -1).some((seg) => seg.startsWith('.') || LEFT_OUT.has(seg.toLowerCase()));
 const stemOf = (rel) => path.posix.basename(rel, path.posix.extname(rel));
 // A name shown for a note with none of its own: its stem with underscores as spaces (`Harmonische_Wachter`).
@@ -232,6 +234,35 @@ function buildIndex(vaultPath, { deps } = {}) {
   };
   const keyOf = (target) => canonicalNfc(wikiTarget(target)).replace(/\.md$/i, '');
 
+  // A picture's one identity (Codex C2, PRENTICE M1): the file's real path (links followed, each part as the disk
+  // spells it, so `_attachments/PLATE.png` on a disk that ignores case is `_attachments/plate.png`), vault-relative,
+  // when it is a regular picture file inside the vault and not in a folder the reader skips; else null. The Keeper
+  // index, the players' view and the picture route all name a picture by this, so no spelling slips between them.
+  let realVault;
+  const identities = new Map();
+  const identity = (abs) => {
+    if (identities.has(abs)) return identities.get(abs);
+    let out = null;
+    try {
+      if (realVault === undefined) realVault = rd.realpath(vaultPath);
+      const real = rd.realpath(abs);
+      const rel = path.relative(realVault, real);
+      if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel) && fs.statSync(real).isFile()) {
+        const posix = toPosix(rel);
+        if (PICTURE_FILE.test(posix) && !isLeftOut(posix)) out = posix;
+      }
+    } catch { out = null; }
+    identities.set(abs, out);
+    return out;
+  };
+  // A vault path (`./` and `a/../` folded) as an absolute one, or null when it leaves the vault.
+  const inVault = (rel) => {
+    const n = path.posix.normalize(rel);
+    if (!n || n === '.' || n === '..' || n.startsWith('../') || path.posix.isAbsolute(n)) return null;
+    return path.join(vaultPath, ...n.split('/'));
+  };
+  const cleanName = (name) => String(name == null ? '' : name).trim().replace(/\\/g, '/');
+
   const self = {
     resolve(target) {
       if (target === null || target === undefined) return null;
@@ -313,15 +344,39 @@ function buildIndex(vaultPath, { deps } = {}) {
       }
       return page.shownName;
     },
-    // The picture an embed names (`rook.png`, `Pictures/rook.png`), vault-relative, or null: one in the
-    // pictures folder by its name, else a vault path that is there. Never a folder the reader skips.
+    // The picture a name or vault path names, as its one identity (above), or null. A path with a folder
+    // (`Pictures/rook.png`, `./Pictures/rook.png`) is that file exactly (Codex I1: never a same-named picture in the
+    // pictures folder); a bare name (`rook.png`) is the one in the pictures folder by its name, else one at the
+    // vault's root. Never a folder the reader skips.
     picture(name) {
-      const n = String(name == null ? '' : name).trim().replace(/\\/g, '/').replace(/^\/+/, '');
-      if (!n || !/\.(jpe?g|png|webp|gif|svg|avif)$/i.test(n) || n.split('/').includes('..')) return null;
-      const hit = attached()[path.posix.basename(n)];
-      let rel = hit ? toPosix(path.relative(vaultPath, hit.sourcePath)) : null;
-      if (!rel && rd.exists(path.join(vaultPath, ...n.split('/')))) rel = n;
-      return rel && !isLeftOut(rel) ? rel : null;
+      const n = cleanName(name).replace(/^\/+/, '');
+      if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return null;
+      const norm = path.posix.normalize(n);
+      if (!norm.includes('/')) {
+        const hit = attached()[norm];
+        if (hit) return identity(hit.sourcePath);
+      }
+      const abs = inVault(norm);
+      return abs ? identity(abs) : null;
+    },
+    // Every picture an embed in note `from` might mean, as identities: the file by its vault path and by its path
+    // from the note's folder (`./plate.png`, `../_attachments/x.png`), else the one `picture` finds by name. The
+    // Keeper's hold reads embeds through this, so an embed is held as whichever file it could open (fail closed).
+    picturesFor(name, from) {
+      const n = cleanName(name);
+      if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return [];
+      const out = new Set();
+      const dir = typeof from === 'string' ? path.posix.dirname(from) : '.';
+      for (const rel of [n.replace(/^\/+/, ''), n.startsWith('/') ? null : path.posix.join(dir, n)]) {
+        const abs = rel ? inVault(rel) : null;
+        const id = abs ? identity(abs) : null;
+        if (id) out.add(id);
+      }
+      if (!out.size) {
+        const bare = self.picture(path.posix.basename(path.posix.normalize(n.replace(/^\/+/, ''))));
+        if (bare) out.add(bare);
+      }
+      return [...out];
     },
     // The note's portrait picture, vault-relative, or null. A portrait the frontmatter names that no
     // picture the reader sees matches warns `no-portrait` on that note. `field` names another
@@ -336,7 +391,8 @@ function buildIndex(vaultPath, { deps } = {}) {
       if (!name) return null;
       const hit = attached()[name];
       const rel = hit ? toPosix(path.relative(vaultPath, hit.sourcePath)) : null;
-      if (rel && !isLeftOut(rel)) return rel;
+      const id = hit ? identity(hit.sourcePath) : null;
+      if (id) return id;
       const lacks = field === 'portrait' ? 'no portrait on the sheet' : 'the Unmask has no face';
       warn('no-portrait', p, rel
         ? `its ${field} ${name} is in a folder the reader skips: ${lacks}`
