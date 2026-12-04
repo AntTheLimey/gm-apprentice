@@ -291,6 +291,24 @@ describe('a root picture saved from the Stage', () => {
   });
 });
 
+describe('a picture by a folder path that is not there', () => {
+  it('is left out alone, named "no such file", never saved as its bare name', async () => {
+    const run = await start({ real: true });
+    fs.mkdirSync(path.join(run.vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(run.vault, '_attachments', 'plate.png'), 'unrelated');
+    fs.writeFileSync(path.join(run.vault, 'deck.png'), 'root deck');
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }, { type: 'sceneAdd', key: 'sn-1', note: 'Characters/NPCs/Brother Ash.md', kind: 'person' },
+      { type: 'sceneAdd', key: 'sn-1', note: './deck.png', kind: 'thing' }, { type: 'sceneBackdrop', key: 'sn-1', note: 'Old Maps/plate.png' }]);
+    const r = await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+    assert.match(String(r.json.note), /not saved: Old Maps\/plate\.png \(no such file\)/);
+    const text = fs.readFileSync(path.join(run.vault, r.json.path), 'utf8');
+    assert.doesNotMatch(text, /plate\.png/, 'no bare [[plate.png]] for the unrelated attachment');
+    assert.match(text, /\[\[Brother Ash\]\]/);
+    assert.match(text, /"\[\[deck\.png\]\]"/, 'the rest of the scene is saved');
+  });
+});
+
 describe('what is saved, and read back', () => {
   const other = { chapter: 'Chapters/Chapter 1/Chapter 1.md' };
   const gma = path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py');

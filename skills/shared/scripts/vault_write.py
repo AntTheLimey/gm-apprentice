@@ -5221,10 +5221,13 @@ def package_link(raw: Any, batch: Batch | None = None) -> str:
     if batch is not None and "/" in full and not full.lower().endswith(".md") \
             and Path(full).suffix.lstrip(".").lower() in PICTURE_EXTS:
         # a picture in a folder keeps its vault path: a bare file name is
-        # not looked for under every folder by every reader
+        # not looked for under every folder by every reader. One that is not
+        # there is refused, never guessed as a same-named picture elsewhere
         here = (batch.vault / full).resolve()
         if here.is_file() and here.is_relative_to(batch.vault.resolve()):
             return f"[[{full}]]"
+        raise WriteError(f"scene-package: {full} is no picture file in the "
+                         "vault; it is not linked by its bare name")
     if batch is not None and "/" in full:
         path = full if full.lower().endswith(".md") else full + ".md"
         same = batch.with_stem(name)

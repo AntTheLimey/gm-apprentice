@@ -1066,13 +1066,15 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             const savedPicture = (p) => {
               const raw = String(p).replace(/\\/g, '/');
               const norm = path.posix.normalize(raw.replace(/^\/+/, ''));
-              if (!raw.includes('/') || norm.includes('/')) return { link: norm };
+              if (!raw.includes('/')) return { link: norm };
               const idx = indexNow();
+              // a folder path names that file or nothing: never saved as its bare name (vault_write.py does the same)
+              if (norm.includes('/')) return idx.pictureAt(norm) ? { link: norm } : { refused: `not saved: ${raw} (no such file)` };
               const exact = idx.pictureAt(norm);
               if (exact && idx.picture(norm) === exact) return { link: norm };
               return { refused: exact
                 ? `not saved: ${norm} (a picture of that name in the pictures folder would be opened instead; give the root one its own name)`
-                : `not saved: ${raw} (no such picture)` };
+                : `not saved: ${raw} (no such file)` };
             };
             const kindOf = (n) => {
               try {

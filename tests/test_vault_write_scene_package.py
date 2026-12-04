@@ -222,6 +222,17 @@ class ScenePackage(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn('backdrop: "[[plate.png]]"', self.text())
 
+    def test_missing_picture_in_a_folder_refused_never_bare(self):
+        (self.vault / "_attachments").mkdir()
+        (self.vault / "_attachments" / "plate.png").write_bytes(b"x")
+        before = self.text()
+        for pkg in ({"backdrop": "Old Maps/plate.png"},
+                    {"handouts": ["./Old Maps/plate.png"]}):
+            code, out = self.run_cmd(pkg, "--write")
+            self.assertNotEqual(code, 0)
+            self.assertIn("Old Maps/plate.png", out)
+            self.assertEqual(self.text(), before)
+
     def test_existing_backdrop_kept_unless_replace(self):
         self.run_cmd({"backdrop": "a.png"}, "--write")
         code, out = self.run_cmd({"backdrop": "b.png"}, "--write")
@@ -539,14 +550,18 @@ class ScenePackage(unittest.TestCase):
         pic = self.vault / "Pictures" / "quay.png"
         pic.parent.mkdir(parents=True)
         pic.write_bytes(b"x")
-        code, out = self.run_cmd({"handouts": ["Pictures/quay.png",
-                                               "Pictures/gone.png"],
+        code, out = self.run_cmd({"handouts": ["Pictures/quay.png"],
                                   "backdrop": "Pictures/quay.png"}, "--write")
         self.assertEqual(code, 0, out)
         text = self.text()
         self.assertIn('"[[Pictures/quay.png]]"', text)
         self.assertIn('backdrop: "[[Pictures/quay.png]]"', text)
-        self.assertIn('"[[gone.png]]"', text)
+        # one not there is refused, never linked by its bare name
+        code, out = self.run_cmd({"handouts": ["Pictures/gone.png"]},
+                                 "--write")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Pictures/gone.png", out)
+        self.assertNotIn("gone.png", self.text())
 
     def test_picture_types_match_the_stage(self):
         js = (REPO / "tools" / "publish" / "lib" / "run-sheet"
@@ -606,13 +621,14 @@ class ScenePackage(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertEqual(self.text(), odd)
 
-    def test_picture_paths_become_bare_file_links(self):
-        self.run_cmd({"maps": [f"{LYON}/calcutta-1814-map-player.svg"],
-                      "handouts": ["[[a.png]]"]}, "--write")
-        text = self.text()
-        self.assertIn('"[[calcutta-1814-map-player.svg]]"', text)
-        self.assertIn('"[[a.png]]"', text)
-        self.assertNotIn("Chapters/", text.split("---")[1])
+    def test_picture_links_bare_stay_bare_paths_that_miss_are_refused(self):
+        code, out = self.run_cmd({"handouts": ["[[a.png]]"]}, "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('"[[a.png]]"', self.text())
+        code, out = self.run_cmd(
+            {"maps": [f"{LYON}/calcutta-1814-map-player.svg"]}, "--write")
+        self.assertNotEqual(code, 0)
+        self.assertNotIn("calcutta", self.text())
 
     def test_awkward_names_round_trip(self):
         names = ["Roy's Register", "Harmonische_Wächter",
