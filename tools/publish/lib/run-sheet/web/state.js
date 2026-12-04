@@ -119,6 +119,19 @@
     return out;
   }
 
+  // The players' panels rekeyed (Attach): as rekey, a moved panel wins a collision, except a bare one that is not up (a
+  // kept-down entry: no people, no backdrop, not open) never replaces a panel that is up or has contents (Sol final review)
+  const bareDown = (p) => !p || typeof p !== 'object' || (p.open !== true && !(Array.isArray(p.people) && p.people.length) && !p.backdrop);
+  function rekeyPanels(obj, re) {
+    const out = {};
+    const moved = [];
+    for (const [k, v] of Object.entries(obj || {})) { if (re(k) === k) out[k] = v; else moved.push([re(k), v]); }
+    for (const [k, v] of moved) if (!has(out, k) || !bareDown(v) || bareDown(out[k])) out[k] = v;
+    return out;
+  }
+  // The beat a hub place's key hangs on (`<beat>.spot.<hash>`), or null for a key that is no spot's
+  const spotBeat = (k) => (typeof k === 'string' && k.includes('.spot.') ? k.slice(0, k.indexOf('.spot.')) : null);
+
   // A group move's word on one of its notes (#982): companion or not, when the action lists its companions; nothing (keep
   // what the position had) when it does not
   const flagOf = (a, pc) => (Array.isArray(a.companions) ? { companion: a.companions.includes(pc) } : {});
@@ -301,6 +314,8 @@
       for (const m of ['points', 'loot']) for (const k of Object.keys(s[m])) if (under(k)) delete s[m][k];
       for (const [pc, p] of Object.entries(s.positions)) if (p.beat === a.key) delete s.positions[pc];
       s.jots = s.jots.filter((j) => j.beat !== a.key);
+      // its panel's entry too, a taken-down one included (Sol final review): a place gone leaves nothing kept in the save
+      if (s.panels && typeof s.panels === 'object') for (const k of Object.keys(s.panels)) if (under(k)) delete s.panels[k];
       // a fight's lines stay: the fight happened, wherever it was started
       s.events = s.events.filter((e) => e.beat !== a.key || e.fight);
     },
@@ -353,12 +368,30 @@
       for (const p of Object.values(s.positions)) { if (p.beat) { p.beat = re(p.beat); p.spot = re(p.spot); } }
       if (s.stopped) s.stopped.beat = re(s.stopped.beat);
       for (const j of s.jots) { j.beat = re(j.beat); j.spot = re(j.spot); }
+      // a spot attached to a place in another hub (Sol final review): who stood there, the jots there and the place's first
+      // arrival move to that hub too, so the PC stands at the new place and its points read reached
+      const [fromBeat, toBeat] = [spotBeat(a.from), spotBeat(a.to)];
+      if (fromBeat && toBeat && fromBeat !== toBeat) {
+        for (const p of Object.values(s.positions)) if (p && p.beat === fromBeat && p.spot === a.to) p.beat = toBeat;
+        for (const j of s.jots) if (j.beat === fromBeat && j.spot === a.to) j.beat = toBeat;
+        const old = s.visited[fromBeat];
+        const t = old && typeof old === 'object' && old.spots && typeof old.spots === 'object' ? old.spots[a.to] : undefined;
+        if (t !== undefined) {
+          delete old.spots[a.to];
+          if (!s.visited[toBeat] || typeof s.visited[toBeat] !== 'object') s.visited[toBeat] = { title: String(a.title || ''), at: t };
+          const v = s.visited[toBeat];
+          if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
+          if (!has(v.spots, a.to) || String(t) < String(v.spots[a.to])) v.spots[a.to] = t;
+        }
+      }
       for (const e of s.events) e.beat = re(e.beat);
       // the fight, its thresholds and lit marks, and the ended fights follow the beat (Review M10)
       const rows = (list) => { for (const r of list || []) { r.group = re(r.group); r.foeKey = re(r.foeKey); } };
       if (s.fight) {
         const f = s.fight;
         f.beat = re(f.beat);
+        // the fight's scene goes with its panels (Sol final review): a stale scene key sent the Stage's Clear all to Find
+        if (typeof f.scene === 'string') f.scene = re(f.scene);
         f.groups = (f.groups || []).map(re);
         for (const t of f.thresholds || []) { t.beat = re(t.beat); t.key = re(t.key); }
         // a lit key is `<threshold key>|<row id>`: only the part before the bar names a place
@@ -374,9 +407,9 @@
         }
         if (f.backdrop && typeof f.backdrop === 'object') f.backdrop = { group: re(f.backdrop.group), place: re(f.backdrop.place) };
       }
-      for (const f of s.fights || []) { f.beat = re(f.beat); rows(f.rows); }
+      for (const f of s.fights || []) { f.beat = re(f.beat); if (typeof f.scene === 'string') f.scene = re(f.scene); rows(f.rows); }
       // the players' panels are kept by position, so they move with it (Review M10)
-      if (s.panels && typeof s.panels === 'object') s.panels = rekey(s.panels, re);
+      if (s.panels && typeof s.panels === 'object') s.panels = rekeyPanels(s.panels, re);
       s.attached[a.from] = a.to;
     },
     // Each field set here is stamped with when, so a later fight or long rest can be told from it (decision 17).
@@ -429,6 +462,19 @@
     // `p.downs`: the take-downs the page had seen of it; one since (another tab's) keeps it down (Sol review, C1)
     if (!Show.fightMayOpen(s.panels && s.panels[p.group], Number.isInteger(p.downs) ? p.downs : 0)) return;
     Show.SHOW_HANDLERS.openPanel(s, { group: p.group, place: typeof p.place === 'string' && p.place ? p.place : null }, at);
+  };
+  // A Stage Fight's people join one by one after the start (`scene`, `person`, `seenUp`: stage-fight.js): each is asked
+  // again of the scene as it is when the join is applied, so a person another tab hid meanwhile never joins (Sol final
+  // review, Critical). Refused, the page says who and why.
+  const fightJoinOnly = HANDLERS.fightJoin;
+  HANDLERS.fightJoin = (s, a, at) => {
+    if (a && a.scene !== undefined && !Stage.sceneMayJoin(s, a.scene, a.person, a.seenUp)) {
+      const err = new Error(`fightJoin: ${String(a.person)} is not on ${String(a.scene)} for the players now`);
+      const who = String(a.personName || '').trim() || 'Someone';
+      err.say = `Not in the fight: ${who} was hidden or taken off the scene meanwhile, so the fight left them out.`;
+      throw err;
+    }
+    fightJoinOnly(s, a, at);
   };
   Stage.link(HANDLERS);
 
@@ -896,6 +942,25 @@
     for (const k of Object.keys(state.fired)) reached.add(k);
     if (state.stopped) reached.add(state.stopped.beat);
 
+    // A hub place is reached (PRENTICE review, I1) when a PC moved there, a jot is at it, one of its own points is marked,
+    // it was put up (its panel up now or taken down since), or a fight was at it (its scene or panels). Every sign is kept
+    // by this beat's spot key: a place's note Shown is not one, since the same place can be in two beats (PRENTICE final
+    // review, I2), and its panel entry already says it was put up. A beat of one place is as the beat.
+    const panels = state.panels && typeof state.panels === 'object' ? state.panels : {};
+    const fightAt = (k) => Boolean(state.fight && (state.fight.scene === k || (state.fight.groups || []).includes(k)))
+      || (state.fights || []).some((f) => f && f.scene === k);
+    const placeReached = (b, sp) => {
+      const visited = state.visited[b.key];
+      return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
+        || state.jots.some((j) => j.beat === b.key && j.spot === sp.key)
+        || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
+        || Boolean(panels[sp.key] && (panels[sp.key].open === true || panels[sp.key].hidden === true || panels[sp.key].downs > 0))
+        || fightAt(sp.key);
+    };
+    const isHub = (b) => (b.spots || []).length > 1;
+    // a hub with a place reached is reached itself (Sol final review): never "not reached" beside its place's open points
+    for (const b of beats) if (isHub(b) && b.spots.some((sp) => placeReached(b, sp))) reached.add(b.key);
+
     const pointsBy = { landed: [], missed: [], overtaken: [], open: [] };
     for (const b of beats) {
       if (b.contingency) continue;
@@ -905,27 +970,13 @@
         if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
         else if (reached.has(b.key)) pointsBy.open.push(row);
       }
-      // a hub place's own points: the row says the place, and counts with the beat it hangs on
-      // (open only once that place was reached: a hub's visits are kept by place; a beat of one place is as the beat)
-      const visited = state.visited[b.key];
-      const hubSpot = (b.spots || []).length > 1;
-      // A hub place is reached (PRENTICE review, I1) when a PC moved there, a jot is at it, one of its own points is marked,
-      // it was put up (its panel up now or taken down since, its place Shown), or a fight was at it (its scene or panels)
-      const panels = state.panels && typeof state.panels === 'object' ? state.panels : {};
-      const fightAt = (k) => Boolean(state.fight && (state.fight.scene === k || (state.fight.groups || []).includes(k)))
-        || (state.fights || []).some((f) => f && f.scene === k);
-      const placeReached = (sp) => (!hubSpot ? reached.has(b.key)
-        : Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
-        || state.jots.some((j) => j.beat === b.key && j.spot === sp.key)
-        || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
-        || Boolean(panels[sp.key] && (panels[sp.key].open === true || panels[sp.key].hidden === true || panels[sp.key].downs > 0))
-        || Boolean(sp.note && state.shownEver && state.shownEver[sp.note])
-        || fightAt(sp.key));
+      // a hub place's own points: the row says the place, and counts with the beat it hangs on (open only once that place
+      // was reached: a hub's visits are kept by place; a beat of one place is as the beat)
       for (const sp of b.spots || []) for (const p of sp.points || []) {
         const mark = state.points[p.key] && state.points[p.key].mark;
         const row = { key: p.key, beat: b.key, beatTitle: `${b.title} \u00b7 ${sp.name}`, text: p.text };
         if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
-        else if (placeReached(sp)) pointsBy.open.push(row);
+        else if (isHub(b) ? placeReached(b, sp) : reached.has(b.key)) pointsBy.open.push(row);
       }
     }
     const notReached = beats

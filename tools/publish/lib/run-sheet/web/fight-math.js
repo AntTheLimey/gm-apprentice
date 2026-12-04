@@ -287,6 +287,19 @@
   }
 
   // The word a system gives a row at half HP or less: '' (CoC, GURPS) for none, else its word, D&D's when it gives none.
+  // Whether a fight row is down by the system's own rule (`wound`, model.rules.players.wound): set Out; carrying one of the
+  // system's down statuses (`downStatuses`); or at or under 0 HP, unless the system keeps a row up there (`zeroUp`: GURPS,
+  // where 0 HP or less is HT to stay conscious each turn, B419, and only failing it, Unconscious, takes one down). The one
+  // rule for the players' screen's "Down" (players.js woundOf) and the GM's "Jot: X dropped." (gm-fight.js); a system
+  // that says neither (CoC, D&D) keeps Out or 0 HP (Sol final review).
+  function isDown(r, wound) {
+    if (!r) return false;
+    if (r.out) return true;
+    const w = wound && typeof wound === 'object' ? wound : {};
+    const conds = Array.isArray(r.conds) ? r.conds.map(String) : [];
+    if (Array.isArray(w.downStatuses) && conds.some((c) => w.downStatuses.includes(c))) return true;
+    return isNum(r.hp) && r.hp <= 0 && w.zeroUp !== true;
+  }
   const bloodiedWord = (words) => (words && words.bloodied === '' ? '' : (words && words.bloodied) || 'Bloodied');
   // D&D's end-of-night rest button, the one copy: dnd.js's words and a model with no rules both read it
   const DND_LONG_REST = 'Long rest: everyone to full';
@@ -1265,7 +1278,7 @@
 
   return {
     DND_STATUSES, EXHAUSTION_MAX, shortName, DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
-    parseEntry, hitWords, hitText, cannotTarget, panelEntry, panelParts, entryPreview, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
+    parseEntry, hitWords, hitText, cannotTarget, panelEntry, panelParts, entryPreview, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, isDown, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
     combatOf, initOf, marksOf, tiredOf,
     thresholdOf, isLit, sortRows, takesTurn, nextLive, actingRow,
     gmName, copiesOf, lairRow, unseenKey, unseenNumbers, unseenLabels, rowsForFight, joinRows, blankRow,

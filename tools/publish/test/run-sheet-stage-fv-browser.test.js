@@ -220,6 +220,9 @@ async function stageFightAtRoad(page, run, pc = ADA) {
   await openStage(page, run);
   await tap(page, `#scenes [data-sel=${q(run.road.key)}]`);
   await page.waitFor(`!!document.querySelector("#detail .dhead") && window.StageScenes.selected() === ${q(run.road.key)}`);
+  return stageFightHere(page, pc);
+}
+async function stageFightHere(page, pc) {
   await tap(page, `#dCrew [data-crew=${q(pc)}]`);
   await settled(page);
   await tap(page, '#dFight');
@@ -228,11 +231,11 @@ async function stageFightAtRoad(page, run, pc = ADA) {
   await page.waitFor('!!document.querySelector("#fightPane #fightCut")');
   return { dispatch: 'window.StagePage.dispatch', fight: () => page.evaluate('window.StagePage.state().fight') };
 }
-async function sheetFightAtRoad(page, run) {
+async function sheetFightAtRoad(page, run, pc = ADA) {
   await page.goto(`${run.base}/?probe=1`);
   await settled(page);
   const key = run.road.key;
-  await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'move', pc: ADA, to: { beat: key, spot: null, title: 'The Road' } })})`);
+  await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'move', pc, to: { beat: key, spot: null, title: run.road.title } })})`);
   await settled(page);
   await page.waitFor(`!!document.querySelector('[id="beat:${key}"] [data-fight]')`);
   await tap(page, `[id="beat:${key}"] [data-fight]`);
@@ -260,6 +263,40 @@ describe('"Jot: X dropped." only for one actually down (fix wave FV, D3/S4)', { 
         await page.evaluate(`${pg.dispatch}(${q({ type: 'hp', fight: f.id, row: 'thug', entry: '7' })})`);
         await settled(page);
         await page.waitFor('Array.from(document.querySelectorAll("#fightCut [data-fjot]")).some((b) => /Thug dropped/.test(b.textContent))');
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
+      });
+    });
+  }
+
+  // Sol final review: GURPS keeps a row up at 0 HP until it fails HT to stay conscious (B419); the jot and the players'
+  // "Down" follow that rule (fight-math isDown), so a combatant who passed is not "dropped"
+  const GURPS_PARTY = ['Characters/PCs/Corin Ash.md', 'Characters/PCs/Lysa Venn.md'];
+  for (const [where, begin] of [['the Stage', async (page, run) => { await openStage(page, run);
+    await tap(page, `#scenes [data-sel=${q(run.road.key)}]`);
+    await page.waitFor(`!!document.querySelector("#detail .dhead") && window.StageScenes.selected() === ${q(run.road.key)}`);
+    return stageFightHere(page, GURPS_PARTY[0]); }], ['/', (page, run) => sheetFightAtRoad(page, run, GURPS_PARTY[0])]]) {
+    it(`GURPS on ${where}: at 0 HP, HT passed, no drop and not Down; Unconscious, it is dropped and Down`, async () => {
+      const run = await serve({ fixture: 'run-sheet-gurps', session: 'Session 01 - Crates', party: GURPS_PARTY });
+      run.road = run.model.beats[1];
+      assert.strictEqual(run.model.rules.family, 'gurps');
+      await withPage({ width: 1449, height: 900 }, async (page) => {
+        const pg = await begin(page, run);
+        const f = await pg.fight();
+        const thug = await page.evaluate(`window.RunSheetFightMath.blankRow({ id: 'thug', name: 'Thug', in: true, hp: 10, max: 10, addedNew: true, seen: true })`);
+        await page.evaluate(`${pg.dispatch}(${q({ type: 'fightJoin', fight: f.id, rows: [thug], label: 'Thug' })})`);
+        await settled(page);
+        // to 0 HP; the HT roll to stay conscious passed, so no status is set: the row is up
+        await page.evaluate(`${pg.dispatch}(${q({ type: 'hp', fight: f.id, row: 'thug', entry: '10' })})`);
+        await settled(page);
+        await page.waitFor('(window.StagePage || window.RunSheetPage).state().fight.rows.find((r) => r.id === "thug").hp === 0');
+        await page.waitFor('!!document.querySelector("#fightCut")');
+        assert.ok(!(await jots(page)).some((t) => /dropped/.test(t)), `0 HP, still up: ${q(await jots(page))}`);
+        const woundNow = async () => { const v = await view(run); const r = v.panels.flatMap((p) => (p.order ? p.order.rows : [])).find((x) => x.name === 'Thug'); return r && r.wound ? r.wound.text : null; };
+        assert.strictEqual(await woundNow(), 'Reeling', 'the players see Reeling, not Down');
+        await page.evaluate(`${pg.dispatch}(${q({ type: 'status', fight: f.id, row: 'thug', add: 'Unconscious' })})`);
+        await settled(page);
+        await page.waitFor('Array.from(document.querySelectorAll("#fightCut [data-fjot]")).some((b) => /Thug dropped/.test(b.textContent))');
+        assert.strictEqual(await woundNow(), 'Down');
         assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
       });
     });
@@ -334,7 +371,10 @@ describe('the stranded note puts the fight\'s scene back up (fix wave FV, C2/D4)
       await page.waitFor('!!document.querySelector("#side #strandNote #strandUp")');
       assert.strictEqual(await page.evaluate('document.querySelector("#strandUp").textContent'), '▶ Put The Road back up');
       await tap(page, '#strandUp');
-      await viewUntil(run, (x) => x.panels.length === 1 && x.panels[0].order && x.panels[0].pcs.length === 2, 'the fight\'s panel back, both PCs and the order');
+      const back = await viewUntil(run, (x) => x.panels.length === 1 && x.panels[0].order && x.panels[0].pcs.length === 2, 'the fight\'s panel back, both PCs and the order');
+      // with its place, as the Stage's ▶ brings it (PRENTICE final review, M3: it came back with its place still off)
+      assert.strictEqual(back.panels[0].caption, 'The Gate', q(back.panels[0]));
+      assert.strictEqual((await serverState(run)).panels[key].placeOff, false);
       await page.waitFor('!document.querySelector("#strandNote")');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
     });

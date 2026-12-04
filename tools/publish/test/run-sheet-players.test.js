@@ -677,9 +677,13 @@ describe('the players\' GURPS turn-order table (#897 b)', () => {
     assert.deepStrictEqual(six.flags.map((f) => f.text), ['Reeling', 'Tired']);
     assert.strictEqual(six.cols[3].was, 5, 'Move halved from its encumbered 5');
   });
-  it('a foe: Unhurt, Hurt, Reeling under a third, Down; never a number; hidden goes by its word', () => {
+  // Sol final review: GURPS's own down rule (B419): 0 HP is HT to stay conscious each turn, so a foe there is Reeling
+  // until it fails (Unconscious) or is Out; it was Down at 0 HP before
+  it('a foe: Unhurt, Hurt, Reeling under a third and at 0 HP, Down once Unconscious or Out; never a number; hidden goes by its word', () => {
     const words = [11, 8, 3, 0].map((hp) => rowsOf(st([pcRow(), foe({ hp })]))[1].wound.text);
-    assert.deepStrictEqual(words, ['Unhurt', 'Hurt', 'Reeling', 'Down']);
+    assert.deepStrictEqual(words, ['Unhurt', 'Hurt', 'Reeling', 'Reeling']);
+    assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: 0, conds: ['Unconscious'] })]))[1].wound.text, 'Down');
+    assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: 4, out: true })]))[1].wound.text, 'Down');
     const [, g] = rowsOf(st([pcRow(), foe({ conds: ['Prone'] })]));
     assert.deepStrictEqual([g.name, g.ini, g.hidden, g.pic, g.statuses, 'hp' in g], ['Security Guard 1', null, false, null, ['Prone'], false]);
     const [, h] = rowsOf(st([pcRow(), foe({ seen: false })]));
@@ -739,11 +743,12 @@ describe('the players\' order: Next and Out from the fight\'s turn rule (CodeRab
   const foe = (id, o) => ({ id, kind: 'foe', note: null, foeKey: null, name: id, addedNew: true, seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [], ...o });
   const st = (rows, turn) => ({ positions: { [A]: { beat: 'b', spot: null } }, panels: {}, fight: { id: 'f', groups: ['b'], started: true, round: 1, turn, rows } });
   const pc = { id: 'p', kind: 'pc', note: A, name: 'Ann', in: true, ini: 7, hp: 10, max: 10, conds: [] };
-  it('a foe at 0 HP, still in, is next and not struck; its wound says Down', () => {
+  // Sol final review: in GURPS a foe at 0 HP who has not failed HT to stay conscious is up, so its wound is Reeling (was Down)
+  it('a foe at 0 HP, still in, is next and not struck; its wound says Reeling (GURPS: up until Unconscious)', () => {
     const v = forPlayers(m, st([pc, foe('Thug', { hp: 0 }), foe('Guard')], 'p'), {});
     const rows = v.panels[0].order.rows;
     assert.deepStrictEqual(rows.map((r) => [r.name, r.next, r.out]), [['Ann', false, false], ['Thug', true, false], ['Guard', false, false]]);
-    assert.strictEqual(rows[1].wound.text, 'Down');
+    assert.strictEqual(rows[1].wound.text, 'Reeling');
     const html = renderPlayers(v);
     assert.match(html, /<div class="row[^"]*"[^>]*>.*?Thug.*?<span class="nxt">Next<\/span>/s);
     assert.doesNotMatch(html.split('Thug')[0].split('<div class="row').pop(), /\bout\b/);
@@ -855,5 +860,17 @@ describe('one person on the panel and in the fight shows once (fix wave FV, D1)'
     const named = { ...m, notes: { [CLUB]: { ...m.notes[CLUB], named: true } } };
     const w = forPlayers(named, st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2 })]), { picId });
     assert.strictEqual(w.panels[0].people.length, 2, JSON.stringify(w.panels[0].people));
+  });
+  // Sol final review (Minor): the x2 cases above have a portrait; without one the second copy's tile went by the same
+  // name as the panel's and was folded into it
+  it('two copies without a portrait, named and unnamed: two tiles', () => {
+    const bare = (named) => ({ ...m, notes: { [CLUB]: { ...m.notes[CLUB], portrait: null, named } } });
+    const v = forPlayers(bare(true), st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2 })]), { picId });
+    assert.deepStrictEqual(v.panels[0].people, [{ name: 'Clubber', pic: null }, { name: 'Clubber', pic: null }]);
+    assert.deepStrictEqual(v.panels[0].order.rows.map((r) => r.name), ['Ann', 'Clubber 1', 'Clubber 2']);
+    const u = forPlayers(bare(false), st([pc, club('c1'), club('c2', { copy: 2 })]), { picId });
+    assert.strictEqual(u.panels[0].people.length, 2, JSON.stringify(u.panels[0].people));
+    // one copy only: still one tile
+    assert.strictEqual(forPlayers(bare(true), st([pc, club('c1', { seen: true })]), { picId }).panels[0].people.length, 1);
   });
 });

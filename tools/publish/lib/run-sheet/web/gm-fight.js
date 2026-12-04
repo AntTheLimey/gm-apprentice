@@ -2689,8 +2689,10 @@
   // another window): a row whose HP fell, or that went Out, since the last look. Null until one has.
   // A row down by the system's rule (fix wave FV, D3: "Jot: X dropped." was offered for one merely hurt): set Out, at or
   // under 0 HP (the players' screen's "Down" too), or carrying a status that takes them out of the fight
+  // The HP part is the system's own rule, the players' "Down" (FM.isDown, Sol final review): a GURPS row at 0 HP who passed
+  // HT to stay conscious is up, and no jot is offered
   const DOWN_STATUS = /^(?:unconscious|dying|dead|down|incapacitated|mortal wound)$/i;
-  const isDropped = (r) => Boolean(r) && (Boolean(r.out) || (isNum(r.hp) && r.hp <= 0)
+  const isDropped = (r) => Boolean(r) && (FM.isDown(r, ((model().rules || {}).players || {}).wound)
     || (Array.isArray(r.conds) ? r.conds : []).some((c) => DOWN_STATUS.test(String(c))));
   // The row that last went down (dropped since the last draw), while it is still in and still down.
   function lastDropped(f) {

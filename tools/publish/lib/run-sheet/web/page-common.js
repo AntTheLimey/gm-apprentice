@@ -153,6 +153,18 @@
   // `action` on a click of `[data-strand-move]`. `nameOf(note)` and `label(key)` are the page's. `{ html: '', action: null }`
   // when nobody is stranded; `action` is null when none of the fight's panels is up (nowhere to move them): then `putBack`
   // is the fight's start panel's key, which the page puts back up on a click of `[data-strand-up]`.
+  // The panel a scene key answers to in the Plan as it is now, by the players' view's own rule (show.js groupsOf, standsAt):
+  // a hub place's key is its own panel; a place of a beat of one place, or a place gone from its beat, is the beat's
+  // panel (Sol final review: the put-back sent a spot key the players' view no longer draws). Any other key is itself.
+  function panelKeyNow(model, key) {
+    const beats = (model && model.beats) || [];
+    for (const b of beats) {
+      if (b.key === key) return key;
+      if ((b.spots || []).some((x) => x.key === key)) return (b.spots || []).length > 1 ? key : b.key;
+    }
+    const beat = String(key).includes('.spot.') ? String(key).slice(0, String(key).indexOf('.spot.')) : null;
+    return beat && beats.some((b) => b.key === beat) ? beat : key;
+  }
   function stranded(model, state, { fightGroupKeys, nameOf, label }) {
     const s = SHOW && model && state ? SHOW.strandedPcs(model, state, { fightGroupKeys }) : { pcs: [] };
     if (!s.pcs.length) return { html: '', action: null };
@@ -168,7 +180,8 @@
     // none of the fight's panels up (fix wave FV, C2): one button puts the fight's own start panel back up, by the same act
     // as its ▶ (the GM's click, never done for him); the note then recomputes, Move offered if still needed
     const f = state.fight || {};
-    const start = to ? null : [f.scene].concat(Array.isArray(f.groups) ? f.groups : [], f.beat).find((k) => typeof k === 'string' && k) || null;
+    const first = to ? null : [f.scene].concat(Array.isArray(f.groups) ? f.groups : [], f.beat).find((k) => typeof k === 'string' && k) || null;
+    const start = first ? panelKeyNow(model, first) : null;
     const btn = to ? ` <button type="button" class="primary" id="strandMove" data-strand-move="1">Move ${esc(n === 1 ? nameOf(s.pcs[0].note) : `all ${n}`)} to ${esc(to)}</button>`
       : start ? ` <button type="button" class="primary" id="strandUp" data-strand-up="${esc(start)}">\u25b6 Put ${esc(label(start))} back up</button>` : '';
     const html = `<div class="strand" id="strandNote" role="status"><b>${n} PC${n === 1 ? '' : 's'} in this fight ${n === 1 ? 'is' : 'are'} on no panel the players can see:</b> ${where}.${btn}</div>`;
@@ -178,5 +191,5 @@
   // The notice when the server kept a hand-changed Table Log aside (`record-kept`): both GM pages say it (fix wave FV, C10)
   const keptText = (p) => `The Table Log was changed outside the sheet; the earlier text is kept at ${p}.`;
 
-  return { esc, stem, encodePath, picUrl, words, names, createArm, keptText, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, sceneKeyOf, placesOfFight, attachablePoints, groupLabel, groups, stranded };
+  return { esc, stem, encodePath, picUrl, words, names, createArm, keptText, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, sceneKeyOf, placesOfFight, attachablePoints, groupLabel, groups, stranded, panelKeyNow };
 }));

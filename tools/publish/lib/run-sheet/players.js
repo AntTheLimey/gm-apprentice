@@ -244,6 +244,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       // wave FV, D1: an unnamed one showed as "someone" with its picture and again as "Someone"): their tile stands for
       // the first row of that note; a second copy (x2) still adds its own
       const standsFor = new Set(people.map((x) => x.note).filter(Boolean));
+      // the names a later copy of a person on the panel goes by: its tile is its own, never folded into the panel's tile of
+      // the same name (Sol final review: a portraitless Guard x2 showed one tile for two rows)
+      const shownNotes = new Set(standsFor);
+      const copies = new Set();
       for (const [k, r] of order.rows.entries()) {
         if (!('wound' in r) || r.lair) continue;
         // a companion fought as a foe is in the order, never a tile here: the party row is its only place (#982)
@@ -254,8 +258,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         const base = String(r.name).replace(/\s+\d+$/, '');
         const up = !(r.out || (r.wound && r.wound.level === 3));
         byName.set(base, (byName.get(base) || 0) + (up ? 1 : 0));
+        if (shownNotes.has(order.notes[k])) copies.add(base);
       }
-      for (const [base, n] of byName) if (n > 0 && !people.some((x) => x.name === base)) people.push({ name: n > 1 ? `${base} \u00d7${n}` : base, pic: null });
+      for (const [base, n] of byName) if (n > 0 && (copies.has(base) || !people.some((x) => x.name === base))) people.push({ name: n > 1 ? `${base} \u00d7${n}` : base, pic: null });
     }
     return {
       id: `p${i + 1}`,
@@ -377,8 +382,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     function woundOf(r) {
       const w = playersRules().wound;
       const at = (level) => ({ text: String(w.words[level]), level });
-      if (!w || !Array.isArray(w.words) || !isNum(r.hp) || !isNum(r.max) || r.max <= 0) return r.out && w && w.words ? at(3) : null;
-      if (r.out || r.hp <= 0) return at(3);
+      // down by the system's own rule (fight-math isDown, the GM's "dropped" jot's too): a GURPS foe at 0 HP who stayed
+      // conscious is not Down (Sol final review)
+      if (!w || !Array.isArray(w.words) || !isNum(r.hp) || !isNum(r.max) || r.max <= 0) return w && w.words && FM.isDown({ ...r, hp: null }, w) ? at(3) : null;
+      if (FM.isDown(r, w)) return at(3);
       if (r.hp < r.max * (isNum(w.low) ? w.low : 1 / 3)) return at(2);
       return at(r.hp < r.max ? 1 : 0);
     }
