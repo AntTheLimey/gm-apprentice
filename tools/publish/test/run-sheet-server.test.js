@@ -1539,6 +1539,31 @@ describe('run sheet server: the players\' half', () => {
     });
   }
 
+  // A partial path (Obsidian): a Keeper map's ![[Maps/plate.png]] with no Maps/plate.png opens _attachments/World/Maps/
+  // plate.png, so that file is held: /api/showable, backdrop, the picture route, and Find marks it the Keeper's.
+  it('a Keeper map\'s partial-path embed holds the file it opens, everywhere', async () => {
+    const vault = copyOf(PLAYERS);
+    const plate = '_attachments/World/Maps/plate.png';
+    fs.mkdirSync(path.join(vault, '_attachments', 'World', 'Maps'), { recursive: true });
+    fs.copyFileSync(path.join(vault, '_attachments', 'gate-map.png'), path.join(vault, ...plate.split('/')));
+    const quiet = path.join(vault, ...QUIET.split('/'));
+    fs.writeFileSync(quiet, fs.readFileSync(quiet, 'utf8').replace('portrait: quiet-face.png', 'portrait: plate.png'));
+    fs.writeFileSync(path.join(vault, 'Documents', 'Plate (GM).md'), '---\nname: Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[Maps/plate.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    await req(run.port, 'GET', '/api/model');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask(plate), false);
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture still says yes');
+    assert.strictEqual(await backdropOf(run, plate), null, 'never behind the panel');
+    const hit = (await req(run.port, 'GET', '/api/search?q=plate')).json.hits.find((h) => h.path === plate);
+    assert.ok(hit && hit.keeper === true, 'Find marks it the Keeper\'s');
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: QUIET, on: true }]);
+    const face = (await view(run)).panels[0].people[0].pic;
+    assert.match(face, /^\/players\/pic\/[0-9a-f]{20}$/, 'the id was issued');
+    assert.strictEqual((await req(run.port, 'GET', face)).status, 404, 'never served');
+  });
+
   it('/api/showable: one identity per picture; a ./ spelling of a Keeper plate, a ../ escape and a missing file all say no', async () => {
     const run = await playersRun();
     const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;

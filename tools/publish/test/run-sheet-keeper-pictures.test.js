@@ -175,10 +175,24 @@ describe('keeperPictures: a bare embed holds every same-named copy', () => {
     const k = keeperPictures({ notes: idx, shown: [], config: {} });
     assert.deepStrictEqual([...k.pictures].sort(), ['World/Maps/sub/plate.png', 'World/keep.png']);
   });
-  it('a root picture\'s identity resolves to itself, never to a same-named attachment', () => {
-    const idx = vaultWith({ 'plate.png': null, '_attachments/plate.png': null, '_attachments/only.png': null });
-    assert.strictEqual(idx.picture('plate.png'), 'plate.png');
-    assert.strictEqual(idx.picture('_attachments/plate.png'), '_attachments/plate.png');
-    assert.strictEqual(idx.picture('only.png'), '_attachments/only.png', 'a bare name with no root file is the attachment');
+  it('a bare name resolves as the site does (the attachment first); a root picture is still itself by its own path', () => {
+    const idx = vaultWith({ 'plate.png': null, '_attachments/plate.png': null, 'only.png': null });
+    assert.strictEqual(idx.picture('plate.png'), '_attachments/plate.png', 'the site\'s copy');
+    assert.strictEqual(idx.picture('only.png'), 'only.png', 'no attachment: the root file');
+    assert.strictEqual(idx.pictureAt('plate.png'), 'plate.png');
+    assert.strictEqual(idx.pictureAt('_attachments/plate.png'), '_attachments/plate.png');
+    assert.strictEqual(idx.pictureAt('nope.png'), null);
+  });
+  it('a partial path with no exact file holds every file whose path ends with it, as Obsidian opens it', () => {
+    const idx = vaultWith({ 'Maps/Cellar (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[Maps/plate.png]] ![[maps/Deep.png]]\n',
+      'World/Maps/plate.png': null, 'Other/Maps/plate.png': null, 'World/NotMaps/plate.png': null, 'X/Maps/deep.png': null, '_attachments/plate.png': null });
+    const k = keeperPictures({ notes: idx, shown: [], config: {} });
+    assert.deepStrictEqual([...k.pictures].sort(), ['Other/Maps/plate.png', 'World/Maps/plate.png', 'X/Maps/deep.png']);
+  });
+  it('an exact file wins over a partial-path match', () => {
+    const idx = vaultWith({ 'Maps/Cellar (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[Maps/plate.png]]\n',
+      'Maps/plate.png': null, 'World/Maps/plate.png': null });
+    const k = keeperPictures({ notes: idx, shown: [], config: {} });
+    assert.deepStrictEqual([...k.pictures], ['Maps/plate.png']);
   });
 });

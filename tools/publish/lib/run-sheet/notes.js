@@ -255,6 +255,25 @@ function buildIndex(vaultPath, { deps } = {}) {
     identities.set(abs, out);
     return out;
   };
+  // Every picture file in the vault (skipped folders included; `identity` refuses those), as [lowercase NFC vault
+  // path, absolute path], listed once per index: for partial-path embeds (`picturesFor`).
+  let pictureList = null;
+  const allPictures = () => {
+    if (pictureList) return pictureList;
+    pictureList = [];
+    const walk = (dir, rel) => {
+      let entries;
+      try { entries = rd.readdir(dir); } catch { return; }
+      for (const e of entries) {
+        const full = path.join(dir, e.name);
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) { if (e.name !== '.git' && e.name !== 'node_modules') walk(full, r); }
+        else if (PICTURE_FILE.test(e.name)) pictureList.push([canonicalNfc(r).toLowerCase(), full]);
+      }
+    };
+    walk(vaultPath, '');
+    return pictureList;
+  };
   // A vault path (`./` and `a/../` folded) as an absolute one, or null when it leaves the vault.
   const inVault = (rel) => {
     const n = path.posix.normalize(rel);
@@ -346,25 +365,33 @@ function buildIndex(vaultPath, { deps } = {}) {
     },
     // The picture a name or vault path names, as its one identity (above), or null. A path with a folder
     // (`Pictures/rook.png`, `./Pictures/rook.png`) is that file exactly (Codex I1: never a same-named picture in the
-    // pictures folder); a bare name (`rook.png`) is the file at the vault's root when there is one, else the one in
-    // the pictures folder by its name. Root first (PRENTICE M4): a root picture's identity is a bare name, and fed back
-    // here it must stay that file, never turn into a same-named attachment. Never a folder the reader skips.
+    // pictures folder); a bare name (`rook.png`) is resolved as the published site resolves it (one source, no drift):
+    // the one in the pictures folder by its name, else one at the vault's root. Never a folder the reader skips.
     picture(name) {
       const n = cleanName(name).replace(/^\/+/, '');
       if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return null;
       const norm = path.posix.normalize(n);
-      const abs = inVault(norm);
-      const exact = abs ? identity(abs) : null;
-      if (exact || norm.includes('/')) return exact;
-      const hit = attached()[norm];
-      return hit ? identity(hit.sourcePath) : null;
+      if (!norm.includes('/')) {
+        const hit = attached()[norm];
+        if (hit) return identity(hit.sourcePath);
+      }
+      return self.pictureAt(norm);
+    },
+    // The picture file at exactly this vault path, as its identity, or null: no lookup by name. Find lists each file
+    // by this (PRENTICE M4), so a root `plate.png` is listed as itself, never as a same-named attachment.
+    pictureAt(rel) {
+      const n = cleanName(rel).replace(/^\/+/, '');
+      if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return null;
+      const abs = inVault(n);
+      return abs ? identity(abs) : null;
     },
     // Every picture an embed in note `from` might mean, as identities: the file by its vault path and by its path
     // from the note's folder (`./plate.png`, `../_attachments/x.png`: a Markdown image is read from its note's folder,
     // and both readings are held, fail closed). A bare name (no folder once `./` is folded) also means the file at
     // the root and the one in the pictures folder by its name, all of them at once (Codex C2, PRENTICE I1): `picture`
     // and the site can each open a different one, so holding only one would serve the other. A name with a folder
-    // never falls back to its bare name (Codex minor): a stale `Old Maps/plate.png` holds no unrelated `plate.png`.
+    // never falls back to its bare name (Codex minor): a stale `Old Maps/plate.png` holds no unrelated `plate.png`; with no
+    // exact file it holds every file whose path ends with it, as Obsidian opens a partial path.
     // The Keeper's hold reads embeds through this, so an embed is held as every file it could open.
     picturesFor(name, from) {
       const n = cleanName(name);
@@ -381,6 +408,11 @@ function buildIndex(vaultPath, { deps } = {}) {
         if (hit) add(hit.sourcePath);
         const named = self.picture(norm);
         if (named) out.add(named);
+      } else if (!out.size && !norm.startsWith('../')) {
+        // Obsidian opens a partial path (`Maps/plate.png`) as any file whose path ends with it
+        // (`World/Maps/plate.png`): with no exact file, every such file is held (fail closed)
+        const tail = `/${canonicalNfc(norm).toLowerCase()}`;
+        for (const [low, abs] of allPictures()) if (low.endsWith(tail)) add(abs);
       }
       return [...out];
     },
