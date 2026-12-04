@@ -180,6 +180,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   sec[UNSAVED_SCENES] = bullets(scenes.filter((sc) => sc && typeof sc === 'object' && sc.made === 'table' && (!sc.savedTo || fingerprint(sc) !== sc.savedRev)).map((sc) => {
     const hidden = new Set(pkg(sc.hidden));
     const parts = [];
+    if (typeof sc.savedTo === 'string' && sc.savedTo) parts.push(`already a note, update it: ${one(sc.savedTo)}`);
     if (typeof sc.place === 'string' && sc.place) parts.push(`place: ${/\.md$/i.test(sc.place) ? link(sc.place) : one(sc.place)}`);
     const people = pkg(sc.people).map((p) => (hidden.has(p) ? `${p} (hidden)` : p));
     if (people.length) parts.push(`people: ${people.join(', ')}`);

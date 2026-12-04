@@ -490,19 +490,23 @@ gma vault-write <vault> scene-package --scene SCENE [options]
 
 ```text
 Reads JSON on stdin: {locations, entities, maps, handouts,
-backdrop, made_at, also_here, hidden, name} (names or paths; also_here:
-with no note, added to the Situation line). Adds the links the scene
-lacks as [[Stem]] (a picture as [[file.svg]]); never removes.
-A list is written in block form (items kept verbatim; a flow
-list or a comment on its key is not kept). hidden: people in
-the scene the players are not shown. An existing backdrop is
-kept unless --replace-backdrop. A note sharing its name with
-another keeps its folder in the link ([[Folder/Name]]). A field
-using a YAML anchor or alias is refused, nothing written.
-name: the title as typed when
-the file name had to drop characters.
---place puts entities, hidden, maps, handouts and backdrop in
-places["[[Place]]"] instead of the top level.
+backdrop, made_at, also_here, hidden, unhide, name} (names or
+paths; also_here: with no note, added to the Situation line).
+Adds the links the scene lacks as [[Stem]] (a picture as
+[[file.png]], or [[Folder/file.png]] for one in a folder);
+never removes, but unhide takes its people off hidden (with
+--place, off the place's and the scene's). A list is written
+in block form (items kept verbatim; a flow list or a comment
+on its key is not kept). An existing backdrop is kept unless
+--replace-backdrop. A note sharing its name with another
+keeps its folder in the link ([[Folder/Name]]). Refused,
+nothing written: a field it writes using a YAML anchor or
+alias, or in a shape it cannot rewrite (a list as >- or |
+text, one value, or over several lines), or a result that
+would lose a value the note had. name: the name shown, when
+it is not the file name (set once). --place puts entities,
+hidden, maps, handouts and backdrop in places["[[Place]]"]
+instead of the top level.
 
 Several writes at once: put this as a '=== scene-package ...' block in `gma vault-write <vault> batch FILE`.
 ```

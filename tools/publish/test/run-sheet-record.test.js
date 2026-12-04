@@ -97,6 +97,18 @@ describe('the Table Log writer', () => {
     assert.match(offered(), /The Docks/, 'a handout added after the save');
   });
 
+  it('a carried-over table scene put up again: offered only once changed, and then as the note to update', () => {
+    const NOTE_PATH = 'Chapters/Chapter 1/Scenes/The Docks.md';
+    const at = '2026-12-03T20:00:00.000Z';
+    // the Stage seeds it from the model: its note and the package the note holds
+    let s = RS.reduce(fresh(), { type: 'sceneSeed', key: 'sn-ab12', made: 'table', people: ['Characters/NPCs/Guard.md'], hidden: [], things: [], backdrop: null, place: 'Locations/The Gate.md', savedTo: NOTE_PATH }, at);
+    s = RS.reduce(s, { type: 'sceneUp', key: 'sn-ab12', made: 'table', place: 'Locations/The Gate.md' }, at);
+    const offered = () => sectionsOf(body(s)).get('Scenes made at the table, not saved').trim();
+    assert.strictEqual(offered(), '', 'put up unchanged: nothing to save, never a second scene-new');
+    s = RS.reduce(s, { type: 'sceneAdd', key: 'sn-ab12', note: 'Items/Lantern.md', kind: 'thing' }, at);
+    assert.match(offered(), /already a note, update it: Chapters\/Chapter 1\/Scenes\/The Docks\.md/);
+  });
+
   it('a table file with no scenes, or an odd one, offers nothing and never throws', () => {
     for (const scenes of [undefined, null, [], 'x', { a: null, b: 5, c: { made: 'table' } }]) {
       const s = fresh();

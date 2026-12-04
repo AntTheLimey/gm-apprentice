@@ -29,14 +29,14 @@ describe('sceneSaveCommands', () => {
     const cmds = sceneSaveCommands(scene({ people: ['NPCs/Roy.md'], place: 'Locations/Quay.md', backdrop: 'Pictures/q.png' }), null, session);
     assert.deepStrictEqual(cmds[0].args, ['scene-new', '--chapter', 'Chapter 1 - Start', '--title', 'The Quay']);
     assert.deepStrictEqual(cmds[1].args, ['scene-package', '--scene', 'The Quay', '--replace-backdrop']);
-    assert.deepStrictEqual(pkgOf(cmds[1]), { entities: ['NPCs/Roy.md'], backdrop: 'Pictures/q.png', locations: ['Locations/Quay.md'], made_at: 'table' });
+    assert.deepStrictEqual(pkgOf(cmds[1]), { entities: ['NPCs/Roy.md'], unhide: ['NPCs/Roy.md'], backdrop: 'Pictures/q.png', locations: ['Locations/Quay.md'], made_at: 'table' });
   });
 
   it('prep scene: scene-package only', () => {
     const cmds = sceneSaveCommands(scene({ name: 'Dawn Camp', made: 'prep', people: ['NPCs/Roy.md'] }), { sceneNote: NOTE, name: 'Dawn Camp' }, session);
     assert.strictEqual(cmds.length, 1);
     assert.deepStrictEqual(cmds[0].args, ['scene-package', '--scene', NOTE]);
-    assert.deepStrictEqual(pkgOf(cmds[0]), { entities: ['NPCs/Roy.md'] });
+    assert.deepStrictEqual(pkgOf(cmds[0]), { entities: ['NPCs/Roy.md'], unhide: ['NPCs/Roy.md'] });
   });
 
   it('a scene saved before is packaged on the note it was saved to', () => {
@@ -48,7 +48,7 @@ describe('sceneSaveCommands', () => {
     const ms = { key: 'b1.spot.ab12', hub: true, place: 'Locations/Chapel.md', sceneNote: NOTE };
     const cmds = sceneSaveCommands(scene({ made: 'prep', people: ['NPCs/Roy.md'], things: ['Items/Lantern.md'] }), ms, session);
     assert.deepStrictEqual(cmds[0].args, ['scene-package', '--scene', NOTE, '--place', 'Locations/Chapel.md']);
-    assert.deepStrictEqual(pkgOf(cmds[0]), { entities: ['NPCs/Roy.md', 'Items/Lantern.md'] });
+    assert.deepStrictEqual(pkgOf(cmds[0]), { entities: ['NPCs/Roy.md', 'Items/Lantern.md'], unhide: ['NPCs/Roy.md'] });
   });
 
   it('things are sorted by what each note is; hidden people are in the scene', () => {
@@ -61,6 +61,19 @@ describe('sceneSaveCommands', () => {
     const cmds = sceneSaveCommands(scene({ people: ['new:Mahout Raj', 'NPCs/Roy.md'] }), null, session);
     assert.deepStrictEqual(pkgOf(cmds[1]).entities, ['NPCs/Roy.md']);
     assert.deepStrictEqual(pkgOf(cmds[1]).also_here, ['Mahout Raj']);
+  });
+
+  it('a scene named for its place gets a file name of its own; the name as typed is kept', () => {
+    const cmds = sceneSaveCommands(scene({ name: 'Quay', place: 'Locations/Quay.md' }), null, session);
+    assert.deepStrictEqual(cmds[0].args.slice(-2), ['--title', 'Quay - Scene']);
+    assert.deepStrictEqual(cmds[1].args.slice(0, 3), ['scene-package', '--scene', 'Quay - Scene']);
+    assert.strictEqual(pkgOf(cmds[1]).name, 'Quay');
+    assert.deepStrictEqual(pkgOf(cmds[1]).locations, ['Locations/Quay.md']);
+    const taken = new Set(['the quay', 'the quay - scene']);
+    const two = sceneSaveCommands(scene(), null, session, { stemTaken: (s) => taken.has(s.toLowerCase()) });
+    assert.deepStrictEqual(two[0].args.slice(-2), ['--title', 'The Quay - Scene 2']);
+    assert.strictEqual(pkgOf(two[1]).name, 'The Quay');
+    assert.ok(!('name' in pkgOf(sceneSaveCommands(scene(), null, session)[1])), 'a free name needs no override');
   });
 
   it('refuses a scene with no name, or a session with no chapter', () => {
@@ -93,8 +106,10 @@ async function start({ refuse = null, slow = 0 } = {}) {
     if (slow) await new Promise((r) => { setTimeout(r, slow); });
     const sub = cmd[cmd.indexOf('vault-write') + 2];
     const write = cmd.includes('--write');
-    if (refuse && refuse === sub && !write) return { ok: false, refused: true, why: 'a note named "The Quay" already exists' };
-    if (sub === 'scene-new' && write) return { ok: true, out: 'CREATED\tChapters/Chapter 1/Scenes/The Quay.md\t\tscene template\n' };
+    // a batch's commands are its `=== <command>` lines
+    const subs = sub === 'batch' ? [...String(stdin).matchAll(/^=== (\S+)/gm)].map((m) => m[1]) : [sub];
+    if (refuse && subs.includes(refuse) && !write) return { ok: false, refused: true, why: 'a note named "The Quay" already exists' };
+    if (subs.includes('scene-new') && write) return { ok: true, out: 'CREATED\tChapters/Chapter 1/Scenes/The Quay.md\t\tscene template\n' };
     return { ok: true, out: '' };
   };
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
@@ -108,17 +123,20 @@ const act = (run, actions) => req(run.port, 'POST', '/api/actions', { stateId: r
 const saved = (run, key) => run.store.get().state.scenes[key].savedTo;
 
 describe('POST /api/scene-save', () => {
-  it('previews, then writes, each command, and sceneSaved records the path', async () => {
+  it('a new scene and its package: one batch, previewed, then written; sceneSaved records the path', async () => {
     const run = await start();
     await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }, { type: 'sceneAdd', key: 'sn-1', note: 'new:Mahout Raj' }, { type: 'sceneAdd', key: 'sn-1', note: 'Characters/NPCs/Brother Ash.md' }]);
     const r = await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
     assert.strictEqual(r.status, 200, JSON.stringify(r.json));
     assert.strictEqual(r.json.path, 'Chapters/Chapter 1/Scenes/The Quay.md');
     const sent = run.calls.map((c) => c.cmd.slice(c.cmd.indexOf('vault-write') + 2));
-    assert.deepStrictEqual(sent.map((c) => [c[0], c.includes('--write')]), [['scene-new', false], ['scene-new', true], ['scene-package', false], ['scene-package', true]]);
-    assert.strictEqual(sent[3][sent[3].indexOf('--scene') + 1], 'Chapters/Chapter 1/Scenes/The Quay.md', 'the package goes to the note that was made');
+    assert.deepStrictEqual(sent, [['batch', '-'], ['batch', '-', '--write']]);
+    assert.strictEqual(run.calls[0].stdin, run.calls[1].stdin, 'the write is the batch that was previewed');
+    const blocks = run.calls[0].stdin.split('\n');
+    assert.match(blocks[0], /^=== scene-new --chapter \S.* --title 'The Quay'$/);
+    assert.strictEqual(blocks[1], "=== scene-package --scene 'The Quay'", 'the package finds the note the batch is making');
+    assert.deepStrictEqual(JSON.parse(blocks[2]).also_here, ['Mahout Raj']);
     assert.strictEqual(run.calls[0].cmd[run.calls[0].cmd.indexOf('vault-write') + 1], run.vault);
-    assert.deepStrictEqual(JSON.parse(run.calls[3].stdin).also_here, ['Mahout Raj']);
     assert.strictEqual(saved(run, 'sn-1'), 'Chapters/Chapter 1/Scenes/The Quay.md');
   });
 
@@ -129,16 +147,17 @@ describe('POST /api/scene-save', () => {
     assert.strictEqual(r.status, 409);
     assert.match(r.json.error, /already exists/);
     assert.ok(run.calls.every((c) => !c.cmd.includes('--write')), 'no --write was sent');
-    assert.strictEqual(run.calls.length, 1, 'the second command never ran');
+    assert.strictEqual(run.calls.length, 1, 'only the preview ran');
     assert.strictEqual(saved(run, 'sn-1'), null);
   });
 
-  it('a package refused after the note was made keeps the note, so a retry packages it', async () => {
+  it('a refused package refuses the whole batch: no note is made, the scene stays unsaved', async () => {
     const run = await start({ refuse: 'scene-package' });
     await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }]);
     const r = await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
     assert.strictEqual(r.status, 409);
-    assert.strictEqual(saved(run, 'sn-1'), 'Chapters/Chapter 1/Scenes/The Quay.md');
+    assert.ok(run.calls.every((c) => !c.cmd.includes('--write')), 'no --write was sent');
+    assert.strictEqual(saved(run, 'sn-1'), null);
   });
 
   it('a scene that is not on the Stage is a 404', async () => {
@@ -155,7 +174,7 @@ describe('guards and notes', () => {
     const [a, b] = await Promise.all([req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' }), req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' })]);
     assert.deepStrictEqual([a.status, b.status].sort(), [200, 409]);
     assert.match((a.status === 409 ? a : b).json.error, /already saving/);
-    assert.strictEqual(run.calls.filter((c) => c.cmd.includes('scene-new') && c.cmd.includes('--write')).length, 1);
+    assert.strictEqual(run.calls.filter((c) => c.cmd.includes('--write')).length, 1);
   });
 
   it('close() waits for a save that is running', async () => {
@@ -164,7 +183,7 @@ describe('guards and notes', () => {
     const posted = req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
     await new Promise((r) => { setTimeout(r, 30); });
     await run.close();
-    assert.strictEqual(run.calls.filter((c) => c.cmd.includes('--write')).length, 2, 'both writes finished before close returned');
+    assert.strictEqual(run.calls.filter((c) => c.cmd.includes('--write')).length, 1, 'the write finished before close returned');
     await posted.catch(() => {});
   });
 
@@ -230,6 +249,62 @@ describe('what is saved, and read back', () => {
     assert.ok(sc && sc.handouts.some((h) => /quay\.png$/.test(h)), JSON.stringify(sc));
   });
 
+  it('a picture in a folder keeps its vault path: saved as backdrop and handout, read back, it resolves and projects', async () => {
+    const vault = copy();
+    fs.mkdirSync(path.join(vault, 'Pictures'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Pictures', 'quay.png'), 'x');
+    fs.writeFileSync(path.join(vault, 'Pictures', 'deck.avif'), 'x');
+    const cmds = sceneSaveCommands(scene({ things: ['Pictures/deck.avif'], backdrop: 'Pictures/quay.png' }), null, other);
+    assert.deepStrictEqual(pkgOf(cmds[1]).handouts, ['Pictures/deck.avif'], 'an AVIF is a picture: a handout, not an entity');
+    const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    const text = fs.readFileSync(path.join(vault, r.path), 'utf8');
+    assert.match(text, /backdrop: "\[\[Pictures\/quay\.png\]\]"/);
+    const sc = readRunSheet(vault, PLAN).scenes.find((x) => x.sceneNote === r.path);
+    assert.strictEqual(sc.backdrop, 'Pictures/quay.png');
+    assert.ok(fs.existsSync(path.join(vault, sc.backdrop)), 'the backdrop names the real file');
+    assert.ok(sc.handouts.includes('Pictures/deck.avif'), JSON.stringify(sc.handouts));
+    // put up next session: the players' screen shows the picture
+    const RS = require('../lib/run-sheet/web/state');
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const { keeperPictures } = require('../lib/run-sheet/keeper-pictures');
+    const { buildIndex } = require('../lib/run-sheet/notes');
+    const at = new Date().toISOString();
+    let st = RS.reduce(RS.emptyState({}), { type: 'sceneSeed', key: sc.key, made: sc.made, people: [], hidden: [], things: [], backdrop: sc.backdrop }, at);
+    st = RS.reduce(st, { type: 'sceneUp', key: sc.key, people: [], hidden: [] }, at);
+    const idx = buildIndex(vault);
+    const ids = [];
+    const view = forPlayers(readRunSheet(vault, PLAN), st, { picId: (p) => { ids.push(p); return 'pic1'; }, keeper: keeperPictures({ notes: idx, shown: [] }), picture: (p) => idx.picture(p) });
+    assert.ok(view.panels.some((p) => p.backdrop === '/players/pic/pic1'), JSON.stringify(view.panels));
+    assert.ok(ids.includes('Pictures/quay.png'));
+  });
+
+  it('a package refused by the vault leaves no note behind (one batch)', async () => {
+    const vault = copy();
+    // the vault's own scene template holds a shape scene-package will not rewrite
+    fs.mkdirSync(path.join(vault, '_Templates'), { recursive: true });
+    const shared = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'templates', 'scene.md'), 'utf8');
+    fs.writeFileSync(path.join(vault, '_Templates', '_Template_Scene.md'), shared.replace(/^entities: \[\]$/m, 'entities: "[[Brother Ash]]"'));
+    const cmds = sceneSaveCommands(scene({ people: [ASH] }), null, other);
+    const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, false);
+    assert.match(r.error, /entities is not a list/);
+    assert.ok(!fs.existsSync(path.join(vault, 'Chapters', 'Chapter 1', 'Scenes', 'The Quay.md')), 'no note');
+  });
+
+  it('a scene made at a place and named for it saves, with its place', async () => {
+    const vault = copy();
+    const place = 'Locations/The Gate.md';
+    const cmds = sceneSaveCommands(scene({ name: 'The Gate', place }), null, other);
+    const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    assert.strictEqual(r.path, 'Chapters/Chapter 1/Scenes/The Gate - Scene.md');
+    const sc = readRunSheet(vault, PLAN).scenes.find((x) => x.sceneNote === r.path);
+    assert.strictEqual(sc.name, 'The Gate');
+    assert.strictEqual(sc.place, place);
+    assert.strictEqual(sc.savedTo, r.path, 'next session it is already a note: the Stage updates it, never makes it again');
+  });
+
   it('a hidden person is saved as hidden, read back hidden, and the first put-up leaves them off the panel', async () => {
     const vault = copy();
     const cmds = sceneSaveCommands(scene({ people: [ASH], hidden: [ASH] }), null, other);
@@ -244,6 +319,28 @@ describe('what is saved, and read back', () => {
     const up = RS.reduce(RS.emptyState({}), { type: 'sceneUp', key: sc.key, people: sc.people.map((p) => p.note), hidden: sc.hidden }, new Date().toISOString());
     assert.deepStrictEqual(up.scenes[sc.key].hidden, [ASH]);
     assert.ok(!JSON.stringify(up.panels[sc.key] || {}).includes('Brother Ash'), 'not on the players screen');
+  });
+
+  it('a reveal sticks: hidden in session 1, shown and saved in session 2, not hidden in session 3', async () => {
+    const vault = copy();
+    const RS = require('../lib/run-sheet/web/state');
+    const at = new Date().toISOString();
+    const base = ['python3', gma, 'vault-write', vault];
+    // session 1: the cultist is in the scene, hidden, and it is saved
+    const one = await saveScene(sceneSaveCommands(scene({ people: [ASH], hidden: [ASH] }), null, other), { base, run: realRun });
+    assert.strictEqual(one.ok, true, one.error);
+    // session 2: the Stage seeds the carried-over scene from its note; the GM shows him and saves
+    const sc2 = readRunSheet(vault, PLAN).scenes.find((x) => x.sceneNote === one.path);
+    assert.deepStrictEqual(sc2.hidden, [ASH]);
+    let st = RS.reduce(RS.emptyState({}), { type: 'sceneSeed', key: sc2.key, made: sc2.made, people: sc2.people.map((p) => p.note), hidden: sc2.hidden, things: [], backdrop: null, savedTo: sc2.savedTo }, at);
+    st = RS.reduce(st, { type: 'sceneHide', key: sc2.key, note: ASH, hidden: false }, at);
+    const two = await saveScene(sceneSaveCommands(st.scenes[sc2.key], sc2, other), { base, run: realRun });
+    assert.strictEqual(two.ok, true, two.error);
+    assert.strictEqual(two.path, one.path, 'the same note, updated');
+    // session 3: he comes back shown
+    const sc3 = readRunSheet(vault, PLAN).scenes.find((x) => x.sceneNote === one.path);
+    assert.deepStrictEqual(sc3.hidden, []);
+    assert.ok(sc3.people.some((p) => p.note === ASH));
   });
 
   it('the Stage backdrop replaces a hand-set one only through --replace-backdrop', () => {
@@ -276,12 +373,12 @@ describe('saves and later changes', () => {
     assert.notStrictEqual(sc.savedRev, fingerprint(sc), 'the lantern was not in what was written');
   });
 
-  it('a refused package after scene-new keeps the note path but no saved revision', async () => {
+  it('a refused package leaves no note path and no saved revision', async () => {
     const run = await start({ refuse: 'scene-package' });
     await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }]);
     await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
     const sc = run.store.get().state.scenes['sn-1'];
-    assert.strictEqual(sc.savedTo, 'Chapters/Chapter 1/Scenes/The Quay.md');
+    assert.ok(!sc.savedTo);
     assert.ok(!sc.savedRev);
   });
 
