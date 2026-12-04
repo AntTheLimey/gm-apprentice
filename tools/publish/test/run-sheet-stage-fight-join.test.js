@@ -80,7 +80,20 @@ describe('a Stage Fight from a stale tab never joins a person hidden meanwhile (
     return s;
   };
 
-  it('the GM hides Lucan in one tab; the other tab, not yet told, clicks Fight: Lucan stays out, Venn joins, the GM is told', () => {
+  // Fix wave FE (rewritten from "Lucan stays out, Venn joins"): three reviews in a row found one more route by which a stale
+  // tab's Fight named someone the GM had kept off, so the Stage's Fight now carries the revision of who can be seen at the
+  // scene it built its list from (stage-state.js bumpSeen), and the reducer refuses a start whose revision has moved: no
+  // PC and nobody from the scene goes on the players' order from a view the GM has changed; the GM presses Fight again.
+  const refusedWhole = (server, tab) => {
+    const { state, rejected } = serve(server, tab.sent);
+    assert.equal(state.fight, null, 'the stale start is refused: no fight');
+    assert.deepEqual(rejected.map((x) => x.type), ['fightStart'], 'one refusal, the start; its joins find no fight');
+    assert.match(rejected[0].say, /The scene changed in another window: the fight did not start\. Check it and press Fight again\./);
+    assert.deepEqual(orderNames(view(state)), [], 'the players see no order');
+    return state;
+  };
+
+  it('the GM hides Lucan in one tab; the other tab, not yet told, clicks Fight: the start is refused, the GM is told', () => {
     const before = upScene();
     // the GM's other tab: Hide Lucan, which the server has now
     const server = act(before, { type: 'sceneHide', key: SPOT, note: LUCAN, hidden: true });
@@ -89,24 +102,84 @@ describe('a Stage Fight from a stale tab never joins a person hidden meanwhile (
     const tab = stagePage(before);
     assert.equal(tab.start(SPOT), true);
     assert.ok(tab.sent.some((x) => x.a.type === 'fightJoin' && x.a.person === LUCAN && x.a.scene === SPOT), 'the join names its person and scene');
-    const { state, rejected } = serve(server, tab.sent);
-    assert.ok(state.fight, 'the fight runs');
-    assert.deepEqual(state.fight.rows.filter((r) => r.kind !== 'pc').map((r) => r.note), [VENN], 'Venn in, Lucan out');
-    assert.deepEqual(rejected.map((x) => x.type), ['fightJoin']);
-    assert.match(rejected[0].say, /Lucan Grey was hidden or taken off the scene meanwhile/);
-    const names = orderNames(view(state));
-    assert.ok(names.length >= 2, `the order is drawn: ${names}`);
-    assert.ok(!names.some((x) => /Lucan/.test(x)), `the players' order never names Lucan: ${names}`);
+    refusedWhole(server, tab);
   });
 
-  it('a person taken off the scene in the other tab (removed from the roster) stays out too', () => {
+  it('a person taken off the scene in the other tab (removed from the roster): the start is refused too', () => {
     const before = upScene();
     const server = act(before, { type: 'sceneRemove', key: SPOT, note: LUCAN });
     const tab = stagePage(before);
     tab.start(SPOT);
-    const { state, rejected } = serve(server, tab.sent);
-    assert.deepEqual(state.fight.rows.filter((r) => r.kind !== 'pc').map((r) => r.note), [VENN]);
-    assert.equal(rejected.length, 1);
+    refusedWhole(server, tab);
+  });
+
+  // the four routes the reviews found (Sol FS Critical 1 and Important "removed copies", PRENTICE FS I1)
+  it('"Show the place alone" in the other tab while this one saw the scene down: refused, Night Watch never named', () => {
+    let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    s = act(s, { type: 'sceneAdd', key: SPOT, note: 'new:Night Watch', kind: 'person' });
+    s = act(s, { type: 'sceneDown', key: SPOT });
+    const server = act(s, { type: 'scenePlaceAlone', key: SPOT, on: true });
+    assert.equal(server.panels[SPOT].open, true);
+    assert.deepEqual(Show.panelPeople(server.panels[SPOT]), [], 'the live panel shows nobody');
+    const tab = stagePage(s);
+    tab.start(SPOT);
+    assert.ok(tab.sent.some((x) => x.a.type === 'fightJoin' && x.a.person === 'new:Night Watch'), 'the stale tab sends Night Watch');
+    const state = refusedWhole(server, tab);
+    assert.ok(!JSON.stringify(view(state)).includes('Night Watch'));
+  });
+
+  it('a Guard x2 lowered to x1 in the other tab: refused, no second copy', () => {
+    const before = act(upScene(), { type: 'sceneCount', key: SPOT, note: LUCAN, n: 2 });
+    const server = act(before, { type: 'sceneCount', key: SPOT, note: LUCAN, n: 1 });
+    const tab = stagePage(before);
+    tab.start(SPOT);
+    assert.equal(tab.state.fight.rows.filter((r) => r.note === LUCAN).length, 2, 'the stale tab built two');
+    refusedWhole(server, tab);
+  });
+
+  it('`/`\'s Hide of Lucan on the up panel (no scene hidden list written): refused', () => {
+    const before = upScene();
+    const server = act(before, { type: 'show', group: SPOT, note: LUCAN, on: false });
+    assert.equal(server.scenes[SPOT].hidden.includes(LUCAN), false, 'the scene\'s hidden list never heard of it');
+    const tab = stagePage(before);
+    tab.start(SPOT);
+    refusedWhole(server, tab);
+  });
+
+  it('`/` puts the panel up and Shows Venn alone, person by person, while this tab saw it down: refused', () => {
+    let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    s = act(s, { type: 'sceneAdd', key: SPOT, note: LUCAN, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT, note: VENN, kind: 'person' });
+    const server = act(s, { type: 'show', group: SPOT, note: VENN, on: true });
+    assert.deepEqual(Show.panelPeople(server.panels[SPOT]), [VENN]);
+    const tab = stagePage(s);
+    tab.start(SPOT);
+    assert.ok(tab.sent.some((x) => x.a.type === 'fightJoin' && x.a.person === LUCAN), 'the stale tab sends Lucan from the roster');
+    refusedWhole(server, tab);
+  });
+
+  it('a change that lands between the start and its joins: the start stands, every scene join is refused with one reason', () => {
+    const before = upScene();
+    const tab = stagePage(before);
+    tab.start(SPOT);
+    const [st, ...joins] = tab.sent;
+    assert.equal(st.a.type, 'fightStart');
+    const hide = { a: { id: 'other-hide', type: 'show', group: SPOT, note: LUCAN, on: false }, at: now() };
+    const { state, rejected } = serve(before, [st, hide, ...joins]);
+    assert.ok(state.fight, 'the PCs\' fight runs');
+    assert.deepEqual(state.fight.rows.filter((r) => r.kind !== 'pc'), [], 'nobody from the scene joined');
+    assert.ok(rejected.length >= 2 && rejected.every((x) => x.type === 'fightJoin'));
+    for (const x of rejected) assert.match(x.say, /The scene changed in another window: nobody from it joined\./);
+    assert.ok(!orderNames(view(state)).some((x) => /Lucan|Venn/.test(x)));
+  });
+
+  it('a `/` Fight here sent from a stale tab is refused the same way (it carries the revision too)', () => {
+    const before = upScene();
+    const server = act(before, { type: 'show', group: SPOT, note: LUCAN, on: false });
+    const rows = FM.rowsForFight({ model, derived: RS.derive(model, before), state: before, beatKey: HUB.key, at: SPOT, idBase: 'f' }).rows;
+    const a = { id: 'here-1', type: 'fightStart', beat: HUB.key, scene: SPOT, sceneRev: Stage.seenRevOf(before, SPOT), title: HUB.title, groups: [SPOT], rows, thresholds: [] };
+    assert.throws(() => RS.reduce(server, a, now()), (e) => /the fight did not start/.test(e.say));
+    assert.ok(RS.reduce(before, a, now()).fight, 'from a current tab it starts');
   });
 
   it('a tab that has heard of the Hide says so in the start\'s notice and sends no join for them', () => {
@@ -148,5 +221,68 @@ describe('the Stage start\'s notice counts every copy (Sol final review, Minor)'
     assert.match(start.text, /: 3 in\./, start.text);
     assert.equal(tab.state.fight.rows.filter((r) => r.note === LUCAN).length, 2);
     assert.equal(start.more.split(', ').length, 3, start.more);
+  });
+});
+
+describe('a current tab\'s Stage Fight still brings everyone in (fix wave FE)', () => {
+  const people = (s) => s.fight.rows.filter((r) => r.kind !== 'pc' && r.kind !== 'lair');
+  it('a face x2, a new:Name x2 and a companion on an up scene all join', () => {
+    let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    s = act(s, { type: 'sceneAdd', key: SPOT, note: VENN, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT, note: 'new:Night Watch', kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT, note: LUCAN, kind: 'person' }); // the party's companion in this fixture
+    s = act(s, { type: 'sceneCount', key: SPOT, note: VENN, n: 2 });
+    s = act(s, { type: 'sceneCount', key: SPOT, note: 'new:Night Watch', n: 2 });
+    s = act(s, { type: 'sceneUp', key: SPOT });
+    const tab = stagePage(s);
+    tab.start(SPOT);
+    const { state, rejected } = serve(s, tab.sent);
+    assert.deepEqual(rejected, []);
+    const rows = people(state);
+    assert.equal(rows.filter((r) => r.note === VENN).length, 2, 'Venn x2');
+    assert.equal(rows.filter((r) => /Night Watch/.test(r.name || '')).length, 2, 'Night Watch x2');
+    assert.equal(rows.filter((r) => r.note === LUCAN).length, 1, 'the companion');
+    assert.ok(Number.isInteger(state.fight.sceneRev) && state.fight.sceneRev === Stage.seenRevOf(state, SPOT));
+  });
+
+  it('a scene nobody stands at and not up: the panel its own start opens does not refuse its own joins', () => {
+    const KEY = model.beats[0].key; // Ashfall Reckoning: the Plan's package, Ice Mephit x2 among them
+    const s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    const tab = stagePage(s);
+    tab.start(KEY);
+    const st = tab.sent[0].a;
+    assert.ok(st.panel, 'the start opens the scene\'s own panel');
+    const { state, rejected } = serve(s, tab.sent);
+    assert.deepEqual(rejected, []);
+    assert.equal(state.panels[KEY].open, true);
+    assert.ok(Stage.seenRevOf(state, KEY) > st.sceneRev, 'the start\'s own panel moved the revision');
+    assert.equal(people(state).filter((r) => r.note === 'Creatures/Ice Mephit.md').length, 2, 'Ice Mephit x2 joined');
+    assert.ok(people(state).length >= 8, `the package joined: ${people(state).map((r) => r.name)}`);
+  });
+});
+
+describe('who can be seen at a key has a revision every change there moves (fix wave FE)', () => {
+  it('hide, show, counts, place alone, panel switches, take-down and put-up each bump it; a jot elsewhere does not', () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT, note: LUCAN, kind: 'person' });
+    const steps = [
+      { type: 'sceneUp', key: SPOT },
+      { type: 'sceneHide', key: SPOT, note: LUCAN, hidden: true },
+      { type: 'sceneHide', key: SPOT, note: LUCAN, hidden: false },
+      { type: 'sceneCount', key: SPOT, note: LUCAN, n: 3 },
+      { type: 'scenePlaceAlone', key: SPOT, on: true },
+      { type: 'scenePlaceAlone', key: SPOT, on: false },
+      { type: 'placeOff', group: SPOT, on: true },
+      { type: 'panelPart', group: SPOT, part: 'npcs', on: false },
+      { type: 'show', group: SPOT, note: VENN, on: true },
+      { type: 'closePanel', group: SPOT },
+    ];
+    for (const a of steps) {
+      const was = Stage.seenRevOf(s, SPOT);
+      s = act(s, a);
+      assert.equal(Stage.seenRevOf(s, SPOT), was + 1, a.type);
+    }
+    const was = Stage.seenRevOf(s, SPOT);
+    s = act(s, { type: 'jot', text: 'nothing to see' });
+    assert.equal(Stage.seenRevOf(s, SPOT), was);
   });
 });

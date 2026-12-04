@@ -93,6 +93,9 @@
     const model = SP.model();
     const d = SP.derived();
     const w = who(key);
+    // the revision of who can be seen at the scene that `who` read (stage-state.js bumpSeen): the reducer refuses the start
+    // when another window has changed anything there since, and the joins when it changes after (fix wave FE)
+    const sceneRev = window.RunSheetStage ? window.RunSheetStage.seenRevOf(SP.state(), key) : 0;
     const id = SP.nextId();
     // no beat given: only PCs, ticked below by where they stand; the beat's foes are the GM's to ask for
     const built = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id });
@@ -111,7 +114,7 @@
     const asked = isObj(SP.state().panels) ? SP.state().panels[key] : null;
     // `downs`: the take-downs this page has seen of it, so the server keeps down one taken down since (Sol review, C1)
     const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place, downs: S.downsOf(asked) } : null;
-    SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) });
+    SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, sceneRev, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) });
     const f = SP.state().fight;
     if (!f) { SP.note('The fight did not start.', { kind: 'bad' }); return false; }
     const skipped = [];

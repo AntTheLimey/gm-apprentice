@@ -262,7 +262,10 @@
     const panel = own && S && S.fightMayOpen(asked) ? { group: own, place: here ? here.place : b.place || null, downs: S.downsOf(asked) } : null;
     // Fight here records where it is as the Stage's Fight does (`scene`: the hub place's key, else the beat's), so after
     // End the Stage's Clear all finds that place's row (Sol review, minor)
-    RP.dispatch({ type: 'fightStart', beat: key, ...(here && here.at ? { scene: here.at } : {}), title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(panel ? { panel } : {}) });
+    // `sceneRev`: the revision of who can be seen there that this page holds (stage-state.js bumpSeen); the reducer refuses
+    // the start when another window has changed it since (fix wave FE)
+    const sceneRev = here && here.at && window.RunSheetStage ? window.RunSheetStage.seenRevOf(state(), here.at) : 0;
+    RP.dispatch({ type: 'fightStart', beat: key, ...(here && here.at ? { scene: here.at, sceneRev } : {}), title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(panel ? { panel } : {}) });
     // the pane opens at its top, whatever the run sheet's scroll was (review F3)
     RP.paneTop();
     const g = state().fight;

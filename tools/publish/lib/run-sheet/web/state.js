@@ -456,6 +456,15 @@
   const fightStartOnly = HANDLERS.fightStart;
   HANDLERS.fightStart = (s, a, at) => {
     const had = s.fight;
+    // A Stage Fight (`scene`) says which revision of who can be seen there it built its list from (`sceneRev`,
+    // stage-state.js bumpSeen). One that has moved since (another window hid, showed, counted, put up or took down
+    // anything there) is refused whole, fail closed: no PC and nobody from the scene goes on the players' order from a
+    // view the GM has changed (fix wave FE). A page that sends none has seen none (0).
+    if (!had && typeof a.scene === 'string' && a.scene && (Number.isInteger(a.sceneRev) ? a.sceneRev : 0) !== Stage.seenRevOf(s, a.scene)) {
+      const err = new Error(`fightStart: ${a.scene} changed since the page built its fight`);
+      err.say = 'The scene changed in another window: the fight did not start. Check it and press Fight again.';
+      throw err;
+    }
     fightStartOnly(s, a, at);
     const p = a.panel;
     if (had || !s.fight || !p || typeof p !== 'object' || typeof p.group !== 'string' || !p.group) return;
@@ -468,7 +477,17 @@
   // review, Critical). Refused, the page says who and why.
   const fightJoinOnly = HANDLERS.fightJoin;
   HANDLERS.fightJoin = (s, a, at) => {
-    if (a && a.scene !== undefined && !Stage.sceneMayJoin(s, a.scene, a.person, a.seenUp)) {
+    // a scene's join, onto the fight it was sent for: refused whole when who can be seen there has changed since the start
+    // (the start's own panel counts as part of the start: reduce records the revision after it, `f.sceneRev`)
+    const f = s.fight;
+    // no fight of its own running (its start was refused, or it ended): nothing joins, and nothing more is said
+    if (!a || a.scene === undefined || !f || f.id !== a.fight) { fightJoinOnly(s, a, at); return; }
+    if (f.scene !== a.scene || !Number.isInteger(f.sceneRev) || f.sceneRev !== Stage.seenRevOf(s, a.scene)) {
+      const err = new Error(`fightJoin: ${String(a.scene)} changed since the fight started`);
+      err.say = 'The scene changed in another window: nobody from it joined. Check it, then add them on the fight screen.';
+      throw err;
+    }
+    if (!Stage.sceneMayJoin(s, a.scene, a.person, a.seenUp)) {
       const err = new Error(`fightJoin: ${String(a.person)} is not on ${String(a.scene)} for the players now`);
       const who = String(a.personName || '').trim() || 'Someone';
       err.say = `Not in the fight: ${who} was hidden or taken off the scene meanwhile, so the fight left them out.`;
@@ -549,6 +568,9 @@
     if (!s.startedAt && action.type !== 'setTitle') s.startedAt = at || null;
     HANDLERS[action.type](s, remapAction(s.attached, action), at || null);
     Stage.settle(state, s);
+    Stage.bumpSeen(state, s);
+    // a Stage Fight's start: the revision of its scene after the start itself (its own panel opened), which its joins ask
+    if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.sceneRev = Stage.seenRevOf(s, s.fight.scene);
     if (action.id != null) {
       s.applied = (s.applied || []).concat(action.id).slice(-APPLIED_KEEP);
     }
