@@ -45,9 +45,8 @@
   // the fight's frame (the order's least width, the beside switch, the order / panel divider): fight-frame.js
   const FF = window.RunSheetFightFrame;
   const { esc, stem, picUrl, words } = PC;
-  // a PC's short name, past any title (Session 17: Viscount Adrien is Adrien); players.js keeps the same list
-  const TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
-  const first = (n) => { const w = String(n || '').replace(/[*_]/g, '').split(' ').filter(Boolean); const i = w.findIndex((x) => !TITLE.test(x)); return w[i < 0 ? 0 : i] || ''; };
+  // a person's short name: fight-math's one rule, as the players' screen names them (fix wave FV, C6)
+  const first = (n) => window.RunSheetFightMath.shortName(n);
   const hhmm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toTimeString().slice(0, 5); };
   // A tab's name for itself (not a die: the dice live on the server). Short, and different per tab.
   const randomId = () => {

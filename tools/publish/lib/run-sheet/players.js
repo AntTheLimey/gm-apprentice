@@ -34,14 +34,8 @@ const PERSON = new Set(['npc', 'creature', 'pc']);
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const has = (o, k) => Boolean(o) && Object.prototype.hasOwnProperty.call(o, k);
-// A PC's short name: its first word, past any title (Session 17: "Viscount Adrien de Montferrand" is Adrien, "Havildar
-// Pratap Singh" is Pratap); a name that is only titles keeps its first word. The GM page's `first` keeps the same list.
-const TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
-const firstWord = (s) => {
-  const w = String(s || '').replace(/[*_]/g, '').trim().split(/\s+/).filter(Boolean);
-  const i = w.findIndex((x) => !TITLE.test(x));
-  return w[i < 0 ? 0 : i] || '';
-};
+// A PC's short name: fight-math's one rule (FM.shortName), the GM page's chips use it too
+const firstWord = FM.shortName;
 const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
 function layoutOf(n) {

@@ -24,7 +24,8 @@
   if (!RP || !FM || !RS || !Fight) return;
   const { esc } = RP;
   const $ = (s) => document.querySelector(s);
-  const first = (n) => String(n || '').split(' ')[0];
+  // a person's short name, as the players' screen names them (fix wave FV, C6: never "Havildar", a rank)
+  const first = (n) => FM.shortName(n);
   const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
   const sign = (n) => (isNum(n) ? (n >= 0 ? `+${n}` : String(n)) : '+0');
   const attr = (k, v) => `[${k}="${CSS.escape(v)}"]`;

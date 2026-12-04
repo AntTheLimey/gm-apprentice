@@ -216,11 +216,11 @@ describe('the live area takes only the room it needs (fix wave FV, C1)', { skip:
 
 // A fight at The Road with Ada, on the Stage (by its own buttons) or on / (Fight on the beat), and a foe joined by the page's
 // own dispatch (setup)
-async function stageFightAtRoad(page, run) {
+async function stageFightAtRoad(page, run, pc = ADA) {
   await openStage(page, run);
   await tap(page, `#scenes [data-sel=${q(run.road.key)}]`);
   await page.waitFor(`!!document.querySelector("#detail .dhead") && window.StageScenes.selected() === ${q(run.road.key)}`);
-  await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+  await tap(page, `#dCrew [data-crew=${q(pc)}]`);
   await settled(page);
   await tap(page, '#dFight');
   await page.waitFor('!!window.StagePage.state().fight');
@@ -391,6 +391,40 @@ describe('Tonight from a Wrap-Up (no Plan) renders its markup (fix wave FV, S2)'
       assert.ok(c.links.includes('the old inn') && c.links.includes('Harl'), `the links as links: ${q(c.links)}`);
       assert.ok(c.bold.includes('festival') && c.bold.includes('wants') && c.bold.includes('Harbour'), `bold as bold: ${q(c.bold)}`);
       assert.ok(!c.heads.includes('Handoff'), `no empty Handoff heading: ${q(c.heads)}`);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+});
+
+// Canticle's "Havildar Pratap Singh" was "Havildar" (a rank) on the GM's chips and "Pratap" on the players' screen
+describe('GM chips name a person as the players\' view does (fix wave FV, C6)', { skip: browserSkip() }, () => {
+  it('the crew chip and the fight\'s "In this fight" say Ada for "Havildar Ada Moss", as the players do', async () => {
+    // a PC goes by its file's name: Ada's note, moved to that name
+    const HAV = 'Characters/PCs/Havildar Ada Moss.md';
+    const base = await serve({ party: [HAV, BEN], write: (v) => { fs.writeFileSync(path.join(v, PLAN), PLAN_TEXT); fs.renameSync(path.join(v, ADA), path.join(v, HAV)); } });
+    const run = { ...base, road: base.model.beats.find((b) => b.title === 'The Road') };
+    assert.ok(run.model.pcs.some((p) => p.name === 'Havildar Ada Moss'), q(run.model.pcs.map((p) => p.name)));
+    await withPage({}, async (page) => {
+      await openStage(page, run);
+      await tap(page, `#scenes [data-sel=${q(run.road.key)}]`);
+      await page.waitFor(`!!document.querySelector('#detail .dhead') && window.StageScenes.selected() === ${q(run.road.key)}`);
+      await tap(page, '#dAll');
+      await until(page, 'p.details && p.details.crew.length && p.details.crew.every((c) => c.here)');
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await tap(page, '#dFight');
+      await until(page, 'p.stageFight && p.stageFight.fighting && p.fight');
+      await settled(page);
+      const fin = await page.evaluate('document.querySelector("#side .fin").textContent');
+      assert.match(fin, /\bAda\b/);
+      assert.ok(!/Havildar/.test(fin), fin);
+      const v = await view(run);
+      assert.ok(v.panels.some((p) => (p.order ? p.order.rows : []).some((r) => r.name === 'Ada')), 'the players say Ada too');
+      // paused, the details' crew chip
+      await tap(page, '#fPause');
+      await page.waitFor(`!!document.querySelector('#dCrew [data-crew=${q(HAV)}]')`);
+      const chip = await page.evaluate(`document.querySelector('#dCrew [data-crew=${q(HAV)}] span').firstChild.textContent`);
+      assert.strictEqual(chip, 'Ada');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
