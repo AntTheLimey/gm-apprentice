@@ -206,12 +206,42 @@ describe('run sheet state', () => {
       assert.deepStrictEqual(open(s), sp.points.map((p) => p.key).sort(), 'a running fight there');
       s = run([{ type: 'fightEnd', fight: s.fight.id }], s);
       assert.deepStrictEqual(open(s), sp.points.map((p) => p.key).sort(), 'an ended fight there');
-      // its place Shown
+      // its place's note Shown elsewhere is no longer a sign (PRENTICE final review, I2: the note is not kept per beat; its
+      // own panel put up is the sign, as above)
       const noted = clone(m);
       noted.beats.find((b) => b.key === hub.key).spots[0].note = 'Locations/Chapel.md';
-      assert.deepStrictEqual(RS.derive(noted, run([{ type: 'show', group: 'elsewhere', note: 'Locations/Chapel.md', on: true }])).pointsBy.open.map((x) => x.key).sort(), sp.points.map((p) => p.key).sort());
+      assert.deepStrictEqual(RS.derive(noted, run([{ type: 'show', group: 'elsewhere', note: 'Locations/Chapel.md', on: true }])).pointsBy.open.map((x) => x.key).sort(), []);
       // nothing at all: not reached
       assert.deepStrictEqual(open(fresh()), []);
+    });
+
+    // PRENTICE final review, I2: one place in two hubs. Putting up beat 2's chapel says nothing of beat 5's
+    it('the same place in two hubs: putting it up in one leaves the other unreached', () => {
+      const m = clone(model);
+      const chapel = (b, tag) => ({ key: `${b.key}.spot.${tag}`, name: 'The chapel', note: 'Locations/Chapel.md', md: '', people: [], points: [{ key: `${b.key}.spot.${tag}.pt`, text: `Chapel clue ${tag}`, box: true }] });
+      const ferry = (b) => ({ key: `${b.key}.spot.ferry`, name: 'The ferry', note: null, md: '', people: [], points: [] });
+      const [b2, b5] = [m.beats[1], m.beats[2]];
+      b2.spots = [chapel(b2, 'two'), ferry(b2)];
+      b5.spots = [chapel(b5, 'five'), ferry(b5)];
+      // the GM's ▶ of beat 2's chapel: its panel up with its place (openPanel marks the note shown)
+      const s = run([{ type: 'openPanel', group: b2.spots[0].key, place: 'Locations/Chapel.md' }]);
+      assert.ok(s.shownEver['Locations/Chapel.md'], 'the note was Shown');
+      const d = RS.derive(m, s);
+      assert.deepStrictEqual(d.pointsBy.open.map((x) => x.key), [b2.spots[0].points[0].key], 'beat 5\'s chapel clue is not reached');
+      assert.ok(d.notReached.some((b) => b.key === b5.key));
+    });
+
+    // Sol final review (Minor): a hub whose place was put up is reached itself, never under "not reached" beside that place's
+    // open points
+    it('a hub whose place was put up, nobody placed, is reached and not listed as not reached', () => {
+      const { m, hub, sp } = withSpotPoints();
+      hub.spots.push({ key: `${HUB.key}-spot-b`, name: 'The ferry', note: null, md: '', people: [], points: [] });
+      // an earlier beat played, then the chapel put up without a PC, a mark or a jot
+      const s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'openPanel', group: sp.key }]);
+      const d = RS.derive(m, s);
+      assert.deepStrictEqual(d.pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key).sort(), sp.points.map((p) => p.key).sort());
+      assert.ok(d.reached.has(hub.key));
+      assert.ok(!d.notReached.some((b) => b.key === hub.key), 'not both reached and not reached');
     });
 
     // Sol review I4 (fix wave FQ): Attach moves a PC from an old spot key to the new one, and her recorded visit with her

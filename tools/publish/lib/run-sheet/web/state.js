@@ -896,6 +896,25 @@
     for (const k of Object.keys(state.fired)) reached.add(k);
     if (state.stopped) reached.add(state.stopped.beat);
 
+    // A hub place is reached (PRENTICE review, I1) when a PC moved there, a jot is at it, one of its own points is marked,
+    // it was put up (its panel up now or taken down since), or a fight was at it (its scene or panels). Every sign is kept
+    // by this beat's spot key: a place's note Shown is not one, since the same place can be in two beats (PRENTICE final
+    // review, I2), and its panel entry already says it was put up. A beat of one place is as the beat.
+    const panels = state.panels && typeof state.panels === 'object' ? state.panels : {};
+    const fightAt = (k) => Boolean(state.fight && (state.fight.scene === k || (state.fight.groups || []).includes(k)))
+      || (state.fights || []).some((f) => f && f.scene === k);
+    const placeReached = (b, sp) => {
+      const visited = state.visited[b.key];
+      return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
+        || state.jots.some((j) => j.beat === b.key && j.spot === sp.key)
+        || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
+        || Boolean(panels[sp.key] && (panels[sp.key].open === true || panels[sp.key].hidden === true || panels[sp.key].downs > 0))
+        || fightAt(sp.key);
+    };
+    const isHub = (b) => (b.spots || []).length > 1;
+    // a hub with a place reached is reached itself (Sol final review): never "not reached" beside its place's open points
+    for (const b of beats) if (isHub(b) && b.spots.some((sp) => placeReached(b, sp))) reached.add(b.key);
+
     const pointsBy = { landed: [], missed: [], overtaken: [], open: [] };
     for (const b of beats) {
       if (b.contingency) continue;
@@ -905,27 +924,13 @@
         if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
         else if (reached.has(b.key)) pointsBy.open.push(row);
       }
-      // a hub place's own points: the row says the place, and counts with the beat it hangs on
-      // (open only once that place was reached: a hub's visits are kept by place; a beat of one place is as the beat)
-      const visited = state.visited[b.key];
-      const hubSpot = (b.spots || []).length > 1;
-      // A hub place is reached (PRENTICE review, I1) when a PC moved there, a jot is at it, one of its own points is marked,
-      // it was put up (its panel up now or taken down since, its place Shown), or a fight was at it (its scene or panels)
-      const panels = state.panels && typeof state.panels === 'object' ? state.panels : {};
-      const fightAt = (k) => Boolean(state.fight && (state.fight.scene === k || (state.fight.groups || []).includes(k)))
-        || (state.fights || []).some((f) => f && f.scene === k);
-      const placeReached = (sp) => (!hubSpot ? reached.has(b.key)
-        : Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
-        || state.jots.some((j) => j.beat === b.key && j.spot === sp.key)
-        || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
-        || Boolean(panels[sp.key] && (panels[sp.key].open === true || panels[sp.key].hidden === true || panels[sp.key].downs > 0))
-        || Boolean(sp.note && state.shownEver && state.shownEver[sp.note])
-        || fightAt(sp.key));
+      // a hub place's own points: the row says the place, and counts with the beat it hangs on (open only once that place
+      // was reached: a hub's visits are kept by place; a beat of one place is as the beat)
       for (const sp of b.spots || []) for (const p of sp.points || []) {
         const mark = state.points[p.key] && state.points[p.key].mark;
         const row = { key: p.key, beat: b.key, beatTitle: `${b.title} \u00b7 ${sp.name}`, text: p.text };
         if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
-        else if (placeReached(sp)) pointsBy.open.push(row);
+        else if (isHub(b) ? placeReached(b, sp) : reached.has(b.key)) pointsBy.open.push(row);
       }
     }
     const notReached = beats
