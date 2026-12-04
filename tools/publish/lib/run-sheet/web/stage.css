@@ -195,6 +195,7 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .ptn { font: 600 10px var(--mono); color: var(--lamp); border: 1px solid var(--lamp); border-radius: 999px; padding: 0 5px; margin-left: 6px; white-space: nowrap; flex: none; }
 
 /* ---- the fight in the Stage (stage-fight-host.js; the fight's own look is fight.css, its controls' skin page-base.css) ---- */
+.notes-bar .nmore { border: 0; background: none; color: var(--muted); padding: 0 2px; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .notes-bar .ndis { border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 12px; }
 /* the fight's mounts are drawn against the run sheet's body font, as fight.css's rem and em sizes expect */
 :where(#fightHost, #fightPane, #fightTop, #tohitDlg) { font: 15px/1.5 var(--body); }

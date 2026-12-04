@@ -446,3 +446,28 @@ describe('the right column\'s fight header wraps (fix wave FV, C5)', { skip: bro
     });
   });
 });
+
+describe('the fight\'s notice is short (fix wave FV, C9)', { skip: browserSkip() }, () => {
+  it('"Fight at The Road: 2 in." on one line; who is in opens on demand', async () => {
+    const run = await pointsRun();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await openStage(page, run);
+      await tap(page, `#scenes [data-sel=${q(run.road.key)}]`);
+      await page.waitFor(`!!document.querySelector('#detail .dhead') && window.StageScenes.selected() === ${q(run.road.key)}`);
+      await tap(page, '#dAll');
+      await until(page, 'p.details && p.details.crew.every((c) => c.here)');
+      await tap(page, '#dFight');
+      await until(page, 'p.fight');
+      await page.waitFor('!!document.querySelector("#notices p")');
+      const n = await page.evaluate(`(() => { const p = Array.from(document.querySelectorAll('#notices p')).find((x) => /^Fight at/.test(x.textContent));
+        return { text: p.firstChild.textContent, h: p.getBoundingClientRect().height, who: p.querySelector('[data-nmore]') ? p.querySelector('[data-nmore]').getAttribute('aria-expanded') : null, shown: p.textContent }; })()`);
+      assert.strictEqual(n.text.trim(), 'Fight at The Road: 2 in.');
+      assert.ok(n.h < 30, `one line: ${q(n)}`);
+      assert.strictEqual(n.who, 'false', `the names folded: ${q(n)}`);
+      assert.ok(!/Ada Moss/.test(n.shown), 'no names until asked');
+      await tap(page, '#notices [data-nmore]');
+      await page.waitFor('!!document.querySelector("#notices .nwho")');
+      assert.match(await page.evaluate('document.querySelector("#notices .nwho").textContent'), /^Ada Moss, Ben Hart$/);
+    });
+  });
+});
