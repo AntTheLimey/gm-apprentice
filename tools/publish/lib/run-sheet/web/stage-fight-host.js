@@ -293,6 +293,7 @@
       const fp = $('#fightPane');
       fp.innerHTML = pane ? paneHTML(pane, d) : '';
       for (const a of fp.querySelectorAll('a[data-pane]')) { a.tabIndex = 0; a.setAttribute('role', 'button'); }
+      const hadAfter = Boolean(document.querySelector('#afterFight'));
       $('#fightTop').innerHTML = topHTML(d);
       applyRight();
       keptScroll();
@@ -317,6 +318,12 @@
       if (!f && H.wasFight) {
         const k = sceneOfFight(H.wasFight);
         refocus(() => ['#fAfterAll', k ? `#scenes [data-sel="${CSS.escape(k)}"]` : null, '#findIn']);
+      }
+      // Clear all (or the last ✕) empties the after box: the last fight's scene in Scenes, never the page
+      if (!f && hadAfter && !document.querySelector('#afterFight')) {
+        const lf = lastFight();
+        const k = lf ? sceneOfFight(lf) : null;
+        refocus(() => [k ? `#scenes [data-sel="${CSS.escape(k)}"]` : null, '#findIn']);
       }
       H.wasPaused = paused;
       H.wasFight = f || null;
