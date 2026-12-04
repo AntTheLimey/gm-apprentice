@@ -23,31 +23,9 @@
 // Scripts loaded after this one push parts in (the fight view, gm-fight.js); the page calls them on
 // every draw. A part that takes the right column puts `part-side` on `#app`. The page holds no dice code: rolls come from the server.
 (function () {
-  // The sides' colours (plan 6a Task 9), one table for the page's variables and the Colours menu's swatches.
-  // Order: PC, ally, foe, neutral. Every colour reaches 4.5:1 as text on the page, panel and current-row
-  // backgrounds in its mode (test/run-sheet-side-colours.test.js is the judge). Colour-blind safe is the
-  // Okabe-Ito hues. Three light values are darkened from v8 to pass on the current-turn row: Pens' PC
-  // and neutral (from #2e7d3c and #6b7078, 4.3 and 4.2:1) and Colour-blind safe's PC (from #0072b2, 4.37:1). The
-  // vault setting's own-colour defaults (lib/settings/registry.js) are the Pens light set, and a test holds them equal.
-  const SIDE_NAMES = ['pc', 'ally', 'foe', 'neutral'];
-  const SIDE_PRESETS = {
-    pens: { light: ['#2c7739', '#7a3fb0', '#b3261e', '#646870'], dark: ['#6fcf7f', '#c39bf0', '#f0766b', '#a7abb2'] },
-    colour_blind: { light: ['#006ca9', '#8f3f73', '#7a5300', '#5f646b'], dark: ['#56b4e9', '#cc79a7', '#f0e442', '#a7abb2'] },
-  };
-  // A choice is { preset, own: { pc, ally, foe, neutral } }; my own colours are one set for both modes.
-  function swatches(choice, mode) {
-    const c = choice || {};
-    if (c.preset === 'own' && c.own) return SIDE_NAMES.map((n, i) => c.own[n] || SIDE_PRESETS.pens.light[i]);
-    return (SIDE_PRESETS[c.preset] || SIDE_PRESETS.pens)[mode === 'dark' ? 'dark' : 'light'].slice();
-  }
-  const sideVars = (colours) => colours.map((c, i) => `--${SIDE_NAMES[i]}:${c}`).join(';');
-  // The light set on :root, the dark set under the dark media query (and the forced-dark theme).
-  function sideCss(choice) {
-    const own = Boolean(choice) && choice.preset === 'own';
-    if (own) return `:root{${sideVars(swatches(choice, 'light'))}}`;
-    const dark = sideVars(swatches(choice, 'dark'));
-    return `:root{${sideVars(swatches(choice, 'light'))}}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${dark}}}:root[data-theme="dark"]{${dark}}`;
-  }
+  // The sides' colours (plan 6a Task 9) live in side-colours.js, shared with the Stage; this page binds them.
+  const SC = typeof window === 'undefined' ? require('./side-colours') : window.RunSheetSideColours;
+  const { SIDE_NAMES, SIDE_PRESETS, swatches, sideCss, readChoice } = SC;
   if (typeof window === 'undefined') {
     if (typeof module !== 'undefined' && module.exports) module.exports = { SIDE_PRESETS, sideCss, swatches };
     return;
@@ -62,13 +40,14 @@
     window.addEventListener('unhandledrejection', (e) => { probeErrors.push(String((e.reason && e.reason.message) || e.reason)); });
   }
 
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const stem = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+  // names, faces, links, the two-click button, cues, points and panel names: page-common.js, shared with the Stage
+  const PC = window.RunSheetPageCommon;
+  // the fight's frame (the order's least width, the beside switch, the order / panel divider): fight-frame.js
+  const FF = window.RunSheetFightFrame;
+  const { esc, stem, picUrl, words } = PC;
   // a PC's short name, past any title (Session 17: Viscount Adrien is Adrien); players.js keeps the same list
   const TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
   const first = (n) => { const w = String(n || '').replace(/[*_]/g, '').split(' ').filter(Boolean); const i = w.findIndex((x) => !TITLE.test(x)); return w[i < 0 ? 0 : i] || ''; };
-  const encodePath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
-  const picUrl = (p) => (p ? `/vault/${encodePath(p)}` : null);
   const hhmm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toTimeString().slice(0, 5); };
   // A tab's name for itself (not a die: the dice live on the server). Short, and different per tab.
   const randomId = () => {
@@ -83,7 +62,7 @@
     state: null, rev: 0,
     pending: [], answered: [], inflight: false, clientId: randomId(), seq: 0, switching: false,
     down: false, putFailing: false, saveFailed: false, putRev: 0, savedRev: 0, heardRev: 0,
-    retry: null, resyncTimer: null, notes: [], drafts: {},
+    retry: null, resyncTimer: null, notes: [],
     // badVital: an end-panel figure refused (`rowId|field` -> { text, why, saved }), kept as typed and never saved, until
     // the saved figure changes by another route
     ui: { focus: null, focusGroup: null, armed: null, record: '', copyMsg: '', hits: {}, badVital: {} },
@@ -460,29 +439,7 @@
 
   // ------------------------------------------------------------------ lookups
   const D = () => RS.derive(G.model, G.state);
-  const noteInfo = (p) => (G.model.notes && G.model.notes[p]) || (G.model.placeNotes && G.model.placeNotes[p]) || null;
-  const castOf = (p) => (G.model.cast || []).find((c) => c.note === p) || null;
-  const pcOf = (p) => (G.model.pcs || []).find((x) => x.note === p) || null;
-  // a place goes by its title, the reader's one rule (place-name.js): never a folder note's "index"
-  // the no-Plan page names every note by the record's display name first (Task 11b, F11: never a raw file stem)
-  const recName = (p) => { const r = G.model && G.model.record; return (r && r.names && r.names[p]) || null; };
-  // a name that is only its file's stem reads as words (#950: "Adrien_de_Montferrand" on the sheet)
-  const spaced = (p, n) => (typeof n === 'string' && n === stem(p) ? n.replace(/_/g, ' ') : n);
-  const nameOf = (p) => spaced(p, rawNameOf(p));
-  const rawNameOf = (p) => { const rn = recName(p); if (rn) return rn; const pc = pcOf(p); if (pc) return pc.name; const c = castOf(p); if (c) return c.name; const n = noteInfo(p); return n ? (n.title || n.name) : stem(p); };
-  const portraitOf = (p) => { const pc = pcOf(p); if (pc && pc.portrait) return pc.portrait; const n = noteInfo(p); if (n && n.portrait) return n.portrait; const c = castOf(p); return c ? c.portrait : null; };
-  const unmaskOf = (p) => { const n = noteInfo(p); return n && n.unmask ? n.unmask : null; };
-  const isUnmasked = (d, p) => d.unmaskedNow.some((u) => u.note === p);
-  // a link's words: a file's underscored name reads as words (#950: "Marcus_Hale" in Who's here)
-  const words = (t) => (typeof t === 'string' && t.includes('_') && !/\s/.test(t.trim()) ? t.replace(/_+/g, ' ').trim() : t);
-  const link = (p, text) => (p ? `<a class="lk" data-note="${esc(p)}">${esc(words(text) || nameOf(p))}</a>` : esc(words(text) || ''));
-  function face(p, cls = 'face', d = null) {
-    const um = d && isUnmasked(d, p) ? unmaskOf(p) : null;
-    const pic = (um && um.portrait) || portraitOf(p);
-    const nm = (um && um.name) || nameOf(p);
-    if (pic) return `<img class="${cls}" src="${esc(picUrl(pic))}" alt="">`;
-    return `<span class="${cls}" aria-hidden="true">${esc(String(nm || '?').trim().charAt(0).toUpperCase())}</span>`;
-  }
+  const { noteInfo, castOf, nameOf, portraitOf, unmaskOf, isUnmasked, link, face } = PC.names(() => G.model);
   const pcs = () => G.model.pcs || [];
   // the party's companions (#982): placed on a scene as a PC is, never a PC (no player, no sheet)
   const companions = () => G.model.companions || [];
@@ -508,7 +465,7 @@
   const COMPANION_NOTE = '<span class="note">travels with the party: place them on the Here strip</span>';
   const showableMaps = () => G.model.showableMaps || [];
   const mapName = (p) => { const m = (G.model.mapNotes || {})[p]; return (m && m.name) || stem(p); };
-  const groups = () => (SHOW && G.model && G.state ? SHOW.groupsOf(G.model, G.state) : []);
+  const groups = () => PC.groups(G.model, G.state);
   // Every panel on the players' screen (#914): the groups of PCs and each place the GM put up by itself, as players.js
   // draws them. Show goes to one of these; Where they are and Move them stay with the groups of PCs.
   // what is up on the players' screen; allPanels also has the ones the GM took off with PCs still there (hidden)
@@ -537,14 +494,7 @@
     return own.some((g) => g.key === f) ? f : own[0].key;
   }
   // A group's name for the GM: the beat's title, and the spot at a hub.
-  function groupLabel(key, d = D()) {
-    for (const b of d.beats) {
-      if (b.key === key) return b.title;
-      const sp = (b.spots || []).find((x) => x.key === key);
-      if (sp) return `${b.title} · ${sp.name}`;
-    }
-    return key;
-  }
+  const groupLabel = (key, d = D()) => PC.groupLabel(key, d);
   const touch = (group) => {
     if (!group) return;
     G.ui.focusGroup = group;
@@ -783,112 +733,29 @@
   // Whether a PC is ticked into the running fight.
   const inFightNow = (note) => Boolean(G.state.fight && Array.isArray(G.state.fight.rows) && G.state.fight.rows.some((r) => r && r.note === note && r.in));
   // ------------------------------------------------------------------ drawing
-  function focusKey(el) {
-    const own = ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback'];
-    for (const a of own.concat(...parts.map((p) => p.focusAttrs || []))) {
-      const v = el.getAttribute(a);
-      if (v) return `[${a}="${CSS.escape(v)}"]`;
-    }
-    return el.id ? `#${CSS.escape(el.id)}` : null;
-  }
   // An end-panel box saves on `change`, which a redraw would swallow: the box is replaced, its words put
   // back, and leaving it then fires nothing. So a box whose words differ from the saved ones commits first.
   const COMMIT_ON_CHANGE = '#sheet [data-where], #sheet [data-vhp], #sheet [data-vkey], #sheet [data-vcond], #sheet #advance';
-  let committing = false;
-  let renders = 0;
-
-  // A press holds the redraws (review F1). Pressing the mouse leaves the box being edited, and its commit
-  // redraws; a redraw between press and release replaces what is under the pointer, so no click fires.
-  // The commit's action goes at once; the redraw waits until after the click (or a release with no click,
-  // a cancelled press or the window losing focus), and then focus goes where the click put it. However long
-  // the press is held: only a release that never comes is cut off, after 2 s.
-  // `n` counts presses: a timer set for one press never ends the next (#852). On a slow machine a click's handler
-  // can run long enough for the next press to be waiting; the browser takes that press before the timer the last
-  // release set, and the timer would then drop the new press's hold, so a redraw mid-press ate its click.
-  const press = { on: false, owed: false, timer: null, n: 0 };
-  function endHold() {
-    clearTimeout(press.timer);
-    press.on = false;
-    if (press.owed) { press.owed = false; update(); }
-    // what a part owes the release, after the click has landed and the redraw has come (Task 23, D3c: the fight's held
-    // rows are placed now, never on the press, so nothing moves under the pointer)
-    for (const p of parts) if (p.afterPress) p.afterPress();
-  }
-  const endHoldOf = (n) => () => { if (press.n === n) endHold(); };
-  document.addEventListener('pointerdown', (ev) => {
-    if (ev.button !== 0) return;
-    press.on = true;
-    press.n++;
-    clearTimeout(press.timer);
-    // A release that never comes is cut off after 2 s. A press held that long ends its hold here, mid-press: the
-    // redraw owed comes, and afterPress may place the fight's held rows (Task 23) while the button is still down.
-    press.timer = setTimeout(endHoldOf(press.n), 2000);
-  }, true);
-  // the click's own handlers redraw as usual (capture, before them); a redraw still owed comes after them
-  window.addEventListener('click', () => { press.on = false; }, true);
-  window.addEventListener('click', endHold);
-  // a release with no click: the click, when there is one, comes in the same task as the release
-  document.addEventListener('pointerup', () => { if (press.on) setTimeout(endHoldOf(press.n), 0); }, true);
-  document.addEventListener('pointercancel', endHold, true);
-  window.addEventListener('blur', () => { if (press.on) endHold(); });
-
-  // Focus a part moved on purpose (Tab to the next box): a redraw that finds focus on nothing puts it back
-  // there, by the box's key, wherever its row now stands. Any press, or focus going elsewhere, forgets it.
-  let wantFocus = null;
-  function focusTo(key) {
-    wantFocus = key;
-    const el = key && document.querySelector(key);
-    if (!el) return null;
-    reveal(el);
-    el.focus({ preventScroll: false });
-    if (el.select) el.select();
-    return el;
-  }
+  // The redraw loop (redraw.js, shared with the Stage): every change redraws, then puts focus, caret and half-typed words
+  // back; a press of the mouse holds the redraws until its click has landed (#852); a focus a part moved on purpose is
+  // put back when a redraw finds focus on nothing.
+  const RD = window.RunSheetRedraw.create({
+    draw: () => draw(),
+    ready: () => Boolean(G.model && G.state),
+    parts,
+    focusAttrs: ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback'],
+    commitOnChange: COMMIT_ON_CHANGE,
+    drafts: '#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat, #newPlace, input[data-pshowfind], input[data-apfilter]',
+    typingScope: '#sheet, #side',
+    typingSelects: 'select[data-fstatus], select[data-fvis]',
+    // A refused end-panel figure stands until the saved one changes by another route (pruneBadVitals, below)
+    beforeUpdate: () => { pruneBadVitals(); prunePicks(); },
+    reveal: (el) => reveal(el),
+  });
+  const { update, render, focusTo } = RD;
   // The order / panel divider (Ant, Session 17): drag it, or arrow keys on it, to share the fight column's height; a
-  // double-click goes back to the default. Delegated: the fight view is redrawn under it.
-  {
-    const ACT_MIN = 80;
-    const ORDER_KEEP = 120;
-    const clampAct = (h, view) => Math.round(Math.max(ACT_MIN, Math.min(h, view.getBoundingClientRect().height - ORDER_KEEP)));
-    let drag = null;
-    document.addEventListener('pointerdown', (ev) => {
-      const t = ev.target && ev.target.closest ? ev.target.closest('.fsplit') : null;
-      // the one-column layout grows with its content: no height to share there (Codex)
-      if (!t || ev.button !== 0 || window.innerWidth <= NARROW) return;
-      ev.preventDefault();
-      drag = { id: ev.pointerId };
-      document.body.classList.add('dragging', 'rowdrag');
-    });
-    document.addEventListener('pointermove', (ev) => {
-      if (!drag || ev.pointerId !== drag.id) return;
-      // the button let go where the page could not hear it (outside the window): the drag ends (both reviews)
-      if (!(ev.buttons & 1)) { end(); return; }
-      const view = document.querySelector('.fview');
-      if (!view) return;
-      L.acth = clampAct(view.getBoundingClientRect().bottom - ev.clientY, view);
-      applyLayout();
-    });
-    function end() { if (!drag) return; drag = null; document.body.classList.remove('dragging', 'rowdrag'); saveLayout(); }
-    document.addEventListener('pointerup', end);
-    document.addEventListener('pointercancel', end);
-    window.addEventListener('blur', end);
-    document.addEventListener('dblclick', (ev) => { if (ev.target && ev.target.closest && ev.target.closest('.fsplit')) { L.acth = null; saveLayout(); applyLayout(); } });
-    document.addEventListener('keydown', (ev) => {
-      const t = ev.target && ev.target.closest ? ev.target.closest('.fsplit') : null;
-      if (!t || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
-      ev.preventDefault();
-      const view = document.querySelector('.fview');
-      const act = view && view.querySelector('.act');
-      if (!act) return;
-      L.acth = clampAct(act.getBoundingClientRect().height + (ev.key === 'ArrowUp' ? 24 : -24), view);
-      saveLayout();
-      applyLayout();
-    });
-  }
-  document.addEventListener('pointerdown', () => { wantFocus = null; }, true);
-  document.addEventListener('focusin', (ev) => { if (wantFocus && ev.target.getAttribute && focusKey(ev.target) !== wantFocus) wantFocus = null; });
-
-  // Every change: redraw, then put focus, caret and half-typed words back.
+  // double-click goes back to the default (fight-frame.js). The one-column layout has no height to share.
+  FF.bindOrderSplit({ set: (h) => { L.acth = h; }, save: () => saveLayout(), apply: () => applyLayout(), narrow: () => window.innerWidth <= NARROW });
   // A refused end-panel figure stands until the saved one changes by another route (another window, a long rest): then
   // the box shows what is saved. Pruned here, where the figure changes, not while the panel is drawn.
   function pruneBadVitals() {
@@ -901,67 +768,8 @@
       if (!v || String(G.ui.badVital[key].saved ?? '') !== String(v[key.slice(at + 1)] ?? '')) delete G.ui.badVital[key];
     }
   }
-  function update() {
-    if (press.on) { press.owed = true; return; }
-    // called from inside a redraw (a box the redraw removes fires blur and change): once it is done
-    if (drawing) { drawAgain = true; return; }
-    press.owed = false;
-    pruneBadVitals();
-    prunePicks();
-    let a = document.activeElement;
-    if ((!a || a === document.body) && wantFocus) a = document.querySelector(wantFocus) || a;
-    if (!committing && a && a.matches && a.matches(COMMIT_ON_CHANGE) && a.value.trim() !== a.defaultValue.trim()) {
-      const before = renders;
-      committing = true;
-      // the redraw that follows removes the box, and the browser fires its own `change`: that one sends nothing
-      a.dataset.sent = a.value;
-      try { a.dispatchEvent(new Event('change', { bubbles: true })); } finally { committing = false; }
-      if (renders !== before) return; // the change's action redrew
-    }
-    const sel = a && a !== document.body && a.getAttribute ? focusKey(a) : null;
-    const caret = a && typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null;
-    G.drafts = {};
-    document.querySelectorAll('#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat, #newPlace, input[data-pshowfind], input[data-apfilter]').forEach((el) => { if (el.value) G.drafts[focusKey(el)] = el.value; });
-    // the box being typed in keeps its words too (an end-panel box changes the state only on blur)
-    // and a status list keeps the status arrowed to and not yet added (#867), a foe's visibility pick the one typed (#933 review)
-    const typing = sel && a.closest && a.closest('#sheet, #side') && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || (a.matches && a.matches('select[data-fstatus], select[data-fvis]'))) ? a.value : null;
-    render();
-    // a box whose owner changed in the redraw (the panel's amount, now an exchange's owed damage: #937 review) shows the
-    // new owner's words, never the old typing, so what it shows is what Apply sends
-    // and the mark that it was typed in (#940): a figure typed as the one worked out, put back into a box whose default is
-    // now that figure, is still the GM's own when it is left
-    // A text box nobody typed in (still its own default, no mark) takes the redraw's figure instead (#940 review: a worked-
-    // out Dodge 8 focused while another window moves Speed to 6 shows 9 and still follows Speed; its old 8 put back would
-    // be sent on Tab as the GM's own)
-    const untouched = typing !== null && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value === a.defaultValue && a.dataset.dirty === undefined;
-    if (typing !== null && !untouched) {
-      const el = document.querySelector(sel);
-      if (el && (el.dataset.fpown || '') === (a.dataset.fpown || '')) {
-        el.value = typing;
-        if (a.dataset.dirty !== undefined) el.dataset.dirty = '';
-      }
-    }
-    for (const [k, v] of Object.entries(G.drafts)) { const el = k && document.querySelector(k); if (el && !el.value) el.value = v; }
-    if (sel) {
-      const el = document.querySelector(sel);
-      if (el) { el.focus({ preventScroll: true }); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch (e) { /* not a text box */ } }
-    }
-  }
-
-  // A focused box the redraw removes fires blur and change while `innerHTML` is being set; a redraw from
-  // in there would throw ("the node to be removed is no longer a child"), leave the page half drawn and
-  // focus on nothing. So the handlers can tell (`drawing()`), and a redraw asked for meanwhile comes after.
-  let drawing = false;
-  let drawAgain = false;
-  function render() {
-    if (drawing) { drawAgain = true; return; }
-    drawing = true;
-    try { draw(); } finally { drawing = false; }
-    if (drawAgain) { drawAgain = false; setTimeout(update, 0); }
-  }
   function draw() {
     if (!G.model || !G.state) return;
-    renders++;
     const d = D();
     const m = G.model;
     $('#ttl').textContent = [m.campaign, G.session && G.session.label].filter(Boolean).join(' · ') || 'Run sheet';
@@ -977,8 +785,7 @@
     renderNotes();
     // the boxes that scroll on their own keep their place through the redraw
     const wasPane = Boolean(G.pane);
-    const kept = {};
-    document.querySelectorAll('[data-keepscroll]').forEach((el) => { kept[el.dataset.keepscroll] = el.scrollTop; });
+    const keptScroll = FF.keepScroll();
     const sheetTop = $('#sheet').scrollTop;
     G.pane = null;
     for (const part of parts) if (!G.pane && part.pane) G.pane = part.pane(d) || null;
@@ -988,7 +795,7 @@
     placeFind();
     renderSide(d);
     if (G.pane && wasPane) $('#sheet').scrollTop = sheetTop;
-    document.querySelectorAll('[data-keepscroll]').forEach((el) => { if (kept[el.dataset.keepscroll]) el.scrollTop = kept[el.dataset.keepscroll]; });
+    keptScroll();
     G.om = G.pane ? orderMin(d) : ORDER_FLOOR;
     applyLayout();
     document.querySelectorAll('[data-mhits]').forEach(placeMoveList);
@@ -1517,10 +1324,7 @@
 
   // A point's box (and its words) marks it landed, and any mark goes back with one click (audit S7); missed and
   // overtaken have a small button each, and a second click on the same one clears it.
-  const PT = { '': '', landed: '✓', missed: '✗', overtaken: '⊘' };
-  const PT_TITLE = { '': 'Not marked. Click: landed ✓', landed: 'Landed ✓. Click: clear', missed: 'Tried and missed ✗. Click: clear', overtaken: 'Overtaken ⊘. Click: clear' };
-  const PT_ALT = [['missed', '✗', 'Tried and missed'], ['overtaken', '⊘', 'Overtaken']];
-  const ptAltHTML = (p, b, st) => `<span class="ptalt">${PT_ALT.map(([m, sym, words]) => `<button type="button" class="mini ${st === m ? 'on' : ''}" data-ptalt="${m}" data-ptkey="${esc(p.key)}" data-ptfocus="${esc(`${p.key}:${m}`)}" data-beat="${esc(b.key)}" aria-pressed="${st === m}" title="${st === m ? `${words} ${sym}. Click: clear` : `${words} ${sym}`}" aria-label="${words}">${sym}</button>`).join('')}</span>`;
+  const { PT, PT_TITLE, ptAltHTML } = PC;
 
   // Show who (#982): a placed companion the players have not seen goes up by its unseen word; this tells them who it is. Only
   // where its tile is on the players' screen now: a PC stands at its slot, and that panel is not hidden, All off or PCs off
@@ -1785,14 +1589,7 @@
     act({ type: 'openPanel', group: key });
   }
 
-  // A two-click button: the first click arms it (3 s), the second does it.
-  function armBtn(id, label, attrs, title = '') {
-    const armed = G.ui.armed && G.ui.armed.id === id && Date.now() - G.ui.armed.at <= 3000;
-    const cls = /class="([^"]*)"/.exec(attrs);
-    const rest = attrs.replace(/\s*class="[^"]*"/, '');
-    return `<button type="button" ${rest} data-arm="${esc(id)}" class="${cls ? cls[1] : ''} ${armed ? 'arm' : ''}" title="${esc(title || label)}">${armed ? 'Sure? click again' : esc(label)}</button>`;
-  }
-
+  // A two-click button: the first click arms it (3 s), the second does it (page-common.js createArm, bound below).
   function whoHTML(b, d) {
     const inWho = new Set((b.who || []).map((w) => w.note).filter(Boolean));
     const target = groupForBeat(b);
@@ -1845,15 +1642,7 @@
   }
   // An arrivals cue. While a fight runs, each person it names has Add to fight (a benched row is ticked in),
   // whether or not the Who line names them too (proof M1); else Bring in for anyone not here yet.
-  function cueHTML(b, a, inWho) {
-    const f = G.state.fight;
-    const fighting = (p) => Boolean(f) && f.rows.some((r) => r.note === p && r.in);
-    const btn = (p) => {
-      if (f) return fighting(p) ? '' : `<button type="button" data-faddcast="${esc(p)}" title="Tick ${esc(nameOf(p))} into the fight">Add ${esc(nameOf(p))} to the fight</button>`;
-      return inWho.has(p) ? '' : `<button type="button" data-bringin="${esc(p)}" data-beat="${esc(b.key)}">Bring in ${esc(nameOf(p))}</button>`;
-    };
-    return `<div class="cue"><b>${esc(a.when)}:</b> <span>${a.textHtml || esc(a.text)}</span>${(a.people || []).map(btn).join('')}</div>`;
-  }
+  const cueHTML = (b, a, inWho) => PC.cueHTML(G.state, nameOf, b, a, inWho);
   function hitsHTML(beat, hits) {
     return hits.map((c) => `<button type="button" data-pick="${esc(c.note)}" data-beat="${esc(beat)}">${esc(c.name)}<span class="t">${esc(c.type)}${c.dead ? ', dead' : ''}${(c.aliases || []).length ? ` · ${esc(c.aliases.join(', '))}` : ''}</span></button>`).join('');
   }
@@ -2351,13 +2140,7 @@
   }
 
   // Taking something off: the first click arms, a second within 3 s does it.
-  function armed(id, then) {
-    const r = RS.armClick(G.ui.armed, id, Date.now());
-    G.ui.armed = r.armed;
-    if (r.fire) { then(); return; }
-    update();
-    setTimeout(() => { if (G.ui.armed && G.ui.armed.id === id && Date.now() - G.ui.armed.at > 3000) { G.ui.armed = null; update(); } }, 3100);
-  }
+  const { armBtn, armed } = PC.createArm({ ui: G.ui, update: () => update() });
 
   function unshow(id, group, note) {
     armed(id, () => act({ type: 'show', group, note, on: false }));
@@ -2497,11 +2280,8 @@
   const RIGHT_DEF = 600;
   const PANE_LEAST = 260; // a pane the GM opened where 320 px will not fit gets what is left, down to this
   const PANE_FOLDED = 40;
-  const ORDER_FLOOR = 560;
-  const ORDER_CAP = 860; // the order's width once the acting panel sits beside it
-  // The acting panel's working width: it goes beside the order once the middle holds the order's least width and
-  // this (review F10; final review P4.6, which replaced a fixed 1,200 px), and keeps at least this beside it.
-  const ACT_W = 420;
+  // the order's least width (560), and the acting panel's working width that puts it beside the order: fight-frame.js
+  const { ORDER_FLOOR } = FF;
   const PV_BESIDE = 0.36; // the preview's share of the middle when the pane is folded, at least 300 px, less if the order needs it
   const PV_BESIDE_MIN = 300;
   const GRIP_TRAVEL = 120; // the grip hides with less travel than this
@@ -2537,41 +2317,8 @@
   G.lay = { rail: false, pane: false, over: { rail: false, pane: false } };
   G.om = ORDER_FLOOR;
   const fightLayout = () => Boolean(G.pane) && window.innerWidth > NARROW;
-  // The order's least width: its widest row with every item as tight as it goes (a chip at its 2.4 rem, the name
-  // whole up to 14 rem), plus the order box's padding, the scroll box's gutter and the column's border. Never under 560.
-  function orderMin(d) {
-    const ol = document.querySelector('#side ol.to');
-    const fo = ol && ol.closest('.fo');
-    if (!ol || !fo) return ORDER_FLOOR;
-    ol.classList.add('measure');
-    // the rows a part measures with as well (gm-fight.js measureRows: a row with every figure), taken out again below
-    const extra = [];
-    for (const part of parts) {
-      for (const html of (part.measureRows && part.measureRows(d)) || []) {
-        const t = document.createElement('template');
-        t.innerHTML = String(html).trim();
-        const li = t.content.firstElementChild;
-        if (li) { li.setAttribute('aria-hidden', 'true'); ol.appendChild(li); extra.push(li); }
-      }
-    }
-    let row = 0;
-    // a row's second line (statuses that do not fit, a box's words) is never measured: it wraps
-    // a name longer than its 6 rem least keeps its whole width (up to 14 rem) as its least, so a font wider than a
-    // Mac's never cuts it: the row's other items shrink first
-    // (a part may set its own: CoC's 11 rem, Task 38 fix round)
-    const rem = parts.map((part) => part.nameCap && part.nameCap(d)).find((x) => typeof x === 'number' && x > 0) || 14;
-    const cap = rem * parseFloat(getComputedStyle(document.documentElement).fontSize || '16');
-    for (const nm of ol.querySelectorAll(':scope > li > .nm')) {
-      nm.style.minWidth = '';
-      if (nm.scrollWidth > nm.clientWidth + 1) nm.style.minWidth = `${Math.ceil(Math.min(nm.scrollWidth, cap))}px`;
-    }
-    for (const li of ol.children) if (li.dataset.row2 === undefined) row = Math.max(row, li.scrollWidth + li.offsetWidth - li.clientWidth);
-    for (const li of extra) li.remove();
-    ol.classList.remove('measure');
-    const side = $('#side');
-    const round = fo.offsetWidth - ol.clientWidth + (side.offsetWidth - side.clientWidth);
-    return Math.max(ORDER_FLOOR, Math.ceil(row + round));
-  }
+  // The order's least width: its widest row with every item as tight as it goes, never under 560 (fight-frame.js).
+  const orderMin = (d) => FF.orderMin(d, parts, $('#side'));
   const railW = () => (G.lay.over.rail ? 0 : G.lay.rail ? RAIL_FOLDED : RAIL_W);
   const appW = () => ($('#app') || {}).clientWidth || window.innerWidth;
   // The room the right pane has: from its 320 px least to what leaves the order its least.
@@ -2602,8 +2349,7 @@
     const app = $('#app');
     if (!app || !G.state) return;
     // the order / panel split the GM dragged (Session 17): the panel's height, kept
-    app.classList.toggle('actset', L.acth != null);
-    if (L.acth != null) app.style.setProperty('--acth', `${L.acth}px`); else app.style.removeProperty('--acth');
+    FF.applySplit(app, L.acth);
     const fight = fightLayout();
     const narrow = window.innerWidth <= NARROW;
     let rail = !narrow && (G.pane ? L.railFoldedFight : L.railFolded);
@@ -2665,13 +2411,13 @@
       }
       const fv = mid - border - (pvRow ? pvw : 0);
       const ordMin = G.om - border;
-      const beside = fv >= ordMin + ACT_W;
+      const { beside, ordw } = FF.beside(fv, ordMin);
       app.classList.toggle('nogrip', !showGrip);
       app.classList.toggle('beside', beside);
       app.classList.toggle('pvrow', pvRow);
       app.style.setProperty('--rw', `${rw}px`);
       app.style.setProperty('--gripw', `${gw}px`);
-      app.style.setProperty('--ordw', `${beside ? Math.max(ordMin, Math.min(ORDER_CAP, fv - ACT_W)) : fv}px`);
+      app.style.setProperty('--ordw', `${ordw}px`);
       app.style.setProperty('--pvw', `${pvw}px`);
       if (grip) grip.title = `Drag to resize: the pane ${room.min}-${room.max} px at this width · double-click to reset`;
       if (L.pv) {
@@ -2824,14 +2570,7 @@
   const SIDEKEY = 'rs:sideColours';
   let keptKey = null;
   const sideKeyNow = () => (G.model && G.stateId ? `${SIDEKEY}:${G.model.campaign || ''}:${G.stateId}` : null);
-  const HEX6 = /^#[0-9a-f]{6}$/i;
   const SIDE_WORDS = { pc: 'Party', ally: 'Ally', foe: 'Foe', neutral: 'Neutral' };
-  function readChoice(raw) {
-    if (!raw || typeof raw !== 'object' || !(raw.preset === 'own' || SIDE_PRESETS[raw.preset])) return null;
-    const own = {};
-    for (const n of SIDE_NAMES) if (raw.own && HEX6.test(String(raw.own[n]))) own[n] = String(raw.own[n]).toLowerCase();
-    return { preset: raw.preset, own };
-  }
   // `sideTrying` is a choice being saved (painted at once); `sideKept` is one the vault could not take:
   // { choice, base, why }, `base` being the model's colours when the save failed. It is kept in this browser, and
   // it holds only while the vault still says what it said then: a vault that changed since wins.
@@ -2966,7 +2705,7 @@
     for (const part of parts) if (part.click && part.click(ev)) return;
     let t = ev.target.closest('button,a[data-note],a[data-go],[data-go],a[data-pgroup],a[data-pane]');
     // a point's words take the click as its box does (audit S7); a link in them still opens its note
-    if (!t) { const w = ev.target.closest('.pt-t'); if (w && w.parentElement) t = w.parentElement.querySelector('button[data-pt]'); }
+    if (!t) t = PC.pointButton(ev.target);
     if (!t || t.disabled) return;
     const d = t.dataset;
     if (t.id === 'playersBtn' || t.id === 'playersBtn2') { openPlayers(); return; }
@@ -3076,14 +2815,9 @@
     }
     if (d.wshow !== undefined) { placeCrew(); return; }
     if (d.pt || d.ptalt) {
-      const key = d.pt || d.ptkey;
-      const b = beatOfKey(d.beat);
-      const p = b && b.points.find((x) => x.key === key);
-      const cur = (G.state.points[key] && G.state.points[key].mark) || '';
       // the box: unmarked to landed, any mark back to none; a button: its mark, or none when it is already that
-      const want = d.pt ? (cur ? '' : 'landed') : (cur === d.ptalt ? '' : d.ptalt);
       G.ui.focus = d.beat;
-      act({ type: 'mark', point: key, mark: want, beat: d.beat, beatTitle: b ? b.title : '', text: p ? p.text : '' });
+      act(PC.pointMark(d, G.state, D().beats));
       return;
     }
     if (d.hand) {
@@ -3292,7 +3026,7 @@
     const t = ev.target;
     const d = t.dataset || {};
     // the browser's change for an end-panel box a redraw removes, just sent by `update`: not twice
-    if (drawing && t.matches && t.matches(COMMIT_ON_CHANGE) && d.sent !== undefined && d.sent === t.value) return;
+    if (RD.drawing() && t.matches && t.matches(COMMIT_ON_CHANGE) && d.sent !== undefined && d.sent === t.value) return;
     if (t.id === 'oneSec') { setOneSection(Boolean(t.checked)); return; }
     if (d.loot) {
       const b = beatOfKey(d.beat);
@@ -3333,7 +3067,7 @@
   // fires focusout and change while drawing, and is never a commit: the words typed so far are kept as a draft (fix
   // round 1, minor 3). Any other action sends a draft first (`act`).
   document.addEventListener('focusout', (ev) => {
-    if (ev.target && ev.target.id === 'rtitle' && !drawing && ev.target.isConnected) commitTitle();
+    if (ev.target && ev.target.id === 'rtitle' && !RD.drawing() && ev.target.isConnected) commitTitle();
   });
 
   // A header that wraps on a narrower window is taller: the jump offset follows it.
@@ -3385,9 +3119,9 @@
     derived: () => D(),
     ui: G.ui,
     render: update,
-    drawing: () => drawing,
+    drawing: RD.drawing,
     // a press of the main button is held (its redraws wait for the release): the one press state parts read
-    pressing: () => press.on,
+    pressing: RD.pressing,
     focusTo,
     // a thing in a section one section at a time does not show: its section is shown first (#918)
     reveal,
