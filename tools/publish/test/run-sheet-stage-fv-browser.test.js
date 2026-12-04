@@ -429,3 +429,20 @@ describe('GM chips name a person as the players\' view does (fix wave FV, C6)', 
     });
   });
 });
+
+describe('the right column\'s fight header wraps (fix wave FV, C5)', { skip: browserSkip() }, () => {
+  it('a long scene name shows whole in the header at 1449, never cut with an ellipsis', async () => {
+    const long = 'Saturday Before Dawn, Garden Reach by the River';
+    const base = await serve({ write: (v) => fs.writeFileSync(path.join(v, PLAN), PLAN_TEXT.replace('Scene 2: The Road', `Scene 2: ${long}`)) });
+    const run = { ...base, road: base.model.beats.find((b) => b.title === long) };
+    assert.ok(run.road);
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await stageFightAtRoad(page, run);
+      const h = await page.evaluate(`(() => { const e = document.querySelector('#rlab'); const s = getComputedStyle(e);
+        return { text: e.textContent, over: e.scrollWidth > e.clientWidth + 1, ellipsis: s.textOverflow === 'ellipsis' && s.whiteSpace === 'nowrap', h: e.getBoundingClientRect().height }; })()`);
+      assert.ok(h.text.includes(long), q(h));
+      assert.ok(!h.over && !h.ellipsis, `whole, wrapped: ${q(h)}`);
+      assert.ok(h.h > 20, `on more than one line: ${q(h)}`);
+    });
+  });
+});
