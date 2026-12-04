@@ -855,6 +855,7 @@
     for (const b of beats) {
       (b.spots || []).forEach((x) => spotKeys.add(x.key));
       (b.points || []).forEach((x) => pointKeys.add(x.key));
+      (b.spots || []).forEach((sp) => (sp.points || []).forEach((x) => pointKeys.add(x.key)));
       (b.treasure || []).forEach((x) => lootKeys.add(x.key));
     }
     const handoutKeys = new Set((model.handouts || []).map((h) => h.key));
@@ -872,6 +873,13 @@
       for (const p of b.points || []) {
         const mark = state.points[p.key] && state.points[p.key].mark;
         const row = { key: p.key, beat: b.key, beatTitle: b.title, text: p.text };
+        if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
+        else if (reached.has(b.key)) pointsBy.open.push(row);
+      }
+      // a hub place's own points: the row says the place, and counts with the beat it hangs on
+      for (const sp of b.spots || []) for (const p of sp.points || []) {
+        const mark = state.points[p.key] && state.points[p.key].mark;
+        const row = { key: p.key, beat: b.key, beatTitle: `${b.title} \u00b7 ${sp.name}`, text: p.text };
         if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
         else if (reached.has(b.key)) pointsBy.open.push(row);
       }

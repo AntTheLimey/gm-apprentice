@@ -60,6 +60,7 @@ function showablePictures(beats, handouts, index, { planBody = '', splitGm = nul
     // the structured blocks too: a picture in a point, an If row or a treasure line (CodeRabbit)
     const md = BEAT_FIELDS.map((f) => (typeof b[f] === 'string' ? b[f] : ''))
       .concat((b.spots || []).map((s) => (typeof s.md === 'string' ? s.md : '')))
+      .concat((b.spots || []).flatMap((s) => (s.points || []).map((x) => String((x && x.text) || ''))))
       .concat((b.points || []).map((x) => String((x && x.text) || '')), (b.treasure || []).map((x) => String((x && x.text) || '')))
       .concat((b.ifs || []).map((x) => `${(x && x.do) || ''} ${(x && x.then) || ''}`));
     for (const text of md) {

@@ -146,6 +146,43 @@ describe('run sheet state', () => {
     assert.ok(!(p.key in cleared.points));
   });
 
+  describe('a hub place own points (decision 4)', () => {
+    const withSpotPoints = () => {
+      const m = clone(model);
+      const hub = m.beats.find((b) => b.key === HUB.key);
+      hub.spots = [{ key: `${HUB.key}-spot-a`, name: 'The chapel', note: null, md: '', people: [], points: [{ key: `${HUB.key}-spot-a-pt-1`, text: 'The knife is hers', box: true }, { key: `${HUB.key}-spot-a-pt-2`, text: 'She will not say why', box: true }] }];
+      return { m, hub, sp: hub.spots[0] };
+    };
+    const mark = (hub, sp, p, how) => ({ type: 'mark', point: p.key, mark: how, beat: hub.key, beatTitle: `${hub.title} · ${sp.name}`, text: p.text });
+
+    it('a landed place point counts like a beat point, and the row says the place', () => {
+      const { m, hub, sp } = withSpotPoints();
+      const s = run([mark(hub, sp, sp.points[0], 'landed'), mark(hub, sp, sp.points[1], 'missed')]);
+      const d = RS.derive(m, s);
+      assert.deepStrictEqual(d.pointsBy.landed.map((x) => [x.key, x.beat, x.beatTitle, x.text]), [[sp.points[0].key, hub.key, `${hub.title} · The chapel`, 'The knife is hers']]);
+      assert.deepStrictEqual(d.pointsBy.missed.map((x) => x.key), [sp.points[1].key]);
+      assert.ok(d.reached.has(hub.key));
+      assert.deepStrictEqual(d.orphans.filter((o) => o.kind === 'point'), []);
+    });
+
+    it('an unmarked place point is open once the beat is reached, and not before', () => {
+      const { m, hub, sp } = withSpotPoints();
+      assert.deepStrictEqual(RS.derive(m, fresh()).pointsBy.open.filter((x) => x.beat === hub.key), []);
+      const d = RS.derive(m, run([{ type: 'stop', beat: hub.key, title: hub.title }]));
+      assert.deepStrictEqual(d.pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key), sp.points.map((p) => p.key));
+    });
+
+    it('a mark whose point left the Plan is still an orphan; one on a place point is not', () => {
+      const { m, hub, sp } = withSpotPoints();
+      const s = run([mark(hub, sp, { key: 'gone-pt', text: 'x' }, 'landed'), mark(hub, sp, sp.points[0], 'landed')]);
+      assert.deepStrictEqual(RS.derive(m, s).orphans.filter((o) => o.kind === 'point').map((o) => o.key), ['gone-pt']);
+    });
+
+    it('a model without place points derives as before', () => {
+      assert.ok(model.beats.every((b) => b.spots.every((x) => !('points' in x))));
+    });
+  });
+
   it('stopped here is reached, never not reached', () => {
     const s = run([{ type: 'stop', beat: HUB.key, title: HUB.title }]);
     const d = RS.derive(model, s);

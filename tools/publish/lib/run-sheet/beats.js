@@ -227,6 +227,7 @@ function readBeats(planBody, index) {
     b.who.forEach((w, j) => { w.key = whoKeys[j]; });
     const spotKeys = itemKeys(b.key, 'spot', b.spots.map((s) => s.note || s.name));
     b.spots.forEach((s, j) => { s.key = spotKeys[j]; });
+    for (const s of b.spots) if (s.points) { const ks = itemKeys(s.key, 'pt', s.points.map((x) => x.text)); s.points.forEach((x, j) => { x.key = ks[j]; }); }
     const arrKeys = itemKeys(b.key, 'arrive', b.arrivals.map((a) => a.text));
     b.arrivals.forEach((a, j) => { a.key = arrKeys[j]; });
     for (const [field, kind, textOf] of [['points', 'pt', (x) => x.text], ['treasure', 'loot', (x) => x.text], ['ifs', 'if', (x) => x.do]]) {
@@ -237,7 +238,7 @@ function readBeats(planBody, index) {
   // Keys first in each object, in the model's field order.
   const ordered = beats.map((b) => ({
     key: b.key, title: b.title, contingency: b.contingency, sceneNote: b.sceneNote, place: b.place, placeText: b.placeText, placeFrom: b.placeFrom,
-    spots: b.spots.map((s) => ({ key: s.key, name: s.name, note: s.note, md: s.md, people: s.people })),
+    spots: b.spots.map((s) => ({ key: s.key, name: s.name, note: s.note, md: s.md, people: s.people, ...(s.points ? { points: s.points.map((x) => ({ key: x.key, text: x.text, box: x.box })) } : {}) })),
     situation: b.situation, startsIt: b.startsIt, readAloud: b.readAloud, gmNotes: b.gmNotes,
     complications: b.complications, trigger: b.trigger, then: b.then,
     who: b.who.map((w) => ({ key: w.key, note: w.note, name: w.name, knownAs: w.knownAs, count: w.count, wants: w.wants, playAs: w.playAs, dead: w.dead })),
@@ -631,6 +632,27 @@ function readBeats(planBody, index) {
       return out;
     };
     const points = listOf('Points to land');
+    // A place's own Points to land: `**Points to land** (at <place>)` and its bullets. They go on the place whose
+    // name matches exactly once "at/in/by", "the" and case are set aside, never on the beat; a heading that names
+    // no place of this scene, or has no bullets, is left as read before (in extra), never dropped or guessed at.
+    const placeKey = (n) => String(n || '').toLowerCase().replace(/[\u2019']/g, "'").replace(/^(?:at|in|by)\s+/, '').replace(/^the\s+/, '').replace(/\s+/g, ' ').trim();
+    lines.forEach((line, i) => {
+      if (fenced[i]) return;
+      const m = line.match(/^\*\*Points to land:?\*\*[ \t]*\(([^)]*)\)[ \t]*$/i);
+      if (!m) return;
+      const want = placeKey(m[1]);
+      if (!want) return;
+      const hits = spots.filter((x) => placeKey(x.name) === want);
+      if (hits.length !== 1) return;
+      let end = i;
+      let j = i + 1;
+      while (j < lines.length && isBlank(lines[j])) j++;
+      for (; j < lines.length && !fenced[j] && (/^[-*+]\s/.test(lines[j]) || (/^\s+\S/.test(lines[j]) && end > i)); j++) end = j;
+      if (end === i) return;
+      const items = offset(pt.bullets(lines.slice(i + 1, end + 1).join('\n')), i + 1);
+      hits[0].points = (hits[0].points || []).concat(items.map((x) => ({ text: x.text, box: x.box })));
+      claim(i, end);
+    });
     const treasure = listOf('Treasure');
     const ifs = [];
     for (const b of blocksOf('If the players')) {
