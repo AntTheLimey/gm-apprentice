@@ -25,7 +25,12 @@ function stub() {
     }
     getAttribute(a) { return this.attrs[a] === undefined ? null : this.attrs[a]; }
     matches(s) { return s === this.sel; }
-    closest() { return this; }
+    // the nearest of this element and its ancestors that carries the asked attribute (`[data-x]` selectors only), else null
+    closest(s) {
+      const m = /^\[([^\]=]+)\]$/.exec(s);
+      for (let e = this; e; e = e.parent) if (m && e.attrs[m[1]] !== undefined) return e;
+      return null;
+    }
     addEventListener(t, fn) { this.handlers[t] = fn; }
     dispatchEvent(ev) { if (this.handlers[ev.type]) this.handlers[ev.type](ev); else if (page.onChange) page.onChange(ev, this); return true; }
     focus() { page.document.activeElement = this; }
@@ -186,5 +191,17 @@ describe('redraw.js on a stub window', () => {
     const withId = new pg.El({});
     withId.id = 'z';
     assert.strictEqual(rd.focusKey(withId), '#z');
+  });
+
+  it('focusKey names a control inside a data-fscope pane with its pane, and one outside any pane plainly', () => {
+    const pg = stub();
+    const rd = pg.create({ draw() {}, focusAttrs: ['data-a'] });
+    const pane = new pg.El({ 'data-fscope': 'cut' });
+    const inPane = new pg.El({ 'data-a': 'x' });
+    inPane.parent = pane;
+    assert.strictEqual(rd.focusKey(inPane), '[data-fscope="cut"] [data-a="x"]');
+    const loose = new pg.El({ 'data-a': 'x' });
+    loose.parent = new pg.El({});
+    assert.strictEqual(rd.focusKey(loose), '[data-a="x"]');
   });
 });
