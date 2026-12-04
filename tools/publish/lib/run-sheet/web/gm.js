@@ -42,6 +42,8 @@
 
   // names, faces, links, the two-click button, cues, points and panel names: page-common.js, shared with the Stage
   const PC = window.RunSheetPageCommon;
+  // the fight's frame (the order's least width, the beside switch, the order / panel divider): fight-frame.js
+  const FF = window.RunSheetFightFrame;
   const { esc, stem, picUrl, words } = PC;
   // a PC's short name, past any title (Session 17: Viscount Adrien is Adrien); players.js keeps the same list
   const TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
@@ -751,46 +753,8 @@
   });
   const { update, render, focusTo } = RD;
   // The order / panel divider (Ant, Session 17): drag it, or arrow keys on it, to share the fight column's height; a
-  // double-click goes back to the default. Delegated: the fight view is redrawn under it.
-  {
-    const ACT_MIN = 80;
-    const ORDER_KEEP = 120;
-    const clampAct = (h, view) => Math.round(Math.max(ACT_MIN, Math.min(h, view.getBoundingClientRect().height - ORDER_KEEP)));
-    let drag = null;
-    document.addEventListener('pointerdown', (ev) => {
-      const t = ev.target && ev.target.closest ? ev.target.closest('.fsplit') : null;
-      // the one-column layout grows with its content: no height to share there (Codex)
-      if (!t || ev.button !== 0 || window.innerWidth <= NARROW) return;
-      ev.preventDefault();
-      drag = { id: ev.pointerId };
-      document.body.classList.add('dragging', 'rowdrag');
-    });
-    document.addEventListener('pointermove', (ev) => {
-      if (!drag || ev.pointerId !== drag.id) return;
-      // the button let go where the page could not hear it (outside the window): the drag ends (both reviews)
-      if (!(ev.buttons & 1)) { end(); return; }
-      const view = document.querySelector('.fview');
-      if (!view) return;
-      L.acth = clampAct(view.getBoundingClientRect().bottom - ev.clientY, view);
-      applyLayout();
-    });
-    function end() { if (!drag) return; drag = null; document.body.classList.remove('dragging', 'rowdrag'); saveLayout(); }
-    document.addEventListener('pointerup', end);
-    document.addEventListener('pointercancel', end);
-    window.addEventListener('blur', end);
-    document.addEventListener('dblclick', (ev) => { if (ev.target && ev.target.closest && ev.target.closest('.fsplit')) { L.acth = null; saveLayout(); applyLayout(); } });
-    document.addEventListener('keydown', (ev) => {
-      const t = ev.target && ev.target.closest ? ev.target.closest('.fsplit') : null;
-      if (!t || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
-      ev.preventDefault();
-      const view = document.querySelector('.fview');
-      const act = view && view.querySelector('.act');
-      if (!act) return;
-      L.acth = clampAct(act.getBoundingClientRect().height + (ev.key === 'ArrowUp' ? 24 : -24), view);
-      saveLayout();
-      applyLayout();
-    });
-  }
+  // double-click goes back to the default (fight-frame.js). The one-column layout has no height to share.
+  FF.bindOrderSplit({ set: (h) => { L.acth = h; }, save: () => saveLayout(), apply: () => applyLayout(), narrow: () => window.innerWidth <= NARROW });
   // A refused end-panel figure stands until the saved one changes by another route (another window, a long rest): then
   // the box shows what is saved. Pruned here, where the figure changes, not while the panel is drawn.
   function pruneBadVitals() {
@@ -820,8 +784,7 @@
     renderNotes();
     // the boxes that scroll on their own keep their place through the redraw
     const wasPane = Boolean(G.pane);
-    const kept = {};
-    document.querySelectorAll('[data-keepscroll]').forEach((el) => { kept[el.dataset.keepscroll] = el.scrollTop; });
+    const keptScroll = FF.keepScroll();
     const sheetTop = $('#sheet').scrollTop;
     G.pane = null;
     for (const part of parts) if (!G.pane && part.pane) G.pane = part.pane(d) || null;
@@ -831,7 +794,7 @@
     placeFind();
     renderSide(d);
     if (G.pane && wasPane) $('#sheet').scrollTop = sheetTop;
-    document.querySelectorAll('[data-keepscroll]').forEach((el) => { if (kept[el.dataset.keepscroll]) el.scrollTop = kept[el.dataset.keepscroll]; });
+    keptScroll();
     G.om = G.pane ? orderMin(d) : ORDER_FLOOR;
     applyLayout();
     document.querySelectorAll('[data-mhits]').forEach(placeMoveList);
@@ -2320,11 +2283,8 @@
   const RIGHT_DEF = 600;
   const PANE_LEAST = 260; // a pane the GM opened where 320 px will not fit gets what is left, down to this
   const PANE_FOLDED = 40;
-  const ORDER_FLOOR = 560;
-  const ORDER_CAP = 860; // the order's width once the acting panel sits beside it
-  // The acting panel's working width: it goes beside the order once the middle holds the order's least width and
-  // this (review F10; final review P4.6, which replaced a fixed 1,200 px), and keeps at least this beside it.
-  const ACT_W = 420;
+  // the order's least width (560), and the acting panel's working width that puts it beside the order: fight-frame.js
+  const { ORDER_FLOOR } = FF;
   const PV_BESIDE = 0.36; // the preview's share of the middle when the pane is folded, at least 300 px, less if the order needs it
   const PV_BESIDE_MIN = 300;
   const GRIP_TRAVEL = 120; // the grip hides with less travel than this
@@ -2360,41 +2320,8 @@
   G.lay = { rail: false, pane: false, over: { rail: false, pane: false } };
   G.om = ORDER_FLOOR;
   const fightLayout = () => Boolean(G.pane) && window.innerWidth > NARROW;
-  // The order's least width: its widest row with every item as tight as it goes (a chip at its 2.4 rem, the name
-  // whole up to 14 rem), plus the order box's padding, the scroll box's gutter and the column's border. Never under 560.
-  function orderMin(d) {
-    const ol = document.querySelector('#side ol.to');
-    const fo = ol && ol.closest('.fo');
-    if (!ol || !fo) return ORDER_FLOOR;
-    ol.classList.add('measure');
-    // the rows a part measures with as well (gm-fight.js measureRows: a row with every figure), taken out again below
-    const extra = [];
-    for (const part of parts) {
-      for (const html of (part.measureRows && part.measureRows(d)) || []) {
-        const t = document.createElement('template');
-        t.innerHTML = String(html).trim();
-        const li = t.content.firstElementChild;
-        if (li) { li.setAttribute('aria-hidden', 'true'); ol.appendChild(li); extra.push(li); }
-      }
-    }
-    let row = 0;
-    // a row's second line (statuses that do not fit, a box's words) is never measured: it wraps
-    // a name longer than its 6 rem least keeps its whole width (up to 14 rem) as its least, so a font wider than a
-    // Mac's never cuts it: the row's other items shrink first
-    // (a part may set its own: CoC's 11 rem, Task 38 fix round)
-    const rem = parts.map((part) => part.nameCap && part.nameCap(d)).find((x) => typeof x === 'number' && x > 0) || 14;
-    const cap = rem * parseFloat(getComputedStyle(document.documentElement).fontSize || '16');
-    for (const nm of ol.querySelectorAll(':scope > li > .nm')) {
-      nm.style.minWidth = '';
-      if (nm.scrollWidth > nm.clientWidth + 1) nm.style.minWidth = `${Math.ceil(Math.min(nm.scrollWidth, cap))}px`;
-    }
-    for (const li of ol.children) if (li.dataset.row2 === undefined) row = Math.max(row, li.scrollWidth + li.offsetWidth - li.clientWidth);
-    for (const li of extra) li.remove();
-    ol.classList.remove('measure');
-    const side = $('#side');
-    const round = fo.offsetWidth - ol.clientWidth + (side.offsetWidth - side.clientWidth);
-    return Math.max(ORDER_FLOOR, Math.ceil(row + round));
-  }
+  // The order's least width: its widest row with every item as tight as it goes, never under 560 (fight-frame.js).
+  const orderMin = (d) => FF.orderMin(d, parts, $('#side'));
   const railW = () => (G.lay.over.rail ? 0 : G.lay.rail ? RAIL_FOLDED : RAIL_W);
   const appW = () => ($('#app') || {}).clientWidth || window.innerWidth;
   // The room the right pane has: from its 320 px least to what leaves the order its least.
@@ -2425,8 +2352,7 @@
     const app = $('#app');
     if (!app || !G.state) return;
     // the order / panel split the GM dragged (Session 17): the panel's height, kept
-    app.classList.toggle('actset', L.acth != null);
-    if (L.acth != null) app.style.setProperty('--acth', `${L.acth}px`); else app.style.removeProperty('--acth');
+    FF.applySplit(app, L.acth);
     const fight = fightLayout();
     const narrow = window.innerWidth <= NARROW;
     let rail = !narrow && (G.pane ? L.railFoldedFight : L.railFolded);
@@ -2488,13 +2414,13 @@
       }
       const fv = mid - border - (pvRow ? pvw : 0);
       const ordMin = G.om - border;
-      const beside = fv >= ordMin + ACT_W;
+      const { beside, ordw } = FF.beside(fv, ordMin);
       app.classList.toggle('nogrip', !showGrip);
       app.classList.toggle('beside', beside);
       app.classList.toggle('pvrow', pvRow);
       app.style.setProperty('--rw', `${rw}px`);
       app.style.setProperty('--gripw', `${gw}px`);
-      app.style.setProperty('--ordw', `${beside ? Math.max(ordMin, Math.min(ORDER_CAP, fv - ACT_W)) : fv}px`);
+      app.style.setProperty('--ordw', `${ordw}px`);
       app.style.setProperty('--pvw', `${pvw}px`);
       if (grip) grip.title = `Drag to resize: the pane ${room.min}-${room.max} px at this width · double-click to reset`;
       if (L.pv) {
