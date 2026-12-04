@@ -214,8 +214,24 @@
     const key = (Array.isArray(f.groups) ? f.groups : []).find((k) => up.has(k)) || null;
     const g = key ? all.find((x) => x.key === key) : null;
     const target = g ? { key: g.key, beat: g.beat, spot: g.spot } : null;
-    const move = (title) => (target ? { type: 'moveAll', pcs: pcs.map((x) => x.note), companions: [], to: { beat: target.beat, spot: target.spot, title: String(title || '') } } : null);
+    // `ifUp`: the reducer refuses the move when that panel is no longer up (taken down in another tab since the note was drawn)
+    const move = (title) => (target ? { type: 'moveAll', pcs: pcs.map((x) => x.note), companions: [], to: { beat: target.beat, spot: target.spot, title: String(title || '') }, ifUp: target.key } : null);
     return { pcs, target, move };
+  }
+
+  // Fight where no PC stands puts the scene's place up as its own panel (#914), only where the panel is neither up already
+  // nor switched off (hidden, All off: decision 2, off means off). One rule: each page asks it of the panel it sees before
+  // it sends a fightStart with `panel`, and the reducer asks it again of the panel as it is when the start is accepted.
+  const fightMayOpen = (panel) => !isObj(panel) || (panel.open !== true && panel.hidden !== true && panel.allOff !== true);
+
+  // Whether a panel is on the players' screen now, from the state alone (the reducer has no model): not hidden or All off,
+  // and opened by the GM or with a PC standing there (a companion alone makes no scene, #982). The stranded Move asks it
+  // of its destination when the move is applied (decision 6: a panel taken down since the note was drawn stays down).
+  function panelUpNow(s, key) {
+    const p = s && isObj(s.panels) ? s.panels[key] : null;
+    if (isObj(p) && (p.hidden === true || p.allOff === true)) return false;
+    if (isObj(p) && p.open === true) return true;
+    return Object.values((s && s.positions) || {}).some((x) => x && !x.off && !x.companion && (x.spot || x.beat) === key);
   }
 
   // What the players see of a panel, by the switches players.js applies: nothing when the panel is off the screen (hidden,
@@ -232,5 +248,5 @@
     return Array.isArray(panel.people) ? panel.people.filter((x) => typeof x === 'string' && x) : [];
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, SHOW_HANDLERS };
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, panelUpNow, SHOW_HANDLERS };
 }));

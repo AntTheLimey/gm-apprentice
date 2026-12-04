@@ -93,13 +93,17 @@
     const groups = [key].concat(held.filter((g) => g !== key));
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in && r.group === key);
     const title = titleOf(key, w.sc);
-    SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight });
+    // where nobody stands and the scene is not up, the scene's place goes up as its own panel, as Fight here does on
+    // the run sheet: part of the start itself, so a start that loses the race puts nothing up, and the server asks
+    // again of the panel as it stands then. A panel the GM switched off (hidden, All off) keeps his switches: off means
+    // off (decision 2; show.js fightMayOpen, the one rule)
+    const place = (sceneOf(key) || {}).place || w.sc.place || null;
+    const S = window.RunSheetShow;
+    const asked = isObj(SP.state().panels) ? SP.state().panels[key] : null;
+    const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place } : null;
+    SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) });
     const f = SP.state().fight;
     if (!f) { SP.note('The fight did not start.', { kind: 'bad' }); return false; }
-    // where nobody stands and the scene is not up, the scene's place goes up as its own panel, as Fight here does on
-    // the run sheet. A panel the GM switched off (hidden, All off) keeps his switches: off means off (decision 2)
-    const place = (sceneOf(key) || {}).place || w.sc.place || null;
-    if (nobody && !w.up && !w.off) SP.dispatch({ type: 'openPanel', group: key, place });
     const skipped = [];
     const joined = [];
     for (const p of w.people) {

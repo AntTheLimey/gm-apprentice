@@ -251,9 +251,13 @@
     if (own) RP.ui.focusGroup = own;
     ui.mine = id;
     RP.ui.pane = 'cut';
-    RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight });
-    // after fightStart, so the fight takes the id nextId() reserved for its rows (CodeRabbit, #924)
-    if (own) RP.dispatch({ type: 'openPanel', group: own, place: here ? here.place : b.place || null });
+    // the place's own panel is part of the start (Sol review): a start that loses the race, or a stale tab's, puts nothing
+    // up, and a panel the GM switched off (hidden, All off) stays off (decision 2, as the Stage's Fight: show.js
+    // fightMayOpen, asked here of the panel this page sees and again by the reducer of the panel as it stands)
+    const S = window.RunSheetShow;
+    const asked = own && state().panels ? state().panels[own] : null;
+    const panel = own && S && S.fightMayOpen(asked) ? { group: own, place: here ? here.place : b.place || null } : null;
+    RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(panel ? { panel } : {}) });
     // the pane opens at its top, whatever the run sheet's scroll was (review F3)
     RP.paneTop();
     const g = state().fight;

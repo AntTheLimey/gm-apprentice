@@ -256,7 +256,7 @@ function createStore({
         const t = clock();
         const at = Number.isFinite(ms) && ms <= t.getTime() ? new Date(ms).toISOString() : t.toISOString();
         try { s = reduce(s, action, at); } catch (err) {
-          rejected.push({ id: action && action.id != null ? action.id : null, type: action && action.type != null ? action.type : null, error: String((err && err.message) || err).split('\n')[0] });
+          rejected.push({ id: action && action.id != null ? action.id : null, type: action && action.type != null ? action.type : null, error: String((err && err.message) || err).split('\n')[0], ...(err && typeof err.say === 'string' && err.say ? { say: err.say } : {}) });
         }
       }
       if (s === start) return { rev, state: cur, rejected };
