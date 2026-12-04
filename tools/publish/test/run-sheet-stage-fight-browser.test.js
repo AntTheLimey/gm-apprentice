@@ -120,7 +120,6 @@ async function fightFromScene(page, run, key = run.key) {
   await until(page, 'p.details && p.details.crew.length && p.details.crew.every((c) => c.here)');
   await tap(page, '#dUp');
   await page.waitFor('!!document.querySelector("#dDown")');
-  if (!go) return P(page);
   await tap(page, '#dFight');
   await until(page, 'p.stageFight && p.stageFight.fighting && p.fight');
   return settled(page);
