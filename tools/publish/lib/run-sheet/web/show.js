@@ -111,16 +111,13 @@
     },
     // A beat's Hide (#952): what the GM put on its panel comes off, and its place. Nobody standing there, the panel goes;
     // PCs there, it comes off the players' screen too (Ant, Session 17: a PC not shown is simply not shown), kept bare and
-    // hidden until something is Shown on it or a PC moves in. Never while the running fight shows on it.
+    // hidden until something is Shown on it or a PC moves in. The fight's panel too (off means off).
     hideBeat(s, a) {
       if (typeof a.group !== 'string' || !a.group) return;
       const positions = isObj(s.positions) ? s.positions : {};
       // PCs only: a companion alone makes no scene (#982)
       const here = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && !p.companion && (p.beat === a.group || p.spot === a.group); });
-      // never while the running fight shows on it: a group it was started with, or one a ticked PC in it now stands at,
-      // as the players' view counts it (fight-math.js fightGroupKeys; Codex, CodeRabbit)
-      if (s.fight && ((Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group))
-        || (Array.isArray(s.fight.rows) && s.fight.rows.some((r) => r && r.kind === 'pc' && r.in && here.includes(r.note))))) return;
+      // the fight's panel too (decision 2, off means off): the fight keeps running on the GM's side
       if (!here.length) { if (isObj(s.panels)) delete s.panels[a.group]; return; }
       // PCs there keep their panel, bare: made if the state had none yet (a beat whose place showed by default)
       if (!isObj(s.panels)) s.panels = {};
@@ -162,7 +159,7 @@
       // so wrap-up can offer to publish it
       if (typeof a.place === 'string' && a.place) { p.placeOff = false; markShown(s, a.place, at); }
     },
-    // Off the players' screen: the panel and what the GM put on it. Never while the running fight shows on it; a panel
+    // Off the players' screen: the panel and what the GM put on it, the running fight's too (off means off); a panel
     // PCs stand at is hidden and emptied (Ant, Session 17: the ✕ took nothing off while PCs stood there), kept on the GM
     // page's list to bring back.
     closePanel(s, a) {
@@ -170,9 +167,7 @@
       const positions = isObj(s.positions) ? s.positions : {};
       // PCs only: a companion alone makes no scene (#982)
       const standing = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && !p.companion && (p.beat === a.group || p.spot === a.group); });
-      // never while the running fight shows on it, as hideBeat and the players' view count it (both reviews)
-      if (s.fight && ((Array.isArray(s.fight.groups) && s.fight.groups.includes(a.group))
-        || (Array.isArray(s.fight.rows) && s.fight.rows.some((r) => r && r.kind === 'pc' && r.in && standing.includes(r.note))))) return;
+      // mid-fight too (decision 2, off means off): the fight keeps running on the GM's side
       const here = standing.length > 0;
       // a panel PCs stand at may have no entry yet (it showed by default): made, hidden
       // everything on it goes with it (Ant: no blank pane, no faces left behind); only the GM page lists it to bring back
@@ -182,15 +177,45 @@
   };
 
   // The one answer to "which panels do the players see" (players.js and the Stage both ask it): every group, the GM's
-  // open panels too, less the ones taken off (hidden, or All off: groupsOf marks both), unless the running fight shows
-  // on them. `fightGroupKeys` is fight-math.js's (passed in: show.js loads without it); with no fight running, or none
-  // given, no group is the fight's. Gives { groups, fightGroups }.
+  // open panels too, less the ones taken off (hidden, or All off: groupsOf marks both). Off means off (the GM,
+  // 2026-12-04, decision 2): a running fight never keeps up or brings back a panel switched off; its order rides only on
+  // the fight's panels that are up. `fightGroupKeys` is fight-math.js's (passed in: show.js loads without it); with no
+  // fight running, or none given, no group is the fight's. Gives { groups, fightGroups }.
   function visibleGroups(model, state, { fightGroupKeys = null } = {}) {
     const all = groupsOf(model, state, { open: true });
     const f = state && state.fight;
     const fighting = !!(f && typeof f === 'object' && Array.isArray(f.rows));
-    const fightGroups = fighting && typeof fightGroupKeys === 'function' ? fightGroupKeys(f, all) : [];
-    return { groups: all.filter((g) => !g.hidden || fightGroups.includes(g.key)), fightGroups };
+    const groups = all.filter((g) => !g.hidden);
+    const up = new Set(groups.map((g) => g.key));
+    const fightGroups = fighting && typeof fightGroupKeys === 'function' ? fightGroupKeys(f, all).filter((k) => up.has(k)) : [];
+    return { groups, fightGroups };
+  }
+
+  // The running fight's ticked PCs standing on no panel the players can see (decision 6, off means off): a panel taken
+  // down mid-fight leaves them in the fight but on no screen, so the GM's view says so and offers one move. Gives
+  // { pcs: [{ note, at }], target, move }: `at` is the group key they stand at (null when not placed), `target` the
+  // first of the fight's own groups that is up ({ key, beat, spot }, null when every one is down), and `move(title)` the
+  // run sheet's own moveAll action that brings them all there (null with no target). No fight, or nobody stranded:
+  // `pcs` is []. `fightGroupKeys` as visibleGroups takes it.
+  function strandedPcs(model, state, { fightGroupKeys = null } = {}) {
+    const f = state && state.fight;
+    const none = { pcs: [], target: null, move: () => null };
+    if (!f || typeof f !== 'object' || !Array.isArray(f.rows)) return none;
+    const all = groupsOf(model, state, { open: true });
+    const up = new Set(visibleGroups(model, state, { fightGroupKeys }).groups.map((g) => g.key));
+    const pcs = [];
+    for (const r of f.rows) {
+      if (!r || r.kind !== 'pc' || !r.in || typeof r.note !== 'string' || !r.note || pcs.some((x) => x.note === r.note)) continue;
+      const g = all.find((x) => x.pcs.includes(r.note));
+      if (g && up.has(g.key)) continue;
+      pcs.push({ note: r.note, at: g ? g.key : null });
+    }
+    if (!pcs.length) return none;
+    const key = (Array.isArray(f.groups) ? f.groups : []).find((k) => up.has(k)) || null;
+    const g = key ? all.find((x) => x.key === key) : null;
+    const target = g ? { key: g.key, beat: g.beat, spot: g.spot } : null;
+    const move = (title) => (target ? { type: 'moveAll', pcs: pcs.map((x) => x.note), companions: [], to: { beat: target.beat, spot: target.spot, title: String(title || '') } } : null);
+    return { pcs, target, move };
   }
 
   // What the players see of a panel, by the switches players.js applies: nothing when the panel is off the screen (hidden,
@@ -207,5 +232,5 @@
     return Array.isArray(panel.people) ? panel.people.filter((x) => typeof x === 'string' && x) : [];
   }
 
-  return { groupsOf, visibleGroups, panelPeople, panelShows, SHOW_HANDLERS };
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, SHOW_HANDLERS };
 }));

@@ -516,7 +516,8 @@
   // the same rule the players' view uses (players.js): a hidden panel stays off unless the running fight shows on it,
   // a group it started with or one a ticked PC stands in (FM.fightGroupKeys; both reviews of the Session 17 train)
   const fightKeys = (all) => (G.state && G.state.fight && window.RunSheetFightMath ? window.RunSheetFightMath.fightGroupKeys(G.state.fight, all) : []);
-  const panels = () => { const all = allPanels(); const fk = fightKeys(all); return all.filter((g) => !g.hidden || fk.includes(g.key)); };
+  // off means off (decision 2): a panel switched off stays off, fight or no fight
+  const panels = () => allPanels().filter((g) => !g.hidden);
   const panelOf = (g) => (G.state.panels && G.state.panels[g]) || { people: [], backdrop: null, placeOff: false };
   // The focused group (plan decision 12): the last group whose beat the GM touched, else the first group.
   function focusedGroup(gs = panels()) {
@@ -1636,12 +1637,7 @@
   function showBeatBtn(b, spot, gs = panels()) {
     const position = spot ? spot.key : b.key;
     if (beatUp(b, spot, gs)) {
-      // the running fight's order is on this panel: Hide would do nothing, so it says why instead (PRENTICE)
-      const fight = G.state.fight;
-      const here = Object.entries(G.state.positions || {}).filter(([, p]) => p && !p.off && (p.beat === position || p.spot === position)).map(([n]) => n);
-      if (fight && (((fight.groups || []).includes(position)) || (fight.rows || []).some((r) => r && r.kind === 'pc' && r.in && here.includes(r.note)))) {
-        return '<button type="button" class="on" disabled aria-pressed="true" title="The fight is on this panel: end the fight to take it off">Hide</button>';
-      }
+      // the fight's panel too (decision 2, off means off): the fight keeps running on the GM's side
       return `<button type="button" class="on" data-hidebeat="${esc(position)}" aria-pressed="true" title="On the players' screen. Click: take it off">Hide</button>`;
     }
     // always the beat's (or spot's) own panel, so Show and Hide name the same one and another scene's panel is never
@@ -2012,7 +2008,7 @@
   function previewControls(d) {
     const gs = allPanels();
     const fk = fightKeys(gs);
-    const up = gs.filter((g) => !g.hidden || fk.includes(g.key));
+    const up = gs.filter((g) => !g.hidden); // off means off (decision 2)
     // by key: each groupsOf call makes new objects (both reviews: every panel read as off the screen)
     const upKeys = new Set(up.map((g) => g.key));
     if (!up.length && !gs.length) return `<p class="note"><b>Nothing is on the players' screen</b>: they see the campaign's name. ${REC() ? 'Place someone, or press Show on a place' : 'Press Show on a beat or a picture to put it up, or place a PC at a beat'}.</p>`;
@@ -2031,16 +2027,17 @@
       const alone = !g.pcs.length ? ' <span class="note">· nobody here yet</span>' : '';
       const inFight = fk.includes(g.key);
       // one ✕ a panel (Ant, Session 17: two ✕ read as the same, and a panel PCs stood at had none): it all comes off
-      const close = inFight ? ' <span class="note">· in the fight</span>' : ` <button type="button" class="mini" data-pclose="${esc(g.key)}" title="Take this panel off the players' screen">✕</button>`;
-      // what the players see on it, part by part: PCs, NPCs, or all of it (Ant, 2026-12-02); All stays on in a fight
-      // the fight's own turn order still names everyone in it; All waits for the fight to end (both reviews)
-      const tog = (part, key, label, title, held) => {
+      // the fight's panel comes off too (decision 2, off means off); the fight runs on, GM side
+      const close = `${inFight ? ' <span class="note">· in the fight</span>' : ''} <button type="button" class="mini" data-pclose="${esc(g.key)}" title="Take this panel off the players' screen">✕</button>`;
+      // what the players see on it, part by part: PCs, NPCs, or all of it (Ant, 2026-12-02); the fight's own turn order
+      // still names everyone in it. All works mid-fight too (decision 2, off means off)
+      const tog = (part, key, label, title) => {
         const on = pn[key] !== true;
-        const says = held ? `${title}: the fight shows on this panel${on ? '' : ', hidden again once it ends'}` : `${title}${on ? ': on the players\' screen. Click: hide' : ': hidden. Click: show'}`;
-        return `<button type="button" class="mini ptog ${on ? 'on' : ''}" data-ppart="${part}" data-pg="${esc(g.key)}" data-pfocus="${part}:${esc(g.key)}" aria-pressed="${on}"${held ? ' disabled' : ''} title="${says}">${label}</button>`;
+        const says = `${title}${on ? ': on the players\' screen. Click: hide' : ': hidden. Click: show'}`;
+        return `<button type="button" class="mini ptog ${on ? 'on' : ''}" data-ppart="${part}" data-pg="${esc(g.key)}" data-pfocus="${part}:${esc(g.key)}" aria-pressed="${on}" title="${says}">${label}</button>`;
       };
       const ord = inFight ? ' (the turn order still lists them)' : '';
-      const parts = `<span class="ptogs">${tog('pcs', 'pcsOff', 'PCs', `The party's faces (PCs and companions)${ord}`)}${tog('npcs', 'npcsOff', 'NPCs', `The NPCs and creatures${ord}`)}${tog('all', 'allOff', 'All', 'This whole panel', inFight)}</span>`;
+      const parts = `<span class="ptogs">${tog('pcs', 'pcsOff', 'PCs', `The party's faces (PCs and companions)${ord}`)}${tog('npcs', 'npcsOff', 'NPCs', `The NPCs and creatures${ord}`)}${tog('all', 'allOff', 'All', 'This whole panel')}</span>`;
       return `<li class="${g.key === f ? 'focus' : ''}"><a class="lk" data-pgroup="${esc(g.key)}" title="Show goes to this panel">${esc(groupLabel(g.key, d))}</a>${alone}${g.key === f ? ' <span class="note">· Show goes here</span>' : ''}${back}${close}${parts}</li>`;
     }).join('')}</ul>`;
   }

@@ -58,7 +58,9 @@
       seen.add(note);
       people.push({ note, n: Math.max(1, Math.min(20, Math.floor(Number(counts[note])) || 1)) });
     }
-    return { pcs: list(sc.pcs), people, up, sc, pcsShown: !panel || shows.pcs };
+    // `off`: the GM switched the scene's panel off (hidden, All off): Fight never puts it back up (decision 2, off means off)
+    const off = Boolean(panel && (panel.hidden === true || panel.allOff === true));
+    return { pcs: list(sc.pcs), people, up, off, sc, pcsShown: !panel || shows.pcs };
   }
 
   const carriedOf = (d) => Object.fromEntries(list(d.unmaskedNow).filter((u) => u.carried).map((u) => [u.note, u.name]));
@@ -94,9 +96,10 @@
     SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight });
     const f = SP.state().fight;
     if (!f) { SP.note('The fight did not start.', { kind: 'bad' }); return false; }
-    // where nobody stands, the scene's place goes up as its own panel, as Fight here does on the run sheet
+    // where nobody stands and the scene is not up, the scene's place goes up as its own panel, as Fight here does on
+    // the run sheet. A panel the GM switched off (hidden, All off) keeps his switches: off means off (decision 2)
     const place = (sceneOf(key) || {}).place || w.sc.place || null;
-    if (nobody && !w.up) SP.dispatch({ type: 'openPanel', group: key, place });
+    if (nobody && !w.up && !w.off) SP.dispatch({ type: 'openPanel', group: key, place });
     const skipped = [];
     const joined = [];
     for (const p of w.people) {
