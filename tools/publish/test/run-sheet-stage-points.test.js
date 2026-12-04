@@ -175,3 +175,38 @@ describe('the row', () => {
     assert.ok(!SP.rowHtml(road.points[0], road, {}).includes('<script>'), 'a script in a point is never live');
   });
 });
+
+describe('a beat of exactly one place (Sol I5, PRENTICE M2)', () => {
+  const { readBeats } = require('../lib/run-sheet/beats');
+  const { buildIndex } = require('../lib/run-sheet/notes');
+  const FIX = path.join(__dirname, 'fixtures', 'run-sheet');
+  const plan = (body) => readBeats(`## Planned Scenes\n\n${body}\n`, buildIndex(FIX)).beats[0];
+  // a hub cut down to one place, and a non-hub beat with `(at <its place>)`
+  const cut = plan('### Scene 1: The Abbey (hub)\n**Where they can go**\n- **The chapel:** a knife.\n\n**Points to land** (at The chapel)\n- [ ] The knife is hers.\n\n**Points to land**\n- [ ] The bell.\n');
+  const plain = plan('### Scene 1: The Gate\n**Place:** [[The Gate House]]\n\n**Points to land** (at The Gate House)\n- [ ] The lodge is warm.\n');
+  const scenesOf = (b) => [{ key: b.key, beat: b.key }];
+
+  it('the reader hangs the list on its one place in both shapes', () => {
+    assert.equal(cut.spots.length, 1);
+    assert.deepEqual(cut.spots[0].points.map((p) => p.text), ['The knife is hers.']);
+    assert.deepEqual(plain.spots[0].points.map((p) => p.text), ['The lodge is warm.']);
+  });
+  it('the scene (the beat\'s key) shows the place\'s points, first and named, then the beat\'s', () => {
+    assert.deepEqual(SP.groupsForScene(cut, cut.key).map((g) => [g.key, g.name, g.points.length]), [[cut.key, 'The chapel', 1], [null, 'Anywhere here', 1]]);
+    assert.deepEqual(SP.groupsForScene(plain, plain.key).map((g) => [g.key, g.name, g.points.length]), [[plain.key, plain.spots[0].name, 1]]);
+  });
+  it('the scene counts them open until landed', () => {
+    const marks = {};
+    assert.equal(SP.openCount([cut], scenesOf(cut), marks, cut.key), 2);
+    assert.equal(SP.openCount([plain], scenesOf(plain), marks, plain.key), 1);
+    const landed = { [plain.spots[0].points[0].key]: { mark: 'landed' } };
+    assert.equal(SP.openCount([plain], scenesOf(plain), landed, plain.key), 0);
+  });
+  it('Tonight\'s place heading opens a scene that exists: the beat\'s own key, not a spot key', () => {
+    for (const b of [cut, plain]) {
+      const g = SP.groupsForBeat(b).find((x) => x.name && x.name !== SP.ANYWHERE);
+      assert.equal(g.key, b.key);
+      assert.ok(scenesOf(b).some((sc) => sc.key === g.key));
+    }
+  });
+});

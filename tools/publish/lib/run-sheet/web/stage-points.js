@@ -33,16 +33,19 @@
 
   // The groups of points a scene shows, in order: a hub place's own first (named), then the beat's. A beat's points
   // are named "Anywhere here" only when a place's own sit above them. `key` is the scene's key; a hub's place is a spot key.
+  // A place's scene key: a hub's place is its own scene; a beat of one place (a hub cut down to one, or a non-hub beat with
+  // `(at <its place>)`) is the beat's own scene, so its lone place answers to the beat's key.
+  const sceneKeyOf = (beat, s) => (list(beat.spots).length > 1 ? s.key : beat.key);
   function groupsForScene(beat, key) {
     if (!beat) return [];
-    const spot = list(beat.spots).find((s) => s.key === key && list(s.points).length);
+    const spot = list(beat.spots).find((s) => sceneKeyOf(beat, s) === key && list(s.points).length);
     const own = list(beat.points);
-    if (spot) return [{ key: spot.key, name: spot.name, points: spot.points }].concat(own.length ? [{ key: null, name: ANYWHERE, points: own }] : []);
+    if (spot) return [{ key: sceneKeyOf(beat, spot), name: spot.name, points: spot.points }].concat(own.length ? [{ key: null, name: ANYWHERE, points: own }] : []);
     return own.length ? [{ key: null, name: null, points: own }] : [];
   }
   // Every group of a beat, for Tonight: each place with points (its own list) in order, then the beat's.
   function groupsForBeat(beat) {
-    const out = list(beat.spots).filter((s) => list(s.points).length).map((s) => ({ key: s.key, name: s.name, points: s.points }));
+    const out = list(beat.spots).filter((s) => list(s.points).length).map((s) => ({ key: sceneKeyOf(beat, s), name: s.name, points: s.points }));
     const own = list(beat.points);
     if (own.length) out.push({ key: null, name: out.length ? ANYWHERE : null, points: own });
     return out;
