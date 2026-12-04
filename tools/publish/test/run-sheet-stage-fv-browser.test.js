@@ -490,3 +490,31 @@ describe('the Table Log kept-aside notice shows on the Stage too (fix wave FV, C
     });
   });
 });
+
+// Canticle (CoC) with blank foes (no figures yet): after Fight here focus landed on Start, not in the acting panel
+describe('Fight here with a blank foe puts focus in the acting panel (fix wave FV, C7)', { skip: browserSkip() }, () => {
+  it('CoC: someone made up at the table joins blank; focus on the first empty box of the acting panel, never Start', async () => {
+    const run = await serve({ fixture: 'run-sheet-coc', session: 'Session 01 - Fog Bound',
+      party: ['Characters/PCs/Iris Calder.md', 'Characters/PCs/Jonas Finch.md', 'Characters/PCs/Mabel Quill.md'] });
+    const key = run.model.beats[0].key;
+    await withPage({}, async (page) => {
+      await openStage(page, run);
+      await tap(page, `#scenes [data-sel=${q(key)}]`);
+      await page.waitFor(`!!document.querySelector('#detail .dhead') && window.StageScenes.selected() === ${q(key)}`);
+      await page.evaluate(`window.StageScenes.act(${q({ type: 'sceneAdd', key, note: 'new:Harriet Courtney', kind: 'person', made: 'prep' })})`);
+      await settled(page);
+      await tap(page, '#dAll');
+      await until(page, 'p.details && p.details.crew.every((c) => c.here)');
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await tap(page, '#dFight');
+      const p = await until(page, 'p.stageFight && p.stageFight.fighting && p.fight');
+      assert.ok(p.fight.rows.some((r) => r.in && r.kind !== 'pc' && r.hp == null), `a blank foe: ${q(p.fight.rows.map((r) => [r.name, r.hp]))}`);
+      await page.waitFor('!!document.activeElement && !!document.activeElement.closest("#acting")', 4000).catch(() => {});
+      const at = await page.evaluate('(() => { const a = document.activeElement; return { id: a && a.id, acting: !!(a && a.closest("#acting")), cls: a && a.className, value: a && a.value }; })()');
+      assert.ok(at.acting, `focus in the acting panel: ${q(at)}`);
+      assert.strictEqual(at.value, '', 'its first empty box');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+});

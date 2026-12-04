@@ -327,10 +327,12 @@
       }
       H.wasPaused = paused;
       H.wasFight = f || null;
-      // a page loaded with a fight running: focus on its live control, never the page
-      if (!H.booted && fighting) {
+      // a page loaded with a fight running: focus on its live control, never the page. Only the first draw with the state
+      // in hand: a fight started here later is not a load (fix wave FV, C7: this queued Start over the blank row's box
+      // that Fight here had just focused)
+      if (!H.booted && SP.state()) {
         H.booted = true;
-        if (lost()) {
+        if (fighting && lost()) {
           const k = parts.map((p) => p.bootFocus && p.bootFocus()).find(Boolean);
           if (k) setTimeout(() => SP.focusTo(k), 0);
         }
