@@ -221,6 +221,20 @@ describe('the Stage start\'s notice counts every copy (Sol final review, Minor)'
     assert.match(start.text, /: 3 in\./, start.text);
     assert.equal(tab.state.fight.rows.filter((r) => r.note === LUCAN).length, 2);
     assert.equal(start.more.split(', ').length, 3, start.more);
+    // Sol FS review (Minor): each copy by the name the fight screen gives it, never the same unnumbered name twice
+    assert.deepEqual(start.more.split(', ').slice(1), ['Lucan Grey 1', 'Lucan Grey 2'], start.more);
+  });
+
+  it('a creature with lair actions and no PCs: "1 in", named alone; the Lair action row is no one', () => {
+    const WOLF = 'Creatures/Frost Wolf.md';
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT, note: WOLF, kind: 'person' });
+    s = act(s, { type: 'sceneUp', key: SPOT });
+    const tab = stagePage(s);
+    tab.start(SPOT);
+    assert.ok(tab.state.fight.rows.some((r) => r.kind === 'lair'), 'the fight has its Lair row');
+    const start = tab.notes.find((x) => String(x.id || '').startsWith('stage-fight:'));
+    assert.match(start.text, /: 1 in\./, start.text);
+    assert.equal(start.more, 'Frost Wolf');
   });
 });
 

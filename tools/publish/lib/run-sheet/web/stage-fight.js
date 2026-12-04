@@ -134,10 +134,17 @@
         const more = rows && p.n > 1 ? join({ more: p.note, count: p.n - 1 }, label, from) : false;
         if (more) rows = rows.concat(more);
       }
-      if (rows) joined.push(...rows.map((r) => r.name || name));
+      if (rows) joined.push(...rows.map((r) => r.id));
       else skipped.push(name);
     }
-    const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name).concat(joined);
+    // combatants only (Sol FS review, Minor): a Lair action row is no one, and each copy goes by the name the fight screen
+    // gives it ("Lucan Grey 2"), by fight-math's gmName over the fight as it stands after every join
+    const g = SP.state().fight || f;
+    const unmasked = (note) => { const u = isObj(SP.state().unmask) ? SP.state().unmask[note] : null; return u ? (u.on ? u.name : null) : ((g.carried && g.carried[note]) || null); };
+    const nameIn = (r) => FM.gmName(r, unmasked, FM.copiesOf(g.rows, r)) || nameOf(r.note || '');
+    const ids = new Set(joined);
+    const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name)
+      .concat(g.rows.filter((r) => ids.has(r.id) && r.kind !== 'lair').map(nameIn));
     // short (fix wave FV, C9: sixteen names ran to two lines over the page): how many, the names on demand; who was left
     // out is said in full, as that asks something of the GM
     const n = names.length;
