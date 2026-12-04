@@ -1053,6 +1053,42 @@ describe('a press held while the last click is still being handled (#852)', { sk
   });
 });
 
+describe('a redraw owed to a press (#852, redraw.js)', { skip: browserSkip() }, () => {
+  // The held redraw must run once the press is released, even when the released control's own handler asks for no
+  // update: the earlier test's release lands on a fold button whose handler redraws by itself, so it passes even if the
+  // held request were dropped. Here the press and release are on the page title box, whose handlers ask for nothing
+  // (checked by a press with no request first), and the thing watched is a node a redraw replaces (the rail's first link).
+  it('the DOM stays as it was during the hold, and the held redraw runs after a release whose handler asks for none', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await settled(page);
+      const ttl = await page.box('#ttl');
+      const [x, y] = [ttl.left + 5, ttl.top + ttl.height / 2];
+      await page.evaluate('window.__rail = document.querySelector("#rail a"); window.__rail.dataset.mark = "held"');
+      const marked = () => page.evaluate('window.__rail.isConnected');
+      // control: a press and release alone redraws nothing, so the release's handlers ask for no update
+      await page.mouse('mouseMoved', x, y);
+      await page.mouse('mousePressed', x, y, { buttons: 1 });
+      await page.sleep(80);
+      await page.mouse('mouseReleased', x, y);
+      await page.sleep(300);
+      assert.strictEqual(await marked(), true, 'control: the press and release alone leave the rail as it was');
+      // the redraw asked for in mid-press (as the server's answer gives it)
+      await page.mouse('mouseMoved', x, y);
+      await page.mouse('mousePressed', x, y, { buttons: 1 });
+      await page.evaluate('window.RunSheetPage.render()');
+      await page.sleep(400);
+      assert.strictEqual(await marked(), true, 'held: the rail is the same node while the button is down');
+      assert.strictEqual(await page.evaluate('window.RunSheetPage.pressing()'), true);
+      await page.mouse('mouseReleased', x, y);
+      await page.waitFor('!window.__rail.isConnected', 3000);
+      assert.strictEqual(await page.evaluate('window.RunSheetPage.pressing()'), false);
+      assert.deepStrictEqual((await until(page, 'true')).errors, []);
+    });
+  });
+});
+
 describe('10d: the players\' preview', { skip: browserSkip() }, () => {
   const inView = (p, top) => {
     assert.ok(p.layout.pvOpen, 'open');

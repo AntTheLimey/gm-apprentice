@@ -196,4 +196,16 @@ describe('the file', () => {
     const at = (f) => html.indexOf(`src="/web/${f}"`);
     assert.ok(at('state.js') > 0 && at('page-common.js') > at('state.js') && at('gm.js') > at('page-common.js'));
   });
+  it('gm.html loads every shared script (redraw.js and the rest) after state.js and before gm.js, each once, each a real file', () => {
+    const html = fs.readFileSync(path.join(WEB, 'gm.html'), 'utf8');
+    const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+    assert.strictEqual(new Set(srcs).size, srcs.length, 'no script twice');
+    const at = (f) => srcs.indexOf(`/web/${f}`);
+    for (const f of ['state.js', 'page-common.js', 'redraw.js', 'fight-frame.js']) assert.ok(at(f) >= 0, `${f} is loaded`);
+    // page-common.js and redraw.js take state.js's place in the order; both come before gm.js, which calls them at start
+    assert.ok(at('state.js') < at('page-common.js') && at('state.js') < at('redraw.js'), 'redraw.js and page-common.js after state.js');
+    for (const f of ['page-common.js', 'redraw.js', 'fight-frame.js', 'side-colours.js', 'show.js']) assert.ok(at(f) < at('gm.js'), `${f} before gm.js`);
+    assert.ok(at('gm-fight.js') > at('gm.js'), 'gm-fight.js after gm.js');
+    for (const s of srcs.filter((x) => x.startsWith('/web/'))) assert.ok(fs.existsSync(path.join(WEB, s.slice('/web/'.length))), `${s} exists`);
+  });
 });
