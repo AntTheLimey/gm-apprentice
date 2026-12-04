@@ -321,6 +321,44 @@ describe('run sheet state', () => {
       assert.ok(RS.derive(m, k).reached.has(HUB.key));
     });
 
+    // Sol FE review (Minor): the party visits two of the old hub's places, never the hub itself, and each is attached to a
+    // place in another hub: the old hub's first arrival was the first place's, so it goes with it, and the hub is not reached
+    it('two visited places attached out of a hub one by one leave it not reached', () => {
+      const m = clone(model);
+      const hub = m.beats.find((b) => b.key === HUB.key);
+      const tower = m.beats.find((b) => b.key === TOWER.key);
+      const [a1, a2] = [`${TOWER.key}.spot.chapel`, `${TOWER.key}.spot.ferry`];
+      tower.spots = [{ key: a1, name: 'The chapel', note: null, md: '', people: [], points: [] }, { key: a2, name: 'The ferry', note: null, md: '', people: [], points: [] }];
+      const [o1, o2] = [`${HUB.key}.spot.one`, `${HUB.key}.spot.two`];
+      let s = run([{ type: 'move', pc: ADA, to: to(HUB, o1) }, { type: 'move', pc: ADA, to: to(HUB, o2) }]);
+      assert.deepStrictEqual(Object.keys(s.visited[HUB.key].spots).sort(), [o1, o2].sort());
+      s = run([{ type: 'attach', from: o1, to: a1, title: TOWER.title }], s);
+      assert.ok(s.visited[HUB.key], 'the second place still reaches it');
+      s = run([{ type: 'attach', from: o2, to: a2, title: TOWER.title }], s);
+      assert.strictEqual(s.visited[HUB.key], undefined, 'nothing reached the old hub any more');
+      assert.ok(!RS.derive(m, s).reached.has(HUB.key), 'the old hub is not reached');
+      assert.deepStrictEqual(Object.keys(s.visited[TOWER.key].spots).sort(), [a1, a2].sort());
+      // the hub itself reached first (a PC stood there before either place): kept
+      let k = run([{ type: 'move', pc: BEN, to: to(HUB) }, { type: 'move', pc: BEN, to: to(TOWER) }, { type: 'move', pc: ADA, to: to(HUB, o1) }, { type: 'move', pc: ADA, to: to(HUB, o2) }]);
+      k = run([{ type: 'attach', from: o1, to: a1, title: TOWER.title }, { type: 'attach', from: o2, to: a2, title: TOWER.title }], k);
+      assert.ok(k.visited[HUB.key], 'kept: the hub itself was reached first');
+    });
+
+    // Sol FE review (I): NPCs off on the destination survive an Attach the moved panel wins
+    it('attach keeps the destination\'s NPCs off (and picture off) whichever entry wins', () => {
+      const { forPlayers } = require('../lib/run-sheet/players');
+      const VENN = 'Characters/NPCs/Brother Venn.md';
+      const old = `${HUB.key}.spot.old`;
+      const nu = `${HUB.key}.spot.new`;
+      let s = run([{ type: 'openPanel', group: nu }, { type: 'panelPart', group: nu, part: 'npcs', on: false }, { type: 'placeOff', group: nu, on: true },
+        { type: 'openPanel', group: old }, { type: 'show', group: old, note: VENN, on: true }]);
+      s = run([{ type: 'attach', from: old, to: nu }], s);
+      assert.deepStrictEqual(s.panels[nu].people, [VENN], 'the moved panel won');
+      assert.strictEqual(s.panels[nu].npcsOff, true, 'NPCs off survives');
+      assert.strictEqual(s.panels[nu].placeOff, true, 'picture off survives');
+      assert.ok(!JSON.stringify(forPlayers(model, s, {}).panels).includes('Venn'), 'Venn is not on the players\' screen');
+    });
+
     // Sol final review (I): the old spot's bare down entry never overwrites a live panel at the new key
     it('attach keeps a live panel at the new key over the old key\'s bare taken-down entry', () => {
       const old = `${HUB.key}.spot.old`;
@@ -340,8 +378,10 @@ describe('run sheet state', () => {
     });
 
     // Sol FS review, Critical 2: Ada's panel taken down with her on it, the Plan renames her spot, the GM puts the new
-    // spot's panel up for its backdrop, then attaches: Ada never appears because of the Attach (as at 80ea6359)
-    it('attach onto a live panel keeps a PC the GM took off the players\' screen off it', () => {
+    // spot's panel up for its backdrop, then attaches: Ada never appears because of the Attach (as at 80ea6359).
+    // Rewritten for PRENTICE FE review M4 (brief FG item 6): the destination the GM put up stays up with its picture, and
+    // Ada stays off it by PCs off, rather than the whole panel going down.
+    it('attach onto a live panel keeps a PC the GM took off the players\' screen off it, and the panel and its picture up', () => {
       const { forPlayers } = require('../lib/run-sheet/players');
       const m = clone(model);
       const hub = m.beats.find((b) => b.key === HUB.key);
@@ -349,11 +389,16 @@ describe('run sheet state', () => {
       const nu = hub.spots[0].key;
       let s = run([{ type: 'move', pc: ADA, to: to(HUB, old) }, { type: 'closePanel', group: old }]);
       assert.strictEqual(s.panels[old].hidden, true, 'taken down with Ada on it');
-      s = run([{ type: 'openPanel', group: nu }, { type: 'backdrop', group: nu, note: 'Locations/Map.md' }], s);
+      s = run([{ type: 'openPanel', group: nu }, { type: 'backdrop', group: nu, note: 'Locations/The Gate.md' }], s);
       s = run([{ type: 'attach', from: old, to: nu }], s);
       assert.strictEqual(s.positions[ADA].spot, nu);
-      assert.strictEqual(s.panels[nu].hidden, true, 'the take-down survives the merge');
-      const shown = forPlayers(m, s, {}).panels.flatMap((p) => (p.pcs || []).concat(p.people || []).map((x) => x.note || x.name || x));
+      assert.notStrictEqual(s.panels[nu].hidden, true, 'the panel the GM put up stays up');
+      assert.strictEqual(s.panels[nu].open, true);
+      assert.strictEqual(s.panels[nu].pcsOff, true, 'the take-down survives the merge as PCs off');
+      assert.strictEqual(s.panels[nu].backdrop, 'Locations/The Gate.md', 'its picture is kept');
+      const vp = forPlayers(m, s, { picId: (p) => p }).panels;
+      assert.strictEqual(vp.length, 1, `the panel is on the players' screen: ${JSON.stringify(vp)}`);
+      const shown = vp.flatMap((p) => (p.pcs || []).concat(p.people || []).map((x) => x.note || x.name || x));
       assert.ok(!JSON.stringify(shown).includes('Ada'), `Ada is not on the players' screen: ${JSON.stringify(shown)}`);
       // and the other way round: a live panel attached onto a key whose PCs' panel was taken down keeps it down
       let t = run([{ type: 'move', pc: BEN, to: to(HUB, nu) }, { type: 'closePanel', group: nu }, { type: 'openPanel', group: old }, { type: 'show', group: old, note: LUCAN, on: true }]);

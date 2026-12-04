@@ -125,15 +125,24 @@
   // Whichever entry wins, a switch that takes faces off the players' screen (hidden, All off, PCs off) on either survives
   // into it (Sol FS review, Critical 2: a PC whose panel the GM took down was shown by an Attach onto a live panel). Off
   // means off: the merged panel stays down rather than show someone the GM took off.
-  const OFF_SWITCHES = ['hidden', 'allOff', 'pcsOff'];
+  // NPCs off and the place's picture off too (Sol FE review, I: the destination's NPCs off was dropped, and Brother Venn
+  // came back on).
+  const OFF_SWITCHES = ['hidden', 'allOff', 'pcsOff', 'npcsOff', 'placeOff'];
   function rekeyPanels(obj, re) {
     const out = {};
     const moved = [];
     for (const [k, v] of Object.entries(obj || {})) { if (re(k) === k) out[k] = v; else moved.push([re(k), v]); }
     for (const [k, v] of moved) {
       if (!has(out, k)) { out[k] = v; continue; }
-      const [win, lose] = !bareDown(v) || bareDown(out[k]) ? [v, out[k]] : [out[k], v];
-      const off = OFF_SWITCHES.filter((f) => lose && typeof lose === 'object' && lose[f] === true && !(win && win[f] === true));
+      const destWins = !(!bareDown(v) || bareDown(out[k]));
+      const [win, lose] = destWins ? [out[k], v] : [v, out[k]];
+      let off = OFF_SWITCHES.filter((f) => lose && typeof lose === 'object' && lose[f] === true && !(win && win[f] === true));
+      // the moved place's take-down (with PCs on it) onto a destination the GM has up (PRENTICE FE review, M4): the
+      // destination stays up with its picture, and the PCs stay off it (PCs off), never shown
+      if (destWins && off.includes('hidden') && win && typeof win === 'object' && win.open === true) {
+        off = off.filter((f) => f !== 'hidden');
+        if (win.pcsOff !== true && !off.includes('pcsOff')) off.push('pcsOff');
+      }
       out[k] = off.length && win && typeof win === 'object' ? { ...win, ...Object.fromEntries(off.map((f) => [f, true])) } : win;
     }
     return out;
@@ -388,6 +397,12 @@
         const t = old && typeof old === 'object' && old.spots && typeof old.spots === 'object' ? old.spots[a.to] : undefined;
         if (t !== undefined) {
           delete old.spots[a.to];
+          // the old hub's first arrival was this place's (no PC stood at the hub itself first): it goes with the place,
+          // and the hub's first arrival is its earliest place left, if any (Sol FE review, Minor: two visited places
+          // moved out left the hub reached by the first one's arrival)
+          const fromHere = old.at != null && String(old.at) === String(t);
+          const rest = Object.values(old.spots).map(String).sort();
+          if (fromHere && rest.length) old.at = rest[0];
           if (!s.visited[toBeat] || typeof s.visited[toBeat] !== 'object') s.visited[toBeat] = { title: String(a.title || ''), at: t };
           const v = s.visited[toBeat];
           if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
@@ -396,7 +411,7 @@
           // something else reached it. Kept when another of its places was visited, when the hub was reached before this
           // place (an earlier first arrival: a PC stood at the hub itself), or when a PC stands there now
           const left = Object.keys(old.spots).length > 0;
-          const earlier = old.at != null && String(old.at) < String(t);
+          const earlier = !fromHere && old.at != null && String(old.at) < String(t);
           const standing = Object.values(s.positions).some((p) => p && !p.off && !p.companion && p.beat === fromBeat);
           if (!left && !earlier && !standing) delete s.visited[fromBeat];
         }
