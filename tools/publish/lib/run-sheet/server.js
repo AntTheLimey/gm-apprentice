@@ -723,7 +723,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // The players' door (#994): off at every start, and never kept by a setting, so the sheet is not on the network unless the GM
   // turned it on this time. 47900 is asked first, so a bookmark on a phone keeps working; a busy port takes a free one.
   const playersDoor = createPlayersDoor({ innerPort: () => { const a = server.address(); return a && typeof a === 'object' ? a.port : 0; }, port: deps.playersDoorPort === undefined ? 47900 : deps.playersDoorPort });
-  const doorState = () => ({ on: playersDoor.isOn(), port: playersDoor.port(), urls: playersDoor.urls() });
+  // `rev` counts every door change, so a page can tell a late answer from a newer one and keep the newest.
+  let doorRev = 0;
+  const doorState = () => ({ on: playersDoor.isOn(), port: playersDoor.port(), urls: playersDoor.urls(), rev: doorRev });
 
   const ROUTES = [
     { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/gm.html' }, res) },
@@ -963,6 +965,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             json(res, 500, { error: `the players' door could not be turned ${msg.on ? 'on' : 'off'}: ${String((err && err.message) || err).split('\n')[0]}` });
             return;
           }
+          doorRev += 1;
           json(res, 200, doorState());
           broadcast('door', doorState()); // every other Stage tab draws the same switch
         });
