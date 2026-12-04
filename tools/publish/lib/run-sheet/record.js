@@ -312,6 +312,11 @@ function isEmptySkeleton(body) {
   });
 }
 
+// Whether a body gives a session note a reason to be filed: anything but the "On the players' screen" lines of Last scene up,
+// which the log writes for what was up when something else happened (a placement, a mark), never as the first thing.
+const SCREEN_LINE = /^[ \t]*[-*][ \t]+On the players' screen:.*$/gm;
+const worthFiling = (body) => !isEmptySkeleton(lf(body).replace(SCREEN_LINE, ''));
+
 // True when the file's body is not what the server last wrote and holds something: copy it aside first.
 function needsBackup(fileText, recordHash) {
   const b = recordBodyOf(fileText);
@@ -319,4 +324,4 @@ function needsBackup(fileText, recordHash) {
   return bodyHash(b) !== recordHash;
 }
 
-module.exports = { TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, needsBackup, linkFor, timeOf: localTime };
+module.exports = { TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, worthFiling, needsBackup, linkFor, timeOf: localTime };

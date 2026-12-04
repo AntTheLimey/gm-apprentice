@@ -188,6 +188,18 @@ describe('the Table Log writer', () => {
       assert.ok(lines.some((l) => l.startsWith(`- Marked "stop here": ${TOWER.title}`)), lines.join('|'));
     });
 
+    // PRENTICE M3: the lines are written for what was up when something else happened; alone they file no session note
+    it('Last scene up\'s "On the players\' screen" lines alone are no reason to file a session note; a mark or a placement still is', () => {
+      const rb = (t) => R.recordBodyOf(t);
+      const screen = skeleton().replace('## Last scene up\n', "## Last scene up\n\n- On the players' screen: The Docks\n");
+      assert.strictEqual(R.isEmptySkeleton(rb(screen)), false, 'the skeleton itself reads them as text');
+      assert.strictEqual(R.worthFiling(rb(screen)), false);
+      assert.strictEqual(R.worthFiling(rb(skeleton())), false);
+      assert.strictEqual(R.worthFiling(rb(screen.replace('## Last scene up\n', '## Last scene up\n\n- Marked "stop here": The Tower\n'))), true);
+      assert.strictEqual(R.worthFiling(rb(screen.replace('## Points landed\n', '## Points landed\n\n- The Tower: a clue\n'))), true);
+      assert.strictEqual(R.worthFiling(body(run([{ type: 'move', pc: ADA, to: to(GATE) }]))), true);
+    });
+
     it('a scene the GM named and put up is listed by that name', () => {
       let s = RS.reduce(fresh(), { type: 'sceneName', key: 'sn-ab12', name: 'The Docks', made: 'table' }, T0);
       s = RS.reduce(s, { type: 'sceneUp', key: 'sn-ab12', made: 'table' }, T0);

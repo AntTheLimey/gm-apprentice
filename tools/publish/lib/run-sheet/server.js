@@ -48,7 +48,7 @@ const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
 const { forPlayers } = require('./players');
-const { tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, linkFor } = require('./record');
+const { tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor } = require('./record');
 const { isWithheld } = require('../processor');
 const RS = require('./web/state');
 const dice = require('../dice');
@@ -440,7 +440,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       const model = lastModel || loadModel().model;
       if (!rel) {
         // nothing to write yet, or no way to file one: the state is kept. A filing running now writes it when it ends.
-        if (!fileCmd || isEmptySkeleton(tableLogBody(model, state, { linkFor: linkFor(idx) }))) return;
+        if (!fileCmd || !worthFiling(tableLogBody(model, state, { linkFor: linkFor(idx) }))) return;
         startFiling();
         return;
       }
