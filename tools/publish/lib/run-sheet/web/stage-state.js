@@ -123,6 +123,9 @@
       const c = sceneOf(s, a.key, a);
       if (a.hidden) add(c.hidden, a.note); else c.hidden = drop(c.hidden, a.note);
       if (isUp(s, a.key) && !c.alone && c.people.includes(a.note)) { SH.show(s, { group: a.key, note: a.note, on: !a.hidden }, at); keepSwitches(s, a.key, c, at); }
+      // hidden while the scene shows the place alone: off the panel's list too, so a take-down never reads them as shown
+      // there and ▶ never brings them back (open question 2 of the fight build); ↩ from alone puts back only the unhidden
+      else if (isUp(s, a.key) && c.alone && a.hidden) SH.show(s, { group: a.key, note: a.note, on: false }, at);
     },
     // PCs planned for a scene that is not up.
     scenePc(s, a) {

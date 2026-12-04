@@ -375,3 +375,53 @@ describe('scene counts (Task 13)', () => {
     assert.deepEqual(s.scenes[SPOT1].counts, {});
   });
 });
+
+// Open question 2 of the fight build: ▶ on a scene taken down puts its cast back up (the prototype saw 12 grow to 16).
+// Whoever the GM hid on the scene (the eye), before or after the take-down, never comes back with it.
+describe('▶ again never brings back a person the GM hid on the scene', () => {
+  const FM = require('../lib/run-sheet/web/fight-math');
+  const move = (s, pc, spot) => act(s, { type: 'move', pc, to: { beat: HUB.key, spot, title: 'Fire' } });
+  const upAgain = (s) => act(act(s, { type: 'sceneDown', key: SPOT1 }), { type: 'sceneUp', key: SPOT1 });
+  const scene = () => {
+    let s = act(fresh(), { type: 'sceneAdd', key: SPOT1, note: GILT, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT1, note: QUIET, kind: 'person' });
+    return act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+  };
+
+  it('hidden before the take-down', () => {
+    const s = upAgain(act(scene(), { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true }));
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET]);
+    assert.deepEqual(s.scenes[SPOT1].hidden, [GILT]);
+  });
+
+  it('hidden after the take-down', () => {
+    let s = act(scene(), { type: 'sceneDown', key: SPOT1 });
+    s = act(s, { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
+    s = act(s, { type: 'sceneUp', key: SPOT1 });
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET]);
+  });
+
+  it('hidden while the scene showed the place alone', () => {
+    let s = act(scene(), { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    s = act(s, { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
+    s = upAgain(s);
+    assert.deepEqual(s.scenes[SPOT1].hidden, [GILT], 'still hidden after the take-down');
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET], 'and off the panel when it is back up');
+    // back from alone on a scene up: the hidden one stays off as well
+    s = act(s, { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    s = act(s, { type: 'scenePlaceAlone', key: SPOT1, on: false });
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET]);
+  });
+
+  it('hidden, then a fight there taken down mid-fight and put up again', () => {
+    let s = act(move(scene(), ADA, SPOT1), { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
+    const id = `f${++n}`;
+    const b = FM.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT1, idBase: id });
+    s = RS.reduce(s, { id, type: 'fightStart', beat: null, scene: SPOT1, title: 'Fire', groups: [SPOT1], rows: b.rows, thresholds: [] }, now());
+    assert.ok(s.fight);
+    s = upAgain(s);
+    assert.ok(s.fight, 'the fight runs on');
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET]);
+    assert.deepEqual(s.scenes[SPOT1].hidden, [GILT]);
+  });
+});
