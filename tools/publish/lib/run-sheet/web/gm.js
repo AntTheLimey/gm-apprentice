@@ -1667,6 +1667,7 @@
     for (const m of html.matchAll(/<img src="\/vault\/([^"]+)"/g)) {
       let p;
       try { p = decodeURIComponent(m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")); } catch { continue; }
+      if (!p.includes('/')) p = `./${p}`; // a root-level picture as the server lists it (keeper-pictures.js listedPath)
       if (offered.has(p) && !out.includes(p)) out.push(p);
     }
     return out;

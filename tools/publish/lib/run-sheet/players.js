@@ -67,7 +67,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     if (typeof raw !== 'string' || raw.includes('\0') || raw.includes('\\')) return null;
     const norm = path.posix.normalize(raw.replace(/^\/+/, ''));
     if (!norm || norm === '.' || norm === '..' || norm.startsWith('../')) return null;
-    return typeof picture === 'function' ? (picture(norm) || null) : norm;
+    // a name written with a folder (`./plate.png` from a Stage listing) stays qualified: the index opens that file
+    // exactly, never a same-named attachment by name
+    const asked = raw.includes('/') && !norm.includes('/') ? `./${norm}` : norm;
+    return typeof picture === 'function' ? (picture(asked) || null) : norm;
   };
   const isKeeper = (p) => Boolean(keeper && typeof keeper.has === 'function' && keeper.has(p));
   const st = state || {};

@@ -591,6 +591,29 @@ describe('the GM page shows things on the players\' screen', { skip: browserSkip
     });
   });
 
+  // A root-level Plan picture is offered as ./gatehouse-room.png (the qualified path the server opens exactly): the
+  // beat's picture row still finds it, and its Show puts that file up
+  it('a Plan picture at the vault root keeps its Show, offered by its qualified path', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-page-pl-'));
+    made.push(vault);
+    fs.cpSync(PL_FIXTURE, vault, { recursive: true });
+    fs.renameSync(path.join(vault, '_attachments', 'gatehouse-room.png'), path.join(vault, 'gatehouse-room.png'));
+    const run = await startPlayers({}, { vault });
+    const { model } = await api(run, 'GET', '/api/model');
+    assert.deepStrictEqual(model.showablePics, ['./gatehouse-room.png']);
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}?probe=1`);
+      await settled(page);
+      const b = model.beats[0];
+      await click(page, `${beatSel(b.key)} .bbtns [data-showbeat]`);
+      await viewOf(page, 'v.panels.length === 1');
+      assert.strictEqual(await page.evaluate(`document.querySelectorAll(${JSON.stringify(`${beatSel(b.key)} .picrow [data-picshow="./gatehouse-room.png"]`)}).length`), 1);
+      await click(page, `${beatSel(b.key)} .picrow [data-picshow]`);
+      await viewOf(page, 'v.panels[0].backdrop && v.panels[0].caption === null');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
   it('Show from the drawer puts a person on the focused group\'s panel', async () => {
     const run = await startPlayers();
     const { model } = await api(run, 'GET', '/api/model');

@@ -364,14 +364,16 @@ function buildIndex(vaultPath, { deps } = {}) {
       return page.shownName;
     },
     // The picture a name or vault path names, as its one identity (above), or null. A path with a folder
-    // (`Pictures/rook.png`, `./Pictures/rook.png`) is that file exactly (Codex I1: never a same-named picture in the
-    // pictures folder); a bare name (`rook.png`) is resolved as the published site resolves it (one source, no drift):
+    // (`Pictures/rook.png`, `./Pictures/rook.png`, `./rook.png` for one at the root, as the Stage lists it) is that file
+    // exactly (Codex I1: never a same-named picture in the pictures folder); a bare name (`rook.png`) is resolved as the published site resolves it (one source, no drift):
     // the one in the pictures folder by its name, else one at the vault's root. Never a folder the reader skips.
     picture(name) {
-      const n = cleanName(name).replace(/^\/+/, '');
+      const raw = cleanName(name);
+      const n = raw.replace(/^\/+/, '');
       if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return null;
       const norm = path.posix.normalize(n);
-      if (!norm.includes('/')) {
+      // qualified as written (`./plate.png`, `/plate.png`, `Maps/../plate.png`): that file exactly, never by name
+      if (!raw.includes('/')) {
         const hit = attached()[norm];
         if (hit) return identity(hit.sourcePath);
       }

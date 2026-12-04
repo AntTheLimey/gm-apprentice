@@ -4,7 +4,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { keeperNote, keeperPicture, embedsOf, GM_PAPERS } = require('./keeper-pictures');
+const { keeperNote, keeperPicture, embedsOf, GM_PAPERS, listedPath } = require('./keeper-pictures');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 const SKIP_DIRS = new Set(['_meta', '_templates', '_qa', '_midwife', '_inbox', '_resources', 'output', '_archive', 'node_modules']);
@@ -55,7 +55,8 @@ function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
   const { byPic, byNote } = embedsOf(index);
   const pictureHit = (pic, name, from) => {
     const by = byPic.get(pic) || [];
-    return { path: pic, name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by) || Boolean(keeper && keeper.has(pic)), map: by.some((e) => e.map), from };
+    // listed as the Stage sends it back (`./plate.png` for a root file), so its Show puts up this file
+    return { path: listedPath(pic), name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by) || Boolean(keeper && keeper.has(pic)), map: by.some((e) => e.map), from };
   };
   const notes = [];
   const shown = new Set();

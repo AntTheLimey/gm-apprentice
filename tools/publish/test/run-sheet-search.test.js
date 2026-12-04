@@ -165,7 +165,9 @@ describe('run sheet search', () => {
     fs.mkdirSync(path.join(dir, 'World'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'World', 'plate.png'), makePng(8, 8));
     const hits = searchVault(buildIndex(dir), pictureFiles(dir), 'plate').filter((h) => h.kind === 'Pictures');
-    assert.deepStrictEqual(hits.map((h) => h.path).sort(), ['World/plate.png', '_attachments/plate.png', 'plate.png']);
+    // a root file is listed as ./plate.png: qualified, so its Show opens that file, never the attachment by name
+    assert.deepStrictEqual(hits.map((h) => h.path).sort(), ['./plate.png', 'World/plate.png', '_attachments/plate.png']);
+    assert.deepStrictEqual(hits.map((h) => h.portrait).sort(), ['World/plate.png', '_attachments/plate.png', 'plate.png']);
   });
   it('a Keeper map\'s partial-path embed marks the file it opens as the Keeper\'s', () => {
     const dir = vault();
