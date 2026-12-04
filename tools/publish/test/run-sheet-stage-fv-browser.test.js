@@ -265,3 +265,78 @@ describe('"Jot: X dropped." only for one actually down (fix wave FV, D3/S4)', { 
     });
   }
 });
+
+// Off means off left the GM with no way back when the fight's own panel was down: the note now offers one button that puts
+// the fight's scene back up (the GM's click), then recomputes
+describe('the stranded note puts the fight\'s scene back up (fix wave FV, C2/D4)', { skip: browserSkip() }, () => {
+  it('the Stage: the fight\'s panel and Ada\'s spot taken down; "▶ Put The Road back up" puts it up with the order, then Move is offered for Ada', async () => {
+    const run = await pointsRun();
+    const hub = run.model.beats[0];
+    const spot = hub.spots[0].key;
+    await withPage({}, async (page) => {
+      await openStage(page, run);
+      await tap(page, `#scenes [data-sel=${q(run.road.key)}]`);
+      await page.waitFor(`!!document.querySelector('#detail .dhead') && window.StageScenes.selected() === ${q(run.road.key)}`);
+      await tap(page, '#dAll');
+      await until(page, 'p.details && p.details.crew.length && p.details.crew.every((c) => c.here)');
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await tap(page, '#dFight');
+      await until(page, 'p.stageFight && p.stageFight.fighting && p.fight');
+      await settled(page);
+      // Ada walks to the guest wing (setup): her spot's panel comes up beside the fight's
+      await page.evaluate(`window.StagePage.dispatch(${q({ type: 'move', pc: ADA, to: { beat: hub.key, spot, title: hub.title } })})`);
+      await settled(page);
+      await viewUntil(run, (v) => v.panels.length === 2, 'two panels');
+      // both down, by their live panel chips
+      await tap(page, `#panels [data-panel=${q(spot)}] [data-down]`);
+      await settled(page);
+      await tap(page, `#panels [data-panel=${q(run.road.key)}] [data-down]`);
+      await settled(page);
+      await viewUntil(run, (v) => v.panels.length === 0, 'nothing on the players\' screen');
+      await page.waitFor('!!document.querySelector("#fightTop #strandNote #strandUp")');
+      assert.ok(!(await page.evaluate('!!document.querySelector("#strandMove")')), 'nowhere to move them to yet');
+      assert.strictEqual(await page.evaluate('document.querySelector("#strandUp").textContent'), '▶ Put The Road back up');
+      await tap(page, '#strandUp');
+      const v = await viewUntil(run, (x) => x.panels.length === 1 && x.panels[0].order, 'the fight\'s panel back, with the order');
+      assert.deepStrictEqual(v.panels[0].pcs.map((x) => x.name), ['Ben']);
+      // recomputed: Ada still stands on a panel that is down, so Move is offered now
+      await page.waitFor('!!document.querySelector("#strandMove") && !document.querySelector("#strandUp")');
+      assert.match(await page.evaluate('document.querySelector("#strandMove").textContent'), /^Move Ada Moss to The Road$/);
+      await page.waitFor('document.activeElement && document.activeElement.id === "strandMove"');
+      await tap(page, '#strandMove');
+      await viewUntil(run, (x) => x.panels.length === 1 && x.panels[0].pcs.length === 2, 'both PCs on the fight\'s panel');
+      await page.waitFor('!document.querySelector("#strandNote")');
+      assert.ok((await serverState(run)).fight, 'the fight runs on');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('/: the fight\'s panel taken down; "▶ Put The Road back up" puts it up with the order and the note goes', async () => {
+    const run = await pointsRun();
+    const key = run.road.key;
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await settled(page);
+      await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'moveAll', pcs: [ADA, BEN], companions: [], to: { beat: key, spot: null, title: 'The Road' } })})`);
+      await settled(page);
+      await page.waitFor(`!!document.querySelector('[id="beat:${key}"] [data-fight]')`);
+      await tap(page, `[id="beat:${key}"] [data-fight]`);
+      await page.waitFor('!!document.querySelector("#fPause") || !!document.querySelector("#fNext")');
+      await settled(page);
+      await viewUntil(run, (v) => v.panels.length === 1 && v.panels[0].order, 'the fight\'s panel');
+      await tap(page, '#fPause');
+      await page.waitFor(`!!document.querySelector('#pvctl [data-pclose=${q(key)}]')`);
+      await tap(page, `#pvctl [data-pclose=${q(key)}]`);
+      await settled(page);
+      await viewUntil(run, (v) => v.panels.length === 0, 'nothing on the players\' screen');
+      await tap(page, '#fResume');
+      await page.waitFor('!!document.querySelector("#side #strandNote #strandUp")');
+      assert.strictEqual(await page.evaluate('document.querySelector("#strandUp").textContent'), '▶ Put The Road back up');
+      await tap(page, '#strandUp');
+      await viewUntil(run, (x) => x.panels.length === 1 && x.panels[0].order && x.panels[0].pcs.length === 2, 'the fight\'s panel back, both PCs and the order');
+      await page.waitFor('!document.querySelector("#strandNote")');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
+    });
+  });
+});

@@ -739,7 +739,7 @@
     draw: () => draw(),
     ready: () => Boolean(G.model && G.state),
     parts,
-    focusAttrs: ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback', 'data-strand-move'],
+    focusAttrs: ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback', 'data-strand-move', 'data-strand-up'],
     // the browser's second change for one of these (the redraw removes the box) is RD.isEcho's to drop
     commitOnChange: '#sheet [data-where], #sheet [data-vhp], #sheet [data-vkey], #sheet [data-vcond], #sheet #advance',
     drafts: '#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat, #newPlace, input[data-pshowfind], input[data-apfilter]',
@@ -2728,6 +2728,8 @@
     if (d.pgroup) { touch(d.pgroup); update(); return; }
     // the note goes with them: focus to the fight's next step, never the page
     if (d.strandMove) { const a = strandedNow().action; if (a) { act(a); focusTo(['#fNext', '#fPause'].find((k) => document.querySelector(k))); } return; }
+    // none of the fight's panels up (fix wave FV, C2): its start panel back up, as the panel list's Show does
+    if (d.strandUp) { const k = strandedNow().putBack; if (k === d.strandUp) { touch(k); act({ type: 'openPanel', group: k }); focusTo(['#strandMove', '#fNext', '#fPause'].find((x) => document.querySelector(x))); } return; }
     if (t.id === 'coloursBtn') { menuOpen(!menuIsOpen()); return; }
     if (t.id === 'closeDrawer') { closeDrawer(); return; }
     if (t.id === 'warnBtn') { openWarnings(); return; }

@@ -295,7 +295,7 @@
     ready: () => Boolean(G.model && G.state),
     parts,
     // a point's box and its two small buttons, an arrivals cue's Add, the cut's way to the whole beat, the stranded Move
-    focusAttrs: ['data-pt', 'data-ptfocus', 'data-faddcast', 'data-pane', 'data-strand-move'],
+    focusAttrs: ['data-pt', 'data-ptfocus', 'data-faddcast', 'data-pane', 'data-strand-move', 'data-strand-up'],
     // the fight's boxes keep their half-typed words through a redraw, as on the run sheet
     typingScope: '#side, #fightPane, #fightTop',
     typingSelects: 'select[data-fstatus], select[data-fvis]',
