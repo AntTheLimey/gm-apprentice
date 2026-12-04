@@ -268,6 +268,7 @@ backdrop: ""               # the picture behind the scene, a [[file]] link
 made_at: prep              # prep | table (made during play)
 places: {}                 # a hub scene's per-place package:
                            # "[[Place]]": {entities, hidden, shown, maps, handouts, backdrop}
+                           # (keyed by the place note's path, "[[Locations/Quay]]")
                            # (shown: people the scene hides, shown here)
 tags: []
 ---
