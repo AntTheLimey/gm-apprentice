@@ -71,9 +71,6 @@
   };
   const parts = []; // RunSheetPage.parts: see the seam at the end
   const MAX_SEND = 200; // the server takes at most 200 actions in one POST
-  // A status typed on a PC or ally row reaches the players word for word (Review L7): the fight view's
-  // `other…` box uses this placeholder.
-  const OTHER_STATUS_PLACEHOLDER = 'other… (players see it as typed)';
 
   // Tests only: count requests by route, so a test can say no whole state was ever sent.
   const requests = {};
@@ -3135,7 +3132,7 @@
     placeCrew,
     // the fight's layout (plan 6a Task 10)
     layout: L, rightRoom, rightWidth, orderMin: () => G.om, paneTop, layoutProbe,
-    OTHER_STATUS_PLACEHOLDER, SIDE_PRESETS, sideCss, swatches,
+    SIDE_PRESETS, sideCss, swatches,
   };
 
   // ------------------------------------------------------------------ start
