@@ -294,6 +294,29 @@ describe('run sheet state', () => {
       assert.deepStrictEqual(t.panels[nu].people, [LUCAN]);
     });
 
+    // Sol FS review, Critical 2: Ada's panel taken down with her on it, the Plan renames her spot, the GM puts the new
+    // spot's panel up for its backdrop, then attaches: Ada never appears because of the Attach (as at 80ea6359)
+    it('attach onto a live panel keeps a PC the GM took off the players\' screen off it', () => {
+      const { forPlayers } = require('../lib/run-sheet/players');
+      const m = clone(model);
+      const hub = m.beats.find((b) => b.key === HUB.key);
+      const old = `${HUB.key}.spot.old`;
+      const nu = hub.spots[0].key;
+      let s = run([{ type: 'move', pc: ADA, to: to(HUB, old) }, { type: 'closePanel', group: old }]);
+      assert.strictEqual(s.panels[old].hidden, true, 'taken down with Ada on it');
+      s = run([{ type: 'openPanel', group: nu }, { type: 'backdrop', group: nu, note: 'Locations/Map.md' }], s);
+      s = run([{ type: 'attach', from: old, to: nu }], s);
+      assert.strictEqual(s.positions[ADA].spot, nu);
+      assert.strictEqual(s.panels[nu].hidden, true, 'the take-down survives the merge');
+      const shown = forPlayers(m, s, {}).panels.flatMap((p) => (p.pcs || []).concat(p.people || []).map((x) => x.note || x.name || x));
+      assert.ok(!JSON.stringify(shown).includes('Ada'), `Ada is not on the players' screen: ${JSON.stringify(shown)}`);
+      // and the other way round: a live panel attached onto a key whose PCs' panel was taken down keeps it down
+      let t = run([{ type: 'move', pc: BEN, to: to(HUB, nu) }, { type: 'closePanel', group: nu }, { type: 'openPanel', group: old }, { type: 'show', group: old, note: LUCAN, on: true }]);
+      t = run([{ type: 'attach', from: old, to: nu }], t);
+      assert.strictEqual(t.panels[nu].hidden, true);
+      assert.ok(!JSON.stringify(forPlayers(m, t, {}).panels).includes('Ben'));
+    });
+
     // Sol final review (I): Attach moves fight.scene along with fight.groups
     it('attach moves the fight\'s scene with its panels, the running fight\'s and an ended one\'s', () => {
       const old = `${HUB.key}.spot.old`;

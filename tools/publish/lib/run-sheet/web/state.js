@@ -122,11 +122,20 @@
   // The players' panels rekeyed (Attach): as rekey, a moved panel wins a collision, except a bare one that is not up (a
   // kept-down entry: no people, no backdrop, not open) never replaces a panel that is up or has contents (Sol final review)
   const bareDown = (p) => !p || typeof p !== 'object' || (p.open !== true && !(Array.isArray(p.people) && p.people.length) && !p.backdrop);
+  // Whichever entry wins, a switch that takes faces off the players' screen (hidden, All off, PCs off) on either survives
+  // into it (Sol FS review, Critical 2: a PC whose panel the GM took down was shown by an Attach onto a live panel). Off
+  // means off: the merged panel stays down rather than show someone the GM took off.
+  const OFF_SWITCHES = ['hidden', 'allOff', 'pcsOff'];
   function rekeyPanels(obj, re) {
     const out = {};
     const moved = [];
     for (const [k, v] of Object.entries(obj || {})) { if (re(k) === k) out[k] = v; else moved.push([re(k), v]); }
-    for (const [k, v] of moved) if (!has(out, k) || !bareDown(v) || bareDown(out[k])) out[k] = v;
+    for (const [k, v] of moved) {
+      if (!has(out, k)) { out[k] = v; continue; }
+      const [win, lose] = !bareDown(v) || bareDown(out[k]) ? [v, out[k]] : [out[k], v];
+      const off = OFF_SWITCHES.filter((f) => lose && typeof lose === 'object' && lose[f] === true && !(win && win[f] === true));
+      out[k] = off.length && win && typeof win === 'object' ? { ...win, ...Object.fromEntries(off.map((f) => [f, true])) } : win;
+    }
     return out;
   }
   // The beat a hub place's key hangs on (`<beat>.spot.<hash>`), or null for a key that is no spot's
