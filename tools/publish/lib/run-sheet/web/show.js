@@ -19,6 +19,16 @@
   //
   // `{ open: true }` (#914) also gives each panel the GM opened (`panels[key].open`) where no PC stands yet: a place up
   // on the players' screen by itself, in the same run order, so it keeps its spot when PCs arrive. Its `pcs` is [].
+  // Which panel a position stands at, the one rule (groupsOf, and the stranded Move's guard, panelUpNow): at beat `beat`,
+  // whose places are `spotKeys`, on the slot `slotSpot` (a hub place's key, or null for the beat's own). A beat of one
+  // place is no hub: whoever stands at it is on the beat's panel, whatever spot key their position kept (Sol review, I2).
+  function standsAt(pos, beat, spotKeys, slotSpot) {
+    if (!pos || pos.off || pos.beat !== beat) return false;
+    const hub = spotKeys.length > 1;
+    const at = hub && pos.spot && spotKeys.includes(pos.spot) ? pos.spot : null;
+    return at === slotSpot;
+  }
+
   function groupsOf(model, state, { open = false } = {}) {
     const asked = (state && isObj(state.panels)) ? state.panels : {};
     const beats = (model.beats || []).concat(((state && state.improvised) || []).map((i) => ({ key: i.key, spots: [] })));
@@ -28,13 +38,9 @@
       const spots = b.spots || [];
       const hub = spots.length > 1;
       const slots = [{ key: b.key, spot: null }].concat(hub ? spots.map((x) => ({ key: x.key, spot: x.key })) : []);
+      const spotKeys = spots.map((x) => x.key);
       for (const slot of slots) {
-        const standing = (p) => {
-          const pos = positions[p.note];
-          if (!pos || pos.off || pos.beat !== b.key) return false;
-          const at = hub && pos.spot && spots.some((x) => x.key === pos.spot) ? pos.spot : null;
-          return at === slot.spot;
-        };
+        const standing = (p) => standsAt(positions[p.note], b.key, spotKeys, slot.spot);
         const pcs = (model.pcs || []).filter(standing).map((p) => p.note);
         // the party's companions standing here (#982) go with the group; they make none of their own (no PC, no scene: it
         // happens off camera), so a companion placed alone shows only on a panel the GM put up there. The key is there
@@ -65,6 +71,19 @@
     if (s.fight && Array.isArray(s.fight.rows)) {
       for (const r of s.fight.rows) if (r.note === note && !r.seen) { r.seen = true; r.at = at; }
     }
+  }
+
+  // A take-down (✕, Hide, ■): the panel's entry is kept, bare and down, never deleted, and counts its take-downs in `downs`
+  // (Sol review, C1), so a Fight sent by a page that has not yet heard of a take-down can be told from one sent by a page
+  // that has (fightMayOpen's `seen`). Down it reads as a panel never opened: no people, no backdrop, its place not off, not
+  // open. `as` is what a panel PCs stand at keeps instead (hidden, place off).
+  // A panel with no entry and nobody standing there has nothing to take down: nothing is written, as before.
+  function takeDown(s, group, as) {
+    if (!isObj(s.panels)) s.panels = {};
+    if (!as && !isObj(s.panels[group])) return;
+    const was = isObj(s.panels[group]) ? s.panels[group] : {};
+    const downs = (Number.isInteger(was.downs) && was.downs > 0 ? was.downs : 0) + 1;
+    s.panels[group] = { people: [], backdrop: null, placeOff: false, ...(as || {}), downs };
   }
 
   const SHOW_HANDLERS = {
@@ -118,10 +137,9 @@
       // PCs only: a companion alone makes no scene (#982)
       const here = Object.keys(positions).filter((n) => { const p = positions[n]; return p && !p.off && !p.companion && (p.beat === a.group || p.spot === a.group); });
       // the fight's panel too (decision 2, off means off): the fight keeps running on the GM's side
-      if (!here.length) { if (isObj(s.panels)) delete s.panels[a.group]; return; }
+      if (!here.length) { takeDown(s, a.group, null); return; }
       // PCs there keep their panel, bare: made if the state had none yet (a beat whose place showed by default)
-      if (!isObj(s.panels)) s.panels = {};
-      s.panels[a.group] = { people: [], backdrop: null, placeOff: true, hidden: true };
+      takeDown(s, a.group, { placeOff: true, hidden: true });
     },
     // A place or a map behind the panel; null goes back to the group's own place.
     backdrop(s, a) {
@@ -171,8 +189,7 @@
       const here = standing.length > 0;
       // a panel PCs stand at may have no entry yet (it showed by default): made, hidden
       // everything on it goes with it (Ant: no blank pane, no faces left behind); only the GM page lists it to bring back
-      if (here) { s.panels[a.group] = { people: [], backdrop: null, placeOff: true, open: false, hidden: true }; return; }
-      if (isObj(s.panels)) delete s.panels[a.group];
+      takeDown(s, a.group, here ? { placeOff: true, open: false, hidden: true } : null);
     },
   };
 
@@ -215,23 +232,39 @@
     const g = key ? all.find((x) => x.key === key) : null;
     const target = g ? { key: g.key, beat: g.beat, spot: g.spot } : null;
     // `ifUp`: the reducer refuses the move when that panel is no longer up (taken down in another tab since the note was drawn)
-    const move = (title) => (target ? { type: 'moveAll', pcs: pcs.map((x) => x.note), companions: [], to: { beat: target.beat, spot: target.spot, title: String(title || '') }, ifUp: target.key } : null);
+    // `ifUpSpots`: the places of the target's beat, so the reducer (which has no model) tells who stands at that panel by
+    // groupsOf's own rule (standsAt): a beat of one place is its beat's panel, whatever spot key a PC there kept
+    const tb = target ? (model.beats || []).find((b) => b.key === target.beat) : null;
+    const ifUpSpots = ((tb && tb.spots) || []).map((x) => x.key);
+    const move = (title) => (target ? { type: 'moveAll', pcs: pcs.map((x) => x.note), companions: [], to: { beat: target.beat, spot: target.spot, title: String(title || '') }, ifUp: target.key, ifUpSpots } : null);
     return { pcs, target, move };
   }
 
   // Fight where no PC stands puts the scene's place up as its own panel (#914), only where the panel is neither up already
   // nor switched off (hidden, All off: decision 2, off means off). One rule: each page asks it of the panel it sees before
   // it sends a fightStart with `panel`, and the reducer asks it again of the panel as it is when the start is accepted.
-  const fightMayOpen = (panel) => !isObj(panel) || (panel.open !== true && panel.hidden !== true && panel.allOff !== true);
+  // `seen` (the reducer's second asking): the take-downs the page had seen of that panel (`panel.downs` in the action). A
+  // panel taken down since then was the GM's choice the page never heard of, so it stays down (Sol review, C1: fail closed;
+  // an older page that sends none has seen none).
+  const downsOf = (panel) => (isObj(panel) && Number.isInteger(panel.downs) && panel.downs > 0 ? panel.downs : 0);
+  const fightMayOpen = (panel, seen) => (seen === undefined || downsOf(panel) === (Number.isInteger(seen) && seen > 0 ? seen : 0))
+    && (!isObj(panel) || (panel.open !== true && panel.hidden !== true && panel.allOff !== true));
 
   // Whether a panel is on the players' screen now, from the state alone (the reducer has no model): not hidden or All off,
   // and opened by the GM or with a PC standing there (a companion alone makes no scene, #982). The stranded Move asks it
   // of its destination when the move is applied (decision 6: a panel taken down since the note was drawn stays down).
-  function panelUpNow(s, key) {
+  // `spotKeys` (the action's `ifUpSpots`): the places of the panel's beat, so "a PC standing there" is groupsOf's own rule
+  // (standsAt); an action without them (an older page's) keeps the plain match of the position's key.
+  function panelUpNow(s, key, spotKeys) {
     const p = s && isObj(s.panels) ? s.panels[key] : null;
     if (isObj(p) && (p.hidden === true || p.allOff === true)) return false;
     if (isObj(p) && p.open === true) return true;
-    return Object.values((s && s.positions) || {}).some((x) => x && !x.off && !x.companion && (x.spot || x.beat) === key);
+    const pcsThere = Object.values((s && s.positions) || {}).filter((x) => x && !x.off && !x.companion);
+    if (!Array.isArray(spotKeys)) return pcsThere.some((x) => (x.spot || x.beat) === key);
+    const keys = spotKeys.filter((k) => typeof k === 'string' && k);
+    const beat = keys.includes(key) ? key.slice(0, key.indexOf('.spot.')) : key;
+    const slot = keys.includes(key) ? key : null;
+    return pcsThere.some((x) => standsAt(x, beat, keys, slot));
   }
 
   // What the players see of a panel, by the switches players.js applies: nothing when the panel is off the screen (hidden,
@@ -248,5 +281,5 @@
     return Array.isArray(panel.people) ? panel.people.filter((x) => typeof x === 'string' && x) : [];
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, panelUpNow, SHOW_HANDLERS };
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, SHOW_HANDLERS };
 }));

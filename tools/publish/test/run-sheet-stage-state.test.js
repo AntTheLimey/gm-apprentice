@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { readRunSheet } = require('../lib/run-sheet/read');
 const RS = require('../lib/run-sheet/web/state');
+const Show = require('../lib/run-sheet/web/show');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
 const PLAN = 'Chapters/Chapter 1/Sessions/Session 03/Session 03 - Next - Plan.md';
@@ -102,7 +103,9 @@ describe('scene state', () => {
     let s = act(fresh(), { type: 'sceneUp', key: SPOT1, place: GATE });
     s = act(s, { type: 'show', group: SPOT1, note: GILT, on: true });
     s = act(s, { type: 'sceneDown', key: SPOT1 });
-    assert.equal(s.panels[SPOT1], undefined, 'off the players\' screen');
+    // fix wave FQ (Sol review C1): the panel's entry is kept down, bare, its take-down counted
+    assert.deepEqual(s.panels[SPOT1], { people: [], backdrop: null, placeOff: false, downs: 1 }, 'off the players\' screen');
+    assert.equal(Show.groupsOf(model, s, { open: true }).length, 0);
     assert.deepEqual(s.scenes[SPOT1].people, [GILT]);
     s = act(s, { type: 'sceneUp', key: SPOT1 });
     assert.deepEqual(s.panels[SPOT1].people, [GILT], 'back as it was');
@@ -431,6 +434,23 @@ describe('▶ again never brings back a person the GM hid on the scene', () => {
     const t0 = JSON.parse(JSON.stringify(s0));
     t0.scenes[SPOT1].hidden = [GILT];
     assert.deepEqual(upAgain(t0).panels[SPOT1].people, [QUIET]);
+  });
+
+  // fix wave FQ (Sol review C2): the same old save, the GM leaves Place alone with ↩ instead of ■ ▶
+  it('a pre-upgrade save with a hidden person still on the panel\'s list: ↩ from the place alone keeps them hidden', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    const old = JSON.parse(JSON.stringify(scene()));
+    old.scenes[SPOT1].hidden = [GILT];
+    old.scenes[SPOT1].alone = true;
+    old.panels[SPOT1].people = [GILT, QUIET];
+    old.panels[SPOT1].pcsOff = true;
+    old.panels[SPOT1].npcsOff = true;
+    const s = act(old, { type: 'scenePlaceAlone', key: SPOT1, on: false });
+    assert.deepEqual(s.scenes[SPOT1].hidden, [GILT], 'still hidden');
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET], 'and off the panel');
+    assert.equal(s.panels[SPOT1].npcsOff, undefined, 'the faces are back on');
+    const seen = forPlayers(model, s, {}).panels.flatMap((p) => p.people.map((x) => x.name));
+    assert.ok(!seen.includes('Masked Gilt'), `the players never see Gilt: ${JSON.stringify(seen)}`);
   });
 
   it('a Show is the reveal: the person shown is no longer hidden in the scene, and comes back after ■ ▶', () => {

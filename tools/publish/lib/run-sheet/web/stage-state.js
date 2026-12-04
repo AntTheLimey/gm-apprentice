@@ -74,6 +74,13 @@
     if (c && Array.isArray(c.hidden)) c.hidden = c.hidden.filter((n) => !notes.includes(n));
   }
 
+  // Whoever the scene holds hidden comes off its panel's list (the scene's hidden list is the truth).
+  function dropHidden(s, key, c, at) {
+    const panel = isObj(s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;
+    if (!panel || !Array.isArray(panel.people)) return;
+    for (const note of c.hidden) if (panel.people.includes(note)) SH.show(s, { group: key, note, on: false }, at);
+  }
+
   // A carried-over (`sn-`) or table-made (`t-`) scene that has no beat yet gets its beat in the same step as a Show.
   function registerScene(s, group, at) {
     if (str(group) && !isPlanKey(group) && (/^(sn|t)-/.test(group) || (isObj(s.scenes) && isObj(s.scenes[group])))) {
@@ -186,6 +193,9 @@
         return;
       }
       if (!isUp(s, a.key)) return;
+      // ↩: the hidden list is the truth (Sol review, C2): a person the scene holds hidden is off the panel before its faces
+      // come back on (an older save can hold them on the panel's list too, hidden while the place showed alone)
+      if (!c.alone) dropHidden(s, a.key, c, at);
       for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: !c.alone }, at);
       // back from alone: who the GM had showing comes back on the panel
       if (!c.alone) for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
@@ -216,6 +226,7 @@
       if (str(a.place)) c.place = a.place;
       ensureBeat(s, a.key, c, at); // crew or not: a scene with nobody planned still needs its beat to be a panel
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
+      dropHidden(s, a.key, c, at); // up already, the same: a hidden person is never left on its panel
       if (!c.alone) for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
       if (move && c.pcs.length) {
         const to = { ...placeOfKey(a.key), title: c.name || '' };

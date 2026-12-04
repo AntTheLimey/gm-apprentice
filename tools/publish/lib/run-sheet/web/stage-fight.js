@@ -100,7 +100,8 @@
     const place = (sceneOf(key) || {}).place || w.sc.place || null;
     const S = window.RunSheetShow;
     const asked = isObj(SP.state().panels) ? SP.state().panels[key] : null;
-    const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place } : null;
+    // `downs`: the take-downs this page has seen of it, so the server keeps down one taken down since (Sol review, C1)
+    const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place, downs: S.downsOf(asked) } : null;
     SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) });
     const f = SP.state().fight;
     if (!f) { SP.note('The fight did not start.', { kind: 'bad' }); return false; }
