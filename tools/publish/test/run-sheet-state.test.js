@@ -258,6 +258,54 @@ describe('run sheet state', () => {
       assert.deepStrictEqual(RS.derive(m, s).pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key).sort(), sp.points.map((p) => p.key).sort());
     });
 
+    // Sol final review (I): the chosen spot is in another hub. The PC, her visit and her jots there go to that hub too
+    it('attaching a hub spot to a place in another hub moves the PC, the visit and the jots to that hub', () => {
+      const m = clone(model);
+      const tower = m.beats.find((b) => b.key === TOWER.key);
+      const chapel = { key: `${TOWER.key}.spot.chapel`, name: 'The chapel', note: null, md: '', people: [], points: [{ key: `${TOWER.key}.spot.chapel.pt`, text: 'The knife is hers', box: true }] };
+      tower.spots = [chapel, { key: `${TOWER.key}.spot.ferry`, name: 'The ferry', note: null, md: '', people: [], points: [] }];
+      const old = `${HUB.key}.spot.old`;
+      let s = run([{ type: 'move', pc: ADA, to: to(HUB, old) }, { type: 'jot', beat: HUB.key, spot: old, text: 'Candles lit' }]);
+      s = run([{ type: 'attach', from: old, to: chapel.key, title: TOWER.title }], s);
+      assert.deepStrictEqual(s.positions[ADA], { beat: TOWER.key, spot: chapel.key });
+      assert.ok(s.visited[TOWER.key] && s.visited[TOWER.key].spots[chapel.key], 'the visit moved to the new hub');
+      assert.strictEqual(s.visited[HUB.key].spots[chapel.key], undefined);
+      assert.deepStrictEqual([s.jots[0].beat, s.jots[0].spot], [TOWER.key, chapel.key]);
+      const d = RS.derive(m, s);
+      assert.strictEqual(d.whereEnded.find((w) => w.pc === ADA).status, 'spot', 'she stands at the new chapel, not the old hub');
+      assert.ok(d.pointsBy.open.some((x) => x.key === chapel.points[0].key), 'the new chapel\'s point is reached but not landed');
+    });
+
+    // Sol final review (I): the old spot's bare down entry never overwrites a live panel at the new key
+    it('attach keeps a live panel at the new key over the old key\'s bare taken-down entry', () => {
+      const old = `${HUB.key}.spot.old`;
+      const nu = `${HUB.key}.spot.new`;
+      let s = run([{ type: 'openPanel', group: old }, { type: 'closePanel', group: old },
+        { type: 'openPanel', group: nu, place: 'Locations/Chapel.md' }, { type: 'show', group: nu, note: LUCAN, on: true }, { type: 'backdrop', group: nu, note: 'Locations/Map.md' }]);
+      assert.strictEqual(s.panels[old].downs, 1);
+      s = run([{ type: 'attach', from: old, to: nu }], s);
+      assert.strictEqual(s.panels[nu].open, true, 'still up');
+      assert.deepStrictEqual(s.panels[nu].people, [LUCAN]);
+      assert.strictEqual(s.panels[nu].backdrop, 'Locations/Map.md');
+      assert.strictEqual(s.panels[old], undefined);
+      // a moved panel with contents still wins, as before
+      let t = run([{ type: 'openPanel', group: old }, { type: 'show', group: old, note: LUCAN, on: true }, { type: 'openPanel', group: nu }]);
+      t = run([{ type: 'attach', from: old, to: nu }], t);
+      assert.deepStrictEqual(t.panels[nu].people, [LUCAN]);
+    });
+
+    // Sol final review (I): Attach moves fight.scene along with fight.groups
+    it('attach moves the fight\'s scene with its panels, the running fight\'s and an ended one\'s', () => {
+      const old = `${HUB.key}.spot.old`;
+      const nu = `${HUB.key}.spot.new`;
+      let s = run([{ id: 'fs1', type: 'fightStart', beat: HUB.key, scene: old, title: 'Knives', groups: [old], rows: [], thresholds: [] }]);
+      s = run([{ type: 'attach', from: old, to: nu }], s);
+      assert.deepStrictEqual([s.fight.scene, s.fight.groups], [nu, [nu]]);
+      let e = run([{ id: 'fs2', type: 'fightStart', beat: HUB.key, scene: old, title: 'Knives', groups: [old], rows: [], thresholds: [] }, { type: 'fightEnd', fight: 'fs2' }]);
+      e = run([{ type: 'attach', from: old, to: nu }], e);
+      assert.strictEqual(e.fights[0].scene, nu);
+    });
+
     it('a mark whose point left the Plan is still an orphan; one on a place point is not', () => {
       const { m, hub, sp } = withSpotPoints();
       const s = run([mark(hub, sp, { key: 'gone-pt', text: 'x' }, 'landed'), mark(hub, sp, sp.points[0], 'landed')]);

@@ -2860,7 +2860,8 @@
     if (d.attach) {
       const sel = document.querySelector(`[data-orphan="${CSS.escape(d.attach)}"]`);
       if (!sel || !sel.value) { if (sel) sel.focus(); return; }
-      act({ type: 'attach', from: d.attach, to: sel.value });
+      // `title`: the target's beat, for a visit that moves to another hub with its place (Sol final review)
+      act({ type: 'attach', from: d.attach, to: sel.value, title: titleOfKey(String(sel.value).split('.spot.')[0]) });
       return;
     }
     if (t.id === 'addBeat') { addBeat(); return; }

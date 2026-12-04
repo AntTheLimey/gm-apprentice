@@ -119,6 +119,19 @@
     return out;
   }
 
+  // The players' panels rekeyed (Attach): as rekey, a moved panel wins a collision, except a bare one that is not up (a
+  // kept-down entry: no people, no backdrop, not open) never replaces a panel that is up or has contents (Sol final review)
+  const bareDown = (p) => !p || typeof p !== 'object' || (p.open !== true && !(Array.isArray(p.people) && p.people.length) && !p.backdrop);
+  function rekeyPanels(obj, re) {
+    const out = {};
+    const moved = [];
+    for (const [k, v] of Object.entries(obj || {})) { if (re(k) === k) out[k] = v; else moved.push([re(k), v]); }
+    for (const [k, v] of moved) if (!has(out, k) || !bareDown(v) || bareDown(out[k])) out[k] = v;
+    return out;
+  }
+  // The beat a hub place's key hangs on (`<beat>.spot.<hash>`), or null for a key that is no spot's
+  const spotBeat = (k) => (typeof k === 'string' && k.includes('.spot.') ? k.slice(0, k.indexOf('.spot.')) : null);
+
   // A group move's word on one of its notes (#982): companion or not, when the action lists its companions; nothing (keep
   // what the position had) when it does not
   const flagOf = (a, pc) => (Array.isArray(a.companions) ? { companion: a.companions.includes(pc) } : {});
@@ -355,12 +368,30 @@
       for (const p of Object.values(s.positions)) { if (p.beat) { p.beat = re(p.beat); p.spot = re(p.spot); } }
       if (s.stopped) s.stopped.beat = re(s.stopped.beat);
       for (const j of s.jots) { j.beat = re(j.beat); j.spot = re(j.spot); }
+      // a spot attached to a place in another hub (Sol final review): who stood there, the jots there and the place's first
+      // arrival move to that hub too, so the PC stands at the new place and its points read reached
+      const [fromBeat, toBeat] = [spotBeat(a.from), spotBeat(a.to)];
+      if (fromBeat && toBeat && fromBeat !== toBeat) {
+        for (const p of Object.values(s.positions)) if (p && p.beat === fromBeat && p.spot === a.to) p.beat = toBeat;
+        for (const j of s.jots) if (j.beat === fromBeat && j.spot === a.to) j.beat = toBeat;
+        const old = s.visited[fromBeat];
+        const t = old && typeof old === 'object' && old.spots && typeof old.spots === 'object' ? old.spots[a.to] : undefined;
+        if (t !== undefined) {
+          delete old.spots[a.to];
+          if (!s.visited[toBeat] || typeof s.visited[toBeat] !== 'object') s.visited[toBeat] = { title: String(a.title || ''), at: t };
+          const v = s.visited[toBeat];
+          if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
+          if (!has(v.spots, a.to) || String(t) < String(v.spots[a.to])) v.spots[a.to] = t;
+        }
+      }
       for (const e of s.events) e.beat = re(e.beat);
       // the fight, its thresholds and lit marks, and the ended fights follow the beat (Review M10)
       const rows = (list) => { for (const r of list || []) { r.group = re(r.group); r.foeKey = re(r.foeKey); } };
       if (s.fight) {
         const f = s.fight;
         f.beat = re(f.beat);
+        // the fight's scene goes with its panels (Sol final review): a stale scene key sent the Stage's Clear all to Find
+        if (typeof f.scene === 'string') f.scene = re(f.scene);
         f.groups = (f.groups || []).map(re);
         for (const t of f.thresholds || []) { t.beat = re(t.beat); t.key = re(t.key); }
         // a lit key is `<threshold key>|<row id>`: only the part before the bar names a place
@@ -376,9 +407,9 @@
         }
         if (f.backdrop && typeof f.backdrop === 'object') f.backdrop = { group: re(f.backdrop.group), place: re(f.backdrop.place) };
       }
-      for (const f of s.fights || []) { f.beat = re(f.beat); rows(f.rows); }
+      for (const f of s.fights || []) { f.beat = re(f.beat); if (typeof f.scene === 'string') f.scene = re(f.scene); rows(f.rows); }
       // the players' panels are kept by position, so they move with it (Review M10)
-      if (s.panels && typeof s.panels === 'object') s.panels = rekey(s.panels, re);
+      if (s.panels && typeof s.panels === 'object') s.panels = rekeyPanels(s.panels, re);
       s.attached[a.from] = a.to;
     },
     // Each field set here is stamped with when, so a later fight or long rest can be told from it (decision 17).
