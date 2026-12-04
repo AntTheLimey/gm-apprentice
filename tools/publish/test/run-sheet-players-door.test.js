@@ -58,7 +58,7 @@ describe('the players door', () => {
     const t = await runSheet();
     const before = await get(t.port, '/api/settings/players-door');
     assert.equal(before.status, 200);
-    assert.deepEqual(JSON.parse(before.text), { on: false, port: null, urls: [] });
+    assert.deepEqual(JSON.parse(before.text), { on: false, port: null, urls: [], rev: 0 });
     const door = createPlayersDoor({ innerPort: () => t.port });
     assert.equal(door.isOn(), false);
     assert.equal(door.port(), null);
@@ -203,5 +203,28 @@ describe('the players door', () => {
     await until(/event: door\ndata: \{"on":true,"port":\d+/);
     await post(false);
     await until(/event: door\ndata: \{"on":false,"port":null/);
+  });
+
+  it('every door state carries a revision that rises with each change, in the answer and the broadcast', async () => {
+    const t = await runSheet();
+    let text = '';
+    const stream = http.get({ host: '127.0.0.1', port: t.port, path: '/api/events', headers: { Host: `127.0.0.1:${t.port}` }, agent: false }, (x) => { x.on('data', (c) => { text += c; }); });
+    stream.on('error', () => {});
+    closers.push(async () => stream.destroy());
+    const post = (on) => new Promise((resolve, reject) => {
+      const body = JSON.stringify({ on });
+      const r = http.request({ host: '127.0.0.1', port: t.port, method: 'POST', path: '/api/settings/players-door', agent: false, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (x) => {
+        let s = ''; x.on('data', (c) => { s += c; }); x.on('end', () => resolve(JSON.parse(s)));
+      });
+      r.on('error', reject); r.end(body);
+    });
+    const r0 = JSON.parse((await get(t.port, '/api/settings/players-door')).text).rev;
+    const on = await post(true);
+    const off = await post(false);
+    assert.ok(on.rev > r0 && off.rev > on.rev, `revs ${r0} ${on.rev} ${off.rev}`);
+    assert.equal(JSON.parse((await get(t.port, '/api/settings/players-door')).text).rev, off.rev);
+    for (let i = 0; i < 200 && !text.includes(`"rev":${off.rev}`); i++) await new Promise((r) => { setTimeout(r, 10); });
+    assert.match(text, new RegExp(`event: door\\ndata: \\{"on":true[^\\n]*"rev":${on.rev}\\}`));
+    assert.match(text, new RegExp(`event: door\\ndata: \\{"on":false[^\\n]*"rev":${off.rev}\\}`));
   });
 });

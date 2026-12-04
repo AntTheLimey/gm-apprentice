@@ -173,16 +173,26 @@
     pill.setAttribute('aria-controls', 'stage-door-pop');
     const links = make('div', { className: 'stage-door-links' });
     const note = make('p', { className: 'stage-door-note' });
+    // a failed switch says so here, beside the checkbox, where it shows even with the popover closed
+    const status = make('span', { className: 'stage-door-status', id: 'stage-door-status' });
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
     const pop = make('div', { className: 'stage-door-pop', id: 'stage-door-pop', hidden: true }, links, note);
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', 'Link for the players');
-    el.append(make('span', { className: 'stage-door-switch pill' }, box, label), pill, pop);
+    el.append(make('span', { className: 'stage-door-switch pill' }, box, label), status, pill, pop);
     function setOpen(open) {
       const want = !!open && !pill.hidden;
       pop.hidden = !want;
       pill.setAttribute('aria-expanded', String(want));
     }
+    // Every state from the server carries a revision; one older than the newest seen (a slow answer overtaken by a
+    // broadcast) is dropped. A state with no revision is dropped too: it cannot be placed.
+    let newest = -1;
     function draw(s) {
+      if (!s || typeof s.rev !== 'number' || s.rev < newest) return;
+      newest = s.rev;
+      status.textContent = '';
       box.checked = !!s.on;
       links.textContent = '';
       note.textContent = '';
@@ -205,7 +215,7 @@
       if (inside) pill.focus();
     });
     doc.addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(e.target) && !pill.contains(e.target)) setOpen(false); });
-    const fail = (e) => { note.textContent = `The switch did not work: ${e.message}`; };
+    const fail = (e) => { status.textContent = `The switch did not work: ${e.message}`; };
     box.addEventListener('change', () => { ask(opts, { on: box.checked }).then((s) => { draw(s); setOpen(s.on); }, (e) => { box.checked = !box.checked; fail(e); }); });
     // Another tab's toggle arrives as a `door` event, and a reconnect (the stream's hello) asks again, so no tab keeps a stale switch.
     const page = (opts && opts.page) || (typeof window !== 'undefined' ? window.StagePage : null);
