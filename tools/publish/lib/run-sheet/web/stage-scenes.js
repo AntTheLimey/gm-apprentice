@@ -58,7 +58,7 @@
     if (!m) return;
     const fresh = !stateScene(key);
     P.dispatch({ type: 'sceneSeed', key, made: m.made === 'table' ? 'table' : 'prep', people: notes(m), hidden: (m.hidden || []).slice(),
-      things: [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []).filter((x) => typeof x === 'string'))], backdrop: m.backdrop || null, ...(m.place ? { place: m.place } : {}) });
+      things: [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []).filter((x) => typeof x === 'string'))], backdrop: m.backdrop || null, ...(m.place ? { place: m.place } : {}), ...(m.savedTo ? { savedTo: m.savedTo } : {}) });
     // a face's planned count (x N) rides along only on the first seed, so another tab's change is never undone
     if (fresh) for (const x of m.people || []) if (x.note && x.count > 1) P.dispatch({ type: 'sceneCount', key, note: x.note, n: x.count, made: m.made === 'table' ? 'table' : 'prep' });
   }
@@ -79,6 +79,8 @@
     const key = `t-${P.nextId()}`;
     const name = stem(place);
     P.dispatch({ type: 'improvise', key, title: name, place, quiet: true });
+    // the scene holds its place from the start, so a rename and a save before ▶ keep it
+    P.dispatch({ type: 'sceneSeed', key, made: 'table', place });
     P.dispatch({ type: 'sceneName', key, name, made: 'table' });
     select(key);
     return key;

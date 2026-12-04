@@ -1026,7 +1026,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           const base = deps.sceneBase || (c && c.length >= 4 ? [c[0], c[1], 'vault-write', c[3]] : null);
           if (!base) { json(res, 409, { error: 'the sheet was started without gma, so it cannot write the vault' }); return; }
           // `rev`: the package this save wrote, taken from the scene as it was when the save began; a change since leaves
-          // the scene unsaved in the Table Log's eyes. The note made by scene-new is told without one.
+          // the scene unsaved in the Table Log's eyes.
           const dispatch = (p, rev) => {
             const r = store.apply({ stateId, actions: [{ type: 'sceneSaved', key, path: p, ...(rev ? { rev } : {}) }], reduce });
             if (!r.conflict) { broadcast('state', { rev: r.rev, clientId: typeof msg.clientId === 'string' ? msg.clientId : null }); refreshPlayers(); }
@@ -1050,9 +1050,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
                 return String(fm.doc_type || '').toLowerCase() === 'map' ? 'map' : HANDOUT_TYPES.has(String(fm.type || '').toLowerCase()) ? 'handout' : 'entity';
               } catch { return 'entity'; }
             };
-            const cmds = sceneSaveCommands(scene, modelScene, session, { kindOf });
+            // a new scene's file name steers clear of every note's name (the place it was made at, above all)
+            const idx = indexNow();
+            const stemTaken = (stem) => Boolean(idx && (idx.byFile(stem) || idx.isAmbiguous(stem)));
+            const cmds = sceneSaveCommands(scene, modelScene, session, { kindOf, stemTaken });
             const rev = fingerprint({ ...scene, savedTo: scene.savedTo || true }); // the name stays out once a note is made
-            const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog, onCreated: (p) => dispatch(p) });
+            // a new note and its package are one batch: refused, nothing is written and the scene stays unsaved
+            const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog });
             if (!r.ok) { json(res, 409, { error: r.error }); return; }
             dispatch(r.path, rev);
             const left = cmds.notWritten && cmds.notWritten.length ? `not written: ${cmds.notWritten.join(', ')} (a hub place's block has no Situation line)` : null;

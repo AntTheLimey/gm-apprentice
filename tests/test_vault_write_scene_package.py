@@ -3,6 +3,7 @@
 
 import io
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -190,6 +191,131 @@ class ScenePackage(unittest.TestCase):
         self.assertIn('"[[NPCs/Roy]]"', text)
         self.assertIn('"[[Meg]]"', text)
         self.assertIn('"[[Gone]]"', text)
+
+    def test_block_scalar_field_is_refused_not_mangled(self):
+        for shape in ("entities: >-\n  [[Roy]] and\n  [[Meg]]",
+                      "entities: |\n  [[Roy]]", 'entities: "[[Roy]]"',
+                      "entities: [\n  [[Roy]]\n]"):
+            self.vault = make_vault(self, HEAD.replace("entities: []", shape))
+            before = self.text()
+            code, out = self.run_cmd({"entities": ["Ann"]}, "--write")
+            self.assertEqual(code, 1, (shape, out))
+            self.assertIn("ERROR", out)
+            self.assertEqual(self.text(), before)
+        for ok in ("entities: [ ]", "entities: []  # crew",
+                   'entities:\n  - "[[Roy]]"  # first'):
+            self.vault = make_vault(self, HEAD.replace("entities: []", ok))
+            code, out = self.run_cmd({"entities": ["Ann"]}, "--write")
+            self.assertEqual(code, 0, (ok, out))
+            self.assertIn('"[[Ann]]"', self.text())
+
+    def test_folded_entities_refused_preview_and_write(self):
+        # Codex C3: a folded scalar holding a hand-written link
+        shape = "entities: >-\n  [[A|Witness: Alice]]"
+        self.vault = make_vault(self, HEAD.replace("entities: []", shape))
+        before = self.text()
+        for argv in ((), ("--write",)):
+            code, out = self.run_cmd({"entities": ["B"]}, *argv)
+            self.assertEqual(code, 1, out)
+            self.assertIn("entities is not a list", out)
+            self.assertNotIn("WOULD-ADD", out)
+            self.assertEqual(self.text(), before)
+
+    def test_column_zero_items_and_odd_scalars_refused(self):
+        cases = (("entities: []", 'entities:\n- "[[Roy]]"',
+                  {"entities": ["Ann"]}),
+                 ('backdrop: ""', "backdrop: >-\n  [[b.png]]",
+                  {"backdrop": "c.png"}),
+                 ("made_at: prep", "made_at: |\n  prep",
+                  {"made_at": "table"}))
+        for old, shape, pkg in cases:
+            self.vault = make_vault(self, HEAD.replace(old, shape))
+            before = self.text()
+            code, out = self.run_cmd(pkg, "--replace-backdrop", "--write")
+            self.assertEqual(code, 1, (shape, out))
+            self.assertEqual(self.text(), before)
+
+    def test_places_block_odd_shape_refused(self):
+        shape = 'places:\n  "[[Mill]]":\n    entities: >-\n      [[Roy]]'
+        self.vault = make_vault(self, HEAD.replace("places: {}", shape))
+        before = self.text()
+        code, out = self.run_cmd({"entities": ["Ann"]}, "--place", "Mill",
+                                 "--write")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.text(), before)
+
+    def test_lost_value_guard(self):
+        have = {"entities": ["[[A]]"], "hidden": ["[[H]]"], "tags": ["x"]}
+        vw.refuse_lost_values(have, {"entities": ["[[A]]", "[[B]]"],
+                                     "hidden": [], "tags": ["x"]},
+                              ["entities", "hidden"], ["[[H]]"], "n.md")
+        for after in ({"entities": [">-", "[[B]]"], "hidden": ["[[H]]"],
+                       "tags": ["x"]},
+                      {"entities": ["[[A]]"], "hidden": [], "tags": ["x"]},
+                      {"entities": ["[[A]]"], "hidden": ["[[H]]"]}):
+            with self.assertRaises(vw.WriteError):
+                vw.refuse_lost_values(have, after, ["entities", "hidden"],
+                                      [], "n.md")
+        # the reader takes a folded text for ">-": the lines still count
+        with self.assertRaises(vw.WriteError):
+            vw.refuse_lost_values(
+                {"entities": ">-"}, {"entities": [">-", "[[B]]"]},
+                ["entities"], [], "n.md",
+                ["entities: >-", "  [[A|Witness: Alice]]"],
+                ["entities:", '  - ">-"', '  - "[[B]]"'])
+
+    def test_unhide_removes_only_those_links(self):
+        self.run_cmd({"hidden": ["Roy", "Meg"]}, "--write")
+        code, out = self.run_cmd({"unhide": ["Roy"], "entities": ["Roy"]},
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        text = self.text()
+        self.assertIn('hidden:\n  - "[[Meg]]"', text)
+        self.assertNotIn('hidden:\n  - "[[Roy]]"', text)
+        self.run_cmd({"unhide": ["Meg"]}, "--write")
+        self.assertIn("hidden: []", self.text())
+        self.run_cmd({"hidden": ["Ann"]}, "--place", "Mill", "--write")
+        self.run_cmd({"unhide": ["Ann"]}, "--place", "Mill", "--write")
+        self.assertNotIn("[[Ann]]", self.text())
+
+    def test_unhide_at_a_place_also_clears_the_scene_wide_hidden(self):
+        self.run_cmd({"hidden": ["Roy", "Meg"]}, "--write")
+        code, out = self.run_cmd({"entities": ["Roy"], "unhide": ["Roy"]},
+                                 "--place", "Mill", "--write")
+        self.assertEqual(code, 0, out)
+        text = self.text()
+        self.assertIn('hidden:\n  - "[[Meg]]"', text)
+        self.assertEqual(text.count('"[[Roy]]"'), 1, text)  # the block only
+        self.assertIn('      - "[[Roy]]"', text)
+
+    def test_an_odd_top_level_list_does_not_block_a_place_save(self):
+        self.vault = make_vault(self, HEAD.replace(
+            "entities: []", 'entities: "[[Roy]]"'))
+        code, out = self.run_cmd({"entities": ["Ann"]}, "--place", "Mill",
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('entities: "[[Roy]]"', self.text())
+
+    def test_a_picture_in_a_folder_keeps_its_vault_path(self):
+        pic = self.vault / "Pictures" / "quay.png"
+        pic.parent.mkdir(parents=True)
+        pic.write_bytes(b"x")
+        code, out = self.run_cmd({"handouts": ["Pictures/quay.png",
+                                               "Pictures/gone.png"],
+                                  "backdrop": "Pictures/quay.png"}, "--write")
+        self.assertEqual(code, 0, out)
+        text = self.text()
+        self.assertIn('"[[Pictures/quay.png]]"', text)
+        self.assertIn('backdrop: "[[Pictures/quay.png]]"', text)
+        self.assertIn('"[[gone.png]]"', text)
+
+    def test_picture_types_match_the_stage(self):
+        js = (REPO / "tools" / "publish" / "lib" / "run-sheet"
+              / "scene-save.js").read_text(encoding="utf-8")
+        found = re.search(r"const PICTURE_EXTS = \[([^\]]*)\]", js)
+        self.assertIsNotNone(found)
+        exts = tuple(re.findall(r"'([^']+)'", found.group(1)))
+        self.assertEqual(exts, vw.PICTURE_EXTS)
 
     def test_also_here_refused_with_a_place(self):
         code, out = self.run_cmd({"also_here": ["Raj"]}, "--place", "Mill")

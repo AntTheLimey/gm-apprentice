@@ -5135,6 +5135,9 @@ def cmd_scene_played(batch: Batch, args: argparse.Namespace,
 
 # --- scene-package ------------------------------------------------------------
 
+# The picture file types; scene-save.js's PICTURE_EXT is the same list
+# (a test compares them).
+PICTURE_EXTS = ("jpg", "jpeg", "png", "webp", "gif", "svg", "avif")
 PACKAGE_LISTS = ("entities", "hidden", "locations", "maps", "handouts")
 PLACE_LISTS = ("entities", "hidden", "maps", "handouts")
 MADE_AT = ("prep", "table")
@@ -5157,6 +5160,13 @@ def package_link(raw: Any, batch: Batch | None = None) -> str:
         name = name[:-3]
     if not name:
         raise WriteError(f"scene-package: {raw!r} names nothing")
+    if batch is not None and "/" in full and not full.lower().endswith(".md") \
+            and Path(full).suffix.lstrip(".").lower() in PICTURE_EXTS:
+        # a picture in a folder keeps its vault path: a bare file name is
+        # not looked for under every folder by every reader
+        here = (batch.vault / full).resolve()
+        if here.is_file() and here.is_relative_to(batch.vault.resolve()):
+            return f"[[{full}]]"
     if batch is not None and "/" in full:
         path = full if full.lower().endswith(".md") else full + ".md"
         same = batch.with_stem(name)
@@ -5182,6 +5192,97 @@ def field_lines(fm: list[str], field: str) -> list[str]:
             break
         out.append(ln)
     return out
+
+
+FLOW_LIST_RE = re.compile(r"^\[.*\]$")
+BLOCK_ITEM_RE = re.compile(r"^\s+- ")
+
+
+def _uncommented(line: str) -> str:
+    return line.split(" #", 1)[0].strip()
+
+
+def refuse_odd_shapes(fm: list[str], lists: Iterable[str],
+                      scalars: Iterable[str], rel: str) -> None:
+    """A list field round-trips only as an empty value, a flow list on one
+    line, or indented `- ` items; a scalar field only as one line. Any
+    other shape (a `>-` or `|` text, a single value, a flow list over
+    several lines, items at the key's own indent) would be rewritten
+    wrong and lose what it holds: refuse before anything is written."""
+    def refuse(field: str, shape: str) -> None:
+        raise WriteError(f"{rel}: its {field} is not {shape} scene-package "
+                         f"can rewrite; edit it by hand first")
+
+    for field in lists:
+        lines = field_lines(fm, field)
+        if not lines:
+            continue
+        value = _uncommented(lines[0][len(field) + 1:])
+        rest = [ln for ln in lines[1:] if _uncommented(ln)]
+        if value:
+            ok = bool(FLOW_LIST_RE.match(value)) and not rest
+        else:
+            ok = all(BLOCK_ITEM_RE.match(ln) for ln in rest)
+        if not ok:
+            refuse(field, "a list (a one-line [..] list or indented `- ` "
+                   "items)")
+    for field in scalars:
+        lines = field_lines(fm, field)
+        if not lines:
+            continue
+        value = _uncommented(lines[0][len(field) + 1:])
+        if value[:1] in (">", "|") or any(_uncommented(ln)
+                                          for ln in lines[1:]):
+            refuse(field, "a one-line value")
+
+
+def _items(value: Any) -> list[str]:
+    return [str(x) for x in (value if isinstance(value, list) else [value])
+            if x not in (None, "")]
+
+
+def _raw_targets(fm: list[str], field: str) -> set[str]:
+    """The link targets written anywhere in a field's lines, whatever
+    shape the frontmatter reader makes of them."""
+    text = " ".join(field_lines(fm, field))
+    if "[[" not in text:
+        return set()
+    return {nfc(t).casefold() for t in vl.link_targets(text)}
+
+
+def refuse_lost_values(have: dict[str, Any], after: dict[str, Any],
+                       touched: list[str], unhide: list[str],
+                       rel: str, fm_before: list[str] | None = None,
+                       fm_after: list[str] | None = None) -> None:
+    """The last guard before a preview reports clean: read back, the
+    proposed note holds every value the note had. A field the package
+    does not write is unchanged; a list it adds to keeps every item and
+    every link its lines held (but the people `unhide` takes off
+    `hidden`)."""
+    lost: list[str] = []
+    gone_hidden = {nfc(t).casefold() for t in vl.link_targets(unhide)}
+    if fm_before is not None and fm_after is not None:
+        for key in touched:
+            if key in PACKAGE_LISTS:
+                gone = (_raw_targets(fm_before, key)
+                        - _raw_targets(fm_after, key)
+                        - (gone_hidden if key == "hidden" else set()))
+                if gone:
+                    lost.append(f"{key} ({', '.join(sorted(gone))})")
+    for key, was in have.items():
+        if key not in touched:
+            if after.get(key) != was:
+                lost.append(key)
+        elif key in PACKAGE_LISTS:
+            missing = [x for x in _items(was)
+                       if x not in _items(after.get(key))
+                       and not (key == "hidden"
+                                and not _without_links([x], unhide))]
+            if missing and not any(x.startswith(f"{key} (") for x in lost):
+                lost.append(f"{key} ({', '.join(missing)})")
+    if lost:
+        raise WriteError(f"{rel}: writing the package would lose "
+                         f"{'; '.join(lost)}; nothing written")
 
 
 def refuse_anchors(fm: list[str], fields: Iterable[str], rel: str) -> None:
@@ -5215,6 +5316,15 @@ def _add_links(have: list[str], new: list[str]) -> list[str]:
             seen |= targets(link)
             out.append(link)
     return out
+
+
+def _without_links(have: list[str], drop: list[str]) -> list[str]:
+    """`have` without the items whose link target is one of `drop`'s."""
+    gone: set[str] = set()
+    for link in drop:
+        gone |= {nfc(t).casefold() for t in vl.link_targets(link)}
+    return [x for x in have
+            if not ({nfc(t).casefold() for t in vl.link_targets(x)} & gone)]
 
 
 def read_places(fm: list[str], rel: str) -> dict[str, dict[str, Any]]:
@@ -5356,7 +5466,7 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     if not isinstance(pkg, dict):
         raise WriteError("scene-package: stdin must be a JSON object")
     unknown = sorted(set(pkg) - {*PACKAGE_LISTS, "backdrop", "made_at",
-                                 "also_here", "name"})
+                                 "also_here", "name", "unhide"})
     if unknown:
         raise WriteError(f"scene-package: unknown field(s) "
                          f"{', '.join(unknown)}")
@@ -5395,16 +5505,25 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     eol = "\r\n" if lines[0].endswith("\r\n") else "\n"
     fm = [ln.rstrip("\r\n") for ln in lines[1:end]]
     have = vl.extract_frontmatter(note) or {}
-    touched = [f for f in PACKAGE_LISTS if new[f]]
-    if backdrop:
+    unhide_raw = pkg.get("unhide") or []
+    if not isinstance(unhide_raw, list):
+        raise WriteError("scene-package: unhide must be a list")
+    unhide = [package_link(x, batch) for x in unhide_raw]
+    # the top-level fields this writes; with --place, the lists go in the
+    # place's block, and only an unhide reaches the top-level `hidden`
+    touched = ([f for f in PACKAGE_LISTS if new[f]
+                or (f == "hidden" and unhide)] if place is None
+               else ["places"] + (["hidden"] if unhide else []))
+    if backdrop and place is None:
         touched.append("backdrop")
-    if place is not None:
-        touched.append("places")
     if made_at:
         touched.append("made_at")
     if pkg.get("name"):
         touched.append("name")
     refuse_anchors(fm, touched, rel)
+    refuse_odd_shapes(fm, [f for f in touched if f in PACKAGE_LISTS],
+                      [f for f in touched
+                       if f in ("backdrop", "made_at", "name")], rel)
     changes: list[str] = []
 
     def merge(old: list[str], field: str) -> list[str]:
@@ -5415,15 +5534,22 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
 
     if place is None:
         for field in PACKAGE_LISTS:
-            if not new[field]:
+            if not new[field] and not (field == "hidden" and unhide):
                 continue
-            was = have.get(field)
-            old = [str(x) for x in (was if isinstance(was, list) else [was])
-                   if x not in (None, "")] if was else []
+            old = _items(have.get(field))
             merged = merge(old, field)
-            if len(merged) > len(old):
-                set_block(fm, field, "",
-                          [f"  - {vl.yaml_scalar(x)}" for x in merged])
+            if field == "hidden" and unhide:
+                kept = _without_links(merged, unhide)
+                if len(kept) < len(merged):
+                    changes.append("hidden - " + ", ".join(
+                        x for x in merged if x not in kept))
+                merged = kept
+            if merged != old:
+                if merged:
+                    set_block(fm, field, "",
+                              [f"  - {vl.yaml_scalar(x)}" for x in merged])
+                else:
+                    set_block(fm, field, "[]")
         was_bd = str(have.get("backdrop") or "").strip()
         if backdrop and was_bd != backdrop:
             if was_bd and not args.replace_backdrop:
@@ -5448,6 +5574,12 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
             if merged[len(old):]:
                 changes.append(f"places {key} {field} + "
                                f"{', '.join(merged[len(old):])}")
+            if field == "hidden" and unhide:
+                kept = _without_links(merged, unhide)
+                if len(kept) < len(merged):
+                    changes.append(f"places {key} hidden - " + ", ".join(
+                        x for x in merged if x not in kept))
+                merged = kept
             data[field] = merged
         was_bd = data.get("backdrop") or ""
         if backdrop and was_bd != backdrop:
@@ -5461,6 +5593,18 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
                                f"places {key} backdrop {backdrop}")
         if changes:
             set_block(fm, "places", *places_block(places))
+        # shown at the place, a person hidden for the whole scene is no
+        # longer hidden either: the reader joins both lists
+        old = _items(have.get("hidden"))
+        kept = _without_links(old, unhide)
+        if len(kept) < len(old):
+            changes.append("hidden - " + ", ".join(
+                x for x in old if x not in kept))
+            if kept:
+                set_block(fm, "hidden", "",
+                          [f"  - {vl.yaml_scalar(x)}" for x in kept])
+            else:
+                set_block(fm, "hidden", "[]")
     if made_at and str(have.get("made_at") or "").strip() != made_at:
         set_block(fm, "made_at", made_at)
         changes.append(f"made_at {made_at}")
@@ -5472,8 +5616,11 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     if not changes:
         batch.row("SKIP", rel, "", "package already there")
         return
-    batch.put(rel, "---" + eol + eol.join(fm) + eol + "---" + eol
-              + "".join(body))
+    text_out = "---" + eol + eol.join(fm) + eol + "---" + eol + "".join(body)
+    refuse_lost_values(have, vl.extract_frontmatter(text_out) or {},
+                       touched, unhide, rel,
+                       [ln.rstrip("\r\n") for ln in lines[1:end]], fm)
+    batch.put(rel, text_out)
     for change in changes:
         batch.row("WOULD-ADD", rel, "", change)
 
@@ -6192,19 +6339,23 @@ def build_parser() -> argparse.ArgumentParser:
         "scene-package", help="add a scene's package to its note",
         formatter_class=raw, description=(
             "Reads JSON on stdin: {locations, entities, maps, handouts,\n"
-            "backdrop, made_at, also_here, hidden, name} (names or paths; also_here:\n"
-            "with no note, added to the Situation line). Adds the links the scene\n"
-            "lacks as [[Stem]] (a picture as [[file.svg]]); never removes.\n"
-            "A list is written in block form (items kept verbatim; a flow\n"
-            "list or a comment on its key is not kept). hidden: people in\n"
-            "the scene the players are not shown. An existing backdrop is\n"
-            "kept unless --replace-backdrop. A note sharing its name with\n"
-            "another keeps its folder in the link ([[Folder/Name]]). A field\n"
-            "using a YAML anchor or alias is refused, nothing written.\n"
-            "name: the title as typed when\n"
-            "the file name had to drop characters.\n"
-            "--place puts entities, hidden, maps, handouts and backdrop in\n"
-            "places[\"[[Place]]\"] instead of the top level."))
+            "backdrop, made_at, also_here, hidden, unhide, name} (names or\n"
+            "paths; also_here: with no note, added to the Situation line).\n"
+            "Adds the links the scene lacks as [[Stem]] (a picture as\n"
+            "[[file.png]], or [[Folder/file.png]] for one in a folder);\n"
+            "never removes, but unhide takes its people off hidden (with\n"
+            "--place, off the place's and the scene's). A list is written\n"
+            "in block form (items kept verbatim; a flow list or a comment\n"
+            "on its key is not kept). An existing backdrop is kept unless\n"
+            "--replace-backdrop. A note sharing its name with another\n"
+            "keeps its folder in the link ([[Folder/Name]]). Refused,\n"
+            "nothing written: a field it writes using a YAML anchor or\n"
+            "alias, or in a shape it cannot rewrite (a list as >- or |\n"
+            "text, one value, or over several lines), or a result that\n"
+            "would lose a value the note had. name: the name shown, when\n"
+            "it is not the file name (set once). --place puts entities,\n"
+            "hidden, maps, handouts and backdrop in places[\"[[Place]]\"]\n"
+            "instead of the top level."))
     pk.add_argument("--scene", required=True,
                     help="the scene note's name, or its vault-relative path")
     pk.add_argument("--place", help="a hub scene's place note")

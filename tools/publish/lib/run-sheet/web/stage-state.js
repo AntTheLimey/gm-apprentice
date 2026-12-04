@@ -132,6 +132,8 @@
       for (const n of list(a.things)) add(c.things, n);
       if (str(a.backdrop)) c.backdrop = a.backdrop;
       if (str(a.place)) c.place = a.place;
+      // a scene that is already a note: the package seeded is the one saved, so only later edits read as unsaved
+      if (str(a.savedTo)) { c.savedTo = a.savedTo; c.savedRev = fingerprint(c); }
       if (!isUp(s, a.key)) return;
       for (const n of c.people) if (!c.hidden.includes(n)) SH.show(s, { group: a.key, note: n, on: true }, at);
       if (c.backdrop) { SH.backdrop(s, { group: a.key, note: c.backdrop }, at); SH.placeOff(s, { group: a.key, on: false }, at); }

@@ -821,8 +821,12 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const ls = pt.links(t);
       return ls.length ? ls : (t.trim() ? [t.trim()] : []);
     });
-    // a link as the package holds it: the note's path, else the target as written (a picture file)
-    const refOf = (t) => index.resolve(t) || String(t).replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim();
+    // a link as the package holds it: the note's path, else the picture file it finds (by its vault path, or by name in
+    // the pictures folder), else the target as written
+    const refOf = (t) => {
+      const bare = String(t).replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim();
+      return index.resolve(t) || (typeof index.picture === 'function' && index.picture(bare)) || bare;
+    };
     const refs = (v) => targets(v).map(refOf).filter(Boolean);
     const personOf = (note, name, count = 1) => ({ note, name: name || (note ? stemOf(note) : ''), count });
     const sceneName = (n) => {
@@ -932,6 +936,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
           handouts: pk.handouts,
           backdrop: pk.backdrop,
           sceneNote: n,
+          savedTo: n, // a carried-over scene is already a note: the Stage updates it, never makes it again
         });
       }
     } catch (err) {

@@ -74,7 +74,10 @@ scene: `=== scene-new --chapter C --title T`, then
 `entities` (the ones marked hidden to `hidden`), the place to
 `locations` (`--place` for a hub place), `made_at: table`; `things`
 (items, maps, handouts mixed) sorted into `entities`/`maps`/`handouts`
-by reading each note.
+by reading each note. A scene listed as "already a note, update it"
+(then its path) was saved and changed since: no `scene-new`, only
+`=== scene-package --scene "<that path>"` with its package, the people
+not marked hidden also in `unhide`.
 Leave the index body alone: handoffs and notes for next session go in
 this Wrap-Up's GM Notes.
 

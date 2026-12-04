@@ -38,16 +38,21 @@ after(async () => {
 // chapter's Scenes folder (type: scene, made_at: table) as the script does; `refuse` names a subcommand whose preview refuses.
 function fakeSaver(vault, { refuse = null } = {}) {
   const calls = [];
-  const run = async (cmd) => {
+  const run = async (cmd, stdin) => {
     calls.push(cmd);
     const sub = cmd[cmd.indexOf('vault-write') + 2];
     const write = cmd.includes('--write');
-    if (refuse && refuse === sub && !write) return { ok: false, refused: true, why: 'a note by that name already exists' };
-    if (sub === 'scene-new' && write) {
-      const title = cmd[cmd.indexOf('--title') + 1];
+    // a batch's commands are its `=== <command>` lines; a new scene and its package come as one
+    const subs = sub === 'batch' ? [...String(stdin).matchAll(/^=== (\S+)/gm)].map((m) => m[1]) : [sub];
+    if (refuse && subs.includes(refuse) && !write) return { ok: false, refused: true, why: 'a note by that name already exists' };
+    if (subs.includes('scene-new') && write) {
+      const m = /--title ('(?:[^']|'\\'')*'|\S+)/.exec(String(stdin));
+      const title = m[1].startsWith("'") ? m[1].slice(1, -1).replace(/'\\''/g, "'") : m[1];
       const rel = `Chapters/Chapter 1/Scenes/${title}.md`;
       fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
-      fs.writeFileSync(path.join(vault, rel), `---\ntype: scene\nname: ${title}\nmade_at: table\nstatus: draft\n---\n\n# ${title}\n`);
+      const pkg = String(stdin).split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l))[0] || {};
+      const name = pkg.name || title; // the package's name, when the file name had to differ
+      fs.writeFileSync(path.join(vault, rel), `---\ntype: scene\nname: ${JSON.stringify(name)}\nmade_at: table\nstatus: draft\n---\n\n# ${name}\n`);
       return { ok: true, out: `CREATED\t${rel}\t\tscene template\n` };
     }
     return { ok: true, out: '' };
@@ -584,6 +589,7 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
       await settled(page);
       const st = await server(run);
       assert.strictEqual(st.scenes[s.sel].made, 'table');
+      assert.strictEqual(st.scenes[s.sel].place, place, 'it holds its place from the start: a rename and a save before ▶ keep it');
       assert.ok(!upOn(st, s.sel));
       // ▶ puts it up at its place
       await tap(page, `[data-go=${q(s.sel)}]`);
@@ -1008,7 +1014,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         assert.ok(/^Chapters\/Chapter 1\/Scenes\/.+\.md$/.test(st.scenes[key].savedTo), st.scenes[key].savedTo);
         assert.ok(st.scenes[key].savedRev, 'the package written is remembered');
         const subs = run.runSceneSave.calls.map((c) => `${c[c.indexOf('vault-write') + 2]}${c.includes('--write') ? ' --write' : ''}`);
-        assert.deepStrictEqual(subs, ['scene-new', 'scene-new --write', 'scene-package', 'scene-package --write'], 'each previewed, then written');
+        assert.deepStrictEqual(subs, ['batch', 'batch --write'], 'the new note and its package: one batch, previewed, then written');
         assert.ok(fs.existsSync(path.join(run.vault, st.scenes[key].savedTo)));
         // a rename is not a change to what was saved
         await tap(page, '#dPen');
@@ -1025,7 +1031,8 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         await tap(page, '#dSave');
         await page.waitFor('/✓ Saved to .* · Save again/.test(document.getElementById("dSave").textContent)');
         const after = run.runSceneSave.calls.map((c) => c[c.indexOf('vault-write') + 2]);
-        assert.strictEqual(after.filter((x) => x === 'scene-new').length, 2, 'only the first save made the note');
+        assert.strictEqual(after.filter((x) => x === 'batch').length, 2, 'only the first save made the note');
+        assert.deepStrictEqual(after.slice(2), ['scene-package', 'scene-package'], 'the second save only packages it');
         // Save again, nothing changed: still saved, and it writes again
         const n = run.runSceneSave.calls.length;
         await tap(page, '#dSave');
@@ -1070,6 +1077,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       assert.strictEqual(carried.made, 'table');
       assert.match(carried.key, /^sn-/);
       assert.match(carried.sceneNote, /Scenes\/.+\.md$/);
+      assert.strictEqual(carried.savedTo, carried.sceneNote, 'already a note: the Stage updates it, never makes it again');
     });
 
     it('a picture file name with an apostrophe still draws in the preview; a person is not offered as a backdrop', async () => {
