@@ -22,7 +22,7 @@
 // An option left out takes its default; one passed as `undefined` overrides the default with undefined (Object.assign),
 // so pass a page's own or leave the key out.
 //
-// create() returns { update, render, focusTo, focusKey, drawing(), pressing(), drafts(), isEcho(ev) }.
+// create() returns { update, render, focusTo, focusKey, drawing(), pressing(), isEcho(ev) }.
 (function () {
   if (typeof window === 'undefined') return;
   function create(opts) {
@@ -170,7 +170,6 @@
       drawing: () => drawing,
       // a press of the main button is held (its redraws wait for the release)
       pressing: () => press.on,
-      drafts: () => drafts,
     };
   }
   window.RunSheetRedraw = { create };
