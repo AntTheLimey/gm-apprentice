@@ -137,3 +137,48 @@ describe('keeperPictures: one identity per picture', () => {
     }
   });
 });
+
+// A same-named copy (Codex C2, PRENTICE I1): a Keeper map's bare embed is held as every file a reader could open for
+// that name, the one beside the note or at the root and the one in the pictures folder alike. A name with a folder
+// never falls back to its bare name (Codex minor), and a root picture's identity stays that file (PRENTICE M4).
+describe('keeperPictures: a bare embed holds every same-named copy', () => {
+  const vaultWith = (files) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-twin-'));
+    made.push(dir);
+    for (const [rel, text] of Object.entries(files)) {
+      fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), text === null ? makePng(8, 8) : text);
+    }
+    return buildIndex(dir);
+  };
+  const MAP = '---\ntype: document\ndoc_type: map\n---\n\n![[plate.png]]\n';
+  it('Maps/plate.png beside the map and _attachments/plate.png: both held', () => {
+    const idx = vaultWith({ 'Maps/Cellar (GM).md': MAP, 'Maps/plate.png': null, '_attachments/plate.png': null });
+    const k = keeperPictures({ notes: idx, shown: [], config: {} });
+    assert.strictEqual(idx.picture('plate.png'), '_attachments/plate.png', 'the name the Stage puts up');
+    assert.ok(k.has('Maps/plate.png') && k.has('_attachments/plate.png'), JSON.stringify([...k.pictures]));
+  });
+  it('a root plate.png and _attachments/plate.png: both held', () => {
+    const idx = vaultWith({ 'Maps/Cellar (GM).md': MAP, 'plate.png': null, '_attachments/plate.png': null });
+    const k = keeperPictures({ notes: idx, shown: [], config: {} });
+    assert.ok(k.has('plate.png') && k.has('_attachments/plate.png'), JSON.stringify([...k.pictures]));
+  });
+  it('a stale link with a folder holds no unrelated picture of its bare name', () => {
+    const idx = vaultWith({ 'Maps/Cellar (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[Old Maps/plate.png]] ![k](Old Maps/other.png)\n',
+      '_attachments/plate.png': null, '_attachments/other.png': null, 'plate.png': null });
+    const k = keeperPictures({ notes: idx, shown: [], config: {} });
+    assert.deepStrictEqual([...k.pictures], []);
+  });
+  it('a Markdown image path is read from its note\'s folder', () => {
+    const idx = vaultWith({ 'World/Maps/Cellar (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![k](sub/plate.png) ![k](../keep.png)\n',
+      'World/Maps/sub/plate.png': null, 'World/keep.png': null, '_attachments/plate.png': null });
+    const k = keeperPictures({ notes: idx, shown: [], config: {} });
+    assert.deepStrictEqual([...k.pictures].sort(), ['World/Maps/sub/plate.png', 'World/keep.png']);
+  });
+  it('a root picture\'s identity resolves to itself, never to a same-named attachment', () => {
+    const idx = vaultWith({ 'plate.png': null, '_attachments/plate.png': null, '_attachments/only.png': null });
+    assert.strictEqual(idx.picture('plate.png'), 'plate.png');
+    assert.strictEqual(idx.picture('_attachments/plate.png'), '_attachments/plate.png');
+    assert.strictEqual(idx.picture('only.png'), '_attachments/only.png', 'a bare name with no root file is the attachment');
+  });
+});

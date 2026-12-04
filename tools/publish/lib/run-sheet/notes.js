@@ -346,35 +346,41 @@ function buildIndex(vaultPath, { deps } = {}) {
     },
     // The picture a name or vault path names, as its one identity (above), or null. A path with a folder
     // (`Pictures/rook.png`, `./Pictures/rook.png`) is that file exactly (Codex I1: never a same-named picture in the
-    // pictures folder); a bare name (`rook.png`) is the one in the pictures folder by its name, else one at the
-    // vault's root. Never a folder the reader skips.
+    // pictures folder); a bare name (`rook.png`) is the file at the vault's root when there is one, else the one in
+    // the pictures folder by its name. Root first (PRENTICE M4): a root picture's identity is a bare name, and fed back
+    // here it must stay that file, never turn into a same-named attachment. Never a folder the reader skips.
     picture(name) {
       const n = cleanName(name).replace(/^\/+/, '');
       if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return null;
       const norm = path.posix.normalize(n);
-      if (!norm.includes('/')) {
-        const hit = attached()[norm];
-        if (hit) return identity(hit.sourcePath);
-      }
       const abs = inVault(norm);
-      return abs ? identity(abs) : null;
+      const exact = abs ? identity(abs) : null;
+      if (exact || norm.includes('/')) return exact;
+      const hit = attached()[norm];
+      return hit ? identity(hit.sourcePath) : null;
     },
     // Every picture an embed in note `from` might mean, as identities: the file by its vault path and by its path
-    // from the note's folder (`./plate.png`, `../_attachments/x.png`), else the one `picture` finds by name. The
-    // Keeper's hold reads embeds through this, so an embed is held as whichever file it could open (fail closed).
+    // from the note's folder (`./plate.png`, `../_attachments/x.png`: a Markdown image is read from its note's folder,
+    // and both readings are held, fail closed). A bare name (no folder once `./` is folded) also means the file at
+    // the root and the one in the pictures folder by its name, all of them at once (Codex C2, PRENTICE I1): `picture`
+    // and the site can each open a different one, so holding only one would serve the other. A name with a folder
+    // never falls back to its bare name (Codex minor): a stale `Old Maps/plate.png` holds no unrelated `plate.png`.
+    // The Keeper's hold reads embeds through this, so an embed is held as every file it could open.
     picturesFor(name, from) {
       const n = cleanName(name);
       if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return [];
       const out = new Set();
       const dir = typeof from === 'string' ? path.posix.dirname(from) : '.';
-      for (const rel of [n.replace(/^\/+/, ''), n.startsWith('/') ? null : path.posix.join(dir, n)]) {
-        const abs = rel ? inVault(rel) : null;
-        const id = abs ? identity(abs) : null;
-        if (id) out.add(id);
-      }
-      if (!out.size) {
-        const bare = self.picture(path.posix.basename(path.posix.normalize(n.replace(/^\/+/, ''))));
-        if (bare) out.add(bare);
+      const add = (abs) => { const id = abs ? identity(abs) : null; if (id) out.add(id); };
+      const vaultRel = n.replace(/^\/+/, '');
+      add(inVault(vaultRel));
+      if (!n.startsWith('/')) add(inVault(path.posix.join(dir, n)));
+      const norm = path.posix.normalize(vaultRel);
+      if (!norm.includes('/')) {
+        const hit = attached()[norm];
+        if (hit) add(hit.sourcePath);
+        const named = self.picture(norm);
+        if (named) out.add(named);
       }
       return [...out];
     },

@@ -1518,6 +1518,27 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/ffffffffffffffffffff')).status, 404, 'never issued');
   });
 
+  // A same-named copy (Codex C2, PRENTICE I1): a Keeper map embeds ![[quiet-face.png]] with a copy beside it (or at the
+  // root) and the attachment the Stage puts up by that name. Every copy is refused: /api/showable, backdrop, route.
+  for (const [layout, copy] of [['beside the map', 'Documents/quiet-face.png'], ['at the root', 'quiet-face.png']]) {
+    it(`a Keeper map's bare embed with a same-named copy ${layout}: the attachment and the copy are both refused`, async () => {
+      const vault = copyOf(PLAYERS);
+      fs.copyFileSync(path.join(vault, '_attachments', 'gate-map.png'), path.join(vault, ...copy.split('/')));
+      fs.writeFileSync(path.join(vault, 'Documents', 'Quiet Plate (GM).md'), '---\nname: Quiet Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[quiet-face.png]]\n');
+      const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+      await req(run.port, 'GET', '/api/model');
+      const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+      for (const p of ['_attachments/quiet-face.png', 'quiet-face.png', copy]) assert.strictEqual(await ask(p), false, p);
+      assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture still says yes');
+      for (const p of ['_attachments/quiet-face.png', 'quiet-face.png', copy]) assert.strictEqual(await backdropOf(run, p), null, `${p} never behind the panel`);
+      const beat = beatOf(run);
+      await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: QUIET, on: true }]);
+      const face = (await view(run)).panels[0].people[0].pic;
+      assert.match(face, /^\/players\/pic\/[0-9a-f]{20}$/, 'the id was issued');
+      assert.strictEqual((await req(run.port, 'GET', face)).status, 404, 'the attachment never serves');
+    });
+  }
+
   it('/api/showable: one identity per picture; a ./ spelling of a Keeper plate, a ../ escape and a missing file all say no', async () => {
     const run = await playersRun();
     const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
