@@ -254,6 +254,8 @@ tags: []
 ---
 type: scene
 chapter: "[[Chapter 1 - Title]]"
+name: ""                   # optional: the name shown (empty:
+                           # its first heading, else file name)
 status: planned            # planned | paused
                            # played | dropped
 played_in: []              # sessions, written by wrap-up

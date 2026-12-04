@@ -1,6 +1,7 @@
 ---
 type: scene
 chapter: "[[Chapter N - Title]]"
+name: ""                 # optional: the name shown, when not the file name (empty: its first heading, else its file name)
 status: planned          # planned | paused | played | dropped
 played_in: []            # sessions, written by wrap-up
 entities: []
