@@ -471,3 +471,22 @@ describe('the fight\'s notice is short (fix wave FV, C9)', { skip: browserSkip()
     });
   });
 });
+
+describe('the Table Log kept-aside notice shows on the Stage too (fix wave FV, C10)', { skip: browserSkip() }, () => {
+  it('a Table Log changed by hand is kept aside on the first write, and the Stage says where, as / does', async () => {
+    const LOG = `${S2}Session 02 - The Test - Table Log.md`;
+    const run = await pointsRun((v) => fs.appendFileSync(path.join(v, LOG), '\n- 20:00 A line the GM wrote by hand\n'));
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await openStage(page, run);
+      await page.waitFor('!!document.querySelector("#cards [data-pt]")');
+      await tap(page, '#cards [data-pt]');
+      const p = await until(page, 'p.notes.some((n) => /Table Log was changed/.test(n))');
+      const n = p.notes.find((x) => /Table Log was changed/.test(x));
+      assert.match(n, /^The Table Log was changed outside the sheet; the earlier text is kept at _meta\/table\/.*\.table-log-.*\.txt\.$/);
+      assert.ok(await page.evaluate('document.querySelector("#notices").textContent.includes("changed outside the sheet")'), 'on the page');
+      // a page opened afterwards hears it from the model's notices
+      await page.reload();
+      await until(page, 'p.ready && p.notes.some((n) => /Table Log was changed/.test(n))');
+    });
+  });
+});

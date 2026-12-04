@@ -139,7 +139,7 @@
     G.notes = G.notes.filter((n) => !String(n.id).startsWith('rf:'));
     if (G.notes.length !== before) renderNotes();
   }
-  const keptText = (p) => `The Table Log was changed outside the sheet; the earlier text is kept at ${p}.`;
+  const { keptText } = PC;
 
   // A new server (a restart, maybe after a crash before its write): what it answered but never saved
   // goes back to the head of the queue. `applied` drops any that did reach the disk (Review M2). Its revs

@@ -78,6 +78,8 @@
     serverIs(m.serverId);
     for (const n of m.notices || []) {
       if (n.kind === 'state-broken') note(n.text, { kind: 'bad', id: `broken:${n.path}` });
+      // a hand-changed Table Log kept aside: said here as on / (fix wave FV, C10)
+      else if (n.kind === 'record-kept') note(window.RunSheetPageCommon.keptText(n.path), { id: `kept:${n.path}` });
     }
     G.saveFailed = (m.notices || []).some((n) => n.kind === 'save-failing');
     for (const p of parts) if (p.onModel) safely(p, () => p.onModel(G.model));
@@ -256,6 +258,7 @@
       },
       saved: (d) => { saved(d.rev || 0); G.saveFailed = false; indicator(); },
       'save-failed': () => { G.saveFailed = true; indicator(); },
+      'record-kept': (d) => { if (d.path) note(window.RunSheetPageCommon.keptText(d.path), { id: `kept:${d.path}` }); },
       state: (d) => {
         if (d.clientId === G.clientId) return;
         if (typeof d.rev === 'number') G.heardRev = Math.max(G.heardRev, d.rev);

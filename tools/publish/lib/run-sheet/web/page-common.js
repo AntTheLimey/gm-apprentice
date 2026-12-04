@@ -163,5 +163,8 @@
     return { html, action: to ? s.move(to) : null, putBack: start };
   }
 
-  return { esc, stem, encodePath, picUrl, words, names, createArm, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, attachablePoints, groupLabel, groups, stranded };
+  // The notice when the server kept a hand-changed Table Log aside (`record-kept`): both GM pages say it (fix wave FV, C10)
+  const keptText = (p) => `The Table Log was changed outside the sheet; the earlier text is kept at ${p}.`;
+
+  return { esc, stem, encodePath, picUrl, words, names, createArm, keptText, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, attachablePoints, groupLabel, groups, stranded };
 }));
