@@ -387,8 +387,8 @@
       if (d.strandMove) { const a = stranded().action; if (a) { SP.dispatch(a); SP.focusTo(['#fNext', '#fPause'].find((k) => document.querySelector(k))); } return; }
       // none of the fight's panels up (fix wave FV, C2): its scene back up by the scene row's own ▶ (StageScenes.putUp)
       if (d.strandUp) {
-        const k = stranded().putBack;
-        if (k === d.strandUp && window.StageScenes) { window.StageScenes.putUp(k); SP.focusTo(['#strandMove', '#fNext', '#fPause'].find((x) => document.querySelector(x))); }
+        const { putBack: k, regroup } = stranded();
+        if (k === d.strandUp && window.StageScenes) { window.StageScenes.putUp(k); if (regroup) SP.dispatch(regroup); SP.focusTo(['#strandMove', '#fNext', '#fPause'].find((x) => document.querySelector(x))); }
         return;
       }
       const a = PC.pointMark(d, SP.state(), SP.derived().beats);

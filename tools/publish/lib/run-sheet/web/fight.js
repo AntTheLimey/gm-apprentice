@@ -1470,6 +1470,21 @@
       f.paused = !!a.on;
       say(s, f, at, f.paused ? 'Fight paused.' : 'Fight resumed.');
     },
+    // "Put back up" (Sol FS review, I): the panel the put-back opens answers to another key than the fight's (a hub the Plan
+    // cut down to one place answers to its beat's key). The fight's scene, groups, rows and backdrop go to the key it opened
+    // (`to`) from the ones it answers for (`from`), so the order rides on the panel that came up and Move is offered for a
+    // PC stranded elsewhere (page-common.js stranded's `regroup`)
+    fightRegroup(s, a) {
+      const f = running(s, a);
+      if (!f || typeof a.to !== 'string' || !a.to) return;
+      const from = (Array.isArray(a.from) ? a.from : []).filter((k) => typeof k === 'string' && k && k !== a.to);
+      if (!from.length) return;
+      const re = (k) => (from.includes(k) ? a.to : k);
+      f.groups = [...new Set((f.groups || []).map(re))];
+      if (typeof f.scene === 'string') f.scene = re(f.scene);
+      for (const r of f.rows || []) if (r && typeof r.group === 'string') r.group = re(r.group);
+      if (f.backdrop && typeof f.backdrop === 'object') f.backdrop = { ...f.backdrop, group: re(f.backdrop.group) };
+    },
     fightEnd(s, a, at) {
       const f = running(s, a);
       if (!f) return;

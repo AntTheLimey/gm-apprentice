@@ -274,8 +274,22 @@ describe('the stranded note\'s put-back key follows the current Plan', () => {
     const r = PC.stranded(m, state(), opts);
     assert.strictEqual(r.putBack, 'b-hub');
     assert.match(r.html, /data-strand-up="b-hub"/);
-    const s = RS.reduce(state(), { id: 'a3', type: 'openPanel', group: r.putBack }, '2026-12-04T10:02:00.000Z');
+    let s = RS.reduce(state(), { id: 'a3', type: 'openPanel', group: r.putBack }, '2026-12-04T10:02:00.000Z');
     assert.ok(SHOW.visibleGroups(m, s).groups.some((g) => g.key === 'b-hub'), 'the put-back panel is on the players\' screen');
+    // Sol FS review (I): past "the panel is visible": the put-back sends `regroup` with it, so the fight is the panel's
+    assert.deepStrictEqual(r.regroup, { type: 'fightRegroup', fight: 'f1', from: [chapel.key], to: 'b-hub' });
+    s = RS.reduce(s, { id: 'a4', ...r.regroup }, '2026-12-04T10:02:01.000Z');
+    assert.deepStrictEqual([s.fight.scene, s.fight.groups], ['b-hub', ['b-hub']]);
+    assert.deepStrictEqual(SHOW.visibleGroups(m, s, { fightGroupKeys: FM.fightGroupKeys }).fightGroups, ['b-hub'], 'the panel carries the order');
+    const after = PC.stranded(m, s, opts);
+    assert.match(after.html, /data-strand-move="1"/, 'Move is offered for Ada');
+    assert.doesNotMatch(after.html, /data-strand-up/, 'not "Put back up" again');
+    assert.deepStrictEqual(after.action && after.action.to.beat, 'b-hub');
+    s = RS.reduce(s, { id: 'a5', ...after.action }, '2026-12-04T10:03:00.000Z');
+    assert.strictEqual(PC.stranded(m, s, opts).html, '', 'moved: nobody stranded');
+  });
+  it('a hub of two places has nothing to regroup: the put-back key is the fight\'s own', () => {
+    assert.strictEqual(PC.stranded(plan([chapel, { key: 'b-hub.spot.ferry', name: 'Ferry' }]), state(), opts).regroup, null);
   });
   it('the chapel gone from its beat: the beat\'s key; a key in no beat is itself', () => {
     assert.strictEqual(PC.stranded(plan([{ key: 'b-hub.spot.yard', name: 'Yard' }, { key: 'b-hub.spot.ferry', name: 'Ferry' }]), state(), opts).putBack, 'b-hub');
