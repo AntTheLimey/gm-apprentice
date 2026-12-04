@@ -451,6 +451,47 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
     });
   });
 
+  // Stage fight plan, Task 7: a fight the Stage started from a scene has no beat (made at the table, or a night with no
+  // Plan), so "no longer in the Plan" would be false; the Stage's Fight hands over to the fight view as startFight does.
+  it('a Stage-shaped fight (a scene, no beat) shows its title and no "no longer in the Plan"; the Stage\'s hand-over focuses Start', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1`);
+      await settled(page);
+      const b = run.model.beats[0];
+      await page.click(`[id="beat:${b.key}"] [data-all]`);
+      await settled(page);
+      await page.waitFor(`document.querySelectorAll('[id="beat:${b.key}"] .pcb.on').length === 2`);
+      // what stage-fight.js start() sends, from a page script: the Stage's Fight button is not on `/`
+      const id = await page.evaluate(`(() => {
+        const RP = window.RunSheetPage;
+        const FM = window.RunSheetFightMath;
+        const id = RP.nextId();
+        const built = FM.rowsForFight({ model: RP.model(), derived: RP.derived(), state: RP.state(), beatKey: null, at: ${q(b.key)}, idBase: id });
+        for (const r of built.rows) if (r.kind === 'pc') r.in = r.group === ${q(b.key)};
+        RP.dispatch({ type: 'fightStart', beat: null, scene: 'improv-tiger-pit', title: 'The Tiger Pit', groups: [${q(b.key)}], rows: built.rows, thresholds: [], carried: {}, rules: RP.model().rules.fight });
+        window.RunSheetFightView.started(id);
+        return id;
+      })()`);
+      const p = await until(page, `p.fight && p.fight.id === ${q(id)} && p.saved === "Saved" && p.pending === 0`);
+      assert.ok(p.fight.rows.some((r) => r.note === ADA && r.in), 'Ada is in it');
+      const cut = await page.evaluate('(() => { const c = document.querySelector("#fightCut"); return c ? [c.className, c.querySelector("h2").textContent, c.textContent] : null; })()');
+      assert.ok(cut, 'the cut is drawn');
+      assert.strictEqual(cut[0], 'cut');
+      assert.match(cut[1], /⚔ The Tiger Pit/);
+      assert.doesNotMatch(cut[2], /no longer in the Plan/);
+      // D&D's rows have no panel boxes: focus goes to Start, never the page
+      assert.strictEqual(await page.evaluate('document.activeElement && document.activeElement.id'), 'fNext');
+      // and the fight runs: Start by a real click
+      await typeInit(page, p, { [ADA]: 15, [BEN]: 12 });
+      await page.click('#fRoll');
+      await until(page, 'p.fight.rows.filter((r) => r.in && r.kind !== "pc").every((r) => r.ini !== null)');
+      await page.click('#fNext');
+      await until(page, 'p.fight.round === 1');
+      assert.deepStrictEqual((await probe(page)).errors, []);
+    });
+  });
+
   it('End fight takes two clicks and opens the after-the-fight box', async () => {
     const run = await start();
     await withPage({ width: 1920, height: 1080 }, async (page) => {

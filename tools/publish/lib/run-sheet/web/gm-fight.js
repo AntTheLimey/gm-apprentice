@@ -35,6 +35,8 @@
   // D&D's, for a model with no words of its own
   // the entry box's refusal comes from the system (rules.words.entryInvalid); this is only for a model that has none
   const INVALID = 'Not a number the box takes';
+  // A status typed on a PC or ally row reaches the players word for word (Review L7): the `other…` box's placeholder
+  const OTHER_STATUS_PLACEHOLDER = 'other… (players see it as typed)';
 
   const ui = {
     fightId: null, peek: null, peekTurn: null,
@@ -754,7 +756,7 @@
     if (tg.gun) h += `<button type="button" class="tg ${r.gun ? 'on' : ''}" data-fgun="${esc(r.id)}" aria-pressed="${!!r.gun}" title="${esc(w.gunTitle || '')}">${esc(w.gun || 'gun')}</button>`;
     h += chips(r, view.bloodied.has(r.id));
     h += statusSelect(r);
-    if (ui.other[r.id]) h += `<input class="other" data-fother="${esc(r.id)}" placeholder="${esc(RP.OTHER_STATUS_PLACEHOLDER)}" autocomplete="off" aria-label="A status for ${esc(r.gmName)}, typed">`;
+    if (ui.other[r.id]) h += `<input class="other" data-fother="${esc(r.id)}" placeholder="${esc(OTHER_STATUS_PLACEHOLDER)}" autocomplete="off" aria-label="A status for ${esc(r.gmName)}, typed">`;
     if (r.kind === 'foe') h += `<button type="button" class="tg ${r.out ? 'on' : ''}" data-fout="${esc(r.id)}" aria-pressed="${!!r.out}">${r.out ? 'Back in' : 'Out'}</button>`;
     // one more of this note (Stage Task 13): a numbered copy with the same note, portrait and figures
     if (r.kind === 'foe' && r.note) h += `<button type="button" class="tg fmore" data-fmore="${esc(r.id)}" title="${esc(`One more ${r.name}: a numbered copy with the same figures`)}" aria-label="${esc(`One more ${r.name}`)}">+1</button>`;
@@ -2704,6 +2706,9 @@
     const f = d.fight;
     const b = d.beats.find((x) => x.key === f.beat);
     const jots = jotsHTML(d, f);
+    // a fight from a Stage scene with no beat (made at the table, or a night with no Plan) has no beat to lose: its
+    // title and jots, never "no longer in the Plan"
+    if (!b && f.scene) return `<div class="cut" id="fightCut"><h2>⚔ ${esc(f.title)}</h2>${jots}</div>`;
     if (!b) return `<div class="cut gone" id="fightCut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
     const lit = f.view.lit;
     let h = `<div class="cut" id="fightCut"><h2>⚔ ${esc(b.title)} <a class="lk" data-pane="beat" title="The whole beat in this pane">full beat ↓</a></h2>`;
@@ -3826,4 +3831,19 @@
   });
 
   RP.parts.push(part);
+  // A fight started, or rows joined, by another view of the page (the Stage's Fight, stage-fight.js): what startFight
+  // does after its dispatches. `ui.mine` for the two-window race note, the pane at its top, focus on the first blank
+  // row's panel box, else Start (never the page).
+  window.RunSheetFightView = {
+    started(id) {
+      ui.mine = id;
+      RP.ui.pane = 'cut';
+      RP.paneTop();
+      const g = state().fight;
+      if (g && g.id === id) pickBlank(g.rows.map((r) => r.id));
+      const a = document.activeElement;
+      if (!a || a === document.body || !a.isConnected) RP.focusTo('#fNext');
+    },
+    joined(ids) { if (ids && ids.length) pickBlank(ids); },
+  };
 }());
