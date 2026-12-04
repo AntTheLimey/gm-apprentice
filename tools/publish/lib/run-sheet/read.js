@@ -885,11 +885,15 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         const base = packageOf(nfm);
         const rows = rowsFor(b);
         const placeBlocks = placesOf(nfm);
+        // A place's block, by the note its key names (the writer keys it by the place's path). A key that names no note
+        // matches a spot of that name with no note; a key that names several notes (an older `[[Quay]]` once a second
+        // Quay was added) matches none, so its shown list lifts no hold anywhere (fail closed).
         const blockFor = (spot) => {
           for (const k of Object.keys(placeBlocks)) {
             const t = pt.links(k)[0] || k;
             const hit = index.resolve(t);
-            if ((hit && hit === spot.note) || (!hit && norm(t) === norm(spot.name))) return placeBlocks[k] && typeof placeBlocks[k] === 'object' ? placeBlocks[k] : {};
+            const byName = !hit && !index.isAmbiguous(t) && !spot.note && norm(t) === norm(spot.name);
+            if ((hit && hit === spot.note) || byName) return placeBlocks[k] && typeof placeBlocks[k] === 'object' ? placeBlocks[k] : {};
           }
           return {};
         };

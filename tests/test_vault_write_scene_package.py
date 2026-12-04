@@ -81,6 +81,55 @@ class ScenePackage(unittest.TestCase):
         self.assertIn('backdrop: "[[b.png]]"', text)
         self.assertIn("entities: []", text.split("places:")[0])
 
+    def write(self, rel, text):
+        path = self.vault / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_a_place_note_keys_its_block_by_path(self):
+        # Codex: a block keyed by name would also be read for a second
+        # Quay added later; the place's path names only this one
+        self.write("Locations/Quay.md", "---\ntype: location\n---\n")
+        for place in ("Locations/Quay.md", "[[Quay]]", "quay"):
+            with self.subTest(place=place):
+                code, out = self.run_cmd({"entities": ["Roy"]}, "--place",
+                                         place, "--write")
+                self.assertEqual(code, 0, out)
+                self.assertIn('  "[[Locations/Quay]]":\n', self.text())
+                self.assertEqual(self.text().count("Quay]]\":"), 1)
+
+    def test_an_older_name_key_is_kept_while_the_name_is_unique(self):
+        self.write("Locations/Quay.md", "---\ntype: location\n---\n")
+        (self.vault / SCENE).write_text(HEAD.replace(
+            "places: {}", 'places:\n  "[[Quay]]":\n    entities:\n'
+            '      - "[[Ann]]"'), encoding="utf-8")
+        code, out = self.run_cmd({"entities": ["Roy"]}, "--place",
+                                 "Locations/Quay.md", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('  "[[Quay]]":\n    entities:\n      - "[[Ann]]"\n'
+                      '      - "[[Roy]]"\n', self.text())
+        self.assertNotIn("Locations/Quay", self.text())
+        # a second Quay: the old key names neither, so a save makes the
+        # path key and leaves the old block alone
+        self.write("Old/Quay.md", "---\ntype: location\n---\n")
+        code, out = self.run_cmd({"entities": ["Bo"]}, "--place",
+                                 "Locations/Quay.md", "--write")
+        self.assertEqual(code, 0, out)
+        old = self.text().split('"[[Locations/Quay]]":')[0]
+        self.assertNotIn("[[Bo]]", old)
+        self.assertIn('"[[Locations/Quay]]":\n    entities:\n'
+                      '      - "[[Bo]]"', self.text())
+
+    def test_a_place_name_two_notes_share_is_refused(self):
+        for rel in ("Locations/Quay.md", "Old/Quay.md"):
+            self.write(rel, "---\ntype: location\n---\n")
+        before = self.text()
+        code, out = self.run_cmd({"entities": ["Roy"]}, "--place", "Quay",
+                                 "--write")
+        self.assertEqual(code, 1, out)
+        self.assertIn("pass its path", out)
+        self.assertEqual(self.text(), before)
+
     def test_two_existing_places_survive_a_third(self):
         for place in ("Old Quay", "Mill"):
             self.run_cmd({"entities": [f"Who at {place}"],

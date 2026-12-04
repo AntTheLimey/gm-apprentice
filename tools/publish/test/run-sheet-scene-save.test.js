@@ -444,6 +444,32 @@ describe('what is saved, and read back', () => {
     assert.match(fs.readFileSync(path.join(vault, NOTE), 'utf8'), /^hidden:\n {2}- "\[\[Brother Ash\]\]"$/m, 'the scene-wide hold is kept');
   });
 
+  // Codex fix-wave 2: a place's block is keyed by the place note's path, and a key two notes share applies to neither
+  it('a place block is keyed by path; an older bare key works while unique, and a second Gate House added later inherits nothing', async () => {
+    const vault = copy();
+    const planPath = path.join(vault, PLAN);
+    const plan = fs.readFileSync(planPath, 'utf8').replace('### Scene 3: Dawn (hub)', '### [[Dawn Camp]] (hub)');
+    fs.writeFileSync(planPath, plan);
+    const head = '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nentities: []\nhidden:\n  - "[[Brother Ash]]"\nmaps: []\nhandouts: []\n';
+    fs.writeFileSync(path.join(vault, NOTE), `${head}places: {}\n---\n\nDawn.\n`);
+    const hubOf = () => readRunSheet(vault, PLAN).scenes.filter((x) => x.hub && x.sceneNote === NOTE);
+    // the writer keys a new block by the place's path
+    const ms = hubOf().find((x) => x.place === 'Locations/The Gate House.md');
+    const r = await saveScene(sceneSaveCommands(scene({ made: 'prep', people: [ASH] }), ms, other), { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    assert.match(fs.readFileSync(path.join(vault, NOTE), 'utf8'), /^ {2}"\[\[Locations\/The Gate House\]\]":$/m);
+    // an older note's bare key: it still applies while the name is unique
+    fs.writeFileSync(path.join(vault, NOTE), `${head}places:\n  "[[The Gate House]]":\n    shown:\n      - "[[Brother Ash]]"\n---\n\nDawn.\n`);
+    assert.deepStrictEqual(hubOf().find((x) => x.place === 'Locations/The Gate House.md').hidden, []);
+    // prep adds a second Gate House and links both by path: the bare key names neither, so both keep the hold
+    fs.mkdirSync(path.join(vault, 'Elsewhere'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Elsewhere', 'The Gate House.md'), '---\ntype: location\n---\n');
+    fs.writeFileSync(planPath, plan.replace('**[[The Gate House]]**', '**[[Locations/The Gate House]]**').replace('**[[The Chapel Yard]]**', '**[[Elsewhere/The Gate House]]**'));
+    const two = hubOf().filter((x) => /The Gate House\.md$/.test(x.place || ''));
+    assert.strictEqual(two.length, 2, JSON.stringify(hubOf().map((x) => x.place)));
+    for (const spot of two) assert.deepStrictEqual(spot.hidden, [ASH], `${spot.place} inherits no shown list`);
+  });
+
   it('a path that leaves the vault is refused, not read', async () => {
     const run = await start();
     await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }, { type: 'sceneAdd', key: 'sn-1', note: '../../etc/hosts', kind: 'thing' }]);

@@ -5407,8 +5407,9 @@ def _unquote(token: str) -> str:
     return re.sub(r'\\(["\\])', r"\1", token[1:-1])
 
 
-def _reader_link_table(batch: Batch) -> dict[str, str]:
-    """Link key (NFC, case-folded) -> the note it opens, as the Stage's
+def _reader_link_table(batch: Batch) -> tuple[dict[str, str], set[str]]:
+    """(link key (NFC, case-folded) -> the note it opens; the file names
+    several live notes share, which open none), as the Stage's
     reader builds it (tools/publish/lib/run-sheet/notes.js): only notes
     outside the folders that reader leaves out (`vl.run_sheet_left_out`:
     dot folders such as `.trash`, `_archive`, `_Templates`...); a file
@@ -5460,23 +5461,24 @@ def _reader_link_table(batch: Batch) -> dict[str, str]:
             k = text_identity(str(name).strip())
             if k and k not in table and k not in ambiguous:
                 table[k] = rel
-    return table
+    return table, ambiguous
 
 
-def note_identity(batch: Batch) -> Callable[[str], str]:
+def note_identity(batch: Batch, links: tuple[dict[str, str], set[str]]
+                  | None = None) -> Callable[[str], str]:
     """A link target as the note it names, as the Stage's reader resolves
     it (`_reader_link_table`: a copy in `.trash` or `_archive` is no
     second note, and a note's alias names it). A target that names no
     one note is compared as text, so two spellings of one note count as
     one and two notes are never taken for each other."""
-    table: dict[str, str] = {}
+    table: dict[str, str] = dict(links[0]) if links else {}
 
     def ident(target: str) -> str:
         t = text_identity(target.replace("\\", "/").strip().strip("/"))
         if not t or Path(t).suffix.lstrip(".") in PICTURE_EXTS:
             return t
         if not table:
-            table.update(_reader_link_table(batch) or {"": ""})
+            table.update(_reader_link_table(batch)[0] or {"": ""})
         hit = table.get(t.removesuffix(".md"))
         return "note:" + text_identity(hit) if hit else t
     return ident
@@ -5679,8 +5681,22 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
         raise WriteError("scene-package: backdrop must be text")
     backdrop = package_link(backdrop, batch) if backdrop.strip() else ""
     place = None
+    links = None
     if args.place:
-        place = package_link(args.place, batch)
+        # a place's block is keyed by the place note's vault path
+        # (`[[Locations/Quay]]`), so a second Quay added later never reads
+        # this one's block; a place that is no note keeps its name
+        links = _reader_link_table(batch)
+        target = re.split(r"[|#^]", bare_link(args.place), maxsplit=1)[0]
+        target = target.replace("\\", "/").strip().strip("/")
+        hit = links[0].get(text_identity(target).removesuffix(".md"))
+        if hit:
+            place = f"[[{hit[:-3]}]]"
+        elif text_identity(Path(target).stem) in links[1] and "/" not in target:
+            raise WriteError(f"scene-package: --place {args.place!r} names "
+                             f"several notes; pass its path")
+        else:
+            place = package_link(args.place, batch)
         if new["locations"] or made_at or also or pkg.get("name"):
             raise WriteError("scene-package: with --place, locations, "
                              "made_at, also_here and name belong to the "
@@ -5698,7 +5714,7 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     if not isinstance(unhide_raw, list):
         raise WriteError("scene-package: unhide must be a list")
     unhide = [package_link(x, batch) for x in unhide_raw]
-    ident = note_identity(batch)
+    ident = note_identity(batch, links)
     was_hidden = _items(have.get("hidden"))
     # who an unhide takes off the top-level `hidden` (none: it is not
     # touched, so a hand-written shape there still saves)
@@ -5760,8 +5776,16 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
             changes.append(f"name {name}")
     else:
         places = read_places(fm, rel)
+        # the block already there for this place: its key as written, or
+        # an older key by name that still names this one note (a name two
+        # notes share names neither, so its block is left alone)
+        want = {ident(t) for t in vl.link_targets(place)}
         key = next((k for k in places
-                    if nfc(k).casefold() == nfc(place).casefold()), place)
+                    if nfc(k).casefold() == nfc(place).casefold()),
+                   next((k for k in places if want and want ==
+                         {ident(t) for t in vl.link_targets(k)}
+                         and all(x.startswith("note:") for x in want)),
+                        place))
         data = places.setdefault(key, {})
         for field in PLACE_LISTS:
             old = data.get(field) or []
