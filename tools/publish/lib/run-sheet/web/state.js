@@ -301,6 +301,8 @@
       for (const m of ['points', 'loot']) for (const k of Object.keys(s[m])) if (under(k)) delete s[m][k];
       for (const [pc, p] of Object.entries(s.positions)) if (p.beat === a.key) delete s.positions[pc];
       s.jots = s.jots.filter((j) => j.beat !== a.key);
+      // its panel's entry too, a taken-down one included (Sol final review): a place gone leaves nothing kept in the save
+      if (s.panels && typeof s.panels === 'object') for (const k of Object.keys(s.panels)) if (under(k)) delete s.panels[k];
       // a fight's lines stay: the fight happened, wherever it was started
       s.events = s.events.filter((e) => e.beat !== a.key || e.fight);
     },

@@ -778,6 +778,15 @@ describe('place beats and Move them', () => {
     assert.deepStrictEqual(s3.improvised.map((i) => i.key), [k, 'i-ib']);
   });
 
+  // Sol final review (Minor): a typed place put up, taken down, then taken back leaves no panel entry behind
+  it('unplace takes the typed place\'s panel entry with it, a taken-down one too', () => {
+    let s = run([{ id: 'pp1', type: 'addPlace', name: 'The Docks' }, { type: 'openPanel', group: 'pn-pp1' }, { type: 'closePanel', group: 'pn-pp1' }]);
+    assert.ok(s.panels['pn-pp1'] && s.panels['pn-pp1'].downs === 1, 'the take-down kept its entry');
+    s = run([{ type: 'unplace', key: 'pn-pp1' }], s);
+    assert.deepStrictEqual(s.improvised, []);
+    assert.strictEqual(s.panels['pn-pp1'], undefined, 'no entry left in the save');
+  });
+
   it('End fight returns the panel to the group\'s own place', () => {
     const key = model.placeKeys[YARD];
     let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD }]);
