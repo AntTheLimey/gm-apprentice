@@ -390,7 +390,8 @@ function describeGurps(id) {
   r.players = {
     cols: [{ label: 'Speed', field: 'ini', places: 2 }, { label: 'HP', now: 'hp', max: 'max', bar: 'red' }, { label: 'FP', now: 'fp', max: 'fpMax', bar: 'blue' },
       { label: 'Move', roster: 'move' }, { label: 'Dodge', roster: 'dodge' }],
-    wound: { low: 1 / 3, words: ['Unhurt', 'Hurt', 'Reeling', 'Down'] },
+    // 0 HP or less is not down by itself (B419: HT to stay conscious each turn); Unconscious or a Mortal wound is
+    wound: { low: 1 / 3, words: ['Unhurt', 'Hurt', 'Reeling', 'Down'], zeroUp: true, downStatuses: ['Unconscious', 'Mortal wound'] },
     // Reeling and Tired halve Move and Dodge (B419, B426): marked on a PC's row, each with its tint on the screen
     halving: [{ text: 'Reeling', tint: 'hot' }, { text: 'Tired', tint: 'cold' }],
   };

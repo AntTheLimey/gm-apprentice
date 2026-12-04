@@ -1937,3 +1937,22 @@ test('the planned foes skip a note the fight already holds, once for each', () =
   const again = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: have.concat(r.rows), thresholds: [] }, add: { beat: 'b1', foesOnly: true }, idBase: 'q' });
   assert.equal(again.rows.length, 0, 'nothing left to offer');
 });
+
+// Sol final review: one down rule for the players' "Down" and the GM's "dropped" jot, the system's own
+test('isDown: GURPS keeps a row up at 0 HP until Unconscious or Out; CoC and D&D keep Out or 0 HP', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const woundOf = (id) => systemFor(id).describe().players.wound;
+  const g = woundOf('gurps-4e');
+  assert.equal(M.isDown({ hp: 0, max: 10, conds: [] }, g), false, 'HT to stay conscious passed');
+  assert.equal(M.isDown({ hp: -4, max: 10, conds: ['Stunned'] }, g), false);
+  assert.equal(M.isDown({ hp: 0, max: 10, conds: ['Unconscious'] }, g), true);
+  assert.equal(M.isDown({ hp: 3, max: 10, conds: ['Mortal wound'] }, g), true);
+  assert.equal(M.isDown({ hp: 5, max: 10, out: true }, g), true);
+  for (const id of ['coc-7e', 'dnd-5e-2024']) {
+    const w = woundOf(id);
+    assert.equal(M.isDown({ hp: 0, max: 10, conds: [] }, w), true, id);
+    assert.equal(M.isDown({ hp: 1, max: 10, conds: ['Unconscious'] }, w), false, `${id}: the players' rule as before`);
+    assert.equal(M.isDown({ hp: 4, max: 10, out: true }, w), true, id);
+  }
+  assert.equal(M.isDown(null, g), false);
+});

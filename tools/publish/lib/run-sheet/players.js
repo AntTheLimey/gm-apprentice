@@ -382,8 +382,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     function woundOf(r) {
       const w = playersRules().wound;
       const at = (level) => ({ text: String(w.words[level]), level });
-      if (!w || !Array.isArray(w.words) || !isNum(r.hp) || !isNum(r.max) || r.max <= 0) return r.out && w && w.words ? at(3) : null;
-      if (r.out || r.hp <= 0) return at(3);
+      // down by the system's own rule (fight-math isDown, the GM's "dropped" jot's too): a GURPS foe at 0 HP who stayed
+      // conscious is not Down (Sol final review)
+      if (!w || !Array.isArray(w.words) || !isNum(r.hp) || !isNum(r.max) || r.max <= 0) return w && w.words && FM.isDown({ ...r, hp: null }, w) ? at(3) : null;
+      if (FM.isDown(r, w)) return at(3);
       if (r.hp < r.max * (isNum(w.low) ? w.low : 1 / 3)) return at(2);
       return at(r.hp < r.max ? 1 : 0);
     }
