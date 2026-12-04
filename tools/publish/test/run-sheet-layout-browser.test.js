@@ -478,7 +478,7 @@ describe('10a: the right pane holds the fight\'s beat', { skip: browserSkip() },
       let o = await only();
       assert.deepStrictEqual([o.cut, o.beats, o.sections, o.whole], [true, 0, 0, true], `the cut alone: ${JSON.stringify(o)}`);
       // #897 d changed this on purpose: two jots (Bargain, Contingency: the Plan has a contingency beat); "<name> dropped."
-      // comes once a row is hurt or set Out
+      // comes once a row is down (fix wave FV, D3: never only hurt)
       assert.ok(o.pts > 0 && o.who && o.ifs && o.jots === 2, `points, who, if-they and the jots: ${JSON.stringify(o)}`);
       sane(await P(page), 'cut');
       // full beat ↓, then Cut it down

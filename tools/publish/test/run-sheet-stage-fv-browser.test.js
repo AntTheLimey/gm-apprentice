@@ -213,3 +213,55 @@ describe('the live area takes only the room it needs (fix wave FV, C1)', { skip:
     });
   });
 });
+
+// A fight at The Road with Ada, on the Stage (by its own buttons) or on / (Fight on the beat), and a foe joined by the page's
+// own dispatch (setup)
+async function stageFightAtRoad(page, run) {
+  await openStage(page, run);
+  await tap(page, `#scenes [data-sel=${q(run.road.key)}]`);
+  await page.waitFor(`!!document.querySelector("#detail .dhead") && window.StageScenes.selected() === ${q(run.road.key)}`);
+  await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+  await settled(page);
+  await tap(page, '#dFight');
+  await page.waitFor('!!window.StagePage.state().fight');
+  await settled(page);
+  await page.waitFor('!!document.querySelector("#fightPane #fightCut")');
+  return { dispatch: 'window.StagePage.dispatch', fight: () => page.evaluate('window.StagePage.state().fight') };
+}
+async function sheetFightAtRoad(page, run) {
+  await page.goto(`${run.base}/?probe=1`);
+  await settled(page);
+  const key = run.road.key;
+  await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'move', pc: ADA, to: { beat: key, spot: null, title: 'The Road' } })})`);
+  await settled(page);
+  await page.waitFor(`!!document.querySelector('[id="beat:${key}"] [data-fight]')`);
+  await tap(page, `[id="beat:${key}"] [data-fight]`);
+  await page.waitFor('!!document.querySelector("#fightCut")');
+  await settled(page);
+  return { dispatch: 'window.RunSheetPage.dispatch', fight: () => page.evaluate('window.RunSheetPage.state().fight') };
+}
+const jots = (page) => page.evaluate('Array.from(document.querySelectorAll("#fightCut [data-fjot]"), (b) => b.textContent)');
+
+describe('"Jot: X dropped." only for one actually down (fix wave FV, D3/S4)', { skip: browserSkip() }, () => {
+  for (const [where, begin] of [['the Stage', stageFightAtRoad], ['/', sheetFightAtRoad]]) {
+    it(`on ${where}: hurt is no drop; at 0 HP it is`, async () => {
+      const run = await pointsRun();
+      await withPage({ width: 1449, height: 900 }, async (page) => {
+        const pg = await begin(page, run);
+        const f = await pg.fight();
+        const thug = await page.evaluate(`window.RunSheetFightMath.blankRow({ id: 'thug', name: 'Thug', in: true, hp: 10, max: 10, addedNew: true, seen: true })`);
+        await page.evaluate(`${pg.dispatch}(${q({ type: 'fightJoin', fight: f.id, rows: [thug], label: 'Thug' })})`);
+        await settled(page);
+        await page.evaluate(`${pg.dispatch}(${q({ type: 'hp', fight: f.id, row: 'thug', entry: '3' })})`);
+        await settled(page);
+        await page.waitFor('(window.StagePage || window.RunSheetPage).state().fight.rows.find((r) => r.id === "thug").hp === 7');
+        await page.waitFor('!!document.querySelector("#fightCut")');
+        assert.ok(!(await jots(page)).some((t) => /dropped/.test(t)), `hurt, not down: ${q(await jots(page))}`);
+        await page.evaluate(`${pg.dispatch}(${q({ type: 'hp', fight: f.id, row: 'thug', entry: '7' })})`);
+        await settled(page);
+        await page.waitFor('Array.from(document.querySelectorAll("#fightCut [data-fjot]")).some((b) => /Thug dropped/.test(b.textContent))');
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
+      });
+    });
+  }
+});
