@@ -4,6 +4,7 @@
 // in. A command is { args, stdin }: the arguments after `vault-write <vault>` (no --write; the route previews, then writes)
 // and the JSON `scene-package` reads.
 
+const fs = require('node:fs');
 const path = require('node:path');
 
 const NEW = 'new:';
@@ -75,6 +76,24 @@ function sceneSaveCommands(scene, modelScene, session, { kindOf = () => 'entity'
   ];
 }
 
+// The vault's note file names now, as `vault-write scene-new` counts a clash: every .md file but those in a top-level
+// _Templates, _meta or dot folder; NFC, lower-cased. Read at save time, never from a cached index, so a scene saved a
+// moment ago counts (two scenes made at Quay are "Quay - Scene" and "Quay - Scene 2").
+function noteStems(vaultRoot) {
+  const out = new Set();
+  const walk = (dir, top) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (top && (e.name.startsWith('.') || e.name === '_Templates' || e.name === '_meta')) continue;
+      if (e.isDirectory()) walk(path.join(dir, e.name), false);
+      else if (e.isFile() && /\.md$/i.test(e.name)) out.add(e.name.slice(0, -3).normalize('NFC').toLowerCase());
+    }
+  };
+  walk(vaultRoot, true);
+  return out;
+}
+
 // A shell-style word for a `vault-write batch` block line.
 const word = (a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${String(a).replace(/'/g, "'\\''")}'`);
 
@@ -103,4 +122,4 @@ async function saveScene(cmds, { base, run }) {
   return { ok: true, path: note };
 }
 
-module.exports = { sceneSaveCommands, saveScene, HANDOUT_TYPES, PICTURE_EXT, PICTURE_EXTS };
+module.exports = { sceneSaveCommands, saveScene, noteStems, HANDOUT_TYPES, PICTURE_EXT, PICTURE_EXTS };

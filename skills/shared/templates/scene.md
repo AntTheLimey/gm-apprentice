@@ -11,7 +11,7 @@ maps: []
 handouts: []             # handout files for this scene, as [[file]] links
 backdrop: ""             # the picture behind the scene, as a [[file]] link
 made_at: prep            # prep | table (table: made during play)
-places: {}               # a hub scene's per-place package: "[[Place]]": {entities, hidden, maps, handouts, backdrop}
+places: {}               # a hub scene's per-place package: "[[Place]]": {entities, hidden, shown, maps, handouts, backdrop}
 tags: []
 ---
 

@@ -38,7 +38,7 @@ const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
-const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
+const { sceneSaveCommands, saveScene, noteStems, HANDOUT_TYPES } = require('./scene-save');
 const { parseNote } = require('../frontmatter');
 const { fingerprint } = require('./web/stage-state');
 const { searchVault, pictureFiles, keeperNote } = require('./search');
@@ -1063,13 +1063,18 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
                 return String(fm.doc_type || '').toLowerCase() === 'map' ? 'map' : HANDOUT_TYPES.has(String(fm.type || '').toLowerCase()) ? 'handout' : 'entity';
               } catch { return 'entity'; }
             };
-            // a new scene's file name steers clear of every note's name (the place it was made at, above all)
-            const idx = indexNow();
-            const stemTaken = (stem) => Boolean(idx && (idx.byFile(stem) || idx.isAmbiguous(stem)));
-            const cmds = sceneSaveCommands(scene, modelScene, session, { kindOf, stemTaken });
             const rev = fingerprint({ ...scene, savedTo: scene.savedTo || true }); // the name stays out once a note is made
-            // a new note and its package are one batch: refused, nothing is written and the scene stays unsaved
-            const r = await saveScene(cmds, { base, run: deps.runSceneSave || runFileLog });
+            // Saves run one at a time, and a new scene's file name is picked against the vault's notes as they are now
+            // (a save a moment ago included), so two scenes made at Quay never both pick "Quay - Scene".
+            let cmds;
+            const r = await serialSave(async () => {
+              const idx = indexNow();
+              const stems = noteStems(vaultRoot);
+              const stemTaken = (stem) => stems.has(String(stem).normalize('NFC').toLowerCase()) || Boolean(idx && (idx.byFile(stem) || idx.isAmbiguous(stem)));
+              cmds = sceneSaveCommands(scene, modelScene, session, { kindOf, stemTaken });
+              // a new note and its package are one batch: refused, nothing is written and the scene stays unsaved
+              return saveScene(cmds, { base, run: deps.runSceneSave || runFileLog });
+            });
             if (!r.ok) { json(res, 409, { error: r.error }); return; }
             dispatch(r.path, rev);
             const left = cmds.notWritten && cmds.notWritten.length ? `not written: ${cmds.notWritten.join(', ')} (a hub place's block has no Situation line)` : null;
@@ -1197,6 +1202,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
 
   // Scene saves running now (one per scene key); close() waits for them, as it does for a filing.
   const savingKeys = new Set();
+  // one scene save at a time: each picks its file name after the one before has written
+  let saveTurn = Promise.resolve();
+  const serialSave = (work) => {
+    const turn = saveTurn.then(work);
+    saveTurn = turn.catch(() => {});
+    return turn;
+  };
   const savingNow = new Set();
   let closing = null;
   function close() {

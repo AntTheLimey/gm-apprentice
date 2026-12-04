@@ -77,7 +77,8 @@ scene: `=== scene-new --chapter C --title T`, then
 by reading each note. A scene listed as "already a note, update it"
 (then its path) was saved and changed since: no `scene-new`, only
 `=== scene-package --scene "<that path>"` with its package, the people
-not marked hidden also in `unhide`.
+not marked hidden also in `unhide`, and `--replace-backdrop` when it
+lists a backdrop (the one set at the table wins).
 Leave the index body alone: handoffs and notes for next session go in
 this Wrap-Up's GM Notes.
 

@@ -278,15 +278,127 @@ class ScenePackage(unittest.TestCase):
         self.run_cmd({"unhide": ["Ann"]}, "--place", "Mill", "--write")
         self.assertNotIn("[[Ann]]", self.text())
 
-    def test_unhide_at_a_place_also_clears_the_scene_wide_hidden(self):
+    def test_unhide_at_a_place_keeps_the_scene_wide_hold_elsewhere(self):
+        # Codex: a hub's top-level hidden holds at every place; shown at
+        # the Mill, Roy stays hidden at the others
         self.run_cmd({"hidden": ["Roy", "Meg"]}, "--write")
         code, out = self.run_cmd({"entities": ["Roy"], "unhide": ["Roy"]},
                                  "--place", "Mill", "--write")
         self.assertEqual(code, 0, out)
         text = self.text()
-        self.assertIn('hidden:\n  - "[[Meg]]"', text)
-        self.assertEqual(text.count('"[[Roy]]"'), 1, text)  # the block only
-        self.assertIn('      - "[[Roy]]"', text)
+        self.assertIn('hidden:\n  - "[[Roy]]"\n  - "[[Meg]]"', text)
+        self.assertIn('    shown:\n      - "[[Roy]]"', text)
+        self.assertNotIn("[[Meg]]", text.split("shown:")[1].split("backdrop")[0])
+        # saved again: no second entry, nothing to write
+        code, out = self.run_cmd({"entities": ["Roy"], "unhide": ["Roy"]},
+                                 "--place", "Mill", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.text(), text)
+        # another place reads its block back with no shown
+        self.run_cmd({"entities": ["Ann"]}, "--place", "Quay", "--write")
+        quay = self.text().split('"[[Quay]]":')[1]
+        self.assertNotIn("shown", quay)
+
+    def test_unhide_matches_by_note_identity(self):
+        # Codex M2: [[Characters/Alice]] goes with [[Alice]], both Alice's
+        note = self.vault / "Characters" / "Alice.md"
+        note.parent.mkdir(parents=True)
+        note.write_text("---\ntype: npc\n---\n", encoding="utf-8")
+        self.vault.joinpath(SCENE).write_text(HEAD.replace(
+            "entities: []", 'entities: []\nhidden:\n  - "[[Characters/Alice]]"'
+            '\n  - "[[Meg]]"'), encoding="utf-8")
+        code, out = self.run_cmd({"entities": ["Characters/Alice.md"],
+                                  "unhide": ["[[Alice]]"]}, "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('hidden:\n  - "[[Meg]]"\n', self.text())
+        self.assertNotIn("Characters/Alice", self.text())
+
+    def test_unhide_never_takes_another_note_of_that_name(self):
+        for rel in ("Characters/Alice.md", "NPCs/Alice.md"):
+            path = self.vault / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("---\ntype: npc\n---\n", encoding="utf-8")
+        self.vault.joinpath(SCENE).write_text(HEAD.replace(
+            "entities: []", 'entities: []\nhidden:\n  - "[[NPCs/Alice]]"'),
+            encoding="utf-8")
+        code, out = self.run_cmd({"entities": ["Characters/Alice.md"],
+                                  "unhide": ["Characters/Alice.md"]},
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('hidden:\n  - "[[NPCs/Alice]]"', self.text())
+
+    def test_a_single_value_hidden_saves_when_hidden_is_not_changing(self):
+        # PRENTICE M4: only an unhide that removes someone touches hidden
+        self.vault = make_vault(self, HEAD.replace(
+            "entities: []", 'entities: []\nhidden: "[[Cultist]]"'))
+        code, out = self.run_cmd({"entities": ["Roy"], "unhide": ["Roy"]},
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('hidden: "[[Cultist]]"', self.text())
+        self.assertIn('"[[Roy]]"', self.text())
+        before = self.text()
+        code, out = self.run_cmd({"unhide": ["Cultist"]}, "--write")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.text(), before)
+
+    def test_a_key_spelled_another_way_is_refused_not_doubled(self):
+        # Codex C3: a quoted "entities" (or `entities :`) is the reader's
+        # entities; appending another would make a duplicate key
+        for spelling in ('"entities": ["[[Ann]]"]', "'entities': []",
+                         'entities : ["[[Ann]]"]'):
+            with self.subTest(spelling=spelling):
+                self.vault = make_vault(self, HEAD.replace(
+                    "entities: []", spelling))
+                before = self.text()
+                code, out = self.run_cmd({"entities": ["Roy"]})
+                self.assertEqual(code, 1, out)
+                code, out = self.run_cmd({"entities": ["Roy"]}, "--write")
+                self.assertEqual(code, 1, out)
+                self.assertEqual(self.text(), before)
+
+    def test_the_stage_reader_refuses_a_doubled_key(self):
+        # the last guard reads both texts with the Stage's own reader
+        before = HEAD.replace("entities: []", '"entities": ["[[Ann]]"]')
+        after = before.replace("tags: []", 'tags: []\nentities:\n  - "[[Roy]]"')
+        ident = vw.text_identity
+        with self.assertRaisesRegex(vw.WriteError, "(?i)could not read.*dup"):
+            vw.refuse_reader_loss(before, after, ["entities"], set(), ident,
+                                  "n.md")
+        vw.refuse_reader_loss(before, before.replace(
+            '["[[Ann]]"]', '["[[Ann]]", "[[Roy]]"]'), ["entities"], set(),
+            ident, "n.md")
+
+    def test_a_value_the_stage_reads_another_way_is_refused(self):
+        # an item that is not a name would be flattened to text, and YAML
+        # the Stage cannot read is not written into
+        for shape in ("entities:\n  - a: 1", "entities:\n  - - x",
+                      "entities: []\nname: Hello: world"):
+            with self.subTest(shape=shape):
+                self.vault = make_vault(self, HEAD.replace(
+                    "entities: []", shape))
+                before = self.text()
+                code, out = self.run_cmd({"entities": ["Roy"]}, "--write")
+                self.assertEqual(code, 1, out)
+                self.assertIn("Stage", out)
+                self.assertEqual(self.text(), before)
+
+    def test_an_unquoted_link_item_is_kept(self):
+        # `- [[A]]` reads as a list in a list; written back quoted, the
+        # Stage still reads the link
+        self.vault = make_vault(self, HEAD.replace(
+            "entities: []", "entities:\n  - [[Ann]]"))
+        code, out = self.run_cmd({"entities": ["Roy"]}, "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('  - "[[Ann]]"\n  - "[[Roy]]"', self.text())
+
+    def test_no_publish_tool_no_write(self):
+        before = self.text()
+        with mock.patch.object(vw.vl, "reader_frontmatter",
+                               side_effect=vw.vl.PublishToolUnavailable("x")):
+            code, out = self.run_cmd({"entities": ["Roy"]}, "--write")
+        self.assertEqual(code, 1, out)
+        self.assertIn("publish tool", out)
+        self.assertEqual(self.text(), before)
 
     def test_an_odd_top_level_list_does_not_block_a_place_save(self):
         self.vault = make_vault(self, HEAD.replace(

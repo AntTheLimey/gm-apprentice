@@ -395,3 +395,17 @@ describe('lines: fate (npc_stats.is_dead asks it, so the two never read a hidden
     assert.deepStrictEqual(answer({ op: 'fate', text: '# T\n' }), { fate: null, dead: false });
   });
 });
+
+describe('lines: frontmatter (scene-package reads the note it would write as the Stage reads it)', () => {
+  it('answers the frontmatter as data, a date as its text', () => {
+    assert.deepStrictEqual(answer({ op: 'frontmatter', text: '---\ntype: scene\nentities:\n  - "[[A]]"\nday: 2026-12-03\n---\nBody\n' }),
+      { ok: true, data: { type: 'scene', entities: ['[[A]]'], day: '2026-12-03T00:00:00.000Z' } });
+    assert.deepStrictEqual(answer({ op: 'frontmatter', text: 'no frontmatter\n' }), { ok: true, data: {} });
+  });
+  it('a duplicate key, or YAML the reader refuses, is not ok', () => {
+    const dup = answer({ op: 'frontmatter', text: '---\n"entities": []\nentities:\n  - "[[A]]"\n---\n' });
+    assert.strictEqual(dup.ok, false);
+    assert.match(dup.why, /duplicat/i);
+    assert.strictEqual(answer({ op: 'frontmatter', text: '---\nname: Hello: world\n---\n' }).ok, false);
+  });
+});

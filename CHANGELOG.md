@@ -19,6 +19,9 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - Fights start from a scene and take exactly the people on it.
 - Players can watch the players' screen on their own phones and tablets over your home network. It is off until you turn it on, and the GM page stays on your computer (#994).
 - Scene notes can carry handouts, a backdrop, a made-at time, places and a hidden list. Old scene notes work as they are; nothing needs updating.
+- A scene note can carry a `name`, the name the Stage shows when it is not the file name: a scene made at Quay saves as "Quay - Scene" and still reads "Quay".
+- Someone you reveal at the table stays revealed when the scene comes back; at one place of a hub, only at that place.
+- Saving a scene never rewrites a note it cannot keep whole: a hand-written shape it would lose is refused, nothing written, and you are told which field to tidy.
 - Wrap-up offers the scenes you built at the table that are not saved yet.
 
 ### Changed

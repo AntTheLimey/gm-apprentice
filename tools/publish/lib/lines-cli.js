@@ -75,6 +75,12 @@
 //                            Behind the Scenes, lib/fate.js) and whether it is dead: the fate says so when there is
 //                            one, else the note's own frontmatter `status`. npc_stats.is_dead asks this (#788).
 //
+//   {"op":"frontmatter","text":…}
+//       -> {"ok":true,"data":{…}} | {"ok":false,"why":…}  a whole note's frontmatter as the build and the run sheet's
+//                            Stage read it (frontmatter.js parseNote: its YAML reader, a duplicate key refused), as
+//                            JSON (a date as its ISO text). scene-package reads the note it would write with this
+//                            before it writes, and refuses a result the Stage could not read or that lost a value.
+//
 //   {"op":"command","args":["settings",…]|["explain","--all",…],"cwd":…,"env":{…}}
 //       -> {"rc":…,"stdout":…,"stderr":…}  the command run as `gm-publish <args>` runs it, from the
 //                            same option reader and the same function, in `cwd` with `env` (both
@@ -216,6 +222,11 @@ function answer(request) {
     case 'stub':
       return { kept: keptSectionFlags(text, list(request, 'include'),
         { excludeSections: request.excludeSections === undefined ? [] : list(request, 'excludeSections') }) };
+    case 'frontmatter': {
+      let data;
+      try { data = parseNote(text).data || {}; } catch (e) { return { ok: false, why: String(e.message).split('\n')[0] }; }
+      return { ok: true, data: JSON.parse(JSON.stringify(data)) };
+    }
     case 'withheld': {
       let fm;
       try { fm = parseNote(text).data || {}; } catch (e) { throw new Error(`the frontmatter cannot be read (${String(e.message).split('\n')[0]})`); }
