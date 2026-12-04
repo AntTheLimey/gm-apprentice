@@ -45,6 +45,11 @@
   // { name, kind, portrait, keeper, sure }: `sure` is false until something vouched for it (the model or the search), and
   // a note not yet sure is looked up once; until then it is never offered as Show or a picture behind.
   function info(p) {
+    const i = infoRaw(p);
+    // a name that is only the file's stem reads as words, the one rule `/` uses (StagePage.nameOf): never `Charles_Ashworth`
+    return i.name === stem(p) ? { ...i, name: i.name.replace(/_/g, ' ') } : i;
+  }
+  function infoRaw(p) {
     const m = M();
     if (String(p).startsWith('new:')) return { name: p.slice(4), kind: 'People', portrait: null, keeper: false, sure: true };
     const pc = (m.pcs || []).find((x) => x.note === p) || (m.companions || []).find((x) => x.note === p);
@@ -279,16 +284,32 @@
   }
   function beatBody(b) {
     const part = (t, x) => (x ? `<p class="lab">${t}</p>${x}` : '');
-    const nm = (w) => (w.note ? info(w.note).name : String(w.name || '').replace(/_/g, ' '));
+    const nm = (w) => (w.note ? P.nameOf(w.note) : String(w.name || '').replace(/_/g, ' '));
     const who = (b.who || []).map((w) => `<li><b>${esc(nm(w))}</b>${w.count > 1 ? ` ×${w.count}` : ''}${w.dead ? ' (dead)' : ''}${w.wantsHtml || w.wants ? `: ${html(w.wantsHtml, w.wants)}` : ''}${w.playAsHtml || w.playAs ? `<br><i>Play as:</i> ${html(w.playAsHtml, w.playAs)}` : ''}</li>`).join('');
     const ifs = (b.ifs || []).map((x) => `<li><b>${html(x.doHtml, x.do)}</b> → ${html(x.thenHtml, x.then)}</li>`).join('');
-    const points = (b.points || []).map((x) => `<li>${html(x.textHtml, x.text)}</li>`).join('');
     const para = (h, t) => { const x = html(h, t); return x ? `<p>${x}</p>` : ''; };
     return part('When', para(b.triggerHtml, b.trigger)) + para(b.situationHtml, b.situation) + part('Starts with', para(b.startsItHtml, b.startsIt))
       + (b.readAloudHtml || b.readAloud ? `<blockquote>${html(b.readAloudHtml, b.readAloud)}</blockquote>` : '')
       + part('Who', who ? `<ul>${who}</ul>` : '') + part('If they…', ifs ? `<ul>${ifs}</ul>` : '')
-      + part('Points', points ? `<ul>${points}</ul>` : '') + part('Complications', para(b.complicationsHtml, b.complications))
+      + part('Complications', para(b.complicationsHtml, b.complications))
       + part('Then', b.thenHtml || (b.then ? `<p>${esc(b.then)}</p>` : '')) + (b.extraHtml || '');
+  }
+  // Points to land (decision 3): right below the controls that build the scene and above every other content, each with the
+  // run sheet's box, words and two small buttons (stage-points.js draws the row and sends the one `mark`); a hub place's
+  // own first, then the beat's as "Anywhere here". Under them each PC placed here, with their Touchpoint from the Plan.
+  function pointsBlock(v) {
+    const SP = window.StagePoints;
+    const { beat: b, groups } = SC().pointGroups(v.key);
+    const marks = S().points || {};
+    let h = '';
+    if (b && SP && groups.length) {
+      h += `<div class="dpts stgpts" id="dPoints"><p class="lab">Points to land${b.title !== v.name ? ` \u00b7 ${esc(b.title)}` : ''}</p>${groups.map((g) => `${g.name ? `<p class="dpl" data-group="${esc(g.key || '')}">${esc(g.name)}</p>` : ''}<ul class="pts">${g.points.map((p) => SP.rowHtml(p, b, marks)).join('')}</ul>`).join('')}</div>`;
+    }
+    const here = (M().pcs || []).filter((p) => isHere(v, p.note) && (p.touch || p.touchHtml));
+    if (here.length) {
+      h += `<div class="dtouch" id="dTouch"><p class="lab">Touchpoints here</p>${here.map((p) => `<div class="tp" data-tp="${esc(p.note)}"><b>${esc(P.nameOf(p.note))}</b> ${typeof p.touchHtml === 'string' ? p.touchHtml : esc(p.touch)}</div>`).join('')}</div>`;
+    }
+    return h;
   }
   function prepText(v) {
     const b = v.m && v.m.beat ? (M().beats || []).find((x) => x.key === v.m.beat) : null;
@@ -308,7 +329,7 @@
     else {
       const v = view(key);
       const current = v.pictureOff ? null : v.backdrop || v.place || null;
-      h = (v.up ? '' : preview(v, current)) + header(v) + behindRow(v, current) + crewRow(v) + inScene(v) + prepText(v);
+      h = (v.up ? '' : preview(v, current)) + header(v) + behindRow(v, current) + crewRow(v) + inScene(v) + pointsBlock(v) + prepText(v);
     }
     if (el.dataset.drawn === h) return;
     const f = document.activeElement;

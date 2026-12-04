@@ -55,7 +55,7 @@
       else if (doc) kind = 'Documents and handouts';
       else kind = 'Other';
     }
-    const name = (v && v.name) || (pc && pc.name) || (c && c.name) || (place && place.name) || (doc && doc.name) || stem(p);
+    const name = (v && v.name) || (pc && pc.name) || (c && c.name) || (place && place.name) || (doc && doc.name) || P.nameOf(p);
     const portrait = (v && v.portrait) || (pc && pc.portrait) || (c && c.portrait) || (place && place.portrait) || (doc && doc.portrait) || (pic ? p : null);
     const vouched = Boolean(v || c || pc || place || doc || noteKeeper.has(p) || (m.showablePics || []).includes(p));
     let keeper = true;
@@ -184,7 +184,7 @@
     const cast = (m.cast || []).filter((c) => c.type !== 'pc' && c.note);
     if (!q) return cast.slice(0, 12).map((c) => infoOf(c.note));
     const all = cast.concat((m.pcs || []).map((x) => ({ note: x.note, name: x.name })))
-      .concat(Object.keys(m.placeKeys || {}).map((note) => ({ note, name: ((m.placeNotes || {})[note] || {}).name || stem(note).replace(/_/g, ' '), aliases: ((m.placeNotes || {})[note] || {}).aliases || [] })));
+      .concat(Object.keys(m.placeKeys || {}).map((note) => ({ note, name: ((m.placeNotes || {})[note] || {}).name || P.nameOf(note), aliases: ((m.placeNotes || {})[note] || {}).aliases || [] })));
     return RS.castSearch(all, q, 8).map((c) => infoOf(c.note));
   }
   function findRows() {

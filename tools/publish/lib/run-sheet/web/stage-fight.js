@@ -19,7 +19,7 @@
   const nameOf = (note) => {
     if (NEW.test(note)) return newName(note);
     const c = list(SP.model().cast).concat(list(SP.model().pcs)).find((x) => x.note === note);
-    return (c && c.name) || String(note).split('/').pop().replace(/\.md$/, '');
+    return (c && c.name) || SP.nameOf(note);
   };
 
   const sceneOf = (key) => list(SP.model().scenes).find((x) => x && x.key === key) || null;

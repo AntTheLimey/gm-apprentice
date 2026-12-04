@@ -22,7 +22,6 @@
 
   const M = () => P.model() || {};
   const S = () => P.state() || {};
-  const stem = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
   const modelScene = (key) => (M().scenes || []).find((x) => x.key === key) || null;
   const stateScene = (key) => (S().scenes || {})[key] || null;
   const improvised = (key) => (S().improvised || []).find((i) => i.key === key) || null;
@@ -40,6 +39,15 @@
   }
   const placeOf = (key) => { const c = stateScene(key); const m = modelScene(key); const i = improvised(key); return (c && c.place) || (m && m.place) || (i && i.place) || null; };
   const madeOf = (key) => { const c = stateScene(key); if (c) return c.made; const m = modelScene(key); return m ? (m.made || 'prep') : 'table'; };
+
+  // ------------------------------------------------------------------ points to land (stage-points.js)
+  // The beat a scene (or panel) key hangs its points on, the groups it shows (a hub place's own first, then the beat's), and
+  // how many are still open: a chip on its row and its panel, none shown at 0 or when there are no points.
+  const SPTS = () => window.StagePoints;
+  const beatOf = (key) => (SPTS() ? SPTS().beatFor(P.derived().beats, M().scenes, key) : null);
+  const pointGroups = (key) => { const b = beatOf(key); return b ? { beat: b, groups: SPTS().groupsForScene(b, key) } : { beat: null, groups: [] }; };
+  const openPoints = (key) => (SPTS() ? SPTS().openCount(P.derived().beats, M().scenes, S().points || {}, key) : 0);
+  const ptCount = (key) => { const n = openPoints(key); return n ? `<span class="ptn" title="${n} point${n === 1 ? '' : 's'} to land still open">${n} point${n === 1 ? '' : 's'}</span>` : ''; };
 
   // ------------------------------------------------------------------ acting
   function select(key) {
@@ -77,7 +85,7 @@
   function makeAt(place) {
     if (!place) return null;
     const key = `t-${P.nextId()}`;
-    const name = stem(place);
+    const name = P.nameOf(place);
     P.dispatch({ type: 'improvise', key, title: name, place, quiet: true });
     // the scene holds its place from the start, so a rename and a save before ▶ keep it
     P.dispatch({ type: 'sceneSeed', key, made: 'table', place });
@@ -106,7 +114,7 @@
     const up = isUp(r.key);
     const nm = UI.renaming === r.key
       ? `<input class="rename" id="renameIn" data-key="${k}" value="${esc(nameOf(r.key))}" aria-label="The scene's name" autocomplete="off">`
-      : `<button type="button" class="sbtn" data-sel="${k}" title="Open its details (the players see nothing yet)"><span class="dot"></span><span class="sn">${esc(nameOf(r.key))}</span></button>`;
+      : `<button type="button" class="sbtn" data-sel="${k}" title="Open its details (the players see nothing yet)"><span class="dot"></span><span class="sn">${esc(nameOf(r.key))}</span>${ptCount(r.key)}</button>`;
     const pencil = UI.sel === r.key && UI.renaming !== r.key ? `<button type="button" class="go pen" data-rename="${k}" title="Rename this scene" aria-label="Rename ${esc(nameOf(r.key))}">✎</button>` : '';
     const go = up
       ? `<button type="button" class="go on" data-down="${k}" title="Take it off the players' screen" aria-label="Take ${esc(nameOf(r.key))} down">■</button>`
@@ -137,7 +145,7 @@
     h += table.length ? table.map((r) => row(r)).join('') : '<p class="none">None yet: + on a place starts one.</p>';
     const places = Object.keys(M().placeKeys || {});
     if (places.length) {
-      h += `<div class="snew"><select id="sceneNew" aria-label="A place for a new scene"><option value="">A place for a new scene…</option>${places.map((p) => `<option value="${esc(p)}">${esc(stem(p))}</option>`).join('')}</select><button type="button" class="go" id="sceneNewGo" title="A new scene at this place, made at the table (the players see nothing yet)" aria-label="New scene at this place">+</button></div>`;
+      h += `<div class="snew"><select id="sceneNew" aria-label="A place for a new scene"><option value="">A place for a new scene…</option>${places.map((p) => `<option value="${esc(p)}">${esc(P.nameOf(p))}</option>`).join('')}</select><button type="button" class="go" id="sceneNewGo" title="A new scene at this place, made at the table (the players see nothing yet)" aria-label="New scene at this place">+</button></div>`;
     }
     // drawn again only when it changed, so an open dropdown or the rename box is not swapped under the GM's hand
     if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
@@ -149,7 +157,7 @@
     if (!el) return;
     const ps = visibleGroups();
     el.innerHTML = ps.length
-      ? `<div class="spanels">${ps.map((g) => `<div class="spanel" data-panel="${esc(g.key)}">${UI.sel === g.key ? '<span class="det">Details below ↓</span>' : ''}<button type="button" class="nm" data-sel="${esc(g.key)}" title="Open its details">${esc(nameOf(g.key))}</button><button type="button" class="go on" data-down="${esc(g.key)}" title="Take it off the players' screen">■ Take it down</button></div>`).join('')}</div>`
+      ? `<div class="spanels">${ps.map((g) => `<div class="spanel" data-panel="${esc(g.key)}">${UI.sel === g.key ? '<span class="det">Details below ↓</span>' : ''}<button type="button" class="nm" data-sel="${esc(g.key)}" title="Open its details">${esc(nameOf(g.key))}${ptCount(g.key)}</button><button type="button" class="go on" data-down="${esc(g.key)}" title="Take it off the players' screen">■ Take it down</button></div>`).join('')}</div>`
       : '<p class="none">Nothing on the players\' screen yet. ▶ beside a scene puts it up.</p>';
     const note = $('#detnote');
     if (note) note.innerHTML = UI.sel && !isUp(UI.sel) ? `Details below are for <b>${esc(nameOf(UI.sel))}</b>, not shown yet: none of these panels.` : '';
@@ -216,5 +224,5 @@
     },
   });
   P.selected = () => UI.sel;
-  window.StageScenes = { selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, seed, act, putUp, takeDown, makeAt, rename, startRename, model: modelScene, scene: stateScene };
+  window.StageScenes = { pointGroups, openPoints, selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, seed, act, putUp, takeDown, makeAt, rename, startRename, model: modelScene, scene: stateScene };
 }());

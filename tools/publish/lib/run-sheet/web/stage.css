@@ -180,3 +180,28 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .spanel { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--panel); }
 .spanel .det { font: 600 11px var(--mono); color: var(--lamp); }
 #detnote { color: var(--lamp); font-size: 13px; }
+
+/* Points to land (stage-points.js): the details panel's block, Tonight's lists and the open count on rows and panels. The
+   rows look as the run sheet's do (gm.css: the box, the words, the two small buttons, the three states). */
+.stgpts ul.pts { list-style: none; padding: 0; margin: 0; }
+.stgpts ul.pts li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
+.stgpts .ptb { min-width: 30px; width: 30px; height: 30px; padding: 0; font: 700 1rem/1 var(--mono); text-align: center; flex: none; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.stgpts .ptb.landed { background: var(--lamp-soft); border-color: var(--lamp); color: var(--lamp); }
+.stgpts .ptb.missed { border-color: var(--bad); color: var(--bad); }
+.stgpts .ptb.overtaken { color: var(--muted); border-style: dashed; }
+.stgpts ul.pts li > span { padding-top: 4px; }
+.stgpts ul.pts .pt-t { cursor: pointer; flex: 1 1 auto; }
+.stgpts ul.pts .ptalt { display: inline-flex; gap: 2px; flex: none; padding-top: 2px; }
+.stgpts ul.pts .ptalt .mini { min-width: 24px; padding: 0 5px; font: .72rem/1.4 var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.stgpts ul.pts .ptalt .mini.on { color: var(--ink); border-color: var(--ink); }
+.stgpts ul.pts li.landed .pt-t { color: var(--muted); text-decoration: line-through; }
+.stgpts ul.pts li.missed .pt-t::after { content: " \00b7  tried, missed: still out there"; color: var(--bad); font-size: .8rem; }
+.stgpts ul.pts li.overtaken .pt-t { color: var(--muted); }
+.stgpts ul.pts li.overtaken .pt-t::after { content: " \00b7  overtaken"; font-size: .8rem; }
+#detail .dpts { margin: 10px 0 4px; padding: 8px 10px; border: 1px solid var(--lamp); border-radius: 8px; background: var(--lamp-soft); }
+#detail .dpts .lab { margin: 0 0 4px; }
+#detail .dpts .dpl { margin: 8px 0 2px; font: 600 12px var(--mono); color: var(--muted); }
+#detail .dtouch { margin: 6px 0 4px; }
+#detail .dtouch .lab { margin: 6px 0 4px; }
+#detail .dtouch .tp { padding: 3px 0 3px 10px; border-left: 3px solid var(--lamp); margin: 3px 0; font-size: 13px; }
+.ptn { font: 600 10px var(--mono); color: var(--lamp); border: 1px solid var(--lamp); border-radius: 999px; padding: 0 5px; margin-left: 6px; white-space: nowrap; flex: none; }

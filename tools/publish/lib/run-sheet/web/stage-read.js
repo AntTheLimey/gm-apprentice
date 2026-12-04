@@ -8,7 +8,7 @@
   const P = () => window.StagePage;
   const esc = (s) => P().esc(s);
   const html = (h, md) => h || esc(md || '');
-  const nameOf = (note) => String(note || '').replace(/^.*\//, '').replace(/\.md$/i, '');
+  const nameOf = (note) => P().nameOf(note);
   let read; let mode = 'table'; let sec = 0; let secs = [];
 
   function beatBody(b) {

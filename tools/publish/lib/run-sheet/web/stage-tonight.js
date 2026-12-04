@@ -1,6 +1,7 @@
 // Tonight, the right column's own page (the Stage plan, Task 12), a part of stage-main.js: drawn into #cards (a note opened
 // from anywhere hides it, stage-find.js, and ← Tonight brings it back). With a Plan: the brief, then each beat as a
-// compact card (its title, When and Who); a click selects that beat's scene on the left (nothing is shown to the players).
+// card of its Points still to land, tickable (a hub's places first, then "Anywhere here"); a click on a beat's title or a
+// place's name selects that scene on the left (nothing is shown to the players).
 // With no Plan (the record): the record's cards, the same sections Read mode reads (`StageRead.sections`), one folding
 // card each, the first open.
 (function () {
@@ -8,7 +9,6 @@
   const P = window.StagePage;
   const esc = P.esc;
   const $ = (s) => document.querySelector(s);
-  const nameOf = (n) => String(n || '').replace(/^.*\//, '').replace(/\.md$/i, '');
   let drawn = 0;
 
   // the scene a beat opens: its own, or a hub's first place
@@ -17,10 +17,24 @@
     const own = sc.find((x) => x.key === beat.key) || sc.find((x) => x.hub === beat.key);
     return own ? own.key : null;
   }
+  // Each beat as its Points still to land (decision 8: the old title / When / Who cards "don't bring any value"). A hub's
+  // places first, each its own list, then "Anywhere here". A tick drops the point off this list (the details panel still
+  // shows it, to clear); tried and missed stays, marked. A beat with nothing open folds to one line. Rows are
+  // stage-points.js's, so a click is the same `mark` as on the details panel and on /.
   function beatCard(m, b) {
-    const who = (b.who || []).map((w) => esc(w.note ? nameOf(w.note) : String(w.name || '').replace(/_/g, ' '))).join(', ');
+    const SP = window.StagePoints;
+    const marks = (P.state() && P.state().points) || {};
     const key = sceneFor(m, b);
-    return `<button type="button" class="tbeat${b.contingency ? ' if' : ''}" data-tbeat="${esc(key || '')}"${key ? '' : ' disabled'} title="${key ? 'Open this scene on the left' : 'No scene for this beat'}"><b>${b.contingency ? 'If: ' : ''}${esc(b.title)}</b>${b.triggerHtml ? `<span class="tw"><i>When</i> ${b.triggerHtml}</span>` : ''}${who ? `<span class="tw"><i>Who</i> ${who}</span>` : ''}</button>`;
+    const groups = SP.groupsForBeat(b);
+    const total = SP.totalIn(groups);
+    const open = SP.openIn(groups, marks);
+    const done = total - open;
+    const count = !total ? 'no points' : open ? `${open} open${done ? ` \u00b7 ${done} done` : ''}` : 'all landed';
+    const head = `<button type="button" class="tbh" data-tbeat="${esc(key || '')}"${key ? '' : ' disabled'} title="${key ? 'Open this scene on the left' : 'No scene for this beat'}"><b>${b.contingency ? 'If: ' : ''}${esc(b.title)}</b><span class="tcount">${count}</span></button>`;
+    if (!open) return `<div class="tbeat quiet${b.contingency ? ' if' : ''}" data-beat="${esc(b.key)}">${head}</div>`;
+    const body = groups.map((g) => ({ g, shown: g.points.filter((p) => SP.isOpen(marks, p)) })).filter((x) => x.shown.length)
+      .map(({ g, shown }) => `${g.name ? `<button type="button" class="tspot" data-tbeat="${esc(g.key || key || '')}" title="Open this place on the left">${esc(g.name)}</button>` : ''}<ul class="pts">${shown.map((p) => SP.rowHtml(p, b, marks)).join('')}</ul>`).join('');
+    return `<div class="tbeat stgpts${b.contingency ? ' if' : ''}" data-beat="${esc(b.key)}">${head}${body}</div>`;
   }
   function html(m) {
     if (m.record && window.StageRead) {
@@ -30,7 +44,7 @@
     const b = m.brief;
     if (b && (b.overviewHtml || b.overview)) h += `<details class="tcard" open><summary>The Brief</summary><div class="tbody">${b.overviewHtml || esc(b.overview)}</div></details>`;
     const beats = (m.beats || []).filter((x) => !x.contingency).concat((m.beats || []).filter((x) => x.contingency));
-    if (beats.length) h += `<div class="lab">Beats</div>${beats.map((x) => beatCard(m, x)).join('')}`;
+    if (beats.length) h += `<div class="lab">Points still to land</div>${beats.map((x) => beatCard(m, x)).join('')}`;
     const clocks = Array.isArray(m.clocks) ? m.clocks : [];
     if (clocks.length) h += `<details class="tcard" open><summary>Clocks</summary><div class="tbody"><ul>${clocks.map((c) => `<li>${esc(typeof c === 'string' ? c : c.title || c.text || '')}</li>`).join('')}</ul></div></details>`;
     return h || '<p class="none">Nothing prepared for tonight.</p>';
@@ -48,11 +62,14 @@
 #cards .tcard > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; }
 #cards .tbody { padding: 0 10px 8px; font-size: 13px; line-height: 1.45; }
 #cards .tbody img { max-width: 100%; max-height: 200px; object-fit: contain; }
-#cards .tbeat { display: block; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; padding: 6px 10px; margin: 4px 0; cursor: pointer; }
-#cards .tbeat.if b { font-style: italic; }
-#cards .tbeat:disabled { opacity: .55; cursor: default; }
-#cards .tw { display: block; color: var(--muted); }
-#cards .tw i { font: 500 11px var(--mono); text-transform: uppercase; margin-right: 4px; }
+#cards .tbeat { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin: 6px 0; padding: 4px 6px 6px; font-size: 13px; }
+#cards .tbeat.quiet { padding-bottom: 4px; opacity: .8; }
+#cards .tbh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; text-align: left; border: 0; background: none; color: var(--ink); font: inherit; padding: 2px 4px; cursor: pointer; }
+#cards .tbh:disabled { cursor: default; }
+#cards .tbeat.if .tbh b { font-style: italic; }
+#cards .tcount { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#cards .tspot { display: block; border: 0; background: none; color: var(--muted); font: 600 12px/1.4 var(--mono); padding: 6px 4px 0; cursor: pointer; text-align: left; }
+#cards .tspot:hover, #cards .tbh:hover b { text-decoration: underline; }
 #cards .none { color: var(--muted); font-size: 13px; }
 `;
   document.head.appendChild(css);
