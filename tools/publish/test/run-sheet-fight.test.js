@@ -1021,6 +1021,36 @@ describe('the fight in the state', () => {
     assert.deepEqual(texts(s).slice(-2), ['Fight paused.', 'Fight resumed.']);
   });
 
+  // Sol review, Important 1: a stale tab's Start or Next built on the paused turn and round
+  it('Start and Next are refused while the fight is paused; after Resume they work', () => {
+    let s = gateFight();
+    s = F(s, { type: 'fightPause', on: true });
+    let t = next(s);
+    assert.deepEqual([t.fight.started, t.fight.round, t.fight.turn], [false, 0, null], 'a paused fight before Start stays unstarted');
+    s = next(F(s, { type: 'fightPause', on: false }));
+    assert.equal(s.fight.round, 1);
+    const { turn } = s.fight;
+    s = F(s, { type: 'fightPause', on: true });
+    t = next(s);
+    assert.equal(t.fight.turn, turn, 'Next on a paused fight keeps the turn');
+    t = next(F(t, { type: 'fightPause', on: false }));
+    assert.notEqual(t.fight.turn, turn, 'resumed, Next moves on');
+  });
+
+  // Sol review, Minor 1: Clear all finds the fight's own scene (a hub place, a scene made at the table) after End
+  it('an ended fight keeps the Stage scene it started from', () => {
+    const id = nextId();
+    let s = move(fresh(), ADA, HUB, SPOT);
+    const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT, idBase: id });
+    s = RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT, title: 'Spot', groups: [SPOT], rows: b.rows, thresholds: [] }, now());
+    assert.equal(s.fight.scene, SPOT);
+    s = end(s);
+    assert.equal(s.fights.at(-1).scene, SPOT);
+    assert.equal(s.fights.at(-1).beat, HUB.key);
+    // a fight from no scene keeps none
+    assert.equal(end(gateFight()).fights.at(-1).scene, undefined);
+  });
+
   it('end fight keeps every status; after-fight clear each and clear all', () => {
     let s = gateFight();
     const ada = row(s, ADA).id;

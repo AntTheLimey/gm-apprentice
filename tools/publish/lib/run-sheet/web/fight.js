@@ -796,6 +796,8 @@
     fightNext(s, a, at) {
       const f = running(s, a);
       if (!f) return;
+      // a paused fight moves on only after Resume (Sol review: a stale tab's Start or Next landed on a paused fight)
+      if (f.paused) return;
       if ((a.from === undefined ? null : a.from) !== f.turn || a.round !== f.round) return;
       if (!f.started) {
         // Start sorts held rows with the rest: all of them when the order is not sorted yet, else one insert each
@@ -1473,7 +1475,8 @@
       if (!f) return;
       sayRoster(s, f, at, `Fight ends ${f.round ? `after round ${f.round}` : 'before the first turn'}: `, rosterItems(s, f), '.');
       if (!Array.isArray(s.fights)) s.fights = [];
-      s.fights.push({ id: f.id, beat: f.beat, title: f.title, round: f.round, startedAt: f.startedAt, endedAt: at, rows: f.rows, carried: f.carried || {} });
+      // the Stage scene it started from goes with it (a hub place, a scene made at the table): after End, focus finds it
+      s.fights.push({ id: f.id, beat: f.beat, ...(f.scene ? { scene: f.scene } : {}), title: f.title, round: f.round, startedAt: f.startedAt, endedAt: at, rows: f.rows, carried: f.carried || {} });
       // a row the players saw by name (seen and ticked in) is remembered for its note (`seenEver`), so a turned ally
       // never comes back next fight as a "Stranger" (final review, ledger 86). It starts a foe seen (its name, never
       // its HP); an ally the reader only infers does not start seen from it (re-review): that is `seenFrom`'s, or the
