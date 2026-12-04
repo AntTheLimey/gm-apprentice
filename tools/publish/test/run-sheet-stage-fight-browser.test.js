@@ -10,6 +10,8 @@
 //   after box and Clear all at the top of the middle; focus never on the page.
 // - decision 6, on the Stage and on /: a ticked PC on a panel taken down mid-fight is on no screen; the GM's view says so,
 //   and one Move brings them all to the fight's panel, where the players then see every PC and the order.
+// - Task 11: a whole fight per system by real input from a cold start (CoC, GURPS, GURPS with no Plan, D&D), and the same
+//   fight from `/` and the Stage at once.
 // - decision 2 once the fight takes the middle: the live panel chip and the scene row ■ still take the fight's panel
 //   down mid-fight; the details' ■ is hidden with the details, and works paused.
 const { describe, it, after } = require('node:test');
@@ -18,7 +20,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
-const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
+const { rowBoxOn } = require('./helpers/row-damage-box');
+const { copyRecordFixture } = require('./helpers/record-fixture');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
@@ -30,6 +34,7 @@ const SYSTEMS = {
   dnd: { fixture: null, session: 'Session 03 - Next', beat: 0, party: ['Characters/PCs/Ada Moss.md', 'Characters/PCs/Ben Hart.md'] },
   coc: { fixture: 'run-sheet-coc', session: 'Session 01 - Fog Bound', beat: 0,
     party: ['Characters/PCs/Iris Calder.md', 'Characters/PCs/Jonas Finch.md', 'Characters/PCs/Mabel Quill.md'] },
+  record: { record: true },
   gurps: { fixture: 'run-sheet-gurps', session: 'Session 01 - Crates', beat: 1,
     party: ['Characters/PCs/Corin Ash.md', 'Characters/PCs/Lysa Venn.md', 'Characters/PCs/Orrin Tate.md', 'Characters/PCs/Sela Drake.md'] },
 };
@@ -42,10 +47,13 @@ after(async () => {
   for (const d of made) { try { d(); } catch { /* gone */ } }
 });
 
-async function start(which) {
+async function start(which, { rowBox = false, deps = {} } = {}) {
   const s = SYSTEMS[which];
   let vault;
-  if (s.fixture) {
+  if (s.record) {
+    vault = copyRecordFixture();
+    made.push(() => removeFixture(vault));
+  } else if (s.fixture) {
     vault = copyFixture(s.fixture);
     made.push(() => removeFixture(vault));
   } else {
@@ -53,14 +61,23 @@ async function start(which) {
     fs.cpSync(PLAYERS, vault, { recursive: true });
     made.push(() => fs.rmSync(vault, { recursive: true, force: true }));
   }
-  const picked = pickSession(listSessions(vault), s.session, vault);
-  assert.ok(picked.session, picked.error);
-  const t = createTableServer({ vaultPath: vault, session: picked.session, party: s.party, deps: { delayMs: 20, log: () => {} } });
+  if (rowBox) rowBoxOn(vault);
+  let t;
+  if (s.record) {
+    const session = pickSession(listSessions(vault), null, vault).session;
+    assert.ok(session && session.fromRecord, 'the record gives a session');
+    const { file, stateId } = stateFileFor(vault, session);
+    t = createTableServer({ vaultPath: vault, session, stateFile: file, stateId, deps: { delayMs: 20, log: () => {}, ...deps } });
+  } else {
+    const picked = pickSession(listSessions(vault), s.session, vault);
+    assert.ok(picked.session, picked.error);
+    t = createTableServer({ vaultPath: vault, session: picked.session, party: s.party, deps: { delayMs: 20, log: () => {}, ...deps } });
+  }
   const port = await listenLocal(t.server, 0);
   servers.push(t);
   const base = `http://127.0.0.1:${port}`;
   const model = (await (await fetch(`${base}/api/model`)).json()).model;
-  return { ...t, which, vault, base, model, key: model.beats[s.beat].key, party: s.party };
+  return { ...t, which, vault, base, model, key: s.record ? null : model.beats[s.beat].key, party: s.party || model.pcs.map((x) => x.note) };
 }
 
 const view = async (run) => (await (await fetch(`${run.base}/api/players/view`)).json());
@@ -103,6 +120,7 @@ async function fightFromScene(page, run, key = run.key) {
   await until(page, 'p.details && p.details.crew.length && p.details.crew.every((c) => c.here)');
   await tap(page, '#dUp');
   await page.waitFor('!!document.querySelector("#dDown")');
+  if (!go) return P(page);
   await tap(page, '#dFight');
   await until(page, 'p.stageFight && p.stageFight.fighting && p.fight');
   return settled(page);
@@ -441,6 +459,424 @@ describe('one write for a box left after a redraw (redraw.js isEcho)', { skip: b
       await page.sleep(300);
       const sent = await page.evaluate('window.__sent.map((x) => x.type)');
       assert.deepStrictEqual(sent.filter((t) => t === 'setAc'), ['setAc'], `one write: ${q(sent)}`);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 11: whole fights by real input, one per system, from a cold start. Every click is a held press, every number typed
+// through Input.insertText, every key a real key; the only server-side help is the dice (`deps.randomInt`) and a status
+// the headless Mac's closed list cannot take (sent as another window does, said where it is).
+// ---------------------------------------------------------------------------------------------------------------------
+const named = (p, name) => p.fight.rows.find((r) => r.name === name);
+const logText = async (run) => (await (await fetch(`${run.base}/api/record`)).json()).text;
+const fightLog = async (run) => (await serverState(run)).events.map((e) => e.text);
+// the Table Log's fight lines, polled until one matches (the server writes them just after the action's own save)
+async function logHas(run, re) {
+  const end = Date.now() + 6000;
+  let lines = [];
+  while (Date.now() < end) {
+    lines = await fightLog(run);
+    if (lines.some((l) => re.test(l))) return true;
+    await new Promise((r) => setTimeout(r, 80));
+  }
+  assert.fail(`no log line matches ${re}: ${lines.join(' | ')}`);
+}
+const valueOf = (page, sel) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); return e ? e.value : null; })()`);
+// a box clicked, then its text typed once it has focus
+async function typeInto(page, sel, text, { enter = true } = {}) {
+  await tap(page, sel);
+  await page.waitFor(`document.activeElement === document.querySelector(${q(sel)})`, 2000);
+  await page.type(String(text));
+  if (enter) await page.key('Enter');
+}
+// Select the scene, click each PC on the crew row (a real press on each), ▶, Fight here. `take` lists notes taken out of the
+// scene (the × beside a person) so the beat's planned foes are left for "+ the planned foes".
+async function fightByCrew(page, run, { key, take = [], go = true }) {
+  await tap(page, `#scenes [data-sel=${q(key)}]`);
+  await page.waitFor(`!!document.querySelector('#detail .dhead') && window.StageScenes.selected() === ${q(key)}`);
+  for (const note of take) {
+    await tap(page, `#detail [data-rm=${q(note)}]`);
+    await page.waitFor(`!document.querySelector('#detail [data-rm=${q(note)}]')`);
+  }
+  const crew = await page.evaluate('Array.from(document.querySelectorAll("#dCrew [data-crew]"), (b) => b.dataset.crew)');
+  assert.ok(crew.length > 0, 'a crew row');
+  for (const note of crew) {
+    await tap(page, `#dCrew [data-crew=${q(note)}]`);
+    await until(page, `p.details && p.details.crew.find((c) => c.note === ${q(note)}).here`);
+  }
+  await tap(page, '#dUp');
+  await page.waitFor('!!document.querySelector("#dDown")');
+  if (!go) return P(page);
+  await tap(page, '#dFight');
+  await until(page, 'p.stageFight && p.stageFight.fighting && p.fight');
+  return settled(page);
+}
+// Start ▸ (and "Start anyway" when a row has no number yet, as a blank PC does)
+async function startFight(page) {
+  await tap(page, '#fNext');
+  let p = await until(page, 'p.fight.started || document.querySelector("#fStartAnyway")');
+  if (!p.fight.started) {
+    await tap(page, '#fStartAnyway');
+    p = await until(page, 'p.fight.started');
+  }
+  return until(page, 'p.fight.round === 1 && p.saved === "Saved" && p.pending === 0');
+}
+// the acting panel shows `name` (a real click on its Peek), then the amount typed in the panel and Apply
+async function panelHit(page, run, name, amt, { before } = {}) {
+  let p = await P(page);
+  const id = named(p, name).id;
+  const hp0 = before === undefined ? named(p, name).hp : before;
+  await tap(page, `[data-fpeek=${q(id)}]`);
+  await until(page, `p.fight.actingName === ${q(name)}`);
+  await typeInto(page, `#acting [data-fpamt=${q(id)}]`, amt, { enter: false });
+  await tap(page, `#acting [data-fpapply=${q(id)}]`);
+  p = await until(page, `p.fight.rows.find((r) => r.id === ${q(id)}).hp < ${hp0} && p.saved === "Saved" && p.pending === 0`);
+  return { id, p, hp0, hp1: named(p, name).hp };
+}
+// A status on a row. A closed status list takes no real key on the headless Mac (run-sheet-fight-systems-browser.test.js says
+// why), so it is sent as another window does and the page must show it on the row's chips and keep the list's pick empty.
+async function status(page, run, id, add) {
+  const p0 = await P(page);
+  await fromOther(run, [{ type: 'status', fight: p0.fight.id, row: id, add }]);
+  const p = await until(page, `p.fight.rows.find((r) => r.id === ${q(id)}).conds.includes(${q(add)}) && p.saved === 'Saved' && p.pending === 0`);
+  assert.ok((await page.evaluate(`Array.from(document.querySelectorAll('li[data-frow=${q(id)}] .chip, li[data-row2=${q(id)}] .chip'), (c) => c.textContent).join('|')`)).includes(add), `the ${add} chip shows on the row`);
+  return p;
+}
+// Next (a real click each) until `name` has the turn; never more than a round's worth
+async function toTurnOf(page, name) {
+  for (let i = 0; i < 20; i++) {
+    const p = await P(page);
+    if (p.fight.turn && named(p, name).id === p.fight.turn) return p;
+    await tap(page, '#fNext');
+    await settled(page);
+  }
+  assert.fail(`${name} never got the turn`);
+}
+// Next until the turn has come round to the first row again and the round counter is up by one
+async function nextRound(page) {
+  const p0 = await P(page);
+  const first = p0.fight.turn;
+  const start = p0.fight.round;
+  for (let i = 0; i < 40; i++) {
+    const p = await P(page);
+    if (p.fight.round === start + 1) return p;
+    await tap(page, '#fNext');
+    await settled(page);
+    const now = await P(page);
+    if (now.fight.round === start + 1) { assert.ok(i >= 2, `a round took ${i + 1} Nexts from ${first}`); return now; }
+  }
+  assert.fail(`round ${start + 1} never came`);
+}
+// the players' view: some panel carries the order while the fight runs, none after
+const orderOn = (v) => v.panels.some((x) => x.order && x.order.rows && x.order.rows.length);
+async function checkView(run, during) {
+  const v = await viewUntil(run, (x) => (during ? orderOn(x) : !orderOn(x)), during ? 'the order on a panel' : 'no order on any panel');
+  return v;
+}
+// Pause and Resume through the fight's own buttons; the players' view keeps no order while paused? (read, not assumed)
+async function pauseResume(page) {
+  await tap(page, '#fPause');
+  await until(page, 'p.fight.paused && !p.stageFight.fighting');
+  await page.waitFor('document.activeElement && document.activeElement.id === "fResume"');
+  await tap(page, '#fResume');
+  return until(page, '!p.fight.paused && p.stageFight.fighting && p.saved === "Saved" && p.pending === 0');
+}
+async function endAndClear(page, run, title) {
+  const p0 = await P(page);
+  const round = p0.fight.round;
+  await tap(page, '#fEnd');
+  await page.waitFor('document.querySelector("#fEnd").classList.contains("arm")');
+  assert.ok((await serverState(run)).fight, 'one click ends nothing');
+  await tap(page, '#fEnd');
+  const p = await until(page, '!p.fight && !p.stageFight.fighting && p.saved === "Saved" && p.pending === 0');
+  assert.ok(await shown(page, '#afterFight'), 'the after box');
+  const log = await logText(run);
+  assert.ok(log.includes(`Fight starts at ${title}.`), `Table Log: "Fight starts at ${title}.": ${log.slice(-600)}`);
+  assert.match(log, new RegExp(`Fight ends after round ${round}\\b`), `Table Log: Fight ends after round ${round}`);
+  await checkView(run, false);
+  await tap(page, '#fAfterAll');
+  await until(page, '!p.after && p.saved === "Saved" && p.pending === 0');
+  assert.strictEqual(await page.evaluate('!!document.querySelector("#afterFight")'), false, 'Clear all empties the after box');
+  return p;
+}
+
+describe('whole fights in the Stage by real input (Task 11)', { skip: browserSkip() }, () => {
+  it('CoC (Fog Bound): crew, Fight here, Start, a panel hit, a status, Iris\'s typed melee, the planned foes, a round, Pause, End, Clear all', async () => {
+    const run = await start('coc', { deps: { randomInt: () => 3 } });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const walkers = 'Creatures/Brine Walker.md';
+      let p = await fightByCrew(page, run, { key: run.key, take: [walkers] });
+      const title = (await serverState(run)).fight.title;
+      assert.strictEqual(title, 'The Dark Light');
+      assert.ok(p.fight.rows.every((r) => r.note !== walkers), 'the walkers are not in yet');
+      // the planned foes are offered, not added
+      await page.waitFor('!!document.querySelector("[data-sfplanned]")');
+      assert.match(await page.evaluate('document.querySelector("[data-sfplanned]").textContent'), /\+ the planned foes \(\d+\)/);
+      p = await startFight(page);
+      await checkView(run, true);
+      // damage through the acting panel (the row box is off by default)
+      assert.strictEqual(await page.evaluate('!!document.querySelector("#side ol.to [data-fhp]")'), false, 'no row box');
+      const hit = await panelHit(page, run, 'Warden Hale', '3');
+      assert.ok(hit.hp1 <= hit.hp0 - 1, `Hale's HP ${hit.hp0} -> ${hit.hp1}`);
+      // a status on a row, chosen from its list
+      p = await status(page, run, hit.id, 'Prone');
+      // Iris's turn: her melee against Hale, Hale's Fight Back typed on his row
+      await toTurnOf(page, 'Iris Calder');
+      p = await P(page);
+      const iris = named(p, 'Iris Calder').id;
+      assert.strictEqual(p.fight.turn, iris);
+      await typeInto(page, `[data-ftyped="mdef|${hit.id}"]`, '31');
+      await until(page, 'p.fight.melee && !p.fight.melee.rolling && p.fight.melee.response === "fightBack"');
+      await tap(page, `[data-fmlvl=${q(`${hit.id}|attack|regular`)}]`);
+      p = await until(page, 'p.fight.melee === null && p.saved === "Saved" && p.pending === 0');
+      await logHas(run, /Iris Calder, \+1 bonus die \(prone\): Regular; Warden Hale Fights Back: Regular \(typed 31\)/);
+      // the planned foes, as the offer says
+      await tap(page, '[data-sfplanned]');
+      p = await until(page, 'p.fight.rows.filter((r) => /^Brine Walker/.test(r.name)).length === 2 && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(await page.evaluate('!!document.querySelector("[data-sfplanned]")'), false, 'the offer is spent');
+      // Next through a full round
+      p = await nextRound(page);
+      assert.strictEqual(p.fight.round, 2);
+      await checkView(run, true);
+      p = await pauseResume(page);
+      await endAndClear(page, run, title);
+      assert.deepStrictEqual((await P(page)).errors, []);
+    });
+  });
+  it('GURPS (Crates): crew, Fight here, Start, a panel hit, a status, a typed defence, the planned foes, a round, Pause, End, Clear all', async () => {
+    const run = await start('gurps', { deps: { randomInt: () => 4 } });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const mara = 'Characters/NPCs/Mara Quint.md';
+      let p = await fightByCrew(page, run, { key: run.key, take: [mara] });
+      const title = (await serverState(run)).fight.title;
+      assert.ok(p.fight.rows.every((r) => r.note !== mara), 'Mara is not in yet');
+      await page.waitFor('!!document.querySelector("[data-sfplanned]")');
+      p = await startFight(page);
+      await checkView(run, true);
+      assert.strictEqual(await page.evaluate('!!document.querySelector("#side ol.to [data-fhp]")'), false, 'no row box');
+      const hit = await panelHit(page, run, 'Rafe Kell', '3');
+      assert.ok(hit.hp1 < hit.hp0, `Rafe's HP ${hit.hp0} -> ${hit.hp1}`);
+      await status(page, run, hit.id, run.model.rules.statuses[0]);
+      // a typed defence: the number in the defender's row box, then the row's Dodge tapped, one defence logged as typed
+      const defender = named(await P(page), 'Tam Osier').id;
+      assert.notStrictEqual((await P(page)).fight.turn, defender, 'Tam is not the acting row');
+      const box = `li[data-frow=${q(defender)}] .defs input.typed`;
+      await typeInto(page, box, '7', { enter: false });
+      assert.strictEqual(await valueOf(page, box), '7');
+      const defence = await page.evaluate(`document.querySelector('li[data-frow=${q(defender)}] [data-fdef]').dataset.fdef`);
+      const kind = defence.split('|')[1];
+      await tap(page, `li[data-frow=${q(defender)}] [data-fdef=${q(defence)}]`);
+      await until(page, 'p.saved === "Saved" && p.pending === 0');
+      await logHas(run, new RegExp(`^Tam Osier: ${kind === 'dodge' ? 'Dodge' : 'Parry'} \\d+, rolled 7 \\(typed\\)`));
+      await page.waitFor(`document.querySelector(${q(box)}).value === ""`, 3000);
+      await tap(page, '[data-sfplanned]');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Mara Quint") && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(await page.evaluate('!!document.querySelector("[data-sfplanned]")'), false, 'the offer is spent');
+      p = await nextRound(page);
+      assert.strictEqual(p.fight.round, 2);
+      await checkView(run, true);
+      await pauseResume(page);
+      await endAndClear(page, run, title);
+      assert.deepStrictEqual((await P(page)).errors, []);
+    });
+  });
+  it('GURPS with no Plan (Dead End\'s shape): a scene made with +, crew, Fight here, a foe added by name, Start, a panel hit, a round, Pause, End, Clear all', async () => {
+    const run = await start('record', { deps: { randomInt: () => 4 } });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const place = Object.keys(run.model.placeKeys)[0];
+      await page.choose('#sceneNew', place.split('/').pop().replace(/\.md$/, ''));
+      await tap(page, '#sceneNewGo');
+      await page.waitFor('!!document.querySelector("#detail .dhead")');
+      const key = await page.evaluate('window.StageScenes.selected()');
+      let p = await fightByCrew(page, run, { key });
+      const st = await serverState(run);
+      assert.strictEqual(st.fight.scene, key, 'the fight remembers the scene made with +');
+      const title = st.fight.title;
+      // the place's own person is the one thing the offer holds (no Plan: no foes of the beat's)
+      assert.match(await page.evaluate('document.querySelector("[data-sfplanned]").textContent'), /\+ the planned foes \(1\)/);
+      // a foe from the cast, by name, in the fight's Add box
+      await tap(page, '#fAddName');
+      await page.type('Corvin');
+      await page.waitFor('!!document.querySelector("[data-faddpick]")');
+      await tap(page, '[data-faddpick]');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Corvin Tash") && p.saved === "Saved" && p.pending === 0');
+      await tap(page, '[data-sfplanned]');
+      p = await until(page, 'p.fight.rows.some((r) => r.name === "Harl Brannock") && p.saved === "Saved" && p.pending === 0');
+      p = await startFight(page);
+      await checkView(run, true);
+      // the panel's hit on a PC (the blank foes have no HP to take one)
+      const hit = await panelHit(page, run, 'Pell Rowan', '2');
+      assert.strictEqual(hit.hp1, hit.hp0 - 2);
+      await status(page, run, hit.id, run.model.rules.statuses[0]);
+      p = await nextRound(page);
+      assert.strictEqual(p.fight.round, 2);
+      await pauseResume(page);
+      await endAndClear(page, run, title);
+      assert.deepStrictEqual((await P(page)).errors, []);
+    });
+  });
+  // D&D's initiative is typed for each PC (a real click, the number, Enter) and Roll does the foes
+  async function dndInitiative(page, p) {
+    for (const [i, r] of p.fight.rows.filter((x) => x.kind === 'pc').entries()) {
+      await typeInto(page, `[data-fini=${q(r.id)}]`, String(17 - i));
+      await until(page, `p.fight.rows.find((x) => x.id === ${q(r.id)}).ini === ${17 - i} && p.saved === "Saved" && p.pending === 0`);
+    }
+    await tap(page, '#fRoll');
+    return until(page, 'p.fight.rows.filter((r) => r.in && r.kind !== "pc").every((r) => r.ini !== null) && p.saved === "Saved" && p.pending === 0');
+  }
+
+  it('D&D (Session 03): crew, Fight here, typed initiative and Roll, Start, a panel hit, a status, the planned foes, a round, Pause, End, Clear all', async () => {
+    const run = await start('dnd');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      let p = await fightByCrew(page, run, { key: run.key, take: ['Creatures/Glacier Wyrm.md'] });
+      const title = (await serverState(run)).fight.title;
+      await page.waitFor('!!document.querySelector("[data-sfplanned]")');
+      p = await dndInitiative(page, p);
+      p = await startFight(page);
+      await checkView(run, true);
+      assert.strictEqual(await page.evaluate('!!document.querySelector("#side ol.to [data-fhp]")'), false, 'no row box');
+      const foe = p.fight.rows.find((r) => r.kind === 'foe' && r.in && r.hp != null);
+      const hit = await panelHit(page, run, foe.name, '2');
+      assert.strictEqual(hit.hp1, hit.hp0 - 2);
+      await status(page, run, hit.id, 'Prone');
+      await tap(page, '[data-sfplanned]');
+      p = await until(page, 'p.fight.rows.some((r) => /Wyrm/i.test(r.name)) && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(await page.evaluate('!!document.querySelector("[data-sfplanned]")'), false, 'the offer is spent');
+      p = await nextRound(page);
+      assert.strictEqual(p.fight.round, 2);
+      await checkView(run, true);
+      await pauseResume(page);
+      await endAndClear(page, run, title);
+      assert.deepStrictEqual((await P(page)).errors, []);
+    });
+  });
+  it('D&D with the row\'s damage box on (a vault setting): a hit typed in a row\'s box lands once, and the panel carries no amount box', async () => {
+    const run = await start('dnd', { rowBox: true });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      let p = await fightByCrew(page, run, { key: run.key });
+      const title = (await serverState(run)).fight.title;
+      p = await dndInitiative(page, p);
+      p = await startFight(page);
+      const foe = p.fight.rows.find((r) => r.kind === 'foe' && r.in && r.hp != null);
+      assert.ok(await page.evaluate(`!!document.querySelector('#side ol.to [data-fhp=${q(foe.id)}]')`), 'the row box');
+      assert.strictEqual(await page.evaluate('!!document.querySelector("#acting [data-fpamt]")'), false, 'no panel amount box with the row box on');
+      await page.evaluate(COUNT_SENT);
+      await typeInto(page, `[data-fhp=${q(foe.id)}]`, '-3');
+      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(foe.id)}).hp === ${foe.hp - 3} && p.saved === "Saved" && p.pending === 0`);
+      await page.sleep(300);
+      assert.strictEqual(await page.evaluate('window.__sent.filter((x) => x.type === "hp").length'), 1, 'one hp write');
+      await status(page, run, foe.id, 'Prone');
+      await endAndClear(page, run, title);
+      assert.deepStrictEqual((await P(page)).errors, []);
+    });
+  });
+});
+
+// `/` and `/stage` on one server in one fight (plan section 5, "Two tabs"): the same reducer and protocol, actions idempotent
+// by id, page-only state per tab.
+describe('two tabs: `/` and the Stage on one fight (Task 11)', { skip: browserSkip() }, () => {
+  async function bothOnAFight(page, run, { rowBox = true } = {}) {
+    await open(page, run);
+    let p = await fightByCrew(page, run, { key: run.key });
+    p = await startFightWithInit(page, p);
+    const gm = await page.newTab(`${run.base}/?probe=1`);
+    await until(gm, 'p.ready !== false && p.fight && p.saved === "Saved"');
+    return { gm, p };
+  }
+  async function startFightWithInit(page, p) {
+    for (const [i, r] of p.fight.rows.filter((x) => x.kind === 'pc').entries()) {
+      await typeInto(page, `[data-fini=${q(r.id)}]`, String(17 - i));
+      await until(page, `p.fight.rows.find((x) => x.id === ${q(r.id)}).ini === ${17 - i} && p.saved === "Saved" && p.pending === 0`);
+    }
+    await tap(page, '#fRoll');
+    await until(page, 'p.fight.rows.filter((r) => r.in && r.kind !== "pc").every((r) => r.ini !== null) && p.saved === "Saved" && p.pending === 0');
+    return startFight(page);
+  }
+
+  it('a hit typed on each page lands once, and both pages end on the same HP', async () => {
+    const run = await start('dnd', { rowBox: true });
+    await withPage({}, async (page) => {
+      const { gm, p } = await bothOnAFight(page, run);
+      const foe = p.fight.rows.find((r) => r.kind === 'foe' && r.in && r.hp != null && r.hp > 6);
+      assert.ok(foe, 'a foe with the HP to take two hits');
+      await page.evaluate(COUNT_SENT);
+      await gm.evaluate(COUNT_SENT);
+      await typeInto(page, `[data-fhp=${q(foe.id)}]`, '-2');
+      await until(gm, `p.fight.rows.find((r) => r.id === ${q(foe.id)}).hp === ${foe.hp - 2} && p.saved === "Saved" && p.pending === 0`);
+      await typeInto(gm, `[data-fhp=${q(foe.id)}]`, '-3');
+      const both = `p.fight.rows.find((r) => r.id === ${q(foe.id)}).hp === ${foe.hp - 5} && p.saved === "Saved" && p.pending === 0`;
+      await until(page, both);
+      await until(gm, both);
+      await page.sleep(300);
+      assert.strictEqual((await serverState(run)).fight.rows.find((r) => r.id === foe.id).hp, foe.hp - 5, 'each hit once, on the server');
+      assert.strictEqual(await page.evaluate('window.__sent.filter((x) => x.type === "hp").length'), 1, 'the Stage sent its one hit');
+      assert.strictEqual(await gm.evaluate('window.__sent.filter((x) => x.type === "hp").length'), 1, '/ sent its one hit');
+      assert.deepStrictEqual([(await P(page)).errors, (await P(gm)).errors], [[], []]);
+    });
+  });
+
+  it('a turn moved on / shows on the Stage, and the words half-typed there are kept', async () => {
+    const run = await start('dnd');
+    await withPage({}, async (page) => {
+      const { gm, p } = await bothOnAFight(page, run);
+      const turn = p.fight.turn;
+      await tap(page, '#fAddName');
+      await page.type('Fro');
+      assert.strictEqual(await page.evaluate('document.activeElement.id'), 'fAddName');
+      await tap(gm, '#fNext');
+      await until(gm, `p.fight.turn !== ${q(turn)} && p.saved === "Saved" && p.pending === 0`);
+      const moved = (await P(gm)).fight.turn;
+      await until(page, `p.fight.turn === ${q(moved)}`);
+      assert.strictEqual(await page.evaluate('document.querySelector("#fAddName").value'), 'Fro', 'the half-typed words are kept');
+      assert.strictEqual(await page.evaluate('document.activeElement.id'), 'fAddName', 'and the focus');
+      assert.deepStrictEqual([(await P(page)).errors, (await P(gm)).errors], [[], []]);
+    });
+  });
+
+  it('End on the Stage shows the after box on /', async () => {
+    const run = await start('dnd');
+    await withPage({}, async (page) => {
+      const { gm, p } = await bothOnAFight(page, run);
+      const ada = p.fight.rows.find((r) => r.kind === 'pc');
+      await status(page, run, ada.id, 'Prone');
+      await until(gm, `p.fight.rows.find((r) => r.id === ${q(ada.id)}).conds.includes('Prone')`);
+      await tap(page, '#fEnd');
+      await tap(page, '#fEnd');
+      await until(page, '!p.fight && p.after && p.saved === "Saved" && p.pending === 0');
+      await until(gm, '!p.fight && p.after');
+      assert.ok(await shown(gm, '#afterFight'), 'the after box on /');
+      assert.match(await gm.evaluate('document.querySelector("#afterFight").textContent'), /Prone/);
+      assert.deepStrictEqual([(await P(page)).errors, (await P(gm)).errors], [[], []]);
+    });
+  });
+
+  it('a Fight raced from both pages: one wins, the other says "A fight is already running"', async () => {
+    const run = await start('dnd');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await fightByCrew(page, run, { key: run.key, go: false });
+      const gm = await page.newTab(`${run.base}/?probe=1`);
+      await until(gm, 'p.saved === "Saved"');
+      await gm.waitFor(`!!document.querySelector('[id="beat:${run.key}"] [data-fight]')`);
+      // the Stage's actions go out a moment late, so both presses are made before either page has heard the other's fight
+      await page.evaluate(`(() => { const of = window.fetch; window.fetch = (u, o) => (String(u).includes('/api/actions') ? new Promise((r) => setTimeout(r, 1200)).then(() => of(u, o)) : of(u, o)); return true; })()`);
+      await tap(page, '#dFight');
+      await tap(gm, `[id="beat:${run.key}"] [data-fight]`);
+      await until(gm, 'p.fight && p.saved === "Saved"');
+      await page.waitFor('/A fight is already running; this page now shows it\\./.test(document.body.textContent)', 8000);
+      const st = await serverState(run);
+      assert.ok(st.fight, 'one fight runs');
+      // both pages show that one fight
+      await until(page, `p.fight && p.fight.id === ${q(st.fight.id)}`);
+      await until(gm, `p.fight && p.fight.id === ${q(st.fight.id)}`);
+      assert.ok(!/A fight is already running; this page now shows it\./.test(await gm.evaluate('document.body.textContent')), 'the winner says nothing');
+      assert.deepStrictEqual([(await P(page)).errors, (await P(gm)).errors], [[], []]);
     });
   });
 });
