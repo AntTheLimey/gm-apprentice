@@ -866,12 +866,20 @@ describe('the no-Plan fight\'s jot buttons', { skip: browserSkip() }, () => {
       await page.type('-3');
       await page.key('Enter');
       await page.waitFor(`(() => { const p = ${PROBE}; const r = p && p.fight && p.fight.rows.find((x) => x.id === ${JSON.stringify(pc.id)}); return r && r.hp === ${pc.hp - 3} && p.saved === 'Saved' && p.pending === 0; })()`);
-      // fix wave FV, D3 changed this on purpose: hurt is not dropped; the jot comes once the row is down (0 HP)
+      // fix wave FV, D3 changed this on purpose: hurt is not dropped; the jot comes once the row is down
       assert.deepStrictEqual(await jots(), [], 'hurt, not down: no "dropped"');
       await page.click(`[data-fhp="${pc.id}"]`);
       await page.type(`-${pc.hp - 3}`);
       await page.key('Enter');
-      await page.waitFor(`(() => { const p = ${PROBE}; const r = p && p.fight && p.fight.rows.find((x) => x.id === ${JSON.stringify(pc.id)}); return r && r.hp <= 0 && p.saved === 'Saved' && p.pending === 0; })()`);
+      await page.waitFor(`(() => { const p = ${PROBE}; const r = p && p.fight && p.fight.rows.find((x) => x.id === ${JSON.stringify(pc.id)}); return r && r.hp === 0 && p.saved === 'Saved' && p.pending === 0; })()`);
+      // this fixture is GURPS: at 0 HP a combatant is Reeling and may stay up on an HT roll (B419; final review, FS item
+      // 5), so 0 HP is not down; at -5xHP death is automatic (FE item 5), and the jot comes
+      assert.deepStrictEqual(await jots(), [], 'GURPS at 0 HP: Reeling, not dropped');
+      assert.ok(typeof pc.max === 'number' && pc.max > 0, `the PC row has its max HP: ${JSON.stringify(pc)}`);
+      await page.click(`[data-fhp="${pc.id}"]`);
+      await page.type(`-${5 * pc.max}`);
+      await page.key('Enter');
+      await page.waitFor(`(() => { const p = ${PROBE}; const r = p && p.fight && p.fight.rows.find((x) => x.id === ${JSON.stringify(pc.id)}); return r && r.hp <= -5 * r.max && p.saved === 'Saved' && p.pending === 0; })()`);
       await page.waitFor('document.querySelector("#fightCut [data-fjot]")');
       const line = `${pc.name} dropped.`;
       assert.deepStrictEqual(await jots(), [[`Jot: ${line}`, `Writes "${line}" to the fight's notes`]]);
