@@ -176,8 +176,12 @@ function keeperPictures({ notes, shown, config, offered } = {}) {
   return { has: (pic) => plates.has(pic), why: (pic) => (plates.get(pic) || []).slice(), pictures: new Set(plates.keys()) };
 }
 
+// A picture's identity as the Stage lists it and sends it back: a root-level file as `./plate.png`, so it names that
+// file exactly and never reads as a bare name (which resolves the site's way, to a same-named attachment first).
+const listedPath = (id) => (typeof id === 'string' && id && !id.includes('/') ? `./${id}` : id);
+
 // A picture path the GM may pick for the players' screen: a picture file, never under `_meta`.
 const pickable = (p) => typeof p === 'string' && PICTURE.test(p) && !p.includes('\0') && !p.includes('\\')
   && !p.split('/').some((s) => s.toLowerCase() === '_meta');
 
-module.exports = { keeperPictures, pickable, keeperNote, keeperPicture, embedsOf, pictureRefs, GM_PAPERS };
+module.exports = { keeperPictures, pickable, listedPath, keeperNote, keeperPicture, embedsOf, pictureRefs, GM_PAPERS };

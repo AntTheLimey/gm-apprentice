@@ -4,7 +4,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { keeperNote, keeperPicture, embedsOf, GM_PAPERS } = require('./keeper-pictures');
+const { keeperNote, keeperPicture, embedsOf, GM_PAPERS, listedPath } = require('./keeper-pictures');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 const SKIP_DIRS = new Set(['_meta', '_templates', '_qa', '_midwife', '_inbox', '_resources', 'output', '_archive', 'node_modules']);
@@ -29,7 +29,7 @@ const skipped = (p, fm) => p.split('/').slice(0, -1).some((s) => SKIP_DIRS.has(s
 // Letters only, accents dropped, quotes dropped, dashes and `_` as spaces.
 const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/['‘’‛"“”″]/g, '').replace(/[-_‐‑–—]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-// Every picture file in the vault: lowercase file name -> vault-relative path (the first, by path order).
+// Every picture file in the vault, each by its own vault-relative path (path -> path; same-named copies all listed).
 function pictureFiles(vaultPath) {
   const out = new Map();
   const walk = (dir, rel) => {
@@ -40,7 +40,7 @@ function pictureFiles(vaultPath) {
       if (e.name.startsWith('.') || SKIP_DIRS.has(e.name.toLowerCase())) continue;
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) walk(path.join(dir, e.name), r);
-      else if (e.isFile() && PICTURE.test(e.name) && !out.has(e.name.toLowerCase())) out.set(e.name.toLowerCase(), r);
+      else if (e.isFile() && PICTURE.test(e.name)) out.set(r, r);
     }
   };
   walk(vaultPath, '');
@@ -55,7 +55,8 @@ function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
   const { byPic, byNote } = embedsOf(index);
   const pictureHit = (pic, name, from) => {
     const by = byPic.get(pic) || [];
-    return { path: pic, name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by) || Boolean(keeper && keeper.has(pic)), map: by.some((e) => e.map), from };
+    // listed as the Stage sends it back (`./plate.png` for a root file), so its Show puts up this file
+    return { path: listedPath(pic), name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by) || Boolean(keeper && keeper.has(pic)), map: by.some((e) => e.map), from };
   };
   const notes = [];
   const shown = new Set();
@@ -80,9 +81,11 @@ function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
       pics.push(pictureHit(pic, path.posix.basename(pic), p));
     }
   }
-  for (let [file, rel] of pictures || []) {
+  for (let rel of (pictures || new Map()).values()) {
+    const file = path.posix.basename(rel).toLowerCase();
     if (!fits([file, file.replace(PICTURE, '')])) continue;
-    rel = index.picture(rel) || rel; // the file's one identity (notes.js), never a same-named copy elsewhere
+    // the file's own identity at its own path (notes.js `pictureAt`), never a same-named copy elsewhere (PRENTICE M4)
+    rel = (typeof index.pictureAt === 'function' ? index.pictureAt(rel) : index.picture(rel)) || rel;
     if (shown.has(rel)) continue;
     shown.add(rel);
     pics.push(pictureHit(rel, path.posix.basename(rel), ''));

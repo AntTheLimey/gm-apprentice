@@ -42,7 +42,7 @@ const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
 const { parseNote } = require('../frontmatter');
 const { fingerprint } = require('./web/stage-state');
 const { searchVault, pictureFiles, keeperNote } = require('./search');
-const { keeperPictures, pickable } = require('./keeper-pictures');
+const { keeperPictures, pickable, listedPath } = require('./keeper-pictures');
 const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
@@ -230,8 +230,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // The model as the pages get it: its offered pictures less the Keeper's (Codex C1, PRENTICE I1), so neither `/` nor
   // the Stage offers a Show the players' screen would refuse. No Keeper set: nothing is offered (fail closed).
   function offerable(m, keeper) {
-    m.showablePics = keeper ? (m.showablePics || []).filter((p) => !keeper.has(p)) : [];
-    for (const h of m.handouts || []) if (h.pic && !m.showablePics.includes(h.pic)) delete h.pic;
+    const free = keeper ? (m.showablePics || []).filter((p) => !keeper.has(p)) : [];
+    for (const h of m.handouts || []) { if (h.pic && !free.includes(h.pic)) delete h.pic; else if (h.pic) h.pic = listedPath(h.pic); }
+    // as the Stage sends them back: a root-level picture as `./x.png`, so a Show puts up that file, never the attachment
+    m.showablePics = free.map(listedPath);
     return m;
   }
   const indexNow = () => {
@@ -637,7 +639,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (!PICTURE.test(rel) || rel.includes('\0') || rel.includes('\\')) { notFound(`${rel} is not a picture`); return; }
     // a Keeper plate or a `_meta` picture is never served to the players, whatever id it was given
     // the file by its one identity first, as the index resolves it (./ and .. folded, it must exist)
-    const canon = pictureOf(rel);
+    // an id names an identity, so it is opened exactly (`pictureAt`), never by name: a root `plate.png` is that file
+    const canon = lastIndex && typeof lastIndex.pictureAt === 'function' ? lastIndex.pictureAt(rel) : null;
     const keeper = keeperOf(lastIndex, lastModel);
     // no index read yet means no Keeper set: refuse every picture until there is one (fail closed, on purpose)
     if (!canon || !keeper || keeper.has(canon) || !pickable(canon)) { notFound(`${rel} is the Keeper's`); return; }

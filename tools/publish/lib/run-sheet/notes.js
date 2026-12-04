@@ -255,6 +255,25 @@ function buildIndex(vaultPath, { deps } = {}) {
     identities.set(abs, out);
     return out;
   };
+  // Every picture file in the vault (skipped folders included; `identity` refuses those), as [lowercase NFC vault
+  // path, absolute path], listed once per index: for partial-path embeds (`picturesFor`).
+  let pictureList = null;
+  const allPictures = () => {
+    if (pictureList) return pictureList;
+    pictureList = [];
+    const walk = (dir, rel) => {
+      let entries;
+      try { entries = rd.readdir(dir); } catch { return; }
+      for (const e of entries) {
+        const full = path.join(dir, e.name);
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) { if (e.name !== '.git' && e.name !== 'node_modules') walk(full, r); }
+        else if (PICTURE_FILE.test(e.name)) pictureList.push([canonicalNfc(r).toLowerCase(), full]);
+      }
+    };
+    walk(vaultPath, '');
+    return pictureList;
+  };
   // A vault path (`./` and `a/../` folded) as an absolute one, or null when it leaves the vault.
   const inVault = (rel) => {
     const n = path.posix.normalize(rel);
@@ -345,36 +364,57 @@ function buildIndex(vaultPath, { deps } = {}) {
       return page.shownName;
     },
     // The picture a name or vault path names, as its one identity (above), or null. A path with a folder
-    // (`Pictures/rook.png`, `./Pictures/rook.png`) is that file exactly (Codex I1: never a same-named picture in the
-    // pictures folder); a bare name (`rook.png`) is the one in the pictures folder by its name, else one at the
-    // vault's root. Never a folder the reader skips.
+    // (`Pictures/rook.png`, `./Pictures/rook.png`, `./rook.png` for one at the root, as the Stage lists it) is that file
+    // exactly (Codex I1: never a same-named picture in the pictures folder); a bare name (`rook.png`) is resolved as the published site resolves it (one source, no drift):
+    // the one in the pictures folder by its name, else one at the vault's root. Never a folder the reader skips.
     picture(name) {
-      const n = cleanName(name).replace(/^\/+/, '');
+      const raw = cleanName(name);
+      const n = raw.replace(/^\/+/, '');
       if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return null;
       const norm = path.posix.normalize(n);
-      if (!norm.includes('/')) {
+      // qualified as written (`./plate.png`, `/plate.png`, `Maps/../plate.png`): that file exactly, never by name
+      if (!raw.includes('/')) {
         const hit = attached()[norm];
         if (hit) return identity(hit.sourcePath);
       }
-      const abs = inVault(norm);
+      return self.pictureAt(norm);
+    },
+    // The picture file at exactly this vault path, as its identity, or null: no lookup by name. Find lists each file
+    // by this (PRENTICE M4), so a root `plate.png` is listed as itself, never as a same-named attachment.
+    pictureAt(rel) {
+      const n = cleanName(rel).replace(/^\/+/, '');
+      if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return null;
+      const abs = inVault(n);
       return abs ? identity(abs) : null;
     },
     // Every picture an embed in note `from` might mean, as identities: the file by its vault path and by its path
-    // from the note's folder (`./plate.png`, `../_attachments/x.png`), else the one `picture` finds by name. The
-    // Keeper's hold reads embeds through this, so an embed is held as whichever file it could open (fail closed).
+    // from the note's folder (`./plate.png`, `../_attachments/x.png`: a Markdown image is read from its note's folder,
+    // and both readings are held, fail closed). A bare name (no folder once `./` is folded) also means the file at
+    // the root and the one in the pictures folder by its name, all of them at once (Codex C2, PRENTICE I1): `picture`
+    // and the site can each open a different one, so holding only one would serve the other. A name with a folder
+    // never falls back to its bare name (Codex minor): a stale `Old Maps/plate.png` holds no unrelated `plate.png`; with no
+    // exact file it holds every file whose path ends with it, as Obsidian opens a partial path.
+    // The Keeper's hold reads embeds through this, so an embed is held as every file it could open.
     picturesFor(name, from) {
       const n = cleanName(name);
       if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return [];
       const out = new Set();
       const dir = typeof from === 'string' ? path.posix.dirname(from) : '.';
-      for (const rel of [n.replace(/^\/+/, ''), n.startsWith('/') ? null : path.posix.join(dir, n)]) {
-        const abs = rel ? inVault(rel) : null;
-        const id = abs ? identity(abs) : null;
-        if (id) out.add(id);
-      }
-      if (!out.size) {
-        const bare = self.picture(path.posix.basename(path.posix.normalize(n.replace(/^\/+/, ''))));
-        if (bare) out.add(bare);
+      const add = (abs) => { const id = abs ? identity(abs) : null; if (id) out.add(id); };
+      const vaultRel = n.replace(/^\/+/, '');
+      add(inVault(vaultRel));
+      if (!n.startsWith('/')) add(inVault(path.posix.join(dir, n)));
+      const norm = path.posix.normalize(vaultRel);
+      if (!norm.includes('/')) {
+        const hit = attached()[norm];
+        if (hit) add(hit.sourcePath);
+        const named = self.picture(norm);
+        if (named) out.add(named);
+      } else if (!out.size && !norm.startsWith('../')) {
+        // Obsidian opens a partial path (`Maps/plate.png`) as any file whose path ends with it
+        // (`World/Maps/plate.png`): with no exact file, every such file is held (fail closed)
+        const tail = `/${canonicalNfc(norm).toLowerCase()}`;
+        for (const [low, abs] of allPictures()) if (low.endsWith(tail)) add(abs);
       }
       return [...out];
     },

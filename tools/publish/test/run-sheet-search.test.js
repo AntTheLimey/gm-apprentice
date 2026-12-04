@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { buildIndex } = require('../lib/run-sheet/notes');
 const { searchVault, pictureFiles, keeperPicture } = require('../lib/run-sheet/search');
+const { keeperPictures } = require('../lib/run-sheet/keeper-pictures');
 const { makePng } = require('./helpers/make-png');
 
 const made = [];
@@ -155,5 +156,29 @@ describe('run sheet search', () => {
     const hits = searchVault(buildIndex(dir), pictureFiles(dir), 'lantern');
     assert.equal(byName(hits, 'lantern-dusk.png').keeper, true);
     assert.equal(byName(searchVault(buildIndex(dir), pictureFiles(dir), 'quay'), 'quay.png').keeper, false);
+  });
+
+  it('lists every same-named picture under its own path: a root plate.png is never the attachment (PRENTICE M4)', () => {
+    const dir = vault();
+    fs.writeFileSync(path.join(dir, 'plate.png'), makePng(8, 8));
+    fs.writeFileSync(path.join(dir, '_attachments', 'plate.png'), makePng(8, 8));
+    fs.mkdirSync(path.join(dir, 'World'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'World', 'plate.png'), makePng(8, 8));
+    const hits = searchVault(buildIndex(dir), pictureFiles(dir), 'plate').filter((h) => h.kind === 'Pictures');
+    // a root file is listed as ./plate.png: qualified, so its Show opens that file, never the attachment by name
+    assert.deepStrictEqual(hits.map((h) => h.path).sort(), ['./plate.png', 'World/plate.png', '_attachments/plate.png']);
+    assert.deepStrictEqual(hits.map((h) => h.portrait).sort(), ['World/plate.png', '_attachments/plate.png', 'plate.png']);
+  });
+  it('a Keeper map\'s partial-path embed marks the file it opens as the Keeper\'s', () => {
+    const dir = vault();
+    fs.mkdirSync(path.join(dir, 'World', 'Maps'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'World', 'Maps', 'cellar-plate.png'), makePng(8, 8));
+    fs.mkdirSync(path.join(dir, 'Maps'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Maps', 'Cellar (GM).md'), '---\ntype: document\ndoc_type: map\n---\n\n![[Maps/cellar-plate.png]]\n');
+    const idx = buildIndex(dir);
+    const keeper = keeperPictures({ notes: idx, shown: [], config: {} });
+    const hit = searchVault(idx, pictureFiles(dir), 'cellar plate', { keeper }).find((h) => h.path === 'World/Maps/cellar-plate.png');
+    assert.ok(hit, 'listed');
+    assert.equal(hit.keeper, true);
   });
 });

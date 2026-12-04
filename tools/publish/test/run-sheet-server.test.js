@@ -1518,6 +1518,97 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/ffffffffffffffffffff')).status, 404, 'never issued');
   });
 
+  // A same-named copy (Codex C2, PRENTICE I1): a Keeper map embeds ![[quiet-face.png]] with a copy beside it (or at the
+  // root) and the attachment the Stage puts up by that name. Every copy is refused: /api/showable, backdrop, route.
+  for (const [layout, copy] of [['beside the map', 'Documents/quiet-face.png'], ['at the root', 'quiet-face.png']]) {
+    it(`a Keeper map's bare embed with a same-named copy ${layout}: the attachment and the copy are both refused`, async () => {
+      const vault = copyOf(PLAYERS);
+      fs.copyFileSync(path.join(vault, '_attachments', 'gate-map.png'), path.join(vault, ...copy.split('/')));
+      fs.writeFileSync(path.join(vault, 'Documents', 'Quiet Plate (GM).md'), '---\nname: Quiet Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[quiet-face.png]]\n');
+      const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+      await req(run.port, 'GET', '/api/model');
+      const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+      for (const p of ['_attachments/quiet-face.png', 'quiet-face.png', copy]) assert.strictEqual(await ask(p), false, p);
+      assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture still says yes');
+      for (const p of ['_attachments/quiet-face.png', 'quiet-face.png', copy]) assert.strictEqual(await backdropOf(run, p), null, `${p} never behind the panel`);
+      const beat = beatOf(run);
+      await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: QUIET, on: true }]);
+      const face = (await view(run)).panels[0].people[0].pic;
+      assert.match(face, /^\/players\/pic\/[0-9a-f]{20}$/, 'the id was issued');
+      assert.strictEqual((await req(run.port, 'GET', face)).status, 404, 'the attachment never serves');
+    });
+  }
+
+  // A partial path (Obsidian): a Keeper map's ![[Maps/plate.png]] with no Maps/plate.png opens _attachments/World/Maps/
+  // plate.png, so that file is held: /api/showable, backdrop, the picture route, and Find marks it the Keeper's.
+  it('a Keeper map\'s partial-path embed holds the file it opens, everywhere', async () => {
+    const vault = copyOf(PLAYERS);
+    const plate = '_attachments/World/Maps/plate.png';
+    fs.mkdirSync(path.join(vault, '_attachments', 'World', 'Maps'), { recursive: true });
+    fs.copyFileSync(path.join(vault, '_attachments', 'gate-map.png'), path.join(vault, ...plate.split('/')));
+    const quiet = path.join(vault, ...QUIET.split('/'));
+    fs.writeFileSync(quiet, fs.readFileSync(quiet, 'utf8').replace('portrait: quiet-face.png', 'portrait: plate.png'));
+    fs.writeFileSync(path.join(vault, 'Documents', 'Plate (GM).md'), '---\nname: Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[Maps/plate.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    await req(run.port, 'GET', '/api/model');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask(plate), false);
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture still says yes');
+    assert.strictEqual(await backdropOf(run, plate), null, 'never behind the panel');
+    const hit = (await req(run.port, 'GET', '/api/search?q=plate')).json.hits.find((h) => h.path === plate);
+    assert.ok(hit && hit.keeper === true, 'Find marks it the Keeper\'s');
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: QUIET, on: true }]);
+    const face = (await view(run)).panels[0].people[0].pic;
+    assert.match(face, /^\/players\/pic\/[0-9a-f]{20}$/, 'the id was issued');
+    assert.strictEqual((await req(run.port, 'GET', face)).status, 404, 'never served');
+  });
+
+  // The Stage never lies about a picture: root plate.png and _attachments/plate.png both exist; Show from Find puts up
+  // the very file Find listed, and the Keeper check is on that exact file (a Keeper map holds the attachment only).
+  it('Show from Find puts up the file Find listed: the root plate.png, then the attachment', async () => {
+    const vault = copyOf(PLAYERS);
+    const att = path.join(vault, '_attachments');
+    fs.copyFileSync(path.join(att, 'gate-map.png'), path.join(vault, 'plate.png'));
+    fs.copyFileSync(path.join(att, 'quiet-face.png'), path.join(att, 'plate.png'));
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    await req(run.port, 'GET', '/api/model');
+    const listed = (await req(run.port, 'GET', '/api/search?q=plate')).json.hits.filter((h) => h.kind === 'Pictures').map((h) => h.path).sort();
+    assert.deepStrictEqual(listed, ['./plate.png', '_attachments/plate.png'], 'Find lists both, each by its own path');
+    const served = async (p) => {
+      const pic = await backdropOf(run, p);
+      assert.match(String(pic), /^\/players\/pic\/[0-9a-f]{20}$/, `${p} goes up`);
+      const r = await new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port: run.port, path: pic }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
+      }).on('error', reject));
+      assert.strictEqual(r.status, 200);
+      return r.body;
+    };
+    assert.ok((await served('./plate.png')).equals(fs.readFileSync(path.join(vault, 'plate.png'))), 'the root file, as Find listed it');
+    assert.ok((await served('_attachments/plate.png')).equals(fs.readFileSync(path.join(att, 'plate.png'))), 'the attachment');
+    assert.ok((await served('plate.png')).equals(fs.readFileSync(path.join(att, 'plate.png'))), 'a bare name: the site\'s copy');
+  });
+  it('the Keeper check is on the exact file: a Keeper map holding the attachment leaves the root plate.png free', async () => {
+    const vault = copyOf(PLAYERS);
+    const att = path.join(vault, '_attachments');
+    fs.copyFileSync(path.join(att, 'gate-map.png'), path.join(vault, 'plate.png'));
+    fs.copyFileSync(path.join(att, 'quiet-face.png'), path.join(att, 'plate.png'));
+    fs.writeFileSync(path.join(vault, 'Documents', 'Plate (GM).md'), '---\nname: Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[_attachments/plate.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    await req(run.port, 'GET', '/api/model');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask('./plate.png'), true, 'the root file is free');
+    assert.strictEqual(await ask('_attachments/plate.png'), false, 'the attachment is the Keeper\'s');
+    assert.strictEqual(await ask('plate.png'), false, 'a bare name opens the attachment, so it is refused');
+    const hits = (await req(run.port, 'GET', '/api/search?q=plate')).json.hits;
+    assert.strictEqual(hits.find((h) => h.path === './plate.png').keeper, false);
+    assert.strictEqual(hits.find((h) => h.path === '_attachments/plate.png').keeper, true);
+    assert.match(String(await backdropOf(run, './plate.png')), /^\/players\/pic\/[0-9a-f]{20}$/);
+    assert.strictEqual(await backdropOf(run, '_attachments/plate.png'), null);
+  });
+
   it('/api/showable: one identity per picture; a ./ spelling of a Keeper plate, a ../ escape and a missing file all say no', async () => {
     const run = await playersRun();
     const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
