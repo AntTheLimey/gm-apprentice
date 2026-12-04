@@ -1,0 +1,199 @@
+'use strict';
+// page-common.js: what the run sheet's GM pages share (Stage fight plan, Task 3). `/` binds these (gm.js), and the
+// Stage reuses them, so the two pages name people one way and a point ticked on either sends the same action.
+const { describe, it } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const WEB = path.join(__dirname, '..', 'lib', 'run-sheet', 'web');
+const PC = require(path.join(WEB, 'page-common.js'));
+
+const ADA = 'Characters/PCs/Ada Moss.md';
+const HALE = 'Characters/NPCs/Marcus_Hale.md';
+const VEIL = 'Characters/NPCs/The Veiled Lady.md';
+const TIGER = 'Creatures/The_Tiger.md';
+const model = {
+  pcs: [{ note: ADA, name: 'Ada Moss', portrait: 'Images/ada.png' }],
+  cast: [{ note: TIGER, name: 'The Tiger' }],
+  notes: {
+    [HALE]: { name: 'Marcus_Hale' },
+    [VEIL]: { name: 'The Veiled Lady', portrait: 'Images/veil.png', unmask: { name: 'Lady Anne', portrait: 'Images/anne/face 1.png' } },
+  },
+};
+
+describe('names, faces and links', () => {
+  const N = PC.names(() => model);
+  it('a PC goes by its record name, a cast row by its name', () => {
+    assert.equal(N.nameOf(ADA), 'Ada Moss');
+    assert.equal(N.nameOf(TIGER), 'The Tiger');
+  });
+  it('a name that is only its file stem reads as words (#950)', () => {
+    assert.equal(N.nameOf(HALE), 'Marcus Hale');
+    assert.equal(N.nameOf('Characters/NPCs/Nobody_Known.md'), 'Nobody Known');
+    assert.equal(N.link(HALE), '<a class="lk" data-note="Characters/NPCs/Marcus_Hale.md">Marcus Hale</a>');
+    assert.equal(N.link(HALE, 'Marcus_Hale'), '<a class="lk" data-note="Characters/NPCs/Marcus_Hale.md">Marcus Hale</a>');
+  });
+  it('the no-Plan page names a note by the record first', () => {
+    const R = PC.names(() => ({ ...model, record: { names: { [HALE]: 'Inspector Hale' } } }));
+    assert.equal(R.nameOf(HALE), 'Inspector Hale');
+  });
+  it('the model is read on every call', () => {
+    let m = model;
+    const R = PC.names(() => m);
+    assert.equal(R.nameOf(ADA), 'Ada Moss');
+    m = { pcs: [{ note: ADA, name: 'Ada Moss-Hart' }] };
+    assert.equal(R.nameOf(ADA), 'Ada Moss-Hart');
+  });
+  it('an unmasked face shows the unmasked portrait; masked, the note\'s own', () => {
+    const d = { unmaskedNow: [{ note: VEIL, name: 'Lady Anne' }] };
+    assert.equal(N.face(VEIL, 'face', d), '<img class="face" src="/vault/Images/anne/face%201.png" alt="">');
+    assert.equal(N.face(VEIL, 'face', { unmaskedNow: [] }), '<img class="face" src="/vault/Images/veil.png" alt="">');
+    assert.equal(N.face(VEIL), '<img class="face" src="/vault/Images/veil.png" alt="">');
+    assert.ok(N.isUnmasked(d, VEIL));
+    assert.equal(N.unmaskOf(VEIL).name, 'Lady Anne');
+  });
+  it('no portrait: the first letter of the name', () => {
+    assert.equal(N.face(HALE, 'face sm'), '<span class="face sm" aria-hidden="true">M</span>');
+  });
+});
+
+describe('groupLabel', () => {
+  const d = { beats: [{ key: 'b1', title: 'The Docks', spots: [] }, { key: 'hub', title: 'The Fair', spots: [{ key: 'hub.s1', name: 'The Tiger Pit' }] }] };
+  it('a beat by its title, a hub spot by the hub and the spot', () => {
+    assert.equal(PC.groupLabel('b1', d), 'The Docks');
+    assert.equal(PC.groupLabel('hub.s1', d), 'The Fair · The Tiger Pit');
+  });
+  it('an unknown key is itself', () => {
+    assert.equal(PC.groupLabel('nowhere', d), 'nowhere');
+  });
+});
+
+describe('pointMark: the action a point sends (the Table Log line on /)', () => {
+  const beats = [{ key: 'b1', title: 'The Docks', points: [{ key: 'b1.p0', text: 'Hale lies about the ship' }] }];
+  const st = (mark) => ({ points: mark ? { 'b1.p0': { mark } } : {} });
+  it('the box: unmarked to landed, any mark back to none', () => {
+    const want = { type: 'mark', point: 'b1.p0', mark: 'landed', beat: 'b1', beatTitle: 'The Docks', text: 'Hale lies about the ship' };
+    assert.deepEqual(PC.pointMark({ pt: 'b1.p0', beat: 'b1' }, st(''), beats), want);
+    assert.equal(PC.pointMark({ pt: 'b1.p0', beat: 'b1' }, st('landed'), beats).mark, '');
+    assert.equal(PC.pointMark({ pt: 'b1.p0', beat: 'b1' }, st('missed'), beats).mark, '');
+  });
+  it('a small button: its mark, or none when the point already has it', () => {
+    assert.equal(PC.pointMark({ ptalt: 'missed', ptkey: 'b1.p0', beat: 'b1' }, st(''), beats).mark, 'missed');
+    assert.equal(PC.pointMark({ ptalt: 'missed', ptkey: 'b1.p0', beat: 'b1' }, st('missed'), beats).mark, '');
+    assert.equal(PC.pointMark({ ptalt: 'overtaken', ptkey: 'b1.p0', beat: 'b1' }, st('missed'), beats).mark, 'overtaken');
+  });
+  it('a point whose beat is gone still marks, with no title or words', () => {
+    assert.deepEqual(PC.pointMark({ pt: 'x.p0', beat: 'x' }, st(''), beats), { type: 'mark', point: 'x.p0', mark: 'landed', beat: 'x', beatTitle: '', text: '' });
+  });
+  it('a hub place\'s own point marks too, its place in the title (the one rule for / and the Stage)', () => {
+    const hub = [{ key: 'h', title: 'The Abbey', points: [], spots: [{ key: 'h.spot.chapel', name: 'The chapel', points: [{ key: 'h.spot.chapel.p0', text: 'The bell tolls' }] }] }];
+    assert.deepEqual(PC.pointMark({ pt: 'h.spot.chapel.p0', beat: 'h' }, { points: {} }, hub),
+      { type: 'mark', point: 'h.spot.chapel.p0', mark: 'landed', beat: 'h', beatTitle: 'The Abbey · The chapel', text: 'The bell tolls' });
+    assert.equal(PC.pointMark({ ptalt: 'overtaken', ptkey: 'h.spot.chapel.p0', beat: 'h' }, { points: { 'h.spot.chapel.p0': { mark: 'landed' } } }, hub).mark, 'overtaken');
+  });
+  it('pointRow draws the one row: box, words, two small buttons', () => {
+    const h = PC.pointRow(beats[0].points[0], beats[0], 'landed');
+    assert.match(h, /^<li class="landed"><button class="ptb landed" data-pt="b1.p0" data-beat="b1"[^>]*>✓<\/button><span class="pt-t">Hale lies about the ship<\/span><span class="ptalt">/);
+  });
+  it('anything else is no point', () => {
+    assert.equal(PC.pointMark({ note: ADA }, st(''), beats), null);
+  });
+  it('the box and its buttons carry what pointMark reads', () => {
+    const p = beats[0].points[0];
+    const alt = PC.ptAltHTML(p, beats[0], 'missed');
+    assert.match(alt, /data-ptalt="missed" data-ptkey="b1.p0" data-ptfocus="b1.p0:missed" data-beat="b1" aria-pressed="true" title="Tried and missed ✗. Click: clear"/);
+    assert.match(alt, /data-ptalt="overtaken"[^>]*aria-pressed="false" title="Overtaken ⊘"/);
+    assert.equal(PC.PT_TITLE[''], 'Not marked. Click: landed ✓');
+  });
+});
+
+describe('createArm: the two-click button', () => {
+  function arm() {
+    let t = 1000;
+    const timers = [];
+    const ui = { armed: null };
+    let draws = 0;
+    const A = PC.createArm({ ui, update: () => { draws += 1; }, now: () => t, later: (fn, ms) => timers.push({ fn, ms }) });
+    return { A, ui, timers, draws: () => draws, at: (ms) => { t = ms; } };
+  }
+  it('the first click arms and redraws; a second within 3 s does it', () => {
+    const k = arm();
+    let done = 0;
+    k.A.armed('fightEnd', () => { done += 1; });
+    assert.equal(done, 0);
+    assert.equal(k.draws(), 1);
+    assert.match(k.A.armBtn('fightEnd', 'End fight', 'id="fEnd" class="x"'), /^<button type="button" id="fEnd" data-arm="fightEnd" class="x arm" title="End fight">Sure\? click again<\/button>$/);
+    k.at(3999);
+    k.A.armed('fightEnd', () => { done += 1; });
+    assert.equal(done, 1);
+    assert.equal(k.ui.armed, null);
+    assert.match(k.A.armBtn('fightEnd', 'End fight', 'id="fEnd"'), />End fight</);
+  });
+  it('a second click after 3 s only arms again', () => {
+    const k = arm();
+    let done = 0;
+    k.A.armed('x', () => { done += 1; });
+    k.at(4001);
+    k.A.armed('x', () => { done += 1; });
+    assert.equal(done, 0);
+    assert.equal(k.ui.armed.at, 4001);
+  });
+  it('left alone, it disarms and redraws after 3 s', () => {
+    const k = arm();
+    k.A.armed('x', () => {});
+    assert.equal(k.timers.length, 1);
+    assert.equal(k.timers[0].ms, 3100);
+    k.at(4101);
+    k.timers[0].fn();
+    assert.equal(k.ui.armed, null);
+    assert.equal(k.draws(), 2);
+  });
+  it('a click on another button arms that one instead', () => {
+    const k = arm();
+    let done = 0;
+    k.A.armed('a', () => { done += 1; });
+    k.A.armed('b', () => { done += 1; });
+    assert.equal(done, 0);
+    assert.equal(k.ui.armed.id, 'b');
+  });
+});
+
+describe('cueHTML', () => {
+  const N = PC.names(() => model);
+  const b = { key: 'b1' };
+  const a = { when: 'Arriving', text: 'the Tiger', people: [TIGER, HALE] };
+  it('no fight: Bring in anyone the Who line does not name', () => {
+    const h = PC.cueHTML({ fight: null }, N.nameOf, b, a, new Set([HALE]));
+    assert.match(h, /data-bringin="Creatures\/The_Tiger.md" data-beat="b1">Bring in The Tiger</);
+    assert.doesNotMatch(h, /Bring in Marcus/);
+  });
+  it('in a fight: Add to the fight for anyone not ticked in', () => {
+    const h = PC.cueHTML({ fight: { rows: [{ note: TIGER, in: true }] } }, N.nameOf, b, a, new Set());
+    assert.doesNotMatch(h, /The Tiger to the fight/);
+    assert.match(h, /data-faddcast="Characters\/NPCs\/Marcus_Hale.md"[^>]*>Add Marcus Hale to the fight</);
+  });
+});
+
+describe('groups', () => {
+  it('nothing before a model and a state', () => {
+    assert.deepEqual(PC.groups(null, null), []);
+  });
+});
+
+describe('the file', () => {
+  it('parses in a browser context and sets window.RunSheetPageCommon from RunSheetShow and RunSheetState', () => {
+    const src = fs.readFileSync(path.join(WEB, 'page-common.js'), 'utf8');
+    const ctx = { RunSheetShow: { groupsOf: () => [{ key: 'g' }] }, RunSheetState: { armClick: () => ({ fire: true, armed: null }) } };
+    ctx.self = ctx;
+    vm.runInNewContext(src, ctx);
+    assert.equal(typeof ctx.RunSheetPageCommon.pointMark, 'function');
+    assert.deepEqual(ctx.RunSheetPageCommon.groups({}, {}), [{ key: 'g' }]);
+  });
+  it('gm.html loads it after state.js and before gm.js', () => {
+    const html = fs.readFileSync(path.join(WEB, 'gm.html'), 'utf8');
+    const at = (f) => html.indexOf(`src="/web/${f}"`);
+    assert.ok(at('state.js') > 0 && at('page-common.js') > at('state.js') && at('gm.js') > at('page-common.js'));
+  });
+});

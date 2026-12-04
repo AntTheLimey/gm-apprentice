@@ -2,27 +2,13 @@
    live panels over the selected scene's details in the middle; Tonight on the right. Either side column folds to
    nothing (a small floating tab opens it) and widens by its inner edge. System fonts only: the page makes no outside
    request. */
-:root {
-  --bg: #eceff2; --panel: #fbfcfd; --ink: #1b232d; --muted: #5b6777; --line: #d2d9e1;
-  --lamp: #a35f12; --lamp-soft: #f6ead9; --bad: #a3302a; --ok: #2f6b3a; --live: #c73a35;
-  --display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  --toph: 48px; --top: 52vh;
-  color-scheme: light;
-}
+/* The shared tokens (--bg --panel --ink --muted --line --lamp --lamp-soft --ice --bad --ok, the fonts, the statuses'
+   kinds) are page-base.css's, linked first; the Stage adds its own three. */
+:root { --live: #c73a35; --toph: 48px; --top: 52vh; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #11161c; --panel: #18202a; --ink: #e2e8ee; --muted: #9aa6b4; --line: #2b3542;
-    --lamp: #e7a65a; --lamp-soft: #2c2318; --bad: #e0796f; --ok: #7cc48a; --live: #e5605a;
-    color-scheme: dark;
-  }
+  :root:not([data-theme="light"]) { --live: #e5605a; }
 }
-:root[data-theme="dark"] {
-  --bg: #11161c; --panel: #18202a; --ink: #e2e8ee; --muted: #9aa6b4; --line: #2b3542;
-  --lamp: #e7a65a; --lamp-soft: #2c2318; --bad: #e0796f; --ok: #7cc48a; --live: #e5605a;
-  color-scheme: dark;
-}
+:root[data-theme="dark"] { --live: #e5605a; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--body); }
@@ -205,3 +191,57 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 #detail .dtouch .lab { margin: 6px 0 4px; }
 #detail .dtouch .tp { padding: 3px 0 3px 10px; border-left: 3px solid var(--lamp); margin: 3px 0; font-size: 13px; }
 .ptn { font: 600 10px var(--mono); color: var(--lamp); border: 1px solid var(--lamp); border-radius: 999px; padding: 0 5px; margin-left: 6px; white-space: nowrap; flex: none; }
+
+/* ---- the fight in the Stage (stage-fight-host.js; the fight's own look is fight.css, its controls' skin page-base.css) ---- */
+.notes-bar .ndis { border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 12px; }
+/* the fight's mounts are drawn against the run sheet's body font, as fight.css's rem and em sizes expect */
+:where(#fightHost, #fightPane, #fightTop, #tohitDlg) { font: 15px/1.5 var(--body); }
+/* while it runs the fight takes the middle: the details and their divider go (both kept as they were, back on Pause or
+   End); the live panels stay, compact, so a panel can still be taken down (decision 2, off means off) */
+.middle.fighting > .split, .middle.fighting > .detail, .middle.fighting #detnote, .middle.fighting .spanel .det { display: none; }
+.middle.fighting > .stagetop { height: auto; min-height: 0; max-height: 30%; gap: 6px; margin: 0 0 8px; }
+#fightHost { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
+#fightHost > #side { flex: 1 1 auto; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+#fightHost > #fightOffer:empty { display: none; }
+#fightHost > #fightOffer { margin: 0 0 6px; }
+.fightoffer { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+/* the GM's split holds where he let go: the order takes what is left (a basis of 0), so a long order never squeezes the
+   panel under the height he gave it */
+#fightHost.actset:not(.beside) .fview .fo { flex: 1 1 0; }
+/* one column of fight (1000 px and under): fight.css lets the order grow; here the fight's box scrolls instead */
+@media (max-width: 1000px) { #fightHost > #side { overflow: auto; } }
+/* the top of the middle: the PCs on no screen, the paused strip, the after box */
+#fightTop:empty { display: none; }
+#fightTop { flex: none; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
+#fightTop .pstrip { position: static; margin: 0; }
+#fightTop .after { margin: 0; }
+/* the right column: the fight's name in its header, the Tonight toggle, the cut or the whole beat */
+.colhead .lab.fightlab { font: 650 14px var(--display); letter-spacing: 0; text-transform: none; color: var(--bad); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fightPane .rbar { position: sticky; top: -12px; z-index: 3; display: flex; gap: 8px; align-items: center; background: var(--panel); padding: 6px 0; border-bottom: 1px solid var(--line); margin: 0 0 10px; }
+#fightPane .rbar .t { font: 650 .95rem var(--display); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--bad); }
+#fightPane .rbar button { font-size: .8rem; padding: 1px 8px; white-space: nowrap; }
+#fightPane .beatfull { font-size: 14px; }
+#fightPane .beatfull .lab { margin: 10px 0 2px; }
+/* the page's own folds while the middle is under the order's least width (lauto, rauto): never saved; the tab opens the
+   column over the middle (lover, rover), as Wide does */
+.grid3.lauto:not(.lover) { grid-template-columns: 0 minmax(0, 1fr) var(--rw); }
+.grid3.rauto:not(.rover) { grid-template-columns: var(--lw) minmax(0, 1fr) 0; }
+.grid3.lauto.rauto:not(.lover):not(.rover), .grid3.lauto.rfold:not(.lover), .grid3.lfold.rauto:not(.rover) { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.grid3.lauto:not(.lover) .left, .grid3.rauto:not(.rover) .right { padding: 0; border: 0; overflow: hidden; }
+.grid3.lauto:not(.lover) .left > *, .grid3.rauto:not(.rover) .right > * { display: none; }
+.grid3.lauto:not(.lover) #lunfold, .grid3.rauto:not(.rover) #runfold { display: grid; place-items: center; position: absolute; top: 12px; z-index: 25; width: 30px; height: 40px; margin: 0; padding: 0; font-size: 18px; border: 1px solid var(--lamp); background: var(--panel); color: var(--lamp); box-shadow: 0 4px 14px #0004; }
+.grid3.lauto:not(.lover) #lunfold { left: 0; border-left: 0; border-radius: 0 8px 8px 0; }
+.grid3.rauto:not(.rover) #runfold { right: 0; border-right: 0; border-radius: 8px 0 0 8px; }
+.grid3.lauto:not(.lover) .middle { padding-left: 40px; }
+.grid3.rauto:not(.rover) .middle { padding-right: 40px; }
+.grid3.lover .left { position: absolute; left: 0; top: 0; bottom: 0; width: var(--lw); z-index: 20; box-shadow: 20px 0 40px #0005; }
+.grid3.rover .right { position: absolute; right: 0; top: 0; bottom: 0; width: var(--rw); z-index: 20; box-shadow: -20px 0 40px #0005; }
+.grid3.lauto.lover { grid-template-columns: 0 minmax(0, 1fr) var(--rw); }
+.grid3.rauto.rover { grid-template-columns: var(--lw) minmax(0, 1fr) 0; }
+.grid3.lauto.lover.rauto, .grid3.lauto.lover.rfold, .grid3.rauto.rover.lfold { grid-template-columns: 0 minmax(0, 1fr) 0; }
+/* a column over the middle leaves the grid's flow: the others keep their own tracks */
+@media (min-width: 761px) {
+  .grid3 > .left { grid-column: 1; grid-row: 1; }
+  .grid3 > .middle { grid-column: 2; grid-row: 1; }
+  .grid3 > .right { grid-column: 3; grid-row: 1; }
+}

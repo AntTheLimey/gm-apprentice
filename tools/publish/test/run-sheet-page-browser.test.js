@@ -132,6 +132,34 @@ describe('the GM page in a browser', { skip: browserSkip() }, () => {
     assert.ok(hp.includes(3), JSON.stringify(state.end.vitals));
   });
 
+  // redraw.js's contract (RD.isEcho): the commit before the redraw fires the box's change itself, and the browser's own
+  // change as the redraw removes it sends nothing. Counted by the actions the page sends, not the value (endSet is
+  // idempotent, so two sends would pass a value check).
+  it('an HP typed by hand on the end panel, the page redrawn by another window, then left: one write', async () => {
+    const own = await start(FIXTURE, 'Session 02 - The Test');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${own.base}?probe=1`);
+      await settled(page);
+      await page.evaluate(`(() => { window.__sent = []; const of = window.fetch; window.fetch = (u, o) => {
+        if (String(u).includes('/api/actions') && o && o.body) { try { for (const a of JSON.parse(o.body).actions) if (!window.__sent.some((x) => x.id === a.id)) window.__sent.push({ id: a.id, type: a.type }); } catch { /* not ours */ } }
+        return of(u, o); }; return true; })()`);
+      await page.click('#sheet input[data-vhp]');
+      await page.evaluate('document.activeElement.select()');
+      await page.type('3');
+      const { state, rev } = await api(own, 'GET', '/api/state');
+      await api(own, 'PUT', '/api/state', { stateId: own.stateId, base: rev, state: RS.reduce(state, { type: 'jot', id: 'other-1', text: 'elsewhere', beat: null }, new Date().toISOString()), clientId: 'other' });
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.rev > ${rev} && p; })()`);
+      await page.key('Tab');
+      await settled(page);
+      await page.sleep(300);
+      await settled(page);
+      const sent = await page.evaluate('window.__sent.map((x) => x.type)');
+      assert.deepStrictEqual(sent.filter((t) => t === 'endSet'), ['endSet'], `one write: ${JSON.stringify(sent)}`);
+    });
+    const { state } = await api(own, 'GET', '/api/state');
+    assert.ok(Object.values(state.end.vitals).some((v) => v.hp === 3), JSON.stringify(state.end.vitals));
+  });
+
   it('a jot half typed survives the Table Log being filed (#855)', async () => {
     const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-page-'));
     made.push(vault);

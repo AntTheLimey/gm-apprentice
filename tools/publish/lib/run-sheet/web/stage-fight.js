@@ -115,6 +115,9 @@
     }
     const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name).concat(joined);
     SP.note(`Fight at ${title}: ${names.join(', ') || 'nobody yet'} in.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}`, { id: `stage-fight:${id}` });
+    // the fight view takes it from here (gm-fight.js): the two-window race note, the cut at its top, focus on the first
+    // blank row's panel box, else Start; never left on the hidden Fight button
+    if (window.RunSheetFightView) window.RunSheetFightView.started(f.id);
     return true;
   }
 
@@ -125,9 +128,14 @@
     const j = FM.joinRows({ model: SP.model(), derived: SP.derived(), state: SP.state(), fight: f, add: { beat: f.beat, foesOnly: true }, idBase: 'probe' });
     return j.refused ? 0 : j.rows.length;
   }
+  // the rows it brings take focus as a join on the fight screen's Add does (the first blank one's box)
   function addPlanned() {
     const f = SP.state() && SP.state().fight;
-    if (f && f.beat && f.scene) join({ beat: f.beat, foesOnly: true }, 'the planned foes');
+    if (!(f && f.beat && f.scene)) return;
+    const before = new Set(f.rows.map((r) => r.id));
+    if (!join({ beat: f.beat, foesOnly: true }, 'the planned foes') || !window.RunSheetFightView) return;
+    const g = SP.state().fight;
+    window.RunSheetFightView.joined(g ? g.rows.filter((r) => !before.has(r.id)).map((r) => r.id) : []);
   }
 
   const part = {

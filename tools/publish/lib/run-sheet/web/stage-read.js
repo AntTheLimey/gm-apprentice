@@ -101,7 +101,7 @@
   }
 
   // Tonight (stage-tonight.js) draws the record's cards from the same sections Read does
-  window.StageRead = { sections };
+  window.StageRead = { sections, beatBody };
 
   function init() {
     if (!window.StagePage || !$('#mRead')) return;

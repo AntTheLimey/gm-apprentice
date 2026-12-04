@@ -35,6 +35,8 @@
   // D&D's, for a model with no words of its own
   // the entry box's refusal comes from the system (rules.words.entryInvalid); this is only for a model that has none
   const INVALID = 'Not a number the box takes';
+  // A status typed on a PC or ally row reaches the players word for word (Review L7): the `other…` box's placeholder
+  const OTHER_STATUS_PLACEHOLDER = 'other… (players see it as typed)';
 
   const ui = {
     fightId: null, peek: null, peekTurn: null,
@@ -754,7 +756,7 @@
     if (tg.gun) h += `<button type="button" class="tg ${r.gun ? 'on' : ''}" data-fgun="${esc(r.id)}" aria-pressed="${!!r.gun}" title="${esc(w.gunTitle || '')}">${esc(w.gun || 'gun')}</button>`;
     h += chips(r, view.bloodied.has(r.id));
     h += statusSelect(r);
-    if (ui.other[r.id]) h += `<input class="other" data-fother="${esc(r.id)}" placeholder="${esc(RP.OTHER_STATUS_PLACEHOLDER)}" autocomplete="off" aria-label="A status for ${esc(r.gmName)}, typed">`;
+    if (ui.other[r.id]) h += `<input class="other" data-fother="${esc(r.id)}" placeholder="${esc(OTHER_STATUS_PLACEHOLDER)}" autocomplete="off" aria-label="A status for ${esc(r.gmName)}, typed">`;
     if (r.kind === 'foe') h += `<button type="button" class="tg ${r.out ? 'on' : ''}" data-fout="${esc(r.id)}" aria-pressed="${!!r.out}">${r.out ? 'Back in' : 'Out'}</button>`;
     // one more of this note (Stage Task 13): a numbered copy with the same note, portrait and figures
     if (r.kind === 'foe' && r.note) h += `<button type="button" class="tg fmore" data-fmore="${esc(r.id)}" title="${esc(`One more ${r.name}: a numbered copy with the same figures`)}" aria-label="${esc(`One more ${r.name}`)}">+1</button>`;
@@ -2704,6 +2706,9 @@
     const f = d.fight;
     const b = d.beats.find((x) => x.key === f.beat);
     const jots = jotsHTML(d, f);
+    // a fight from a Stage scene with no beat (made at the table, or a night with no Plan) has no beat to lose: its
+    // title and jots, never "no longer in the Plan"
+    if (!b && f.scene) return `<div class="cut" id="fightCut"><h2>⚔ ${esc(f.title)}</h2>${jots}</div>`;
     if (!b) return `<div class="cut gone" id="fightCut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
     const lit = f.view.lit;
     let h = `<div class="cut" id="fightCut"><h2>⚔ ${esc(b.title)} <a class="lk" data-pane="beat" title="The whole beat in this pane">full beat ↓</a></h2>`;
@@ -3335,18 +3340,21 @@
     const f = state().fight;
     if (f && f.rows.some((r) => r.held)) F({ type: 'placeHeld' });
   }
-  // the release of a press (gm.js endHold), after its click has landed and its redraw has come
+  // the release of a press (redraw.js endHold), after its click has landed and its redraw has come
   part.afterPress = () => { if (!inHold(document.activeElement)) placeHeld(); };
   document.addEventListener('focusout', (ev) => {
     if (!inHold(ev.target)) return;
     // after the redraw that may be under way (it puts focus back into a box it drew again); a press's own leave waits
-    // for its release (gm.js's press state, the one there is)
+    // for its release (redraw.js's press state, read as RP.pressing())
     setTimeout(() => { if (!RP.pressing() && !inHold(document.activeElement)) placeHeld(); }, 0);
   });
 
   document.addEventListener('keydown', (ev) => {
     const t = ev.target;
     const d = (t && t.dataset) || {};
+    // a letter on a closed status list never picks a status by the browser's type-ahead: a status is chosen, not typed
+    // (here, not in the page, so both GM pages have it)
+    if (t.matches && t.matches('select[data-fstatus]') && ev.key.length === 1 && ev.key !== ' ' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); return; }
     if (ev.isComposing) return;
     // Alt+Enter on a row's tick box opens that row's panel, as a click on its name does (#947). Only there: a status or
     // side list, or a half-typed box, would apply what it holds first (both reviews)
@@ -3826,4 +3834,20 @@
   });
 
   RP.parts.push(part);
+  // A fight started, or rows joined, by another view of the page (the Stage's Fight, stage-fight.js): what startFight
+  // does after its dispatches. `ui.mine` for the two-window race note, the pane at its top, focus on the first blank
+  // row's panel box, else Start (never the page).
+  window.RunSheetFightView = {
+    started(id) {
+      ui.mine = id;
+      RP.ui.pane = 'cut';
+      RP.paneTop();
+      const g = state().fight;
+      if (g && g.id === id) pickBlank(g.rows.map((r) => r.id));
+      // the Stage's Fight button sits in the details, which the fight hides: focus there is on nothing the GM can see
+      const a = document.activeElement;
+      if (!a || a === document.body || !a.isConnected || a.offsetParent === null) RP.focusTo('#fNext');
+    },
+    joined(ids) { if (ids && ids.length) pickBlank(ids); },
+  };
 }());
