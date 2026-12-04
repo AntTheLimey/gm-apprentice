@@ -16,7 +16,11 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - The Stage: a new run sheet page at `/stage`, built around scenes, beside the old run sheet at `/`. You pick a scene and look it over before the players see it, then press ▶ to show it and ■ to take it down.
 - A scene is a package of place, people, things and pictures. It is saved to the vault as a scene note, so you can put it up again later.
 - Find searches the whole vault. Preview shows what the players will see. Read goes through a prepared scene beat by beat.
-- Fights start from a scene and take exactly the people on it.
+- Fights start from a scene and take exactly the people on it, and run right in the Stage: the order and the acting panel in the middle, the fight's notes on the right (Tonight one click away). Pause brings the scene back; End fight takes two clicks.
+- Points to land sit at the top of a scene's details, tickable as on `/`, with each placed PC's Touchpoint below. Scenes and panels show how many points are still open, and Tonight lists the points still to land, beat by beat.
+- A hub's places can carry their own Points to land, and prep now writes them there instead of burying them in If/Then rows. Both run sheet pages show a place's points first.
+- If a PC in a fight stands on a panel the players can't see, the GM's view says so, with one button to move them all to the fight's panel.
+- A person in a scene has a quiet + to bring more than one of them into a fight (- xN + once there are two); none on PCs.
 - Players can watch the players' screen on their own phones and tablets over your home network. It is off until you turn it on, and the GM page stays on your computer (#994).
 - Scene notes can carry handouts, a backdrop, a made-at time, places and a hidden list. Old scene notes work as they are; nothing needs updating.
 - A scene note can carry a `name`, the name the Stage shows when it is not the file name: a scene made at Quay saves as "Quay - Scene" and still reads "Quay".
@@ -26,10 +30,14 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Changed
 
+- Off means off: a running fight never puts up or keeps up a panel you took down, on either page. Take it down works mid-fight; the fight keeps running for you.
+- The Table Log says only what was recorded: "Last placed at the table" and "Last scene up" replace "Where everyone ended" and "Stopped in". Old logs still read, and wrap-up treats both as a hint, not as where the session ended.
 - The update now starts from 1.12.0. A vault stamped older than that is told to update with 1.12.205 first.
 
 ### Fixed
 
+- Someone you hid while a scene showed only its place no longer comes back when the scene goes up again.
+- Fight on a panel you had switched off no longer switches it back on.
 - A Keeper picture, or a picture that only lives in a Keeper note, is refused on the players' screen.
 
 ## [1.12.205] - 2026-12-03
