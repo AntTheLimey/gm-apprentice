@@ -61,8 +61,10 @@
     // a note that is not a person shows only when the model lists it as the players' (or the search vouched, above): a
     // withheld note, a Keeper reference and the Keeper half of a map pair never do
     const map = (m.mapNotes || {})[p];
-    const doc = map || (m.docNotes || {})[p] || (m.notes || {})[p];
     const place = Boolean((m.placeKeys || {})[p]);
+    // a place the Plan never touched (a scene made at the table there) has its entry only in placeNotes, its picture
+    // with it: the players' view finds it there too (players.js backdrop), so the GM's preview matches (fix wave FV, D2)
+    const doc = map || (m.docNotes || {})[p] || (m.notes || {})[p] || (place ? (m.placeNotes || {})[p] : null);
     if (doc || place) {
       const d = doc || {};
       const kind = place ? 'Places' : map || String(d.docType).toLowerCase() === 'map' ? 'Maps' : (KIND_OF_TYPE[String(d.type || '').toLowerCase()] || 'Other');
