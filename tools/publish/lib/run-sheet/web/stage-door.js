@@ -188,17 +188,23 @@
     }
     // Every state from the server carries a revision; one older than the newest seen (a slow answer overtaken by a
     // broadcast) is dropped. A state with no revision is dropped too: it cannot be placed.
+    // Revisions count from 0 on each server run, so they are only comparable within one serverId: a new run (seen in
+    // the stream's hello) starts the count over, and an answer from the previous run is dropped. A state with no
+    // serverId cannot be placed and is dropped.
     let newest = -1;
+    let server = null;
     function draw(s) {
-      if (!s || typeof s.rev !== 'number' || s.rev < newest) return;
+      if (!s || typeof s.rev !== 'number' || typeof s.serverId !== 'string' || s.rev < newest) return false;
+      if (server !== null && s.serverId !== server) return false;
+      server = s.serverId;
       newest = s.rev;
       status.textContent = '';
       box.checked = !!s.on;
       links.textContent = '';
       note.textContent = '';
       pill.hidden = !s.on;
-      if (!s.on) { setOpen(false); return; }
-      if (!s.urls.length) { note.textContent = 'No network address was found on this machine.'; return; }
+      if (!s.on) { setOpen(false); return true; }
+      if (!s.urls.length) { note.textContent = 'No network address was found on this machine.'; return true; }
       for (const url of s.urls) {
         const canvas = make('canvas', { className: 'stage-door-qr' });
         canvas.setAttribute('aria-label', `QR code for ${url}`);
@@ -206,6 +212,7 @@
         links.append(make('p', {}, make('a', { href: url, textContent: url })), canvas);
       }
       note.textContent = 'Anyone on this network can open this link. It shows only the players\' screen.';
+      return true;
     }
     pill.addEventListener('click', () => setOpen(pop.hidden));
     doc.addEventListener('keydown', (e) => {
@@ -216,13 +223,16 @@
     });
     doc.addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(e.target) && !pill.contains(e.target)) setOpen(false); });
     const fail = (e) => { status.textContent = `The switch did not work: ${e.message}`; };
-    box.addEventListener('change', () => { ask(opts, { on: box.checked }).then((s) => { draw(s); setOpen(s.on); }, (e) => { box.checked = !box.checked; fail(e); }); });
+    box.addEventListener('change', () => { ask(opts, { on: box.checked }).then((s) => { if (draw(s)) setOpen(s.on); }, (e) => { box.checked = !box.checked; fail(e); }); });
     // Another tab's toggle arrives as a `door` event, and a reconnect (the stream's hello) asks again, so no tab keeps a stale switch.
     const page = (opts && opts.page) || (typeof window !== 'undefined' ? window.StagePage : null);
     if (page && page.parts) {
       page.parts.push({ onEvent: (name, d) => {
         if (name === 'door' && d && typeof d.on === 'boolean') draw({ urls: [], ...d });
-        else if (name === 'hello') ask(opts).then(draw, fail);
+        else if (name === 'hello') {
+          if (d && typeof d.serverId === 'string' && server !== null && d.serverId !== server) { server = d.serverId; newest = -1; }
+          ask(opts).then(draw, fail);
+        }
       } });
     }
     return ask(opts).then(draw, fail);

@@ -339,6 +339,15 @@
     G.ready = true;
     render();
     listen();
+    barHeight();
+  }
+  // The bar grows with its content on a narrow window (a door error adds a row); the page below follows it through --toph.
+  function barHeight() {
+    const bar = document.getElementById('top');
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const set = () => document.documentElement.style.setProperty('--toph', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    new ResizeObserver(set).observe(bar);
+    set();
   }
   // parts load after this file and push themselves in; the start waits for them
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

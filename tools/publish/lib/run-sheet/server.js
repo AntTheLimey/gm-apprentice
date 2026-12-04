@@ -735,7 +735,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   const playersDoor = createPlayersDoor({ innerPort: () => { const a = server.address(); return a && typeof a === 'object' ? a.port : 0; }, port: deps.playersDoorPort === undefined ? 47900 : deps.playersDoorPort });
   // `rev` counts every door change, so a page can tell a late answer from a newer one and keep the newest.
   let doorRev = 0;
-  const doorState = () => ({ on: playersDoor.isOn(), port: playersDoor.port(), urls: playersDoor.urls(), rev: doorRev });
+  const doorState = () => ({ on: playersDoor.isOn(), port: playersDoor.port(), urls: playersDoor.urls(), serverId, rev: doorRev });
 
   const ROUTES = [
     { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/gm.html' }, res) },
