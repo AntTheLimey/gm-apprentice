@@ -4010,6 +4010,23 @@ def note_withheld(text: str) -> tuple[bool, list[str]]:
     return withheld, names
 
 
+def reader_frontmatter(text: str) -> dict[str, Any] | str:
+    """A whole note's frontmatter as the build and the run sheet's Stage
+    read it (their YAML reader: a duplicate key is refused), as JSON data;
+    or, when that reader refuses it, why. Asked of the publish tool, so
+    there is no second YAML reader here to drift. Raises
+    `PublishToolUnavailable` when the tool cannot be asked."""
+    answer = PUBLISH_LINES.ask({"op": "frontmatter", "text": text})
+    if answer.get("ok") is True and isinstance(answer.get("data"), dict):
+        data: dict[str, Any] = answer["data"]
+        return data
+    why = answer.get("why")
+    if answer.get("ok") is False and isinstance(why, str):
+        return why
+    raise PublishToolUnavailable(
+        "the publish tool's answer about the frontmatter is not understood")
+
+
 # The two explicit opt-outs processor.js honours, and nothing else.
 PUBLISH_NONE_VALUES = ("false", "none")
 
