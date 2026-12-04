@@ -732,7 +732,6 @@
   // ------------------------------------------------------------------ drawing
   // An end-panel box saves on `change`, which a redraw would swallow: the box is replaced, its words put
   // back, and leaving it then fires nothing. So a box whose words differ from the saved ones commits first.
-  const COMMIT_ON_CHANGE = '#sheet [data-where], #sheet [data-vhp], #sheet [data-vkey], #sheet [data-vcond], #sheet #advance';
   // The redraw loop (redraw.js, shared with the Stage): every change redraws, then puts focus, caret and half-typed words
   // back; a press of the mouse holds the redraws until its click has landed (#852); a focus a part moved on purpose is
   // put back when a redraw finds focus on nothing.
@@ -741,7 +740,8 @@
     ready: () => Boolean(G.model && G.state),
     parts,
     focusAttrs: ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback', 'data-strand-move'],
-    commitOnChange: COMMIT_ON_CHANGE,
+    // the browser's second change for one of these (the redraw removes the box) is RD.isEcho's to drop
+    commitOnChange: '#sheet [data-where], #sheet [data-vhp], #sheet [data-vkey], #sheet [data-vcond], #sheet #advance',
     drafts: '#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat, #newPlace, input[data-pshowfind], input[data-apfilter]',
     typingScope: '#sheet, #side',
     typingSelects: 'select[data-fstatus], select[data-fvis]',
@@ -3033,7 +3033,7 @@
     const t = ev.target;
     const d = t.dataset || {};
     // the browser's change for an end-panel box a redraw removes, just sent by `update`: not twice
-    if (RD.drawing() && t.matches && t.matches(COMMIT_ON_CHANGE) && d.sent !== undefined && d.sent === t.value) return;
+    if (RD.isEcho(ev)) return;
     if (t.id === 'oneSec') { setOneSection(Boolean(t.checked)); return; }
     if (d.loot) {
       const b = beatOfKey(d.beat);

@@ -10,12 +10,19 @@
 //   ready()           true once the page has a model and a state
 //   parts             the page's parts, read live: each part's `focusAttrs` and `afterPress`
 //   focusAttrs        the page's own attributes that name a control across a redraw (`[attr="value"]`)
-//   commitOnChange    the boxes that commit on `change` (see above)
+//   commitOnChange    the boxes that commit on `change` (see above). The commit marks the box (`dataset.sent`) and fires
+//                     the box's `change` itself; the redraw then removes the box and the browser fires a second `change`.
+//                     The page's change handler must drop that second one: `isEcho(ev)` says when, from this same
+//                     selector (call it first thing; never keep a copy of the selector)
 //   drafts            the boxes whose words are kept as drafts through a redraw (filled back only when empty)
 //   typingScope       where a focused box's words are put back after a redraw
 //   typingSelects     the lists that keep their pick the same way (#867, #933 review)
 //   beforeUpdate()    runs before each update's redraw (the page's prunes)
 //   reveal(el)        shows a thing a page mode hides before focus goes to it (#918); () => false when there is none
+// An option left out takes its default; one passed as `undefined` overrides the default with undefined (Object.assign),
+// so pass a page's own or leave the key out.
+//
+// create() returns { update, render, focusTo, focusKey, drawing(), pressing(), drafts(), isEcho(ev) }.
 (function () {
   if (typeof window === 'undefined') return;
   function create(opts) {
@@ -146,8 +153,15 @@
       if (drawAgain) { drawAgain = false; setTimeout(update, 0); }
     }
 
+    // the browser's own `change` for a commit-on-change box that `update` has just sent, fired as the redraw removes it
+    const isEcho = (ev) => {
+      const t = ev && ev.target;
+      return Boolean(drawing && o.commitOnChange && t && t.matches && t.matches(o.commitOnChange) && t.dataset
+        && t.dataset.sent !== undefined && t.dataset.sent === t.value);
+    };
+
     return {
-      update, render, focusTo, focusKey,
+      update, render, focusTo, focusKey, isEcho,
       drawing: () => drawing,
       // a press of the main button is held (its redraws wait for the release)
       pressing: () => press.on,

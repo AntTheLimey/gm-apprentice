@@ -3340,12 +3340,12 @@
     const f = state().fight;
     if (f && f.rows.some((r) => r.held)) F({ type: 'placeHeld' });
   }
-  // the release of a press (gm.js endHold), after its click has landed and its redraw has come
+  // the release of a press (redraw.js endHold), after its click has landed and its redraw has come
   part.afterPress = () => { if (!inHold(document.activeElement)) placeHeld(); };
   document.addEventListener('focusout', (ev) => {
     if (!inHold(ev.target)) return;
     // after the redraw that may be under way (it puts focus back into a box it drew again); a press's own leave waits
-    // for its release (gm.js's press state, the one there is)
+    // for its release (redraw.js's press state, read as RP.pressing())
     setTimeout(() => { if (!RP.pressing() && !inHold(document.activeElement)) placeHeld(); }, 0);
   });
 

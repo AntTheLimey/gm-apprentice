@@ -413,3 +413,34 @@ describe('PCs in the fight on no panel the players can see (decision 6)', { skip
     });
   }
 });
+
+// A box that commits when it is left, typed in by hand, the page redrawn under it by another window while it still has
+// focus, then left: one write (redraw.js's contract: its own change and the browser's are one commit; RD.isEcho). The
+// Stage has no end panel (the night's end is on /): its boxes that commit when left are the fight's, sent by gm-fight.js's
+// own change handler, which the Stage hosts. Counted by the actions the page sends, never by the value it ends on.
+const COUNT_SENT = `(() => { window.__sent = []; const of = window.fetch; window.fetch = (u, o) => {
+  if (String(u).includes('/api/actions') && o && o.body) { try { for (const a of JSON.parse(o.body).actions) if (!window.__sent.some((x) => x.id === a.id)) window.__sent.push({ id: a.id, type: a.type }); } catch { /* not ours */ } }
+  return of(u, o); }; return true; })()`;
+describe('one write for a box left after a redraw (redraw.js isEcho)', { skip: browserSkip() }, () => {
+  it('the Stage: an AC typed in the order, another window redraws the page, Tab: one setAc', async () => {
+    const run = await start('dnd');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const p0 = await fightFromScene(page, run);
+      const row = p0.fight.rows.find((r) => r.kind === 'pc');
+      const box = `#side [data-fac=${q(row.id)}]`;
+      await page.evaluate(COUNT_SENT);
+      await tap(page, box);
+      await page.type('17');
+      const rev = (await P(page)).rev;
+      await fromOther(run, [{ type: 'jot', text: 'elsewhere', beat: null }]);
+      await until(page, `p.rev > ${rev}`);
+      assert.strictEqual(await page.evaluate(`document.activeElement === document.querySelector(${q(box)}) && document.activeElement.value`), '17', 'still in the box, the words kept');
+      await page.key('Tab');
+      await until(page, `p.fight.rows.find((r) => r.id === ${q(row.id)}).ac === 17 && p.saved === 'Saved' && p.pending === 0`);
+      await page.sleep(300);
+      const sent = await page.evaluate('window.__sent.map((x) => x.type)');
+      assert.deepStrictEqual(sent.filter((t) => t === 'setAc'), ['setAc'], `one write: ${q(sent)}`);
+    });
+  });
+});
