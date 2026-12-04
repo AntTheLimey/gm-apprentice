@@ -1948,6 +1948,11 @@ test('isDown: GURPS keeps a row up at 0 HP until Unconscious or Out; CoC and D&D
   assert.equal(M.isDown({ hp: 0, max: 10, conds: ['Unconscious'] }, g), true);
   assert.equal(M.isDown({ hp: 3, max: 10, conds: ['Mortal wound'] }, g), true);
   assert.equal(M.isDown({ hp: 5, max: 10, out: true }, g), true);
+  // PRENTICE FS review, M2: -5xHP is automatic death (B419), down with no status or Out yet
+  assert.equal(M.isDown({ hp: -50, max: 10, conds: [] }, g), true, 'at -5xHP');
+  assert.equal(M.isDown({ hp: -61, max: 10, conds: [] }, g), true, 'below it');
+  assert.equal(M.isDown({ hp: -49, max: 10, conds: [] }, g), false, 'just above it: still HT rolls');
+  assert.equal(M.isDown({ hp: -50, conds: [] }, g), false, 'no max: no line to judge by');
   for (const id of ['coc-7e', 'dnd-5e-2024']) {
     const w = woundOf(id);
     assert.equal(M.isDown({ hp: 0, max: 10, conds: [] }, w), true, id);

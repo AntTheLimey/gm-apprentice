@@ -2747,7 +2747,8 @@
     // none of the fight's panels up (fix wave FV, C2): its start panel back up, as the panel list's Show does
     // with its place, as the Stage's ▶ sends it (PRENTICE final review, M3): a panel taken down with PCs on it kept its place
     // off, and came back without it
-    if (d.strandUp) { const k = strandedNow().putBack; if (k === d.strandUp) { touch(k); const place = placeOfKey(k); act({ type: 'openPanel', group: k, ...(place ? { place } : {}) }); focusTo(['#strandMove', '#fNext', '#fPause'].find((x) => document.querySelector(x))); } return; }
+    // and the fight goes to the key that panel answers to now (`regroup`, Sol FS review I: a hub cut down to one place)
+    if (d.strandUp) { const { putBack: k, regroup } = strandedNow(); if (k === d.strandUp) { touch(k); const place = placeOfKey(k); act({ type: 'openPanel', group: k, ...(place ? { place } : {}) }); if (regroup) act(regroup); focusTo(['#strandMove', '#fNext', '#fPause'].find((x) => document.querySelector(x))); } return; }
     if (t.id === 'coloursBtn') { menuOpen(!menuIsOpen()); return; }
     if (t.id === 'closeDrawer') { closeDrawer(); return; }
     if (t.id === 'warnBtn') { openWarnings(); return; }

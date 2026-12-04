@@ -603,7 +603,9 @@ describe('a fight\'s own panel is part of its start', () => {
     const id = `f${++n}`;
     const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT1, idBase: id });
     for (const r of b.rows) r.in = false;
-    return RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT1, title: 'Fire', groups: [SPOT1], rows: b.rows, thresholds: [], panel: { group: SPOT1, place: GATE }, ...extra }, now());
+    // `sceneRev`: the revision of the scene the page built its fight from, as both pages send it (fix wave FE)
+    const sceneRev = require('../lib/run-sheet/web/stage-state').seenRevOf(s, SPOT1);
+    return RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT1, sceneRev, title: 'Fire', groups: [SPOT1], rows: b.rows, thresholds: [], panel: { group: SPOT1, place: GATE }, ...extra }, now());
   };
 
   it('an accepted start puts the place up as its own panel', () => {

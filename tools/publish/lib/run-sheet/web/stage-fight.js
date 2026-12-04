@@ -93,6 +93,9 @@
     const model = SP.model();
     const d = SP.derived();
     const w = who(key);
+    // the revision of who can be seen at the scene that `who` read (stage-state.js bumpSeen): the reducer refuses the start
+    // when another window has changed anything there since, and the joins when it changes after (fix wave FE)
+    const sceneRev = window.RunSheetStage ? window.RunSheetStage.seenRevOf(SP.state(), key) : 0;
     const id = SP.nextId();
     // no beat given: only PCs, ticked below by where they stand; the beat's foes are the GM's to ask for
     const built = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id });
@@ -111,7 +114,7 @@
     const asked = isObj(SP.state().panels) ? SP.state().panels[key] : null;
     // `downs`: the take-downs this page has seen of it, so the server keeps down one taken down since (Sol review, C1)
     const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place, downs: S.downsOf(asked) } : null;
-    SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) });
+    SP.dispatch({ type: 'fightStart', beat: beatOf(key), scene: key, sceneRev, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) });
     const f = SP.state().fight;
     if (!f) { SP.note('The fight did not start.', { kind: 'bad' }); return false; }
     const skipped = [];
@@ -131,10 +134,17 @@
         const more = rows && p.n > 1 ? join({ more: p.note, count: p.n - 1 }, label, from) : false;
         if (more) rows = rows.concat(more);
       }
-      if (rows) joined.push(...rows.map((r) => r.name || name));
+      if (rows) joined.push(...rows.map((r) => r.id));
       else skipped.push(name);
     }
-    const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name).concat(joined);
+    // combatants only (Sol FS review, Minor): a Lair action row is no one, and each copy goes by the name the fight screen
+    // gives it ("Lucan Grey 2"), by fight-math's gmName over the fight as it stands after every join
+    const g = SP.state().fight || f;
+    const unmasked = (note) => { const u = isObj(SP.state().unmask) ? SP.state().unmask[note] : null; return u ? (u.on ? u.name : null) : ((g.carried && g.carried[note]) || null); };
+    const nameIn = (r) => FM.gmName(r, unmasked, FM.copiesOf(g.rows, r)) || nameOf(r.note || '');
+    const ids = new Set(joined);
+    const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name)
+      .concat(g.rows.filter((r) => ids.has(r.id) && r.kind !== 'lair').map(nameIn));
     // short (fix wave FV, C9: sixteen names ran to two lines over the page): how many, the names on demand; who was left
     // out is said in full, as that asks something of the GM
     const n = names.length;

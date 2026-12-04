@@ -299,5 +299,32 @@
     return !c || (Array.isArray(c.people) && c.people.includes(person));
   }
 
-  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, link(handlers) { move = handlers.move; } };
+  // Who can be seen at a key, as one word: the scene's roster, hidden list, counts, planned PCs and "place alone", and the
+  // panel's people and every switch on it (open, hidden, All off, PCs off, NPCs off, place off, take-downs). The panel's
+  // picture is left out: it shows nobody.
+  function seenPrint(s, key) {
+    const c = isObj(s && s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
+    const p = isObj(s && s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;
+    const l = (v) => (Array.isArray(v) ? v : []);
+    return JSON.stringify([
+      c ? [l(c.people), l(c.hidden), isObj(c.counts) ? Object.entries(c.counts).sort() : [], l(c.pcs), c.alone === true] : null,
+      p ? [l(p.people), p.open === true, p.hidden === true, p.allOff === true, p.pcsOff === true, p.npcsOff === true, p.placeOff === true, p.downs || 0] : null,
+    ]);
+  }
+  // The revision of who can be seen at a key (a scene's, and the panel at its key): 0 until something there first changes.
+  const seenRevOf = (s, key) => (isObj(s && s.seenRevs) && Number.isInteger(s.seenRevs[key]) ? s.seenRevs[key] : 0);
+  // After any action (state.js reduce): every key whose word changed has its revision bumped, whatever handler or page
+  // changed it (the Stage, `/`, an Attach), so a Fight built from an older view of the scene can be told (fix wave FE: three
+  // reviews in a row found one more route by which a stale tab's Fight named someone the GM had kept off).
+  function bumpSeen(prev, s) {
+    const keys = new Set();
+    for (const st of [prev, s]) for (const m of ['scenes', 'panels']) if (isObj(st && st[m])) for (const k of Object.keys(st[m])) keys.add(k);
+    for (const k of keys) {
+      if (seenPrint(prev, k) === seenPrint(s, k)) continue;
+      if (!isObj(s.seenRevs)) s.seenRevs = {};
+      s.seenRevs[k] = seenRevOf(s, k) + 1;
+    }
+  }
+
+  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, seenRevOf, bumpSeen, link(handlers) { move = handlers.move; } };
 }));

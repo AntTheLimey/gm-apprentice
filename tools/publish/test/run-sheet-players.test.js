@@ -684,6 +684,10 @@ describe('the players\' GURPS turn-order table (#897 b)', () => {
     assert.deepStrictEqual(words, ['Unhurt', 'Hurt', 'Reeling', 'Reeling']);
     assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: 0, conds: ['Unconscious'] })]))[1].wound.text, 'Down');
     assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: 4, out: true })]))[1].wound.text, 'Down');
+    // PRENTICE FS review, M2: at or below -5xHP (automatic death, B419) the players read Down before the GM clicks Out
+    const max = st([pcRow(), foe({})]).fight.rows[1].max;
+    assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: -5 * max })]))[1].wound.text, 'Down');
+    assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: -5 * max + 1 })]))[1].wound.text, 'Reeling');
     const [, g] = rowsOf(st([pcRow(), foe({ conds: ['Prone'] })]));
     assert.deepStrictEqual([g.name, g.ini, g.hidden, g.pic, g.statuses, 'hp' in g], ['Security Guard 1', null, false, null, ['Prone'], false]);
     const [, h] = rowsOf(st([pcRow(), foe({ seen: false })]));

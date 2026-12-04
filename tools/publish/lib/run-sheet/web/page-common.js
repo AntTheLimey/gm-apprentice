@@ -152,7 +152,8 @@
   // moves them all to the fight's panel (show.js strandedPcs decides who and where to). Both GM pages draw this and send
   // `action` on a click of `[data-strand-move]`. `nameOf(note)` and `label(key)` are the page's. `{ html: '', action: null }`
   // when nobody is stranded; `action` is null when none of the fight's panels is up (nowhere to move them): then `putBack`
-  // is the fight's start panel's key, which the page puts back up on a click of `[data-strand-up]`.
+  // is the fight's start panel's key, which the page puts back up on a click of `[data-strand-up]`, sending `regroup` (when
+  // not null) after it.
   // The panel a scene key answers to in the Plan as it is now, by the players' view's own rule (show.js groupsOf, standsAt):
   // a hub place's key is its own panel; a place of a beat of one place, or a place gone from its beat, is the beat's
   // panel (Sol final review: the put-back sent a spot key the players' view no longer draws). Any other key is itself.
@@ -182,10 +183,14 @@
     const f = state.fight || {};
     const first = to ? null : [f.scene].concat(Array.isArray(f.groups) ? f.groups : [], f.beat).find((k) => typeof k === 'string' && k) || null;
     const start = first ? panelKeyNow(model, first) : null;
+    // the fight's keys that answer to that panel under another key (a hub cut down to one place): the put-back moves the
+    // fight there too (`regroup`, sent with the put-back), so the panel that comes up carries the order (Sol FS review, I)
+    const from = start ? [...new Set([f.scene].concat(Array.isArray(f.groups) ? f.groups : []).filter((k) => typeof k === 'string' && k && k !== start && panelKeyNow(model, k) === start))] : [];
+    const regroup = from.length && f.id != null ? { type: 'fightRegroup', fight: f.id, from, to: start } : null;
     const btn = to ? ` <button type="button" class="primary" id="strandMove" data-strand-move="1">Move ${esc(n === 1 ? nameOf(s.pcs[0].note) : `all ${n}`)} to ${esc(to)}</button>`
       : start ? ` <button type="button" class="primary" id="strandUp" data-strand-up="${esc(start)}">\u25b6 Put ${esc(label(start))} back up</button>` : '';
     const html = `<div class="strand" id="strandNote" role="status"><b>${n} PC${n === 1 ? '' : 's'} in this fight ${n === 1 ? 'is' : 'are'} on no panel the players can see:</b> ${where}.${btn}</div>`;
-    return { html, action: to ? s.move(to) : null, putBack: start };
+    return { html, action: to ? s.move(to) : null, putBack: start, regroup: to ? null : regroup };
   }
 
   // The notice when the server kept a hand-changed Table Log aside (`record-kept`): both GM pages say it (fix wave FV, C10)
