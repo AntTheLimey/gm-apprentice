@@ -10,13 +10,14 @@ const path = require('node:path');
 const WEB = path.join(__dirname, '..', 'lib', 'run-sheet', 'web');
 const gm = require(path.join(WEB, 'gm.js'));
 const { SIDE_PRESETS, sideCss, swatches } = gm;
-const css = fs.readFileSync(path.join(WEB, 'gm.css'), 'utf8').replace(/\r\n/g, '\n');
+// the GM pages' tokens are page-base.css's (linked first by / and the Stage)
+const css = fs.readFileSync(path.join(WEB, 'page-base.css'), 'utf8').replace(/\r\n/g, '\n');
 const NAMES = ['pc', 'ally', 'foe', 'neutral'];
 
-// The tokens of one gm.css block, by the selector that opens it.
+// The tokens of one page-base.css block, by the selector that opens it.
 function tokens(open) {
   const at = css.indexOf(open);
-  assert.ok(at >= 0, `gm.css has ${open}`);
+  assert.ok(at >= 0, `page-base.css has ${open}`);
   const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
   return Object.fromEntries([...body.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2].toLowerCase()]));
 }

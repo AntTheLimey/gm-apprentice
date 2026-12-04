@@ -1,10 +1,12 @@
 'use strict';
 // The fight's styles were split out of gm.css into fight.css (Stage fight plan, Task 6). Linking fight.css after
 // gm.css moves every fight rule below every gm.css rule, so a rule that used to win or lose against a later gm.css
-// rule of the same weight could flip. This test is the guard: on `/`, in a real Chrome, for CoC, GURPS and D&D at
+// rule of the same weight could flip. Later the tokens, the controls' skin and the generic beat rules moved out of gm.css
+// into page-base.css, shared with the Stage and linked before gm.css, each scoped to `.rsbase` (the body on `/`) with
+// :where(), so nothing of their weight changes: the same check covers that move too. This test is the guard: on `/`, in a real Chrome, for CoC, GURPS and D&D at
 // 1449 and 1100 wide, in the states a fight passes through (no fight, running, the to-hit dialog open on GURPS, paused,
 // after End fight), it records `getComputedStyle` for every element under #app (and the to-hit dialog, and the
-// ::before/::after content that is drawn) with the real gm.css and fight.css, then swaps both sheets in the same page
+// ::before/::after content that is drawn) with the real page-base.css, gm.css and fight.css, then swaps all three in the same page
 // for a frozen copy of the one gm.css from before the split (test/fixtures/run-sheet-css/gm-before-fight-split.css),
 // records again, and requires the two to be equal. Both sides run in the same Chrome and the same page, so the check
 // holds on any machine. After the swap back, a third record must equal the first, so the swap leaves no trace.
@@ -104,9 +106,10 @@ const INSTALL = `(() => {
     },
     label(e) { return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\\s+/).join('.') : ''); },
     links() {
+      const base = document.querySelector('link[href="/web/page-base.css"]');
       const gm = document.querySelector('link[href="/web/gm.css"]');
       const fight = document.querySelector('link[href="/web/fight.css"]');
-      return { gm, fight };
+      return { base, gm, fight };
     },
     diff(a, b) {
       const out = [];
@@ -119,20 +122,22 @@ const INSTALL = `(() => {
       }
       return out;
     },
-    // the pre-split gm.css in place of both sheets (where gm.css was), then back
+    // the pre-split gm.css in place of the three sheets (where gm.css was), then back
     useOld(old) {
-      const { gm, fight } = this.links();
+      const { base, gm, fight } = this.links();
       const st = document.createElement('style');
       st.id = 'frozenGm';
       st.textContent = old;
       gm.before(st);
+      base.sheet.disabled = true;
       gm.sheet.disabled = true;
       fight.sheet.disabled = true;
     },
     useNew() {
-      const { gm, fight } = this.links();
+      const { base, gm, fight } = this.links();
       const st = document.getElementById('frozenGm');
       if (st) st.remove();
+      base.sheet.disabled = false;
       gm.sheet.disabled = false;
       fight.sheet.disabled = false;
     },
@@ -145,8 +150,8 @@ const INSTALL = `(() => {
       return { n: first.length, split: this.diff(first, frozen).slice(0, 12), restored: this.diff(first, back).slice(0, 5) };
     },
   };
-  const { gm, fight } = window.__cssSplit.links();
-  return { gm: Boolean(gm && gm.sheet), fight: Boolean(fight && fight.sheet && fight.sheet.cssRules.length > 50) };
+  const { base, gm, fight } = window.__cssSplit.links();
+  return { base: Boolean(base && base.sheet && base.sheet.cssRules.length > 50), gm: Boolean(gm && gm.sheet), fight: Boolean(fight && fight.sheet && fight.sheet.cssRules.length > 50) };
 })()`;
 
 const OLD = fs.readFileSync(FROZEN, 'utf8');
@@ -154,7 +159,7 @@ async function compare(page, label, seen) {
   const r = await page.evaluate(`window.__cssSplit.check(${JSON.stringify(OLD)})`);
   assert.ok(r.n > 20, `${label}: only ${r.n} elements recorded`);
   assert.deepStrictEqual(r.restored, [], `${label}: swapping the sheets back left a difference (the test's own swap is unclean)`);
-  assert.deepStrictEqual(r.split, [], `${label}: fight.css after gm.css computes differently from the one gm.css (${r.n} elements)`);
+  assert.deepStrictEqual(r.split, [], `${label}: page-base.css, gm.css and fight.css compute differently from the one gm.css (${r.n} elements)`);
   seen.push(`${label} (${r.n})`);
 }
 
@@ -164,8 +169,14 @@ describe('fight.css after gm.css computes the same styles as the one gm.css it w
     const gm = fs.readFileSync(path.join(WEB, 'gm.css'), 'utf8');
     const fight = fs.readFileSync(path.join(WEB, 'fight.css'), 'utf8');
     assert.ok(!gm.includes('.fview {') && fight.includes('.fview {'), 'the fight rules live in fight.css, not gm.css');
+    const base = fs.readFileSync(path.join(WEB, 'page-base.css'), 'utf8');
+    assert.ok(!gm.includes('ul.pts {') && base.includes(':where(.rsbase) ul.pts {'), 'the generic beat rules live in page-base.css, scoped');
+    assert.ok(!/^button \{/m.test(gm) && base.includes(':where(.rsbase) button {'), 'and the controls\' skin');
+    assert.ok(!gm.includes('--ice:') && base.includes('--ice:'), 'and the tokens');
     const html = fs.readFileSync(path.join(WEB, 'gm.html'), 'utf8');
     const at = (s) => html.indexOf(s);
+    assert.ok(at('href="/web/page-base.css"') > 0 && at('href="/web/page-base.css"') < at('href="/web/gm.css"'), 'gm.html links page-base.css before gm.css');
+    assert.ok(/<body class="rsbase">/.test(html), 'and its body is the scope of page-base.css\'s rules');
     assert.ok(at('href="/web/gm.css"') > 0 && at('href="/web/fight.css"') > at('href="/web/gm.css"'), 'gm.html links fight.css after gm.css');
     assert.ok(at('href="/web/fight.css"') < at('href="/tohit/tohit.css"'), 'and before the to-hit sheet, where gm.css stood');
   });
@@ -180,7 +191,7 @@ describe('fight.css after gm.css computes the same styles as the one gm.css it w
           await page.goto(`${run.base}/?probe=1`);
           await settled(page);
           const ready = await page.evaluate(INSTALL);
-          assert.deepStrictEqual(ready, { gm: true, fight: true }, 'both sheets are loaded in the page');
+          assert.deepStrictEqual(ready, { base: true, gm: true, fight: true }, 'the three sheets are loaded in the page');
           await compare(page, `${which} ${width} no fight`, seen);
 
           // every PC to the beat, then Fight on it
