@@ -921,7 +921,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
             backdrop: block.backdrop || base.backdrop,
             sceneNote: b.sceneNote || null,
             // a scene made at the table and now in the Plan is already a note: the Stage updates it, never makes it again
-            ...(!hub && b.sceneNote && low(nfm.made_at) === 'table' ? { savedTo: b.sceneNote } : {}),
+            // (a hub's places too, when the next Plan spreads it over several: each saves into the note's place block)
+            ...(b.sceneNote && low(nfm.made_at) === 'table' ? { savedTo: b.sceneNote } : {}),
           });
         }
       }

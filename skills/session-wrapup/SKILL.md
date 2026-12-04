@@ -79,7 +79,8 @@ name unless a note has it (a place called Quay): then the file name a
 (items, maps, handouts mixed) sorted into `entities`/`maps`/`handouts`
 by reading each note. A scene listed as "already a note, update it"
 (then its path) was saved and changed since: no `scene-new`, only
-`=== scene-package --scene "<that path>"` with its package, the people
+`=== scene-package --scene "<that path>"` with its package (`--place
+"<its place>"` when it says "at its place"), the people
 not marked hidden also in `unhide`, and `--replace-backdrop` when it
 lists a backdrop (the one set at the table wins).
 Leave the index body alone: handoffs and notes for next session go in

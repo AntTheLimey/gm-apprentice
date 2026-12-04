@@ -176,11 +176,13 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   // from before the Stage has no `scenes`; anything odd reads as nothing, never a throw.
   const pkg = (list) => (Array.isArray(list) ? list : [])
     .filter((x) => typeof x === 'string' && x).map((x) => (/\.md$/i.test(x) ? link(x) : one(x)));
-  const scenes = state && state.scenes && typeof state.scenes === 'object' && !Array.isArray(state.scenes) ? Object.values(state.scenes) : [];
-  sec[UNSAVED_SCENES] = bullets(scenes.filter((sc) => sc && typeof sc === 'object' && sc.made === 'table' && (!sc.savedTo || fingerprint(sc) !== sc.savedRev)).map((sc) => {
+  const scenes = state && state.scenes && typeof state.scenes === 'object' && !Array.isArray(state.scenes) ? Object.entries(state.scenes) : [];
+  sec[UNSAVED_SCENES] = bullets(scenes.filter(([, sc]) => sc && typeof sc === 'object' && sc.made === 'table' && (!sc.savedTo || fingerprint(sc) !== sc.savedRev)).map(([key, sc]) => {
     const hidden = new Set(pkg(sc.hidden));
     const parts = [];
-    if (typeof sc.savedTo === 'string' && sc.savedTo) parts.push(`already a note, update it: ${one(sc.savedTo)}`);
+    // a hub's place (`<beat>.spot.<hash>`) saves into the note's block for that place
+    const at = key.includes('.spot.') ? ' at its place' : '';
+    if (typeof sc.savedTo === 'string' && sc.savedTo) parts.push(`already a note, update it${at}: ${one(sc.savedTo)}`);
     if (typeof sc.place === 'string' && sc.place) parts.push(`place: ${/\.md$/i.test(sc.place) ? link(sc.place) : one(sc.place)}`);
     const people = pkg(sc.people).map((p) => (hidden.has(p) ? `${p} (hidden)` : p));
     if (people.length) parts.push(`people: ${people.join(', ')}`);

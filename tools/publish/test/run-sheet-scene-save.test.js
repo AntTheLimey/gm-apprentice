@@ -419,6 +419,35 @@ describe('what is saved, and read back', () => {
     assert.ok(model.scenes.filter((x) => x.beat && x.made === 'prep').every((x) => !x.savedTo));
   });
 
+  // Codex I6 (fix-wave 2): the next Plan spreads a table-made scene over a hub: each place is already that note
+  it('a table scene the next Plan makes a hub: its places are seeded as saved, and a changed one is updated at its place', async () => {
+    const vault = copy();
+    const r = await saveScene(sceneSaveCommands(scene({ people: [ASH] }), null, other), { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    const planPath = path.join(vault, PLAN);
+    fs.writeFileSync(planPath, fs.readFileSync(planPath, 'utf8').replace('## Contingency Scenes', '### [[The Quay]] (hub)\n**[[The Gate House]]**: the gate.\n**[[The Chapel Yard]]**: the yard.\n\n## Contingency Scenes'));
+    const model = readRunSheet(vault, PLAN);
+    const spots = model.scenes.filter((x) => x.hub && x.sceneNote === r.path);
+    assert.strictEqual(spots.length, 2);
+    for (const sp of spots) assert.strictEqual(sp.savedTo, r.path, `${sp.place} is already the note`);
+    const RS = require('../lib/run-sheet/web/state');
+    const R = require('../lib/run-sheet/record');
+    const { readTableLog } = require('../lib/run-sheet/table-log');
+    const at = new Date().toISOString();
+    let st = RS.emptyState({});
+    for (const sp of spots) {
+      st = RS.reduce(st, { type: 'sceneSeed', key: sp.key, made: sp.made, people: sp.people.map((p) => p.note).filter(Boolean), hidden: sp.hidden, things: [], backdrop: null, place: sp.place, savedTo: sp.savedTo }, at);
+      st = RS.reduce(st, { type: 'sceneUp', key: sp.key }, at);
+    }
+    const offered = () => readTableLog(R.tableLogBody(model, st, { linkFor: (p) => `[[${String(p).replace(/\.md$/, '')}]]`, timeOf: () => '21:00' })).sections.get('Scenes made at the table, not saved').trim();
+    assert.strictEqual(offered(), '', 'no place is offered as a new scene');
+    st = RS.reduce(st, { type: 'sceneAdd', key: spots[0].key, note: 'Items/Lantern.md', kind: 'thing' }, at);
+    assert.match(offered(), /already a note, update it at its place: /);
+    const cmds = sceneSaveCommands(st.scenes[spots[0].key], spots[0], other);
+    assert.deepStrictEqual(cmds.map((c) => c.args.slice(0, 3)), [['scene-package', '--scene', r.path]], 'the Stage saves it into that note, at its place');
+    assert.ok(cmds[0].args.includes('--place'));
+  });
+
   // Codex (new): a reveal at one place of a hub leaves the scene's hold at its other places
   it('shown at the Gate House, a person the hub hides stays hidden at the Chapel Yard next session', async () => {
     const vault = copy();
