@@ -740,7 +740,7 @@
     draw: () => draw(),
     ready: () => Boolean(G.model && G.state),
     parts,
-    focusAttrs: ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback'],
+    focusAttrs: ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback', 'data-strand-move'],
     commitOnChange: COMMIT_ON_CHANGE,
     drafts: '#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat, #newPlace, input[data-pshowfind], input[data-apfilter]',
     typingScope: '#sheet, #side',
@@ -1776,17 +1776,22 @@
       if (h != null) { own = h; break; }
     }
     $('#app').classList.toggle('part-side', own != null);
+    // PCs in the fight on no panel the players can see (decision 6): above the fight, or above the preview's controls
+    // while it is paused
+    const strand = strandedNow().html;
     if (own != null) {
       side.classList.add('part');
-      side.innerHTML = own;
+      side.innerHTML = strand + own;
       return;
     }
     if (side.classList.contains('part') || !$('#pvctl')) {
       side.classList.remove('part');
       side.innerHTML = '<button type="button" class="sidestrip" id="sideOpen" title="Open the players\' column" aria-label="Open the players\' column"><span aria-hidden="true">⟨</span><span class="vtitle">Players\' screen</span></button><div id="pvctl" class="pvctl"></div>';
     }
-    $('#pvctl').innerHTML = previewControls(d);
+    $('#pvctl').innerHTML = strand + previewControls(d);
   }
+  // page-common's note and its one Move, with this page's names and panel labels
+  const strandedNow = () => (G.state && G.state.fight ? PC.stranded(G.model, G.state, { fightGroupKeys: window.RunSheetFightMath && window.RunSheetFightMath.fightGroupKeys, nameOf, label: (k) => groupLabel(k) }) : { html: '', action: null });
   // The players' preview: one box, made once, that `applyLayout` puts where it belongs. Its shadow root (the
   // drawn view) goes with it. Folded it is its bar; in a fight, folded, it is nowhere (the toolbar brings it).
   const pvbox = document.createElement('div');
@@ -2721,6 +2726,8 @@
     }
     if (d.pane) { G.ui.pane = d.pane; update(); paneTop(); probe(); return; }
     if (d.pgroup) { touch(d.pgroup); update(); return; }
+    // the note goes with them: focus to the fight's next step, never the page
+    if (d.strandMove) { const a = strandedNow().action; if (a) { act(a); focusTo(['#fNext', '#fPause'].find((k) => document.querySelector(k))); } return; }
     if (t.id === 'coloursBtn') { menuOpen(!menuIsOpen()); return; }
     if (t.id === 'closeDrawer') { closeDrawer(); return; }
     if (t.id === 'warnBtn') { openWarnings(); return; }

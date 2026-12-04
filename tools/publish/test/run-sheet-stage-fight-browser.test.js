@@ -353,3 +353,63 @@ describe('Pause, Resume and End in the Stage (Task 10)', { skip: browserSkip() }
     });
   });
 });
+
+// Decision 6: a PC ticked into the running fight but standing on a panel the GM took down is on no panel the players can
+// see. Both GM pages say so (page-common's note, from show.js strandedPcs) with one button that moves them all to the
+// fight's panel. Ada walks to a spot of the hub mid-fight; the GM takes the spot down by its own control (real clicks).
+describe('PCs in the fight on no panel the players can see (decision 6)', { skip: browserSkip() }, () => {
+  for (const where of ['stage', 'gm']) {
+    it(`${where === 'stage' ? 'the Stage' : '/'}: take the spot down mid-fight, the note names Ada, Move puts every PC and the order on one panel`, async () => {
+      const run = await start('dnd');
+      const [ADA, BEN] = run.party;
+      const hub = run.model.beats.find((b) => (b.spots || []).length > 1);
+      const spot = hub.spots[0].key;
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await fightFromScene(page, run);
+        await viewUntil(run, (v) => v.panels.length === 1 && v.panels[0].order, 'the fight\'s panel with the order');
+        // Ada walks to the hub's first spot (the GM's move): her spot's panel comes up beside the fight's
+        await fromOther(run, [{ type: 'move', pc: ADA, to: { beat: hub.key, spot, title: hub.title } }]);
+        await viewUntil(run, (v) => v.panels.length === 2, 'two panels: the fight\'s and Ada\'s spot');
+        const note = where === 'stage' ? '#fightTop #strandNote' : '#side #strandNote';
+        if (where === 'gm') {
+          await page.goto(`${run.base}/?probe=1`);
+          await page.waitFor('!!document.querySelector("#fNext") || !!document.querySelector("#fPause")');
+        }
+        // the GM takes her spot down: on the Stage by its live panel chip mid-fight; on / the panel list's ✕ shows while
+        // the fight is paused (the side column is the fight's while it runs), the note above it, then above the fight
+        const down = where === 'stage' ? `#panels [data-panel=${q(spot)}] [data-down]` : `#pvctl [data-pclose=${q(spot)}]`;
+        if (where === 'gm') {
+          await tap(page, '#fPause');
+          await page.waitFor('!!document.querySelector("#fResume")');
+        }
+        await page.waitFor(`!!document.querySelector(${q(down)})`);
+        assert.ok(!(await page.evaluate('!!document.querySelector("#strandNote")')), 'nobody stranded while her spot is up');
+        await tap(page, down);
+        await viewUntil(run, (v) => v.panels.length === 1 && !JSON.stringify(v.panels[0].pcs).includes('Ada'), 'Ada on no panel');
+        if (where === 'gm') {
+          await page.waitFor('!!document.querySelector("#pvctl #strandNote")');
+          await tap(page, '#fResume');
+          await page.waitFor('!!document.querySelector("#fPause")');
+        }
+        await page.waitFor(`!!document.querySelector(${q(note)})`);
+        const text = await page.evaluate(`document.querySelector(${q(note)}).textContent`);
+        assert.match(text, /^1 PC in this fight is on no panel the players can see: Ada Moss \(at .+\)\./, text);
+        assert.ok(!/Ben Hart/.test(text), 'Ben stands on the fight\'s panel');
+        assert.match(await page.evaluate('document.querySelector("#strandMove").textContent'), /^Move Ada Moss to Ashfall Reckoning$/);
+        if (where === 'gm') assert.ok(await page.evaluate('(() => { const n = document.querySelector("#strandNote"); const f = document.querySelector("#side .fview, #side .fh, #side ol.to"); return Boolean(f) && Boolean(n.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING); })()'), 'above the fight in the side column');
+        // the one button
+        await tap(page, '#strandMove');
+        const v = await viewUntil(run, (x) => x.panels.length === 1 && x.panels[0].order, 'one panel with the order');
+        const faces = JSON.stringify(v.panels[0].pcs);
+        assert.deepStrictEqual(v.panels[0].pcs.map((x) => x.name).sort(), ["Ada", "Ben"], `both PCs on it: ${faces}`);
+        await page.waitFor('!document.querySelector("#strandNote")');
+        const st = await serverState(run);
+        assert.ok(st.fight, 'the fight runs on');
+        assert.notStrictEqual(st.panels[spot] && st.panels[spot].hidden, false, 'her spot stays down');
+        await page.waitFor('document.activeElement && document.activeElement !== document.body');
+        assert.deepStrictEqual((await P(page)).errors || [], []);
+      });
+    });
+  }
+});

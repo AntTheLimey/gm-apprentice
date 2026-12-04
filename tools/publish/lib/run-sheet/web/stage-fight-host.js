@@ -381,7 +381,8 @@
       if (!t || t.disabled) return;
       const d = t.dataset;
       if (d.pane) { ui.pane = d.pane; update(); paneTop(); SP.probe(); return; }
-      if (d.strandMove) { const a = stranded().action; if (a) SP.dispatch(a); return; }
+      // the note goes with them: focus to the fight's next step, never the page
+      if (d.strandMove) { const a = stranded().action; if (a) { SP.dispatch(a); SP.focusTo(['#fNext', '#fPause'].find((k) => document.querySelector(k))); } return; }
       const a = PC.pointMark(d, SP.state(), SP.derived().beats);
       if (a) SP.dispatch(a);
       return;
