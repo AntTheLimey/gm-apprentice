@@ -167,15 +167,27 @@
     const doc = el.ownerDocument;
     const make = (tag, props, ...kids) => { const e = doc.createElement(tag); Object.assign(e, props); kids.forEach((k) => e.append(k)); return e; };
     const box = make('input', { type: 'checkbox', id: 'stage-door-switch' });
-    const label = make('label', { htmlFor: 'stage-door-switch' }, ' Let devices on this network watch');
+    const label = make('label', { htmlFor: 'stage-door-switch' }, 'Let devices on this network watch');
+    const pill = make('button', { type: 'button', className: 'pill stage-door-pill', id: 'stage-door-pill', textContent: 'Players\' link', hidden: true });
+    pill.setAttribute('aria-expanded', 'false');
+    pill.setAttribute('aria-controls', 'stage-door-pop');
     const links = make('div', { className: 'stage-door-links' });
     const note = make('p', { className: 'stage-door-note' });
-    el.append(make('div', {}, box, label), links, note);
+    const pop = make('div', { className: 'stage-door-pop', id: 'stage-door-pop', hidden: true }, links, note);
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', 'Link for the players');
+    el.append(make('span', { className: 'stage-door-switch pill' }, box, label), pill, pop);
+    function setOpen(open) {
+      const want = !!open && !pill.hidden;
+      pop.hidden = !want;
+      pill.setAttribute('aria-expanded', String(want));
+    }
     function draw(s) {
       box.checked = !!s.on;
       links.textContent = '';
       note.textContent = '';
-      if (!s.on) return;
+      pill.hidden = !s.on;
+      if (!s.on) { setOpen(false); return; }
       if (!s.urls.length) { note.textContent = 'No network address was found on this machine.'; return; }
       for (const url of s.urls) {
         const canvas = make('canvas', { className: 'stage-door-qr' });
@@ -185,8 +197,16 @@
       }
       note.textContent = 'Anyone on this network can open this link. It shows only the players\' screen.';
     }
+    pill.addEventListener('click', () => setOpen(pop.hidden));
+    doc.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || pop.hidden) return;
+      const inside = pop.contains(doc.activeElement);
+      setOpen(false);
+      if (inside) pill.focus();
+    });
+    doc.addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(e.target) && !pill.contains(e.target)) setOpen(false); });
     const fail = (e) => { note.textContent = `The switch did not work: ${e.message}`; };
-    box.addEventListener('change', () => { ask(opts, { on: box.checked }).then(draw, (e) => { box.checked = !box.checked; fail(e); }); });
+    box.addEventListener('change', () => { ask(opts, { on: box.checked }).then((s) => { draw(s); setOpen(s.on); }, (e) => { box.checked = !box.checked; fail(e); }); });
     // Another tab's toggle arrives as a `door` event, and a reconnect (the stream's hello) asks again, so no tab keeps a stale switch.
     const page = (opts && opts.page) || (typeof window !== 'undefined' ? window.StagePage : null);
     if (page && page.parts) {

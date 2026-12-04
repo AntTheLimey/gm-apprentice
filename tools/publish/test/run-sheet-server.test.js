@@ -1165,6 +1165,8 @@ describe('run sheet server: the third review', () => {
     ];
     for (const [u, h] of refused) assert.strictEqual((await req(run.port, 'GET', u, { headers: h })).status, 403, `${u} ${JSON.stringify(h)}`);
     assert.strictEqual((await req(run.port, 'GET', '/', { headers: sf('cross-site', 'navigate', 'document') })).status, 200, 'a link to the page');
+    assert.strictEqual((await req(run.port, 'GET', '/stage', { headers: sf('same-site', 'navigate', 'document') })).status, 200, 'a link to the Stage');
+    assert.strictEqual((await req(run.port, 'GET', '/stage', { headers: sf('cross-site', 'cors', 'empty') })).status, 403, 'a fetch of the Stage');
     assert.strictEqual((await req(run.port, 'GET', '/', { headers: sf('none', 'navigate', 'document') })).status, 200, 'typed in');
     assert.strictEqual((await req(run.port, 'GET', '/api/model', { headers: sf('same-origin', 'cors', 'empty') })).status, 200);
     const pic = await req(run.port, 'GET', '/vault/Pictures/rook.png', { headers: sf('same-origin', 'no-cors', 'image') });

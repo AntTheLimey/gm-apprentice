@@ -1153,7 +1153,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       // Only a top-level navigation to the page itself is let through, so a link to it still opens.
       const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
       if (site === 'cross-site' || site === 'same-site') {
-        const navigation = req.method === 'GET' && raw === '/'
+        const navigation = req.method === 'GET' && (raw === '/' || raw === '/stage')
           && String(req.headers['sec-fetch-mode'] || '').toLowerCase() === 'navigate'
           && String(req.headers['sec-fetch-dest'] || '').toLowerCase() === 'document';
         if (!navigation) { req.resume(); plain(res, 403, 'Forbidden'); return; }

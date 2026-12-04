@@ -1620,3 +1620,41 @@ describe('fights from a scene', { skip: browserSkip() }, () => {
     });
   });
 });
+
+describe('the players\' door switch on the Stage page', { skip: browserSkip() }, () => {
+  it('stays reachable at 1280x720: on opens the link popover, a second click turns it off in both tabs', async () => {
+    const run = await start('canticle');
+    await withPage({ width: 1280, height: 720 }, async (page) => {
+      await open(page, run);
+      const other = await page.newTab(`${run.base}/stage?probe=1`);
+      await ready(other);
+      const inside = async (sel) => {
+        const b = await box(page, sel);
+        assert.ok(b.left >= 0 && b.top >= 0 && b.right <= 1280 && b.bottom <= 720, `${sel} inside the window: ${q(b)}`);
+        return b;
+      };
+      await page.waitFor('!!document.querySelector("#stage-door-switch")');
+      await inside('#stage-door-switch');
+      await tap(page, '#stage-door-switch');
+      await page.waitFor('document.querySelector("#stage-door-switch").checked && !document.querySelector("#stage-door-pop").hidden');
+      await other.waitFor('document.querySelector("#stage-door-switch").checked');
+      await inside('#stage-door-switch');
+      await inside('#stage-door-pill');
+      await inside('#stage-door-pop');
+      await page.screenshot(path.join(__dirname, '..', '..', '..', '.superpowers', 'task-16-door-on-1280x720.png'));
+      // Escape closes it; the pill opens it again; a click outside closes it
+      await page.key('Escape');
+      await page.waitFor('document.querySelector("#stage-door-pop").hidden');
+      await tap(page, '#stage-door-pill');
+      await page.waitFor('!document.querySelector("#stage-door-pop").hidden');
+      await page.clickAt(600, 400);
+      await page.waitFor('document.querySelector("#stage-door-pop").hidden');
+      await tap(page, '#stage-door-pill');
+      await page.waitFor('!document.querySelector("#stage-door-pop").hidden');
+      await tap(page, '#stage-door-switch');
+      await page.waitFor('!document.querySelector("#stage-door-switch").checked && document.querySelector("#stage-door-pop").hidden && document.querySelector("#stage-door-pill").hidden');
+      await other.waitFor('!document.querySelector("#stage-door-switch").checked && document.querySelector("#stage-door-pill").hidden');
+      await inside('#stage-door-switch');
+    });
+  });
+});
