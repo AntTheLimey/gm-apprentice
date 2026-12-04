@@ -313,6 +313,58 @@ class ScenePackage(unittest.TestCase):
         self.assertIn('hidden:\n  - "[[Meg]]"\n', self.text())
         self.assertNotIn("Characters/Alice", self.text())
 
+    def test_unhide_ignores_copies_in_folders_the_reader_skips(self):
+        # PRENTICE M2: Obsidian's .trash (or _archive, _Templates) copy of
+        # Alice is no second Alice to the Stage, so [[Alice]] is still hers
+        for skipped in (".trash", "_archive", "_Templates", "Old/.trash"):
+            with self.subTest(skipped=skipped):
+                self.vault = make_vault(self)
+                for rel in ("Characters/Alice.md", f"{skipped}/Alice.md"):
+                    path = self.vault / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text("---\ntype: npc\n---\n",
+                                    encoding="utf-8")
+                self.vault.joinpath(SCENE).write_text(HEAD.replace(
+                    "entities: []",
+                    'entities: []\nhidden:\n  - "[[Characters/Alice]]"'),
+                    encoding="utf-8")
+                code, out = self.run_cmd({"entities": ["Characters/Alice.md"],
+                                          "unhide": ["[[Alice]]"]}, "--write")
+                self.assertEqual(code, 0, out)
+                self.assertIn("\nhidden: []\n", self.text())
+
+    def test_unhide_follows_a_note_alias_as_the_stage_does(self):
+        # Codex: [[The Woman]] is Alice's alias; the Stage shows Alice for
+        # it, so revealing Alice lifts that hold too
+        note = self.vault / "Characters" / "Alice.md"
+        note.parent.mkdir(parents=True)
+        note.write_text("---\ntype: npc\naliases: [The Woman]\n"
+                        "gm_aliases: Mrs X\n---\n", encoding="utf-8")
+        self.vault.joinpath(SCENE).write_text(HEAD.replace(
+            "entities: []", 'entities: []\nhidden:\n  - "[[The Woman]]"'
+            '\n  - "[[Mrs X]]"\n  - "[[Meg]]"'), encoding="utf-8")
+        code, out = self.run_cmd({"entities": ["Characters/Alice.md"],
+                                  "unhide": ["Characters/Alice.md"]},
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('hidden:\n  - "[[Meg]]"\n', self.text())
+
+    def test_an_alias_never_wins_over_a_file_name(self):
+        # [[Bob]] is the note Bob.md, even when Alice lists Bob as an alias
+        for rel, fm in (("Characters/Alice.md", "aliases: [Bob]\n"),
+                        ("Characters/Bob.md", "")):
+            path = self.vault / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"---\ntype: npc\n{fm}---\n", encoding="utf-8")
+        self.vault.joinpath(SCENE).write_text(HEAD.replace(
+            "entities: []", 'entities: []\nhidden:\n  - "[[Bob]]"'),
+            encoding="utf-8")
+        code, out = self.run_cmd({"entities": ["Characters/Alice.md"],
+                                  "unhide": ["Characters/Alice.md"]},
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn('hidden:\n  - "[[Bob]]"', self.text())
+
     def test_unhide_never_takes_another_note_of_that_name(self):
         for rel in ("Characters/Alice.md", "NPCs/Alice.md"):
             path = self.vault / rel

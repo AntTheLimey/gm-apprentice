@@ -5407,23 +5407,78 @@ def _unquote(token: str) -> str:
     return re.sub(r'\\(["\\])', r"\1", token[1:-1])
 
 
+def _reader_link_table(batch: Batch) -> dict[str, str]:
+    """Link key (NFC, case-folded) -> the note it opens, as the Stage's
+    reader builds it (tools/publish/lib/run-sheet/notes.js): only notes
+    outside the folders that reader leaves out (`vl.run_sheet_left_out`:
+    dot folders such as `.trash`, `_archive`, `_Templates`...); a file
+    name first (two live notes of one name: neither; a superseded note
+    redirects to its `superseded_by`), then the vault path, then
+    `aliases` and `gm_aliases`."""
+    notes = sorted(rel for rel in batch._files().values()
+                   if not vl.run_sheet_left_out(rel))
+
+    def front(rel: str) -> dict[str, Any]:
+        try:
+            text = (batch.texts[rel] if rel in batch.texts else
+                    (batch.vault / rel).read_text(encoding="utf-8"))
+            fm = vl.extract_frontmatter(text)
+        except (OSError, UnicodeDecodeError, ValueError):
+            return {}
+        return fm if isinstance(fm, dict) else {}
+    fms = {rel: front(rel) for rel in notes}
+    stems: dict[str, list[str]] = {}
+    for rel in notes:
+        stems.setdefault(text_identity(Path(rel).stem), []).append(rel)
+
+    def superseded(rel: str) -> bool:
+        return str(fms[rel].get("canon_status") or "").upper() == \
+            "SUPERSEDED"
+    table: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    for k, group in stems.items():
+        live = [r for r in group if not superseded(r)]
+        if len(live) > 1:
+            ambiguous.add(k)
+        elif live:
+            table[k] = live[0]
+    for k, group in stems.items():
+        if k in table or k in ambiguous:
+            continue
+        old = next(r for r in group if superseded(r))
+        to = vl.link_targets(str(fms[old].get("superseded_by") or ""))
+        table[k] = (table.get(text_identity(to[0])) if to else None) or old
+    for rel in notes:
+        table.setdefault(text_identity(rel[:-3]), rel)
+    for rel in notes:
+        fm = fms[rel]
+        raw = fm.get("aliases")
+        names: list[Any] = ([raw] if isinstance(raw, str) else
+                            raw if isinstance(raw, list) else [])
+        for name in [*names, *vl.link_aliases({"gm_aliases":
+                                                fm.get("gm_aliases")})]:
+            k = text_identity(str(name).strip())
+            if k and k not in table and k not in ambiguous:
+                table[k] = rel
+    return table
+
+
 def note_identity(batch: Batch) -> Callable[[str], str]:
-    """A link target as the note it names, as the reader resolves it: a
-    path (`Characters/Alice`) by its file, a bare name (`Alice`) by the
-    one note with that file name. A target that names no one note is
-    compared as text, so two spellings of one note count as one and two
-    notes are never taken for each other."""
-    files: list[str] = []
+    """A link target as the note it names, as the Stage's reader resolves
+    it (`_reader_link_table`: a copy in `.trash` or `_archive` is no
+    second note, and a note's alias names it). A target that names no
+    one note is compared as text, so two spellings of one note count as
+    one and two notes are never taken for each other."""
+    table: dict[str, str] = {}
 
     def ident(target: str) -> str:
         t = text_identity(target.replace("\\", "/").strip().strip("/"))
         if not t or Path(t).suffix.lstrip(".") in PICTURE_EXTS:
             return t
-        rel = t if t.endswith(".md") else t + ".md"
-        if not files:
-            files.extend(text_identity(f) for f in batch._files())
-        hits = [k for k in files if k == rel or k.endswith("/" + rel)]
-        return "note:" + hits[0] if len(hits) == 1 else t
+        if not table:
+            table.update(_reader_link_table(batch) or {"": ""})
+        hit = table.get(t.removesuffix(".md"))
+        return "note:" + text_identity(hit) if hit else t
     return ident
 
 
