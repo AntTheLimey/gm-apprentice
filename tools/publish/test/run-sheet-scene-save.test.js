@@ -96,7 +96,7 @@ function req(port, method, url, body) {
 }
 
 // A server on a copy of the fixture, with a fake for `gma vault-write`: every command it is handed is kept.
-async function start({ refuse = null, slow = 0 } = {}) {
+async function start({ refuse = null, slow = 0, real = false } = {}) {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-scene-save-'));
   made.push(vault);
   fs.cpSync(FIXTURE, vault, { recursive: true });
@@ -113,7 +113,15 @@ async function start({ refuse = null, slow = 0 } = {}) {
     return { ok: true, out: '' };
   };
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
-  const t = createTableServer({ vaultPath: vault, session: picked.session, fileLog: ['py', 'gma.py', 'vault-write', vault, 'table-log-new'], deps: { delayMs: 20, retryMs: [20], runSceneSave, runFileLog: () => ({ ok: true }) } });
+  // `real`: the real `gma vault-write`, on the copy
+  const gmaPy = path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py');
+  const realSave = (cmd, stdin) => new Promise((resolve) => {
+    calls.push({ cmd, stdin });
+    const child = execFile(cmd[0], cmd.slice(1), { maxBuffer: 1 << 20 }, (err, out, errText) => resolve(err ? { ok: false, why: (out.split('\n').find((l) => l.startsWith('ERROR')) || errText || err.message).trim() } : { ok: true, out }));
+    child.stdin.end(stdin);
+  });
+  const realDeps = real ? { runSceneSave: realSave, sceneBase: ['python3', gmaPy, 'vault-write', vault] } : { runSceneSave };
+  const t = createTableServer({ vaultPath: vault, session: picked.session, fileLog: ['py', 'gma.py', 'vault-write', vault, 'table-log-new'], deps: { delayMs: 20, retryMs: [20], ...realDeps, runFileLog: () => ({ ok: true }) } });
   const port = await listenLocal(t.server, 0);
   const run = { ...t, port, stateId: stateIdOf(picked.session), vault, calls };
   servers.push(run);
@@ -349,6 +357,57 @@ describe('what is saved, and read back', () => {
     assert.ok(!sceneSaveCommands(scene({ savedTo: NOTE }), null, other)[0].args.includes('--replace-backdrop'));
   });
 
+  // Codex I6: a table-made scene the next Plan links is a beat, and still already a note
+  it('a table scene linked from the next Plan is seeded as saved: put up unchanged, nothing to recreate', async () => {
+    const vault = copy();
+    const r = await saveScene(sceneSaveCommands(scene({ people: [ASH] }), null, other), { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    const planPath = path.join(vault, PLAN);
+    fs.writeFileSync(planPath, fs.readFileSync(planPath, 'utf8').replace('## Contingency Scenes', '### [[The Quay]]\n**Starts it:** back at the quay\n\n## Contingency Scenes'));
+    const model = readRunSheet(vault, PLAN);
+    const sc = model.scenes.find((x) => x.sceneNote === r.path);
+    assert.ok(sc && sc.beat, 'read as a beat of the Plan');
+    assert.strictEqual(sc.made, 'table');
+    assert.strictEqual(sc.savedTo, r.path, 'the beat branch seeds the note too');
+    const RS = require('../lib/run-sheet/web/state');
+    const R = require('../lib/run-sheet/record');
+    const { readTableLog } = require('../lib/run-sheet/table-log');
+    const at = new Date().toISOString();
+    let st = RS.reduce(RS.emptyState({}), { type: 'sceneSeed', key: sc.key, made: sc.made, people: sc.people.map((p) => p.note), hidden: sc.hidden, things: [], backdrop: null, savedTo: sc.savedTo }, at);
+    st = RS.reduce(st, { type: 'sceneUp', key: sc.key }, at);
+    const offered = () => readTableLog(R.tableLogBody(model, st, { linkFor: () => null, timeOf: () => '21:00' })).sections.get('Scenes made at the table, not saved').trim();
+    assert.strictEqual(offered(), '', 'put up unchanged: never a second scene-new');
+    st = RS.reduce(st, { type: 'sceneAdd', key: sc.key, note: 'Items/Lantern.md', kind: 'thing' }, at);
+    assert.match(offered(), /already a note, update it/);
+    // a prep scene of the Plan is not one: it has no savedTo
+    assert.ok(model.scenes.filter((x) => x.beat && x.made === 'prep').every((x) => !x.savedTo));
+  });
+
+  // Codex (new): a reveal at one place of a hub leaves the scene's hold at its other places
+  it('shown at the Gate House, a person the hub hides stays hidden at the Chapel Yard next session', async () => {
+    const vault = copy();
+    const planPath = path.join(vault, PLAN);
+    fs.writeFileSync(planPath, fs.readFileSync(planPath, 'utf8').replace('### Scene 3: Dawn (hub)', '### [[Dawn Camp]] (hub)'));
+    fs.writeFileSync(path.join(vault, NOTE), '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nentities: []\nhidden:\n  - "[[Brother Ash]]"\nmaps: []\nhandouts: []\nplaces: {}\n---\n\nDawn.\n');
+    const spots = () => {
+      const m = readRunSheet(vault, PLAN);
+      const hub = m.scenes.filter((x) => x.hub && x.sceneNote === NOTE);
+      return { house: hub.find((x) => x.place === 'Locations/The Gate House.md'), yard: hub.find((x) => x.place === 'Locations/The Chapel Yard.md') };
+    };
+    const before = spots();
+    assert.deepStrictEqual([before.house.hidden, before.yard.hidden], [[ASH], [ASH]]);
+    const ms = before.house;
+    const cmds = sceneSaveCommands(scene({ made: 'prep', people: [ASH] }), ms, other);
+    assert.ok(cmds[0].args.includes('--place'));
+    const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    const after = spots();
+    assert.deepStrictEqual(after.house.hidden, [], 'the reveal sticks where it was made');
+    assert.deepStrictEqual(after.yard.hidden, [ASH], 'and only there');
+    assert.ok(after.house.people.some((p) => p.note === ASH));
+    assert.match(fs.readFileSync(path.join(vault, NOTE), 'utf8'), /^hidden:\n {2}- "\[\[Brother Ash\]\]"$/m, 'the scene-wide hold is kept');
+  });
+
   it('a path that leaves the vault is refused, not read', async () => {
     const run = await start();
     await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }, { type: 'sceneAdd', key: 'sn-1', note: '../../etc/hosts', kind: 'thing' }]);
@@ -361,6 +420,21 @@ describe('what is saved, and read back', () => {
 
 describe('saves and later changes', () => {
   const { fingerprint } = require('../lib/run-sheet/web/stage-state');
+  // Codex I2 / PRENTICE M2: the file name is picked against the vault as it is at save time, one save at a time
+  it('two scenes made at the same place, saved without a reload: "- Scene", then "- Scene 2", then "- Scene 3"', async () => {
+    const run = await start({ real: true });
+    const place = 'Locations/The Gate.md';
+    const name = (k) => [{ type: 'sceneSeed', key: k, made: 'table', place }, { type: 'sceneName', key: k, name: 'The Gate' }];
+    await act(run, [...name('sn-1'), ...name('sn-2'), ...name('sn-3')]);
+    const both = await Promise.all(['sn-1', 'sn-2'].map((k) => req(run.port, 'POST', '/api/scene-save', { key: k })));
+    assert.deepStrictEqual(both.map((r) => r.status), [200, 200], JSON.stringify(both.map((r) => r.json)));
+    const third = await req(run.port, 'POST', '/api/scene-save', { key: 'sn-3' });
+    assert.strictEqual(third.status, 200, JSON.stringify(third.json));
+    const dir = 'Chapters/Chapter 1/Scenes';
+    assert.deepStrictEqual([...both.map((r) => r.json.path), third.json.path].sort(), [`${dir}/The Gate - Scene 2.md`, `${dir}/The Gate - Scene 3.md`, `${dir}/The Gate - Scene.md`]);
+    for (const k of ['sn-1', 'sn-2', 'sn-3']) assert.ok(fs.existsSync(path.join(run.vault, saved(run, k))));
+  });
+
   it('a thing added while a save runs leaves the scene unsaved', async () => {
     const run = await start({ slow: 120 });
     await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'The Quay' }]);
