@@ -291,13 +291,16 @@
   // system's down statuses (`downStatuses`); or at or under 0 HP, unless the system keeps a row up there (`zeroUp`: GURPS,
   // where 0 HP or less is HT to stay conscious each turn, B419, and only failing it, Unconscious, takes one down). The one
   // rule for the players' screen's "Down" (players.js woundOf) and the GM's "Jot: X dropped." (gm-fight.js); a system
-  // that says neither (CoC, D&D) keeps Out or 0 HP (Sol final review).
+  // that says neither (CoC, D&D) keeps Out or 0 HP (Sol final review). A system's `deadAt` (GURPS: 5) puts a row at or under
+  // -deadAt x its max HP down too, zeroUp or not.
   function isDown(r, wound) {
     if (!r) return false;
     if (r.out) return true;
     const w = wound && typeof wound === 'object' ? wound : {};
     const conds = Array.isArray(r.conds) ? r.conds.map(String) : [];
     if (Array.isArray(w.downStatuses) && conds.some((c) => w.downStatuses.includes(c))) return true;
+    // at or below the system's automatic-death line (`deadAt` x max HP: GURPS -5xHP, B419), down whatever `zeroUp` says
+    if (isNum(w.deadAt) && w.deadAt > 0 && isNum(r.hp) && isNum(r.max) && r.max > 0 && r.hp <= -w.deadAt * r.max) return true;
     return isNum(r.hp) && r.hp <= 0 && w.zeroUp !== true;
   }
   const bloodiedWord = (words) => (words && words.bloodied === '' ? '' : (words && words.bloodied) || 'Bloodied');
