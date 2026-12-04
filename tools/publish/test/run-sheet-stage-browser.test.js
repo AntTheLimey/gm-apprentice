@@ -45,6 +45,10 @@ function fakeSaver(vault, { refuse = null } = {}) {
     // a batch's commands are its `=== <command>` lines; a new scene and its package come as one
     const subs = sub === 'batch' ? [...String(stdin).matchAll(/^=== (\S+)/gm)].map((m) => m[1]) : [sub];
     if (refuse && subs.includes(refuse) && !write) return { ok: false, refused: true, why: 'a note by that name already exists' };
+    if (sub === 'scene-new') { // the name preview: the writer says which file it would make
+      const t = cmd[cmd.indexOf('--title') + 1];
+      return { ok: true, out: `WOULD-CREATE\tChapters/Chapter 1/Scenes/${t}.md\t\tscene template\n` };
+    }
     if (subs.includes('scene-new') && write) {
       const m = /--title ('(?:[^']|'\\'')*'|\S+)/.exec(String(stdin));
       const title = m[1].startsWith("'") ? m[1].slice(1, -1).replace(/'\\''/g, "'") : m[1];
@@ -1014,7 +1018,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         assert.ok(/^Chapters\/Chapter 1\/Scenes\/.+\.md$/.test(st.scenes[key].savedTo), st.scenes[key].savedTo);
         assert.ok(st.scenes[key].savedRev, 'the package written is remembered');
         const subs = run.runSceneSave.calls.map((c) => `${c[c.indexOf('vault-write') + 2]}${c.includes('--write') ? ' --write' : ''}`);
-        assert.deepStrictEqual(subs, ['batch', 'batch --write'], 'the new note and its package: one batch, previewed, then written');
+        assert.deepStrictEqual(subs, ['scene-new', 'batch', 'batch --write'], 'the writer names the file; the new note and its package: one batch, previewed, then written');
         assert.ok(fs.existsSync(path.join(run.vault, st.scenes[key].savedTo)));
         // a rename is not a change to what was saved
         await tap(page, '#dPen');
@@ -1032,7 +1036,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         await page.waitFor('/✓ Saved to .* · Save again/.test(document.getElementById("dSave").textContent)');
         const after = run.runSceneSave.calls.map((c) => c[c.indexOf('vault-write') + 2]);
         assert.strictEqual(after.filter((x) => x === 'batch').length, 2, 'only the first save made the note');
-        assert.deepStrictEqual(after.slice(2), ['scene-package', 'scene-package'], 'the second save only packages it');
+        assert.deepStrictEqual(after.slice(3), ['scene-package', 'scene-package'], 'the second save only packages it');
         // Save again, nothing changed: still saved, and it writes again
         const n = run.runSceneSave.calls.length;
         await tap(page, '#dSave');

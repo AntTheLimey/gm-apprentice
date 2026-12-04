@@ -38,7 +38,7 @@ const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
-const { sceneSaveCommands, saveScene, noteStems, HANDOUT_TYPES } = require('./scene-save');
+const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
 const { parseNote } = require('../frontmatter');
 const { fingerprint } = require('./web/stage-state');
 const { searchVault, pictureFiles, keeperNote } = require('./search');
@@ -1064,14 +1064,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
               } catch { return 'entity'; }
             };
             const rev = fingerprint({ ...scene, savedTo: scene.savedTo || true }); // the name stays out once a note is made
-            // Saves run one at a time, and a new scene's file name is picked against the vault's notes as they are now
-            // (a save a moment ago included), so two scenes made at Quay never both pick "Quay - Scene".
+            // Saves run one at a time, and a new scene's file name is the writer's pick against the vault's notes as they
+            // are now (a save a moment ago included), so two scenes made at Quay never both pick "Quay - Scene".
             let cmds;
             const r = await serialSave(async () => {
-              const idx = indexNow();
-              const stems = noteStems(vaultRoot);
-              const stemTaken = (stem) => stems.has(String(stem).normalize('NFC').toLowerCase()) || Boolean(idx && (idx.byFile(stem) || idx.isAmbiguous(stem)));
-              cmds = sceneSaveCommands(scene, modelScene, session, { kindOf, stemTaken });
+              cmds = sceneSaveCommands(scene, modelScene, session, { kindOf });
               // a new note and its package are one batch: refused, nothing is written and the scene stays unsaved
               return saveScene(cmds, { base, run: deps.runSceneSave || runFileLog });
             });

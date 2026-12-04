@@ -27,7 +27,7 @@ const pkgOf = (c) => JSON.parse(c.stdin);
 describe('sceneSaveCommands', () => {
   it('made at the table: scene-new then scene-package', () => {
     const cmds = sceneSaveCommands(scene({ people: ['NPCs/Roy.md'], place: 'Locations/Quay.md', backdrop: 'Pictures/q.png' }), null, session);
-    assert.deepStrictEqual(cmds[0].args, ['scene-new', '--chapter', 'Chapter 1 - Start', '--title', 'The Quay']);
+    assert.deepStrictEqual(cmds[0].args, ['scene-new', '--chapter', 'Chapter 1 - Start', '--title', 'The Quay', '--step-name']);
     assert.deepStrictEqual(cmds[1].args, ['scene-package', '--scene', 'The Quay', '--replace-backdrop']);
     assert.deepStrictEqual(pkgOf(cmds[1]), { entities: ['NPCs/Roy.md'], unhide: ['NPCs/Roy.md'], backdrop: 'Pictures/q.png', locations: ['Locations/Quay.md'], made_at: 'table' });
   });
@@ -63,17 +63,33 @@ describe('sceneSaveCommands', () => {
     assert.deepStrictEqual(pkgOf(cmds[1]).also_here, ['Mahout Raj']);
   });
 
-  it('a scene named for its place gets a file name of its own; the name as typed is kept', () => {
+  it('a new scene asks the writer to step a taken name; the batch then names the file the writer picked', async () => {
     const cmds = sceneSaveCommands(scene({ name: 'Quay', place: 'Locations/Quay.md' }), null, session);
-    assert.deepStrictEqual(cmds[0].args.slice(-2), ['--title', 'Quay - Scene']);
-    assert.deepStrictEqual(cmds[1].args.slice(0, 3), ['scene-package', '--scene', 'Quay - Scene']);
-    assert.strictEqual(pkgOf(cmds[1]).name, 'Quay');
-    assert.deepStrictEqual(pkgOf(cmds[1]).locations, ['Locations/Quay.md']);
-    const taken = new Set(['the quay', 'the quay - scene']);
-    const two = sceneSaveCommands(scene(), null, session, { stemTaken: (s) => taken.has(s.toLowerCase()) });
-    assert.deepStrictEqual(two[0].args.slice(-2), ['--title', 'The Quay - Scene 2']);
-    assert.strictEqual(pkgOf(two[1]).name, 'The Quay');
-    assert.ok(!('name' in pkgOf(sceneSaveCommands(scene(), null, session)[1])), 'a free name needs no override');
+    assert.deepStrictEqual(cmds[0].args.slice(-3), ['--title', 'Quay', '--step-name']);
+    assert.ok(!('name' in pkgOf(cmds[1])), 'no name until the writer says the file name differs');
+    const calls = [];
+    const run = async (cmd, stdin) => {
+      calls.push({ cmd, stdin });
+      if (!cmd.includes('batch')) return { ok: true, out: 'WOULD-CREATE\tChapters/Chapter 1/Scenes/Quay - Scene.md\t\tscene template\n' };
+      return { ok: true, out: cmd.includes('--write') ? 'CREATED\tChapters/Chapter 1/Scenes/Quay - Scene.md\t\tscene template\n' : '' };
+    };
+    const r = await saveScene(cmds, { base: ['gma', 'vault-write', '/v'], run });
+    assert.deepStrictEqual(r, { ok: true, path: 'Chapters/Chapter 1/Scenes/Quay - Scene.md' });
+    assert.deepStrictEqual(calls[0].cmd.slice(3), ['scene-new', '--chapter', 'Chapter 1 - Start', '--title', 'Quay', '--step-name']);
+    const lines = calls[1].stdin.split('\n');
+    assert.strictEqual(lines[0], "=== scene-new --chapter 'Chapter 1 - Start' --title 'Quay - Scene'", 'the batch names the file exactly, no stepping');
+    assert.strictEqual(lines[1], "=== scene-package --scene 'Quay - Scene'");
+    assert.strictEqual(JSON.parse(lines[2]).name, 'Quay');
+    assert.deepStrictEqual(JSON.parse(lines[2]).locations, ['Locations/Quay.md']);
+  });
+
+  it('a preview that names no new file saves nothing', async () => {
+    const cmds = sceneSaveCommands(scene(), null, session);
+    const calls = [];
+    const r = await saveScene(cmds, { base: ['gma', 'vault-write', '/v'], run: async (cmd) => { calls.push(cmd); return { ok: true, out: '' }; } });
+    assert.strictEqual(r.ok, false);
+    assert.match(r.error, /did not say what the new scene note would be called/);
+    assert.strictEqual(calls.length, 1);
   });
 
   it('refuses a scene with no name, or a session with no chapter', () => {
@@ -110,6 +126,7 @@ async function start({ refuse = null, slow = 0, real = false } = {}) {
     const subs = sub === 'batch' ? [...String(stdin).matchAll(/^=== (\S+)/gm)].map((m) => m[1]) : [sub];
     if (refuse && subs.includes(refuse) && !write) return { ok: false, refused: true, why: 'a note named "The Quay" already exists' };
     if (subs.includes('scene-new') && write) return { ok: true, out: 'CREATED\tChapters/Chapter 1/Scenes/The Quay.md\t\tscene template\n' };
+    if (sub === 'scene-new') return { ok: true, out: 'WOULD-CREATE\tChapters/Chapter 1/Scenes/The Quay.md\t\tscene template\n' }; // the name preview
     return { ok: true, out: '' };
   };
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
@@ -138,9 +155,10 @@ describe('POST /api/scene-save', () => {
     assert.strictEqual(r.status, 200, JSON.stringify(r.json));
     assert.strictEqual(r.json.path, 'Chapters/Chapter 1/Scenes/The Quay.md');
     const sent = run.calls.map((c) => c.cmd.slice(c.cmd.indexOf('vault-write') + 2));
-    assert.deepStrictEqual(sent, [['batch', '-'], ['batch', '-', '--write']]);
-    assert.strictEqual(run.calls[0].stdin, run.calls[1].stdin, 'the write is the batch that was previewed');
-    const blocks = run.calls[0].stdin.split('\n');
+    assert.deepStrictEqual([sent[0][0], ...sent[0].slice(-3)], ['scene-new', '--title', 'The Quay', '--step-name'], 'the writer is asked for the file name first');
+    assert.deepStrictEqual(sent.slice(1), [['batch', '-'], ['batch', '-', '--write']]);
+    assert.strictEqual(run.calls[1].stdin, run.calls[2].stdin, 'the write is the batch that was previewed');
+    const blocks = run.calls[1].stdin.split('\n');
     assert.match(blocks[0], /^=== scene-new --chapter \S.* --title 'The Quay'$/);
     assert.strictEqual(blocks[1], "=== scene-package --scene 'The Quay'", 'the package finds the note the batch is making');
     assert.deepStrictEqual(JSON.parse(blocks[2]).also_here, ['Mahout Raj']);
@@ -451,6 +469,17 @@ describe('saves and later changes', () => {
     const dir = 'Chapters/Chapter 1/Scenes';
     assert.deepStrictEqual([...both.map((r) => r.json.path), third.json.path].sort(), [`${dir}/The Gate - Scene 2.md`, `${dir}/The Gate - Scene 3.md`, `${dir}/The Gate - Scene.md`]);
     for (const k of ['sn-1', 'sn-2', 'sn-3']) assert.ok(fs.existsSync(path.join(run.vault, saved(run, k))));
+  });
+
+  // Codex fix-wave 2 minor: the Stage and the writer share one clash rule (NFC, case-folded): Strasse beside Straße.md
+  it('a name only the case-folded rule calls taken is stepped, not refused', async () => {
+    const run = await start({ real: true });
+    fs.writeFileSync(path.join(run.vault, 'Locations', 'Straße.md'), '---\ntype: location\n---\n');
+    await act(run, [{ type: 'sceneName', key: 'sn-1', name: 'Strasse' }]);
+    const r = await req(run.port, 'POST', '/api/scene-save', { key: 'sn-1' });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+    assert.strictEqual(r.json.path, 'Chapters/Chapter 1/Scenes/Strasse - Scene.md');
+    assert.match(fs.readFileSync(path.join(run.vault, r.json.path), 'utf8'), /^name: "?Strasse"?$/m, 'the name as typed is kept');
   });
 
   it('a thing added while a save runs leaves the scene unsaved', async () => {

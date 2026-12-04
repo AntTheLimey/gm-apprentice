@@ -5000,14 +5000,25 @@ def cmd_scene_new(batch: Batch, args: argparse.Namespace,
     _chapter_rel, chapter_dir, chapter_name = found
     folder = chapter_subfolder(args.folder)
     base = f"{chapter_dir}{folder}/Scenes"
-    rel = (f"{base}/{title}/{title}.md" if args.set_piece
-           else f"{base}/{title}.md")
     # `[[Title]]` must name one note, or the Plan's pointer and
-    # scene-played cannot tell which.
+    # scene-played cannot tell which. --step-name takes the first free
+    # "<title> - Scene", "<title> - Scene 2"... instead of refusing (a
+    # scene made at Quay beside the place note Quay); the run sheet's
+    # Stage asks this preview for the name rather than keep a copy of
+    # the rule.
     clash = live_stem_clash(batch, title)
+    if clash and getattr(args, "step_name", False):
+        typed = title
+        for n in range(1, 100):
+            title = f"{typed} - Scene" + (f" {n}" if n > 1 else "")
+            if not live_stem_clash(batch, title):
+                clash = []
+                break
     if clash:
         raise WriteError(f"a note named {title!r} already exists: "
                          + ", ".join(clash) + "; choose another title")
+    rel = (f"{base}/{title}/{title}.md" if args.set_piece
+           else f"{base}/{title}.md")
     template = template_text(batch.vault, SCENE_TEMPLATES, "scene.md")
     fm = template_frontmatter(template)
     set_block(fm, "chapter", f'"[[{chapter_name}]]"')
@@ -6427,6 +6438,10 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--title", required=True, help="the scene's title")
     sc.add_argument("--set-piece", dest="set_piece", action="store_true",
                     help="give the scene a folder of its own")
+    sc.add_argument("--step-name", dest="step_name", action="store_true",
+                    help="a note already has the title's name: use the first "
+                    "free '<title> - Scene', '<title> - Scene 2'... instead "
+                    "of refusing")
     sc.add_argument("--folder", help="a sub-folder of the chapter, e.g. "
                     "Side_Adventures/The Audition")
     sc.add_argument("--write", action="store_true", help="write it (default: preview)")

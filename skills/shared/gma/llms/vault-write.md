@@ -477,6 +477,7 @@ Several writes at once: put this as a '=== scene-new ...' block in `gma vault-wr
 | `--chapter` | `CHAPTER` | the chapter the scene belongs to |
 | `--title` | `TITLE` | the scene's title |
 | `--set-piece` |  | give the scene a folder of its own |
+| `--step-name` |  | a note already has the title's name: use the first free '<title> - Scene', '<title> - Scene 2'... instead of refusing |
 | `--folder` | `FOLDER` | a sub-folder of the chapter, e.g. Side_Adventures/The Audition |
 | `--write` |  | write it (default: preview) |
 <!-- END GENERATED -->

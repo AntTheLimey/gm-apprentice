@@ -4,7 +4,6 @@
 // in. A command is { args, stdin }: the arguments after `vault-write <vault>` (no --write; the route previews, then writes)
 // and the JSON `scene-package` reads.
 
-const fs = require('node:fs');
 const path = require('node:path');
 
 const NEW = 'new:';
@@ -17,10 +16,10 @@ const stemOf = (p) => path.posix.basename(String(p).replace(/\\/g, '/')).replace
 const uniq = (list) => [...new Set(list)];
 
 // `kindOf(note)`: 'map', 'handout' or 'entity', from the note's own type (the route reads it from the vault).
-// `stemTaken(name)`: true when a note in the vault already has that file name (the route asks its index).
 // A saved scene (`scene.savedTo`) or a prep scene with a note (`modelScene.sceneNote`) is only given its package; any other
-// scene is made first, in the session's chapter, titled as the GM named it.
-function sceneSaveCommands(scene, modelScene, session, { kindOf = () => 'entity', stemTaken = () => false } = {}) {
+// scene is made first, in the session's chapter, titled as the GM named it. Its file name is the writer's to pick (see
+// saveScene), so the Stage and `vault-write` never disagree on what a clash is.
+function sceneSaveCommands(scene, modelScene, session, { kindOf = () => 'entity' } = {}) {
   const sc = scene || {};
   const ms = modelScene || {};
   const note = sc.savedTo || ms.sceneNote || null;
@@ -60,38 +59,17 @@ function sceneSaveCommands(scene, modelScene, session, { kindOf = () => 'entity'
   if (!session || !session.chapter) throw new Error('this session has no chapter to put a new scene in');
   const place = sc.place || ms.place;
   // The file name is the title unless a note already has that name (a scene made at Quay is called Quay, as the place
-  // note is): then "<title> - Scene", "<title> - Scene 2"... The title as typed stays the scene's `name`.
-  const taken = (stem) => Boolean(stemTaken(stem)) || Boolean(place && stem.toLowerCase() === stemOf(place).toLowerCase());
-  let fileTitle = typed;
-  for (let n = 1; taken(fileTitle); n++) {
-    if (n > 99) throw new Error(`every file name for "${typed}" is taken: rename the scene`);
-    fileTitle = `${typed} - Scene${n > 1 ? ` ${n}` : ''}`;
-  }
-  if (fileTitle !== title.replace(/\s+/g, ' ')) pkg.name = title;
+  // note is): then the writer steps it to "<title> - Scene", "<title> - Scene 2"... (`--step-name`). The title as typed
+  // stays the scene's `name` (saveScene adds it once the writer has said the file name).
+  if (typed !== title.replace(/\s+/g, ' ')) pkg.name = title;
   if (place) pkg.locations = [place];
   pkg.made_at = 'table';
-  return [
-    { args: ['scene-new', '--chapter', stemOf(session.chapter), '--title', fileTitle], stdin: '' },
-    { args: ['scene-package', '--scene', fileTitle, ...replace], stdin: JSON.stringify(pkg) },
+  const cmds = [
+    { args: ['scene-new', '--chapter', stemOf(session.chapter), '--title', typed, '--step-name'], stdin: '' },
+    { args: ['scene-package', '--scene', typed, ...replace], stdin: JSON.stringify(pkg) },
   ];
-}
-
-// The vault's note file names now, as `vault-write scene-new` counts a clash: every .md file but those in a top-level
-// _Templates, _meta or dot folder; NFC, lower-cased. Read at save time, never from a cached index, so a scene saved a
-// moment ago counts (two scenes made at Quay are "Quay - Scene" and "Quay - Scene 2").
-function noteStems(vaultRoot) {
-  const out = new Set();
-  const walk = (dir, top) => {
-    let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      if (top && (e.name.startsWith('.') || e.name === '_Templates' || e.name === '_meta')) continue;
-      if (e.isDirectory()) walk(path.join(dir, e.name), false);
-      else if (e.isFile() && /\.md$/i.test(e.name)) out.add(e.name.slice(0, -3).normalize('NFC').toLowerCase());
-    }
-  };
-  walk(vaultRoot, true);
-  return out;
+  cmds.title = title;
+  return cmds;
 }
 
 // A shell-style word for a `vault-write batch` block line.
@@ -103,6 +81,10 @@ const word = (a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${String(a).replace(/'/g
 // command runner. Resolves { ok, path } or { ok: false, error }.
 async function saveScene(cmds, { base, run }) {
   const together = cmds.length > 1 && cmds[0].args[0] === 'scene-new';
+  if (together) {
+    cmds = await withWritersName(cmds, { base, run });
+    if (cmds.error) return { ok: false, error: cmds.error };
+  }
   const steps = together
     ? [{ args: ['batch', '-'], stdin: cmds.map((c) => `=== ${c.args.map(word).join(' ')}\n${c.stdin ? `${c.stdin}\n` : ''}`).join('') }]
     : cmds;
@@ -122,4 +104,24 @@ async function saveScene(cmds, { base, run }) {
   return { ok: true, path: note };
 }
 
-module.exports = { sceneSaveCommands, saveScene, noteStems, HANDOUT_TYPES, PICTURE_EXT, PICTURE_EXTS };
+// A new scene's file name, as the writer picks it: the `scene-new --step-name` preview alone says which file it would
+// make. The batch then names that file exactly, without --step-name: a note that took the name in between refuses the
+// batch rather than the package landing on another note (saves run one at a time, so only an edit outside the sheet can).
+async function withWritersName(cmds, { base, run }) {
+  const [make, pkg] = cmds;
+  const plan = await run([...base, ...make.args], make.stdin);
+  if (!plan || !plan.ok) return { error: (plan && plan.why) || 'the vault did not say yes' };
+  const row = String(plan.out || '').split(/\r?\n/).map((l) => l.split('\t')).find((r) => r[0] === 'WOULD-CREATE' && r[1]);
+  if (!row) return { error: 'the vault did not say what the new scene note would be called' };
+  const stem = stemOf(row[1]);
+  const typed = make.args[make.args.indexOf('--title') + 1];
+  const body = JSON.parse(pkg.stdin);
+  if (stem !== typed && !body.name) body.name = cmds.title || typed;
+  const at = (args, flag) => args.map((a, i) => (args[i - 1] === flag ? stem : a));
+  return [
+    { args: at(make.args, '--title').filter((a) => a !== '--step-name'), stdin: make.stdin },
+    { args: at(pkg.args, '--scene'), stdin: JSON.stringify(body) },
+  ];
+}
+
+module.exports = { sceneSaveCommands, saveScene, HANDOUT_TYPES, PICTURE_EXT, PICTURE_EXTS };
