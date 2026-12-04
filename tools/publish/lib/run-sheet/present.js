@@ -100,7 +100,10 @@ function present(model, { index }) {
   addHtml(m.brief, Object.keys(m.brief || {}), index, false);
   for (const b of m.beats || []) {
     addHtml(b, BEAT_BLOCKS, index, false);
-    for (const s of b.spots || []) addHtml(s, ['md'], index, false);
+    for (const s of b.spots || []) {
+      addHtml(s, ['md'], index, false);
+      for (const p of s.points || []) addHtml(p, ['text'], index, true);
+    }
     for (const p of b.points || []) addHtml(p, ['text'], index, true);
     for (const x of b.ifs || []) addHtml(x, ['do', 'then'], index, true);
     for (const t of b.treasure || []) addHtml(t, ['text'], index, true);

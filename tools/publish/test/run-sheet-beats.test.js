@@ -178,6 +178,73 @@ describe('run sheet beats', () => {
     assert.ok(!warnings.some((w) => w.kind === 'no-npcs-block'));
   });
 
+  describe('a hub place carries its own Points to land (decision 4)', () => {
+    const planOf = () => readText(path.join(__dirname, 'fixtures', 'run-sheet-hub-points-plan.md'));
+    const hubOf = (plan) => readBeats(plan, buildIndex(copy())).beats[0];
+
+    it('the list under `**Points to land** (at <place>)` goes on that place, keyed under the place', () => {
+      const b = hubOf(planOf());
+      const by = (n) => b.spots.find((s) => s.name === n);
+      assert.deepStrictEqual(by('The guest wing').points.map((p) => [p.text, p.box]), [
+        ['Brother Ash offers to carry a letter to the coast.', true], ['The fire is the only warm room in the abbey.', true],
+      ]);
+      assert.deepStrictEqual(by('The chapel').points.map((p) => p.text), ["The knife is Sister Fen's own, and she is not sorry."]);
+      assert.strictEqual(by('The walls').points, undefined);
+      // the hub itself has none, and each point's key sits under its place's key
+      assert.deepStrictEqual(b.points, []);
+      for (const s of b.spots) for (const p of s.points || []) assert.ok(p.key.startsWith(s.key), p.key);
+      const keys = b.spots.flatMap((s) => (s.points || []).map((p) => p.key));
+      assert.strictEqual(new Set(keys).size, 3);
+      // the If table after them is still read, and nothing is left in extra
+      assert.deepStrictEqual(b.ifs.map((x) => x.do), ['Ask Sister Fen about the knife']);
+      assert.strictEqual(b.extra, '');
+    });
+
+    it('keys do not move when a place gains another point after them', () => {
+      const first = hubOf(planOf()).spots.find((s) => s.name === 'The guest wing').points.map((p) => p.key);
+      const more = hubOf(planOf().replace('- [ ] The fire is the only', '- [ ] A new one.\n- [ ] The fire is the only'));
+      const now = more.spots.find((s) => s.name === 'The guest wing').points;
+      assert.strictEqual(now.find((p) => /^Brother Ash/.test(p.text)).key, first[0]);
+      assert.strictEqual(now.find((p) => /^The fire/.test(p.text)).key, first[1]);
+    });
+
+    it('a heading that names no place of the scene is not mis-assigned or dropped: it stays in extra', () => {
+      for (const name of ['the cellar', 'chapel yard', 'guest', 'The wing']) {
+        const b = hubOf(planOf().replace('(at the guest wing)', `(at ${name})`));
+        // a near name (a prefix, a part) never lands on a place
+        const guest = b.spots.find((s) => s.name === 'The guest wing');
+        assert.strictEqual(guest.points, undefined, name);
+        assert.strictEqual(b.spots.find((s) => s.name === 'The chapel').points.length, 1, name);
+        assert.match(b.extra, new RegExp(`\\*\\*Points to land\\*\\* \\(at ${name}\\)`), name);
+        assert.match(b.extra, /Brother Ash offers to carry a letter/, name);
+        assert.deepStrictEqual(b.points, [], name);
+      }
+    });
+
+    it('a place named twice is ambiguous: the list stays in extra rather than going on a guess', () => {
+      const b = hubOf(planOf().replace('- **The walls:**', '- **The Chapel:** a second one.\n- **The walls:**'));
+      assert.strictEqual(b.spots.find((s) => s.name === 'The chapel').points, undefined);
+      assert.match(b.extra, /The knife is Sister Fen's own/);
+    });
+
+    it('a heading with no bullets under it changes nothing', () => {
+      const b = hubOf(planOf().replace(/\*\*Points to land\*\* \(at The chapel\)\n- .*\n/, '**Points to land** (at The chapel)\n'));
+      assert.strictEqual(b.spots.find((s) => s.name === 'The chapel').points, undefined);
+      assert.match(b.extra, /\(at The chapel\)/);
+    });
+
+    it('a plain `**Points to land**` still goes on the beat, beside the places lists', () => {
+      const b = hubOf(planOf().replace('**If the players...**', '**Points to land**\n- [ ] Whole-scene point.\n\n**If the players...**'));
+      assert.deepStrictEqual(b.points.map((p) => p.text), ['Whole-scene point.']);
+      assert.strictEqual(b.spots.find((s) => s.name === 'The guest wing').points.length, 2);
+    });
+
+    it('a Plan without per-place lists reads byte-identically: no `points` field on any place', () => {
+      const b = readBeats(readText(path.join(__dirname, 'fixtures', 'run-sheet-hub-plan.md')), buildIndex(copy())).beats[0];
+      for (const s of b.spots) assert.ok(!('points' in s), s.name);
+    });
+  });
+
   it('real hub: pointer bullets are no spots, a bare location link is', () => {
     const index = buildIndex(copy());
     const plan = readText(path.join(__dirname, 'fixtures', 'run-sheet-hub-plan.md'));

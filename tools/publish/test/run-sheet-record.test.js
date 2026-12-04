@@ -46,6 +46,21 @@ const FM = ['---', 'type: session-table-log', 'session: "[[Session 02 - The Test
   'campaign: ""', 'canon_status: AUTHORITATIVE', 'created_by: run-sheet', 'publish: false', 'tags: []', '---', '', '# Session 02 - The Test - Table Log', ''].join('\n');
 const skeleton = () => FM + R.TABLE_LOG_SECTIONS.map((s) => `\n## ${s}\n${s === 'Vitals at the end' ? HEAD : ''}`).join('');
 
+describe('the Table Log counts a hub place points (decision 4)', () => {
+  it('Points landed, Tried and missed and Reached but not landed say the place', () => {
+    const m = JSON.parse(JSON.stringify(model));
+    const hub = m.beats.find((b) => b.key === HUB.key);
+    const pts = [1, 2, 3].map((i) => ({ key: `${HUB.key}-spot-a-pt-${i}`, text: `Place point ${i}`, box: true }));
+    hub.spots = [{ key: `${HUB.key}-spot-a`, name: 'The chapel', note: null, md: '', people: [], points: pts }];
+    const mk = (p, how) => ({ type: 'mark', point: p.key, mark: how, beat: hub.key, beatTitle: `${hub.title} · The chapel`, text: p.text });
+    const t = sectionsOf(body(run([mk(pts[0], 'landed'), mk(pts[1], 'missed')]), m));
+    const lines = (name) => t.get(name).trim().split('\n');
+    assert.deepStrictEqual(lines('Points landed'), [`- ${hub.title} · The chapel: Place point 1`]);
+    assert.deepStrictEqual(lines('Tried and missed'), [`- ${hub.title} · The chapel: Place point 2`]);
+    assert.deepStrictEqual(lines('Reached but not landed'), [`- ${hub.title} · The chapel: Place point 3`]);
+  });
+});
+
 describe('the Table Log writer', () => {
   it("the sections are vault_write's", () => {
     assert.deepStrictEqual(R.TABLE_LOG_SECTIONS, pySections());
