@@ -35,7 +35,7 @@
   // are named "Anywhere here" only when a place's own sit above them. `key` is the scene's key; a hub's place is a spot key.
   // A place's scene key: a hub's place is its own scene; a beat of one place (a hub cut down to one, or a non-hub beat with
   // `(at <its place>)`) is the beat's own scene, so its lone place answers to the beat's key.
-  const sceneKeyOf = (beat, s) => (list(beat.spots).length > 1 ? s.key : beat.key);
+  const { sceneKeyOf } = PC;
   function groupsForScene(beat, key) {
     if (!beat) return [];
     const spot = list(beat.spots).find((s) => sceneKeyOf(beat, s) === key && list(s.points).length);

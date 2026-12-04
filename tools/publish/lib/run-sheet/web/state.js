@@ -180,7 +180,7 @@
     // `ifUp` (the stranded Move, decision 6): only onto a panel that is still up; one taken down since the note was drawn
     // stays down (off means off), and the page is told why
     moveAll(s, a, at) {
-      if (typeof a.ifUp === 'string' && a.ifUp && !Show.panelUpNow(s, a.ifUp)) {
+      if (typeof a.ifUp === 'string' && a.ifUp && !Show.panelUpNow(s, a.ifUp, Array.isArray(a.ifUpSpots) ? a.ifUpSpots : undefined)) {
         const err = new Error(`moveAll: ${a.ifUp} is no longer up`);
         err.say = 'Not moved: the fight\'s panel was taken down meanwhile. Put a panel up, then move them.';
         throw err;
@@ -341,6 +341,13 @@
       if (!a.from || !a.to || a.from === a.to) return;
       const re = rewriter(a.from, a.to);
       for (const k of ['points', 'visited', 'fired', 'brought', 'loot', 'handouts']) s[k] = rekey(s[k], re);
+      // a hub place's first arrival goes with its place (Sol review, I4): a spot reattached keeps its visit; of two, the earlier
+      for (const v of Object.values(s.visited)) {
+        if (!v || typeof v !== 'object' || !v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) continue;
+        const out = {};
+        for (const [k, t] of Object.entries(v.spots)) { const nk = re(k); out[nk] = has(out, nk) && String(out[nk]) < String(t) ? out[nk] : t; }
+        v.spots = out;
+      }
       for (const v of Object.values(s.points)) v.beat = re(v.beat);
       for (const v of Object.values(s.loot)) v.beat = re(v.beat);
       for (const p of Object.values(s.positions)) { if (p.beat) { p.beat = re(p.beat); p.spot = re(p.spot); } }
@@ -419,7 +426,8 @@
     fightStartOnly(s, a, at);
     const p = a.panel;
     if (had || !s.fight || !p || typeof p !== 'object' || typeof p.group !== 'string' || !p.group) return;
-    if (!Show.fightMayOpen(s.panels && s.panels[p.group])) return;
+    // `p.downs`: the take-downs the page had seen of it; one since (another tab's) keeps it down (Sol review, C1)
+    if (!Show.fightMayOpen(s.panels && s.panels[p.group], Number.isInteger(p.downs) ? p.downs : 0)) return;
     Show.SHOW_HANDLERS.openPanel(s, { group: p.group, place: typeof p.place === 'string' && p.place ? p.place : null }, at);
   };
   Stage.link(HANDLERS);
@@ -901,9 +909,18 @@
       // (open only once that place was reached: a hub's visits are kept by place; a beat of one place is as the beat)
       const visited = state.visited[b.key];
       const hubSpot = (b.spots || []).length > 1;
-      const placeReached = (sp) => reached.has(b.key) && (!hubSpot
-        || Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
-        || state.jots.some((j) => j.beat === b.key && j.spot === sp.key));
+      // A hub place is reached (PRENTICE review, I1) when a PC moved there, a jot is at it, one of its own points is marked,
+      // it was put up (its panel up now or taken down since, its place Shown), or a fight was at it (its scene or panels)
+      const panels = state.panels && typeof state.panels === 'object' ? state.panels : {};
+      const fightAt = (k) => Boolean(state.fight && (state.fight.scene === k || (state.fight.groups || []).includes(k)))
+        || (state.fights || []).some((f) => f && f.scene === k);
+      const placeReached = (sp) => (!hubSpot ? reached.has(b.key)
+        : Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
+        || state.jots.some((j) => j.beat === b.key && j.spot === sp.key)
+        || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
+        || Boolean(panels[sp.key] && (panels[sp.key].open === true || panels[sp.key].hidden === true || panels[sp.key].downs > 0))
+        || Boolean(sp.note && state.shownEver && state.shownEver[sp.note])
+        || fightAt(sp.key));
       for (const sp of b.spots || []) for (const p of sp.points || []) {
         const mark = state.points[p.key] && state.points[p.key].mark;
         const row = { key: p.key, beat: b.key, beatTitle: `${b.title} \u00b7 ${sp.name}`, text: p.text };

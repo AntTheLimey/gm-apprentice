@@ -164,9 +164,17 @@
   }
   function prune() { G.answered = G.answered.filter((x) => x.rev > G.savedRev); }
 
+  // A queued action the reducer refuses on the newer state (the stranded Move onto a panel taken down since) is dropped
+  // with its words for the GM, as the server drops it, and the rest go on (Sol review I1, PRENTICE M1): one refusal never
+  // stops the queue or leaves the page down.
+  function refused(e, a) { note(e && e.say ? String(e.say) : `One change could not be applied: ${a.type}.`, { kind: 'bad', id: `rejected:${a.id}` }); }
   function rebase(serverState, rev) {
     let s = serverState;
-    for (const p of G.pending) s = RS.reduce(s, p.a, p.at);
+    const kept = [];
+    for (const p of G.pending) {
+      try { s = RS.reduce(s, p.a, p.at); kept.push(p); } catch (e) { refused(e, p.a); }
+    }
+    G.pending = kept;
     G.state = s;
     G.rev = rev;
   }
@@ -179,7 +187,7 @@
     a.id = `${G.clientId}-${++G.seq}`;
     const at = new Date().toISOString();
     a.at = at; // the server keeps the action's own time (Review L2), so a queued action logs when it was done
-    G.state = RS.reduce(G.state, a, at);
+    try { G.state = RS.reduce(G.state, a, at); } catch (e) { refused(e, a); return; }
     G.pending.push({ a, at });
     update();
     pump();

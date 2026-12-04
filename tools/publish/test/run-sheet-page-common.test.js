@@ -223,3 +223,26 @@ it('/ draws its Attach menu from attachablePoints (drift guard: no second list o
   assert.match(gm, /kind === 'point'\) out\.push\(\.\.\.PC\.attachablePoints\(b\)\)/);
   assert.doesNotMatch(gm, /for \(const p of b\.points \|\| \[\]\) out\.push/);
 });
+
+// Fix wave FQ (Sol review I5, PRENTICE I2): the fight's cut lists a place's own points by the one place-key rule
+describe("the fight's cut: the places it is at (placesOfFight)", () => {
+  const spot = (key, name, n) => ({ key, name, points: Array.from({ length: n }, (_, i) => ({ key: `${key}.pt.${i}`, text: `${name} ${i}` })) });
+  const hub = { key: 'b-hub', spots: [spot('b-hub.spot.a', 'Chapel', 2), spot('b-hub.spot.b', 'Walls', 1), spot('b-hub.spot.c', 'Yard', 0)] };
+  const names = (f, b) => PC.placesOfFight(f, b).map((x) => x.name);
+
+  it('a hub: the scene and the panels it holds, by spot key, in the beat\'s order; a place with no points is left out', () => {
+    assert.deepStrictEqual(names({ beat: 'b-hub', scene: 'b-hub.spot.b', groups: ['b-hub.spot.a', 'b-hub.spot.c'] }, hub), ['Chapel', 'Walls']);
+    assert.deepStrictEqual(names({ beat: 'b-hub', groups: ['b-hub'] }, hub), [], 'the hub\'s own key is none of its places');
+  });
+  it('a beat of one place (a hub cut down to one, or a non-hub beat): its place answers to the beat\'s key', () => {
+    const one = { key: 'b-one', spots: [spot('b-one.spot.x', 'Gate House', 2)] };
+    assert.deepStrictEqual(names({ beat: 'b-one', scene: 'b-one', groups: ['b-one'] }, one), ['Gate House'], 'the Stage\'s scene is the beat key');
+    assert.deepStrictEqual(names({ beat: 'b-one', groups: [] }, one), ['Gate House'], 'a fight on the beat is at its one place');
+    assert.deepStrictEqual(PC.placesOfFight(null, one), []);
+  });
+  it('one rule: stage-points.js and gm-fight.js both use page-common\'s (drift guard)', () => {
+    assert.strictEqual(require(path.join(WEB, 'stage-points.js')).groupsForBeat({ key: 'b-one', spots: [spot('b-one.spot.x', 'G', 1)] })[0].key, 'b-one');
+    assert.match(fs.readFileSync(path.join(WEB, 'stage-points.js'), 'utf8'), /const \{ sceneKeyOf \} = PC;/);
+    assert.match(fs.readFileSync(path.join(WEB, 'gm-fight.js'), 'utf8'), /RunSheetPageCommon\.placesOfFight\(f, b\)/);
+  });
+});
