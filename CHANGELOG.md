@@ -39,6 +39,13 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - Someone you hid while a scene showed only its place no longer comes back when the scene goes up again.
 - Fight on a panel you had switched off no longer switches it back on.
 - A Keeper picture, or a picture that only lives in a Keeper note, is refused on the players' screen.
+- Someone not yet named to the players shows once on their screen during a fight, not twice.
+- A fight started from a stale second window never puts up a panel you took down in the other.
+- A scene made at the table shows its place's picture in the Stage's preview, as the players get it.
+- The Stage gives the scene's details the room a single panel doesn't need, so Points to land stay in view.
+- "Jot: X dropped." is offered only for someone actually down, not merely hurt.
+- A place's open points stay in the Table Log when it was played without placing a PC, and "St. Mary's Chapel" no longer gets mixed up with "St. John's".
+- A rank is never shown as a first name on the GM's chips; a place goes by its own name, not an alias.
 
 ## [1.12.205] - 2026-12-03
 
