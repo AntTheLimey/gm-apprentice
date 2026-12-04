@@ -54,7 +54,7 @@ paused one finishing tonight too): a block
 `=== scene-played --scene "<scene>" --session "<session index>"`.
 One the notes show stopped part-way (planned, resumed or born at the
 table): confirm with the GM that it paused, then write from the Play
-Notes (and the Table Log's `Stopped in`, if any) what the GM needs to pick it up cold. Examples, not a list to
+Notes (and the Table Log's `Last scene up`, if any) what the GM needs to pick it up cold. Examples, not a list to
 fill: a fight's initiative order with NPCs and monsters, the round,
 each combatant's condition and position, PC vitals from step 1's
 `flush` summary if any; a social set piece's progress, conversations
@@ -148,11 +148,13 @@ With neither notes nor an export, ask the GM for notes (paste, path,
 or dictation) for the Play Notes.
 If there is a Table Log, it wins for numbers (HP, vitals; except a
 PC's HP that flush changed: step 4), loot, Plan point states and where
-everyone ended; the Play Notes and Export win for what was said and
+everyone was last placed; the Play Notes and Export win for what was said and
 decided. Of the point states only `Points landed` is something the
 players have: the other four feed Skipped Prep, never the recap, a
 PC's fields or 5c's list. An empty or missing section is nothing
-recorded, not "none happened". Step 5b's review names each
+recorded, not "none happened". `Last placed at the table` and `Last scene up`
+are a hint of where things stood, never where the session ended: ask the GM, or read
+the play notes, for the ending. Step 5b's review names each
 disagreement with both versions and which won.
 Read the PC roster and the session's Plan for planned-vs-actual.
 `gma plan-check <plan> --inventory` gives per-section status and

@@ -71,8 +71,10 @@ FALLBACK_TYPES = {
 SOURCE_KEYS = (("play_notes", "Play Notes"), ("export", "Export"), ("wrap_up", "Wrap-Up"),
                ("recap", "Recap"), ("table_log", "Table Log"))
 # The Table Log's `##` sections whose links count as touched (any case):
-# what the players have. The rest of §3c's sections never count.
-TABLE_LOG_READ = ("Where everyone ended", "Points landed", "Improvised beats",
+# what the players have. The rest of §3c's sections never count. "Where
+# everyone ended" is the heading older Table Logs hold for the first.
+TABLE_LOG_READ = ("Last placed at the table", "Where everyone ended",
+                  "Points landed", "Improvised beats",
                   "Places the party went", "Unmasked this session",
                   "Handouts handed over", "Loot")
 _READ_KEYS = frozenset(unicodedata.normalize("NFC", t).casefold() for t in TABLE_LOG_READ)

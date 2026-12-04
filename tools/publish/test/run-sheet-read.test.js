@@ -548,7 +548,7 @@ const sessionIndex = (dir, rel, { number, chapter, log, status = 'played' }) => 
 ].join('\n'));
 const tableLog = (dir, rel, session, rows) => write(dir, rel, [
   '---', 'type: session-table-log', `session: "[[${session}]]"`, 'canon_status: AUTHORITATIVE', 'created_by: manual',
-  'publish: false', '---', '', '## Where everyone ended', '', '- [[Ada Moss]] at [[The Gate]]', '',
+  'publish: false', '---', '', '## Last placed at the table', '', '- [[Ada Moss]] at [[The Gate]]', '',
   '## Vitals at the end', '', '| Who | HP | Conditions |', '|-----|----|------------|', ...rows, '',
 ].join('\n'));
 const S1 = `${CH1}/Sessions/Session 01/Session 01 - The Road.md`;
