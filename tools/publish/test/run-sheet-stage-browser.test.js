@@ -1682,7 +1682,6 @@ describe('the players\' door switch on the Stage page', { skip: browserSkip() },
       await inside('#stage-door-switch');
       await inside('#stage-door-pill');
       await inside('#stage-door-pop');
-      await page.screenshot(path.join(__dirname, '..', '..', '..', '.superpowers', 'task-16-door-on-1280x720.png'));
       // Escape closes it; the pill opens it again; a click outside closes it
       await page.key('Escape');
       await page.waitFor('document.querySelector("#stage-door-pop").hidden');
@@ -1855,7 +1854,6 @@ describe('the players\' door switch on the Stage page', { skip: browserSkip() },
       await tap(page, '#stage-door-pill');
       await page.waitFor('!document.querySelector("#stage-door-pop").hidden');
       await inWindow('#stage-door-pop');
-      await page.screenshot(path.join(__dirname, '..', '..', '..', '.superpowers', 'task-16-door-on-480.png'));
       await tap(page, '#stage-door-switch');
       await page.waitFor('!document.querySelector("#stage-door-switch").checked');
     });
