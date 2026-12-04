@@ -89,11 +89,14 @@
       dragging(g, move, () => setSide(side, col.getBoundingClientRect().width, true));
     }
 
+    // the live area is only as tall as its content, up to --top (fix wave FV, C1): the divider keeps where the GM let go
+    // as that maximum, never the content's height, so one panel up today never shrinks the room many panels get later
     const split = $('#split');
     const top = $('#stageTop');
-    const moveSplit = (ev, s) => setTop(s.h + ev.clientY - s.y, false);
-    moveSplit.start = (e) => ({ y: e.clientY, h: top.getBoundingClientRect().height });
-    dragging(split, moveSplit, () => setTop(top.getBoundingClientRect().height, true));
+    let dragged = null;
+    const moveSplit = (ev, s) => { dragged = s.h + ev.clientY - s.y; setTop(dragged, false); };
+    moveSplit.start = (e) => { dragged = null; return { y: e.clientY, h: top.getBoundingClientRect().height }; };
+    dragging(split, moveSplit, () => { if (dragged !== null) setTop(dragged, true); });
     // double-click puts the divider back where it started
     split.addEventListener('dblclick', () => { document.documentElement.style.removeProperty('--top'); delete L.split; keep(); });
 

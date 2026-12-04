@@ -45,9 +45,8 @@
   // the fight's frame (the order's least width, the beside switch, the order / panel divider): fight-frame.js
   const FF = window.RunSheetFightFrame;
   const { esc, stem, picUrl, words } = PC;
-  // a PC's short name, past any title (Session 17: Viscount Adrien is Adrien); players.js keeps the same list
-  const TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
-  const first = (n) => { const w = String(n || '').replace(/[*_]/g, '').split(' ').filter(Boolean); const i = w.findIndex((x) => !TITLE.test(x)); return w[i < 0 ? 0 : i] || ''; };
+  // a person's short name: fight-math's one rule, as the players' screen names them (fix wave FV, C6)
+  const first = (n) => window.RunSheetFightMath.shortName(n);
   const hhmm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toTimeString().slice(0, 5); };
   // A tab's name for itself (not a die: the dice live on the server). Short, and different per tab.
   const randomId = () => {
@@ -140,7 +139,7 @@
     G.notes = G.notes.filter((n) => !String(n.id).startsWith('rf:'));
     if (G.notes.length !== before) renderNotes();
   }
-  const keptText = (p) => `The Table Log was changed outside the sheet; the earlier text is kept at ${p}.`;
+  const { keptText } = PC;
 
   // A new server (a restart, maybe after a crash before its write): what it answered but never saved
   // goes back to the head of the queue. `applied` drops any that did reach the disk (Review M2). Its revs
@@ -511,7 +510,7 @@
   // ------------------------------------------------------------------ Move them (plan 6a Task 7, review F13)
   // Every place in the vault the party can go: the reader's placeKeys, each with its own note's name.
   const FM = window.RunSheetFightMath;
-  // Each goes by its title (the reader's one rule, place-name.js: name, first alias, a folder note's folder, the
+  // Each goes by its title (the reader's one rule, place-name.js: its own name or heading, else its first alias, a folder note's folder, the
   // stem with `_` as spaces); two that would show the same carry their folder in brackets (review M1).
   function knownPlaces() {
     const keys = G.model.placeKeys || {};
@@ -747,7 +746,7 @@
     draw: () => draw(),
     ready: () => Boolean(G.model && G.state),
     parts,
-    focusAttrs: ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback', 'data-strand-move'],
+    focusAttrs: ['data-pfocus', 'data-jot', 'data-bring', 'data-movebox', 'data-pshowfind', 'data-apfilter', 'data-vhp', 'data-vkey', 'data-vcond', 'data-where', 'data-orphan', 'data-pt', 'data-ptfocus', 'data-hand', 'data-stop', 'data-fire', 'data-wpick', 'data-wback', 'data-strand-move', 'data-strand-up'],
     // the browser's second change for one of these (the redraw removes the box) is RD.isEcho's to drop
     commitOnChange: '#sheet [data-where], #sheet [data-vhp], #sheet [data-vkey], #sheet [data-vcond], #sheet #advance',
     drafts: '#sheet input[data-jot], #sheet input[data-bring], #sheet input[data-movebox], #newBeat, #newPlace, input[data-pshowfind], input[data-apfilter]',
@@ -2736,6 +2735,8 @@
     if (d.pgroup) { touch(d.pgroup); update(); return; }
     // the note goes with them: focus to the fight's next step, never the page
     if (d.strandMove) { const a = strandedNow().action; if (a) { act(a); focusTo(['#fNext', '#fPause'].find((k) => document.querySelector(k))); } return; }
+    // none of the fight's panels up (fix wave FV, C2): its start panel back up, as the panel list's Show does
+    if (d.strandUp) { const k = strandedNow().putBack; if (k === d.strandUp) { touch(k); act({ type: 'openPanel', group: k }); focusTo(['#strandMove', '#fNext', '#fPause'].find((x) => document.querySelector(x))); } return; }
     if (t.id === 'coloursBtn') { menuOpen(!menuIsOpen()); return; }
     if (t.id === 'closeDrawer') { closeDrawer(); return; }
     if (t.id === 'warnBtn') { openWarnings(); return; }

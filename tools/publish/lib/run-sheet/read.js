@@ -616,7 +616,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       docType: low(nfm.doc_type),
       aliases: nameList(nfm.aliases),
       // a place's title, by the one rule (place-name.js); null for any other note
-      title: low(nfm.type) === 'location' ? placeTitle(p, nfm) : null,
+      title: low(nfm.type) === 'location' ? placeTitle(p, nfm, own) : null,
       unmask: unmaskOf(p),
     };
   }

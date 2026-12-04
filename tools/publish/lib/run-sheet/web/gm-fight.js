@@ -24,7 +24,8 @@
   if (!RP || !FM || !RS || !Fight) return;
   const { esc } = RP;
   const $ = (s) => document.querySelector(s);
-  const first = (n) => String(n || '').split(' ')[0];
+  // a person's short name, as the players' screen names them (fix wave FV, C6: never "Havildar", a rank)
+  const first = (n) => FM.shortName(n);
   const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
   const sign = (n) => (isNum(n) ? (n >= 0 ? `+${n}` : String(n)) : '+0');
   const attr = (k, v) => `[${k}="${CSS.escape(v)}"]`;
@@ -48,7 +49,7 @@
     addHidden: false,
     // a group note's stat lines on offer under the Add line (#880): { note, ticks: { at: true }, counts: { at: words } }
     offer: null,
-    // the row last hurt or set Out, read off the order as it changes (#897 d, lastHurt): { fight, hp, out, last }
+    // the row last down (Out, 0 HP, a down status), read off the order as it changes (#897 d, lastDropped): { fight, down, last }
     hurt: null,
     // the strip after a "+ New" add (#897 e): { ids, name, vals: { key: words }, bad: { key: true } }, until Apply or Later
     quick: null,
@@ -2685,26 +2686,26 @@
   }
   // The row the GM last hurt or set Out (#897 d), read off the order as it changes by any route (the damage box, a card,
   // another window): a row whose HP fell, or that went Out, since the last look. Null until one has.
-  function lastHurt(f) {
-    if (!ui.hurt || ui.hurt.fight !== f.id) ui.hurt = { fight: f.id, hp: null, out: {}, last: null };
+  // A row down by the system's rule (fix wave FV, D3: "Jot: X dropped." was offered for one merely hurt): set Out, at or
+  // under 0 HP (the players' screen's "Down" too), or carrying a status that takes them out of the fight
+  const DOWN_STATUS = /^(?:unconscious|dying|dead|down|incapacitated|mortal wound)$/i;
+  const isDropped = (r) => Boolean(r) && (Boolean(r.out) || (isNum(r.hp) && r.hp <= 0)
+    || (Array.isArray(r.conds) ? r.conds : []).some((c) => DOWN_STATUS.test(String(c))));
+  // The row that last went down (dropped since the last draw), while it is still in and still down.
+  function lastDropped(f) {
+    if (!ui.hurt || ui.hurt.fight !== f.id) ui.hurt = { fight: f.id, down: null, last: null };
     const h = ui.hurt;
     const rows = f.view.rows;
-    if (h.hp) {
-      for (const r of rows) {
-        const was = h.hp[r.id];
-        if ((isNum(was) && isNum(r.hp) && r.hp < was) || (r.out && !h.out[r.id])) h.last = r.id;
-      }
-    }
-    h.hp = Object.fromEntries(rows.map((r) => [r.id, r.hp]));
-    h.out = Object.fromEntries(rows.map((r) => [r.id, Boolean(r.out)]));
-    return rows.find((r) => r.id === h.last && r.in) || null;
+    if (h.down) for (const r of rows) if (isDropped(r) && !h.down[r.id]) h.last = r.id;
+    h.down = Object.fromEntries(rows.map((r) => [r.id, isDropped(r)]));
+    return rows.find((r) => r.id === h.last && r.in && isDropped(r)) || null;
   }
-  // The jot buttons (#897 d): "<name> dropped." for the row last hurt or set Out; a Plan's own words only where the
-  // Plan has them: Bargain offered on a Plan sheet, Contingency fired where the session has a contingency beat.
+  // The jot buttons (#897 d): "<name> dropped." for the row last down (never one only hurt); a Plan's own words only where
+  // the Plan has them: Bargain offered on a Plan sheet, Contingency fired where the session has a contingency beat.
   function jotsHTML(d, f) {
-    const hurt = lastHurt(f);
+    const down = lastDropped(f);
     const lines = [];
-    if (hurt) lines.push(`${hurt.gmName} dropped.`);
+    if (down) lines.push(`${down.gmName} dropped.`);
     if (!model().record) lines.push('Bargain offered.');
     if (d.beats.some((x) => x.contingency)) lines.push('Contingency fired.');
     if (!lines.length) return '';

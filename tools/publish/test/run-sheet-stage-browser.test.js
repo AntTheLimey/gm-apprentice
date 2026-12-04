@@ -154,23 +154,29 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
     });
   });
 
+  // fix wave FV, C1 changed this on purpose: the live area is only as tall as its content, the divider a maximum. A drag
+  // down past the content keeps where it was let go (the room more panels get later) and moves nothing now
   it('the divider drags', async () => {
     const run = await start('snowbound');
     await withPage({}, async (page) => {
       await open(page, run);
       const s = await box(page, '#split');
+      const t0 = (await box(page, '#stageTop')).height;
       const d0 = (await box(page, '#detail')).top;
       await page.drag(s.x + s.width / 2, s.y + s.height / 2, s.x + s.width / 2, s.y + s.height / 2 + 120);
+      const kept = () => page.evaluate('JSON.parse(localStorage.getItem("stage:layout") || "{}").split');
+      const k1 = await kept();
+      assert.ok(Math.abs(k1 - t0 - 120) <= 4, `kept where it was let go: ${k1} from ${t0}`);
       const d1 = (await box(page, '#detail')).top;
-      assert.ok(Math.abs(d1 - d0 - 120) <= 4, `the details moved down ${d1 - d0}`);
+      assert.ok(Math.abs(d1 - d0) <= 2, `nothing up: the details stay right under the live area (${d1} vs ${d0})`);
       await page.reload();
       await ready(page);
-      const d2 = (await box(page, '#detail')).top;
-      assert.ok(Math.abs(d2 - d1) <= 2, `the divider kept its place: ${d2} vs ${d1}`);
+      assert.strictEqual(await kept(), k1, 'the divider kept its place');
+      assert.strictEqual(await page.evaluate('getComputedStyle(document.getElementById("stageTop")).maxHeight'), `${k1}px`, 'as the live area\'s most');
       // dragged far up, it stops short of squashing the panels to nothing
       const s2 = await box(page, '#split');
       await page.drag(s2.x + s2.width / 2, s2.y + s2.height / 2, s2.x + s2.width / 2, 5);
-      assert.ok((await box(page, '#stageTop')).height >= 100, 'the panels keep room');
+      assert.ok((await kept()) >= 100, 'the panels keep room');
     });
   });
 

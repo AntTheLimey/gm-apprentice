@@ -14,3 +14,10 @@ it('name, then the first alias, then a folder note\'s folder, then the stem with
   assert.strictEqual(placeTitle('index.md', {}), 'index', 'no folder to name it by');
   assert.strictEqual(placeTitle('Places/Index Card Shop.md', null), 'Index Card Shop');
 });
+
+// fix wave FV, S1: the note's own name, its `# heading` included, before any alias: what the players' caption shows
+it('the note\'s own name (name, else its heading) wins over an alias', () => {
+  assert.strictEqual(placeTitle('Locations/Pauls_Bar.md', { aliases: ['The canteen bar'] }, "Paulie's Bar"), "Paulie's Bar");
+  assert.strictEqual(placeTitle('Locations/Pauls_Bar.md', { name: 'The Bar', aliases: ['The canteen bar'] }, "Paulie's Bar"), 'The Bar');
+  assert.strictEqual(placeTitle('Locations/Pauls_Bar.md', { aliases: ['The canteen bar'] }, '  '), 'The canteen bar', 'named nowhere: the alias, as before');
+});

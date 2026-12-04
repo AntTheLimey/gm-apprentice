@@ -849,8 +849,8 @@ describe('the audit\'s frustrations on the no-Plan page (Task 9)', { skip: brows
 // #897 d at one width: the pane holding the fight's cut is open beside the order at 1449
 describe('the no-Plan fight\'s jot buttons', { skip: browserSkip() }, () => {
   // #897 d: a no-Plan fight offers no Plan words ("Bargain offered.", "Contingency fired."); "<name> dropped." names the
-  // row the GM last hurt, and every jot button says it writes that line to the fight's notes
-  it(`the jot buttons on a no-Plan fight: only "<name> dropped.", for the row last hurt`, async () => {
+  // row that last went down (fix wave FV, D3: never one only hurt), and every jot button says it writes that line
+  it(`the jot buttons on a no-Plan fight: only "<name> dropped.", for the row last down`, async () => {
     const run = await startRec();
     await withPage({ width: 1449, height: HEIGHT }, async (page) => {
       await page.goto(`${run.base}?probe=1`);
@@ -866,6 +866,12 @@ describe('the no-Plan fight\'s jot buttons', { skip: browserSkip() }, () => {
       await page.type('-3');
       await page.key('Enter');
       await page.waitFor(`(() => { const p = ${PROBE}; const r = p && p.fight && p.fight.rows.find((x) => x.id === ${JSON.stringify(pc.id)}); return r && r.hp === ${pc.hp - 3} && p.saved === 'Saved' && p.pending === 0; })()`);
+      // fix wave FV, D3 changed this on purpose: hurt is not dropped; the jot comes once the row is down (0 HP)
+      assert.deepStrictEqual(await jots(), [], 'hurt, not down: no "dropped"');
+      await page.click(`[data-fhp="${pc.id}"]`);
+      await page.type(`-${pc.hp - 3}`);
+      await page.key('Enter');
+      await page.waitFor(`(() => { const p = ${PROBE}; const r = p && p.fight && p.fight.rows.find((x) => x.id === ${JSON.stringify(pc.id)}); return r && r.hp <= 0 && p.saved === 'Saved' && p.pending === 0; })()`);
       await page.waitFor('document.querySelector("#fightCut [data-fjot]")');
       const line = `${pc.name} dropped.`;
       assert.deepStrictEqual(await jots(), [[`Jot: ${line}`, `Writes "${line}" to the fight's notes`]]);

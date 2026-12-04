@@ -184,7 +184,7 @@
     const cast = (m.cast || []).filter((c) => c.type !== 'pc' && c.note);
     if (!q) return cast.slice(0, 12).map((c) => infoOf(c.note));
     const all = cast.concat((m.pcs || []).map((x) => ({ note: x.note, name: x.name })))
-      .concat(Object.keys(m.placeKeys || {}).map((note) => ({ note, name: ((m.placeNotes || {})[note] || {}).name || P.nameOf(note), aliases: ((m.placeNotes || {})[note] || {}).aliases || [] })));
+      .concat(Object.keys(m.placeKeys || {}).map((note) => ({ note, name: P.nameOf(note), aliases: ((m.placeNotes || {})[note] || {}).aliases || [] })));
     return RS.castSearch(all, q, 8).map((c) => infoOf(c.note));
   }
   function findRows() {

@@ -61,8 +61,10 @@
     // a note that is not a person shows only when the model lists it as the players' (or the search vouched, above): a
     // withheld note, a Keeper reference and the Keeper half of a map pair never do
     const map = (m.mapNotes || {})[p];
-    const doc = map || (m.docNotes || {})[p] || (m.notes || {})[p];
     const place = Boolean((m.placeKeys || {})[p]);
+    // a place the Plan never touched (a scene made at the table there) has its entry only in placeNotes, its picture
+    // with it: the players' view finds it there too (players.js backdrop), so the GM's preview matches (fix wave FV, D2)
+    const doc = map || (m.docNotes || {})[p] || (m.notes || {})[p] || (place ? (m.placeNotes || {})[p] : null);
     if (doc || place) {
       const d = doc || {};
       const kind = place ? 'Places' : map || String(d.docType).toLowerCase() === 'map' ? 'Maps' : (KIND_OF_TYPE[String(d.type || '').toLowerCase()] || 'Other');
@@ -238,11 +240,11 @@
       const at = standsAt(p.note) || plannedAt(p.note);
       const st = here ? 'on' : at ? 'else' : 'loose';
       const tip = here ? 'Here. Click to take them out of this scene' : at ? `At ${SC().name(at)}. Click to move them here` : 'On no scene. Click to put them here';
-      return `<button type="button" class="cr ${st}" data-crew="${esc(p.note)}" aria-pressed="${here}" title="${esc(tip)}">${p.portrait ? `<img src="${esc(picUrl(p.portrait))}" alt="">` : ''}<span>${esc(String(p.name).split(' ')[0])}${p.comp ? '<i> (companion)</i>' : ''}<small>${here ? 'here' : at ? `at ${esc(SC().name(at))}` : 'no scene'}</small></span></button>`;
+      return `<button type="button" class="cr ${st}" data-crew="${esc(p.note)}" aria-pressed="${here}" title="${esc(tip)}">${p.portrait ? `<img src="${esc(picUrl(p.portrait))}" alt="">` : ''}<span>${esc(window.RunSheetFightMath.shortName(p.name))}${p.comp ? '<i> (companion)</i>' : ''}<small>${here ? 'here' : at ? `at ${esc(SC().name(at))}` : 'no scene'}</small></span></button>`;
     };
     const loose = onNoScene();
     return `<div class="crewrow" id="dCrew"><span class="lab">The crew</span>${crew.map(btn).join('')}<span class="sp"></span><button type="button" class="pill sm" id="dAll">All here</button><button type="button" class="pill sm" id="dNone">None</button></div>`
-      + `<p class="placed ${loose.length ? 'miss' : 'ok'}" id="dLoose">${loose.length ? `On no scene: <b>${loose.map((p) => esc(String(p.name).split(' ')[0])).join(', ')}</b>` : 'Every PC is on a scene.'}</p>`;
+      + `<p class="placed ${loose.length ? 'miss' : 'ok'}" id="dLoose">${loose.length ? `On no scene: <b>${loose.map((p) => esc(window.RunSheetFightMath.shortName(p.name))).join(', ')}</b>` : 'Every PC is on a scene.'}</p>`;
   }
   function inScene(v) {
     const groups = {};

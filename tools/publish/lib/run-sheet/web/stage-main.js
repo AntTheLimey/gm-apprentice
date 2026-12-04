@@ -46,17 +46,24 @@
     return body;
   }
 
-  function note(text, { kind = '', id = null } = {}) {
+  // `more`: words shown only on demand, behind a small "who?" (fix wave FV, C9: the fight's notice named everyone in it)
+  function note(text, { kind = '', id = null, more = '' } = {}) {
     if (id && G.notes.some((n) => n.id === id)) return;
-    G.notes.push({ text, kind, id: id || `n${G.notes.length}-${Date.now()}` });
+    G.notes.push({ text, kind, more: String(more || ''), id: id || `n${G.notes.length}-${Date.now()}` });
     renderNotes();
   }
   // Each notice has a ✕ (a fight posts many, and they piled up): gone from this page only.
   function renderNotes() {
     const el = $('#notices');
-    if (el) el.innerHTML = G.notes.map((n) => `<p class="${esc(n.kind)}">${esc(n.text)} <button type="button" class="ndis" data-ndismiss="${esc(n.id)}" title="Dismiss" aria-label="Dismiss this notice">✕</button></p>`).join('');
+    if (el) el.innerHTML = G.notes.map((n) => `<p class="${esc(n.kind)}">${esc(n.text)}${n.more ? ` <button type="button" class="nmore" data-nmore="${esc(n.id)}" aria-expanded="${!!n.open}" title="${n.open ? 'Hide who' : 'Show who'}">${n.open ? 'hide' : 'who?'}</button>${n.open ? ` <span class="nwho">${esc(n.more)}</span>` : ''}` : ''} <button type="button" class="ndis" data-ndismiss="${esc(n.id)}" title="Dismiss" aria-label="Dismiss this notice">✕</button></p>`).join('');
   }
   document.addEventListener('click', (ev) => {
+    const w = ev.target.closest && ev.target.closest('[data-nmore]');
+    if (w) {
+      const n = G.notes.find((x) => x.id === w.dataset.nmore);
+      if (n) { n.open = !n.open; renderNotes(); const b = document.querySelector(`[data-nmore="${CSS.escape(n.id)}"]`); if (b) b.focus(); }
+      return;
+    }
     const t = ev.target.closest && ev.target.closest('[data-ndismiss]');
     if (!t) return;
     G.notes = G.notes.filter((n) => n.id !== t.dataset.ndismiss);
@@ -71,6 +78,8 @@
     serverIs(m.serverId);
     for (const n of m.notices || []) {
       if (n.kind === 'state-broken') note(n.text, { kind: 'bad', id: `broken:${n.path}` });
+      // a hand-changed Table Log kept aside: said here as on / (fix wave FV, C10)
+      else if (n.kind === 'record-kept') note(window.RunSheetPageCommon.keptText(n.path), { id: `kept:${n.path}` });
     }
     G.saveFailed = (m.notices || []).some((n) => n.kind === 'save-failing');
     for (const p of parts) if (p.onModel) safely(p, () => p.onModel(G.model));
@@ -257,6 +266,7 @@
       },
       saved: (d) => { saved(d.rev || 0); G.saveFailed = false; indicator(); },
       'save-failed': () => { G.saveFailed = true; indicator(); },
+      'record-kept': (d) => { if (d.path) note(window.RunSheetPageCommon.keptText(d.path), { id: `kept:${d.path}` }); },
       state: (d) => {
         if (d.clientId === G.clientId) return;
         if (typeof d.rev === 'number') G.heardRev = Math.max(G.heardRev, d.rev);
@@ -303,7 +313,7 @@
     ready: () => Boolean(G.model && G.state),
     parts,
     // a point's box and its two small buttons, an arrivals cue's Add, the cut's way to the whole beat, the stranded Move
-    focusAttrs: ['data-pt', 'data-ptfocus', 'data-faddcast', 'data-pane', 'data-strand-move'],
+    focusAttrs: ['data-pt', 'data-ptfocus', 'data-faddcast', 'data-pane', 'data-strand-move', 'data-strand-up'],
     // the fight's boxes keep their half-typed words through a redraw, as on the run sheet
     typingScope: '#side, #fightPane, #fightTop',
     typingSelects: 'select[data-fstatus], select[data-fvis]',

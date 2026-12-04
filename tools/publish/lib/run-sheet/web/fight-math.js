@@ -1253,8 +1253,18 @@
     return out;
   }
 
+  // A person's short name, the one rule for the players' screen and every GM chip (fix wave FV, C6: GM chips said
+  // "Havildar", a rank, where the players read "Pratap"): the first word past any title (Session 17: "Viscount Adrien de
+  // Montferrand" is Adrien, "Havildar Pratap Singh" is Pratap); a name that is only titles keeps its first word.
+  const SHORT_TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
+  function shortName(s) {
+    const w = String(s || '').replace(/[*_]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const i = w.findIndex((x) => !SHORT_TITLE.test(x));
+    return w[i < 0 ? 0 : i] || '';
+  }
+
   return {
-    DND_STATUSES, EXHAUSTION_MAX, DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
+    DND_STATUSES, EXHAUSTION_MAX, shortName, DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
     parseEntry, hitWords, hitText, cannotTarget, panelEntry, panelParts, entryPreview, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
     combatOf, initOf, marksOf, tiredOf,
     thresholdOf, isLit, sortRows, takesTurn, nextLive, actingRow,

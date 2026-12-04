@@ -119,7 +119,11 @@
       (ok ? joined : skipped).push(name);
     }
     const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name).concat(joined);
-    SP.note(`Fight at ${title}: ${names.join(', ') || 'nobody yet'} in.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}`, { id: `stage-fight:${id}` });
+    // short (fix wave FV, C9: sixteen names ran to two lines over the page): how many, the names on demand; who was left
+    // out is said in full, as that asks something of the GM
+    const n = names.length;
+    SP.note(`Fight at ${title}: ${n ? `${n} in` : 'nobody yet in'}.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}`,
+      { id: `stage-fight:${id}`, more: n ? names.join(', ') : '' });
     // the fight view takes it from here (gm-fight.js): the two-window race note, the cut at its top, focus on the first
     // blank row's panel box, else Start; never left on the hidden Fight button
     if (window.RunSheetFightView) window.RunSheetFightView.started(f.id);

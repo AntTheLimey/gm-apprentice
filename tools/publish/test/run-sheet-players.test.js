@@ -823,3 +823,37 @@ describe('the players\' order: Next and Out from the fight\'s turn rule (CodeRab
     assert.match(css, /\.ord \.grid\.nocols \{ grid-template-columns: 2\.1em minmax\(0, 1fr\) max-content; \}/);
   });
 });
+
+// Fix wave FV, D1 (the cold drive on Dead End): an NPC added from Find and not yet named to the players, Shown on the panel,
+// then Fight here. The panel's person and the fight's row are one note: the players see it once (the panel's own tile,
+// as the GM showed it), never "someone" with its picture and "Someone" without. Two genuine copies (x2) still show as two.
+describe('one person on the panel and in the fight shows once (fix wave FV, D1)', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const A = 'Characters/PCs/A.md';
+  const CLUB = 'NPCs/Clubber.md';
+  const m = { campaign: 'T', withheldWords: { person: 'someone' }, rules: systemFor('gurps-4e').describe(), cast: [],
+    notes: { [CLUB]: { path: CLUB, name: 'Clubber', named: false, type: 'npc', portrait: 'img/clubber.png' } },
+    pcs: [{ note: A, name: 'Ann' }], beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] };
+  const pc = { id: 'p', kind: 'pc', note: A, name: 'Ann', in: true, ini: 7, hp: 10, max: 10, conds: [] };
+  const club = (id, o) => ({ id, kind: 'foe', note: CLUB, foeKey: null, name: 'Clubber', seen: false, in: true, ini: 5, hp: 10, max: 10, conds: [], ...o });
+  const st = (rows) => ({ positions: { [A]: { beat: 'b', spot: null } }, panels: { b: { open: true, people: [CLUB] } },
+    fight: { id: 'f', groups: ['b'], started: true, round: 1, turn: 'p', rows } });
+  const picId = (p) => p.replace(/\W/g, '');
+  it('unnamed: one tile, the panel\'s own (its word and picture); the order still has its row', () => {
+    const v = forPlayers(m, st([pc, club('c1')]), { picId });
+    assert.deepStrictEqual(v.panels[0].people, [{ name: 'someone', pic: '/players/pic/imgclubberpng' }]);
+    assert.deepStrictEqual(v.panels[0].order.rows.map((r) => r.name), ['Ann', 'Someone']);
+  });
+  it('named and seen: one tile', () => {
+    const named = { ...m, notes: { [CLUB]: { ...m.notes[CLUB], named: true } } };
+    const v = forPlayers(named, st([pc, club('c1', { seen: true })]), { picId });
+    assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Clubber']);
+  });
+  it('two genuine copies (x2) still show as two', () => {
+    const v = forPlayers(m, st([pc, club('c1'), club('c2', { copy: 2 })]), { picId });
+    assert.strictEqual(v.panels[0].people.length, 2, JSON.stringify(v.panels[0].people));
+    const named = { ...m, notes: { [CLUB]: { ...m.notes[CLUB], named: true } } };
+    const w = forPlayers(named, st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2 })]), { picId });
+    assert.strictEqual(w.panels[0].people.length, 2, JSON.stringify(w.panels[0].people));
+  });
+});

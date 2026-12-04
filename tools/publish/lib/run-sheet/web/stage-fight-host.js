@@ -327,10 +327,12 @@
       }
       H.wasPaused = paused;
       H.wasFight = f || null;
-      // a page loaded with a fight running: focus on its live control, never the page
-      if (!H.booted && fighting) {
+      // a page loaded with a fight running: focus on its live control, never the page. Only the first draw with the state
+      // in hand: a fight started here later is not a load (fix wave FV, C7: this queued Start over the blank row's box
+      // that Fight here had just focused)
+      if (!H.booted && SP.state()) {
         H.booted = true;
-        if (lost()) {
+        if (fighting && lost()) {
           const k = parts.map((p) => p.bootFocus && p.bootFocus()).find(Boolean);
           if (k) setTimeout(() => SP.focusTo(k), 0);
         }
@@ -383,6 +385,12 @@
       if (d.pane) { ui.pane = d.pane; update(); paneTop(); SP.probe(); return; }
       // the note goes with them: focus to the fight's next step, never the page
       if (d.strandMove) { const a = stranded().action; if (a) { SP.dispatch(a); SP.focusTo(['#fNext', '#fPause'].find((k) => document.querySelector(k))); } return; }
+      // none of the fight's panels up (fix wave FV, C2): its scene back up by the scene row's own ▶ (StageScenes.putUp)
+      if (d.strandUp) {
+        const k = stranded().putBack;
+        if (k === d.strandUp && window.StageScenes) { window.StageScenes.putUp(k); SP.focusTo(['#strandMove', '#fNext', '#fPause'].find((x) => document.querySelector(x))); }
+        return;
+      }
       const a = PC.pointMark(d, SP.state(), SP.derived().beats);
       if (a) SP.dispatch(a);
       return;
