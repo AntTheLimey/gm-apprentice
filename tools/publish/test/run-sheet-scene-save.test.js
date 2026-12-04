@@ -279,6 +279,24 @@ describe('what is saved, and read back', () => {
     assert.ok(ids.includes('Pictures/quay.png'));
   });
 
+  it('a picture saved by its folder path reopens as that file, though the pictures folder holds one of the same name (Codex I1)', async () => {
+    const vault = copy();
+    fs.mkdirSync(path.join(vault, 'Pictures'), { recursive: true });
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Pictures', 'quay.png'), 'mine');
+    fs.writeFileSync(path.join(vault, '_attachments', 'quay.png'), 'other');
+    const cmds = sceneSaveCommands(scene({ backdrop: 'Pictures/quay.png' }), null, other);
+    const r = await saveScene(cmds, { base: ['python3', gma, 'vault-write', vault], run: realRun });
+    assert.strictEqual(r.ok, true, r.error);
+    const sc = readRunSheet(vault, PLAN).scenes.find((x) => x.sceneNote === r.path);
+    assert.strictEqual(sc.backdrop, 'Pictures/quay.png', 'the saved path, never the same-named attachment');
+    const { buildIndex } = require('../lib/run-sheet/notes');
+    const idx = buildIndex(vault);
+    assert.strictEqual(idx.picture('Pictures/quay.png'), 'Pictures/quay.png');
+    assert.strictEqual(idx.picture('quay.png'), '_attachments/quay.png', 'a bare name still finds the pictures folder');
+    assert.strictEqual(idx.picture('Elsewhere/quay.png'), null, 'a folder path that is not there is no picture');
+  });
+
   it('a package refused by the vault leaves no note behind (one batch)', async () => {
     const vault = copy();
     // the vault's own scene template holds a shape scene-package will not rewrite

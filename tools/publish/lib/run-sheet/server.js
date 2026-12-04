@@ -227,6 +227,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     keeperCache.set(idx, { model, keeper });
     return keeper;
   }
+  // The model as the pages get it: its offered pictures less the Keeper's (Codex C1, PRENTICE I1), so neither `/` nor
+  // the Stage offers a Show the players' screen would refuse. No Keeper set: nothing is offered (fail closed).
+  function offerable(m, keeper) {
+    m.showablePics = keeper ? (m.showablePics || []).filter((p) => !keeper.has(p)) : [];
+    for (const h of m.handouts || []) if (h.pic && !m.showablePics.includes(h.pic)) delete h.pic;
+    return m;
+  }
   const indexNow = () => {
     if (!lastIndex) lastIndex = index(vaultPath, { deps: vaultDeps });
     return lastIndex;
@@ -636,8 +643,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (!canon || !keeper || keeper.has(canon) || !pickable(canon)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
-      const real = fs.realpathSync(path.resolve(vaultRoot, ...canon.split('/')));
-      if (!within(real, fs.realpathSync(vaultRoot))) { notFound(`${rel} leads outside the vault`); return; }
+      // the same identity the index gave (the real path, as the disk spells it), checked again at the moment of serving
+      const root = fs.realpathSync.native(vaultRoot);
+      const real = fs.realpathSync.native(path.resolve(vaultRoot, ...canon.split('/')));
+      if (!within(real, root)) { notFound(`${rel} leads outside the vault`); return; }
+      if (path.relative(root, real).split(path.sep).join('/') !== canon) { notFound(`${rel} is no longer the picture it was`); return; }
       if (!fs.statSync(real).isFile()) { notFound(`${rel} is not a file`); return; }
       data = fs.readFileSync(real);
     } catch (err) { notFound(`${rel}: ${(err && err.code) || String((err && err.message) || err).split('\n')[0]}`); return; }
@@ -801,7 +811,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         }
         justRead = null;
         refreshPlayers();
-        json(res, 200, { model: present(model, { index: idx }), session: sessionInfo(idx), stateId, tableLog: logOf(idx), tableLogOnFirst: !!fileCmd, serverId, notices: [...notices, ...statusNotices()] });
+        json(res, 200, { model: offerable(present(model, { index: idx }), keeperOf(idx, model)), session: sessionInfo(idx), stateId, tableLog: logOf(idx), tableLogOnFirst: !!fileCmd, serverId, notices: [...notices, ...statusNotices()] });
       },
     },
     {

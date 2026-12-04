@@ -1530,6 +1530,54 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual(await ask('_attachments/nope.png'), false, 'a missing file');
   });
 
+  // One identity per picture (Codex C2, PRENTICE M1): the Keeper index, /api/showable, the view and the picture route
+  // all name the file by its real path, so neither a ./ embed outside the pictures folder nor a case slip frees a plate.
+  const backdropOf = async (run, pic) => {
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'backdrop', group: beat.key, note: pic }]);
+    return (await view(run)).panels[0].backdrop;
+  };
+  it('a Keeper map\'s ./Pictures/plate.png embed is refused as a backdrop, by any spelling', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.mkdirSync(path.join(vault, 'Pictures'), { recursive: true });
+    fs.copyFileSync(path.join(vault, '_attachments', 'gate-map.png'), path.join(vault, 'Pictures', 'plate.png'));
+    fs.writeFileSync(path.join(vault, 'Documents', 'Cellar (GM).md'), '---\nname: Cellar (GM)\ntype: document\ndoc_type: map\n---\n\n![[./Pictures/plate.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    await req(run.port, 'GET', '/api/model');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    for (const p of ['Pictures/plate.png', './Pictures/plate.png', 'Documents/../Pictures/plate.png']) assert.strictEqual(await ask(p), false, p);
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture still says yes');
+    assert.strictEqual(await backdropOf(run, 'Pictures/plate.png'), null, 'never behind the panel');
+    assert.match(String(await backdropOf(run, '_attachments/gate-map.png')), /^\/players\/pic\/[0-9a-f]{20}$/, 'a free picture goes up');
+  });
+
+  const caseBlind = (() => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-case-'));
+    fs.writeFileSync(path.join(d, 'a.png'), 'x');
+    const blind = fs.existsSync(path.join(d, 'A.PNG'));
+    fs.rmSync(d, { recursive: true, force: true });
+    return blind;
+  })();
+  it('_attachments/GATE-GM-SECRET.png is the Keeper plate gate-gm-secret.png on a disk that ignores case', { skip: !caseBlind && 'this disk tells case apart' }, async () => {
+    const run = await playersRun();
+    await req(run.port, 'GET', '/api/model');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask('_attachments/GATE-GM-SECRET.png'), false);
+    assert.strictEqual(await ask('_Attachments/gate-gm-secret.PNG'), false);
+    assert.strictEqual(await backdropOf(run, '_attachments/GATE-GM-SECRET.png'), null);
+  });
+
+  it('/api/model offers no picture a Keeper map holds, so / shows no Show for it (Codex C1, PRENTICE I1)', async () => {
+    const before = (await req((await playersRun()).port, 'GET', '/api/model')).json.model;
+    assert.deepStrictEqual(before.showablePics, ['_attachments/gatehouse-room.png'], 'the Plan\'s picture is offered');
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Room Plate (GM).md'), '---\nname: Room Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[gatehouse-room.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY });
+    const m = (await req(run.port, 'GET', '/api/model')).json.model;
+    assert.deepStrictEqual(m.showablePics, [], 'held by a Keeper map: not offered');
+    assert.ok(!(m.handouts || []).some((h) => h.pic === '_attachments/gatehouse-room.png'), 'no handout carries it either');
+  });
+
   it('a missing picture answers the fixed body', async () => {
     const lines = [];
     const run = await playersRun({ log: (l) => lines.push(l) });
