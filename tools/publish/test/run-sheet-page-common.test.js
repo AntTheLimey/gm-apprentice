@@ -197,3 +197,17 @@ describe('the file', () => {
     assert.ok(at('state.js') > 0 && at('page-common.js') > at('state.js') && at('gm.js') > at('page-common.js'));
   });
 });
+
+describe('the Attach menu lists every point a beat holds (Sol I4, review wave)', () => {
+  it("the beat's own, then each place's, labelled with its place", () => {
+    const b = { title: 'The Abbey', points: [{ key: 'a', text: 'Bell' }], spots: [{ name: 'Chapel', points: [{ key: 'c', text: 'Knife' }] }, { name: 'Walls' }] };
+    assert.deepStrictEqual(PC.attachablePoints(b), [['a', 'The Abbey: Bell'], ['c', 'The Abbey \u00b7 Chapel: Knife']]);
+    assert.deepStrictEqual(PC.attachablePoints({ title: 'T' }), []);
+  });
+});
+
+it('/ draws its Attach menu from attachablePoints (drift guard: no second list of points)', () => {
+  const gm = fs.readFileSync(path.join(WEB, 'gm.js'), 'utf8');
+  assert.match(gm, /kind === 'point'\) out\.push\(\.\.\.PC\.attachablePoints\(b\)\)/);
+  assert.doesNotMatch(gm, /for \(const p of b\.points \|\| \[\]\) out\.push/);
+});

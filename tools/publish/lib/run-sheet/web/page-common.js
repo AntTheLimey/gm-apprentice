@@ -102,6 +102,11 @@
     }
     return {};
   }
+  // Every point a beat holds as [key, label] for the Attach menu: the beat's own, then each place's (labelled with its place).
+  function attachablePoints(b) {
+    return (b.points || []).map((p) => [p.key, `${b.title}: ${p.text}`])
+      .concat((b.spots || []).flatMap((sp) => (sp.points || []).map((p) => [p.key, `${b.title} \u00b7 ${sp.name}: ${p.text}`])));
+  }
   // A hub place's point says its place in the Table Log title (`Beat · Place`), as state.js's derive does.
   function pointMark(dataset, state, beats) {
     const d = dataset || {};
@@ -152,5 +157,5 @@
     return { html, action: to ? s.move(to) : null };
   }
 
-  return { esc, stem, encodePath, picUrl, words, names, createArm, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, groupLabel, groups, stranded };
+  return { esc, stem, encodePath, picUrl, words, names, createArm, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, attachablePoints, groupLabel, groups, stranded };
 }));

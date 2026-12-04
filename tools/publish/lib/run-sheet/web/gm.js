@@ -1218,7 +1218,7 @@
       const out = [];
       for (const b of d.beats) {
         if (kind === 'beat') out.push([b.key, b.title]);
-        if (kind === 'point') for (const p of b.points || []) out.push([p.key, `${b.title}: ${p.text}`]);
+        if (kind === 'point') out.push(...PC.attachablePoints(b));
         if (kind === 'loot') for (const t of b.treasure || []) out.push([t.key, `${b.title}: ${t.text}`]);
         if (kind === 'spot' && (b.spots || []).length > 1) for (const s of b.spots) out.push([s.key, `${b.title} · ${s.name}`]);
       }
