@@ -40,13 +40,12 @@
     window.addEventListener('unhandledrejection', (e) => { probeErrors.push(String((e.reason && e.reason.message) || e.reason)); });
   }
 
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const stem = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+  // names, faces, links, the two-click button, cues, points and panel names: page-common.js, shared with the Stage
+  const PC = window.RunSheetPageCommon;
+  const { esc, stem, picUrl, words } = PC;
   // a PC's short name, past any title (Session 17: Viscount Adrien is Adrien); players.js keeps the same list
   const TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
   const first = (n) => { const w = String(n || '').replace(/[*_]/g, '').split(' ').filter(Boolean); const i = w.findIndex((x) => !TITLE.test(x)); return w[i < 0 ? 0 : i] || ''; };
-  const encodePath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
-  const picUrl = (p) => (p ? `/vault/${encodePath(p)}` : null);
   const hhmm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toTimeString().slice(0, 5); };
   // A tab's name for itself (not a die: the dice live on the server). Short, and different per tab.
   const randomId = () => {
@@ -438,29 +437,7 @@
 
   // ------------------------------------------------------------------ lookups
   const D = () => RS.derive(G.model, G.state);
-  const noteInfo = (p) => (G.model.notes && G.model.notes[p]) || (G.model.placeNotes && G.model.placeNotes[p]) || null;
-  const castOf = (p) => (G.model.cast || []).find((c) => c.note === p) || null;
-  const pcOf = (p) => (G.model.pcs || []).find((x) => x.note === p) || null;
-  // a place goes by its title, the reader's one rule (place-name.js): never a folder note's "index"
-  // the no-Plan page names every note by the record's display name first (Task 11b, F11: never a raw file stem)
-  const recName = (p) => { const r = G.model && G.model.record; return (r && r.names && r.names[p]) || null; };
-  // a name that is only its file's stem reads as words (#950: "Adrien_de_Montferrand" on the sheet)
-  const spaced = (p, n) => (typeof n === 'string' && n === stem(p) ? n.replace(/_/g, ' ') : n);
-  const nameOf = (p) => spaced(p, rawNameOf(p));
-  const rawNameOf = (p) => { const rn = recName(p); if (rn) return rn; const pc = pcOf(p); if (pc) return pc.name; const c = castOf(p); if (c) return c.name; const n = noteInfo(p); return n ? (n.title || n.name) : stem(p); };
-  const portraitOf = (p) => { const pc = pcOf(p); if (pc && pc.portrait) return pc.portrait; const n = noteInfo(p); if (n && n.portrait) return n.portrait; const c = castOf(p); return c ? c.portrait : null; };
-  const unmaskOf = (p) => { const n = noteInfo(p); return n && n.unmask ? n.unmask : null; };
-  const isUnmasked = (d, p) => d.unmaskedNow.some((u) => u.note === p);
-  // a link's words: a file's underscored name reads as words (#950: "Marcus_Hale" in Who's here)
-  const words = (t) => (typeof t === 'string' && t.includes('_') && !/\s/.test(t.trim()) ? t.replace(/_+/g, ' ').trim() : t);
-  const link = (p, text) => (p ? `<a class="lk" data-note="${esc(p)}">${esc(words(text) || nameOf(p))}</a>` : esc(words(text) || ''));
-  function face(p, cls = 'face', d = null) {
-    const um = d && isUnmasked(d, p) ? unmaskOf(p) : null;
-    const pic = (um && um.portrait) || portraitOf(p);
-    const nm = (um && um.name) || nameOf(p);
-    if (pic) return `<img class="${cls}" src="${esc(picUrl(pic))}" alt="">`;
-    return `<span class="${cls}" aria-hidden="true">${esc(String(nm || '?').trim().charAt(0).toUpperCase())}</span>`;
-  }
+  const { noteInfo, castOf, nameOf, portraitOf, unmaskOf, isUnmasked, link, face } = PC.names(() => G.model);
   const pcs = () => G.model.pcs || [];
   // the party's companions (#982): placed on a scene as a PC is, never a PC (no player, no sheet)
   const companions = () => G.model.companions || [];
@@ -486,7 +463,7 @@
   const COMPANION_NOTE = '<span class="note">travels with the party: place them on the Here strip</span>';
   const showableMaps = () => G.model.showableMaps || [];
   const mapName = (p) => { const m = (G.model.mapNotes || {})[p]; return (m && m.name) || stem(p); };
-  const groups = () => (SHOW && G.model && G.state ? SHOW.groupsOf(G.model, G.state) : []);
+  const groups = () => PC.groups(G.model, G.state);
   // Every panel on the players' screen (#914): the groups of PCs and each place the GM put up by itself, as players.js
   // draws them. Show goes to one of these; Where they are and Move them stay with the groups of PCs.
   // what is up on the players' screen; allPanels also has the ones the GM took off with PCs still there (hidden)
@@ -514,14 +491,7 @@
     return own.some((g) => g.key === f) ? f : own[0].key;
   }
   // A group's name for the GM: the beat's title, and the spot at a hub.
-  function groupLabel(key, d = D()) {
-    for (const b of d.beats) {
-      if (b.key === key) return b.title;
-      const sp = (b.spots || []).find((x) => x.key === key);
-      if (sp) return `${b.title} · ${sp.name}`;
-    }
-    return key;
-  }
+  const groupLabel = (key, d = D()) => PC.groupLabel(key, d);
   const touch = (group) => {
     if (!group) return;
     G.ui.focusGroup = group;
@@ -1494,10 +1464,7 @@
 
   // A point's box (and its words) marks it landed, and any mark goes back with one click (audit S7); missed and
   // overtaken have a small button each, and a second click on the same one clears it.
-  const PT = { '': '', landed: '✓', missed: '✗', overtaken: '⊘' };
-  const PT_TITLE = { '': 'Not marked. Click: landed ✓', landed: 'Landed ✓. Click: clear', missed: 'Tried and missed ✗. Click: clear', overtaken: 'Overtaken ⊘. Click: clear' };
-  const PT_ALT = [['missed', '✗', 'Tried and missed'], ['overtaken', '⊘', 'Overtaken']];
-  const ptAltHTML = (p, b, st) => `<span class="ptalt">${PT_ALT.map(([m, sym, words]) => `<button type="button" class="mini ${st === m ? 'on' : ''}" data-ptalt="${m}" data-ptkey="${esc(p.key)}" data-ptfocus="${esc(`${p.key}:${m}`)}" data-beat="${esc(b.key)}" aria-pressed="${st === m}" title="${st === m ? `${words} ${sym}. Click: clear` : `${words} ${sym}`}" aria-label="${words}">${sym}</button>`).join('')}</span>`;
+  const { PT, PT_TITLE, ptAltHTML } = PC;
 
   // Show who (#982): a placed companion the players have not seen goes up by its unseen word; this tells them who it is. Only
   // where its tile is on the players' screen now: a PC stands at its slot, and that panel is not hidden, All off or PCs off
@@ -1767,14 +1734,7 @@
     act({ type: 'openPanel', group: key });
   }
 
-  // A two-click button: the first click arms it (3 s), the second does it.
-  function armBtn(id, label, attrs, title = '') {
-    const armed = G.ui.armed && G.ui.armed.id === id && Date.now() - G.ui.armed.at <= 3000;
-    const cls = /class="([^"]*)"/.exec(attrs);
-    const rest = attrs.replace(/\s*class="[^"]*"/, '');
-    return `<button type="button" ${rest} data-arm="${esc(id)}" class="${cls ? cls[1] : ''} ${armed ? 'arm' : ''}" title="${esc(title || label)}">${armed ? 'Sure? click again' : esc(label)}</button>`;
-  }
-
+  // A two-click button: the first click arms it (3 s), the second does it (page-common.js createArm, bound below).
   function whoHTML(b, d) {
     const inWho = new Set((b.who || []).map((w) => w.note).filter(Boolean));
     const target = groupForBeat(b);
@@ -1827,15 +1787,7 @@
   }
   // An arrivals cue. While a fight runs, each person it names has Add to fight (a benched row is ticked in),
   // whether or not the Who line names them too (proof M1); else Bring in for anyone not here yet.
-  function cueHTML(b, a, inWho) {
-    const f = G.state.fight;
-    const fighting = (p) => Boolean(f) && f.rows.some((r) => r.note === p && r.in);
-    const btn = (p) => {
-      if (f) return fighting(p) ? '' : `<button type="button" data-faddcast="${esc(p)}" title="Tick ${esc(nameOf(p))} into the fight">Add ${esc(nameOf(p))} to the fight</button>`;
-      return inWho.has(p) ? '' : `<button type="button" data-bringin="${esc(p)}" data-beat="${esc(b.key)}">Bring in ${esc(nameOf(p))}</button>`;
-    };
-    return `<div class="cue"><b>${esc(a.when)}:</b> <span>${a.textHtml || esc(a.text)}</span>${(a.people || []).map(btn).join('')}</div>`;
-  }
+  const cueHTML = (b, a, inWho) => PC.cueHTML(G.state, nameOf, b, a, inWho);
   function hitsHTML(beat, hits) {
     return hits.map((c) => `<button type="button" data-pick="${esc(c.note)}" data-beat="${esc(beat)}">${esc(c.name)}<span class="t">${esc(c.type)}${c.dead ? ', dead' : ''}${(c.aliases || []).length ? ` · ${esc(c.aliases.join(', '))}` : ''}</span></button>`).join('');
   }
@@ -2332,13 +2284,7 @@
   }
 
   // Taking something off: the first click arms, a second within 3 s does it.
-  function armed(id, then) {
-    const r = RS.armClick(G.ui.armed, id, Date.now());
-    G.ui.armed = r.armed;
-    if (r.fire) { then(); return; }
-    update();
-    setTimeout(() => { if (G.ui.armed && G.ui.armed.id === id && Date.now() - G.ui.armed.at > 3000) { G.ui.armed = null; update(); } }, 3100);
-  }
+  const { armBtn, armed } = PC.createArm({ ui: G.ui, update: () => update() });
 
   function unshow(id, group, note) {
     armed(id, () => act({ type: 'show', group, note, on: false }));
@@ -2940,7 +2886,7 @@
     for (const part of parts) if (part.click && part.click(ev)) return;
     let t = ev.target.closest('button,a[data-note],a[data-go],[data-go],a[data-pgroup],a[data-pane]');
     // a point's words take the click as its box does (audit S7); a link in them still opens its note
-    if (!t) { const w = ev.target.closest('.pt-t'); if (w && w.parentElement) t = w.parentElement.querySelector('button[data-pt]'); }
+    if (!t) t = PC.pointButton(ev.target);
     if (!t || t.disabled) return;
     const d = t.dataset;
     if (t.id === 'playersBtn' || t.id === 'playersBtn2') { openPlayers(); return; }
@@ -3050,14 +2996,9 @@
     }
     if (d.wshow !== undefined) { placeCrew(); return; }
     if (d.pt || d.ptalt) {
-      const key = d.pt || d.ptkey;
-      const b = beatOfKey(d.beat);
-      const p = b && b.points.find((x) => x.key === key);
-      const cur = (G.state.points[key] && G.state.points[key].mark) || '';
       // the box: unmarked to landed, any mark back to none; a button: its mark, or none when it is already that
-      const want = d.pt ? (cur ? '' : 'landed') : (cur === d.ptalt ? '' : d.ptalt);
       G.ui.focus = d.beat;
-      act({ type: 'mark', point: key, mark: want, beat: d.beat, beatTitle: b ? b.title : '', text: p ? p.text : '' });
+      act(PC.pointMark(d, G.state, D().beats));
       return;
     }
     if (d.hand) {
