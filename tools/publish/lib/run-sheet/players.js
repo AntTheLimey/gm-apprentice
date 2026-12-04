@@ -238,7 +238,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         continue;
       }
       const p = person(note);
-      if (p) people.push({ name: p.name, pic: p.pic });
+      if (p) people.push({ name: p.name, pic: p.pic, note });
     }
     const fighting = order && fightGroups.includes(g.key);
     // the fight's foes on the place panel too (#897 b): a foe's own picture, else one tile per group by its name,
@@ -246,10 +246,15 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     // ×2"); an undetected one is not in the order, so never here
     if (fighting) {
       const byName = new Map();
+      // a person already on the panel (Shown, or added from Find) is one of the fight's rows by note, not by name (fix
+      // wave FV, D1: an unnamed one showed as "someone" with its picture and again as "Someone"): their tile stands for
+      // the first row of that note; a second copy (x2) still adds its own
+      const standsFor = new Set(people.map((x) => x.note).filter(Boolean));
       for (const [k, r] of order.rows.entries()) {
         if (!('wound' in r) || r.lair) continue;
         // a companion fought as a foe is in the order, never a tile here: the party row is its only place (#982)
         if (companionNotes.has(order.notes[k])) continue;
+        if (standsFor.delete(order.notes[k])) continue;
         if (r.pic) { if (!people.some((x) => x.name === r.name)) people.push({ name: r.name, pic: r.pic }); continue; }
         // an unseen one by its word, whatever its number
         const base = String(r.name).replace(/\s+\d+$/, '');
@@ -265,7 +270,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       pcs: asked.pcsOff === true ? [] : g.pcs.map(pcOut),
       // only when a companion stands here and the party is on: a vault with none sends what it sent before
       ...(party.length && asked.pcsOff !== true ? { party } : {}),
-      people: asked.npcsOff === true ? [] : people,
+      // a tile's note is this function's own (D1, one tile per note): never sent
+      people: asked.npcsOff === true ? [] : people.map((x) => ({ name: x.name, pic: x.pic })),
       backdrop: back.backdrop,
       caption: back.caption,
       order: fighting ? { round: order.round, paused: order.paused, title: order.title, rows: order.rows.map((r) => ({ ...r, ...(r.statuses ? { statuses: r.statuses.slice() } : {}),
