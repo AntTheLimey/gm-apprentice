@@ -106,7 +106,9 @@ async function viewUntil(run, test, what) {
 }
 
 describe('off means off mid-fight (decision 2)', { skip: browserSkip() }, () => {
-  it('on the Stage, the panel chip, the scene row ■ and the details each take the fight\'s panel down; the fight runs on', async () => {
+  // Decision 1 (the fight runs in the Stage) hides the details while the fight runs: the details' ■ is taken down while the
+  // fight is paused, which brings the details back; the live panel chip and the scene row ■ stay in reach mid-fight.
+  it('on the Stage, the panel chip and the scene row ■ mid-fight, and the details paused, each take the fight\'s panel down; the fight runs on', async () => {
     const run = await startPlayers();
     await withPage({}, async (page) => {
       const key = await setUp(page, run);
@@ -115,7 +117,12 @@ describe('off means off mid-fight (decision 2)', { skip: browserSkip() }, () => 
       const fid = await page.evaluate('window.StagePage.state().fight.id');
       const up = await viewUntil(run, (v) => v.panels.length === 1 && v.panels[0].order, 'the fight\'s panel with the order');
       assert.ok(up.panels[0].order.rows.length >= 3);
+      assert.strictEqual(await page.evaluate('document.querySelector("#dDown").offsetParent'), null, 'the details (and their ■) give way to the running fight');
       for (const sel of [`#panels [data-panel=${q(key)}] [data-down]`, `#scenes [data-down=${q(key)}]`, '#dDown']) {
+        if (sel === '#dDown') {
+          await tap(page, '#fPause');
+          await page.waitFor('!!document.querySelector("#fResume")');
+        }
         await select(page, key);
         await page.waitFor(`!!document.querySelector(${q(sel)})`);
         assert.strictEqual(await page.evaluate(`document.querySelector(${q(sel)}).disabled`), false, `${sel} is live mid-fight`);
@@ -130,6 +137,8 @@ describe('off means off mid-fight (decision 2)', { skip: browserSkip() }, () => 
         await putUp(page, key);
         await viewUntil(run, (v) => v.panels.length === 1 && v.panels[0].order, `${sel}: back up with the order`);
       }
+      await tap(page, '#fResume');
+      await page.waitFor('!!document.querySelector("#fNext")');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });

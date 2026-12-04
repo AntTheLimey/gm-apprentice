@@ -280,14 +280,15 @@
     P.probe();
   }
   // The static part (the words and the picture) is drawn once per opening; the buttons again at every render.
+  // What the right column shows is one chooser's (stage-fight-host.js StageRight: a note, then a fight's cut, then
+  // Tonight), so a note opened mid-fight covers the cut and its back button returns to it.
+  const right = () => { if (window.StageRight) window.StageRight.apply(); else if ($('#cards')) $('#cards').hidden = Boolean(UI.open); };
   function drawNote() {
     const el = $('#noteView');
-    const cards = $('#cards');
     if (!el) return;
     const o = UI.open;
     el.hidden = !o;
-    if (cards) cards.hidden = Boolean(o);
-    if (!o) { el.innerHTML = ''; el.dataset.drawn = ''; return; }
+    if (!o) { el.innerHTML = ''; el.dataset.drawn = ''; right(); return; }
     const it = infoOf(o.path);
     const head = `<div class="nvhead"><button type="button" class="pill" id="nvBack">← Tonight</button><span class="fk">${esc(it.keeper || o.withheld ? 'KEEPER · ' : '')}${esc(o.type || it.kind)}${o.withheld ? ' · withheld from players' : ''}</span></div>`;
     const key = `${o.path}|${o.loaded}|${o.failed || ''}`;
@@ -302,6 +303,7 @@
       const html = `${addBtn(it, true)}${showBtn(it, true, o.withheld)}${pinBtn(it, true)}`;
       if (b.dataset.drawn !== html) { b.innerHTML = html; b.dataset.drawn = html; }
     }
+    right();
   }
 
   // ------------------------------------------------------------------ input

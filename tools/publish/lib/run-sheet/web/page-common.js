@@ -129,5 +129,28 @@
   // The groups of PCs on the players' screen (show.js decides).
   const groups = (model, state) => (SHOW && model && state ? SHOW.groupsOf(model, state) : []);
 
-  return { esc, stem, encodePath, picUrl, words, names, createArm, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, groupLabel, groups };
+  // ------------------------------------------------------------------ PCs in the fight on no screen (decision 6)
+  // Off means off: a panel the GM took down stays down through a fight, so a ticked PC standing on it is in the fight but
+  // on no panel the players can see. The GM's view says so (never the players'), who and where, with one button that
+  // moves them all to the fight's panel (show.js strandedPcs decides who and where to). Both GM pages draw this and send
+  // `action` on a click of `[data-strand-move]`. `nameOf(note)` and `label(key)` are the page's. `{ html: '', action: null }`
+  // when nobody is stranded; `action` is null when none of the fight's panels is up (nowhere to move them).
+  function stranded(model, state, { fightGroupKeys, nameOf, label }) {
+    const s = SHOW && model && state ? SHOW.strandedPcs(model, state, { fightGroupKeys }) : { pcs: [] };
+    if (!s.pcs.length) return { html: '', action: null };
+    const n = s.pcs.length;
+    const by = new Map();
+    for (const x of s.pcs) {
+      const k = x.at ? `at ${label(x.at)}` : 'placed nowhere';
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(nameOf(x.note));
+    }
+    const where = [...by].map(([k, ns]) => `${ns.map(esc).join(', ')} (${esc(k)})`).join('; ');
+    const to = s.target ? label(s.target.key) : null;
+    const btn = to ? ` <button type="button" class="primary" id="strandMove" data-strand-move="1">Move ${esc(n === 1 ? nameOf(s.pcs[0].note) : `all ${n}`)} to ${esc(to)}</button>` : '';
+    const html = `<div class="strand" id="strandNote" role="status"><b>${n} PC${n === 1 ? '' : 's'} in this fight ${n === 1 ? 'is' : 'are'} on no panel the players can see:</b> ${where}.${btn}</div>`;
+    return { html, action: to ? s.move(to) : null };
+  }
+
+  return { esc, stem, encodePath, picUrl, words, names, createArm, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, groupLabel, groups, stranded };
 }));

@@ -3352,6 +3352,9 @@
   document.addEventListener('keydown', (ev) => {
     const t = ev.target;
     const d = (t && t.dataset) || {};
+    // a letter on a closed status list never picks a status by the browser's type-ahead: a status is chosen, not typed
+    // (here, not in the page, so both GM pages have it)
+    if (t.matches && t.matches('select[data-fstatus]') && ev.key.length === 1 && ev.key !== ' ' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); return; }
     if (ev.isComposing) return;
     // Alt+Enter on a row's tick box opens that row's panel, as a click on its name does (#947). Only there: a status or
     // side list, or a half-typed box, would apply what it holds first (both reviews)
@@ -3841,8 +3844,9 @@
       RP.paneTop();
       const g = state().fight;
       if (g && g.id === id) pickBlank(g.rows.map((r) => r.id));
+      // the Stage's Fight button sits in the details, which the fight hides: focus there is on nothing the GM can see
       const a = document.activeElement;
-      if (!a || a === document.body || !a.isConnected) RP.focusTo('#fNext');
+      if (!a || a === document.body || !a.isConnected || a.offsetParent === null) RP.focusTo('#fNext');
     },
     joined(ids) { if (ids && ids.length) pickBlank(ids); },
   };

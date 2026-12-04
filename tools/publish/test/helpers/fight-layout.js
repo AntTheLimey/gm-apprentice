@@ -18,6 +18,23 @@ function sane(p, where = '') {
   assert.ok(!p.probeError, `${where}: a part's probe threw: ${p.probeError}`);
 }
 
+// The same for the fight inside the Stage (Stage fight plan, Task 9): `sane` checks /'s own layout fields; the Stage's
+// probe has its own (stage-fight-host.js layoutProbe, with StageLayout's spread first).
+function stageSane(p, where = '') {
+  const l = p.layout;
+  assert.ok(l, `${where}: a layout in the probe`);
+  for (const k of ['lfold', 'rfold', 'rwide', 'beside']) assert.strictEqual(typeof l[k], 'boolean', `${where}: layout.${k}`);
+  for (const k of ['middleW', 'sideW', 'orderMin', 'paneTop']) assert.strictEqual(typeof l[k], 'number', `${where}: layout.${k}`);
+  assert.ok(l.auto && typeof l.auto.l === 'boolean' && typeof l.auto.r === 'boolean', `${where}: layout.auto`);
+  assert.ok(Array.isArray(l.rows) && l.rows.length > 0, `${where}: the order's rows measured`);
+  const over = l.rows.filter((r) => r.over);
+  assert.deepStrictEqual(over.map((r) => r.name), [], `${where}: rows clipped`);
+  assert.strictEqual(l.wide, false, `${where}: the page scrolls sideways`);
+  assert.ok(l.sideW >= l.orderMin, `${where}: the fight's column (${l.sideW}) holds the order's least width (${l.orderMin})`);
+  assert.deepStrictEqual(p.errors, [], `${where}: script errors`);
+  assert.ok(!p.probeError, `${where}: a part's probe threw: ${p.probeError}`);
+}
+
 // Where focus is: the control's first data-f attribute and its value ("data-fini=<id>"), else '#<id>', its tag, or 'body'.
 const where = (page) => page.evaluate(`(() => { const a = document.activeElement; if (!a || a === document.body) return 'body';
   const x = Array.from(a.attributes).find((n) => n.name.startsWith('data-f')); return x ? x.name + '=' + x.value : (a.id ? '#' + a.id : a.tagName); })()`);
@@ -65,4 +82,4 @@ async function arrowStatus(page, list, conds) {
   assert.strictEqual(await page.evaluate('document.activeElement !== document.body && document.activeElement !== null'), true, 'focus is on a control after the Tab');
 }
 
-module.exports = { sane, where, picked, landing, arrowStatus };
+module.exports = { sane, stageSane, where, picked, landing, arrowStatus };

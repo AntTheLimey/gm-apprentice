@@ -51,10 +51,18 @@
     G.notes.push({ text, kind, id: id || `n${G.notes.length}-${Date.now()}` });
     renderNotes();
   }
+  // Each notice has a ✕ (a fight posts many, and they piled up): gone from this page only.
   function renderNotes() {
     const el = $('#notices');
-    if (el) el.innerHTML = G.notes.map((n) => `<p class="${esc(n.kind)}">${esc(n.text)}</p>`).join('');
+    if (el) el.innerHTML = G.notes.map((n) => `<p class="${esc(n.kind)}">${esc(n.text)} <button type="button" class="ndis" data-ndismiss="${esc(n.id)}" title="Dismiss" aria-label="Dismiss this notice">✕</button></p>`).join('');
   }
+  document.addEventListener('click', (ev) => {
+    const t = ev.target.closest && ev.target.closest('[data-ndismiss]');
+    if (!t) return;
+    G.notes = G.notes.filter((n) => n.id !== t.dataset.ndismiss);
+    renderNotes();
+    probe();
+  });
 
   function takeModel(m) {
     G.model = m.model;
@@ -279,7 +287,21 @@
     }
   }
 
-  function render() {
+  // The redraw loop is the run sheet's own (redraw.js): every change redraws the page whole, then puts focus, caret and
+  // half-typed words back, and a press of the mouse holds the redraws until its click has landed (#852). The fight view
+  // (stage-fight-host.js) lives on it; the Stage's own parts gain focus kept through a redraw. `render` is its update.
+  const RD = window.RunSheetRedraw.create({
+    draw,
+    ready: () => Boolean(G.model && G.state),
+    parts,
+    // a point's box and its two small buttons, an arrivals cue's Add, the cut's way to the whole beat, the stranded Move
+    focusAttrs: ['data-pt', 'data-ptfocus', 'data-faddcast', 'data-pane', 'data-strand-move'],
+    // the fight's boxes keep their half-typed words through a redraw, as on the run sheet
+    typingScope: '#side, #fightPane, #fightTop',
+    typingSelects: 'select[data-fstatus], select[data-fvis]',
+  });
+  function render() { RD.update(); }
+  function draw() {
     if (!G.model || !G.state) return;
     const m = G.model;
     const label = G.session && G.session.label;
@@ -314,7 +336,11 @@
     state: () => G.state,
     session: () => G.session,
     derived: () => RS.derive(G.model, G.state),
+    // the focus-keeping redraw (redraw.js): what every part calls after a change
     render,
+    drawing: RD.drawing,
+    pressing: RD.pressing,
+    focusTo: RD.focusTo,
     parts,
     getJson, note, esc, probe,
   };

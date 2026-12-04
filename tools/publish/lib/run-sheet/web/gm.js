@@ -2938,8 +2938,7 @@
       }
       return;
     }
-    // a letter on a closed status list never picks a status by the browser's type-ahead: a status is chosen, not typed
-    if (t.matches && t.matches('select[data-fstatus]') && ev.key.length === 1 && ev.key !== ' ' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); return; }
+    // (a letter on a closed status list: gm-fight.js's own keydown, so the Stage has it too)
     if (ev.key === 'Enter' && t.tagName === 'A' && d.note) { openNote(d.note); return; }
     if (ev.key === 'Enter' && t.tagName === 'A' && (d.go || d.pane)) { ev.preventDefault(); t.click(); return; }
     if (ev.key !== 'Enter' || ev.isComposing) return;
