@@ -334,7 +334,10 @@ describe('the stranded note puts the fight\'s scene back up (fix wave FV, C2/D4)
       await page.waitFor('!!document.querySelector("#side #strandNote #strandUp")');
       assert.strictEqual(await page.evaluate('document.querySelector("#strandUp").textContent'), '▶ Put The Road back up');
       await tap(page, '#strandUp');
-      await viewUntil(run, (x) => x.panels.length === 1 && x.panels[0].order && x.panels[0].pcs.length === 2, 'the fight\'s panel back, both PCs and the order');
+      const back = await viewUntil(run, (x) => x.panels.length === 1 && x.panels[0].order && x.panels[0].pcs.length === 2, 'the fight\'s panel back, both PCs and the order');
+      // with its place, as the Stage's ▶ brings it (PRENTICE final review, M3: it came back with its place still off)
+      assert.strictEqual(back.panels[0].caption, 'The Gate', q(back.panels[0]));
+      assert.strictEqual((await serverState(run)).panels[key].placeOff, false);
       await page.waitFor('!document.querySelector("#strandNote")');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
     });
