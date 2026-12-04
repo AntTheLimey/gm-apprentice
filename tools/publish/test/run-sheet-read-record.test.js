@@ -196,10 +196,10 @@ describe('readRecord', () => {
 
     // Changed on purpose (Task 8 fix round 2, the coordinator's ruling): tonight's own positions live in the state (the
     // same state file survives a restart and a played-not-wrapped reopen), so whereNow never reads tonight's Table Log.
-    // It reads the latest wrapped-up session's (`after`'s) Where everyone ended first: where the crew starts tonight.
+    // It reads the latest wrapped-up session's (`after`'s) Last placed at the table first: where the crew starts tonight.
     const L14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Table Log.md';
-    const whereEnded = (lines) => (t) => t.replace('## Log\n', `## Where everyone ended\n\n${lines}\n\n## Log\n`);
-    it(`the last session's Table Log's Where everyone ended wins${tag}`, () => {
+    const whereEnded = (lines) => (t) => t.replace('## Log\n', `## Last placed at the table\n\n${lines}\n\n## Log\n`);
+    it(`the last session's Table Log's Last placed at the table wins${tag}`, () => {
       const dir = open({ crlf });
       edit(dir, L14, whereEnded('- [[Mirren Fell]]: [[Marrow Market]]\n- [[Joss Harker]]: not placed'));
       const w = readRecord(dir, session()).record.whereNow;
@@ -208,11 +208,19 @@ describe('readRecord', () => {
       assert.strictEqual(w.text, 'Marrow Market');
     });
 
+    it(`an older Table Log's Where everyone ended is read too (decision 5)${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, (t) => t.replace('## Log\n', '## Where everyone ended\n\n- [[Mirren Fell]]: [[Marrow Market]]\n\n## Log\n'));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.place, loc('Marrow Market'));
+      assert.strictEqual(w.from, 'table-log');
+    });
+
     it(`tonight's own Table Log is never read for where the crew is${tag}`, () => {
       const dir = open({ crlf });
       put(dir, S15, '---\ntype: session\nsession_number: 15\nchapter: "[[Chapter 3]]"\ndocuments:\n  table_log: "[[Session 15 - Next - Table Log]]"\n---\n\n# Session 15 - Next\n');
       put(dir, 'Chapters/Chapter 3/Sessions/Session 15/Session 15 - Next - Table Log.md',
-        '---\ntype: session-table-log\nsession: "[[Session 15 - Next]]"\n---\n\n## Where everyone ended\n\n- [[Pell Rowan]]: [[Marrow Market]]\n- [[Joss Harker]]: not placed\n\n## Log\n\n- Pell went inland.\n');
+        '---\ntype: session-table-log\nsession: "[[Session 15 - Next]]"\n---\n\n## Last placed at the table\n\n- [[Pell Rowan]]: [[Marrow Market]]\n- [[Joss Harker]]: not placed\n\n## Log\n\n- Pell went inland.\n');
       for (const played of [false, true]) {
         const w = readRecord(dir, session({ index: S15, played })).record.whereNow;
         assert.strictEqual(w.place, loc('The Salt Inn'), `played: ${played}`);
@@ -766,7 +774,7 @@ describe('real-vault shapes (Task 11b)', () => {
       assert.strictEqual(joined.title, 'Mags Orrel');
     });
 
-    // F8: where they are: the last Table Log's Where everyone ended, the World State's Location, the first place the
+    // F8: where they are: the last Table Log's Last placed at the table, the World State's Location, the first place the
     // Handoff links (never one it says they came "from"), and the PC notes only when the record says nothing of where.
     it(`F8: the Handoff's first place comes before the PC notes${tag}`, () => {
       const dir = open({ crlf });

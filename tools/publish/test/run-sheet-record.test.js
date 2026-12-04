@@ -158,6 +158,48 @@ describe('the Table Log writer', () => {
     assert.strictEqual(R.isEmptySkeleton(R.recordBodyOf(words)), false);
   });
 
+  // decision 5: the log says only what was recorded, never "ended" or "stopped"
+  describe('Last placed at the table and Last scene up (decision 5)', () => {
+    const OLD = ['Where everyone ended', 'Stopped in'];
+    it('writes the new headings and never the old ones', () => {
+      const b = body(run([{ type: 'move', pc: ADA, to: to(GATE) }]));
+      assert.deepStrictEqual(R.TABLE_LOG_SECTIONS.slice(0, 2), ['Last placed at the table', 'Last scene up']);
+      for (const old of OLD) assert.ok(!b.includes(`## ${old}`), old);
+    });
+
+    it('a Stop here mark alone is written as a mark, with nobody on the screen', () => {
+      const lines = sectionsOf(body(run([{ type: 'stop', beat: TOWER.key, title: TOWER.title }]))).get('Last scene up').trim().split('\n');
+      assert.deepStrictEqual(lines.filter((l) => /On the players' screen/.test(l)), []);
+      assert.ok(lines.some((l) => l.startsWith(`- Marked "stop here": ${TOWER.title}`)), lines.join('|'));
+    });
+
+    it('a scene the GM named and put up is listed by that name', () => {
+      let s = RS.reduce(fresh(), { type: 'sceneName', key: 'sn-ab12', name: 'The Docks', made: 'table' }, T0);
+      s = RS.reduce(s, { type: 'sceneUp', key: 'sn-ab12', made: 'table' }, T0);
+      assert.deepStrictEqual(sectionsOf(body(s)).get('Last scene up').trim().split('\n'), ["- On the players' screen: The Docks"]);
+    });
+
+    it('a log with the old headings is rewritten with the new ones, never both, and its text is replaced', () => {
+      const old = skeleton().replace('## Last placed at the table', '## Where everyone ended').replace('## Last scene up', '## Stopped in')
+        .replace('## Stopped in\n', '## Stopped in\n\n- The Tower\n');
+      const out = R.rewriteTableLog(old, body(run([{ type: 'move', pc: ADA, to: to(GATE) }])));
+      for (const o of OLD) assert.ok(!out.includes(`## ${o}`), o);
+      assert.strictEqual((out.match(/^## Last placed at the table$/gm) || []).length, 1);
+      assert.strictEqual((out.match(/^## Last scene up$/gm) || []).length, 1);
+      assert.ok(!out.includes('- The Tower'));
+      assert.deepStrictEqual([...out.matchAll(/^## (.+)$/gm)].map((m) => m[1]), R.TABLE_LOG_SECTIONS);
+    });
+
+    it('an old-heading log reads as the body the server wrote: its hash and empty-skeleton check hold', () => {
+      const old = skeleton().replace('## Last placed at the table', '## Where everyone ended').replace('## Last scene up', '## Stopped in');
+      assert.ok(R.isEmptySkeleton(R.recordBodyOf(old)));
+      const full = old.replace('## Stopped in\n', '## Stopped in\n\n- The Tower\n');
+      assert.ok(R.recordBodyOf(full).includes('## Stopped in'), 'the old heading is part of the body');
+      assert.strictEqual(R.needsBackup(full, null), true);
+      assert.strictEqual(R.needsBackup(full, R.bodyHash(R.recordBodyOf(full))), false);
+    });
+  });
+
   it('not reached is one bullet per beat, the title', () => {
     const s = run([{ type: 'move', pc: ADA, to: to(GATE) }]);
     const nr = sectionsOf(body(s)).get('Not reached').trim().split('\n');
@@ -196,8 +238,9 @@ describe('the Table Log writer', () => {
     ]);
     const t = sectionsOf(body(s));
     const lines = (name) => t.get(name).trim().split('\n');
-    assert.deepStrictEqual(lines('Where everyone ended'), ['- [[Ada Moss]]: [[The Gate]]', '- [[Ben Hart]]: in the chapel']);
-    assert.deepStrictEqual(lines('Stopped in'), [`- ${HUB.title}`]);
+    assert.deepStrictEqual(lines('Last placed at the table'), ['- [[Ada Moss]]: [[The Gate]]', '- [[Ben Hart]]: in the chapel']);
+    // decision 5 (the GM, Session 17): what was on the players' screen when it was last written, and his own Stop here mark
+    assert.deepStrictEqual(lines('Last scene up'), ["- On the players' screen: The Gate", `- On the players' screen: ${HUB.title} · ${HUB.spots[2].name}`, `- Marked "stop here": ${HUB.title}`]);
     assert.deepStrictEqual(lines('Points landed'), [`- ${GATE.title}: ${point.text}`]);
     assert.deepStrictEqual(lines('Tried and missed'), [`- ${GATE.title}: ${point2.text}`]);
     assert.deepStrictEqual(lines('Overtaken'), [`- ${GATE.title}: ${point3.text}`]);
@@ -223,16 +266,16 @@ describe('the Table Log writer', () => {
       { type: 'move', pc: ADA, to: { beat: HUB.key, spot: HUB.spots[2].key, title: HUB.title } },
       { type: 'move', pc: BEN, to: { beat: HUB.key, spot: HUB.spots[0].key, title: HUB.title } },
     ]);
-    const w = sectionsOf(body(s)).get('Where everyone ended').trim().split('\n');
+    const w = sectionsOf(body(s)).get('Last placed at the table').trim().split('\n');
     assert.ok(w[0].startsWith('- [[Ada Moss]]: ') && w[0].includes(HUB.spots[2].name));
     assert.ok(w[1].startsWith('- [[Ben Hart]]: '));
     const s2 = run([{ type: 'move', pc: ADA, to: 'off' }, { type: 'move', pc: BEN, to: to(model.beats.find((b) => b.title.startsWith('On the Road'))) }]);
-    assert.deepStrictEqual(sectionsOf(body(s2)).get('Where everyone ended').trim().split('\n'), ['- [[Ada Moss]]: not placed', '- [[Ben Hart]]: On the Road (routing)']);
+    assert.deepStrictEqual(sectionsOf(body(s2)).get('Last placed at the table').trim().split('\n'), ['- [[Ada Moss]]: not placed', '- [[Ben Hart]]: On the Road (routing)']);
   });
 
   it('a PC left unplaced is written as not placed once others are placed', () => {
     const s = run([{ type: 'move', pc: ADA, to: to(GATE) }]);
-    assert.deepStrictEqual(sectionsOf(body(s)).get('Where everyone ended').trim().split('\n'), ['- [[Ada Moss]]: [[The Gate]]', '- [[Ben Hart]]: not placed']);
+    assert.deepStrictEqual(sectionsOf(body(s)).get('Last placed at the table').trim().split('\n'), ['- [[Ada Moss]]: [[The Gate]]', '- [[Ben Hart]]: not placed']);
   });
 
   it('log lines in time order with the beat', () => {
@@ -665,14 +708,14 @@ describe('places in the record', () => {
       { id: 'np1', type: 'moveGroup', pcs: [ADA], name: 'The Docks', names: ['Ada'] },
       { type: 'moveGroup', pcs: [BEN], place: YARD, key, title: 'The Chapel Yard', names: ['Ben'] }]);
     const sec = sectionsOf(R.tableLogBody(model, s, opts));
-    assert.strictEqual(sec.get('Where everyone ended'), '- [[Ada Moss]]: The Docks\n- [[Ben Hart]]: [[The Chapel Yard]]');
+    assert.strictEqual(sec.get('Last placed at the table'), '- [[Ada Moss]]: The Docks\n- [[Ben Hart]]: [[The Chapel Yard]]');
     // review I2: a known place a PC was moved to is linked under Improvised beats too
     assert.strictEqual(sec.get('Improvised beats'), '- New place: The Docks\n- [[The Chapel Yard]]');
     assert.match(sec.get('Log'), /Ada moves to The Docks \(a new place\)\./);
     assert.match(sec.get('Log'), /Ben moves to The Chapel Yard\./);
   });
 
-  it('Fight here moves nobody: Where everyone ended names the PCs\' beat', () => {
+  it('Fight here moves nobody: Last placed at the table names the PCs\' beat', () => {
     const key = model.placeKeys[YARD];
     let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD }]);
     // changed on purpose by Ant's ruling (Task 7 fix round 1, review I2 widened): the players fought there, so the
@@ -683,7 +726,7 @@ describe('places in the record', () => {
     assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]', 'linked while the fight runs');
     s = run([{ type: 'fightEnd', fight: 'fx' }], s);
     const sec = sectionsOf(R.tableLogBody(model, s, opts));
-    assert.match(sec.get('Where everyone ended'), /^- \[\[Ada Moss\]\]: \[\[The Gate\]\]$/m);
+    assert.match(sec.get('Last placed at the table'), /^- \[\[Ada Moss\]\]: \[\[The Gate\]\]$/m);
     assert.strictEqual(sec.get('Improvised beats'), '- [[The Chapel Yard]]', 'Fight here at a place: linked');
   });
 
@@ -723,7 +766,7 @@ describe('a folder note\'s place in the record', () => {
     const sec = sectionsOf(R.tableLogBody(model, s, opts));
     assert.match(sec.get('Log'), /Ada moves to North\./);
     assert.strictEqual(sec.get('Improvised beats'), '- [[Locations/North/index|North]]');
-    assert.match(sec.get('Where everyone ended'), /^- \[\[Ada Moss\]\]: \[\[Locations\/North\/index\|North\]\]$/m);
+    assert.match(sec.get('Last placed at the table'), /^- \[\[Ada Moss\]\]: \[\[Locations\/North\/index\|North\]\]$/m);
   });
 });
 
@@ -757,7 +800,7 @@ describe('Places the party went', () => {
       assert.strictEqual(sec.get(R.PLACES_WENT), '- [[Gannet Head Light]]\n- [[The Gate]]\n- [[The Chapel Yard]]\n- [[Locations/North/index|North]]',
         'the light (moved on from), the Plan\'s Gate, a hub spot, a folder note by its title; once each; never a typed place');
       assert.match(sec.get('Improvised beats'), /New place: The Docks/);
-      assert.ok(!/Gannet Head Light/.test(sec.get('Where everyone ended')), 'nobody ended there');
+      assert.ok(!/Gannet Head Light/.test(sec.get('Last placed at the table')), 'nobody ended there');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 
@@ -779,10 +822,10 @@ describe('Places the party went', () => {
       const s = [{ type: 'move', pc: ADA, to: to(m.beats[0]) }, { type: 'move', pc: BEN, to: to(hub, yard.key) }]
         .reduce((acc, a, i) => RS.reduce(acc, { id: `wm-${i}`, ...a }, at(i)), st);
       const sec = sectionsOf(R.tableLogBody(m, s, opts));
-      for (const name of [R.PLACES_WENT, 'Where everyone ended']) {
+      for (const name of [R.PLACES_WENT, 'Last placed at the table']) {
         assert.ok(!/Chapel Yard\]\]|Chapel Yard\|/.test(sec.get(name) || ''), `${name}: ${sec.get(name)}`);
       }
-      assert.match(sec.get('Where everyone ended'), /Ben Hart\]\]: .*The Chapel Yard/, 'its words stay');
+      assert.match(sec.get('Last placed at the table'), /Ben Hart\]\]: .*The Chapel Yard/, 'its words stay');
       assert.strictEqual(sec.get(R.PLACES_WENT), '- [[The Gate]]');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });

@@ -3978,7 +3978,7 @@ PLAY_RECORDS = {
 
 # The Table Log's body sections, in order (session-document-chain.md §3c).
 TABLE_LOG_SECTIONS: tuple[str, ...] = (
-    "Where everyone ended", "Stopped in", "Points landed",
+    "Last placed at the table", "Last scene up", "Points landed",
     "Tried and missed", "Overtaken", "Reached but not landed",
     "Not reached", "Changed since play started",
     "Contingencies that fired", "Improvised beats", "Places the party went",

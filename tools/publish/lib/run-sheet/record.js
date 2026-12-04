@@ -6,6 +6,8 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const RS = require('./web/state');
+const SHOW = require('./web/show');
+const FM = require('./web/fight-math');
 const { fingerprint } = require('./web/stage-state');
 const { fenceMask } = require('./plan-text');
 const { vitalsColumns } = require('../shared-lists');
@@ -19,7 +21,8 @@ const PLACES_WENT = 'Places the party went';
 const UNSAVED_SCENES = 'Scenes made at the table, not saved';
 // The same list as `TABLE_LOG_SECTIONS` in skills/shared/scripts/vault_write.py; a test compares the two.
 const TABLE_LOG_SECTIONS = [
-  'Where everyone ended', 'Stopped in', 'Points landed',
+  // what was recorded, never an ending (the GM, Session 17): the log never assumes the night was wrapped up
+  'Last placed at the table', 'Last scene up', 'Points landed',
   'Tried and missed', 'Overtaken', 'Reached but not landed',
   'Not reached', 'Changed since play started',
   'Contingencies that fired', 'Improvised beats', PLACES_WENT,
@@ -44,6 +47,10 @@ const lf = (s) => String(s == null ? '' : s).replace(/\r\n?/g, '\n');
 const one = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 const low = (s) => String(s).trim().toLowerCase();
 const TITLES = new Set(TABLE_LOG_SECTIONS.map(low));
+// The first two sections' old headings (Table Logs written before the GM's decision, "never an ending"). Readers accept
+// them; a rewrite replaces them with the new ones, so a log never holds both.
+const OLD_HEADINGS = { 'where everyone ended': 'Last placed at the table', 'stopped in': 'Last scene up' };
+const OLD_TITLES = new Set(Object.keys(OLD_HEADINGS));
 
 // `[[stem]]` when the vault resolves that stem to this very note, else the path without `.md`.
 function linkFor(index) {
@@ -82,7 +89,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   // Everyone left unplaced is "not placed", but only when someone was placed: a GM who touched
   // nothing gets a bare section, never a made-up "everyone at beat 1".
   const anyPlaced = d.whereEnded.some((w) => w.status !== 'unplaced' || w.text);
-  sec['Where everyone ended'] = bullets(d.whereEnded.filter((w) => anyPlaced).map((w) => {
+  sec['Last placed at the table'] = bullets(d.whereEnded.filter((w) => anyPlaced).map((w) => {
     let at;
     if (w.text) at = one(w.text);
     else if (w.status === 'unplaced') at = 'not placed';
@@ -92,10 +99,27 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
     return `${link(w.pc)}: ${at}`;
   }));
 
-  sec['Stopped in'] = d.stopped ? bullets([(() => {
+  // The scenes on the players' screen when this was last written, and the GM's own Stop here mark if he made one.
+  const nameOfGroup = (key) => {
+    const scene = state.scenes && state.scenes[key];
+    if (scene && scene.name) return scene.name;
+    for (const b of d.beats) {
+      if (b.key === key) return b.title;
+      const spot = (b.spots || []).find((x) => x.key === key);
+      if (spot) return `${b.title} · ${spot.name}`;
+    }
+    const planned = (model.scenes || []).find((x) => x.key === key);
+    if (planned && planned.name) return planned.name;
+    const made = (state.improvised || []).find((x) => x.key === key);
+    return made && made.title ? made.title : key;
+  };
+  const { groups: up } = SHOW.visibleGroups(model, state, { fightGroupKeys: FM.fightGroupKeys });
+  const lastUp = up.map((g) => `On the players' screen: ${one(nameOfGroup(g.key))}`);
+  if (d.stopped) {
     const b = beatByKey.get(d.stopped.beat);
-    return `${one(d.stopped.title)}${b && b.place ? ` (${link(b.place)})` : ''}`;
-  })()]) : '';
+    lastUp.push(`Marked "stop here": ${one(d.stopped.title)}${b && b.place ? ` (${link(b.place)})` : ''}`);
+  }
+  sec['Last scene up'] = bullets(lastUp);
 
   const point = (p) => `${one(p.beatTitle)}: ${one(p.text)}`;
   sec['Points landed'] = bullets(d.pointsBy.landed.map(point));
@@ -264,15 +288,16 @@ function rewriteTableLog(fileText, body) {
   }
   const crlf = /\r\n/.test(fileText);
   const { head, sections } = split(fileText);
-  const own = sections.filter((s) => !TITLES.has(low(s.title)));
+  const own = sections.filter((s) => !TITLES.has(low(s.title)) && !OLD_TITLES.has(low(s.title)));
   let out = `${head.replace(/\s+$/, '')}\n\n${lf(body).trim()}\n`;
   if (own.length) out += `\n${render(own)}`;
   return crlf ? out.replace(/\n/g, '\r\n') : out;
 }
 
-// The file's 19-section body, normalised: LF, trimmed, in file order. What a hash is taken over.
+// The file's 19-section body, normalised: LF, trimmed, in file order. What a hash is taken over. An old heading is
+// still part of the body, as written, so a log written before the rename hashes as the server last wrote it.
 function recordBodyOf(fileText) {
-  return render(split(fileText).sections.filter((s) => TITLES.has(low(s.title)))).trim();
+  return render(split(fileText).sections.filter((s) => TITLES.has(low(s.title)) || OLD_TITLES.has(low(s.title)))).trim();
 }
 
 const bodyHash = (body) => crypto.createHash('sha1').update(lf(body).trim()).digest('hex');
@@ -294,4 +319,4 @@ function needsBackup(fileText, recordHash) {
   return bodyHash(b) !== recordHash;
 }
 
-module.exports = { TABLE_LOG_SECTIONS, SIDES_SET, PLACES_WENT, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, needsBackup, linkFor, timeOf: localTime };
+module.exports = { TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, needsBackup, linkFor, timeOf: localTime };

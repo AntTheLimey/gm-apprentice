@@ -318,7 +318,7 @@ describe('run sheet sessions', () => {
     const stem = path.basename(IDX.c1s3, '.md');
     const logRel = `${path.dirname(IDX.c1s3)}/${stem} - Table Log.md`;
     const notesRel = `${path.dirname(IDX.c1s3)}/${stem} - Play Notes.md`;
-    const heads = ['Where everyone ended', 'Log', 'Vitals at the end'].map((h) => `## ${h}\n${h === 'Vitals at the end' ? '| Who | HP | Conditions |\n| --- | --- | --- |\n' : ''}`).join('\n');
+    const heads = ['Last placed at the table', 'Log', 'Vitals at the end'].map((h) => `## ${h}\n${h === 'Vitals at the end' ? '| Who | HP | Conditions |\n| --- | --- | --- |\n' : ''}`).join('\n');
     const note = (type, body) => `---\ntype: ${type}\nsession: "[[${stem}]]"\n---\n\n# ${stem}\n\n${body}`;
     fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('status: planned', `status: planned\ndocuments:\n  table_log: "[[${stem} - Table Log]]"\n  play_notes: "[[${stem} - Play Notes]]"`));
     fs.writeFileSync(path.join(dir, logRel), note('session-table-log', heads));

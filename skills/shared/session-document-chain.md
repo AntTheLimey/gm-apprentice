@@ -171,7 +171,7 @@ Older vaults may hold an export inside the Play Notes, under
 
 ### 3c. Table Log (`Session {NN} - {Title} - Table Log.md`)
 
-The run sheet's record of the table: where everyone ended, which Plan
+The run sheet's record of the table: where everyone was last placed, which Plan
 points landed, what was handed over, loot and vitals. It is the third
 play record, beside the Play Notes and the Export, and its own file with
 one writer: the run sheet (`gma table` files and writes it).
@@ -200,8 +200,10 @@ tags: []
 Every section is a bulleted list (links where a note exists) except
 `Vitals at the end` and `Log`.
 
-1. `Where everyone ended`
-2. `Stopped in`
+1. `Last placed at the table`
+2. `Last scene up`: the scenes on the players' screen when the log was
+   last written (`On the players' screen: <name>`) and the GM's own Stop
+   here mark (`Marked "stop here": <title>`)
 3. `Points landed`: Plan points the players took
 4. `Tried and missed`: points the GM tried to land and the players did
    not take
@@ -233,10 +235,10 @@ Every section is a bulleted list (links where a note exists) except
 19. `Advancement`
 
 How the run sheet writes them: `Log` is `- HH:MM Beat title: text`, or
-`- HH:MM text` with no beat; `Where everyone ended` is `- [[PC]]:
+`- HH:MM text` with no beat; `Last placed at the table` is `- [[PC]]:
 [[Place]]` (`- [[PC]]: [[Hub place]] (spot words)` for a spot with no
 note, `- [[PC]]: Beat title` for a beat with no place, or `not placed`;
-an older Table Log may still say `off-screen`); `Not reached` is one `- Beat title` per beat; each line
+an older Table Log may still say `off-screen`, and may head these two sections `Where everyone ended` and `Stopped in`: read both, the writer replaces them); `Not reached` is one `- Beat title` per beat; each line
 the GM typed under `Advancement` is one bullet; an ally's copies are
 `| [[Guard]] 2 | 9/11 | |`, the number outside the link; a carried
 unmasking turned off tonight is `- [[Note]] masked again`. `Sides set` is carried
@@ -257,10 +259,13 @@ rest gave, so a GM who touched nothing leaves bare headings.
 
 A section with nothing in it, or missing altogether, means nothing was
 recorded for it. It is never an error, and never read as "none
-happened"; wrap-up works as it does without a Table Log.
+happened"; wrap-up works as it does without a Table Log. `Last placed at the table` and
+`Last scene up` say only what was recorded: the session may have been wrapped
+up early, mid-scene or not at all, so they are a hint of where things stood,
+never where the session ended.
 
 **Where the records disagree:** the Table Log wins for numbers (HP,
-vitals), loot, point states and where everyone ended; the Play Notes and
+vitals), loot, point states and where everyone was last placed; the Play Notes and
 Export win for what was said and decided. Wrap-up names each
 disagreement in its review. Where the Table Log's end-of-session vitals
 differ from what flush wrote, the review names both and the GM picks.

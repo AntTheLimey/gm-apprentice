@@ -287,7 +287,7 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   // The latest wrapped-up session's Table Log (`after`), never tonight's: tonight's own positions live in the state, which
   // survives a restart and a played-not-wrapped reopen (Task 8 fix round 2). This is where the crew starts tonight.
   const logNote = tableLogOf(index, given.after || null).log;
-  const logPlaces = logNote ? placesIn(sectionText(nl(index.read(logNote).body), 2, /^where everyone ended$/i)) : [];
+  const logPlaces = logNote ? placesIn(sectionText(nl(index.read(logNote).body), 2, /^(?:last placed at the table|where everyone ended)$/i)) : [];
   // Task 11b, F8: then the first place the Handoff links (a place it says they came "from" is where they were, not where
   // they are), and the PC notes last, only when the record says nothing of where they are: a World State Location in
   // words ("the party has walked down") is newer than any PC note, so it never falls back to a stale one. Nor does a PC
