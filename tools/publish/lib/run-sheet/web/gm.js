@@ -503,7 +503,7 @@
   // ------------------------------------------------------------------ Move them (plan 6a Task 7, review F13)
   // Every place in the vault the party can go: the reader's placeKeys, each with its own note's name.
   const FM = window.RunSheetFightMath;
-  // Each goes by its title (the reader's one rule, place-name.js: name, first alias, a folder note's folder, the
+  // Each goes by its title (the reader's one rule, place-name.js: its own name or heading, else its first alias, a folder note's folder, the
   // stem with `_` as spaces); two that would show the same carry their folder in brackets (review M1).
   function knownPlaces() {
     const keys = G.model.placeKeys || {};

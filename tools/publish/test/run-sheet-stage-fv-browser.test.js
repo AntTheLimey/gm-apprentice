@@ -340,3 +340,23 @@ describe('the stranded note puts the fight\'s scene back up (fix wave FV, C2/D4)
     });
   });
 });
+
+describe('a place goes by the name the players\' caption uses (fix wave FV, S1)', { skip: browserSkip() }, () => {
+  it('the + place list, the scene made there and the players\' caption all say "Paulie\'s Bar", never its alias', async () => {
+    const run = await serve({ write: morePlaces });
+    assert.strictEqual(run.model.placeNotes[BAR].title, 'Paulie\'s Bar');
+    await withPage({}, async (page) => {
+      await openStage(page, run);
+      const opts = await page.evaluate('Array.from(document.querySelectorAll("#sceneNew option"), (o) => o.textContent)');
+      assert.ok(opts.includes('Paulie\'s Bar') && !opts.includes('The canteen bar'), q(opts));
+      const key = await sceneAt(page, run, BAR, 'Paulie');
+      assert.strictEqual(await page.evaluate('document.querySelector("#detail .dhead h2").textContent'), 'Paulie\'s Bar');
+      await tap(page, '#dUp');
+      await settled(page);
+      const v = await viewUntil(run, (x) => x.panels.length === 1, 'one panel');
+      assert.strictEqual(v.panels[0].caption, 'Paulie\'s Bar');
+      assert.match(await page.evaluate(`document.querySelector('#panels [data-panel=${q(key)}]').textContent`), /Paulie's Bar/);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+});
