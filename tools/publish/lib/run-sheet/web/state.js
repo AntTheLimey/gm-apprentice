@@ -463,6 +463,19 @@
     if (!Show.fightMayOpen(s.panels && s.panels[p.group], Number.isInteger(p.downs) ? p.downs : 0)) return;
     Show.SHOW_HANDLERS.openPanel(s, { group: p.group, place: typeof p.place === 'string' && p.place ? p.place : null }, at);
   };
+  // A Stage Fight's people join one by one after the start (`scene`, `person`, `seenUp`: stage-fight.js): each is asked
+  // again of the scene as it is when the join is applied, so a person another tab hid meanwhile never joins (Sol final
+  // review, Critical). Refused, the page says who and why.
+  const fightJoinOnly = HANDLERS.fightJoin;
+  HANDLERS.fightJoin = (s, a, at) => {
+    if (a && a.scene !== undefined && !Stage.sceneMayJoin(s, a.scene, a.person, a.seenUp)) {
+      const err = new Error(`fightJoin: ${String(a.person)} is not on ${String(a.scene)} for the players now`);
+      const who = String(a.personName || '').trim() || 'Someone';
+      err.say = `Not in the fight: ${who} was hidden or taken off the scene meanwhile, so the fight left them out.`;
+      throw err;
+    }
+    fightJoinOnly(s, a, at);
+  };
   Stage.link(HANDLERS);
 
   // Whether the running fight is at a place beat, or has it behind a panel.

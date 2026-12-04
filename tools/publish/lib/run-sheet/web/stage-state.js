@@ -283,5 +283,21 @@
     }
   }
 
-  return { STAGE_HANDLERS, settle, fingerprint, link(handlers) { move = handlers.move; } };
+  // Whether a person a Stage Fight brings in (stage-fight.js who()) may still join, asked of the scene as it is now, by the
+  // reducer when the join is applied (Sol final review, Critical: a stale tab's Fight joined an NPC another tab had just
+  // hidden, and the players' order named them). The same rule as who(), from the state: never a person in the scene's
+  // hidden list; when the page built its list from the panel up (`seenUp`) and the panel is still up, only one the players
+  // see on it (show.js panelPeople); else one on the scene's roster. A scene with no entry yet has changed nothing since
+  // the Plan's package the page read. A person not named is refused (fail closed).
+  function sceneMayJoin(s, key, person, seenUp) {
+    if (!str(key) || !str(person)) return false;
+    const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
+    if (c && Array.isArray(c.hidden) && c.hidden.includes(person)) return false;
+    const panel = isObj(s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;
+    const upNow = Boolean(panel && panel.open === true && panel.hidden !== true && panel.allOff !== true);
+    if (seenUp === true && upNow) return Show.panelPeople(panel).includes(person);
+    return !c || (Array.isArray(c.people) && c.people.includes(person));
+  }
+
+  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, link(handlers) { move = handlers.move; } };
 }));

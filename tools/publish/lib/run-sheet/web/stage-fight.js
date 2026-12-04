@@ -65,16 +65,25 @@
 
   const carriedOf = (d) => Object.fromEntries(list(d.unmaskedNow).filter((u) => u.carried).map((u) => [u.note, u.name]));
 
-  // One join, as the fight screen's Add makes it. False when nothing came of it.
-  function join(add, label) {
+  // One join, as the fight screen's Add makes it. False when nothing came of it. `from` (a Fight from a scene's own people):
+  // { scene, person, name, seenUp }, so the reducer asks again of the scene as it is when the join lands (state.js,
+  // stage-state.js sceneMayJoin: a person another tab hid meanwhile stays out).
+  function join(add, label, from) {
     const f = SP.state().fight;
     if (!f) return false;
     const id = SP.nextId();
     const d = SP.derived();
     const j = FM.joinRows({ model: SP.model(), derived: d, state: SP.state(), fight: f, add, idBase: id });
     if (j.refused || (!j.rows.length && !j.tick.length && !j.groups.length)) return false;
-    SP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carriedOf(d), planned: Boolean(add.beat) });
-    return true;
+    const scene = from ? { scene: from.scene, person: from.person, personName: from.name, seenUp: from.seenUp === true } : {};
+    const was = SP.state();
+    const had = new Set(f.rows.map((r) => r.id));
+    SP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carriedOf(d), planned: Boolean(add.beat), ...scene });
+    // refused by this page's own reducer (the page said why): its state is left as it was, nothing joined
+    if (SP.state() === was) return false;
+    // the rows it brought, by the names the fight gives them (a face x2 is two: Sol final review)
+    const g = SP.state().fight;
+    return g ? g.rows.filter((r) => !had.has(r.id)) : [];
   }
 
   // Fight from a scene. Answers true when a fight started.
@@ -107,22 +116,29 @@
     if (!f) { SP.note('The fight did not start.', { kind: 'bad' }); return false; }
     const skipped = [];
     const joined = [];
+    const hiddenNow = [];
     for (const p of w.people) {
       const name = nameOf(p.note);
       const label = p.n > 1 ? `${name} \u00d7${p.n}` : name;
-      let ok = false;
-      if (NEW.test(p.note)) ok = join({ name, count: p.n }, label);
+      const from = { scene: key, person: p.note, name, seenUp: w.up };
+      // the reducer's own rule, asked first of this page's state: one hidden or taken off meanwhile is said, not skipped
+      if (window.RunSheetStage && !window.RunSheetStage.sceneMayJoin(SP.state(), key, p.note, w.up)) { hiddenNow.push(name); continue; }
+      // every row counts in the notice, by the fight's own names (Sol final review: a face x2 is two in the fight)
+      let rows = false;
+      if (NEW.test(p.note)) rows = join({ name, count: p.n }, label, from);
       else if (list(model.cast).some((c) => c.note === p.note)) {
-        ok = join({ cast: p.note }, '');
-        if (ok && p.n > 1) join({ more: p.note, count: p.n - 1 }, label);
+        rows = join({ cast: p.note }, '', from);
+        const more = rows && p.n > 1 ? join({ more: p.note, count: p.n - 1 }, label, from) : false;
+        if (more) rows = rows.concat(more);
       }
-      (ok ? joined : skipped).push(name);
+      if (rows) joined.push(...rows.map((r) => r.name || name));
+      else skipped.push(name);
     }
     const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name).concat(joined);
     // short (fix wave FV, C9: sixteen names ran to two lines over the page): how many, the names on demand; who was left
     // out is said in full, as that asks something of the GM
     const n = names.length;
-    SP.note(`Fight at ${title}: ${n ? `${n} in` : 'nobody yet in'}.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}`,
+    SP.note(`Fight at ${title}: ${n ? `${n} in` : 'nobody yet in'}.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}${hiddenNow.length ? ` Hidden or taken off the scene meanwhile, left out: ${hiddenNow.join(', ')}.` : ''}`,
       { id: `stage-fight:${id}`, more: n ? names.join(', ') : '' });
     // the fight view takes it from here (gm-fight.js): the two-window race note, the cut at its top, focus on the first
     // blank row's panel box, else Start; never left on the hidden Fight button
