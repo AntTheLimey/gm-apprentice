@@ -251,9 +251,13 @@
     if (own) RP.ui.focusGroup = own;
     ui.mine = id;
     RP.ui.pane = 'cut';
-    RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight });
-    // after fightStart, so the fight takes the id nextId() reserved for its rows (CodeRabbit, #924)
-    if (own) RP.dispatch({ type: 'openPanel', group: own, place: here ? here.place : b.place || null });
+    // the place's own panel is part of the start (Sol review): a start that loses the race, or a stale tab's, puts nothing
+    // up, and a panel the GM switched off (hidden, All off) stays off (decision 2, as the Stage's Fight: show.js
+    // fightMayOpen, asked here of the panel this page sees and again by the reducer of the panel as it stands)
+    const S = window.RunSheetShow;
+    const asked = own && state().panels ? state().panels[own] : null;
+    const panel = own && S && S.fightMayOpen(asked) ? { group: own, place: here ? here.place : b.place || null } : null;
+    RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(panel ? { panel } : {}) });
     // the pane opens at its top, whatever the run sheet's scroll was (review F3)
     RP.paneTop();
     const g = state().fight;
@@ -2668,8 +2672,9 @@
   }
 
   // ------------------------------------------------------------------ drawing: the beats column
-  function pointsHTML(b, lit) {
-    return `<ul class="pts">${(b.points || []).map((p) => {
+  // `pts` the points to list (the beat's own when not given), each marked under the beat as page-common's pointMark reads it
+  function pointsHTML(b, lit, pts) {
+    return `<ul class="pts">${(pts || b.points || []).map((p) => {
       const st = (state().points[p.key] && state().points[p.key].mark) || '';
       // the beat's own marks (audit S7): the box lands or clears, missed and overtaken a small button each
       return `<li class="${st}"><button class="ptb ${st}" data-pt="${esc(p.key)}" data-beat="${esc(b.key)}" type="button" title="${esc(RP.PT_TITLE[st])}" aria-label="${esc(RP.PT_TITLE[st])}">${PT[st]}</button><span class="pt-t">${lit.has(p.key) ? '<b class="now">NOW</b> ' : ''}${p.textHtml || esc(p.text)}</span>${RP.ptAltHTML(p, b, st)}</li>`;
@@ -2702,17 +2707,31 @@
     if (!lines.length) return '';
     return `<div class="bbtns">${lines.map((t) => `<button type="button" data-fjot="${esc(t)}" title="${esc(`Writes "${t}" to the fight's notes`)}">Jot: ${esc(t)}</button>`).join('')}</div>`;
   }
+  // The hub places this fight is at that have Points to land of their own: the Stage scene it started from, and the places
+  // its panels stand for (Fight here on the run sheet has no scene). In the beat's order.
+  function placesOfFight(f, b) {
+    const at = new Set([f.scene].concat(f.groups || []).filter(Boolean));
+    return (b.spots || []).filter((sp) => at.has(sp.key) && (sp.points || []).length);
+  }
   function cutHTML(d) {
     const f = d.fight;
     const b = d.beats.find((x) => x.key === f.beat);
     const jots = jotsHTML(d, f);
     // a fight from a Stage scene with no beat (made at the table, or a night with no Plan) has no beat to lose: its
     // title and jots, never "no longer in the Plan"
-    if (!b && f.scene) return `<div class="cut" id="fightCut"><h2>⚔ ${esc(f.title)}</h2>${jots}</div>`;
-    if (!b) return `<div class="cut gone" id="fightCut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
+    if (!b && f.scene) return `<div class="cut" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2>${jots}</div>`;
+    if (!b) return `<div class="cut gone" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
     const lit = f.view.lit;
-    let h = `<div class="cut" id="fightCut"><h2>⚔ ${esc(b.title)} <a class="lk" data-pane="beat" title="The whole beat in this pane">full beat ↓</a></h2>`;
-    if ((b.points || []).length) h += `<h4 class="lab">Points to land</h4>${pointsHTML(b, lit)}`;
+    // `data-fscope`: a redraw puts focus back on a control here, never on its copy in the scene details (redraw.js)
+    let h = `<div class="cut" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(b.title)} <a class="lk" data-pane="beat" title="The whole beat in this pane">full beat ↓</a></h2>`;
+    // the fight's hub place's own Points to land first, under its name (PRENTICE review I2: on the Stage the details are
+    // hidden while the fight runs, so these showed nowhere), then the beat's; the same marks as on the sheet
+    const placed = placesOfFight(f, b);
+    if (placed.length || (b.points || []).length) {
+      h += '<h4 class="lab">Points to land</h4>';
+      for (const sp of placed) h += `<p class="ptplace">${sp.note ? RP.link(sp.note, sp.name) : esc(sp.name)}</p>${pointsHTML(b, lit, sp.points)}`;
+      if ((b.points || []).length) h += `${placed.length ? '<p class="ptplace">Anywhere here</p>' : ''}${pointsHTML(b, lit)}`;
+    }
     if ((b.who || []).length || (b.arrivals || []).length) {
       // an unmasked person goes by the unmasked name and play-as, as on the full beat
       h += `<h4 class="lab">Who's here</h4><div class="cwho">${(b.who || []).map((w) => {

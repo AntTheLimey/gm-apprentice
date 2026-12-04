@@ -135,7 +135,7 @@
       const rejected = Array.isArray(body.rejected) ? body.rejected : [];
       const bad = new Set(rejected.map((x) => x.id));
       for (const p of batch) if (!bad.has(p.a.id)) G.answered.push({ a: p.a, at: p.at, rev: body.rev });
-      for (const x of rejected) note(`One change could not be applied: ${x.type}.`, { kind: 'bad', id: `rejected:${x.id}` });
+      for (const x of rejected) note(x.say ? String(x.say) : `One change could not be applied: ${x.type}.`, { kind: 'bad', id: `rejected:${x.id}` });
       G.putRev = Math.max(G.putRev, body.rev);
       G.putFailing = false;
       const before = JSON.stringify(G.state);

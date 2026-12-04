@@ -460,3 +460,24 @@ describe('a state iCloud has taken off this computer (PR review L1)', () => {
     assert.throws(() => store.load(), (e) => e.code === 'IN_CLOUD');
   });
 });
+
+// Sol review, Critical 2: a refusal with words for the GM (`err.say`, the stranded Move onto a panel taken down) reaches the
+// page in `rejected`, so it can say why; a plain throw carries none.
+describe('apply: a refusal says why', () => {
+  it('rejected carries the reducer\'s words for the GM, and the state is left as it was', async () => {
+    const store = mk(tmp());
+    store.put({ stateId: ID, base: 0, state: S() });
+    const reduce = (s, a) => {
+      if (a.type === 'say') { const e = new Error('refused'); e.say = 'Not moved: the panel was taken down.'; throw e; }
+      if (a.type === 'boom') throw new Error('boom');
+      return { ...s, n: (s.n || 0) + 1 };
+    };
+    const r = store.apply({ stateId: ID, actions: [{ id: 'a', type: 'say' }, { id: 'b', type: 'boom' }], reduce });
+    assert.deepStrictEqual(r.rejected, [
+      { id: 'a', type: 'say', error: 'refused', say: 'Not moved: the panel was taken down.' },
+      { id: 'b', type: 'boom', error: 'boom' },
+    ]);
+    assert.strictEqual(store.get().n, undefined);
+    await store.close();
+  });
+});

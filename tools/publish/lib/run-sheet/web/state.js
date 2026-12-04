@@ -177,7 +177,16 @@
       }
     },
     // `companions` (#982): which of `pcs` are the party's companions, as the page knows it now
-    moveAll(s, a, at) { for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at); },
+    // `ifUp` (the stranded Move, decision 6): only onto a panel that is still up; one taken down since the note was drawn
+    // stays down (off means off), and the page is told why
+    moveAll(s, a, at) {
+      if (typeof a.ifUp === 'string' && a.ifUp && !Show.panelUpNow(s, a.ifUp)) {
+        const err = new Error(`moveAll: ${a.ifUp} is no longer up`);
+        err.say = 'Not moved: the fight\'s panel was taken down meanwhile. Put a panel up, then move them.';
+        throw err;
+      }
+      for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at);
+    },
     mark(s, a, at) {
       if (!a.point) return;
       if (!POINT_MARKS.includes(a.mark)) { delete s.points[a.point]; return; }
@@ -401,6 +410,18 @@
     },
   };
   Object.assign(HANDLERS, Fight.FIGHT_HANDLERS, Show.SHOW_HANDLERS, Stage.STAGE_HANDLERS);
+  // Fight where nobody stands (`panel: { group, place }`): the place goes up as its own panel in the same step as the start,
+  // and only when the start is accepted (a losing start or a stale tab's puts nothing up) and the panel is neither up nor
+  // switched off as it stands now (show.js fightMayOpen: off means off)
+  const fightStartOnly = HANDLERS.fightStart;
+  HANDLERS.fightStart = (s, a, at) => {
+    const had = s.fight;
+    fightStartOnly(s, a, at);
+    const p = a.panel;
+    if (had || !s.fight || !p || typeof p !== 'object' || typeof p.group !== 'string' || !p.group) return;
+    if (!Show.fightMayOpen(s.panels && s.panels[p.group])) return;
+    Show.SHOW_HANDLERS.openPanel(s, { group: p.group, place: typeof p.place === 'string' && p.place ? p.place : null }, at);
+  };
   Stage.link(HANDLERS);
 
   // Whether the running fight is at a place beat, or has it behind a panel.

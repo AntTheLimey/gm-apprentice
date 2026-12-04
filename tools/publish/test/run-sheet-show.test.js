@@ -547,12 +547,73 @@ describe('strandedPcs', () => {
     const r = Show.strandedPcs(model, s, fgk);
     assert.deepEqual(r.pcs.map((x) => x.note).sort(), [ADA, BEN].sort());
     const a = r.move(FIGHT.title);
-    assert.deepEqual(a, { type: 'moveAll', pcs: r.pcs.map((x) => x.note), companions: [], to: { beat: FIGHT.key, spot: null, title: FIGHT.title } });
+    // `ifUp` (Sol review, Critical 2): the reducer moves them only while that panel is still up
+    assert.deepEqual(a, { type: 'moveAll', pcs: r.pcs.map((x) => x.note), companions: [], to: { beat: FIGHT.key, spot: null, title: FIGHT.title }, ifUp: FIGHT.key });
     const t = act(s, a);
     const v = forPlayers(model, t, {});
     assert.equal(v.panels.length, 1, 'one panel');
     assert.equal(v.panels[0].pcs.length, 2, 'all PCs on it');
     assert.ok(v.panels[0].order, 'with the order');
     assert.deepEqual(Show.strandedPcs(model, t, fgk).pcs, [], 'nobody stranded now');
+  });
+
+  // Sol review, Critical 2: the Move drawn in one tab, the fight's panel taken down in another, then the Move clicked
+  it('a Move whose panel was taken down since is refused with a reason: nobody moves, nothing comes back up', () => {
+    const s = bothAway();
+    const a = Show.strandedPcs(model, s, fgk).move(FIGHT.title);
+    for (const down of [{ type: 'closePanel', group: FIGHT.key }, { type: 'hideBeat', group: FIGHT.key }, { type: 'panelPart', group: FIGHT.key, part: 'all', on: false }]) {
+      const t = act(s, down);
+      assert.throws(() => act(t, a), (err) => /taken down/.test(err.say), `${down.type}: refused, with words for the GM`);
+      assert.deepEqual(forPlayers(model, t, {}).panels.length, 0, `${down.type}: the players see no panel`);
+    }
+    // still up: the move lands
+    assert.equal(act(s, a).positions[ADA].beat, FIGHT.key);
+  });
+});
+
+// Sol review, Critical 1: Fight where nobody stands puts the scene's place up in the same step as the start, never after.
+describe('a fight\'s own panel is part of its start', () => {
+  const start = (s, extra) => {
+    const id = `f${++n}`;
+    const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT1, idBase: id });
+    for (const r of b.rows) r.in = false;
+    return RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT1, title: 'Fire', groups: [SPOT1], rows: b.rows, thresholds: [], panel: { group: SPOT1, place: GATE }, ...extra }, now());
+  };
+
+  it('an accepted start puts the place up as its own panel', () => {
+    const s = start(fresh());
+    assert.ok(s.fight);
+    assert.equal(s.panels[SPOT1].open, true);
+    assert.ok(s.shownEver[GATE], 'the place is seen');
+  });
+
+  it('a start that loses the race (a fight runs already) puts nothing up', () => {
+    const s = fightAt(move(fresh(), BEN, FIGHT), FIGHT);
+    const t = start(s);
+    assert.equal(t.fight.id, s.fight.id, 'the first fight stays');
+    assert.equal(t.panels[SPOT1], undefined, 'no panel from the losing start');
+  });
+
+  it('a panel switched off (hidden, All off) stays off; one up already is left as it is', () => {
+    let s = act(fresh(), { type: 'openPanel', group: SPOT1 });
+    s = act(s, { type: 'panelPart', group: SPOT1, part: 'all', on: false });
+    let t = start(s);
+    assert.ok(t.fight);
+    assert.equal(t.panels[SPOT1].allOff, true, 'All off is kept');
+    s = move(fresh(), ADA, HUB, SPOT1);
+    s = act(s, { type: 'hideBeat', group: SPOT1 });
+    t = start(s);
+    assert.equal(t.panels[SPOT1].hidden, true, 'hidden is kept');
+    s = act(act(fresh(), { type: 'openPanel', group: SPOT1 }), { type: 'placeOff', group: SPOT1, on: true });
+    t = start(s);
+    assert.equal(t.panels[SPOT1].placeOff, true, 'a panel up already keeps its switches');
+  });
+
+  it('one rule for both pages: fightMayOpen', () => {
+    assert.equal(Show.fightMayOpen(undefined), true);
+    assert.equal(Show.fightMayOpen({ people: [] }), true);
+    assert.equal(Show.fightMayOpen({ open: true }), false);
+    assert.equal(Show.fightMayOpen({ hidden: true }), false);
+    assert.equal(Show.fightMayOpen({ allOff: true }), false);
   });
 });

@@ -413,6 +413,36 @@ describe('▶ again never brings back a person the GM hid on the scene', () => {
     assert.deepEqual(s.panels[SPOT1].people, [QUIET]);
   });
 
+  // Sol review, Critical 3: a save from before the alone fix holds the hidden person on the panel's list too. The hidden
+  // list is the truth: ■ never un-hides them, so ▶ never shows them.
+  it('a pre-upgrade save with a hidden person still on the panel\'s list: ■ then ▶ keeps them hidden', () => {
+    const s0 = scene();
+    const old = JSON.parse(JSON.stringify(s0));
+    // hand-built as the old build left it: hidden in the scene, still on the panel's people, the place shown alone
+    old.scenes[SPOT1].hidden = [GILT];
+    old.scenes[SPOT1].alone = true;
+    old.panels[SPOT1].people = [GILT, QUIET];
+    old.panels[SPOT1].pcsOff = true;
+    old.panels[SPOT1].npcsOff = true;
+    const s = upAgain(old);
+    assert.deepEqual(s.scenes[SPOT1].hidden, [GILT], 'still hidden');
+    assert.deepEqual(s.panels[SPOT1].people, [QUIET], 'and not on the panel');
+    // the same without the place alone
+    const t0 = JSON.parse(JSON.stringify(s0));
+    t0.scenes[SPOT1].hidden = [GILT];
+    assert.deepEqual(upAgain(t0).panels[SPOT1].people, [QUIET]);
+  });
+
+  it('a Show is the reveal: the person shown is no longer hidden in the scene, and comes back after ■ ▶', () => {
+    let s = act(scene(), { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
+    s = act(s, { type: 'show', group: SPOT1, note: GILT, on: true }); // the run sheet's Show
+    assert.deepEqual(s.scenes[SPOT1].hidden, []);
+    assert.deepEqual(upAgain(s).panels[SPOT1].people.sort(), [GILT, QUIET].sort());
+    let t = act(scene(), { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
+    t = act(t, { type: 'showBeat', group: SPOT1, people: [GILT] });
+    assert.deepEqual(t.scenes[SPOT1].hidden, [], 'a beat\'s Show too');
+  });
+
   it('hidden, then a fight there taken down mid-fight and put up again', () => {
     let s = act(move(scene(), ADA, SPOT1), { type: 'sceneHide', key: SPOT1, note: GILT, hidden: true });
     const id = `f${++n}`;

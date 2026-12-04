@@ -68,6 +68,12 @@
     if (c.pictureOff) SH.placeOff(s, { group: key, on: true }, at);
   }
 
+  // Shown people are no longer hidden in the scene at that key (when it has one).
+  function unhide(s, key, notes) {
+    const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
+    if (c && Array.isArray(c.hidden)) c.hidden = c.hidden.filter((n) => !notes.includes(n));
+  }
+
   // A carried-over (`sn-`) or table-made (`t-`) scene that has no beat yet gets its beat in the same step as a Show.
   function registerScene(s, group, at) {
     if (str(group) && !isPlanKey(group) && (/^(sn|t)-/.test(group) || (isObj(s.scenes) && isObj(s.scenes[group])))) {
@@ -78,9 +84,17 @@
   const STAGE_HANDLERS = {
     // The run sheet's Show, with one addition: shown on a carried-over (`sn-`) or table-made (`t-`) scene that has no beat yet,
     // it registers the scene's beat in the same step, so the panel is a group the players' screen has.
+    // A Show is the reveal: the person is no longer hidden in that scene, so the hidden list stays the one truth a take-down
+    // reads (Sol review: a take-down never un-hides anyone by what an older panel list says).
     show(s, a, at) {
       if (a && a.on) registerScene(s, a.group, at);
       SH.show(s, a, at);
+      if (a && a.on && str(a.group) && str(a.note)) unhide(s, a.group, [a.note]);
+    },
+    // The run sheet's Show of a beat's people: the same reveal for each.
+    showBeat(s, a, at) {
+      SH.showBeat(s, a, at);
+      if (a && str(a.group) && Array.isArray(a.people)) unhide(s, a.group, a.people.filter(str));
     },
     // A picture or place Shown is a Show as much as a person is: the same registration, so the panel is a group the
     // players' screen has (review: a backdrop on a scene not up used to write a panel nobody saw).
@@ -219,7 +233,9 @@
       const c = sceneOf(s, a.key, a);
       const panel = isObj(s.panels) && isObj(s.panels[a.key]) ? s.panels[a.key] : null;
       const on = panel && Array.isArray(panel.people) ? panel.people : [];
-      for (const note of on) { add(c.people, note); c.hidden = drop(c.hidden, note); }
+      // the hidden list is the truth (Sol review): an older save can hold a hidden person on the panel's list too (hidden
+      // while the place showed alone, before that fix), and a take-down never un-hides them by it. A Show un-hides as it shows.
+      for (const note of on) add(c.people, note);
       // up, a person the roster holds who is no longer on the panel was hidden there (the run sheet's Hide): still in the scene, hidden
       if (panel && panel.open === true && !c.alone) for (const note of c.people) if (!on.includes(note)) add(c.hidden, note);
       if (c.alone) for (const part of ['pcs', 'npcs']) SH.panelPart(s, { group: a.key, part, on: true }, at); // a panel kept bare comes back whole
