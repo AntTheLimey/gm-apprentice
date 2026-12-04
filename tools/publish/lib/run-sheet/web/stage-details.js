@@ -29,6 +29,7 @@
     event: 'Events',
   };
   const PIC = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const COUNT_CAP = 20; // the most of one note a fight from a scene brings (stage-state.js sceneCount caps it too)
   const UI = { key: null, saving: false, saveNote: '', saveErr: '',  renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), ok: {}, timers: {} };
 
   const M = () => P.model() || {};
@@ -248,8 +249,13 @@
       const toggle = i.keeper
         ? `<span class="cr hid keeper" title="${i.sure ? 'From a Keeper note: never shown to the players' : 'Checking whether the players may see this…'}"><span>${esc(i.name)}<small>${i.sure ? 'KEEPER · hidden' : 'hidden'}</small></span></span>`
         : `<button type="button" class="cr ${on ? 'on' : 'hid'}" data-showp="${esc(n)}" aria-pressed="${on}" title="${on ? 'Shown: click to hide from the players (stays in the scene)' : 'Hidden: click to show to the players'}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${on ? 'shown' : 'hidden'}</small></span></button>`;
-      const cnt = Math.max(1, v.counts[n] || 1);
-      const times = i.keeper ? '' : `<button type="button" class="npx npn" data-cnt="${esc(n)}" title="How many fight: click to count up (back to 1 after 6)" aria-label="${esc(`${i.name}: ${cnt} in a fight`)}">\u00d7${cnt}</button>`;
+      // how many of this note a fight started here brings in (decision 9; the GM: "what are all those x1"): a PC or a
+      // companion is always one, so none; at one a quiet +; above one - xN + (cap 20), - at 2 back to the quiet +
+      const cnt = Math.max(1, Math.min(COUNT_CAP, v.counts[n] || 1));
+      const party = (M().pcs || []).some((x) => x.note === n) || (M().companions || []).some((x) => x.note === n);
+      const times = i.keeper || party ? '' : cnt > 1
+        ? `<span class="npc2"><button type="button" class="npx" data-cntd="${esc(n)}" title="One fewer in a fight started here" aria-label="${esc(`${i.name}: one fewer`)}">\u2212</button><b title="A fight started here brings in ${cnt}" aria-label="${esc(`${i.name}: ${cnt} in a fight`)}">\u00d7${cnt}</b><button type="button" class="npx" data-cnt="${esc(n)}"${cnt >= COUNT_CAP ? ' disabled' : ''} title="${cnt >= COUNT_CAP ? `${COUNT_CAP} at most` : 'One more in a fight started here'}" aria-label="${esc(`${i.name}: one more`)}">+</button></span>`
+        : `<button type="button" class="npx npn quiet" data-cnt="${esc(n)}" title="More than one of these? A fight started here brings in this many" aria-label="${esc(`${i.name}: more than one in a fight`)}">+</button>`;
       put(n, `<span class="np" data-in="${esc(n)}">${toggle}${times}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene altogether" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
     }
     for (const n of v.things) {
@@ -354,7 +360,8 @@
     if (t.id === 'dUp') SC().putUp(key);
     else if (t.id === 'dDown') SC().takeDown(key);
     else if (t.id === 'dFight') { if (window.StageFight) window.StageFight.start(key); }
-    else if (d.cnt != null) { const n = v.counts[d.cnt] || 1; send({ type: 'sceneCount', key, note: d.cnt, n: n >= 6 ? 1 : n + 1 }); }
+    else if (d.cnt != null) { const n = v.counts[d.cnt] || 1; if (n < COUNT_CAP) send({ type: 'sceneCount', key, note: d.cnt, n: n + 1 }); }
+    else if (d.cntd != null) { const n = v.counts[d.cntd] || 1; if (n > 1) send({ type: 'sceneCount', key, note: d.cntd, n: n - 1 }); }
     else if (t.id === 'dPen') { UI.renaming = true; P.render(); }
     else if (t.id === 'dBackPlace') { send(v.pictureOff ? { type: 'scenePictureOff', key, off: false } : { type: 'sceneBackdrop', key, note: null }); }
     else if (t.id === 'dNoPic') { send({ type: 'scenePictureOff', key, off: true }); }
@@ -440,6 +447,11 @@
 #detail .dhead .rename { font: inherit; font-size: 18px; padding: 2px 6px; }
 #detail .state { font-size: 12px; color: var(--muted); }
 #detail .state.live { color: var(--live); }
+#detail .npc2 { display: inline-flex; align-items: center; gap: 3px; }
+#detail .npc2 b { font-size: 13px; padding: 0 2px; }
+#detail .npx.quiet { opacity: .55; }
+#detail .npx.quiet:hover, #detail .npx.quiet:focus-visible { opacity: 1; }
+#detail .npx:disabled { opacity: .4; cursor: default; }
 #detail .pen, #detail .npx { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 1px 6px; cursor: pointer; }
 #detail .lab { color: var(--muted); font: 600 12px var(--body); margin: 8px 0 4px; display: block; }
 #detail .backrow .bths { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
