@@ -58,7 +58,7 @@ describe('the players door', () => {
     const t = await runSheet();
     const before = await get(t.port, '/api/settings/players-door');
     assert.equal(before.status, 200);
-    assert.deepEqual(JSON.parse(before.text), { on: false, port: null, urls: [], rev: 0 });
+    assert.deepEqual(JSON.parse(before.text), { on: false, port: null, urls: [], serverId: t.serverId, rev: 0 });
     const door = createPlayersDoor({ innerPort: () => t.port });
     assert.equal(door.isOn(), false);
     assert.equal(door.port(), null);

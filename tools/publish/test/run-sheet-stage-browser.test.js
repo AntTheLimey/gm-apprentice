@@ -1749,6 +1749,92 @@ describe('the players\' door switch on the Stage page', { skip: browserSkip() },
     });
   });
 
+  it('a restarted server (a new serverId, revision back at 0) is believed: the tab that showed the door on shows it off', async () => {
+    const run = await start('canticle');
+    await withPage({ width: 1280, height: 720 }, async (page) => {
+      await open(page, run);
+      await page.waitFor('!!document.querySelector("#stage-door-switch")');
+      await tap(page, '#stage-door-switch');
+      await page.waitFor('document.querySelector("#stage-door-switch").checked');
+      await page.evaluate(`(() => {
+        const real = window.fetch;
+        window.fetch = (u, o) => (String(u).includes('players-door') && !(o && o.method)
+          ? Promise.resolve(new Response(JSON.stringify({ on: false, port: null, urls: [], serverId: 'the-new-run', rev: 0 }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+          : real(u, o));
+        window.__part = window.StagePage.parts.find((x) => x.onEvent && String(x.onEvent).includes("'door'"));
+        window.__part.onEvent('hello', { serverId: 'the-new-run' });
+      })()`);
+      await page.waitFor('!document.querySelector("#stage-door-switch").checked && document.querySelector("#stage-door-pill").hidden');
+      // a straggler from the run before is not believed
+      await page.evaluate(`window.__part.onEvent('door', { on: true, port: 1, urls: ['http://10.0.0.1:1/players'], serverId: '${run.serverId}', rev: 9 })`);
+      await new Promise((r) => { setTimeout(r, 300); });
+      assert.strictEqual(await page.evaluate('document.querySelector("#stage-door-switch").checked'), false, 'a state from the previous run is dropped');
+      assert.strictEqual(await page.evaluate('document.querySelector("#stage-door-pill").hidden'), true);
+    });
+  });
+
+  it('a late reply a tab does not accept leaves its open popover alone', async () => {
+    const run = await start('canticle');
+    await withPage({ width: 1280, height: 720 }, async (page) => {
+      await open(page, run);
+      const other = await page.newTab(`${run.base}/stage?probe=1`);
+      await ready(other);
+      await tap(page, '#stage-door-switch');
+      await page.waitFor('document.querySelector("#stage-door-switch").checked && !document.querySelector("#stage-door-pop").hidden');
+      // this tab turns it off, but the answer is held
+      await page.evaluate(`(() => {
+        const real = window.fetch;
+        window.fetch = (u, o) => {
+          if (String(u).includes('players-door') && o && o.method === 'POST') { const p = real(u, o); return new Promise((res) => { window.__held = () => p.then(res); }); }
+          return real(u, o);
+        };
+      })()`);
+      await tap(page, '#stage-door-switch');
+      await page.waitFor('!!window.__held');
+      await page.waitFor('document.querySelector("#stage-door-pill").hidden');
+      // the other tab turns it on again; this tab draws that, and its popover is opened on the link
+      await other.waitFor('!document.querySelector("#stage-door-switch").checked');
+      await tap(other, '#stage-door-switch');
+      await page.waitFor('document.querySelector("#stage-door-switch").checked && !document.querySelector("#stage-door-pill").hidden');
+      await tap(page, '#stage-door-pill');
+      await page.waitFor('!document.querySelector("#stage-door-pop").hidden');
+      await page.evaluate('window.__held()');
+      await new Promise((r) => { setTimeout(r, 400); });
+      assert.strictEqual(await page.evaluate('document.querySelector("#stage-door-pop").hidden'), false, 'the late off answer did not close the popover');
+      assert.strictEqual(await page.evaluate('document.querySelector("#stage-door-switch").checked'), true);
+      await tap(page, '#stage-door-switch');
+      await page.waitFor('!document.querySelector("#stage-door-switch").checked');
+    });
+  });
+
+  it('at 480 wide a door error adds a row to the bar and nothing overlaps the page below', async () => {
+    const run = await start('canticle');
+    await withPage({ width: 480, height: 800 }, async (page) => {
+      await open(page, run);
+      await page.waitFor('!!document.querySelector("#stage-door-switch")');
+      const bar = () => page.evaluate('(() => { const t = document.getElementById("top").getBoundingClientRect(); const g = document.querySelector(".grid3, .read").getBoundingClientRect(); return { barBottom: t.bottom, below: g.top, toph: parseFloat(document.documentElement.style.getPropertyValue("--toph")) }; })()');
+      const before = await bar();
+      assert.ok(before.below >= before.barBottom - 1, `before: ${q(before)}`);
+      await page.evaluate(`(() => {
+        const real = window.fetch;
+        window.fetch = (u, o) => (String(u).includes('players-door') && o && o.method === 'POST'
+          ? Promise.resolve(new Response(JSON.stringify({ error: 'the players\\' door could not be turned on: ' + 'there is no room on this network for it, '.repeat(3) }), { status: 500, headers: { 'Content-Type': 'application/json' } }))
+          : real(u, o));
+      })()`);
+      await tap(page, '#stage-door-switch');
+      await page.waitFor('/did not work/.test(document.querySelector("#stage-door-status").textContent)');
+      await page.waitFor(`document.getElementById("top").getBoundingClientRect().height > ${before.barBottom + 20}`);
+      await page.waitFor('Math.abs(parseFloat(document.documentElement.style.getPropertyValue("--toph")) - document.getElementById("top").getBoundingClientRect().bottom) <= 1');
+      const after = await bar();
+      assert.ok(after.barBottom > before.barBottom, `the bar grew: ${q({ before, after })}`);
+      assert.ok(after.below >= after.barBottom - 1, `nothing overlaps the page below: ${q(after)}`);
+      assert.ok(Math.abs(after.toph - after.barBottom) <= 1, `--toph follows the bar: ${q(after)}`);
+      const b = await box(page, '#stage-door-status');
+      assert.ok(b.left >= 0 && b.right <= 480, `the status inside the window: ${q(b)}`);
+      assert.ok(await page.evaluate('document.documentElement.scrollWidth <= 480'), 'no sideways scroll');
+    });
+  });
+
   it('at 480 wide the top bar wraps: the switch is clickable and the popover sits inside the window', async () => {
     const run = await start('canticle');
     await withPage({ width: 480, height: 800 }, async (page) => {

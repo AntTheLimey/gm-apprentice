@@ -30,7 +30,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
 a { color: var(--lamp); }
 
-.top { display: flex; align-items: center; gap: 12px; height: var(--toph); padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 30; }
+.top { display: flex; align-items: center; gap: 12px; height: auto; min-height: 48px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 30; }
 .top .t { font: 700 17px var(--display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sp { flex: 1; }
 #stage-door { display: inline-flex; align-items: center; gap: 8px; }
@@ -43,7 +43,7 @@ a { color: var(--lamp); }
 .stage-door-status { color: var(--bad); font-size: 12px; min-width: 0; }
 .stage-door-status:empty { display: none; }
 .stage-door-note { color: var(--muted); font-size: 12px; }
-/* a narrow window: the bar wraps onto more rows (the height var follows, so the page below still fits) and the title gives way */
+/* a narrow window: the bar wraps onto more rows (the bar grows with its content and the page measures it into --toph, so the page below still fits) and the title gives way */
 @media (max-width: 700px) {
   :root { --toph: 92px; }
   .top { flex-wrap: wrap; align-content: center; row-gap: 6px; padding-top: 4px; padding-bottom: 4px; }
