@@ -2671,8 +2671,8 @@
     const b = d.beats.find((x) => x.key === f.beat);
     const jots = jotsHTML(d, f);
     // a fight from a Stage scene with no beat (made at the table, or a night with no Plan) has no beat to lose: its
-    // title and jots, never "no longer in the Plan"
-    if (!b && f.scene) return `<div class="cut" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2>${jots}</div>`;
+    // title and jots, never "no longer in the Plan"; a scene fight whose Plan beat has left the Plan says so below
+    if (!b && f.scene && !f.beat) return `<div class="cut" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2>${jots}</div>`;
     if (!b) return `<div class="cut gone" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
     const lit = f.view.lit;
     // `data-fscope`: a redraw puts focus back on a control here, never on its copy in the scene details (redraw.js)

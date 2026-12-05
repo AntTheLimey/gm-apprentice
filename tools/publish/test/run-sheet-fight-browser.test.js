@@ -428,9 +428,8 @@ describe('the run sheet runs a fight', { skip: browserSkip() }, () => {
     });
   });
 
-  // Found porting this test (one run sheet, Task 4): every fight the run sheet starts now has a scene, and gm-fight.js's
-  // cutHTML reads any fight with a scene as one with no beat to lose, so a Plan fight whose beat left the Plan never says so
-  it('a fight whose beat left the Plan still runs', { todo: 'bug: a Stage fight whose Plan beat left the Plan never says "no longer in the Plan" (cutHTML treats a fight with a scene as beat-less)' }, async () => {
+  // every fight the run sheet starts has a scene: one whose Plan beat left the Plan still says so (a bug found porting this)
+  it('a fight whose beat left the Plan still runs', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       const { p } = await started(page, run);
