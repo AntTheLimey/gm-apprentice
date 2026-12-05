@@ -1229,7 +1229,7 @@ describe('Esc and N, from the review of the fixes', { skip: browserSkip() }, () 
     });
   });
 
-  it('D2: N on a status list goes to the Note box, and picks no status', { todo: 'bug: N on a status list does not reach the Note box (the Stage\'s N skips a focused select; the old page\'s J went to its jot box)' }, async () => {
+  it('D2: N on a status list goes to the Note box, and picks no status', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.focusEvents();
