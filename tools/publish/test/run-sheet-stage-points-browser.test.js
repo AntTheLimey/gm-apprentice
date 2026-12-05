@@ -153,10 +153,10 @@ describe('Points to land on the details panel (decision 3)', { skip: browserSkip
       await open(page, run);
       const key = run.road.key;
       await select(page, key);
-      // order in the panel: header, picture behind, crew, in this scene, THEN the points, then the prep text
+      // order in the panel: header, picture behind, Who's here (the crew and the people), THEN the points, then the prep text
       const order = await page.evaluate(`Array.from(document.querySelector('#detail').children, (c) => c.id || c.className)`);
       const at = (id) => order.findIndex((x) => x === id || String(x).split(' ').includes(id));
-      assert.ok(at('dIn') >= 0 && at('dPoints') === at('dIn') + 1, `the points follow In this scene: ${order}`);
+      assert.ok(at('dWho') >= 0 && at('dPoints') === at('dWho') + 1, `the points follow Who's here: ${order}`);
       assert.ok(at('dPrep') > at('dPoints'), `and sit above the prep text: ${order}`);
       assert.deepStrictEqual(await detailPts(page), ['Ada spots the tracks at the gate.|', 'A rider is seen on the ridge.|']);
       assert.strictEqual(await chip(page, key), '2 points');

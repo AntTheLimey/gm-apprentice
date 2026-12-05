@@ -244,7 +244,9 @@ const PIC = /^\/players\/pic\/[0-9a-f]{20}$/;
 const keys = (o) => Object.keys(o).sort();
 
 function checkShape(view, where) {
-  assert.deepEqual(keys(view), VIEW_KEYS, `${where}: view keys`);
+  // Task 9 added `reminder` on purpose (spec 5.7): only while the GM has an End of night reminder up, its text alone
+  assert.deepEqual(keys(view), 'reminder' in view ? [...VIEW_KEYS, 'reminder'].sort() : VIEW_KEYS, `${where}: view keys`);
+  if ('reminder' in view) assert.ok(keys(view.reminder).join() === 'text' && typeof view.reminder.text === 'string' && view.reminder.text, `${where}: reminder ${JSON.stringify(view.reminder)}`);
   assert.ok(['none', 'n1', 'n2', 'n4', 'n6', 'n8', 'n9'].includes(view.layout), `${where}: layout`);
   for (const p of view.panels) {
     assert.deepEqual(keys(p), 'party' in p ? PARTY_PANEL_KEYS : PANEL_KEYS, `${where}: panel keys`);
@@ -873,6 +875,106 @@ describe('a place typed tonight (plan 6a Task 7 / Global Constraints (typed plac
     assert.deepEqual([benPanel(view(s2)).caption, benPanel(view(s2)).backdrop], [typed, null]);
     s2 = act(s2, { type: 'fightEnd', fight: 'tp-f' });
     assert.equal(benPanel(view(s2)).caption, before.panels[0].caption);
+  });
+});
+
+// End of night (spec 5.7, Task 9): the one reminder the GM put up reaches the players as the model's own words for it,
+// and nothing else End of night holds does: not the state's copy of the text, not the reminder's id, not where the GM
+// said a PC ended, a note, nor an award.
+describe('End of night on the players\' screen (Task 9)', () => {
+  const RS = require('../lib/run-sheet/web/state');
+  const { endOfNightFor } = require('../lib/run-sheet/end-of-night');
+  const base = readRunSheet(FIXTURE, S.PLAN, { party: S.PARTY });
+  const model = { ...base, endOfNight: endOfNightFor('coc-7e', { houseRules: '- Luck: roll over it to gain 2D10.' }) };
+  const forbidden = forbiddenList(FIXTURE, base).map((x) => ({ ...x, hit: matcher(x) }));
+  const sandbox = { self: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'players', 'render.js'), 'utf8'), sandbox);
+  const render = sandbox.self.RunSheetPlayersRender.renderPlayers;
+  const view = (s, m = model) => forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId: () => '0'.repeat(20) });
+  let n = 0;
+  const act = (s, a) => RS.reduce(s, { id: `eon-${++n}`, ...a }, new Date(Date.parse('2026-11-20T19:00:00Z') + n * 60000).toISOString());
+  const placed = () => {
+    const gate = model.beats.find((b) => b.title === 'Ashfall Reckoning');
+    return act(RS.emptyState({ stateId: 's', session: 'x', plan: S.PLAN }), { type: 'move', pc: S.NOTES.ADA, to: { beat: gate.key, spot: null, title: gate.title } });
+  };
+  const SECRET = /EONSENTINEL/;
+
+  it("a reminder reaches the players' view as its text only", () => {
+    const s0 = placed();
+    const before = view(s0);
+    assert.ok(!('reminder' in before), 'none until the GM puts one up');
+    for (const r of model.endOfNight.reminders) {
+      // a state saved before the review kept the page's copy of the text: still never sent
+      const s = { ...act(s0, { type: 'remind', item: { id: r.id } }), reminder: { id: r.id, text: `EONSENTINEL-1 ${r.id} the page's copy` } };
+      const v = view(s);
+      checkShape(v, `reminder ${r.id}`);
+      assert.deepEqual(v.reminder, { text: r.text }, 'the model\'s words, never the state\'s');
+      const texts = [JSON.stringify(v), render(v)];
+      for (const t of texts) {
+        assert.doesNotMatch(t, SECRET);
+        assert.ok(!t.includes(`"${r.id}"`), 'no id');
+        for (const x of forbidden) assert.ok(!x.hit(t), `"${x.text}" (${x.why}) reached the players`);
+      }
+      assert.match(render(v), /class="remind"/);
+      // the panels are as they were
+      assert.equal(JSON.stringify({ ...v, reminder: undefined }), JSON.stringify({ ...before, reminder: undefined }));
+      // taken down: the view is the one before
+      assert.deepEqual(view(act(s, { type: 'remind', item: null })), before);
+    }
+    // the House Rules' Luck line is what goes up for Luck
+    assert.equal(view(act(s0, { type: 'remind', item: { id: 'luck', text: '' } })).reminder.text, 'Luck: roll over it to gain 2D10.');
+    // an id the model does not hold, or a system with no reminders, sends nothing
+    assert.deepEqual(view(act(s0, { type: 'remind', item: { id: 'EONSENTINEL-2', text: 'EONSENTINEL-3' } })), before);
+    const dnd = { ...base, endOfNight: endOfNightFor('dnd-5e-2024') };
+    assert.ok(!('reminder' in view(act(s0, { type: 'remind', item: { id: 'luck', text: 'EONSENTINEL-4' } }), dnd)));
+  });
+
+  // Task 9 review, Important 1: the House Rules' Luck line goes through the site's GM-alias rewrite, as the build and the
+  // leak gate read the Overview. A plain link to a withheld NPC, or by a gm_aliases name, read through the model and the
+  // real server, reaches the players as the site prints it: the withheld word, and the NPC's public name.
+  it('a House Rules Luck line naming a withheld NPC or a gm_aliases name reaches the players as the site prints it', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-eon-'));
+    made.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const cfg = path.join(vault, '_meta', 'vault-config.yaml');
+    fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('system: dnd-5e-2024', 'system: coc-7e'));
+    fs.writeFileSync(path.join(vault, 'Campaign Overview.md'), '---\ntype: campaign_overview\n---\n\n## House Rules\n\n- Luck: a blessing from [[Hidden Abbot]] or [[The Pale Courier Two]] restores 1D10.\n');
+    const m = readRunSheet(vault, S.PLAN, { party: S.PARTY });
+    assert.equal(m.endOfNight.reminders[0].text, `Luck: a blessing from ${m.withheldWords.person} or Masked Gilt restores 1D10.`);
+    const picked = pickSession(listSessions(vault), S.SESSION, vault);
+    assert.ok(picked.session, picked.error);
+    const run = createTableServer({ vaultPath: vault, session: picked.session, party: S.PARTY, deps: { delayMs: 20, log: () => {} } });
+    const port = await listenLocal(run.server, 0);
+    try {
+      const st = (await req(port, 'GET', '/api/state')).json;
+      const posted = await req(port, 'POST', '/api/actions', { stateId: st.stateId, base: st.rev, clientId: 'eon', actions: [{ id: 'eon-luck', type: 'remind', item: { id: 'luck' } }] });
+      assert.equal(posted.status, 200, posted.text);
+      const got = await req(port, 'GET', '/api/players/view');
+      assert.equal(got.status, 200);
+      checkShape(got.json, 'the read-path reminder');
+      assert.match(got.json.reminder.text, /Masked Gilt/);
+      for (const t of [got.text, render(got.json)]) {
+        assert.ok(!t.includes('Hidden Abbot'), 'a withheld NPC\'s name');
+        assert.ok(!t.includes('Pale Courier'), 'a gm_aliases name');
+      }
+      // positive control: the GM's own Overview holds both
+      assert.match(fs.readFileSync(path.join(vault, 'Campaign Overview.md'), 'utf8'), /Hidden Abbot.*The Pale Courier Two/);
+    } finally { await run.close(); }
+  });
+
+  it('End of night notes never reach it', () => {
+    const s0 = placed();
+    const before = view(s0);
+    let s = act(s0, { type: 'endSet', where: { [S.NOTES.ADA]: 'EONSENTINEL-5 in the crypt', [S.NOTES.BEN]: 'EONSENTINEL-6' },
+      notes: { [S.NOTES.ADA]: 'EONSENTINEL-7 wounded' }, award: { unit: 'xp', party: 9071, byPc: { [S.NOTES.BEN]: 9072 } } });
+    assert.deepEqual(view(s), before, 'End of night changes nothing on their screen');
+    s = act(s, { type: 'remind', item: { id: 'development', text: 'x' } });
+    const v = view(s);
+    checkShape(v, 'notes and a reminder');
+    for (const t of [JSON.stringify(v), render(v)]) {
+      assert.doesNotMatch(t, SECRET);
+      assert.ok(!t.includes('9071') && !t.includes('9072'), 'no award');
+    }
   });
 });
 
