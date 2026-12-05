@@ -94,11 +94,17 @@
   // Fight that puts the scene's panel up (state.js fightStart) both spend it here, so a fight never leaves the crew
   // planned for a scene the players see (the GM's chip and the players' screen tell one story).
   // `companions` (#982): which of the planned are the party's companions, as the page knows it
-  function spend(s, key, c, companions, at) {
+  // `keepFighters`: a PC ticked into the fight (running or paused) stays where they stand, so the players' turn order never
+  // goes with a panel the crew row moved (Codex review: a crew chip on a scene that is down, or a second tab's queued
+  // scenePc, then ▶). The page says so beforehand with the crew box's words (stage-crew.js refuse). A Fight's own start
+  // spends without it: the PCs it ticked in are the ones it moves.
+  const fighting = (s) => new Set(isObj(s.fight) && Array.isArray(s.fight.rows) ? s.fight.rows.filter((r) => isObj(r) && r.kind === 'pc' && r.in && str(r.note)).map((r) => r.note) : []);
+  function spend(s, key, c, companions, at, keepFighters = false) {
     if (move && c.pcs.length) {
       const to = { ...placeOfKey(key), title: c.name || '' };
       const comp = Array.isArray(companions) ? companions : null;
-      for (const pc of c.pcs) move(s, { pc, to, ...(comp ? { companion: comp.includes(pc) } : {}) }, at);
+      const held = keepFighters ? fighting(s) : new Set();
+      for (const pc of c.pcs) if (!held.has(pc)) move(s, { pc, to, ...(comp ? { companion: comp.includes(pc) } : {}) }, at);
     }
     c.pcs = [];
   }
@@ -256,7 +262,7 @@
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       dropHidden(s, a.key, c, at); // up already, the same: a hidden person is never left on its panel
       if (!c.alone) for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
-      spend(s, a.key, c, a.companions, at);
+      spend(s, a.key, c, a.companions, at, true);
       if (c.backdrop) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
       keepSwitches(s, a.key, c, at);
     },
@@ -399,5 +405,5 @@
     return out;
   }
 
-  return { STAGE_HANDLERS, spendPlan, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
+  return { STAGE_HANDLERS, spendPlan, fighting, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
 }));
