@@ -1012,7 +1012,7 @@
   }
 
   // `now` and `graceMs` (spec 5.8): the record's clock and the vault's grace time; what is put up counts only once it has
-  // stayed up that long. With neither, what is up now counts and the grace is the setting's default.
+  // stayed up that long. With no `now` the wall clock is used; with no `graceMs`, the setting's default.
   function derive(model, state, { now, graceMs = Show.GRACE_MS } = {}) {
     const beats = beatsOf(model, state);
     const byKey = new Map(beats.map((b) => [b.key, b]));
@@ -1184,12 +1184,13 @@
       orphans.push({ kind: 'vitals', key: id, note: m ? m[1] : id, copy: m ? Number(m[2]) : 1, text: '', beatTitle: '', value: { hp, max, conditions } });
     }
 
-    // Up past grace (spec 5.8): a note or a panel key that stayed on the players' screen the grace time. A place also counts
-    // when a panel showing it as its own place did (a Plan beat's place is the model's, which the reducer cannot see).
+    // Up past grace (spec 5.8): a note or a panel key that stayed on the players' screen the grace time. A Plan beat's (or
+    // hub place's) own place, which the reducer cannot name, is kept as `<key>#place` while the panel shows it (no backdrop
+    // over it, Place on panel on): the place counts when that did. A page's derive has no `now`: it gets the wall clock.
     const ownPlace = new Map();
     for (const b of beats) {
-      if (b.place) ownPlace.set(b.key, b.place);
-      for (const sp of b.spots || []) if (sp.note || b.place) ownPlace.set(sp.key, sp.note || b.place);
+      if (b.place) ownPlace.set(b.key + Show.OWN_PLACE, b.place);
+      for (const sp of b.spots || []) if (sp.note || b.place) ownPlace.set(sp.key + Show.OWN_PLACE, sp.note || b.place);
     }
     const upTimes = state.upTimes && typeof state.upTimes === 'object' ? state.upTimes : {};
     const upPastGrace = (note) => Show.stayedUp(state, note, now, graceMs)

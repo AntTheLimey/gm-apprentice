@@ -285,47 +285,73 @@
   // grace time. The default of `vault.run_sheet.counts_after_seconds` (5), in ms; the server passes the vault's own.
   const GRACE_MS = 5000;
 
-  // What is on the players' screen now, from the state alone (the reducer has no model): each panel up by panelUpNow (the
-  // state's own answer to visibleGroups), by its key; the people on it (panelPeople); the PCs standing there unless their
-  // faces are off; and its picture (the backdrop, else the scene's or the night's place for that key) unless Place on panel
-  // is off. A Plan beat's own place is the model's: derive's upPastGrace reads it from the panel's key. Keys are note paths
-  // and panel keys (a beat key, or `<beat>.spot.<hash>`), which never clash.
+  // What is on the players' screen now, from the state alone (the reducer has no model), item for item as players.js draws
+  // a panel:
+  // - each panel up by panelUpNow (the state's own answer to visibleGroups), by its key;
+  // - its people (panelPeople: none when NPCs or All are off), less the party's companions (players.js shows a companion
+  //   only on the party row) and anyone made up at the table (`new:Name`, no note);
+  // - unless the PCs switch is off, the PCs standing there, and the companions standing with them (only beside a PC);
+  // - its backdrop, whatever Place on panel says (players.js draws `asked.backdrop` regardless; Place on panel only takes
+  //   off the scene's own place);
+  // - with no backdrop and Place on panel on, its own place: the night's place beat's note, else `<key>#place`, the token
+  //   for a Plan beat's (or hub place's) own place, which only the model knows (derive's upPastGrace maps it).
+  // Not here: a fight's foe tiles (fight naming is its own, instant), and a backdrop place with no picture that players.js
+  // swaps for the panel's own place (whether a place has a picture is the model's).
+  // Keys are note paths, panel keys (a beat key, or `<beat>.spot.<hash>`) and `#place` tokens, which never clash.
+  const OWN_PLACE = '#place';
   function visibleNotes(s) {
     const panels = s && isObj(s.panels) ? s.panels : {};
     const positions = s && isObj(s.positions) ? s.positions : {};
-    const standing = Object.entries(positions).filter(([, p]) => isObj(p) && !p.off && !p.companion);
+    const placed = Object.entries(positions).filter(([, p]) => isObj(p) && !p.off);
+    const companions = new Set(placed.filter(([, p]) => p.companion).map(([n]) => n));
+    const at = (p) => p.spot || p.beat;
     const keys = new Set(Object.keys(panels));
-    for (const [, p] of standing) if (typeof (p.spot || p.beat) === 'string') keys.add(p.spot || p.beat);
-    const scenes = s && isObj(s.scenes) ? s.scenes : {};
+    for (const [, p] of placed) if (!p.companion && typeof at(p) === 'string') keys.add(at(p));
     const improvised = new Map((s && Array.isArray(s.improvised) ? s.improvised : []).filter((i) => isObj(i) && typeof i.key === 'string').map((i) => [i.key, i]));
     const out = new Set();
     for (const key of keys) {
       if (!panelUpNow(s, key)) continue;
       out.add(key);
       const panel = isObj(panels[key]) ? panels[key] : null;
-      for (const note of panel ? panelPeople(panel) : []) out.add(note);
-      if (!panel || panel.pcsOff !== true) for (const [note, p] of standing) if ((p.spot || p.beat) === key) out.add(note);
+      for (const note of panel ? panelPeople(panel) : []) if (!companions.has(note) && !note.startsWith('new:')) out.add(note);
+      if (!panel || panel.pcsOff !== true) {
+        const pcs = placed.filter(([, p]) => !p.companion && at(p) === key).map(([n]) => n);
+        for (const note of pcs) out.add(note);
+        if (pcs.length) for (const [note, p] of placed) if (p.companion && at(p) === key) out.add(note);
+      }
+      if (panel && typeof panel.backdrop === 'string' && panel.backdrop) { out.add(panel.backdrop); continue; }
       if (panel && panel.placeOff === true) continue;
-      const scene = isObj(scenes[key]) ? scenes[key] : null;
       const i = improvised.get(key);
-      const pic = (panel && panel.backdrop) || (scene && scene.place) || (i && i.place) || null;
-      if (typeof pic === 'string' && pic) out.add(pic);
+      if (i) { if (typeof i.place === 'string' && i.place) out.add(i.place); } else out.add(key + OWN_PLACE);
     }
     return [...out];
   }
 
   // Whether a note (or a panel key) has stayed on the players' screen `graceMs` in all, counting from `since` to `now` while
   // it is still up. No up time known is never past grace: a flash is never offered for publishing (spec 5.8). With no `now`
-  // (a caller with no clock) what is still up counts.
+  // the wall clock is used (a page's derive), never "counts at once".
   const msOf = (t) => (t instanceof Date ? t.getTime() : typeof t === 'number' ? t : Date.parse(t));
+  const upFor = (e, now) => {
+    const done = Number.isFinite(e.ms) ? e.ms : 0;
+    if (!e.since) return done;
+    const open = msOf(now === undefined || now === null ? Date.now() : now) - msOf(e.since);
+    return done + (Number.isFinite(open) && open > 0 ? open : 0);
+  };
   function stayedUp(s, note, now, graceMs = GRACE_MS) {
     const e = s && isObj(s.upTimes) ? s.upTimes[note] : null;
-    if (!isObj(e)) return false;
-    const done = Number.isFinite(e.ms) ? e.ms : 0;
-    if (!e.since) return done >= graceMs;
-    if (now === undefined || now === null) return true;
-    const open = msOf(now) - msOf(e.since);
-    return done + (Number.isFinite(open) && open > 0 ? open : 0) >= graceMs;
+    return isObj(e) && upFor(e, now) >= graceMs;
+  }
+
+  // How long until the first thing on the players' screen now, not yet past grace, passes it (ms, at least 0), or null when
+  // nothing is waiting. The server re-writes the record then, so the last thing put up in a night still reaches it.
+  function nextGraceMs(s, now, graceMs = GRACE_MS) {
+    let next = null;
+    for (const e of Object.values(s && isObj(s.upTimes) ? s.upTimes : {})) {
+      if (!isObj(e) || !e.since) continue;
+      const left = graceMs - upFor(e, now);
+      if (left > 0 && (next === null || left < next)) next = left;
+    }
+    return next;
   }
 
   // The reducer's bookkeeping after every action: what came up starts its clock at `at`, what went down adds its span.
@@ -345,5 +371,5 @@
     }
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, trackUp, GRACE_MS, SHOW_HANDLERS };
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, SHOW_HANDLERS };
 }));

@@ -54,13 +54,32 @@ describe('the grace time (spec 5.8)', () => {
     assert.deepStrictEqual([0, 12, 60, 61, -1, 2.5, 'x'].map(of), [0, 12, 60, 5, 5, 5, 5]);
   });
 
-  it('visibleNotes gives the panel, its people, its picture and the PCs standing there; nothing of a panel taken off', () => {
-    let s = play([[0, standAtGate], [1, picUp], [2, { type: 'show', group: GATE.key, note: 'Characters/NPCs/Guard.md', on: true }]]);
-    assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, 'Characters/NPCs/Guard.md', GATE.key, PIC].sort());
+  it('visibleNotes is what players.js draws: the panel, its people, its picture, the PCs standing there; nothing of a panel taken off', () => {
+    let s = play([[0, standAtGate]]);
+    assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, GATE.key, `${GATE.key}#place`].sort(), 'the Plan beat\'s own place, by its token');
+    s = play([[1, picUp], [2, { type: 'show', group: GATE.key, note: 'Characters/NPCs/Guard.md', on: true }]], s);
+    assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, 'Characters/NPCs/Guard.md', GATE.key, PIC].sort(), 'a picture covers the own place');
     s = play([[3, { type: 'placeOff', group: GATE.key, on: true }], [4, { type: 'panelPart', group: GATE.key, part: 'npcs', on: false }]], s);
-    assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, GATE.key].sort(), 'picture off, NPCs off');
-    s = play([[5, { type: 'panelPart', group: GATE.key, part: 'all', on: false }]], s);
+    assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, GATE.key, PIC].sort(), 'Place on panel off keeps the picture (players.js draws the backdrop); NPCs off');
+    s = play([[5, picDown]], s);
+    assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, GATE.key].sort(), 'no picture, own place off');
+    s = play([[6, { type: 'panelPart', group: GATE.key, part: 'pcs', on: false }]], s);
+    assert.deepStrictEqual(SHOW.visibleNotes(s), [GATE.key], 'PCs off');
+    s = play([[7, { type: 'panelPart', group: GATE.key, part: 'all', on: false }]], s);
     assert.deepStrictEqual(SHOW.visibleNotes(s), [], 'All off');
+  });
+
+  it('a picture shown with Place on panel off is handed over', () => {
+    const s = play([[0, standAtGate], [1, { type: 'placeOff', group: GATE.key, on: true }], [10, picUp], [70, picDown]]);
+    assert.strictEqual(s.upTimes[PIC].ms, 60000);
+    assert.deepStrictEqual(lines(log(s, 80), 'Handouts handed over'), [`- [[${PIC}]]`]);
+  });
+
+  it('a Plan place flashed 1 s and then covered by a picture is not under Places the party went', () => {
+    const s = play([[0, { type: 'openPanel', group: GATE.key, place: GATE.place }], [1, picUp]]);
+    const m = log(s, 60);
+    assert.strictEqual(m.get(R.PLACES_WENT), '');
+    assert.deepStrictEqual(lines(m, 'Handouts handed over'), [`- [[${PIC}]]`], 'the picture stayed');
   });
 
   it('a picture up 2 s is not handed over', () => {
@@ -121,12 +140,14 @@ describe('the grace time (spec 5.8)', () => {
     assert.deepStrictEqual(lines(log(stay, 60), 'Contingencies that fired'), [`- ${CONT.title}`]);
   });
 
-  it('a contingency fought at once fired', () => {
-    const s = play([[0, { type: 'openPanel', group: CONT.key }]]);
-    const fought = { ...s, fights: [{ id: 'f1', scene: CONT.key, rows: [] }] };
-    assert.deepStrictEqual(lines(log(fought, 0), 'Contingencies that fired'), [`- ${CONT.title}`]);
-    const running = { ...s, fight: { id: 'f2', scene: CONT.key, rows: [] } };
-    assert.deepStrictEqual(lines(log(running, 0), 'Contingencies that fired'), [`- ${CONT.title}`]);
+  it('a contingency fought at once fired: a real Fight started in its scene', () => {
+    const Stage = require('../lib/run-sheet/web/stage-state');
+    let s = play([[0, { type: 'openPanel', group: CONT.key }]]);
+    s = RS.reduce(s, { id: `g-${++n}`, type: 'fightStart', beat: CONT.key, scene: CONT.key, scenePrint: Stage.seenPrint(s, CONT.key), title: CONT.title, groups: [CONT.key], rows: [], thresholds: [] }, sec(0));
+    assert.strictEqual(s.fight && s.fight.scene, CONT.key, 'the fight started in the scene');
+    assert.deepStrictEqual(lines(log(s, 0), 'Contingencies that fired'), [`- ${CONT.title}`], 'at once, inside the grace time');
+    s = play([[1, { type: 'closePanel', group: CONT.key }], [2, { type: 'fightEnd', fight: s.fight.id }]], s);
+    assert.deepStrictEqual(lines(log(s, 60), 'Contingencies that fired'), [`- ${CONT.title}`], 'and after the fight ends');
   });
 
   it('the explicit fire action still fires, and only once', () => {
@@ -139,6 +160,21 @@ describe('the grace time (spec 5.8)', () => {
     const m = log(s, 60, { graceMs: 0 });
     assert.deepStrictEqual(lines(m, 'Handouts handed over'), [`- [[${PIC}]]`]);
     assert.deepStrictEqual(lines(m, 'Contingencies that fired'), [`- ${CONT.title}`]);
+  });
+
+  it('with no now, the wall clock: a page\'s derive never counts a thing at once', () => {
+    const t = Date.now();
+    const s = RS.reduce(play([[0, standAtGate]]), { id: `g-${++n}`, ...picUp }, new Date(t).toISOString());
+    assert.strictEqual(RS.derive(model, s).upPastGrace(PIC), false, 'just put up');
+    const old = RS.reduce(play([[0, standAtGate]]), { id: `g-${++n}`, ...picUp }, new Date(t - 6000).toISOString());
+    assert.strictEqual(RS.derive(model, old).upPastGrace(PIC), true, 'up 6 s by the wall clock');
+  });
+
+  it('nextGraceMs: how long until the first thing up passes grace, null when nothing waits', () => {
+    const s = play([[0, standAtGate], [10, picUp]]);
+    assert.strictEqual(SHOW.nextGraceMs(s, sec(12)), 3000, 'the picture, 2 s in (the Gate has been up 12 s)');
+    assert.strictEqual(SHOW.nextGraceMs(s, sec(15)), null);
+    assert.strictEqual(SHOW.nextGraceMs(s, sec(12), 1000), null);
   });
 
   it('derive exposes upPastGrace for a note or a panel', () => {
