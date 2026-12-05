@@ -2858,7 +2858,11 @@ describe('the grace time counts what the players saw', () => {
     const saved = [stateFile, logFile].map((f) => ({ f, text: fs.readFileSync(f), st: fs.statSync(f) }));
     assert.ok(saved[0].text.includes('"since"'), 'the span is open in the saved state');
     await a.close();
-    for (const x of saved) { fs.writeFileSync(x.f, x.text); fs.utimesSync(x.f, x.st.atime, x.st.mtime); }
+    // put back as the crash left them, then touched in the night (a hand edit, a git pull, a sync tool's download time):
+    // the files' times say nothing about when the server last ran; its own stamp does
+    const touched = new Date(Date.now() + 3600 * 1000 - 2000);
+    for (const x of saved) { fs.writeFileSync(x.f, x.text); fs.utimesSync(x.f, touched, touched); }
+    assert.ok(JSON.parse(saved[0].text).aliveAt, 'the server stamped its last write');
     fs.writeFileSync(path.join(tableDir(vault), `${a.stateId}.lock`), JSON.stringify({ pid: 999999, port: 1 }));
     offset = 3600 * 1000; // the next night
     const b = await start(vault, undefined, { deps });

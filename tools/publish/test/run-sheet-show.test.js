@@ -725,3 +725,19 @@ describe('Show the place alone: the clocks and the GM\'s status follow the playe
     assert.equal(Show.hiddenByAlone(model, s, SPOT2), false, '↩: on their screen again');
   });
 });
+
+describe('resumeUp after a crash', () => {
+  it('an open span ends at the server\'s own stamp, capped at the start; with none (an older state) nothing is added', () => {
+    const mk = () => ({ panels: {}, positions: {}, upTimes: { 'Pictures/A.png': { since: '2026-12-05T20:00:00.000Z', ms: 1000 } } });
+    const start = '2026-12-06T20:00:00.000Z';
+    const a = mk();
+    Show.resumeUp(a, start, '2026-12-05T20:00:04.000Z');
+    assert.deepEqual(a.upTimes['Pictures/A.png'], { since: null, ms: 5000 });
+    const b = mk();
+    Show.resumeUp(b, start, null);
+    assert.deepEqual(b.upTimes['Pictures/A.png'], { since: null, ms: 1000 });
+    const c = mk();
+    Show.resumeUp(c, '2026-12-05T20:00:02.000Z', '2026-12-05T20:00:09.000Z');
+    assert.deepEqual(c.upTimes['Pictures/A.png'], { since: null, ms: 3000 }, 'never past the start');
+  });
+});

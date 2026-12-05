@@ -6,7 +6,7 @@
 //
 // State is stored against the reader's keys (beat, spot, point, loot, handout), each with the words
 // it had, so an item whose key the Plan later loses can still be shown (an orphan) and re-attached.
-// `rev`, `stateId`, `recordHash` and `filed` belong to the server: `reduce` never touches them. Keys the page
+// `rev`, `stateId`, `recordHash`, `filed` and `aliveAt` belong to the server: `reduce` never touches them. Keys the page
 // does not know pass through `reduce` and `derive` untouched.
 //
 // The fight (plan 5b) lives here too: fight-math.js holds its pure helpers and fight.js its handlers, which
@@ -700,6 +700,7 @@
     s.stateId = state.stateId;
     s.recordHash = state.recordHash;
     if (has(state, 'filed')) s.filed = state.filed; else delete s.filed;
+    if (has(state, 'aliveAt')) s.aliveAt = state.aliveAt; else delete s.aliveAt;
     return s;
   }
 
@@ -1285,7 +1286,7 @@
     const listed = new Set(handedOver.map((h) => h.note).filter(Boolean));
     for (const h of model.handouts || []) {
       // handed over already (by hand, or its note): its picture is that handout too, never a second line
-      if (has(state.handouts, h.key) || (h.note && listed.has(h.note))) { if (h.pic) listed.add(h.pic); continue; }
+      if (has(state.handouts, h.key) || (h.note && listed.has(h.note))) { if (h.note) listed.add(h.note); if (h.pic) listed.add(h.pic); continue; }
       if (![h.note, h.pic].some((x) => typeof x === 'string' && x && upPastGrace(x))) continue;
       handedOver.push({ key: h.key, text: h.text || '', name: handoutName(h), note: h.note || null });
       if (h.note) listed.add(h.note);

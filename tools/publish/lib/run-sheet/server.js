@@ -592,16 +592,6 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (fileHash === ours || (state.recordHash && fileHash === state.recordHash) || behind) writeRecord(state);
   }
 
-  // The last time a server before this one is known to have run: the later of the state file's and the Table Log's last
-  // writes (null when neither reads). A crash's open spans end there (show.js resumeUp).
-  function lastAliveOf() {
-    let t = null;
-    const seen = (f) => { try { const m = fs.statSync(f).mtimeMs; if (Number.isFinite(m) && (t === null || m > t)) t = m; } catch { /* not there */ } };
-    seen(file);
-    try { const rel = logOf(indexNow()); if (rel) seen(path.join(vaultRoot, ...rel.split('/'))); } catch { /* no log */ }
-    return t;
-  }
-
   // Starts or stops the grace time's clocks on the held state, as one server step (never a page's action).
   function upClocks(step) {
     store.apply({ stateId, actions: [{ type: 'upClocks' }], reduce: (s, a, at) => {
@@ -644,7 +634,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   store.load(); // throws code LOCKED for a session another server holds, IN_CLOUD for a state iCloud took off the disk
   savedRev = store.get().rev; // every rev this server hands out is above it
   // the grace time's clocks run only while a server is up (spec 5.8): what is up restarts its clock now
-  upClocks((s, at) => SHOW.resumeUp(s, at, lastAliveOf()));
+  // a crash's open spans end at the old server's own last stamp (`aliveAt`), never a file's time a sync or an edit can move
+  upClocks((s, at) => SHOW.resumeUp(s, at, typeof s.aliveAt === 'string' ? s.aliveAt : null));
   if (store.broken) {
     const rel = path.relative(vaultRoot, store.broken).split(path.sep).join('/');
     notices.push({ kind: 'state-broken', path: rel, text: `The saved state did not read; it is kept at ${rel} and the sheet starts fresh.` });

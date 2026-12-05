@@ -21,7 +21,9 @@ const { runCommand } = require('../run-command');
 
 // `filed` ({ index, at }) is set by the server once it has filed a no-Plan session (Task 7): a page's PUT never changes
 // it, and once it is set the PUT never changes the session's `title` either (renaming a filed note is wrap-up's).
-const SERVER_KEYS = ['recordHash', 'filed'];
+// `aliveAt` is the server's own stamp of its last state write (every Table Log rewrite is followed by one, with its
+// recordHash): after a crash the grace clocks' open spans end there (show.js resumeUp), never at a file's time.
+const SERVER_KEYS = ['recordHash', 'filed', 'aliveAt'];
 const REV_GAP = 1000;
 const LOCK_FRESH_MS = 60 * 1000;
 const SF_DATALESS = 0x40000000;
@@ -115,6 +117,8 @@ function createStore({
   // state again (the server's recordHash), 'failed' when the write did not land (a retry is scheduled).
   function writeNow() {
     if (!dirty) return 'clean';
+    // the server is alive as it writes: stamped on the state itself, never a change of its own (no rev, no new write)
+    cur = { ...cur, aliveAt: now().toISOString() };
     const snapshot = cur;
     const text = `${JSON.stringify(snapshot, null, 1)}\n`;
     try {
@@ -234,6 +238,7 @@ function createStore({
       rev++;
       cur = own(whole, rev, prev.recordHash);
       if (Object.prototype.hasOwnProperty.call(prev, 'filed')) cur.filed = prev.filed; else delete cur.filed;
+      if (Object.prototype.hasOwnProperty.call(prev, 'aliveAt')) cur.aliveAt = prev.aliveAt; else delete cur.aliveAt;
       if (prev.filed && Object.prototype.hasOwnProperty.call(prev, 'title')) cur.title = prev.title;
       changed();
       return { rev };
