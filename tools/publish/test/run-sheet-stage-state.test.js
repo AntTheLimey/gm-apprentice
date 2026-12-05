@@ -272,10 +272,15 @@ describe('scene state', () => {
 });
 
 describe('sceneSeed', () => {
-  it('writes the whole package once; a hidden person never reaches an open panel', () => {
+  // Codex review, Critical 1 (was: the seed showed the unhidden on an open panel): seeding is the GM's scene data only;
+  // whoever the open panel does not show is held hidden until the GM shows them
+  it('writes the whole package once; nobody reaches an open panel by it', () => {
     let s = act(fresh(), { type: 'openPanel', group: SPOT1 });
     s = act(s, { type: 'sceneSeed', key: SPOT1, people: [GILT, QUIET], hidden: [QUIET], things: ['Items/Lantern.md'], made: 'prep' });
-    assert.deepEqual(s.panels[SPOT1].people, [GILT], 'hidden stays off the panel');
+    assert.deepEqual(s.panels[SPOT1].people, [], 'nobody goes on the panel by a seed');
+    assert.deepEqual([...s.scenes[SPOT1].hidden].sort(), [GILT, QUIET].sort());
+    s = act(s, { type: 'show', group: SPOT1, note: GILT, on: true });
+    assert.deepEqual(s.panels[SPOT1].people, [GILT], 'Show reveals');
     assert.deepEqual(s.scenes[SPOT1].hidden, [QUIET]);
     assert.deepEqual([...s.scenes[SPOT1].people].sort(), [GILT, QUIET].sort());
     assert.deepEqual(s.scenes[SPOT1].things, ['Items/Lantern.md']);

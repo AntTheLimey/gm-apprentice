@@ -176,7 +176,7 @@
     },
     // A prep scene's package, written whole the first time a tab acts on it (Task 10 review): only when the scene has no
     // entry, so a stale tab's seed never re-adds someone another tab removed, and an empty package still makes the entry.
-    // Hidden people are hidden as they arrive: with the panel already open they never reach the players' screen.
+    // Hidden people are hidden as they arrive, and with the panel already open nobody reaches the players' screen by it.
     sceneSeed(s, a, at) {
       if (!str(a.key)) return;
       if (isObj(s.scenes) && isObj(s.scenes[a.key])) return;
@@ -193,9 +193,13 @@
       }
       // a scene that is already a note: the package seeded is the one saved, so only later edits read as unsaved
       if (str(a.savedTo)) { c.savedTo = a.savedTo; c.savedRev = fingerprint(c); }
+      // the GM's scene data only (Codex review, Critical 1): seeded into a panel already up (a Fight put it up), nobody goes
+      // on the players' screen by it, nor its picture. Whoever the panel does not show is held hidden, as sceneAdd holds one
+      // added while up: Show, ▶ or the arrow back reveal them, never a rename or any other first edit
       if (!isUp(s, a.key)) return;
-      for (const n of c.people) if (!c.hidden.includes(n)) SH.show(s, { group: a.key, note: n, on: true }, at);
-      if (c.backdrop) { SH.backdrop(s, { group: a.key, note: c.backdrop }, at); SH.placeOff(s, { group: a.key, on: false }, at); }
+      const panel = s.panels[a.key];
+      const on = Array.isArray(panel.people) ? panel.people : [];
+      for (const n of c.people) if (!on.includes(n)) add(c.hidden, n);
     },
     sceneBackdrop(s, a, at) {
       if (!str(a.key)) return;

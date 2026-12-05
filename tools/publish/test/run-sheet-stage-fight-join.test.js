@@ -470,3 +470,34 @@ describe('a Fight from a scene never names someone the players are kept from see
     assert.ok(!wyrmNamed(state));
   });
 });
+
+// Codex review, Critical 1: a Fight from a Plan scene never touched puts its panel up with nobody on it; the GM makes a foe
+// Undetected and pauses; renaming the scene then seeds the Plan's package. The seed is the GM's scene data only: nobody
+// goes on the players' panel by it, and the foe stays off their screen.
+describe('renaming a scene a fight put up shows nobody new on the players\' panel', () => {
+  const ASH = model.beats[0];
+  const VENN_NOTE = VENN;
+  it('the undetected foe stays off the panel after the rename', () => {
+    const s0 = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    const tab = stagePage(s0);
+    assert.ok(tab.start(ASH.key), JSON.stringify(tab.notes));
+    let { state } = serve(s0, tab.sent);
+    assert.ok(state.fight && state.panels[ASH.key] && state.panels[ASH.key].open, 'the fight put the scene\'s panel up');
+    assert.equal(state.scenes && state.scenes[ASH.key], undefined, 'a scene the table never touched');
+    const row = state.fight.rows.find((r) => r.note === VENN_NOTE);
+    assert.ok(row, 'Venn is in the fight');
+    state = act(state, { type: 'detect', fight: state.fight.id, row: row.id, on: false });
+    state = act(state, { type: 'fightPause', on: true });
+    const before = JSON.stringify(view(state));
+    assert.ok(!/Brother Venn/.test(before), 'positive control: not on the players\' screen before');
+    // the page's rename: its seed (stage-scenes.js seed, the model's package), then the name
+    const m = model.scenes.find((x) => x.key === ASH.key);
+    state = act(state, { type: 'sceneSeed', key: ASH.key, made: 'prep', people: m.people.map((p) => p.note).filter(Boolean), hidden: (m.hidden || []).slice(), things: [], backdrop: m.backdrop || null, ...(m.place ? { place: m.place } : {}) });
+    state = act(state, { type: 'sceneName', key: ASH.key, name: 'The Ash Field' });
+    const v = view(state);
+    assert.ok(!/Brother Venn/.test(JSON.stringify(v)), JSON.stringify(v.panels.map((p) => p.people)));
+    assert.equal(JSON.stringify(v), before, 'the rename changes nothing on the players\' screen');
+    assert.ok(state.scenes[ASH.key].people.includes(VENN_NOTE), 'still in the GM\'s scene');
+    assert.ok(state.scenes[ASH.key].hidden.includes(VENN_NOTE), 'held hidden until the GM shows them');
+  });
+});
