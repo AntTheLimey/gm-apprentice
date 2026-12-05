@@ -919,9 +919,9 @@ describe('stat boxes keep the mouse and the keyboard', { skip: browserSkip() }, 
 
   // final review P4.2: the words are seen at every width, a narrow row's too, on the row's second line. One run sheet,
   // Task 4: the old page's fold states retired; the Stage's are 1100 (the page folds the left column) and 1449 (none)
-  // bug (one run sheet, Task 4): the Stage's order scrolls in its own box at 1100 x 762; the max box clicked at the box's
-  // bottom edge leaves its row's second line, with the words, below the scroll and under the acting panel
-  it('a bad number\'s words are on screen beside its row, at 1100 and 1449', { todo: 'bug: a bad number\'s words on a row at the foot of the order\'s scroll lie out of sight (under the acting panel)' }, async () => {
+  // the Stage's order scrolls in its own box at 1100 x 762: a row at its foot brings its second line, with the words, up
+  // from under the acting panel (a bug found porting this)
+  it('a bad number\'s words are on screen beside its row, at 1100 and 1449', async () => {
     const run = await start();
     await withPage({ width: 1100, height: 762 }, async (page) => {
       await page.focusEvents();

@@ -3135,6 +3135,11 @@
     if (on && r) ui.bad[key] = { words: t.value, was: shown(r, f) }; else delete ui.bad[key];
     if (on) t.setAttribute('aria-invalid', 'true'); else t.removeAttribute('aria-invalid');
     syncLine2(t.dataset[f]);
+    // the words are seen: a row at the foot of the order's scroll brings its second line up from under the acting panel
+    if (on) {
+      const l2 = document.querySelector(`#side ol.to > li[data-row2="${CSS.escape(t.dataset[f])}"]`);
+      if (l2) l2.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
   // Enter in a row's damage box (or on its hit location list): the entry applied, or refused with its reason.
   function enterBox(t) {
