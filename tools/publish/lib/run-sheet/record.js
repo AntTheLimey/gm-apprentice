@@ -71,8 +71,13 @@ function render(sections) {
   return sections.map(({ title, text }) => (text ? `## ${title}\n\n${text}\n` : `## ${title}\n`)).join('\n');
 }
 
-function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) {
-  const d = RS.derive(model, state);
+// `now` and `graceMs` (spec 5.8, flicking isn't an event): the time it is written and the vault's grace time
+// (`vault.run_sheet.counts_after_seconds`). A place, handout, map, picture or contingency put up counts only once it has
+// stayed on the players' screen that long; the server passes both.
+// `backdropSeen`: the players' view's own decision for a backdrop (players.js backdropJudge), so a picture the screen refuses,
+// or an own place it did not draw (a blank panel), never counts; without it neither a backdrop nor any own place counts.
+function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, graceMs, backdropSeen } = {}) {
+  const d = RS.derive(model, state, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
   const bullets = (items) => items.map((t) => `- ${t}`).join('\n');
   const sec = {};
   const beatByKey = new Map(d.beats.map((b) => [b.key, b]));
@@ -88,7 +93,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
 
   // Everyone left unplaced is "not placed", but only when someone was placed: a GM who touched
   // nothing gets a bare section, never a made-up "everyone at beat 1".
-  const anyPlaced = d.whereEnded.some((w) => w.status !== 'unplaced' || w.text);
+  const anyPlaced = d.whereEnded.some((w) => w.status !== 'unplaced' || w.text || w.note);
   sec['Last placed at the table'] = bullets(d.whereEnded.filter((w) => anyPlaced).map((w) => {
     let at;
     if (w.text) at = one(w.text);
@@ -96,7 +101,10 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
     else if (w.status === 'gone') at = one(w.title);
     else if (w.place) at = `${placeLink(w.place)}${w.spotName ? ` (${one(w.spotName)})` : ''}`;
     else at = one(w.title);
-    return `${link(w.pc)}: ${at}`;
+    // End of night's words (spec 5.7): where the GM said, and his note, are the GM's word, which wrap-up writes as it is;
+    // the plain placing stays a hint
+    const words = [at, one(w.note)].filter(Boolean).join('; ');
+    return `${link(w.pc)}: ${words}${w.text || w.note ? " (the GM's word)" : ''}`;
   }));
 
   // The scenes on the players' screen when this was last written, and the GM's own Stop here mark if he made one.
@@ -153,12 +161,14 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   // even if they left, or a fight was fought there (Fight here). reveal_scan reads these links and offers to
   // publish an unpublished place: the players have seen it (Ant, Task 7 fix round 1, review I2).
   const visited = (state && state.visited) || {};
-  // a place put up on the players' screen as its own panel (#914) has been seen too
-  const shown = (state && state.shownEver) || {};
+  // a place put up on the players' screen as its own panel (#914) has been seen too, once it stayed up the grace time
+  // (spec 5.8): a flash is never offered for publishing. shownEver itself stays instant (the players' names, fight naming).
+  const shownEver = (state && state.shownEver) || {};
+  const shown = (note) => Boolean(shownEver[note]) && d.upPastGrace(note);
   const fought = new Set([...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].map((f) => f && f.beat));
   sec['Improvised beats'] = bullets(d.improvised.map((i) => {
     if (i.newPlace) return `${NEW_PLACE} ${one(i.title)}`;
-    if (typeof i.place === 'string' && i.place && (visited[i.key] || fought.has(i.key) || shown[i.place])) return placeLink(i.place);
+    if (typeof i.place === 'string' && i.place && (visited[i.key] || fought.has(i.key) || shown(i.place))) return placeLink(i.place);
     return one(i.title);
   }));
   // Places the party went: a Plan beat's place, a hub spot's note, a known place's own beat. A place typed tonight
@@ -183,7 +193,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   for (const b of beatByKey.values()) {
     if (!b || b.newPlace) continue;
     for (const note of [b.place, ...(b.spots || []).map((sp) => sp && sp.note)]) {
-      if (typeof note === 'string' && note && shown[note]) went.push({ note, at: typeof shown[note] === 'string' ? shown[note] : '' });
+      if (typeof note === 'string' && note && shown(note)) went.push({ note, at: typeof shownEver[note] === 'string' ? shownEver[note] : '' });
     }
   }
   went.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
@@ -247,7 +257,21 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   sec[VITALS] = rows.length ? `${vitalsHead(cols)}\n${rows.join('\n')}` : '';
 
   // Each non-empty line the GM typed is one bullet, so a typed `## ` never makes a section.
-  sec.Advancement = bullets(lf(d.advancement).split('\n').map((l) => l.trim()).filter(Boolean));
+  // End of night's award box (spec 5.7): the party's amount for every PC, a PC's own amount over it, one line a PC;
+  // an older state's typed text is kept below, a line a bullet
+  const award = d.award;
+  const awarded = [];
+  if (award) {
+    const unit = award.unit === 'cp' ? 'cp' : 'XP';
+    const byPc = award.byPc && typeof award.byPc === 'object' ? award.byPc : {};
+    const num = (v) => typeof v === 'number' && Number.isFinite(v);
+    const pcs = (model.pcs || []).map((p) => p.note);
+    for (const pc of [...pcs, ...Object.keys(byPc).filter((k) => !pcs.includes(k))]) {
+      const n = num(byPc[pc]) ? byPc[pc] : num(award.party) ? award.party : null;
+      if (n !== null) awarded.push(`${link(pc)}: ${n} ${unit}`);
+    }
+  }
+  sec.Advancement = bullets([...awarded, ...lf(d.advancement).split('\n').map((l) => l.trim()).filter(Boolean)]);
 
   return render(TABLE_LOG_SECTIONS.map((title) => ({ title, text: sec[title] || '' })));
 }

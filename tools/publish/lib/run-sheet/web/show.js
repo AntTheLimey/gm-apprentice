@@ -281,5 +281,129 @@
     return Array.isArray(panel.people) ? panel.people.filter((x) => typeof x === 'string' && x) : [];
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, SHOW_HANDLERS };
+  // Flicking isn't an event (one run sheet spec 5.8): something put up counts for the record only once it has stayed up the
+  // grace time. The default of `vault.run_sheet.counts_after_seconds` (5), in ms; the server passes the vault's own.
+  const GRACE_MS = 5000;
+
+  // What a backdrop note (not a picture file, not a place typed tonight) is to the players, one rule for players.js (which
+  // draws it) and derive (which counts it): a showable map (never the GM half of a pair), else a handout the player site
+  // publishes, else a place; the model's entry for it (`portrait`, `name`, `named`, `withheld`), or null when the players'
+  // screen never puts it up.
+  const GM_SUFFIX = /\s*\(GM\)\s*$/i;
+  const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+  const own = (o, k) => Boolean(o) && Object.prototype.hasOwnProperty.call(o, k);
+  function backdropInfo(model, note) {
+    if (typeof note !== 'string' || !note || PICTURE.test(note)) return null;
+    const m = model || {};
+    const gmMaps = new Set((m.mapPairs || []).map((x) => x && x.gm));
+    if ((m.showableMaps || []).includes(note) && !gmMaps.has(note) && !GM_SUFFIX.test(stemOf(note))) return (m.mapNotes || {})[note] || null;
+    if ((m.showableDocs || []).includes(note) && !GM_SUFFIX.test(stemOf(note))) return (m.docNotes || {})[note] || null;
+    // a place the Plan names, else any place in the vault a group can be moved to; a map is a place only as a showable map
+    const n = own(m.notes, note) ? m.notes[note] : (own(m.placeNotes, note) ? m.placeNotes[note] : null);
+    return n && n.docType !== 'map' && String(n.type || '').toLowerCase() === 'location' ? n : null;
+  }
+
+  // What is on the players' screen now, from the state alone (the reducer has no model), item for item as players.js draws
+  // a panel:
+  // - each panel up by panelUpNow (the state's own answer to visibleGroups), by its key;
+  // - its people (panelPeople: none when NPCs or All are off), less the party's companions (players.js shows a companion
+  //   only on the party row) and anyone made up at the table (`new:Name`, no note);
+  // - unless the PCs switch is off, the PCs standing there, and the companions standing with them (only beside a PC);
+  // - its backdrop, whatever Place on panel says (players.js draws `asked.backdrop` regardless; Place on panel only takes
+  //   off the scene's own place). players.js may draw the backdrop itself, the panel's own place in its stead (a note
+  //   with no picture), or nothing (a refused picture): that decision needs the vault, so with Place on panel on the own
+  //   place behind it is kept too, as `<key>#place|<backdrop>`, and derive counts whichever the players' view's own
+  //   decision says was drawn (players.js backdropJudge), neither without one;
+  // - with no backdrop and Place on panel on, its own place, as `<key>#place` (a Plan beat's, a hub place's or the night's
+  //   place beat's: derive maps it from the beat, and counts it only when the players' view drew it: a withheld or
+  //   unnamed place with no picture is a blank panel).
+  // Not here: a fight's foe tiles (fight naming is its own, instant). players.js also keeps a pictureless backdrop that is
+  // the place a pre-#914 Fight here put behind the panel (`fight.backdrop`, older states only): the judge calls it
+  // 'caption', so neither it nor the own place behind it counts, the safe way (a place left out, never one added).
+  // Keys are note paths, panel keys (a beat key, or `<beat>.spot.<hash>`) and `#place` tokens, which never clash.
+  const OWN_PLACE = '#place';
+  function visibleNotes(s) {
+    const panels = s && isObj(s.panels) ? s.panels : {};
+    const positions = s && isObj(s.positions) ? s.positions : {};
+    const placed = Object.entries(positions).filter(([, p]) => isObj(p) && !p.off);
+    const companions = new Set(placed.filter(([, p]) => p.companion).map(([n]) => n));
+    const at = (p) => p.spot || p.beat;
+    const keys = new Set(Object.keys(panels));
+    for (const [, p] of placed) if (!p.companion && typeof at(p) === 'string') keys.add(at(p));
+    const out = new Set();
+    for (const key of keys) {
+      if (!panelUpNow(s, key)) continue;
+      out.add(key);
+      const panel = isObj(panels[key]) ? panels[key] : null;
+      for (const note of panel ? panelPeople(panel) : []) if (!companions.has(note) && !note.startsWith('new:')) out.add(note);
+      if (!panel || panel.pcsOff !== true) {
+        const pcs = placed.filter(([, p]) => !p.companion && at(p) === key).map(([n]) => n);
+        for (const note of pcs) out.add(note);
+        if (pcs.length) for (const [note, p] of placed) if (p.companion && at(p) === key) out.add(note);
+      }
+      const back = panel && typeof panel.backdrop === 'string' && panel.backdrop ? panel.backdrop : null;
+      if (back) out.add(back);
+      if (panel && panel.placeOff === true) continue;
+      out.add(back ? `${key}${OWN_PLACE}|${back}` : key + OWN_PLACE);
+    }
+    // A PC whose position kept a place's key (`spot`) stands on that place's panel only in a hub; in a beat of one place
+    // players.js draws them on the beat's own panel (groupsOf's standsAt), which the reducer cannot tell from the state.
+    // So the beat's own place is kept as well, as `<beat>#place~`, while that panel is not taken off and shows its place
+    // (no backdrop, Place on panel on); derive counts it only for a beat that is no hub, and a hub place's token only for
+    // a hub. A beat panel already up counts by its own `<beat>#place` above.
+    for (const [, p] of placed) {
+      if (p.companion || typeof p.spot !== 'string' || !p.spot || p.spot === p.beat || typeof p.beat !== 'string') continue;
+      const b = isObj(panels[p.beat]) ? panels[p.beat] : null;
+      if (out.has(p.beat) || (b && (b.hidden === true || b.allOff === true || b.placeOff === true || (typeof b.backdrop === 'string' && b.backdrop)))) continue;
+      out.add(`${p.beat}${OWN_PLACE}~`);
+    }
+    return [...out];
+  }
+
+  // Whether a note (or a panel key) has stayed on the players' screen `graceMs` in all, counting from `since` to `now` while
+  // it is still up. No up time known is never past grace: a flash is never offered for publishing (spec 5.8). With no `now`
+  // the wall clock is used (a page's derive), never "counts at once".
+  const msOf = (t) => (t instanceof Date ? t.getTime() : typeof t === 'number' ? t : Date.parse(t));
+  const upFor = (e, now) => {
+    const done = Number.isFinite(e.ms) ? e.ms : 0;
+    if (!e.since) return done;
+    const open = msOf(now === undefined || now === null ? Date.now() : now) - msOf(e.since);
+    return done + (Number.isFinite(open) && open > 0 ? open : 0);
+  };
+  function stayedUp(s, note, now, graceMs = GRACE_MS) {
+    const e = s && isObj(s.upTimes) ? s.upTimes[note] : null;
+    return isObj(e) && upFor(e, now) >= graceMs;
+  }
+
+  // How long until the first thing on the players' screen now, not yet past grace, passes it (ms, at least 0), or null when
+  // nothing is waiting. The server re-writes the record then, so the last thing put up in a night still reaches it.
+  function nextGraceMs(s, now, graceMs = GRACE_MS) {
+    let next = null;
+    for (const e of Object.values(s && isObj(s.upTimes) ? s.upTimes : {})) {
+      if (!isObj(e) || !e.since) continue;
+      const left = graceMs - upFor(e, now);
+      if (left > 0 && (next === null || left < next)) next = left;
+    }
+    return next;
+  }
+
+  // The reducer's bookkeeping after every action: what came up starts its clock at `at`, what went down adds its span.
+  function trackUp(s, at) {
+    if (!at || !Number.isFinite(msOf(at))) return;
+    if (!isObj(s.upTimes)) s.upTimes = {};
+    const up = new Set(visibleNotes(s));
+    for (const note of up) {
+      const e = s.upTimes[note];
+      if (!isObj(e)) s.upTimes[note] = { since: at, ms: 0 };
+      else if (!e.since) e.since = at;
+    }
+    for (const [note, e] of Object.entries(s.upTimes)) {
+      if (up.has(note) || !isObj(e) || !e.since) continue;
+      const span = msOf(at) - msOf(e.since);
+      s.upTimes[note] = { since: null, ms: (Number.isFinite(e.ms) ? e.ms : 0) + (Number.isFinite(span) && span > 0 ? span : 0) };
+    }
+  }
+
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));
