@@ -111,6 +111,8 @@ function present(model, { index }) {
     for (const a of b.arrivals || []) addHtml(a, ['text'], index, true);
     for (const f of b.foes || []) addFoeHtml(f, index);
   }
+  // a scene's treasure (One run sheet, Task 5), links as links on its details
+  for (const sc of m.scenes || []) for (const t of sc.treasure || []) addHtml(t, ['text'], index, true);
   for (const p of m.prep || []) addHtml(p, ['md'], index, false);
   if (typeof m.threads === 'string') m.threadsHtml = toHtml(m.threads, index);
   // the Scene cell too: a link there reads as the place's name (audit S5), never `[[The Loop]]`

@@ -1,12 +1,17 @@
 // The Stage's details pane (the Stage plan, Task 11), a part of stage-main.js. It draws #detail for the scene chosen in
 // the Scenes list (`StagePage.selected()`), and reads the scene through `window.StageScenes` (stage-scenes.js).
 //
-// From the top: a preview of what the players will see (a scene not up only: the picture behind, the faces, the name),
-// the header (the name with ✎, On their screen / Not shown yet, ▶ / ■), the picture behind (the scene's own pictures
-// first, "Find another picture…" over the whole vault, the current one outlined, Back to the place), the crew (every PC
-// and companion: here, at another scene, or on no scene; a click moves; All here / None; who is on no scene), In this
-// scene (the add box over the whole vault; everything grouped by kind; people show or hide with a click and stay in the
-// scene, anything leaves with ×), then the prep text (the place's own, then the beat's When, Who, If they…, ...).
+// From the top, in the spec's order (One run sheet 5.2): a preview of what the players will see (#dPrev, a scene not up
+// only: the picture behind, the faces, the name); the header (#dHead: the name with ✎, On their screen / Not shown yet,
+// ▶ / ■, ⤢ Show the place alone, ⚔ Fight here, ⋯ with Delete on a scene made at the table, Read the whole scene →; no
+// Save: saving is the apprentice's job); the picture behind (#dBehind: the scene's own pictures first, "Find another
+// picture…" over the whole vault, the current one outlined, Back to the place); Who's here (#dWho: the crew, every PC and
+// companion here, at another scene or on no scene, a click moves, All here / None; then the people and things grouped
+// by kind, people show or hide with a click and stay in the scene, a person's known-as name and a foe's prep note
+// read-only, Unmask on a disguised person, anything leaves with ×; + Add anyone or anything… at the foot); Points to
+// land (#dPoints); Threads here (#dThreads); the prep text, all open (#dPrep: the place's own, then the beat's When, Who,
+// If they…, ...); Treasure (#dTreasure, read-only); GM notes (#dGm, a closed fold); Notes (n) (#dNotes, a closed fold of
+// tonight's notes under this scene, each with ✕, two clicks).
 //
 // Safety: a note or picture the search marks Keeper, a withheld note, and a picture nobody has vouched for yet are never
 // offered as Show or as a picture behind. A Keeper person added from the add box goes in hidden.
@@ -30,7 +35,9 @@
   };
   const PIC = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
   const COUNT_CAP = 20; // the most of one note a fight from a scene brings (stage-state.js sceneCount caps it too)
-  const UI = { key: null, renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), ok: {}, timers: {} };
+  const UI = { key: null, renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), ok: {}, timers: {},
+    folds: {}, unmaskAsk: null, more: false, arm: null };
+  const ARM_MS = 4000; // a two-click ✕ or Delete waits this long for its second click
 
   const M = () => P.model() || {};
   const S = () => P.state() || {};
@@ -204,7 +211,13 @@
     const canAlone = v.alone || (here && pickable(here));
     const alone = !canAlone ? '' : `<button type="button" class="pill" id="dAlone" aria-pressed="${v.alone}" title="${v.alone ? 'Show the people on the players\' screen again' : 'Show only the place\'s picture, over everything (the people stay in the scene)'}">${v.alone ? '↩ Show the people again' : '⤢ Show the place alone'}</button>`;
     const fight = `<button type="button" class="pill" id="dFight" ${S().fight ? 'disabled' : ''} title="${S().fight ? 'A fight is running' : 'Start a fight with the PCs here and the people shown: the beat\'s planned foes are offered, not added'}">\u2694 Fight here</button>`;
-    return `<div class="dhead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}${alone}${fight}</div>`;
+    // ⋯ holds Delete, on a scene made at the table, once StageScenes.remove is there (One run sheet, Task 7)
+    const canDelete = SC().made(v.key) === 'table' && typeof SC().remove === 'function';
+    const del = UI.arm === `del:${v.key}`;
+    const more = !canDelete ? '' : `<button type="button" class="pill sm" id="dMore" aria-expanded="${UI.more}" title="More for this scene" aria-label="More for this scene">⋯</button>${UI.more ? `<button type="button" class="pill sm${del ? ' arm' : ''}" id="dDelete" title="${del ? 'Click again to delete this scene' : 'Delete this scene made at the table (two clicks)'}">${del ? 'Delete? Click again' : 'Delete'}</button>` : ''}`;
+    const read = window.StageRead && window.StageRead.has && window.StageRead.has(v.key)
+      ? '<button type="button" class="pill sm" id="dReadAll" title="Read this scene\'s own section in Read; Table brings you back here">Read the whole scene →</button>' : '';
+    return `<div class="dhead" id="dHead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}${alone}${fight}${more}${read}</div>`;
   }
   function thumb(p, current) {
     const i = info(p);
@@ -212,7 +225,7 @@
   }
   function behindRow(v, current) {
     const own = uniq([v.place].concat(v.things, v.backdrop ? [v.backdrop] : [])).filter(pickable);
-    let h = `<div class="backrow"><span class="lab">Picture behind</span><div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
+    let h = `<div class="backrow" id="dBehind"><span class="lab">Picture behind</span><div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
     const placePic = v.place && pickable(v.place);
     if (placePic) {
       if (v.backdrop || v.pictureOff) h += `<button type="button" class="pill sm" id="dBackPlace">Back to the place</button>`;
@@ -237,7 +250,7 @@
       return `<button type="button" class="cr ${st}" data-crew="${esc(p.note)}" aria-pressed="${here}" title="${esc(tip)}">${p.portrait ? `<img src="${esc(picUrl(p.portrait))}" alt="">` : ''}<span>${esc(window.RunSheetFightMath.shortName(p.name))}${p.comp ? '<i> (companion)</i>' : ''}<small>${here ? 'here' : at ? `at ${esc(SC().name(at))}` : 'no scene'}</small></span></button>`;
     };
     const loose = onNoScene();
-    return `<div class="crewrow" id="dCrew"><span class="lab">The crew</span>${crew.map(btn).join('')}<span class="sp"></span><button type="button" class="pill sm" id="dAll">All here</button><button type="button" class="pill sm" id="dNone">None</button></div>`
+    return `<div class="crewrow" id="dCrew"><span class="lab">PCs</span>${crew.map(btn).join('')}<span class="sp"></span><button type="button" class="pill sm" id="dAll">All here</button><button type="button" class="pill sm" id="dNone">None</button></div>`
       + `<p class="placed ${loose.length ? 'miss' : 'ok'}" id="dLoose">${loose.length ? `On no scene: <b>${loose.map((p) => esc(window.RunSheetFightMath.shortName(p.name))).join(', ')}</b>` : 'Every PC is on a scene.'}</p>`;
   }
   function inScene(v) {
@@ -257,7 +270,10 @@
       const times = i.keeper || party ? '' : cnt > 1
         ? `<span class="npc2"><button type="button" class="npx" data-cntd="${esc(n)}" title="One fewer in a fight started here" aria-label="${esc(`${i.name}: one fewer`)}">\u2212</button><b title="A fight started here brings in ${cnt}" aria-label="${esc(`${i.name}: ${cnt} in a fight`)}">\u00d7${cnt}</b><button type="button" class="npx" data-cnt="${esc(n)}"${cnt >= COUNT_CAP ? ' disabled' : ''} title="${cnt >= COUNT_CAP ? `${COUNT_CAP} at most` : 'One more in a fight started here'}" aria-label="${esc(`${i.name}: one more`)}">+</button></span>`
         : `<button type="button" class="npx npn quiet" data-cnt="${esc(n)}" title="More than one of these? A fight started here brings in this many" aria-label="${esc(`${i.name}: more than one in a fight`)}">+</button>`;
-      put(n, `<span class="np" data-in="${esc(n)}">${toggle}${times}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene altogether" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
+      const own = modelPerson(v, n);
+      const aka = own && own.knownAs ? `<i class="aka" title="What the Plan calls them here">known as ${esc(own.knownAs)}</i>` : '';
+      const pnote = own && own.prepNote ? `<span class="pnote" title="From prep: fill it in before a fight">${esc(own.prepNote)}</span>` : '';
+      put(n, `<span class="np${pnote ? ' wide' : ''}" data-in="${esc(n)}">${toggle}${aka}${times}${unmaskBtn(v, n)}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene altogether" aria-label="Take ${esc(i.name)} out of the scene">×</button>${pnote}</span>`);
     }
     for (const n of v.things) {
       const i = info(n);
@@ -275,8 +291,38 @@
       }).join('') || '<span class="none">Nothing by that name.</span>'}</div>`;
     }
     const kinds = KINDS.filter((k) => groups[k]);
-    return `<div class="inscene" id="dIn"><div class="ishead"><span class="lab">In this scene</span><input id="addQ" class="q" placeholder="+ Add anyone or anything…" value="${esc(UI.addQ)}" autocomplete="off" aria-label="Add anyone or anything to this scene"></div>${results}`
-      + `${kinds.map((k) => `<div class="kgrp" data-kind="${esc(k)}"><span class="kl">${esc(k)}</span><div class="kchips">${groups[k].join('')}</div></div>`).join('') || '<p class="none">Nothing in it yet.</p>'}</div>`;
+    return `<div class="inscene" id="dIn">${kinds.map((k) => `<div class="kgrp" data-kind="${esc(k)}"><span class="kl">${esc(k)}</span><div class="kchips">${groups[k].join('')}</div></div>`).join('') || '<p class="none">Nobody else here yet.</p>'}`
+      + `<div class="ishead"><input id="addQ" class="q" placeholder="+ Add anyone or anything…" value="${esc(UI.addQ)}" autocomplete="off" aria-label="Add anyone or anything to this scene"></div>${results}</div>`;
+  }
+  // Who's here (2.8): the crew row and In this scene, merged: PCs first, then people and things, + Add at the foot
+  const whosHere = (v) => `<div class="who" id="dWho"><p class="lab">Who's here</p>${crewRow(v)}${inScene(v)}</div>`;
+  // The model's entry for a person in this scene (its known-as name and prep note), when the scene has one
+  const modelPerson = (v, n) => ((v.m && v.m.people) || []).find((x) => x.note === n) || null;
+  // Unmask (5.4, 2.6): only on a person whose note has a true name; the first click asks in place, ✓ sends the run
+  // sheet's `unmask`; unmasked (tonight or carried from an earlier session), "Unmasked · undo" masks them again
+  const unmaskOf = (n) => { const x = (M().notes || {})[n]; return x && x.unmask && x.unmask.name ? x.unmask : null; };
+  const unmaskedNow = (n) => { const d = P.derived ? P.derived() : null; return Boolean(d && (d.unmaskedNow || []).some((u) => u.note === n)); };
+  function unmaskBtn(v, n) {
+    const um = unmaskOf(n);
+    if (!um) return '';
+    if (unmaskedNow(n)) return `<button type="button" class="npx um on" data-unmask="${esc(n)}" title="Mask them again: the players see the name they knew">Unmasked · undo</button>`;
+    if (UI.unmaskAsk === n) {
+      return `<span class="umask ask">Unmask as <b>${esc(um.name)}</b>? <button type="button" class="npx" data-unmask-yes="${esc(n)}" title="Yes: the players' screen shows the true name" aria-label="Yes, unmask as ${esc(um.name)}">✓</button> / <button type="button" class="npx" data-unmask-no="${esc(n)}" title="No" aria-label="No, keep the mask">✕</button></span>`;
+    }
+    return `<button type="button" class="npx um" data-unmask="${esc(n)}" title="Unmask: the players' screen shows their true name and face (asks first)">Unmask</button>`;
+  }
+  function unmask(v, n, on) {
+    const um = unmaskOf(n);
+    if (!um) return;
+    const at = jotPlace(v.key);
+    P.dispatch({ type: 'unmask', note: n, on, name: um.name, was: info(n).name, beat: at.beat, title: v.name });
+  }
+  // The beat and place a key stands for: a hub place's `<beat>.spot.<hash>` is its beat and itself; any other key is a
+  // beat of its own (a one-place beat, a scene made at the table, a carried-over scene)
+  function jotPlace(key) {
+    if (!key) return { beat: null, spot: null };
+    const dot = key.indexOf('.');
+    return dot > 0 ? { beat: key.slice(0, dot), spot: key } : { beat: key, spot: null };
   }
   function beatBody(b) {
     const part = (t, x) => (x ? `<p class="lab">${t}</p>${x}` : '');
@@ -316,6 +362,67 @@
     if (b.title !== v.name || sp) h += `<p class="lab">${sp ? 'The beat' : 'From prep'}: ${esc(b.title)}</p>`;
     return `<div class="prep" id="dPrep">${h}${beatBody(b)}</div>`;
   }
+  // the beat behind a scene, if any
+  const beatOf = (v) => (v.m && v.m.beat ? (M().beats || []).find((x) => x.key === v.m.beat) || null : null);
+  // Points to land: stage-points.js's block once it has one (One run sheet, Task 6), else this file's own
+  const pointsHtml = (v) => (window.StagePoints && typeof window.StagePoints.blockHtml === 'function' ? window.StagePoints.blockHtml(v) : pointsBlock(v));
+  // Threads here: stage-threads.js's (Task 8) once it is there; until then an empty mount
+  const threadsHtml = (v) => (window.StageThreads && typeof window.StageThreads.hereHtml === 'function' ? window.StageThreads.hereHtml(v) : '<div class="dthreads" id="dThreads" hidden></div>');
+  // Treasure (2.2): a plain read-only list, the scene's own Treasure block, else its foes' hoards (the model's)
+  function treasureBlock(v) {
+    const list = (v.m && v.m.treasure) || [];
+    if (!list.length) return '';
+    return `<div class="dtreasure" id="dTreasure"><p class="lab">Treasure</p><ul>${list.map((t) => `<li>${html(t.textHtml, t.text)}</li>`).join('')}</ul></div>`;
+  }
+  // A fold the GM opened stays open through redraws (until another scene is selected)
+  const foldOpen = (id) => (UI.folds[id] ? ' open' : '');
+  // GM notes (2.2): a closed fold, only where a scene note has them (its gm-only part)
+  function gmNotesBlock(v) {
+    const b = beatOf(v);
+    const h = b ? html(b.gmNotesHtml, b.gmNotes) : '';
+    if (!h || !String(b.gmNotes || '').trim()) return '';
+    return `<details class="dfold" id="dGm"${foldOpen('dGm')}><summary>GM notes</summary><div class="dfbody">${h}</div></details>`;
+  }
+  // Tonight's notes under a scene: a hub place's carry the place, any other scene's carry its own key as the beat
+  function jotsAt(key) {
+    const at = jotPlace(key);
+    return (S().jots || []).filter((j) => (at.spot ? j.spot === at.spot : j.beat === at.beat && !j.spot));
+  }
+  // A list of notes, each with ✕ (two clicks: the first turns it into "Remove?" for a moment). Tonight's fold uses it too.
+  function jotsHtml(list) {
+    return `<ul class="jots">${list.map((j) => {
+      const armed = UI.arm === `jot:${j.id}`;
+      return `<li><span class="jt">${esc(j.text)}</span><button type="button" class="npx${armed ? ' arm' : ''}" data-unjot="${esc(j.id)}" title="${armed ? 'Click again to remove this note' : 'Remove this note (two clicks)'}" aria-label="${armed ? 'Remove? Click again' : 'Remove this note'}">${armed ? 'Remove?' : '✕'}</button></li>`;
+    }).join('')}</ul>`;
+  }
+  // Notes (n) (3.7): a closed fold of this scene's notes from tonight
+  function notesBlock(v) {
+    const list = jotsAt(v.key);
+    if (!list.length) return '';
+    return `<details class="dfold" id="dNotes"${foldOpen('dNotes')}><summary>Notes (${list.length})</summary>${jotsHtml(list)}</details>`;
+  }
+  // The first click of a two-click button arms it for ARM_MS; anything else armed is disarmed
+  function arm(id) {
+    clearTimeout(UI.timers.arm);
+    UI.arm = id;
+    UI.timers.arm = setTimeout(() => { UI.arm = null; P.render(); }, ARM_MS);
+    P.render();
+  }
+  function disarm() { clearTimeout(UI.timers.arm); UI.arm = null; }
+  document.addEventListener('toggle', (e) => {
+    const t = e.target;
+    if (t && (t.id === 'dGm' || t.id === 'dNotes')) UI.folds[t.id] = t.open;
+  }, true);
+  // ✕ on a note, here or in Tonight's "Not under a scene"
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('[data-unjot]');
+    if (!t) return;
+    const id = t.dataset.unjot;
+    if (UI.arm !== `jot:${id}`) { arm(`jot:${id}`); return; }
+    disarm();
+    P.dispatch({ type: 'unjot', jot: id });
+  });
+
   function draw() {
     const el = $('#detail');
     if (!el) return;
@@ -325,7 +432,8 @@
     else {
       const v = view(key);
       const current = v.pictureOff ? null : v.backdrop || v.place || null;
-      h = (v.up ? '' : preview(v, current)) + header(v) + behindRow(v, current) + crewRow(v) + inScene(v) + pointsBlock(v) + prepText(v);
+      h = (v.up ? '' : preview(v, current)) + header(v) + behindRow(v, current) + whosHere(v) + pointsHtml(v) + threadsHtml(v) + prepText(v)
+        + treasureBlock(v) + gmNotesBlock(v) + notesBlock(v);
     }
     if (el.dataset.drawn === h) return;
     const f = document.activeElement;
@@ -395,6 +503,21 @@
       send({ type: 'sceneHide', key, note: d.showp, hidden: shownNow(v, d.showp) });
     } else if (d.rm != null || d.unadd != null) { send({ type: 'sceneRemove', key, note: d.rm != null ? d.rm : d.unadd }); }
     else if (d.add != null) add(v, d.add);
+    else if (d.unmask != null) {
+      if (unmaskedNow(d.unmask)) unmask(v, d.unmask, false);
+      else { UI.unmaskAsk = d.unmask; P.render(); }
+    } else if (d.unmaskYes != null) { UI.unmaskAsk = null; unmask(v, d.unmaskYes, true); }
+    else if (d.unmaskNo != null) { UI.unmaskAsk = null; P.render(); }
+    else if (t.id === 'dReadAll') { if (window.StageRead && window.StageRead.openAt) window.StageRead.openAt(key); }
+    else if (t.id === 'dMore') { UI.more = !UI.more; if (!UI.more && UI.arm === `del:${key}`) disarm(); P.render(); }
+    else if (t.id === 'dDelete') {
+      if (UI.arm !== `del:${key}`) { arm(`del:${key}`); return; }
+      disarm();
+      UI.more = false;
+      const r = SC().remove ? SC().remove(key) : null;
+      if (r && !r.ok && r.say) P.note(r.say, { id: `del-${key}-${Date.now()}` });
+      P.render();
+    }
   });
   let cancelled = false;
   document.addEventListener('keydown', (e) => {
@@ -416,6 +539,8 @@
     UI.key = key;
     UI.renaming = false;
     UI.backQ = ''; UI.backHits = null; UI.addQ = ''; UI.addHits = null;
+    UI.folds = {}; UI.unmaskAsk = null; UI.more = false;
+    if (UI.arm && UI.arm.startsWith('del:')) disarm();
   });
 
   // ------------------------------------------------------------------ looks (kept here so the part is one file)
@@ -472,6 +597,20 @@
 #detail .kl { font: 600 11px var(--mono); color: var(--muted); display: block; margin-bottom: 2px; }
 #detail .none { color: var(--muted); font-size: 13px; }
 #detail .prep { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+#detail .who { margin-top: 6px; }
+#detail .who > .lab { margin-top: 4px; }
+#detail .inscene .ishead { margin-top: 6px; }
+#detail .np.wide { flex-wrap: wrap; }
+#detail .aka { color: var(--muted); font-size: 12px; margin: 0 2px; }
+#detail .pnote { flex-basis: 100%; color: var(--muted); font-size: 12px; padding: 0 8px; }
+#detail .umask.ask { font-size: 12px; display: inline-flex; align-items: center; gap: 3px; }
+#detail .npx.um.on { color: var(--live); border-color: var(--live); }
+#detail .npx.arm, #detail .pill.arm { color: var(--bad, #b33); border-color: var(--bad, #b33); }
+#detail .dtreasure, #detail .dfold { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+#detail .dtreasure ul, #detail .jots { margin: 2px 0; padding-left: 18px; }
+#detail .dfold > summary { cursor: pointer; color: var(--muted); font: 600 12px var(--body); }
+#detail .jots li { display: flex; align-items: baseline; gap: 6px; }
+#detail .jots .jt { flex: 1; }
 `;
   document.head.appendChild(css);
 
@@ -489,5 +628,5 @@
       return { details: { key, up: v.up, alone: v.alone, pictureOff: v.pictureOff, behind: v.pictureOff ? null : v.backdrop || v.place || null, groups, crew: crewList().map((p) => ({ note: p.note, here: isHere(v, p.note), at: standsAt(p.note) })) } };
     },
   });
-  window.StageDetails = { info };
+  window.StageDetails = { info, jotsHtml, jotPlace };
 }());

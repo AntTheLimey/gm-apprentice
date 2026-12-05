@@ -1295,3 +1295,36 @@ describe('a handout the Plan names is showable, published or not (#959)', () => 
     assert.ok(m.docNotes['Documents/Roy Register.md'].portrait, 'it has a picture, so its row gets Show');
   });
 });
+
+// One run sheet, Task 5: a scene's details read their treasure, a person's known-as name and a foe's prep note from
+// model.scenes, so the page never has to find the beat behind a scene for them.
+describe('run sheet reader: a scene\'s treasure, known-as names and prep notes (One run sheet, Task 5)', () => {
+  it('a scene carries its beat\'s treasure: its own block, else its foes\' hoards', () => {
+    const m = readRunSheet(copy(), PLAN, { party: PARTY });
+    const scene = (title) => m.scenes.find((s) => s.name === title);
+    // The Gate lists its own Treasure; the Frost Wolf's hoard is the same loot in other words, so it stands alone
+    assert.deepStrictEqual(scene('The Gate').treasure.map((t) => t.text), ['A silver bell clapper', 'Forty coins in the wall niche']);
+    const gate = m.beats.find((b) => b.title === 'The Gate');
+    assert.deepStrictEqual(scene('The Gate').treasure.map((t) => t.key), gate.treasure.map((t) => t.key));
+    // The Wolves Return lists none: its foes' hoard (the Frost Wolf's)
+    assert.deepStrictEqual(scene('The Wolves Return').treasure.map((t) => t.text), ['A wolf-tooth necklace']);
+    // a scene with neither, and a carried-over scene, have an empty list
+    assert.deepStrictEqual(scene('The Bell Tower').treasure, []);
+    assert.deepStrictEqual(m.scenes.find((s) => s.key.startsWith('sn-')).treasure, []);
+  });
+
+  it('a person carries the who line\'s known-as name when it differs, and a foe its prep note', () => {
+    const dir = copy();
+    write(dir, 'Characters/NPCs/Half Clerk.md', '---\nname: Half Clerk\ntype: npc\n---\n\n## GM Notes\n\n### Stats\n\nHalf Clerk, AC 12\n');
+    const p = path.join(dir, PLAN);
+    fs.writeFileSync(p, readText(p).replace('## Contingency Scenes', '### Scene 6: The Counting House\n**Type:** social\n**Situation:** Ledgers.\n**NPCs**\n- **[[Half Clerk]]:** counts the coins\n\n## Contingency Scenes'));
+    const m = readRunSheet(dir, PLAN, { party: PARTY });
+    const gate = m.scenes.find((s) => s.name === 'The Gate');
+    const lucan = gate.people.find((x) => x.note === LUCAN_NOTE);
+    assert.strictEqual(lucan.knownAs, 'Lucan');
+    assert.ok(!('knownAs' in gate.people.find((x) => x.note === 'Characters/NPCs/Brother Ash.md')), 'no known-as when the line names them by their name');
+    const clerk = m.scenes.find((s) => s.name === 'The Counting House').people.find((x) => x.note === 'Characters/NPCs/Half Clerk.md');
+    assert.match(clerk.prepNote, /no hit points/);
+    assert.ok(!('prepNote' in lucan), 'a foe with nothing missing has none');
+  });
+});

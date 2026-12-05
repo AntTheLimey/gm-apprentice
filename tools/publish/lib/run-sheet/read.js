@@ -808,8 +808,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // Scene notes still to play that no beat holds (carry-over). Nothing here throws: a note that does not read
   // gives the entry what it has. The package comes from links the vault holds (the scene note's entities, maps,
   // handouts, backdrop, its `places` block, the Plan's Handouts table by scene), never from a file's name.
-  // people: [{ note, name, count }]; things, maps, handouts: strings (a note's path, else the link's target or the
-  // row's words); backdrop: a string or ''.
+  // people: [{ note, name, count, knownAs?, prepNote? }]; things, maps, handouts: strings (a note's path, else the link's
+  // target or the row's words); backdrop: a string or ''; treasure: [{ key, text, box }] (the beat's, read-only).
   function readScenes() {
     const typeOf = (p) => low(fmOf(p).type);
     const isPerson = (p) => ['pc', 'npc', 'creature'].includes(typeOf(p));
@@ -920,7 +920,18 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
             // a scene made at the table and now in the Plan is already a note: the Stage updates it, never makes it again
             // (a hub's places too, when the next Plan spreads it over several: each saves into the note's place block)
             ...(b.sceneNote && low(nfm.made_at) === 'table' ? { savedTo: b.sceneNote } : {}),
+            // the scene's treasure (One run sheet, Task 5): the beat's own Treasure block, else its foes' hoards (foes.js
+            // keeps one: a scene that lists its own stands alone), read-only on the page
+            treasure: (b.treasure || []).map((t) => ({ key: t.key, text: t.text, box: t.box })),
           });
+          // a person's known-as name (the who line's own words, when they differ from the name) and a foe's prep note
+          // (the numbers a beat that cannot fight lacks: foes.js), read-only in Who's here
+          for (const p of out[out.length - 1].people) {
+            const w = p.note ? (b.who || []).find((x) => x.note === p.note) : (b.who || []).find((x) => !x.note && x.name === p.name);
+            if (w && w.knownAs && w.knownAs !== w.name) p.knownAs = w.knownAs;
+            const f = p.note ? (b.foes || []).find((x) => x.note === p.note && x.prepNote) : null;
+            if (f) p.prepNote = f.prepNote;
+          }
         }
       }
       const held = new Set(beats.map((b) => b.sceneNote).filter(Boolean));
@@ -943,6 +954,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
           handouts: pk.handouts,
           backdrop: pk.backdrop,
           sceneNote: n,
+          treasure: [],
           savedTo: n, // a carried-over scene is already a note: the Stage updates it, never makes it again
         });
       }
