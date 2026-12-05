@@ -745,6 +745,28 @@ describe('places in the record', () => {
     assert.match(sec.get('Log'), /Ben moves to The Chapel Yard\./);
   });
 
+  // one run sheet, Group 1 #10: the actions the run sheet sends when the GM places a PC (stage-details.js's crew row onto a
+  // Plan scene; stage-scenes.js's + New scene at a place, then the crew row; stage-crew.js's Put them where they were left)
+  it('Last placed at the table reads where the run sheet placed the PCs', () => {
+    const s = run([
+      // the crew row onto a Plan scene that is up
+      { type: 'move', pc: ADA, to: { beat: GATE.key, spot: null, title: GATE.title }, companion: false },
+      // a scene made at the table at a place, then a PC moved there
+      { type: 'improvise', key: 't-c1', title: 'The Chapel Yard', place: YARD, quiet: true },
+      { type: 'sceneSeed', key: 't-c1', made: 'table', place: YARD },
+      { type: 'sceneName', key: 't-c1', name: 'The Chapel Yard', made: 'table' },
+      { type: 'move', pc: BEN, to: { beat: 't-c1', spot: null, title: 'The Chapel Yard' }, companion: false },
+    ]);
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Last placed at the table'), '- [[Ada Moss]]: [[The Gate]]\n- [[Ben Hart]]: [[The Chapel Yard]]');
+    // Put them where they were left: a scene seeded for the place, then the move
+    const s2 = run([
+      { type: 'improvise', key: 'tm-place-x1', title: 'The Gate', place: 'Locations/The Gate.md', quiet: true },
+      { type: 'sceneSeed', key: 'tm-place-x1', made: 'table', place: 'Locations/The Gate.md', name: 'The Gate' },
+      { type: 'move', pc: ADA, to: { beat: 'tm-place-x1', spot: null, title: 'The Gate' }, companion: false },
+    ]);
+    assert.strictEqual(sectionsOf(judgedBody(model, s2, opts)).get('Last placed at the table'), '- [[Ada Moss]]: [[The Gate]]\n- [[Ben Hart]]: not placed');
+  });
+
   it('Fight here moves nobody: Last placed at the table names the PCs\' beat', () => {
     const key = model.placeKeys[YARD];
     let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD }]);

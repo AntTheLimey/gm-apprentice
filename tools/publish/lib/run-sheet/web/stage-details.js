@@ -148,8 +148,13 @@
     const to = dot > 0 ? { beat: v.key.slice(0, dot), spot: v.key } : { beat: v.key, spot: null };
     P.dispatch({ type: 'move', pc: who.note, to: { ...to, title: v.name }, companion: who.comp });
   }
+  // A PC ticked into the running fight (paused, the details show) is never moved by the crew row: the players' turn order
+  // would go with their panel (one run sheet spec 5.4, Group 1 #3). A companion is never a fight's PC row.
+  const inFight = (note) => Boolean(S().fight && Array.isArray(S().fight.rows) && S().fight.rows.some((r) => r && r.kind === 'pc' && r.note === note && r.in));
+  const refuseInFight = (list) => P.note(`${list.map((p) => window.RunSheetFightMath.shortName(p.name)).join(', ')} ${list.length === 1 ? 'is' : 'are'} in the fight: end it or tick them out of it before moving them.`, { id: `crew-in-fight:${list.map((p) => p.note).join('|')}` });
   function crewOn(v, who, on) {
     if (v.up) {
+      if (!who.comp && inFight(who.note)) { refuseInFight([who]); return; }
       const here = standsAt(who.note) === v.key;
       if (on && !here) moveHere(v, who);
       else if (!on && here) P.dispatch({ type: 'move', pc: who.note, to: 'off', companion: who.comp });
@@ -168,7 +173,10 @@
   // All here / None on a scene up: one move for the whole crew, companions said, as the run sheet does
   function crewAll(v, on) {
     if (!v.up) { for (const p of crewList()) crewOn(view(v.key), p, on); return; }
-    const list = crewList().filter((p) => (on ? standsAt(p.note) !== v.key : standsAt(p.note) === v.key));
+    const all = crewList().filter((p) => (on ? standsAt(p.note) !== v.key : standsAt(p.note) === v.key));
+    const held = all.filter((p) => !p.comp && inFight(p.note));
+    if (held.length) refuseInFight(held);
+    const list = all.filter((p) => !held.includes(p));
     if (!list.length) return;
     const comps = list.filter((p) => p.comp).map((p) => p.note);
     if (!on) { P.dispatch({ type: 'moveAll', pcs: list.map((p) => p.note), companions: comps, to: 'off' }); return; }

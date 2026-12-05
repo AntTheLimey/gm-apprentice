@@ -13,7 +13,7 @@
   const RS = window.RunSheetState;
   const esc = P.esc;
   const $ = (s) => document.querySelector(s);
-  const UI = { q: '', hits: [], busy: false, err: '', ticket: 0, open: null, openTicket: 0 };
+  const UI = { q: '', hits: [], busy: false, err: '', ticket: 0, open: null, openTicket: 0, hl: -1 };
   const seen = new Map(); // path -> what a vault search said of it
 
   const M = () => P.model() || {};
@@ -173,9 +173,9 @@
     const p = esc(it.path);
     return `<button type="button" ${big ? 'id="nvShow" ' : ''}class="showb${on ? ' on' : ''}" data-show="${p}" aria-pressed="${on}" title="${on ? 'On the players\' screen. Click to take it down' : 'Show it on the players\' screen, in the scene chosen'}">${on ? '■ Take it down' : (big ? 'Show to table' : '⤢')}</button>`;
   }
-  function chip(it, { show = false } = {}) {
+  function chip(it, { show = false, hl = false } = {}) {
     const pic = it.portrait ? `<img class="pic" src="${esc(picUrl(it.portrait))}" alt="">` : '<span class="pic"></span>';
-    return `<div class="fchip${it.keeper ? ' keeper' : ''}" data-hit="${esc(it.path)}">${pic}<button type="button" class="fn" data-open="${esc(it.path)}" title="Read the note here">${esc(it.name)}<br><span class="fk">${esc(kindLabel(it))}</span></button>${pinBtn(it)}${show ? showBtn(it) : ''}${addBtn(it)}</div>`;
+    return `<div class="fchip${it.keeper ? ' keeper' : ''}${hl ? ' hl' : ''}" data-hit="${esc(it.path)}">${pic}<button type="button" class="fn" data-open="${esc(it.path)}" title="Read the note here">${esc(it.name)}<br><span class="fk">${esc(kindLabel(it))}</span></button>${pinBtn(it)}${show ? showBtn(it) : ''}${addBtn(it)}</div>`;
   }
 
   // ------------------------------------------------------------------ Find
@@ -200,8 +200,9 @@
     const q = UI.q.trim();
     const { tonight: a, vault: b } = findRows();
     let h = '';
-    if (a.length) h += `<div class="flab">${q ? 'Tonight' : 'Tonight\'s people'}</div>${a.map((x) => chip(x)).join('')}`;
-    if (b.length) h += `<div class="flab">From the vault</div>${b.map((x) => chip(x)).join('')}`;
+    // the arrow keys' highlight: one count over both lists, in the order they are drawn
+    if (a.length) h += `<div class="flab">${q ? 'Tonight' : 'Tonight\'s people'}</div>${a.map((x, i) => chip(x, { hl: i === UI.hl })).join('')}`;
+    if (b.length) h += `<div class="flab">From the vault</div>${b.map((x, i) => chip(x, { hl: a.length + i === UI.hl })).join('')}`;
     if (UI.busy) h += '<p class="none">Searching…</p>';
     else if (UI.err) h += `<p class="none bad">${esc(UI.err)}</p>`;
     else if (q && !a.length && !b.length) h += '<p class="none">Nothing by that name.</p>';
@@ -211,7 +212,21 @@
         ? `<div class="fchip new" data-hit="${esc(np)}"><span class="pic"></span><span class="fn">${esc(q)}<br><span class="fk">someone new, in this scene</span></span><button type="button" class="add on" data-unadd="${esc(np)}" title="Take out of the scene" aria-label="Remove ${esc(q)}">−</button></div>`
         : `<button type="button" class="pill addnew" data-new="${esc(q)}" title="Someone made up at the table: on the scene by name; wrap-up can make the note">+ ${esc(q)} (new)</button>`;
     }
-    if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
+    if (el.dataset.drawn !== h) {
+      el.innerHTML = h;
+      el.dataset.drawn = h;
+      const lit = el.querySelector('.fchip.hl');
+      if (lit) lit.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  // The hits as drawn, tonight's then the vault's: what the arrow keys walk through and Enter opens.
+  const hitPaths = () => { const r = findRows(); return r.tonight.concat(r.vault).map((x) => x.path); };
+  function stepHighlight(by) {
+    const n = hitPaths().length;
+    if (!n) return;
+    UI.hl = UI.hl < 0 ? (by > 0 ? 0 : n - 1) : (UI.hl + by + n) % n;
+    drawFind();
+    P.probe();
   }
   async function search() {
     const q = UI.q.trim();
@@ -268,7 +283,7 @@
     // a picture or a map's picture is no note: it shows itself, here
     if (PICFILE.test(p)) { done((o) => { o.loaded = true; o.pic = p; o.html = ''; o.name = info.name; o.type = 'picture'; }); return; }
     P.getJson(`/api/note?path=${encodeURIComponent(p)}`).then((n) => {
-      done((o) => { o.loaded = true; o.name = n.name; o.type = n.type || ''; o.withheld = Boolean(n.withheld); noteKeeper.set(p, n.keeper === true || n.withheld === true); o.pic = n.portrait || null; o.html = n.html || ''; });
+      done((o) => { o.loaded = true; o.name = n.name; o.type = n.type || ''; o.withheld = Boolean(n.withheld); noteKeeper.set(p, n.keeper === true || n.withheld === true); o.pic = n.portrait || null; o.html = n.html || ''; o.connections = n.connections || null; o.location = n.location || null; });
     }).catch((e) => {
       done((o) => { o.loaded = true; o.failed = String((e && e.message) || e); o.name = info.name; });
     });
@@ -278,6 +293,25 @@
     UI.openTicket++;
     drawNote();
     P.probe();
+  }
+  // A person's own location field, as the note says it (spec 3.29): read-only, and it can be stale
+  const noteLink = (p, words) => `<a data-note="${esc(p)}">${esc(words)}</a>`;
+  function lastAt(loc) {
+    if (!loc || !loc.name) return '';
+    return `<p class="nvlast">The note says: last at ${loc.path ? noteLink(loc.path, loc.name) : esc(loc.name)}</p>`;
+  }
+  // A note's connections (spec 3.12, #915): the player site's tabs and groups (People: Knows, Allied with…), built from the
+  // whole vault, so a tie the site keeps back (gm_only) shows too: the GM's screen only, never sent to the players' view.
+  // Each item opens its note here. A tab opens by itself only while it is short: a PC's can hold a hundred.
+  const CX_OPEN_MAX = 20;
+  function connectionsHTML(m) {
+    if (!m || (!(m.tabs || []).length && !(m.mentions || []).length)) return '';
+    const item = (it) => `<li>${it.outputPath ? noteLink(it.outputPath, it.title) : esc(it.title)}${it.kind ? ` <span class="fk">${esc(it.kind)}</span>` : ''}${it.tone ? ` <span class="cx-tone">${esc(it.tone)}</span>` : ''}${(it.lines || []).map((l) => `<span class="cx-line">${esc(l)}</span>`).join('')}${it.sessions ? ` <span class="fk">${esc(it.sessions.count)} session${it.sessions.count === 1 ? '' : 's'}</span>` : ''}</li>`;
+    const groups = (gs) => gs.map((g) => `<h4 class="flab">${esc(g.label)}</h4><ul class="cx-list">${g.items.map(item).join('')}</ul>`).join('');
+    const count = (gs) => gs.reduce((k, g) => k + g.items.length, 0);
+    const tabs = (m.tabs || []).map((t) => `<details class="cx-tab"${count(t.groups) <= CX_OPEN_MAX ? ' open' : ''}><summary>${esc(t.label)} (${count(t.groups)})</summary>${groups(t.groups)}</details>`).join('');
+    const mentions = (m.mentions || []).length ? `<details class="cx-tab"><summary>Mentions (${count(m.mentions)})</summary>${groups(m.mentions)}</details>` : '';
+    return `<section class="cx"><h3>Connections</h3>${tabs}${mentions}</section>`;
   }
   // The static part (the words and the picture) is drawn once per opening; the buttons again at every render.
   // What the right column shows is one chooser's (stage-fight-host.js StageRight: a note, then a fight's cut, then
@@ -295,7 +329,7 @@
     if (el.dataset.drawn !== key) {
       el.dataset.drawn = key;
       el.innerHTML = `${head}<h3 class="nvname">${esc(o.name || it.name)}</h3><div class="nvbtns" id="nvBtns"></div>`
-        + (!o.loaded ? '<p class="none">Opening…</p>' : o.failed ? `<p class="bad">That note could not be opened (${esc(o.failed)}).</p>` : `${o.pic ? `<img class="nvpic" src="${esc(picUrl(o.pic))}" alt="">` : ''}<div class="nvbody">${o.html || ''}</div>`);
+        + (!o.loaded ? '<p class="none">Opening…</p>' : o.failed ? `<p class="bad">That note could not be opened (${esc(o.failed)}).</p>` : `${lastAt(o.location)}${o.pic ? `<img class="nvpic" src="${esc(picUrl(o.pic))}" alt="">` : ''}<div class="nvbody">${o.html || ''}</div>${connectionsHTML(o.connections)}`);
       el.scrollTop = 0;
     }
     const b = $('#nvBtns');
@@ -311,11 +345,20 @@
   document.addEventListener('input', (e) => {
     if (e.target.id !== 'findIn') return;
     UI.q = e.target.value;
+    UI.hl = -1;
     search();
   });
   document.addEventListener('focusin', (e) => { if (e.target.id === 'findIn') e.target.select(); });
   document.addEventListener('keydown', (e) => {
-    if (e.target.id === 'findIn' && e.key === 'Escape' && !e.isComposing) { e.target.value = ''; UI.q = ''; e.target.blur(); search(); return; }
+    if (e.target.id === 'findIn' && e.key === 'Escape' && !e.isComposing) { e.target.value = ''; UI.q = ''; UI.hl = -1; e.target.blur(); search(); return; }
+    // Find's keys (spec 5.10): the arrows move a highlight through the hits, Enter opens the highlighted note
+    if (e.target.id === 'findIn' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); stepHighlight(e.key === 'ArrowDown' ? 1 : -1); return; }
+    if (e.target.id === 'findIn' && e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      const p = hitPaths()[UI.hl];
+      if (p) openNote(p);
+      return;
+    }
     if (e.target.id === 'noteIn') {
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
@@ -382,6 +425,16 @@
 .nvbody { line-height: 1.5; font-size: 14px; }
 .nvbody img { max-width: 100%; max-height: 240px; height: auto; object-fit: contain; }
 .nvbody a[data-note] { color: var(--lamp); cursor: pointer; }
+.fchip.hl { background: var(--panel); outline: 1px solid var(--lamp); border-radius: 6px; }
+.nvlast { color: var(--muted); font-size: 13px; margin: 4px 0 8px; }
+.nvlast a[data-note], .cx a[data-note] { color: var(--lamp); cursor: pointer; }
+.cx { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
+.cx h3 { font-family: var(--display); margin: 0 0 6px; }
+.cx-tab summary { cursor: pointer; font-weight: 600; margin: 6px 0 2px; }
+.cx-list { list-style: none; padding: 0; margin: 2px 0 6px; }
+.cx-list li { padding: 2px 0; }
+.cx-line { display: block; font-size: 12px; color: var(--muted); margin-left: 1em; }
+.cx-tone { font: 500 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 `;
   document.head.appendChild(css);
 
@@ -415,7 +468,7 @@
     probe() {
       const { tonight: a, vault: b } = findRows();
       const row = (src) => (x) => ({ path: x.path, src, kind: x.kind, keeper: x.keeper, in: inScene(x.path), pinned: pins().includes(x.path) });
-      return { find: { q: UI.q, busy: UI.busy, rows: a.map(row('tonight')).concat(b.map(row('vault'))), open: UI.open ? { path: UI.open.path, loaded: UI.open.loaded } : null, pins: pins().length } };
+      return { find: { q: UI.q, busy: UI.busy, hl: UI.hl, rows: a.map(row('tonight')).concat(b.map(row('vault'))), open: UI.open ? { path: UI.open.path, loaded: UI.open.loaded } : null, pins: pins().length } };
     },
   });
 }());

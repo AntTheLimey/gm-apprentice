@@ -49,6 +49,7 @@
       if ((r.background || []).length) h += `<h3>Background</h3><ul>${r.background.map((b) => `<li>${html(b.mdHtml, b.md)}</li>`).join('')}</ul>`;
       out.push({ title: r.header || 'Tonight', html: h, subs: [] });
       for (const c of r.cards || []) out.push({ title: c.title, html: (c.items || []).map((i) => `<p>${html(i.mdHtml, i.md)}</p>`).join(''), subs: [] });
+      runLong(m, out);
       return out;
     }
     if (m.brief) {
@@ -71,7 +72,23 @@
       out.push({ title: b.title, html: h, subs, contingency: !!b.contingency });
     }
     if (!out.length) out.push({ title: 'Nothing to read', html: `${head}<p>This session has no Plan and no record to read.</p>`, subs: [] });
+    else runLong(m, out);
     return out;
+  }
+
+  // If you run long (spec 5.10, 3.22), the last section: the next Plan, the chapter's unplayed scenes (model.runLong, the
+  // reader's), and tonight's contingencies, each jumping to its own section here. A note opens on the right (stage-find.js
+  // takes every a[data-note]). From the record with none of them, no section.
+  function runLong(m, out) {
+    const N = m.runLong || {};
+    const link = (p) => `<a data-note="${esc(p)}">${esc(nameOf(p))}</a>`;
+    const conts = out.map((s, i) => ({ s, i })).filter((x) => x.s.contingency);
+    if (m.record && !N.nextPlan && !(N.scenes || []).length && !conts.length) return;
+    const row = (label, val) => `<p><b>${label}:</b> ${val}</p>`;
+    const h = row('Next Plan', N.nextPlan ? link(N.nextPlan) : 'not written yet')
+      + row('Unplayed scenes', (N.scenes || []).length ? N.scenes.map(link).join(' · ') : 'none')
+      + row('Tonight\'s contingencies', conts.length ? conts.map((x) => `<button type="button" class="lk" data-gosec="${x.i}">${esc(x.s.title)}</button>`).join(' · ') : 'none');
+    out.push({ title: 'If you run long', html: h, subs: [], cls: 'runlong' });
   }
 
   function draw() {
@@ -81,7 +98,8 @@
     sec = Math.max(0, Math.min(secs.length - 1, sec));
     const toc = secs.map((s, i) => `<button type="button" class="h2" data-sec="${i}">${esc(s.title)}</button>${s.subs.map((x, j) => `<button type="button" class="h3" data-sec="${i}" data-sub="${i}-${j}">${esc(x.title)}</button>`).join('')}`).join('');
     const body = secs.map((s, i) => {
-      return `<section data-sec="${i}"${s.contingency ? ' class="contingency"' : ''}><h2>${esc(s.title)}</h2>${s.html}</section>`;
+      const cls = [s.contingency ? 'contingency' : '', s.cls || ''].filter(Boolean).join(' ');
+      return `<section data-sec="${i}"${cls ? ` class="${cls}"` : ''}><h2>${esc(s.title)}</h2>${s.html}</section>`;
     }).join('');
     read.innerHTML = `<nav class="toc" aria-label="Sections">${toc}</nav><article class="readbody">${body}<div class="secnav"><button type="button" class="pill" id="rdPrev">← Previous</button><span class="sp"></span><button type="button" class="pill" id="rdNext">Next →</button></div></article>`;
     show(sec);
@@ -124,6 +142,8 @@
     read.addEventListener('click', (e) => {
       const b = e.target.closest('.toc button');
       if (b) { show(Number(b.dataset.sec), b.dataset.sub); return; }
+      const go = e.target.closest('[data-gosec]');
+      if (go) { show(Number(go.dataset.gosec)); return; }
       if (e.target.closest('#rdPrev')) show(sec - 1);
       else if (e.target.closest('#rdNext')) show(sec + 1);
     });
