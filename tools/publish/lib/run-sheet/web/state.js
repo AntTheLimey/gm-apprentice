@@ -1184,17 +1184,24 @@
       orphans.push({ kind: 'vitals', key: id, note: m ? m[1] : id, copy: m ? Number(m[2]) : 1, text: '', beatTitle: '', value: { hp, max, conditions } });
     }
 
-    // Up past grace (spec 5.8): a note or a panel key that stayed on the players' screen the grace time. A Plan beat's (or
-    // hub place's) own place, which the reducer cannot name, is kept as `<key>#place` while the panel shows it (no backdrop
-    // over it, Place on panel on): the place counts when that did. A page's derive has no `now`: it gets the wall clock.
+    // Up past grace (spec 5.8): a note or a panel key that stayed on the players' screen the grace time, as players.js drew
+    // it. A backdrop with no picture was never seen (players.js puts the panel's own place there instead: show.js
+    // backdropSeen). A panel's own place, which the reducer cannot name, is kept as `<key>#place` while the panel shows it
+    // with no backdrop, and as `<key>#place|<backdrop>` behind a backdrop (seen only when that backdrop has no picture).
+    // A page's derive has no `now`: it gets the wall clock.
     const ownPlace = new Map();
     for (const b of beats) {
       if (b.place) ownPlace.set(b.key + Show.OWN_PLACE, b.place);
       for (const sp of b.spots || []) if (sp.note || b.place) ownPlace.set(sp.key + Show.OWN_PLACE, sp.note || b.place);
     }
     const upTimes = state.upTimes && typeof state.upTimes === 'object' ? state.upTimes : {};
-    const upPastGrace = (note) => Show.stayedUp(state, note, now, graceMs)
-      || Object.keys(upTimes).some((k) => ownPlace.get(k) === note && Show.stayedUp(state, k, now, graceMs));
+    const placeShownBy = (k) => {
+      const bar = k.indexOf(`${Show.OWN_PLACE}|`);
+      if (bar < 0) return ownPlace.get(k) || null;
+      return Show.backdropSeen(model, k.slice(bar + Show.OWN_PLACE.length + 1)) ? null : ownPlace.get(k.slice(0, bar + Show.OWN_PLACE.length)) || null;
+    };
+    const upPastGrace = (note) => (Show.backdropSeen(model, note) && Show.stayedUp(state, note, now, graceMs))
+      || Object.keys(upTimes).some((k) => placeShownBy(k) === note && Show.stayedUp(state, k, now, graceMs));
 
     // Contingencies that fired: the explicit Fire (older states), one whose scene stayed up past grace, or one fought in
     // (at once). A scene is the beat's panel or one of its places'.

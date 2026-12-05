@@ -2775,9 +2775,6 @@ describe('a note\'s connections (#915)', () => {
   });
 });
 
-// The events stream's hello carries the vault's run sheet settings as they are when the page connects, so a page that
-// missed a change (cut off, or connected in the middle of one) draws the vault's values (release run 1.70.96: a slow
-// first hello missed a change made while the server was down)
 // Flicking isn't an event (one run sheet spec 5.8): the last thing put up in a night, with nothing after it, still reaches
 // the Table Log once it has stayed up the grace time: the server re-writes the record then.
 describe('the record catches up with the grace time', () => {
@@ -2790,9 +2787,15 @@ describe('the record catches up with the grace time', () => {
     const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
     cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: 1 } };
     fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    // a handout with a picture: one without is never seen behind a panel (players.js puts the place there instead)
+    const notePath = path.join(vault, ...NOTE.split('/'));
+    fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/prop_kind: document(\r?\n)/, 'prop_kind: document$1portrait: "ash-note.png"$1'));
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, '_attachments', 'ash-note.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
     const run = await start(vault);
     const { model } = (await req(run.port, 'GET', '/api/model')).json;
     assert.ok((model.showableDocs || []).includes(NOTE), 'the fixture offers the handout to Show');
+    assert.ok(model.docNotes[NOTE].portrait, 'the handout has a picture');
     const gate = model.beats[0];
     const r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: 0, clientId: 'g1', actions: [
       { type: 'move', id: 'g1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
@@ -2807,6 +2810,9 @@ describe('the record catches up with the grace time', () => {
   });
 });
 
+// The events stream's hello carries the vault's run sheet settings as they are when the page connects, so a page that
+// missed a change (cut off, or connected in the middle of one) draws the vault's values (release run 1.70.96: a slow
+// first hello missed a change made while the server was down)
 describe('hello carries the run sheet settings', () => {
   const YAML = require('yaml');
   const cfgPath = (vault) => path.join(vault, '_meta', 'vault-config.yaml');

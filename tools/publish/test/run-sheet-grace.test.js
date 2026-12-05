@@ -58,7 +58,8 @@ describe('the grace time (spec 5.8)', () => {
     let s = play([[0, standAtGate]]);
     assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, GATE.key, `${GATE.key}#place`].sort(), 'the Plan beat\'s own place, by its token');
     s = play([[1, picUp], [2, { type: 'show', group: GATE.key, note: 'Characters/NPCs/Guard.md', on: true }]], s);
-    assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, 'Characters/NPCs/Guard.md', GATE.key, PIC].sort(), 'a picture covers the own place');
+    assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, 'Characters/NPCs/Guard.md', GATE.key, PIC, `${GATE.key}#place|${PIC}`].sort(),
+      'the picture, and the own place behind it (seen only if the backdrop has no picture)');
     s = play([[3, { type: 'placeOff', group: GATE.key, on: true }], [4, { type: 'panelPart', group: GATE.key, part: 'npcs', on: false }]], s);
     assert.deepStrictEqual(SHOW.visibleNotes(s).sort(), [ADA, GATE.key, PIC].sort(), 'Place on panel off keeps the picture (players.js draws the backdrop); NPCs off');
     s = play([[5, picDown]], s);
@@ -105,12 +106,35 @@ describe('the grace time (spec 5.8)', () => {
     assert.deepStrictEqual(lines(log(s, 15), 'Handouts handed over'), [`- [[${PIC}]]`], '5 s so far');
   });
 
-  it('a Plan handout shown past grace is handed over once, beside one handed over by hand', () => {
+  it('a Plan handout with a picture shown past grace is handed over once, beside one handed over by hand', () => {
     const h = model.handouts[0];
+    const withPic = { ...model, docNotes: { ...model.docNotes, [h.note]: { ...model.docNotes[h.note], portrait: 'Pictures/Ash Note.png' } } };
+    const logPic = (s, t) => readTableLog(R.tableLogBody(withPic, s, { linkFor, now: sec(t) })).sections;
     const s = play([[0, standAtGate], [10, { type: 'backdrop', group: GATE.key, note: h.note }], [20, picDown]]);
-    assert.deepStrictEqual(lines(log(s, 60), 'Handouts handed over'), ["- [[Chapters/Chapter 1/Props/Ash's Note]]"]);
+    assert.deepStrictEqual(lines(logPic(s, 60), 'Handouts handed over'), ["- [[Chapters/Chapter 1/Props/Ash's Note]]"]);
     const both = play([[30, { type: 'handOver', handout: h.key, on: true, text: h.text, note: h.note }]], s);
-    assert.deepStrictEqual(lines(log(both, 60), 'Handouts handed over'), ["- [[Chapters/Chapter 1/Props/Ash's Note]]"], 'not twice');
+    assert.deepStrictEqual(lines(logPic(both, 60), 'Handouts handed over'), ["- [[Chapters/Chapter 1/Props/Ash's Note]]"], 'not twice');
+  });
+
+  // players.js puts the panel's own place (or nothing, Place on panel off) in place of a backdrop with no picture
+  it('a handout with no picture, left up behind the panel, is never handed over; the place shown instead counts', () => {
+    const h = model.handouts[0];
+    assert.ok(!model.docNotes[h.note].portrait, 'the fixture handout has no picture');
+    const s = play([[0, standAtGate], [10, { type: 'backdrop', group: GATE.key, note: h.note }], [70, picDown]]);
+    assert.deepStrictEqual(lines(log(s, 80), 'Handouts handed over'), []);
+    const d = RS.derive(model, s, { now: sec(80) });
+    assert.strictEqual(d.upPastGrace(h.note), false);
+    assert.strictEqual(d.upPastGrace(GATE.place), true, 'the Gate showed in its place');
+  });
+
+  it('a handout with no picture, Place on panel off: nothing was shown, nothing counts', () => {
+    const h = model.handouts[0];
+    const s = play([[0, { type: 'openPanel', group: GATE.key }], [1, { type: 'placeOff', group: GATE.key, on: true }],
+      [10, { type: 'backdrop', group: GATE.key, note: h.note }], [70, picDown]]);
+    const d = RS.derive(model, s, { now: sec(80) });
+    assert.strictEqual(d.upPastGrace(h.note), false);
+    assert.strictEqual(d.upPastGrace(GATE.place), false, 'the Gate was up 1 s only');
+    assert.deepStrictEqual(lines(log(s, 80), 'Handouts handed over'), []);
   });
 
   it('a place flashed 2 s is not under Places the party went but shownEver has it', () => {

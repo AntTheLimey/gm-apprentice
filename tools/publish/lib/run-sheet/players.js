@@ -27,16 +27,14 @@
 const path = require('node:path');
 const FM = require('./web/fight-math');
 const { statusesOf } = require('./web/fight');
-const { visibleGroups } = require('./web/show');
+const { visibleGroups, backdropInfo } = require('./web/show');
 const { deriveLive } = require('../../js/gurps-live');
 
 const PERSON = new Set(['npc', 'creature', 'pc']);
-const GM_SUFFIX = /\s*\(GM\)\s*$/i;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const has = (o, k) => Boolean(o) && Object.prototype.hasOwnProperty.call(o, k);
 // A PC's short name: fight-math's one rule (FM.shortName), the GM page's chips use it too
 const firstWord = FM.shortName;
-const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
 function layoutOf(n) {
   if (n === 0) return 'none';
@@ -111,9 +109,6 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     return { name: word, pic: null, known: false };
   }
 
-  // A showable map: one the player site publishes, never the GM half of a pair.
-  const gmMaps = new Set((model.mapPairs || []).map((x) => x.gm));
-  const showableMap = (note) => (model.showableMaps || []).includes(note) && !gmMaps.has(note) && !GM_SUFFIX.test(stemOf(note));
   // The night's place beats (plan 6a Task 7): a known place's note, or a place typed tonight, by beat key.
   const improvised = new Map((Array.isArray(st.improvised) ? st.improvised : []).filter((i) => i && typeof i === 'object' && typeof i.key === 'string').map((i) => [i.key, i]));
   // A place typed tonight: its plain name as the caption, no picture.
@@ -139,18 +134,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       if (!canon || !keeper || isKeeper(canon) || !pickable(canon)) return null;
       return { backdrop: picOf(canon), caption: null };
     }
-    let info = null;
-    if (showableMap(note)) info = (model.mapNotes || {})[note] || null;
-    // a handout the player site publishes (#919): its picture and name, behind the panel
-    else if ((model.showableDocs || []).includes(note) && !GM_SUFFIX.test(stemOf(note))) info = (model.docNotes || {})[note] || null;
-    else {
-      // a place the Plan names, else any place in the vault a group can be moved to (plan 6a Task 7)
-      const n = has(notes, note) ? notes[note] : (has(model.placeNotes, note) ? model.placeNotes[note] : null);
-      // a map reaches the screen only as a showable map: a GM half typed `location` is no place. A place need not
-      // publish: a backdrop is only ever set by the GM's own act (Move them, Fight here, Show), and that act is
-      // the reveal (Ant, Task 7 fix round 1); wrap-up then offers to publish it from the Table Log
-      if (n && n.docType !== 'map' && String(n.type || '').toLowerCase() === 'location') info = n;
-    }
+    // a showable map, a handout the player site publishes (#919), else a place the Plan names or any place in the vault a
+    // group can be moved to (plan 6a Task 7): show.js's backdropInfo, the one rule (derive counts by it too). A map reaches
+    // the screen only as a showable map. A place need not publish: a backdrop is only ever set by the GM's own act (Move
+    // them, Fight here, Show), and that act is the reveal (Ant, Task 7 fix round 1); wrap-up then offers to publish it
+    const info = backdropInfo(model, note);
     if (!info) return null;
     return { backdrop: picOf(info.portrait), caption: info.withheld || !info.named ? null : info.name };
   }

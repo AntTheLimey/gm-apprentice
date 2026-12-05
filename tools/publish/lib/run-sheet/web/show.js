@@ -285,6 +285,34 @@
   // grace time. The default of `vault.run_sheet.counts_after_seconds` (5), in ms; the server passes the vault's own.
   const GRACE_MS = 5000;
 
+  // What a backdrop note (not a picture file, not a place typed tonight) is to the players, one rule for players.js (which
+  // draws it) and derive (which counts it): a showable map (never the GM half of a pair), else a handout the player site
+  // publishes, else a place; the model's entry for it (`portrait`, `name`, `named`, `withheld`), or null when the players'
+  // screen never puts it up.
+  const GM_SUFFIX = /\s*\(GM\)\s*$/i;
+  const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
+  const own = (o, k) => Boolean(o) && Object.prototype.hasOwnProperty.call(o, k);
+  function backdropInfo(model, note) {
+    if (typeof note !== 'string' || !note || PICTURE.test(note)) return null;
+    const m = model || {};
+    const gmMaps = new Set((m.mapPairs || []).map((x) => x && x.gm));
+    if ((m.showableMaps || []).includes(note) && !gmMaps.has(note) && !GM_SUFFIX.test(stemOf(note))) return (m.mapNotes || {})[note] || null;
+    if ((m.showableDocs || []).includes(note) && !GM_SUFFIX.test(stemOf(note))) return (m.docNotes || {})[note] || null;
+    // a place the Plan names, else any place in the vault a group can be moved to; a map is a place only as a showable map
+    const n = own(m.notes, note) ? m.notes[note] : (own(m.placeNotes, note) ? m.placeNotes[note] : null);
+    return n && n.docType !== 'map' && String(n.type || '').toLowerCase() === 'location' ? n : null;
+  }
+  // Whether a note put behind a panel is seen as itself: a picture file, or a backdrop note with a picture. players.js puts
+  // the panel's own place (or nothing, Place on panel off) in place of one with no picture: the players never see it.
+  // A note that is no backdrop at all (a person) is not this rule's to refuse.
+  function backdropSeen(model, note) {
+    if (typeof note !== 'string' || !note) return false;
+    if (PICTURE.test(note)) return true;
+    const kind = backdropInfo(model, note);
+    return !kind || Boolean(kind.portrait);
+  }
+
   // What is on the players' screen now, from the state alone (the reducer has no model), item for item as players.js draws
   // a panel:
   // - each panel up by panelUpNow (the state's own answer to visibleGroups), by its key;
@@ -292,11 +320,12 @@
   //   only on the party row) and anyone made up at the table (`new:Name`, no note);
   // - unless the PCs switch is off, the PCs standing there, and the companions standing with them (only beside a PC);
   // - its backdrop, whatever Place on panel says (players.js draws `asked.backdrop` regardless; Place on panel only takes
-  //   off the scene's own place);
-  // - with no backdrop and Place on panel on, its own place: the night's place beat's note, else `<key>#place`, the token
-  //   for a Plan beat's (or hub place's) own place, which only the model knows (derive's upPastGrace maps it).
-  // Not here: a fight's foe tiles (fight naming is its own, instant), and a backdrop place with no picture that players.js
-  // swaps for the panel's own place (whether a place has a picture is the model's).
+  //   off the scene's own place). A backdrop with no picture players.js swaps for the panel's own place: whether it has
+  //   one is the model's, so with Place on panel on the own place behind it is kept too, as `<key>#place|<backdrop>`, and
+  //   derive counts the one the players saw (backdropSeen);
+  // - with no backdrop and Place on panel on, its own place, as `<key>#place` (a Plan beat's, a hub place's or the night's
+  //   place beat's: derive maps it from the beat).
+  // Not here: a fight's foe tiles (fight naming is its own, instant).
   // Keys are note paths, panel keys (a beat key, or `<beat>.spot.<hash>`) and `#place` tokens, which never clash.
   const OWN_PLACE = '#place';
   function visibleNotes(s) {
@@ -307,7 +336,6 @@
     const at = (p) => p.spot || p.beat;
     const keys = new Set(Object.keys(panels));
     for (const [, p] of placed) if (!p.companion && typeof at(p) === 'string') keys.add(at(p));
-    const improvised = new Map((s && Array.isArray(s.improvised) ? s.improvised : []).filter((i) => isObj(i) && typeof i.key === 'string').map((i) => [i.key, i]));
     const out = new Set();
     for (const key of keys) {
       if (!panelUpNow(s, key)) continue;
@@ -319,10 +347,10 @@
         for (const note of pcs) out.add(note);
         if (pcs.length) for (const [note, p] of placed) if (p.companion && at(p) === key) out.add(note);
       }
-      if (panel && typeof panel.backdrop === 'string' && panel.backdrop) { out.add(panel.backdrop); continue; }
+      const back = panel && typeof panel.backdrop === 'string' && panel.backdrop ? panel.backdrop : null;
+      if (back) out.add(back);
       if (panel && panel.placeOff === true) continue;
-      const i = improvised.get(key);
-      if (i) { if (typeof i.place === 'string' && i.place) out.add(i.place); } else out.add(key + OWN_PLACE);
+      out.add(back ? `${key}${OWN_PLACE}|${back}` : key + OWN_PLACE);
     }
     return [...out];
   }
@@ -371,5 +399,5 @@
     }
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, SHOW_HANDLERS };
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, backdropInfo, backdropSeen, SHOW_HANDLERS };
 }));
