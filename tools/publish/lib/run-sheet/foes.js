@@ -172,6 +172,9 @@ function foesFor(beat, index, seen = new Set(), carried = null, sides = null, sy
   const add = warner(seen, warnings);
   const entries = [];
   const texts = [];
+  // each foe's own hoard, by foe, whatever the scene lists itself (the details panel shows both; the loot rule below
+  // keeps one for wrap-up)
+  const hoards = [];
   const doneNotes = new Set();
   const canFight = beatCanFight(beat, index);
   for (const w of beat.who || []) {
@@ -186,7 +189,9 @@ function foesFor(beat, index, seen = new Set(), carried = null, sides = null, sy
     if (!w.dead) entries.push(e);
     if (doneNotes.has(w.note)) continue;
     doneNotes.add(w.note);
-    for (const b of bullets(e.info.treasure)) texts.push({ text: b.text, box: b.box });
+    const hoard = bullets(e.info.treasure).map((b) => ({ text: b.text, box: b.box }));
+    texts.push(...hoard);
+    if (hoard.length) hoards.push({ note: w.note || null, name: e.info.name, items: hoard });
   }
   if (!(beat.who || []).length) {
     const kindOf = (p) => (index.has(p) ? String((index.read(p).fm || {}).type || '').toLowerCase() : '');
@@ -221,7 +226,7 @@ function foesFor(beat, index, seen = new Set(), carried = null, sides = null, sy
   const fresh = own.length ? [] : texts;
   const keys = itemKeys(beat.key, 'loot', fresh.map((t) => t.text));
   const treasure = fresh.map((t, i) => ({ key: keys[i], text: t.text, box: t.box, item: index.itemOf(t.text) }));
-  return { foes, treasure, warnings };
+  return { foes, treasure, hoards, warnings };
 }
 
 // ---- a group note's stat lines (#880) ----

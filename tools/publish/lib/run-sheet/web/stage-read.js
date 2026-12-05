@@ -10,6 +10,7 @@
   const html = (h, md) => h || esc(md || '');
   const nameOf = (note) => P().nameOf(note);
   let read; let mode = 'table'; let sec = 0; let secs = [];
+  let backTo = null; // the scene "Read the whole scene →" came from: Table selects it again
 
   function beatBody(b) {
     const part = (t, x) => (x ? `<p class="lab">${t}</p>${x}` : '');
@@ -63,12 +64,12 @@
       if ((b.spots || []).length > 1) {
         for (const sp of b.spots) {
           const t = sp.note ? nameOf(sp.note) : String(sp.name || '').replace(/_/g, ' ');
-          subs.push({ title: t });
+          subs.push({ title: t, key: sp.key });
           h += `<h3 id="rd-${out.length}-${subs.length - 1}">${esc(t)}</h3>${sp.mdHtml || (sp.md ? `<p>${esc(sp.md)}</p>` : '')}`;
         }
       }
       h += b.gmNotesHtml || '';
-      out.push({ title: b.title, html: h, subs, contingency: !!b.contingency });
+      out.push({ title: b.title, html: h, subs, contingency: !!b.contingency, beat: b.key });
     }
     if (!out.length) out.push({ title: 'Nothing to read', html: `${head}<p>This session has no Plan and no record to read.</p>`, subs: [] });
     return out;
@@ -106,11 +107,47 @@
     $('#grid').hidden = on;
     for (const [id, val] of [['#mTable', !on], ['#mRead', on]]) { $(id).classList.toggle('on', val); $(id).setAttribute('aria-pressed', String(val)); }
     if (on) draw();
+    else if (backTo) {
+      const key = backTo;
+      backTo = null;
+      if (window.StageScenes) window.StageScenes.select(key);
+      const d = $('#detail');
+      if (d && d.scrollIntoView) d.scrollIntoView({ block: 'nearest' });
+    }
     P().probe();
   }
 
+  // A scene's own section in Read: its beat's, and for a hub's place that place's heading under it. Null for a scene with
+  // no beat (made at the table, carried over) or a session read from the record.
+  function sectionOf(key) {
+    const m = P().model();
+    const sc = m && !m.record ? (m.scenes || []).find((x) => x.key === key) : null;
+    if (!sc || !sc.beat) return null;
+    const all = sections(m);
+    const i = all.findIndex((s) => s.beat === sc.beat);
+    if (i < 0) return null;
+    const j = sc.hub ? all[i].subs.findIndex((x) => x.key === key) : -1;
+    return { i, sub: j >= 0 ? `${i}-${j}` : undefined };
+  }
+  // "Read the whole scene →" (2.8): Read at this scene's own section; the Table toggle brings the GM back to it
+  function openAt(key) {
+    const at = sectionOf(key);
+    if (!at || !read) return false;
+    backTo = key;
+    sec = at.i;
+    setMode('read');
+    if (at.sub) show(at.i, at.sub);
+    return true;
+  }
+
   // Tonight (stage-tonight.js) draws the record's cards from the same sections Read does
-  window.StageRead = { sections, beatBody };
+  // whether a scene has a section to read (asked by every draw of the details, so it never builds the sections)
+  function has(key) {
+    const m = P() && P().model();
+    const sc = m && !m.record ? (m.scenes || []).find((x) => x.key === key) : null;
+    return Boolean(sc && sc.beat && (m.beats || []).some((b) => b.key === sc.beat));
+  }
+  window.StageRead = { sections, beatBody, openAt, has };
 
   function init() {
     if (!window.StagePage || !$('#mRead')) return;

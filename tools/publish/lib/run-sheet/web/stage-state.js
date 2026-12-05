@@ -341,5 +341,5 @@
     return out;
   }
 
-  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, link(handlers) { move = handlers.move; } };
+  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers) { move = handlers.move; } };
 }));
