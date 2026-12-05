@@ -38,6 +38,9 @@ const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
 const { readSeen } = require('./seen');
 const { placeKey, normalise } = require('./keys');
+const { endOfNightFor } = require('./end-of-night');
+const { pcKeepList, storyMomentsOn } = require('../pc-prose');
+const { overviewView, houseRulesOf } = require('../shared-threads');
 const { SIDES_SET } = require('./record');
 const { isSide } = require('./web/fight-math');
 
@@ -163,6 +166,23 @@ function readRunSheet(vaultPath, planPath, { party = [], deps } = {}) {
     early.push({ kind: 'unreadable-frontmatter', note: plan, text: `frontmatter does not parse: ${firstLine(err.message)}` });
   }
   return readSheet(vaultPath, { planRel: plan, fm, body, party, deps, early });
+}
+
+// The Overview's House Rules as the player site prints them ('' when none, or when anything fails to read): the
+// Overview vaultlib picks, through the site's player-safe strip chain (shared-threads.js overviewView, houseRulesOf).
+function houseRulesFor(vaultPath, index, deps) {
+  try {
+    const overviews = index.notes().filter((p) => low((index.read(p).fm || {}).type) === 'campaign_overview');
+    if (!overviews.length) return '';
+    const pc = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, site: 'player', deps });
+    const pages = overviews.map((p) => {
+      const r = index.read(p);
+      return { vaultPath: p.replace(/\.md$/i, ''), sourcePath: path.join(vaultPath, p), frontmatter: r.fm || {}, markdown: r.body || '' };
+    });
+    const view = overviewView({ allNotes: pages, corpus: pages, config: { vaultPath },
+      viewOptions: { gm: false, mark: null, excludeCallouts: pc.exclude_callouts, excludeSections: pc.exclude_sections, pcKeepSections: pcKeepList(pc), storyMoments: storyMomentsOn(pc) } });
+    return view === null ? '' : houseRulesOf(view);
+  } catch { return ''; }
 }
 
 // The shared core. With a Plan (`planRel`, its `fm` and `body`) the session is read from the Plan; with none, `session`
@@ -584,6 +604,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
     return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: 'map', withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
+  // End of night (spec 5.7): the system's end-of-session step, and on a CoC campaign the House Rules' Luck line, read
+  // from the Overview's player-safe published view (the House Rules page's own text), since a reminder may go up on
+  // the players' screen. Added last: its words are no note paths.
+  model.endOfNight = endOfNightFor(system, { houseRules: houseRulesFor(vaultPath, index, deps) });
   return model;
 
   // The index's answer, asked once per note (a picture that cannot be found is its warning).
