@@ -564,9 +564,9 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
       '- **[[Frost Wolf]]:** arrives in round three\n- **Arriving, start of round 3:** [[Frost Wolf]] from the ridge\n'));
   };
 
-  // Found porting this test (one run sheet, Task 4): on the Stage a cue's people come in by "+ the planned foes", ticked
-  // in; A 2.3 dropped Arrivals on the premise that the fight benches them for Add to the fight
-  it('proof M1: a cue\'s people join benched, and the cue adds them', { todo: 'bug: "+ the planned foes" ticks an arrival cue\'s people in (A 2.3 expects them benched, with the cut\'s Add button)' }, async () => {
+  // A 2.3 dropped Arrivals in the details because the fight benches a cue's people for Add to the fight: on the Stage
+  // they are also the scene's people, and Fight here benches them as the planned foes do (a bug found porting this)
+  it('proof M1: a cue\'s people join benched, and the cue adds them', async () => {
     const run = await start({ edit: withCue });
     await withPage({ width: 1449, height: 762 }, async (page) => {
       const { p } = await fightOn(page, run);

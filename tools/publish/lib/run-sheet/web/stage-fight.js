@@ -68,13 +68,15 @@
   // One join, as the fight screen's Add makes it. False when nothing came of it. `from` (a Fight from a scene's own people):
   // { scene, person, name, seenUp }, so the reducer asks again of the scene as it is when the join lands (state.js,
   // stage-state.js sceneMayJoin: a person another tab hid meanwhile stays out).
-  function join(add, label, from) {
+  // `benched`: the rows for that note join benched (an arrival cue's people, A 2.3: they come in later, by the cut's Add).
+  function join(add, label, from, benched) {
     const f = SP.state().fight;
     if (!f) return false;
     const id = SP.nextId();
     const d = SP.derived();
     const j = FM.joinRows({ model: SP.model(), derived: d, state: SP.state(), fight: f, add, idBase: id });
     if (j.refused || (!j.rows.length && !j.tick.length && !j.groups.length)) return false;
+    if (benched) for (const r of j.rows) if (r.note === benched) r.in = false;
     const scene = from ? { scene: from.scene, person: from.person, personName: from.name, seenUp: from.seenUp === true } : {};
     const was = SP.state();
     const had = new Set(f.rows.map((r) => r.id));
@@ -121,6 +123,9 @@
     const skipped = [];
     const joined = [];
     const hiddenNow = [];
+    // someone the scene's beat names in an arrival cue ("Arriving, start of round 3") joins benched, as the planned foes do
+    const beat = begin.beat ? list(d.beats).find((b) => b.key === begin.beat) : null;
+    const arriving = new Set(list(beat && beat.arrivals).flatMap((a) => list(a.people)));
     for (const p of w.people) {
       const name = nameOf(p.note);
       const label = p.n > 1 ? `${name} \u00d7${p.n}` : name;
@@ -131,8 +136,9 @@
       let rows = false;
       if (NEW.test(p.note)) rows = join({ name, count: p.n }, label, from);
       else if (list(model.cast).some((c) => c.note === p.note)) {
-        rows = join({ cast: p.note }, '', from);
-        const more = rows && p.n > 1 ? join({ more: p.note, count: p.n - 1 }, label, from) : false;
+        const bench = arriving.has(p.note) ? p.note : null;
+        rows = join({ cast: p.note }, '', from, bench);
+        const more = rows && p.n > 1 ? join({ more: p.note, count: p.n - 1 }, label, from, bench) : false;
         if (more) rows = rows.concat(more);
       }
       if (rows) joined.push(...rows.map((r) => r.id));
@@ -145,7 +151,7 @@
     const nameIn = (r) => FM.gmName(r, unmasked, FM.copiesOf(g.rows, r)) || nameOf(r.note || '');
     const ids = new Set(joined);
     const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name)
-      .concat(g.rows.filter((r) => ids.has(r.id) && r.kind !== 'lair').map(nameIn));
+      .concat(g.rows.filter((r) => ids.has(r.id) && r.kind !== 'lair' && r.in).map(nameIn));
     // short (fix wave FV, C9: sixteen names ran to two lines over the page): how many, the names on demand; who was left
     // out is said in full, as that asks something of the GM
     const n = names.length;
