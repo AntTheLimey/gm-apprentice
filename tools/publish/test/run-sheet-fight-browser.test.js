@@ -513,9 +513,8 @@ describe('the run sheet runs a fight', { skip: browserSkip() }, () => {
   });
 
   // Changed on purpose in step 6b Task 7: this used CoC, which now fights; PF2e has no fight rows yet.
-  // Found porting this test (one run sheet, Task 4): the old page drew no Fight on a system with no fight rows; the
-  // Stage's details always draw ⚔ Fight here
-  it('a system with no fight rows yet has no Fight button; no script errors', { todo: 'bug: the Stage draws ⚔ Fight here on a system with no fight rows (PF2e)' }, async () => {
+  // the scene details draw no ⚔ Fight here on a system with no fight rows (a bug found porting this)
+  it('a system with no fight rows yet has no Fight button; no script errors', async () => {
     const run = await start({ edit: (v) => {
       const f = path.join(v, '_meta', 'vault-config.yaml');
       fs.writeFileSync(f, lf(fs.readFileSync(f, 'utf8')).replace('system: dnd-5e-2024', 'system: pf2e'));

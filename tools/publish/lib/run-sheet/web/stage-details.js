@@ -203,7 +203,8 @@
     const here = v.pictureOff ? null : v.backdrop || v.place || null;
     const canAlone = v.alone || (here && pickable(here));
     const alone = !canAlone ? '' : `<button type="button" class="pill" id="dAlone" aria-pressed="${v.alone}" title="${v.alone ? 'Show the people on the players\' screen again' : 'Show only the place\'s picture, over everything (the people stay in the scene)'}">${v.alone ? '↩ Show the people again' : '⤢ Show the place alone'}</button>`;
-    const fight = `<button type="button" class="pill" id="dFight" ${S().fight ? 'disabled' : ''} title="${S().fight ? 'A fight is running' : 'Start a fight with the PCs here and the people shown: the beat\'s planned foes are offered, not added'}">\u2694 Fight here</button>`;
+    // a system with no fight rows (rules.fights false, as gm-fight.js's allowed() reads it) has no Fight at all
+    const fight = !(M().rules && M().rules.fights) ? '' : `<button type="button" class="pill" id="dFight" ${S().fight ? 'disabled' : ''} title="${S().fight ? 'A fight is running' : 'Start a fight with the PCs here and the people shown: the beat\'s planned foes are offered, not added'}">\u2694 Fight here</button>`;
     // ⋯ holds Delete, on a scene made at the table, once StageScenes.remove is there (One run sheet, Task 7)
     const canDelete = SC().made(v.key) === 'table' && typeof SC().remove === 'function';
     const del = UI.arm === `del:${v.key}`;
