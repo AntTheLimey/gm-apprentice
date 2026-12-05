@@ -45,7 +45,42 @@
   const N = PC.names(() => SP.model());
   const { armBtn, armed } = PC.createArm({ ui, update });
   const cueHTML = (b, a, inWho) => PC.cueHTML(SP.state(), N.nameOf, b, a, inWho);
-  const groups = () => PC.groups(SP.model(), SP.state());
+  // Where each PC is for the fight, by the Stage's placement rule (the crew row's): standing at a scene, else planned for
+  // one not up yet (stage-points.js). A note -> group key map, as fight-math's joinRows takes `positions`.
+  function placements() {
+    const SPt = window.StagePoints;
+    const m = SP.model();
+    const s = SP.state();
+    const out = {};
+    if (!SPt || !m || !s) return out;
+    for (const p of m.pcs || []) {
+      const at = SPt.standsAt(m, s, p.note) || SPt.plannedAt(s, p.note);
+      if (at) out[p.note] = at;
+    }
+    return out;
+  }
+  // The groups the fight reads (its chips, "+ the crew at …"): the panels' groups, with a PC planned for a scene not up
+  // yet counted at that scene, a Plan scene's or one made at the table alike (a fight sees the crew where the crew row does)
+  function groups() {
+    const m = SP.model();
+    const s = SP.state();
+    const out = PC.groups(m, s).map((g) => ({ ...g, pcs: (g.pcs || []).slice() }));
+    const SPt = window.StagePoints;
+    if (!SPt || !m || !s) return out;
+    for (const p of m.pcs || []) {
+      if (SPt.standsAt(m, s, p.note)) continue;
+      const k = SPt.plannedAt(s, p.note);
+      if (!k) continue;
+      let g = out.find((x) => x.key === k);
+      if (!g) {
+        const dot = k.indexOf('.');
+        g = { key: k, beat: dot > 0 ? k.slice(0, dot) : k, spot: dot > 0 ? k : null, pcs: [] };
+        out.push(g);
+      }
+      if (!g.pcs.includes(p.note)) g.pcs.push(p.note);
+    }
+    return out;
+  }
   // a panel's name for the GM: the beat's title (and a hub's place), else the Stage's own name for a scene made at the table
   function groupLabel(key, d = SP.derived()) {
     const l = PC.groupLabel(key, d);
@@ -222,7 +257,7 @@
     parts,
     armBtn, armed, link: N.link, face: N.face, nameOf: N.nameOf, unmaskOf: N.unmaskOf, isUnmasked: N.isUnmasked,
     cueHTML, ptAltHTML: PC.ptAltHTML, PT_TITLE: PC.PT_TITLE,
-    groups, groupLabel,
+    groups, groupLabel, placements,
     paneTop,
     layoutProbe,
     orderMin: () => H.om,

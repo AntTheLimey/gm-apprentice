@@ -263,7 +263,10 @@
     if (!f) return;
     const d = RP.derived();
     const id = RP.nextId();
-    const j = FM.joinRows({ model: model(), derived: d, state: s, fight: f, add, idBase: id });
+    // `placements`: where the page counts each PC (the Stage's: a PC planned for a scene not up yet is there), so
+    // "+ <crew> at <scene>" brings the PCs its chip names
+    const positions = RP.placements ? RP.placements() : undefined;
+    const j = FM.joinRows({ model: model(), derived: d, state: s, fight: f, add, idBase: id, positions });
     if (j.refused) { RP.note(j.refused, { id: `refused:${id}` }); return; }
     if (!j.rows.length && !j.tick.length && !j.groups.length) return;
     ui.addSay = j.once ? `${j.once} is one person: added once` : '';

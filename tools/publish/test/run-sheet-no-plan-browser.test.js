@@ -188,7 +188,9 @@ describe('a night played from the record, on the run sheet', { skip: browserSkip
     });
   });
 
-  it('Fight here at the Salt Inn ticks the crew in once', { todo: 'bug: a fight on a scene made at the table sees no PC group there: its chip reads the place alone with all four ticked in' }, async () => {
+  // a fight counts a PC where the crew row does: standing at a scene, else planned for one not up yet (a bug found
+  // porting these: a scene made at the table, its crew only planned, read as nobody's)
+  it('Fight here at the Salt Inn ticks the crew in once', async () => {
     const run = await startRec();
     await withPage({ width: 1449, height: HEIGHT }, async (page) => {
       await open(page, run);
@@ -205,7 +207,7 @@ describe('a night played from the record, on the run sheet', { skip: browserSkip
     });
   });
 
-  it('Fight here away from the crew offers the crew once, with no empty chip', { todo: 'bug: a fight away from the crew offers no "+ the crew at <scene>" when the crew stands on a scene made at the table' }, async () => {
+  it('Fight here away from the crew offers the crew once, with no empty chip', async () => {
     const run = await startRec();
     await withPage({ width: 1449, height: HEIGHT }, async (page) => {
       await open(page, run);
