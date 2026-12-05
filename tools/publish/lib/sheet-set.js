@@ -219,7 +219,8 @@ const awardKey = (key, row, label) => ({
   apply(markdown, { add, n }) {
     const found = awardRow(markdown, key === 'xp' ? 'xp' : 'cp');
     if (!found) return null;
-    const now = readNumber(found.raw, true);
+    // only an empty cell or a dash counts as 0; a word (N/A, None, No) is words: left alone, as any other
+    const now = readNumber(found.raw, false);
     if (now.other) return null;
     const from = now.blank ? 0 : now.value;
     const to = add ? from + n : n;
@@ -236,7 +237,6 @@ const awardKey = (key, row, label) => ({
 });
 const XP_KEY = awardKey('xp', 'XP', 'XP');
 const CP_KEY = awardKey('cp', 'Points Summary Unspent', 'Unspent points');
-const hasXp = markdown => awardRow(markdown, 'xp') !== null;
 
 // Which writer a note takes, and its keys. Flush reads any system it does not know as CoC
 // (old CoC sites carry none); here a system must be named to be written.
@@ -244,8 +244,8 @@ function writerFor(frontmatter, campaignSystem, markdown) {
   const named = String((frontmatter && frontmatter.system) || campaignSystem || '').trim();
   const writer = resolveSystem(frontmatter, campaignSystem);
   const id = systemId(named);
-  if (id === 'pf2e' && hasXp(markdown)) {
-    // no live sheet, but an XP row an award can go into
+  if (id === 'pf2e') {
+    // no live sheet, but an XP row an award can go into (none: the key's warning, and the batch goes on)
     return { writer: null, keys: { xp: XP_KEY }, hitDice: [], why: `no live-sheet writer for ${named}: only xp` };
   }
   if (!writer || (writer === 'coc' && !/^coc-7e/.test(id || ''))) {

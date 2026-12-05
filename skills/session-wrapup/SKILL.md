@@ -303,9 +303,11 @@ the narrative. Apply the house rules as you would the book.
 3. **Awards:** End of night's award box (the Table Log's
    `Advancement`, `[[PC]]: 300 XP` or `[[PC]]: 2 cp`), else an amount
    the Play Notes or the GM give, is written where the system keeps
-   it, without asking. D&D and PF2e: a `=== sheet <PC> xp=+300` block
-   adds it to the Stat Sheet's XP row. GURPS: `=== sheet <PC> cp=+2`
-   adds it to the Points Summary's `Unspent` row. A sheet with no such
+   it, without asking: D&D and PF2e on the Stat Sheet's XP row, GURPS
+   on the Points Summary's `Unspent` row. Dry-run `=== sheet <PC>
+   xp=+300` (or `cp=+2`) to see the row's new figure, then write that
+   figure itself (`xp=1200`, `cp=7`), so a rerun of the batch never
+   adds the award twice. A sheet with no such
    row (or words in it) gets a WARNING and is left alone: put the award
    in that PC's Carry-Forward in the Wrap-Up and name it in the review
    (never in the PC's `## Notes`, which skills never touch). CoC and

@@ -412,3 +412,21 @@ test('GURPS has no xp key; CoC has no award key', async () => {
   const cp = await run(JANE_7E, ['cp=+2'], { system: 'coc-7e', name: 'Jane' });
   assert.match(cp.err, /unknown key "cp"/);
 });
+
+test('xp/cp: N/A, None or No in the cell is words, never 0: the warning, and the cell left alone', async () => {
+  for (const word of ['N/A', 'None', 'No']) {
+    const r = await run(BRANNOC.replace('| XP | 6500 |', `| XP | ${word} |`), ['xp=+300']);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /no writable XP row on this sheet: xp left alone/, word);
+    assert.deepEqual(r.writes, [], word);
+  }
+  const dash = await run(BRANNOC.replace('| XP | 6500 |', '| XP | — |'), ['xp=+300']);
+  assert.match(row(dash.text, /^\| XP /), /\| 300 \|/, 'a dash is an empty cell');
+});
+
+test('PF2e with no XP row: a warning, not a refusal, so a batch goes on', async () => {
+  const r = await run(PF2E.replace('| XP | 0 |\n', ''), ['xp=+40'], { system: 'pf2e', name: 'Kess' });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /no writable XP row on this sheet: xp left alone/);
+  assert.deepEqual(r.writes, []);
+});

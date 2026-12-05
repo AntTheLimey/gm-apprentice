@@ -151,9 +151,11 @@ it `?`: the GM would rather add one back than prune a long list.
    Skip `(hidden)` ones: the tool refuses them. Skip too every thread
    in that `Thread moves` section. Each line names the thread's words
    and, in brackets, the list it was on (`Parked: <thread> (Orrin
-   Tate)`, `(shared)`): match both, the words on that PC's list (or
-   the shared one), or on the dormant list it went to from there. A
-   line with the same words on another PC's list is a different thread.
+   Tate)`, `(shared)`, `(dormant)`): match the words on that list, or
+   where the move took it: a Park or a Close from a PC's or the shared
+   list to the dormant list or off it, a Wake from `(dormant)` to the
+   one list wrap-up woke it onto (shared, or the PC it named). Any other
+   line with the same words is a different thread.
    The GM's click is his decision, so never propose ending, parking or
    waking it back.
 3. Propose one numbered list of changes only, grouped, `?` on the
