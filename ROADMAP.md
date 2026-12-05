@@ -126,8 +126,8 @@ decision rather than pure score.
 
 ## Completed
 
-- ~~One run sheet, rebuilt around scenes~~ — one page at the run sheet's address, with or without a Plan: a scene is a package chosen before it is shown (▶/■), found across the whole vault, previewed, read and fought from; threads with Close / Park / Wake; an optional End of night; a flash on the players' screen never counts as shown; Keeper pictures are refused on the players' screen; the old page is gone, and wrap-up files the scenes made at the table, writes the thread moves and never asks for PC figures (PR TBD, v1.13.0, tool 1.71.0)
-- ~~Run sheet: the players' screen on players' own devices (#994, #780)~~ — a players-only door on the home network, off by default (PR TBD, v1.13.0)
+- ~~One run sheet, rebuilt around scenes~~ — one page at the run sheet's address, with or without a Plan: a scene is a package chosen before it is shown (▶/■), found across the whole vault, previewed, read and fought from; threads with Close / Park / Wake; an optional End of night; a flash on the players' screen never counts as shown; Keeper pictures are refused on the players' screen; the old page is gone, and wrap-up files the scenes made at the table, writes the thread moves and never asks for PC figures (#1014, v1.13.0, tool 1.71.0)
+- ~~Run sheet: the players' screen on players' own devices (#994, #780)~~ — a players-only door on the home network, off by default (#1014, v1.13.0)
 - ~~Python tests across all cores with pytest-xdist~~ — the browser tests that drive a page (`withPage`) share one Chrome per test process, while a `measure` check still starts its own; `pytest -n auto` is the local default, about 4 minutes in place of 9 (#819, #866)
 - ~~`stamp --set` of the same list reports WOULD-STAMP~~ — the same items leave the note UNCHANGED (#778, v1.12.90)
 - ~~Prep asks for a stat block for a dead NPC the Plan names~~ — dead is left out in every mode, a hidden fate beating `status` (#776, v1.12.89)
