@@ -3,8 +3,8 @@
 // and gm-tohit.js read `window.RunSheetPage` as `RP`; on the Stage the adapter defines it. A member either file reads
 // that the adapter does not define would break the Stage silently (an undefined call deep in a click), so this test reads
 // both files for every `RP.<name>` and every name taken from RP by destructuring, and runs the adapter in a bare
-// browser-like sandbox to list what it defines. Each one read must be there, but for the ones gm-fight.js only calls
-// behind a check that they exist (placeCrew: Fight here on /'s place, which the Stage never draws).
+// browser-like sandbox to list what it defines. Each one read must be there, but for any gm-fight.js only calls behind a
+// check that it exists (none today).
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -13,8 +13,8 @@ const vm = require('node:vm');
 
 const WEB = path.join(__dirname, '..', 'lib', 'run-sheet', 'web');
 const read = (f) => fs.readFileSync(path.join(WEB, f), 'utf8');
-// gm-fight.js calls these only as `if (... && RP.x) RP.x()`: the adapter leaves them out on purpose
-const OPTIONAL = { placeCrew: /&& RP\.placeCrew\) RP\.placeCrew\(\)/ };
+// gm-fight.js calls these only as `if (... && RP.x) RP.x()`: the adapter may leave them out
+const OPTIONAL = {};
 
 function used(src) {
   const names = new Set(Array.from(src.matchAll(/\bRP\.([A-Za-z_$][\w$]*)/g), (m) => m[1]));
@@ -61,15 +61,13 @@ describe('the Stage\'s fight adapter defines what the fight code reads', () => {
     });
   }
 
-  it('the members the Stage shares with / are the shared modules\' own, bound to the Stage', () => {
+  it('the members from the shared modules are the modules\' own, bound to the Stage', () => {
     const PC = require(path.join(WEB, 'page-common.js'));
     assert.strictEqual(RP.ptAltHTML, PC.ptAltHTML);
     assert.strictEqual(RP.PT_TITLE, PC.PT_TITLE);
-    for (const n of ['link', 'face', 'nameOf', 'unmaskOf', 'isUnmasked', 'armBtn', 'armed', 'cueHTML', 'groups', 'groupLabel', 'focusedPcGroup', 'paneTop', 'layoutProbe', 'render', 'focusTo']) {
+    for (const n of ['link', 'face', 'nameOf', 'unmaskOf', 'isUnmasked', 'armBtn', 'armed', 'cueHTML', 'groups', 'groupLabel', 'paneTop', 'layoutProbe', 'render', 'focusTo']) {
       assert.strictEqual(typeof RP[n], 'function', n);
     }
-    assert.strictEqual(RP.layout.pv, true, 'no "Players\' screen ▸" on the Stage: its top bar has Preview');
-    assert.strictEqual(RP.reveal(), false, 'the Stage has no one-section mode');
   });
 
   it('a test of the guard itself: a member the adapter lacks is named', () => {

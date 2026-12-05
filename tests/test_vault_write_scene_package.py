@@ -563,13 +563,14 @@ class ScenePackage(unittest.TestCase):
         self.assertIn("Pictures/gone.png", out)
         self.assertNotIn("gone.png", self.text())
 
-    def test_picture_types_match_the_stage(self):
+    def test_picture_types_match_the_run_sheet(self):
+        # the picture types the run sheet serves (server.js PICTURE_TYPES)
         js = (REPO / "tools" / "publish" / "lib" / "run-sheet"
-              / "scene-save.js").read_text(encoding="utf-8")
-        found = re.search(r"const PICTURE_EXTS = \[([^\]]*)\]", js)
+              / "server.js").read_text(encoding="utf-8")
+        found = re.search(r"const PICTURE_TYPES = \{([^}]*)\}", js)
         self.assertIsNotNone(found)
-        exts = tuple(re.findall(r"'([^']+)'", found.group(1)))
-        self.assertEqual(exts, vw.PICTURE_EXTS)
+        exts = set(re.findall(r"'\.([a-z]+)':", found.group(1)))
+        self.assertEqual(exts, set(vw.PICTURE_EXTS))
 
     def test_also_here_refused_with_a_place(self):
         code, out = self.run_cmd({"also_here": ["Raj"]}, "--place", "Mill")

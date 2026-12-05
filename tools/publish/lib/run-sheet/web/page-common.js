@@ -1,9 +1,9 @@
 'use strict';
-// What the run sheet's GM pages share (Stage fight plan, Task 3): names, faces and links; the two-click button; an
-// arrivals cue; Points to land's marks and the action a mark sends; a panel's name for the GM. `/` (gm.js) binds these,
-// and the Stage reuses them, so both pages name people one way (#950) and a point ticked on either writes the same
-// Table Log line. UMD like show.js: `module.exports` under node (the tests), `window.RunSheetPageCommon` in the browser.
-// Nothing here holds page state: each page passes its own model, state and ui in.
+// The run sheet's shared pieces (Stage fight plan, Task 3): names, faces and links; the two-click button; an arrivals
+// cue; Points to land's marks and the action a mark sends; a panel's name for the GM. The Stage and its fight
+// (stage-fight-host.js) bind these, so people are named one way (#950) and a point ticked anywhere writes the same Table
+// Log line. UMD like show.js: `module.exports` under node (the tests), `window.RunSheetPageCommon` in the browser.
+// Nothing here holds page state: the page passes its own model, state and ui in.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./show'), require('./state'));
   else root.RunSheetPageCommon = factory(root.RunSheetShow, root.RunSheetState);
@@ -114,11 +114,6 @@
     const at = new Set([f.scene, f.beat].concat(f.groups || []).filter(Boolean));
     return (b.spots || []).filter((sp) => (at.has(sp.key) || at.has(sceneKeyOf(b, sp))) && (sp.points || []).length);
   }
-  // Every point a beat holds as [key, label] for the Attach menu: the beat's own, then each place's (labelled with its place).
-  function attachablePoints(b) {
-    return (b.points || []).map((p) => [p.key, `${b.title}: ${p.text}`])
-      .concat((b.spots || []).flatMap((sp) => (sp.points || []).map((p) => [p.key, `${b.title} \u00b7 ${sp.name}: ${p.text}`])));
-  }
   // A hub place's point says its place in the Table Log title (`Beat · Place`), as state.js's derive does.
   function pointMark(dataset, state, beats) {
     const d = dataset || {};
@@ -149,7 +144,7 @@
   // ------------------------------------------------------------------ PCs in the fight on no screen (decision 6)
   // Off means off: a panel the GM took down stays down through a fight, so a ticked PC standing on it is in the fight but
   // on no panel the players can see. The GM's view says so (never the players'), who and where, with one button that
-  // moves them all to the fight's panel (show.js strandedPcs decides who and where to). Both GM pages draw this and send
+  // moves them all to the fight's panel (show.js strandedPcs decides who and where to). The page draws this and sends
   // `action` on a click of `[data-strand-move]`. `nameOf(note)` and `label(key)` are the page's. `{ html: '', action: null }`
   // when nobody is stranded; `action` is null when none of the fight's panels is up (nowhere to move them): then `putBack`
   // is the fight's start panel's key, which the page puts back up on a click of `[data-strand-up]`, sending `regroup` (when
@@ -193,11 +188,11 @@
     return { html, action: to ? s.move(to) : null, putBack: start, regroup: to ? null : regroup };
   }
 
-  // The notice when the server kept a hand-changed Table Log aside (`record-kept`): both GM pages say it (fix wave FV, C10)
+  // The notice when the server kept a hand-changed Table Log aside (`record-kept`) (fix wave FV, C10)
   const keptText = (p) => `The Table Log was changed outside the sheet; the earlier text is kept at ${p}.`;
 
   // The notice when the Table Log could not be written (`record-failed`, or `record-failing` in the model's notices)
   const recordFailedText = (error) => `The Table Log could not be written: ${error || 'no reason given'}. The sheet keeps the state and tries again.`;
 
-  return { esc, stem, encodePath, picUrl, words, names, createArm, keptText, recordFailedText, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, sceneKeyOf, placesOfFight, attachablePoints, groupLabel, groups, stranded, panelKeyNow };
+  return { esc, stem, encodePath, picUrl, words, names, createArm, keptText, recordFailedText, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, sceneKeyOf, placesOfFight, groupLabel, groups, stranded, panelKeyNow };
 }));

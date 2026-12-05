@@ -30,7 +30,7 @@
   };
   const PIC = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
   const COUNT_CAP = 20; // the most of one note a fight from a scene brings (stage-state.js sceneCount caps it too)
-  const UI = { key: null, saving: false, saveNote: '', saveErr: '',  renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), ok: {}, timers: {} };
+  const UI = { key: null, renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), ok: {}, timers: {} };
 
   const M = () => P.model() || {};
   const S = () => P.state() || {};
@@ -46,7 +46,7 @@
   // a note not yet sure is looked up once; until then it is never offered as Show or a picture behind.
   function info(p) {
     const i = infoRaw(p);
-    // a name that is only the file's stem reads as words, the one rule `/` uses (StagePage.nameOf): never `Charles_Ashworth`
+    // a name that is only the file's stem reads as words, as StagePage.nameOf reads it: never `Charles_Ashworth`
     return i.name === stem(p) ? { ...i, name: i.name.replace(/_/g, ' ') } : i;
   }
   function infoRaw(p) {
@@ -120,7 +120,6 @@
       name: SC().name(key),
       alone: !!(c && c.alone),
       pictureOff: !!(c && c.pictureOff),
-      saved: c && c.savedTo ? { path: c.savedTo, now: !!c.savedRev && c.savedRev === window.RunSheetStage.fingerprint(c) } : null,
     };
   }
   function shownNow(v, note) {
@@ -204,13 +203,8 @@
     const here = v.pictureOff ? null : v.backdrop || v.place || null;
     const canAlone = v.alone || (here && pickable(here));
     const alone = !canAlone ? '' : `<button type="button" class="pill" id="dAlone" aria-pressed="${v.alone}" title="${v.alone ? 'Show the people on the players\' screen again' : 'Show only the place\'s picture, over everything (the people stay in the scene)'}">${v.alone ? '↩ Show the people again' : '⤢ Show the place alone'}</button>`;
-    const done = v.saved && v.saved.now;
-    const save = UI.saving ? `<button type="button" class="pill" id="dSave" disabled>Saving…</button>`
-      : done ? `<button type="button" class="pill on" id="dSave" title="Write it to the vault again">✓ Saved to ${esc(stem(v.saved.path))} · Save again</button>`
-        : `<button type="button" class="pill" id="dSave" title="Write this scene into the vault as a Scene note">💾 Save to the vault</button>`;
     const fight = `<button type="button" class="pill" id="dFight" ${S().fight ? 'disabled' : ''} title="${S().fight ? 'A fight is running' : 'Start a fight with the PCs here and the people shown: the beat\'s planned foes are offered, not added'}">\u2694 Fight here</button>`;
-    const said = UI.saveErr ? `<span class="saverr" id="dSaveMsg" role="alert">${esc(UI.saveErr)}</span>` : UI.saveNote ? `<span class="none" id="dSaveMsg">${esc(UI.saveNote)}</span>` : '';
-    return `<div class="dhead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}${alone}${fight}${save}${said}</div>`;
+    return `<div class="dhead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}${alone}${fight}</div>`;
   }
   function thumb(p, current) {
     const i = info(p);
@@ -391,8 +385,7 @@
     else if (t.id === 'dAlone') {
       // one action: a scene not up comes up already bare (the reducer does it in one step), so the people never show
       send({ type: 'scenePlaceAlone', key, on: !v.alone, ...(v.place ? { place: v.place } : {}), companions: (M().companions || []).map((c) => c.note) });
-    } else if (t.id === 'dSave') save(key);
-    else if (d.back != null) {
+    } else if (d.back != null) {
       if (!pickable(d.back)) return;
       send({ type: 'sceneBackdrop', key, note: d.back === v.place ? null : d.back });
     } else if (who) crewOn(v, who, !isHere(v, who.note));
@@ -403,35 +396,6 @@
     } else if (d.rm != null || d.unadd != null) { send({ type: 'sceneRemove', key, note: d.rm != null ? d.rm : d.unadd }); }
     else if (d.add != null) add(v, d.add);
   });
-  // 💾: the scene is seeded into the table state first (the server saves what the table holds), then the server writes it.
-  async function save(key) {
-    if (UI.saving) return;
-    SC().seed(key);
-    UI.saving = true; UI.saveErr = ''; UI.saveNote = '';
-    P.render();
-    try {
-      // the server saves what it holds: wait until it holds this scene as the page has it
-      const FP = window.RunSheetStage.fingerprint;
-      let held = false;
-      for (let i = 0; i < 50 && !held; i++) {
-        const st = await fetch('/api/state', { signal: AbortSignal.timeout(10000) }).then((x) => x.json()).catch(() => null);
-        const there = st && st.state && st.state.scenes && st.state.scenes[key];
-        held = !!there && SC().scene(key) && FP(there) === FP(SC().scene(key));
-        if (!held) await new Promise((r) => { setTimeout(r, 100); });
-      }
-      if (!held) throw new Error('the page has not finished saving the scene to the table yet; try again');
-      const r = await fetch('/api/scene-save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }), signal: AbortSignal.timeout(60000) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) UI.saveErr = j.error || `the save failed (${r.status})`;
-      else if (j.note) UI.saveNote = j.note;
-    } catch (err) {
-      UI.saveErr = err && (err.name === 'TimeoutError' || err.name === 'AbortError')
-        ? 'the server did not answer in time; check whether the scene was saved before trying again'
-        : String((err && err.message) || err);
-    }
-    UI.saving = false;
-    P.render();
-  }
   let cancelled = false;
   document.addEventListener('keydown', (e) => {
     if (e.target.id !== 'dRename') return;
@@ -451,7 +415,6 @@
     if (key === UI.key) return;
     UI.key = key;
     UI.renaming = false;
-    UI.saveErr = ''; UI.saveNote = '';
     UI.backQ = ''; UI.backHits = null; UI.addQ = ''; UI.addHits = null;
   });
 
@@ -507,7 +470,6 @@
 #detail .add.on { color: var(--live); border-color: var(--live); }
 #detail .kgrp { margin: 4px 0; }
 #detail .kl { font: 600 11px var(--mono); color: var(--muted); display: block; margin-bottom: 2px; }
-#detail .saverr { color: var(--bad, #b33); font-size: 13px; }
 #detail .none { color: var(--muted); font-size: 13px; }
 #detail .prep { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
 `;
@@ -524,7 +486,7 @@
       const v = view(key);
       const groups = {};
       for (const n of v.people.concat(v.things)) (groups[info(n).kind] = groups[info(n).kind] || []).push(n);
-      return { details: { key, up: v.up, alone: v.alone, pictureOff: v.pictureOff, saved: v.saved, behind: v.pictureOff ? null : v.backdrop || v.place || null, groups, crew: crewList().map((p) => ({ note: p.note, here: isHere(v, p.note), at: standsAt(p.note) })) } };
+      return { details: { key, up: v.up, alone: v.alone, pictureOff: v.pictureOff, behind: v.pictureOff ? null : v.backdrop || v.place || null, groups, crew: crewList().map((p) => ({ note: p.note, here: isHere(v, p.note), at: standsAt(p.note) })) } };
     },
   });
   window.StageDetails = { info };

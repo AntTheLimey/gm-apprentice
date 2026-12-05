@@ -155,7 +155,7 @@ describe('coc-math: the file', () => {
     assert.doesNotMatch(src, /\bdocument\b|\bfetch\(|\brequire\(/);
   });
   it('the page loads it before fight-math.js', () => {
-    const html = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'gm.html'), 'utf8');
+    const html = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'stage.html'), 'utf8');
     const a = html.indexOf('/web/coc-math.js');
     assert.ok(a > 0 && a < html.indexOf('/web/fight-math.js'));
   });

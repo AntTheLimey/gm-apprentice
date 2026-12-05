@@ -21,6 +21,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
+const { tableLogBody } = require('../lib/run-sheet/record');
 const { rowBoxOn } = require('./helpers/row-damage-box');
 const { copyRecordFixture } = require('./helpers/record-fixture');
 const { browserSkip } = require('./helpers/browser');
@@ -470,7 +471,12 @@ describe('one write for a box left after a redraw (redraw.js isEcho)', { skip: b
 // the headless Mac's closed list cannot take (sent as another window does, said where it is).
 // ---------------------------------------------------------------------------------------------------------------------
 const named = (p, name) => p.fight.rows.find((r) => r.name === name);
-const logText = async (run) => (await (await fetch(`${run.base}/api/record`)).json()).text;
+// the Table Log's body as the server renders it from the model and the state it holds (the old /api/record route's sum)
+const logText = async (run) => {
+  const { model } = await (await fetch(`${run.base}/api/model`)).json();
+  const { state } = await (await fetch(`${run.base}/api/state`)).json();
+  return tableLogBody(model, state, { linkFor: (p) => `[[${p}]]` });
+};
 const fightLog = async (run) => (await serverState(run)).events.map((e) => e.text);
 // the Table Log's fight lines, polled until one matches (the server writes them just after the action's own save)
 async function logHas(run, re) {

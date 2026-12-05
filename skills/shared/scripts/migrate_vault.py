@@ -32,6 +32,7 @@ from vaultlib import (WRAP_UP_TYPES, StateUnreadable, campaign_overview,
                       hidden_sections,
                       parse_version, plugin_version,
                       read_held, read_stamp, settings,
+                      SettingsUnavailable, settings_unset, settings_written,
                       vault_files, vault_layout,
                       wrapup_filename)
 from vaultlib import (ARCHIVE_DIR, LINK_RE, agent_files, inside_spans, is_record_copy,
@@ -2153,6 +2154,38 @@ def find_entity_name(vault: Path) -> list[Item]:
     return items
 
 
+# --- the run sheet's one_section setting, retired -------------------------------
+# The run sheet is one page (the Stage), with no sections to show one at a time,
+# so `vault.run_sheet.one_section` reads nothing. A vault that still writes it
+# has the line taken out, so `gma settings` does not warn of it.
+
+ONE_SECTION = "vault.run_sheet.one_section"
+
+
+def find_run_sheet_one_section_retired(vault: Path) -> list[Item]:
+    """`vault.run_sheet.one_section` written in the vault's settings: remove
+    it; the other run sheet settings stay. Every pass; not written, nothing."""
+    try:
+        value, origin = settings_written(vault, ONE_SECTION)
+    except SettingsUnavailable as e:
+        return [Item("run-sheet-one-section-retired", PERSON,
+                     [f"(vault)\tcould not read {ONE_SECTION}, so the retired "
+                      f"setting was not looked at: {e}"])]
+    if origin != "file" or value is None:
+        return []
+
+    def apply(_value: str | None) -> list[str]:
+        try:
+            settings_unset(vault, [ONE_SECTION])
+        except SettingsUnavailable as e:
+            raise StepFailed(f"nothing was changed: {e}") from e
+        return [f"removed {ONE_SECTION} (the run sheet is one page now)"]
+
+    return [Item("run-sheet-one-section-retired", WILL,
+                 [f"remove {ONE_SECTION} (the run sheet is one page now)"],
+                 apply)]
+
+
 VAULT_CHECKS: list[Check] = [
     Check("skeleton", None, 3, "the vault skeleton", find_skeleton,
           kind="bookkeeping",
@@ -2223,4 +2256,8 @@ VAULT_CHECKS: list[Check] = [
     Check("entity-name", "1.12.193", 3, "an entity note with no name",
           find_entity_name, kind="bookkeeping",
           plain=("Gave the person, place and other entity notes that had no name (no name: and no # heading) the name the run sheet already showed you for each: a place its first alias, else its folder's name for an index note, else its file's name; anyone or anything else its file's name, underscores as spaces. The run sheet can now show those notes by name to the players, except a note marked withheld, which still shows only its withheld word. A note whose name may be a secret (a disguise, or hidden GM text that may name it) or that could not be changed safely was left alone: name it yourself. Nothing else in the notes changed.")),
+    Check("run-sheet-one-section-retired", None, 2,
+          "the run sheet's retired one-section setting",
+          find_run_sheet_one_section_retired, kind="bookkeeping",
+          plain=("Removed the run sheet's one-section setting (vault.run_sheet.one_section): the run sheet is one page now, so nothing reads it.")),
 ]

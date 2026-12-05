@@ -35,7 +35,7 @@ describe('the players\' page files', () => {
 
   it('the players\' page loads nothing from /web/, and nothing from outside', () => {
     const html = fs.readFileSync(path.join(PLAYERS_WEB, 'players.html'), 'utf8');
-    assert.ok(!html.includes('/web/'), 'it never loads state.js or gm.js');
+    assert.ok(!html.includes('/web/'), 'it never loads the run sheet'"'"'s own scripts');
     assert.doesNotMatch(html, /https?:\/\//);
     assert.match(html, /src="\/players\/render\.js"/);
     assert.match(html, /src="\/players\/players\.js"/);

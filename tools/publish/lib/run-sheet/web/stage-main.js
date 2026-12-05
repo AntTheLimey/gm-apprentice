@@ -1,9 +1,9 @@
-// The Stage's page (Task 9): boot, the server link and the render loop, on the same client protocol as the run sheet
-// (gm.js). The page keeps one { model, state, rev, stateId }; every GM act is an action: `RunSheetState.reduce` here at
-// once, queued, and sent in order to `POST /api/actions`, which runs the same reduce on its own state. A 409 'stale'
-// takes the server's state and re-applies the queue; a 409 'session' reloads model and state and drops the queue; no
-// answer keeps the queue and asks `/api/state` again every 2 s. `/api/events` says when another window wrote, when the
-// server saved, and when it restarted (a new serverId: what it answered but never saved goes again).
+// The run sheet's page, the Stage (Task 9): boot, the server link and the render loop. The page keeps one
+// { model, state, rev, stateId }; every GM act is an action: `RunSheetState.reduce` here at once, queued, and sent in
+// order to `POST /api/actions`, which runs the same reduce on its own state. A 409 'stale' takes the server's state and
+// re-applies the queue; a 409 'session' reloads model and state and drops the queue; no answer keeps the queue and asks
+// `/api/state` again every 2 s. `/api/events` says when another window wrote, when the server saved, and when it
+// restarted (a new serverId: what it answered but never saved goes again).
 //
 // The page draws nothing of its own beyond the title and the save word: each part (stage-scenes.js, stage-details.js,
 // stage-find.js, ...) plugs in through `window.StagePage.parts.push({ render, probe?, onEvent?, onModel? })` and draws
@@ -94,7 +94,7 @@
     serverIs(m.serverId);
     for (const n of m.notices || []) {
       if (n.kind === 'state-broken') note(n.text, { kind: 'bad', id: `broken:${n.path}` });
-      // a hand-changed Table Log kept aside: said here as on / (fix wave FV, C10)
+      // a hand-changed Table Log kept aside (fix wave FV, C10)
       else if (n.kind === 'record-kept') note(window.RunSheetPageCommon.keptText(n.path), { id: `kept:${n.path}` });
     }
     G.saveFailed = (m.notices || []).some((n) => n.kind === 'save-failing');
@@ -281,7 +281,7 @@
   }
 
   // The events a part may want as they come (onEvent(name, data)); the page's own handling comes first.
-  const PASSED = ['hello', 'saved', 'state', 'players-ok', 'side-colours', 'row-damage-box', 'one-section', 'door', 'record-kept', 'save-failed', 'record-failed', 'record-ok'];
+  const PASSED = ['hello', 'saved', 'state', 'players-ok', 'row-damage-box', 'door', 'record-kept', 'save-failed', 'record-failed', 'record-ok'];
   function listen() {
     let es;
     try { es = new EventSource('/api/events'); } catch (e) { return; }
@@ -306,8 +306,6 @@
       },
       saved: (d) => { saved(d.rev || 0); G.saveFailed = false; indicator(); },
       'save-failed': () => { G.saveFailed = true; indicator(); },
-      // the event carries the model's own shape ({ preset, own }), as the model and the hello do
-      'side-colours': (d) => { if (d && typeof d.preset === 'string') takeSettings({ sideColours: { preset: d.preset, own: d.own } }); },
       'row-damage-box': (d) => { if (typeof d.on === 'boolean') takeSettings({ rowDamageBox: d.on }); },
       'record-failed': (d) => { recordOk(); note(window.RunSheetPageCommon.recordFailedText(d.error), { kind: 'bad', id: `rf:${d.error}` }); },
       'record-ok': () => recordOk(),
@@ -368,8 +366,8 @@
     if (!G.model || !G.state) return;
     const m = G.model;
     const label = G.session && G.session.label;
-    $('#ttl').textContent = [m.campaign, label].filter(Boolean).join(' · ') || 'The Stage';
-    document.title = `Stage · ${label || m.campaign || 'run sheet'}`;
+    $('#ttl').textContent = [m.campaign, label].filter(Boolean).join(' · ') || 'Run sheet';
+    document.title = label || m.campaign ? `Run sheet · ${label || m.campaign}` : 'Run sheet';
     for (const p of parts) if (p.render) safely(p, () => p.render());
     indicator();
   }
@@ -427,7 +425,7 @@
       G.savedRev = st.rev;
       if (PROBE && params.get('stateId')) G.stateId = params.get('stateId'); // tests only: a page for another session
     } catch (e) {
-      $('#detail').innerHTML = `<h2>The Stage could not start</h2><p class="bad">${esc(e.message)}</p><p>Reload the page once the server is running.</p>`;
+      $('#detail').innerHTML = `<h2>The run sheet could not start</h2><p class="bad">${esc(e.message)}</p><p>Reload the page once the server is running.</p>`;
       if (PROBE) probeErrors.push(String(e.message));
       probe();
       return;

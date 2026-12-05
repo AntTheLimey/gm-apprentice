@@ -1,6 +1,6 @@
 'use strict';
-// page-common.js: what the run sheet's GM pages share (Stage fight plan, Task 3). `/` binds these (gm.js), and the
-// Stage reuses them, so the two pages name people one way and a point ticked on either sends the same action.
+// page-common.js: the run sheet's shared pieces (Stage fight plan, Task 3). The Stage and its fight bind these, so
+// people are named one way and a point ticked anywhere sends the same action.
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -191,37 +191,23 @@ describe('the file', () => {
     assert.equal(typeof ctx.RunSheetPageCommon.pointMark, 'function');
     assert.deepEqual(ctx.RunSheetPageCommon.groups({}, {}), [{ key: 'g' }]);
   });
-  it('gm.html loads it after state.js and before gm.js', () => {
-    const html = fs.readFileSync(path.join(WEB, 'gm.html'), 'utf8');
+  it('stage.html loads it after state.js and before stage-main.js', () => {
+    const html = fs.readFileSync(path.join(WEB, 'stage.html'), 'utf8');
     const at = (f) => html.indexOf(`src="/web/${f}"`);
-    assert.ok(at('state.js') > 0 && at('page-common.js') > at('state.js') && at('gm.js') > at('page-common.js'));
+    assert.ok(at('state.js') > 0 && at('page-common.js') > at('state.js') && at('stage-main.js') > at('page-common.js'));
   });
-  it('gm.html loads every shared script (redraw.js and the rest) after state.js and before gm.js, each once, each a real file', () => {
-    const html = fs.readFileSync(path.join(WEB, 'gm.html'), 'utf8');
+  it('stage.html loads every shared script (redraw.js and the rest) after state.js and before stage-main.js, each once, each a real file', () => {
+    const html = fs.readFileSync(path.join(WEB, 'stage.html'), 'utf8');
     const srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
     assert.strictEqual(new Set(srcs).size, srcs.length, 'no script twice');
     const at = (f) => srcs.indexOf(`/web/${f}`);
     for (const f of ['state.js', 'page-common.js', 'redraw.js', 'fight-frame.js']) assert.ok(at(f) >= 0, `${f} is loaded`);
-    // page-common.js and redraw.js take state.js's place in the order; both come before gm.js, which calls them at start
+    // page-common.js and redraw.js come after state.js; both before stage-main.js, which calls them at start
     assert.ok(at('state.js') < at('page-common.js') && at('state.js') < at('redraw.js'), 'redraw.js and page-common.js after state.js');
-    for (const f of ['page-common.js', 'redraw.js', 'fight-frame.js', 'side-colours.js', 'show.js']) assert.ok(at(f) < at('gm.js'), `${f} before gm.js`);
-    assert.ok(at('gm-fight.js') > at('gm.js'), 'gm-fight.js after gm.js');
+    for (const f of ['page-common.js', 'redraw.js', 'fight-frame.js', 'side-colours.js', 'show.js']) assert.ok(at(f) < at('stage-main.js'), `${f} before stage-main.js`);
+    assert.ok(at('gm-fight.js') > at('stage-main.js'), 'gm-fight.js after stage-main.js');
     for (const s of srcs.filter((x) => x.startsWith('/web/'))) assert.ok(fs.existsSync(path.join(WEB, s.slice('/web/'.length))), `${s} exists`);
   });
-});
-
-describe('the Attach menu lists every point a beat holds (Sol I4, review wave)', () => {
-  it("the beat's own, then each place's, labelled with its place", () => {
-    const b = { title: 'The Abbey', points: [{ key: 'a', text: 'Bell' }], spots: [{ name: 'Chapel', points: [{ key: 'c', text: 'Knife' }] }, { name: 'Walls' }] };
-    assert.deepStrictEqual(PC.attachablePoints(b), [['a', 'The Abbey: Bell'], ['c', 'The Abbey \u00b7 Chapel: Knife']]);
-    assert.deepStrictEqual(PC.attachablePoints({ title: 'T' }), []);
-  });
-});
-
-it('/ draws its Attach menu from attachablePoints (drift guard: no second list of points)', () => {
-  const gm = fs.readFileSync(path.join(WEB, 'gm.js'), 'utf8');
-  assert.match(gm, /kind === 'point'\) out\.push\(\.\.\.PC\.attachablePoints\(b\)\)/);
-  assert.doesNotMatch(gm, /for \(const p of b\.points \|\| \[\]\) out\.push/);
 });
 
 // Fix wave FQ (Sol review I5, PRENTICE I2): the fight's cut lists a place's own points by the one place-key rule

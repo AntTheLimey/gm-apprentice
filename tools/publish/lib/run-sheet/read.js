@@ -27,7 +27,7 @@ const { loadPublishConfig } = require('../config');
 const { unmaskedPlayAsOf } = require('./people-from-notes');
 const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
-const { readSideColours, readRowDamageBox, readOneSection, oneSectionDefault } = require('./side-colours');
+const { readSideColours, readRowDamageBox } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
 const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
 const { canonicalNfc } = require('../unicode');
@@ -184,7 +184,6 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   let publishConfig = {};
   let sideColours = readSideColours({}).sideColours;
   let rowDamageBox = false;
-  let oneSection = oneSectionDefault();
   try {
     // Settings values are nested by group: `vault.system` is values.vault.system.
     const settingsRead = readSettings({ vaultPath, deps });
@@ -198,7 +197,6 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     sideColours = colours.sideColours;
     add(colours.warnings);
     rowDamageBox = readRowDamageBox(values);
-    oneSection = readOneSection(values, settingsRead.origins || {});
     const site = values.player_site || {};
     publishConfig = site;
     if (typeof site.title === 'string' && site.title.trim()) campaign = site.title.trim();
@@ -437,7 +435,6 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     withheldWords,
     sideColours,
     rowDamageBox,
-    oneSection,
     plan,
     session: { index: sessionIndex, title, chapter, number },
     brief: { overview: joined('overview'), world: joined('world'), stops: joined('stops') },
@@ -1002,7 +999,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
 function runSheetSettings({ vaultPath, deps } = {}) {
   const read = readSettings({ vaultPath, deps });
   const values = read.values || {};
-  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), oneSection: readOneSection(values, read.origins || {}) };
+  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values) };
 }
 
 module.exports = { readRunSheet, readSheet, completeness, runSheetSettings };

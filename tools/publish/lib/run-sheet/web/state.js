@@ -504,7 +504,7 @@
   const unseenIn = (off, r) => Boolean(r) && typeof r === 'object' && r.kind !== 'pc' && r.kind !== 'lair' && off.has(r.note);
   HANDLERS.fightStart = (s, a, at) => {
     const had = s.fight;
-    // A Fight from a scene (`scene`: the Stage's, and `/`'s Fight here) says who it saw could be seen there when it built
+    // A Fight from a scene (`scene`, the Stage's Fight) says who it saw could be seen there when it built
     // its list (`scenePrint`, stage-state.js seenPrint: the scene, its panel and where the PCs stand, never the picture).
     // The reducer works it out again from the state it holds and refuses the start whole on any difference, fail closed:
     // no PC and nobody from the scene goes on the players' order from a view the GM has changed (fix wave FG, replacing
@@ -643,13 +643,6 @@
     s.recordHash = state.recordHash;
     if (has(state, 'filed')) s.filed = state.filed; else delete s.filed;
     return s;
-  }
-
-  // A handout's name for the Log: its note's name, else the row's first cell with its links read as words.
-  function handoutName(h) {
-    if (!h) return '';
-    if (h.note) return stem(h.note);
-    return String(h.name || '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, target, alias) => alias || target.split('/').pop()).trim();
   }
 
   function cyclePoint(mark) {
@@ -982,30 +975,6 @@
     });
   }
 
-  // Luck has no max on a sheet, but a ceiling of its own: Keeper Rulebook p99 (Recovering Luck points). A click into
-  // a prefilled box once typed 50 into 55 as 5550 (proof finding 3).
-  const LUCK_CEILING = 99;
-  // Why an end-panel figure for a PC cannot be saved, or null when it can (step 6b). `sheet set` takes no figure over
-  // the sheet's maximum, so HP, MP, SAN and FP are held to the maxima the site's readers give the PC (`hpMax`, `mpMax`,
-  // `sanMax`, `fpMax`), and to 0 below, except GURPS's HP and FP, which go below 0. An ally, a blank or a figure
-  // that is not a number (kept as typed, as before), and D&D (as before 6b) are never refused.
-  function endFigureProblem(model, rowId, field, value) {
-    const rules = (model && model.rules) || {};
-    if (!rules.family || rules.family === 'dnd' || typeof value !== 'number' || !Number.isFinite(value)) return null;
-    const pc = ((model && model.pcs) || []).find((p) => p.note === rowId);
-    if (!pc) return null;
-    // the column's max on a PC's sheet: the ontology's `sheet` name with Max (hp: `hpMax`, mp: `mpMax`), where the
-    // vitals row's own max field (`max`, for HP) is another name
-    const col = vitalColumns(model).find((c) => c.field === field);
-    const sheetMax = col && col.max ? (typeof col.sheet === 'string' ? `${col.sheet}Max` : col.max) : null;
-    if (field === 'luck' && value > LUCK_CEILING) return `over Luck's ceiling (${LUCK_CEILING}): not saved`;
-    const max = sheetMax ? pc[sheetMax] : null;
-    if (typeof max === 'number' && value > max) return `over the sheet's max (${max}): not saved`;
-    const below = rules.family === 'gurps' && (field === 'hp' || field === 'fp');
-    if (value < 0 && !below) return 'below 0: not saved';
-    return null;
-  }
-
   function derive(model, state) {
     const beats = beatsOf(model, state);
     const byKey = new Map(beats.map((b) => [b.key, b]));
@@ -1230,5 +1199,5 @@
     return left.length ? { fight: f.id, title: f.title || '', rows: left } : null;
   }
 
-  return { emptyState, upgrade, cleanTitle, reduce, derive, cyclePoint, armClick, castSearch, handoutName, planTarget, placeInFight, fightFigures, endFigureProblem, vitalColumns, poolWords };
+  return { emptyState, upgrade, reduce, derive, cyclePoint, armClick, castSearch, planTarget, fightFigures, vitalColumns, poolWords };
 }));

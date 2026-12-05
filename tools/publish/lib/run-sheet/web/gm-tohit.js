@@ -301,13 +301,6 @@
   }
 
   const part = {
-    // the PCs section's bar, outside a fight (a paused one too: its toolbar is not on screen)
-    sectionButtons(id) {
-      if (id !== 'pcs' || !available()) return '';
-      const f = (RP.state() || {}).fight;
-      if (f && !f.paused) return '';
-      return `<button type="button" id="pcsToHit" data-tohit="" title="${esc(TITLE)}">To-hit</button>`;
-    },
     click(ev) {
       const t = ev.target.closest('[data-tohit]');
       if (!t || t.disabled || t.closest('#tohitDlg')) return false;

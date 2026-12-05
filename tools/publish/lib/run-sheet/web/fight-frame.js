@@ -1,5 +1,5 @@
 'use strict';
-// The fight's frame (Stage fight plan, Task 5), shared by `/` (gm.js) and the Stage: the order's least width, the
+// The fight's frame on the run sheet (Stage fight plan, Task 5): the order's least width, the
 // switch that puts the acting panel beside the order, the order / panel divider, and the boxes that keep their scroll
 // through a redraw. The page owns where these sit and what it keeps; this holds the measures and the gestures. UMD like
 // show.js: `module.exports` under node (the constants and `beside`, for tests), `window.RunSheetFightFrame` in the browser.

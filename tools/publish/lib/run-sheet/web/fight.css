@@ -1,14 +1,12 @@
-/* The fight view's styles (gm-fight.js, gm-tohit.js): everything drawn for a fight, split out of gm.css so a page that
-   is not the GM page (the Stage) can load the fight's look without the page layout. The GM page links this right after
-   gm.css, so each rule here still wins or loses against gm.css's as it did when both were one file (the guard test,
-   run-sheet-fight-css-split-browser.test.js, compares computed styles against a frozen copy of the one file).
-   What a page must supply, because it stays in gm.css: the :root tokens (--bg --panel --ink --muted --line --lamp
+/* The fight view's styles (gm-fight.js, gm-tohit.js): everything drawn for a fight, without the page layout. The run
+   sheet (stage.html) links it after stage.css.
+   What the page supplies (page-base.css and stage.css): the :root tokens (--bg --panel --ink --muted --line --lamp
    --lamp-soft --ice --ice-soft --bad --bad-soft --ok --display --body --mono, and --k-injury --k-mind --k-body --k-strain
    --k-support --k-prompt); --pc --ally --foe --neutral (side-colours.js); --ordw --acth (the fight frame); --toph; the
-   base rules for button (.on .arm .primary :disabled), input, select, textarea and :focus-visible (gm.css 33-39); the
-   page's 15px/1.5 body font; and the generic rules the cut and the order draw with: .lk .muted .warn .note .face
-   details.fold h3 h4.lab p th td table .tw .kv .bbtns ul.pts .ptb .who .cue .ifs button.mini. */
-/* the middle column of a fight: the turn order with the acting creature's panel under it (the grid is gm.css's) */
+   base rules for button (.on .arm .primary :disabled), input, select, textarea and :focus-visible; the 15px/1.5 body
+   font; and the generic rules the cut and the order draw with: .lk .muted .warn .note .face details.fold h3 h4.lab p
+   th td table .tw .kv .bbtns ul.pts .ptb .who .cue .ifs button.mini. */
+/* the middle column of a fight: the turn order with the acting creature's panel under it (the grid is the page's) */
 .app.part-side .side { order: 1; border-left: none; border-right: 1px solid var(--line); padding: 0; overflow: hidden; font-size: .86rem; display: flex; flex-direction: column; }
 .fview { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
 /* the order: its toolbar stays put, its rows scroll in their own box (F8) */
@@ -35,7 +33,7 @@ body.rowdrag, body.rowdrag * { cursor: row-resize !important; }
 .app.part-side.beside .fview { display: grid; grid-template-columns: var(--ordw) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .app.part-side.beside .fview .fo { height: 100%; }
 .app.part-side.beside .fview .act { height: 100%; border-width: 0 0 0 2px; }
-/* the order measured at its narrowest (gm.js orderMin): each row as tight as its items allow */
+/* the order measured at its narrowest (the page's orderMin): each row as tight as its items allow */
 ol.to.measure > li { width: 1px; }
 .fh { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin: 0 0 6px; }
 .fh b { font: 650 .8rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--bad); margin-right: 4px; }
@@ -80,7 +78,7 @@ ol.to.measure > li { width: 1px; }
 ol.to { list-style: none; margin: 0; padding: 0; }
 /* one line a row, however busy: chips and counters give way (ellipsis, the full word in the title) before the row wraps */
 ol.to > li { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; min-height: 32px; padding: 2px 4px; border-top: 1px solid var(--line); border-left: 4px solid transparent; border-radius: 4px; }
-/* a row's side: the bar and the name take its colour (--pc, --ally, --foe, --neutral come from the Colours setting, gm.js) */
+/* a row's side: the bar and the name take its colour (--pc, --ally, --foe, --neutral come from the side colours setting, side-colours.js) */
 ol.to > li.side-pc { border-left-color: var(--pc); }
 ol.to > li.side-ally { border-left-color: var(--ally); }
 ol.to > li.side-foe { border-left-color: var(--foe); }

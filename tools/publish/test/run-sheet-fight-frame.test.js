@@ -1,7 +1,6 @@
 'use strict';
-// fight-frame.js and redraw.js: the fight's frame and the redraw loop, shared by `/` (gm.js) and the Stage (Stage fight
-// plan, Tasks 4 and 5). Their behaviour on `/` is pinned by the layout and fight browser suites; this holds the measures
-// and the load order.
+// fight-frame.js and redraw.js: the run sheet's fight frame and redraw loop (Stage fight plan, Tasks 4 and 5). Their
+// behaviour is pinned by the browser suites; this holds the measures and the load order.
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -33,11 +32,11 @@ describe('the files', () => {
     vm.runInNewContext(src, ctx);
     assert.strictEqual(ctx.RunSheetRedraw, undefined, 'nothing without a window');
   });
-  it('gm.html loads the shared scripts after state.js and before gm.js', () => {
-    const html = fs.readFileSync(path.join(WEB, 'gm.html'), 'utf8');
+  it('stage.html loads the shared scripts after state.js and before stage-main.js', () => {
+    const html = fs.readFileSync(path.join(WEB, 'stage.html'), 'utf8');
     const at = (f) => html.indexOf(`src="/web/${f}"`);
     for (const f of ['side-colours.js', 'page-common.js', 'redraw.js', 'fight-frame.js']) {
-      assert.ok(at(f) > at('state.js') && at(f) < at('gm.js'), f);
+      assert.ok(at(f) > at('state.js') && at(f) < at('stage-main.js'), f);
     }
   });
 });

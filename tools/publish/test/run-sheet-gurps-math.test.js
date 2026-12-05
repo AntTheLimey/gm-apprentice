@@ -44,8 +44,8 @@ describe('deriveGurps', () => {
 });
 
 describe('the page serves it', () => {
-  it('gm.html loads it before fight.js', () => {
-    const html = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'gm.html'), 'utf8');
+  it('stage.html loads it before fight.js', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'stage.html'), 'utf8');
     const a = html.indexOf('/web/gurps-math.js');
     assert.ok(a > 0);
     assert.ok(a < html.indexOf('/web/fight.js'));
