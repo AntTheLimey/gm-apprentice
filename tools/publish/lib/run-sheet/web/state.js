@@ -49,6 +49,9 @@
       // the GM's thread clicks (spec 5.5): { [thread id]: { list, text, move: 'close'|'park'|'wake', at } }, for wrap-up to
       // write to the vault. players.js never reads it.
       threadMoves: {},
+      // the handouts the players saw past the grace time, kept by the server when the record first lists them (final
+      // review, Important 3): [{ key, text, name, note }]. One shown stays handed over when its Plan row goes. Never a page's.
+      handedEver: [],
     };
   }
 
@@ -701,6 +704,7 @@
     s.recordHash = state.recordHash;
     if (has(state, 'filed')) s.filed = state.filed; else delete s.filed;
     if (has(state, 'aliveAt')) s.aliveAt = state.aliveAt; else delete s.aliveAt;
+    if (has(state, 'handedEver')) s.handedEver = state.handedEver;
     return s;
   }
 
@@ -1321,6 +1325,13 @@
       if (!Show.PICTURE.test(note) || note.includes(Show.OWN_PLACE) || listed.has(note) || !upPastGrace(note)) continue;
       listed.add(note);
       handedOver.push({ key: note, text: '', name: stem(note).replace(/\.[^./]+$/, ''), note });
+    }
+    // and every one the record has listed as seen before (the server's `handedEver`): the players saw it, whatever the
+    // Plan offers now
+    for (const h of Array.isArray(state.handedEver) ? state.handedEver : []) {
+      if (!h || typeof h !== 'object' || typeof h.note !== 'string' || !h.note || listed.has(h.note)) continue;
+      listed.add(h.note);
+      handedOver.push({ key: String(h.key || h.note), text: String(h.text || ''), name: String(h.name || ''), note: h.note });
     }
 
     return {

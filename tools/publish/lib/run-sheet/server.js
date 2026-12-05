@@ -46,7 +46,7 @@ const { readTableLog } = require('./table-log');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
 const { forPlayers, backdropJudge } = require('./players');
-const { tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor, THREADS_IN_PLAY } = require('./record');
+const { tableLogBody, handedEverNext, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor, THREADS_IN_PLAY } = require('./record');
 const { isWithheld } = require('../processor');
 const RS = require('./web/state');
 const SHOW = require('./web/show');
@@ -505,14 +505,18 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   }
 
   // The Table Log, brought up to date from the state just written.
-  function writeRecord(state) {
+  function writeRecord(given) {
     if (closed) return;
     if (threadsWait) { owedWrite = true; return; }
+    let state = given;
     try {
       const idx = indexNow();
       const rel = logOf(idx);
       const model = lastModel || loadModel().model;
       const opts = logOpts(idx, model, state);
+      // a handout seen past grace is kept as seen (final review, Important 3): its Plan row may go later
+      const ever = handedEverNext(model, state, opts);
+      if (ever) { store.setServer({ handedEver: ever }); state = { ...state, handedEver: ever }; }
       regraceLater(state, opts.graceMs);
       if (!rel) {
         // nothing to write yet, or no way to file one: the state is kept. A filing running now writes it when it ends.

@@ -72,6 +72,19 @@ function localTime(iso) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+// The handouts to keep as seen (final review, Important 3): the state's `handedEver` with every handout this write lists
+// as up past grace (never one ticked by hand: the GM may untick that), or null when it adds none. The server keeps it, so
+// a handout the players saw stays in the record when its Plan row goes. Same options as tableLogBody.
+function handedEverNext(model, state, { now, graceMs, backdropSeen } = {}) {
+  const d = RS.derive(model, state, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
+  const ever = Array.isArray(state && state.handedEver) ? state.handedEver.filter((h) => h && typeof h === 'object') : [];
+  const have = new Set(ever.map((h) => h.note));
+  const byHand = (state && state.handouts) || {};
+  const add = d.handedOver.filter((h) => typeof h.note === 'string' && h.note && !have.has(h.note) && !Object.prototype.hasOwnProperty.call(byHand, h.key))
+    .map((h) => ({ key: h.key, text: h.text || '', name: h.name || '', note: h.note }));
+  return add.length ? ever.concat(add) : null;
+}
+
 // A section is its heading and its text; an empty one is a bare heading.
 function render(sections) {
   return sections.map(({ title, text }) => (text ? `## ${title}\n\n${text}\n` : `## ${title}\n`)).join('\n');
@@ -392,4 +405,5 @@ function needsBackup(fileText, recordHash) {
   return bodyHash(b) !== recordHash;
 }
 
-module.exports = { TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, THREADS_IN_PLAY, THREAD_MOVES, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, worthFiling, needsBackup, linkFor, timeOf: localTime };
+module.exports = {
+  handedEverNext, TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, THREADS_IN_PLAY, THREAD_MOVES, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, worthFiling, needsBackup, linkFor, timeOf: localTime };
