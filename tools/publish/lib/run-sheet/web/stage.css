@@ -189,9 +189,6 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 #detail .dpts { margin: 10px 0 4px; padding: 8px 10px; border: 1px solid var(--lamp); border-radius: 8px; background: var(--lamp-soft); }
 #detail .dpts .lab { margin: 0 0 4px; }
 #detail .dpts .dpl { margin: 8px 0 2px; font: 600 12px var(--mono); color: var(--muted); }
-#detail .dtouch { margin: 6px 0 4px; }
-#detail .dtouch .lab { margin: 6px 0 4px; }
-#detail .dtouch .tp { padding: 3px 0 3px 10px; border-left: 3px solid var(--lamp); margin: 3px 0; font-size: 13px; }
 .ptn { font: 600 10px var(--mono); color: var(--lamp); border: 1px solid var(--lamp); border-radius: 999px; padding: 0 5px; margin-left: 6px; white-space: nowrap; flex: none; }
 
 /* ---- the fight in the Stage (stage-fight-host.js; the fight's own look is fight.css, its controls' skin page-base.css) ---- */

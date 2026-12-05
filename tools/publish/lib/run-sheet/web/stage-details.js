@@ -140,12 +140,7 @@
   const crewList = () => (M().pcs || []).map((p) => ({ note: p.note, name: p.name, portrait: p.portrait, comp: false }))
     .concat((M().companions || []).map((p) => ({ note: p.note, name: p.name, portrait: p.portrait, comp: true })));
   // The scene key a note stands at: a hub's spot, else the beat.
-  function standsAt(note) {
-    const pos = (S().positions || {})[note];
-    if (!pos || pos.off || !pos.beat) return null;
-    const b = (M().beats || []).find((x) => x.key === pos.beat);
-    return b && (b.spots || []).length > 1 && pos.spot ? pos.spot : pos.beat;
-  }
+  const standsAt = (note) => window.StagePoints.standsAt(M(), S(), note);
   // a scene key's beat and place, and whether it is the Plan's: stage-state.js's one copy
   const placeOfKey = (key) => window.RunSheetStage.placeOfKey(key);
   const isPlanKey = (key) => window.RunSheetStage.isPlanKey(key);
@@ -184,7 +179,7 @@
     }
     P.dispatch({ type: 'moveAll', pcs: list.map((p) => p.note), companions: comps, to: { ...placeOfKey(v.key), title: v.name } });
   }
-  const isHere = (v, note) => (v.up ? standsAt(note) === v.key : v.planned.includes(note));
+  const isHere = (v, note) => window.StagePoints.isHere(M(), S(), v, note);
   function onNoScene() {
     const planned = new Set(Object.values(S().scenes || {}).flatMap((c) => (c && Array.isArray(c.pcs) ? c.pcs : [])));
     return crewList().filter((p) => !standsAt(p.note) && !planned.has(p.note));
@@ -327,21 +322,11 @@
       + part('Then', b.thenHtml || (b.then ? `<p>${esc(b.then)}</p>` : '')) + (b.extraHtml || '');
   }
   // Points to land (decision 3): right below the controls that build the scene and above every other content, each with the
-  // run sheet's box, words and two small buttons (stage-points.js draws the row and sends the one `mark`); a hub place's
-  // own first, then the beat's as "Anywhere here". Under them each PC placed here, with their Touchpoint from the Plan.
+  // run sheet's box, words and two small buttons (stage-points.js draws the block and sends the one `mark`): a hub place's
+  // own first, then the beat's as "Anywhere here", then the touchpoint of each PC placed here.
   function pointsBlock(v) {
     const SP = window.StagePoints;
-    const { beat: b, groups } = SC().pointGroups(v.key);
-    const marks = S().points || {};
-    let h = '';
-    if (b && SP && groups.length) {
-      h += `<div class="dpts stgpts" id="dPoints"><p class="lab">Points to land${b.title !== v.name ? ` \u00b7 ${esc(b.title)}` : ''}</p>${groups.map((g) => `${g.name ? `<p class="dpl" data-group="${esc(g.key || '')}">${esc(g.name)}</p>` : ''}<ul class="pts">${g.points.map((p) => SP.rowHtml(p, b, marks)).join('')}</ul>`).join('')}</div>`;
-    }
-    const here = (M().pcs || []).filter((p) => isHere(v, p.note) && (p.touch || p.touchHtml));
-    if (here.length) {
-      h += `<div class="dtouch" id="dTouch"><p class="lab">Touchpoints here</p>${here.map((p) => `<div class="tp" data-tp="${esc(p.note)}"><b>${esc(P.nameOf(p.note))}</b> ${typeof p.touchHtml === 'string' ? p.touchHtml : esc(p.touch)}</div>`).join('')}</div>`;
-    }
-    return h;
+    return SP ? SP.blockHtml(v) : '';
   }
   // the beat behind a scene: the Plan's, or a carried-over scene's note read as one (the model's noteBeat)
   const beatOf = (v) => (v.m && v.m.beat ? (M().beats || []).find((x) => x.key === v.m.beat) || null : (v.m && v.m.noteBeat) || null);

@@ -1032,6 +1032,9 @@
       (b.spots || []).forEach((sp) => (sp.points || []).forEach((x) => pointKeys.add(x.key)));
       (b.treasure || []).forEach((x) => lootKeys.add(x.key));
     }
+    // a PC's touchpoint is a point of its own key, one per night: `tp:<pc note>` (stage-points.js)
+    const touchOf = new Map((model.pcs || []).filter((p) => p.touch).map((p) => [`tp:${p.note}`, p]));
+    for (const k of touchOf.keys()) pointKeys.add(k);
     const handoutKeys = new Set((model.handouts || []).map((h) => h.key));
 
     // A scene was played when its panel stayed up past the grace time (spec 5.8: a flick is not play) or a fight ran there.
@@ -1078,6 +1081,13 @@
         if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
         else if (isHub(b) ? placeReached(b, sp) : reached.has(b.key)) pointsBy.open.push(row);
       }
+    }
+    // a ticked touchpoint is a landed point whose words are the PC's name and the touch
+    for (const [k, pc] of touchOf) {
+      const m = state.points[k];
+      if (!m || !POINT_MARKS.includes(m.mark)) continue;
+      const b = m.beat && byKey.get(m.beat);
+      pointsBy[m.mark].push({ key: k, beat: m.beat || null, beatTitle: (b && b.title) || m.beatTitle || 'Touchpoint', text: `${pc.name}: ${pc.touch}` });
     }
     const notReached = beats
       .filter((b) => !b.contingency && !b.impro && !reached.has(b.key))
