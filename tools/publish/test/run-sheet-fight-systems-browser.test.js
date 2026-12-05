@@ -564,7 +564,7 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
           const more = Array.from({ length: extra }, (_, i) => `| Practice Charm ${i + 1} | Meta | 12 | 1 | — | |`).join('\n');
           fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/(\| Create Fire \| Fire \| 13 \| 1 \| 1 \| \|)/, `$1\n${more}`));
         });
-        await withPage({ width, height: fits ? 1100 : height }, async (page) => {
+        await withPage({ width, height: fits ? 1000 : height }, async (page) => {
           let p = await fightOn(page, run, 2);
           p = await peek(page, p, 'Lysa Venn');
           const fold = '#acting details[data-fspells]';
@@ -579,7 +579,9 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
           const bottom = Math.min(e.h, e.aBottom) + 1;
           if (fits) {
             // the one page's acting panel sits under the order, shorter than the old page's pane: the window is made tall
-            // enough for the five spells to fit the panel (one run sheet, Task 4), so both edges are still asked
+            // enough for the five spells to fit the panel (one run sheet, Task 4), so both edges are still asked. Not so tall
+            // that they fit unscrolled: Fight here spends the scene's PC plan, so no 'on no panel' strip sits above the fight
+            // any more, and at 1100 the fold opened in view without a scroll
             assert.ok(e.bottom - e.top <= bottom - top, `${width}: the fold fits the panel ${JSON.stringify(e)}`);
             assert.ok(shut.top + (e.bottom - e.top) > bottom, `${width}: the fold would open below the panel's edge ${JSON.stringify(shut)}`);
             assert.ok(e.top >= top && e.bottom <= bottom, `${width}: the fold in view ${JSON.stringify(e)}`);
