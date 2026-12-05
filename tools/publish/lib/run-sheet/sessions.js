@@ -245,14 +245,14 @@ function stateIdOf(session) {
   return `${where}--${slug(stemOf(session.index))}`;
 }
 
-// The state file and its id. A Plan session with no state of its own name takes, in order: the state whose saved
+// The state file and its id. A Plan session, or one opened from the record (filed beside another chapter's index), with no state of its own name takes, in order: the state whose saved
 // `filed.index` is this session's index (the no-Plan sheet filed it, whatever its folder was then), then the one named
 // by its number (prep ran mid-play, then a restart) (D1).
 function stateFileFor(vaultPath, session, { exists = fs.existsSync, readDir = fs.readdirSync, readFile = fs.readFileSync } = {}) {
   const dir = path.join(vaultPath, '_meta', 'table');
   const at = (id) => path.join(dir, `${id}.json`);
   let stateId = stateIdOf(session);
-  if (session.plan && !exists(at(stateId))) {
+  if ((session.plan || session.fromRecord) && !exists(at(stateId))) {
     let found = null;
     if (session.index) {
       const matches = [];
