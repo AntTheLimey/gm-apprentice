@@ -650,6 +650,13 @@
     return s;
   }
 
+  // A handout's name for the Log: its note's name, else the row's first cell with its links read as words.
+  function handoutName(h) {
+    if (!h) return '';
+    if (h.note) return stem(h.note);
+    return String(h.name || '').replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, target, alias) => alias || target.split('/').pop()).trim();
+  }
+
   function cyclePoint(mark) {
     const i = POINT_MARKS.indexOf(mark);
     return i === -1 ? POINT_MARKS[0] : (POINT_MARKS[i + 1] || '');
