@@ -581,6 +581,8 @@
     if (had || !s.fight || !p || typeof p !== 'object' || typeof p.group !== 'string' || !p.group) return;
     // `p.downs`: the take-downs the page had seen of it; one since (another tab's) keeps it down (Sol review, C1)
     if (!Show.fightMayOpen(s.panels && s.panels[p.group], Number.isInteger(p.downs) ? p.downs : 0)) return;
+    // the scene's beat first, as ▶ registers it: a carried-over scene never up is a panel the players have (Codex review)
+    Stage.beatForFight(s, p.group, a.title, p.place, at);
     Show.SHOW_HANDLERS.openPanel(s, { group: p.group, place: typeof p.place === 'string' && p.place ? p.place : null }, at);
     // the scene is up now: its PC plan is spent as ▶ spends it (stage-state.js spendPlan), so the planned crew stands there
     Stage.spendPlan(s, p.group, p.companions, at);

@@ -501,3 +501,22 @@ describe('renaming a scene a fight put up shows nobody new on the players\' pane
     assert.ok(state.scenes[ASH.key].hidden.includes(VENN_NOTE), 'held hidden until the GM shows them');
   });
 });
+
+// Codex review: Fight here on a carried-over (`sn-`) scene never put up opened a panel in the state the players' screen did
+// not have (no Plan or improvised beat). The start registers the scene's beat as ▶ does: the panel and the order go up.
+describe('Fight here on a carried-over scene never up', () => {
+  it('the players see its panel and the order', () => {
+    const SN = model.scenes.find((x) => /^sn-/.test(x.key) && x.people.length).key;
+    const s0 = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    const tab = stagePage(s0);
+    assert.ok(tab.start(SN), JSON.stringify(tab.notes));
+    const { state, rejected } = serve(s0, tab.sent);
+    assert.deepEqual(rejected, []);
+    assert.ok(state.fight && state.panels[SN] && state.panels[SN].open, 'the panel is up in the state');
+    assert.ok(state.improvised.some((i) => i.key === SN), 'its beat is registered');
+    const v = view(state);
+    const p = v.panels.find((x) => x.order);
+    assert.ok(v.panels.length >= 2, `the scene's panel beside the party's: ${JSON.stringify(v.panels.map((x) => x.place))}`);
+    assert.ok(p && p.order.rows.length, 'the order is on the players\' screen');
+  });
+});

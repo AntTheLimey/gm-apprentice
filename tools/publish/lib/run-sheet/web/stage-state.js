@@ -83,6 +83,15 @@
     for (const note of c.hidden) if (panel.people.includes(note)) SH.show(s, { group: key, note, on: false }, at);
   }
 
+  // A scene put up by a Fight (state.js fightStart's panel): its beat as ▶ registers it (sceneUp's ensureBeat), so a
+  // carried-over (`sn-`) scene never up is a panel the players' screen has (Codex review). The scene's entry, when the
+  // table has one, gives the title and place; else the Fight's own.
+  function beatForFight(s, key, title, place, at) {
+    if (!str(key)) return;
+    const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : {};
+    ensureBeat(s, key, { name: c.name || (str(title) ? title : ''), place: c.place || (str(place) ? place : null) }, at);
+  }
+
   // A carried-over (`sn-`) or table-made (`t-`) scene that has no beat yet gets its beat in the same step as a Show.
   function registerScene(s, group, at) {
     if (str(group) && !isPlanKey(group) && (/^(sn|t)-/.test(group) || (isObj(s.scenes) && isObj(s.scenes[group])))) {
@@ -405,5 +414,5 @@
     return out;
   }
 
-  return { STAGE_HANDLERS, spendPlan, fighting, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
+  return { STAGE_HANDLERS, spendPlan, beatForFight, fighting, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
 }));
