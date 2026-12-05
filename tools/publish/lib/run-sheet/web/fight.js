@@ -1501,7 +1501,7 @@
       sayRoster(s, f, at, `Fight ends ${f.round ? `after round ${f.round}` : 'before the first turn'}: `, rosterItems(s, f), '.');
       if (!Array.isArray(s.fights)) s.fights = [];
       // the Stage scene it started from goes with it (a hub place, a scene made at the table): after End, focus finds it
-      // whether it was fought (FM.fightPlayed): Start, or a combat action the GM recorded; setup alone is no fight
+      // whether it was fought (Show.fightPlayed): Start, or a combat action the GM recorded; setup alone is no fight
       s.fights.push({ id: f.id, beat: f.beat, ...(f.scene ? { scene: f.scene } : {}), title: f.title, round: f.round, startedAt: f.startedAt, endedAt: at, rows: f.rows, carried: f.carried || {},
         started: f.started === true, acted: f.acted === true });
       // a row the players saw by name (seen and ticked in) is remembered for its note (`seenEver`), so a turned ally

@@ -415,6 +415,21 @@ describe('a fight set up and never fought is not a fight (final review, Importan
     assert.deepStrictEqual(lines(m, 'Contingencies that fired'), []);
     assert.doesNotMatch(m.get('Log') || '', /Fight starts|Fight ends/);
   });
+  // round 2: nor does it mark its scene reached, nor put that scene's points under Reached but not landed
+  it('a fight set up at a Plan scene and ended unplayed leaves the scene not reached', () => {
+    let s = play([[0, { type: 'openPanel', group: GATE.key }]]);
+    s = RS.reduce(s, { id: `g-${++n}`, type: 'fightStart', fight: 'fg', beat: GATE.key, scene: GATE.key, scenePrint: Stage.seenPrint(s, GATE.key), title: GATE.title, groups: [GATE.key], rows: [{ ...row }], thresholds: [] }, sec(1));
+    s = play([[2, { type: 'fightEnd', fight: 'fg' }], [3, { type: 'closePanel', group: GATE.key }]], s);
+    const m = log(s, 60);
+    assert.deepStrictEqual(lines(m, 'Reached but not landed'), []);
+    assert.strictEqual(RS.derive(model, s, { now: sec(60), backdropSeen: judged(model, s) }).reached.has(GATE.key), false);
+    assert.strictEqual(SHOW.sceneRan(s, GATE.key, sec(60)), false);
+    // Start makes it played: reached
+    let t = play([[0, { type: 'openPanel', group: GATE.key }]]);
+    t = RS.reduce(t, { id: `g-${++n}`, type: 'fightStart', fight: 'fh', beat: GATE.key, scene: GATE.key, scenePrint: Stage.seenPrint(t, GATE.key), title: GATE.title, groups: [GATE.key], rows: [{ ...row }], thresholds: [] }, sec(1));
+    t = play([[2, { type: 'fightNext', fight: 'fh', from: null, round: 0 }], [3, { type: 'fightEnd', fight: 'fh' }]], t);
+    assert.strictEqual(SHOW.sceneRan(t, GATE.key, sec(60)), true);
+  });
   it('the same while it runs unstarted', () => {
     const s = setUp('fb');
     assert.deepStrictEqual(lines(log(s, 2), 'Contingencies that fired'), []);

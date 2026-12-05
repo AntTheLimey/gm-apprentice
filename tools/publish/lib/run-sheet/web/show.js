@@ -405,10 +405,20 @@
 
   // Whether a scene ran tonight (spec 5.8): its panel stayed up past the grace time (a flick is not play), or a fight ran
   // there (the running one, or one ended). One rule for the record (state.js derive) and the Stage's sceneDelete.
+  // Whether a fight was fought (final review, Important 2): Start, or a combat action the GM recorded (fight.js `acted`,
+  // damage before initiative included). Fight here alone is setup. An ended fight saved before the flags counts.
+  function fightPlayed(f) {
+    if (!isObj(f)) return false;
+    const own = (k) => Object.prototype.hasOwnProperty.call(f, k);
+    if (!own('started') && !own('acted')) return true;
+    return f.started === true || f.acted === true;
+  }
+
+  // A fight counts only once it was played (fightPlayed, round 2): one set up and ended unplayed ran nothing there.
   function sceneRan(s, key, now, graceMs = GRACE_MS) {
-    const f = s && isObj(s.fight) ? s.fight : null;
+    const f = s && isObj(s.fight) && fightPlayed(s.fight) ? s.fight : null;
     const fought = Boolean(f && (f.scene === key || (Array.isArray(f.groups) && f.groups.includes(key))))
-      || (s && Array.isArray(s.fights) ? s.fights : []).some((x) => x && x.scene === key);
+      || (s && Array.isArray(s.fights) ? s.fights : []).some((x) => x && x.scene === key && fightPlayed(x));
     return fought || stayedUp(s, key, now, graceMs);
   }
 
@@ -473,5 +483,5 @@
     return JSON.stringify(s.upTimes) !== before;
   }
 
-  return { aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
+  return { aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, fightPlayed, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));

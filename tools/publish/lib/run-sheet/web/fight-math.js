@@ -1269,15 +1269,6 @@
     return out;
   }
 
-  // Whether a fight was fought (final review, Important 2): Start, or a combat action the GM recorded (fight.js `acted`,
-  // damage before initiative included). Fight here alone is setup. An ended fight saved before the flags counts.
-  function fightPlayed(f) {
-    if (!f || typeof f !== 'object') return false;
-    const own = (k) => Object.prototype.hasOwnProperty.call(f, k);
-    if (!own('started') && !own('acted')) return true;
-    return f.started === true || f.acted === true;
-  }
-
   // A person's short name, the one rule for the players' screen and every GM chip (fix wave FV, C6: GM chips said
   // "Havildar", a rank, where the players read "Pratap"): the first word past any title (Session 17: "Viscount Adrien de
   // Montferrand" is Adrien, "Havildar Pratap Singh" is Pratap); a name that is only titles keeps its first word.
@@ -1289,7 +1280,7 @@
   }
 
   return {
-    DND_STATUSES, EXHAUSTION_MAX, shortName, fightPlayed, DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
+    DND_STATUSES, EXHAUSTION_MAX, shortName, DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
     parseEntry, hitWords, hitText, cannotTarget, panelEntry, panelParts, entryPreview, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, isDown, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
     combatOf, initOf, marksOf, tiredOf,
     thresholdOf, isLit, sortRows, takesTurn, nextLive, actingRow,
