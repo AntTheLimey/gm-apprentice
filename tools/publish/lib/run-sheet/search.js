@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { keeperNote, keeperPicture, embedsOf, GM_PAPERS, listedPath } = require('./keeper-pictures');
+const { pictureWords } = require('./web/page-common');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 const SKIP_DIRS = new Set(['_meta', '_templates', '_qa', '_midwife', '_inbox', '_resources', 'output', '_archive', 'node_modules']);
@@ -78,7 +79,7 @@ function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
     for (const pic of byNote.get(p) || []) {
       if (shown.has(pic)) continue;
       shown.add(pic);
-      pics.push(pictureHit(pic, path.posix.basename(pic), p));
+      pics.push(pictureHit(pic, pictureWords(pic), p));
     }
   }
   for (let rel of (pictures || new Map()).values()) {
@@ -88,7 +89,7 @@ function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
     rel = (typeof index.pictureAt === 'function' ? index.pictureAt(rel) : index.picture(rel)) || rel;
     if (shown.has(rel)) continue;
     shown.add(rel);
-    pics.push(pictureHit(rel, path.posix.basename(rel), ''));
+    pics.push(pictureHit(rel, pictureWords(rel), ''));
   }
   notes.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
   return [...notes.map(({ rank, ...hit }) => hit), ...pics].slice(0, limit);

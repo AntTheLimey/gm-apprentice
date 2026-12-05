@@ -82,7 +82,7 @@
     }
     lookup(p);
     return PIC.test(p)
-      ? { name: stem(p), kind: 'Pictures', portrait: p, keeper: true, sure: false }
+      ? { name: window.RunSheetPageCommon.pictureWords(p), kind: 'Pictures', portrait: p, keeper: true, sure: false }
       : { name: UI.names[p] || stem(p).replace(/_/g, ' '), kind: 'Other', portrait: null, keeper: true, sure: false };
   }
   // Ask the search once for a note the model does not know (one added from the add box before a reload).
@@ -229,7 +229,7 @@
   }
   function thumb(p, current) {
     const i = info(p);
-    return `<button type="button" class="bth${p === current ? ' on' : ''}" data-back="${esc(p)}" aria-pressed="${p === current}" title="${p === current ? 'Behind the scene now' : `Put ${esc(i.name)} behind the scene`}"><img src="${esc(picUrl(i.portrait))}" alt=""><span>${esc(i.name.replace(/[-_]/g, ' '))}</span></button>`;
+    return `<button type="button" class="bth${p === current ? ' on' : ''}" data-back="${esc(p)}" aria-pressed="${p === current}" title="${p === current ? 'Behind the scene now' : `Put ${esc(i.name)} behind the scene`}"><img src="${esc(picUrl(i.portrait))}" alt=""><span>${esc(PIC.test(i.name) ? window.RunSheetPageCommon.pictureWords(i.name) : i.name.replace(/[-_]/g, ' '))}</span></button>`;
   }
   function behindRow(v, current) {
     const own = uniq([v.place].concat(v.things, v.backdrop ? [v.backdrop] : [])).filter(pickable);
