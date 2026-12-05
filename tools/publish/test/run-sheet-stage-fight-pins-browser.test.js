@@ -142,7 +142,7 @@ describe('undetected foes (#920/#933) on the Stage', { skip: browserSkip() }, ()
       // switched back (unnamed, by its word): the order is whole again
       await page.choose(`select[data-fvis=${q(imps[0].id)}]`, 'unnamed');
       await until(page, `p.fight.rows.find((r) => r.id === ${q(imps[0].id)}).undetected === false && p.saved === "Saved" && p.pending === 0`);
-      await viewUntil(run, async () => true, 'settled');
+      await viewUntil(run, (v) => (v.panels.find((x) => x.order) || { order: { rows: [] } }).order.rows.length === before, 'the order whole again');
       assert.strictEqual((await orderNames(run)).length, before, 'back on the order once switched');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
     });
@@ -251,10 +251,10 @@ describe('GURPS wounds on the Stage (decided 2026-12-05)', { skip: browserSkip()
     assert.strictEqual(run.model.rules.family, 'gurps');
     await withPage({ width: 1449, height: 900 }, async (page) => {
       const fid = await gurpsFight(page, run);
+      assert.ok(!(await orderRow(page)).text.includes('HT each turn'), 'no note while HP is above 0');
       await page.evaluate(`window.StagePage.dispatch(${q({ type: 'hp', fight: fid, row: 'thug', entry: '10' })})`);
       await settled(page);
       await page.waitFor('window.StagePage.state().fight.rows.find((r) => r.id === "thug").hp === 0');
-      await viewUntil(run, async () => true, 'settled');
       assert.ok(!(await jots(page)).some((t) => /dropped/.test(t)), `0 HP, still up: ${q(await jots(page))}`);
       const end = Date.now() + 8000;
       while (Date.now() < end && (await woundOf(run)) !== 'Reeling') await new Promise((r) => setTimeout(r, 60));
@@ -263,6 +263,9 @@ describe('GURPS wounds on the Stage (decided 2026-12-05)', { skip: browserSkip()
       assert.ok(row, 'the Thug is on the GM\'s order');
       assert.ok(/Reeling · HT each turn/.test(row.text) || row.titles.some((t) => /Reeling · HT each turn/.test(t)), `the GM\'s order says Reeling · HT each turn: ${q(row)}`);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
+      // the players' drawn page says it too, not only their view's data
+      await page.goto(`${run.base}/players?probe=1`);
+      await page.waitFor('/Reeling/.test(document.body.innerText)');
     });
   });
   it('GURPS -5×HP offers the jot', async () => {
@@ -274,12 +277,35 @@ describe('GURPS wounds on the Stage (decided 2026-12-05)', { skip: browserSkip()
       await settled(page);
       await page.waitFor('window.StagePage.state().fight.rows.find((r) => r.id === "thug").hp === -40');
       assert.ok(!(await jots(page)).some((t) => /dropped/.test(t)), `-4xHP: ${q(await jots(page))}`);
+      assert.ok((await orderRow(page)).text.includes('Reeling · HT each turn'), 'the note at -4xHP');
       await page.evaluate(`window.StagePage.dispatch(${q({ type: 'hp', fight: fid, row: 'thug', entry: '10' })})`);
       await settled(page);
       await page.waitFor('window.StagePage.state().fight.rows.find((r) => r.id === "thug").hp === -50');
       await page.waitFor('Array.from(document.querySelectorAll("#fightCut [data-fjot]")).some((b) => /Thug dropped/.test(b.textContent))');
       assert.strictEqual(await woundOf(run), 'Down', 'Down to the players');
+      assert.ok(!(await orderRow(page)).text.includes('HT each turn'), 'no note once Down at -5xHP');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
+    });
+  });
+});
+
+describe('the 0 HP note is GURPS only', { skip: browserSkip() }, () => {
+  it('a D&D row at 0 HP carries no "HT each turn" note', async () => {
+    const run = await serve();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      const key = await setUp(page, run);
+      await putUp(page, key);
+      await fightHere(page, key);
+      const f = await page.evaluate('window.StagePage.state().fight');
+      const thug = await page.evaluate(`window.RunSheetFightMath.blankRow({ id: 'thug', name: 'Thug', in: true, hp: 10, max: 10, addedNew: true, seen: true })`);
+      await page.evaluate(`window.StagePage.dispatch(${q({ type: 'fightJoin', fight: f.id, rows: [thug], label: 'Thug' })})`);
+      await settled(page);
+      await page.evaluate(`window.StagePage.dispatch(${q({ type: 'hp', fight: f.id, row: 'thug', entry: '10' })})`);
+      await settled(page);
+      await page.waitFor('window.StagePage.state().fight.rows.find((r) => r.id === "thug").hp === 0');
+      const row = await orderRow(page);
+      assert.ok(row, 'the Thug is on the order');
+      assert.ok(!row.text.includes('HT each turn'), `no GURPS note on D&D: ${q(row)}`);
     });
   });
 });
