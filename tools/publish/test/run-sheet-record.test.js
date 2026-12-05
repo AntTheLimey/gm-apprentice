@@ -251,6 +251,50 @@ describe('the Table Log writer', () => {
     assert.deepStrictEqual(nr, RS.derive(model, s).notReached.map((x) => `- ${x.title}`));
   });
 
+  // One run sheet, Task 5: the Note box files a note under the selected scene, and selecting a scene is not playing it
+  it('a note under an unplayed scene leaves it Not reached, and the note stays under that scene', () => {
+    const s = run([
+      { type: 'move', pc: ADA, to: to(GATE) },
+      { type: 'jot', beat: TOWER.key, spot: null, title: TOWER.title, text: 'Fen might climb after all' },
+    ]);
+    const t = sectionsOf(body(s));
+    assert.ok(t.get('Not reached').trim().split('\n').includes(`- ${TOWER.title}`), t.get('Not reached'));
+    assert.match(t.get('Log'), new RegExp(`${TOWER.title}.*Fen might climb after all`));
+    // a hub place too: a note at it does not reach it
+    const sp = HUB.spots[0];
+    const h = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'jot', beat: HUB.key, spot: sp.key, title: HUB.title, text: 'the fire' }]);
+    assert.ok(!RS.derive(model, h).reached.has(HUB.key));
+  });
+
+  // ...but a scene put up and played is reached, even with nobody moved there and only notes under it: its panel up past
+  // the grace time (a flick is not play, spec 5.8) or a fight there
+  describe('a scene put up counts as reached, by the grace time; a fight there at once', () => {
+    const sec = (k) => new Date(Date.parse(T0) + k * 1000).toISOString();
+    const timed = (pairs) => pairs.reduce((s, [a, t]) => RS.reduce(s, { id: `g-${++n}`, ...a }, t), fresh());
+    const up = { type: 'sceneUp', key: TOWER.key, made: 'prep' };
+    const note = { type: 'jot', beat: TOWER.key, spot: null, title: TOWER.title, text: 'they argued under the bell' };
+    const reachedAt = (s, k) => RS.derive(model, s, { now: sec(k) }).reached.has(TOWER.key);
+
+    it('up 6 s with no PC moved: reached, out of Not reached', () => {
+      const s = timed([[up, sec(0)], [note, sec(1)]]);
+      assert.strictEqual(reachedAt(s, 2), false, 'not yet past the grace time');
+      assert.strictEqual(reachedAt(s, 6), true);
+      const t = sectionsOf(R.tableLogBody(model, s, { ...OPTS, now: sec(6) }));
+      assert.ok(!t.get('Not reached').includes(`- ${TOWER.title}`), t.get('Not reached'));
+    });
+
+    it('up 2 s then down: a flick, not reached', () => {
+      const s = timed([[up, sec(0)], [note, sec(1)], [{ type: 'sceneDown', key: TOWER.key }, sec(2)]]);
+      assert.strictEqual(reachedAt(s, 60), false);
+    });
+
+    it('a fight that ran there: reached at once', () => {
+      assert.strictEqual(RS.derive(model, { ...fresh(), fight: null, fights: [{ scene: TOWER.key }] }, { now: sec(0) }).reached.has(TOWER.key), true);
+      const s = timed([[note, sec(0)]]);
+      assert.strictEqual(reachedAt(s, 60), false, 'a jot alone leaves it unreached');
+    });
+  });
+
   it('advancement: each typed line a bullet; a typed ## stays text', () => {
     const s = run([{ type: 'endSet', advancement: 'Ada gets a level\n\n## Not a section\n  Ben: new spell  ' }]);
     const b = body(s);
@@ -283,7 +327,8 @@ describe('the Table Log writer', () => {
     ]);
     const t = sectionsOf(body(s));
     const lines = (name) => t.get(name).trim().split('\n');
-    assert.deepStrictEqual(lines('Last placed at the table'), ['- [[Ada Moss]]: [[The Gate]]', '- [[Ben Hart]]: in the chapel']);
+    // Task 9 changed this on purpose (spec 5.7): where the GM said a PC ended is marked as his word
+    assert.deepStrictEqual(lines('Last placed at the table'), ['- [[Ada Moss]]: [[The Gate]]', "- [[Ben Hart]]: in the chapel (the GM's word)"]);
     // decision 5 (the GM, Session 17): what was on the players' screen when it was last written, and his own Stop here mark
     assert.deepStrictEqual(lines('Last scene up'), ["- On the players' screen: The Gate", `- On the players' screen: ${HUB.title} · ${HUB.spots[2].name}`, `- Marked "stop here": ${HUB.title}`]);
     assert.deepStrictEqual(lines('Points landed'), [`- ${GATE.title}: ${point.text}`]);
@@ -299,6 +344,45 @@ describe('the Table Log writer', () => {
     assert.ok(lines('Log').some((l) => /^- 2\d:\d\d The Gate: Ash lied about the key$/.test(l)));
     assert.deepStrictEqual(lines('Vitals at the end').slice(2), ['| [[Ada Moss]] | 9/30 | Winded |']);
     assert.deepStrictEqual(lines('Advancement'), ['- Ada levels']);
+  });
+
+  describe('End of night (spec 5.7)', () => {
+    it("End of night's where lines say (the GM's word)", () => {
+      const s = run([
+        { type: 'move', pc: ADA, to: to(GATE) },
+        { type: 'endSet', where: { [BEN]: 'hiding in the chapel crypt' }, notes: { [ADA]: 'wounded, asleep by the fire' } },
+      ]);
+      assert.deepStrictEqual(sectionsOf(body(s)).get('Last placed at the table').trim().split('\n'), [
+        "- [[Ada Moss]]: [[The Gate]]; wounded, asleep by the fire (the GM's word)",
+        "- [[Ben Hart]]: hiding in the chapel crypt (the GM's word)",
+      ]);
+      // a PC placed nowhere with only a note keeps "not placed" (Task 9 review, minor 4)
+      const u = run([{ type: 'move', pc: BEN, to: to(GATE) }, { type: 'endSet', notes: { [ADA]: 'wounded' } }]);
+      assert.match(sectionsOf(body(u)).get('Last placed at the table'), /^- \[\[Ada Moss\]\]: not placed; wounded \(the GM's word\)$/m);
+      // the plain placing alone stays a hint: no mark
+      const t = run([{ type: 'move', pc: ADA, to: to(GATE) }]);
+      assert.doesNotMatch(sectionsOf(body(t)).get('Last placed at the table'), /GM's word/);
+    });
+
+    // "Emma" in the plan's name for this test; the fixture's second PC, Ben, plays her part
+    it('an award of 3 with Emma 4 writes both', () => {
+      const s = run([{ type: 'endSet', award: { unit: 'cp', party: 3, byPc: { [BEN]: 4 } } }]);
+      assert.deepStrictEqual(sectionsOf(body(s)).get('Advancement').trim().split('\n'), ['- [[Ada Moss]]: 3 cp', '- [[Ben Hart]]: 4 cp']);
+      const x = run([{ type: 'endSet', award: { unit: 'xp', party: null, byPc: { [ADA]: 250 } } }]);
+      assert.deepStrictEqual(sectionsOf(body(x)).get('Advancement').trim().split('\n'), ['- [[Ada Moss]]: 250 XP']);
+    });
+
+    it('an old state whose advancement is a string still records it', () => {
+      const old = fresh();
+      old.end = { vitals: {}, where: { [BEN]: 'in the chapel' }, advancement: 'Ada levels\nBen: new spell' };
+      delete old.reminder;
+      const s = RS.upgrade(old, fresh());
+      const t = sectionsOf(body(s));
+      assert.deepStrictEqual(t.get('Advancement').trim().split('\n'), ['- Ada levels', '- Ben: new spell']);
+      assert.match(t.get('Last placed at the table'), /^- \[\[Ben Hart\]\]: in the chapel \(the GM's word\)$/m);
+      // and as the state stood, never upgraded: derive reads it without throwing
+      assert.deepStrictEqual(sectionsOf(body(old)).get('Advancement').trim().split('\n'), ['- Ada levels', '- Ben: new spell']);
+    });
   });
 
   it('a reached beat with a point not taken lists it under reached but not landed', () => {
