@@ -921,3 +921,34 @@ describe('a PC on the party panel and the order passes the withheld guard (final
     assert.strictEqual(v.panels[0].order.rows[0].name, 'Secret');
   });
 });
+
+// Final review (Critical 3): a face's ×N counts only the rows the players know as that face. With one Amber Wolf named
+// and another set to unnamed, the face is "Amber Wolf" and the unnamed one is its own tile by its word: a "×2" would
+// tell the players what the second row is.
+describe('a face\'s count is over each row\'s public identity (final review, Critical 3)', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const A = 'Characters/PCs/A.md';
+  const W = 'Creatures/Amber Wolf.md';
+  const m = { campaign: 'T', withheldWords: { person: 'someone' }, rules: systemFor('gurps-4e').describe(),
+    cast: [{ note: W, unseenAs: 'Shadow' }],
+    notes: { [W]: { path: W, name: 'Amber Wolf', named: true, type: 'creature', portrait: null, unseenAs: 'Shadow' } },
+    pcs: [{ note: A, name: 'Ann' }], beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] };
+  const pc = { id: 'p', kind: 'pc', note: A, name: 'Ann', in: true, ini: 7, hp: 10, max: 10, conds: [] };
+  const wolf = (id, o) => ({ id, kind: 'foe', note: W, foeKey: null, name: 'Amber Wolf', seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [], ...o });
+  const st = (rows) => ({ positions: { [A]: { beat: 'b', spot: null } }, panels: { b: { open: true, people: [W] } },
+    fight: { id: 'f', groups: ['b'], started: true, round: 1, turn: 'p', rows } });
+  it('one named, one unnamed: "Amber Wolf" and "Shadow", never "Amber Wolf ×2"', () => {
+    const v = forPlayers(m, st([pc, wolf('w1', { copy: 1 }), wolf('w2', { copy: 2, seen: false })]), {});
+    const names = v.panels[0].people.map((x) => x.name).sort();
+    assert.deepStrictEqual(names, ['Amber Wolf', 'Shadow']);
+    assert.ok(!JSON.stringify(v).includes('×2'), JSON.stringify(v.panels[0].people));
+  });
+  it('an undetected copy counts for nothing', () => {
+    const v = forPlayers(m, st([pc, wolf('w1', { copy: 1 }), wolf('w2', { copy: 2, seen: false, undetected: true })]), {});
+    assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Amber Wolf']);
+  });
+  it('two named copies still count as two', () => {
+    const v = forPlayers(m, st([pc, wolf('w1', { copy: 1 }), wolf('w2', { copy: 2 })]), {});
+    assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Amber Wolf ×2']);
+  });
+});
