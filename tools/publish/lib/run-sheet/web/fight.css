@@ -114,6 +114,11 @@ ol.to input { font: 500 .8rem var(--mono); padding: 1px 3px; text-align: center;
 ol.to input.ini { width: 2.6rem; font-weight: 650; }
 ol.to .ini.fixed { width: 2.6rem; text-align: center; font: 650 .8rem var(--mono); }
 ol.to .nm { flex: 1 1 4.5rem; min-width: 3.5rem; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a numbered name is cut before its number, so group mates stay apart (gm-fight.js nameParts); measured whole */
+ol.to .nm:has(> .nmn) { display: flex; }
+ol.to .nm > .nmh { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+ol.to .nm > .nmn { flex: none; white-space: pre; }
+ol.to.measure .nm > .nmh { flex-shrink: 0; }
 ol.to .tag { font: 500 .68rem var(--mono); color: var(--muted); white-space: nowrap; }
 ol.to input.hpin { width: 4.2rem; text-align: left; }
 /* the focus ring (2px, 2px out) clears what sits beside the box, by the row's 2px gap and this margin: CoC's and

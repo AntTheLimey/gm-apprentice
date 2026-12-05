@@ -740,8 +740,8 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
   }
 });
 
-// Task 7 fix round 1 (a Task 6 leftover): a group joined into the fight brings its place's foes, but is no plain
-// add, so no Undo is offered for it; an add by name is. Real input only.
+// Task 7 fix round 1 (a Task 6 leftover): a group joined into the fight brings its place's foes; it and an add by name
+// each offer an Undo (#841). Real input only.
 describe('Undo for an add by name and for a group join (#841)', { skip: browserSkip() }, () => {
   it('a group join and an add by name each show Undo, and each takes its own rows back', async () => {
     const run = await start({ edit: (vault) => {
@@ -782,12 +782,20 @@ describe('Undo for an add by name and for a group join (#841)', { skip: browserS
       await settled(page);
       assert.ok(p.fight.rows.some((r) => r.note === 'Creatures/Cellar Rat.md' && r.in), 'the group brings its place\'s rat');
       assert.strictEqual(rowOf(p, BEN).in, true);
-      await page.waitFor('document.querySelectorAll("[data-fundo]").length === 1');
+      // on the one page, ⚔ Fight brings the scene's shown people in one join each, each with its own Undo (the newest
+      // three show): the group join's Undo is the newest, so first (one run sheet, Task 4)
+      const joinOf = async (re) => (await getState(run)).events.filter((e) => e.join && re.test(e.text)).map((e) => e.join).pop();
+      const group = await joinOf(/^Ben at Rat Cellar join/);
+      assert.ok(group, 'the group join has its line');
+      const undos = () => page.evaluate('Array.from(document.querySelectorAll("[data-fundo]"), (b) => b.dataset.fundo)');
+      await page.waitFor(`(document.querySelector("[data-fundo]") || {}).dataset?.fundo === ${q(group)}`);
       await press(page, '#fAddName');
       await page.type('Ice Drake');
       await press(page, '#fAddGo');
       p = await until(page, 'p.fight.rows.some((r) => r.note === "Creatures/Ice Drake.md")');
-      await page.waitFor('document.querySelectorAll("[data-fundo]").length === 2');
+      await settled(page);
+      const drake = await joinOf(/Ice Drake/);
+      await page.waitFor(`(() => { const u = Array.from(document.querySelectorAll("[data-fundo]"), (b) => b.dataset.fundo); return u[0] === ${q(drake)} && u[1] === ${q(group)}; })()`);
       const n = p.fight.rows.length;
       // the newest add's Undo comes first
       await press(page, '[data-fundo]');
@@ -799,7 +807,7 @@ describe('Undo for an add by name and for a group join (#841)', { skip: browserS
       await press(page, '[data-fundo]');
       p = await until(page, 'p.fight.groups.length === 1 && !p.fight.rows.some((r) => r.note === "Creatures/Cellar Rat.md")');
       assert.ok(!(rowOf(p, BEN) && rowOf(p, BEN).in), 'Ben is out of the fight again');
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("[data-fundo]").length'), 0, 'nothing left to undo');
+      assert.ok(!(await undos()).some((j) => j === group || j === drake), `neither add is left to undo: ${await undos()}`);
       assert.deepStrictEqual(p.errors, []);
     });
   });

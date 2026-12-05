@@ -15,7 +15,7 @@ const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { rowBoxOn } = require('./helpers/row-damage-box');
 const { blankRow } = require('../lib/run-sheet/web/fight-math');
 const { stageSane: sane, where, picked, arrowStatus } = require('./helpers/fight-layout');
-const { openRunSheet, startFightHere } = require('./helpers/stage-page');
+const { openRunSheet, startFightHere, selectScene } = require('./helpers/stage-page');
 
 const SHOTS = process.env.RS_SHOTS || '';
 async function shot(page, name) {
@@ -120,6 +120,9 @@ async function fromOther(run, actions) {
     body: JSON.stringify({ stateId, base: 0, clientId: 'other-tab', actions: actions.map((a) => ({ id: `o-${++otherN}`, ...a })) }) });
   assert.strictEqual(res.status, 200);
 }
+// The split, as the old page's right pane edge, its fold, the rail's fold and the order's least width were read (one run
+// sheet, Task 4): the middle's and the fight's widths, the right and left columns the page folded, the order's least width.
+const split = (p) => [`${p.layout.middleW}/${p.layout.sideW}/${p.layout.beside}`, p.layout.auto.r, p.layout.auto.l, p.layout.orderMin];
 // A panel box of the row the panel shows: `data-fs-<key>`.
 const box = (p, name, key) => `#acting [data-fs-${key}="${named(p, name).id}"]`;
 
@@ -561,7 +564,7 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
           const more = Array.from({ length: extra }, (_, i) => `| Practice Charm ${i + 1} | Meta | 12 | 1 | — | |`).join('\n');
           fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/(\| Create Fire \| Fire \| 13 \| 1 \| 1 \| \|)/, `$1\n${more}`));
         });
-        await withPage({ width, height }, async (page) => {
+        await withPage({ width, height: fits ? 1100 : height }, async (page) => {
           let p = await fightOn(page, run, 2);
           p = await peek(page, p, 'Lysa Venn');
           const fold = '#acting details[data-fspells]';
@@ -575,6 +578,9 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
           const top = Math.max(e.bar, e.aTop) - 1;
           const bottom = Math.min(e.h, e.aBottom) + 1;
           if (fits) {
+            // the one page's acting panel sits under the order, shorter than the old page's pane: the window is made tall
+            // enough for the five spells to fit the panel (one run sheet, Task 4), so both edges are still asked
+            assert.ok(e.bottom - e.top <= bottom - top, `${width}: the fold fits the panel ${JSON.stringify(e)}`);
             assert.ok(shut.top + (e.bottom - e.top) > bottom, `${width}: the fold would open below the panel's edge ${JSON.stringify(shut)}`);
             assert.ok(e.top >= top && e.bottom <= bottom, `${width}: the fold in view ${JSON.stringify(e)}`);
           } else assert.ok(e.top >= top && e.top <= top + 40, `${width}: the fold from its top ${JSON.stringify(e)}`);
@@ -1067,12 +1073,13 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
     });
   }
 
-  // Task 34 (finding 13): the middle/right split holds still as rows gain numbers, buttons and cards
+  // Task 34 (finding 13): the middle/right split holds still as rows gain numbers, buttons and cards (on the one page: the
+  // middle's and the fight's widths, the columns the page folded and the panel beside the order)
   for (const [width, height] of SIZES) {
-    it(`GURPS at ${width}: the right pane's left edge stays put from Fight through added rows, typed numbers, Start and a card`, async () => {
+    it(`GURPS at ${width}: the middle and its columns stay put from Fight through added rows, typed numbers, Start and a card`, async () => {
       const run = await start('gurps', { randomInt: () => 4 });
       await withPage({ width, height }, async (page) => {
-        const edge = async (label) => { const p = await settled(page); return [label, p.layout.paneBox.left, p.layout.folded]; };
+        const edge = async (label) => { const p = await settled(page); return [label, `${p.layout.middleW}/${p.layout.sideW}`, `${p.layout.auto.l}/${p.layout.auto.r}/${p.layout.beside}`]; };
         const seen = [];
         let p = await fightOn(page, run, 1);
         seen.push(await edge('fight'));
@@ -1084,9 +1091,10 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
         seen.push(await edge('card'));
         p = await typeInto(page, `[data-fhp="${named(p, 'Sela Drake').id}"]`, 'f-2');
         seen.push(await edge('more numbers'));
-        // open or folded, the pane is as it was at Fight: where the order needs the room, it folds then, not mid-fight
+        // open or folded, the columns are as they were at Fight: where the order needs the room, they fold then, not
+        // mid-fight (one run sheet, Task 4: the old page's right pane is the Stage's middle and its auto-folds; "the pane is
+        // open at 1280" was the old page's own layout and is retired)
         assert.strictEqual(new Set(seen.map((x) => `${x[1]}|${x[2]}`)).size, 1, `${width}: the split moved ${JSON.stringify(seen)}`);
-        if (width >= 1280) assert.strictEqual(seen[0][2], false, `${width}: the pane is open`);
         // no foe here had a Block: the first one typed may move it once (the coordinator's ruling), then it holds
         p = await peek(page, p, 'Bouncer 2');
         p = await typeInto(page, box(p, 'Bouncer 2', 'block'), 8);
@@ -1102,10 +1110,10 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
   // Task 34 fix round: the CoC twin. The order is measured as if an attacker were acting, so Start and a turn passing
   // from one who can shoot to one who cannot move nothing
   for (const [width, height] of SIZES) {
-    it(`CoC at ${width}: the right pane's left edge stays put from Fight through an added row, Start, turns passing and a card`, async () => {
+    it(`CoC at ${width}: the middle and its columns stay put from Fight through an added row, Start, turns passing and a card`, async () => {
       const run = await start('coc', { randomInt: () => 4 });
       await withPage({ width, height }, async (page) => {
-        const edge = async (label) => { const p = await settled(page); return [label, p.layout.paneBox.left, p.layout.folded]; };
+        const edge = async (label) => { const p = await settled(page); return [label, `${p.layout.middleW}/${p.layout.sideW}`, `${p.layout.auto.l}/${p.layout.auto.r}/${p.layout.beside}`]; };
         const seen = [];
         let p = await fightOn(page, run, 0);
         seen.push(await edge('fight'));
@@ -1179,6 +1187,10 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
         const res = `li[data-row2="${b2}"] .defres`;
         assert.strictEqual(await page.evaluate('document.querySelectorAll("li.row2 .defres").length'), 0, 'no Defend tapped: no result line');
         const parry = `[data-fdef="${b2}|parry"]`;
+        // the one page's order is a short scroller above the panel: the row is brought into it first, as a hand scrolls,
+        // so the tap itself has nothing to scroll (one run sheet, Task 4)
+        await page.evaluate(`document.querySelector(${q(parry)}).scrollIntoView({ block: 'center' })`);
+        await page.sleep(100);
         const before = await page.evaluate(`document.querySelector(${q(parry)}).getBoundingClientRect().top`);
         // made: 2+2+2 against Parry 9
         await tap(page, parry);
@@ -1498,7 +1510,7 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
       await fromOther(run, [{ type: 'status', fight: p.fight.id, row: b2, add: 'Stunned' }]);
       p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).conds.includes("Stunned") && p.saved === "Saved" && p.pending === 0`);
       release();
-      await page.waitFor('Array.from(document.querySelectorAll("#hnotes .hnote"), (n) => n.textContent).some((t) => t.includes("Bouncer 2: Parry moved to 5: tap again."))', 3000);
+      await page.waitFor('Array.from(document.querySelectorAll("#notices p"), (n) => n.textContent).some((t) => t.includes("Bouncer 2: Parry moved to 5: tap again."))', 3000);
       p = await settled(page);
       assert.strictEqual(named(p, 'Bouncer 2').parries, 0);
       assert.ok(!(await logOf(run)).some((t) => /Parry 9/.test(t)), 'nothing logged');
@@ -1583,7 +1595,7 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
       // 19 cannot be 3d6: refused by the server, the note says so, nothing logged
       const before = (await logOf(run)).length;
       await typeInto(page, `${card} input.typed`, '19', { settle: false });
-      await page.waitFor('Array.from(document.querySelectorAll("#hnotes .hnote")).some((n) => /Not taken: a typed 3d6 roll is a whole number from 3 to 18/.test(n.textContent))', 3000);
+      await page.waitFor('Array.from(document.querySelectorAll("#notices p")).some((n) => /Not taken: a typed 3d6 roll is a whole number from 3 to 18/.test(n.textContent))', 3000);
       assert.strictEqual((await logOf(run)).length, before);
       await typeInto(page, `${card} input.typed`, '9');
       p = await until(page, `(p.fight.rows.find((r) => r.id === ${q(sela)}).cards.length === 0 || p.fight.rows.find((r) => r.id === ${q(sela)}).cards[0].lines[0].result) && p.saved === "Saved" && p.pending === 0`);
@@ -1855,7 +1867,7 @@ describe('CoC damage on the hit row (step 6b Task 17), by real input', { skip: b
       assert.strictEqual(await valueOf(page, iris), '5');
       await focused(page, iris);
       await page.key('Enter');
-      await page.waitFor(`document.querySelector('#hnotes').textContent.includes('5: that exchange is over (the turn moved on), not applied: Esc or \u2715 to clear.')`, 3000);
+      await page.waitFor(`document.querySelector('#notices').textContent.includes('5: that exchange is over (the turn moved on), not applied: Esc or \u2715 to clear.')`, 3000);
       p = await settled(page);
       assert.strictEqual(named(p, 'Iris Calder').hp, hpIris);
       assert.strictEqual(await valueOf(page, iris), '5');
@@ -1879,7 +1891,7 @@ describe('CoC damage on the hit row (step 6b Task 17), by real input', { skip: b
       p = await until(page, 'p.fight.melee && !p.fight.melee.rolling');
       await tap(page, `[data-fmlvl="${c2}|attack|fail"]`);
       p = await until(page, `p.fight.melee === null && p.fight.dmg && p.fight.dmg.on === ${q(jonas)} && p.saved === "Saved" && p.pending === 0`);
-      await page.waitFor(`document.querySelector('#hnotes').textContent.includes('Not sent: 7 (Iris Calder): that exchange is over.')`, 3000);
+      await page.waitFor(`document.querySelector('#notices').textContent.includes('Not sent: 7 (Iris Calder): that exchange is over.')`, 3000);
       assert.doesNotMatch(await row2(page, iris), /exchange is over/);
       assert.strictEqual(named(p, 'Iris Calder').hp, hpIris);
 
@@ -1893,12 +1905,12 @@ describe('CoC damage on the hit row (step 6b Task 17), by real input', { skip: b
       p = await until(page, `p.fight.melee === null && p.fight.dmg && p.fight.dmg.entry === "1D4+DB" && p.saved === "Saved" && p.pending === 0`);
       await focused(page, jonas);
       const hpJonas = named(p, 'Jonas Finch').hp;
-      const notes = await text(page, '#hnotes');
+      const notes = await text(page, '#notices');
       await fromOther(run, [{ type: 'fightNext', fight: p.fight.id, from: p.fight.turn, round: p.fight.round }]);
       p = await until(page, `p.fight.rows.find((r) => r.id === p.fight.turn).name === "Mabel Quill" && p.fight.dmg === null && p.saved === "Saved" && p.pending === 0`);
       await page.waitFor(`document.querySelector(${q(boxOf(jonas))}).value === ''`, 3000);
       assert.doesNotMatch(await row2(page, jonas), /exchange is over/);
-      assert.strictEqual(await text(page, '#hnotes'), notes, 'no note');
+      assert.strictEqual(await text(page, '#notices'), notes, 'no note');
       assert.strictEqual(named(p, 'Jonas Finch').hp, hpJonas);
     });
   });
@@ -1948,7 +1960,7 @@ describe('CoC damage on the hit row (step 6b Task 17), by real input', { skip: b
       await until(page, 'p.fight.melee && !p.fight.melee.rolling');
       await tap(page, `[data-fmlvl="${c2}|attack|fail"]`);
       p = await until(page, `p.fight.melee === null && p.fight.dmg && p.fight.dmg.on === ${q(jonas)} && p.saved === "Saved" && p.pending === 0`);
-      await page.waitFor(`document.querySelector('#hnotes').textContent.includes('Not sent: 7')`, 3000);
+      await page.waitFor(`document.querySelector('#notices').textContent.includes('Not sent: 7')`, 3000);
       assert.doesNotMatch(await row2(page, iris), /exchange is over/);
 
       // untouched (the remembered entry), one letter typed and taken back, focus away: another window moves the turn, the box
@@ -1965,12 +1977,12 @@ describe('CoC damage on the hit row (step 6b Task 17), by real input', { skip: b
       assert.strictEqual(await valueOf(page, jonas), '1D4+DB');
       await away();
       const hpJonas = named(p, 'Jonas Finch').hp;
-      const notes = await text(page, '#hnotes');
+      const notes = await text(page, '#notices');
       await fromOther(run, [{ type: 'fightNext', fight: p.fight.id, from: p.fight.turn, round: p.fight.round }]);
       p = await until(page, `p.fight.rows.find((r) => r.id === p.fight.turn).name === "Mabel Quill" && p.fight.dmg === null && p.saved === "Saved" && p.pending === 0`);
       await page.waitFor(`document.querySelector(${q(boxOf(jonas))}).value === ''`, 3000);
       assert.doesNotMatch(await row2(page, jonas), /exchange is over/);
-      assert.strictEqual(await text(page, '#hnotes'), notes, 'no note, and none that says Esc');
+      assert.strictEqual(await text(page, '#notices'), notes, 'no note, and none that says Esc');
       assert.strictEqual(named(p, 'Jonas Finch').hp, hpJonas);
     });
   });
@@ -2112,7 +2124,7 @@ describe('CoC cards on the GM page (step 6b Task 18), by real input', { skip: br
       p = await settled(page);
       assert.deepStrictEqual(p.errors, []);
       assert.ok(!(await logOf(run)).some((t) => /bout of/.test(t)), 'no bout started');
-      assert.match(await text(page, '#hnotes'), /Bout of madness for Iris Calder rolled 3, but that fight has ended: not applied\./);
+      assert.match(await text(page, '#notices'), /Bout of madness for Iris Calder rolled 3, but that fight has ended: not applied\./);
     });
   });
 
@@ -2313,41 +2325,23 @@ describe('CoC and GURPS pages speak their own system (step 6b Task 22), by real 
     const m = DND.exec(t);
     assert.ok(!m, `${where}: "${m && m[0]}" in ${m && t.slice(Math.max(0, m.index - 60), m.index + 60)}`);
   };
-  for (const [which, at, line, advance] of [
-    ['coc', 0, /HP \d+\/\d+ · MP \d+ · SAN \d+ · DEX \d+/, 'One line each, e.g. skill checks to roll'],
-    ['gurps', 1, /HP \d+\/\d+ · FP \d+\/\d+ · Speed [\d.]+/, 'One line each, e.g. 3 character points'],
-  ]) {
-    it(`${which === 'gurps' ? 'GURPS' : 'CoC'}: prep notes, the PCs table, a fight, the panel, the end of the night and the players' screen hold no D&D word`, async () => {
+  // one run sheet, Task 4: the old page's prep notes fold, PCs table (A 2.1: no PC figures in view), rail and beat folds
+  // are gone; the run sheet, a scene's details and End of night (no advancement box: A 2.7b) are read instead
+  for (const [which, at] of [['coc', 0], ['gurps', 1]]) {
+    it(`${which === 'gurps' ? 'GURPS' : 'CoC'}: the run sheet, a scene's details, a fight, the panel, the end of the night and the players' screen hold no D&D word`, async () => {
       for (const [width, height] of SIZES) {
         const run = await start(which);
         await withPage({ width, height }, async (page) => {
-          await page.goto(`${run.base}/?probe=1`);
-          await settled(page);
-          await tap(page, '#prep summary');
-          await noDnd(page, `${which} ${width} prep notes and the sheet`);
-          const pcs = await text(page, '#pcs');
-          assert.match(pcs, line, `${which}: the PC line`);
-          assert.ok(!/AC |Init /.test(pcs), `${which}: ${pcs}`);
-          assert.strictEqual(await attrOf(page, '#advance', 'placeholder'), advance);
-          assert.strictEqual(await page.evaluate('document.querySelector("#longRest")'), null, 'no long rest button');
-          // each panel the brief names, opened by a real click, then the pattern over the page
-          const key = run.model.beats[at].key;
-          // as a GM gets to a beat: the rail's link scrolls it, then both edges of its header must be below the sticky bar
-          await tap(page, `[data-go="beat:${key}"]`);
-          const bh = `[id="beat:${key}"] .bh`;
-          const edges = await page.evaluate(`(() => { const r = document.querySelector(${q(bh)}).getBoundingClientRect(); const top = document.querySelector('.top').getBoundingClientRect().bottom; return { top: r.top, bottom: r.bottom, bar: top, h: innerHeight }; })()`);
-          assert.ok(edges.top >= edges.bar && edges.bottom <= edges.h, `${which} ${width}: the beat header sits below the sticky bar ${JSON.stringify(edges)}`);
-          await tap(page, bh);
-          const fold = `[id="beat:${key}"] details[data-fold] > summary`;
-          assert.ok(await page.evaluate(`Boolean(document.querySelector(${q(fold)}))`), `${which}: the beat has a fold to open`);
-          await tap(page, fold);
-          await page.waitFor(`document.querySelector(${q(fold)}).parentElement.open`, 3000);
-          await noDnd(page, `${which} ${width} Who's here (the beat's panel)`);
-          assert.ok(/Who's here/.test(await text(page, `[id="beat:${key}"]`)), `${which}: the beat shows Who's here`);
-          await tap(page, '[data-go="end"]');
-          await page.waitFor('document.querySelector("#end") && document.querySelector("#end").getBoundingClientRect().height > 0', 3000);
-          await noDnd(page, `${which} ${width} End of the night`);
-          assert.ok(/Advancement/.test(await text(page, '#end')), `${which}: the End of the night panel is open`);
+          await openRunSheet(page, run);
+          await noDnd(page, `${which} ${width} the run sheet`);
+          // each panel, opened by a real click, then the pattern over the page
+          await selectScene(page, run.model.beats[at].key);
+          await noDnd(page, `${which} ${width} the scene's details`);
+          await tap(page, '#endBtn');
+          await page.waitFor('document.querySelector("#endPanel") && !document.querySelector("#endPanel").hidden', 3000);
+          await noDnd(page, `${which} ${width} End of night`);
+          assert.ok(/Where they are/.test(await text(page, '#endPanel')), `${which}: the End of night panel is open`);
+          await tap(page, '#eClose');
           let p = await fightOn(page, run, at);
           sane(p, `${which} ${width} words`);
           const first = p.fight.rows[0];
@@ -2861,7 +2855,7 @@ describe('Tab, held rows and Same for all in CoC and GURPS (step 6b Task 23), by
       p = await until(page, `p.fight.melee === null && p.fight.dmg && p.fight.dmg.on === ${q(iris)} && p.saved === "Saved" && p.pending === 0`);
       await typeInto(page, `[data-fhp="${iris}"]`, '7', { enter: false, settle: false });
       await fromOther(run, [{ type: 'fightEnd', fight: p.fight.id }]);
-      await page.waitFor(`document.querySelector('#hnotes').textContent.includes('Not sent: 7 (Iris Calder): that fight has ended.')`, 5000);
+      await page.waitFor(`document.querySelector('#notices').textContent.includes('Not sent: 7 (Iris Calder): that fight has ended.')`, 5000);
     });
   });
 
@@ -2883,7 +2877,7 @@ describe('Tab, held rows and Same for all in CoC and GURPS (step 6b Task 23), by
       await page.type('2d+1 cr torso');
       await page.key('Enter');
       await fromOther(run, [{ type: 'fightEnd', fight: p.fight.id }]);
-      await page.waitFor(`document.querySelector('#hnotes').textContent.includes('2d+1 cr torso rolled 9, but that fight has ended: not applied.')`, 5000);
+      await page.waitFor(`document.querySelector('#notices').textContent.includes('2d+1 cr torso rolled 9, but that fight has ended: not applied.')`, 5000);
       slow = 0;
       const st = (await (await fetch(`${run.base}/api/state`)).json()).state;
       assert.ok(!st.fight, 'the fight is over');
@@ -3062,7 +3056,8 @@ describe('Physical dice on CoC rows, cards and the Shoot strip (step 6b Task 37)
 });
 
 describe('Typed rolls, fix round (step 6b Task 37), by real input', { skip: browserSkip() }, () => {
-  const notes = (page) => texts(page, '#hnotes .hnote span');
+  // the run sheet's notices (#notices), each note's words without its ✕
+  const notes = (page) => page.evaluate('Array.from(document.querySelectorAll("#notices p"), (n) => n.firstChild.textContent.trim())');
   const focusIs = (page, sel) => page.waitFor(`document.activeElement === document.querySelector(${q(sel)})`, 3000);
   // two Bouncers, Bouncer 1 fastest; `more` typed on Bouncer 2 in its panel
   async function bouncers(page, run, more) {
@@ -3171,7 +3166,7 @@ describe('Typed rolls, fix round (step 6b Task 37), by real input', { skip: brow
       assert.strictEqual((await logOf(run)).length, before, 'nothing rolled');
       assert.ok((await notes(page)).includes('7: tap the defence it was for.'), JSON.stringify(await notes(page)));
       await typeInto(page, dbox, '12a', { settle: false });
-      await page.waitFor('Array.from(document.querySelectorAll("#hnotes .hnote span")).some((n) => n.textContent === \'Not taken: "12a" is not a roll; type the number the dice show.\')', 3000);
+      await page.waitFor('Array.from(document.querySelectorAll("#notices p")).some((n) => n.firstChild.textContent.trim() === \'Not taken: "12a" is not a roll; type the number the dice show.\')', 3000);
       assert.strictEqual(await attrOf(page, dbox, 'aria-invalid'), 'true');
       assert.strictEqual((await logOf(run)).length, before);
       // a card: 9 typed beside Roll and not sent, then the line skipped: the 9 goes with it
@@ -3247,7 +3242,7 @@ describe('Typed rolls, fix round (step 6b Task 37), by real input', { skip: brow
       assert.strictEqual((await logOf(run)).length, before, 'and logs nothing');
       await typeInto(page, atk, '0', { settle: false });
       // atk holds 0: refused by the server in its own words, nothing logged
-      await page.waitFor('Array.from(document.querySelectorAll("#hnotes .hnote span")).some((n) => /Not taken: a typed d100 roll is a whole number from 1 to 100/.test(n.textContent))', 3000);
+      await page.waitFor('Array.from(document.querySelectorAll("#notices p")).some((n) => /Not taken: a typed d100 roll is a whole number from 1 to 100/.test(n.textContent))', 3000);
       assert.strictEqual((await logOf(run)).length, before);
       await typeInto(page, atk, '31', { settle: false });
       p = await until(page, `p.fight.melee === null && p.saved === "Saved" && p.pending === 0 && p.fight.rows.find((r) => r.id === ${q(c2)}).meleeDefences === 1`);
@@ -3401,7 +3396,7 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
     it(`${w}: the split holds from Fight through Start, a turn, the dice set in two taps and a typed attack; the hint is reachable; a long name is capped`, async () => {
       const run = await start('coc', { randomInt: () => 3 });
       await withPage({ width: w, height: h }, async (page) => {
-        const edge = async (label) => { const p = await settled(page); return [label, p.layout.paneBox.left, p.layout.folded, p.layout.railFolded, p.layout.orderMin]; };
+        const edge = async (label) => { const p = await settled(page); return [label, ...split(p)]; };
         const seen = [];
         const at = run.model.beats.findIndex((b) => /Net Loft/.test(b.title));
         let p = await fightOn(page, run, at);
@@ -3444,7 +3439,7 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
         await page.evaluate(`(() => { window.__rolls = []; const of = window.fetch; window.fetch = (u, o) => { if (String(u).includes('/api/roll')) window.__rolls.push(JSON.parse(o.body)); return of(u, o); }; return true; })()`);
         await typeInto(page, `[data-ftyped="matk|${c1}"]`, '44', { settle: false });
         // one line says so (Task 38 fix round, M2); then the state after the Enter: no exchange, no roll asked for yet
-        await page.waitFor('Array.from(document.querySelectorAll("#hnotes .hnote span")).some((n) => n.textContent === "44: tap the row it attacks.")', 3000);
+        await page.waitFor('Array.from(document.querySelectorAll("#notices p")).some((n) => n.firstChild.textContent.trim() === "44: tap the row it attacks.")', 3000);
         p = await page.evaluate(PROBE);
         assert.strictEqual(p.fight.melee, null, 'Enter in atk waits for the tap on the row it attacks');
         assert.deepStrictEqual(await page.evaluate('window.__rolls'), [], 'and no roll was asked for');
@@ -3457,19 +3452,27 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
         assert.match((await logOf(run)).slice(-1)[0], /^Dock Cultist 1: Fail \(typed 44\); Iris Calder Dodges: Fail/);
         seen.push(await edge('a typed attack'));
         assert.strictEqual(new Set(seen.map((x) => `${x[1]}|${x[2]}|${x[3]}|${x[4]}`)).size, 1, `${w}: the split moved ${JSON.stringify(seen)}`);
-        if (w === 1449) assert.strictEqual(seen[0][3], false, '1449: the run list stays open');
         sane(p, `t38 ${w}`);
         // a long name (Task 38 fix round; 10 rem since fix round 2): CoC's row name reserves at most 10 rem, cut with "…" past it, whole in its
-        // title; the folds stay as they were, so at 1449 the run list stays open
-        const folds = [p.layout.railFolded, p.layout.folded];
+        // title; the folds stay as they were (the old page's "the run list stays open at 1449" was its own layout: the one page folds
+        // by its own rule at Fight, #897 g R5)
+        const folds = [p.layout.auto.l, p.layout.auto.r];
+        const atStart = p.layout.nameMax;
         p = await addNew(page, LONG);
         const nm = await page.evaluate(`(() => { const n = Array.from(document.querySelectorAll('#side ol.to > li > .nm')).find((x) => x.textContent === ${q(LONG)}); return [n.title.startsWith(${q(LONG)}), parseFloat(n.style.minWidth || '0'), 10 * parseFloat(getComputedStyle(document.documentElement).fontSize), getComputedStyle(n).textOverflow]; })()`);
         assert.strictEqual(nm[0], true, 'the whole name in its title');
         assert.ok(nm[1] > 0 && nm[1] <= nm[2], `its reserved width ${nm[1]} is at most 10 rem (${nm[2]})`);
         assert.strictEqual(nm[3], 'ellipsis');
+        // at 1449 the whole reserve does not fit the fight as it is laid out (the left column open): the name reserves no
+        // more than the widest at Start and is cut. At 1280 and 1100 the columns folded at Fight leave room for all of it;
+        // the 1920 test below asks for the whole reserve
+        if (w === 1449) assert.strictEqual(nm[1], atStart, `1449: the long name reserves the widest at Start (${atStart}), not ${nm[1]}`);
+        else assert.strictEqual(nm[1], nm[2], `${w}: the whole 10 rem fits here`);
         p = await settled(page);
-        assert.deepStrictEqual([p.layout.railFolded, p.layout.folded], folds, `${w}: the long name moved the folds`);
-        if (w === 1449) assert.strictEqual(p.layout.railFolded, false, '1449: the run list stays open with the long name');
+        assert.deepStrictEqual([p.layout.auto.l, p.layout.auto.r], folds, `${w}: the long name moved the folds`);
+        // and the panel stays where it was, beside the order or under it (a name added mid-fight reserves its whole width
+        // only where that fits as the fight is laid out; else it is cut)
+        assert.strictEqual(p.layout.beside, seen.at(-1)[1].endsWith('/true'), `${w}: the long name moved the panel`);
         sane(p, `t38 long name ${w}`);
         await shot(page, `t38-coc-${w}`);
       });
@@ -3496,7 +3499,7 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
       for (let i = 0; i < 3; i++) await page.key('Backspace');
       assert.strictEqual(await attrOf(page, def, 'value'), '');
       await typeInto(page, atk, '31', { settle: false });
-      await page.waitFor('Array.from(document.querySelectorAll("#hnotes .hnote span")).some((n) => n.textContent === "31: tap the row it attacks.")', 3000);
+      await page.waitFor('Array.from(document.querySelectorAll("#notices p")).some((n) => n.firstChild.textContent.trim() === "31: tap the row it attacks.")', 3000);
       p = await settled(page);
       assert.strictEqual(p.fight.melee, null);
       assert.strictEqual((await logOf(run)).length, before, 'nothing logged');
@@ -3529,7 +3532,7 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
       // Dock Cultist 2 picked: it is the attacker now, its atk on its row
       p = await peek(page, p, 'Dock Cultist 2');
       await typeInto(page, `[data-ftyped="matk|${c2}"]`, '31', { settle: false });
-      await page.waitFor('Array.from(document.querySelectorAll("#hnotes .hnote span")).some((n) => n.textContent === "31: tap the row it attacks.")', 3000);
+      await page.waitFor('Array.from(document.querySelectorAll("#notices p")).some((n) => n.firstChild.textContent.trim() === "31: tap the row it attacks.")', 3000);
       p = await settled(page);
       assert.strictEqual(p.fight.melee, null);
       assert.strictEqual((await logOf(run)).length, before, 'nothing logged');
@@ -3538,7 +3541,130 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
 
   // fix round 2 (m5): a long-named NPC made an ally gains SAN on its row and loses its seen and Out buttons; at 1449 the
   // run list stays open and the split holds
-  it('1449: a long-named NPC tapped to ally keeps the run list open and the split still', async () => {
+  // Review round (minor 1): reinforcements with one long name, numbered, added mid-fight after only short names were in at
+  // Start, at the tightest width: each row's number stays in view, so group mates are told apart even where the name is cut
+  for (const [which, at] of [['coc', 0], ['gurps', 1]]) {
+    it(`${which === 'coc' ? 'CoC' : 'GURPS'} at 1100: two numbered mates added after Start keep their numbers in view; the long name is cut before the number`, async () => {
+      const BASE = 'Deep One Hybrid from the Reef Below the Harbour Wall of Old Innsmouth, Who Came Up by the Devil Reef Lighthouse';
+      const run = await start(which, { randomInt: () => 3 });
+      await withPage({ width: 1100, height: 762 }, async (page) => {
+        let p = await fightOn(page, run, at);
+        await tap(page, '#fNext');
+        if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+        p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+        const was = [p.layout.auto.l, p.layout.auto.r, p.layout.beside];
+        await tap(page, '#fAddCount');
+        await page.type('2');
+        await tap(page, '#fAddName');
+        await page.type(BASE);
+        await page.waitFor('document.querySelector("[data-faddnew]")');
+        await tap(page, '[data-faddnew]');
+        p = await until(page, `p.fight.rows.filter((r) => r.name && r.name.startsWith(${q(BASE)})).length === 2 && p.saved === "Saved" && p.pending === 0`);
+        const rows = await page.evaluate(`Array.from(document.querySelectorAll('#side ol.to > li > .nm'), (n) => {
+          if (!n.textContent.startsWith(${q(BASE)})) return null;
+          const b = n.getBoundingClientRect(); const num = n.querySelector('.nmn'); const head = n.querySelector('.nmh');
+          const r = num && num.getBoundingClientRect();
+          return { text: n.textContent, num: num ? num.textContent.trim() : null, shown: Boolean(r) && r.width > 0 && r.left >= b.left - 1 && r.right <= b.right + 1,
+            cut: Boolean(head) && head.scrollWidth > head.clientWidth, title: n.title };
+        }).filter(Boolean)`);
+        assert.strictEqual(rows.length, 2, JSON.stringify(rows));
+        assert.deepStrictEqual(rows.map((r) => r.num).sort(), ['1', '2'], JSON.stringify(rows));
+        assert.ok(rows.every((r) => r.shown), `each number in view: ${JSON.stringify(rows)}`);
+        assert.ok(rows.every((r) => r.cut), `the long name is cut before its number at 1100: ${JSON.stringify(rows)}`);
+        assert.ok(rows.every((r) => r.title.startsWith(r.text)), 'the whole name in its title');
+        p = await settled(page);
+        assert.deepStrictEqual([p.layout.auto.l, p.layout.auto.r, p.layout.beside], was, 'the folds and the panel hold');
+        sane(p, `${which} mates 1100`);
+      });
+    });
+  }
+
+  // Review round 3: where the whole reserve fits the fight as it is laid out (a wide window), a name added after Start
+  // takes it: more than the widest at Start, the whole 10 rem, and the folds and the panel hold
+  it('1920: a long name added after Start keeps its whole 10 rem reserve where it fits', async () => {
+    const run = await start('coc', { randomInt: () => 3 });
+    await withPage({ width: 1920, height: 1080 }, async (page) => {
+      let p = await fightOn(page, run, 0);
+      await tap(page, '#fNext');
+      if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+      p = await until(page, 'p.fight.started && p.layout.nameMax > 0 && p.saved === "Saved" && p.pending === 0');
+      const atStart = p.layout.nameMax;
+      const was = [p.layout.auto.l, p.layout.auto.r, p.layout.beside];
+      p = await addNew(page, LONG);
+      p = await settled(page);
+      const [reserve, rem10] = await page.evaluate(`(() => { const n = Array.from(document.querySelectorAll('#side ol.to > li > .nm')).find((x) => x.textContent === ${q(LONG)});
+        return [parseFloat(n.style.minWidth || '0'), 10 * parseFloat(getComputedStyle(document.documentElement).fontSize)]; })()`);
+      assert.ok(reserve > atStart, `the long name reserves ${reserve}, more than the widest at Start (${atStart})`);
+      assert.strictEqual(reserve, rem10, 'the whole 10 rem');
+      assert.ok(p.layout.nameMax >= reserve, `the kept reserve grows with it (${p.layout.nameMax})`);
+      assert.deepStrictEqual([p.layout.auto.l, p.layout.auto.r, p.layout.beside], was, 'the folds and the panel hold');
+      sane(p, 'whole reserve 1920');
+    });
+  });
+
+  // Review round (minor 2): the order's least width is measured afresh after a resize and for the next fight
+  it('a resize after a mid-fight add measures afresh, as a fresh page at that width does', async () => {
+    const run = await start('coc', { randomInt: () => 3 });
+    let after;
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 0);
+      await tap(page, '#fNext');
+      if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+      p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+      p = await addNew(page, LONG);
+      const wide = p.layout.middleW;
+      await page.resize(1100, 762);
+      p = await until(page, `p.layout.middleW !== ${wide} && p.saved === "Saved" && p.pending === 0`);
+      await page.sleep(200);
+      p = await settled(page);
+      after = [p.layout.nameMax, ...split(p)];
+    });
+    await withPage({ width: 1100, height: 762 }, async (page) => {
+      await openRunSheet(page, run);
+      const p = await until(page, 'p.fight && p.fight.started && p.layout && p.layout.orderMin !== undefined && p.saved === "Saved" && p.pending === 0');
+      assert.deepStrictEqual(after, [p.layout.nameMax, ...split(p)], 'the resized page measures as a fresh one at 1100');
+    });
+  });
+
+  // The first fight had a huge name at Start (its reserve the whole 10 rem); the second has short names at Start, then a
+  // huge name joins after it at 1449, where the whole reserve does not fit: it is measured against the second fight's own
+  // Start, as a fresh fight is, never against the first fight's reserve. (A long name at the second fight's Start could
+  // not tell them apart: both reserves would be the whole 10 rem.)
+  it('a second fight measures afresh: a name joining after its Start matches a fresh fight at the same width', async () => {
+    const HUGE = 'Deep One Hybrid from the Reef Below the Harbour Wall of Old Innsmouth, Who Came Up by the Devil Reef Lighthouse';
+    const startIt = async (page) => {
+      await tap(page, '#fNext');
+      if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+      return until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+    };
+    // the second fight: Fight, Start with short names only, the huge name after it
+    const second = async (page) => {
+      let p = await startIt(page);
+      p = await addNew(page, HUGE);
+      p = await settled(page);
+      return [p.layout.nameMax, ...split(p)];
+    };
+    let got;
+    const runA = await start('coc', { randomInt: () => 3 });
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await fightOn(page, runA, 0);
+      // the first fight: a huge name before Start, so its reserve is the widest a name can take
+      await addNew(page, HUGE);
+      await startIt(page);
+      await tap(page, '#fEnd');
+      await tap(page, '#fEnd');
+      await until(page, '!p.fight && p.saved === "Saved" && p.pending === 0');
+      await startFightHere(page, runA.model.beats[0].key);
+      got = await second(page);
+    });
+    const runB = await start('coc', { randomInt: () => 3 });
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await fightOn(page, runB, 0);
+      assert.deepStrictEqual(got, await second(page), 'the second fight is measured as a fresh one');
+    });
+  });
+
+  it('1449: a long-named NPC tapped to ally keeps the split and the folds still', async () => {
     const LONGN = 'Bartholomew Featherstonehaugh the Younger';
     const run = await start('coc', {}, (vault) => {
       const f = path.join(vault, 'Characters/NPCs/Tobias Reed.md');
@@ -3546,9 +3672,8 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
     });
     await withPage({ width: 1449, height: 762 }, async (page) => {
       let p = await fightOn(page, run, 0);
-      const edge = (x) => [x.layout.paneBox.left, x.layout.folded, x.layout.railFolded, x.layout.orderMin];
+      const edge = (x) => split(x);
       const was = edge(p);
-      assert.strictEqual(p.layout.railFolded, false, 'the run list is open');
       p = await peek(page, p, LONGN);
       const id = named(p, LONGN).id;
       await tap(page, `#acting [data-fside="ally"][data-fsiderow="${id}"]`);
@@ -3728,7 +3853,7 @@ describe('A GURPS foe made up at the table: the quick figures first (step 6b Tas
     it(`${w}: Add "Thug", 5 Tab 12 Tab 8 Tab 9 Tab Tab 10: Speed, Skill, Dodge, Parry and HP with no ST, HT or DX, placed by Speed; To-hit opens on 12; below 0 it stays in the order; Out by a tap`, async () => {
       const run = await start('gurps');
       await withPage({ width: w, height: h }, async (page) => {
-        const edge = async (label) => { const p = await settled(page); return [label, p.layout.paneBox.left, p.layout.folded, p.layout.railFolded, p.layout.orderMin]; };
+        const edge = async (label) => { const p = await settled(page); return [label, ...split(p)]; };
         const seen = [];
         let p = await fightOn(page, run, 1);
         seen.push(await edge('fight'));
@@ -3811,8 +3936,7 @@ describe('A GURPS foe made up at the table: the quick figures first (step 6b Tas
         await tap(page, `[data-fout="${id}"]`);
         p = await until(page, `p.fight.rows.find((r) => r.id === ${q(id)}).out === true && p.saved === "Saved" && p.pending === 0`);
         assert.strictEqual(new Set(seen.map((x) => `${x[1]}|${x[2]}|${x[3]}|${x[4]}`)).size, 1, `${w}: the split moved ${JSON.stringify(seen)}`);
-        if (w === 1449) assert.strictEqual(seen[0][3], false, '1449: the run list stays open');
-        MEASURED[w] = { orderMin: seen[0][4], railFolded: seen[0][3], paneFolded: seen[0][2] };
+        MEASURED[w] = { orderMin: seen[0][4], leftAuto: seen[0][3], rightAuto: seen[0][2] };
         sane(p, `t36 ${w}`);
         assert.deepStrictEqual(p.errors, []);
       });
@@ -3857,7 +3981,7 @@ describe('Focus after Fight and after a reload (PRENTICE review), by real input'
     await page.sleep(200);
     return settled(page);
   };
-  it('CoC: Fight on a beat with no blank row focuses Start; a reload focuses the first row\'s entry box, then the acting row\'s; no fight, the Jot box', async () => {
+  it('CoC: Fight on a beat with no blank row focuses Start; a reload focuses the first row\'s entry box, then the acting row\'s; no fight, no box takes the cursor', async () => {
     const run = await start('coc');
     await withPage({ width: 1449, height: 762 }, async (page) => {
       let p = await fightOn(page, run, 0);
@@ -3871,12 +3995,13 @@ describe('Focus after Fight and after a reload (PRENTICE review), by real input'
       p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
       p = await reload(page);
       assert.strictEqual(await where(page), `fhp=${p.fight.turn}`);
-      // the fight ended (two clicks), then a reload: the Jot box
+      // the fight ended (two clicks), then a reload: the old page put the cursor in its Jot box; the one page has no
+      // standing jot box (a note is N), so no box takes the cursor and the page's own keys stay live (one run sheet, Task 4)
       await tap(page, '#fEnd');
       await tap(page, '#fEnd');
       p = await until(page, '!p.fight && p.saved === "Saved" && p.pending === 0');
       p = await reload(page);
-      assert.strictEqual(await where(page), '#hjot');
+      assert.strictEqual(await where(page), 'body');
     });
   });
 });

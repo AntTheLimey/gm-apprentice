@@ -712,6 +712,13 @@
       // newcomers go to the bottom until the next Sort; the turn stays with its row. In a fixed order after Start
       // (GURPS), a newcomer with its Speed takes its place by one insert and holds it; one without waits for it.
       for (const r of fresh.concat(ticked)) placeLate(f, r);
+      // Before Start, the people ⚔ Fight brings from its scene (one join each, `scene`: stage-fight.js) and a group or
+      // beat joined ("+ the planned foes") are part of Fight: CoC and GURPS put their rows in their sorted places as
+      // Fight does (S6-D8). GURPS's fixed order would leave them last, and Start, the order already sorted, never moves them.
+      const jr = FM.rulesOf(f);
+      if ((a.planned || typeof a.scene === 'string') && !f.started && jr.initiative !== 'roll' && jr.initiative !== undefined) {
+        for (const r of fresh.concat(ticked)) if (r.in && r.kind !== 'lair') f.rows = FM.placeRow(f.rows, r.id, jr);
+      }
       for (const r of fresh) { settleMarks(s, f, r, at, true); settleTired(s, f, r, at, true); }
       numberUnseen(f);
       lairOf(f);
@@ -800,9 +807,10 @@
       if (f.paused) return;
       if ((a.from === undefined ? null : a.from) !== f.turn || a.round !== f.round) return;
       if (!f.started) {
-        // Start sorts held rows with the rest: all of them when the order is not sorted yet, else one insert each
-        if (!f.sorted) { f.rows = FM.sortRows(f.rows, FM.rulesOf(f)); f.sorted = true; }
-        else for (const r of f.rows.filter((x) => x.held)) f.rows = FM.placeRow(f.rows, r.id, FM.rulesOf(f));
+        // Start puts every row in its sorted place by the system's order, however it came (held, added by name after a
+        // Sort, or GURPS's fixed order that left an add last): nothing before Start fixes a place
+        f.rows = FM.sortRows(f.rows, FM.rulesOf(f));
+        f.sorted = true;
         for (const r of f.rows) if (r.held) r.held = false;
         const first = FM.nextLive(f.rows, null).row;
         if (!first) return;

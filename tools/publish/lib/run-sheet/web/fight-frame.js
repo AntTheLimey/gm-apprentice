@@ -16,7 +16,10 @@
   // The order's least width: its widest row with every item as tight as it goes (a chip at its 2.4 rem, the name
   // whole up to 14 rem), plus the order box's padding, the scroll box's gutter and the column's border. Never under 560.
   // `side` is the fight's column (`#side`); `parts` the page's parts (their `measureRows` and `nameCap`).
-  function orderMin(d, parts, side) {
+  // `nameMax` (px), where given, lowers the cap: a name added after Start reserves no more than the widest name had then,
+  // and is cut with "…" in its row (its title holds it whole), so the columns keep their widths mid-fight. `out.name`
+  // answers the widest name's reserved width, for the page to keep.
+  function orderMin(d, parts, side, nameMax, out) {
     const ol = side && side.querySelector('ol.to');
     const fo = ol && ol.closest('.fo');
     if (!ol || !fo) return ORDER_FLOOR;
@@ -37,11 +40,14 @@
     // Mac's never cuts it: the row's other items shrink first
     // (a part may set its own: CoC's 11 rem, Task 38 fix round)
     const rem = parts.map((part) => part.nameCap && part.nameCap(d)).find((x) => typeof x === 'number' && x > 0) || 14;
-    const cap = rem * parseFloat(getComputedStyle(document.documentElement).fontSize || '16');
+    const cap = Math.min(rem * parseFloat(getComputedStyle(document.documentElement).fontSize || '16'), nameMax > 0 ? nameMax : Infinity);
+    let widest = 0;
     for (const nm of ol.querySelectorAll(':scope > li > .nm')) {
       nm.style.minWidth = '';
       if (nm.scrollWidth > nm.clientWidth + 1) nm.style.minWidth = `${Math.ceil(Math.min(nm.scrollWidth, cap))}px`;
+      widest = Math.max(widest, nm.getBoundingClientRect().width);
     }
+    if (out) out.name = Math.ceil(widest);
     for (const li of ol.children) if (li.dataset.row2 === undefined) row = Math.max(row, li.scrollWidth + li.offsetWidth - li.clientWidth);
     for (const li of extra) li.remove();
     ol.classList.remove('measure');
