@@ -383,4 +383,5 @@ function liveSheet(markdown) {
   };
 }
 
-module.exports = { applyDnDFlush, liveSheet };
+// readNote and the row readers are shared with `sheet set`'s award keys, so an award's row is found as the build finds it
+module.exports = { applyDnDFlush, liveSheet, readNote, attributeRows, firstOfEach, readNumber, plain };

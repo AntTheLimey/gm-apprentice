@@ -201,7 +201,8 @@ Every section is a bulleted list (links where a note exists) except
 `Vitals at the end` and `Log`.
 
 1. `Last placed at the table`: where the run sheet last placed each
-   PC; a line End of night filled ends `(the GM's word)`
+   PC; a where the GM typed at End of night is marked `(the GM's
+   word)`, and his note follows as `; the GM's note: <note>`
 2. `Last scene up`: the scenes on the players' screen when the log was
    last written (`On the players' screen: <name>`) and the GM's own Stop
    here mark (`Marked "stop here": <title>`)
@@ -253,8 +254,9 @@ How the run sheet writes them: `Log` is `- HH:MM Beat title: text`, or
 `- HH:MM text` with no beat; `Last placed at the table` is `- [[PC]]:
 [[Place]]` (`- [[PC]]: [[Hub place]] (spot words)` for a spot with no
 note, `- [[PC]]: Beat title` for a beat with no place, or `not placed`;
-End of night's words for a PC (where, a note, or both) make the line
-`- [[PC]]: <where>; <note> (the GM's word)`;
+End of night's words make it `- [[PC]]: <where he typed> (the GM's
+word)`, and a note he typed adds `; the GM's note: <note>` after
+whatever the where is (his, the run sheet's placing, or `not placed`);
 an older Table Log may still say `off-screen`, and may head these two sections `Where everyone ended` and `Stopped in`: read both, the writer replaces them); `Not reached` is one `- Beat title` per beat; each line
 the GM typed under `Advancement` is one bullet; an ally's copies are
 `| [[Guard]] 2 | 9/11 | |`, the number outside the link; a carried
@@ -288,17 +290,21 @@ recorded for it. It is never an error, and never read as "none
 happened"; wrap-up works as it does without a Table Log. `Last placed at the table` and
 `Last scene up` say only what was recorded: the session may have been wrapped
 up early, mid-scene or not at all, so they are a hint of where things stood,
-never where the session ended. A `Last placed at the table` line
-marked `(the GM's word)` is the exception: the GM typed it at the end,
-on purpose, and wrap-up writes it into the PC's Current Status without
-asking.
+never where the session ended. A where marked `(the GM's word)` is
+the exception: the GM typed it at the end, on purpose, and wrap-up
+writes it as the PC's Location without asking. His note is written
+without asking too, as his words in the lede: never a Location, never a
+game condition in `Condition`, and a secret in either
+goes in GM Notes, never the PC's public Current Status.
 
-**Where the records disagree:** the Table Log wins for numbers (HP,
-vitals), point states and where everyone was last placed; the Play Notes and
-Export win for what was said and decided, and for loot. Wrap-up names each
-disagreement in its review. Where the Table Log's end-of-session vitals
-differ from what flush wrote, the player's sheet (flush's figure) wins:
-the review names both, and the GM is never asked about a PC's figures.
+**Where the records disagree:** the Table Log wins for an ally's or a
+foe's numbers, point states and where everyone was last placed; the Play
+Notes and Export win for what was said and decided, and for loot. Wrap-up
+names each disagreement in its review. A PC's figures (HP, pools, SAN,
+Luck, conditions such as a Major Wound) are the players' own: wrap-up
+writes none of them to the PC's note, and its review lists the Table
+Log's end figures beside the sheet's wherever they differ, as
+information. The GM is never asked about them.
 The run sheet starts an ally from the latest played session's Table Log
 whose vitals name it, else the note.
 

@@ -112,10 +112,11 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     else if (w.status === 'gone') at = one(w.title);
     else if (w.place) at = `${placeLink(w.place)}${w.spotName ? ` (${one(w.spotName)})` : ''}`;
     else at = one(w.title);
-    // End of night's words (spec 5.7): where the GM said, and his note, are the GM's word, which wrap-up writes as it is;
-    // the plain placing stays a hint
-    const words = [at, one(w.note)].filter(Boolean).join('; ');
-    return `${link(w.pc)}: ${words}${w.text || w.note ? " (the GM's word)" : ''}`;
+    // End of night's words (spec 5.7): only what the GM typed is his word. A typed where is marked `(the GM's word)`; the
+    // run sheet's placing, or "not placed", stays a hint even when he added a note (stage-end.js's rule), and the note
+    // goes after it as `the GM's note: ...`, so wrap-up never reads a stale placing as where the GM said the PC ended
+    const note = one(w.note);
+    return `${link(w.pc)}: ${at}${w.text ? " (the GM's word)" : ''}${note ? `; the GM's note: ${note}` : ''}`;
   }));
 
   // The scenes on the players' screen when this was last written, and the GM's own Stop here mark if he made one.

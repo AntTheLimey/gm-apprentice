@@ -118,7 +118,7 @@ describe('End of night (spec 5.7)', { skip: browserSkip() }, () => {
       const st = await serverState(run);
       assert.deepStrictEqual(st.end.notes, { [ADA]: 'wounded' });
       assert.deepStrictEqual(st.end.where, { [BEN]: 'in the crypt' }, 'the placing left as it was stays a hint');
-      await waitFile(path.join(run.vault, LOG), new RegExp(`- \\[\\[Ada Moss\\]\\]: .*${where.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*; wounded \\(the GM's word\\)\\n- \\[\\[Ben Hart\\]\\]: in the crypt \\(the GM's word\\)`));
+      await waitFile(path.join(run.vault, LOG), new RegExp(`- \\[\\[Ada Moss\\]\\]: .*${where.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*; the GM's note: wounded\\n- \\[\\[Ben Hart\\]\\]: in the crypt \\(the GM's word\\)`));
       // opened again, it shows what was saved
       await tap(page, '#endBtn');
       await page.waitFor(`(() => { const p = ${PROBE}; return p && p.endOfNight.open && p; })()`);

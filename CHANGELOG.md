@@ -18,7 +18,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - Find searches the whole vault (arrow keys and Enter work), and a note shows its Connections. Preview shows what the players will see. Read goes through a prepared scene beat by beat and ends with what to run if you run long.
 - A scene's details run top to bottom: who's here, Points to land (each PC's Touchpoint folded in, tickable), the threads it touches, the prep text, treasure and GM notes. Tonight lists the points still to land, beat by beat.
 - Threads on the run sheet: in each scene's details and in the left column (leading it when you play from the record). Close, Park and Wake are one click each, with Undo; wrap-up writes them to the thread lists.
-- End of night, an optional button: where each PC ended up, then the system's end-of-session step (a GURPS points or D&D/PF2e XP award; a CoC Luck or FitD XP reminder you can put on the players' screen). Nothing asks for HP, Sanity or conditions.
+- End of night, an optional button: where each PC ended up, then the system's end-of-session step (a GURPS points or D&D/PF2e XP award, which wrap-up adds to the sheet's XP row or, on GURPS, its Points Summary's Unspent row; a CoC Luck or FitD XP reminder you can put on the players' screen). Nothing asks for HP, Sanity or conditions.
 - The crew box shows where each PC stands; from the record, one click puts a PC back where they were left.
 - Fights start from a scene and take exactly the people on it, and run right in the page: the order and the acting panel in the middle, the fight's notes on the right. Pause brings the scene back; End fight takes two clicks.
 - A hub's places can carry their own Points to land, and prep writes them there instead of burying them in If/Then rows.
@@ -36,7 +36,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - The old run sheet page is gone, and with it the Save button: wrap-up files the scenes you made at the table, and the one-section setting is removed by the update.
 - Off means off: a running fight never puts up or keeps up a panel you took down. Take it down works mid-fight; the fight keeps running for you.
 - The Table Log says only what was recorded: "Last placed at the table" and "Last scene up" replace "Where everyone ended" and "Stopped in". Old logs still read, and wrap-up treats both as a hint; End of night's words are your own, and wrap-up writes them without asking.
-- Wrap-up never asks about a PC's HP, Sanity, conditions or XP and puts none on a checklist: the player's sheet wins. It writes your thread clicks, offers a typed scene as a place and a scene together, and proposes a title for a session played from the record.
+- A PC's HP, Sanity and conditions are the players' own: wrap-up writes none of them to the sheet, lists where the Table Log's figures differ from it, and never asks about them or XP. It writes your thread clicks (reconcile never proposes undoing one), offers a typed scene as a place and a scene together, and proposes a title for a session played from the record.
 - The update now starts from 1.12.0. A vault stamped older than that is told to update with 1.12.205 first.
 
 ### Fixed

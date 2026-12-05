@@ -380,21 +380,27 @@ describe('the Table Log writer', () => {
   });
 
   describe('End of night (spec 5.7)', () => {
-    it("End of night's where lines say (the GM's word)", () => {
+    it("only a where the GM typed says (the GM's word); a note goes after it as the GM's note", () => {
       const s = run([
         { type: 'move', pc: ADA, to: to(GATE) },
         { type: 'endSet', where: { [BEN]: 'hiding in the chapel crypt' }, notes: { [ADA]: 'wounded, asleep by the fire' } },
       ]);
+      // Ada's placing is the run sheet's, not the GM's: a note alone never makes it his word (T12 review, PRENTICE 1)
       assert.deepStrictEqual(sectionsOf(body(s)).get('Last placed at the table').trim().split('\n'), [
-        "- [[Ada Moss]]: [[The Gate]]; wounded, asleep by the fire (the GM's word)",
+        "- [[Ada Moss]]: [[The Gate]]; the GM's note: wounded, asleep by the fire",
         "- [[Ben Hart]]: hiding in the chapel crypt (the GM's word)",
       ]);
-      // a PC placed nowhere with only a note keeps "not placed" (Task 9 review, minor 4)
-      const u = run([{ type: 'move', pc: BEN, to: to(GATE) }, { type: 'endSet', notes: { [ADA]: 'wounded' } }]);
-      assert.match(sectionsOf(body(u)).get('Last placed at the table'), /^- \[\[Ada Moss\]\]: not placed; wounded \(the GM's word\)$/m);
+      // a PC placed nowhere with only a note: "not placed" stays plain, never the GM's word
+      const u = run([{ type: 'move', pc: BEN, to: to(GATE) }, { type: 'endSet', notes: { [ADA]: 'wounded, hiding' } }]);
+      const uLines = sectionsOf(body(u)).get('Last placed at the table');
+      assert.match(uLines, /^- \[\[Ada Moss\]\]: not placed; the GM's note: wounded, hiding$/m);
+      assert.doesNotMatch(uLines, /Ada Moss.*GM's word/);
+      // a typed where and a note: the where is his word, the note follows it
+      const b = run([{ type: 'endSet', where: { [BEN]: 'in the crypt' }, notes: { [BEN]: 'bleeding' } }]);
+      assert.match(sectionsOf(body(b)).get('Last placed at the table'), /^- \[\[Ben Hart\]\]: in the crypt \(the GM's word\); the GM's note: bleeding$/m);
       // the plain placing alone stays a hint: no mark
       const t = run([{ type: 'move', pc: ADA, to: to(GATE) }]);
-      assert.doesNotMatch(sectionsOf(body(t)).get('Last placed at the table'), /GM's word/);
+      assert.doesNotMatch(sectionsOf(body(t)).get('Last placed at the table'), /GM's (word|note)/);
     });
 
     // "Emma" in the plan's name for this test; the fixture's second PC, Ben, plays her part
