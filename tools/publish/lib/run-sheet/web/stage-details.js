@@ -379,7 +379,9 @@
   function jotsHtml(list) {
     return `<ul class="jots">${list.map((j) => {
       const armed = UI.arm === `jot:${j.id}`;
-      return `<li><span class="jt">${esc(j.text)}</span><button type="button" class="npx${armed ? ' arm' : ''}" data-unjot="${esc(j.id)}" title="${armed ? 'Click again to remove this note' : 'Remove this note (two clicks)'}" aria-label="${armed ? 'Remove? Click again' : 'Remove this note'}">${armed ? 'Remove?' : '✕'}</button></li>`;
+      // a note under no scene that names one (a deleted scene's, re-filed: spec 3.6, notes name their scene) says it
+      const where = !j.beat && typeof j.title === 'string' && j.title.trim() ? `${esc(j.title.trim())}: ` : '';
+      return `<li><span class="jt">${where}${esc(j.text)}</span><button type="button" class="npx${armed ? ' arm' : ''}" data-unjot="${esc(j.id)}" title="${armed ? 'Click again to remove this note' : 'Remove this note (two clicks)'}" aria-label="${armed ? 'Remove? Click again' : 'Remove this note'}">${armed ? 'Remove?' : '✕'}</button></li>`;
     }).join('')}</ul>`;
   }
   // Notes (n) (3.7): a closed fold of this scene's notes from tonight
