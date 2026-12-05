@@ -1,9 +1,11 @@
 'use strict';
-// The GURPS to-hit calculator on the GM page (step 6b Task 24) in a real browser, against the real server in this
+// The GURPS to-hit calculator on the run sheet (step 6b Task 24) in a real browser, against the real server in this
 // process, on temp copies of test/fixtures/run-sheet-gurps. Real input only: held clicks, key presses, inserted text
 // and page.choose for the calculator's selects (helpers/cdp.js); another window's actions go through the server as
 // the fight tests send them. Every expected roll is the calculator's own pure half (js/gurps-tohit.js make) over the
 // data block the server gives. Skipped without Chrome, except on CI. RS_SHOTS=<dir> keeps screenshots.
+// One run sheet (Task 4): the old page's PCs section bar To-hit (outside a fight) went with A 3.30; the dialog is the same
+// one, so the tests that opened it there open it from the fight's toolbar To-hit, a fight at beat 1 up and not started.
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -14,7 +16,9 @@ const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
-const { sane } = require('./helpers/fight-layout');
+const { stageSane: sane } = require('./helpers/fight-layout');
+const { openRunSheet, startFightHere } = require('./helpers/stage-page');
+const { tableLogBody } = require('../lib/run-sheet/record');
 const { buildPc } = require('./helpers/pc-vault');
 const { make } = require('../js/gurps-tohit');
 
@@ -22,7 +26,7 @@ const SHOTS = process.env.RS_SHOTS || '';
 async function shot(page, name) {
   if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot(path.join(SHOTS, `${name}.png`)); }
 }
-// the probe, with the error a part's probe threw (body.dataset.probeError, which gm.js catches per part) beside it, for `sane`
+// the probe, with the error a part's probe threw (body.dataset.probeError) beside it, for `sane`
 const PROBE = '(() => { const p = JSON.parse(document.body.dataset.probe || "null"); if (p) p.probeError = document.body.dataset.probeError || null; return p; })()';
 const SIZES = [[1449, 762], [1280, 762], [1100, 762]];
 const PARTY = ['Characters/PCs/Corin Ash.md', 'Characters/PCs/Lysa Venn.md', 'Characters/PCs/Orrin Tate.md', 'Characters/PCs/Sela Drake.md'];
@@ -81,8 +85,13 @@ async function fromOther(run, actions) {
 }
 
 // The page with the sheet up and no fight: the PCs section's bar holds the To-hit button.
+// the run sheet with a fight at beat 1, not started, Corin's panel picked by his name: the toolbar's To-hit is the dialog's
+// opener, on Corin as the section bar's opened on the first PC
 async function sheetUp(page, run) {
-  await page.goto(`${run.base}/?probe=1`);
+  await openRunSheet(page, run);
+  const p = await startFightHere(page, run.model.beats[1].key);
+  await peek(page, p, 'Corin Ash');
+  await page.waitFor('!!document.querySelector("#fToHit")');
   return settled(page);
 }
 // The dialog open, its calculator drawn (a typed skill with no level draws none: `drawn: false`).
@@ -107,12 +116,8 @@ const pure = (data, over = {}) => { const C = make(data.rules); return C.effecti
 
 // Two Bouncers added with the Add box's count, Bouncer 1 fastest (Speed 9 typed), every PC in; the fight started.
 async function bouncers(page, run) {
-  await page.goto(`${run.base}/?probe=1`);
-  await settled(page);
-  const b = run.model.beats[1];
-  await tap(page, `[id="beat:${b.key}"] [data-all]`);
-  await settled(page);
-  await tap(page, `[id="beat:${b.key}"] [data-fight]`);
+  await openRunSheet(page, run);
+  await startFightHere(page, run.model.beats[1].key);
   let p = await until(page, 'p.fight && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0');
   await tap(page, '#fAddCount');
   await page.type('2');
@@ -130,13 +135,13 @@ async function bouncers(page, run) {
   return p;
 }
 
-describe('the GURPS to-hit calculator on the GM page, by real input', { skip: browserSkip() }, () => {
+describe('the GURPS to-hit calculator on the run sheet, by real input', { skip: browserSkip() }, () => {
   it("open the dialog, pick an unencumbered PC's weapon: the result equals make(rules).effective for that weapon and the default state", async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await sheetUp(page, run);
-      assert.strictEqual(await page.evaluate('document.querySelector("#pcsToHit").title'), "The GURPS to-hit calculator, as the player site's sheets have it");
-      await tap(page, '#pcsToHit');
+      assert.strictEqual(await page.evaluate('document.querySelector("#fToHit").title'), "The GURPS to-hit calculator, as the player site's sheets have it");
+      await tap(page, '#fToHit');
       let p = await dialogUp(page);
       // Start from: each PC with an attack on the sheet, then a typed skill
       assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#thFrom option"), (o) => o.textContent)'), ['Corin Ash', 'Sela Drake', 'a typed skill']);
@@ -152,7 +157,7 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
       assert.strictEqual(want, 12);
       assert.strictEqual(await valueOf(page, '#th-weapon'), bash.id);
       assert.strictEqual(await text(page, '#th-wline'), '1d cr');
-      // each PC's setup is the calculator's own memory, under the GM page's key (Corin's was drawn first)
+      // each PC's setup is the calculator's own memory, under the run sheet's key (Corin's was drawn first)
       const keys = await page.evaluate('Object.keys(localStorage).filter((k) => k.startsWith("tohit-calc:")).sort()');
       assert.deepStrictEqual(keys, ['tohit-calc:gm-table:the-salt-quay:corin-ash', 'tohit-calc:gm-table:the-salt-quay:sela-drake']);
       const saved = await page.evaluate('JSON.parse(localStorage.getItem("tohit-calc:gm-table:the-salt-quay:sela-drake")).state.weapon');
@@ -165,7 +170,7 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await sheetUp(page, run);
-      await tap(page, '#pcsToHit');
+      await tap(page, '#fToHit');
       await dialogUp(page);
       await typedSkill(page, 12);
       assert.strictEqual(await valueOf(page, '#thType'), 'melee');
@@ -341,7 +346,7 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
       assert.deepStrictEqual(await page.evaluate('Object.keys(localStorage).filter((k) => k.startsWith("tohit-calc:"))'), []);
       // nothing of it in the run sheet's state or the Table Log
       const state = JSON.stringify((await (await fetch(`${run.base}/api/state`)).json()).state);
-      const log = (await (await fetch(`${run.base}/api/record`)).json()).text;
+      const log = tableLogBody(run.model, (await (await fetch(`${run.base}/api/state`)).json()).state, { linkFor: (x) => `[[${x}]]` });
       for (const word of ['Typed skill', 'tohit', 'To-hit']) {
         assert.ok(!state.includes(word), `state: ${word}`);
         assert.ok(!log.includes(word), `log: ${word}`);
@@ -459,7 +464,7 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
       // what the dialog held at the moment it opened
       await page.evaluate(`(() => { const d = document.querySelector('#tohitDlg');
         new MutationObserver(() => { if (d.open && window.__atOpen === undefined) window.__atOpen = d.textContent; }).observe(d, { attributes: true, attributeFilter: ['open'] }); })()`);
-      await tap(page, '#pcsToHit');
+      await tap(page, '#fToHit');
       await dialogUp(page);
       assert.match(await page.evaluate('window.__atOpen'), /Loading…/);
       assert.ok(!/Loading…/.test(await text(page, '#tohitDlg')), 'the line goes once it is filled');
@@ -470,7 +475,7 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await sheetUp(page, run);
-      await tap(page, '#pcsToHit');
+      await tap(page, '#fToHit');
       const p = await dialogUp(page);
       assert.strictEqual(p.tohit.narrow, true);
       const got = await page.evaluate(`(() => {
@@ -494,7 +499,7 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await sheetUp(page, run);
-      await tap(page, '#pcsToHit');
+      await tap(page, '#fToHit');
       await dialogUp(page);
       // the boxes in the dialog, as a hand meets them: drawn (not in a closed group or a hidden part), enabled, in the page's order
       const list = await page.evaluate(`(() => { window.__thList = Array.from(document.querySelectorAll('#tohitDlg button, #tohitDlg select, #tohitDlg input, #tohitDlg summary'))
@@ -511,15 +516,15 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
       await page.key('Escape');
       await until(page, '!p.tohit');
       assert.strictEqual(await page.evaluate('document.querySelector("#tohitDlg").open'), false);
-      await page.waitFor('document.activeElement === document.querySelector("#pcsToHit")', 3000);
+      await page.waitFor('document.activeElement === document.querySelector("#fToHit")', 3000);
       // Close does the same
-      await tap(page, '#pcsToHit');
+      await tap(page, '#fToHit');
       await dialogUp(page);
       await tap(page, '#thClose');
       await until(page, '!p.tohit');
-      await page.waitFor('document.activeElement === document.querySelector("#pcsToHit")', 3000);
+      await page.waitFor('document.activeElement === document.querySelector("#fToHit")', 3000);
       // a click in the dialog's own margin keeps it open; a click on the backdrop outside it closes it
-      await tap(page, '#pcsToHit');
+      await tap(page, '#fToHit');
       await dialogUp(page);
       const enc = await page.box('.thd-enc');
       await page.clickAt(enc.left - 6, enc.top + enc.height / 2);
@@ -528,12 +533,12 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
       const dlg = await page.box('#tohitDlg');
       await page.clickAt(Math.max(4, dlg.left / 2), dlg.top + 40);
       await until(page, '!p.tohit');
-      await page.waitFor('document.activeElement === document.querySelector("#pcsToHit")', 3000);
+      await page.waitFor('document.activeElement === document.querySelector("#fToHit")', 3000);
     });
   });
 
   for (const [width, height] of SIZES) {
-    it(`at ${width} nothing is clipped and the page has no sideways scroll, in a fight and out of one`, async () => {
+    it(`at ${width} nothing is clipped and the page has no sideways scroll, in a fight`, async () => {
       const run = await start();
       await withPage({ width, height }, async (page) => {
         const check = async (where) => {
@@ -549,12 +554,6 @@ describe('the GURPS to-hit calculator on the GM page, by real input', { skip: br
           assert.strictEqual(got.boxWide, false, `${where}: the calculator scrolls sideways`);
           assert.deepStrictEqual(got.out, [], `${where}: clipped`);
         };
-        await sheetUp(page, run);
-        await tap(page, '#pcsToHit');
-        await dialogUp(page);
-        await check(`${width} sheet`);
-        await page.key('Escape');
-        await until(page, '!p.tohit');
         let p = await bouncers(page, run);
         sane(p, `${width} the fight with its To-hit button`);
         const tb = await page.evaluate('(() => { const r = document.querySelector("#fToHit").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height > 0; })()');
@@ -643,7 +642,7 @@ describe('To-hit: the PC list failing is said, not silent (step 6b final review)
       await sheetUp(page, run);
       fs.renameSync(run.vault, gone);
       try {
-        await tap(page, '#pcsToHit');
+        await tap(page, '#fToHit');
         await page.waitFor('document.querySelector("#thListErr") && !document.querySelector("#thListErr").hidden', 5000);
         assert.match(await text(page, '#thListErr'), /^The PCs' sheets could not be read \(could not read \.: ENOENT[^\n]*\): a typed skill still works\.$/);
         assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#thFrom option"), (o) => o.textContent)'), ['a typed skill']);

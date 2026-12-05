@@ -92,6 +92,12 @@
     const b = list(model && model.beats).find((x) => x.key === pos.beat);
     return b && list(b.spots).length > 1 && pos.spot ? pos.spot : pos.beat;
   }
+  // the scene not up a note is planned for, if any (putting a scene up spends its plan: stage-state.js spendPlan)
+  function plannedAt(state, note) {
+    const all = (state && state.scenes) || {};
+    const panels = (state && state.panels) || {};
+    return Object.keys(all).find((k) => all[k] && list(all[k].pcs).includes(note) && !(panels[k] && panels[k].open === true)) || null;
+  }
   const isHere = (model, state, v, note) => (v.up ? standsAt(model, state, note) === v.key : list(v.planned).includes(note));
   const placedHere = (model, state, v) => list(model && model.pcs).map((p) => p.note).filter((n) => isHere(model, state, v, n));
   // The whole Points to land block of a scene: its groups (the beat's own and a hub place's), then the touchpoints of
@@ -123,7 +129,7 @@
   }
   const tpRowHtml = (t, beat, marks) => PC.pointRow(tpPoint(t), beat, markOf(marks, t.key)).replace('<li class="', `<li data-tp="${PC.esc(t.pc)}" class="`);
 
-  const api = { standsAt, isHere, placedHere, PT, PT_TITLE, PT_ALT, ANYWHERE, markOf, isOpen, beatFor, groupsForScene, groupsForBeat, openIn, totalIn, openCount, findPoint: PC.findPoint, markAction, rowHtml, touchpointsFor, beatTouchpoints, tpRowHtml, blockHtml, isTp };
+  const api = { standsAt, plannedAt, isHere, placedHere, PT, PT_TITLE, PT_ALT, ANYWHERE, markOf, isOpen, beatFor, groupsForScene, groupsForBeat, openIn, totalIn, openCount, findPoint: PC.findPoint, markAction, rowHtml, touchpointsFor, beatTouchpoints, tpRowHtml, blockHtml, isTp };
 
   // ------------------------------------------------------------------ in the page: the one click handler
   // Any `.stgpts` list (the details panel's, Tonight's) takes the box, the words and the two buttons here.

@@ -90,6 +90,24 @@
     }
   }
 
+  // The PC plan is spent as the scene goes up: the planned PCs move there and the plan empties. Put it up (sceneUp) and a
+  // Fight that puts the scene's panel up (state.js fightStart) both spend it here, so a fight never leaves the crew
+  // planned for a scene the players see (the GM's chip and the players' screen tell one story).
+  // `companions` (#982): which of the planned are the party's companions, as the page knows it
+  function spend(s, key, c, companions, at) {
+    if (move && c.pcs.length) {
+      const to = { ...placeOfKey(key), title: c.name || '' };
+      const comp = Array.isArray(companions) ? companions : null;
+      for (const pc of c.pcs) move(s, { pc, to, ...(comp ? { companion: comp.includes(pc) } : {}) }, at);
+    }
+    c.pcs = [];
+  }
+  // the same for a scene the table already has an entry for (a fight's panel on a scene never touched has no plan)
+  function spendPlan(s, key, companions, at) {
+    const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
+    if (c && Array.isArray(c.pcs)) spend(s, key, c, companions, at);
+  }
+
   const STAGE_HANDLERS = {
     // The run sheet's Show, with one addition: shown on a carried-over (`sn-`) or table-made (`t-`) scene that has no beat yet,
     // it registers the scene's beat in the same step, so the panel is a group the players' screen has.
@@ -234,13 +252,7 @@
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       dropHidden(s, a.key, c, at); // up already, the same: a hidden person is never left on its panel
       if (!c.alone) for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
-      if (move && c.pcs.length) {
-        const to = { ...placeOfKey(a.key), title: c.name || '' };
-        // `companions` (#982): which of the planned are the party's companions, as the page knows it
-        const comp = Array.isArray(a.companions) ? a.companions : null;
-        for (const pc of c.pcs) move(s, { pc, to, ...(comp ? { companion: comp.includes(pc) } : {}) }, at);
-      }
-      c.pcs = [];
+      spend(s, a.key, c, a.companions, at);
       if (c.backdrop) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
       keepSwitches(s, a.key, c, at);
     },
@@ -383,5 +395,5 @@
     return out;
   }
 
-  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
+  return { STAGE_HANDLERS, spendPlan, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
 }));

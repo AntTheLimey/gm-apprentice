@@ -123,6 +123,27 @@ describe('scene state', () => {
     assert.deepEqual(s.panels[SPOT1].people, [QUIET]);
   });
 
+  // a Fight that puts the scene's panel up spends the plan as ▶ does (stage-state.js spendPlan): the planned PCs stand
+  // there, so the GM's chip and the players' screen agree; a start that opens no panel (off means off) leaves the plan
+  it('a Fight that puts a scene up spends its PC plan; one that opens no panel leaves it', () => {
+    const Stage = require('../lib/run-sheet/web/stage-state');
+    const FMx = require('../lib/run-sheet/web/fight-math');
+    const startAt = (s0, panel) => {
+      const id = `f${++n}`;
+      const b = FMx.rowsForFight({ model, derived: RS.derive(model, s0), state: s0, beatKey: null, at: ONE.key, idBase: id });
+      return RS.reduce(s0, { id, type: 'fightStart', beat: ONE.key, scene: ONE.key, scenePrint: Stage.seenPrint(s0, ONE.key), title: 'One', groups: [ONE.key], rows: b.rows, thresholds: [], ...(panel ? { panel } : {}) }, now());
+    };
+    let s = act(fresh(), { type: 'scenePc', key: ONE.key, pc: ADA, on: true });
+    s = act(s, { type: 'scenePc', key: ONE.key, pc: BEN, on: true });
+    const up = startAt(s, { group: ONE.key, place: null, downs: 0, companions: [] });
+    assert.ok(up.panels[ONE.key].open, 'the fight put it up');
+    assert.deepEqual(up.scenes[ONE.key].pcs, [], 'the plan is spent');
+    assert.deepEqual([up.positions[ADA], up.positions[BEN]], [{ beat: ONE.key, spot: null }, { beat: ONE.key, spot: null }]);
+    const none = startAt(s, null);
+    assert.deepEqual(none.scenes[ONE.key].pcs, [ADA, BEN], 'no panel up: the plan stays');
+    assert.deepEqual(none.positions, {});
+  });
+
   it('a one-place beat uses the beat key', () => {
     let s = act(fresh(), { type: 'scenePc', key: ONE.key, pc: ADA, on: true });
     s = act(s, { type: 'sceneUp', key: ONE.key });

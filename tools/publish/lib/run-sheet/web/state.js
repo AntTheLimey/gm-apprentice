@@ -582,6 +582,8 @@
     // `p.downs`: the take-downs the page had seen of it; one since (another tab's) keeps it down (Sol review, C1)
     if (!Show.fightMayOpen(s.panels && s.panels[p.group], Number.isInteger(p.downs) ? p.downs : 0)) return;
     Show.SHOW_HANDLERS.openPanel(s, { group: p.group, place: typeof p.place === 'string' && p.place ? p.place : null }, at);
+    // the scene is up now: its PC plan is spent as ▶ spends it (stage-state.js spendPlan), so the planned crew stands there
+    Stage.spendPlan(s, p.group, p.companions, at);
   };
   // A Stage Fight's people join one by one after the start (`scene`, `person`, `seenUp`: stage-fight.js): each is asked
   // again of the scene as it is when the join is applied, so a person another tab hid meanwhile never joins (Sol final

@@ -263,8 +263,14 @@
     if (!f) return;
     const d = RP.derived();
     const id = RP.nextId();
-    const j = FM.joinRows({ model: model(), derived: d, state: s, fight: f, add, idBase: id });
+    // a crew's join only (`group`): `placements` counts a PC planned for a scene not up yet there (the Stage's), so
+    // "+ <crew> planned for <scene>" brings the PCs its offer names; a beat's or a name's join goes by where PCs stand
+    const positions = add.group && RP.placements ? RP.placements() : undefined;
+    const j = FM.joinRows({ model: model(), derived: d, state: s, fight: f, add, idBase: id, positions });
     if (j.refused) { RP.note(j.refused, { id: `refused:${id}` }); return; }
+    // a crew only planned for a scene not up joins the fight, not the scene: its key stays out of the fight's groups, so
+    // the scene never reads as played (reached) for a fight that never ran there
+    if (add.group && planned(add.group)) j.groups = j.groups.filter((g) => g !== add.group);
     if (!j.rows.length && !j.tick.length && !j.groups.length) return;
     ui.addSay = j.once ? `${j.once} is one person: added once` : '';
     RP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carried(d), planned: Boolean(add.group || add.beat) });
@@ -322,7 +328,15 @@
     if (say) say.textContent = ui.addSay;
   }
   const groupPcs = (key) => ((RP.groups().find((g) => g.key === key) || {}).pcs || []);
-  const groupWho = (key) => groupPcs(key).map((p) => first(pcName(p))).join(', ');
+  // everyone the group's join brings: a PC only planned there, in a group others stand in, says so (the Stage's plannedPcs)
+  const groupWho = (key) => {
+    const g = RP.groups().find((x) => x.key === key) || {};
+    const pl = new Set(g.plannedPcs || []);
+    return groupPcs(key).map((p) => `${first(pcName(p))}${pl.has(p) ? ' (planned)' : ''}`).join(', ');
+  };
+  // a group only planned for a scene not up yet (the Stage's): it reads "planned for <scene>", never "at"
+  const planned = (key) => Boolean((RP.groups().find((g) => g.key === key) || {}).planned);
+  const atWord = (key) => (planned(key) ? 'planned for' : 'at');
 
   // ------------------------------------------------------------------ turns
   const missingInit = (f) => f.rows.filter((r) => r.kind === 'pc' && r.in && !isNum(r.ini));
@@ -2421,11 +2435,11 @@
     // a night with no Plan (Task 8, P7): a place nobody stands at yet reads as the place alone, never "— · <place>", and a
     // group holding every PC is "the crew"
     const rec = Boolean(model().record);
-    const chip = (g) => (rec && !groupWho(g) ? esc(RP.groupLabel(g, d)) : `${esc(groupWho(g) || '—')} · ${esc(RP.groupLabel(g, d))}`);
+    const chip = (g) => (rec && !groupWho(g) ? esc(RP.groupLabel(g, d)) : `${esc(groupWho(g) || '—')} · ${planned(g) ? 'planned for ' : ''}${esc(RP.groupLabel(g, d))}`);
     const addWho = (k) => (rec && groupPcs(k).length && groupPcs(k).length === (model().pcs || []).length ? 'the crew' : groupWho(k));
     h += `<div class="fin"><span class="muted">In this fight:</span> ${(someone.length ? someone : inFight).map((g) => `<span class="gchip">${chip(g)}</span>`).join(' ')}</div>`;
     const others = RP.groups().filter((g) => !inFight.includes(g.key));
-    h += `<div class="fadd"><span class="muted">Add:</span> ${others.map((g) => `<button type="button" data-faddgroup="${esc(g.key)}">+ ${esc(addWho(g.key))} at ${esc(RP.groupLabel(g.key, d))}</button>`).join(' ')}`
+    h += `<div class="fadd"><span class="muted">Add:</span> ${others.map((g) => `<button type="button" data-faddgroup="${esc(g.key)}">+ ${esc(addWho(g.key))} ${atWord(g.key)} ${esc(RP.groupLabel(g.key, d))}</button>`).join(' ')}`
       + contingencyAdds(f, d)
       + `<span class="addname"><input id="fAddName" value="${esc(ui.addText)}" placeholder="anyone, by name" autocomplete="off" aria-label="Add anyone in the cast to the fight"><span class="fhits" id="fHits">${hitsHTML()}</span></span>`
       + `<input id="fAddCount" inputmode="numeric" autocomplete="off" maxlength="2" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo" title="${esc(addLabel())}">${esc(addLabel())}</button>`
@@ -2671,8 +2685,8 @@
     const b = d.beats.find((x) => x.key === f.beat);
     const jots = jotsHTML(d, f);
     // a fight from a Stage scene with no beat (made at the table, or a night with no Plan) has no beat to lose: its
-    // title and jots, never "no longer in the Plan"
-    if (!b && f.scene) return `<div class="cut" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2>${jots}</div>`;
+    // title and jots, never "no longer in the Plan"; a scene fight whose Plan beat has left the Plan says so below
+    if (!b && f.scene && !f.beat) return `<div class="cut" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2>${jots}</div>`;
     if (!b) return `<div class="cut gone" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
     const lit = f.view.lit;
     // `data-fscope`: a redraw puts focus back on a control here, never on its copy in the scene details (redraw.js)
@@ -2917,6 +2931,8 @@
     if (!t || t.disabled) return false;
     const d = t.dataset;
     const f = state().fight;
+    // "+ If:" puts the contingency's key in the fight's groups, so it counts as reached: a contingency fired did happen,
+    // and contingencies never show under Not reached (ruling, one run sheet Task 4d)
     if (d.faddbeat) { addTo({ beat: d.faddbeat }); return true; }
     if (d.fmore) { const x = rowById(d.fmore); if (x && x.note) addTo({ more: x.note }); return true; }
     if (d.fafter) { const [row, st] = split(d.fafter); const lf = lastFight(); if (lf) RP.dispatch({ type: 'afterClear', fight: lf.id, row, status: st }); return true; }
@@ -2967,7 +2983,7 @@
       return true;
     }
     if (d.faddcast) { addTo({ cast: d.faddcast, count: 1 }); return true; }
-    if (d.faddgroup) { addTo({ group: d.faddgroup }, `${groupWho(d.faddgroup)} at ${RP.groupLabel(d.faddgroup)}`); return true; }
+    if (d.faddgroup) { addTo({ group: d.faddgroup }, `${groupWho(d.faddgroup)} ${atWord(d.faddgroup)} ${RP.groupLabel(d.faddgroup)}`); return true; }
     if (d.fspend !== undefined) {
       const offer = areaOffer(f);
       ui.spend[offer.key] = t.checked ? d.fspend : null;
@@ -3132,6 +3148,11 @@
     if (on && r) ui.bad[key] = { words: t.value, was: shown(r, f) }; else delete ui.bad[key];
     if (on) t.setAttribute('aria-invalid', 'true'); else t.removeAttribute('aria-invalid');
     syncLine2(t.dataset[f]);
+    // the words are seen: a row at the foot of the order's scroll brings its second line up from under the acting panel
+    if (on) {
+      const l2 = document.querySelector(`#side ol.to > li[data-row2="${CSS.escape(t.dataset[f])}"]`);
+      if (l2) l2.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
   // Enter in a row's damage box (or on its hit location list): the entry applied, or refused with its reason.
   function enterBox(t) {

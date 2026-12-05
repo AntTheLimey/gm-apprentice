@@ -386,7 +386,13 @@
       } else if (e.key === 'Escape') e.target.blur();
       return;
     }
-    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target.tagName || '')) || e.target.isContentEditable;
+    // a box that takes words keeps its keys; a tick box or a button lets N through, as the old page's J (D2). A list keeps
+    // its letters (they pick an option), all but a fight's status list, whose letters pick nothing (gm-fight.js)
+    const t = e.target;
+    const tag = t.tagName || '';
+    const typing = tag === 'TEXTAREA' || t.isContentEditable
+      || (tag === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|color|file)$/i.test(t.type || ''))
+      || (tag === 'SELECT' && !(t.matches && t.matches('select[data-fstatus]')));
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '/' && input()) { e.preventDefault(); input().focus(); }
     else if ((e.key === 'n' || e.key === 'N') && $('#noteIn')) { e.preventDefault(); $('#noteIn').focus(); }

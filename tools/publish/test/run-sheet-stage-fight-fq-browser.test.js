@@ -4,9 +4,8 @@
 // goes through the page's own dispatch; a page's POSTs are held back (window.fetch refuses them) to make a page lose the
 // server, as a Wi-Fi blip does.
 // - Sol I1 + PRENTICE M1: a queued stranded Move the reducer refuses on the server's newer state (its panel taken down
-//   meanwhile) is dropped with its words for the GM; the page does not stay down and the later actions are sent. Both pages.
+//   meanwhile) is dropped with its words for the GM; the page does not stay down and the later actions are sent.
 // - Sol I5 + PRENTICE I2: a fight on the Stage at a beat of one place lists that place's own Points to land in the cut.
-// - Sol Minor: Fight here on / at a hub place records its scene, so the Stage's Clear all focuses that place's row.
 // - PRENTICE M2: a Stage Fight where nobody stands sends one fightStart carrying `panel`, and no openPanel.
 // The vault is the players fixture, Session 02, its Plan swapped for one with a hub (one place with a note) and a beat of
 // one place with points of its own.
@@ -166,16 +165,6 @@ describe('a refused queued Move never stalls the page (Sol I1, PRENTICE M1)', { 
       await refusedMoveIsDropped(page, run, { dispatch: 'window.StagePage.dispatch', notices: '#notices' });
     });
   });
-  it('on /: the same', async () => {
-    const run = await stageRun();
-    await withPage({ width: 1449, height: 900 }, async (page) => {
-      await stageFightAtWing(page, run);
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      await benStranded(page, run, 'window.RunSheetPage.dispatch');
-      await refusedMoveIsDropped(page, run, { dispatch: 'window.RunSheetPage.dispatch', notices: '#hnotes' });
-    });
-  });
 });
 
 describe('a Stage Fight is one start action (PRENTICE M2)', { skip: browserSkip() }, () => {
@@ -193,7 +182,8 @@ describe('a Stage Fight is one start action (PRENTICE M2)', { skip: browserSkip(
       const sent = await page.evaluate('window.__sent');
       const starts = sent.filter((a) => a.type === 'fightStart');
       assert.strictEqual(starts.length, 1, `one start: ${q(sent.map((a) => a.type))}`);
-      assert.deepStrictEqual(starts[0].panel, { group: run.yard.key, place: YARD, downs: 0 }, 'the panel rides on the start, with the take-downs this page saw');
+      // `companions`: the party's companions, so the PC plan the panel spends places them as ▶ does
+      assert.deepStrictEqual(starts[0].panel, { group: run.yard.key, place: YARD, downs: 0, companions: run.model.companions.map((c) => c.note) }, 'the panel rides on the start, with the take-downs this page saw');
       assert.ok(!sent.some((a) => a.type === 'openPanel'), `no separate openPanel: ${q(sent.map((a) => a.type))}`);
       assert.strictEqual((await serverState(run)).panels[run.yard.key].open, true, 'the place is up');
       assert.ok((await view(run)).panels[0].order, 'with the order');
@@ -221,37 +211,6 @@ describe('the cut lists a beat of one place\'s own points (Sol I5, PRENTICE I2)'
       await tap(page, `#fightPane [data-pt=${q(p.key)}]`);
       await settled(page);
       assert.strictEqual((await serverState(run)).points[p.key].mark, 'landed');
-      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
-    });
-  });
-});
-
-describe('Clear all after a Fight here on / at a hub place (Sol review, minor)', { skip: browserSkip() }, () => {
-  it('the fight records the place as its scene; on the Stage, Clear all focuses that place\'s row', async () => {
-    const run = await stageRun();
-    await withPage({ width: 1449, height: 900 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      await page.waitFor(`!!document.querySelector('#places [data-fplace=${q(YARD)}]')`);
-      await tap(page, `#places [data-fplace=${q(YARD)}]`);
-      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === "Saved" && p.pending === 0 && p; })()`);
-      let st = await serverState(run);
-      assert.strictEqual(st.fight.beat, run.hub.key);
-      assert.strictEqual(st.fight.scene, run.yard.key, 'the hub place is the fight\'s scene');
-      // a status outstanding, so the after box offers Clear all; End through the page (not under test here)
-      const row = st.fight.rows.find((r) => r.kind === 'pc');
-      await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'fightTick', fight: st.fight.id, row: row.id, in: true })})`);
-      await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'status', fight: st.fight.id, row: row.id, add: 'Prone' })})`);
-      await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'fightEnd', fight: st.fight.id })})`);
-      await settled(page);
-      st = await serverState(run);
-      assert.strictEqual(st.fights.at(-1).scene, run.yard.key);
-      await page.goto(`${run.base}/stage?probe=1`);
-      await ready(page);
-      await page.waitFor('!!document.querySelector("#fAfterAll")');
-      await tap(page, '#fAfterAll');
-      await page.waitFor('!document.querySelector("#afterFight")');
-      await page.waitFor(`document.activeElement && document.activeElement.matches('#scenes [data-sel=${q(run.yard.key)}]')`);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });

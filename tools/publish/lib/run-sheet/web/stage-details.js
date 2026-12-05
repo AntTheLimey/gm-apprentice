@@ -168,11 +168,8 @@
     if (on) { const was = plannedAt(who.note); if (was && was !== v.key) send({ type: 'scenePc', key: was, pc: who.note, on: false }); }
     send({ type: 'scenePc', key: v.key, pc: who.note, on });
   }
-  // the scene not up a note is planned for, if any
-  function plannedAt(note) {
-    const all = S().scenes || {};
-    return Object.keys(all).find((k) => all[k] && Array.isArray(all[k].pcs) && all[k].pcs.includes(note)) || null;
-  }
+  // the scene not up a note is planned for, if any: the one rule the fight reads too (stage-points.js)
+  const plannedAt = (note) => window.StagePoints.plannedAt(S(), note);
   // All here / None on a scene up: one move for the whole crew, companions said, as the run sheet does
   function crewAll(v, on) {
     if (!v.up) { for (const p of crewList()) crewOn(view(v.key), p, on); return; }
@@ -212,7 +209,8 @@
     const here = v.pictureOff ? null : v.backdrop || v.place || null;
     const canAlone = v.alone || (here && pickable(here));
     const alone = !canAlone ? '' : `<button type="button" class="pill" id="dAlone" aria-pressed="${v.alone}" title="${v.alone ? 'Show the people on the players\' screen again' : 'Show only the place\'s picture, over everything (the people stay in the scene)'}">${v.alone ? '↩ Show the people again' : '⤢ Show the place alone'}</button>`;
-    const fight = `<button type="button" class="pill" id="dFight" ${S().fight ? 'disabled' : ''} title="${S().fight ? 'A fight is running' : 'Start a fight with the PCs here and the people shown: the beat\'s planned foes are offered, not added'}">\u2694 Fight here</button>`;
+    // a system with no fight rows (rules.fights false, as gm-fight.js's allowed() reads it) has no Fight at all
+    const fight = !(M().rules && M().rules.fights) ? '' : `<button type="button" class="pill" id="dFight" ${S().fight ? 'disabled' : ''} title="${S().fight ? 'A fight is running' : 'Start a fight with the PCs here and the people shown: the beat\'s planned foes are offered, not added'}">\u2694 Fight here</button>`;
     // ⋯ holds Delete, on a scene made at the table, once StageScenes.remove is there (One run sheet, Task 7)
     const canDelete = SC().made(v.key) === 'table' && typeof SC().remove === 'function';
     const del = UI.arm === `del:${v.key}`;
@@ -426,9 +424,12 @@
     const f = document.activeElement;
     const keepId = f && el.contains(f) && /^(backQ|addQ|dRename)$/.test(f.id) ? f.id : null;
     const caret = keepId ? f.selectionStart : null;
+    // a crew chip pressed from the keyboard keeps focus through the redraw its press causes (#982)
+    const keepCrew = f && el.contains(f) && f.dataset && f.dataset.crew ? f.dataset.crew : null;
     el.innerHTML = h;
     el.dataset.drawn = h;
     if (keepId) { const n = document.getElementById(keepId); if (n) { n.focus(); try { n.setSelectionRange(caret, caret); } catch (e) { /* not a text box */ } } }
+    if (keepCrew) { const n = el.querySelector(`[data-crew="${CSS.escape(keepCrew)}"]`); if (n) n.focus(); }
     if (UI.renaming && !keepId) { const n = $('#dRename'); if (n) { n.focus(); n.select(); } }
   }
 

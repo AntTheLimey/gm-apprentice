@@ -3,7 +3,7 @@
 // (helpers/cdp.js held clicks), never dispatchEvent or .click():
 // - decision 3: the details panel's Points to land sit right below the controls that build the scene and above every
 //   other content; the box, the words and the two small buttons mark them (landed / tried / overtaken) with the same
-//   `mark` as /, the Table Log says so; each placed PC's Touchpoint sits under them; a scene row and a panel chip count
+//   `mark` from the details and Tonight, the Table Log says so; each placed PC's Touchpoint sits under them; a scene row and a panel chip count
 //   the points still open (none at 0).
 // - decision 4: a hub place shows its own points first, then the beat's as "Anywhere here".
 // - decision 8: Tonight is each beat's open points; a tick drops the point off the card; tried stays; the header says
@@ -156,7 +156,7 @@ const waitFile = async (file, re) => {
 };
 
 describe('Points to land on the details panel (decision 3)', { skip: browserSkip() }, () => {
-  it('sit right below the controls that build the scene and above every other content; a click marks them as /', async () => {
+  it('sit right below the controls that build the scene and above every other content; a click marks them', async () => {
     const run = await start();
     await withPage({}, async (page) => {
       await open(page, run);
@@ -170,7 +170,7 @@ describe('Points to land on the details panel (decision 3)', { skip: browserSkip
       assert.deepStrictEqual(await detailPts(page), ['Ada spots the tracks at the gate.|', 'A rider is seen on the ridge.|']);
       assert.strictEqual(await chip(page, key), '2 points');
 
-      // the box lands it: the same mark as /, the Table Log says so, the row's count drops
+      // the box lands it: the mark, the Table Log says so, the row's count drops
       const p1 = run.road.points[0];
       await tap(page, `#dPoints [data-pt=${q(p1.key)}]`);
       await settled(page);
@@ -406,49 +406,37 @@ describe('Tonight is the points still to land (decision 8)', { skip: browserSkip
   });
 });
 
-describe('the Stage and / mark a point the same way (decisions 3 and 8)', { skip: browserSkip() }, () => {
-  it('the same row markup, and the same state for the box, tried and overtaken, from details, Tonight and /', async () => {
+// Once "the Stage and / mark a point the same way"; the old page's half went with it (one run sheet, Task 4): the details
+// and Tonight still send one shape for each mark.
+describe('the details and Tonight mark a point the same way (decisions 3 and 8)', { skip: browserSkip() }, () => {
+  it('the same state for the box, tried and overtaken, from the details and from Tonight', async () => {
     const run = await start();
     const p = run.road.points[0];
     const norm = (m) => (m ? { mark: m.mark, beat: m.beat, beatTitle: m.beatTitle, text: m.text } : m);
     await withPage({}, async (stage) => {
       await open(stage, run);
       await select(stage, run.road.key);
-      const rowHtml = (page, sel) => page.evaluate(`document.querySelector(${q(sel)}).closest('li').outerHTML.replace(/\\s+/g, ' ')`);
-      const stageRow = await rowHtml(stage, `#dPoints [data-pt=${q(p.key)}]`);
-      await withPage({}, async (gm) => {
-        await gm.goto(`${run.base}/?probe=1`);
-        await settled(gm);
-        // / shows a beat's sheet when it is chosen in the rail
-        await gm.waitFor(`!!document.querySelector('#rail [data-go="beat:${run.road.key}"]')`);
-        await tap(gm, `#rail [data-go="beat:${run.road.key}"]`);
-        await gm.waitFor(`!!document.querySelector('[data-pt=${q(p.key)}]')`);
-        assert.strictEqual(await rowHtml(gm, `[data-pt=${q(p.key)}]`), stageRow, 'the same row, byte for byte');
-        const sends = [
-          ['the box', `[data-pt=${q(p.key)}]`, 'landed'],
-          ['tried', `[data-ptalt="missed"][data-ptkey=${q(p.key)}]`, 'missed'],
-          ['overtaken', `[data-ptalt="overtaken"][data-ptkey=${q(p.key)}]`, 'overtaken'],
-        ];
-        for (const [what, sel, mark] of sends) {
-          await tap(gm, sel);
-          await settled(gm);
-          const fromGm = norm((await serverState(run)).points[p.key]);
-          assert.strictEqual(fromGm.mark, mark, what);
-          await tap(gm, sel);
-          await settled(gm);
-          assert.strictEqual((await serverState(run)).points[p.key], undefined, `${what}: cleared`);
-          // the Stage: details, then Tonight, send exactly that
-          for (const where of ['#dPoints', `${tonightCard(run.road.key)}`]) {
-            await tap(stage, `${where} ${sel}`);
-            await settled(stage);
-            assert.deepStrictEqual(norm((await serverState(run)).points[p.key]), fromGm, `${what} from ${where}`);
-            // a point landed or overtaken has dropped off Tonight's card: the details clear it
-            await tap(stage, `#dPoints ${sel}`);
-            await settled(stage);
-            assert.strictEqual((await serverState(run)).points[p.key], undefined);
-          }
-        }
-      });
+      const sends = [
+        ['the box', `[data-pt=${q(p.key)}]`, 'landed'],
+        ['tried', `[data-ptalt="missed"][data-ptkey=${q(p.key)}]`, 'missed'],
+        ['overtaken', `[data-ptalt="overtaken"][data-ptkey=${q(p.key)}]`, 'overtaken'],
+      ];
+      for (const [what, sel, mark] of sends) {
+        await tap(stage, `#dPoints ${sel}`);
+        await settled(stage);
+        const fromDetails = norm((await serverState(run)).points[p.key]);
+        assert.strictEqual(fromDetails.mark, mark, what);
+        await tap(stage, `#dPoints ${sel}`);
+        await settled(stage);
+        assert.strictEqual((await serverState(run)).points[p.key], undefined, `${what}: cleared`);
+        await tap(stage, `${tonightCard(run.road.key)} ${sel}`);
+        await settled(stage);
+        assert.deepStrictEqual(norm((await serverState(run)).points[p.key]), fromDetails, `${what} from Tonight`);
+        // a point landed or overtaken has dropped off Tonight's card: the details clear it
+        await tap(stage, `#dPoints ${sel}`);
+        await settled(stage);
+        assert.strictEqual((await serverState(run)).points[p.key], undefined);
+      }
     });
   });
 });

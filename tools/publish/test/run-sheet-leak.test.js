@@ -1883,15 +1883,37 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
 // and the word must never reach the players' view or their stream: not on opening, nor after Move them, Fight here,
 // a jot, or the filing (`gma table-file` faked through deps.runFileLog). Real input in the page, as the sheet's own
 // browser tests do.
-describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)', { skip: browserSkip() }, () => {
+describe('the no-Plan run sheet leaks no Wrap-Up GM Notes to the players (Task 10)', { skip: browserSkip() }, () => {
   const { withPage } = require('./helpers/cdp');
   const { copyRecordFixture } = require('./helpers/record-fixture');
   const { removeFixture } = require('./helpers/systems-fixture');
   const { stateFileFor } = require('../lib/run-sheet/sessions');
   const WORD = 'Quillmoth-Sentinel-4417';
   const S15 = 'Chapters/Chapter 3/Sessions/Session 15';
-  const FESTIVAL = 'Locations/Harbour Festival Grounds.md';
   const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
+  const SP = require('./helpers/stage-page');
+  // one run sheet, Task 4: the run sheet is the Stage. A scene at a place made with + (once the old page's lead card's
+  // Fight here and Where they are's Move them), put up with the whole crew there, by real clicks
+  const sceneAt = async (page, name) => {
+    await page.choose('#sceneNew', name);
+    const before = await page.evaluate('window.StageScenes.selected()');
+    await SP.tap(page, '#sceneNewGo');
+    await page.waitFor(`!!document.querySelector('#detail .dhead') && window.StageScenes.selected() !== ${JSON.stringify(before)}`);
+    await SP.tap(page, '#dUp');
+    await page.waitFor('!!document.querySelector("#dDown")');
+    await SP.tap(page, '#dAll');
+    await SP.until(page, 'p.details.crew.every((c) => c.here)');
+    return SP.settled(page);
+  };
+  const fightAndEnd = async (page, look, noWord, where) => {
+    await SP.tap(page, '#dFight');
+    await SP.until(page, 'p.fight && p.saved === "Saved" && p.pending === 0');
+    await look(); noWord(where);
+    await SP.tap(page, '#fEnd');
+    await SP.tap(page, '#fEnd');
+    await SP.until(page, '!p.fight');
+    return SP.settled(page);
+  };
 
   for (const crlf of [false, true]) {
     it(`a secret in the Wrap-Up's GM Notes never reaches /api/players (${crlf ? 'CRLF' : 'LF'})`, { timeout: 120000 }, async () => {
@@ -1949,32 +1971,21 @@ describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)',
         noWord('before the page opens');
 
         await withPage({ width: 1449, height: 762 }, async (page) => {
-          const settled = () => page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === 'Saved' && p.pending === 0 && document.getElementById('where') && p; })()`);
-          await page.goto(`${base}?probe=1`);
-          await settled();
+          await SP.openRunSheet(page, { base: base.slice(0, -1) });
           await look(); noWord('opened');
-          // Fight here at the lead card's place, then end it
-          await page.click(`#coming .lead [data-fplace="${FESTIVAL}"]`);
-          await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
-          await look(); noWord('Fight here');
-          await page.click('#fEnd');
-          await page.click('#fEnd');
-          await page.waitFor(`(() => { const p = ${PROBE}; return p && !p.fight && p; })()`);
-          await settled();
-          // Move them
-          await page.click('#where .wrow input[data-movebox]');
-          await page.type('Marrow');
-          await page.waitFor('document.querySelector("#where [data-movepick]")');
-          await page.key('Enter');
-          await settled();
-          await look(); noWord('Move them');
-          // a jot, which files the session
-          await page.click('#hjot');
+          // Fight at the festival grounds (the lead card's place), then end it
+          await sceneAt(page, 'Harbour Festival');
+          await fightAndEnd(page, look, () => noWord('Fight here'), 'Fight here');
+          // the crew to Marrow Market: a scene there, everyone here
+          await sceneAt(page, 'Marrow');
+          await look(); noWord('the crew moved');
+          // a note, which files the session
+          await SP.tap(page, '#noteIn');
           await page.type('The crew lands at Dock Row.');
           await page.key('Enter');
-          await page.waitFor('/Filed as: Session 15/.test((document.getElementById("rfiled") || {}).textContent || "")');
-          await settled();
-          await look(); noWord('the jot and the filing');
+          await waitFor(() => filed.length === 1, 'the session filed');
+          await SP.settled(page);
+          await look(); noWord('the note and the filing');
           await page.sleep(300);
         });
         assert.equal(filed.length, 1, 'filed once');
@@ -1998,7 +2009,6 @@ describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)',
   it('a withheld NPC and a gm_aliases name on a card reach the players by no route', { timeout: 120000 }, async () => {
     const vault = copyRecordFixture();
     made.push(vault);
-    const SALT = 'Locations/The Salt Inn.md';
     const MOTT = 'Characters/NPCs/Mott Ferrage.md';
     const EWART = 'Characters/NPCs/Ewart Lorrimer.md';
     fs.writeFileSync(path.join(vault, MOTT), '---\nname: Mott Ferrage\ntype: npc\nwithheld: true\nlocation: "[[The Salt Inn]]"\n---\n\nA lamp thief.\n');
@@ -2034,42 +2044,36 @@ describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)',
         }
       };
       await withPage({ width: 1449, height: 762 }, async (page) => {
-        const settled = () => page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === 'Saved' && p.pending === 0 && document.getElementById('where') && p; })()`);
-        await page.goto(`${base}?probe=1`);
-        await settled();
+        await SP.openRunSheet(page, { base: base.slice(0, -1) });
         await look(); clean('opened');
-        const fightHere = async (where) => {
-          // the button is pressed once it stands still: a drawer just closed by Escape may still be scrolling the page back
-          const at = `(() => { const b = document.querySelector('#where .wrow [data-fplace="${SALT}"]'); if (!b || document.querySelector('#drawer.open')) return null; const r = b.getBoundingClientRect(); return Math.round(r.top) + ':' + scrollY; })()`;
-          await page.waitFor(at);
-          for (let last = null, now = await page.evaluate(at); now !== last; last = now, now = await page.evaluate(at)) await page.sleep(100);
-          await page.click(`#where .wrow [data-fplace="${SALT}"]`);
-          await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
-          await look(); clean(where);
+        // a scene at the Salt Inn (the card's place) with the crew there, Fight, then end it
+        await sceneAt(page, 'The Salt');
+        await fightAndEnd(page, look, () => clean('Fight here'), 'Fight here');
+        // Show from Find's note (once the card's link and the drawer's Show). The Stage offers a withheld NPC no Show at
+        // all (stage-find.js showable), where the old page showed him as the withheld word: Mott is opened and refused,
+        // Ewart is Shown by his own name
+        const openNote = async (n, who) => {
+          await SP.tap(page, '#findIn');
+          await page.evaluate('document.activeElement.select()');
+          await page.type(who);
+          await SP.tap(page, `#findRows [data-open="${n}"]`);
+          await SP.until(page, `p.find.open && p.find.open.path === ${JSON.stringify(n)} && p.find.open.loaded`);
         };
-        // Fight here at the card's place (it places the crew there, so Show has a group), then end it
-        await fightHere('Fight here');
-        await page.click('#fEnd');
-        await page.click('#fEnd');
-        await page.waitFor(`(() => { const p = ${PROBE}; return p && !p.fight && p; })()`);
-        await settled();
-        // Show each from the card's link
-        for (const n of [MOTT, EWART]) {
-          await page.click(`#scenes a[data-note="${n}"]`);
-          // the drawer slides in: the button is pressed once it is wholly on screen and still
-          const at = `(() => { const b = document.querySelector('#drawer.open #dshow [data-pshowperson="${n}"]'); if (!b) return null; const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.left >= 0 ? Math.round(r.left) : null; })()`;
-          await page.waitFor(at);
-          for (let last = null, now = await page.evaluate(at); now !== last; last = now, now = await page.evaluate(at)) await page.sleep(100);
-          await page.click(`#dshow [data-pshowperson="${n}"]`);
-          await waitFor(async () => Object.values((await req(port, 'GET', '/api/state')).json.state.panels || {}).some((x) => (x.people || []).includes(n)), `${n} shown`);
-          await page.key('Escape');
-          await look(); clean(`Show ${n}`);
-        }
-        // the shown: Ewart by his own name, Mott only as the withheld word
+        await openNote(MOTT, 'Mott');
+        await page.sleep(500);
+        assert.strictEqual(await page.evaluate('!!document.querySelector("#nvShow")'), false, 'no Show for a withheld NPC');
+        await look(); clean('Mott opened');
+        await openNote(EWART, 'Ewart');
+        await page.waitFor('!!document.querySelector("#nvShow")');
+        await SP.tap(page, '#nvShow');
+        await waitFor(async () => Object.values((await req(port, 'GET', '/api/state')).json.state.panels || {}).some((x) => (x.people || []).includes(EWART)), 'Ewart shown');
+        await look(); clean('Show Ewart');
         const shown = JSON.parse(views[views.length - 1]).panels.flatMap((p) => p.people.map((w) => w.name));
-        assert.ok(shown.includes('Ewart Lorrimer') && shown.length === 2, JSON.stringify(shown));
-        // and a fight there with both on the players' screen
-        await fightHere('Fight here after Show');
+        assert.deepStrictEqual(shown, ['Ewart Lorrimer']);
+        // and a fight there with Ewart on the players' screen
+        await SP.tap(page, '#dFight');
+        await SP.until(page, 'p.fight && p.saved === "Saved" && p.pending === 0');
+        await look(); clean('Fight here after Show');
         await page.sleep(300);
       });
       await look();

@@ -45,7 +45,44 @@
   const N = PC.names(() => SP.model());
   const { armBtn, armed } = PC.createArm({ ui, update });
   const cueHTML = (b, a, inWho) => PC.cueHTML(SP.state(), N.nameOf, b, a, inWho);
-  const groups = () => PC.groups(SP.model(), SP.state());
+  // A PC placed nowhere and planned for a scene not up yet (stage-points.js): the crew row's "else planned for" rule. One
+  // standing anywhere, or set off (an older save's `off`), is not planned anywhere for the fight.
+  function plannedOnly(note) {
+    const SPt = window.StagePoints;
+    const s = SP.state();
+    if (!SPt || !s) return null;
+    const pos = (s.positions || {})[note];
+    if (pos) return null;
+    return SPt.plannedAt(s, note);
+  }
+  // Where each planned PC is for the crew's join ("+ the crew planned for X"): a note -> group key map, as fight-math's
+  // joinRows takes `positions`. Everyone else goes by where they stand (the state's positions).
+  function placements() {
+    const out = {};
+    for (const p of (SP.model() || {}).pcs || []) { const k = plannedOnly(p.note); if (k) out[p.note] = k; }
+    return out;
+  }
+  // The groups the fight reads (its chips, "+ the crew at …"): the panels' groups, and a scene not up yet with a crew
+  // planned for it, marked `planned` (it says "planned for", never that they are there: the players' screen shows them
+  // nowhere). A scene put up, by ▶ or by Fight here, has spent its plan, so its crew stands there.
+  function groups() {
+    const out = PC.groups(SP.model(), SP.state());
+    for (const p of (SP.model() || {}).pcs || []) {
+      const k = plannedOnly(p.note);
+      if (!k) continue;
+      let g = out.find((x) => x.key === k);
+      // a scene taken down with a PC still standing there: a PC planned for it joins with them ("+ … at X" brings both), so
+      // the group names them too, each marked planned (`plannedPcs`), never as standing there
+      if (g && !g.planned) { g.pcs.push(p.note); g.plannedPcs = (g.plannedPcs || []).concat(p.note); continue; }
+      if (!g) {
+        const dot = k.indexOf('.');
+        g = { key: k, beat: dot > 0 ? k.slice(0, dot) : k, spot: dot > 0 ? k : null, pcs: [], planned: true };
+        out.push(g);
+      }
+      g.pcs.push(p.note);
+    }
+    return out;
+  }
   // a panel's name for the GM: the beat's title (and a hub's place), else the Stage's own name for a scene made at the table
   function groupLabel(key, d = SP.derived()) {
     const l = PC.groupLabel(key, d);
@@ -222,7 +259,7 @@
     parts,
     armBtn, armed, link: N.link, face: N.face, nameOf: N.nameOf, unmaskOf: N.unmaskOf, isUnmasked: N.isUnmasked,
     cueHTML, ptAltHTML: PC.ptAltHTML, PT_TITLE: PC.PT_TITLE,
-    groups, groupLabel,
+    groups, groupLabel, placements,
     paneTop,
     layoutProbe,
     orderMin: () => H.om,
