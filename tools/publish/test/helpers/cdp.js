@@ -1,7 +1,4 @@
 'use strict';
-// The run sheet shows one section at a time by default (#952); the browser tests here were written for the long scroll,
-// so they keep it unless a test turns it on (run-sheet-one-section-browser.test.js does).
-if (!process.env.GMA_ONE_SECTION_DEFAULT) process.env.GMA_ONE_SECTION_DEFAULT = 'off';
 // A real browser driven over the DevTools protocol, for a page that talks to a live server. The
 // `--dump-dom` route in browser.js cannot do this: its virtual time stands still while any request
 // is open, and a page with an event stream always has one. Here Chrome runs in real time on a pipe

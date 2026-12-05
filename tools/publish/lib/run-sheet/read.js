@@ -7,9 +7,12 @@
 // Nothing the Plan holds is dropped silently: a section no field takes goes to `prep`, and so do
 // the lines a section's reader left over.
 
+const crypto = require('node:crypto');
 const path = require('node:path');
 const pt = require('./plan-text');
-const { buildIndex, stemOf, ownName } = require('./notes');
+const { buildIndex, stemOf, ownName, shownName } = require('./notes');
+// the kinds of note that are people: one with no name of its own goes up by its file's name (cold drive D1)
+const PERSON_TYPES = new Set(['npc', 'creature', 'pc']);
 const { placeTitle } = require('./place-name');
 const { readBeats, sceneSection, splitGm } = require('./beats');
 const { readPcs, SECTIONS: PC_SECTIONS } = require('./party');
@@ -21,14 +24,15 @@ const { foesFor } = require('./foes');
 const { systemFor } = require('./systems');
 const { readTableLog, VITALS } = require('./table-log');
 const { orderedSessions } = require('../story-spine');
-const { displayTitleOf, mapFolder, matchExcludedDir } = require('../scanner');
+const { displayTitleOf, mapFolder, matchExcludedDir, buildLinkMap } = require('../scanner');
+const { secretNamesOf, publicWordsOf, findSecretNames } = require('../note-faults');
 const { loadPublishConfig } = require('../config');
 const { unmaskedPlayAsOf } = require('./people-from-notes');
 const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
-const { readSideColours, readRowDamageBox, readOneSection, oneSectionDefault } = require('./side-colours');
+const { readSideColours, readRowDamageBox, readCountsAfter } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
-const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
+const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gmAliasRewriter } = require('../processor');
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
@@ -36,7 +40,10 @@ const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
 const { readSeen } = require('./seen');
-const { placeKey } = require('./keys');
+const { placeKey, normalise } = require('./keys');
+const { endOfNightFor } = require('./end-of-night');
+const { pcKeepList, storyMomentsOn } = require('../pc-prose');
+const { overviewView, houseRulesOf } = require('../shared-threads');
 const { SIDES_SET } = require('./record');
 const { isSide } = require('./web/fight-math');
 
@@ -164,6 +171,42 @@ function readRunSheet(vaultPath, planPath, { party = [], deps } = {}) {
   return readSheet(vaultPath, { planRel: plan, fm, body, party, deps, early });
 }
 
+// The Overview's House Rules as the player site prints them ('' when none, or when anything fails to read): the
+// Overview vaultlib picks, through the site's GM-alias rewrite and its player-safe strip chain, as the build and the leak
+// gate make it (build.js, leak-gate/collect.js: overviewView with `rewrite`, then houseRulesOf). The rewrite is built
+// over every note the index holds, page-shaped as the scanner makes them; `publishes(rel)` says which publish to the
+// player site (a published page's own name is public). With no answer (the publish list unread) none counts as
+// published, so every secret name is rewritten: the safe way. Returns `{ text, leaks(line) }`: whether a line of it
+// still names a secret.
+function houseRulesFor(vaultPath, index, { deps, publishes = null } = {}) {
+  try {
+    const fmOf = (p) => index.read(p).fm || {};
+    const overviews = index.notes().filter((p) => low(fmOf(p).type) === 'campaign_overview');
+    if (!overviews.length) return { text: '', leaks: () => true };
+    const pc = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, site: 'player', deps });
+    const pages = index.notes().map((p) => ({
+      title: stemOf(p), displayTitle: displayTitleOf(fmOf(p), stemOf(p)), vaultPath: p.replace(/\.md$/i, ''),
+      sourcePath: path.join(vaultPath, p), frontmatter: fmOf(p), markdown: index.read(p).body || '', rel: p,
+    }));
+    const published = typeof publishes === 'function' ? pages.filter((pg) => { try { return publishes(pg.rel); } catch { return false; } }) : [];
+    const aliasRewriter = gmAliasRewriter(pages, published, pages, pc.withheld_words);
+    const corpus = pages.filter((pg) => overviews.includes(pg.rel));
+    const view = overviewView({ allNotes: corpus, corpus, config: { vaultPath }, rewrite: aliasRewriter ? aliasRewriter.markdown : null,
+      viewOptions: { gm: false, mark: null, excludeCallouts: pc.exclude_callouts, excludeSections: pc.exclude_sections, pcKeepSections: pcKeepList(pc), storyMoments: storyMomentsOn(pc) } });
+    const text = view === null ? '' : houseRulesOf(view);
+    // Whether a line of it still names a secret (a withheld note's name as plain words, a gm_aliases name, a disguised NPC's
+    // true name, a player_site.never_show word): the leak gate's own secret-name search (note-faults.js), over the same pages and the same published set.
+    // Any doubt reads as a secret.
+    const secrets = secretNamesOf({ notes: pages, publishedRels: new Set(published.map((pg) => canonicalNfc(pg.rel))), outOf: () => null, linkMap: buildLinkMap(published), neverShow: pc.never_show });
+    const publicWords = publicWordsOf(buildLinkMap(published), published, secrets.privateNames);
+    const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const leaks = (line) => {
+      try { return Boolean(secrets.probe) && secrets.mayHold(esc(line)) && findSecretNames(esc(line), secrets.names, { publicWords }).length > 0; } catch { return true; }
+    };
+    return { text, leaks };
+  } catch { return { text: '', leaks: () => true }; }
+}
+
 // The shared core. With a Plan (`planRel`, its `fm` and `body`) the session is read from the Plan; with none, `session`
 // ({ index, title, chapter, number, after }) is the session the record gave: its index path (null when not filed yet),
 // and `after`, the latest wrapped-up session, which the carried vitals and the party walk from when there is no index.
@@ -183,7 +226,6 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   let publishConfig = {};
   let sideColours = readSideColours({}).sideColours;
   let rowDamageBox = false;
-  let oneSection = oneSectionDefault();
   try {
     // Settings values are nested by group: `vault.system` is values.vault.system.
     const settingsRead = readSettings({ vaultPath, deps });
@@ -197,7 +239,6 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     sideColours = colours.sideColours;
     add(colours.warnings);
     rowDamageBox = readRowDamageBox(values);
-    oneSection = readOneSection(values, settingsRead.origins || {});
     const site = values.player_site || {};
     publishConfig = site;
     if (typeof site.title === 'string' && site.title.trim()) campaign = site.title.trim();
@@ -274,8 +315,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   const who = new Map();
   for (const b of beats) for (const w of b.who || []) if (w.note) who.set(w.note, `${who.get(w.note) || ''} ${w.wants || ''} ${w.knownAs || ''}`.trim());
   const sides = { quickRef, partyNotes: own.party, who };
+  // a scene's details show its own Treasure block and every foe's hoard, each list as it is (One run sheet, Task 5);
+  // beat.treasure keeps foes.js's one-list rule for wrap-up's loot
+  const ownTreasure = new Map();
+  const hoardsOf = new Map();
   for (const beat of beats) {
+    ownTreasure.set(beat.key, beat.treasure.map((t) => ({ key: t.key, text: t.text, box: t.box })));
     const r = foesFor(beat, index, seen, carried, sides, sys, beats);
+    hoardsOf.set(beat.key, r.hoards);
     beat.foes = r.foes;
     beat.treasure.push(...r.treasure);
     add(r.warnings);
@@ -418,7 +465,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
 
   // A map is never a place the party stands at (final review O5, carried to the beats by the scoped check): a beat's
   // place or a hub spot whose note is a map, or a GM map half, keeps its words and its key but no note, so it is
-  // never linked as a place, in the Table Log's Where everyone ended or Places the party went, where reveal_scan
+  // never linked as a place, in the Table Log's Last placed at the table or Places the party went, where reveal_scan
   // would offer to publish a GM map. Done here, after the maps above are read, so the Plan's own map links still count.
   const notAPlace = (p) => Boolean(p) && (isMap(p) || gmHalves.has(p));
   for (const b of beats) {
@@ -427,6 +474,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   }
 
   const runLong = readRunLong();
+  const scenes = readScenes();
 
   const model = {
     system,
@@ -435,7 +483,6 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     withheldWords,
     sideColours,
     rowDamageBox,
-    oneSection,
     plan,
     session: { index: sessionIndex, title, chapter, number },
     brief: { overview: joined('overview'), world: joined('world'), stops: joined('stops') },
@@ -446,6 +493,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     partyFrom: own.from,
     unmatchedPcLines: pcsRead.unmatched,
     beats,
+    scenes,
     people: peopleRead.people,
     places,
     maps,
@@ -519,6 +567,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // A foe's starting seen: it publishes, or an earlier played session named it. A publish list that does
   // not read leaves nothing known to publish, so nothing starts seen.
   model.seenFrom = {};
+  // whether a note publishes to the player site (null when the publish list or settings cannot be read): the seen list
+  // and End of night's House Rules (their alias rewrite) both ask it
+  let publishesToPlayers = null;
   if (!manifestRead) {
     model.warnings.push({ kind: 'seen-list', note: null, text: 'the publish list could not be read: no foe starts seen, and names from earlier sessions are not read either' });
   } else {
@@ -530,7 +581,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     } else {
       const strictMap = strict.folder_map && typeof strict.folder_map === 'object' ? strict.folder_map : {};
       const strictMapped = (rel) => !Object.keys(strictMap).length || !rel.includes('/') || mapFolder(rel.slice(0, rel.lastIndexOf('/')), strictMap) !== null;
-      const publishesToPlayers = (rel) => strict.switches.site === true
+      publishesToPlayers = (rel) => strict.switches.site === true
         && !hiddenDir(rel)
         && publishesPage(decidePage({ rel, frontmatter: fmOf(rel) }, { rel, publishConfig: strict, manifest, folderMapped: strictMapped(rel) }));
       // With no Plan, a session not filed yet reads every session up to and including `after` (as readCarried does).
@@ -539,7 +590,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       });
     }
   }
-  // What the players' screen needs of each: its own name (never the stem) and its picture.
+  // What the players' screen needs of each: its name and its picture.
   // A paper a Handouts row names is the GM's to hand over, published yet or not (#959, Ant: "just because I print it
   // out, doesnt mean I dont also want to show it on the big screen"): showable by its picture, unless the row says it is
   // the Keeper's, the note is a GM's copy or a map, or the player site hides its folder. Unread settings: none.
@@ -574,16 +625,23 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // with the publish settings unread no picture can be told safe from a hidden folder, as no map or paper can (Codex)
   model.showablePics = !manifestRead || !strict ? [] : showablePictures(beats, model.handouts, index, { planBody: body, splitGm }).filter((p) => !hiddenDir(p));
   for (const h of model.handouts || []) { const pic = handoutPicture(h.name, index); if (pic && model.showablePics.includes(pic)) h.pic = pic; }
+  // a paper's name as the rest of the sheet names a note (cold drive D8: the chip read "Ashworth Chandernagore Chit" where
+  // its own heading is "Ashworth's Chandernagore Chit"): its own name, else its file's name as words (notes.js shownName)
   model.docNotes = Object.fromEntries(model.showableDocs.map((m) => {
     const mfm = fmOf(m);
-    const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
-    return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: low(mfm.doc_type), withheld: isWithheld(mfm), portrait: portraitOf(m) }];
+    const body = index.has(m) ? index.read(m).body : '';
+    return [m, { path: m, name: shownName(mfm, body, m).name, named: Boolean(ownName(mfm, body)), type: low(mfm.type), docType: low(mfm.doc_type), withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
   model.mapNotes = Object.fromEntries(showableMaps.map((m) => {
     const mfm = fmOf(m);
     const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
     return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: 'map', withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
+  // End of night (spec 5.7): the system's end-of-session step, and on a CoC campaign the House Rules' Luck line, read
+  // from the Overview's player-safe published view (the House Rules page's own text), since a reminder may go up on
+  // the players' screen. Added last: its words are no note paths.
+  const rules = houseRulesFor(vaultPath, index, { deps, publishes: publishesToPlayers });
+  model.endOfNight = endOfNightFor(system, { houseRules: rules.text, leaks: rules.leaks });
   return model;
 
   // The index's answer, asked once per note (a picture that cannot be found is its warning).
@@ -597,13 +655,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const nfm = read.fm || {};
     const portrait = portraitOf(p);
     const own = ownName(nfm, read.body);
+    const shown = shownName(nfm, read.body, p);
     return {
       path: p,
-      // no name of its own: its file's name as words (#950); `named` keeps it off the players' screen all the same
       // its own name (`name:`, else its `# heading`), else its file's name as words (#950)
-      name: own || stemOf(p).replace(/_/g, ' '),
-      // whether `name` is the note's own: the players' screen never shows a file's stem (5b decision 12)
-      named: Boolean(own),
+      name: shown.name,
+      // whether the players may see `name`: a person's file's name too (cold drive D1), never a disguise's (notes.js
+      // shownName); a place or a paper only by a name of its own, as before (an unnamed place goes up captionless)
+      named: PERSON_TYPES.has(low(nfm.type)) ? shown.named : Boolean(own),
       type: low(nfm.type),
       withheld: isWithheld(nfm),
       unseenAs: typeof nfm.unseen_as === 'string' ? nfm.unseen_as.trim() : '',
@@ -613,7 +672,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       docType: low(nfm.doc_type),
       aliases: nameList(nfm.aliases),
       // a place's title, by the one rule (place-name.js); null for any other note
-      title: low(nfm.type) === 'location' ? placeTitle(p, nfm) : null,
+      title: low(nfm.type) === 'location' ? placeTitle(p, nfm, own) : null,
       unmask: unmaskOf(p),
     };
   }
@@ -804,6 +863,193 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     };
   }
 
+  // The Stage's scenes (plan Task 4): a Plan's beats in Plan order, a hub's places each one scene, then the chapter's
+  // Scene notes still to play that no beat holds (carry-over). Nothing here throws: a note that does not read
+  // gives the entry what it has. The package comes from links the vault holds (the scene note's entities, maps,
+  // handouts, backdrop, its `places` block, the Plan's Handouts table by scene), never from a file's name.
+  // people: [{ note, name, count, knownAs?, prepNote? }]; things, maps, handouts: strings (a note's path, else the link's
+  // target or the row's words); backdrop: a string or ''; treasure: [{ key, text, box }] (its own block) and hoards:
+  // [{ note, name, items: [{ text, box }] }] (each foe's), read-only; a carried-over scene's noteBeat: its note as a beat.
+  function readScenes() {
+    const typeOf = (p) => low(fmOf(p).type);
+    const isPerson = (p) => ['pc', 'npc', 'creature'].includes(typeOf(p));
+    const targets = (v) => (Array.isArray(v) ? v : (v ? [v] : [])).flatMap((x) => {
+      const t = String(x == null ? '' : x);
+      const ls = pt.links(t);
+      return ls.length ? ls : (t.trim() ? [t.trim()] : []);
+    });
+    // a link as the package holds it: the note's path, else the picture file it finds (by its vault path, or by name in
+    // the pictures folder), else the target as written
+    const refOf = (t) => {
+      const bare = String(t).replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim();
+      return index.resolve(t) || (typeof index.picture === 'function' && index.picture(bare)) || bare;
+    };
+    const refs = (v) => targets(v).map(refOf).filter(Boolean);
+    const personOf = (note, name, count = 1) => ({ note, name: name || (note ? stemOf(note) : ''), count });
+    const sceneName = (n) => {
+      const nfm = fmOf(n);
+      const own = [nfm.title, nfm.name].find((v) => typeof v === 'string' && v.trim());
+      const h1 = (splitGm(index.read(n).body).pub.match(/^#\s+(.+?)\s*#*\s*$/m) || [])[1];
+      return own ? own.trim() : h1 ? h1.replace(/[*_`]/g, '').trim() : stemOf(n).replace(/^Scene[_\s]+/i, '').replace(/_/g, ' ');
+    };
+    const placesOf = (nfm) => {
+      const v = nfm && nfm.places;
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    };
+    // the scene note's own package (`places` aside), as plain lists
+    const packageOf = (nfm) => {
+      const out = { people: [], hidden: [], shown: [], things: [], maps: refs(nfm.maps), handouts: refs(nfm.handouts), backdrop: refs(nfm.backdrop)[0] || '' };
+      for (const p of targets(nfm.entities).map((t) => index.resolve(t)).filter(Boolean)) (isPerson(p) ? out.people.push(personOf(p)) : out.things.push(p));
+      // `hidden`: people in the scene the players are not shown (the Stage saves them here)
+      for (const p of targets(nfm.hidden).map((t) => index.resolve(t)).filter(Boolean)) {
+        out.hidden.push(p);
+        if (!out.people.some((x) => x.note === p)) out.people.push(personOf(p));
+      }
+      // a hub place's `shown`: people the scene hides at every place, revealed at this one (the Stage saves them here)
+      out.shown = targets(nfm.shown).map((t) => index.resolve(t)).filter(Boolean);
+      return out;
+    };
+    const uniqBy = (list, keyOf) => { const seen = new Set(); return list.filter((x) => { const k = keyOf(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
+    const keyFor = (notePath) => `sn-${crypto.createHash('sha1').update(String(notePath)).digest('hex').slice(0, 8)}`;
+
+    // The Plan's `### Scene N: ...` headings, paired with the beats in order, so a Handouts row's "Scene 2" finds its beat.
+    const norm = (t) => normalise(String(t).replace(/^\s*scene\s+\d+\s*:\s*/i, '').replace(/\((?:hub|routing)\)/gi, '').replace(/\[\[([^\]|]*)\|?([^\]]*)\]\]/g, (_m, a, b) => b || a));
+    const numbers = new Map(); // beat key -> the number in its heading
+    const headings = [];
+    for (const m of String(body).matchAll(/^###\s+(.*?)\s*#*\s*$/gm)) {
+      const n = /^\s*scene\s+(\d+)\b/i.exec(m[1]);
+      if (n) headings.push({ n: Number(n[1]), text: m[1], link: (pt.links(m[1])[0] || null) });
+    }
+    const taken = new Set();
+    for (const h of headings) {
+      const b = beats.find((x) => !taken.has(x.key) && ((h.link && x.sceneNote && index.resolve(h.link) === x.sceneNote) || norm(h.text) === norm(x.title)));
+      if (b) { taken.add(b.key); numbers.set(b.key, h.n); }
+    }
+    const rowsFor = (b) => handoutsRead.handouts.filter((h) => String(h.scene || '').split(/[,;&]|\band\b/i).some((tok) => {
+      const t = tok.trim();
+      if (!t) return false;
+      const link = pt.links(t)[0];
+      if (link && b.sceneNote && index.resolve(link) === b.sceneNote) return true;
+      const num = /^scene\s*(\d+)\s*$/i.exec(t);
+      if (num) return numbers.get(b.key) === Number(num[1]);
+      return norm(t) === norm(b.title);
+    })).map((h) => h.note || h.name).filter(Boolean);
+
+    const out = [];
+    try {
+      for (const b of beats) {
+        const nfm = b.sceneNote ? fmOf(b.sceneNote) : {};
+        const base = packageOf(nfm);
+        const rows = rowsFor(b);
+        const placeBlocks = placesOf(nfm);
+        // A place's block, by the note its key names (the writer keys it by the place's path). A key that names no note
+        // matches a spot of that name with no note; a key that names several notes (an older `[[Quay]]` once a second
+        // Quay was added) matches none, so its shown list lifts no hold anywhere (fail closed).
+        const blockFor = (spot) => {
+          for (const k of Object.keys(placeBlocks)) {
+            const t = pt.links(k)[0] || k;
+            const hit = index.resolve(t);
+            const byName = !hit && !index.isAmbiguous(t) && !spot.note && norm(t) === norm(spot.name);
+            if ((hit && hit === spot.note) || byName) return placeBlocks[k] && typeof placeBlocks[k] === 'object' ? placeBlocks[k] : {};
+          }
+          return {};
+        };
+        const spots = b.spots || [];
+        const hub = spots.length > 1;
+        const whoPeople = (b.who || []).map((w) => personOf(w.note, w.name, w.count || 1));
+        for (const one of hub ? spots : [spots[0] || null]) {
+          const block = hub ? packageOf(blockFor(one)) : { people: [], hidden: [], shown: [], things: [], maps: [], handouts: [], backdrop: '' };
+          const own = hub ? (one.people || []).map((p) => personOf(p)) : (one && one.people && one.people.length ? one.people.map((p) => personOf(p)) : whoPeople);
+          out.push({
+            key: hub ? one.key : b.key,
+            name: hub ? one.name : b.title,
+            beat: b.key,
+            place: hub ? (one.note || null) : ((one && one.note) || b.place || null),
+            made: low(nfm.made_at) === 'table' ? 'table' : 'prep',
+            hub: hub ? b.key : null,
+            contingency: Boolean(b.contingency),
+            // a one-place beat also holds the people the scene note lists (saved at the table), after the Plan's own with their counts
+            people: uniqBy([...own, ...block.people, ...(hub ? base.people.filter((x) => base.hidden.includes(x.note)) : base.people)], (p) => p.note || p.name),
+            // the scene's hidden hold every place but where a place shows them; a place's own hidden always hold
+            hidden: uniqBy([...base.hidden.filter((x) => !block.shown.includes(x)), ...block.hidden], (x) => x),
+            things: uniqBy([...base.things, ...block.things], (x) => x),
+            maps: uniqBy([...base.maps, ...block.maps], (x) => x),
+            handouts: uniqBy([...base.handouts, ...block.handouts, ...(b.handouts || []), ...rows], (x) => x),
+            backdrop: block.backdrop || base.backdrop,
+            sceneNote: b.sceneNote || null,
+            // a scene made at the table and now in the Plan is already a note: the Stage updates it, never makes it again
+            // (a hub's places too, when the next Plan spreads it over several: each saves into the note's place block)
+            ...(b.sceneNote && low(nfm.made_at) === 'table' ? { savedTo: b.sceneNote } : {}),
+            // the scene's treasure (One run sheet, Task 5), read-only on the page: its own Treasure block, then each foe's
+            // hoard by foe (both, whatever foes.js's loot rule keeps for wrap-up)
+            treasure: ownTreasure.get(b.key) || [],
+            hoards: hoardsOf.get(b.key) || [],
+          });
+          // a person's known-as name (the who line's own words, when they differ from the name) and a foe's prep note
+          // (the numbers a beat that cannot fight lacks: foes.js), read-only in Who's here
+          for (const p of out[out.length - 1].people) {
+            const w = p.note ? (b.who || []).find((x) => x.note === p.note) : (b.who || []).find((x) => !x.note && x.name === p.name);
+            if (w && w.knownAs && w.knownAs !== w.name) p.knownAs = w.knownAs;
+            const f = p.note ? (b.foes || []).find((x) => x.note === p.note && x.prepNote) : null;
+            if (f) p.prepNote = f.prepNote;
+          }
+        }
+      }
+      const held = new Set(beats.map((b) => b.sceneNote).filter(Boolean));
+      for (const n of runLong.scenes) {
+        if (held.has(n)) continue;
+        const nfm = fmOf(n);
+        const pk = packageOf(nfm);
+        const nb = noteBeat(n);
+        out.push({
+          key: keyFor(n),
+          name: sceneName(n),
+          beat: null,
+          place: targets(nfm.locations).map((t) => index.resolve(t)).find(Boolean) || pk.things.find((p) => typeOf(p) === 'location') || null,
+          made: low(nfm.made_at) === 'table' ? 'table' : 'prep',
+          hub: null,
+          contingency: false,
+          people: pk.people,
+          hidden: pk.hidden,
+          things: pk.things,
+          maps: pk.maps,
+          handouts: pk.handouts,
+          backdrop: pk.backdrop,
+          sceneNote: n,
+          // the scene note read as a Plan beat is (beats.js, foes.js): its prep text, GM notes, Treasure and foes' hoards
+          noteBeat: nb ? nb.beat : null,
+          treasure: nb ? nb.treasure : [],
+          hoards: nb ? nb.hoards : [],
+          savedTo: n, // a carried-over scene is already a note: the Stage updates it, never makes it again
+        });
+      }
+    } catch (err) {
+      warnings.push({ kind: 'scenes-unreadable', note: null, text: `the run sheet's scenes could not all be read (${firstLine(err.message)})` });
+    }
+    return out;
+  }
+
+  // A carried-over scene note read by the same parsers a Plan's `### [[Scene note]]` beat is read by (beats.js readBeats,
+  // foes.js foesFor), for the details panel only: its warnings are the Plan's business, not this note's, so none are kept.
+  // Null when it does not read as one beat.
+  function noteBeat(n) {
+    try {
+      const read = readBeats(`## Planned Scenes\n\n### [[${n.replace(/\.md$/i, '')}]]\n`, index);
+      const nb = read.beats.length === 1 ? read.beats[0] : null;
+      if (!nb || nb.sceneNote !== n) return unreadable(n, 'it does not read as one scene');
+      const treasure = nb.treasure.map((t) => ({ key: t.key, text: t.text, box: t.box }));
+      const r = foesFor(nb, index, new Set(), carried, sides, sys, [nb]);
+      return { beat: nb, treasure, hoards: r.hoards };
+    } catch (err) {
+      return unreadable(n, firstLine(err.message));
+    }
+  }
+  // one warning per carried-over scene note that gives the details nothing (it prints in `gma table`)
+  function unreadable(n, why) {
+    warnings.push({ kind: 'scene-unreadable', note: n, text: `a carried-over scene could not be read for its details (${why}): its prep text, treasure and GM notes do not show` });
+    return null;
+  }
+
   // If you run long: never above the chapter. The chapter folder is the chapter note's folder,
   // else the nearest folder above the Plan holding a Sessions folder; the vault root is never one.
   function readRunLong() {
@@ -851,7 +1097,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
 function runSheetSettings({ vaultPath, deps } = {}) {
   const read = readSettings({ vaultPath, deps });
   const values = read.values || {};
-  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), oneSection: readOneSection(values, read.origins || {}) };
+  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), countsAfterSeconds: readCountsAfter(values) };
 }
 
 module.exports = { readRunSheet, readSheet, completeness, runSheetSettings };

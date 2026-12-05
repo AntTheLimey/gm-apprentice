@@ -18,7 +18,10 @@ const CSS_DIR = path.join(__dirname, '..', 'css');
 const read = (...p) => lf(fs.readFileSync(path.join(...p), 'utf8'));
 const tohitCss = () => read(CSS_DIR, 'tohit.css');
 const styleCss = () => read(CSS_DIR, 'style.css');
-const gmCss = () => read(__dirname, '..', 'lib', 'run-sheet', 'web', 'gm.css');
+// the page's tokens live in page-base.css, which the run sheet links first
+const gmCss = () => read(__dirname, '..', 'lib', 'run-sheet', 'web', 'page-base.css');
+// the dialog's box mapping lives in fight.css (the fight's styles); the tokens it maps are page-base.css's
+const fightCss = () => read(__dirname, '..', 'lib', 'run-sheet', 'web', 'fight.css');
 const squash = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').trim();
 // Every style rule in a sheet, at any depth, with the at-rule preludes it sits under.
 function rules(css, under = []) {
@@ -93,7 +96,7 @@ test('every variable css/tohit.css reads is defined on the GM page, light and da
   const darkSet = definedUnder(gm, ':root[data-theme="dark"]', null);
   // the box's mapping: one rule on the dialog's .tohit, each variable another of the page's
   const map = {};
-  for (const r of rules(gm)) {
+  for (const r of rules(fightCss())) {
     if (!r.selectors.some((s) => /\.tohit$/.test(s)) || r.under.length) continue;
     for (const m of r.body.matchAll(/(--[\w-]+)\s*:\s*var\(\s*(--[\w-]+)\s*\)/g)) map[m[1]] = m[2];
   }
@@ -104,7 +107,7 @@ test('every variable css/tohit.css reads is defined on the GM page, light and da
       assert.ok(set.has(token), `${v}${map[v] ? ` (mapped to ${token})` : ''} is not defined in the GM page's ${mode} tokens`);
     }
   }
-  assert.ok(defined(gm, (s) => /\.tohit$/.test(s)).size === 8);
+  assert.ok(defined(fightCss(), (s) => /\.tohit$/.test(s)).size === 8);
 });
 
 test("the server's .tohit.th-narrow copy holds the 780 px block's declarations, rule for rule", () => {

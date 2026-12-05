@@ -169,6 +169,24 @@
                 }
               }
             },
+            "counts_after_seconds": {
+              "description": "How long something must stay on the players' screen before the record counts it as shown",
+              "default": 5,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 60
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*\\d+\\s*$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "row_damage_box": {
               "description": "Whether each fight row on the run sheet keeps the type-in damage box (`-12`, `9 cut skull`, `f-3`) beside its HP. Off, damage and healing go in the acting panel's Damage / healing controls",
               "default": false,
@@ -185,22 +203,7 @@
                 }
               ]
             },
-            "one_section": {
-              "description": "Whether the run sheet's middle shows one section at a time, the one picked in the left rail. Off, it is one long scroll of every section, and the rail jumps within it",
-              "default": true,
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "string",
-                  "pattern": "^\\s*(?:[tT][rR][uU][eE]|[yY][eE][sS]|[oO][nN]|[fF][aA][lL][sS][eE]|[nN][oO]|[oO][fF][fF])\\s*$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
+            "one_section": {}
           }
         },
         "stale_after_sessions": {
@@ -213,7 +216,7 @@
             },
             {
               "type": "string",
-              "pattern": "^\\s*-?\\d+\\s*$"
+              "pattern": "^\\s*\\d+\\s*$"
             },
             {
               "type": "null"
@@ -231,7 +234,7 @@
             },
             {
               "type": "string",
-              "pattern": "^\\s*-?\\d+(\\.\\d+)?\\s*$"
+              "pattern": "^\\s*\\d+(\\.\\d+)?\\s*$"
             },
             {
               "type": "null"
@@ -270,7 +273,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -287,7 +290,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -328,7 +331,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+(\\.\\d+)?\\s*$"
+                  "pattern": "^\\s*\\d+(\\.\\d+)?\\s*$"
                 },
                 {
                   "type": "null"
@@ -345,7 +348,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -362,7 +365,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+(\\.\\d+)?\\s*$"
+                  "pattern": "^\\s*\\d+(\\.\\d+)?\\s*$"
                 },
                 {
                   "type": "null"
@@ -379,7 +382,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+(\\.\\d+)?\\s*$"
+                  "pattern": "^\\s*\\d+(\\.\\d+)?\\s*$"
                 },
                 {
                   "type": "null"
@@ -476,7 +479,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+(\\.\\d+)?\\s*$"
+                  "pattern": "^\\s*\\d+(\\.\\d+)?\\s*$"
                 },
                 {
                   "type": "null"
@@ -1357,7 +1360,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1374,7 +1377,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1391,7 +1394,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1408,7 +1411,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1573,7 +1576,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1692,7 +1695,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1709,7 +1712,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1726,7 +1729,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1743,7 +1746,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1760,7 +1763,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1777,7 +1780,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1794,7 +1797,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1811,7 +1814,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1911,7 +1914,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -1928,7 +1931,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+(\\.\\d+)?\\s*$"
+                  "pattern": "^\\s*\\d+(\\.\\d+)?\\s*$"
                 },
                 {
                   "type": "null"
@@ -2662,7 +2665,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -2678,7 +2681,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -2694,7 +2697,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -2710,7 +2713,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -2869,7 +2872,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -2947,7 +2950,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -2963,7 +2966,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -2979,7 +2982,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -2995,7 +2998,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -3011,7 +3014,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -3027,7 +3030,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -3043,7 +3046,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -3059,7 +3062,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -3138,7 +3141,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+\\s*$"
+                  "pattern": "^\\s*\\d+\\s*$"
                 },
                 {
                   "type": "null"
@@ -3154,7 +3157,7 @@
                 },
                 {
                   "type": "string",
-                  "pattern": "^\\s*-?\\d+(\\.\\d+)?\\s*$"
+                  "pattern": "^\\s*\\d+(\\.\\d+)?\\s*$"
                 },
                 {
                   "type": "null"

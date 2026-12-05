@@ -64,8 +64,10 @@ const SCHEMAS = {
     const limits = {};
     if (e.min !== undefined) limits.minimum = e.min;
     if (e.max !== undefined) limits.maximum = e.max;
-    // The reader also takes a number written as text; limits are described for the number form.
-    const text = e.integer ? '^\\s*-?\\d+\\s*$' : '^\\s*-?\\d+(\\.\\d+)?\\s*$';
+    // The reader also takes a number written as text; limits are described for the number form, and the text form takes
+    // no minus sign where the least is 0 or more (PRENTICE review 7: the grace time's text allowed -3).
+    const sign = e.min !== undefined && e.min >= 0 ? '' : '-?';
+    const text = e.integer ? `^\\s*${sign}\\d+\\s*$` : `^\\s*${sign}\\d+(\\.\\d+)?\\s*$`;
     return { anyOf: [{ type: e.integer ? 'integer' : 'number', ...limits }, { type: 'string', pattern: text }] };
   },
   list: () => ({ type: 'array', items: stringOrNumber }),

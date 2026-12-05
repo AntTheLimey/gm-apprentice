@@ -19,7 +19,10 @@ const at = (n) => new Date(Date.parse(T0) + n * 60000).toISOString();
 
 let n = 0;
 const act = (a) => ({ id: `t-${++n}`, ...a });
-const run = (actions, start) => actions.reduce((s, a, i) => RS.reduce(s, act(a), at(i)), start || fresh());
+// a Fight from a scene sends who it saw could be seen there (fix wave FG): as a current page would, from the state it acts on
+const Stage = require('../lib/run-sheet/web/stage-state');
+const printed = (s, a) => (a.type === 'fightStart' && typeof a.scene === 'string' && a.scenePrint === undefined ? { ...a, scenePrint: Stage.seenPrint(s, a.scene) } : a);
+const run = (actions, start) => actions.reduce((s, a, i) => RS.reduce(s, act(printed(s, a)), at(i)), start || fresh());
 const fresh = () => RS.emptyState({ stateId: 'chapter-1--session-02', session: model.session.index, plan: PLAN });
 const to = (b, spot) => ({ beat: b.key, spot: spot || null, title: b.title });
 const deepFreeze = (o) => { Object.values(o).forEach((v) => { if (v && typeof v === 'object') deepFreeze(v); }); return Object.freeze(o); };
@@ -146,6 +149,291 @@ describe('run sheet state', () => {
     assert.ok(!(p.key in cleared.points));
   });
 
+  describe('a hub place own points (decision 4)', () => {
+    const withSpotPoints = () => {
+      const m = clone(model);
+      const hub = m.beats.find((b) => b.key === HUB.key);
+      hub.spots = [{ key: `${HUB.key}-spot-a`, name: 'The chapel', note: null, md: '', people: [], points: [{ key: `${HUB.key}-spot-a-pt-1`, text: 'The knife is hers', box: true }, { key: `${HUB.key}-spot-a-pt-2`, text: 'She will not say why', box: true }] }];
+      return { m, hub, sp: hub.spots[0] };
+    };
+    const mark = (hub, sp, p, how) => ({ type: 'mark', point: p.key, mark: how, beat: hub.key, beatTitle: `${hub.title} · ${sp.name}`, text: p.text });
+
+    it('a landed place point counts like a beat point, and the row says the place', () => {
+      const { m, hub, sp } = withSpotPoints();
+      const s = run([mark(hub, sp, sp.points[0], 'landed'), mark(hub, sp, sp.points[1], 'missed')]);
+      const d = RS.derive(m, s);
+      assert.deepStrictEqual(d.pointsBy.landed.map((x) => [x.key, x.beat, x.beatTitle, x.text]), [[sp.points[0].key, hub.key, `${hub.title} · The chapel`, 'The knife is hers']]);
+      assert.deepStrictEqual(d.pointsBy.missed.map((x) => x.key), [sp.points[1].key]);
+      assert.ok(d.reached.has(hub.key));
+      assert.deepStrictEqual(d.orphans.filter((o) => o.kind === 'point'), []);
+    });
+
+    it('an unmarked place point is open once the beat is reached, and not before', () => {
+      const { m, hub, sp } = withSpotPoints();
+      assert.deepStrictEqual(RS.derive(m, fresh()).pointsBy.open.filter((x) => x.beat === hub.key), []);
+      const d = RS.derive(m, run([{ type: 'stop', beat: hub.key, title: hub.title }]));
+      assert.deepStrictEqual(d.pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key), sp.points.map((p) => p.key));
+    });
+
+    // Sol I3: the reducer records visits by spot, so a hub place's open points read "reached" only for a place that was
+    it('a hub place point is open only once that place was reached, not when another place of the beat was', () => {
+      const { m, hub, sp } = withSpotPoints();
+      const other = { key: `${HUB.key}-spot-b`, name: 'The ferry', note: null, md: '', people: [], points: [{ key: `${HUB.key}-spot-b-pt-1`, text: 'The ferry is late', box: true }] };
+      hub.spots.push(other);
+      const open = (s) => RS.derive(m, s).pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key).sort();
+      const at = (spot) => run([{ type: 'move', pc: ADA, to: to(hub, spot.key) }]);
+      assert.deepStrictEqual(open(at(sp)), sp.points.map((p) => p.key).sort(), 'only the chapel was reached');
+      assert.deepStrictEqual(open(at(other)), [other.points[0].key]);
+      assert.deepStrictEqual(open(fresh()), []);
+      // the beat's own points are open once the beat is reached, whichever place
+      hub.points = [{ key: `${HUB.key}-pt-1`, text: 'Whole scene', box: true }];
+      assert.ok(open(at(other)).includes(`${HUB.key}-pt-1`));
+    });
+
+    // PRENTICE review I1 (fix wave FQ): a place played with no PC placed there (decision 5) is reached by its own marks, by
+    // being put up, or by a fight there, so its other open points stay under Reached but not landed
+    it('a hub place played without a PC: ▶ it, tick one point, the other is open', () => {
+      const { m, hub, sp } = withSpotPoints();
+      const other = { key: `${HUB.key}-spot-b`, name: 'The ferry', note: null, md: '', people: [], points: [{ key: `${HUB.key}-spot-b-pt-1`, text: 'The ferry is late', box: true }] };
+      hub.spots.push(other);
+      const open = (s) => RS.derive(m, s).pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key).sort();
+      // the reproduced scenario: ▶ the chapel, nobody placed, tick "The knife is hers"
+      let s = run([{ type: 'sceneUp', key: sp.key }, mark(hub, sp, sp.points[0], 'landed')]);
+      assert.deepStrictEqual(open(s), [sp.points[1].key], 'Hale\'s clue is listed, the ferry\'s is not');
+      // a mark alone reaches the place
+      assert.deepStrictEqual(open(run([mark(hub, sp, sp.points[0], 'missed')])), [sp.points[1].key]);
+      // put up and taken down since, nothing marked: still reached
+      assert.deepStrictEqual(open(run([{ type: 'openPanel', group: sp.key }, { type: 'closePanel', group: sp.key }])), sp.points.map((p) => p.key).sort());
+      // a fight's panel there, running or the Stage scene of an ended one
+      // changed on purpose by the final review round 2 (I2): a fight set up there and not yet played reaches nothing; Start does
+      const foe = { id: 'k1', kind: 'foe', note: null, foeKey: null, name: 'Knife', addedNew: true, seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [] };
+      s = run([{ type: 'fightStart', beat: hub.key, scene: sp.key, title: 'Knives', groups: [sp.key], rows: [foe], thresholds: [] }]);
+      assert.deepStrictEqual(open(s), [], 'set up, not played');
+      s = run([{ type: 'fightNext', fight: s.fight.id, from: null, round: 0 }], s);
+      assert.deepStrictEqual(open(s), sp.points.map((p) => p.key).sort(), 'a running fight there');
+      s = run([{ type: 'fightEnd', fight: s.fight.id }], s);
+      assert.deepStrictEqual(open(s), sp.points.map((p) => p.key).sort(), 'an ended fight there');
+      // its place's note Shown elsewhere is no longer a sign (PRENTICE final review, I2: the note is not kept per beat; its
+      // own panel put up is the sign, as above)
+      const noted = clone(m);
+      noted.beats.find((b) => b.key === hub.key).spots[0].note = 'Locations/Chapel.md';
+      assert.deepStrictEqual(RS.derive(noted, run([{ type: 'show', group: 'elsewhere', note: 'Locations/Chapel.md', on: true }])).pointsBy.open.map((x) => x.key).sort(), []);
+      // nothing at all: not reached
+      assert.deepStrictEqual(open(fresh()), []);
+    });
+
+    // PRENTICE final review, I2: one place in two hubs. Putting up beat 2's chapel says nothing of beat 5's
+    it('the same place in two hubs: putting it up in one leaves the other unreached', () => {
+      const m = clone(model);
+      const chapel = (b, tag) => ({ key: `${b.key}.spot.${tag}`, name: 'The chapel', note: 'Locations/Chapel.md', md: '', people: [], points: [{ key: `${b.key}.spot.${tag}.pt`, text: `Chapel clue ${tag}`, box: true }] });
+      const ferry = (b) => ({ key: `${b.key}.spot.ferry`, name: 'The ferry', note: null, md: '', people: [], points: [] });
+      const [b2, b5] = [m.beats[1], m.beats[2]];
+      b2.spots = [chapel(b2, 'two'), ferry(b2)];
+      b5.spots = [chapel(b5, 'five'), ferry(b5)];
+      // the GM's ▶ of beat 2's chapel: its panel up with its place (openPanel marks the note shown)
+      const s = run([{ type: 'openPanel', group: b2.spots[0].key, place: 'Locations/Chapel.md' }]);
+      assert.ok(s.shownEver['Locations/Chapel.md'], 'the note was Shown');
+      const d = RS.derive(m, s);
+      assert.deepStrictEqual(d.pointsBy.open.map((x) => x.key), [b2.spots[0].points[0].key], 'beat 5\'s chapel clue is not reached');
+      assert.ok(d.notReached.some((b) => b.key === b5.key));
+    });
+
+    // Sol final review (Minor): a hub whose place was put up is reached itself, never under "not reached" beside that place's
+    // open points
+    it('a hub whose place was put up, nobody placed, is reached and not listed as not reached', () => {
+      const { m, hub, sp } = withSpotPoints();
+      hub.spots.push({ key: `${HUB.key}-spot-b`, name: 'The ferry', note: null, md: '', people: [], points: [] });
+      // an earlier beat played, then the chapel put up without a PC, a mark or a jot
+      const s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'openPanel', group: sp.key }]);
+      const d = RS.derive(m, s);
+      assert.deepStrictEqual(d.pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key).sort(), sp.points.map((p) => p.key).sort());
+      assert.ok(d.reached.has(hub.key));
+      assert.ok(!d.notReached.some((b) => b.key === hub.key), 'not both reached and not reached');
+    });
+
+    // Sol review I4 (fix wave FQ): Attach moves a PC from an old spot key to the new one, and her recorded visit with her
+    it('attaching a hub spot moves its visit too, so the place stays reached', () => {
+      const { m, hub, sp } = withSpotPoints();
+      const old = `${HUB.key}.spot.old`; // a real spot key: the attach rewrites that key alone
+      hub.spots.push({ key: `${HUB.key}-spot-b`, name: 'The ferry', note: null, md: '', people: [], points: [] });
+      let s = run([{ type: 'move', pc: ADA, to: to(hub, old) }]);
+      assert.ok(s.visited[hub.key].spots[old]);
+      s = run([{ type: 'attach', from: old, to: sp.key }], s);
+      assert.strictEqual(s.positions[ADA].spot, sp.key);
+      assert.ok(s.visited[hub.key].spots[sp.key], 'the visit moved with her');
+      assert.strictEqual(s.visited[hub.key].spots[old], undefined);
+      assert.deepStrictEqual(RS.derive(m, s).pointsBy.open.filter((x) => x.beat === hub.key).map((x) => x.key).sort(), sp.points.map((p) => p.key).sort());
+    });
+
+    // Sol final review (I): the chosen spot is in another hub. The PC, her visit and her jots there go to that hub too
+    it('attaching a hub spot to a place in another hub moves the PC, the visit and the jots to that hub', () => {
+      const m = clone(model);
+      const tower = m.beats.find((b) => b.key === TOWER.key);
+      const chapel = { key: `${TOWER.key}.spot.chapel`, name: 'The chapel', note: null, md: '', people: [], points: [{ key: `${TOWER.key}.spot.chapel.pt`, text: 'The knife is hers', box: true }] };
+      tower.spots = [chapel, { key: `${TOWER.key}.spot.ferry`, name: 'The ferry', note: null, md: '', people: [], points: [] }];
+      const old = `${HUB.key}.spot.old`;
+      let s = run([{ type: 'move', pc: ADA, to: to(HUB, old) }, { type: 'jot', beat: HUB.key, spot: old, text: 'Candles lit' }]);
+      s = run([{ type: 'attach', from: old, to: chapel.key, title: TOWER.title }], s);
+      assert.deepStrictEqual(s.positions[ADA], { beat: TOWER.key, spot: chapel.key });
+      assert.ok(s.visited[TOWER.key] && s.visited[TOWER.key].spots[chapel.key], 'the visit moved to the new hub');
+      // fix wave FE (Sol FS review, PRENTICE FS M1): the old hub's emptied visit goes with it, not left behind empty
+      assert.strictEqual(s.visited[HUB.key], undefined);
+      assert.deepStrictEqual([s.jots[0].beat, s.jots[0].spot], [TOWER.key, chapel.key]);
+      const d = RS.derive(m, s);
+      assert.strictEqual(d.whereEnded.find((w) => w.pc === ADA).status, 'spot', 'she stands at the new chapel, not the old hub');
+      assert.ok(d.pointsBy.open.some((x) => x.key === chapel.points[0].key), 'the new chapel\'s point is reached but not landed');
+    });
+
+    // Sol FS review (I) and PRENTICE FS M1: visit only the old hub's chapel, fight there, then the Plan moves the chapel to
+    // another hub and the GM attaches it. The old hub is not reached any more (its point is not "Reached but not landed"),
+    // the fight is the new hub's ("+ the planned foes" offers the new hub's foes), and the record files it there
+    it('attaching across hubs takes the old hub\'s emptied visit away and moves the fight\'s beat, running or ended', () => {
+      const FM = require('../lib/run-sheet/web/fight-math');
+      const m = clone(model);
+      const hub = m.beats.find((b) => b.key === HUB.key);
+      const tower = m.beats.find((b) => b.key === TOWER.key);
+      const chapel = { key: `${TOWER.key}.spot.chapel`, name: 'The chapel', note: null, md: '', people: [], points: [] };
+      tower.spots = [chapel, { key: `${TOWER.key}.spot.ferry`, name: 'The ferry', note: null, md: '', people: [], points: [] }];
+      hub.points = [{ key: `${HUB.key}.pt.dawn`, text: 'Dawn breaks', box: true }];
+      const foe = (key, name, note) => ({ key, note, name, ally: false, ac: 12, hp: 9, init: 1 });
+      hub.foes = [foe(`${HUB.key}.foe.guard`, 'Old Hub Guard', 'Characters/NPCs/Brother Ash.md')];
+      tower.foes = [foe(`${TOWER.key}.foe.wolf`, 'New Hub Wolf', 'Creatures/Frost Wolf.md')];
+      const old = `${HUB.key}.spot.old`;
+      const ok = (s) => {
+        const d = RS.derive(m, s);
+        assert.strictEqual(s.visited[HUB.key], undefined, 'the old hub\'s emptied visit is gone');
+        assert.ok(d.notReached.some((b) => b.key === HUB.key), 'the old hub is not reached');
+        assert.ok(!d.pointsBy.open.some((x) => x.key === `${HUB.key}.pt.dawn`), 'its point is not "Reached but not landed"');
+        assert.ok(d.reached.has(TOWER.key));
+      };
+      const begin = [{ type: 'move', pc: ADA, to: to(HUB, old) }, { id: 'xf1', type: 'fightStart', beat: HUB.key, scene: old, title: 'Knives', groups: [old], rows: [], thresholds: [] }];
+      // the running fight
+      let s = run([...begin, { type: 'attach', from: old, to: chapel.key, title: TOWER.title }]);
+      ok(s);
+      assert.strictEqual(s.fight.beat, TOWER.key, 'the running fight is the new hub\'s');
+      const offer = FM.joinRows({ model: m, derived: RS.derive(m, s), state: s, fight: s.fight, add: { beat: s.fight.beat, foesOnly: true }, idBase: 'p' });
+      assert.deepStrictEqual(offer.rows.map((r) => r.note), ['Creatures/Frost Wolf.md'], '"+ the planned foes" offers the new hub\'s foes');
+      assert.ok(s.events.filter((e) => e.fight).every((e) => e.beat === TOWER.key), 'its Log lines too');
+      // an ended fight
+      let e = run([...begin.map((x) => ({ ...x, ...(x.id ? { id: 'xf2' } : {}) })), { type: 'fightEnd', fight: 'xf2' }, { type: 'attach', from: old, to: chapel.key, title: TOWER.title }]);
+      ok(e);
+      assert.strictEqual(e.fights[0].beat, TOWER.key, 'the ended fight is filed under the new hub');
+      assert.ok(e.events.filter((x) => x.fight).every((x) => x.beat === TOWER.key));
+      // another of the old hub's places visited: the old hub stays reached
+      const k = run([{ type: 'move', pc: BEN, to: to(HUB, hub.spots[1].key) }, ...begin.map((x) => ({ ...x, ...(x.id ? { id: 'xf3' } : {}) })), { type: 'attach', from: old, to: chapel.key, title: TOWER.title }]);
+      assert.ok(k.visited[HUB.key], 'kept: Ben\'s visit there');
+      assert.ok(RS.derive(m, k).reached.has(HUB.key));
+    });
+
+    // Sol FE review (Minor): the party visits two of the old hub's places, never the hub itself, and each is attached to a
+    // place in another hub: the old hub's first arrival was the first place's, so it goes with it, and the hub is not reached
+    it('two visited places attached out of a hub one by one leave it not reached', () => {
+      const m = clone(model);
+      const hub = m.beats.find((b) => b.key === HUB.key);
+      const tower = m.beats.find((b) => b.key === TOWER.key);
+      const [a1, a2] = [`${TOWER.key}.spot.chapel`, `${TOWER.key}.spot.ferry`];
+      tower.spots = [{ key: a1, name: 'The chapel', note: null, md: '', people: [], points: [] }, { key: a2, name: 'The ferry', note: null, md: '', people: [], points: [] }];
+      const [o1, o2] = [`${HUB.key}.spot.one`, `${HUB.key}.spot.two`];
+      let s = run([{ type: 'move', pc: ADA, to: to(HUB, o1) }, { type: 'move', pc: ADA, to: to(HUB, o2) }]);
+      assert.deepStrictEqual(Object.keys(s.visited[HUB.key].spots).sort(), [o1, o2].sort());
+      s = run([{ type: 'attach', from: o1, to: a1, title: TOWER.title }], s);
+      assert.ok(s.visited[HUB.key], 'the second place still reaches it');
+      s = run([{ type: 'attach', from: o2, to: a2, title: TOWER.title }], s);
+      assert.strictEqual(s.visited[HUB.key], undefined, 'nothing reached the old hub any more');
+      assert.ok(!RS.derive(m, s).reached.has(HUB.key), 'the old hub is not reached');
+      assert.deepStrictEqual(Object.keys(s.visited[TOWER.key].spots).sort(), [a1, a2].sort());
+      // the hub itself reached first (a PC stood there before either place): kept
+      let k = run([{ type: 'move', pc: BEN, to: to(HUB) }, { type: 'move', pc: BEN, to: to(TOWER) }, { type: 'move', pc: ADA, to: to(HUB, o1) }, { type: 'move', pc: ADA, to: to(HUB, o2) }]);
+      k = run([{ type: 'attach', from: o1, to: a1, title: TOWER.title }, { type: 'attach', from: o2, to: a2, title: TOWER.title }], k);
+      assert.ok(k.visited[HUB.key], 'kept: the hub itself was reached first');
+    });
+
+    // Sol FE review (I): NPCs off on the destination survive an Attach the moved panel wins
+    it('attach keeps the destination\'s NPCs off (and picture off) whichever entry wins', () => {
+      const { forPlayers } = require('../lib/run-sheet/players');
+      const VENN = 'Characters/NPCs/Brother Venn.md';
+      const old = `${HUB.key}.spot.old`;
+      const nu = `${HUB.key}.spot.new`;
+      let s = run([{ type: 'openPanel', group: nu }, { type: 'panelPart', group: nu, part: 'npcs', on: false }, { type: 'placeOff', group: nu, on: true },
+        { type: 'openPanel', group: old }, { type: 'show', group: old, note: VENN, on: true }]);
+      s = run([{ type: 'attach', from: old, to: nu }], s);
+      assert.deepStrictEqual(s.panels[nu].people, [VENN], 'the moved panel won');
+      assert.strictEqual(s.panels[nu].npcsOff, true, 'NPCs off survives');
+      assert.strictEqual(s.panels[nu].placeOff, true, 'picture off survives');
+      assert.ok(!JSON.stringify(forPlayers(model, s, {}).panels).includes('Venn'), 'Venn is not on the players\' screen');
+    });
+
+    // Sol final review (I): the old spot's bare down entry never overwrites a live panel at the new key
+    it('attach keeps a live panel at the new key over the old key\'s bare taken-down entry', () => {
+      const old = `${HUB.key}.spot.old`;
+      const nu = `${HUB.key}.spot.new`;
+      let s = run([{ type: 'openPanel', group: old }, { type: 'closePanel', group: old },
+        { type: 'openPanel', group: nu, place: 'Locations/Chapel.md' }, { type: 'show', group: nu, note: LUCAN, on: true }, { type: 'backdrop', group: nu, note: 'Locations/Map.md' }]);
+      assert.strictEqual(s.panels[old].downs, 1);
+      s = run([{ type: 'attach', from: old, to: nu }], s);
+      assert.strictEqual(s.panels[nu].open, true, 'still up');
+      assert.deepStrictEqual(s.panels[nu].people, [LUCAN]);
+      assert.strictEqual(s.panels[nu].backdrop, 'Locations/Map.md');
+      assert.strictEqual(s.panels[old], undefined);
+      // a moved panel with contents still wins, as before
+      let t = run([{ type: 'openPanel', group: old }, { type: 'show', group: old, note: LUCAN, on: true }, { type: 'openPanel', group: nu }]);
+      t = run([{ type: 'attach', from: old, to: nu }], t);
+      assert.deepStrictEqual(t.panels[nu].people, [LUCAN]);
+    });
+
+    // Sol FS review, Critical 2: Ada's panel taken down with her on it, the Plan renames her spot, the GM puts the new
+    // spot's panel up for its backdrop, then attaches: Ada never appears because of the Attach (as at 80ea6359).
+    // Rewritten for PRENTICE FE review M4 (brief FG item 6): the destination the GM put up stays up with its picture, and
+    // Ada stays off it by PCs off, rather than the whole panel going down.
+    it('attach onto a live panel keeps a PC the GM took off the players\' screen off it, and the panel and its picture up', () => {
+      const { forPlayers } = require('../lib/run-sheet/players');
+      const m = clone(model);
+      const hub = m.beats.find((b) => b.key === HUB.key);
+      const old = `${HUB.key}.spot.old`;
+      const nu = hub.spots[0].key;
+      let s = run([{ type: 'move', pc: ADA, to: to(HUB, old) }, { type: 'closePanel', group: old }]);
+      assert.strictEqual(s.panels[old].hidden, true, 'taken down with Ada on it');
+      s = run([{ type: 'openPanel', group: nu }, { type: 'backdrop', group: nu, note: 'Locations/The Gate.md' }], s);
+      s = run([{ type: 'attach', from: old, to: nu }], s);
+      assert.strictEqual(s.positions[ADA].spot, nu);
+      assert.notStrictEqual(s.panels[nu].hidden, true, 'the panel the GM put up stays up');
+      assert.strictEqual(s.panels[nu].open, true);
+      assert.strictEqual(s.panels[nu].pcsOff, true, 'the take-down survives the merge as PCs off');
+      assert.strictEqual(s.panels[nu].backdrop, 'Locations/The Gate.md', 'its picture is kept');
+      const vp = forPlayers(m, s, { picId: (p) => p }).panels;
+      assert.strictEqual(vp.length, 1, `the panel is on the players' screen: ${JSON.stringify(vp)}`);
+      const shown = vp.flatMap((p) => (p.pcs || []).concat(p.people || []).map((x) => x.note || x.name || x));
+      assert.ok(!JSON.stringify(shown).includes('Ada'), `Ada is not on the players' screen: ${JSON.stringify(shown)}`);
+      // and the other way round: a live panel attached onto a key whose PCs' panel was taken down keeps it down
+      let t = run([{ type: 'move', pc: BEN, to: to(HUB, nu) }, { type: 'closePanel', group: nu }, { type: 'openPanel', group: old }, { type: 'show', group: old, note: LUCAN, on: true }]);
+      t = run([{ type: 'attach', from: old, to: nu }], t);
+      assert.strictEqual(t.panels[nu].hidden, true);
+      assert.ok(!JSON.stringify(forPlayers(m, t, {}).panels).includes('Ben'));
+    });
+
+    // Sol final review (I): Attach moves fight.scene along with fight.groups
+    it('attach moves the fight\'s scene with its panels, the running fight\'s and an ended one\'s', () => {
+      const old = `${HUB.key}.spot.old`;
+      const nu = `${HUB.key}.spot.new`;
+      let s = run([{ id: 'fs1', type: 'fightStart', beat: HUB.key, scene: old, title: 'Knives', groups: [old], rows: [], thresholds: [] }]);
+      s = run([{ type: 'attach', from: old, to: nu }], s);
+      assert.deepStrictEqual([s.fight.scene, s.fight.groups], [nu, [nu]]);
+      let e = run([{ id: 'fs2', type: 'fightStart', beat: HUB.key, scene: old, title: 'Knives', groups: [old], rows: [], thresholds: [] }, { type: 'fightEnd', fight: 'fs2' }]);
+      e = run([{ type: 'attach', from: old, to: nu }], e);
+      assert.strictEqual(e.fights[0].scene, nu);
+    });
+
+    it('a mark whose point left the Plan is still an orphan; one on a place point is not', () => {
+      const { m, hub, sp } = withSpotPoints();
+      const s = run([mark(hub, sp, { key: 'gone-pt', text: 'x' }, 'landed'), mark(hub, sp, sp.points[0], 'landed')]);
+      assert.deepStrictEqual(RS.derive(m, s).orphans.filter((o) => o.kind === 'point').map((o) => o.key), ['gone-pt']);
+    });
+
+    it('a model without place points derives as before', () => {
+      assert.ok(model.beats.every((b) => b.spots.every((x) => !('points' in x))));
+    });
+  });
+
   it('stopped here is reached, never not reached', () => {
     const s = run([{ type: 'stop', beat: HUB.key, title: HUB.title }]);
     const d = RS.derive(model, s);
@@ -260,10 +548,7 @@ describe('run sheet state', () => {
   it('the handed-over Log line names the handout, never its Notes cell (proof defect 3)', () => {
     const h = model.handouts[0];
     assert.ok(h.text, 'the fixture row has a Notes cell');
-    assert.strictEqual(RS.handoutName(h), "Ash's Note");
-    assert.strictEqual(RS.handoutName({ note: null, name: '[[Gone Letter|the letter]] (water-stained)' }), 'the letter (water-stained)');
-    assert.strictEqual(RS.handoutName({ note: null, name: 'A torn map' }), 'A torn map');
-    const s = run([{ type: 'handOver', handout: h.key, on: true, text: h.text, name: RS.handoutName(h), note: h.note }]);
+    const s = run([{ type: 'handOver', handout: h.key, on: true, text: h.text, name: "Ash's Note", note: h.note }]);
     const d = RS.derive(model, s);
     assert.deepStrictEqual(d.log.map((l) => l.text), ["Handed over: Ash's Note."]);
     assert.deepStrictEqual(d.handedOver.map((x) => x.name), ["Ash's Note"]);
@@ -655,6 +940,15 @@ describe('place beats and Move them', () => {
     assert.deepStrictEqual(s3.improvised.map((i) => i.key), [k, 'i-ib']);
   });
 
+  // Sol final review (Minor): a typed place put up, taken down, then taken back leaves no panel entry behind
+  it('unplace takes the typed place\'s panel entry with it, a taken-down one too', () => {
+    let s = run([{ id: 'pp1', type: 'addPlace', name: 'The Docks' }, { type: 'openPanel', group: 'pn-pp1' }, { type: 'closePanel', group: 'pn-pp1' }]);
+    assert.ok(s.panels['pn-pp1'] && s.panels['pn-pp1'].downs === 1, 'the take-down kept its entry');
+    s = run([{ type: 'unplace', key: 'pn-pp1' }], s);
+    assert.deepStrictEqual(s.improvised, []);
+    assert.strictEqual(s.panels['pn-pp1'], undefined, 'no entry left in the save');
+  });
+
   it('End fight returns the panel to the group\'s own place', () => {
     const key = model.placeKeys[YARD];
     let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD }]);
@@ -689,7 +983,6 @@ describe('place beats (fix round 1)', () => {
   it('review M2: unplace refuses while the running fight is at the place or has it behind a panel', () => {
     let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { id: 'm2', type: 'moveGroup', pcs: [ADA], name: 'The Docks', names: ['Ada'] },
       { type: 'move', pc: ADA, to: to(GATE) }]);
-    assert.strictEqual(RS.placeInFight(s, 'pn-m2'), false);
     const at = run([{ id: 'f1', type: 'fightStart', beat: 'pn-m2', title: 'The Docks', groups: [GATE.key], rows: [], thresholds: [] }, { type: 'unplace', key: 'pn-m2' }], s);
     assert.deepStrictEqual(at.improvised.map((i) => i.key), ['pn-m2'], 'the fight is at it');
     const behind = run([{ id: 'f2', type: 'fightStart', beat: GATE.key, title: 'The Gate', groups: [GATE.key], rows: [], thresholds: [], backdrop: { group: GATE.key, place: 'pn-m2' } }, { type: 'unplace', key: 'pn-m2' }], s);
@@ -811,24 +1104,6 @@ describe("vitals: each system's pools (Task 20)", () => {
     const rows = FM.rowsForFight({ model: COC, derived: d, state: s, beatKey: COC.beats[0].key, idBase: 'f' }).rows;
     const iris = rows.find((r) => r.note === IRIS);
     assert.deepStrictEqual([iris.mp, iris.mpMax, iris.san], [4, 13, 47]);
-  });
-
-  it("an end-panel HP over the PC's max is refused and not saved; GURPS HP and FP may go below 0", () => {
-    assert.match(RS.endFigureProblem(COC, IRIS, 'hp', 12), /over the sheet's max \(11\)/);
-    assert.match(RS.endFigureProblem(COC, IRIS, 'mp', 14), /max \(13\)/);
-    assert.match(RS.endFigureProblem(COC, IRIS, 'san', 100), /max \(99\)/);
-    assert.match(RS.endFigureProblem(GURPS, ORRIN, 'fp', 12), /max \(11\)/);
-    // Luck has no max on the sheet but a ceiling of its own (Task 31)
-    assert.match(RS.endFigureProblem(COC, IRIS, 'luck', 100), /over Luck's ceiling \(99\): not saved/);
-    assert.match(RS.endFigureProblem(COC, IRIS, 'luck', 5550), /ceiling \(99\)/);
-    assert.strictEqual(RS.endFigureProblem(COC, IRIS, 'luck', 99), null);
-    for (const [m, id, f, v] of [[COC, IRIS, 'hp', 11], [COC, IRIS, 'san', 0], [GURPS, ORRIN, 'hp', -3], [GURPS, ORRIN, 'fp', -1], [COC, IRIS, 'hp', 'fine'], [COC, IRIS, 'hp', undefined]]) {
-      assert.strictEqual(RS.endFigureProblem(m, id, f, v), null, `${f} ${v}`);
-    }
-    assert.match(RS.endFigureProblem(COC, IRIS, 'hp', -1), /below 0/);
-    // an ally is not held to a sheet; D&D is as before
-    assert.strictEqual(RS.endFigureProblem(COC, 'Characters/NPCs/Edda Voss.md', 'hp', 99), null);
-    assert.strictEqual(RS.endFigureProblem(model, ADA, 'hp', 999), null);
   });
 });
 

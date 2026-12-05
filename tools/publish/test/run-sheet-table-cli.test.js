@@ -269,13 +269,30 @@ describe('gm-publish table: serving', () => {
     assert.strictEqual(q.deps.opened, 1);
   });
 
-  it('no --party serves with the no-party warning counted', async () => {
+  // spec §5.6: the apprentice reads the reader's warnings at the start, so they are printed, one line each
+  it('prints each warning, not a count', async () => {
+    const { readRunSheet } = require('../lib/run-sheet/read');
+    const two = [
+      { kind: 'scene-unread', note: 'Chapters/Chapter 1/Sessions/Session 02/Scenes/The Gate.md', text: 'its frontmatter could not be read, so the scene shows no prep text' },
+      { kind: 'no-party', note: null, text: 'no party was given: the sheet shows no PCs' },
+    ];
+    const a = await start({ vault: vaultCopy() }, { server: { readRunSheet: (...args) => ({ ...readRunSheet(...args), warnings: two }) } });
+    const text = a.lines.join('\n');
+    assert.ok(a.lines.includes('  ⚠ The Gate: its frontmatter could not be read, so the scene shows no prep text'), text);
+    assert.ok(a.lines.includes('  ⚠ no party was given: the sheet shows no PCs'), text);
+    assert.doesNotMatch(text, /prep note/);
+    // none: nothing is said of them
+    const b = await start({ vault: vaultCopy() }, { server: { readRunSheet: (...args) => ({ ...readRunSheet(...args), warnings: [] }) } });
+    assert.ok(!b.lines.some((l) => l.includes('⚠')), b.lines.join('\n'));
+  });
+
+  it('no --party serves with the no-party warning printed', async () => {
     // a Plan with no roster, and no --party: the sheet has no one to put on it
     const vault = vaultCopy();
     const planFile = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Plan.md');
     fs.writeFileSync(planFile, fs.readFileSync(planFile, 'utf8').replace(/^- \*\*\[\[(Ada Moss|Ben Hart)\]\]\*\*.*\r?\n/gm, ''));
     const a = await start({ vault });
-    assert.match(a.lines.join('\n'), /\d+ prep notes? on the page/);
+    assert.ok(a.lines.includes('  ⚠ no party was given: the sheet shows no PCs'), a.lines.join('\n'));
     const res = await fetch(`http://127.0.0.1:${a.port}/api/model`);
     const body = await res.json();
     assert.ok(body.model.warnings.some((w) => w.kind === 'no-party'));

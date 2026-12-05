@@ -136,7 +136,7 @@ class SortTests(unittest.TestCase):
         kinds = {c.name: c.kind for c in migrate.CHECKS}
         for name in ("schema-mirror", "full-mode"):
             self.assertEqual(kinds[name], "removes", name)
-        for name in ("hide-fields-voice",):
+        for name in ("hide-sections-dormant",):
             self.assertEqual(kinds[name], "asks", name)
         for name in ("wrapup-filenames", "templates", "site-repin"):
             self.assertEqual(kinds[name], "bookkeeping", name)

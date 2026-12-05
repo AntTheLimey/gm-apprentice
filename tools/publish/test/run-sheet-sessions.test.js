@@ -243,6 +243,19 @@ describe('run sheet sessions', () => {
     assert.deepStrictEqual(stateFileFor('/v', rec), { file: num, stateId: 'chapter-1--session-3' });
   });
 
+  it('stateFileFor finds a record session\'s state after it was filed into another chapter (#1012)', () => {
+    const dir = copy();
+    const tdir = path.join(dir, '_meta', 'table');
+    fs.mkdirSync(tdir, { recursive: true });
+    // played as Chapter 3's Session 15, filed beside an index in Chapter 2; the restart rebuilds the id from Chapter 2
+    const rec = { index: IDX.c2s1, plan: null, fromRecord: true, number: 15, chapter: 'Chapters/Chapter 2/Chapter 2.md' };
+    fs.writeFileSync(path.join(tdir, 'chapter-3--session-15.json'), JSON.stringify({ filed: { index: IDX.c2s1 } }));
+    assert.deepStrictEqual(stateFileFor(dir, rec), { file: path.join(tdir, 'chapter-3--session-15.json'), stateId: 'chapter-3--session-15' });
+    // its own name wins when present
+    fs.writeFileSync(path.join(tdir, 'chapter-2--session-15.json'), JSON.stringify({ filed: { index: IDX.c2s1 } }));
+    assert.strictEqual(stateFileFor(dir, rec).stateId, 'chapter-2--session-15');
+  });
+
   it('stateFileFor adopts the state whose filed.index is the Plan session, even filed in another chapter', () => {
     const dir = copy();
     const tdir = path.join(dir, '_meta', 'table');
@@ -318,7 +331,7 @@ describe('run sheet sessions', () => {
     const stem = path.basename(IDX.c1s3, '.md');
     const logRel = `${path.dirname(IDX.c1s3)}/${stem} - Table Log.md`;
     const notesRel = `${path.dirname(IDX.c1s3)}/${stem} - Play Notes.md`;
-    const heads = ['Where everyone ended', 'Log', 'Vitals at the end'].map((h) => `## ${h}\n${h === 'Vitals at the end' ? '| Who | HP | Conditions |\n| --- | --- | --- |\n' : ''}`).join('\n');
+    const heads = ['Last placed at the table', 'Log', 'Vitals at the end'].map((h) => `## ${h}\n${h === 'Vitals at the end' ? '| Who | HP | Conditions |\n| --- | --- | --- |\n' : ''}`).join('\n');
     const note = (type, body) => `---\ntype: ${type}\nsession: "[[${stem}]]"\n---\n\n# ${stem}\n\n${body}`;
     fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('status: planned', `status: planned\ndocuments:\n  table_log: "[[${stem} - Table Log]]"\n  play_notes: "[[${stem} - Play Notes]]"`));
     fs.writeFileSync(path.join(dir, logRel), note('session-table-log', heads));

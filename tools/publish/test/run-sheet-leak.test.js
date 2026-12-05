@@ -244,7 +244,9 @@ const PIC = /^\/players\/pic\/[0-9a-f]{20}$/;
 const keys = (o) => Object.keys(o).sort();
 
 function checkShape(view, where) {
-  assert.deepEqual(keys(view), VIEW_KEYS, `${where}: view keys`);
+  // Task 9 added `reminder` on purpose (spec 5.7): only while the GM has an End of night reminder up, its text alone
+  assert.deepEqual(keys(view), 'reminder' in view ? [...VIEW_KEYS, 'reminder'].sort() : VIEW_KEYS, `${where}: view keys`);
+  if ('reminder' in view) assert.ok(keys(view.reminder).join() === 'text' && typeof view.reminder.text === 'string' && view.reminder.text, `${where}: reminder ${JSON.stringify(view.reminder)}`);
   assert.ok(['none', 'n1', 'n2', 'n4', 'n6', 'n8', 'n9'].includes(view.layout), `${where}: layout`);
   for (const p of view.panels) {
     assert.deepEqual(keys(p), 'party' in p ? PARTY_PANEL_KEYS : PANEL_KEYS, `${where}: panel keys`);
@@ -538,7 +540,9 @@ describe('the players\' screen leak test', () => {
         '7': ({ view }) => assert.equal(view.panels[0].order.paused, false),
         '8': ({ view }) => {
           const names = view.panels[0].order.rows.map((r) => r.name);
-          assert.ok(names.includes('Ice Mephit 1') && names.includes('Mephit 2'), names.join(', '));
+          // changed on purpose (final review round 2, C3): the one mephit the players know by name has no number, as the
+          // GM's copy number "1" told them the unseen "Mephit 2" beside it was the other Ice Mephit
+          assert.ok(names.includes('Ice Mephit') && names.includes('Mephit 2') && !names.some((x) => /^Ice Mephit \d/.test(x)), names.join(', '));
         },
         '8b': ({ view }) => {
           const names = view.panels[0].order.rows.map((r) => r.name);
@@ -730,9 +734,11 @@ describe('the players\' screen follows the row\'s side (plan 6a Task 5 / review 
     const v = view(s);
     const r = shown(v, s, MEPHIT, 1);
     assert.deepEqual(keys(r), PC_ROW);
-    assert.equal(r.name, 'Ice Mephit 1');
+    // changed on purpose (final review round 2, C3): the only mephit the players know by name goes unnumbered; its copy
+    // number would say what the unseen one is. 'Ice Mephit 1' is no longer an allowed word on the screen
+    assert.equal(r.name, 'Ice Mephit');
     assert.equal(r.hp, '7341/7341');
-    clean(v, new Set(['Ice Mephit', 'Ice Mephit 1', '7341', 'Brother Venn']), 'a mephit set to ally');
+    clean(v, new Set(['Ice Mephit', '7341', 'Brother Venn']), 'a mephit set to ally');
     // the other mephit is still a foe, numbered by its word
     assert.deepEqual(keys(shown(v, s, MEPHIT, 2)), FOE_ROW);
     // plan 6a fix round 1 / review M3: the copy switched to ally still counts, so the other keeps its number
@@ -802,7 +808,8 @@ describe('the players\' screen follows the row\'s side (plan 6a Task 5 / review 
     s = setSide(s, MEPHIT, 'foe', 1);
     assert.equal((s.sides || {})[MEPHIT], undefined);
     s = act(s, { type: 'seen', fight: s.fight.id, row: rowOf(s, MEPHIT, 1).id, on: true });
-    assert.equal(shown(view(s, m), s, MEPHIT, 1).name, 'Ice Mephit 1', 'the players saw its name');
+    // changed on purpose (final review round 2, C3): its name, unnumbered beside the unseen copy
+    assert.equal(shown(view(s, m), s, MEPHIT, 1).name, 'Ice Mephit', 'the players saw its name');
     s = act(s, { type: 'fightEnd', fight: s.fight.id });
     // the next fight: the reader infers both allies again; neither starts seen from what the players saw
     const id = `p1-${++n}`;
@@ -873,6 +880,106 @@ describe('a place typed tonight (plan 6a Task 7 / Global Constraints (typed plac
     assert.deepEqual([benPanel(view(s2)).caption, benPanel(view(s2)).backdrop], [typed, null]);
     s2 = act(s2, { type: 'fightEnd', fight: 'tp-f' });
     assert.equal(benPanel(view(s2)).caption, before.panels[0].caption);
+  });
+});
+
+// End of night (spec 5.7, Task 9): the one reminder the GM put up reaches the players as the model's own words for it,
+// and nothing else End of night holds does: not the state's copy of the text, not the reminder's id, not where the GM
+// said a PC ended, a note, nor an award.
+describe('End of night on the players\' screen (Task 9)', () => {
+  const RS = require('../lib/run-sheet/web/state');
+  const { endOfNightFor } = require('../lib/run-sheet/end-of-night');
+  const base = readRunSheet(FIXTURE, S.PLAN, { party: S.PARTY });
+  const model = { ...base, endOfNight: endOfNightFor('coc-7e', { houseRules: '- Luck: roll over it to gain 2D10.', leaks: () => false }) };
+  const forbidden = forbiddenList(FIXTURE, base).map((x) => ({ ...x, hit: matcher(x) }));
+  const sandbox = { self: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'players', 'render.js'), 'utf8'), sandbox);
+  const render = sandbox.self.RunSheetPlayersRender.renderPlayers;
+  const view = (s, m = model) => forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId: () => '0'.repeat(20) });
+  let n = 0;
+  const act = (s, a) => RS.reduce(s, { id: `eon-${++n}`, ...a }, new Date(Date.parse('2026-11-20T19:00:00Z') + n * 60000).toISOString());
+  const placed = () => {
+    const gate = model.beats.find((b) => b.title === 'Ashfall Reckoning');
+    return act(RS.emptyState({ stateId: 's', session: 'x', plan: S.PLAN }), { type: 'move', pc: S.NOTES.ADA, to: { beat: gate.key, spot: null, title: gate.title } });
+  };
+  const SECRET = /EONSENTINEL/;
+
+  it("a reminder reaches the players' view as its text only", () => {
+    const s0 = placed();
+    const before = view(s0);
+    assert.ok(!('reminder' in before), 'none until the GM puts one up');
+    for (const r of model.endOfNight.reminders) {
+      // a state saved before the review kept the page's copy of the text: still never sent
+      const s = { ...act(s0, { type: 'remind', item: { id: r.id } }), reminder: { id: r.id, text: `EONSENTINEL-1 ${r.id} the page's copy` } };
+      const v = view(s);
+      checkShape(v, `reminder ${r.id}`);
+      assert.deepEqual(v.reminder, { text: r.text }, 'the model\'s words, never the state\'s');
+      const texts = [JSON.stringify(v), render(v)];
+      for (const t of texts) {
+        assert.doesNotMatch(t, SECRET);
+        assert.ok(!t.includes(`"${r.id}"`), 'no id');
+        for (const x of forbidden) assert.ok(!x.hit(t), `"${x.text}" (${x.why}) reached the players`);
+      }
+      assert.match(render(v), /class="remind"/);
+      // the panels are as they were
+      assert.equal(JSON.stringify({ ...v, reminder: undefined }), JSON.stringify({ ...before, reminder: undefined }));
+      // taken down: the view is the one before
+      assert.deepEqual(view(act(s, { type: 'remind', item: null })), before);
+    }
+    // the House Rules' Luck line is what goes up for Luck
+    assert.equal(view(act(s0, { type: 'remind', item: { id: 'luck', text: '' } })).reminder.text, 'Luck: roll over it to gain 2D10.');
+    // an id the model does not hold, or a system with no reminders, sends nothing
+    assert.deepEqual(view(act(s0, { type: 'remind', item: { id: 'EONSENTINEL-2', text: 'EONSENTINEL-3' } })), before);
+    const dnd = { ...base, endOfNight: endOfNightFor('dnd-5e-2024') };
+    assert.ok(!('reminder' in view(act(s0, { type: 'remind', item: { id: 'luck', text: 'EONSENTINEL-4' } }), dnd)));
+  });
+
+  // Task 9 review, Important 1: the House Rules' Luck line goes through the site's GM-alias rewrite, as the build and the
+  // leak gate read the Overview. A plain link to a withheld NPC, or by a gm_aliases name, read through the model and the
+  // real server, reaches the players as the site prints it: the withheld word, and the NPC's public name.
+  it('a House Rules Luck line naming a withheld NPC or a gm_aliases name reaches the players as the site prints it', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-eon-'));
+    made.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const cfg = path.join(vault, '_meta', 'vault-config.yaml');
+    fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('system: dnd-5e-2024', 'system: coc-7e'));
+    fs.writeFileSync(path.join(vault, 'Campaign Overview.md'), '---\ntype: campaign_overview\n---\n\n## House Rules\n\n- Luck: a blessing from [[Hidden Abbot]] or [[The Pale Courier Two]] restores 1D10.\n');
+    const m = readRunSheet(vault, S.PLAN, { party: S.PARTY });
+    assert.equal(m.endOfNight.reminders[0].text, `Luck: a blessing from ${m.withheldWords.person} or Masked Gilt restores 1D10.`);
+    const picked = pickSession(listSessions(vault), S.SESSION, vault);
+    assert.ok(picked.session, picked.error);
+    const run = createTableServer({ vaultPath: vault, session: picked.session, party: S.PARTY, deps: { delayMs: 20, log: () => {} } });
+    const port = await listenLocal(run.server, 0);
+    try {
+      const st = (await req(port, 'GET', '/api/state')).json;
+      const posted = await req(port, 'POST', '/api/actions', { stateId: st.stateId, base: st.rev, clientId: 'eon', actions: [{ id: 'eon-luck', type: 'remind', item: { id: 'luck' } }] });
+      assert.equal(posted.status, 200, posted.text);
+      const got = await req(port, 'GET', '/api/players/view');
+      assert.equal(got.status, 200);
+      checkShape(got.json, 'the read-path reminder');
+      assert.match(got.json.reminder.text, /Masked Gilt/);
+      for (const t of [got.text, render(got.json)]) {
+        assert.ok(!t.includes('Hidden Abbot'), 'a withheld NPC\'s name');
+        assert.ok(!t.includes('Pale Courier'), 'a gm_aliases name');
+      }
+      // positive control: the GM's own Overview holds both
+      assert.match(fs.readFileSync(path.join(vault, 'Campaign Overview.md'), 'utf8'), /Hidden Abbot.*The Pale Courier Two/);
+    } finally { await run.close(); }
+  });
+
+  it('End of night notes never reach it', () => {
+    const s0 = placed();
+    const before = view(s0);
+    let s = act(s0, { type: 'endSet', where: { [S.NOTES.ADA]: 'EONSENTINEL-5 in the crypt', [S.NOTES.BEN]: 'EONSENTINEL-6' },
+      notes: { [S.NOTES.ADA]: 'EONSENTINEL-7 wounded' }, award: { unit: 'xp', party: 9071, byPc: { [S.NOTES.BEN]: 9072 } } });
+    assert.deepEqual(view(s), before, 'End of night changes nothing on their screen');
+    s = act(s, { type: 'remind', item: { id: 'development', text: 'x' } });
+    const v = view(s);
+    checkShape(v, 'notes and a reminder');
+    for (const t of [JSON.stringify(v), render(v)]) {
+      assert.doesNotMatch(t, SECRET);
+      assert.ok(!t.includes('9071') && !t.includes('9072'), 'no award');
+    }
   });
 });
 
@@ -1781,15 +1888,42 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
 // and the word must never reach the players' view or their stream: not on opening, nor after Move them, Fight here,
 // a jot, or the filing (`gma table-file` faked through deps.runFileLog). Real input in the page, as the sheet's own
 // browser tests do.
-describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)', { skip: browserSkip() }, () => {
+describe('the no-Plan run sheet leaks no Wrap-Up GM Notes to the players (Task 10)', { skip: browserSkip() }, () => {
   const { withPage } = require('./helpers/cdp');
   const { copyRecordFixture } = require('./helpers/record-fixture');
   const { removeFixture } = require('./helpers/systems-fixture');
   const { stateFileFor } = require('../lib/run-sheet/sessions');
   const WORD = 'Quillmoth-Sentinel-4417';
   const S15 = 'Chapters/Chapter 3/Sessions/Session 15';
-  const FESTIVAL = 'Locations/Harbour Festival Grounds.md';
   const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
+  const SP = require('./helpers/stage-page');
+  // one run sheet, Task 4: the run sheet is the Stage. A scene at a place made with + (once the old page's lead card's
+  // Fight here and Where they are's Move them), put up with the whole crew there, by real clicks
+  const sceneAt = async (page, name) => {
+    // the scene list's box takes a typed place (a box with a list, no longer a select)
+    // the place's whole name, as its list offers it (a typed prefix would make a new place)
+    const whole = (await page.evaluate(`(() => { const w = ${JSON.stringify(name.toLowerCase())}; const o = Array.from(document.querySelectorAll('#sceneNewList option')).find((x) => x.value.toLowerCase().startsWith(w)); return o ? o.value : null; })()`));
+    assert.ok(whole, `the list offers ${name}`);
+    await SP.tap(page, '#sceneNew');
+    await page.type(whole);
+    const before = await page.evaluate('window.StageScenes.selected()');
+    await SP.tap(page, '#sceneNewGo');
+    await page.waitFor(`!!document.querySelector('#detail .dhead') && window.StageScenes.selected() !== ${JSON.stringify(before)}`);
+    await SP.tap(page, '#dUp');
+    await page.waitFor('!!document.querySelector("#dDown")');
+    await SP.tap(page, '#dAll');
+    await SP.until(page, 'p.details.crew.every((c) => c.here)');
+    return SP.settled(page);
+  };
+  const fightAndEnd = async (page, look, noWord, where) => {
+    await SP.tap(page, '#dFight');
+    await SP.until(page, 'p.fight && p.saved === "Saved" && p.pending === 0');
+    await look(); noWord(where);
+    await SP.tap(page, '#fEnd');
+    await SP.tap(page, '#fEnd');
+    await SP.until(page, '!p.fight');
+    return SP.settled(page);
+  };
 
   for (const crlf of [false, true]) {
     it(`a secret in the Wrap-Up's GM Notes never reaches /api/players (${crlf ? 'CRLF' : 'LF'})`, { timeout: 120000 }, async () => {
@@ -1847,32 +1981,21 @@ describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)',
         noWord('before the page opens');
 
         await withPage({ width: 1449, height: 762 }, async (page) => {
-          const settled = () => page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === 'Saved' && p.pending === 0 && document.getElementById('where') && p; })()`);
-          await page.goto(`${base}?probe=1`);
-          await settled();
+          await SP.openRunSheet(page, { base: base.slice(0, -1) });
           await look(); noWord('opened');
-          // Fight here at the lead card's place, then end it
-          await page.click(`#coming .lead [data-fplace="${FESTIVAL}"]`);
-          await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
-          await look(); noWord('Fight here');
-          await page.click('#fEnd');
-          await page.click('#fEnd');
-          await page.waitFor(`(() => { const p = ${PROBE}; return p && !p.fight && p; })()`);
-          await settled();
-          // Move them
-          await page.click('#where .wrow input[data-movebox]');
-          await page.type('Marrow');
-          await page.waitFor('document.querySelector("#where [data-movepick]")');
-          await page.key('Enter');
-          await settled();
-          await look(); noWord('Move them');
-          // a jot, which files the session
-          await page.click('#hjot');
+          // Fight at the festival grounds (the lead card's place), then end it
+          await sceneAt(page, 'Harbour Festival');
+          await fightAndEnd(page, look, () => noWord('Fight here'), 'Fight here');
+          // the crew to Marrow Market: a scene there, everyone here
+          await sceneAt(page, 'Marrow');
+          await look(); noWord('the crew moved');
+          // a note, which files the session
+          await SP.tap(page, '#noteIn');
           await page.type('The crew lands at Dock Row.');
           await page.key('Enter');
-          await page.waitFor('/Filed as: Session 15/.test((document.getElementById("rfiled") || {}).textContent || "")');
-          await settled();
-          await look(); noWord('the jot and the filing');
+          await waitFor(() => filed.length === 1, 'the session filed');
+          await SP.settled(page);
+          await look(); noWord('the note and the filing');
           await page.sleep(300);
         });
         assert.equal(filed.length, 1, 'filed once');
@@ -1896,7 +2019,6 @@ describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)',
   it('a withheld NPC and a gm_aliases name on a card reach the players by no route', { timeout: 120000 }, async () => {
     const vault = copyRecordFixture();
     made.push(vault);
-    const SALT = 'Locations/The Salt Inn.md';
     const MOTT = 'Characters/NPCs/Mott Ferrage.md';
     const EWART = 'Characters/NPCs/Ewart Lorrimer.md';
     fs.writeFileSync(path.join(vault, MOTT), '---\nname: Mott Ferrage\ntype: npc\nwithheld: true\nlocation: "[[The Salt Inn]]"\n---\n\nA lamp thief.\n');
@@ -1932,42 +2054,36 @@ describe('the no-Plan sheet leaks no Wrap-Up GM Notes to the players (Task 10)',
         }
       };
       await withPage({ width: 1449, height: 762 }, async (page) => {
-        const settled = () => page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === 'Saved' && p.pending === 0 && document.getElementById('where') && p; })()`);
-        await page.goto(`${base}?probe=1`);
-        await settled();
+        await SP.openRunSheet(page, { base: base.slice(0, -1) });
         await look(); clean('opened');
-        const fightHere = async (where) => {
-          // the button is pressed once it stands still: a drawer just closed by Escape may still be scrolling the page back
-          const at = `(() => { const b = document.querySelector('#where .wrow [data-fplace="${SALT}"]'); if (!b || document.querySelector('#drawer.open')) return null; const r = b.getBoundingClientRect(); return Math.round(r.top) + ':' + scrollY; })()`;
-          await page.waitFor(at);
-          for (let last = null, now = await page.evaluate(at); now !== last; last = now, now = await page.evaluate(at)) await page.sleep(100);
-          await page.click(`#where .wrow [data-fplace="${SALT}"]`);
-          await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === 'Saved' && p.pending === 0 && p; })()`);
-          await look(); clean(where);
+        // a scene at the Salt Inn (the card's place) with the crew there, Fight, then end it
+        await sceneAt(page, 'The Salt');
+        await fightAndEnd(page, look, () => clean('Fight here'), 'Fight here');
+        // Show from Find's note (once the card's link and the drawer's Show). The Stage offers a withheld NPC no Show at
+        // all (stage-find.js showable), where the old page showed him as the withheld word: Mott is opened and refused,
+        // Ewart is Shown by his own name
+        const openNote = async (n, who) => {
+          await SP.tap(page, '#findIn');
+          await page.evaluate('document.activeElement.select()');
+          await page.type(who);
+          await SP.tap(page, `#findRows [data-open="${n}"]`);
+          await SP.until(page, `p.find.open && p.find.open.path === ${JSON.stringify(n)} && p.find.open.loaded`);
         };
-        // Fight here at the card's place (it places the crew there, so Show has a group), then end it
-        await fightHere('Fight here');
-        await page.click('#fEnd');
-        await page.click('#fEnd');
-        await page.waitFor(`(() => { const p = ${PROBE}; return p && !p.fight && p; })()`);
-        await settled();
-        // Show each from the card's link
-        for (const n of [MOTT, EWART]) {
-          await page.click(`#scenes a[data-note="${n}"]`);
-          // the drawer slides in: the button is pressed once it is wholly on screen and still
-          const at = `(() => { const b = document.querySelector('#drawer.open #dshow [data-pshowperson="${n}"]'); if (!b) return null; const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.left >= 0 ? Math.round(r.left) : null; })()`;
-          await page.waitFor(at);
-          for (let last = null, now = await page.evaluate(at); now !== last; last = now, now = await page.evaluate(at)) await page.sleep(100);
-          await page.click(`#dshow [data-pshowperson="${n}"]`);
-          await waitFor(async () => Object.values((await req(port, 'GET', '/api/state')).json.state.panels || {}).some((x) => (x.people || []).includes(n)), `${n} shown`);
-          await page.key('Escape');
-          await look(); clean(`Show ${n}`);
-        }
-        // the shown: Ewart by his own name, Mott only as the withheld word
+        await openNote(MOTT, 'Mott');
+        await page.sleep(500);
+        assert.strictEqual(await page.evaluate('!!document.querySelector("#nvShow")'), false, 'no Show for a withheld NPC');
+        await look(); clean('Mott opened');
+        await openNote(EWART, 'Ewart');
+        await page.waitFor('!!document.querySelector("#nvShow")');
+        await SP.tap(page, '#nvShow');
+        await waitFor(async () => Object.values((await req(port, 'GET', '/api/state')).json.state.panels || {}).some((x) => (x.people || []).includes(EWART)), 'Ewart shown');
+        await look(); clean('Show Ewart');
         const shown = JSON.parse(views[views.length - 1]).panels.flatMap((p) => p.people.map((w) => w.name));
-        assert.ok(shown.includes('Ewart Lorrimer') && shown.length === 2, JSON.stringify(shown));
-        // and a fight there with both on the players' screen
-        await fightHere('Fight here after Show');
+        assert.deepStrictEqual(shown, ['Ewart Lorrimer']);
+        // and a fight there with Ewart on the players' screen
+        await SP.tap(page, '#dFight');
+        await SP.until(page, 'p.fight && p.saved === "Saved" && p.pending === 0');
+        await look(); clean('Fight here after Show');
         await page.sleep(300);
       });
       await look();

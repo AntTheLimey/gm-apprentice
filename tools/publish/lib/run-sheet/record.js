@@ -1,11 +1,15 @@
 'use strict';
-// The Table Log writer: the 17-section body a session's state renders to, and the rewrite of a Table
+// The Table Log writer: the 21-section body a session's state renders to, and the rewrite of a Table
 // Log note around it (skills/shared/session-document-chain.md §3c; the reader is table-log.js).
 // Pure: it reads no file and no clock. The server (step 7) decides when to write and what to keep aside.
 
 const crypto = require('node:crypto');
 const path = require('node:path');
 const RS = require('./web/state');
+const SHOW = require('./web/show');
+const FM = require('./web/fight-math');
+const { fingerprint } = require('./web/stage-state');
+const TH = require('./web/threads');
 const { fenceMask } = require('./plan-text');
 const { vitalsColumns } = require('../shared-lists');
 
@@ -14,13 +18,21 @@ const SIDES_SET = 'Sides set';
 // every known place a PC stood at tonight, linked, in order of first arrival (Task 13 proof: Ant's ruling, a place the
 // players go to becomes visible and published; reveal_scan reads this section)
 const PLACES_WENT = 'Places the party went';
+// The campaign's threads (spec 5.5): those whose people or place stayed on the players' screen past the grace time, or
+// whose "+ Make it a scene" scene did (a hint for wrap-up, never proof), and the GM's Close / Park / Wake clicks, which
+// wrap-up writes to the thread lists.
+const THREADS_IN_PLAY = 'Threads in play tonight';
+const THREAD_MOVES = 'Thread moves';
+// The Stage's scenes made at the table that the GM never saved to the vault; wrap-up offers them as Scene notes.
+const UNSAVED_SCENES = 'Scenes made at the table, not saved';
 // The same list as `TABLE_LOG_SECTIONS` in skills/shared/scripts/vault_write.py; a test compares the two.
 const TABLE_LOG_SECTIONS = [
-  'Where everyone ended', 'Stopped in', 'Points landed',
+  // what was recorded, never an ending (the GM, Session 17): the log never assumes the night was wrapped up
+  'Last placed at the table', 'Last scene up', 'Points landed',
   'Tried and missed', 'Overtaken', 'Reached but not landed',
   'Not reached', 'Changed since play started',
-  'Contingencies that fired', 'Improvised beats', PLACES_WENT,
-  'Unmasked this session', SIDES_SET, 'Handouts handed over', 'Log', 'Loot',
+  'Contingencies that fired', 'Improvised beats', PLACES_WENT, THREADS_IN_PLAY, THREAD_MOVES,
+  'Unmasked this session', SIDES_SET, 'Handouts handed over', UNSAVED_SCENES, 'Log', 'Loot',
   'Vitals at the end', 'Advancement',
 ];
 const VITALS = 'Vitals at the end';
@@ -41,6 +53,10 @@ const lf = (s) => String(s == null ? '' : s).replace(/\r\n?/g, '\n');
 const one = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 const low = (s) => String(s).trim().toLowerCase();
 const TITLES = new Set(TABLE_LOG_SECTIONS.map(low));
+// The first two sections' old headings (Table Logs written before the GM's decision, "never an ending"). Readers accept
+// them; a rewrite replaces them with the new ones, so a log never holds both.
+const OLD_HEADINGS = { 'where everyone ended': 'Last placed at the table', 'stopped in': 'Last scene up' };
+const OLD_TITLES = new Set(Object.keys(OLD_HEADINGS));
 
 // `[[stem]]` when the vault resolves that stem to this very note, else the path without `.md`.
 function linkFor(index) {
@@ -56,13 +72,37 @@ function localTime(iso) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+// The handouts to keep as seen (final review, Important 3): the state's `handedEver` with every handout this write finds
+// up past grace, or null when it adds none. The server keeps it, so a handout the players saw stays in the record when its
+// Plan row goes. The reveal is judged with the hand marks set aside (round 2: a tick by hand hid the reveal from the
+// capture); a tick alone is never kept, as the GM may untick it. Same options as tableLogBody.
+function handedEverNext(model, state, { now, graceMs, backdropSeen } = {}) {
+  const shownOnly = { ...(state || {}), handouts: {}, handedEver: [] };
+  const d = RS.derive(model, shownOnly, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
+  const ever = Array.isArray(state && state.handedEver) ? state.handedEver.filter((h) => h && typeof h === 'object') : [];
+  const have = new Set(ever.map((h) => h.note));
+  const add = d.handedOver.filter((h) => typeof h.note === 'string' && h.note && !have.has(h.note))
+    .map((h) => ({ key: h.key, text: h.text || '', name: h.name || '', note: h.note }));
+  return add.length ? ever.concat(add) : null;
+}
+
 // A section is its heading and its text; an empty one is a bare heading.
 function render(sections) {
   return sections.map(({ title, text }) => (text ? `## ${title}\n\n${text}\n` : `## ${title}\n`)).join('\n');
 }
 
-function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) {
-  const d = RS.derive(model, state);
+// `now` and `graceMs` (spec 5.8, flicking isn't an event): the time it is written and the vault's grace time
+// (`vault.run_sheet.counts_after_seconds`). A place, handout, map, picture or contingency put up counts only once it has
+// stayed on the players' screen that long; the server passes both.
+// `threads`: the server's cached `/api/threads` answer's `threads` (null when none was read tonight: Threads in play then
+// names only the scenes made from a thread, card or clock).
+// `resolve`: the vault index's link resolver (title -> note path), so a thread's bare link names one note (by path).
+// `threadsKept`: the Threads in play tonight lines the Table Log holds now, passed when a threads read failed (`threads`
+// null): they are kept, never erased by a night whose threads could not be read; the lines this state gives join them.
+// `backdropSeen`: the players' view's own decision for a backdrop (players.js backdropJudge), so a picture the screen refuses,
+// or an own place it did not draw (a blank panel), never counts; without it neither a backdrop nor any own place counts.
+function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, graceMs, backdropSeen, threads = null, threadsKept = null, resolve = null } = {}) {
+  const d = RS.derive(model, state, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
   const bullets = (items) => items.map((t) => `- ${t}`).join('\n');
   const sec = {};
   const beatByKey = new Map(d.beats.map((b) => [b.key, b]));
@@ -78,21 +118,46 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
 
   // Everyone left unplaced is "not placed", but only when someone was placed: a GM who touched
   // nothing gets a bare section, never a made-up "everyone at beat 1".
-  const anyPlaced = d.whereEnded.some((w) => w.status !== 'unplaced' || w.text);
-  sec['Where everyone ended'] = bullets(d.whereEnded.filter((w) => anyPlaced).map((w) => {
+  const anyPlaced = d.whereEnded.some((w) => w.status !== 'unplaced' || w.text || w.note);
+  sec['Last placed at the table'] = bullets(d.whereEnded.filter((w) => anyPlaced).map((w) => {
     let at;
     if (w.text) at = one(w.text);
     else if (w.status === 'unplaced') at = 'not placed';
     else if (w.status === 'gone') at = one(w.title);
     else if (w.place) at = `${placeLink(w.place)}${w.spotName ? ` (${one(w.spotName)})` : ''}`;
     else at = one(w.title);
-    return `${link(w.pc)}: ${at}`;
+    // End of night's words (spec 5.7): only what the GM typed is his word. A typed where is marked `(the GM's word)`; the
+    // run sheet's placing, or "not placed", stays a hint even when he added a note (stage-end.js's rule), and the note
+    // goes after it as `the GM's note: ...`, so wrap-up never reads a stale placing as where the GM said the PC ended
+    const note = one(w.note);
+    return `${link(w.pc)}: ${at}${w.text ? " (the GM's word)" : ''}${note ? `; the GM's note: ${note}` : ''}`;
   }));
 
-  sec['Stopped in'] = d.stopped ? bullets([(() => {
+  // The scenes on the players' screen when this was last written, and the GM's own Stop here mark if he made one.
+  const nameOfGroup = (key) => {
+    const scene = state.scenes && state.scenes[key];
+    if (scene && scene.name) return scene.name;
+    // an improvised beat's title is derive's (state.js improTitle): a carried-over scene by its own name (cold drive D2)
+    for (const b of d.beats) {
+      if (b.key === key) return b.title;
+      const spot = (b.spots || []).find((x) => x.key === key);
+      if (spot) return `${b.title} · ${spot.name}`;
+    }
+    const planned = (model.scenes || []).find((x) => x.key === key);
+    if (planned && planned.name) return planned.name;
+    const made = (state.improvised || []).find((x) => x.key === key);
+    return made && made.title ? made.title : key;
+  };
+  // the players' view's own selection (players.js): with a scene shown as its place alone, that panel only (final review)
+  const { groups: allUp } = SHOW.visibleGroups(model, state, { fightGroupKeys: FM.fightGroupKeys });
+  const aloneKey = SHOW.aloneKeyOf(state, allUp.map((g) => g.key));
+  const up = aloneKey ? allUp.filter((g) => g.key === aloneKey) : allUp;
+  const lastUp = up.map((g) => `On the players' screen: ${one(nameOfGroup(g.key))}`);
+  if (d.stopped) {
     const b = beatByKey.get(d.stopped.beat);
-    return `${one(d.stopped.title)}${b && b.place ? ` (${link(b.place)})` : ''}`;
-  })()]) : '';
+    lastUp.push(`Marked "stop here": ${one(d.stopped.title)}${b && b.place ? ` (${link(b.place)})` : ''}`);
+  }
+  sec['Last scene up'] = bullets(lastUp);
 
   const point = (p) => `${one(p.beatTitle)}: ${one(p.text)}`;
   sec['Points landed'] = bullets(d.pointsBy.landed.map(point));
@@ -126,12 +191,24 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   // even if they left, or a fight was fought there (Fight here). reveal_scan reads these links and offers to
   // publish an unpublished place: the players have seen it (Ant, Task 7 fix round 1, review I2).
   const visited = (state && state.visited) || {};
-  // a place put up on the players' screen as its own panel (#914) has been seen too
-  const shown = (state && state.shownEver) || {};
-  const fought = new Set([...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].map((f) => f && f.beat));
-  sec['Improvised beats'] = bullets(d.improvised.map((i) => {
+  // a place put up on the players' screen as its own panel (#914) has been seen too, once it stayed up the grace time
+  // (spec 5.8): a flash is never offered for publishing. shownEver itself stays instant (the players' names, fight naming).
+  const shownEver = (state && state.shownEver) || {};
+  const shown = (note) => Boolean(shownEver[note]) && d.upPastGrace(note);
+  // a fight set up and never fought (Fight here alone, no Start, no combat action) is no fight (final review, Important 2)
+  const allFights = [...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].filter((f) => f && typeof f === 'object');
+  const fought = new Set(allFights.filter(SHOW.fightPlayed).map((f) => f.beat));
+  // A scene made at the table, typed, from a thread or put up from Find, is an idea until it is played (final review,
+  // Important 1: the one test for every improvised scene, not only "+ Make it a scene"'s `tm-`): it counts here only once
+  // a PC stood there, a fight was fought there, or its panel stayed on the players' screen the grace time. Until then it
+  // is only under Scenes made at the table, not saved; wrap-up reads this section as what happened. An `i-` beat is the
+  // old GM page's own "Improvised beat" line, the GM's word that it happened.
+  const grace = graceMs !== undefined ? graceMs : SHOW.GRACE_MS;
+  const played = (i) => String(i.key).startsWith('i-') || Boolean(visited[i.key]) || fought.has(i.key)
+    || SHOW.stayedUp(state, i.key, now, grace);
+  sec['Improvised beats'] = bullets(d.improvised.filter(played).map((i) => {
     if (i.newPlace) return `${NEW_PLACE} ${one(i.title)}`;
-    if (typeof i.place === 'string' && i.place && (visited[i.key] || fought.has(i.key) || shown[i.place])) return placeLink(i.place);
+    if (typeof i.place === 'string' && i.place && (visited[i.key] || fought.has(i.key) || shown(i.place))) return placeLink(i.place);
     return one(i.title);
   }));
   // Places the party went: a Plan beat's place, a hub spot's note, a known place's own beat. A place typed tonight
@@ -156,12 +233,29 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   for (const b of beatByKey.values()) {
     if (!b || b.newPlace) continue;
     for (const note of [b.place, ...(b.spots || []).map((sp) => sp && sp.note)]) {
-      if (typeof note === 'string' && note && shown[note]) went.push({ note, at: typeof shown[note] === 'string' ? shown[note] : '' });
+      if (typeof note === 'string' && note && shown(note)) went.push({ note, at: typeof shownEver[note] === 'string' ? shownEver[note] : '' });
     }
   }
   went.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
   const wentSeen = new Set();
   sec[PLACES_WENT] = bullets(went.filter((x) => !wentSeen.has(x.note) && wentSeen.add(x.note)).map((x) => placeLink(x.note)));
+  // the notes that may have been up: every note the screen clock knows, and every place a panel could have shown
+  const candidates = new Set(Object.keys((state && state.upTimes) || {}).filter((k) => !k.includes('#')));
+  for (const b of d.beats) for (const n of [b.place, ...(b.spots || []).map((sp) => sp && sp.note)]) if (typeof n === 'string' && n) candidates.add(n);
+  for (const sc of scenesOf(state)) if (sc && typeof sc.place === 'string' && sc.place) candidates.add(sc.place);
+  for (const i of d.improvised) if (i && typeof i.place === 'string' && i.place) candidates.add(i.place);
+  sec[THREADS_IN_PLAY] = bullets(TH.inPlay(threads, state, {
+    upPastGrace: d.upPastGrace,
+    sceneUp: (k) => SHOW.stayedUp(state, k, now, grace),
+    candidates: [...candidates],
+    resolve,
+  }));
+  if (!threads && typeof threadsKept === 'string' && threadsKept.trim()) {
+    const kept = threadsKept.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
+    const ours = sec[THREADS_IN_PLAY] ? sec[THREADS_IN_PLAY].split('\n') : [];
+    sec[THREADS_IN_PLAY] = [...kept, ...ours.filter((l) => !kept.includes(l))].join('\n');
+  }
+  sec[THREAD_MOVES] = bullets(TH.moveLines(state && state.threadMoves));
   sec['Unmasked this session'] = bullets(
     d.unmaskedNow.filter((u) => !u.carried).map((u) => `${link(u.note)} as ${one(u.name)}`)
       .concat(d.maskedAgain.map((u) => `${link(u.note)} masked again`)),
@@ -169,8 +263,34 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   sec[SIDES_SET] = bullets(d.sidesSet.map((x) => `${link(x.note)}: ${x.side}`));
   sec['Handouts handed over'] = bullets(d.handedOver.map((h) => (h.note ? link(h.note) : one(h.name || h.text))));
 
+  // Scenes made at the table and never saved (`made: 'table'`, no `savedTo`), each with its package. A table file
+  // from before the Stage has no `scenes`; anything odd reads as nothing, never a throw.
+  const pkg = (list) => (Array.isArray(list) ? list : [])
+    .filter((x) => typeof x === 'string' && x).map((x) => (/\.md$/i.test(x) ? link(x) : one(x)));
+  const scenes = state && state.scenes && typeof state.scenes === 'object' && !Array.isArray(state.scenes) ? Object.entries(state.scenes) : [];
+  sec[UNSAVED_SCENES] = bullets(scenes.filter(([, sc]) => sc && typeof sc === 'object' && sc.made === 'table' && (!sc.savedTo || fingerprint(sc) !== sc.savedRev)).map(([key, sc]) => {
+    const hidden = new Set(pkg(sc.hidden));
+    const parts = [];
+    // a hub's place (`<beat>.spot.<hash>`) saves into the note's block for that place
+    const at = key.includes('.spot.') ? ' at its place' : '';
+    if (typeof sc.savedTo === 'string' && sc.savedTo) parts.push(`already a note, update it${at}: ${one(sc.savedTo)}`);
+    if (typeof sc.place === 'string' && sc.place) parts.push(`place: ${/\.md$/i.test(sc.place) ? link(sc.place) : one(sc.place)}`);
+    // a scene typed by name is a place typed tonight too (final review round 2): said here, so wrap-up offers the Place
+    // with the Scene even when the scene was never played (no `New place:` line under Improvised beats then)
+    else if ((Array.isArray(state.improvised) ? state.improvised : []).some((i) => i && i.key === key && i.newPlace === true)) parts.push('a new place');
+    const people = pkg(sc.people).map((p) => (hidden.has(p) ? `${p} (hidden)` : p));
+    if (people.length) parts.push(`people: ${people.join(', ')}`);
+    if (pkg(sc.pcs).length) parts.push(`PCs: ${pkg(sc.pcs).join(', ')}`);
+    if (pkg(sc.things).length) parts.push(`things: ${pkg(sc.things).join(', ')}`);
+    if (typeof sc.backdrop === 'string' && sc.backdrop) parts.push(`backdrop: ${one(sc.backdrop)}`);
+    const name = one(sc.name) || '(unnamed scene)';
+    return parts.length ? `${name}; ${parts.join('; ')}` : name;
+  }));
+
   // the GM's "Took back" line stays on the page: the Table Log keeps no trace of an add that never was
-  sec.Log = bullets(d.log.filter((l) => !l.tookBack).map((l) => `${timeOf(l.at)} ${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}`));
+  // the lines of a fight set up and never fought stay out: it did not happen
+  const unfought = new Set(allFights.filter((f) => !SHOW.fightPlayed(f)).map((f) => f.id));
+  sec.Log = bullets(d.log.filter((l) => !l.tookBack && !(l.fid != null && unfought.has(l.fid))).map((l) => `${timeOf(l.at)} ${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}`));
 
   sec.Loot = bullets(d.loot.map((l) => `${l.item ? link(l.item) : one(l.text)} to ${who(l.to)}`));
 
@@ -199,10 +319,26 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime } = {}) 
   sec[VITALS] = rows.length ? `${vitalsHead(cols)}\n${rows.join('\n')}` : '';
 
   // Each non-empty line the GM typed is one bullet, so a typed `## ` never makes a section.
-  sec.Advancement = bullets(lf(d.advancement).split('\n').map((l) => l.trim()).filter(Boolean));
+  // End of night's award box (spec 5.7): the party's amount for every PC, a PC's own amount over it, one line a PC;
+  // an older state's typed text is kept below, a line a bullet
+  const award = d.award;
+  const awarded = [];
+  if (award) {
+    const unit = award.unit === 'cp' ? 'cp' : 'XP';
+    const byPc = award.byPc && typeof award.byPc === 'object' ? award.byPc : {};
+    const num = (v) => typeof v === 'number' && Number.isFinite(v);
+    const pcs = (model.pcs || []).map((p) => p.note);
+    for (const pc of [...pcs, ...Object.keys(byPc).filter((k) => !pcs.includes(k))]) {
+      const n = num(byPc[pc]) ? byPc[pc] : num(award.party) ? award.party : null;
+      if (n !== null) awarded.push(`${link(pc)}: ${n} ${unit}`);
+    }
+  }
+  sec.Advancement = bullets([...awarded, ...lf(d.advancement).split('\n').map((l) => l.trim()).filter(Boolean)]);
 
   return render(TABLE_LOG_SECTIONS.map((title) => ({ title, text: sec[title] || '' })));
 }
+
+const scenesOf = (state) => (state && state.scenes && typeof state.scenes === 'object' && !Array.isArray(state.scenes) ? Object.values(state.scenes) : []);
 
 // A section's text without the blank lines round it; a first line's indent is kept (an indented
 // code block or a nested bullet means something).
@@ -230,8 +366,8 @@ function isTableLog(fileText) {
   return !!m && /^type:\s*["']?session-table-log["']?\s*$/m.test(m[1]);
 }
 
-// The note with its 17 sections replaced by `body`: the frontmatter, everything above the first `##`
-// and any `##` section that is not one of the 17 (kept after Advancement, in order) stay as they are.
+// The note with its 21 sections replaced by `body`: the frontmatter, everything above the first `##`
+// and any `##` section that is not one of the 21 (kept after Advancement, in order) stay as they are.
 function rewriteTableLog(fileText, body) {
   if (!isTableLog(fileText)) {
     const e = new Error('not a Table Log note (type: session-table-log): not written');
@@ -240,15 +376,16 @@ function rewriteTableLog(fileText, body) {
   }
   const crlf = /\r\n/.test(fileText);
   const { head, sections } = split(fileText);
-  const own = sections.filter((s) => !TITLES.has(low(s.title)));
+  const own = sections.filter((s) => !TITLES.has(low(s.title)) && !OLD_TITLES.has(low(s.title)));
   let out = `${head.replace(/\s+$/, '')}\n\n${lf(body).trim()}\n`;
   if (own.length) out += `\n${render(own)}`;
   return crlf ? out.replace(/\n/g, '\r\n') : out;
 }
 
-// The file's 17-section body, normalised: LF, trimmed, in file order. What a hash is taken over.
+// The file's 21-section body, normalised: LF, trimmed, in file order. What a hash is taken over. An old heading is
+// still part of the body, as written, so a log written before the rename hashes as the server last wrote it.
 function recordBodyOf(fileText) {
-  return render(split(fileText).sections.filter((s) => TITLES.has(low(s.title)))).trim();
+  return render(split(fileText).sections.filter((s) => TITLES.has(low(s.title)) || OLD_TITLES.has(low(s.title)))).trim();
 }
 
 const bodyHash = (body) => crypto.createHash('sha1').update(lf(body).trim()).digest('hex');
@@ -263,6 +400,11 @@ function isEmptySkeleton(body) {
   });
 }
 
+// Whether a body gives a session note a reason to be filed: anything but the "On the players' screen" lines of Last scene up,
+// which the log writes for what was up when something else happened (a placement, a mark), never as the first thing.
+const SCREEN_LINE = /^[ \t]*[-*][ \t]+On the players' screen:.*$/gm;
+const worthFiling = (body) => !isEmptySkeleton(lf(body).replace(SCREEN_LINE, ''));
+
 // True when the file's body is not what the server last wrote and holds something: copy it aside first.
 function needsBackup(fileText, recordHash) {
   const b = recordBodyOf(fileText);
@@ -270,4 +412,5 @@ function needsBackup(fileText, recordHash) {
   return bodyHash(b) !== recordHash;
 }
 
-module.exports = { TABLE_LOG_SECTIONS, SIDES_SET, PLACES_WENT, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, needsBackup, linkFor, timeOf: localTime };
+module.exports = {
+  handedEverNext, TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, THREADS_IN_PLAY, THREAD_MOVES, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, worthFiling, needsBackup, linkFor, timeOf: localTime };

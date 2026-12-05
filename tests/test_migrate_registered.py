@@ -18,8 +18,8 @@ REPO = Path(__file__).resolve().parent.parent
 
 # (registry, name, the fields of the registered check that are pinned)
 REGISTERED = [
-    (ms.SITE_CHECKS, "hide-fields-voice",
-     {"release": "1.11.2", "band": 2, "choices": ("hide-add:",)}),
+    (ms.SITE_CHECKS, "hide-sections-dormant",
+     {"release": "1.12.8", "band": 2, "choices": ("hide-add:",)}),
 ]
 
 

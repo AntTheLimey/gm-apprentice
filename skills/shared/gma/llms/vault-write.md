@@ -12,7 +12,7 @@ gma vault-write <vault> <command> ...
 | Argument | Value | Help |
 |---|---|---|
 | `<vault>` |  | the vault folder |
-| `<command>` | `wrapup-new`, `wrapup-add`, `wrapup-settle`, `story`, `npc-story`, `status`, `threads`, `log`, `timeline`, `session-new`, `play-notes-new`, `export-new`, `table-log-new`, `resolve`, `promote-plan`, `chapter-new`, `scene-new`, `scene-paused`, `scene-played`, `prop-new`, `prop-hand`, `plan`, `npc-merge`, `entity-new`, `batch` |  |
+| `<command>` | `wrapup-new`, `wrapup-add`, `wrapup-settle`, `story`, `npc-story`, `status`, `threads`, `log`, `timeline`, `session-new`, `play-notes-new`, `export-new`, `table-log-new`, `resolve`, `promote-plan`, `chapter-new`, `scene-new`, `scene-paused`, `scene-played`, `scene-package`, `prop-new`, `prop-hand`, `plan`, `npc-merge`, `entity-new`, `batch` |  |
 
 Example: `gma vault-write "<vault>" wrapup-add "<wrap-up>" --write`
 <!-- END GENERATED -->
@@ -477,7 +477,48 @@ Several writes at once: put this as a '=== scene-new ...' block in `gma vault-wr
 | `--chapter` | `CHAPTER` | the chapter the scene belongs to |
 | `--title` | `TITLE` | the scene's title |
 | `--set-piece` |  | give the scene a folder of its own |
+| `--step-name` |  | a note already has the title's name: use the first free '<title> - Scene', '<title> - Scene 2'... instead of refusing |
 | `--folder` | `FOLDER` | a sub-folder of the chapter, e.g. Side_Adventures/The Audition |
+| `--write` |  | write it (default: preview) |
+<!-- END GENERATED -->
+
+<!-- BEGIN GENERATED: gma vault-write scene-package -->
+add a scene's package to its note
+
+```text
+gma vault-write <vault> scene-package --scene SCENE [options]
+```
+
+```text
+Reads JSON on stdin: {locations, entities, maps, handouts,
+backdrop, made_at, also_here, hidden, unhide, name} (names or
+paths; also_here: with no note, added to the Situation line).
+Adds the links the scene lacks as [[Stem]] (a picture as
+[[file.png]], or [[Folder/file.png]] for one in a folder);
+never removes, but unhide takes its people off hidden (with
+--place, off the place's; one the scene hides goes in the
+place's shown, so it stays hidden at the others). A list is
+written in block form (items kept verbatim; a flow list or a
+comment on its key is not kept). An existing backdrop is kept
+unless --replace-backdrop. A note sharing its name with
+another keeps its folder in the link ([[Folder/Name]]).
+Refused, nothing written: a field it writes using a YAML
+anchor or alias, or in a shape it cannot rewrite (a list as
+>- or | text, one value, or over several lines), or a result
+the run sheet's own reader (the publish tool's) cannot read or
+reads with a value lost. name: the name shown, when it is not
+the file name (set once). --place puts entities, hidden,
+maps, handouts and backdrop in places["[[Place]]"] instead
+of the top level.
+
+Several writes at once: put this as a '=== scene-package ...' block in `gma vault-write <vault> batch FILE`.
+```
+
+| Argument | Value | Help |
+|---|---|---|
+| `--scene` | `SCENE` | the scene note's name, or its vault-relative path |
+| `--place` | `PLACE` | a hub scene's place note |
+| `--replace-backdrop` |  | set the backdrop even when the note has another (default: the one there is kept) |
 | `--write` |  | write it (default: preview) |
 <!-- END GENERATED -->
 
@@ -734,7 +775,8 @@ block, a scene's Situation, Starts it and If-table),
 WRAPUP]' (rows 'export spelling<TAB>vault spelling': each is
 replaced in every other block; --wrapup adds the Name
 Conflicts table) and 'sheet PC-NOTE KEY=VALUE...' (no body:
-the PC's vitals, hp=41 hit-dice=1/5, into the Stat Sheet's own
+the PC's vitals, hp=41 hit-dice=1/5, or an award, xp=+300,
+into the Stat Sheet's own
 cells by the publish tool's writers; a key with no row is a
 WARNING; `gma publish sheet set --help` lists the keys). A body
 line starting

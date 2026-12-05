@@ -185,6 +185,35 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   const depth = (p) => chain(p).length;
   const deepest = (places) => places.slice().sort((a, b) => depth(b) - depth(a))[0] || null;
   const placesIn = (text) => uniq(pt.links(text).map((t) => index.resolve(t)).filter(isPlace));
+  // Where a Location line puts them (cold drive D3: Dead End's "on [[Dinon I]], in [[Perihelion]], at [[Sweat & Silicon]] in
+  // [[Ward 17]]" put the crew on the planet): the most specific place its first sentence names, by the vault's place
+  // hierarchy (`parent_location`): a place another named place sits inside is dropped, then the deepest is taken, the
+  // last named on a tie (a line names the widest first). A place they came "from" is not where they are. A first sentence
+  // naming no place gives way to the whole line's places, read the same way.
+  const whereIn = (text) => {
+    const t = String(text || '');
+    // the first sentence end outside a link and after no short title ("St.", "Mr.", "Lt.")
+    let firstSentence = t;
+    for (const m of t.matchAll(/[.!?]\s+(?=[A-Z\[*_])/g)) {
+      const before = t.slice(0, m.index);
+      if ((before.match(/\[\[/g) || []).length !== (before.match(/\]\]/g) || []).length) continue;
+      if (m[0][0] === '.' && /(?:^|[\s(])(?:St|Mr|Mrs|Ms|Dr|Lt|Capt|Col|Gen|Sgt|Rev|No|Mt|Ft)$/.test(before)) continue;
+      firstSentence = before;
+      break;
+    }
+    const linked = (s) => [...s.matchAll(/(\bfrom\s+(?:the\s+)?)?\[\[([^\]|#]+)[^\]]*\]\]/gi)];
+    // a place they came "from", anywhere in the line, is never where they are: no fallback brings it back (final review,
+    // Important 4: "On the road from [[The Salt Inn]]" put the crew back at the inn)
+    const left = new Set(linked(t).filter((m) => m[1]).map((m) => index.resolve(m[2].trim())).filter(Boolean));
+    const at = (s) => uniq(linked(s).filter((m) => !m[1]).map((m) => index.resolve(m[2].trim())).filter((p) => isPlace(p) && !left.has(p)));
+    let places = at(firstSentence);
+    if (!places.length) places = at(t);
+    if (!places.length) places = placesIn(t).filter((p) => !left.has(p));
+    const inner = places.filter((p) => !places.some((q) => q !== p && chain(q).slice(1).includes(p)));
+    let best = null;
+    for (const p of inner) if (!best || depth(p) >= depth(best)) best = p;
+    return best;
+  };
   // The notes `text` names, each at its first place (Task 11b, F2 and F10): a link to one of `wanted` (by its type), or a
   // name of `cands` ({ note, whole: names said whole, any case; single: words said whole, case kept }). The longest
   // match wins: a name inside a longer match, a link or another note's longer name, is dropped, so "Corvin" is not named
@@ -243,8 +272,8 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
 
   let header;
   if (given.played) header = `${label}: played${shortDate(given.playDate) ? ` ${shortDate(given.playDate)}` : ''}, not wrapped up yet`;
-  else if (!wrapUp) header = `${label}, no Plan: there is no record yet`;
-  else header = `${label}, no Plan: built from ${afterSession.label}'s Wrap-Up`;
+  else if (!wrapUp) header = `${label}: from the record, none written yet`;
+  else header = `${label}: built from ${afterSession.label}'s Wrap-Up`;
 
   // Last time
   const recap = sectionText(wrapBody, 2, /^(?:narrative )?recap$/i);
@@ -257,7 +286,7 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   const gm = sectionText(wrapBody, 2, /^gm notes$/i) || wrapBody;
   const worldText = stripComments(sectionText(gm, 3, /^world state$/i));
   const locItems = labelRaw(worldText, 'Location');
-  const worldLoc = placesIn(locItems.join('\n'))[0] || null;
+  const worldLoc = whereIn(locItems.join('\n'));
   // the In-game date's items, one per line (fix round 1): never joined into one sentence
   const dateItems = labelRaw(worldText, 'In-game date');
   const date = dateItems.join('\n');
@@ -281,13 +310,13 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   const byPc = {};
   for (const pc of pcNotes) {
     const val = index.has(pc) ? pt.label(nl(index.read(pc).body), 'Location') : '';
-    byPc[pc] = isPlaceholder(val) ? null : (placesIn(val)[0] || null);
+    byPc[pc] = isPlaceholder(val) ? null : whereIn(val);
   }
   const whereNow = { place: null, text: '', from: null, byPc };
   // The latest wrapped-up session's Table Log (`after`), never tonight's: tonight's own positions live in the state, which
   // survives a restart and a played-not-wrapped reopen (Task 8 fix round 2). This is where the crew starts tonight.
   const logNote = tableLogOf(index, given.after || null).log;
-  const logPlaces = logNote ? placesIn(sectionText(nl(index.read(logNote).body), 2, /^where everyone ended$/i)) : [];
+  const logPlaces = logNote ? placesIn(sectionText(nl(index.read(logNote).body), 2, /^(?:last placed at the table|where everyone ended)$/i)) : [];
   // Task 11b, F8: then the first place the Handoff links (a place it says they came "from" is where they were, not where
   // they are), and the PC notes last, only when the record says nothing of where they are: a World State Location in
   // words ("the party has walked down") is newer than any PC note, so it never falls back to a stale one. Nor does a PC
@@ -349,7 +378,9 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
         return re.test(raw) || pt.links(raw).some((t) => index.resolve(t) === place);
       }).sort();
     }
-    return { title: clock, clock, word: found ? found.word : null, place, people, hits, schedule: [], md: h };
+    // the title reads as a heading: a clock the wrap-up wrote mid-sentence ("the post-festival gridlock...") starts capital
+    const title = typeof clock === 'string' ? clock.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : clock;
+    return { title, clock, word: found ? found.word : null, place, people, hits, schedule: [], md: h };
   }
 
   // Possible scenes: the open items of the last Wrap-Up (rounds 8 and 9). Cards come only from Unresolved Threads, NPCs
@@ -429,7 +460,15 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
     const n = index.resolve(t.trim());
     return n ? nameOf(n) : t;
   });
-  const firstFive = (md) => stripMd(linkWords(md)).split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
+  // A card with no person or note to name it is titled by its own words (cold drive: "Watchers on the crew: two" read as a
+  // cut-off title): a bold lead the line gives itself ("**Watchers on the crew:** two figures..."), else its first clause,
+  // a long one cut at eight words with "…", so a title never ends mid-thought without saying so.
+  const ownTitle = (md) => {
+    const lead = /^\s*\*\*([^*]+?):\s*\*\*/.exec(nl(md)) || /^\s*\*\*([^*]+?)\*\*:/.exec(nl(md));
+    if (lead && stripMd(linkWords(lead[1])).trim()) return stripMd(linkWords(lead[1])).trim();
+    const words = stripMd(linkWords(md)).split(/[,;:!?](?=\s|$)|\.(?=\s+[A-Z]|$)|\s[—–]\s/)[0].split(/\s+/).filter(Boolean);
+    return words.length <= 10 ? words.join(' ') : `${words.slice(0, 8).join(' ')}…`;
+  };
   // A card's id is its items' words; two cards with the same words (one line in two sections) take their sections too, and
   // a repeat within one section its place among them, so every id is its own and the same on every read (CodeRabbit #895).
   const used = new Set();
@@ -458,7 +497,7 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
       const top = sorted.length ? sorted.filter((x) => x[1] === sorted[0][1]) : [];
       const best = top.find((x) => x[0] === grp.joinedOn) || top[0];
       title = nameOf(best ? best[0] : grp.joinedOn);
-    } else title = firstFive(grp.items[0].md);
+    } else title = ownTitle(grp.items[0].md);
     return {
       id: idOf(grp),
       title,

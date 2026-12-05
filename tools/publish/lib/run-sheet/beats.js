@@ -11,6 +11,7 @@
 const pt = require('./plan-text');
 const fate = require('../fate');
 const { stemOf } = require('./notes');
+const { nameList, gmAliasList } = require('../processor');
 const { beatKeys, itemKeys } = require('./keys');
 const { playAsOf } = require('./people-from-notes');
 const { parseWikilink } = require('../wikilink');
@@ -227,6 +228,7 @@ function readBeats(planBody, index) {
     b.who.forEach((w, j) => { w.key = whoKeys[j]; });
     const spotKeys = itemKeys(b.key, 'spot', b.spots.map((s) => s.note || s.name));
     b.spots.forEach((s, j) => { s.key = spotKeys[j]; });
+    for (const s of b.spots) if (s.points) { const ks = itemKeys(s.key, 'pt', s.points.map((x) => x.text)); s.points.forEach((x, j) => { x.key = ks[j]; }); }
     const arrKeys = itemKeys(b.key, 'arrive', b.arrivals.map((a) => a.text));
     b.arrivals.forEach((a, j) => { a.key = arrKeys[j]; });
     for (const [field, kind, textOf] of [['points', 'pt', (x) => x.text], ['treasure', 'loot', (x) => x.text], ['ifs', 'if', (x) => x.do]]) {
@@ -237,7 +239,7 @@ function readBeats(planBody, index) {
   // Keys first in each object, in the model's field order.
   const ordered = beats.map((b) => ({
     key: b.key, title: b.title, contingency: b.contingency, sceneNote: b.sceneNote, place: b.place, placeText: b.placeText, placeFrom: b.placeFrom,
-    spots: b.spots.map((s) => ({ key: s.key, name: s.name, note: s.note, md: s.md, people: s.people })),
+    spots: b.spots.map((s) => ({ key: s.key, name: s.name, note: s.note, md: s.md, people: s.people, ...(s.points ? { points: s.points.map((x) => ({ key: x.key, text: x.text, box: x.box })) } : {}) })),
     situation: b.situation, startsIt: b.startsIt, readAloud: b.readAloud, gmNotes: b.gmNotes,
     complications: b.complications, trigger: b.trigger, then: b.then,
     who: b.who.map((w) => ({ key: w.key, note: w.note, name: w.name, knownAs: w.knownAs, count: w.count, wants: w.wants, playAs: w.playAs, dead: w.dead })),
@@ -631,6 +633,51 @@ function readBeats(planBody, index) {
       return out;
     };
     const points = listOf('Points to land');
+    // A place's own Points to land: `**Points to land** (at <place>)` and its bullets. They go on the place whose
+    // name matches exactly once "at/in/by", "the" and case are set aside, never on the beat; a heading that names
+    // no place of this scene, or has no bullets, is left as read before (in extra), never dropped or guessed at.
+    const placeKey = (n) => String(n || '').toLowerCase().replace(/[\u2019']/g, "'").replace(/^(?:at|in|by)\s+/, '').replace(/^the\s+/, '').replace(/\s+/g, ' ').trim();
+    // A name as the reader shows it (an underscored stem reads with spaces), then placeKey's words.
+    // Only a real note extension (`.md`) is a file's: a full stop inside a name is the name's ("St. Mary's Chapel", Sol
+    // review I3), never an extension to cut.
+    const nameWords = (n) => placeKey(String(n || '').trim().replace(/\.md$/i, '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim());
+    // The names a place answers to: as its bullet names it, and (when it links a note) the note's own name, stem and aliases.
+    const namesOfSpot = (sp) => {
+      const out = [nameWords(sp.name)];
+      if (sp.note && index.has(sp.note)) {
+        const fm = index.read(sp.note).fm || {};
+        out.push(nameWords(stemOf(sp.note)), nameWords(index.nameOf(sp.note)));
+        for (const a of [...nameList(fm.aliases), ...gmAliasList(fm)]) out.push(nameWords(a));
+      }
+      return out.filter(Boolean);
+    };
+    // A heading's place: a `[[link]]` (its note, and the words it shows) or plain words (the note they resolve to, if any).
+    const headOf = (raw) => {
+      const text = String(raw || '').trim().replace(/^(?:at|in|by)\s+/i, '');
+      const lm = text.match(/^\[\[([^\]]+)\]\]$/);
+      if (lm) {
+        const l = linkParts(lm[1]);
+        return { note: index.resolve(l.target), words: [nameWords(l.display), nameWords(l.name)].filter(Boolean) };
+      }
+      return { note: index.resolve(text), words: [nameWords(text)].filter(Boolean) };
+    };
+    lines.forEach((line, i) => {
+      if (fenced[i]) return;
+      const m = line.match(/^\*\*Points to land:?\*\*[ \t]*\(([^)]*)\)[ \t]*$/i);
+      if (!m) return;
+      const head = headOf(m[1]);
+      if (!head.note && !head.words.length) return;
+      const hits = spots.filter((x) => (head.note && head.note === x.note) || namesOfSpot(x).some((n) => head.words.includes(n)));
+      if (hits.length !== 1) return;
+      let end = i;
+      let j = i + 1;
+      while (j < lines.length && isBlank(lines[j])) j++;
+      for (; j < lines.length && !fenced[j] && (/^[-*+]\s/.test(lines[j]) || (/^\s+\S/.test(lines[j]) && end > i)); j++) end = j;
+      if (end === i) return;
+      const items = offset(pt.bullets(lines.slice(i + 1, end + 1).join('\n')), i + 1);
+      hits[0].points = (hits[0].points || []).concat(items.map((x) => ({ text: x.text, box: x.box })));
+      claim(i, end);
+    });
     const treasure = listOf('Treasure');
     const ifs = [];
     for (const b of blocksOf('If the players')) {

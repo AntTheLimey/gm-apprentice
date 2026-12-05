@@ -5,10 +5,11 @@
 // keeps its name, reads as `{}` and is marked unreadable; a sub-folder that cannot be listed is
 // left out; pictures that cannot be listed give no portraits.
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { scanAllNotes, scanAttachments } = require('../scanner');
 const { parseNote } = require('../frontmatter');
-const { nameList, gmAliasList, portraitBasename, strippedLines } = require('../processor');
+const { nameList, gmAliasList, portraitBasename, strippedLines, noteSecretNames, unmaskedNameUnread } = require('../processor');
 const { canonicalNfc, nfcLookupTable } = require('../unicode');
 const { readSettings } = require('../settings/read');
 const { readerFrom } = require('../vault-reader');
@@ -21,6 +22,7 @@ const LEFT_OUT_DIRS = ['_Templates', '_meta', '_archive', 'node_modules', ...WOR
 const LEFT_OUT = new Set(LEFT_OUT_DIRS.map((d) => d.toLowerCase()));
 
 const toPosix = (p) => p.split(path.sep).join('/');
+const PICTURE_FILE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 const isLeftOut = (rel) => rel.split('/').slice(0, -1).some((seg) => seg.startsWith('.') || LEFT_OUT.has(seg.toLowerCase()));
 const stemOf = (rel) => path.posix.basename(rel, path.posix.extname(rel));
 // A name shown for a note with none of its own: its stem with underscores as spaces (`Harmonische_Wachter`).
@@ -51,6 +53,27 @@ function ownName(fm, body) {
     if (name) return name;
   }
   return '';
+}
+
+// The name a person or place goes up by (cold drive D1): its own (`ownName`), else its file's name as words, as the player
+// site titles a page with no name (Canticle's and Dead End's PC notes carry neither `name:` nor a heading, and the players'
+// screen put Freddy and Six up as "someone"). `named` says the players may see it: only a disguise keeps a file's name
+// back (a note with a secret name, `gm_aliases` or `unmasked_name`, or a true face: its file may be named for who he
+// really is; or a title the strip chain hid), so it stays unnamed and goes up by the withheld word. A withheld note is the caller's to hold back.
+// A title the strip chain hid (final review, Critical 1: `Secret_Regent.md` headed `# Secret Regent` in a gm-only block)
+// is the note's real name, and its file may carry the same words. The rule (round 3, made structural): any H1-like text
+// anywhere in the raw note, inside or outside comments, fences, `%%` or gm-only blocks, at a line start or after
+// whitespace, `>`, `-->` or `%%`, keeps the file's name back. A `## Section` never counts, and a hidden marker with no H1 in it
+// does not either (Freddy's gm-only notes, Six's comment). Only ever a refusal.
+const RAW_H1 = /(^|[^#\w])#(?!#)[ \t]+\S/;
+const rawHasTitle = (body) => RAW_H1.test(String(body || ''));
+function shownName(fm, body, rel) {
+  const own = ownName(fm, body);
+  if (own) return { name: own, named: true };
+  const f = fm || {};
+  const disguised = noteSecretNames(f).length > 0 || unmaskedNameUnread(f) !== null || nameList(f.unmasked_portrait).length > 0
+    || rawHasTitle(body);
+  return { name: stemName(rel), named: !disguised };
 }
 
 function wikiTarget(value) {
@@ -232,6 +255,54 @@ function buildIndex(vaultPath, { deps } = {}) {
   };
   const keyOf = (target) => canonicalNfc(wikiTarget(target)).replace(/\.md$/i, '');
 
+  // A picture's one identity (Codex C2, PRENTICE M1): the file's real path (links followed, each part as the disk
+  // spells it, so `_attachments/PLATE.png` on a disk that ignores case is `_attachments/plate.png`), vault-relative,
+  // when it is a regular picture file inside the vault and not in a folder the reader skips; else null. The Keeper
+  // index, the players' view and the picture route all name a picture by this, so no spelling slips between them.
+  let realVault;
+  const identities = new Map();
+  const identity = (abs) => {
+    if (identities.has(abs)) return identities.get(abs);
+    let out = null;
+    try {
+      if (realVault === undefined) realVault = rd.realpath(vaultPath);
+      const real = rd.realpath(abs);
+      const rel = path.relative(realVault, real);
+      if (rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel) && fs.statSync(real).isFile()) {
+        const posix = toPosix(rel);
+        if (PICTURE_FILE.test(posix) && !isLeftOut(posix)) out = posix;
+      }
+    } catch { out = null; }
+    identities.set(abs, out);
+    return out;
+  };
+  // Every picture file in the vault (skipped folders included; `identity` refuses those), as [lowercase NFC vault
+  // path, absolute path], listed once per index: for partial-path embeds (`picturesFor`).
+  let pictureList = null;
+  const allPictures = () => {
+    if (pictureList) return pictureList;
+    pictureList = [];
+    const walk = (dir, rel) => {
+      let entries;
+      try { entries = rd.readdir(dir); } catch { return; }
+      for (const e of entries) {
+        const full = path.join(dir, e.name);
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) { if (e.name !== '.git' && e.name !== 'node_modules') walk(full, r); }
+        else if (PICTURE_FILE.test(e.name)) pictureList.push([canonicalNfc(r).toLowerCase(), full]);
+      }
+    };
+    walk(vaultPath, '');
+    return pictureList;
+  };
+  // A vault path (`./` and `a/../` folded) as an absolute one, or null when it leaves the vault.
+  const inVault = (rel) => {
+    const n = path.posix.normalize(rel);
+    if (!n || n === '.' || n === '..' || n.startsWith('../') || path.posix.isAbsolute(n)) return null;
+    return path.join(vaultPath, ...n.split('/'));
+  };
+  const cleanName = (name) => String(name == null ? '' : name).trim().replace(/\\/g, '/');
+
   const self = {
     resolve(target) {
       if (target === null || target === undefined) return null;
@@ -313,15 +384,60 @@ function buildIndex(vaultPath, { deps } = {}) {
       }
       return page.shownName;
     },
-    // The picture an embed names (`rook.png`, `Pictures/rook.png`), vault-relative, or null: one in the
-    // pictures folder by its name, else a vault path that is there. Never a folder the reader skips.
+    // The picture a name or vault path names, as its one identity (above), or null. A path with a folder
+    // (`Pictures/rook.png`, `./Pictures/rook.png`, `./rook.png` for one at the root, as the Stage lists it) is that file
+    // exactly (Codex I1: never a same-named picture in the pictures folder); a bare name (`rook.png`) is resolved as the published site resolves it (one source, no drift):
+    // the one in the pictures folder by its name, else one at the vault's root. Never a folder the reader skips.
     picture(name) {
-      const n = String(name == null ? '' : name).trim().replace(/\\/g, '/').replace(/^\/+/, '');
-      if (!n || !/\.(jpe?g|png|webp|gif|svg|avif)$/i.test(n) || n.split('/').includes('..')) return null;
-      const hit = attached()[path.posix.basename(n)];
-      let rel = hit ? toPosix(path.relative(vaultPath, hit.sourcePath)) : null;
-      if (!rel && rd.exists(path.join(vaultPath, ...n.split('/')))) rel = n;
-      return rel && !isLeftOut(rel) ? rel : null;
+      const raw = cleanName(name);
+      const n = raw.replace(/^\/+/, '');
+      if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return null;
+      const norm = path.posix.normalize(n);
+      // qualified as written (`./plate.png`, `/plate.png`, `Maps/../plate.png`): that file exactly, never by name
+      if (!raw.includes('/')) {
+        const hit = attached()[norm];
+        if (hit) return identity(hit.sourcePath);
+      }
+      return self.pictureAt(norm);
+    },
+    // The picture file at exactly this vault path, as its identity, or null: no lookup by name. Find lists each file
+    // by this (PRENTICE M4), so a root `plate.png` is listed as itself, never as a same-named attachment.
+    pictureAt(rel) {
+      const n = cleanName(rel).replace(/^\/+/, '');
+      if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return null;
+      const abs = inVault(n);
+      return abs ? identity(abs) : null;
+    },
+    // Every picture an embed in note `from` might mean, as identities: the file by its vault path and by its path
+    // from the note's folder (`./plate.png`, `../_attachments/x.png`: a Markdown image is read from its note's folder,
+    // and both readings are held, fail closed). A bare name (no folder once `./` is folded) also means the file at
+    // the root and the one in the pictures folder by its name, all of them at once (Codex C2, PRENTICE I1): `picture`
+    // and the site can each open a different one, so holding only one would serve the other. A name with a folder
+    // never falls back to its bare name (Codex minor): a stale `Old Maps/plate.png` holds no unrelated `plate.png`; with no
+    // exact file it holds every file whose path ends with it, as Obsidian opens a partial path.
+    // The Keeper's hold reads embeds through this, so an embed is held as every file it could open.
+    picturesFor(name, from) {
+      const n = cleanName(name);
+      if (!n || !PICTURE_FILE.test(n) || n.includes('\0')) return [];
+      const out = new Set();
+      const dir = typeof from === 'string' ? path.posix.dirname(from) : '.';
+      const add = (abs) => { const id = abs ? identity(abs) : null; if (id) out.add(id); };
+      const vaultRel = n.replace(/^\/+/, '');
+      add(inVault(vaultRel));
+      if (!n.startsWith('/')) add(inVault(path.posix.join(dir, n)));
+      const norm = path.posix.normalize(vaultRel);
+      if (!norm.includes('/')) {
+        const hit = attached()[norm];
+        if (hit) add(hit.sourcePath);
+        const named = self.picture(norm);
+        if (named) out.add(named);
+      } else if (!out.size && !norm.startsWith('../')) {
+        // Obsidian opens a partial path (`Maps/plate.png`) as any file whose path ends with it
+        // (`World/Maps/plate.png`): with no exact file, every such file is held (fail closed)
+        const tail = `/${canonicalNfc(norm).toLowerCase()}`;
+        for (const [low, abs] of allPictures()) if (low.endsWith(tail)) add(abs);
+      }
+      return [...out];
     },
     // The note's portrait picture, vault-relative, or null. A portrait the frontmatter names that no
     // picture the reader sees matches warns `no-portrait` on that note. `field` names another
@@ -336,7 +452,8 @@ function buildIndex(vaultPath, { deps } = {}) {
       if (!name) return null;
       const hit = attached()[name];
       const rel = hit ? toPosix(path.relative(vaultPath, hit.sourcePath)) : null;
-      if (rel && !isLeftOut(rel)) return rel;
+      const id = hit ? identity(hit.sourcePath) : null;
+      if (id) return id;
       const lacks = field === 'portrait' ? 'no portrait on the sheet' : 'the Unmask has no face';
       warn('no-portrait', p, rel
         ? `its ${field} ${name} is in a folder the reader skips: ${lacks}`
@@ -347,4 +464,4 @@ function buildIndex(vaultPath, { deps } = {}) {
   });
 }
 
-module.exports = { buildIndex, stemOf, stemName, ownName };
+module.exports = { buildIndex, stemOf, stemName, ownName, shownName };

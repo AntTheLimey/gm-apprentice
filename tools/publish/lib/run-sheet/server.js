@@ -38,18 +38,23 @@ const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
+const { searchVault, pictureFiles, keeperNote } = require('./search');
+const { keeperPictures, pickable, listedPath } = require('./keeper-pictures');
+const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
+const { readTableLog } = require('./table-log');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
-const { forPlayers } = require('./players');
-const { tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, linkFor } = require('./record');
+const { forPlayers, backdropJudge } = require('./players');
+const { tableLogBody, handedEverNext, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor, THREADS_IN_PLAY } = require('./record');
 const { isWithheld } = require('../processor');
 const RS = require('./web/state');
+const SHOW = require('./web/show');
 const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
 const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
-const { SIDES, HEX, PRESETS, SITE_TOOL_FROM, readSideColours } = require('./side-colours');
-const { readSettings } = require('../settings/read');
+const { SITE_TOOL_FROM } = require('./side-colours');
+const { createPlayersDoor } = require('./players-door');
 const { systemFor } = require('./systems');
 const { pcTohit, typedTohit, servedCss } = require('./tohit');
 const { weaponsFileOf, weaponSource, levelsIn } = require('./weapons');
@@ -64,6 +69,8 @@ const PICTURE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'ima
 // What every players' route answers on any error: never the error's own words.
 const UNAVAILABLE = { error: 'unavailable' };
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+// the players' page alone: the same, but the sheet's own page may frame it (the Stage's Preview mirror)
+const CSP_PLAYERS = CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
 const RECORD_RETRY_MS = [2000, 5000, 10000, 30000];
 const FILE_LOG_TIMEOUT_MS = 60000;
 // After the timeout's SIGINT (POSIX), the child's time to roll its batch back before SIGTERM; then as long again before SIGKILL.
@@ -174,7 +181,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId });
+      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -200,6 +207,33 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     for (const res of playersClients) res.write(`event: view\ndata: ${text}\n\n`);
   }
 
+  // a picture path as the index resolves it (one vault-relative identity), or null: missing, left out, or an escape
+  const pictureOf = (p) => (lastIndex ? lastIndex.picture(p) : null);
+  const searchPics = new WeakMap(); // the vault's picture files, listed once per index
+  // The Keeper's plates (keeper-pictures.js), worked out once per index and model (the maps the players may be shown
+  // come from the model); never per request. No index yet: nothing is held, and no picture is served either way.
+  const keeperCache = new WeakMap();
+  function keeperOf(idx, model) {
+    if (!idx) return null;
+    const hit = keeperCache.get(idx);
+    if (hit && hit.model === model) return hit.keeper;
+    // the site's own settings decide what a players' map shows; unreadable, no map is shown (as read.js has it)
+    let config = null;
+    try { config = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps: vaultDeps }); } catch { config = null; }
+    const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config,
+      offered: model ? (model.showablePics || []).concat(Object.values(model.docNotes || {}).map((d) => d && d.portrait).filter(Boolean)) : [] });
+    keeperCache.set(idx, { model, keeper });
+    return keeper;
+  }
+  // The model as the pages get it: its offered pictures less the Keeper's (Codex C1, PRENTICE I1), so neither `/` nor
+  // the Stage offers a Show the players' screen would refuse. No Keeper set: nothing is offered (fail closed).
+  function offerable(m, keeper) {
+    const free = keeper ? (m.showablePics || []).filter((p) => !keeper.has(p)) : [];
+    for (const h of m.handouts || []) { if (h.pic && !free.includes(h.pic)) delete h.pic; else if (h.pic) h.pic = listedPath(h.pic); }
+    // as the Stage sends them back: a root-level picture as `./x.png`, so a Show puts up that file, never the attachment
+    m.showablePics = free.map(listedPath);
+    return m;
+  }
   const indexNow = () => {
     if (!lastIndex) lastIndex = index(vaultPath, { deps: vaultDeps });
     return lastIndex;
@@ -285,20 +319,55 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
 
   // The vault's open threads (#919), from `threadsCmd` (gma's session-context --threads --json): asked once a night,
   // again on ?fresh=1; one run at a time. Never blocks the sheet: a failure is said in the section.
+  // The server asks for them itself as it starts (spec 5.5: the Table Log's Threads in play tonight needs them whether or
+  // not a page ever asks); until that first answer lands, the record is not written (`threadsWait`), so a write never
+  // drops the thread lines an earlier run wrote. A failed answer ends the wait too: the record is then written without.
   const runThreads = deps.runThreads || runFileLog;
+  const threadsBoundMs = timeoutMs + 2 * graceMs;
   let threads = null;
   let threadsRun = null;
   const threadsNow = (fresh) => {
     if (!Array.isArray(threadsCmd)) return Promise.resolve({ threads: null, why: 'no-cmd' });
     if (threads && !fresh) return Promise.resolve(threads);
     if (!threadsRun) {
-      threadsRun = Promise.resolve().then(() => runThreads(threadsCmd)).then((r) => {
+      // bounded: the command only reads, so the answer need not wait for a child that outlives its kill (a stuck read on
+      // a synced vault): past the filing's time limit and two graces it is "took too long", and the record goes on
+      let bound = null;
+      const tooLong = new Promise((resolve) => {
+        bound = setTimeout(() => resolve({ ok: false, why: 'took too long' }), threadsBoundMs);
+        if (bound.unref) bound.unref();
+      });
+      threadsRun = Promise.race([Promise.resolve().then(() => runThreads(threadsCmd)), tooLong]).finally(() => clearTimeout(bound)).then((r) => {
         if (!r || !r.ok) return { threads: null, why: (r && r.why) || 'the threads command failed' };
         try { return { threads: JSON.parse(r.out), at: now().toISOString() }; } catch { return { threads: null, why: 'the threads command did not print JSON' }; }
-      }, (err) => ({ threads: null, why: String((err && err.message) || err) })).then((t) => { if (t.threads) threads = t; threadsRun = null; return t; });
+      }, (err) => ({ threads: null, why: String((err && err.message) || err) })).then((t) => {
+        threadsRun = null;
+        if (!t.threads) return t;
+        // a read that lands after one failed, or that changed: the record is rewritten with it, not only on the next action
+        const changed = !threads || JSON.stringify(threads.threads) !== JSON.stringify(t.threads);
+        threads = t;
+        if (changed && !threadsWait && !closed) writeRecord(lastWritten || store.get().state);
+        return t;
+      });
     }
     return threadsRun;
   };
+  let threadsWait = Array.isArray(threadsCmd);
+  // The threads as the page is sent them: each thread's words also as HTML (`html`), by present.js's one inline rendering
+  // (cold drive D4: the page's own pass left a `**` split by a link as raw stars). The answer kept for the record is
+  // never changed: its words stay as the vault has them.
+  const threadsWithHtml = (t) => {
+    if (!t || !t.threads || typeof t.threads !== 'object') return t;
+    let idx;
+    try { idx = indexNow(); } catch { return t; }
+    const one = (x) => (x && typeof x === 'object' && typeof x.text === 'string' ? { ...x, html: toHtml(x.text, idx, { inline: true }) } : x);
+    const list = (v) => (Array.isArray(v) ? v.map(one) : v);
+    const th = t.threads;
+    return { ...t, threads: { ...th, shared: list(th.shared), dormant: list(th.dormant),
+      pcs: Array.isArray(th.pcs) ? th.pcs.map((pc) => (pc && typeof pc === 'object' ? { ...pc, threads: list(pc.threads) } : pc)) : th.pcs } };
+  };
+  let owedWrite = false;
+  let owedReconcile = false;
 
   let filing = null; // the filing running now: one at a time
   // The command for this filing: a session not filed yet takes the title the GM typed, else the open date (D2, D3).
@@ -393,22 +462,71 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     writeRecord(lastWritten || store.get().state);
   }
 
+  // What every Table Log write passes the writer: the links, the time now and the vault's grace time (spec 5.8: what is
+  // put up counts once it has stayed up `vault.run_sheet.counts_after_seconds`). The setting is read each time, so a
+  // change reaches the next write; unreadable settings give its default.
+  // The players' view's own decision for each backdrop goes with it (players.js backdropJudge: a Keeper plate, an unpickable
+  // or missing picture, a note with no picture are never counted as seen, and the own place only when drawn in its stead).
+  function graceMsNow() {
+    let seconds = null;
+    try { seconds = runSheetSettings({ vaultPath: vaultRoot, deps: vaultDeps }).countsAfterSeconds; } catch { seconds = null; }
+    return Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS;
+  }
+  function logOpts(idx, model, state) {
+    // a judge that cannot be built never stops the write: without one, derive counts no backdrop (it errs safe)
+    let backdropSeen;
+    try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf }); } catch { backdropSeen = undefined; }
+    // the campaign's threads as `/api/threads` last read them (spec 5.5: Threads in play tonight); none read yet, none passed
+    const read = threads && threads.threads ? threads.threads : null;
+    return { linkFor: linkFor(idx), resolve: (t) => idx.resolve(t), now: now().toISOString(), graceMs: graceMsNow(), backdropSeen, threads: read, ...(read ? {} : { threadsKept: threadsKeptOf(idx) }) };
+  }
+  // The Threads in play tonight lines the Table Log holds, for a write whose threads could not be read (a restart whose
+  // read failed keeps what an earlier read wrote). Only with a threads command: without one there was never a read.
+  function threadsKeptOf(idx) {
+    if (!Array.isArray(threadsCmd)) return null;
+    try {
+      const rel = logOf(idx);
+      if (!rel) return null;
+      return readTableLog(fs.readFileSync(path.join(vaultRoot, ...rel.split('/')), 'utf8')).sections.get(THREADS_IN_PLAY) || null;
+    } catch { return null; }
+  }
+
+  // No timers in the state (spec 5.8): the record is written when something happens. So that the last thing put up in a
+  // night, with nothing after it, still reaches the Table Log, a write that leaves something on the players' screen short
+  // of the grace time sets one re-write for when the first of them passes it. The next write, or the close, replaces it.
+  let regrace = null;
+  function regraceLater(state, graceMs) {
+    if (regrace) { clearTimeout(regrace); regrace = null; }
+    if (closed || !state) return;
+    const wait = SHOW.nextGraceMs(state, now(), graceMs);
+    if (wait === null) return;
+    regrace = setTimeout(() => { regrace = null; writeRecord(lastWritten || store.get().state); }, Math.ceil(wait) + 20);
+    if (regrace.unref) regrace.unref();
+  }
+
   // The Table Log, brought up to date from the state just written.
-  function writeRecord(state) {
+  function writeRecord(given) {
     if (closed) return;
+    if (threadsWait) { owedWrite = true; return; }
+    let state = given;
     try {
       const idx = indexNow();
       const rel = logOf(idx);
       const model = lastModel || loadModel().model;
+      const opts = logOpts(idx, model, state);
+      // a handout seen past grace is kept as seen (final review, Important 3): its Plan row may go later
+      const ever = handedEverNext(model, state, opts);
+      if (ever) { store.setServer({ handedEver: ever }); state = { ...state, handedEver: ever }; }
+      regraceLater(state, opts.graceMs);
       if (!rel) {
         // nothing to write yet, or no way to file one: the state is kept. A filing running now writes it when it ends.
-        if (!fileCmd || isEmptySkeleton(tableLogBody(model, state, { linkFor: linkFor(idx) }))) return;
+        if (!fileCmd || !worthFiling(tableLogBody(model, state, opts))) return;
         startFiling();
         return;
       }
       const logFile = path.join(vaultRoot, ...rel.split('/'));
       const text = fs.readFileSync(logFile, 'utf8');
-      const body = tableLogBody(model, state, { linkFor: linkFor(idx) });
+      const body = tableLogBody(model, state, opts);
       const hash = bodyHash(body);
       const fileBody = recordBodyOf(text);
       if (bodyHash(fileBody) === hash) {
@@ -474,6 +592,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // the state is rewritten (a kill after the state write, before the log's). Anything else waits for
   // the next change, as before.
   function reconcile() {
+    if (threadsWait) { owedReconcile = true; return; }
     const idx = indexNow();
     const rel = logOf(idx);
     // No log yet: a start after a filing that failed, with play already in the state, files it now (#855).
@@ -483,11 +602,19 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const text = fs.readFileSync(path.join(vaultRoot, ...rel.split('/')), 'utf8');
     const fileBody = recordBodyOf(text);
     const fileHash = bodyHash(fileBody);
-    const ourBody = tableLogBody(model, state, { linkFor: linkFor(lastIndex || idx) });
+    const ourBody = tableLogBody(model, state, logOpts(lastIndex || idx, model, state));
     const ours = bodyHash(ourBody);
     // An empty skeleton behind a state with content too: a first log write that failed before a stop.
     const behind = isEmptySkeleton(fileBody) && !isEmptySkeleton(ourBody);
     if (fileHash === ours || (state.recordHash && fileHash === state.recordHash) || behind) writeRecord(state);
+  }
+
+  // Starts or stops the grace time's clocks on the held state, as one server step (never a page's action).
+  function upClocks(step) {
+    store.apply({ stateId, actions: [{ type: 'upClocks' }], reduce: (s, a, at) => {
+      const t = JSON.parse(JSON.stringify(s));
+      return step(t, at) ? t : s;
+    } });
   }
 
   const store = createStore({
@@ -523,6 +650,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   });
   store.load(); // throws code LOCKED for a session another server holds, IN_CLOUD for a state iCloud took off the disk
   savedRev = store.get().rev; // every rev this server hands out is above it
+  // the grace time's clocks run only while a server is up (spec 5.8): what is up restarts its clock now
+  // a crash's open spans end at the old server's own last stamp (`aliveAt`), never a file's time a sync or an edit can move
+  upClocks((s, at) => SHOW.resumeUp(s, at, typeof s.aliveAt === 'string' ? s.aliveAt : null));
   if (store.broken) {
     const rel = path.relative(vaultRoot, store.broken).split(path.sep).join('/');
     notices.push({ kind: 'state-broken', path: rel, text: `The saved state did not read; it is kept at ${rel} and the sheet starts fresh.` });
@@ -562,6 +692,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     log(`run sheet: could not tidy the Table Log's folder (${String(err.message).split('\n')[0]}).`);
   }
   try { reconcile(); } catch { /* the Plan or the log does not read: the first change tries again */ }
+  // the threads, asked once as the night starts; the record waits for them (see threadsWait)
+  const threadsLanded = threadsWait ? threadsNow(false).then(() => {
+    threadsWait = false;
+    if (closed) return;
+    if (owedReconcile) { owedReconcile = false; try { reconcile(); } catch { /* as at start */ } }
+    if (owedWrite) { owedWrite = false; writeRecord(lastWritten || store.get().state); }
+  }) : Promise.resolve();
 
   // --- answers ---------------------------------------------------------------------------------
   const json = (res, status, obj) => {
@@ -599,14 +736,24 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const rel = players.pics.get(id) || players.before.get(id);
     if (!rel) { notFound(null); return; }
     if (!PICTURE.test(rel) || rel.includes('\0') || rel.includes('\\')) { notFound(`${rel} is not a picture`); return; }
+    // a Keeper plate or a `_meta` picture is never served to the players, whatever id it was given
+    // the file by its one identity first, as the index resolves it (./ and .. folded, it must exist)
+    // an id names an identity, so it is opened exactly (`pictureAt`), never by name: a root `plate.png` is that file
+    const canon = lastIndex && typeof lastIndex.pictureAt === 'function' ? lastIndex.pictureAt(rel) : null;
+    const keeper = keeperOf(lastIndex, lastModel);
+    // no index read yet means no Keeper set: refuse every picture until there is one (fail closed, on purpose)
+    if (!canon || !keeper || keeper.has(canon) || !pickable(canon)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
-      const real = fs.realpathSync(path.resolve(vaultRoot, ...rel.split('/')));
-      if (!within(real, fs.realpathSync(vaultRoot))) { notFound(`${rel} leads outside the vault`); return; }
+      // the same identity the index gave (the real path, as the disk spells it), checked again at the moment of serving
+      const root = fs.realpathSync.native(vaultRoot);
+      const real = fs.realpathSync.native(path.resolve(vaultRoot, ...canon.split('/')));
+      if (!within(real, root)) { notFound(`${rel} leads outside the vault`); return; }
+      if (path.relative(root, real).split(path.sep).join('/') !== canon) { notFound(`${rel} is no longer the picture it was`); return; }
       if (!fs.statSync(real).isFile()) { notFound(`${rel} is not a file`); return; }
       data = fs.readFileSync(real);
     } catch (err) { notFound(`${rel}: ${(err && err.code) || String((err && err.message) || err).split('\n')[0]}`); return; }
-    res.writeHead(200, { 'Content-Type': PICTURE_TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': PICTURE_TYPES[path.extname(canon).toLowerCase()] || 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store' });
     res.end(data);
   }
   const vaultFiles = serve.handler(vaultRoot, { notFound: NO_PAGE });
@@ -685,8 +832,17 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     };
   }
 
+  // The players' door (#994): off at every start, and never kept by a setting, so the sheet is not on the network unless the GM
+  // turned it on this time. 47900 is asked first, so a bookmark on a phone keeps working; a busy port takes a free one.
+  const playersDoor = createPlayersDoor({ innerPort: () => { const a = server.address(); return a && typeof a === 'object' ? a.port : 0; }, port: deps.playersDoorPort === undefined ? 47900 : deps.playersDoorPort });
+  // `rev` counts every door change, so a page can tell a late answer from a newer one and keep the newest.
+  let doorRev = 0;
+  const doorState = () => ({ on: playersDoor.isOn(), port: playersDoor.port(), urls: playersDoor.urls(), serverId, rev: doorRev });
+
   const ROUTES = [
-    { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/gm.html' }, res) },
+    // the run sheet (the Stage); `/stage` stays an alias, so links and tests that open it still do
+    { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/stage.html' }, res) },
+    { method: 'GET', path: '/stage', handle: (req, res) => webFiles({ method: 'GET', url: '/stage.html' }, res) },
     { method: 'GET', prefix: '/web/', handle: (req, res, u) => webFiles({ method: 'GET', url: u.raw.slice('/web'.length) }, res) },
     // The GURPS to-hit calculator (Task 24, D7): the site's own script as it is, its styles with the narrow copy, and
     // the data blocks, a PC's from the sheet or a typed skill's. GURPS vaults only; never sent to the players' screen.
@@ -757,7 +913,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         }
         justRead = null;
         refreshPlayers();
-        json(res, 200, { model: present(model, { index: idx }), session: sessionInfo(idx), stateId, tableLog: logOf(idx), tableLogOnFirst: !!fileCmd, serverId, notices: [...notices, ...statusNotices()] });
+        json(res, 200, { model: offerable(present(model, { index: idx }), keeperOf(idx, model)), session: sessionInfo(idx), stateId, tableLog: logOf(idx), tableLogOnFirst: !!fileCmd, serverId, notices: [...notices, ...statusNotices()] });
       },
     },
     {
@@ -775,17 +931,44 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           if (!connCache.has(idx)) connCache.set(idx, connectionsOf(idx));
           connections = connCache.get(idx)(p);
         } catch (err) { log(`run sheet: connections for ${p} could not be worked out (${String(err.message).split('\n')[0]})`); }
-        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), html: toHtml(body, idx), connections });
+        // a person's own `location` field, read-only, as the note says it (it can be stale): "the note says: last at X"
+        let location = null;
+        if (['npc', 'pc', 'person', 'creature'].includes(String(fm.type || '').toLowerCase())) {
+          const raw = Array.isArray(fm.location) ? fm.location[0] : fm.location;
+          const said = raw == null ? '' : String(raw).trim();
+          const target = ((/\[\[([^\]|#]+)/.exec(said) || [])[1] || said).trim();
+          if (target) {
+            let at = null;
+            try { at = idx.resolve(target) || null; } catch { at = null; }
+            location = { path: at, name: at ? (idx.nameOf(at) || stemName(at)) : target };
+          }
+        }
+        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm, p), html: toHtml(body, idx), connections, location });
       },
     },
     {
       method: 'GET',
-      path: '/api/person',
+      path: '/api/search',
       handle: (req, res, u) => {
-        const p = u.query.get('path');
-        const hit = lastModel && (lastModel.cast || []).find((c) => c.note === p);
-        if (!hit) { json(res, 404, { error: 'no such person' }); return; }
-        json(res, 200, { playAs: hit.playAs || '', wants: hit.wants || '' });
+        const idx = indexNow();
+        if (!searchPics.has(idx)) searchPics.set(idx, pictureFiles(vaultPath));
+        json(res, 200, { hits: searchVault(idx, searchPics.get(idx), u.query.get('q') || '', { keeper: keeperOf(idx, lastModel) }) });
+      },
+    },
+    {
+      // Whether the players' view would put this note or picture up (a person, a place, a map, a handout, a picked
+      // picture): players.js's own person() and backdrop(), so a Show button never claims what the players won't see.
+      method: 'GET',
+      path: '/api/showable',
+      handle: (req, res, u) => {
+        const p = u.query.get('path') || '';
+        let seen = null;
+        try {
+          const model = lastModel || loadModel().model;
+          buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'x', keeper: keeperOf(lastIndex, model), picture: pictureOf, expose: (x) => { seen = x; } });
+        } catch (err) { json(res, 200, { ok: false, why: 'the players\' view could not be worked out' }); return; }
+        const ok = Boolean(seen && p && (seen.person(p) || seen.backdrop(p)));
+        json(res, 200, ok ? { ok: true, why: '' } : { ok: false, why: 'the players\' screen would not show this' });
       },
     },
     {
@@ -866,7 +1049,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           const before = store.get().rev;
           let r;
           // a throw outside any one action (Review L6): a 400, which the page drops and names, never re-sends
-          try { r = store.apply({ stateId: msg.stateId, actions: msg.actions, reduce }); } catch (err) {
+          // a delete is judged by the vault's grace time, never the page's (a stale page has none, a tampered one any): the
+          // record counts a scene as played by this same setting (Task 7 fix round 2)
+          const graceMs = msg.actions.some((a) => a && a.type === 'sceneDelete') ? graceMsNow() : null;
+          const actions = graceMs === null ? msg.actions : msg.actions.map((a) => (a && a.type === 'sceneDelete' ? { ...a, graceMs } : a));
+          try { r = store.apply({ stateId: msg.stateId, actions, reduce }); } catch (err) {
             const error = String((err && err.message) || err).split('\n')[0];
             log(`run sheet: ${msg.actions.length} action(s) could not be applied (${error}).`);
             json(res, 400, { error });
@@ -883,60 +1070,33 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         });
       },
     },
-    // the run sheet's on-off settings: the rows' damage box (#916), the middle's one section at a time (#918)
-    switchRoute('/api/settings/row-damage-box', 'vault.run_sheet.row_damage_box', 'row-damage-box', 'rowDamageBox'),
-    switchRoute('/api/settings/one-section', 'vault.run_sheet.one_section', 'one-section', 'oneSection'),
+    // the players' door's switch: the GM's page turns it on or off; the door itself is GET-only and players-only (players-door.js)
+    { method: 'GET', path: '/api/settings/players-door', handle: (req, res) => json(res, 200, doorState()) },
     {
       method: 'POST',
-      path: '/api/settings/side-colours',
+      path: '/api/settings/players-door',
       handle: (req, res) => {
-        withJson(req, res, (msg) => {
-          const own = msg && msg.own;
-          const ownOk = own === undefined || (own && typeof own === 'object' && !Array.isArray(own) && Object.keys(own).every((k) => SIDES.includes(k) && typeof own[k] === 'string' && HEX.test(own[k].trim())));
-          if (!msg || !PRESETS.includes(msg.preset) || !ownOk) {
-            json(res, 400, { error: `the body needs { preset: ${PRESETS.join(' | ')}, own?: { pc, ally, foe, neutral } } with each colour like #2c7739` });
+        withJson(req, res, async (msg) => {
+          if (!msg || typeof msg.on !== 'boolean') { json(res, 400, { error: 'the body needs { on: true | false }' }); return; }
+          if (closing) { json(res, 503, { error: STOPPING }); return; }
+          try { await (msg.on ? playersDoor.start() : playersDoor.stop()); } catch (err) {
+            json(res, 500, { error: `the players' door could not be turned ${msg.on ? 'on' : 'off'}: ${String((err && err.message) || err).split('\n')[0]}` });
             return;
           }
-          if (siteToolStops(res)) return;
-          const changes = [{ op: 'set', name: 'vault.run_sheet.side_colours', value: msg.preset }];
-          for (const k of SIDES) if (own && own[k] !== undefined) changes.push({ op: 'set', name: `vault.run_sheet.own_colours.${k}`, value: own[k].trim().toLowerCase() });
-          try { applyChanges(vaultRoot, changes); } catch (err) {
-            json(res, 400, { error: (err && err.refusals && err.refusals.join('\n')) || String((err && err.message) || err).split('\n')[0] });
-            return;
-          }
-          let model;
-          try { ({ model } = loadModel()); } catch {
-            // This path skips broadcast and refreshPlayers: other open pages update on their next model fetch.
-            let written;
-            try { written = readSideColours(readSettings({ vaultPath: vaultRoot, deps: vaultDeps }).values || {}).sideColours; } catch { written = { preset: msg.preset, own: null }; }
-            json(res, 200, { sideColours: written, note: 'saved, but the sheet could not be re-read' });
-            return;
-          }
-          json(res, 200, { sideColours: model.sideColours });
-          broadcast('side-colours', model.sideColours);
-          refreshPlayers();
+          doorRev += 1;
+          json(res, 200, doorState());
+          broadcast('door', doorState()); // every other Stage tab draws the same switch
         });
       },
     },
+    // the run sheet's on-off setting: the rows' damage box (#916)
+    switchRoute('/api/settings/row-damage-box', 'vault.run_sheet.row_damage_box', 'row-damage-box', 'rowDamageBox'),
     {
       method: 'GET',
       path: '/api/threads',
       handle: (req, res) => {
         const fresh = /[?&]fresh=1\b/.test(req.url || '');
-        threadsNow(fresh).then((t) => json(res, 200, t), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
-      },
-    },
-    {
-      method: 'GET',
-      path: '/api/record',
-      handle: (req, res) => {
-        let model;
-        let idx;
-        try {
-          idx = indexNow();
-          model = lastModel || loadModel().model;
-        } catch (err) { json(res, 500, { error: String(err.message).split('\n')[0] }); return; }
-        json(res, 200, { text: tableLogBody(model, store.get().state, { linkFor: linkFor(lastIndex || idx) }) });
+        threadsNow(fresh).then((t) => json(res, 200, threadsWithHtml(t)), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
       },
     },
     {
@@ -990,7 +1150,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   if (ping.unref) ping.unref();
 
   const server = http.createServer((req, res) => {
-    res.setHeader('Content-Security-Policy', CSP);
+    // Only the players' own page may be framed, and only by the GM page (the Stage's Preview); every other answer keeps 'none'
+    const framed = /^\/players(?:[/?#]|$)/.test(String(req.url || ''));
+    res.setHeader('Content-Security-Policy', framed ? CSP_PLAYERS : CSP);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -1014,7 +1176,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       // Only a top-level navigation to the page itself is let through, so a link to it still opens.
       const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
       if (site === 'cross-site' || site === 'same-site') {
-        const navigation = req.method === 'GET' && raw === '/'
+        const navigation = req.method === 'GET' && (raw === '/' || raw === '/stage')
           && String(req.headers['sec-fetch-mode'] || '').toLowerCase() === 'navigate'
           && String(req.headers['sec-fetch-dest'] || '').toLowerCase() === 'document';
         if (!navigation) { req.resume(); plain(res, 403, 'Forbidden'); return; }
@@ -1044,6 +1206,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (closing) return closing;
     closing = (async () => {
       clearInterval(ping);
+      await playersDoor.stop();
+      // the players' screen stops with the server: an open up time ends now, kept for the record (spec 5.8)
+      try { upClocks(SHOW.pauseUp); } catch (err) { log(`run sheet: could not stop the grace clocks (${String((err && err.message) || err).split('\n')[0]}).`); }
       let saveError = null;
       // A filing running now ends first, so the log it files gets the play it was filed for, and no child is left
       // writing the vault after the sheet has stopped.
@@ -1059,6 +1224,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       // reconcile brings the log up to date (it was the server's own last write, or the skeleton).
       if (recordRetry) { clearTimeout(recordRetry); recordRetry = null; if (lastWritten) writeRecord(lastWritten); }
       // The state still due is written now; that write, or the last try, may start a filing. Each such filing ends
+      // the threads first: a record write held for them lands before the close (the command has its own time limit)
+      await threadsLanded;
       // before the store closes, so the `filed` and `recordHash` it saves land in the state file (Task 12).
       for (let i = 0; i < 5; i++) {
         await settle();
@@ -1070,6 +1237,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       await settle(); // a refused filing's next try may start from that last write
       closed = true;
       if (recordRetry) { clearTimeout(recordRetry); recordRetry = null; }
+      if (regrace) { clearTimeout(regrace); regrace = null; }
       for (const res of [...clients, ...playersClients]) res.end();
       clients.clear();
       playersClients.clear();

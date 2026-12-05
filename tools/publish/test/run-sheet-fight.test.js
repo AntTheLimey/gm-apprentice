@@ -1021,6 +1021,36 @@ describe('the fight in the state', () => {
     assert.deepEqual(texts(s).slice(-2), ['Fight paused.', 'Fight resumed.']);
   });
 
+  // Sol review, Important 1: a stale tab's Start or Next built on the paused turn and round
+  it('Start and Next are refused while the fight is paused; after Resume they work', () => {
+    let s = gateFight();
+    s = F(s, { type: 'fightPause', on: true });
+    let t = next(s);
+    assert.deepEqual([t.fight.started, t.fight.round, t.fight.turn], [false, 0, null], 'a paused fight before Start stays unstarted');
+    s = next(F(s, { type: 'fightPause', on: false }));
+    assert.equal(s.fight.round, 1);
+    const { turn } = s.fight;
+    s = F(s, { type: 'fightPause', on: true });
+    t = next(s);
+    assert.equal(t.fight.turn, turn, 'Next on a paused fight keeps the turn');
+    t = next(F(t, { type: 'fightPause', on: false }));
+    assert.notEqual(t.fight.turn, turn, 'resumed, Next moves on');
+  });
+
+  // Sol review, Minor 1: Clear all finds the fight's own scene (a hub place, a scene made at the table) after End
+  it('an ended fight keeps the Stage scene it started from', () => {
+    const id = nextId();
+    let s = move(fresh(), ADA, HUB, SPOT);
+    const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT, idBase: id });
+    s = RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT, scenePrint: require('../lib/run-sheet/web/stage-state').seenPrint(s, SPOT), title: 'Spot', groups: [SPOT], rows: b.rows, thresholds: [] }, now());
+    assert.equal(s.fight.scene, SPOT);
+    s = end(s);
+    assert.equal(s.fights.at(-1).scene, SPOT);
+    assert.equal(s.fights.at(-1).beat, HUB.key);
+    // a fight from no scene keeps none
+    assert.equal(end(gateFight()).fights.at(-1).scene, undefined);
+  });
+
   it('end fight keeps every status; after-fight clear each and clear all', () => {
     let s = gateFight();
     const ada = row(s, ADA).id;
@@ -1257,8 +1287,8 @@ describe('the fight in the state', () => {
     assert.ok(d.fightLog.every((l) => l.beatTitle === GATE.title));
   });
 
-  it('gm.html loads fight-math.js and fight.js before state.js', () => {
-    const html = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'gm.html'), 'utf8');
+  it('stage.html loads fight-math.js and fight.js before state.js', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'stage.html'), 'utf8');
     const i = (f) => html.indexOf(`src="/web/${f}"`);
     assert.ok(i('fight-math.js') > 0 && i('fight-math.js') < i('fight.js') && i('fight.js') < i('state.js'));
   });
@@ -2172,6 +2202,32 @@ describe('fight maths by system (step 6b Task 6)', () => {
     s = G(s, { type: 'placeHeld' });
     assert.equal(lines(s).length, before, 'nothing held is left to place, and nothing is logged');
     assert.equal(turnName(s), 'Kev');
+  });
+
+  it('GURPS: the planned foes joined before Start take their sorted places, as at Fight; an add by name goes to the bottom', () => {
+    let s = begin(GURPS, [{ name: 'Kev', kind: 'pc', ini: 5, speed: 5 }, { name: 'Ada', kind: 'pc', ini: 4, speed: 4 }]);
+    s = G(s, { type: 'fightJoin', planned: true, label: 'the planned foes',
+      rows: [M.blankRow({ id: 'fast', name: 'Fast', ini: 6 }), M.blankRow({ id: 'mid', name: 'Mid', ini: 4.5 }), M.blankRow({ id: 'blank', name: 'Blank', ini: null })] });
+    assert.deepEqual(order(s), ['Fast', 'Kev', 'Mid', 'Ada', 'Blank']);
+    s = G(s, { type: 'fightJoin', label: 'Quick', rows: [M.blankRow({ id: 'quick', name: 'Quick', ini: 9 })] });
+    assert.deepEqual(order(s), ['Fast', 'Kev', 'Mid', 'Ada', 'Blank', 'Quick'], 'an add by name keeps its place at the bottom');
+  });
+
+  it('Start puts every row in its sorted place, however it was added: GURPS and D&D', () => {
+    let s = begin(GURPS, [{ name: 'Kev', kind: 'pc', ini: 6, speed: 6 }, { name: 'Slow', ini: 4, speed: 4 }]);
+    s = G(s, { type: 'fightJoin', label: 'Quick', rows: [M.blankRow({ id: 'quick', name: 'Quick', ini: 9 })] });
+    assert.deepEqual(order(s), ['Kev', 'Slow', 'Quick'], 'before Start: added at the bottom');
+    s = go(s);
+    assert.deepEqual(order(s), ['Quick', 'Kev', 'Slow']);
+    assert.equal(turnName(s), 'Quick');
+    // D&D: the GM's Sort, then an add with its roll; Start places it
+    let d = begin(null, [{ name: 'Ann', kind: 'pc', ini: 12 }, { name: 'Orc', ini: 8 }]);
+    d = G(d, { type: 'fightSort' });
+    d = G(d, { type: 'fightJoin', label: 'Ogre', rows: [M.blankRow({ id: 'ogre', name: 'Ogre', ini: 15 })] });
+    assert.deepEqual(order(d), ['Ann', 'Orc', 'Ogre']);
+    d = go(d);
+    assert.deepEqual(order(d), ['Ogre', 'Ann', 'Orc']);
+    assert.equal(turnName(d), 'Ogre');
   });
 
   it('Sort after Start re-sorts once, the turn kept', () => {

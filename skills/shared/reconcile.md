@@ -141,11 +141,23 @@ it `?`: the GM would rather add one back than prune a long list.
 
 1. Read `gma session-context <vault> --threads` (prep's bundle has
    it) and this Wrap-Up's recap, What Carries Forward and Handoff.
+   Read too the `Thread moves` section of this session's Table Log
+   (the Table Log the session index links; none, no moves), whoever
+   called Reconcile: wrap-up, prep or the GM on his own.
    Say in one sentence where the party is now.
 2. Test every line on every list, and every Wrap-Up line on no list,
    against where the party is now, whenever it was written. Age, or
    no note since, is no reason to keep a line or to pass it over.
-   Skip `(hidden)` ones: the tool refuses them.
+   Skip `(hidden)` ones: the tool refuses them. Skip too every thread
+   in that `Thread moves` section. Each line names the thread's words
+   and, in brackets, the list it was on (`Parked: <thread> (Orrin
+   Tate)`, `(shared)`, `(dormant)`): match the words on that list, or
+   where the move took it: a Park or a Close from a PC's or the shared
+   list to the dormant list or off it, a Wake from `(dormant)` to the
+   one list wrap-up woke it onto (shared, or the PC it named). Any other
+   line with the same words is a different thread.
+   The GM's click is his decision, so never propose ending, parking or
+   waking it back.
 3. Propose one numbered list of changes only, grouped, `?` on the
    less sure ones:
    - **Ended**: each with the line that ended it.

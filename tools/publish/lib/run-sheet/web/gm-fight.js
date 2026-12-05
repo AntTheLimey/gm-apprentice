@@ -1,12 +1,13 @@
 'use strict';
-// The GM page's fight view (spec §6.4, §6.5; plan 5b Task 10): one `RunSheetPage.parts` entry, loaded after
-// gm.js. Every change is an action through the page's one `dispatch` (fight.js reduces it, here and on the
-// server); rows are built with fight-math's `rowsForFight`/`joinRows` and travel in the action, so `reduce`
-// never sees the model. Rolls come from the server's `/api/roll`: no dice here.
+// The run sheet's one fight view (spec §6.4, §6.5; plan 5b Task 10): one `RunSheetPage.parts` entry, loaded after
+// stage-fight-host.js, which defines `RunSheetPage` for it. Every change is
+// an action through the page's one `dispatch` (fight.js reduces it, here and on the server); rows are built
+// with fight-math's `rowsForFight`/`joinRows` and travel in the action, so `reduce` never sees the model.
+// Rolls come from the server's `/api/roll`: no dice here.
 //
 // While a fight runs (and is not paused) it takes the middle column, `#side`: the turn order, one line per
 // row, in its own scroll box under a toolbar that stays put, with the acting creature's panel under it (beside
-// it once the middle is wide enough: gm.js's layout). The right pane, `#sheet`, holds only the fight's beat cut
+// it once the middle is wide enough: the page's layout, stage-fight-host.js). The right pane holds only the fight's beat cut
 // (`pane`). Paused, the beats come back with a strip of the order kept at the top. After End fight, a box above
 // the beat lists every status still on.
 //
@@ -24,7 +25,8 @@
   if (!RP || !FM || !RS || !Fight) return;
   const { esc } = RP;
   const $ = (s) => document.querySelector(s);
-  const first = (n) => String(n || '').split(' ')[0];
+  // a person's short name, as the players' screen names them (fix wave FV, C6: never "Havildar", a rank)
+  const first = (n) => FM.shortName(n);
   const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
   const sign = (n) => (isNum(n) ? (n >= 0 ? `+${n}` : String(n)) : '+0');
   const attr = (k, v) => `[${k}="${CSS.escape(v)}"]`;
@@ -35,6 +37,8 @@
   // D&D's, for a model with no words of its own
   // the entry box's refusal comes from the system (rules.words.entryInvalid); this is only for a model that has none
   const INVALID = 'Not a number the box takes';
+  // A status typed on a PC or ally row reaches the players word for word (Review L7): the `other…` box's placeholder
+  const OTHER_STATUS_PLACEHOLDER = 'other… (players see it as typed)';
 
   const ui = {
     fightId: null, peek: null, peekTurn: null,
@@ -46,7 +50,7 @@
     addHidden: false,
     // a group note's stat lines on offer under the Add line (#880): { note, ticks: { at: true }, counts: { at: words } }
     offer: null,
-    // the row last hurt or set Out, read off the order as it changes (#897 d, lastHurt): { fight, hp, out, last }
+    // the row last down (Out, 0 HP, a down status), read off the order as it changes (#897 d, lastDropped): { fight, down, last }
     hurt: null,
     // the strip after a "+ New" add (#897 e): { ids, name, vals: { key: words }, bad: { key: true } }, until Apply or Later
     quick: null,
@@ -225,38 +229,7 @@
   }
   const rowOfKey = (key, n) => key.split('|').slice(n).join('|');
 
-  // ------------------------------------------------------------------ starting, adding
-  // `here` is Fight here's: { at, place }, the beat's or hub spot's key and the place note (a place beat is one
-  // by itself).
-  function startFight(key, here = null) {
-    const d = RP.derived();
-    const b = d.beats.find((x) => x.key === key);
-    if (!b || state().fight) return;
-    const id = RP.nextId();
-    // a contingency has no PCs of its own: the focused group fights it (decision 13). Fight here ticks only the
-    // PCs at the place, and nobody when none stands there (final review P4.7): the focused group is on Add.
-    const focus = RP.focusedPcGroup();
-    const groups = b.contingency ? [focus].filter(Boolean) : undefined;
-    const at = here ? here.at : b.placeBeat ? key : null;
-    const built = FM.rowsForFight({ model: model(), derived: d, state: state(), beatKey: key, groups, idBase: id, ...(at ? { at } : {}) });
-    // Fight here where no PC stands (#914): the place goes up as its own panel, beside the others, with the order on
-    // it; no other panel's place changes. PCs who stand there already have it as theirs.
-    const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in);
-    const own = at && nobody ? at : null;
-    const groups2 = own && !built.groups.includes(own) ? built.groups.concat(own) : built.groups;
-    RP.ui.focus = key;
-    // Show goes to the fight's own panel; who fights is still the focused group of PCs (RP.focusedPcGroup)
-    if (own) RP.ui.focusGroup = own;
-    ui.mine = id;
-    RP.ui.pane = 'cut';
-    RP.dispatch({ type: 'fightStart', beat: key, title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight });
-    // after fightStart, so the fight takes the id nextId() reserved for its rows (CodeRabbit, #924)
-    if (own) RP.dispatch({ type: 'openPanel', group: own, place: here ? here.place : b.place || null });
-    // the pane opens at its top, whatever the run sheet's scroll was (review F3)
-    RP.paneTop();
-    const g = state().fight;
-    if (g && g.id === id) pickBlank(g.rows.map((r) => r.id));
-  }
+  // ------------------------------------------------------------------ adding
   // A blank row reached (Task 23, D3a): Add with blank rows, or Fight bringing them in, picks the first for the panel
   // and puts the cursor in that panel's first empty box, in view. Only where the panel has boxes (CoC, GURPS): D&D's
   // blank row is typed on its row, as before.
@@ -280,22 +253,6 @@
     const el = k ? RP.focusTo(attr(STAT[k].k, b.dataset[k])) : null;
     if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  // Fight here at a place (plan 6a Task 7): its place beat first (the reader's key, so a second Fight here
-  // finds it again), then the fight. Nobody moves.
-  // A place the Plan has a beat (or hub spot) for fights on that beat, with its planned foes, as its own Fight
-  // does (review I1). The place beat's "Improvised beat." line is not written: "Fight starts at…" says it (M4).
-  function fightHere(note) {
-    const key = (model().placeKeys || {})[note];
-    if (!key || state().fight) return;
-    // a night with no Plan: the crew the sheet has not placed stand where the record has them first (Task 8, P7)
-    if (model().record && RP.placeCrew) RP.placeCrew();
-    // the beat or spot where a PC of the focused group stands now, else the first unvisited (final review O2)
-    const plan = RS.planTarget(model(), state(), note, groupPcs(RP.focusedPcGroup()));
-    if (plan) { startFight(plan.beat, { at: plan.spot || plan.beat, place: note }); return; }
-    if (!RP.derived().beats.some((b) => b.key === key)) RP.dispatch({ type: 'improvise', key, title: RP.nameOf(note), place: note, quiet: true });
-    startFight(key);
-  }
-
   // What the Add box searches: the cast, and the group notes with stat lines (#880), which open their offer
   const groupsOf = () => model().groups || [];
   const groupOf = (note) => groupsOf().find((g) => g.note === note) || null;
@@ -306,8 +263,14 @@
     if (!f) return;
     const d = RP.derived();
     const id = RP.nextId();
-    const j = FM.joinRows({ model: model(), derived: d, state: s, fight: f, add, idBase: id });
+    // a crew's join only (`group`): `placements` counts a PC planned for a scene not up yet there (the Stage's), so
+    // "+ <crew> planned for <scene>" brings the PCs its offer names; a beat's or a name's join goes by where PCs stand
+    const positions = add.group && RP.placements ? RP.placements() : undefined;
+    const j = FM.joinRows({ model: model(), derived: d, state: s, fight: f, add, idBase: id, positions });
     if (j.refused) { RP.note(j.refused, { id: `refused:${id}` }); return; }
+    // a crew only planned for a scene not up joins the fight, not the scene: its key stays out of the fight's groups, so
+    // the scene never reads as played (reached) for a fight that never ran there
+    if (add.group && planned(add.group)) j.groups = j.groups.filter((g) => g !== add.group);
     if (!j.rows.length && !j.tick.length && !j.groups.length) return;
     ui.addSay = j.once ? `${j.once} is one person: added once` : '';
     RP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carried(d), planned: Boolean(add.group || add.beat) });
@@ -365,7 +328,15 @@
     if (say) say.textContent = ui.addSay;
   }
   const groupPcs = (key) => ((RP.groups().find((g) => g.key === key) || {}).pcs || []);
-  const groupWho = (key) => groupPcs(key).map((p) => first(pcName(p))).join(', ');
+  // everyone the group's join brings: a PC only planned there, in a group others stand in, says so (the Stage's plannedPcs)
+  const groupWho = (key) => {
+    const g = RP.groups().find((x) => x.key === key) || {};
+    const pl = new Set(g.plannedPcs || []);
+    return groupPcs(key).map((p) => `${first(pcName(p))}${pl.has(p) ? ' (planned)' : ''}`).join(', ');
+  };
+  // a group only planned for a scene not up yet (the Stage's): it reads "planned for <scene>", never "at"
+  const planned = (key) => Boolean((RP.groups().find((g) => g.key === key) || {}).planned);
+  const atWord = (key) => (planned(key) ? 'planned for' : 'at');
 
   // ------------------------------------------------------------------ turns
   const missingInit = (f) => f.rows.filter((r) => r.kind === 'pc' && r.in && !isNum(r.ini));
@@ -447,8 +418,6 @@
   const topH = () => ($('#top') ? $('#top').offsetHeight : 52);
   function scrollTo(el, above = 0) {
     if (!el) return;
-    // a beat or the After the fight box in a section one section at a time does not show: that section first (#918)
-    RP.reveal(el);
     window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - topH() - above - 8), behavior: 'instant' });
     RP.probe();
   }
@@ -486,6 +455,12 @@
   }
 
   // ------------------------------------------------------------------ drawing: the order
+  // A row's name, its trailing number kept apart (a span that never shrinks): where the name must be cut, "Deep One Hy… 2"
+  // still tells group mates apart. The words are the same; only the cut falls before the number.
+  function nameParts(name) {
+    const m = /^(.*\S)(\s+\d+)$/.exec(String(name || ''));
+    return m ? `<span class="nmh">${esc(m[1])}</span><span class="nmn">${esc(m[2])}</span>` : esc(name);
+  }
   // The system's statuses (rules.statuses); Concentrating and Exhaustion only where its toggles have them.
   function statusSelect(r) {
     const conds = new Set(r.conds || []);
@@ -578,6 +553,11 @@
     // the last hit's working (GURPS, Task 12): one line, clipped, all of it in the title
     const hit = (rowById(id) || {}).hit;
     if (hit && hit.line) out.push(`<span class="hitline" title="${esc(hit.line)}">${esc(hit.line)}</span>`);
+    // a row the system keeps up at 0 HP or less (GURPS: HT each turn to stay conscious, B419) says so beside its Reeling, on
+    // the second line so the order's width never moves (the decision of 2026-12-05)
+    const rr = rowById(id);
+    const wnd = (rules().players || {}).wound || {};
+    if (wnd.zeroUp === true && rr && rr.in && isNum(rr.hp) && rr.hp <= 0 && !isDropped(rr)) out.push(`<span class="upnote" role="status">${esc((wnd.words || [])[2] || 'Reeling')} · HT each turn</span>`);
     out.push(defRollLine2(id));
     out.push(meleeLine2(id));
     if (rowBox()) out.push(dmgLine2(id));
@@ -685,7 +665,7 @@
     // and always the name, a lair's too, so a name cut short is whole there (Task 38 fix round)
     // a button (#947: a keyboard GM opens any row's panel), kept out of the Tab walk through a row's boxes (#867, Task 23):
     // Alt+Enter on the row's tick box presses it. A lair row has no boxes, so its name takes a Tab stop of its own.
-    const name = `<button type="button" class="nm" tabindex="${r.kind === 'lair' ? 0 : -1}" data-fpeek="${esc(r.id)}" title="${esc(side ? `${r.gmName} (${side === 'pc' ? 'PC' : side}${r.sideFrom ? `: ${r.sideFrom}` : ''}). Show this one's panel` : `${r.gmName}. Show this one's panel`)}">${esc(r.gmName)}</button>`;
+    const name = `<button type="button" class="nm" tabindex="${r.kind === 'lair' ? 0 : -1}" data-fpeek="${esc(r.id)}" title="${esc(side ? `${r.gmName} (${side === 'pc' ? 'PC' : side}${r.sideFrom ? `: ${r.sideFrom}` : ''}). Show this one's panel` : `${r.gmName}. Show this one's panel`)}">${nameParts(r.gmName)}</button>`;
     if (r.kind === 'lair') {
       const owners = (r.of || []).map((id) => view.rows.find((x) => x.id === id)).filter(Boolean).map((x) => x.gmName);
       return `<li class="${cls} lair" data-frow="${esc(r.id)}"><span class="tk"></span><span class="ini fixed">20</span>${name}<span class="tag">loses ties${owners.length ? ` · ${esc(owners.join(', '))}` : ''}</span></li>`;
@@ -754,8 +734,10 @@
     if (tg.gun) h += `<button type="button" class="tg ${r.gun ? 'on' : ''}" data-fgun="${esc(r.id)}" aria-pressed="${!!r.gun}" title="${esc(w.gunTitle || '')}">${esc(w.gun || 'gun')}</button>`;
     h += chips(r, view.bloodied.has(r.id));
     h += statusSelect(r);
-    if (ui.other[r.id]) h += `<input class="other" data-fother="${esc(r.id)}" placeholder="${esc(RP.OTHER_STATUS_PLACEHOLDER)}" autocomplete="off" aria-label="A status for ${esc(r.gmName)}, typed">`;
+    if (ui.other[r.id]) h += `<input class="other" data-fother="${esc(r.id)}" placeholder="${esc(OTHER_STATUS_PLACEHOLDER)}" autocomplete="off" aria-label="A status for ${esc(r.gmName)}, typed">`;
     if (r.kind === 'foe') h += `<button type="button" class="tg ${r.out ? 'on' : ''}" data-fout="${esc(r.id)}" aria-pressed="${!!r.out}">${r.out ? 'Back in' : 'Out'}</button>`;
+    // one more of this note (Stage Task 13): a numbered copy with the same note, portrait and figures
+    if (r.kind === 'foe' && r.note) h += `<button type="button" class="tg fmore" data-fmore="${esc(r.id)}" title="${esc(`One more ${r.name}: a numbered copy with the same figures`)}" aria-label="${esc(`One more ${r.name}`)}">+1</button>`;
     if (tg.deathSaves && (r.kind === 'pc' || r.kind === 'ally') && (r.conds || []).includes('Down')) {
       const ds = r.ds || { s: 0, f: 0 };
       h += `<span class="ds">Saves <button type="button" data-fds="${esc(`${r.id}|s`)}" title="Death save successes (click: one more)">✓${ds.s}</button><button type="button" data-fds="${esc(`${r.id}|f`)}" title="Death save failures (click: one more)">✗${ds.f}</button></span>`;
@@ -2449,22 +2431,21 @@
       + `<button type="button" id="fArea" class="${ui.area ? 'on' : ''}" aria-pressed="${ui.area}" title="Tick several rows, type the damage once">Area</button>`
       + toHitButton('fToHit', shown && shown.kind !== 'lair' ? shown.id : '')
       + '<button type="button" id="fPause" title="Play the beat on (a bargain, a parley); every number is kept">Pause</button>'
-      + `${RP.armBtn('fightEnd', 'End fight', 'id="fEnd"', 'End the fight: two clicks. Every status is kept')}`
-      + `${RP.layout.pv ? '' : '<button type="button" id="fPvShow" title="Bring the players\' screen preview back">Players\' screen ▸</button>'}</div>`;
+      + `${RP.armBtn('fightEnd', 'End fight', 'id="fEnd"', 'End the fight: two clicks. Every status is kept')}</div>`;
     const missing = ui.ask === f.id && !f.started ? missingInit(view) : [];
     if (missing.length) h += `<div class="fask">No initiative yet for ${esc(missing.map((r) => r.gmName).join(', '))}. Start anyway? <button type="button" id="fStartAnyway" class="primary">Start anyway</button> <button type="button" id="fAskNo">Not yet</button></div>`;
     // every group holding a ticked PC is in (proof M2); Add offers only the rest
     const inFight = FM.fightGroupKeys(f, RP.groups());
     // a group nobody stands in any more (its people joined another) goes once someone is in (PRENTICE's review 2)
     const someone = inFight.filter((g) => groupWho(g));
-    // a night with no Plan (Task 8, P7): a place nobody stands at yet reads as the place alone, never "— · <place>", and a
-    // group holding every PC is "the crew"
+    // a place nobody stands at yet reads as the place alone, never "— · <place>" (Task 8, P7; on a Plan night too, cold
+    // drive D7), and on a night with no Plan a group holding every PC is "the crew"
     const rec = Boolean(model().record);
-    const chip = (g) => (rec && !groupWho(g) ? esc(RP.groupLabel(g, d)) : `${esc(groupWho(g) || '—')} · ${esc(RP.groupLabel(g, d))}`);
+    const chip = (g) => (!groupWho(g) ? esc(RP.groupLabel(g, d)) : `${esc(groupWho(g))} · ${planned(g) ? 'planned for ' : ''}${esc(RP.groupLabel(g, d))}`);
     const addWho = (k) => (rec && groupPcs(k).length && groupPcs(k).length === (model().pcs || []).length ? 'the crew' : groupWho(k));
     h += `<div class="fin"><span class="muted">In this fight:</span> ${(someone.length ? someone : inFight).map((g) => `<span class="gchip">${chip(g)}</span>`).join(' ')}</div>`;
     const others = RP.groups().filter((g) => !inFight.includes(g.key));
-    h += `<div class="fadd"><span class="muted">Add:</span> ${others.map((g) => `<button type="button" data-faddgroup="${esc(g.key)}">+ ${esc(addWho(g.key))} at ${esc(RP.groupLabel(g.key, d))}</button>`).join(' ')}`
+    h += `<div class="fadd"><span class="muted">Add:</span> ${others.map((g) => `<button type="button" data-faddgroup="${esc(g.key)}">+ ${esc(addWho(g.key))} ${atWord(g.key)} ${esc(RP.groupLabel(g.key, d))}</button>`).join(' ')}`
       + contingencyAdds(f, d)
       + `<span class="addname"><input id="fAddName" value="${esc(ui.addText)}" placeholder="anyone, by name" autocomplete="off" aria-label="Add anyone in the cast to the fight"><span class="fhits" id="fHits">${hitsHTML()}</span></span>`
       + `<input id="fAddCount" inputmode="numeric" autocomplete="off" maxlength="2" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo" title="${esc(addLabel())}">${esc(addLabel())}</button>`
@@ -2481,7 +2462,7 @@
         + `<button type="button" id="fAreaGo" class="primary" ${n ? '' : 'disabled'}>Apply</button><button type="button" id="fAreaDone">Done</button></div>`;
     }
     h += `</div><ol class="to" data-keepscroll="order">${view.rows.map((r) => rowHTML(r, f, view)).join('')}</ol></div>`;
-    // the divider between the order and the panel under it (Ant, Session 17): drag it to share the height; gm.js keeps it
+    // the divider between the order and the panel under it (Ant, Session 17): drag it to share the height; the page keeps it
     h += '<div class="fsplit" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Share the height between the order and the panel under it" title="Drag to give the order or the panel more height; double-click: back to the default"></div>';
     h += `${actingHTML(d)}</div>`;
     return h;
@@ -2664,8 +2645,9 @@
   }
 
   // ------------------------------------------------------------------ drawing: the beats column
-  function pointsHTML(b, lit) {
-    return `<ul class="pts">${(b.points || []).map((p) => {
+  // `pts` the points to list (the beat's own when not given), each marked under the beat as page-common's pointMark reads it
+  function pointsHTML(b, lit, pts) {
+    return `<ul class="pts">${(pts || b.points || []).map((p) => {
       const st = (state().points[p.key] && state().points[p.key].mark) || '';
       // the beat's own marks (audit S7): the box lands or clears, missed and overtaken a small button each
       return `<li class="${st}"><button class="ptb ${st}" data-pt="${esc(p.key)}" data-beat="${esc(b.key)}" type="button" title="${esc(RP.PT_TITLE[st])}" aria-label="${esc(RP.PT_TITLE[st])}">${PT[st]}</button><span class="pt-t">${lit.has(p.key) ? '<b class="now">NOW</b> ' : ''}${p.textHtml || esc(p.text)}</span>${RP.ptAltHTML(p, b, st)}</li>`;
@@ -2673,39 +2655,56 @@
   }
   // The row the GM last hurt or set Out (#897 d), read off the order as it changes by any route (the damage box, a card,
   // another window): a row whose HP fell, or that went Out, since the last look. Null until one has.
-  function lastHurt(f) {
-    if (!ui.hurt || ui.hurt.fight !== f.id) ui.hurt = { fight: f.id, hp: null, out: {}, last: null };
+  // A row down by the system's rule (fix wave FV, D3: "Jot: X dropped." was offered for one merely hurt): set Out, at or
+  // under 0 HP (the players' screen's "Down" too), or carrying a status that takes them out of the fight
+  // The HP part is the system's own rule, the players' "Down" (FM.isDown, Sol final review): a GURPS row at 0 HP who passed
+  // HT to stay conscious is up, and no jot is offered
+  const DOWN_STATUS = /^(?:unconscious|dying|dead|down|incapacitated|mortal wound)$/i;
+  const isDropped = (r) => Boolean(r) && (FM.isDown(r, ((model().rules || {}).players || {}).wound)
+    || (Array.isArray(r.conds) ? r.conds : []).some((c) => DOWN_STATUS.test(String(c))));
+  // The row that last went down (dropped since the last draw), while it is still in and still down.
+  function lastDropped(f) {
+    if (!ui.hurt || ui.hurt.fight !== f.id) ui.hurt = { fight: f.id, down: null, last: null };
     const h = ui.hurt;
     const rows = f.view.rows;
-    if (h.hp) {
-      for (const r of rows) {
-        const was = h.hp[r.id];
-        if ((isNum(was) && isNum(r.hp) && r.hp < was) || (r.out && !h.out[r.id])) h.last = r.id;
-      }
-    }
-    h.hp = Object.fromEntries(rows.map((r) => [r.id, r.hp]));
-    h.out = Object.fromEntries(rows.map((r) => [r.id, Boolean(r.out)]));
-    return rows.find((r) => r.id === h.last && r.in) || null;
+    if (h.down) for (const r of rows) if (isDropped(r) && !h.down[r.id]) h.last = r.id;
+    h.down = Object.fromEntries(rows.map((r) => [r.id, isDropped(r)]));
+    return rows.find((r) => r.id === h.last && r.in && isDropped(r)) || null;
   }
-  // The jot buttons (#897 d): "<name> dropped." for the row last hurt or set Out; a Plan's own words only where the
-  // Plan has them: Bargain offered on a Plan sheet, Contingency fired where the session has a contingency beat.
+  // The jot buttons (#897 d): "<name> dropped." for the row last down (never one only hurt); a Plan's own words only where
+  // the Plan has them: Bargain offered on a Plan sheet, Contingency fired where the session has a contingency beat.
   function jotsHTML(d, f) {
-    const hurt = lastHurt(f);
+    const down = lastDropped(f);
     const lines = [];
-    if (hurt) lines.push(`${hurt.gmName} dropped.`);
+    if (down) lines.push(`${down.gmName} dropped.`);
     if (!model().record) lines.push('Bargain offered.');
     if (d.beats.some((x) => x.contingency)) lines.push('Contingency fired.');
     if (!lines.length) return '';
     return `<div class="bbtns">${lines.map((t) => `<button type="button" data-fjot="${esc(t)}" title="${esc(`Writes "${t}" to the fight's notes`)}">Jot: ${esc(t)}</button>`).join('')}</div>`;
   }
+  // The hub places this fight is at that have Points to land of their own: the Stage scene it started from, and the places
+  // its panels stand for (Fight here on the run sheet has no scene). In the beat's order.
+  // page-common's: a beat of one place answers to the beat's key too (Sol review I5), the rule stage-points.js uses
+  const placesOfFight = (f, b) => window.RunSheetPageCommon.placesOfFight(f, b);
   function cutHTML(d) {
     const f = d.fight;
     const b = d.beats.find((x) => x.key === f.beat);
     const jots = jotsHTML(d, f);
-    if (!b) return `<div class="cut gone" id="fightCut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
+    // a fight from a Stage scene with no beat (made at the table, or a night with no Plan) has no beat to lose: its
+    // title and jots, never "no longer in the Plan"; a scene fight whose Plan beat has left the Plan says so below
+    if (!b && f.scene && !f.beat) return `<div class="cut" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2>${jots}</div>`;
+    if (!b) return `<div class="cut gone" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(f.title)}</h2><p class="warn">This fight's beat is no longer in the Plan</p>${jots}</div>`;
     const lit = f.view.lit;
-    let h = `<div class="cut" id="fightCut"><h2>⚔ ${esc(b.title)} <a class="lk" data-pane="beat" title="The whole beat in this pane">full beat ↓</a></h2>`;
-    if ((b.points || []).length) h += `<h4 class="lab">Points to land</h4>${pointsHTML(b, lit)}`;
+    // `data-fscope`: a redraw puts focus back on a control here, never on its copy in the scene details (redraw.js)
+    let h = `<div class="cut" id="fightCut" data-fscope="cut"><h2>⚔ ${esc(b.title)} <a class="lk" data-pane="beat" title="The whole beat in this pane">full beat ↓</a></h2>`;
+    // the fight's hub place's own Points to land first, under its name (PRENTICE review I2: on the Stage the details are
+    // hidden while the fight runs, so these showed nowhere), then the beat's; the same marks as on the sheet
+    const placed = placesOfFight(f, b);
+    if (placed.length || (b.points || []).length) {
+      h += '<h4 class="lab">Points to land</h4>';
+      for (const sp of placed) h += `<p class="ptplace">${sp.note ? RP.link(sp.note, sp.name) : esc(sp.name)}</p>${pointsHTML(b, lit, sp.points)}`;
+      if ((b.points || []).length) h += `${placed.length ? '<p class="ptplace">Anywhere here</p>' : ''}${pointsHTML(b, lit)}`;
+    }
     if ((b.who || []).length || (b.arrivals || []).length) {
       // an unmasked person goes by the unmasked name and play-as, as on the full beat
       h += `<h4 class="lab">Who's here</h4><div class="cwho">${(b.who || []).map((w) => {
@@ -2748,26 +2747,14 @@
     // select pressed while a typed number committed lost focus to the page). Controls with an id (the Add box, the
     // count, Roll, Next, the area box…) are found by it.
     focusAttrs: ['data-fini', 'data-fhp', 'data-fmax', 'data-fac', 'data-ffpmax', 'data-fother', 'data-fstatus', 'data-ftick', 'data-fsel',
-      'data-fvis', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
+      'data-fvis', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fmore', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
       'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup', 'data-fq',
-      'data-fspend', 'data-fafter', 'data-fjot', 'data-fight', 'data-fplace', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
+      'data-fspend', 'data-fafter', 'data-fjot', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
       'data-fshockset', 'data-fdef', 'data-fpdef', 'data-fretreat', 'data-fman', 'data-fmand', 'data-fmanrow',
       'data-fmelee', 'data-fmdice', 'data-fmdopen', 'data-fmlvl', 'data-fmx', 'data-fmout', 'data-fdmgdb', 'data-fdmgimp', 'data-fdmgx', 'data-fdmgclose',
       'data-fdmgpick', 'data-fshoot', 'data-fshr', 'data-fshc', 'data-fshgun', 'data-fshdive', 'data-fshdv', 'data-fshroll', 'data-fshlvl', 'data-fshx',
       'data-fshmal', 'data-faim', 'data-faimoff', 'data-freload', 'data-ftyped',
       'data-fwn', 'data-fwl', 'data-fwd', 'data-fwfind', 'data-fwlist', 'data-fpwfill', 'data-fpamt', 'data-fppool', 'data-fptype', 'data-fploc', 'data-fpside', 'data-fpapply', 'data-fpheal', 'data-fptemp', 'data-frowbox', ...PANEL_KEYS.map((k) => `data-fs-${k}`)],
-    // Fight here on a place tile or a place's drawer (plan 6a Task 7); nothing while a fight runs
-    placeButtons(note) {
-      if (!allowed() || state().fight || !(model().placeKeys || {})[note]) return '';
-      return `<button type="button" data-fplace="${esc(note)}" title="Fight here: the place's creatures are ticked in, its people benched; only PCs standing here are ticked, and nobody moves">Fight here</button>`;
-    },
-    beatButtons(b) {
-      if (!allowed()) return '';
-      const f = state().fight;
-      if (!f) return `<button type="button" data-fight="${esc(b.key)}" title="Fight here: the beat's foes and allies, and the PCs standing here, are ticked in">Fight</button>`;
-      if (f.beat === b.key) return '';
-      return `<button type="button" data-faddbeat="${esc(b.key)}" title="Bring this beat's PCs, foes and allies into the fight">Add to the fight</button>`;
-    },
     side() {
       const s = state();
       const f = s.fight;
@@ -2803,7 +2790,7 @@
       return d.afterFight ? afterHTML(d) : '';
     },
     click(ev) { return onClick(ev); },
-    // Rows the order's least width is measured with as well as its own (gm.js orderMin, Task 34): a foe row with the
+    // Rows the order's least width is measured with as well as its own (the page's orderMin, stage-fight-host.js; Task 34): a foe row with the
     // fight's longest name and two-digit figures, once acting and once not, so the order's column is as wide from Fight
     // as its rows can grow and the split beside it holds still as they gain numbers. It reserves only what this fight
     // can show: a Block where some foe or ally has one, a gun's Shoot and aim where some row can shoot. CoC measures it
@@ -2812,7 +2799,7 @@
     // every kind would cost the run list at 1449 in every fight (the coordinator's ruling, Task 34 fix round). CoC and
     // GURPS only (D&D's rows keep today's measure). `d` is the render's own.
     // the rem a row's name may reserve in the order's least width, where the system sets one (CoC's 11, Task 38 fix
-    // round); none keeps gm.js's own
+    // round); none keeps the page's own
     nameCap(d) {
       const f = d && d.fight;
       const fr = rules().fight || rules();
@@ -2850,7 +2837,7 @@
       };
       return [as(true), as(false)];
     },
-    // after every layout pass (gm.js applyLayout): the rows' status strips fit their room
+    // after every layout pass (the page's applyLayout): the rows' status strips fit their room
     afterLayout() {
       fitChips();
       showNewCards();
@@ -2925,7 +2912,7 @@
       wide: document.documentElement.scrollWidth > window.innerWidth,
       rows: Array.from(document.querySelectorAll('#side ol.to > li[data-frow]'), (li) => ({
         id: li.dataset.frow, name: (li.querySelector('.nm') || {}).textContent, h: Math.round(li.getBoundingClientRect().height),
-        over: li.scrollWidth > li.clientWidth + 1, nameCut: (() => { const n = li.querySelector('.nm'); return Boolean(n) && n.scrollWidth > n.clientWidth + 1; })(),
+        over: li.scrollWidth > li.clientWidth + 1, nameCut: (() => { const cut = (e) => Boolean(e) && e.scrollWidth > e.clientWidth + 1; const n = li.querySelector('.nm'); return cut(n) || cut(n && n.querySelector('.nmh')); })(),
         statuses: Boolean(li.querySelector('.chip')),
         line2: (() => { const l = li.nextElementSibling; return l && l.dataset.row2 === li.dataset.frow ? l.textContent : null; })(),
       })),
@@ -2950,9 +2937,10 @@
     if (!t || t.disabled) return false;
     const d = t.dataset;
     const f = state().fight;
-    if (d.fight) { startFight(d.fight); return true; }
-    if (d.fplace) { fightHere(d.fplace); return true; }
+    // "+ If:" puts the contingency's key in the fight's groups, so it counts as reached: a contingency fired did happen,
+    // and contingencies never show under Not reached (ruling, one run sheet Task 4d)
     if (d.faddbeat) { addTo({ beat: d.faddbeat }); return true; }
+    if (d.fmore) { const x = rowById(d.fmore); if (x && x.note) addTo({ more: x.note }); return true; }
     if (d.fafter) { const [row, st] = split(d.fafter); const lf = lastFight(); if (lf) RP.dispatch({ type: 'afterClear', fight: lf.id, row, status: st }); return true; }
     if (t.id === 'fAfterAll') { const lf = lastFight(); if (lf) RP.dispatch({ type: 'afterClearAll', fight: lf.id }); return true; }
     if (!f) return false;
@@ -2969,11 +2957,10 @@
     if (t.id === 'fEnd') {
       RP.armed('fightEnd', () => {
         RP.ui.pane = 'cut';
-        const beat = f.beat;
         F({ type: 'fightEnd' });
         scrollTo($('#afterFight'));
-        // focus to a live control, never the page (RF1): the after-fight box's Clear all, else the beat's Fight
-        RP.focusTo(['#fAfterAll', `[id="beat:${beat}"] [data-fight]`, '#hjot'].find((k) => document.querySelector(k)));
+        // focus to a live control, never the page (RF1): the after-fight box's Clear all
+        RP.focusTo(document.querySelector('#fAfterAll') ? '#fAfterAll' : null);
       });
       return true;
     }
@@ -2995,14 +2982,14 @@
     if (d.fsame) {
       F({ type: 'sameForAll', row: d.fsame });
       // a button that went disabled (nothing left to copy) gives focus to Start or Next, else the row's initiative box
-      // in the order, else the header jot: never the page (RF1)
+      // in the order: never the page (RF1)
       const b = document.querySelector(attr('data-fsame', d.fsame));
       const live = (k) => { const el = document.querySelector(k); return el && !el.disabled; };
-      RP.focusTo([b && !b.disabled ? attr('data-fsame', d.fsame) : null, '#fNext', `${attr('data-frow', d.fsame)} [data-fini]`, '#hjot'].find((k) => k && live(k)));
+      RP.focusTo([b && !b.disabled ? attr('data-fsame', d.fsame) : null, '#fNext', `${attr('data-frow', d.fsame)} [data-fini]`].find((k) => k && live(k)));
       return true;
     }
     if (d.faddcast) { addTo({ cast: d.faddcast, count: 1 }); return true; }
-    if (d.faddgroup) { addTo({ group: d.faddgroup }, `${groupWho(d.faddgroup)} at ${RP.groupLabel(d.faddgroup)}`); return true; }
+    if (d.faddgroup) { addTo({ group: d.faddgroup }, `${groupWho(d.faddgroup)} ${atWord(d.faddgroup)} ${RP.groupLabel(d.faddgroup)}`); return true; }
     if (d.fspend !== undefined) {
       const offer = areaOffer(f);
       ui.spend[offer.key] = t.checked ? d.fspend : null;
@@ -3167,6 +3154,11 @@
     if (on && r) ui.bad[key] = { words: t.value, was: shown(r, f) }; else delete ui.bad[key];
     if (on) t.setAttribute('aria-invalid', 'true'); else t.removeAttribute('aria-invalid');
     syncLine2(t.dataset[f]);
+    // the words are seen: a row at the foot of the order's scroll brings its second line up from under the acting panel
+    if (on) {
+      const l2 = document.querySelector(`#side ol.to > li[data-row2="${CSS.escape(t.dataset[f])}"]`);
+      if (l2) l2.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
   // Enter in a row's damage box (or on its hit location list): the entry applied, or refused with its reason.
   function enterBox(t) {
@@ -3332,18 +3324,21 @@
     const f = state().fight;
     if (f && f.rows.some((r) => r.held)) F({ type: 'placeHeld' });
   }
-  // the release of a press (gm.js endHold), after its click has landed and its redraw has come
+  // the release of a press (redraw.js endHold), after its click has landed and its redraw has come
   part.afterPress = () => { if (!inHold(document.activeElement)) placeHeld(); };
   document.addEventListener('focusout', (ev) => {
     if (!inHold(ev.target)) return;
     // after the redraw that may be under way (it puts focus back into a box it drew again); a press's own leave waits
-    // for its release (gm.js's press state, the one there is)
+    // for its release (redraw.js's press state, read as RP.pressing())
     setTimeout(() => { if (!RP.pressing() && !inHold(document.activeElement)) placeHeld(); }, 0);
   });
 
   document.addEventListener('keydown', (ev) => {
     const t = ev.target;
     const d = (t && t.dataset) || {};
+    // a letter on a closed status list never picks a status by the browser's type-ahead: a status is chosen, not typed
+    // (here, with the fight's own controls)
+    if (t.matches && t.matches('select[data-fstatus]') && ev.key.length === 1 && ev.key !== ' ' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); return; }
     if (ev.isComposing) return;
     // Alt+Enter on a row's tick box opens that row's panel, as a click on its name does (#947). Only there: a status or
     // side list, or a half-typed box, would apply what it holds first (both reviews)
@@ -3694,7 +3689,7 @@
       // mid-word never drops the letters typed so far ("u" then "n" would land on named)
       if (visTyped && visTyped.el === t && performance.now() - visTyped.at < VIS_TYPE_MS) {
         clearTimeout(visTimer);
-        // a redraw in the wait puts a new list in its place, holding the letters' choice (gm.js update): that one is set
+        // a redraw in the wait puts a new list in its place, holding the letters' choice (the page's update): that one is set
         const id = d.fvis;
         visTimer = setTimeout(() => {
           const el = t.isConnected ? t : document.querySelector(`select[data-fvis="${CSS.escape(id)}"]`);
@@ -3823,4 +3818,19 @@
   });
 
   RP.parts.push(part);
+  // A fight started, or rows joined, by the Stage's Fight (stage-fight.js), after its dispatches: `ui.mine` for the two-window race note, the pane at its top, focus on the first blank
+  // row's panel box, else Start (never the page).
+  window.RunSheetFightView = {
+    started(id) {
+      ui.mine = id;
+      RP.ui.pane = 'cut';
+      RP.paneTop();
+      const g = state().fight;
+      if (g && g.id === id) pickBlank(g.rows.map((r) => r.id));
+      // the Stage's Fight button sits in the details, which the fight hides: focus there is on nothing the GM can see
+      const a = document.activeElement;
+      if (!a || a === document.body || !a.isConnected || a.offsetParent === null) RP.focusTo('#fNext');
+    },
+    joined(ids) { if (ids && ids.length) pickBlank(ids); },
+  };
 }());

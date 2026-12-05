@@ -1,22 +1,22 @@
 'use strict';
-// Side colours on the GM page (plan 6a Task 9), the parts a plain node run can judge: the one colour table
-// (`SIDE_PRESETS` in web/gm.js), its contrast against the page's backgrounds, the swatches the Colours menu
-// draws from it, and the players' page staying clear of them.
+// Side colours on the run sheet (plan 6a Task 9), the parts a plain node run can judge: the one colour table
+// (`SIDE_PRESETS` in web/side-colours.js), its contrast against the page's backgrounds, the swatches drawn from it,
+// and the players' page staying clear of them.
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const WEB = path.join(__dirname, '..', 'lib', 'run-sheet', 'web');
-const gm = require(path.join(WEB, 'gm.js'));
-const { SIDE_PRESETS, sideCss, swatches } = gm;
-const css = fs.readFileSync(path.join(WEB, 'gm.css'), 'utf8').replace(/\r\n/g, '\n');
+const { SIDE_PRESETS, sideCss, swatches } = require(path.join(WEB, 'side-colours.js'));
+// the run sheet's tokens are page-base.css's (linked first by the Stage)
+const css = fs.readFileSync(path.join(WEB, 'page-base.css'), 'utf8').replace(/\r\n/g, '\n');
 const NAMES = ['pc', 'ally', 'foe', 'neutral'];
 
-// The tokens of one gm.css block, by the selector that opens it.
+// The tokens of one page-base.css block, by the selector that opens it.
 function tokens(open) {
   const at = css.indexOf(open);
-  assert.ok(at >= 0, `gm.css has ${open}`);
+  assert.ok(at >= 0, `page-base.css has ${open}`);
   const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
   return Object.fromEntries([...body.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2].toLowerCase()]));
 }

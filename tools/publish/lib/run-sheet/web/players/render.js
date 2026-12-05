@@ -113,8 +113,21 @@
   // the layout by how many panels share the screen, the turn order one of them (#897 b: an equal share)
   const layoutFor = (n) => (n === 0 ? 'none' : n === 1 ? 'n1' : n === 2 ? 'n2' : n <= 4 ? 'n4' : n <= 6 ? 'n6' : n <= 8 ? 'n8' : 'n9');
 
+  // End of night's reminder (spec 5.7): a card over the panels, its lines as the GM's run sheet gives them ("- " a bullet)
+  function reminder(r) {
+    if (!r || typeof r.text !== 'string' || !r.text.trim()) return '';
+    const lines = r.text.split('\n').map((l) => l.trim()).filter(Boolean);
+    const head = lines[0] && !lines[0].startsWith('- ') ? lines.shift() : '';
+    const items = lines.map((l) => `<li>${esc(l.replace(/^- /, ''))}</li>`).join('');
+    return `<div class="remind" role="note">${head ? `<p class="rh">${esc(head)}</p>` : ''}${items ? `<ul>${items}</ul>` : ''}</div>`;
+  }
+
   function renderPlayers(view) {
     const v = view && typeof view === 'object' ? view : {};
+    const card = reminder(v.reminder);
+    return card ? `${screenOf(v)}${card}` : screenOf(v);
+  }
+  function screenOf(v) {
     const layout = LAYOUTS.includes(v.layout) ? v.layout : 'none';
     const panels = Array.isArray(v.panels) ? v.panels : [];
     if (!panels.length) return `<div class="mon none"><div class="empty">${esc(v.campaign)}</div></div>`;

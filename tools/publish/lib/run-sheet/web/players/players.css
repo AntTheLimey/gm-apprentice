@@ -13,7 +13,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflow: hidden; }
-#screen { height: 100vh; padding: 12px; }
+#screen { height: 100dvh; padding: 12px; }
 
 .mon { height: 100%; display: grid; gap: 10px; grid-auto-rows: minmax(0, 1fr);
   --face: 88px; --name: 20px; }
@@ -42,7 +42,7 @@ body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflo
 .ph::before { content: ""; position: absolute; left: 33%; top: 16%; width: 34%; height: 34%; border-radius: 50%; background: #55627a; }
 .ph::after { content: ""; position: absolute; left: 17%; top: 54%; width: 66%; height: 60%; border-radius: 50% 50% 0 0; background: #55627a; }
 .nm { display: block; width: 100%; margin-top: 4px; padding: 2px 4px; text-align: center; font: 650 var(--name)/1.15 var(--display);
-  color: #fff; background: rgba(0, 0, 0, .8); border-radius: 6px; overflow-wrap: break-word; }
+  color: #fff; background: rgba(0, 0, 0, .8); border-radius: 6px; overflow-wrap: break-word; hyphens: auto; }
 .cap { padding: 6px 10px; border-radius: 6px; background: rgba(0, 0, 0, .8); color: #fff; font: 650 calc(var(--name) * 1.15)/1.15 var(--display); }
 
 .tile .face.mono { display: grid; place-items: center; font: 700 calc(var(--face) * .34)/1 var(--display); color: #d8e0ea;
@@ -125,3 +125,12 @@ body.offline .conn { display: block; }
 .ord .chip.st.ic { display: inline-flex; align-items: center; gap: .08em; padding: 0; border: 0; color: var(--k); font-size: 1.9em; letter-spacing: 0; }
 .ord .chip.st.ic svg { width: 1em; height: 1em; display: block; flex: none; }
 .ord .chip.st.ic[data-v]::after { content: attr(data-v); content: attr(data-v) / ""; }   /* drawn, not read twice */
+
+/* End of night's reminder (spec 5.7): a card over the panels, readable across the room */
+#screen { position: relative; }
+.remind { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; max-width: min(1100px, 86vw);
+  max-height: 86dvh; overflow: auto; padding: 28px 40px; border-radius: 14px; background: rgba(13, 17, 23, .94);
+  border: 2px solid var(--lamp); box-shadow: 0 12px 48px rgba(0, 0, 0, .6); }
+.remind .rh { margin: 0 0 12px; font: 600 44px/1.2 var(--display); color: var(--lamp); }
+.remind ul { margin: 0; padding-left: 1.2em; font-size: 30px; line-height: 1.35; }
+.remind li + li { margin-top: 8px; }

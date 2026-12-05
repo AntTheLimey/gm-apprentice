@@ -254,12 +254,22 @@ tags: []
 ---
 type: scene
 chapter: "[[Chapter 1 - Title]]"
+name: ""                   # optional: the name shown (empty:
+                           # its first heading, else file name)
 status: planned            # planned | paused
                            # played | dropped
 played_in: []              # sessions, written by wrap-up
 entities: []
+hidden: []                 # people here the players are not shown
 locations: []
 maps: []
+handouts: []               # handout files, as [[file]] links
+backdrop: ""               # the picture behind the scene, a [[file]] link
+made_at: prep              # prep | table (made during play)
+places: {}                 # a hub scene's per-place package:
+                           # "[[Place]]": {entities, hidden, shown, maps, handouts, backdrop}
+                           # (keyed by the place note's path, "[[Locations/Quay]]")
+                           # (shown: people the scene hides, shown here)
 tags: []
 ---
 ```

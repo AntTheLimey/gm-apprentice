@@ -61,6 +61,11 @@ describe('pictures the GM may show', () => {
     const other = { extra: '![[routes.png]]', spots: [] };
     assert.deepEqual(showablePictures([beat, other], [], index), ['_attachments/scenes/camp.png', '_attachments/scenes/later.png', '_attachments/scenes/point.png']);
   });
+
+  it('a picture in a hub place own point is offered like one in a beat point', () => {
+    const beat = { extra: '', points: [], spots: [{ md: '', points: [{ text: 'Show them ![[point.png]]' }] }] };
+    assert.deepEqual(showablePictures([beat], [], index), ['_attachments/scenes/point.png']);
+  });
 });
 
 describe('a note\'s own name', () => {

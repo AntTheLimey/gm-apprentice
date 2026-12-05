@@ -28,9 +28,10 @@ keeps a comment at its top (the template's prompt) and refuses one
 further down; a table row or list item appended joins the table or
 list it ends with.
 
-`sheet` writes a PC's vitals (`hp=41 hit-dice=1/5`) into the Stat
-Sheet's own cells, by the publish tool's writers (the ones `flush` uses,
-`gm-publish sheet set --help` lists the keys; D&D, CoC and GURPS only):
+`sheet` writes a PC's vitals (`hp=41 hit-dice=1/5`) or an award
+(`xp=+300` D&D and PF2e, `cp=+2` GURPS) into the Stat Sheet's own cells, by the
+publish tool's writers (the ones `flush` uses, `gm-publish sheet set
+--help` lists the keys):
 a key with no row on the sheet is a WARNING and left alone; an unknown
 key refuses the block.
 

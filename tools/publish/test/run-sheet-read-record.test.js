@@ -79,7 +79,7 @@ describe('readRecord', () => {
   it('the header and the no-Plan line', () => {
     const dir = open();
     const m = readRecord(dir, session({ planVault: true }));
-    assert.strictEqual(m.record.header, "Session 15, no Plan: built from Session 14's Wrap-Up");
+    assert.strictEqual(m.record.header, "Session 15: built from Session 14's Wrap-Up");
     assert.strictEqual(m.record.noPlanLine, 'No Plan for Session 15: this is built from the record. session-prep makes one.');
     assert.strictEqual(m.record.from, W14);
     assert.strictEqual(m.record.fromSession, S14);
@@ -105,7 +105,7 @@ describe('readRecord', () => {
   it('no Wrap-Up at all: no record yet', () => {
     const dir = open({ drop: [W13, W14] });
     const m = readRecord(dir, session({ number: 1, after: null, title: 'Session 1' }));
-    assert.strictEqual(m.record.header, 'Session 1, no Plan: there is no record yet');
+    assert.strictEqual(m.record.header, 'Session 1: from the record, none written yet');
     assert.strictEqual(m.record.from, null);
     assert.strictEqual(m.record.fromSession, null);
     assert.strictEqual(m.record.comingUp.empty, 'No record yet: nothing is coming up.');
@@ -196,10 +196,10 @@ describe('readRecord', () => {
 
     // Changed on purpose (Task 8 fix round 2, the coordinator's ruling): tonight's own positions live in the state (the
     // same state file survives a restart and a played-not-wrapped reopen), so whereNow never reads tonight's Table Log.
-    // It reads the latest wrapped-up session's (`after`'s) Where everyone ended first: where the crew starts tonight.
+    // It reads the latest wrapped-up session's (`after`'s) Last placed at the table first: where the crew starts tonight.
     const L14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Table Log.md';
-    const whereEnded = (lines) => (t) => t.replace('## Log\n', `## Where everyone ended\n\n${lines}\n\n## Log\n`);
-    it(`the last session's Table Log's Where everyone ended wins${tag}`, () => {
+    const whereEnded = (lines) => (t) => t.replace('## Log\n', `## Last placed at the table\n\n${lines}\n\n## Log\n`);
+    it(`the last session's Table Log's Last placed at the table wins${tag}`, () => {
       const dir = open({ crlf });
       edit(dir, L14, whereEnded('- [[Mirren Fell]]: [[Marrow Market]]\n- [[Joss Harker]]: not placed'));
       const w = readRecord(dir, session()).record.whereNow;
@@ -208,11 +208,19 @@ describe('readRecord', () => {
       assert.strictEqual(w.text, 'Marrow Market');
     });
 
+    it(`an older Table Log's Where everyone ended is read too (decision 5)${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, (t) => t.replace('## Log\n', '## Where everyone ended\n\n- [[Mirren Fell]]: [[Marrow Market]]\n\n## Log\n'));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.place, loc('Marrow Market'));
+      assert.strictEqual(w.from, 'table-log');
+    });
+
     it(`tonight's own Table Log is never read for where the crew is${tag}`, () => {
       const dir = open({ crlf });
       put(dir, S15, '---\ntype: session\nsession_number: 15\nchapter: "[[Chapter 3]]"\ndocuments:\n  table_log: "[[Session 15 - Next - Table Log]]"\n---\n\n# Session 15 - Next\n');
       put(dir, 'Chapters/Chapter 3/Sessions/Session 15/Session 15 - Next - Table Log.md',
-        '---\ntype: session-table-log\nsession: "[[Session 15 - Next]]"\n---\n\n## Where everyone ended\n\n- [[Pell Rowan]]: [[Marrow Market]]\n- [[Joss Harker]]: not placed\n\n## Log\n\n- Pell went inland.\n');
+        '---\ntype: session-table-log\nsession: "[[Session 15 - Next]]"\n---\n\n## Last placed at the table\n\n- [[Pell Rowan]]: [[Marrow Market]]\n- [[Joss Harker]]: not placed\n\n## Log\n\n- Pell went inland.\n');
       for (const played of [false, true]) {
         const w = readRecord(dir, session({ index: S15, played })).record.whereNow;
         assert.strictEqual(w.place, loc('The Salt Inn'), `played: ${played}`);
@@ -322,7 +330,7 @@ describe('readRecord', () => {
 // ---- Possible scenes (Task 5). Expected titles and counts are written from the rules (rounds 8 and 9), not from the code:
 // Threads/NPC follow-ups/Intentions only; a ticked or struck item is gone; one card per person (first NPC named);
 // cards sharing a subject note join, one hop; an item with no person and no link keeps a card titled by its first
-// five words.
+// own words (its bold lead, else its first clause).
 const ODALYS = npc('Odalys Venn');
 const CORVIN = npc('Corvin Tash');
 const HARL = npc('Harl Brannock');
@@ -339,7 +347,7 @@ describe('the possible scenes', () => {
       // The ledger-page thread alone shares three words with the ticked checklist line (ledger, page, safe), and the ferry
       // toll is struck, so what is left: Who paid (Odalys), Unsigned notes, and the follow-ups for
       // Odalys, Harl and Corvin, and the Guildhall visit. The Festival schedule is the lead's, not a card.
-      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash']);
+      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash']);
       assert.deepStrictEqual(m.record.cards.map((c) => c.items.length), [2, 1, 1, 2]);
       assert.deepStrictEqual(m.record.cards[0].items.map((i) => i.source), ['Unresolved Threads', 'NPCs Needing Follow-Up']);
       assert.deepStrictEqual(m.record.cards[1].items.map((i) => i.source), ['Unresolved Threads']);
@@ -361,7 +369,7 @@ describe('the possible scenes', () => {
       // card that shares the Harl Brannock note with it, so the two join, titled by the note linked most (Odalys).
       edit(dir, W14, (t) => t.replace('- [x] ~~Decide', '- [ ] ~~Decide'));
       const m = readRecord(dir, session());
-      assert.deepStrictEqual(titles(m), ['Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Odalys Venn']);
+      assert.deepStrictEqual(titles(m), ['Unsigned notes', 'Corvin Tash', 'Odalys Venn']);
       assert.deepStrictEqual(m.record.cards[2].items.map((i) => i.md.replace(/\*\*/g, '').split(':')[0]), ['Ledger page', 'Who paid the guild', '[[Odalys Venn]]', '[[Harl Brannock]]']);
       assert.doesNotMatch(m.record.cards.flatMap((c) => c.items.map((i) => i.md)).join('\n'), /ferry toll/i);
     });
@@ -376,13 +384,13 @@ describe('the possible scenes', () => {
       assert.match(textOf(m), /\*\*Ledger page:\*\*/);
       assert.match(textOf(m), /what he does with the ledger page/);
       // the two share Harl's note, so they join on it
-      assert.deepStrictEqual(titles(m), ['Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Odalys Venn']);
+      assert.deepStrictEqual(titles(m), ['Unsigned notes', 'Corvin Tash', 'Odalys Venn']);
       // Harl's line now shares four (decide, ledger, page, safe): the closer one goes, the Ledger page thread stays
       edit(dir, W14, (t) => t.replace('with the ledger page tonight.', 'with the ledger page and the safe tonight.'));
       m = readRecord(dir, session());
       assert.match(textOf(m), /\*\*Ledger page:\*\*/);
       assert.doesNotMatch(textOf(m), /what he does with/);
-      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Corvin Tash']);
+      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Corvin Tash']);
       assert.strictEqual(m.record.cards[0].items.length, 3);
     });
 
@@ -397,9 +405,9 @@ describe('the possible scenes', () => {
       assert.deepStrictEqual(odalys.places, []);
     });
 
-    it(`a plain-words thread keeps its own card, titled by its first five words${tag}`, () => {
+    it(`a plain-words thread keeps its own card, titled by its own bold lead${tag}`, () => {
       const c = readRecord(open({ crlf }), session()).record.cards[1];
-      assert.strictEqual(c.title, 'Unsigned notes: someone keeps slipping');
+      assert.strictEqual(c.title, 'Unsigned notes');
       assert.deepStrictEqual([c.people, c.places, c.notes], [[], [], []]);
       assert.strictEqual(c.items.length, 1);
     });
@@ -459,7 +467,7 @@ describe('the possible scenes', () => {
       const m = readRecord(dir, session());
       // Guild: Unsigned notes, Lamp oil and Corvin's card (3 cards) joins first. Dock levy shares the Charter only with a
       // card that has already joined, so it stays alone.
-      assert.deepStrictEqual(titles(m), ['Odalys Venn', "Dock levy: the harbourmaster's clerk", 'Harl Brannock', 'Lamplighters Guild']);
+      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Dock levy', 'Harl Brannock', 'Lamplighters Guild']);
       assert.deepStrictEqual(m.record.cards.map((c) => c.items.length), [2, 1, 1, 4]);
       assert.deepStrictEqual(m.record.cards[1].notes, ['Items/Ferry Charter.md']);
     });
@@ -473,7 +481,7 @@ describe('the possible scenes', () => {
       // Mara Venn shares the word, so "Venn" alone names neither
       put(dir, npc('Mara Venn'), '---\ntype: npc\nname: Mara Venn\n---\n');
       const m = readRecord(dir, session());
-      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: Venn keeps slipping', 'Harl Brannock', 'Corvin Tash']);
+      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash']);
       // a full name, an alias and a link always count
       edit(dir, W14, (t) => t.replace('- **Unsigned notes:** Venn keeps', '- **Unsigned notes:** Odalys Venn keeps'));
       assert.strictEqual(readRecord(dir, session()).record.cards[0].items.length, 3);
@@ -489,7 +497,7 @@ describe('the possible scenes', () => {
       for (const l of ['[[Harbour Festival Grounds]]', '[[Harbour District]]', '[[Mirren Fell]]']) {
         const dir = open({ crlf });
         edit(dir, W14, link(l));
-        assert.deepStrictEqual(titles(readRecord(dir, session())), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash'], l);
+        assert.deepStrictEqual(titles(readRecord(dir, session())), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash'], l);
       }
       // control: Dock Row sits below the party's area (Harbour District), so it joins
       const dir = open({ crlf });
@@ -508,11 +516,11 @@ describe('the possible scenes', () => {
       .replace('so someone else did.', 'so someone else did. See [[Session 14 - Ledger]].')
       .replace('with no name on them.', 'with no name on them. See [[Session 14 - Ledger]].'));
     const m = readRecord(dir, session());
-    assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash']);
+    assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash']);
     assert.deepStrictEqual(m.record.cards[0].notes, [ODALYS]);
     // a chapter note neither
     edit(dir, W14, (t) => t.split('[[Session 14 - Ledger]]').join('[[Chapter 3]]'));
-    assert.deepStrictEqual(titles(readRecord(dir, session())), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash']);
+    assert.deepStrictEqual(titles(readRecord(dir, session())), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash']);
   });
 
   it('only an item that is one struck span drops; a partly struck item is live', () => {
@@ -540,7 +548,7 @@ describe('the possible scenes', () => {
     edit(dir, W14, (t) => t.replace('The Harbour Festival opens at dusk on Day 14. ', ''));
     const m = readRecord(dir, session());
     assert.deepStrictEqual(m.record.comingUp.lead.schedule, []);
-    assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash', 'Festival schedule: the crew will']);
+    assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash', 'Festival schedule']);
   });
 
   it('a template-fresh Wrap-Up and a missing one make no cards and no Background', () => {
@@ -743,8 +751,8 @@ describe('real-vault shapes (Task 11b)', () => {
       const r = readRecord(dir, session()).record;
       const ts = r.cards.map((c) => c.title);
       assert.ok(ts.includes('Ottilie Marsh'), ts.join(' | '));
-      // the first five words, the link read as the note's title
-      assert.ok(ts.includes('The Ferry Charter terms are'), ts.join(' | '));
+      // its first clause, the link read as the note's title
+      assert.ok(ts.includes('The Ferry Charter terms are still unsigned'), ts.join(' | '));
       assert.ok(ts.every((x) => !x.includes('_')), ts.join(' | '));
       assert.strictEqual(r.names[npc('Ottilie_Marsh')], 'Ottilie Marsh');
       assert.strictEqual(r.names['Items/Ferry_Charter.md'], 'The Ferry Charter');
@@ -766,7 +774,7 @@ describe('real-vault shapes (Task 11b)', () => {
       assert.strictEqual(joined.title, 'Mags Orrel');
     });
 
-    // F8: where they are: the last Table Log's Where everyone ended, the World State's Location, the first place the
+    // F8: where they are: the last Table Log's Last placed at the table, the World State's Location, the first place the
     // Handoff links (never one it says they came "from"), and the PC notes only when the record says nothing of where.
     it(`F8: the Handoff's first place comes before the PC notes${tag}`, () => {
       const dir = open({ crlf });
@@ -872,6 +880,23 @@ describe('real-vault shapes (Task 11b)', () => {
       const w = readRecord(dir, session()).record.whereNow;
       assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], loc('The Salt Inn'));
       assert.deepStrictEqual([w.place, w.from], [null, null]);
+    });
+
+    // Final review (Important 4): a PC note "On the road from [[The Salt Inn]]" names only the place they left: no
+    // fallback puts them back there, so the crew box shows no Put them back.
+    it(`a PC note naming only the place they left gives no place to put them back${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, 'Characters/PCs/Pell Rowan.md', (t) => t.replace('**Location:** [[The Salt Inn]]', '**Location:** On the road from [[The Salt Inn]]'));
+      let w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], null);
+      // a later sentence naming the place they left, the same
+      edit(dir, 'Characters/PCs/Pell Rowan.md', (t) => t.replace('**Location:** On the road from [[The Salt Inn]]', '**Location:** On the road. They came from [[The Salt Inn]] at dawn.'));
+      w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], null);
+      // the place they left and the place they are: the place they are
+      edit(dir, 'Characters/PCs/Pell Rowan.md', (t) => t.replace('**Location:** On the road. They came from [[The Salt Inn]] at dawn.', '**Location:** Dawn. In [[Marrow Market]], a day from [[The Salt Inn]].'));
+      w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], loc('Marrow Market'));
     });
 
     // Task 12 (Task 5's deferred minor): a card joined on a place is titled by that place when a person ties it.

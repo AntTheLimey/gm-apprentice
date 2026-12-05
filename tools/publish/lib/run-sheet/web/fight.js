@@ -29,7 +29,8 @@
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   // The fight's lines are ordinary Log lines, marked `fight: true` (decision 2).
-  const say = (s, f, at, text) => { s.events.push({ at, beat: f.beat || null, text, title: f.title || '', fight: true }); };
+  // each line names its fight (`fid`), so the record can leave out the lines of one set up and never fought
+  const say = (s, f, at, text) => { s.events.push({ at, beat: f.beat || null, text, title: f.title || '', fight: true, ...(f.id != null ? { fid: f.id } : {}) }); };
 
   // The GM's name for a row at this moment: unmasked when Unmask is on, then the copy number once there are two.
   // A line of the fight's log that names a row marks it `logged`, so a row the log names is never taken back
@@ -658,6 +659,8 @@
         rows: clone(a.rows).map((r) => entered(r, at)), thresholds: clone(a.thresholds || []), lit: {}, startedAt: at,
         carried: clone(a.carried || {}),
       };
+      // the Stage scene it started from, when it did (the planned foes are offered only for such a fight)
+      if (typeof a.scene === 'string' && a.scene) f.scene = a.scene;
       // the system's part for the reducer (model.rules.fight, step 6b): a fight with none runs as D&D (FM.rulesOf)
       if (a.rules && typeof a.rules === 'object' && !Array.isArray(a.rules)) f.rules = clone(a.rules);
       numberUnseen(f);
@@ -710,6 +713,13 @@
       // newcomers go to the bottom until the next Sort; the turn stays with its row. In a fixed order after Start
       // (GURPS), a newcomer with its Speed takes its place by one insert and holds it; one without waits for it.
       for (const r of fresh.concat(ticked)) placeLate(f, r);
+      // Before Start, the people ⚔ Fight brings from its scene (one join each, `scene`: stage-fight.js) and a group or
+      // beat joined ("+ the planned foes") are part of Fight: CoC and GURPS put their rows in their sorted places as
+      // Fight does (S6-D8). GURPS's fixed order would leave them last, and Start, the order already sorted, never moves them.
+      const jr = FM.rulesOf(f);
+      if ((a.planned || typeof a.scene === 'string') && !f.started && jr.initiative !== 'roll' && jr.initiative !== undefined) {
+        for (const r of fresh.concat(ticked)) if (r.in && r.kind !== 'lair') f.rows = FM.placeRow(f.rows, r.id, jr);
+      }
       for (const r of fresh) { settleMarks(s, f, r, at, true); settleTired(s, f, r, at, true); }
       numberUnseen(f);
       lairOf(f);
@@ -794,11 +804,15 @@
     fightNext(s, a, at) {
       const f = running(s, a);
       if (!f) return;
+      // a paused fight moves on only after Resume (Sol review: a stale tab's Start or Next landed on a paused fight)
+      if (f.paused) return;
       if ((a.from === undefined ? null : a.from) !== f.turn || a.round !== f.round) return;
       if (!f.started) {
-        // Start sorts held rows with the rest: all of them when the order is not sorted yet, else one insert each
-        if (!f.sorted) { f.rows = FM.sortRows(f.rows, FM.rulesOf(f)); f.sorted = true; }
-        else for (const r of f.rows.filter((x) => x.held)) f.rows = FM.placeRow(f.rows, r.id, FM.rulesOf(f));
+        // Start puts every row in its sorted place by the system's order, however it came (held, added by name after a
+        // Sort, or GURPS's fixed order that left an add last): nothing before Start fixes a place
+        // NB: this re-sorts the WHOLE order, so a hand reorder or tie-break added later must be kept here or Start undoes it
+        f.rows = FM.sortRows(f.rows, FM.rulesOf(f));
+        f.sorted = true;
         for (const r of f.rows) if (r.held) r.held = false;
         const first = FM.nextLive(f.rows, null).row;
         if (!first) return;
@@ -1466,12 +1480,30 @@
       f.paused = !!a.on;
       say(s, f, at, f.paused ? 'Fight paused.' : 'Fight resumed.');
     },
+    // "Put back up" (Sol FS review, I): the panel the put-back opens answers to another key than the fight's (a hub the Plan
+    // cut down to one place answers to its beat's key). The fight's scene, groups, rows and backdrop go to the key it opened
+    // (`to`) from the ones it answers for (`from`), so the order rides on the panel that came up and Move is offered for a
+    // PC stranded elsewhere (page-common.js stranded's `regroup`)
+    fightRegroup(s, a) {
+      const f = running(s, a);
+      if (!f || typeof a.to !== 'string' || !a.to) return;
+      const from = (Array.isArray(a.from) ? a.from : []).filter((k) => typeof k === 'string' && k && k !== a.to);
+      if (!from.length) return;
+      const re = (k) => (from.includes(k) ? a.to : k);
+      f.groups = [...new Set((f.groups || []).map(re))];
+      if (typeof f.scene === 'string') f.scene = re(f.scene);
+      for (const r of f.rows || []) if (r && typeof r.group === 'string') r.group = re(r.group);
+      if (f.backdrop && typeof f.backdrop === 'object') f.backdrop = { ...f.backdrop, group: re(f.backdrop.group) };
+    },
     fightEnd(s, a, at) {
       const f = running(s, a);
       if (!f) return;
       sayRoster(s, f, at, `Fight ends ${f.round ? `after round ${f.round}` : 'before the first turn'}: `, rosterItems(s, f), '.');
       if (!Array.isArray(s.fights)) s.fights = [];
-      s.fights.push({ id: f.id, beat: f.beat, title: f.title, round: f.round, startedAt: f.startedAt, endedAt: at, rows: f.rows, carried: f.carried || {} });
+      // the Stage scene it started from goes with it (a hub place, a scene made at the table): after End, focus finds it
+      // whether it was fought (Show.fightPlayed): Start, or a combat action the GM recorded; setup alone is no fight
+      s.fights.push({ id: f.id, beat: f.beat, ...(f.scene ? { scene: f.scene } : {}), title: f.title, round: f.round, startedAt: f.startedAt, endedAt: at, rows: f.rows, carried: f.carried || {},
+        started: f.started === true, acted: f.acted === true });
       // a row the players saw by name (seen and ticked in) is remembered for its note (`seenEver`), so a turned ally
       // never comes back next fight as a "Stranger" (final review, ledger 86). It starts a foe seen (its name, never
       // its HP); an ally the reader only infers does not start seen from it (re-review): that is `seenFrom`'s, or the
@@ -1516,12 +1548,19 @@
 
   // Conditions keep their own time too: an initiative or a toggle after an end-panel clear must not make the
   // fight's older statuses the newer figure. Every handler on the running fight stamps the rows it changed.
+  // A combat action the GM recorded (final review, Important 2) makes the fight a fight before Start (damage before
+  // initiative), once it changed a row or wrote a line; setting up (rows, initiative, sides, stats) never does.
+  const COMBAT = new Set(['hp', 'half', 'card', 'cardRolled', 'setShock', 'defendRolled', 'retreat', 'manoeuvre', 'melee', 'outnumbered',
+    'aim', 'shot', 'reload', 'dive', 'resisted', 'status', 'exhaustion', 'concentrating', 'deathSave', 'out', 'counter', 'recharge',
+    'rechargeRoll', 'area']);
   for (const [type, fn] of Object.entries(FIGHT_HANDLERS)) {
     if (type === 'afterClear' || type === 'afterClearAll') continue;
     FIGHT_HANDLERS[type] = (s, a, at) => {
       const rows = s.fight && Array.isArray(s.fight.rows) ? s.fight.rows : [];
       const before = new Map(rows.map((r) => [r, statusesOf(r).join('\n')]));
+      const was = COMBAT.has(type) && s.fight && !s.fight.acted ? { id: s.fight.id, rows: JSON.stringify(rows), lines: s.events.length } : null;
       fn(s, a, at);
+      if (was && s.fight && s.fight.id === was.id && (s.events.length !== was.lines || JSON.stringify(s.fight.rows) !== was.rows)) s.fight.acted = true;
       for (const [r, was] of before) if (statusesOf(r).join('\n') !== was) r.condAt = at;
       if (s.fight && Array.isArray(s.fight.rows)) settleCoc(s.fight);
       // a row Out, by any route, owes nothing more: its cards go, with no line
