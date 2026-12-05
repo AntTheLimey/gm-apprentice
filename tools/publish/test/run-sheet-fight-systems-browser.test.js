@@ -3457,11 +3457,17 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
         // title; the folds stay as they were (the old page's "the run list stays open at 1449" was its own layout: the one page folds
         // by its own rule at Fight, #897 g R5)
         const folds = [p.layout.auto.l, p.layout.auto.r];
+        const atStart = p.layout.nameMax;
         p = await addNew(page, LONG);
         const nm = await page.evaluate(`(() => { const n = Array.from(document.querySelectorAll('#side ol.to > li > .nm')).find((x) => x.textContent === ${q(LONG)}); return [n.title.startsWith(${q(LONG)}), parseFloat(n.style.minWidth || '0'), 10 * parseFloat(getComputedStyle(document.documentElement).fontSize), getComputedStyle(n).textOverflow]; })()`);
         assert.strictEqual(nm[0], true, 'the whole name in its title');
         assert.ok(nm[1] > 0 && nm[1] <= nm[2], `its reserved width ${nm[1]} is at most 10 rem (${nm[2]})`);
         assert.strictEqual(nm[3], 'ellipsis');
+        // at 1449 the whole reserve does not fit the fight as it is laid out (the left column open): the name reserves no
+        // more than the widest at Start and is cut. At 1280 and 1100 the columns folded at Fight leave room for all of it;
+        // the 1920 test below asks for the whole reserve
+        if (w === 1449) assert.strictEqual(nm[1], atStart, `1449: the long name reserves the widest at Start (${atStart}), not ${nm[1]}`);
+        else assert.strictEqual(nm[1], nm[2], `${w}: the whole 10 rem fits here`);
         p = await settled(page);
         assert.deepStrictEqual([p.layout.auto.l, p.layout.auto.r], folds, `${w}: the long name moved the folds`);
         // and the panel stays where it was, beside the order or under it (a name added mid-fight reserves its whole width
@@ -3537,37 +3543,62 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
   // run list stays open and the split holds
   // Review round (minor 1): reinforcements with one long name, numbered, added mid-fight after only short names were in at
   // Start, at the tightest width: each row's number stays in view, so group mates are told apart even where the name is cut
-  it('1100: two numbered mates added after Start keep their numbers in view; the long name is cut before the number', async () => {
-    const BASE = 'Deep One Hybrid from the Reef Below the Harbour Wall of Old Innsmouth, Who Came Up by the Devil Reef Lighthouse';
+  for (const [which, at] of [['coc', 0], ['gurps', 1]]) {
+    it(`${which === 'coc' ? 'CoC' : 'GURPS'} at 1100: two numbered mates added after Start keep their numbers in view; the long name is cut before the number`, async () => {
+      const BASE = 'Deep One Hybrid from the Reef Below the Harbour Wall of Old Innsmouth, Who Came Up by the Devil Reef Lighthouse';
+      const run = await start(which, { randomInt: () => 3 });
+      await withPage({ width: 1100, height: 762 }, async (page) => {
+        let p = await fightOn(page, run, at);
+        await tap(page, '#fNext');
+        if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+        p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+        const was = [p.layout.auto.l, p.layout.auto.r, p.layout.beside];
+        await tap(page, '#fAddCount');
+        await page.type('2');
+        await tap(page, '#fAddName');
+        await page.type(BASE);
+        await page.waitFor('document.querySelector("[data-faddnew]")');
+        await tap(page, '[data-faddnew]');
+        p = await until(page, `p.fight.rows.filter((r) => r.name && r.name.startsWith(${q(BASE)})).length === 2 && p.saved === "Saved" && p.pending === 0`);
+        const rows = await page.evaluate(`Array.from(document.querySelectorAll('#side ol.to > li > .nm'), (n) => {
+          if (!n.textContent.startsWith(${q(BASE)})) return null;
+          const b = n.getBoundingClientRect(); const num = n.querySelector('.nmn'); const head = n.querySelector('.nmh');
+          const r = num && num.getBoundingClientRect();
+          return { text: n.textContent, num: num ? num.textContent.trim() : null, shown: Boolean(r) && r.width > 0 && r.left >= b.left - 1 && r.right <= b.right + 1,
+            cut: Boolean(head) && head.scrollWidth > head.clientWidth, title: n.title };
+        }).filter(Boolean)`);
+        assert.strictEqual(rows.length, 2, JSON.stringify(rows));
+        assert.deepStrictEqual(rows.map((r) => r.num).sort(), ['1', '2'], JSON.stringify(rows));
+        assert.ok(rows.every((r) => r.shown), `each number in view: ${JSON.stringify(rows)}`);
+        assert.ok(rows.every((r) => r.cut), `the long name is cut before its number at 1100: ${JSON.stringify(rows)}`);
+        assert.ok(rows.every((r) => r.title.startsWith(r.text)), 'the whole name in its title');
+        p = await settled(page);
+        assert.deepStrictEqual([p.layout.auto.l, p.layout.auto.r, p.layout.beside], was, 'the folds and the panel hold');
+        sane(p, `${which} mates 1100`);
+      });
+    });
+  }
+
+  // Review round 3: where the whole reserve fits the fight as it is laid out (a wide window), a name added after Start
+  // takes it: more than the widest at Start, the whole 10 rem, and the folds and the panel hold
+  it('1920: a long name added after Start keeps its whole 10 rem reserve where it fits', async () => {
     const run = await start('coc', { randomInt: () => 3 });
-    await withPage({ width: 1100, height: 762 }, async (page) => {
+    await withPage({ width: 1920, height: 1080 }, async (page) => {
       let p = await fightOn(page, run, 0);
       await tap(page, '#fNext');
       if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
-      p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+      p = await until(page, 'p.fight.started && p.layout.nameMax > 0 && p.saved === "Saved" && p.pending === 0');
+      const atStart = p.layout.nameMax;
       const was = [p.layout.auto.l, p.layout.auto.r, p.layout.beside];
-      await tap(page, '#fAddCount');
-      await page.type('2');
-      await tap(page, '#fAddName');
-      await page.type(BASE);
-      await page.waitFor('document.querySelector("[data-faddnew]")');
-      await tap(page, '[data-faddnew]');
-      p = await until(page, `p.fight.rows.filter((r) => r.name && r.name.startsWith(${q(BASE)})).length === 2 && p.saved === "Saved" && p.pending === 0`);
-      const rows = await page.evaluate(`Array.from(document.querySelectorAll('#side ol.to > li > .nm'), (n) => {
-        if (!n.textContent.startsWith(${q(BASE)})) return null;
-        const b = n.getBoundingClientRect(); const num = n.querySelector('.nmn'); const head = n.querySelector('.nmh');
-        const r = num && num.getBoundingClientRect();
-        return { text: n.textContent, num: num ? num.textContent.trim() : null, shown: Boolean(r) && r.width > 0 && r.left >= b.left - 1 && r.right <= b.right + 1,
-          cut: Boolean(head) && head.scrollWidth > head.clientWidth, title: n.title };
-      }).filter(Boolean)`);
-      assert.strictEqual(rows.length, 2, JSON.stringify(rows));
-      assert.deepStrictEqual(rows.map((r) => r.num).sort(), ['1', '2'], JSON.stringify(rows));
-      assert.ok(rows.every((r) => r.shown), `each number in view: ${JSON.stringify(rows)}`);
-      assert.ok(rows.every((r) => r.cut), `the long name is cut before its number at 1100: ${JSON.stringify(rows)}`);
-      assert.ok(rows.every((r) => r.title.startsWith(r.text)), 'the whole name in its title');
+      p = await addNew(page, LONG);
       p = await settled(page);
+      const [reserve, rem10] = await page.evaluate(`(() => { const n = Array.from(document.querySelectorAll('#side ol.to > li > .nm')).find((x) => x.textContent === ${q(LONG)});
+        return [parseFloat(n.style.minWidth || '0'), 10 * parseFloat(getComputedStyle(document.documentElement).fontSize)]; })()`);
+      assert.ok(reserve > atStart, `the long name reserves ${reserve}, more than the widest at Start (${atStart})`);
+      assert.strictEqual(reserve, rem10, 'the whole 10 rem');
+      assert.ok(p.layout.nameMax >= reserve, `the kept reserve grows with it (${p.layout.nameMax})`);
       assert.deepStrictEqual([p.layout.auto.l, p.layout.auto.r, p.layout.beside], was, 'the folds and the panel hold');
-      sane(p, 't38 mates 1100');
+      sane(p, 'whole reserve 1920');
     });
   });
 
@@ -3586,30 +3617,50 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
       p = await until(page, `p.layout.middleW !== ${wide} && p.saved === "Saved" && p.pending === 0`);
       await page.sleep(200);
       p = await settled(page);
-      after = split(p);
+      after = [p.layout.nameMax, ...split(p)];
     });
     await withPage({ width: 1100, height: 762 }, async (page) => {
       await openRunSheet(page, run);
       const p = await until(page, 'p.fight && p.fight.started && p.layout && p.layout.orderMin !== undefined && p.saved === "Saved" && p.pending === 0');
-      assert.deepStrictEqual(after, split(p), 'the resized page measures as a fresh one at 1100');
+      assert.deepStrictEqual(after, [p.layout.nameMax, ...split(p)], 'the resized page measures as a fresh one at 1100');
     });
   });
 
-  it('a second fight measures afresh: a long name in the first leaves the next fight\'s least width as a fresh fight has it', async () => {
-    const run = await start('coc', { randomInt: () => 3 });
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      let p = await fightOn(page, run, 0);
-      const first = split(p);
+  // The first fight had a huge name at Start (its reserve the whole 10 rem); the second has short names at Start, then a
+  // huge name joins after it at 1449, where the whole reserve does not fit: it is measured against the second fight's own
+  // Start, as a fresh fight is, never against the first fight's reserve. (A long name at the second fight's Start could
+  // not tell them apart: both reserves would be the whole 10 rem.)
+  it('a second fight measures afresh: a name joining after its Start matches a fresh fight at the same width', async () => {
+    const HUGE = 'Deep One Hybrid from the Reef Below the Harbour Wall of Old Innsmouth, Who Came Up by the Devil Reef Lighthouse';
+    const startIt = async (page) => {
       await tap(page, '#fNext');
       if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
-      p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
-      p = await addNew(page, LONG);
+      return until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+    };
+    // the second fight: Fight, Start with short names only, the huge name after it
+    const second = async (page) => {
+      let p = await startIt(page);
+      p = await addNew(page, HUGE);
+      p = await settled(page);
+      return [p.layout.nameMax, ...split(p)];
+    };
+    let got;
+    const runA = await start('coc', { randomInt: () => 3 });
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await fightOn(page, runA, 0);
+      // the first fight: a huge name before Start, so its reserve is the widest a name can take
+      await addNew(page, HUGE);
+      await startIt(page);
       await tap(page, '#fEnd');
       await tap(page, '#fEnd');
-      p = await until(page, '!p.fight && p.saved === "Saved" && p.pending === 0');
-      p = await startFightHere(page, run.model.beats[0].key);
-      p = await until(page, 'p.fight && !p.fight.rows.some((r) => r.name === ' + q(LONG) + ') && p.layout && p.layout.orderMin !== undefined && p.saved === "Saved" && p.pending === 0');
-      assert.deepStrictEqual(split(p), first, 'the second fight is measured as the first was at Fight');
+      await until(page, '!p.fight && p.saved === "Saved" && p.pending === 0');
+      await startFightHere(page, runA.model.beats[0].key);
+      got = await second(page);
+    });
+    const runB = await start('coc', { randomInt: () => 3 });
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await fightOn(page, runB, 0);
+      assert.deepStrictEqual(got, await second(page), 'the second fight is measured as a fresh one');
     });
   });
 
