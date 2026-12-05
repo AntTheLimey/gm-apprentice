@@ -807,9 +807,10 @@
       if (f.paused) return;
       if ((a.from === undefined ? null : a.from) !== f.turn || a.round !== f.round) return;
       if (!f.started) {
-        // Start sorts held rows with the rest: all of them when the order is not sorted yet, else one insert each
-        if (!f.sorted) { f.rows = FM.sortRows(f.rows, FM.rulesOf(f)); f.sorted = true; }
-        else for (const r of f.rows.filter((x) => x.held)) f.rows = FM.placeRow(f.rows, r.id, FM.rulesOf(f));
+        // Start puts every row in its sorted place by the system's order, however it came (held, added by name after a
+        // Sort, or GURPS's fixed order that left an add last): nothing before Start fixes a place
+        f.rows = FM.sortRows(f.rows, FM.rulesOf(f));
+        f.sorted = true;
         for (const r of f.rows) if (r.held) r.held = false;
         const first = FM.nextLive(f.rows, null).row;
         if (!first) return;

@@ -2213,6 +2213,23 @@ describe('fight maths by system (step 6b Task 6)', () => {
     assert.deepEqual(order(s), ['Fast', 'Kev', 'Mid', 'Ada', 'Blank', 'Quick'], 'an add by name keeps its place at the bottom');
   });
 
+  it('Start puts every row in its sorted place, however it was added: GURPS and D&D', () => {
+    let s = begin(GURPS, [{ name: 'Kev', kind: 'pc', ini: 6, speed: 6 }, { name: 'Slow', ini: 4, speed: 4 }]);
+    s = G(s, { type: 'fightJoin', label: 'Quick', rows: [M.blankRow({ id: 'quick', name: 'Quick', ini: 9 })] });
+    assert.deepEqual(order(s), ['Kev', 'Slow', 'Quick'], 'before Start: added at the bottom');
+    s = go(s);
+    assert.deepEqual(order(s), ['Quick', 'Kev', 'Slow']);
+    assert.equal(turnName(s), 'Quick');
+    // D&D: the GM's Sort, then an add with its roll; Start places it
+    let d = begin(null, [{ name: 'Ann', kind: 'pc', ini: 12 }, { name: 'Orc', ini: 8 }]);
+    d = G(d, { type: 'fightSort' });
+    d = G(d, { type: 'fightJoin', label: 'Ogre', rows: [M.blankRow({ id: 'ogre', name: 'Ogre', ini: 15 })] });
+    assert.deepEqual(order(d), ['Ann', 'Orc', 'Ogre']);
+    d = go(d);
+    assert.deepEqual(order(d), ['Ogre', 'Ann', 'Orc']);
+    assert.equal(turnName(d), 'Ogre');
+  });
+
   it('Sort after Start re-sorts once, the turn kept', () => {
     let s = begin(GURPS, [{ name: 'Kev', kind: 'pc', ini: 6, speed: 6 }, { name: 'Slow', ini: 4, speed: 4 }]);
     s = go(s);
