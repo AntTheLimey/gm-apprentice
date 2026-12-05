@@ -436,3 +436,16 @@ describe('a fight set up and never fought is not a fight (final review, Importan
     assert.match(m.get('Log') || '', /Wolf/);
   });
 });
+
+// Final review (Minor 1): Last scene up says what the players' screen showed, by the players' view's own selection: with
+// one scene shown as its place alone, that panel only.
+describe('Last scene up uses the players\' view\'s panels (final review, Minor 1)', () => {
+  it('two scenes up, one shown alone: only that one is on the players\' screen', () => {
+    let s = play([[0, { type: 'openPanel', group: GATE.key }], [1, { type: 'openPanel', group: CONT.key }]]);
+    assert.strictEqual(lines(log(s, 2), 'Last scene up').length, 2);
+    s = play([[2, { type: 'scenePlaceAlone', key: CONT.key, on: true }]], s);
+    const v = require('../lib/run-sheet/players').forPlayers(model, s, { picId: () => 'x', keeper: { has: () => false } });
+    assert.strictEqual(v.panels.length, 1, 'the players see one panel');
+    assert.deepStrictEqual(lines(log(s, 3), 'Last scene up'), [`- On the players' screen: ${CONT.title}`]);
+  });
+});

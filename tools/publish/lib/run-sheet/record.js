@@ -147,7 +147,10 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     const made = (state.improvised || []).find((x) => x.key === key);
     return made && made.title ? made.title : key;
   };
-  const { groups: up } = SHOW.visibleGroups(model, state, { fightGroupKeys: FM.fightGroupKeys });
+  // the players' view's own selection (players.js): with a scene shown as its place alone, that panel only (final review)
+  const { groups: allUp } = SHOW.visibleGroups(model, state, { fightGroupKeys: FM.fightGroupKeys });
+  const aloneKey = SHOW.aloneKeyOf(state, allUp.map((g) => g.key));
+  const up = aloneKey ? allUp.filter((g) => g.key === aloneKey) : allUp;
   const lastUp = up.map((g) => `On the players' screen: ${one(nameOfGroup(g.key))}`);
   if (d.stopped) {
     const b = beatByKey.get(d.stopped.beat);
