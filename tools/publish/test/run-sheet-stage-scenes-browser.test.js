@@ -192,6 +192,41 @@ describe('making and removing scenes (Task 7)', { skip: browserSkip() }, () => {
     });
   });
 
+  // a deleted scene's notes are not lost with it (stage-state.js sceneDelete): re-filed under no scene, they show in
+  // Tonight's "Not under a scene", each led by the scene's name (stage-details.js jotsHtml)
+  it('a note under a deleted scene shows in Tonight\'s Not under a scene with its scene\'s name', async () => {
+    const run = await start({ grace: 60 });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await typeScene(page, 'The Old Mill');
+      await page.waitFor(`!!${S}.sel`);
+      const key = (await page.evaluate(PROBE)).scenes.sel;
+      await settled(page);
+      await tap(page, '#noteIn');
+      await page.type('The wheel creaks.');
+      await page.key('Enter');
+      await settled(page);
+      let j = (await server(run)).jots.find((x) => x.text === 'The wheel creaks.');
+      assert.ok(j && j.beat === key, `filed under the scene: ${q(j)}`);
+      assert.strictEqual(await page.evaluate('!!document.getElementById("tLoose")'), false, 'nothing under no scene yet');
+      await tap(page, '#dMore');
+      await page.waitFor('!!document.querySelector("#dDelete")');
+      await tap(page, '#dDelete');
+      await page.waitFor('/Click again/.test(document.getElementById("dDelete").textContent)');
+      await tap(page, '#dDelete');
+      await page.waitFor(`!${S}.rows.some((r) => r.key === ${q(key)})`);
+      await settled(page);
+      j = (await server(run)).jots.find((x) => x.text === 'The wheel creaks.');
+      assert.deepStrictEqual([j.beat, j.spot, j.title], [null, null, 'The Old Mill'], 're-filed under no scene, its name kept');
+      await page.waitFor('!!document.getElementById("tLoose")');
+      assert.strictEqual(await page.evaluate('document.getElementById("tLoose").textContent.replace(/\\s+/g, " ").trim().startsWith("Not under a scene (1)")'), true);
+      await tap(page, '#tLoose > summary');
+      await page.waitFor('document.getElementById("tLoose").open');
+      assert.strictEqual(await page.evaluate('document.querySelector("#tLoose .jt").textContent'), 'The Old Mill: The wheel creaks.');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
   it('⋯ Delete on a scene that is up, or was played tonight, says why in place and keeps it', async () => {
     const run = await start({ grace: 0 });
     await withPage({}, async (page) => {

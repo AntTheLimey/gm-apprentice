@@ -17,6 +17,7 @@ const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { copyRecordFixture } = require('./helpers/record-fixture');
+const { makePng } = require('./helpers/make-png');
 const RS = require('../lib/run-sheet/web/state');
 const FM = require('../lib/run-sheet/web/fight-math');
 
@@ -170,6 +171,56 @@ describe('the crew box (spec 5.1, Group 1 #4)', { skip: browserSkip() }, () => {
       await settled(page);
       st = (await getState(run)).state;
       assert.deepStrictEqual(st.positions[ADA], adaAt);
+      assert.ok(st.fight && st.fight.paused, 'the fight is still there, paused');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  // ⤢ on a scene that is down puts it up and spends its PC plan as ▶ does (stage-crew.js sayKept): a PC planned there who
+  // is in the fight is named in the crew box's notice and stays where they stand; one planned there out of the fight moves
+  it('⤢ on a scene down with a fighter planned there says they are in the fight and leaves them', async () => {
+    const run = await start({ edit: (vault) => {
+      fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+      fs.writeFileSync(path.join(vault, '_attachments', 'bell-tower.png'), makePng(8, 8));
+      const f = path.join(vault, 'Locations/The Bell Tower Room.md');
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('type: location\n', 'type: location\nportrait: bell-tower.png\n'));
+    } });
+    const gate = run.model.beats[0];
+    const tower = run.model.beats[1];
+    await fromOther(run, [{ type: 'move', pc: ADA, to: { beat: gate.key, spot: null, title: gate.title } }]);
+    const st0 = await getState(run);
+    const b = FM.rowsForFight({ model: run.model, derived: RS.derive(run.model, st0.state), state: st0.state, beatKey: gate.key, idBase: 'pa' });
+    assert.ok(b.rows.some((r) => r.kind === 'pc' && r.note === ADA && r.in), 'Ada is ticked into the fight');
+    await fromOther(run, [{ id: 'pa-fight', type: 'fightStart', beat: gate.key, title: gate.title, groups: b.groups, rows: b.rows, thresholds: b.thresholds }]);
+    const fight = (await getState(run)).state.fight.id;
+    await fromOther(run, [{ type: 'fightPause', fight, on: true }]);
+    const st1 = (await getState(run)).state;
+    assert.ok(!st1.fight.rows.some((r) => r.note === BEN && r.in), 'Ben is not in the fight');
+    assert.ok(!(st1.panels || {})[tower.key], 'the Bell Tower is down');
+    const adaAt = st1.positions[ADA];
+    const notice = `(${PROBE}).notes.some((n) => /^Ada.* is in the fight: end it or tick them out of it before moving them\\.$/.test(n))`;
+    await withPage({ width: 1600, height: 1500 }, async (page) => {
+      await open(page, run);
+      await page.waitFor('!!document.querySelector("#fightStrip")');
+      await tap(page, `#scenes [data-sel=${q(tower.key)}]`);
+      await page.waitFor(`window.StageScenes.selected() === ${q(tower.key)} && !!document.querySelector("#dCrew")`);
+      // a scene down: the crew row plans them for it, Ada in the fight and Ben out of it
+      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await settled(page);
+      await tap(page, `#dCrew [data-crew=${q(BEN)}]`);
+      await settled(page);
+      let st = (await getState(run)).state;
+      assert.deepStrictEqual([...st.scenes[tower.key].pcs].sort(), [ADA, BEN].sort(), 'both planned for the Bell Tower');
+      assert.strictEqual(await page.evaluate(`(${PROBE}).notes.some((n) => /in the fight/.test(n))`), false, 'planning says nothing');
+      await page.waitFor('!!document.getElementById("dAlone")');
+      await tap(page, '#dAlone');
+      await page.waitFor(notice);
+      await page.waitFor('document.getElementById("dAlone").textContent.includes("people again")');
+      await settled(page);
+      st = (await getState(run)).state;
+      assert.deepStrictEqual(st.positions[ADA], adaAt, 'Ada stays where she stands');
+      assert.strictEqual((st.positions[BEN] || {}).beat, tower.key, 'Ben, out of the fight, goes up with the scene');
+      assert.deepStrictEqual(st.scenes[tower.key].pcs, [], 'the plan is spent');
       assert.ok(st.fight && st.fight.paused, 'the fight is still there, paused');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
