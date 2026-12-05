@@ -2898,7 +2898,7 @@
       wide: document.documentElement.scrollWidth > window.innerWidth,
       rows: Array.from(document.querySelectorAll('#side ol.to > li[data-frow]'), (li) => ({
         id: li.dataset.frow, name: (li.querySelector('.nm') || {}).textContent, h: Math.round(li.getBoundingClientRect().height),
-        over: li.scrollWidth > li.clientWidth + 1, nameCut: (() => { const n = li.querySelector('.nm'); return Boolean(n) && n.scrollWidth > n.clientWidth + 1; })(),
+        over: li.scrollWidth > li.clientWidth + 1, nameCut: (() => { const cut = (e) => Boolean(e) && e.scrollWidth > e.clientWidth + 1; const n = li.querySelector('.nm'); return cut(n) || cut(n && n.querySelector('.nmh')); })(),
         statuses: Boolean(li.querySelector('.chip')),
         line2: (() => { const l = li.nextElementSibling; return l && l.dataset.row2 === li.dataset.frow ? l.textContent : null; })(),
       })),

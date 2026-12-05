@@ -212,6 +212,8 @@
       beside: $('#fightHost').classList.contains('beside'), acth: H.acth,
       auto: { l: grid.classList.contains('lauto'), r: grid.classList.contains('rauto') },
       over: { l: grid.classList.contains('lover'), r: grid.classList.contains('rover') },
+      // the widest name's reserve kept since the running fight's Start (#side's names are cut to it where a wider one will not fit)
+      nameMax: H.nameMax == null ? null : r(H.nameMax),
       paneTop: r(($('#right') || {}).scrollTop),
       paneBox: pb && pb.width ? { top: r(pb.top), bottom: r(pb.bottom), left: r(pb.left), right: r(pb.right) } : null,
     };
