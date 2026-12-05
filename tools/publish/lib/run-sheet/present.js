@@ -98,7 +98,8 @@ const BEAT_BLOCKS = ['situation', 'startsIt', 'readAloud', 'complications', 'gmN
 function present(model, { index }) {
   const m = structuredClone(model);
   addHtml(m.brief, Object.keys(m.brief || {}), index, false);
-  for (const b of m.beats || []) {
+  // a beat, and a carried-over scene's note read as one (One run sheet, Task 5), alike
+  const beatHtml = (b) => {
     addHtml(b, BEAT_BLOCKS, index, false);
     for (const s of b.spots || []) {
       addHtml(s, ['md'], index, false);
@@ -110,9 +111,14 @@ function present(model, { index }) {
     for (const w of b.who || []) addHtml(w, ['wants', 'playAs'], index, true);
     for (const a of b.arrivals || []) addHtml(a, ['text'], index, true);
     for (const f of b.foes || []) addFoeHtml(f, index);
-  }
+  };
+  for (const b of m.beats || []) beatHtml(b);
+  for (const sc of m.scenes || []) if (sc.noteBeat) beatHtml(sc.noteBeat);
   // a scene's treasure (One run sheet, Task 5), links as links on its details
-  for (const sc of m.scenes || []) for (const t of sc.treasure || []) addHtml(t, ['text'], index, true);
+  for (const sc of m.scenes || []) {
+    for (const t of sc.treasure || []) addHtml(t, ['text'], index, true);
+    for (const h of sc.hoards || []) for (const t of h.items || []) addHtml(t, ['text'], index, true);
+  }
   for (const p of m.prep || []) addHtml(p, ['md'], index, false);
   if (typeof m.threads === 'string') m.threadsHtml = toHtml(m.threads, index);
   // the Scene cell too: a link there reads as the place's name (audit S5), never `[[The Loop]]`

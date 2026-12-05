@@ -233,6 +233,21 @@ describe('the Table Log writer', () => {
     assert.deepStrictEqual(nr, RS.derive(model, s).notReached.map((x) => `- ${x.title}`));
   });
 
+  // One run sheet, Task 5: the Note box files a note under the selected scene, and selecting a scene is not playing it
+  it('a note under an unplayed scene leaves it Not reached, and the note stays under that scene', () => {
+    const s = run([
+      { type: 'move', pc: ADA, to: to(GATE) },
+      { type: 'jot', beat: TOWER.key, spot: null, title: TOWER.title, text: 'Fen might climb after all' },
+    ]);
+    const t = sectionsOf(body(s));
+    assert.ok(t.get('Not reached').trim().split('\n').includes(`- ${TOWER.title}`), t.get('Not reached'));
+    assert.match(t.get('Log'), new RegExp(`${TOWER.title}.*Fen might climb after all`));
+    // a hub place too: a note at it does not reach it
+    const sp = HUB.spots[0];
+    const h = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'jot', beat: HUB.key, spot: sp.key, title: HUB.title, text: 'the fire' }]);
+    assert.ok(!RS.derive(model, h).reached.has(HUB.key));
+  });
+
   it('advancement: each typed line a bullet; a typed ## stays text', () => {
     const s = run([{ type: 'endSet', advancement: 'Ada gets a level\n\n## Not a section\n  Ben: new spell  ' }]);
     const b = body(s);

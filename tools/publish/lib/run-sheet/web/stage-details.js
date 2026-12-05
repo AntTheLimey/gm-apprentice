@@ -1,10 +1,10 @@
 // The Stage's details pane (the Stage plan, Task 11), a part of stage-main.js. It draws #detail for the scene chosen in
 // the Scenes list (`StagePage.selected()`), and reads the scene through `window.StageScenes` (stage-scenes.js).
 //
-// From the top, in the spec's order (One run sheet 5.2): a preview of what the players will see (#dPrev, a scene not up
-// only: the picture behind, the faces, the name); the header (#dHead: the name with ✎, On their screen / Not shown yet,
-// ▶ / ■, ⤢ Show the place alone, ⚔ Fight here, ⋯ with Delete on a scene made at the table, Read the whole scene →; no
-// Save: saving is the apprentice's job); the picture behind (#dBehind: the scene's own pictures first, "Find another
+// From the top, in the spec's order (One run sheet 5.2): the header (#dHead: the name with ✎, On their screen / Not shown
+// yet, ▶ / ■, ⤢ Show the place alone, ⚔ Fight here, ⋯ with Delete on a scene made at the table, Read the whole scene →;
+// no Save: saving is the apprentice's job); the players' preview, full size (#dPrev, a scene not up only, the check
+// before ▶: the picture behind at its own shape across the pane, the faces, the name); the picture behind (#dBehind: the scene's own pictures first, "Find another
 // picture…" over the whole vault, the current one outlined, Back to the place); Who's here (#dWho: the crew, every PC and
 // companion here, at another scene or on no scene, a click moves, All here / None; then the people and things grouped
 // by kind, people show or hide with a click and stay in the scene, a person's known-as name and a foe's prep note
@@ -146,14 +146,14 @@
     const b = (M().beats || []).find((x) => x.key === pos.beat);
     return b && (b.spots || []).length > 1 && pos.spot ? pos.spot : pos.beat;
   }
-  const isPlanKey = (key) => key.includes('.') || /^[bc]-/.test(key);
+  // a scene key's beat and place, and whether it is the Plan's: stage-state.js's one copy
+  const placeOfKey = (key) => window.RunSheetStage.placeOfKey(key);
+  const isPlanKey = (key) => window.RunSheetStage.isPlanKey(key);
   function moveHere(v, who) {
     if (!isPlanKey(v.key) && !(S().improvised || []).some((i) => i.key === v.key)) {
       P.dispatch({ type: 'improvise', key: v.key, title: v.name, ...(v.place ? { place: v.place } : {}), quiet: true });
     }
-    const dot = v.key.indexOf('.');
-    const to = dot > 0 ? { beat: v.key.slice(0, dot), spot: v.key } : { beat: v.key, spot: null };
-    P.dispatch({ type: 'move', pc: who.note, to: { ...to, title: v.name }, companion: who.comp });
+    P.dispatch({ type: 'move', pc: who.note, to: { ...placeOfKey(v.key), title: v.name }, companion: who.comp });
   }
   function crewOn(v, who, on) {
     if (v.up) {
@@ -182,9 +182,7 @@
     if (!isPlanKey(v.key) && !(S().improvised || []).some((i) => i.key === v.key)) {
       P.dispatch({ type: 'improvise', key: v.key, title: v.name, ...(v.place ? { place: v.place } : {}), quiet: true });
     }
-    const dot = v.key.indexOf('.');
-    const to = dot > 0 ? { beat: v.key.slice(0, dot), spot: v.key } : { beat: v.key, spot: null };
-    P.dispatch({ type: 'moveAll', pcs: list.map((p) => p.note), companions: comps, to: { ...to, title: v.name } });
+    P.dispatch({ type: 'moveAll', pcs: list.map((p) => p.note), companions: comps, to: { ...placeOfKey(v.key), title: v.name } });
   }
   const isHere = (v, note) => (v.up ? standsAt(note) === v.key : v.planned.includes(note));
   function onNoScene() {
@@ -272,7 +270,7 @@
         : `<button type="button" class="npx npn quiet" data-cnt="${esc(n)}" title="More than one of these? A fight started here brings in this many" aria-label="${esc(`${i.name}: more than one in a fight`)}">+</button>`;
       const own = modelPerson(v, n);
       const aka = own && own.knownAs ? `<i class="aka" title="What the Plan calls them here">known as ${esc(own.knownAs)}</i>` : '';
-      const pnote = own && own.prepNote ? `<span class="pnote" title="From prep: fill it in before a fight">${esc(own.prepNote)}</span>` : '';
+      const pnote = own && own.prepNote ? `<span class="pnote" title="From prep">${esc(own.prepNote)}</span>` : '';
       put(n, `<span class="np${pnote ? ' wide' : ''}" data-in="${esc(n)}">${toggle}${aka}${times}${unmaskBtn(v, n)}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene altogether" aria-label="Take ${esc(i.name)} out of the scene">×</button>${pnote}</span>`);
     }
     for (const n of v.things) {
@@ -314,15 +312,7 @@
   function unmask(v, n, on) {
     const um = unmaskOf(n);
     if (!um) return;
-    const at = jotPlace(v.key);
-    P.dispatch({ type: 'unmask', note: n, on, name: um.name, was: info(n).name, beat: at.beat, title: v.name });
-  }
-  // The beat and place a key stands for: a hub place's `<beat>.spot.<hash>` is its beat and itself; any other key is a
-  // beat of its own (a one-place beat, a scene made at the table, a carried-over scene)
-  function jotPlace(key) {
-    if (!key) return { beat: null, spot: null };
-    const dot = key.indexOf('.');
-    return dot > 0 ? { beat: key.slice(0, dot), spot: key } : { beat: key, spot: null };
+    P.dispatch({ type: 'unmask', note: n, on, name: um.name, was: info(n).name, beat: placeOfKey(v.key).beat, title: v.name });
   }
   function beatBody(b) {
     const part = (t, x) => (x ? `<p class="lab">${t}</p>${x}` : '');
@@ -353,8 +343,10 @@
     }
     return h;
   }
+  // the beat behind a scene: the Plan's, or a carried-over scene's note read as one (the model's noteBeat)
+  const beatOf = (v) => (v.m && v.m.beat ? (M().beats || []).find((x) => x.key === v.m.beat) || null : (v.m && v.m.noteBeat) || null);
   function prepText(v) {
-    const b = v.m && v.m.beat ? (M().beats || []).find((x) => x.key === v.m.beat) : null;
+    const b = beatOf(v);
     if (!b) return `<div class="prep" id="dPrep"><p class="none">${v.m ? 'No prep text for this scene.' : 'Made at the table: nothing prepped.'}</p></div>`;
     const sp = v.m.hub ? (b.spots || []).find((x) => x.key === v.key) : null;
     let h = '';
@@ -362,17 +354,18 @@
     if (b.title !== v.name || sp) h += `<p class="lab">${sp ? 'The beat' : 'From prep'}: ${esc(b.title)}</p>`;
     return `<div class="prep" id="dPrep">${h}${beatBody(b)}</div>`;
   }
-  // the beat behind a scene, if any
-  const beatOf = (v) => (v.m && v.m.beat ? (M().beats || []).find((x) => x.key === v.m.beat) || null : null);
   // Points to land: stage-points.js's block once it has one (One run sheet, Task 6), else this file's own
   const pointsHtml = (v) => (window.StagePoints && typeof window.StagePoints.blockHtml === 'function' ? window.StagePoints.blockHtml(v) : pointsBlock(v));
   // Threads here: stage-threads.js's (Task 8) once it is there; until then an empty mount
   const threadsHtml = (v) => (window.StageThreads && typeof window.StageThreads.hereHtml === 'function' ? window.StageThreads.hereHtml(v) : '<div class="dthreads" id="dThreads" hidden></div>');
-  // Treasure (2.2): a plain read-only list, the scene's own Treasure block, else its foes' hoards (the model's)
+  // Treasure (2.2): a plain read-only list, the scene's own Treasure block, then each foe's hoard under its name
   function treasureBlock(v) {
-    const list = (v.m && v.m.treasure) || [];
-    if (!list.length) return '';
-    return `<div class="dtreasure" id="dTreasure"><p class="lab">Treasure</p><ul>${list.map((t) => `<li>${html(t.textHtml, t.text)}</li>`).join('')}</ul></div>`;
+    const own = (v.m && v.m.treasure) || [];
+    const hoards = ((v.m && v.m.hoards) || []).filter((x) => (x.items || []).length);
+    if (!own.length && !hoards.length) return '';
+    const li = (t) => `<li>${html(t.textHtml, t.text)}</li>`;
+    return `<div class="dtreasure" id="dTreasure"><p class="lab">Treasure</p>${own.length ? `<ul class="own">${own.map(li).join('')}</ul>` : ''}`
+      + `${hoards.map((x) => `<p class="hoard" data-hoard="${esc(x.note || x.name)}">${esc(x.note ? P.nameOf(x.note) : x.name)}'s hoard</p><ul>${x.items.map(li).join('')}</ul>`).join('')}</div>`;
   }
   // A fold the GM opened stays open through redraws (until another scene is selected)
   const foldOpen = (id) => (UI.folds[id] ? ' open' : '');
@@ -385,7 +378,7 @@
   }
   // Tonight's notes under a scene: a hub place's carry the place, any other scene's carry its own key as the beat
   function jotsAt(key) {
-    const at = jotPlace(key);
+    const at = placeOfKey(key);
     return (S().jots || []).filter((j) => (at.spot ? j.spot === at.spot : j.beat === at.beat && !j.spot));
   }
   // A list of notes, each with ✕ (two clicks: the first turns it into "Remove?" for a moment). Tonight's fold uses it too.
@@ -432,7 +425,7 @@
     else {
       const v = view(key);
       const current = v.pictureOff ? null : v.backdrop || v.place || null;
-      h = (v.up ? '' : preview(v, current)) + header(v) + behindRow(v, current) + whosHere(v) + pointsHtml(v) + threadsHtml(v) + prepText(v)
+      h = header(v) + (v.up ? '' : preview(v, current)) + behindRow(v, current) + whosHere(v) + pointsHtml(v) + threadsHtml(v) + prepText(v)
         + treasureBlock(v) + gmNotesBlock(v) + notesBlock(v);
     }
     if (el.dataset.drawn === h) return;
@@ -546,8 +539,8 @@
   // ------------------------------------------------------------------ looks (kept here so the part is one file)
   const css = document.createElement('style');
   css.textContent = `
-#detail .prev { position: relative; height: 120px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); margin-bottom: 8px; overflow: hidden; }
-#detail .prev .pbg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#detail .prev { position: relative; min-height: 120px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); margin-bottom: 8px; overflow: hidden; }
+#detail .prev .pbg { display: block; width: 100%; height: auto; }
 #detail .prev .pl { position: absolute; top: 4px; left: 6px; font: 600 11px var(--mono); color: var(--muted); background: var(--panel); padding: 0 4px; border-radius: 3px; }
 #detail .prev .pf { position: absolute; bottom: 24px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px; }
 #detail .prev .pfi { width: 26px; height: 26px; border-radius: 50%; background: var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; overflow: hidden; color: var(--ink); }
@@ -608,6 +601,7 @@
 #detail .npx.arm, #detail .pill.arm { color: var(--bad, #b33); border-color: var(--bad, #b33); }
 #detail .dtreasure, #detail .dfold { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
 #detail .dtreasure ul, #detail .jots { margin: 2px 0; padding-left: 18px; }
+#detail .dtreasure .hoard { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
 #detail .dfold > summary { cursor: pointer; color: var(--muted); font: 600 12px var(--body); }
 #detail .jots li { display: flex; align-items: baseline; gap: 6px; }
 #detail .jots .jt { flex: 1; }
@@ -628,5 +622,5 @@
       return { details: { key, up: v.up, alone: v.alone, pictureOff: v.pictureOff, behind: v.pictureOff ? null : v.backdrop || v.place || null, groups, crew: crewList().map((p) => ({ note: p.note, here: isHere(v, p.note), at: standsAt(p.note) })) } };
     },
   });
-  window.StageDetails = { info, jotsHtml, jotPlace };
+  window.StageDetails = { info, jotsHtml };
 }());

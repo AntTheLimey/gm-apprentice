@@ -315,11 +315,11 @@
     const s = P.state() || {};
     const f = s.fight;
     const key = (f && ((typeof f.scene === 'string' && f.scene) || f.beat)) || (SC() ? SC().selected() : null);
-    if (!key || !window.StageDetails) return { beat: null, spot: null };
-    const at = window.StageDetails.jotPlace(key);
+    if (!key) return { beat: null, spot: null };
+    const RSt = window.RunSheetStage;
+    const at = RSt.placeOfKey(key);
     const title = SC() ? SC().name(key) : '';
-    const plan = key.includes('.') || /^[bc]-/.test(key);
-    if (!plan && !(s.improvised || []).some((i) => i.key === key)) {
+    if (!RSt.isPlanKey(key) && !(s.improvised || []).some((i) => i.key === key)) {
       const place = SC() ? SC().place(key) : null;
       P.dispatch({ type: 'improvise', key, title: title || 'A scene', ...(place ? { place } : {}), quiet: true });
     }

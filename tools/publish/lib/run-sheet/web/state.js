@@ -989,14 +989,14 @@
     }
     const handoutKeys = new Set((model.handouts || []).map((h) => h.key));
 
-    // a beat is reached if it is visited, marked, jotted in, fired or stopped in
+    // a beat is reached if it is visited, marked, fired or stopped in; a note filed under it is not play there (One run
+    // sheet, Task 5: a note goes under the selected scene, and selecting a scene is not playing it)
     const reached = new Set(Object.keys(state.visited));
     for (const p of Object.values(state.points)) if (p.beat) reached.add(p.beat);
-    for (const j of state.jots) if (j.beat) reached.add(j.beat);
     for (const k of Object.keys(state.fired)) reached.add(k);
     if (state.stopped) reached.add(state.stopped.beat);
 
-    // A hub place is reached (PRENTICE review, I1) when a PC moved there, a jot is at it, one of its own points is marked,
+    // A hub place is reached (PRENTICE review, I1) when a PC moved there, one of its own points is marked,
     // it was put up (its panel up now or taken down since), or a fight was at it (its scene or panels). Every sign is kept
     // by this beat's spot key: a place's note Shown is not one, since the same place can be in two beats (PRENTICE final
     // review, I2), and its panel entry already says it was put up. A beat of one place is as the beat.
@@ -1006,7 +1006,6 @@
     const placeReached = (b, sp) => {
       const visited = state.visited[b.key];
       return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
-        || state.jots.some((j) => j.beat === b.key && j.spot === sp.key)
         || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
         || Boolean(panels[sp.key] && (panels[sp.key].open === true || panels[sp.key].hidden === true || panels[sp.key].downs > 0))
         || fightAt(sp.key);

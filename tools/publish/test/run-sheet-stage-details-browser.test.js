@@ -28,6 +28,9 @@ const BEN = 'Characters/PCs/Ben Hart.md';
 const GILT = 'Characters/NPCs/Masked Gilt.md';
 const CLERK = 'Characters/NPCs/Half Clerk.md';
 const q = (v) => JSON.stringify(v);
+const UNPLAYED = 'Chapters/Chapter 1/Scenes/Unplayed.md';
+// a carried-over scene note with everything a beat scene has: prep text, foes, its own Treasure and a gm-only part
+const UNPLAYED_NOTE = '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\n---\n\n**Situation:** A scene nobody has used yet.\n\n**Starts it:** a knock\n\n**NPCs**\n- **[[Frost Wolf]] (2):** at the door\n\n**Treasure**\n- A brass key\n\n<!-- gm-only -->\n\n## GM Notes\n\nGMNOTE-Unplayed\n\n<!-- /gm-only -->\n';
 
 // a person with half a stat block: at a social beat the numbers it lacks are its prep note (foes.js)
 const CLERK_NOTE = '---\nname: Half Clerk\ntype: npc\n---\n\n## Overview\n\nCounts the coins.\n\n<!-- gm-only -->\n\n## GM Notes\n\n### Stats\n\nHalf Clerk, AC 12\n\n<!-- /gm-only -->\n';
@@ -75,6 +78,9 @@ The gate, the tower and the wolves.
 **NPCs**
 - **[[Frost Wolf]] (2):** hunting
 
+**Treasure**
+- A torn collar
+
 ### Scene 4: Dawn (hub)
 **Where they can go**
 - **[[The Gate House]]:** a fire.
@@ -94,6 +100,7 @@ async function start() {
   fs.cpSync(FIXTURE, vault, { recursive: true });
   fs.writeFileSync(path.join(vault, CLERK), CLERK_NOTE);
   fs.writeFileSync(path.join(vault, PLAN), PLAN_TEXT);
+  fs.writeFileSync(path.join(vault, UNPLAYED), UNPLAYED_NOTE);
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   assert.ok(picked.session, picked.error);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party: [ADA, BEN], deps: { delayMs: 20, log: () => {} } });
@@ -107,7 +114,9 @@ async function start() {
   const wolves = beat('The Wolves');
   const hub = model.beats.find((b) => b.title.startsWith('Dawn'));
   assert.ok(gate && peal && wolves && hub && hub.spots.length === 2, `the Plan reads: ${model.beats.map((b) => b.title)}`);
-  return { ...t, base, model, vault, gate, peal, wolves, hub, house: hub.spots[0], orchard: hub.spots[1] };
+  const carried = model.scenes.find((x) => x.sceneNote === UNPLAYED);
+  assert.ok(carried && carried.key.startsWith('sn-'), 'Unplayed is carried over');
+  return { ...t, base, model, vault, gate, peal, wolves, hub, house: hub.spots[0], orchard: hub.spots[1], carried };
 }
 
 const ready = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.ready && p.saved === "Saved" && p; })()`);
@@ -123,6 +132,8 @@ async function open(page, run) {
 }
 const serverState = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
 const text = (page, sel) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; })()`);
+// a block's heading, labels and list items, in order, as written (not as styled)
+const lines = (page, sel) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); return e ? Array.from(e.querySelectorAll('p, li'), (x) => x.textContent.replace(/\\s+/g, ' ').trim()) : null; })()`);
 const has = (page, sel) => page.evaluate(`!!document.querySelector(${q(sel)})`);
 // a scene opened by a real click on its row in the Scenes list
 async function select(page, key) {
@@ -144,11 +155,17 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
       await select(page, run.peal.key);
       await jot(page, 'Fen looked at the rope.');
       await page.waitFor('!!document.getElementById("dNotes")');
-      const ids = ['dPrev', 'dHead', 'dBehind', 'dWho', 'dPoints', 'dThreads', 'dPrep', 'dTreasure', 'dGm', 'dNotes'];
+      const ids = ['dHead', 'dPrev', 'dBehind', 'dWho', 'dPoints', 'dThreads', 'dPrep', 'dTreasure', 'dGm', 'dNotes'];
       const order = await page.evaluate(`(() => { const all = ${q(ids)}.map((id) => document.getElementById(id)); if (all.some((e) => !e)) return ${q(ids)}.filter((id, i) => !all[i]).map((id) => 'missing ' + id); return all.slice(1).every((e, i) => all[i].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING); })()`);
       assert.strictEqual(order, true, `in order: ${q(order)}`);
       // the prep text is never in a fold
       assert.strictEqual(await page.evaluate('!!document.getElementById("dPrep").closest("details")'), false);
+      // the players' preview is full size: the details' whole width, the picture at its own shape
+      await select(page, run.gate.key);
+      await page.waitFor('(() => { const i = document.querySelector("#dPrev img.pbg"); return !!(i && i.complete && i.naturalWidth > 0); })()');
+      const size = await page.evaluate('(() => { const d = document.getElementById("detail"); const p = document.getElementById("dPrev"); const i = p.querySelector("img.pbg"); const cs = getComputedStyle(d); const inner = d.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return { inner, w: p.getBoundingClientRect().width, iw: i.getBoundingClientRect().width, ih: i.getBoundingClientRect().height, ratio: i.naturalHeight / i.naturalWidth }; })()');
+      assert.ok(Math.abs(size.w - size.inner) <= 2 && Math.abs(size.iw - size.w) <= 4, `full width: ${q(size)}`);
+      assert.ok(Math.abs(size.ih - size.iw * size.ratio) <= 2, `at the picture's own shape: ${q(size)}`);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
@@ -217,8 +234,8 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
       await page.waitFor('!!document.getElementById("dDown")');
       await settled(page);
       const players = await page.newTab(`${run.base}/players?probe=1`);
-      await players.waitFor('document.body.innerText.length > 0');
-      await players.sleep(300);
+      // the courier is drawn on their screen first, by his masked name, so "no true name" is never read off an empty page
+      await players.waitFor('document.body.innerText.includes("Masked Gilt")');
       assert.doesNotMatch(await players.evaluate('document.body.innerText'), /Truename/);
       // the first click only asks, in place
       await tap(page, `#dWho [data-unmask=${q(GILT)}]`);
@@ -249,10 +266,11 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
     await withPage({}, async (page) => {
       await open(page, run);
       await select(page, run.gate.key);
-      assert.match(await text(page, '#dTreasure'), /A silver bell clapper/);
+      assert.deepStrictEqual(await lines(page, '#dTreasure'), ['Treasure', 'A silver bell clapper'], 'its own, no foe with a hoard');
       assert.strictEqual(await page.evaluate('document.querySelectorAll("#dTreasure button, #dTreasure input, #dTreasure select").length'), 0);
+      // both together: the scene's own list, then the Frost Wolf's hoard under its name
       await select(page, run.wolves.key);
-      assert.match(await text(page, '#dTreasure'), /A wolf-tooth necklace/, 'the foes\' hoard');
+      assert.deepStrictEqual(await lines(page, '#dTreasure'), ['Treasure', 'A torn collar', 'Frost Wolf\'s hoard', 'A wolf-tooth necklace']);
       assert.strictEqual(await page.evaluate('document.querySelectorAll("#dTreasure button, #dTreasure input, #dTreasure select").length'), 0);
       await select(page, run.orchard.key);
       assert.strictEqual(await has(page, '#dTreasure'), false, 'none, no block');
@@ -383,6 +401,19 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
       assert.deepStrictEqual(await page.evaluate('window.__removed'), [key]);
       // refused: the reason is said
       await page.waitFor('(JSON.parse(document.body.dataset.probe || "null") || { notes: [] }).notes.includes("A PC stands there: move them first.")');
+    });
+  });
+
+  it('a carried-over scene shows its note\'s prep text, Treasure and GM notes as a beat scene does', async () => {
+    const run = await start();
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await select(page, run.carried.key);
+      assert.match(await text(page, '#dPrep'), /A scene nobody has used yet\..*a knock/);
+      assert.deepStrictEqual(await lines(page, '#dTreasure'), ['Treasure', 'A brass key', 'Frost Wolf\'s hoard', 'A wolf-tooth necklace']);
+      assert.strictEqual(await page.evaluate('document.getElementById("dGm").open'), false);
+      assert.match(await page.evaluate('document.getElementById("dGm").textContent'), /GMNOTE-Unplayed/);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
 

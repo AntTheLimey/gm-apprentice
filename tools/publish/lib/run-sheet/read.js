@@ -273,8 +273,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   const who = new Map();
   for (const b of beats) for (const w of b.who || []) if (w.note) who.set(w.note, `${who.get(w.note) || ''} ${w.wants || ''} ${w.knownAs || ''}`.trim());
   const sides = { quickRef, partyNotes: own.party, who };
+  // a scene's details show its own Treasure block and every foe's hoard, each list as it is (One run sheet, Task 5);
+  // beat.treasure keeps foes.js's one-list rule for wrap-up's loot
+  const ownTreasure = new Map();
+  const hoardsOf = new Map();
   for (const beat of beats) {
+    ownTreasure.set(beat.key, beat.treasure.map((t) => ({ key: t.key, text: t.text, box: t.box })));
     const r = foesFor(beat, index, seen, carried, sides, sys, beats);
+    hoardsOf.set(beat.key, r.hoards);
     beat.foes = r.foes;
     beat.treasure.push(...r.treasure);
     add(r.warnings);
@@ -809,7 +815,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // gives the entry what it has. The package comes from links the vault holds (the scene note's entities, maps,
   // handouts, backdrop, its `places` block, the Plan's Handouts table by scene), never from a file's name.
   // people: [{ note, name, count, knownAs?, prepNote? }]; things, maps, handouts: strings (a note's path, else the link's
-  // target or the row's words); backdrop: a string or ''; treasure: [{ key, text, box }] (the beat's, read-only).
+  // target or the row's words); backdrop: a string or ''; treasure: [{ key, text, box }] (its own block) and hoards:
+  // [{ note, name, items: [{ text, box }] }] (each foe's), read-only; a carried-over scene's noteBeat: its note as a beat.
   function readScenes() {
     const typeOf = (p) => low(fmOf(p).type);
     const isPerson = (p) => ['pc', 'npc', 'creature'].includes(typeOf(p));
@@ -920,9 +927,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
             // a scene made at the table and now in the Plan is already a note: the Stage updates it, never makes it again
             // (a hub's places too, when the next Plan spreads it over several: each saves into the note's place block)
             ...(b.sceneNote && low(nfm.made_at) === 'table' ? { savedTo: b.sceneNote } : {}),
-            // the scene's treasure (One run sheet, Task 5): the beat's own Treasure block, else its foes' hoards (foes.js
-            // keeps one: a scene that lists its own stands alone), read-only on the page
-            treasure: (b.treasure || []).map((t) => ({ key: t.key, text: t.text, box: t.box })),
+            // the scene's treasure (One run sheet, Task 5), read-only on the page: its own Treasure block, then each foe's
+            // hoard by foe (both, whatever foes.js's loot rule keeps for wrap-up)
+            treasure: ownTreasure.get(b.key) || [],
+            hoards: hoardsOf.get(b.key) || [],
           });
           // a person's known-as name (the who line's own words, when they differ from the name) and a foe's prep note
           // (the numbers a beat that cannot fight lacks: foes.js), read-only in Who's here
@@ -939,6 +947,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         if (held.has(n)) continue;
         const nfm = fmOf(n);
         const pk = packageOf(nfm);
+        const nb = noteBeat(n);
         out.push({
           key: keyFor(n),
           name: sceneName(n),
@@ -954,7 +963,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
           handouts: pk.handouts,
           backdrop: pk.backdrop,
           sceneNote: n,
-          treasure: [],
+          // the scene note read as a Plan beat is (beats.js, foes.js): its prep text, GM notes, Treasure and foes' hoards
+          noteBeat: nb ? nb.beat : null,
+          treasure: nb ? nb.treasure : [],
+          hoards: nb ? nb.hoards : [],
           savedTo: n, // a carried-over scene is already a note: the Stage updates it, never makes it again
         });
       }
@@ -962,6 +974,22 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       warnings.push({ kind: 'scenes-unreadable', note: null, text: `the Stage's scenes could not all be read (${firstLine(err.message)})` });
     }
     return out;
+  }
+
+  // A carried-over scene note read by the same parsers a Plan's `### [[Scene note]]` beat is read by (beats.js readBeats,
+  // foes.js foesFor), for the details panel only: its warnings are the Plan's business, not this note's, so none are kept.
+  // Null when it does not read as one beat.
+  function noteBeat(n) {
+    try {
+      const read = readBeats(`## Planned Scenes\n\n### [[${n.replace(/\.md$/i, '')}]]\n`, index);
+      const nb = read.beats.length === 1 ? read.beats[0] : null;
+      if (!nb || nb.sceneNote !== n) return null;
+      const treasure = nb.treasure.map((t) => ({ key: t.key, text: t.text, box: t.box }));
+      const r = foesFor(nb, index, new Set(), carried, sides, sys, [nb]);
+      return { beat: nb, treasure, hoards: r.hoards };
+    } catch {
+      return null;
+    }
   }
 
   // If you run long: never above the chapter. The chapter folder is the chapter note's folder,
