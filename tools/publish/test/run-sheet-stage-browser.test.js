@@ -555,8 +555,10 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
     const name = place.split('/').pop().replace(/\.md$/, '');
     await withPage({}, async (page) => {
       await open(page, run);
-      await page.choose('#sceneNew', name);
-      assert.strictEqual((await page.evaluate(PROBE)).scenes.sel, null, 'choosing the place alone makes nothing');
+      // the place's name typed into the box at the foot (its suggestion gives the same text)
+      await tap(page, '#sceneNew');
+      await page.type(await page.evaluate(`window.StagePage.nameOf(${q(place)})`));
+      assert.strictEqual((await page.evaluate(PROBE)).scenes.sel, null, 'typing the place alone makes nothing');
       await tap(page, '#sceneNewGo');
       await page.waitFor(`(() => { const s = ${S}; return s.sel && s.rows.some((r) => r.key === s.sel && r.made === 'table'); })()`);
       const s = (await page.evaluate(PROBE)).scenes;
@@ -626,7 +628,8 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
       assert.match(await page.evaluate('document.getElementById("scenes").textContent'), /Made at the table/);
       const place = Object.keys(run.model.placeKeys || {})[0];
       assert.ok(place, 'the record has places');
-      await page.choose('#sceneNew', place.split('/').pop().replace(/\.md$/, ''));
+      await tap(page, '#sceneNew');
+      await page.type(await page.evaluate(`window.StagePage.nameOf(${q(place)})`));
       await tap(page, '#sceneNewGo');
       await page.waitFor(`${S}.rows.length === 1 && ${S}.sel === ${S}.rows[0].key`);
       await tap(page, `[data-go=${q((await page.evaluate(PROBE)).scenes.sel)}]`);

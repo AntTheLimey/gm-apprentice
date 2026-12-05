@@ -376,6 +376,15 @@
     return isObj(e) && upFor(e, now) >= graceMs;
   }
 
+  // Whether a scene ran tonight (spec 5.8): its panel stayed up past the grace time (a flick is not play), or a fight ran
+  // there (the running one, or one ended). One rule for the record (state.js derive) and the Stage's sceneDelete.
+  function sceneRan(s, key, now, graceMs = GRACE_MS) {
+    const f = s && isObj(s.fight) ? s.fight : null;
+    const fought = Boolean(f && (f.scene === key || (Array.isArray(f.groups) && f.groups.includes(key))))
+      || (s && Array.isArray(s.fights) ? s.fights : []).some((x) => x && x.scene === key);
+    return fought || stayedUp(s, key, now, graceMs);
+  }
+
   // How long until the first thing on the players' screen now, not yet past grace, passes it (ms, at least 0), or null when
   // nothing is waiting. The server re-writes the record then, so the last thing put up in a night still reaches it.
   function nextGraceMs(s, now, graceMs = GRACE_MS) {
@@ -405,5 +414,5 @@
     }
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));

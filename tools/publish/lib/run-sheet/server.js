@@ -431,13 +431,16 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // change reaches the next write; unreadable settings give its default.
   // The players' view's own decision for each backdrop goes with it (players.js backdropJudge: a Keeper plate, an unpickable
   // or missing picture, a note with no picture are never counted as seen, and the own place only when drawn in its stead).
-  function logOpts(idx, model, state) {
+  function graceMsNow() {
     let seconds = null;
     try { seconds = runSheetSettings({ vaultPath: vaultRoot, deps: vaultDeps }).countsAfterSeconds; } catch { seconds = null; }
+    return Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS;
+  }
+  function logOpts(idx, model, state) {
     // a judge that cannot be built never stops the write: without one, derive counts no backdrop (it errs safe)
     let backdropSeen;
     try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf }); } catch { backdropSeen = undefined; }
-    return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS, backdropSeen };
+    return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: graceMsNow(), backdropSeen };
   }
 
   // No timers in the state (spec 5.8): the record is written when something happens. So that the last thing put up in a
@@ -962,7 +965,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           const before = store.get().rev;
           let r;
           // a throw outside any one action (Review L6): a 400, which the page drops and names, never re-sends
-          try { r = store.apply({ stateId: msg.stateId, actions: msg.actions, reduce }); } catch (err) {
+          // a delete is judged by the vault's grace time, never the page's (a stale page has none, a tampered one any): the
+          // record counts a scene as played by this same setting (Task 7 fix round 2)
+          const graceMs = msg.actions.some((a) => a && a.type === 'sceneDelete') ? graceMsNow() : null;
+          const actions = graceMs === null ? msg.actions : msg.actions.map((a) => (a && a.type === 'sceneDelete' ? { ...a, graceMs } : a));
+          try { r = store.apply({ stateId: msg.stateId, actions, reduce }); } catch (err) {
             const error = String((err && err.message) || err).split('\n')[0];
             log(`run sheet: ${msg.actions.length} action(s) could not be applied (${error}).`);
             json(res, 400, { error });

@@ -695,7 +695,8 @@ describe('whole fights in the Stage by real input (Task 11)', { skip: browserSki
     await withPage({}, async (page) => {
       await open(page, run);
       const place = Object.keys(run.model.placeKeys)[0];
-      await page.choose('#sceneNew', place.split('/').pop().replace(/\.md$/, ''));
+      await tap(page, '#sceneNew');
+      await page.type(await page.evaluate(`window.StagePage.nameOf(${JSON.stringify(place)})`));
       await tap(page, '#sceneNewGo');
       await page.waitFor('!!document.querySelector("#detail .dhead")');
       const key = await page.evaluate('window.StageScenes.selected()');

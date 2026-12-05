@@ -207,7 +207,7 @@
     // ⋯ holds Delete, on a scene made at the table, once StageScenes.remove is there (One run sheet, Task 7)
     const canDelete = SC().made(v.key) === 'table' && typeof SC().remove === 'function';
     const del = UI.arm === `del:${v.key}`;
-    const more = !canDelete ? '' : `<button type="button" class="pill sm" id="dMore" aria-expanded="${UI.more}" title="More for this scene" aria-label="More for this scene">⋯</button>${UI.more ? `<button type="button" class="pill sm${del ? ' arm' : ''}" id="dDelete" title="${del ? 'Click again to delete this scene' : 'Delete this scene made at the table (two clicks)'}">${del ? 'Delete? Click again' : 'Delete'}</button>` : ''}`;
+    const more = !canDelete ? '' : `<button type="button" class="pill sm" id="dMore" aria-expanded="${UI.more}" title="More for this scene" aria-label="More for this scene">⋯</button>${UI.more ? `<button type="button" class="pill sm${del ? ' arm' : ''}" id="dDelete" title="${del ? 'Click again to delete this scene' : 'Delete this scene made at the table (two clicks)'}">${del ? 'Delete? Click again' : 'Delete'}</button>` : ''}${UI.delSay && UI.delSay.key === v.key ? `<span class="dsay" id="dDeleteSay" role="status">${esc(UI.delSay.say)}</span>` : ''}`;
     const read = window.StageRead && window.StageRead.has && window.StageRead.has(v.key)
       ? '<button type="button" class="pill sm" id="dReadAll" title="Read this scene\'s own section in Read; Table brings you back here">Read the whole scene →</button>' : '';
     return `<div class="dhead" id="dHead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}${alone}${fight}${more}${read}</div>`;
@@ -487,13 +487,14 @@
     } else if (d.unmaskYes != null) { UI.unmaskAsk = null; unmask(v, d.unmaskYes, true); }
     else if (d.unmaskNo != null) { UI.unmaskAsk = null; P.render(); }
     else if (t.id === 'dReadAll') { if (window.StageRead && window.StageRead.openAt) window.StageRead.openAt(key); }
-    else if (t.id === 'dMore') { UI.more = !UI.more; if (!UI.more && UI.arm === `del:${key}`) disarm(); P.render(); }
+    else if (t.id === 'dMore') { UI.more = !UI.more; UI.delSay = null; if (!UI.more && UI.arm === `del:${key}`) disarm(); P.render(); }
     else if (t.id === 'dDelete') {
       if (UI.arm !== `del:${key}`) { arm(`del:${key}`); return; }
       disarm();
       UI.more = false;
       const r = SC().remove ? SC().remove(key) : null;
-      if (r && !r.ok && r.say) P.note(r.say, { id: `del-${key}-${Date.now()}` });
+      // refused: why, in place beside ⋯ (StageScenes.remove only answers; it shows nothing itself)
+      UI.delSay = r && !r.ok && r.say ? { key, say: r.say } : null;
       P.render();
     }
   });
@@ -533,6 +534,7 @@
 #detail .prev .pn { position: absolute; bottom: 4px; left: 6px; font-weight: 600; color: var(--ink); background: var(--panel); padding: 0 4px; border-radius: 3px; }
 #detail .dhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 #detail .dhead h2 { margin: 0; }
+#detail .dhead .dsay { color: var(--bad); font-size: 12px; flex-basis: 100%; }
 #detail .dhead .rename { font: inherit; font-size: 18px; padding: 2px 6px; }
 #detail .state { font-size: 12px; color: var(--muted); }
 #detail .state.live { color: var(--live); }

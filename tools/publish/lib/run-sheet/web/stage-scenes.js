@@ -3,8 +3,10 @@
 // panels in #panels (each tagged "Details below ↓" when its details are open) and the line in #detnote when the details
 // are for a scene not up. Clicking a scene's name only selects it: nothing is sent, the players see nothing. ▶ puts it
 // up (sceneUp, its prep package seeded into the table state first), ■ takes it down (sceneDown keeps who was on it).
-// ✎ renames (Enter or leaving the box saves, Esc cancels). A place chosen at the foot, then +, makes a scene made at the
-// table (Find's + on a place, Task 12, calls `StageScenes.makeAt`).
+// ✎ renames (Enter or leaving the box saves, Esc cancels). The box at the foot takes a place (its suggestions are the
+// vault's places) or any typed name ("+ New scene: <typed>"); Enter or + makes a scene made at the table there: at a known
+// place (`makeAt`; Find's + on a place, Task 12, calls it too) or, for a name, a new place and its scene in one (`sceneNew`,
+// spec 5.3). `StageScenes.remove(key)` deletes a scene made at the table (the details' ⋯ Delete, Task 5, asks twice first).
 //
 // Every scene edit from any part goes through `StageScenes.act(action)`, never `StagePage.dispatch` directly: it seeds
 // a prep scene's package (people, hidden, picture behind) into the table state first, so the first edit cannot lose it.
@@ -93,6 +95,62 @@
     select(key);
     return key;
   }
+  // A scene from a typed name (spec 5.3): one sceneNew makes the place entry (`pn-<action id>`, wrap-up's `New place:`)
+  // and the scene, selected at once. A name the night already holds as a typed place is that place's scene again.
+  function newScene(name) {
+    const n = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!n) return null;
+    const key = `pn-${String(P.nextId()).replace(/\./g, '-')}`;
+    P.dispatch({ type: 'sceneNew', name: n });
+    const FM = window.RunSheetFightMath;
+    const had = stateScene(key) ? key : ((S().improvised || []).find((i) => i.newPlace && FM && FM.sameName(i.title, n)) || {}).key;
+    if (had && stateScene(had)) select(had);
+    return had || null;
+  }
+  // Delete a scene made at the table. The reducer's own rule is asked first, on the state as it is (it refuses while a PC
+  // stands there, a fight runs there, it is up, or the party has been there tonight), so the caller hears why: `{ ok, say? }`.
+  // It shows nothing itself: the caller (the details' ⋯ Delete) says it in place. `graceMs` is the vault's grace time.
+  // A scene the model reads from the vault (a carried-over `sn-` note) is a note already: deleting its table entry would
+  // only bring it back from the model, so it is refused here too.
+  function remove(key) {
+    const no = (say) => ({ ok: false, say });
+    if (modelScene(key)) return no('Not deleted: this scene is a note in the vault already.');
+    const secs = P.settings().countsAfterSeconds;
+    const a = { type: 'sceneDelete', key, ...(Number.isFinite(secs) ? { graceMs: secs * 1000 } : {}) };
+    try { window.RunSheetState.reduce(S(), { ...a }, new Date().toISOString()); } catch (e) {
+      return no(e && e.say ? String(e.say) : 'That scene could not be deleted.');
+    }
+    P.dispatch(a);
+    return { ok: true };
+  }
+  // The box at the foot: a place's name (as its suggestion gives it) is that place; any other text is a new scene's name.
+  function placeNamed(text) {
+    const FM = window.RunSheetFightMath;
+    const places = Object.keys(M().placeKeys || {});
+    return places.find((p) => P.nameOf(p) === text) || places.find((p) => FM && FM.sameName(P.nameOf(p), text)) || null;
+  }
+  function makeFromBox() {
+    const box = $('#sceneNew');
+    const text = box ? box.value.replace(/\s+/g, ' ').trim() : '';
+    if (!text) { P.note('Type a name or a place first, then +.', { id: 'scene-new-place' }); return; }
+    box.value = '';
+    const place = placeNamed(text);
+    if (place) makeAt(place); else newScene(text);
+  }
+  // The suggestion for what is typed: "+ New scene: <typed>", first, as long as it is not a place's own name.
+  function offerNew(box) {
+    const list = $('#sceneNewList');
+    if (!list || !box) return;
+    const old = list.querySelector('option.typed');
+    if (old) old.remove();
+    const text = box.value.replace(/\s+/g, ' ').trim();
+    if (!text || placeNamed(text)) return;
+    const o = document.createElement('option');
+    o.className = 'typed';
+    o.value = text;
+    o.label = `+ New scene: ${text}`;
+    list.prepend(o);
+  }
   function rename(key, name) {
     const n = String(name || '').trim();
     if (n && n !== nameOf(key)) act({ type: 'sceneName', key, name: n, made: madeOf(key) });
@@ -142,13 +200,21 @@
     }
     const table = all.filter((r) => r.made === 'table');
     h += '<div class="slab">Made at the table</div>';
-    h += table.length ? table.map((r) => row(r)).join('') : '<p class="none">None yet: + on a place starts one.</p>';
-    const places = Object.keys(M().placeKeys || {});
-    if (places.length) {
-      h += `<div class="snew"><select id="sceneNew" aria-label="A place for a new scene"><option value="">A place for a new scene…</option>${places.map((p) => `<option value="${esc(p)}">${esc(P.nameOf(p))}</option>`).join('')}</select><button type="button" class="go" id="sceneNewGo" title="A new scene at this place, made at the table (the players see nothing yet)" aria-label="New scene at this place">+</button></div>`;
+    h += table.length ? table.map((r) => row(r)).join('') : '<p class="none">None yet: type a name or a place below, then +.</p>';
+    const names = [...new Set(Object.keys(M().placeKeys || {}).map((p) => P.nameOf(p)))];
+    h += `<div class="snew"><input id="sceneNew" list="sceneNewList" placeholder="A place, or a new scene's name…" aria-label="A place or a name for a new scene" autocomplete="off"><datalist id="sceneNewList">${names.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist><button type="button" class="go" id="sceneNewGo" title="A new scene there, made at the table (the players see nothing yet)" aria-label="New scene">+</button></div>`;
+    // drawn again only when it changed, so the rename box is not swapped under the GM's hand; what is typed in the box at
+    // the foot (and its focus) survives a redraw
+    if (el.dataset.drawn !== h) {
+      const was = $('#sceneNew');
+      const typed = was ? was.value : '';
+      const focused = Boolean(was) && document.activeElement === was;
+      el.innerHTML = h;
+      el.dataset.drawn = h;
+      const now = $('#sceneNew');
+      if (now && typed) { now.value = typed; offerNew(now); }
+      if (now && focused) now.focus();
     }
-    // drawn again only when it changed, so an open dropdown or the rename box is not swapped under the GM's hand
-    if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
     const box = $('#renameIn');
     if (box && document.activeElement !== box) { box.focus(); box.select(); }
   }
@@ -184,15 +250,12 @@
     else if (d.hub != null) { UI.shut[d.hub] = !UI.shut[d.hub]; P.render(); }
   });
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#sceneNewGo')) return;
-    const pick = $('#sceneNew');
-    if (!pick || !pick.value) { P.note('Choose a place first, then +.', { id: 'scene-new-place' }); return; }
-    const place = pick.value;
-    pick.value = '';
-    makeAt(place);
+    if (e.target.closest('#sceneNewGo')) makeFromBox();
   });
+  document.addEventListener('input', (e) => { if (e.target.id === 'sceneNew') offerNew(e.target); });
   let cancelled = false;
   document.addEventListener('keydown', (e) => {
+    if (e.target.id === 'sceneNew' && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); makeFromBox(); return; }
     if (e.target.id !== 'renameIn') return;
     if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
     else if (e.key === 'Escape') { e.preventDefault(); cancelled = true; e.target.blur(); }
@@ -224,5 +287,5 @@
     },
   });
   P.selected = () => UI.sel;
-  window.StageScenes = { pointGroups, openPoints, selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, seed, act, putUp, takeDown, makeAt, rename, startRename, model: modelScene, scene: stateScene };
+  window.StageScenes = { pointGroups, openPoints, selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, seed, act, putUp, takeDown, makeAt, newScene, remove, rename, startRename, model: modelScene, scene: stateScene };
 }());

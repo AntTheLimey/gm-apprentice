@@ -18,6 +18,8 @@
   const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
   const str = (v) => typeof v === 'string' && v !== '';
   let move = null; // state.js's HANDLERS.move, set by `link`
+  let H = null; // state.js's HANDLERS (unimprovise), set by `link`
+  let addPlaceEntry = null; // state.js's typed-place entry (addPlace's body), set by `link`
 
   // The scene for a key, made when first named. `a.made` only counts when it makes the scene.
   function sceneOf(s, key, a) {
@@ -261,6 +263,42 @@
       const n = Math.max(1, Math.min(20, Math.floor(Number(a.n)) || 1));
       if (n > 1) c.counts[a.note] = n; else delete c.counts[a.note];
     },
+    // A scene from a typed name (spec 5.3): the place entry addPlace makes (`pn-<action id>`, so wrap-up gets its `New
+    // place:` line) and the scene at that key, made at the table, with no vault place. A name the night already holds as a
+    // typed place is that place's scene. The page knows the key before it sends (`pn-` + the action's id).
+    sceneNew(s, a, at) {
+      if (!addPlaceEntry || typeof a.name !== 'string') return;
+      const key = addPlaceEntry(s, { name: a.name, id: a.id }, at);
+      if (!key) return;
+      const c = sceneOf(s, key, { made: 'table' });
+      if (!c.name) c.name = s.improvised.find((i) => i.key === key).title;
+    },
+    // Delete a scene made at the table (spec 5.3, two clicks on the page): refused, with words for the GM, while a PC stands
+    // there, a fight runs there or it is on the players' screen. PCs only planned for it go with it (they stand nowhere
+    // yet); a companion left there alone goes too (#982, as unplace). The scene, its beat (improvised entry, a typed place's
+    // `pn-` entry included) and what hangs on it go; a fight's lines stay. Never a prep scene.
+    sceneDelete(s, a, at) {
+      if (!str(a.key)) return;
+      const key = a.key;
+      const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
+      const no = (say) => { const err = new Error(`sceneDelete: ${key}: ${say}`); err.say = say; throw err; };
+      if (!c || c.made !== 'table') no('Only a scene made at the table can be deleted.');
+      const pos = isObj(s.positions) ? Object.values(s.positions) : [];
+      if (pos.some((p) => isObj(p) && !p.off && !p.companion && (p.beat === key || p.spot === key))) no('Not deleted: a PC stands there. Move them first.');
+      const f = isObj(s.fight) ? s.fight : null;
+      if (f && (f.beat === key || f.scene === key || (Array.isArray(f.groups) && f.groups.includes(key))
+        || (isObj(f.backdrop) && (f.backdrop.place === key || f.backdrop.group === key))
+        || (Array.isArray(f.rows) && f.rows.some((r) => isObj(r) && r.group === key)))) no('Not deleted: a fight is running there. End it first.');
+      // up as the players see it (show.js panelUpNow, visibleGroups' rule): a panel All off or hidden is not up
+      if (Show.panelUpNow(s, key)) no('Not deleted: it is on the players\' screen. Take it down first.');
+      // played tonight (a PC stood there, a fight ran there, or it stayed up past the grace time, derive's rule): the
+      // record keeps it. `a.graceMs` is the vault's grace time as the page knows it; an older page's action, the default.
+      // the setting's range, 0 to 60 s (the server sets it from the vault on every delete it applies)
+      const graceMs = Number.isFinite(a.graceMs) ? Math.min(60000, Math.max(0, a.graceMs)) : Show.GRACE_MS;
+      if ((isObj(s.visited) && s.visited[key]) || Show.sceneRan(s, key, at, graceMs)) no('Not deleted: the party has been there tonight; it stays in the record.');
+      delete s.scenes[key];
+      if (H) H.unimprovise(s, { key });
+    },
     sceneSaved(s, a) {
       if (!str(a.key) || !str(a.path)) return;
       const c = sceneOf(s, a.key, a);
@@ -341,5 +379,5 @@
     return out;
   }
 
-  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers) { move = handlers.move; } };
+  return { STAGE_HANDLERS, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
 }));
