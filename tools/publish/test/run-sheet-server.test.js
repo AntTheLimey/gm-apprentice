@@ -2813,6 +2813,50 @@ describe('the grace time counts what the players saw', () => {
     r = await post(run, r.json.rev, [{ type: 'sceneDelete', id: 'u1-4', key }]);
     assert.deepStrictEqual(r.json.rejected, [], 'a flick, never played');
   });
+
+  it('a crash keeps the up time to the last write: what the record listed stays listed after the restart', async () => {
+    const YAML = require('yaml');
+    const NOTE = "Chapters/Chapter 1/Props/Ash's Note.md";
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: 1 } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    const notePath = path.join(vault, ...NOTE.split('/'));
+    fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/prop_kind: document(\r?\n)/, 'prop_kind: document$1portrait: "ash-note.png"$1'));
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, '_attachments', 'ash-note.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    let offset = 0;
+    const deps = { now: () => new Date(Date.now() + offset) };
+    const a = await start(vault, undefined, { deps });
+    const { model } = (await req(a.port, 'GET', '/api/model')).json;
+    const gate = model.beats[0];
+    let r = await post(a, 0, [
+      { type: 'move', id: 'c1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
+      { type: 'backdrop', id: 'c1-2', group: gate.key, note: NOTE },
+    ]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    const handed = () => /## Handouts handed over\n\n- \[\[/.test(logLf(vault));
+    await waitFor(handed, 4000);
+    await wait(100);
+    // the files as a power cut leaves them: copied now, put back after a close (which would end the span itself)
+    const stateFile = path.join(tableDir(vault), `${a.stateId}.json`);
+    const logFile = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Table Log.md');
+    const saved = [stateFile, logFile].map((f) => ({ f, text: fs.readFileSync(f), st: fs.statSync(f) }));
+    assert.ok(saved[0].text.includes('"since"'), 'the span is open in the saved state');
+    await a.close();
+    for (const x of saved) { fs.writeFileSync(x.f, x.text); fs.utimesSync(x.f, x.st.atime, x.st.mtime); }
+    fs.writeFileSync(path.join(tableDir(vault), `${a.stateId}.lock`), JSON.stringify({ pid: 999999, port: 1 }));
+    offset = 3600 * 1000; // the next night
+    const b = await start(vault, undefined, { deps });
+    const got = (await req(b.port, 'GET', '/api/state')).json;
+    r = await post(b, got.rev, [{ type: 'jot', id: 'c1-3', text: 'the bell rang' }]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    await waitFor(() => logLf(vault).includes('the bell rang'));
+    assert.ok(handed(), `kept:\n${logLf(vault)}`);
+    const ms = r.json.state.upTimes[NOTE].ms;
+    assert.ok(ms >= 1000 && ms < 60000, `up to the last write, never the night between: ${ms}`);
+  });
 });
 
 // The events stream's hello carries the vault's run sheet settings as they are when the page connects, so a page that

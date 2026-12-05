@@ -455,12 +455,20 @@
     return any;
   }
 
-  // A server starting: a span left open (a stop that never closed it) restarts at `at`, so the downtime never counts
-  // (spec 5.8); what is up and was paused at the stop starts again at `at`. True when anything changed.
-  function resumeUp(s, at) {
+  // A server starting: a span left open (a stop that never closed it: a crash) ends at `lastAlive`, the last time the old
+  // server is known to have run (its last state or record write), capped at `at`, so what the record listed stays and the
+  // downtime never counts (spec 5.8); with no `lastAlive` it adds nothing. What is up starts again at `at`. True when
+  // anything changed.
+  function resumeUp(s, at, lastAlive = null) {
     if (!s || !isObj(s.upTimes) || !at || !Number.isFinite(msOf(at))) return false;
     const before = JSON.stringify(s.upTimes);
-    for (const e of Object.values(s.upTimes)) if (isObj(e) && e.since) e.since = null;
+    const end = lastAlive !== null && lastAlive !== undefined && Number.isFinite(msOf(lastAlive)) ? Math.min(msOf(lastAlive), msOf(at)) : null;
+    for (const e of Object.values(s.upTimes)) {
+      if (!isObj(e) || !e.since) continue;
+      const span = end === null ? 0 : end - msOf(e.since);
+      e.ms = (Number.isFinite(e.ms) ? e.ms : 0) + (Number.isFinite(span) && span > 0 ? span : 0);
+      e.since = null;
+    }
     trackUp(s, at);
     return JSON.stringify(s.upTimes) !== before;
   }
