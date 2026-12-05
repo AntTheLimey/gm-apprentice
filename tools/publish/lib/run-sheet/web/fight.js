@@ -712,6 +712,13 @@
       // newcomers go to the bottom until the next Sort; the turn stays with its row. In a fixed order after Start
       // (GURPS), a newcomer with its Speed takes its place by one insert and holds it; one without waits for it.
       for (const r of fresh.concat(ticked)) placeLate(f, r);
+      // Before Start, the people ⚔ Fight brings from its scene (one join each, `scene`: stage-fight.js) and a group or
+      // beat joined ("+ the planned foes") are part of Fight: CoC and GURPS put their rows in their sorted places as
+      // Fight does (S6-D8). GURPS's fixed order would leave them last, and Start, the order already sorted, never moves them.
+      const jr = FM.rulesOf(f);
+      if ((a.planned || typeof a.scene === 'string') && !f.started && jr.initiative !== 'roll' && jr.initiative !== undefined) {
+        for (const r of fresh.concat(ticked)) if (r.in && r.kind !== 'lair') f.rows = FM.placeRow(f.rows, r.id, jr);
+      }
       for (const r of fresh) { settleMarks(s, f, r, at, true); settleTired(s, f, r, at, true); }
       numberUnseen(f);
       lairOf(f);
