@@ -25,7 +25,11 @@
       applied: [], recordHash: null,
       positions: {}, visited: {}, points: {}, fired: {}, stopped: null, improvised: [],
       brought: {}, unmask: {}, handouts: {}, loot: {}, jots: [], events: [],
-      end: { vitals: {}, where: {}, advancement: '' },
+      // End of night (spec 5.7): `where` the GM's own words for where a PC ended, `notes` a one-line note each, `award`
+      // the advancement box ({ unit, party, byPc }); `advancement` is the old typed text, kept for an older state
+      end: { vitals: {}, where: {}, notes: {}, advancement: '', award: null },
+      // the reminder the GM put on the players' screen from End of night ({ id, text }), or null
+      reminder: null,
       attached: {},
       fight: null, fights: [], panels: {}, shownEver: {},
       // how long each note (and panel) has been on the players' screen (spec 5.8, flicking isn't an event):
@@ -489,6 +493,31 @@
       }
       for (const [pc, text] of Object.entries(a.where || {})) { if (String(text || '').trim()) s.end.where[pc] = String(text); else delete s.end.where[pc]; }
       if (typeof a.advancement === 'string') s.end.advancement = a.advancement;
+      if (a.notes && typeof a.notes === 'object') {
+        if (!s.end.notes || typeof s.end.notes !== 'object') s.end.notes = {};
+        for (const [pc, text] of Object.entries(a.notes)) { if (String(text || '').trim()) s.end.notes[pc] = String(text); else delete s.end.notes[pc]; }
+      }
+      // the award box: a whole number, 0 or more, for the party and per PC; a blank one, a fraction or a negative goes;
+      // nothing left is no award
+      if (a.award === null) s.end.award = null;
+      else if (a.award && typeof a.award === 'object') {
+        const n = (v) => {
+          if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+          const x = Number(v);
+          return Number.isInteger(x) && x >= 0 ? x : null;
+        };
+        const byPc = {};
+        for (const [pc, v] of Object.entries(a.award.byPc && typeof a.award.byPc === 'object' ? a.award.byPc : {})) if (n(v) !== null) byPc[pc] = n(v);
+        const party = n(a.award.party);
+        s.end.award = party === null && !Object.keys(byPc).length ? null
+          : { unit: a.award.unit === 'cp' ? 'cp' : 'xp', party, byPc };
+      }
+    },
+    // End of night's reminder (spec 5.7): `item` { id } goes up on the players' screen, null takes it down. Only the id
+    // is kept: the players' view sends the model's own text for it (players.js). A text an older page sent is ignored.
+    remind(s, a) {
+      const it = a.item;
+      s.reminder = it && typeof it === 'object' && typeof it.id === 'string' && it.id ? { id: it.id } : null;
     },
     // A long rest sets every row to full; `longRest {on: false}` takes it back, with the figures the GM had set.
     longRest(s, a, at) {
@@ -1017,27 +1046,28 @@
     }
     const handoutKeys = new Set((model.handouts || []).map((h) => h.key));
 
-    // a beat is reached if it is visited, marked, jotted in, fired or stopped in
-    const reached = new Set(Object.keys(state.visited));
-    for (const p of Object.values(state.points)) if (p.beat) reached.add(p.beat);
-    for (const j of state.jots) if (j.beat) reached.add(j.beat);
-    for (const k of Object.keys(state.fired)) reached.add(k);
-    if (state.stopped) reached.add(state.stopped.beat);
-
-    // A hub place is reached (PRENTICE review, I1) when a PC moved there, a jot is at it, one of its own points is marked,
-    // it was put up (its panel up now or taken down since), or a fight was at it (its scene or panels). Every sign is kept
-    // by this beat's spot key: a place's note Shown is not one, since the same place can be in two beats (PRENTICE final
-    // review, I2), and its panel entry already says it was put up. A beat of one place is as the beat.
-    const panels = state.panels && typeof state.panels === 'object' ? state.panels : {};
+    // A scene was played when its panel stayed up past the grace time (spec 5.8: a flick is not play) or a fight ran there.
+    // One rule for a beat's own panel and a hub place's.
     const fightAt = (k) => Boolean(state.fight && (state.fight.scene === k || (state.fight.groups || []).includes(k)))
       || (state.fights || []).some((f) => f && f.scene === k);
+    const sceneRan = (k) => fightAt(k) || Show.stayedUp(state, k, now, graceMs);
+
+    // a beat is reached if it is visited, marked, fired or stopped in, or its scene ran (above); a note filed under it is
+    // not play there (One run sheet, Task 5: a note goes under the selected scene, and selecting a scene is not playing it)
+    const reached = new Set(Object.keys(state.visited));
+    for (const p of Object.values(state.points)) if (p.beat) reached.add(p.beat);
+    for (const k of Object.keys(state.fired)) reached.add(k);
+    if (state.stopped) reached.add(state.stopped.beat);
+    for (const b of beats) if (sceneRan(b.key)) reached.add(b.key);
+
+    // A hub place is reached (PRENTICE review, I1) when a PC moved there, one of its own points is marked, or its scene
+    // ran (sceneRan: up past the grace time, or a fight at it). Every sign is kept by this beat's spot key: a place's note
+    // Shown is not one, since the same place can be in two beats (PRENTICE final review, I2). A beat of one place is as the beat.
     const placeReached = (b, sp) => {
       const visited = state.visited[b.key];
       return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
-        || state.jots.some((j) => j.beat === b.key && j.spot === sp.key)
         || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
-        || Boolean(panels[sp.key] && (panels[sp.key].open === true || panels[sp.key].hidden === true || panels[sp.key].downs > 0))
-        || fightAt(sp.key);
+        || sceneRan(sp.key);
     };
     const isHub = (b) => (b.spots || []).length > 1;
     // a hub with a place reached is reached itself (Sol final review): never "not reached" beside its place's open points
@@ -1068,7 +1098,9 @@
     const whereEnded = (model.pcs || []).map((pc) => {
       const pos = state.positions[pc.note];
       const text = state.end.where[pc.note] || '';
-      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text };
+      // End of night's one-line note (spec 5.7); an older state has no `notes`
+      const note = (state.end.notes && typeof state.end.notes === 'object' && state.end.notes[pc.note]) || '';
+      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text, note };
       if (!pos) return r;
       const beat = byKey.get(pos.beat);
       if (!beat) return { ...r, status: 'gone', title: '(gone from the Plan)' };
@@ -1257,6 +1289,7 @@
       sidesSet: Object.entries(state.sides && typeof state.sides === 'object' ? state.sides : {})
         .filter(([, side]) => FM.isSide(side)).map(([note, side]) => ({ note, side })),
       advancement: state.end.advancement || '',
+      award: state.end.award && typeof state.end.award === 'object' ? state.end.award : null,
       fight: fightView(model, state, byKey, unmaskedNow),
       fightLog: logLines.filter((l) => l.fight),
       afterFight: afterFightOf(model, state, unmaskedNow),

@@ -307,6 +307,24 @@
   }
 
   // ------------------------------------------------------------------ input
+  // Where a note typed in the Note box belongs (3.6): the running fight's scene, else the scene selected (a hub place
+  // sends its beat and itself, any other scene its own key as the beat), else no scene (Tonight's "Not under a scene").
+  // A scene that is not the Plan's and has no beat yet gets its improvised beat first, quietly, as placing a PC there
+  // does, so the record files the note under the scene and never as a beat the Plan lost.
+  function jotAt() {
+    const s = P.state() || {};
+    const f = s.fight;
+    const key = (f && ((typeof f.scene === 'string' && f.scene) || f.beat)) || (SC() ? SC().selected() : null);
+    if (!key) return { beat: null, spot: null };
+    const RSt = window.RunSheetStage;
+    const at = RSt.placeOfKey(key);
+    const title = SC() ? SC().name(key) : '';
+    if (!RSt.isPlanKey(key) && !(s.improvised || []).some((i) => i.key === key)) {
+      const place = SC() ? SC().place(key) : null;
+      P.dispatch({ type: 'improvise', key, title: title || 'A scene', ...(place ? { place } : {}), quiet: true });
+    }
+    return { ...at, ...(title ? { title } : {}) };
+  }
   const input = () => $('#findIn');
   document.addEventListener('input', (e) => {
     if (e.target.id !== 'findIn') return;
@@ -320,7 +338,7 @@
       if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
         const text = e.target.value.trim();
-        if (text) { P.dispatch({ type: 'jot', text }); P.note('Noted for wrap-up.', { id: `jot-${Date.now()}` }); }
+        if (text) { P.dispatch({ type: 'jot', ...jotAt(), text }); P.note('Noted for wrap-up.', { id: `jot-${Date.now()}` }); }
         e.target.value = '';
       } else if (e.key === 'Escape') e.target.blur();
       return;

@@ -29,7 +29,7 @@ const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
 const { readSideColours, readRowDamageBox, readCountsAfter } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
-const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
+const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gmAliasRewriter } = require('../processor');
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
@@ -38,6 +38,9 @@ const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
 const { readSeen } = require('./seen');
 const { placeKey, normalise } = require('./keys');
+const { endOfNightFor } = require('./end-of-night');
+const { pcKeepList, storyMomentsOn } = require('../pc-prose');
+const { overviewView, houseRulesOf } = require('../shared-threads');
 const { SIDES_SET } = require('./record');
 const { isSide } = require('./web/fight-math');
 
@@ -165,6 +168,31 @@ function readRunSheet(vaultPath, planPath, { party = [], deps } = {}) {
   return readSheet(vaultPath, { planRel: plan, fm, body, party, deps, early });
 }
 
+// The Overview's House Rules as the player site prints them ('' when none, or when anything fails to read): the
+// Overview vaultlib picks, through the site's GM-alias rewrite and its player-safe strip chain, as the build and the leak
+// gate make it (build.js, leak-gate/collect.js: overviewView with `rewrite`, then houseRulesOf). The rewrite is built
+// over every note the index holds, page-shaped as the scanner makes them; `publishes(rel)` says which publish to the
+// player site (a published page's own name is public). With no answer (the publish list unread) none counts as
+// published, so every secret name is rewritten: the safe way.
+function houseRulesFor(vaultPath, index, { deps, publishes = null } = {}) {
+  try {
+    const fmOf = (p) => index.read(p).fm || {};
+    const overviews = index.notes().filter((p) => low(fmOf(p).type) === 'campaign_overview');
+    if (!overviews.length) return '';
+    const pc = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, site: 'player', deps });
+    const pages = index.notes().map((p) => ({
+      title: stemOf(p), displayTitle: displayTitleOf(fmOf(p), stemOf(p)), vaultPath: p.replace(/\.md$/i, ''),
+      sourcePath: path.join(vaultPath, p), frontmatter: fmOf(p), markdown: index.read(p).body || '', rel: p,
+    }));
+    const published = typeof publishes === 'function' ? pages.filter((pg) => { try { return publishes(pg.rel); } catch { return false; } }) : [];
+    const aliasRewriter = gmAliasRewriter(pages, published, pages, pc.withheld_words);
+    const corpus = pages.filter((pg) => overviews.includes(pg.rel));
+    const view = overviewView({ allNotes: corpus, corpus, config: { vaultPath }, rewrite: aliasRewriter ? aliasRewriter.markdown : null,
+      viewOptions: { gm: false, mark: null, excludeCallouts: pc.exclude_callouts, excludeSections: pc.exclude_sections, pcKeepSections: pcKeepList(pc), storyMoments: storyMomentsOn(pc) } });
+    return view === null ? '' : houseRulesOf(view);
+  } catch { return ''; }
+}
+
 // The shared core. With a Plan (`planRel`, its `fm` and `body`) the session is read from the Plan; with none, `session`
 // ({ index, title, chapter, number, after }) is the session the record gave: its index path (null when not filed yet),
 // and `after`, the latest wrapped-up session, which the carried vitals and the party walk from when there is no index.
@@ -273,8 +301,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   const who = new Map();
   for (const b of beats) for (const w of b.who || []) if (w.note) who.set(w.note, `${who.get(w.note) || ''} ${w.wants || ''} ${w.knownAs || ''}`.trim());
   const sides = { quickRef, partyNotes: own.party, who };
+  // a scene's details show its own Treasure block and every foe's hoard, each list as it is (One run sheet, Task 5);
+  // beat.treasure keeps foes.js's one-list rule for wrap-up's loot
+  const ownTreasure = new Map();
+  const hoardsOf = new Map();
   for (const beat of beats) {
+    ownTreasure.set(beat.key, beat.treasure.map((t) => ({ key: t.key, text: t.text, box: t.box })));
     const r = foesFor(beat, index, seen, carried, sides, sys, beats);
+    hoardsOf.set(beat.key, r.hoards);
     beat.foes = r.foes;
     beat.treasure.push(...r.treasure);
     add(r.warnings);
@@ -519,6 +553,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // A foe's starting seen: it publishes, or an earlier played session named it. A publish list that does
   // not read leaves nothing known to publish, so nothing starts seen.
   model.seenFrom = {};
+  // whether a note publishes to the player site (null when the publish list or settings cannot be read): the seen list
+  // and End of night's House Rules (their alias rewrite) both ask it
+  let publishesToPlayers = null;
   if (!manifestRead) {
     model.warnings.push({ kind: 'seen-list', note: null, text: 'the publish list could not be read: no foe starts seen, and names from earlier sessions are not read either' });
   } else {
@@ -530,7 +567,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     } else {
       const strictMap = strict.folder_map && typeof strict.folder_map === 'object' ? strict.folder_map : {};
       const strictMapped = (rel) => !Object.keys(strictMap).length || !rel.includes('/') || mapFolder(rel.slice(0, rel.lastIndexOf('/')), strictMap) !== null;
-      const publishesToPlayers = (rel) => strict.switches.site === true
+      publishesToPlayers = (rel) => strict.switches.site === true
         && !hiddenDir(rel)
         && publishesPage(decidePage({ rel, frontmatter: fmOf(rel) }, { rel, publishConfig: strict, manifest, folderMapped: strictMapped(rel) }));
       // With no Plan, a session not filed yet reads every session up to and including `after` (as readCarried does).
@@ -584,6 +621,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
     return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: 'map', withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
+  // End of night (spec 5.7): the system's end-of-session step, and on a CoC campaign the House Rules' Luck line, read
+  // from the Overview's player-safe published view (the House Rules page's own text), since a reminder may go up on
+  // the players' screen. Added last: its words are no note paths.
+  model.endOfNight = endOfNightFor(system, { houseRules: houseRulesFor(vaultPath, index, { deps, publishes: publishesToPlayers }) });
   return model;
 
   // The index's answer, asked once per note (a picture that cannot be found is its warning).
@@ -808,8 +849,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // Scene notes still to play that no beat holds (carry-over). Nothing here throws: a note that does not read
   // gives the entry what it has. The package comes from links the vault holds (the scene note's entities, maps,
   // handouts, backdrop, its `places` block, the Plan's Handouts table by scene), never from a file's name.
-  // people: [{ note, name, count }]; things, maps, handouts: strings (a note's path, else the link's target or the
-  // row's words); backdrop: a string or ''.
+  // people: [{ note, name, count, knownAs?, prepNote? }]; things, maps, handouts: strings (a note's path, else the link's
+  // target or the row's words); backdrop: a string or ''; treasure: [{ key, text, box }] (its own block) and hoards:
+  // [{ note, name, items: [{ text, box }] }] (each foe's), read-only; a carried-over scene's noteBeat: its note as a beat.
   function readScenes() {
     const typeOf = (p) => low(fmOf(p).type);
     const isPerson = (p) => ['pc', 'npc', 'creature'].includes(typeOf(p));
@@ -920,7 +962,19 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
             // a scene made at the table and now in the Plan is already a note: the Stage updates it, never makes it again
             // (a hub's places too, when the next Plan spreads it over several: each saves into the note's place block)
             ...(b.sceneNote && low(nfm.made_at) === 'table' ? { savedTo: b.sceneNote } : {}),
+            // the scene's treasure (One run sheet, Task 5), read-only on the page: its own Treasure block, then each foe's
+            // hoard by foe (both, whatever foes.js's loot rule keeps for wrap-up)
+            treasure: ownTreasure.get(b.key) || [],
+            hoards: hoardsOf.get(b.key) || [],
           });
+          // a person's known-as name (the who line's own words, when they differ from the name) and a foe's prep note
+          // (the numbers a beat that cannot fight lacks: foes.js), read-only in Who's here
+          for (const p of out[out.length - 1].people) {
+            const w = p.note ? (b.who || []).find((x) => x.note === p.note) : (b.who || []).find((x) => !x.note && x.name === p.name);
+            if (w && w.knownAs && w.knownAs !== w.name) p.knownAs = w.knownAs;
+            const f = p.note ? (b.foes || []).find((x) => x.note === p.note && x.prepNote) : null;
+            if (f) p.prepNote = f.prepNote;
+          }
         }
       }
       const held = new Set(beats.map((b) => b.sceneNote).filter(Boolean));
@@ -928,6 +982,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         if (held.has(n)) continue;
         const nfm = fmOf(n);
         const pk = packageOf(nfm);
+        const nb = noteBeat(n);
         out.push({
           key: keyFor(n),
           name: sceneName(n),
@@ -943,6 +998,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
           handouts: pk.handouts,
           backdrop: pk.backdrop,
           sceneNote: n,
+          // the scene note read as a Plan beat is (beats.js, foes.js): its prep text, GM notes, Treasure and foes' hoards
+          noteBeat: nb ? nb.beat : null,
+          treasure: nb ? nb.treasure : [],
+          hoards: nb ? nb.hoards : [],
           savedTo: n, // a carried-over scene is already a note: the Stage updates it, never makes it again
         });
       }
@@ -950,6 +1009,27 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       warnings.push({ kind: 'scenes-unreadable', note: null, text: `the Stage's scenes could not all be read (${firstLine(err.message)})` });
     }
     return out;
+  }
+
+  // A carried-over scene note read by the same parsers a Plan's `### [[Scene note]]` beat is read by (beats.js readBeats,
+  // foes.js foesFor), for the details panel only: its warnings are the Plan's business, not this note's, so none are kept.
+  // Null when it does not read as one beat.
+  function noteBeat(n) {
+    try {
+      const read = readBeats(`## Planned Scenes\n\n### [[${n.replace(/\.md$/i, '')}]]\n`, index);
+      const nb = read.beats.length === 1 ? read.beats[0] : null;
+      if (!nb || nb.sceneNote !== n) return unreadable(n, 'it does not read as one scene');
+      const treasure = nb.treasure.map((t) => ({ key: t.key, text: t.text, box: t.box }));
+      const r = foesFor(nb, index, new Set(), carried, sides, sys, [nb]);
+      return { beat: nb, treasure, hoards: r.hoards };
+    } catch (err) {
+      return unreadable(n, firstLine(err.message));
+    }
+  }
+  // one warning per carried-over scene note that gives the details nothing (it prints in `gma table`)
+  function unreadable(n, why) {
+    warnings.push({ kind: 'scene-unreadable', note: n, text: `a carried-over scene could not be read for its details (${why}): its prep text, treasure and GM notes do not show` });
+    return null;
   }
 
   // If you run long: never above the chapter. The chapter folder is the chapter note's folder,

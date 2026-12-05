@@ -4,12 +4,21 @@
 // place's name selects that scene on the left (nothing is shown to the players).
 // From the record: the clock ticking now leads, then Last time, World, Handoff and intentions (recordHtml); the record's
 // cards are in the left column's Threads (stage-threads.js).
+// Either way, at the foot: the notes typed tonight under no scene, in a closed "Not under a scene (n)" fold (#tLoose),
+// each with ✕ (two clicks; stage-details.js draws the list and handles it).
 (function () {
   'use strict';
   const P = window.StagePage;
   const esc = P.esc;
   const $ = (s) => document.querySelector(s);
   let drawn = 0;
+  let looseOpen = false; // the fold, kept as the GM left it through redraws
+  document.addEventListener('toggle', (e) => { if (e.target && e.target.id === 'tLoose') looseOpen = e.target.open; }, true);
+  function loose() {
+    const list = ((P.state() && P.state().jots) || []).filter((j) => !j.beat);
+    if (!list.length || !window.StageDetails) return '';
+    return `<details class="tcard" id="tLoose"${looseOpen ? ' open' : ''}><summary>Not under a scene (${list.length})</summary><div class="tbody">${window.StageDetails.jotsHtml(list)}</div></details>`;
+  }
 
   // the scene a beat opens: its own, or a hub's first place
   function sceneFor(m, beat) {
@@ -73,7 +82,7 @@
     return h || `<p class="none">${esc(cu.empty || 'Nothing on the record.')}</p>`;
   }
   function html(m) {
-    if (m.record) return recordHtml(m.record);
+    if (m.record) return recordHtml(m.record) + loose();
     let h = '';
     const b = m.brief;
     if (b && (b.overviewHtml || b.overview)) h += `<details class="tcard" open><summary>The Brief</summary><div class="tbody">${b.overviewHtml || esc(b.overview)}</div></details>`;
@@ -81,7 +90,7 @@
     if (beats.length) h += `<div class="lab">Points still to land</div>${beats.map((x) => beatCard(m, x)).join('')}`;
     const clocks = Array.isArray(m.clocks) ? m.clocks : [];
     if (clocks.length) h += `<details class="tcard" open><summary>Clocks</summary><div class="tbody"><ul>${clocks.map((c) => `<li>${esc(typeof c === 'string' ? c : c.title || c.text || '')}</li>`).join('')}</ul></div></details>`;
-    return h || '<p class="none">Nothing prepared for tonight.</p>';
+    return (h || '<p class="none">Nothing prepared for tonight.</p>') + loose();
   }
 
   document.addEventListener('click', (e) => {
@@ -108,6 +117,11 @@
 #cards .tlead { border-color: var(--lamp); }
 #cards .tsub { color: var(--muted); font: 600 12px var(--body); margin: 8px 0 2px; }
 #cards .tat { color: var(--muted); }
+#cards .jots { margin: 2px 0; padding-left: 18px; }
+#cards .jots li { display: flex; align-items: baseline; gap: 6px; }
+#cards .jots .jt { flex: 1; }
+#cards .jots .npx { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 1px 6px; cursor: pointer; }
+#cards .jots .npx.arm { color: var(--bad, #b33); border-color: var(--bad, #b33); }
 `;
   document.head.appendChild(css);
 

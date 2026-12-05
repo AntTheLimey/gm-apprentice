@@ -200,7 +200,7 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
     await withPage({}, async (page) => {
       await open(page, run);
       await tap(page, `#threads [data-card="${CARD_ODALYS}"] [data-thcard]`);
-      await page.waitFor('!!document.getElementById("dThreads")');
+      await page.waitFor('!!document.querySelector("#dThreads [data-here]")');
       const here = (await page.evaluate(PROBE)).threads.here;
       assert.deepStrictEqual(here, [idOf('shared', ODALYS_TEXT)]);
       assert.match(await page.evaluate('document.getElementById("dThreads").textContent'), /quiet for 3 sessions/);

@@ -199,7 +199,7 @@
     return plan + listsHtml(null);
   }
 
-  // Threads here, for the scene details (stage-details.js mounts it under Points to land): the scene's people, place and
+  // Threads here, for the scene details (stage-details.js draws it as its #dThreads block, under Points to land): the scene's people, place and
   // things against each thread's links, the PCs standing (or planned) there against `involves`, and each such PC's own.
   function pcsAt(v) {
     const out = new Set(v.planned || []);
@@ -213,11 +213,13 @@
     return [...out];
   }
   function hereHtml(v) {
+    // the mount stays in the details' order (stage-details.js), hidden while the scene touches no thread
+    const none = '<div class="dthreads" id="dThreads" hidden></div>';
     const t = threads();
-    if (!t || !v) return '';
+    if (!t || !v) return none;
     const byStem = notesByStem();
     const list = TH.threadsHere(t, { people: v.people || [], place: v.place || null, things: v.things || [], pcs: pcsAt(v), moves: S().threadMoves || {} });
-    if (!list.length) return '';
+    if (!list.length) return none;
     const row = (x) => `<li class="thr" data-here="${esc(x.id)}"><span class="tht">${textHtml(x.text, byStem)}</span>${x.pc ? ` <a class="lk thpc" data-note="${esc(x.pc)}">${esc(x.pcName)}</a>` : ''}${x.hidden ? ' <span class="thm">hidden</span>' : ''}${x.quiet != null ? ` <span class="thm quiet">${esc(TH.quietWords(x.quiet))}</span>` : ''}</li>`;
     return `<div class="dthreads" id="dThreads"><p class="lab">Threads here</p><ul class="thl">${list.map(row).join('')}</ul></div>`;
   }

@@ -533,6 +533,11 @@
     // the last hit's working (GURPS, Task 12): one line, clipped, all of it in the title
     const hit = (rowById(id) || {}).hit;
     if (hit && hit.line) out.push(`<span class="hitline" title="${esc(hit.line)}">${esc(hit.line)}</span>`);
+    // a row the system keeps up at 0 HP or less (GURPS: HT each turn to stay conscious, B419) says so beside its Reeling, on
+    // the second line so the order's width never moves (the decision of 2026-12-05)
+    const rr = rowById(id);
+    const wnd = (rules().players || {}).wound || {};
+    if (wnd.zeroUp === true && rr && rr.in && isNum(rr.hp) && rr.hp <= 0 && !isDropped(rr)) out.push(`<span class="upnote" role="status">${esc((wnd.words || [])[2] || 'Reeling')} · HT each turn</span>`);
     out.push(defRollLine2(id));
     out.push(meleeLine2(id));
     if (rowBox()) out.push(dmgLine2(id));

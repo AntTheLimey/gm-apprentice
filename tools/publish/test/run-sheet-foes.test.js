@@ -200,7 +200,7 @@ describe('run sheet foes', () => {
       const { index, beats } = setup((t) => t.replace('**Starts it:** The bell has rung and the wolves are quiet.\n', '**Starts it:** The bell has rung and the wolves are quiet.\n**Type:** social\n**NPCs**\n- **[[Sister Fen]]:** watching\n'));
       const social = beats.filter((b) => b.title === 'The Gate')[1];
       assert.deepStrictEqual(social.who.map((w) => w.name), ['Sister Fen']);
-      assert.deepStrictEqual(foesFor(social, index), { foes: [], treasure: [], warnings: [] });
+      assert.deepStrictEqual(foesFor(social, index), { foes: [], treasure: [], hoards: [], warnings: [] });
     });
 
     it('a dead counted creature gives no rows and no warning', () => {
