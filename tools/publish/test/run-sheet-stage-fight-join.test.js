@@ -520,3 +520,31 @@ describe('Fight here on a carried-over scene never up', () => {
     assert.ok(p && p.order.rows.length, 'the order is on the players\' screen');
   });
 });
+
+// Codex review, and the spec (one run sheet 2.8, 3.14): Show the place alone puts the picture up full screen for a moment,
+// then back. With the party split and a paused fight, the players see that one panel's picture alone: no other panel, no
+// faces, no order; ↩ gives the screen back exactly as it was.
+describe('Show the place alone fills the players\' screen', () => {
+  const SPOT2 = HUB.spots[1].key;
+  it('one picture alone, then the screen as it was', () => {
+    let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    s = act(s, { type: 'move', pc: BEN, to: { beat: HUB.key, spot: SPOT2, title: HUB.title } });
+    s = act(s, { type: 'sceneAdd', key: SPOT, note: LUCAN, kind: 'person' });
+    s = act(s, { type: 'sceneUp', key: SPOT });
+    const tab = stagePage(s);
+    assert.ok(tab.start(SPOT), JSON.stringify(tab.notes));
+    s = serve(s, tab.sent).state;
+    s = act(s, { type: 'fightPause', on: true });
+    const before = view(s);
+    assert.ok(before.panels.length >= 2 && before.panels.some((p) => p.order), 'positive control: two panels and the order');
+    const alone = act(s, { type: 'scenePlaceAlone', key: SPOT, on: true });
+    const v = view(alone);
+    assert.equal(v.panels.length, 1, JSON.stringify(v.panels));
+    assert.equal(v.layout, 'n1');
+    const [p] = v.panels;
+    assert.deepEqual([p.pcs, p.people, p.order, 'party' in p], [[], [], null, false]);
+    assert.equal(p.backdrop, before.panels[0].backdrop, 'the place\'s own picture');
+    const back = act(alone, { type: 'scenePlaceAlone', key: SPOT, on: false });
+    assert.deepEqual(view(back), before, '↩: the screen as it was');
+  });
+});
