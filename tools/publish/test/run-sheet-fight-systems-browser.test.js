@@ -3464,9 +3464,9 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
         assert.strictEqual(nm[3], 'ellipsis');
         p = await settled(page);
         assert.deepStrictEqual([p.layout.auto.l, p.layout.auto.r], folds, `${w}: the long name moved the folds`);
-        // and the split with them: the order's least width is as it was at Start (a name added mid-fight reserves no more
-        // than the widest had then)
-        assert.strictEqual(p.layout.orderMin, seen.at(-1)[4], `${w}: the long name moved the order's least width`);
+        // and the panel stays where it was, beside the order or under it (a name added mid-fight reserves its whole width
+        // only where that fits as the fight is laid out; else it is cut)
+        assert.strictEqual(p.layout.beside, seen.at(-1)[1].endsWith('/true'), `${w}: the long name moved the panel`);
         sane(p, `t38 long name ${w}`);
         await shot(page, `t38-coc-${w}`);
       });
@@ -3535,6 +3535,84 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
 
   // fix round 2 (m5): a long-named NPC made an ally gains SAN on its row and loses its seen and Out buttons; at 1449 the
   // run list stays open and the split holds
+  // Review round (minor 1): reinforcements with one long name, numbered, added mid-fight after only short names were in at
+  // Start, at the tightest width: each row's number stays in view, so group mates are told apart even where the name is cut
+  it('1100: two numbered mates added after Start keep their numbers in view; the long name is cut before the number', async () => {
+    const BASE = 'Deep One Hybrid from the Reef Below the Harbour Wall of Old Innsmouth, Who Came Up by the Devil Reef Lighthouse';
+    const run = await start('coc', { randomInt: () => 3 });
+    await withPage({ width: 1100, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 0);
+      await tap(page, '#fNext');
+      if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+      p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+      const was = [p.layout.auto.l, p.layout.auto.r, p.layout.beside];
+      await tap(page, '#fAddCount');
+      await page.type('2');
+      await tap(page, '#fAddName');
+      await page.type(BASE);
+      await page.waitFor('document.querySelector("[data-faddnew]")');
+      await tap(page, '[data-faddnew]');
+      p = await until(page, `p.fight.rows.filter((r) => r.name && r.name.startsWith(${q(BASE)})).length === 2 && p.saved === "Saved" && p.pending === 0`);
+      const rows = await page.evaluate(`Array.from(document.querySelectorAll('#side ol.to > li > .nm'), (n) => {
+        if (!n.textContent.startsWith(${q(BASE)})) return null;
+        const b = n.getBoundingClientRect(); const num = n.querySelector('.nmn'); const head = n.querySelector('.nmh');
+        const r = num && num.getBoundingClientRect();
+        return { text: n.textContent, num: num ? num.textContent.trim() : null, shown: Boolean(r) && r.width > 0 && r.left >= b.left - 1 && r.right <= b.right + 1,
+          cut: Boolean(head) && head.scrollWidth > head.clientWidth, title: n.title };
+      }).filter(Boolean)`);
+      assert.strictEqual(rows.length, 2, JSON.stringify(rows));
+      assert.deepStrictEqual(rows.map((r) => r.num).sort(), ['1', '2'], JSON.stringify(rows));
+      assert.ok(rows.every((r) => r.shown), `each number in view: ${JSON.stringify(rows)}`);
+      assert.ok(rows.every((r) => r.cut), `the long name is cut before its number at 1100: ${JSON.stringify(rows)}`);
+      assert.ok(rows.every((r) => r.title.startsWith(r.text)), 'the whole name in its title');
+      p = await settled(page);
+      assert.deepStrictEqual([p.layout.auto.l, p.layout.auto.r, p.layout.beside], was, 'the folds and the panel hold');
+      sane(p, 't38 mates 1100');
+    });
+  });
+
+  // Review round (minor 2): the order's least width is measured afresh after a resize and for the next fight
+  it('a resize after a mid-fight add measures afresh, as a fresh page at that width does', async () => {
+    const run = await start('coc', { randomInt: () => 3 });
+    let after;
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 0);
+      await tap(page, '#fNext');
+      if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+      p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+      p = await addNew(page, LONG);
+      const wide = p.layout.middleW;
+      await page.resize(1100, 762);
+      p = await until(page, `p.layout.middleW !== ${wide} && p.saved === "Saved" && p.pending === 0`);
+      await page.sleep(200);
+      p = await settled(page);
+      after = split(p);
+    });
+    await withPage({ width: 1100, height: 762 }, async (page) => {
+      await openRunSheet(page, run);
+      const p = await until(page, 'p.fight && p.fight.started && p.layout && p.layout.orderMin !== undefined && p.saved === "Saved" && p.pending === 0');
+      assert.deepStrictEqual(after, split(p), 'the resized page measures as a fresh one at 1100');
+    });
+  });
+
+  it('a second fight measures afresh: a long name in the first leaves the next fight\'s least width as a fresh fight has it', async () => {
+    const run = await start('coc', { randomInt: () => 3 });
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 0);
+      const first = split(p);
+      await tap(page, '#fNext');
+      if (await page.evaluate('Boolean(document.querySelector("#fStartAnyway"))')) await tap(page, '#fStartAnyway');
+      p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+      p = await addNew(page, LONG);
+      await tap(page, '#fEnd');
+      await tap(page, '#fEnd');
+      p = await until(page, '!p.fight && p.saved === "Saved" && p.pending === 0');
+      p = await startFightHere(page, run.model.beats[0].key);
+      p = await until(page, 'p.fight && !p.fight.rows.some((r) => r.name === ' + q(LONG) + ') && p.layout && p.layout.orderMin !== undefined && p.saved === "Saved" && p.pending === 0');
+      assert.deepStrictEqual(split(p), first, 'the second fight is measured as the first was at Fight');
+    });
+  });
+
   it('1449: a long-named NPC tapped to ally keeps the split and the folds still', async () => {
     const LONGN = 'Bartholomew Featherstonehaugh the Younger';
     const run = await start('coc', {}, (vault) => {
