@@ -383,4 +383,50 @@ describe('the server reads the threads itself', () => {
     await until(() => logOf(vault).includes('the bell rang'), 'the held write lands');
     assert.ok(logOf(vault).includes(LINE), 'and keeps the thread line');
   });
+
+  // review fix: a threads read that fails keeps the lines the record holds; one that succeeds later rewrites the record
+  const flaky = () => {
+    const f = { ok: false, calls: 0 };
+    f.run = async () => { f.calls++; return f.ok ? { ok: true, out: JSON.stringify(THREADS) } : { ok: false, why: 'exit 2' }; };
+    return f;
+  };
+  const showAsh = async (run, id) => {
+    await act(run, [{ id: `${id}-1`, type: 'show', group: GATE.key, note: ASH, on: true, at: new Date(clock).toISOString() }]);
+    clock += 10000;
+    await act(run, [{ id: `${id}-2`, type: 'closePanel', group: GATE.key, at: new Date(clock).toISOString() }]);
+  };
+
+  it('a failed read on a restart keeps the thread lines written before it', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-threads-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const f = flaky();
+    f.ok = true;
+    const run = await serve(vault, f.run);
+    await showAsh(run, 'k');
+    await until(() => logOf(vault).includes(LINE), 'the thread line');
+    await run.close();
+    f.ok = false;
+    const again = await serve(vault, f.run);
+    await until(() => f.calls === 2, 'asked again, and failed');
+    await act(again, [{ id: 'k3', type: 'jot', text: 'the bell rang', at: new Date(clock).toISOString() }]);
+    await until(() => logOf(vault).includes('the bell rang'), 'the write lands');
+    assert.ok(logOf(vault).includes(LINE), `the thread line is kept:\n${logOf(vault)}`);
+  });
+
+  it('a read that fails, then succeeds, writes the thread lines without another action', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-threads-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const f = flaky();
+    const run = await serve(vault, f.run);
+    await until(() => f.calls === 1, 'asked, and failed');
+    await showAsh(run, 'm');
+    await until(() => /## Last placed|## Handouts handed over\n\n- /.test(logOf(vault)) || logOf(vault).includes('Brother Ash'), 'the play written');
+    assert.ok(!logOf(vault).includes(LINE), 'no threads yet');
+    f.ok = true;
+    const r = await (await fetch(`http://127.0.0.1:${run.port}/api/threads?fresh=1`)).json();
+    assert.ok(r.threads, 'read');
+    await until(() => logOf(vault).includes(LINE), 'the record rewritten once the threads land');
+  });
 });
