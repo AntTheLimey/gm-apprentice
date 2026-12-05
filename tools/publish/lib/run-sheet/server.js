@@ -499,6 +499,17 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       const idx = indexNow();
       const rel = logOf(idx);
       const model = lastModel || loadModel().model;
+      // once play has started, each PC's figures as the vault holds them are kept as the night's start (a PC that joins
+      // later, when it first appears): wrap-up tells a player's change from the Table Log's figure against them
+      if (state.startedAt) {
+        const have = state.startVitals && typeof state.startVitals === 'object' ? state.startVitals : {};
+        const more = RS.startFigures(model, have);
+        if (Object.keys(more).length) {
+          const startVitals = { ...have, ...more };
+          store.setServer({ startVitals });
+          state = { ...state, startVitals };
+        }
+      }
       const opts = logOpts(idx, model, state);
       regraceLater(state, opts.graceMs);
       if (!rel) {

@@ -1,5 +1,5 @@
 'use strict';
-// The Table Log writer: the 21-section body a session's state renders to, and the rewrite of a Table
+// The Table Log writer: the 22-section body a session's state renders to, and the rewrite of a Table
 // Log note around it (skills/shared/session-document-chain.md §3c; the reader is table-log.js).
 // Pure: it reads no file and no clock. The server (step 7) decides when to write and what to keep aside.
 
@@ -33,9 +33,12 @@ const TABLE_LOG_SECTIONS = [
   'Not reached', 'Changed since play started',
   'Contingencies that fired', 'Improvised beats', PLACES_WENT, THREADS_IN_PLAY, THREAD_MOVES,
   'Unmasked this session', SIDES_SET, 'Handouts handed over', UNSAVED_SCENES, 'Log', 'Loot',
-  'Vitals at the end', 'Advancement',
+  'Vitals at the start', 'Vitals at the end', 'Advancement',
 ];
 const VITALS = 'Vitals at the end';
+// Each PC's figures as play started (the state's `startVitals`, the server's): what wrap-up compares a sheet with, so a
+// player's own change is told from the Table Log's figure on every system. Never a reason to file the log.
+const START = 'Vitals at the start';
 // An Improvised beats line for a place typed tonight (plan 6a Task 7): `- New place: The Docks`.
 const NEW_PLACE = 'New place:';
 // The vitals table's header and separator rows: Who, then the system's columns (model.rules.vitals, the ontology's
@@ -291,6 +294,24 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   });
   sec[VITALS] = rows.length ? `${vitalsHead(cols)}\n${rows.join('\n')}` : '';
 
+  const start = state && state.startVitals && typeof state.startVitals === 'object' ? state.startVitals : null;
+  if (start) {
+    const sCols = cols.filter((c) => c.field !== 'conditions');
+    const order = [...(model.pcs || []).map((p) => p.note).filter((k) => Object.prototype.hasOwnProperty.call(start, k)),
+      ...Object.keys(start).filter((k) => !(model.pcs || []).some((p) => p.note === k))];
+    const sRows = order.map((k) => {
+      const v = start[k] || {};
+      const set = (x) => x !== null && x !== undefined && x !== '';
+      const cells = sCols.map((c) => {
+        if (!set(v[c.field])) return '';
+        const max = c.max && v[c.max];
+        return c.shape === 'current/max' && set(max) ? `${figure(v[c.field])}/${figure(max)}` : figure(v[c.field]);
+      });
+      return `| ${link(k)} | ${cells.join(' | ')} |`;
+    });
+    sec[START] = sRows.length ? `${vitalsHead(sCols)}\n${sRows.join('\n')}` : '';
+  }
+
   // Each non-empty line the GM typed is one bullet, so a typed `## ` never makes a section.
   // End of night's award box (spec 5.7): the party's amount for every PC, a PC's own amount over it, one line a PC;
   // an older state's typed text is kept below, a line a bullet
@@ -339,8 +360,8 @@ function isTableLog(fileText) {
   return !!m && /^type:\s*["']?session-table-log["']?\s*$/m.test(m[1]);
 }
 
-// The note with its 21 sections replaced by `body`: the frontmatter, everything above the first `##`
-// and any `##` section that is not one of the 21 (kept after Advancement, in order) stay as they are.
+// The note with its 22 sections replaced by `body`: the frontmatter, everything above the first `##`
+// and any `##` section that is not one of the 22 (kept after Advancement, in order) stay as they are.
 function rewriteTableLog(fileText, body) {
   if (!isTableLog(fileText)) {
     const e = new Error('not a Table Log note (type: session-table-log): not written');
@@ -355,7 +376,7 @@ function rewriteTableLog(fileText, body) {
   return crlf ? out.replace(/\n/g, '\r\n') : out;
 }
 
-// The file's 21-section body, normalised: LF, trimmed, in file order. What a hash is taken over. An old heading is
+// The file's 22-section body, normalised: LF, trimmed, in file order. What a hash is taken over. An old heading is
 // still part of the body, as written, so a log written before the rename hashes as the server last wrote it.
 function recordBodyOf(fileText) {
   return render(split(fileText).sections.filter((s) => TITLES.has(low(s.title)) || OLD_TITLES.has(low(s.title)))).trim();
@@ -376,7 +397,8 @@ function isEmptySkeleton(body) {
 // Whether a body gives a session note a reason to be filed: anything but the "On the players' screen" lines of Last scene up,
 // which the log writes for what was up when something else happened (a placement, a mark), never as the first thing.
 const SCREEN_LINE = /^[ \t]*[-*][ \t]+On the players' screen:.*$/gm;
-const worthFiling = (body) => !isEmptySkeleton(lf(body).replace(SCREEN_LINE, ''));
+const START_SECTION = new RegExp(`^##[ \\t]+${START}[ \\t]*\\n[\\s\\S]*?(?=^##[ \\t]|(?![\\s\\S]))`, 'gim');
+const worthFiling = (body) => !isEmptySkeleton(lf(body).replace(SCREEN_LINE, '').replace(START_SECTION, ''));
 
 // True when the file's body is not what the server last wrote and holds something: copy it aside first.
 function needsBackup(fileText, recordHash) {

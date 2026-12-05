@@ -596,6 +596,28 @@ describe('run sheet server', () => {
     assert.ok(disk.recordHash, 'the record hash is on disk');
   });
 
+  it('play keeps each PC\'s start figures once: a page\'s PUT and a later sheet change never move them', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    await markFirst(run);
+    await waitFor(() => /## Vitals at the start\n\n\| Who \| HP \|\n\| --- \| --- \|\n\| \[\[Ada Moss\]\] \| 22\/30 \|/.test(logLf(vault)));
+    const kept0 = (await req(run.port, 'GET', '/api/state')).json.state.startVitals;
+    assert.deepStrictEqual(kept0['Characters/PCs/Ada Moss.md'], { hp: 22, max: 30 });
+    // a player's flush after play started: the sheet now says 8
+    const ada = path.join(vault, 'Characters', 'PCs', 'Ada Moss.md');
+    fs.writeFileSync(ada, fs.readFileSync(ada, 'utf8').replace('| HP (Current) | 22 |', '| HP (Current) | 8 |'));
+    // a page that sends no start figures, or its own
+    const got = (await req(run.port, 'GET', '/api/state')).json;
+    const r = await req(run.port, 'PUT', '/api/state', { body: { stateId: got.stateId, base: got.rev, state: { ...got.state, startVitals: { 'Characters/PCs/Ada Moss.md': { hp: 1, max: 1 } } } } });
+    assert.strictEqual(r.status, 200);
+    await markFirst(run, 'landed', 1);
+    await waitFor(() => /## Points landed\n\n(?:- .*\n)*- The Gate: .*\n(?:- .*\n)*/.test(logLf(vault)) && (logLf(vault).match(/^- The Gate:/gm) || []).length >= 2);
+    assert.deepStrictEqual((await req(run.port, 'GET', '/api/state')).json.state.startVitals, kept0);
+    assert.match(logLf(vault), /\| \[\[Ada Moss\]\] \| 22\/30 \|/);
+    const disk = JSON.parse(fs.readFileSync(path.join(tableDir(vault), `${run.stateId}.json`), 'utf8'));
+    assert.deepStrictEqual(disk.startVitals, kept0, 'the start figures are on disk');
+  });
+
   it('a vault with CRLF line ends (a Windows checkout or editor) is read, and its Table Log is rewritten in CRLF', async () => {
     const vault = copyOf();
     for (const n of fs.readdirSync(vault, { recursive: true }).map(String)) {

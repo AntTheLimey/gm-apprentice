@@ -198,7 +198,7 @@ tags: []
 
 **Body:** these `##` sections, in this order, with this exact text.
 Every section is a bulleted list (links where a note exists) except
-`Vitals at the end` and `Log`.
+`Vitals at the start`, `Vitals at the end` and `Log`.
 
 1. `Last placed at the table`: where the run sheet last placed each
    PC; a where the GM typed at End of night is marked `(the GM's
@@ -240,14 +240,19 @@ Every section is a bulleted list (links where a note exists) except
 19. `Loot`: bullets, `- [[Item]] to [[Who]]`; the run sheet no longer
     fills it (wrap-up takes loot from the Play Notes), but an older log
     may have lines
-20. `Vitals at the end`: a table `| Who | HP | Conditions |`, with the
+20. `Vitals at the start`: each PC's figures as the vault held them when
+    play started (a PC who joins later, when first seen), kept once by
+    the run sheet and never moved by a later flush; the same table as
+    `Vitals at the end` without its `Conditions` column. Wrap-up compares
+    a sheet with it to tell a player's change from the night's figure
+21. `Vitals at the end`: a table `| Who | HP | Conditions |`, with the
     columns the system's `game_systems` entry lists under
     `run_sheet.vitals` (Call of Cthulhu: `| Who | HP | MP | SAN | Luck |
     Conditions |`; GURPS: `| Who | HP | FP | Conditions |`); the Who cell
     is a bare wikilink (`[[Name]]`, no pipe: Obsidian's table rule) and
     the HP cell is `current/max` or `current`. MP and FP are
     `current/max`; SAN and Luck are bare numbers
-21. `Advancement`: End of night's award box, one bullet a PC,
+22. `Advancement`: End of night's award box, one bullet a PC,
     `- [[PC]]: 5 cp` (GURPS) or `- [[PC]]: 300 XP` (D&D, PF2e)
 
 How the run sheet writes them: `Log` is `- HH:MM Beat title: text`, or
@@ -299,10 +304,11 @@ goes in GM Notes, never the PC's public Current Status.
 **Where the records disagree:** the Table Log wins for numbers (HP,
 vitals), point states and where everyone was last placed; the Play Notes and
 Export win for what was said and decided, and for loot. Wrap-up names each
-disagreement in its review. Wrap-up writes the Table Log's end figure for a PC unless the
-player changed that key during the session (a key the wrap-up's flush
-summary lists for that PC): then the player's figure wins, the review
-names both, and the GM is never asked about a PC's figures.
+disagreement in its review. Wrap-up compares each key a PC's sheet holds with the
+same key under `Vitals at the start`: the same, it writes the Table Log's
+end figure; different, the player changed it and the player's figure wins;
+no start figure, it writes neither. The review names both figures whenever
+it does not write the log's, and the GM is never asked about a PC's figures.
 The run sheet starts an ally from the latest played session's Table Log
 whose vitals name it, else the note.
 

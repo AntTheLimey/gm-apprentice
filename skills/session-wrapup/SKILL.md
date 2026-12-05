@@ -312,16 +312,16 @@ the narrative. Apply the house rules as you would the book.
    row's HP, MP, SAN, Luck, FP go to `hp mp san luck fp`, and each CoC status key
    Conditions names is yes (`major-wound=yes`); one it does not name is left alone, as
    the run sheet never read the sheet's statuses. A value not given is left alone, never guessed.
-   **One rule for a PC's figures:** the Table Log's end figure is
-   written, unless the player changed that key during the session. A
-   player's change reaches the vault only through flush, so it is a key
-   step 1's flush summary lists for that PC (`HP 12→8`, `HP (Current)
-   38→31`, any key on any system, wherever the sheet keeps it). Then the
-   player's figure wins: keep that key out of the `=== sheet` block, put
-   the player's figure in the Current Status prose, and name both in
-   5b's review as information; never ask, and nothing goes on a
-   checklist. A figure the sheet holds that flush did not change tonight
-   is the start-of-night one, and the Table Log's replaces it. An ally the Table
+   **One rule for a PC's figures:** compare each key the sheet holds now
+   (after step 1's flush) with the same key in the Table Log's
+   `Vitals at the start`, the PC's figures as play began. The same:
+   write the Table Log's end figure. Different: the player changed it,
+   so the player's figure wins; keep that key out of the `=== sheet`
+   block and put the player's figure in the Current Status prose. No
+   start figure for that PC or key (an older Table Log, a PC who joined
+   unlisted): write neither figure. In both of the last two cases name
+   both figures in 5b's review as information; never ask, and nothing
+   goes on a checklist. An ally the Table
    Log's vitals name: its end vitals stay there, where the next run
    sheet reads them. A figure written `(after the fight, HH:MM)` is the
    last one the sheet saw: when the Play Notes mention a rest after it,

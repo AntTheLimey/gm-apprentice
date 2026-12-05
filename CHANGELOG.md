@@ -36,7 +36,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - The old run sheet page is gone, and with it the Save button: wrap-up files the scenes you made at the table, and the one-section setting is removed by the update.
 - Off means off: a running fight never puts up or keeps up a panel you took down. Take it down works mid-fight; the fight keeps running for you.
 - The Table Log says only what was recorded: "Last placed at the table" and "Last scene up" replace "Where everyone ended" and "Stopped in". Old logs still read, and wrap-up treats both as a hint; End of night's words are your own, and wrap-up writes them without asking.
-- Wrap-up never asks about a PC's HP, Sanity, conditions or XP and puts none on a checklist: the player's sheet wins. It writes your thread clicks, offers a typed scene as a place and a scene together, and proposes a title for a session played from the record.
+- Wrap-up never asks about a PC's HP, Sanity, conditions or XP and puts none on a checklist. The Table Log keeps each PC's figures as play started; wrap-up writes the night's figure unless the player's sheet has changed since then, and then the player's figure wins. It writes your thread clicks (reconcile never proposes undoing one), offers a typed scene as a place and a scene together, and proposes a title for a session played from the record.
 - The update now starts from 1.12.0. A vault stamped older than that is told to update with 1.12.205 first.
 
 ### Fixed

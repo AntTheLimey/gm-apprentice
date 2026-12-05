@@ -145,7 +145,9 @@ it `?`: the GM would rather add one back than prune a long list.
 2. Test every line on every list, and every Wrap-Up line on no list,
    against where the party is now, whenever it was written. Age, or
    no note since, is no reason to keep a line or to pass it over.
-   Skip `(hidden)` ones: the tool refuses them.
+   Skip `(hidden)` ones: the tool refuses them. Skip too every thread
+   the GM moved tonight (the Table Log's `Thread moves`): his click is
+   his decision, so never propose ending, parking or waking it back.
 3. Propose one numbered list of changes only, grouped, `?` on the
    less sure ones:
    - **Ended**: each with the line that ended it.
