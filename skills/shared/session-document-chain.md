@@ -299,10 +299,10 @@ goes in GM Notes, never the PC's public Current Status.
 **Where the records disagree:** the Table Log wins for numbers (HP,
 vitals), point states and where everyone was last placed; the Play Notes and
 Export win for what was said and decided, and for loot. Wrap-up names each
-disagreement in its review. Where the Table Log's end-of-session vitals
-differ from what the PC's sheet holds (flushed tonight or not), the
-player's sheet wins: the review names both, and the GM is never asked
-about a PC's figures.
+disagreement in its review. Wrap-up writes the Table Log's end figure for a PC unless the
+player changed that key during the session (a key the wrap-up's flush
+summary lists for that PC): then the player's figure wins, the review
+names both, and the GM is never asked about a PC's figures.
 The run sheet starts an ally from the latest played session's Table Log
 whose vitals name it, else the note.
 

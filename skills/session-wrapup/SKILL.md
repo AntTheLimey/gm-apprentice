@@ -154,7 +154,7 @@ with `--write`, not in the batch: the rest works from the records.
 With neither notes nor an export, ask the GM for notes (paste, path,
 or dictation) for the Play Notes.
 If there is a Table Log, it wins for numbers (HP, vitals; except a
-figure the PC's own sheet holds: step 3c), Plan point states and where
+figure the player changed during the session: step 3c), Plan point states and where
 everyone was last placed; the Play Notes and Export win for what was said and
 decided, and for loot (the Table Log's `Loot` is filled only in an
 older log). Of the point states only `Points landed` is something the
@@ -169,7 +169,10 @@ table` line, a where followed by `(the GM's word)` is where that PC
 ended, in his words: written without asking (step 3c). Text after
 `; the GM's note:` is his note on the PC, written without asking too,
 but never as a Location: the where before it, when not marked, is the
-run sheet's placing (or `not placed`). Those placings, and `Last
+run sheet's placing (or `not placed`). Prose made from a Table Log
+line (a paused scene's snapshot, the recap, a status) says it in
+plain sentences, never in the log's own syntax (`not placed; the GM's
+note: …`). Those placings, and `Last
 scene up`, are a hint of where things stood, never
 where the session ended: read the play notes for the ending, and ask
 the GM only where nothing says. `Thread moves` are the GM's own clicks
@@ -308,14 +311,17 @@ the narrative. Apply the house rules as you would the book.
    wrong key's refusal lists the keys). In a run-sheet log (`created_by: run-sheet`), a PC
    row's HP, MP, SAN, Luck, FP go to `hp mp san luck fp`, and each CoC status key
    Conditions names is yes (`major-wound=yes`); one it does not name is left alone, as
-   the run sheet never read the sheet's statuses. A value not given is left alone, never guessed. The
-   player's sheet wins, whether or not tonight's flush touched it: where
-   the PC's sheet already holds a figure or status for a key (`vw status
-   <PC> --show`, after step 1's flush) and the Table Log's differs,
-   keep that key out of the PC's `=== sheet` block and put the sheet's
-   figure (never the Table Log's) in the Current Status prose. 5b's
-   review names both in one line, as information, never a question,
-   and nothing goes on a checklist. An ally the Table
+   the run sheet never read the sheet's statuses. A value not given is left alone, never guessed.
+   **One rule for a PC's figures:** the Table Log's end figure is
+   written, unless the player changed that key during the session. A
+   player's change reaches the vault only through flush, so it is a key
+   step 1's flush summary lists for that PC (`HP 12→8`, `HP (Current)
+   38→31`, any key on any system, wherever the sheet keeps it). Then the
+   player's figure wins: keep that key out of the `=== sheet` block, put
+   the player's figure in the Current Status prose, and name both in
+   5b's review as information; never ask, and nothing goes on a
+   checklist. A figure the sheet holds that flush did not change tonight
+   is the start-of-night one, and the Table Log's replaces it. An ally the Table
    Log's vitals name: its end vitals stay there, where the next run
    sheet reads them. A figure written `(after the fight, HH:MM)` is the
    last one the sheet saw: when the Play Notes mention a rest after it,
@@ -497,7 +503,8 @@ and its words never enter the recap, a PC's Current Status, a Story
 entry, a Campaign Log or the timeline. Then one `=== threads --wrapup "<wrap-up>"`
 block (`TAB` is a tab): `add shared` new shared threads, `move` a PC's that now
 involves 2+ PCs, never `(hidden)` ones. Then a row per `Thread moves`
-line, the GM's own clicks, written without asking:
+line, the GM's own clicks: each is his decision, written without
+asking and never raised again as a question:
 `Closed: <text> (<list>)` is `close TAB <list> TAB <lead> TAB <evidence>`, `Parked: ...` is
 `rest TAB <list> TAB <lead> TAB <why>`, `Woke: ...` is `wake TAB <lead> TAB <who>`
 (`party`, or the PCs the thread involves). `<list>` is as the line
