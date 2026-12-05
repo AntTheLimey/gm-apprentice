@@ -199,12 +199,12 @@ describe('the grace time (spec 5.8)', () => {
     gate.spots[0].note = OTHER;
     const s = play([[0, { type: 'move', pc: ADA, to: { beat: GATE.key, spot: gate.spots[0].key, title: GATE.title } }], [60, { type: 'jot', text: 'later' }]]);
     assert.ok(SHOW.visibleNotes(s).includes(`${GATE.key}#place~`));
-    const d = RS.derive(m, s, { now: sec(60) });
+    const d = RS.derive(m, s, { now: sec(60), backdropSeen: judged(m, s) });
     assert.strictEqual(d.upPastGrace(GATE.place), true, 'the beat\'s place, as players.js draws it');
     assert.strictEqual(d.upPastGrace(OTHER), false, 'the spot note was never on the screen');
     // the beat's panel taken off: nothing of it counts
     const hidden = play([[0, { type: 'move', pc: ADA, to: { beat: GATE.key, spot: gate.spots[0].key, title: GATE.title } }], [1, { type: 'hideBeat', group: GATE.key }], [60, { type: 'jot', text: 'later' }]]);
-    assert.strictEqual(RS.derive(m, hidden, { now: sec(60) }).upPastGrace(GATE.place), false);
+    assert.strictEqual(RS.derive(m, hidden, { now: sec(60), backdropSeen: judged(m, hidden) }).upPastGrace(GATE.place), false);
   });
 
   it('a Keeper picture put up 60 s is not handed over and is nowhere in the Table Log', () => {
@@ -298,6 +298,29 @@ describe('the grace time (spec 5.8)', () => {
       assert.strictEqual(judged(model, s)(YARD, { panel: GATE.key, place: GATE.place }), 'own', 'a place with no picture: the Gate in its stead');
       const legacy = judged(model, { ...s, fight: { backdrop: { group: GATE.key, place: YARD } } });
       assert.deepStrictEqual([legacy(YARD, { panel: GATE.key, place: GATE.place }), legacy(YARD, { panel: 'other', place: GATE.place })], ['caption', 'own']);
+    });
+
+    // a place with no picture that the players may not name: players.js draws a blank panel, so the record names nothing
+    for (const [label, change] of [['withheld', { withheld: true }], ['unnamed', { named: false }]]) {
+      it(`an opened panel of a ${label} place with no picture, up 70 s: a blank panel, the place is not listed`, () => {
+        const tab = model.notes[GATE.place] ? 'notes' : 'placeNotes';
+        const m = { ...model, [tab]: { ...model[tab], [GATE.place]: { ...model[tab][GATE.place], portrait: null, ...change } } };
+        const s = play([[0, openGate], [70, { type: 'jot', text: 'x' }]]);
+        const text = R.tableLogBody(m, s, { linkFor, now: sec(70), backdropSeen: judged(m, s) });
+        assert.ok(!went(text).includes('The Gate'), 'the panel was blank');
+        assert.strictEqual(RS.derive(m, s, { now: sec(70), backdropSeen: judged(m, s) }).upPastGrace(GATE.place), false);
+      });
+    }
+
+    it('an opened panel of a named place with no picture, up 70 s: its caption showed, the place is listed', () => {
+      assert.ok(!(model.notes[GATE.place] || model.placeNotes[GATE.place]).portrait, 'the fixture Gate has no picture');
+      const s = play([[0, openGate], [70, { type: 'jot', text: 'x' }]]);
+      assert.match(went(R.tableLogBody(model, s, { linkFor, now: sec(70), backdropSeen: judged(model, s) })), /\[\[The Gate\]\]/);
+    });
+
+    it('no judge: a panel\'s own place with no backdrop is not counted either', () => {
+      const s = play([[0, openGate], [70, { type: 'jot', text: 'x' }]]);
+      assert.strictEqual(RS.derive(model, s, { now: sec(70) }).upPastGrace(GATE.place), false);
     });
 
     it('a judge that throws: neither a picture nor the own place behind a backdrop counts', () => {

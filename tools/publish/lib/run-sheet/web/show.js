@@ -316,7 +316,8 @@
   //   place behind it is kept too, as `<key>#place|<backdrop>`, and derive counts whichever the players' view's own
   //   decision says was drawn (players.js backdropJudge), neither without one;
   // - with no backdrop and Place on panel on, its own place, as `<key>#place` (a Plan beat's, a hub place's or the night's
-  //   place beat's: derive maps it from the beat).
+  //   place beat's: derive maps it from the beat, and counts it only when the players' view drew it: a withheld or
+  //   unnamed place with no picture is a blank panel).
   // Not here: a fight's foe tiles (fight naming is its own, instant). players.js also keeps a pictureless backdrop that is
   // the place a pre-#914 Fight here put behind the panel (`fight.backdrop`, older states only): the judge calls it
   // 'caption', so neither it nor the own place behind it counts, the safe way (a place left out, never one added).

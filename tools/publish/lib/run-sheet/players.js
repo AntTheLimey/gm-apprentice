@@ -145,10 +145,13 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // What a panel draws behind it, the one decision (the panels below and the record's judge both ask it): the backdrop note
   // as `itself` (its picture); its `caption` only (a place typed tonight, or the place a pre-#914 Fight here put there);
   // the panel's `own` place in its stead (a note with no picture, or no backdrop: `ownBack` gives it, null when Place on
-  // panel is off); else `none` (refused: a Keeper, unpickable or missing picture; or no own place to show).
+  // panel is off), when it draws a picture or a name; else `none` (refused: a Keeper, unpickable or missing picture; or no
+  // own place that shows anything).
   function panelBackdrop(note, ownBack, fightAt) {
     const none = { outcome: 'none', back: { backdrop: null, caption: null } };
-    const own = () => { const o = ownBack(); return o ? { outcome: 'own', back: o } : none; };
+    // the own place counts as drawn only when it shows something: a withheld or unnamed place with no picture is a blank
+    // panel (its back is the same nothing as `none`'s)
+    const own = () => { const o = ownBack(); return o && (o.backdrop || o.caption) ? { outcome: 'own', back: o } : none; };
     if (typeof note !== 'string' || !note) return own();
     const shown = backdrop(note);
     if (!shown) return none;
