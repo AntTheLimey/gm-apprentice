@@ -97,7 +97,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   sec['Last placed at the table'] = bullets(d.whereEnded.filter((w) => anyPlaced).map((w) => {
     let at;
     if (w.text) at = one(w.text);
-    else if (w.status === 'unplaced') at = w.note ? '' : 'not placed';
+    else if (w.status === 'unplaced') at = 'not placed';
     else if (w.status === 'gone') at = one(w.title);
     else if (w.place) at = `${placeLink(w.place)}${w.spotName ? ` (${one(w.spotName)})` : ''}`;
     else at = one(w.title);

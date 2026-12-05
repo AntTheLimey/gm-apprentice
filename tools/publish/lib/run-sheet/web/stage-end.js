@@ -47,9 +47,9 @@
     const byPc = (saved && saved.byPc) || {};
     const v = (x) => (typeof x === 'number' && Number.isFinite(x) ? String(x) : '');
     const unit = a.unit === 'cp' ? 'cp' : 'XP';
-    const rows = perPc ? `<div class="eaw-pcs">${pcsOf().map((pc) => `<label class="erow"><span>${esc(P.nameOf(pc.note) || pc.name)}</span><input type="number" step="1" data-eaw-pc="${esc(pc.note)}" value="${esc(v(byPc[pc.note]))}" aria-label="${esc(`${a.label} for ${P.nameOf(pc.note) || pc.name}`)}"></label>`).join('')}</div>` : '';
+    const rows = perPc ? `<div class="eaw-pcs">${pcsOf().map((pc) => `<label class="erow"><span>${esc(P.nameOf(pc.note) || pc.name)}</span><input type="number" step="1" min="0" data-eaw-pc="${esc(pc.note)}" value="${esc(v(byPc[pc.note]))}" aria-label="${esc(`${a.label} for ${P.nameOf(pc.note) || pc.name}`)}"></label>`).join('')}</div>` : '';
     return `<section class="esec" id="eAward"><h3>${esc(a.label)}</h3>`
-      + `<label class="erow"><span>The party</span><input type="number" step="1" id="eParty" value="${esc(v(saved && saved.party))}" aria-label="${esc(`${a.label} for the party`)}"> ${unit}</label>`
+      + `<label class="erow"><span>The party</span><input type="number" step="1" min="0" id="eParty" value="${esc(v(saved && saved.party))}" aria-label="${esc(`${a.label} for the party`)}"> ${unit}</label>`
       + `<button type="button" class="pill sm" id="ePerPc" aria-pressed="${perPc}">per PC</button>${rows}`
       + '<p class="ehint">Blank is no award; wrap-up writes it to the sheets.</p></section>';
   }
@@ -149,7 +149,7 @@
       else if (t.id === 'ePerPc') togglePerPc();
       else if (t.dataset.eremUp) {
         const r = (eon().reminders || []).find((x) => x.id === t.dataset.eremUp);
-        if (r) P.dispatch({ type: 'remind', item: { id: r.id, text: r.text } });
+        if (r) P.dispatch({ type: 'remind', item: { id: r.id } });
       } else if (t.dataset.eremDown) P.dispatch({ type: 'remind', item: null });
     });
   }

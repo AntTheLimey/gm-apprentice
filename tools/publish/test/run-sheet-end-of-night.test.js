@@ -52,8 +52,10 @@ describe('End of night per system (spec 5.7)', () => {
       const e = endOfNightFor(id);
       assert.equal(e.award, null);
       assert.deepEqual(e.reminders.map((r) => r.id), ['xp']);
-      assert.match(e.reminders[0].text, /XP/);
-      assert.ok(e.reminders[0].text.split('\n').length >= 3, 'the questions, one a line');
+      const [head, ...qs] = e.reminders[0].text.split('\n');
+      // the 1-or-2 XP rule is every question's, so it heads the card (Task 9 review, minor 2)
+      assert.match(head, /1 XP for each.*2 if it came up a lot/);
+      assert.ok(qs.length >= 3 && qs.every((x) => x.startsWith('- ') && !/\bXP\b.*2/.test(x)), `the questions, one a line: ${qs}`);
     }
   });
 
@@ -125,9 +127,16 @@ describe('End of night in the state (state.js)', () => {
     assert.equal(s.end.award, null);
   });
 
-  it('remind puts a reminder up and null takes it down', () => {
+  it('an award is a whole number, 0 or more: a fraction or a negative is no amount', () => {
+    let s = act(fresh(), { type: 'endSet', award: { unit: 'cp', party: 2.5, byPc: { A: -1, B: '4', C: 0, D: 'x', E: true } } });
+    assert.deepEqual(s.end.award, { unit: 'cp', party: null, byPc: { B: 4, C: 0 } });
+    s = act(s, { type: 'endSet', award: { unit: 'cp', party: -3, byPc: { A: 1.5 } } });
+    assert.equal(s.end.award, null, 'nothing left: no award');
+  });
+
+  it('remind puts a reminder up and null takes it down; only the id is kept', () => {
     let s = act(fresh(), { type: 'remind', item: { id: 'luck', text: 'x' } });
-    assert.deepEqual(s.reminder, { id: 'luck', text: 'x' });
+    assert.deepEqual(s.reminder, { id: 'luck' });
     s = act(s, { type: 'remind', item: null });
     assert.equal(s.reminder, null);
   });
@@ -138,5 +147,10 @@ describe('End of night in the state (state.js)', () => {
     old.end = { vitals: {}, where: {}, advancement: 'Ada levels' };
     const up = RS.upgrade(old, fresh());
     assert.deepEqual([up.end.notes, up.end.award, up.reminder, up.end.advancement], [{}, null, null, 'Ada levels']);
+    // a state this branch saved before the review, its reminder with a text: loads, and the next remind takes it down
+    const was = { ...fresh(), reminder: { id: 'luck', text: 'old copy' } };
+    const up2 = RS.upgrade(was, fresh());
+    assert.deepEqual(up2.reminder, { id: 'luck', text: 'old copy' });
+    assert.equal(act(up2, { type: 'remind', item: null }).reminder, null);
   });
 });

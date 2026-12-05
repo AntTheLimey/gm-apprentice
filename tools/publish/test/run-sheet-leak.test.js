@@ -904,7 +904,8 @@ describe('End of night on the players\' screen (Task 9)', () => {
     const before = view(s0);
     assert.ok(!('reminder' in before), 'none until the GM puts one up');
     for (const r of model.endOfNight.reminders) {
-      const s = act(s0, { type: 'remind', item: { id: r.id, text: `EONSENTINEL-1 ${r.id} the page's copy` } });
+      // a state saved before the review kept the page's copy of the text: still never sent
+      const s = { ...act(s0, { type: 'remind', item: { id: r.id } }), reminder: { id: r.id, text: `EONSENTINEL-1 ${r.id} the page's copy` } };
       const v = view(s);
       checkShape(v, `reminder ${r.id}`);
       assert.deepEqual(v.reminder, { text: r.text }, 'the model\'s words, never the state\'s');
@@ -926,6 +927,39 @@ describe('End of night on the players\' screen (Task 9)', () => {
     assert.deepEqual(view(act(s0, { type: 'remind', item: { id: 'EONSENTINEL-2', text: 'EONSENTINEL-3' } })), before);
     const dnd = { ...base, endOfNight: endOfNightFor('dnd-5e-2024') };
     assert.ok(!('reminder' in view(act(s0, { type: 'remind', item: { id: 'luck', text: 'EONSENTINEL-4' } }), dnd)));
+  });
+
+  // Task 9 review, Important 1: the House Rules' Luck line goes through the site's GM-alias rewrite, as the build and the
+  // leak gate read the Overview. A plain link to a withheld NPC, or by a gm_aliases name, read through the model and the
+  // real server, reaches the players as the site prints it: the withheld word, and the NPC's public name.
+  it('a House Rules Luck line naming a withheld NPC or a gm_aliases name reaches the players as the site prints it', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-eon-'));
+    made.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const cfg = path.join(vault, '_meta', 'vault-config.yaml');
+    fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('system: dnd-5e-2024', 'system: coc-7e'));
+    fs.writeFileSync(path.join(vault, 'Campaign Overview.md'), '---\ntype: campaign_overview\n---\n\n## House Rules\n\n- Luck: a blessing from [[Hidden Abbot]] or [[The Pale Courier Two]] restores 1D10.\n');
+    const m = readRunSheet(vault, S.PLAN, { party: S.PARTY });
+    assert.equal(m.endOfNight.reminders[0].text, `Luck: a blessing from ${m.withheldWords.person} or Masked Gilt restores 1D10.`);
+    const picked = pickSession(listSessions(vault), S.SESSION, vault);
+    assert.ok(picked.session, picked.error);
+    const run = createTableServer({ vaultPath: vault, session: picked.session, party: S.PARTY, deps: { delayMs: 20, log: () => {} } });
+    const port = await listenLocal(run.server, 0);
+    try {
+      const st = (await req(port, 'GET', '/api/state')).json;
+      const posted = await req(port, 'POST', '/api/actions', { stateId: st.stateId, base: st.rev, clientId: 'eon', actions: [{ id: 'eon-luck', type: 'remind', item: { id: 'luck' } }] });
+      assert.equal(posted.status, 200, posted.text);
+      const got = await req(port, 'GET', '/api/players/view');
+      assert.equal(got.status, 200);
+      checkShape(got.json, 'the read-path reminder');
+      assert.match(got.json.reminder.text, /Masked Gilt/);
+      for (const t of [got.text, render(got.json)]) {
+        assert.ok(!t.includes('Hidden Abbot'), 'a withheld NPC\'s name');
+        assert.ok(!t.includes('Pale Courier'), 'a gm_aliases name');
+      }
+      // positive control: the GM's own Overview holds both
+      assert.match(fs.readFileSync(path.join(vault, 'Campaign Overview.md'), 'utf8'), /Hidden Abbot.*The Pale Courier Two/);
+    } finally { await run.close(); }
   });
 
   it('End of night notes never reach it', () => {

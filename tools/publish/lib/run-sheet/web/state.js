@@ -485,10 +485,15 @@
         if (!s.end.notes || typeof s.end.notes !== 'object') s.end.notes = {};
         for (const [pc, text] of Object.entries(a.notes)) { if (String(text || '').trim()) s.end.notes[pc] = String(text); else delete s.end.notes[pc]; }
       }
-      // the award box: a whole number for the party and per PC; a blank one goes; nothing left is no award
+      // the award box: a whole number, 0 or more, for the party and per PC; a blank one, a fraction or a negative goes;
+      // nothing left is no award
       if (a.award === null) s.end.award = null;
       else if (a.award && typeof a.award === 'object') {
-        const n = (v) => (v === '' || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+        const n = (v) => {
+          if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+          const x = Number(v);
+          return Number.isInteger(x) && x >= 0 ? x : null;
+        };
         const byPc = {};
         for (const [pc, v] of Object.entries(a.award.byPc && typeof a.award.byPc === 'object' ? a.award.byPc : {})) if (n(v) !== null) byPc[pc] = n(v);
         const party = n(a.award.party);
@@ -496,11 +501,11 @@
           : { unit: a.award.unit === 'cp' ? 'cp' : 'xp', party, byPc };
       }
     },
-    // End of night's reminder (spec 5.7): `item` { id, text } goes up on the players' screen, null takes it down. The
-    // players' view sends only the model's own text for that id (players.js).
+    // End of night's reminder (spec 5.7): `item` { id } goes up on the players' screen, null takes it down. Only the id
+    // is kept: the players' view sends the model's own text for it (players.js). A text an older page sent is ignored.
     remind(s, a) {
       const it = a.item;
-      s.reminder = it && typeof it === 'object' && typeof it.id === 'string' && it.id ? { id: it.id, text: String(it.text || '') } : null;
+      s.reminder = it && typeof it === 'object' && typeof it.id === 'string' && it.id ? { id: it.id } : null;
     },
     // A long rest sets every row to full; `longRest {on: false}` takes it back, with the figures the GM had set.
     longRest(s, a, at) {

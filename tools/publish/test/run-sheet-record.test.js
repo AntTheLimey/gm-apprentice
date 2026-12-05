@@ -297,6 +297,9 @@ describe('the Table Log writer', () => {
         "- [[Ada Moss]]: [[The Gate]]; wounded, asleep by the fire (the GM's word)",
         "- [[Ben Hart]]: hiding in the chapel crypt (the GM's word)",
       ]);
+      // a PC placed nowhere with only a note keeps "not placed" (Task 9 review, minor 4)
+      const u = run([{ type: 'move', pc: BEN, to: to(GATE) }, { type: 'endSet', notes: { [ADA]: 'wounded' } }]);
+      assert.match(sectionsOf(body(u)).get('Last placed at the table'), /^- \[\[Ada Moss\]\]: not placed; wounded \(the GM's word\)$/m);
       // the plain placing alone stays a hint: no mark
       const t = run([{ type: 'move', pc: ADA, to: to(GATE) }]);
       assert.doesNotMatch(sectionsOf(body(t)).get('Last placed at the table'), /GM's word/);

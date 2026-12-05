@@ -18,8 +18,8 @@ const DEVELOPMENT = [
   '- Time spent on something from your backstory may restore Sanity; check your Credit Rating.',
 ].join('\n');
 const FITD_XP = [
-  'End of session XP: mark it for what happened tonight',
-  "- Your playbook's own XP trigger: 1 XP, or 2 if it came up a lot.",
+  'End of session XP: mark 1 XP for each that happened tonight, 2 if it came up a lot',
+  "- Your playbook's own XP trigger.",
   '- You showed who your character is: beliefs, drives, heritage or background.',
   '- You wrestled with your vice or a trauma.',
   "- The crew: its own trigger, and taking on more than its station.",
