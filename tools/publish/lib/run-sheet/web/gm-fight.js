@@ -328,7 +328,12 @@
     if (say) say.textContent = ui.addSay;
   }
   const groupPcs = (key) => ((RP.groups().find((g) => g.key === key) || {}).pcs || []);
-  const groupWho = (key) => groupPcs(key).map((p) => first(pcName(p))).join(', ');
+  // everyone the group's join brings: a PC only planned there, in a group others stand in, says so (the Stage's plannedPcs)
+  const groupWho = (key) => {
+    const g = RP.groups().find((x) => x.key === key) || {};
+    const pl = new Set(g.plannedPcs || []);
+    return groupPcs(key).map((p) => `${first(pcName(p))}${pl.has(p) ? ' (planned)' : ''}`).join(', ');
+  };
   // a group only planned for a scene not up yet (the Stage's): it reads "planned for <scene>", never "at"
   const planned = (key) => Boolean((RP.groups().find((g) => g.key === key) || {}).planned);
   const atWord = (key) => (planned(key) ? 'planned for' : 'at');
@@ -2926,6 +2931,8 @@
     if (!t || t.disabled) return false;
     const d = t.dataset;
     const f = state().fight;
+    // "+ If:" puts the contingency's key in the fight's groups, so it counts as reached: a contingency fired did happen,
+    // and contingencies never show under Not reached (ruling, one run sheet Task 4d)
     if (d.faddbeat) { addTo({ beat: d.faddbeat }); return true; }
     if (d.fmore) { const x = rowById(d.fmore); if (x && x.note) addTo({ more: x.note }); return true; }
     if (d.fafter) { const [row, st] = split(d.fafter); const lf = lastFight(); if (lf) RP.dispatch({ type: 'afterClear', fight: lf.id, row, status: st }); return true; }

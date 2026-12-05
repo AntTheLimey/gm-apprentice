@@ -71,7 +71,9 @@
       const k = plannedOnly(p.note);
       if (!k) continue;
       let g = out.find((x) => x.key === k);
-      if (g && !g.planned) continue; // a crew standing there is the group; the plan waits for the scene to go up
+      // a scene taken down with a PC still standing there: a PC planned for it joins with them ("+ … at X" brings both), so
+      // the group names them too, each marked planned (`plannedPcs`), never as standing there
+      if (g && !g.planned) { g.pcs.push(p.note); g.plannedPcs = (g.plannedPcs || []).concat(p.note); continue; }
       if (!g) {
         const dot = k.indexOf('.');
         g = { key: k, beat: dot > 0 ? k.slice(0, dot) : k, spot: dot > 0 ? k : null, pcs: [], planned: true };

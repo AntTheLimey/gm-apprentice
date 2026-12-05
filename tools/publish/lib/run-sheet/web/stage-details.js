@@ -162,11 +162,8 @@
     if (on) { const was = plannedAt(who.note); if (was && was !== v.key) send({ type: 'scenePc', key: was, pc: who.note, on: false }); }
     send({ type: 'scenePc', key: v.key, pc: who.note, on });
   }
-  // the scene not up a note is planned for, if any
-  function plannedAt(note) {
-    const all = S().scenes || {};
-    return Object.keys(all).find((k) => all[k] && Array.isArray(all[k].pcs) && all[k].pcs.includes(note)) || null;
-  }
+  // the scene not up a note is planned for, if any: the one rule the fight reads too (stage-points.js)
+  const plannedAt = (note) => window.StagePoints.plannedAt(S(), note);
   // All here / None on a scene up: one move for the whole crew, companions said, as the run sheet does
   function crewAll(v, on) {
     if (!v.up) { for (const p of crewList()) crewOn(view(v.key), p, on); return; }

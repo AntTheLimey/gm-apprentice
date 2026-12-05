@@ -147,6 +147,30 @@ async function jot(page, words) {
   await settled(page);
 }
 
+// the crew row and the fight read one rule for "planned for" (stage-points.js plannedAt): a plan left on a scene that is
+// up (another tab's, sent late) is no plan, so the crew row never says "at" a scene the fight places nobody at
+describe('the crew row\'s "at" reads the shared plan rule', { skip: browserSkip() }, () => {
+  it('a stale plan on a scene up is not "at" it', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await open(page, run);
+      await select(page, run.gate.key);
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await settled(page);
+      const { stateId, rev } = await (await fetch(`${run.base}/api/state`)).json();
+      const res = await fetch(`${run.base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stateId, base: rev, clientId: 'stale-tab', actions: [{ id: 'st-1', type: 'scenePc', key: run.gate.key, pc: ADA, on: true }] }) });
+      assert.strictEqual(res.status, 200);
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === "Saved"; })()`);
+      for (let i = 0; i < 50 && !((await serverState(run)).scenes[run.gate.key].pcs || []).includes(ADA); i++) await page.sleep(100);
+      await select(page, run.wolves.key);
+      await page.sleep(300);
+      assert.strictEqual(await text(page, `#detail [data-crew=${q(ADA)}] small`), 'no scene', 'not "at The Gate"');
+    });
+  });
+});
+
 describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { skip: browserSkip() }, () => {
   it('blocks are in the spec\'s order', async () => {
     const run = await start();

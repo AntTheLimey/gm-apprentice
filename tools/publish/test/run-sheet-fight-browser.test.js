@@ -557,6 +557,34 @@ describe('the run sheet runs a fight', { skip: browserSkip() }, () => {
       assert.deepStrictEqual(p.errors, []);
     });
   });
+
+  // a scene taken down with Ada still standing there, and Ben planned for it: the crew's offer and chip name both (the
+  // join brings both), Ben marked planned, never as standing there
+  it('a crew offer names a PC planned for a scene another PC stands at, marked planned', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await SP.openRunSheet(page, run);
+      const alarm = run.model.beats.find((b) => b.contingency);
+      await SP.selectScene(page, alarm.key);
+      await click(page, `#detail [data-crew=${q(ADA)}]`);
+      await until(page, `p.details.crew.find((c) => c.note === ${q(ADA)}).here`);
+      await click(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await click(page, '#dDown');
+      await page.waitFor('!!document.querySelector("#dUp")');
+      await settled(page);
+      await click(page, `#detail [data-crew=${q(BEN)}]`);
+      await until(page, `p.details.crew.find((c) => c.note === ${q(BEN)}).here`);
+      let p = await SP.startFightHere(page, run.model.beats[0].key, { all: false, planned: false });
+      const offers = await page.evaluate('Array.from(document.querySelectorAll("#side [data-faddgroup]"), (b) => b.textContent)');
+      assert.deepStrictEqual(offers, ['+ Ada, Ben (planned) at Tallow Alarm'], offers.join(' | '));
+      await click(page, '#side [data-faddgroup]');
+      p = await until(page, 'p.fight.rows.filter((r) => r.kind === "pc" && r.in).length === 2');
+      const chips = await page.evaluate('Array.from(document.querySelectorAll("#side .fin .gchip"), (c) => c.textContent)');
+      assert.ok(chips.includes('Ada, Ben (planned) · Tallow Alarm'), chips.join(' | '));
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
 });
 
 describe('+1 on a named foe row (Stage Task 13)', { skip: browserSkip() }, () => {
