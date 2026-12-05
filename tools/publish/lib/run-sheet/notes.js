@@ -63,13 +63,20 @@ function ownName(fm, body) {
 // A title the strip chain hid (final review, Critical 1: `Secret_Regent.md` headed `# Secret Regent` in a gm-only block)
 // is the note's real name, and its file may carry the same words: any `# heading` line in the raw body (a callout's or a
 // code fence's too) keeps the file's name back. Only ever a refusal.
-const RAW_TITLE = /^[ \t>]*#[ \t]+\S/m;
+// Round 2: a line is read with its inline markers taken out first (`<!-- gm-only --># Secret Regent<!-- /gm-only -->`,
+// `%%# X%%`, a heading wrapped in HTML tags), so a title on the same line as the markers holds the name back too.
+const RAW_TITLE = /^[ \t>]*#[ \t]+\S/;
+const rawHasTitle = (body) => {
+  const t = String(body || '').replace(/\r/g, '');
+  // each line as written (a heading inside a multi-line comment), and with its inline markers out
+  return t.split('\n').some((l) => RAW_TITLE.test(l) || RAW_TITLE.test(l.replace(/<!--.*?-->/g, '').replace(/%%/g, '').replace(/<[^>]*>/g, '')));
+};
 function shownName(fm, body, rel) {
   const own = ownName(fm, body);
   if (own) return { name: own, named: true };
   const f = fm || {};
   const disguised = noteSecretNames(f).length > 0 || unmaskedNameUnread(f) !== null || nameList(f.unmasked_portrait).length > 0
-    || RAW_TITLE.test(String(body || '').replace(/\r/g, ''));
+    || rawHasTitle(body);
   return { name: stemName(rel), named: !disguised };
 }
 

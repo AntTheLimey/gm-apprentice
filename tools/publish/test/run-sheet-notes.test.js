@@ -285,6 +285,13 @@ describe('the file-name fallback never stands in for a hidden title (final revie
     assert.deepStrictEqual(shownName({ type: 'npc' }, '%%\n# Secret Regent\n%%\n', REGENT).named, false);
     assert.deepStrictEqual(shownName({ type: 'npc' }, '> [!gm]\n> # Secret Regent\n', REGENT).named, false);
   });
+  // round 2: a title on the same line as inline GM-only markers (Codex reproduced the file name falling back)
+  it('a heading on one line with inline hidden markers keeps the file\'s name back', () => {
+    for (const b of ['<!-- gm-only --># Secret Regent<!-- /gm-only -->\n', '<div><!-- gm-only --># Secret Regent<!-- /gm-only --></div>\n',
+      '%%# Secret Regent%%\n', '<!-- gm-only --> # Secret Regent <!-- /gm-only -->\n', '<!-- spoiler -->#\tSecret Regent<!-- /spoiler -->\n']) {
+      assert.strictEqual(shownName({ type: 'npc' }, b, REGENT).named, false, JSON.stringify(b));
+    }
+  });
   it('a note with no heading at all still goes up by its file\'s name; a public heading wins', () => {
     assert.deepStrictEqual(shownName({ type: 'pc' }, '## Current Status\n\nWell.\n', 'Characters/PCs/Six.md'), { name: 'Six', named: true });
     assert.deepStrictEqual(shownName({ type: 'npc' }, '# The Ferryman\n<!-- gm-only -->\n# Secret Regent\n<!-- /gm-only -->\n', REGENT), { name: 'The Ferryman', named: true });
