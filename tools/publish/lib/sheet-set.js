@@ -230,7 +230,8 @@ const awardKey = (key, row, label) => ({
     const at = found.cell + 1;
     if (at >= segs.length - (found.row.trailing ? 1 : 0)) return null;   // a short row: a cell is never added
     const inner = segs[at].trim();
-    segs[at] = now.blank ? ` ${to} ` : segs[at].replace(String(from), String(to));
+    // the cell's whole number, never the first run of digits that spells `from` (`0000` set to 5 was 5000: final review)
+    segs[at] = now.blank ? ` ${to} ` : segs[at].replace(/\d+/, String(to));
     found.lines[found.row.i] = segs.join('|');
     return { markdown: found.lines.join('\n'), changes: [{ field: label, from: inner === '' ? null : inner, to: String(to) }] };
   },

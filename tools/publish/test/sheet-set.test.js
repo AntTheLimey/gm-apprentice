@@ -364,6 +364,19 @@ test('D&D: xp=+300 adds the award to the XP row, and nothing else moves', async 
   assert.deepEqual(same.writes, []);
 });
 
+// Final review (Important 5): the whole number in the cell is replaced, never the first run of its digits: `0000` set to
+// 5 was written 5000 while the summary said 5.
+test('xp: the whole number in the cell is replaced (0000 to 5, 6500 (lvl 7) +300)', async () => {
+  const zeros = await run(BRANNOC.replace('| XP | 6500 |', '| XP | 0000 |'), ['xp=5']);
+  assert.equal(zeros.code, 0, zeros.err);
+  assert.match(row(zeros.text, /^\| XP /), /\| 5 \|/);
+  assert.equal(zeros.out, '✓ Brannoc — XP 0000→5');
+  const add = await run(BRANNOC.replace('| XP | 6500 |', '| XP | 0010 |'), ['xp=+5']);
+  assert.match(row(add.text, /^\| XP /), /\| 15 \|/);
+  const noted = await run(BRANNOC.replace('| XP | 6500 |', '| XP | 6500 (level 7) |'), ['xp=+300']);
+  assert.match(row(noted.text, /^\| XP /), /\| 6800 \(level 7\) \|/);
+});
+
 test('xp: a bad value, words in the cell, or no XP row write nothing', async () => {
   const bad = await run(BRANNOC, ['xp=-5']);
   assert.equal(bad.code, 1);
