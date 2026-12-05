@@ -25,37 +25,43 @@ const FITD_XP = [
   "- The crew: its own trigger, and taking on more than its station.",
 ].join('\n');
 
-// A markdown line as plain words: no bullet, heading, quote or emphasis marks; a link as its words.
-function plain(line) {
+// A markdown line with each link as the words it prints, and no bullet or quote marks; emphasis marks kept.
+function linkWords(line) {
   return String(line)
     .replace(/^\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?/, '')
     .replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
     .replace(/!?\[\[([^\]]+)\]\]/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+}
+// A markdown line as plain words: no bullet, heading, quote or emphasis marks; a link as its words.
+function plain(line) {
+  return linkWords(line)
     .replace(/(\*\*|__|\*|_|`)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-// The first House Rules line (not a heading) that mentions Luck, as plain words; null when there is none.
+// The first House Rules line (not a heading) that mentions Luck: `{ raw, words }` (raw: its links as their words, its
+// marks kept), its words plain; null when there is none.
 function luckRule(houseRules) {
   for (const line of String(houseRules || '').split(/\r?\n/)) {
     if (/^\s*#/.test(line) || !/\bluck\b/i.test(line)) continue;
     const words = plain(line);
-    if (words) return words;
+    if (words) return { raw: linkWords(line), words };
   }
   return null;
 }
 
-// The House Rules' Luck line, unless it names a secret: then the book's reminder (fail closed, a check that throws included).
+// The House Rules' Luck line, unless it names a secret, as written (its links as the words they print) or as plain words
+// (`plain` drops `_`, so "Hidden_Abbot" reads whole only as written): then the book's reminder. Fail closed: no check given, or a
+// check that throws, gives the book's reminder too.
 function safeLuck(rule, leaks) {
-  if (!rule) return LUCK;
-  if (typeof leaks !== 'function') return rule;
-  try { return leaks(rule) ? LUCK : rule; } catch { return LUCK; }
+  if (!rule || typeof leaks !== 'function') return LUCK;
+  try { return leaks(rule.raw) || leaks(rule.words) ? LUCK : rule.words; } catch { return LUCK; }
 }
 
 // `leaks(text)`: whether a text still names a secret (read.js houseRulesFor, the leak gate's secret-name search). A Luck
-// line it flags gives the book's reminder instead.
+// line it flags gives the book's reminder instead, and so does a call with none (fail closed).
 function endOfNightFor(raw, { houseRules = '', leaks = null } = {}) {
   const id = systemId(raw);
   if (id === 'gurps-4e') return { award: { unit: 'cp', label: 'Character points' }, reminders: [] };

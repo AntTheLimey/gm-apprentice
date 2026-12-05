@@ -548,3 +548,41 @@ describe('Show the place alone fills the players\' screen', () => {
     assert.deepEqual(view(back), before, '↩: the screen as it was');
   });
 });
+
+// Codex review, follow-up: ⤢ on a scene that is down puts it up and spends its PC plan as ▶ does, and says the same of a
+// PC the fight keeps where they stand (stage-crew.js sayKept, the one notice both buttons give, in the crew box's words).
+describe('putting a scene up says who stays in the fight', () => {
+  const CREW = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'stage-crew.js'), 'utf8');
+  const crewOn = (state) => {
+    const notes = [];
+    const SP = { model: () => model, state: () => state, esc: (s) => String(s), parts: [], note: (text, o) => notes.push({ text, ...(o || {}) }) };
+    const el = () => ({ appendChild() {}, set textContent(v) {} });
+    const window = { StagePage: SP, RunSheetFightMath: FM, RunSheetStage: Stage };
+    vm.runInNewContext(CREW, { window, document: { createElement: el, head: el(), querySelector: () => null, addEventListener() {} } });
+    return { crew: window.StageCrew, notes };
+  };
+  const SPOT2 = HUB.spots[1].key;
+  it('a fighting PC planned for the scene is named; one out of the fight is not', () => {
+    let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    s = act(s, { type: 'move', pc: BEN, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    const id = `f${++n}`;
+    const b = FM.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT, idBase: id });
+    for (const r of b.rows) if (r.kind === 'pc') r.in = r.note === ADA;
+    s = RS.reduce(s, { id, type: 'fightStart', beat: null, scene: SPOT, scenePrint: Stage.seenPrint(s, SPOT), title: 'Fire', groups: [SPOT], rows: b.rows, thresholds: [] }, now());
+    s = act(s, { type: 'fightPause', on: true });
+    s = act(s, { type: 'scenePc', key: SPOT2, pc: ADA, on: true });
+    s = act(s, { type: 'scenePc', key: SPOT2, pc: BEN, on: true });
+    const { crew, notes } = crewOn(s);
+    crew.sayKept(SPOT2);
+    assert.equal(notes.length, 1, JSON.stringify(notes));
+    assert.match(notes[0].text, /^Ada is in the fight: end it or tick them out of it before moving them\.$/);
+    // ⤢ on the scene down: the reducer keeps Ada, moves Ben, as the notice said
+    const up = act(s, { type: 'scenePlaceAlone', key: SPOT2, on: true });
+    assert.equal(up.positions[ADA].spot, SPOT);
+    assert.equal(up.positions[BEN].spot, SPOT2);
+    // nobody planned there in the fight: nothing said
+    const quiet = crewOn(act(fresh(), { type: 'scenePc', key: SPOT2, pc: BEN, on: true }));
+    quiet.crew.sayKept(SPOT2);
+    assert.deepEqual(quiet.notes, []);
+  });
+});

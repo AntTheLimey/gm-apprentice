@@ -193,9 +193,9 @@ function houseRulesFor(vaultPath, index, { deps, publishes = null } = {}) {
       viewOptions: { gm: false, mark: null, excludeCallouts: pc.exclude_callouts, excludeSections: pc.exclude_sections, pcKeepSections: pcKeepList(pc), storyMoments: storyMomentsOn(pc) } });
     const text = view === null ? '' : houseRulesOf(view);
     // Whether a line of it still names a secret (a withheld note's name as plain words, a gm_aliases name, a disguised NPC's
-    // true name): the leak gate's own secret-name search (note-faults.js), over the same pages and the same published set.
+    // true name, a player_site.never_show word): the leak gate's own secret-name search (note-faults.js), over the same pages and the same published set.
     // Any doubt reads as a secret.
-    const secrets = secretNamesOf({ notes: pages, publishedRels: new Set(published.map((pg) => canonicalNfc(pg.rel))), outOf: () => null, linkMap: buildLinkMap(published) });
+    const secrets = secretNamesOf({ notes: pages, publishedRels: new Set(published.map((pg) => canonicalNfc(pg.rel))), outOf: () => null, linkMap: buildLinkMap(published), neverShow: pc.never_show });
     const publicWords = publicWordsOf(buildLinkMap(published), published, secrets.privateNames);
     const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const leaks = (line) => {

@@ -481,7 +481,9 @@
     else if (t.id === 'dBackPlace') { send(v.pictureOff ? { type: 'scenePictureOff', key, off: false } : { type: 'sceneBackdrop', key, note: null }); }
     else if (t.id === 'dNoPic') { send({ type: 'scenePictureOff', key, off: true }); }
     else if (t.id === 'dAlone') {
-      // one action: a scene not up comes up already bare (the reducer does it in one step), so the people never show
+      // one action: a scene not up comes up already bare (the reducer does it in one step), so the people never show;
+      // coming up, it spends the PC plan as ▶ does, and says the same of a PC the fight keeps
+      if (!v.up && !v.alone && window.StageCrew) window.StageCrew.sayKept(key);
       send({ type: 'scenePlaceAlone', key, on: !v.alone, ...(v.place ? { place: v.place } : {}), companions: (M().companions || []).map((c) => c.note) });
     } else if (d.back != null) {
       if (!pickable(d.back)) return;
