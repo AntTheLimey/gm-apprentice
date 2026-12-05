@@ -72,15 +72,16 @@ function localTime(iso) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-// The handouts to keep as seen (final review, Important 3): the state's `handedEver` with every handout this write lists
-// as up past grace (never one ticked by hand: the GM may untick that), or null when it adds none. The server keeps it, so
-// a handout the players saw stays in the record when its Plan row goes. Same options as tableLogBody.
+// The handouts to keep as seen (final review, Important 3): the state's `handedEver` with every handout this write finds
+// up past grace, or null when it adds none. The server keeps it, so a handout the players saw stays in the record when its
+// Plan row goes. The reveal is judged with the hand marks set aside (round 2: a tick by hand hid the reveal from the
+// capture); a tick alone is never kept, as the GM may untick it. Same options as tableLogBody.
 function handedEverNext(model, state, { now, graceMs, backdropSeen } = {}) {
-  const d = RS.derive(model, state, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
+  const shownOnly = { ...(state || {}), handouts: {}, handedEver: [] };
+  const d = RS.derive(model, shownOnly, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
   const ever = Array.isArray(state && state.handedEver) ? state.handedEver.filter((h) => h && typeof h === 'object') : [];
   const have = new Set(ever.map((h) => h.note));
-  const byHand = (state && state.handouts) || {};
-  const add = d.handedOver.filter((h) => typeof h.note === 'string' && h.note && !have.has(h.note) && !Object.prototype.hasOwnProperty.call(byHand, h.key))
+  const add = d.handedOver.filter((h) => typeof h.note === 'string' && h.note && !have.has(h.note))
     .map((h) => ({ key: h.key, text: h.text || '', name: h.name || '', note: h.note }));
   return add.length ? ever.concat(add) : null;
 }

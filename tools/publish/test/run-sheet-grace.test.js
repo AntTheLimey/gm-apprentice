@@ -464,3 +464,25 @@ describe('Last scene up uses the players\' view\'s panels (final review, Minor 1
     assert.deepStrictEqual(lines(log(s, 3), 'Last scene up'), [`- On the players' screen: ${CONT.title}`]);
   });
 });
+
+// Final review round 2 (Important 3): a handout ticked by hand and also shown past grace: the reveal is kept as seen
+// whatever the mark says, so unticking it after its Plan row goes never loses it.
+describe('a handout shown past grace is kept as seen even when ticked by hand (round 2)', () => {
+  it('ticked, shown 60 s, row gone, unticked: still handed over', () => {
+    const h = model.handouts[0];
+    const withPic = { ...model, docNotes: { ...model.docNotes, [h.note]: { ...model.docNotes[h.note], portrait: 'Pictures/Ash Note.png' } } };
+    let s = play([[0, standAtGate], [5, { type: 'handOver', handout: h.key, on: true, text: h.text, note: h.note }],
+      [10, { type: 'backdrop', group: GATE.key, note: h.note }], [70, picDown]]);
+    const ever = R.handedEverNext(withPic, s, { now: sec(80), backdropSeen: judged(withPic, s) });
+    assert.ok(Array.isArray(ever) && ever.some((x) => x.note === h.note), JSON.stringify(ever));
+    s = play([[90, { type: 'handOver', handout: h.key, on: false }]], { ...s, handedEver: ever });
+    const gone = { ...withPic, handouts: [], showableDocs: [], docNotes: {} };
+    const got = lines(readTableLog(R.tableLogBody(gone, s, { linkFor, now: sec(100), backdropSeen: judged(gone, s) })).sections, 'Handouts handed over');
+    assert.deepStrictEqual(got, ["- [[Chapters/Chapter 1/Props/Ash's Note]]"]);
+  });
+  it('ticked by hand and never shown: not kept (the GM may untick it)', () => {
+    const h = model.handouts[0];
+    const s = play([[0, standAtGate], [5, { type: 'handOver', handout: h.key, on: true, text: h.text, note: h.note }]]);
+    assert.strictEqual(R.handedEverNext(model, s, { now: sec(80), backdropSeen: judged(model, s) }), null);
+  });
+});
