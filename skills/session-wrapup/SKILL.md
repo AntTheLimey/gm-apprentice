@@ -136,7 +136,8 @@ prose: replace it, then offer to fold the lesson into the voice
 
 If the campaign has a published site with live tracking (status
 bar or change-request inbox), first run `npx gm-apprentice-publish
-flush` in the site directory and report its per-PC summary
+flush` in the site directory (it saves the players' own live-sheet
+figures to their notes, never the Table Log's) and report its per-PC summary
 (publish-site `references/live-state-flush.md`). No Tier-2 site →
 skip.
 
@@ -278,9 +279,11 @@ the narrative. Apply the house rules as you would the book.
 
    Compare `vw status <PC> --show` with Steps 2-3: add a PC's new
    threads (not shared) and exclusive knowledge, refresh
-   `Location`/`Condition`/`Carrying` (a where marked `(the GM's word)`
-   is the PC's `Location`; a `the GM's note:` goes to `Condition` or
-   the lede, never `Location`), and the lede above the fields
+   `Location`/`Carrying` (a where marked `(the GM's word)` is the PC's
+   `Location`; a `the GM's note:` is the GM's words, never a game
+   condition: it goes in the lede, never `Location` or `Condition`).
+   `Condition` (wounds, SAN, conditions) is the players' field, as in
+   item 4: leave it as the sheet has it. Refresh the lede above the fields
    when it no longer holds (one present-tense line, sent first). Never drop a thread: Reconcile
    closes it. An item led by a session label or date goes back
    without it (`shared/pc-body-structure.md`). A field that repeats
@@ -297,16 +300,22 @@ the narrative. Apply the house rules as you would the book.
    the changed fields in a `=== status <PC>` block; it rewrites
    them in place (fields: `shared/pc-body-structure.md`). Never
    hand-edit the sheet.
-3. Write an advancement change (XP, points) to a sheet only when
-   the Table Log's `Advancement` (`[[PC]]: 5 cp`, End of night's award
-   box), the Play Notes or the GM give the amount, in a
-   `=== sheet <PC> xp=…` block (a wrong key's refusal lists the keys).
-   Never ask the GM about an award.
+3. **Awards:** End of night's award box (the Table Log's
+   `Advancement`, `[[PC]]: 300 XP` or `[[PC]]: 2 cp`), else an amount
+   the Play Notes or the GM give, is written where the system keeps
+   it, without asking. D&D and PF2e: a `=== sheet <PC> xp=+300` block
+   adds it to the Stat Sheet's XP row. GURPS: `=== sheet <PC> cp=+2`
+   adds it to the Points Summary's `Unspent` row. A sheet with no such
+   row (or words in it) gets a WARNING and is left alone: put the award
+   in that PC's Carry-Forward in the Wrap-Up and name it in the review
+   (never in the PC's `## Notes`, which skills never touch). CoC and
+   Forged in the Dark have no award (End of night shows only a
+   reminder): write nothing. Never ask the GM about an award.
 4. **A PC's figures are the players' own:** HP, Hit Dice, pools (MP,
    FP, Energy Reserve), SAN, Luck, and conditions such as a Major
    Wound. Wrap-up writes none of them to a PC's note, from the Table
    Log, the Play Notes or anywhere else: no `=== sheet` key for them
-   and no figure in the Current Status. Read the PC's note, and list in
+   and no figure or `Condition` in the Current Status. Read the PC's note, and list in
    5b's review, as information, each figure in the Table Log's
    `Vitals at the end` that differs from the sheet's (`Sela: the Table
    Log has HP 3/12 after the fight; her sheet has 8/12`). Never ask the

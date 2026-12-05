@@ -98,7 +98,7 @@ test('D&D: a sheet with two Hit Dice rows names each; plain hit-dice is refused'
 test('an unknown key writes nothing and names the keys this sheet takes', async () => {
   const r = await run(BRANNOC, ['hp=41', 'stamina=3']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /unknown key "stamina"\. Keys for this sheet: hp, temp, exhaustion, conditions, inspiration, death-saves, hit-dice/);
+  assert.match(r.err, /unknown key "stamina"\. Keys for this sheet: hp, temp, exhaustion, conditions, inspiration, death-saves, xp, hit-dice/);
   assert.deepEqual(r.writes, []);
 });
 
@@ -343,3 +343,72 @@ for (const id of ['coc-7e', 'coc-7e-regency']) {
     assert.deepStrictEqual(ontology, written);
   });
 }
+
+// Awards (End of night's XP box, spec 2.7b): the Stat Sheet's Core XP row, on D&D and PF2e.
+const PF2E = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'templates', 'pc-pf2e.md'), 'utf8')
+  .replace(/\r\n/g, '\n').replace(/^system:.*$/m, 'system: pf2e').replace(/^type:.*$/m, 'type: pc');
+
+test('D&D: xp=+300 adds the award to the XP row, and nothing else moves', async () => {
+  const r = await run(BRANNOC, ['xp=+300']);
+  assert.equal(r.code, 0, r.err);
+  assert.match(row(r.text, /^\| XP /), /\| 6800 \|/);
+  assert.equal(r.out, '✓ Brannoc — XP 6500→6800');
+  const a = BRANNOC.split('\n'), b = r.text.split('\n');
+  assert.equal(a.filter((l, i) => l !== b[i]).length, 1);
+  const set = await run(BRANNOC, ['xp=7000', 'hp=40']);
+  assert.equal(set.code, 0, set.err);
+  assert.match(row(set.text, /^\| XP /), /\| 7000 \|/);
+  assert.match(row(set.text, /^\| HP \(Current\)/), /\| 40 \|/);
+  const same = await run(BRANNOC, ['xp=6500']);
+  assert.equal(same.out, '· Brannoc — already so: xp');
+  assert.deepEqual(same.writes, []);
+});
+
+test('xp: a bad value, words in the cell, or no XP row write nothing', async () => {
+  const bad = await run(BRANNOC, ['xp=-5']);
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /xp=-5: want a whole number, or \+N/);
+  const words = await run(BRANNOC.replace('| XP | 6500 |', '| XP | milestone |'), ['xp=+300']);
+  assert.equal(words.code, 0, words.err);
+  assert.match(words.out, /no writable XP row on this sheet: xp left alone/);
+  assert.deepEqual(words.writes, []);
+  const none = await run(BRANNOC.replace('| XP | 6500 |\n', ''), ['xp=+300']);
+  assert.match(none.out, /no writable XP row on this sheet: xp left alone/);
+  assert.deepEqual(none.writes, []);
+});
+
+test('PF2e (no live sheet): xp lands in the template\'s XP row; any other key is refused', async () => {
+  assert.match(PF2E, /^\| XP \| 0 \|$/m, 'the template keeps XP in Core');
+  const r = await run(PF2E, ['xp=+40'], { system: 'pf2e', name: 'Kess' });
+  assert.equal(r.code, 0, r.err);
+  assert.match(row(r.text, /^\| XP /), /\| 40 \|/);
+  assert.equal(r.out, '✓ Kess — XP 0→40');
+  const hp = await run(PF2E, ['hp=5'], { system: 'pf2e', name: 'Kess' });
+  assert.equal(hp.code, 1);
+  assert.match(hp.err, /no live-sheet writer for pf2e: only xp/);
+});
+
+test('GURPS: cp=+2 adds the award to the Points Summary\'s Unspent row; a sheet with none gets the warning', async () => {
+  const withRow = KARL.includes('## Points Summary')
+    ? KARL.replace(/(## Points Summary[\s\S]*?\|\s*\*\*Total\*\*[^\n]*\n)/, '$1| **Unspent** | 3 |\n')
+    : `${KARL.trimEnd()}\n\n## Points Summary\n\n| Category | Points |\n|----------|--------|\n| **Total** | **150** |\n| **Unspent** | 3 |\n`;
+  const r = await run(withRow, ['cp=+2'], { system: 'gurps-4e', name: 'Karl' });
+  assert.equal(r.code, 0, r.err);
+  assert.match(row(r.text, /Unspent/), /\| \*\*Unspent\*\* \| 5 \|/);
+  assert.equal(r.out, '✓ Karl — Unspent points 3→5');
+  const none = await run(KARL.replace(/\|[^\n]*Unspent[^\n]*\n/g, ''), ['cp=+2'], { system: 'gurps-4e', name: 'Karl' });
+  assert.equal(none.code, 0, none.err);
+  assert.match(none.out, /no writable Points Summary Unspent row on this sheet: cp left alone/);
+  assert.deepEqual(none.writes, []);
+});
+
+test('GURPS has no xp key; CoC has no award key', async () => {
+  const g = await run(KARL, ['xp=+2'], { system: 'gurps-4e', name: 'Karl' });
+  assert.equal(g.code, 1);
+  assert.match(g.err, /unknown key "xp"/);
+  const c = await run(JANE_7E, ['xp=+2'], { system: 'coc-7e', name: 'Jane' });
+  assert.equal(c.code, 1);
+  assert.match(c.err, /unknown key "xp"/);
+  const cp = await run(JANE_7E, ['cp=+2'], { system: 'coc-7e', name: 'Jane' });
+  assert.match(cp.err, /unknown key "cp"/);
+});

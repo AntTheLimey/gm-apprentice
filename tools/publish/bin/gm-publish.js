@@ -37,7 +37,7 @@ Usage:
   gm-apprentice-publish inbox <cmd> [args]   Change-request queue (used by the loop)
   gm-apprentice-publish flush [options]      Write players' current KV live-state back into the vault sheets
   gm-apprentice-publish sheet show [options] Print one PC's sheet (--player-safe shows only what players see)
-  gm-apprentice-publish sheet set [options]  Write named vitals (hp=41 hit-dice=1/5) into one PC's sheet
+  gm-apprentice-publish sheet set [options]  Write named vitals (hp=41 hit-dice=1/5) or an award (xp=+300) into one PC's sheet
   gm-apprentice-publish update-pin [options] Repoint this site at the newest installed build tool
   gm-apprentice-publish manifest <cmd>       Compare the publish manifest with the vault, or update it
   gm-apprentice-publish leaks <cmd>          Check the built player site for hidden text (list, check, accept, prune, settle)
@@ -204,13 +204,15 @@ value of the wrong shape, writes nothing. Keys by system:
   D&D 5e     hp, temp, exhaustion (0-6), conditions (comma list, or none),
              inspiration (yes/no), hit-dice (spent or spent/max; a sheet
              with two Hit Dice rows names them hit-dice-d10, hit-dice-d6),
-             death-saves (made/failed)
+             death-saves (made/failed), xp (a number, or +N to add an award)
+  PF2e       xp only (the Stat Sheet's XP row; no live sheet)
   CoC 7e     hp, mp, luck, san, and yes/no: temporary-insanity,
              indefinite-insanity, major-wound, unconscious, dying
   Regency    the CoC keys and rep (Current Reputation)
-  GURPS      hp, fp (the **HP:**/**FP:** lines in Current Status)
+  GURPS      hp, fp (the **HP:**/**FP:** lines in Current Status), cp (the
+             Points Summary's Unspent row, a number or +N to add an award)
 
-Pathfinder and Forged in the Dark have no live sheet to write.
+Forged in the Dark has no live sheet to write, and its XP tracks are the players'.
 
   --dry-run, -n      Print the same lines, write nothing
   --vault <dir>      With --file and --stdin: the note's text comes on stdin and

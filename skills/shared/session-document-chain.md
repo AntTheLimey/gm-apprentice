@@ -293,7 +293,8 @@ up early, mid-scene or not at all, so they are a hint of where things stood,
 never where the session ended. A where marked `(the GM's word)` is
 the exception: the GM typed it at the end, on purpose, and wrap-up
 writes it as the PC's Location without asking. His note is written
-without asking too, but never as a Location, and a secret in either
+without asking too, as his words in the lede: never a Location, never a
+game condition in `Condition`, and a secret in either
 goes in GM Notes, never the PC's public Current Status.
 
 **Where the records disagree:** the Table Log wins for an ally's or a

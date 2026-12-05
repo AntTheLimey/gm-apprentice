@@ -149,9 +149,12 @@ it `?`: the GM would rather add one back than prune a long list.
    against where the party is now, whenever it was written. Age, or
    no note since, is no reason to keep a line or to pass it over.
    Skip `(hidden)` ones: the tool refuses them. Skip too every thread
-   in that `Thread moves` section, matched by its words on whatever
-   list it is on now (a Park has moved it to the dormant list): the
-   GM's click is his decision, so never propose ending, parking or
+   in that `Thread moves` section. Each line names the thread's words
+   and, in brackets, the list it was on (`Parked: <thread> (Orrin
+   Tate)`, `(shared)`): match both, the words on that PC's list (or
+   the shared one), or on the dormant list it went to from there. A
+   line with the same words on another PC's list is a different thread.
+   The GM's click is his decision, so never propose ending, parking or
    waking it back.
 3. Propose one numbered list of changes only, grouped, `?` on the
    less sure ones:

@@ -44,9 +44,9 @@ on, the wrap-up adds each one's tag.
     prep from play.
   - Hidden text (GM Notes, gm-only, spoiler, withheld) isn't
     contradicted by what the players saw: leave it.
-  - A PC's details are the player's: never change them; put the
-    question in the Keeper Checklist for the GM to ask the player
-    at the table.
+  - A PC's details are the player's: never change them and never
+    ask. List the export's version beside the sheet's in the review,
+    as information; nothing goes on the Keeper Checklist.
 - Names: in block text, write the export's spellings as they come;
   the batch puts the vault's in. Block headers and note paths use the
   vault's names (from `resolve`): the block leaves them alone. One `=== names --wrapup "<wrap-up>"` block, a row

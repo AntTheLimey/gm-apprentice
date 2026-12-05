@@ -775,7 +775,8 @@ block, a scene's Situation, Starts it and If-table),
 WRAPUP]' (rows 'export spelling<TAB>vault spelling': each is
 replaced in every other block; --wrapup adds the Name
 Conflicts table) and 'sheet PC-NOTE KEY=VALUE...' (no body:
-the PC's vitals, hp=41 hit-dice=1/5, into the Stat Sheet's own
+the PC's vitals, hp=41 hit-dice=1/5, or an award, xp=+300,
+into the Stat Sheet's own
 cells by the publish tool's writers; a key with no row is a
 WARNING; `gma publish sheet set --help` lists the keys). A body
 line starting
