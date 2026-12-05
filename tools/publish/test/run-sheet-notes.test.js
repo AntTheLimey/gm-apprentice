@@ -284,6 +284,7 @@ describe('the file-name fallback never stands in for a hidden title (final revie
     assert.deepStrictEqual(shownName({ type: 'npc' }, '<!-- spoiler -->\n# Secret Regent\n<!-- /spoiler -->\n', REGENT).named, false);
     assert.deepStrictEqual(shownName({ type: 'npc' }, '%%\n# Secret Regent\n%%\n', REGENT).named, false);
     assert.deepStrictEqual(shownName({ type: 'npc' }, '> [!gm]\n> # Secret Regent\n', REGENT).named, false);
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '<!--# Secret Regent -->\n\nA quiet man.\n', REGENT).named, false);
   });
   // round 2: a title on the same line as inline GM-only markers (Codex reproduced the file name falling back)
   it('a heading on one line with inline hidden markers keeps the file\'s name back', () => {

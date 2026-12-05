@@ -65,7 +65,7 @@ function ownName(fm, body) {
 // anywhere in the raw note, inside or outside comments, fences, `%%` or gm-only blocks, at a line start or after
 // whitespace, `>`, `-->` or `%%`, keeps the file's name back. A `## Section` never counts, and a hidden marker with no H1 in it
 // does not either (Freddy's gm-only notes, Six's comment). Only ever a refusal.
-const RAW_H1 = /(^|[\s>%])#(?!#)[ \t]+\S/;
+const RAW_H1 = /(^|[^#\w])#(?!#)[ \t]+\S/;
 const rawHasTitle = (body) => RAW_H1.test(String(body || ''));
 function shownName(fm, body, rel) {
   const own = ownName(fm, body);
