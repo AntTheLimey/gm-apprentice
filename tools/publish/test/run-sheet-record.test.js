@@ -127,6 +127,20 @@ describe('the Table Log writer', () => {
     assert.match(offered(), /already a note, update it: Chapters\/Chapter 1\/Scenes\/The Docks\.md/);
   });
 
+  it('a typed scene gives New place: <name> and is listed under Scenes made at the table, not saved', () => {
+    // Task 7 (spec 5.3): one action makes the place entry and the scene; wrap-up offers the two as one entry
+    const s = run([{ type: 'sceneNew', name: 'The Old Mill' }]);
+    const t = sectionsOf(body(s));
+    assert.strictEqual(t.get('Improvised beats').trim(), '- New place: The Old Mill');
+    assert.strictEqual(t.get('Scenes made at the table, not saved').trim(), '- The Old Mill');
+    // deleted, it leaves neither line, nor its Log line
+    const key = Object.keys(s.scenes)[0];
+    const g = sectionsOf(body(run([{ type: 'sceneDelete', key }], s)));
+    assert.strictEqual(g.get('Improvised beats').trim(), '');
+    assert.strictEqual(g.get('Scenes made at the table, not saved').trim(), '');
+    assert.ok(!g.get('Log').includes('Old Mill'), g.get('Log'));
+  });
+
   it('a table file with no scenes, or an odd one, offers nothing and never throws', () => {
     for (const scenes of [undefined, null, [], 'x', { a: null, b: 5, c: { made: 'table' } }]) {
       const s = fresh();

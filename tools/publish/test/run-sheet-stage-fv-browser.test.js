@@ -84,8 +84,12 @@ async function viewUntil(run, test, what) {
   assert.fail(`${what}: ${q(v)}`);
 }
 // + on a place, by the Scenes list's own box and button
+// (Task 7: the box takes the place's name, as its suggestion gives it; `label` is what the GM reads there)
 async function sceneAt(page, run, place, label) {
-  await page.choose('#sceneNew', label);
+  const name = await page.evaluate(`window.StagePage.nameOf(${q(place)})`);
+  assert.ok(name.startsWith(label), `${name} is the suggestion for ${label}`);
+  await tap(page, '#sceneNew');
+  await page.type(name);
   await tap(page, '#sceneNewGo');
   await page.waitFor('!!window.StageScenes.selected() && !!document.querySelector("#detail .dhead")');
   const key = await page.evaluate('window.StageScenes.selected()');
@@ -387,7 +391,7 @@ describe('a place goes by the name the players\' caption uses (fix wave FV, S1)'
     assert.strictEqual(run.model.placeNotes[BAR].title, 'Paulie\'s Bar');
     await withPage({}, async (page) => {
       await openStage(page, run);
-      const opts = await page.evaluate('Array.from(document.querySelectorAll("#sceneNew option"), (o) => o.textContent)');
+      const opts = await page.evaluate('Array.from(document.querySelectorAll("#sceneNewList option"), (o) => o.value)');
       assert.ok(opts.includes('Paulie\'s Bar') && !opts.includes('The canteen bar'), q(opts));
       const key = await sceneAt(page, run, BAR, 'Paulie');
       assert.strictEqual(await page.evaluate('document.querySelector("#detail .dhead h2").textContent'), 'Paulie\'s Bar');

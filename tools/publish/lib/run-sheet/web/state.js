@@ -172,6 +172,22 @@
     if (stays) return;
     delete p.pcsOff; delete p.npcsOff; delete p.allOff;
   }
+  // A place typed tonight (#913), as one entry: its place beat keyed `pn-<action id>` (as Move them keys one), with one Log
+  // line. A name the night already holds as a typed place is that place again, nothing added. Returns the place's key, or
+  // null when nothing was typed (or the key is taken). addPlace and the Stage's sceneNew (Task 7) both make it here.
+  function addPlaceEntry(s, a, at) {
+    const name = String(a.name == null ? '' : a.name).replace(/\s+/g, ' ').trim();
+    if (!name) return null;
+    const had = s.improvised.find((i) => i.newPlace && FM.sameName(i.title, name));
+    if (had) return had.key;
+    // keyed by the action's own id, as Move them keys one (PRENTICE #913 review 5)
+    const key = `pn-${String(a.id != null ? a.id : s.improvised.length + 1).replace(/\./g, '-')}`;
+    if (s.improvised.some((i) => i.key === key)) return null;
+    s.improvised.push({ key, title: name, at, place: null, newPlace: true });
+    log(s, at, key, `${name} (a new place).`, name);
+    return key;
+  }
+
   const HANDLERS = {
     setTitle(s, a) { s.title = cleanTitle(a.title); },
     move(s, a, at) {
@@ -296,16 +312,7 @@
     },
     // A place typed tonight with nobody moved there yet (#913): its place beat, keyed `pn-<action id>` as Move them keys
     // one, or the night's place of that name again. The page opens its panel next (`openPanel`). One Log line.
-    addPlace(s, a, at) {
-      const name = String(a.name == null ? '' : a.name).replace(/\s+/g, ' ').trim();
-      if (!name) return;
-      if (s.improvised.some((i) => i.newPlace && FM.sameName(i.title, name))) return;
-      // keyed by the action's own id, as Move them keys one (PRENTICE #913 review 5)
-      const key = `pn-${String(a.id != null ? a.id : s.improvised.length + 1).replace(/\./g, '-')}`;
-      if (s.improvised.some((i) => i.key === key)) return;
-      s.improvised.push({ key, title: name, at, place: null, newPlace: true });
-      log(s, at, key, `${name} (a new place).`, name);
-    },
+    addPlace(s, a, at) { addPlaceEntry(s, a, at); },
     // A note pinned to the rail, or taken off it (#925): the night's own list, kept with the sheet
     pin(s, a) {
       if (typeof a.note !== 'string' || !a.note) return;
@@ -562,7 +569,7 @@
     }
     fightJoinOnly(s, a, at);
   };
-  Stage.link(HANDLERS);
+  Stage.link(HANDLERS, { addPlaceEntry });
 
   // Whether the running fight is at a place beat, or has it behind a panel.
   const placeInFight = (s, key) => Boolean(s.fight && (s.fight.beat === key || (s.fight.backdrop && s.fight.backdrop.place === key)));
