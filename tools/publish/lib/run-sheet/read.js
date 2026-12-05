@@ -1018,13 +1018,18 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     try {
       const read = readBeats(`## Planned Scenes\n\n### [[${n.replace(/\.md$/i, '')}]]\n`, index);
       const nb = read.beats.length === 1 ? read.beats[0] : null;
-      if (!nb || nb.sceneNote !== n) return null;
+      if (!nb || nb.sceneNote !== n) return unreadable(n, 'it does not read as one scene');
       const treasure = nb.treasure.map((t) => ({ key: t.key, text: t.text, box: t.box }));
       const r = foesFor(nb, index, new Set(), carried, sides, sys, [nb]);
       return { beat: nb, treasure, hoards: r.hoards };
-    } catch {
-      return null;
+    } catch (err) {
+      return unreadable(n, firstLine(err.message));
     }
+  }
+  // one warning per carried-over scene note that gives the details nothing (it prints in `gma table`)
+  function unreadable(n, why) {
+    warnings.push({ kind: 'scene-unreadable', note: n, text: `a carried-over scene could not be read for its details (${why}): its prep text, treasure and GM notes do not show` });
+    return null;
   }
 
   // If you run long: never above the chapter. The chapter folder is the chapter note's folder,

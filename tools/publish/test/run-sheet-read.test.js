@@ -1328,6 +1328,14 @@ describe('run sheet reader: a scene\'s treasure, known-as names and prep notes (
     assert.match(sn.noteBeat.gmNotes, /GMNOTE-Unplayed/);
     assert.deepStrictEqual(sn.treasure.map((t) => t.text), ['A brass key']);
     assert.deepStrictEqual(sn.hoards.map((h) => [h.name, h.items.map((t) => t.text)]), [['Frost Wolf', ['A wolf-tooth necklace']]]);
+    // a carried-over scene note that will not read as a scene says so once, instead of showing nothing silently
+    const dir2 = copy();
+    write(dir2, 'Chapters/Chapter 1/Scenes/Odd#Hash.md', '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\n---\n\n**Situation:** odd.\n');
+    const m2 = readRunSheet(dir2, PLAN, { party: PARTY });
+    const odd = m2.scenes.find((s) => s.sceneNote === 'Chapters/Chapter 1/Scenes/Odd#Hash.md');
+    assert.ok(odd && odd.noteBeat === null);
+    assert.deepStrictEqual(m2.warnings.filter((w) => w.kind === 'scene-unreadable').map((w) => w.note), ['Chapters/Chapter 1/Scenes/Odd#Hash.md']);
+    assert.ok(!m2.warnings.some((w) => w.kind === 'scene-unreadable' && w.note.endsWith('Unplayed.md')), 'a scene note that reads gives none');
     // none of the scene note's warnings join the Plan's
     assert.ok(!m.warnings.some((w) => w.note === sn.sceneNote && /NPCs|Place/.test(w.text)), JSON.stringify(m.warnings.filter((w) => w.note === sn.sceneNote)));
   });

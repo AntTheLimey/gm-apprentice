@@ -1034,26 +1034,28 @@
     }
     const handoutKeys = new Set((model.handouts || []).map((h) => h.key));
 
-    // a beat is reached if it is visited, marked, fired or stopped in; a note filed under it is not play there (One run
-    // sheet, Task 5: a note goes under the selected scene, and selecting a scene is not playing it)
+    // A scene was played when its panel stayed up past the grace time (spec 5.8: a flick is not play) or a fight ran there.
+    // One rule for a beat's own panel and a hub place's.
+    const fightAt = (k) => Boolean(state.fight && (state.fight.scene === k || (state.fight.groups || []).includes(k)))
+      || (state.fights || []).some((f) => f && f.scene === k);
+    const sceneRan = (k) => fightAt(k) || Show.stayedUp(state, k, now, graceMs);
+
+    // a beat is reached if it is visited, marked, fired or stopped in, or its scene ran (above); a note filed under it is
+    // not play there (One run sheet, Task 5: a note goes under the selected scene, and selecting a scene is not playing it)
     const reached = new Set(Object.keys(state.visited));
     for (const p of Object.values(state.points)) if (p.beat) reached.add(p.beat);
     for (const k of Object.keys(state.fired)) reached.add(k);
     if (state.stopped) reached.add(state.stopped.beat);
+    for (const b of beats) if (sceneRan(b.key)) reached.add(b.key);
 
-    // A hub place is reached (PRENTICE review, I1) when a PC moved there, one of its own points is marked,
-    // it was put up (its panel up now or taken down since), or a fight was at it (its scene or panels). Every sign is kept
-    // by this beat's spot key: a place's note Shown is not one, since the same place can be in two beats (PRENTICE final
-    // review, I2), and its panel entry already says it was put up. A beat of one place is as the beat.
-    const panels = state.panels && typeof state.panels === 'object' ? state.panels : {};
-    const fightAt = (k) => Boolean(state.fight && (state.fight.scene === k || (state.fight.groups || []).includes(k)))
-      || (state.fights || []).some((f) => f && f.scene === k);
+    // A hub place is reached (PRENTICE review, I1) when a PC moved there, one of its own points is marked, or its scene
+    // ran (sceneRan: up past the grace time, or a fight at it). Every sign is kept by this beat's spot key: a place's note
+    // Shown is not one, since the same place can be in two beats (PRENTICE final review, I2). A beat of one place is as the beat.
     const placeReached = (b, sp) => {
       const visited = state.visited[b.key];
       return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
         || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
-        || Boolean(panels[sp.key] && (panels[sp.key].open === true || panels[sp.key].hidden === true || panels[sp.key].downs > 0))
-        || fightAt(sp.key);
+        || sceneRan(sp.key);
     };
     const isHub = (b) => (b.spots || []).length > 1;
     // a hub with a place reached is reached itself (Sol final review): never "not reached" beside its place's open points

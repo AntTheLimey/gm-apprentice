@@ -251,6 +251,35 @@ describe('the Table Log writer', () => {
     assert.ok(!RS.derive(model, h).reached.has(HUB.key));
   });
 
+  // ...but a scene put up and played is reached, even with nobody moved there and only notes under it: its panel up past
+  // the grace time (a flick is not play, spec 5.8) or a fight there
+  describe('a scene put up counts as reached, by the grace time; a fight there at once', () => {
+    const sec = (k) => new Date(Date.parse(T0) + k * 1000).toISOString();
+    const timed = (pairs) => pairs.reduce((s, [a, t]) => RS.reduce(s, { id: `g-${++n}`, ...a }, t), fresh());
+    const up = { type: 'sceneUp', key: TOWER.key, made: 'prep' };
+    const note = { type: 'jot', beat: TOWER.key, spot: null, title: TOWER.title, text: 'they argued under the bell' };
+    const reachedAt = (s, k) => RS.derive(model, s, { now: sec(k) }).reached.has(TOWER.key);
+
+    it('up 6 s with no PC moved: reached, out of Not reached', () => {
+      const s = timed([[up, sec(0)], [note, sec(1)]]);
+      assert.strictEqual(reachedAt(s, 2), false, 'not yet past the grace time');
+      assert.strictEqual(reachedAt(s, 6), true);
+      const t = sectionsOf(R.tableLogBody(model, s, { ...OPTS, now: sec(6) }));
+      assert.ok(!t.get('Not reached').includes(`- ${TOWER.title}`), t.get('Not reached'));
+    });
+
+    it('up 2 s then down: a flick, not reached', () => {
+      const s = timed([[up, sec(0)], [note, sec(1)], [{ type: 'sceneDown', key: TOWER.key }, sec(2)]]);
+      assert.strictEqual(reachedAt(s, 60), false);
+    });
+
+    it('a fight that ran there: reached at once', () => {
+      assert.strictEqual(RS.derive(model, { ...fresh(), fight: null, fights: [{ scene: TOWER.key }] }, { now: sec(0) }).reached.has(TOWER.key), true);
+      const s = timed([[note, sec(0)]]);
+      assert.strictEqual(reachedAt(s, 60), false, 'a jot alone leaves it unreached');
+    });
+  });
+
   it('advancement: each typed line a bullet; a typed ## stays text', () => {
     const s = run([{ type: 'endSet', advancement: 'Ada gets a level\n\n## Not a section\n  Ben: new spell  ' }]);
     const b = body(s);
