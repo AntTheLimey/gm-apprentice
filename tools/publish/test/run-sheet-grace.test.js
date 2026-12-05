@@ -134,6 +134,15 @@ describe('the grace time (spec 5.8)', () => {
     assert.deepStrictEqual(lines(logPic(both, 60), 'Handouts handed over'), ["- [[Chapters/Chapter 1/Props/Ash's Note]]"], 'not twice');
   });
 
+  it('a Plan handout ticked by hand: its picture shown past grace is not listed a second time', () => {
+    // review fix: the hand-ticked handout's picture never joined the dedup set, so the picture lists showed it again
+    const h = model.handouts[0];
+    const m = { ...model, handouts: model.handouts.map((x, i) => (i === 0 ? { ...x, pic: PIC } : x)) };
+    const s = play([[0, standAtGate], [5, { type: 'handOver', handout: h.key, on: true, text: h.text, note: h.note }], [10, picUp], [20, picDown]]);
+    const got = lines(readTableLog(R.tableLogBody(m, s, { linkFor, now: sec(60), backdropSeen: judged(m, s) })).sections, 'Handouts handed over');
+    assert.deepStrictEqual(got, ["- [[Chapters/Chapter 1/Props/Ash's Note]]"]);
+  });
+
   // players.js puts the panel's own place (or nothing, Place on panel off) in place of a backdrop with no picture
   it('a handout with no picture, left up behind the panel, is never handed over; the place shown instead counts', () => {
     const h = model.handouts[0];

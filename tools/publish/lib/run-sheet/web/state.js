@@ -1284,7 +1284,8 @@
     const handedOver = Object.entries(state.handouts).map(([key, v]) => ({ key, text: v.text, name: v.name || '', note: v.note }));
     const listed = new Set(handedOver.map((h) => h.note).filter(Boolean));
     for (const h of model.handouts || []) {
-      if (has(state.handouts, h.key) || (h.note && listed.has(h.note))) continue;
+      // handed over already (by hand, or its note): its picture is that handout too, never a second line
+      if (has(state.handouts, h.key) || (h.note && listed.has(h.note))) { if (h.pic) listed.add(h.pic); continue; }
       if (![h.note, h.pic].some((x) => typeof x === 'string' && x && upPastGrace(x))) continue;
       handedOver.push({ key: h.key, text: h.text || '', name: handoutName(h), note: h.note || null });
       if (h.note) listed.add(h.note);
