@@ -4,7 +4,7 @@
 // sent, the players see nothing.
 //
 // On a session played from the record (spec 3.25), each PC the record left somewhere (`model.record.whereNow.byPc`) gets
-// "Put them where they were left": one click, one PC, never automatic (the record says where they were, not where tonight
+// "Put <name> back there" under "left at <place>" (cold drive D3: named for the one PC it moves): one click, one PC, never automatic (the record says where they were, not where tonight
 // starts). It puts the PC at a scene made at the table at that place, the one already there, else a new one
 // (`tm-place-<hash of the place>`, so two PCs left at one place meet in one scene and a split party comes back split),
 // then moves them there as the crew row does. A PC ticked into the running fight is never moved (spec 5.4).
@@ -96,7 +96,7 @@
     const place = p.comp ? null : leftAt(p.note);
     if (place) {
       const there = w.key && !w.word && SC().place(w.key) === place;
-      back = there ? '' : `<div class="cbback"><small>left at ${esc(P.nameOf(place))}</small><button type="button" class="pill sm" data-crewback="${esc(p.note)}" title="${esc(`Put ${shortName(p.name)} at ${P.nameOf(place)}, where the record left them: the place goes up on the players' screen`)}">Put them where they were left</button></div>`;
+      back = there ? '' : `<div class="cbback"><small>left at ${esc(P.nameOf(place))}</small><button type="button" class="pill sm" data-crewback="${esc(p.note)}" title="${esc(`Put ${shortName(p.name)} at ${P.nameOf(place)}, where the record left them: the place goes up on the players' screen`)}">${esc(`Put ${shortName(p.name)} back there`)}</button></div>`;
     }
     return `<div class="cbrow" data-crewpc="${esc(p.note)}">${face}<span class="cbn">${esc(shortName(p.name))}${p.comp ? '<i> (companion)</i>' : ''}</span>${at}${back}</div>`;
   }
@@ -126,6 +126,8 @@
 #crew .cbat { margin-left: auto; font-size: 12px; color: var(--muted); }
 #crew button.cbat { background: none; border: 0; padding: 2px 4px; cursor: pointer; color: var(--lamp); font: inherit; font-size: 12px; text-align: right; }
 #crew .cbback { flex-basis: 100%; display: flex; align-items: center; gap: 6px; padding-left: 34px; font-size: 12px; color: var(--muted); }
+#crew .cbback small { flex: 1 1 auto; min-width: 6em; }
+#crew .cbback button { flex: none; margin-left: auto; }
 #crew .none { color: var(--muted); font-size: 13px; margin: 4px; }
 `;
   document.head.appendChild(css);

@@ -69,7 +69,8 @@
     const m = modelScene(key);
     if (!m) return;
     const fresh = !stateScene(key);
-    P.dispatch({ type: 'sceneSeed', key, made: m.made === 'table' ? 'table' : 'prep', people: notes(m), hidden: (m.hidden || []).slice(),
+    // a carried-over scene (`sn-`) sends its name too: the state holds no other copy of it (cold drive D2)
+    P.dispatch({ type: 'sceneSeed', key, made: m.made === 'table' ? 'table' : 'prep', ...(/^sn-/.test(key) && m.name ? { name: m.name } : {}), people: notes(m), hidden: (m.hidden || []).slice(),
       things: [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []).filter((x) => typeof x === 'string'))], backdrop: m.backdrop || null, ...(m.place ? { place: m.place } : {}), ...(m.savedTo ? { savedTo: m.savedTo } : {}) });
     // a face's planned count (x N) rides along only on the first seed, so another tab's change is never undone
     if (fresh) for (const x of m.people || []) if (x.note && x.count > 1) P.dispatch({ type: 'sceneCount', key, note: x.note, n: x.count, made: m.made === 'table' ? 'table' : 'prep' });
@@ -239,7 +240,14 @@
     if (!el) return;
     el.innerHTML = UI.sel
       ? `<h2>${esc(nameOf(UI.sel))}</h2><p class="state">${onScreen(UI.sel) ? 'On their screen' : isUp(UI.sel) ? 'Not on their screen now: a place is shown alone' : 'Not shown yet'}</p>`
-      : '<p class="none">Click a scene on the left to open it here. ▶ beside it puts it up for the players.</p>';
+      : `<p class="none">${esc(noneWords())}</p>`;
+  }
+  // The words for the middle with no scene chosen: with no scene at all (a night from the record with nothing carried
+  // over), what to do instead (cold drive D9: "Click a scene on the left" pointed at an empty list)
+  function noneWords() {
+    return rows().length
+      ? 'Click a scene on the left to open it here. ▶ beside it puts it up for the players.'
+      : 'No scenes yet. Type a place or a new scene\'s name in the box under Scenes on the left, then +.';
   }
 
   // ------------------------------------------------------------------ input
@@ -291,5 +299,5 @@
     },
   });
   P.selected = () => UI.sel;
-  window.StageScenes = { pointGroups, openPoints, selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, onScreen, seed, act, putUp, takeDown, makeAt, newScene, remove, rename, startRename, model: modelScene, scene: stateScene };
+  window.StageScenes = { pointGroups, openPoints, noneWords, selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, onScreen, seed, act, putUp, takeDown, makeAt, newScene, remove, rename, startRename, model: modelScene, scene: stateScene };
 }());

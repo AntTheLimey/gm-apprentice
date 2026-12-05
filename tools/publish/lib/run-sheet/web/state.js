@@ -757,6 +757,18 @@
     return FM.noteSide(state.sides, model.sidesCarried, note, readerAlly).side;
   }
 
+  // An improvised beat's title as the page and the record name it (cold drive D2): a scene's own name (the table's entry, then
+  // the vault's scene note: a carried-over `sn-` scene's name lives in the model, not the state), else the title it was
+  // made with. A typed place keeps the name it was typed as. Never a placeholder while a name exists.
+  function improTitle(model, state, i) {
+    if (!i || i.newPlace) return i ? i.title : '';
+    const c = state.scenes && typeof state.scenes === 'object' ? state.scenes[i.key] : null;
+    const m = (model.scenes || []).find((x) => x && x.key === i.key);
+    const own = [c && c.name, m && m.name].find((v) => typeof v === 'string' && v.trim());
+    return own ? own.trim() : (typeof i.title === 'string' && i.title.trim() ? i.title : 'A scene');
+  }
+  const improvisedOf = (model, state) => state.improvised.map((i) => (i && !i.newPlace ? { ...i, title: improTitle(model, state, i) } : i));
+
   // The beats the page shows: the Plan's, the improvised ones, and each beat's "Who's here" with
   // whoever the GM brought in.
   function beatsOf(model, state) {
@@ -779,7 +791,7 @@
     // A place beat (plan 6a Task 7) is an improvised beat at a place: a known one (`place`, its people from the
     // model's placePeople, v8's placeBeat) or one typed tonight (`newPlace`, nobody yet). No Points, no If-they.
     // Its people's foes are keyed under it; anyone but a creature joins a fight benched.
-    const impro = state.improvised.map((i) => {
+    const impro = improvisedOf(model, state).map((i) => {
       const place = typeof i.place === 'string' && i.place ? i.place : null;
       const people = place ? ((model.placePeople && model.placePeople[place]) || []).filter((n) => typeof n === 'string') : [];
       const who = people.map((note) => {
@@ -1264,7 +1276,12 @@
       return outcomeOf(behind, { panel: k.slice(0, at), place }) === 'own' ? place : null;
     };
     // a note that is a backdrop kind counts as itself only when the screen drew it so; a person by its own clock
-    const asItself = (note) => (Show.backdropInfo(model, note) || Show.PICTURE.test(note) ? outcomeOf(note) === 'itself' : true);
+    // a text paper (a showable doc with no picture) is drawn as its name, 'caption': handed over all the same (cold drive D8)
+    const asItself = (note) => {
+      if (!(Show.backdropInfo(model, note) || Show.PICTURE.test(note))) return true;
+      const o = outcomeOf(note);
+      return o === 'itself' || (o === 'caption' && (model.showableDocs || []).includes(note));
+    };
     const upPastGrace = (note) => (asItself(note) && Show.stayedUp(state, note, now, graceMs))
       || Object.keys(upTimes).some((k) => placeShownBy(k) === note && Show.stayedUp(state, k, now, graceMs));
 
@@ -1310,7 +1327,7 @@
       log: logLines,
       stopped: state.stopped ? { beat: state.stopped.beat, title: titleOf(state.stopped.beat, state.stopped.title) } : null,
       fired,
-      improvised: state.improvised.slice(),
+      improvised: improvisedOf(model, state),
       handedOver,
       upPastGrace,
       unmaskedNow, maskedAgain,

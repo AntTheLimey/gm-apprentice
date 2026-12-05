@@ -47,7 +47,9 @@
   const isPlanKey = (key) => key.includes('.') || /^[bc]-/.test(key);
   function ensureBeat(s, key, c, at) {
     if (isPlanKey(key) || !Array.isArray(s.improvised) || s.improvised.some((i) => i.key === key)) return;
-    s.improvised.push({ key, title: c.name || 'A scene', at, ...(c.place ? { place: c.place } : {}) });
+    // its own name when the table has it (a carried-over scene's comes with its seed); never a placeholder written into the
+    // state, which the record would then log (cold drive D2): the readers name a nameless one (state.js improTitle)
+    s.improvised.push({ key, title: str(c.name) ? c.name : '', at, ...(c.place ? { place: c.place } : {}) });
   }
 
   // What a save writes, as one short word: the package as it stands. `savedRev` holds the word of the package a save
@@ -202,6 +204,8 @@
       for (const n of list(a.things)) add(c.things, n);
       if (str(a.backdrop)) c.backdrop = a.backdrop;
       if (str(a.place)) c.place = a.place;
+      // a carried-over scene's own name (cold drive D2): the vault's, so its beat and the record name it
+      if (str(a.name) && !c.name) c.name = a.name.trim();
       // "+ Make it a scene" (spec 5.5): the card, thread or clock it came from, for the record's Threads in play tonight
       if (isObj(a.from) && ['card', 'thread', 'clock'].includes(a.from.kind) && str(a.from.text)) {
         c.from = { kind: a.from.kind, id: str(a.from.id) ? a.from.id : '', text: a.from.text, ...(str(a.from.list) ? { list: a.from.list } : {}), ...(a.from.hidden === true ? { hidden: true } : {}) };

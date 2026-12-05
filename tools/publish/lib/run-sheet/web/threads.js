@@ -19,6 +19,8 @@
   const one = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   const fold = (s) => one(s).toLowerCase();
   const stemOf = (p) => fold(String(p || '').split('/').pop().replace(/\.md$/i, ''));
+  // a file's name as words: underscores as spaces (as present.js names a link with no name of its own)
+  const readable = (s) => one(String(s == null ? '' : s).replace(/_+/g, ' ')) || one(s);
   const MOVES = ['close', 'park', 'wake'];
   // the list words a move names: the shared list, the dormant list, or the PC's own (by the PC's name)
   const SHARED = 'shared';
@@ -53,15 +55,21 @@
     const t = isObj(threads) ? threads : {};
     const out = [];
     const arr = (v) => (Array.isArray(v) ? v : []);
-    const base = (x, list) => ({
-      id: threadId(list, x.text), list, text: String(x.text), hidden: x.hidden === true,
+    // `idList` is the list as the threads command names it (the id is made of it, so a move saved tonight keeps matching);
+    // `html` is the server's rendering of the words (server.js, `/api/threads`), when it sent one
+    const base = (x, list, idList = list) => ({
+      id: threadId(idList, x.text), list, text: String(x.text), hidden: x.hidden === true,
       involves: arr(x.involves).filter(str), ...(x.stale === true && Number.isFinite(x.age) ? { quiet: x.age } : {}),
+      ...(str(x.html) ? { html: x.html } : {}),
     });
     for (const x of arr(t.shared)) if (isObj(x) && str(x.text)) out.push({ ...base(x, SHARED), party: x.party === true });
     for (const pc of arr(t.pcs)) {
       if (!isObj(pc)) continue;
-      const name = one(pc.name) || stemOf(pc.pc);
-      for (const x of arr(pc.threads)) if (isObj(x) && str(x.text)) out.push({ ...base(x, name), pc: str(pc.pc) ? pc.pc : null, pcName: name });
+      const raw = one(pc.name) || stemOf(pc.pc);
+      // a PC's list by a readable name (cold drive D4: the command gives the file's name, "Katherine_Ward"); wrap-up's
+      // threads tool reads `_` and a space alike
+      const name = readable(raw);
+      for (const x of arr(pc.threads)) if (isObj(x) && str(x.text)) out.push({ ...base(x, name, raw), pc: str(pc.pc) ? pc.pc : null, pcName: name });
     }
     for (const x of arr(t.dormant)) if (isObj(x) && str(x.text)) out.push({ ...base(x, DORMANT), dormant: true, ...(str(x.since) ? { since: x.since } : {}) });
     return out;
@@ -107,7 +115,7 @@
       const ownPc = it.pc && pcStems.has(stemOf(it.pc));
       const involves = !it.pc && it.involves.some((n) => pcStems.has(stemOf(n)));
       if (!linked && !ownPc && !involves) continue;
-      out.push({ id: it.id, list: it.list, text: it.text, hidden: it.hidden, ...(it.pc ? { pc: it.pc, pcName: it.pcName } : {}), ...(it.quiet != null ? { quiet: it.quiet } : {}) });
+      out.push({ id: it.id, list: it.list, text: it.text, hidden: it.hidden, ...(it.html ? { html: it.html } : {}), ...(it.pc ? { pc: it.pc, pcName: it.pcName } : {}), ...(it.quiet != null ? { quiet: it.quiet } : {}) });
     }
     return out;
   }
@@ -178,8 +186,8 @@
     return Object.values(isObj(moves) ? moves : {})
       .filter((m) => isObj(m) && MOVES.includes(m.move) && str(m.text))
       .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
-      .map((m) => `${MOVE_WORD[m.move]}: ${one(m.text)}${str(m.list) ? ` (${one(m.list)})` : ''}${m.hidden === true ? ' (hidden)' : ''}`);
+      .map((m) => `${MOVE_WORD[m.move]}: ${one(m.text)}${str(m.list) ? ` (${readable(m.list)})` : ''}${m.hidden === true ? ' (hidden)' : ''}`);
   }
 
-  return { threadId, linksOf, plain, itemsOf, threadGroups, threadsHere, quietWords, cardsFirst, inPlay, moveLines, isOpen, MOVES, SHARED, DORMANT };
+  return { threadId, linksOf, plain, readable, itemsOf, threadGroups, threadsHere, quietWords, cardsFirst, inPlay, moveLines, isOpen, MOVES, SHARED, DORMANT };
 }));

@@ -353,6 +353,19 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     return threadsRun;
   };
   let threadsWait = Array.isArray(threadsCmd);
+  // The threads as the page is sent them: each thread's words also as HTML (`html`), by present.js's one inline rendering
+  // (cold drive D4: the page's own pass left a `**` split by a link as raw stars). The answer kept for the record is
+  // never changed: its words stay as the vault has them.
+  const threadsWithHtml = (t) => {
+    if (!t || !t.threads || typeof t.threads !== 'object') return t;
+    let idx;
+    try { idx = indexNow(); } catch { return t; }
+    const one = (x) => (x && typeof x === 'object' && typeof x.text === 'string' ? { ...x, html: toHtml(x.text, idx, { inline: true }) } : x);
+    const list = (v) => (Array.isArray(v) ? v.map(one) : v);
+    const th = t.threads;
+    return { ...t, threads: { ...th, shared: list(th.shared), dormant: list(th.dormant),
+      pcs: Array.isArray(th.pcs) ? th.pcs.map((pc) => (pc && typeof pc === 'object' ? { ...pc, threads: list(pc.threads) } : pc)) : th.pcs } };
+  };
   let owedWrite = false;
   let owedReconcile = false;
 
@@ -1079,7 +1092,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       path: '/api/threads',
       handle: (req, res) => {
         const fresh = /[?&]fresh=1\b/.test(req.url || '');
-        threadsNow(fresh).then((t) => json(res, 200, t), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
+        threadsNow(fresh).then((t) => json(res, 200, threadsWithHtml(t)), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
       },
     },
     {

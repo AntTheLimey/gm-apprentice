@@ -141,6 +141,12 @@
     box.setAttribute('aria-label', 'End of night');
     document.body.appendChild(box);
     btn.addEventListener('click', () => open(box.hidden));
+    // Escape closes it, as it closes the players' door (cold drive D9), focus back on its button; what is typed is kept
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !box || box.hidden) return;
+      open(false);
+      if (btn) btn.focus();
+    });
     box.addEventListener('click', (e) => {
       const t = e.target.closest('button');
       if (!t) return;
