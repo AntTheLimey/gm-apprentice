@@ -263,11 +263,14 @@
     if (!f) return;
     const d = RP.derived();
     const id = RP.nextId();
-    // `placements`: where the page counts each PC (the Stage's: a PC planned for a scene not up yet is there), so
-    // "+ <crew> at <scene>" brings the PCs its chip names
-    const positions = RP.placements ? RP.placements() : undefined;
+    // a crew's join only (`group`): `placements` counts a PC planned for a scene not up yet there (the Stage's), so
+    // "+ <crew> planned for <scene>" brings the PCs its offer names; a beat's or a name's join goes by where PCs stand
+    const positions = add.group && RP.placements ? RP.placements() : undefined;
     const j = FM.joinRows({ model: model(), derived: d, state: s, fight: f, add, idBase: id, positions });
     if (j.refused) { RP.note(j.refused, { id: `refused:${id}` }); return; }
+    // a crew only planned for a scene not up joins the fight, not the scene: its key stays out of the fight's groups, so
+    // the scene never reads as played (reached) for a fight that never ran there
+    if (add.group && planned(add.group)) j.groups = j.groups.filter((g) => g !== add.group);
     if (!j.rows.length && !j.tick.length && !j.groups.length) return;
     ui.addSay = j.once ? `${j.once} is one person: added once` : '';
     RP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carried(d), planned: Boolean(add.group || add.beat) });
@@ -326,6 +329,9 @@
   }
   const groupPcs = (key) => ((RP.groups().find((g) => g.key === key) || {}).pcs || []);
   const groupWho = (key) => groupPcs(key).map((p) => first(pcName(p))).join(', ');
+  // a group only planned for a scene not up yet (the Stage's): it reads "planned for <scene>", never "at"
+  const planned = (key) => Boolean((RP.groups().find((g) => g.key === key) || {}).planned);
+  const atWord = (key) => (planned(key) ? 'planned for' : 'at');
 
   // ------------------------------------------------------------------ turns
   const missingInit = (f) => f.rows.filter((r) => r.kind === 'pc' && r.in && !isNum(r.ini));
@@ -2424,11 +2430,11 @@
     // a night with no Plan (Task 8, P7): a place nobody stands at yet reads as the place alone, never "— · <place>", and a
     // group holding every PC is "the crew"
     const rec = Boolean(model().record);
-    const chip = (g) => (rec && !groupWho(g) ? esc(RP.groupLabel(g, d)) : `${esc(groupWho(g) || '—')} · ${esc(RP.groupLabel(g, d))}`);
+    const chip = (g) => (rec && !groupWho(g) ? esc(RP.groupLabel(g, d)) : `${esc(groupWho(g) || '—')} · ${planned(g) ? 'planned for ' : ''}${esc(RP.groupLabel(g, d))}`);
     const addWho = (k) => (rec && groupPcs(k).length && groupPcs(k).length === (model().pcs || []).length ? 'the crew' : groupWho(k));
     h += `<div class="fin"><span class="muted">In this fight:</span> ${(someone.length ? someone : inFight).map((g) => `<span class="gchip">${chip(g)}</span>`).join(' ')}</div>`;
     const others = RP.groups().filter((g) => !inFight.includes(g.key));
-    h += `<div class="fadd"><span class="muted">Add:</span> ${others.map((g) => `<button type="button" data-faddgroup="${esc(g.key)}">+ ${esc(addWho(g.key))} at ${esc(RP.groupLabel(g.key, d))}</button>`).join(' ')}`
+    h += `<div class="fadd"><span class="muted">Add:</span> ${others.map((g) => `<button type="button" data-faddgroup="${esc(g.key)}">+ ${esc(addWho(g.key))} ${atWord(g.key)} ${esc(RP.groupLabel(g.key, d))}</button>`).join(' ')}`
       + contingencyAdds(f, d)
       + `<span class="addname"><input id="fAddName" value="${esc(ui.addText)}" placeholder="anyone, by name" autocomplete="off" aria-label="Add anyone in the cast to the fight"><span class="fhits" id="fHits">${hitsHTML()}</span></span>`
       + `<input id="fAddCount" inputmode="numeric" autocomplete="off" maxlength="2" value="${esc(ui.addCount)}" aria-label="How many"><button type="button" id="fAddGo" title="${esc(addLabel())}">${esc(addLabel())}</button>`
@@ -2970,7 +2976,7 @@
       return true;
     }
     if (d.faddcast) { addTo({ cast: d.faddcast, count: 1 }); return true; }
-    if (d.faddgroup) { addTo({ group: d.faddgroup }, `${groupWho(d.faddgroup)} at ${RP.groupLabel(d.faddgroup)}`); return true; }
+    if (d.faddgroup) { addTo({ group: d.faddgroup }, `${groupWho(d.faddgroup)} ${atWord(d.faddgroup)} ${RP.groupLabel(d.faddgroup)}`); return true; }
     if (d.fspend !== undefined) {
       const offer = areaOffer(f);
       ui.spend[offer.key] = t.checked ? d.fspend : null;

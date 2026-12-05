@@ -526,6 +526,34 @@ describe('the run sheet runs a fight', { skip: browserSkip() }, () => {
       await click(page, '#dAll');
       const p = await settled(page);
       assert.strictEqual(await page.evaluate('document.querySelectorAll("#dFight").length'), 0, 'absent, not disabled');
+      // nor does the Stage's own start (no button calls it; another part could): refused, and said
+      assert.strictEqual(await page.evaluate(`window.StageFight.start(${q(run.model.beats[0].key)})`), false);
+      const after = await settled(page);
+      assert.ok(!after.fight, 'no fight');
+      assert.ok(after.notes.includes('This game system has no fight rows yet.'), after.notes.join(' | '));
+      assert.deepStrictEqual(after.errors, []);
+    });
+  });
+
+  // a contingency's "+ If:" brings its people, never PCs only planned for its scene (planned is not there: only the crew's
+  // own "+ … planned for" join counts a plan)
+  it('"+ If:" takes no PC planned for the contingency\'s scene; the crew\'s own offer says "planned for"', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await SP.openRunSheet(page, run);
+      const alarm = run.model.beats.find((b) => b.contingency);
+      assert.ok(alarm, 'the fixture has a contingency');
+      await SP.selectScene(page, alarm.key);
+      await click(page, '#dAll');
+      await until(page, 'p.details && p.details.crew.filter((c) => !c.comp).every((c) => c.here)');
+      let p = await SP.startFightHere(page, run.model.beats[0].key, { all: false, planned: false });
+      assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [false, false], 'nobody stands at the fight');
+      const offers = await page.evaluate('Array.from(document.querySelectorAll("#side [data-faddgroup]"), (b) => b.textContent)');
+      assert.strictEqual(offers.length, 1, offers.join(' | '));
+      assert.match(offers[0], /planned for Tallow Alarm/);
+      await click(page, '#side [data-faddbeat]');
+      p = await until(page, 'p.fight.rows.some((r) => r.note === "Creatures/Rime Imp.md")');
+      assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [false, false], 'the If brought no PC');
       assert.deepStrictEqual(p.errors, []);
     });
   });
@@ -570,6 +598,7 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
     await withPage({ width: 1449, height: 762 }, async (page) => {
       const { p } = await fightOn(page, run);
       assert.strictEqual(rowOf(p, WOLF).in, false, 'benched');
+      assert.ok(p.notes.some((n) => n.includes("Frost Wolf waits on the bench: their cue hasn't come.")), p.notes.join(' | '));
       assert.ok(!p.view || !JSON.stringify(p.view).includes('Stranger 5'), 'no extra unseen row');
       const btn = '#fightCut [data-faddcast]';
       assert.match(await page.evaluate(`document.querySelector(${q(btn)}).textContent`), /Add Frost Wolf to the fight/);

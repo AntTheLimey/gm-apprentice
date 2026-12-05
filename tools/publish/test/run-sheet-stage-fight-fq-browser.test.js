@@ -182,7 +182,8 @@ describe('a Stage Fight is one start action (PRENTICE M2)', { skip: browserSkip(
       const sent = await page.evaluate('window.__sent');
       const starts = sent.filter((a) => a.type === 'fightStart');
       assert.strictEqual(starts.length, 1, `one start: ${q(sent.map((a) => a.type))}`);
-      assert.deepStrictEqual(starts[0].panel, { group: run.yard.key, place: YARD, downs: 0 }, 'the panel rides on the start, with the take-downs this page saw');
+      // `companions`: the party's companions, so the PC plan the panel spends places them as ▶ does
+      assert.deepStrictEqual(starts[0].panel, { group: run.yard.key, place: YARD, downs: 0, companions: run.model.companions.map((c) => c.note) }, 'the panel rides on the start, with the take-downs this page saw');
       assert.ok(!sent.some((a) => a.type === 'openPanel'), `no separate openPanel: ${q(sent.map((a) => a.type))}`);
       assert.strictEqual((await serverState(run)).panels[run.yard.key].open, true, 'the place is up');
       assert.ok((await view(run)).panels[0].order, 'with the order');

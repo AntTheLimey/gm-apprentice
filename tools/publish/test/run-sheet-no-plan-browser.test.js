@@ -188,8 +188,9 @@ describe('a night played from the record, on the run sheet', { skip: browserSkip
     });
   });
 
-  // a fight counts a PC where the crew row does: standing at a scene, else planned for one not up yet (a bug found
-  // porting these: a scene made at the table, its crew only planned, read as nobody's)
+  // Fight here puts a scene's panel up and spends its PC plan as ▶ does: the crew planned there stands there, for the
+  // chip and the players' screen alike (a bug found porting these: the chip read the place alone, or the crew there while
+  // the players saw nobody)
   it('Fight here at the Salt Inn ticks the crew in once', async () => {
     const run = await startRec();
     await withPage({ width: 1449, height: HEIGHT }, async (page) => {
@@ -201,8 +202,16 @@ describe('a night played from the record, on the run sheet', { skip: browserSkip
       assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [true, true, true, true], 'the four stand there');
       const chips = await page.evaluate('Array.from(document.querySelectorAll("#side .fin .gchip"), (c) => c.textContent)');
       assert.strictEqual(chips.length, 1, `one chip: ${chips.join(' | ')}`);
-      assert.match(chips[0], /Joss, Mirren, Pell, Yarrow/);
+      assert.match(chips[0], /^Joss, Mirren, Pell, Yarrow · The Salt Inn$/);
       assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#side [data-faddgroup]"), (b) => b.textContent)'), [], 'nobody left to add');
+      // the plan is spent: they stand there, and the players' panel shows them
+      const st = await stateOf(run);
+      assert.deepStrictEqual(st.scenes[key].pcs, [], 'the plan is spent');
+      for (const r of p.fight.rows.filter((x) => x.kind === 'pc')) assert.strictEqual(st.positions[r.note] && st.positions[r.note].beat, key, r.note);
+      const v = await view(run);
+      assert.strictEqual(v.panels.length, 1);
+      assert.strictEqual(v.panels[0].pcs.length, 4, 'the players see the crew at the fight');
+      assert.ok(!(await page.evaluate('document.body.innerText')).includes('placed nowhere'), 'no stranded note');
       assert.deepStrictEqual((await probe(page)).errors, []);
     });
   });
@@ -220,13 +229,19 @@ describe('a night played from the record, on the run sheet', { skip: browserSkip
       assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [false, false, false, false], 'nobody stands there');
       const adds = await page.evaluate('Array.from(document.querySelectorAll("#side [data-faddgroup]"), (b) => b.textContent)');
       assert.strictEqual(adds.length, 1, `the crew offered once: ${q(adds)}`);
-      assert.match(adds[0], /Salt Inn/);
+      // not up, the Salt Inn holds the crew's plan, not the crew: the offer says so
+      assert.strictEqual(adds[0], '+ the crew planned for The Salt Inn');
       const chips = await page.evaluate('Array.from(document.querySelectorAll("#side .fin .gchip"), (c) => c.textContent)');
       assert.ok(chips.every((c) => !c.startsWith('—')), `no empty chip: ${chips.join(' | ')}`);
       await SP.tap(page, '#side [data-faddgroup]');
       await until(page, 'p.fight && p.fight.rows.filter((r) => r.kind === "pc" && r.in).length === 4');
       const after = await page.evaluate('Array.from(document.querySelectorAll("#side .fin .gchip"), (c) => c.textContent)');
       assert.strictEqual(after.filter((c) => /Joss/.test(c)).length, 1, `the crew once: ${after.join(' | ')}`);
+      assert.ok(after.some((c) => c === 'Joss, Mirren, Pell, Yarrow · planned for The Salt Inn'), after.join(' | '));
+      // the crew joined the fight, not the scene: the Salt Inn is not among the fight's places (it never ran there)
+      const st = await stateOf(run);
+      const inn = Object.keys(st.scenes).find((k) => st.scenes[k].name === 'The Salt Inn');
+      assert.ok(!st.fight.groups.includes(inn), q(st.fight.groups));
       assert.ok(after.every((c) => !c.startsWith('—')), `no empty chip: ${after.join(' | ')}`);
       assert.deepStrictEqual((await probe(page)).errors, []);
     });

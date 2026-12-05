@@ -92,10 +92,11 @@
     const b = list(model && model.beats).find((x) => x.key === pos.beat);
     return b && list(b.spots).length > 1 && pos.spot ? pos.spot : pos.beat;
   }
-  // the scene a note is planned for (a scene not up yet holds its planned PCs), if any
+  // the scene not up a note is planned for, if any (putting a scene up spends its plan: stage-state.js spendPlan)
   function plannedAt(state, note) {
     const all = (state && state.scenes) || {};
-    return Object.keys(all).find((k) => all[k] && list(all[k].pcs).includes(note)) || null;
+    const panels = (state && state.panels) || {};
+    return Object.keys(all).find((k) => all[k] && list(all[k].pcs).includes(note) && !(panels[k] && panels[k].open === true)) || null;
   }
   const isHere = (model, state, v, note) => (v.up ? standsAt(model, state, note) === v.key : list(v.planned).includes(note));
   const placedHere = (model, state, v) => list(model && model.pcs).map((p) => p.note).filter((n) => isHere(model, state, v, n));

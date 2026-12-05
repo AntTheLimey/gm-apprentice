@@ -45,39 +45,39 @@
   const N = PC.names(() => SP.model());
   const { armBtn, armed } = PC.createArm({ ui, update });
   const cueHTML = (b, a, inWho) => PC.cueHTML(SP.state(), N.nameOf, b, a, inWho);
-  // Where each PC is for the fight, by the Stage's placement rule (the crew row's): standing at a scene, else planned for
-  // one not up yet (stage-points.js). A note -> group key map, as fight-math's joinRows takes `positions`.
-  function placements() {
+  // A PC placed nowhere and planned for a scene not up yet (stage-points.js): the crew row's "else planned for" rule. One
+  // standing anywhere, or set off (an older save's `off`), is not planned anywhere for the fight.
+  function plannedOnly(note) {
     const SPt = window.StagePoints;
-    const m = SP.model();
     const s = SP.state();
+    if (!SPt || !s) return null;
+    const pos = (s.positions || {})[note];
+    if (pos) return null;
+    return SPt.plannedAt(s, note);
+  }
+  // Where each planned PC is for the crew's join ("+ the crew planned for X"): a note -> group key map, as fight-math's
+  // joinRows takes `positions`. Everyone else goes by where they stand (the state's positions).
+  function placements() {
     const out = {};
-    if (!SPt || !m || !s) return out;
-    for (const p of m.pcs || []) {
-      const at = SPt.standsAt(m, s, p.note) || SPt.plannedAt(s, p.note);
-      if (at) out[p.note] = at;
-    }
+    for (const p of (SP.model() || {}).pcs || []) { const k = plannedOnly(p.note); if (k) out[p.note] = k; }
     return out;
   }
-  // The groups the fight reads (its chips, "+ the crew at …"): the panels' groups, with a PC planned for a scene not up
-  // yet counted at that scene, a Plan scene's or one made at the table alike (a fight sees the crew where the crew row does)
+  // The groups the fight reads (its chips, "+ the crew at …"): the panels' groups, and a scene not up yet with a crew
+  // planned for it, marked `planned` (it says "planned for", never that they are there: the players' screen shows them
+  // nowhere). A scene put up, by ▶ or by Fight here, has spent its plan, so its crew stands there.
   function groups() {
-    const m = SP.model();
-    const s = SP.state();
-    const out = PC.groups(m, s).map((g) => ({ ...g, pcs: (g.pcs || []).slice() }));
-    const SPt = window.StagePoints;
-    if (!SPt || !m || !s) return out;
-    for (const p of m.pcs || []) {
-      if (SPt.standsAt(m, s, p.note)) continue;
-      const k = SPt.plannedAt(s, p.note);
+    const out = PC.groups(SP.model(), SP.state());
+    for (const p of (SP.model() || {}).pcs || []) {
+      const k = plannedOnly(p.note);
       if (!k) continue;
       let g = out.find((x) => x.key === k);
+      if (g && !g.planned) continue; // a crew standing there is the group; the plan waits for the scene to go up
       if (!g) {
         const dot = k.indexOf('.');
-        g = { key: k, beat: dot > 0 ? k.slice(0, dot) : k, spot: dot > 0 ? k : null, pcs: [] };
+        g = { key: k, beat: dot > 0 ? k.slice(0, dot) : k, spot: dot > 0 ? k : null, pcs: [], planned: true };
         out.push(g);
       }
-      if (!g.pcs.includes(p.note)) g.pcs.push(p.note);
+      g.pcs.push(p.note);
     }
     return out;
   }

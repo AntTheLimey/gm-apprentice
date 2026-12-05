@@ -93,6 +93,8 @@
     if (!SP.state() || !SP.model()) return false;
     if (SP.state().fight) { SP.note('A fight is running already.', { id: 'stage-fight-running' }); return false; }
     const model = SP.model();
+    // a system with no fight rows (rules.fights false) has no fight to start, whoever asks (the details draw no button)
+    if (!(model.rules && model.rules.fights)) { SP.note('This game system has no fight rows yet.', { id: 'stage-fight-none' }); return false; }
     const d = SP.derived();
     const w = who(key);
     // who can be seen at the scene as `who` read it (stage-state.js seenPrint): the reducer works it out again and refuses
@@ -115,7 +117,8 @@
     const S = window.RunSheetShow;
     const asked = isObj(SP.state().panels) ? SP.state().panels[key] : null;
     // `downs`: the take-downs this page has seen of it, so the server keeps down one taken down since (Sol review, C1)
-    const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place, downs: S.downsOf(asked) } : null;
+    // `companions`: which notes are the party's companions, so the plan the panel spends places them as ▶ does
+    const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place, downs: S.downsOf(asked), companions: list(model.companions).map((c) => c.note) } : null;
     const begin = { type: 'fightStart', beat: beatOf(key), scene: key, scenePrint, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) };
     SP.dispatch(begin);
     const f = SP.state().fight;
@@ -123,6 +126,7 @@
     const skipped = [];
     const joined = [];
     const hiddenNow = [];
+    const benched = [];
     // someone the scene's beat names in an arrival cue ("Arriving, start of round 3") joins benched, as the planned foes do
     const beat = begin.beat ? list(d.beats).find((b) => b.key === begin.beat) : null;
     const arriving = new Set(list(beat && beat.arrivals).flatMap((a) => list(a.people)));
@@ -143,6 +147,7 @@
       }
       if (rows) joined.push(...rows.map((r) => r.id));
       else skipped.push(name);
+      if (rows && arriving.has(p.note)) benched.push(name);
     }
     // combatants only (Sol FS review, Minor): a Lair action row is no one, and each copy goes by the name the fight screen
     // gives it ("Lucan Grey 2"), by fight-math's gmName over the fight as it stands after every join
@@ -155,7 +160,7 @@
     // short (fix wave FV, C9: sixteen names ran to two lines over the page): how many, the names on demand; who was left
     // out is said in full, as that asks something of the GM
     const n = names.length;
-    SP.note(`Fight at ${title}: ${n ? `${n} in` : 'nobody yet in'}.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}${hiddenNow.length ? ` Hidden or taken off the scene meanwhile, left out: ${hiddenNow.join(', ')}.` : ''}`,
+    SP.note(`Fight at ${title}: ${n ? `${n} in` : 'nobody yet in'}.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}${hiddenNow.length ? ` Hidden or taken off the scene meanwhile, left out: ${hiddenNow.join(', ')}.` : ''}${benched.length ? ` ${benched.join(', ')} ${benched.length > 1 ? 'wait' : 'waits'} on the bench: their cue hasn't come.` : ''}`,
       // `of`: the start's own action, so a start the server refuses takes this notice away (PRENTICE FE review, M2)
       { id: `stage-fight:${id}`, more: n ? names.join(', ') : '', of: begin.id });
     // the fight view takes it from here (gm-fight.js): the two-window race note, the cut at its top, focus on the first
