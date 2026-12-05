@@ -277,7 +277,7 @@
     // there, a fight runs there or it is on the players' screen. PCs only planned for it go with it (they stand nowhere
     // yet); a companion left there alone goes too (#982, as unplace). The scene, its beat (improvised entry, a typed place's
     // `pn-` entry included) and what hangs on it go; a fight's lines stay. Never a prep scene.
-    sceneDelete(s, a) {
+    sceneDelete(s, a, at) {
       if (!str(a.key)) return;
       const key = a.key;
       const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
@@ -289,7 +289,12 @@
       if (f && (f.beat === key || f.scene === key || (Array.isArray(f.groups) && f.groups.includes(key))
         || (isObj(f.backdrop) && (f.backdrop.place === key || f.backdrop.group === key))
         || (Array.isArray(f.rows) && f.rows.some((r) => isObj(r) && r.group === key)))) no('Not deleted: a fight is running there. End it first.');
-      if (isUp(s, key)) no('Not deleted: it is on the players\' screen. Take it down first.');
+      // up as the players see it (show.js panelUpNow, visibleGroups' rule): a panel All off or hidden is not up
+      if (Show.panelUpNow(s, key)) no('Not deleted: it is on the players\' screen. Take it down first.');
+      // played tonight (a PC stood there, a fight ran there, or it stayed up past the grace time, derive's rule): the
+      // record keeps it. `a.graceMs` is the vault's grace time as the page knows it; an older page's action, the default.
+      const graceMs = Number.isFinite(a.graceMs) && a.graceMs >= 0 ? a.graceMs : Show.GRACE_MS;
+      if ((isObj(s.visited) && s.visited[key]) || Show.sceneRan(s, key, at, graceMs)) no('Not deleted: the party has been there tonight; it stays in the record.');
       delete s.scenes[key];
       if (H) H.unimprovise(s, { key });
     },

@@ -10,6 +10,9 @@ const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
+const fs = require('node:fs');
+const path = require('node:path');
+const YAML = require('yaml');
 
 const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
 const S = `(${PROBE}).scenes`;
@@ -23,9 +26,17 @@ after(async () => {
   for (const d of made) removeFixture(d);
 });
 
-async function start() {
+// `grace`: the vault's grace time in seconds (vault.run_sheet.counts_after_seconds): 60 so ▶ then ■ by hand is a flick,
+// 0 so anything put up has been played
+async function start({ grace } = {}) {
   const vault = copyFixture('run-sheet-coc');
   made.push(vault);
+  if (grace !== undefined) {
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: grace } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+  }
   const picked = pickSession(listSessions(vault), 'Session 01 - Fog Bound', vault);
   assert.ok(picked.session, picked.error);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party: PARTY, deps: { delayMs: 20, log: () => {} } });
@@ -130,7 +141,7 @@ describe('making and removing scenes (Task 7)', { skip: browserSkip() }, () => {
   });
 
   it('StageScenes.remove refuses while it is up, and deletes it once down', async () => {
-    const run = await start();
+    const run = await start({ grace: 60 });
     await withPage({}, async (page) => {
       await open(page, run);
       await typeScene(page, 'The Old Mill');
@@ -141,7 +152,7 @@ describe('making and removing scenes (Task 7)', { skip: browserSkip() }, () => {
       const no = await page.evaluate(`window.StageScenes.remove(${q(key)})`);
       assert.strictEqual(no.ok, false);
       assert.match(no.say, /players' screen/);
-      assert.ok((await page.evaluate(PROBE)).notes.some((n) => /players' screen/.test(n)), 'the page says why');
+      assert.ok(!(await page.evaluate(PROBE)).notes.some((n) => /players' screen/.test(n)), 'remove only answers: its caller says it');
       assert.ok((await page.evaluate(PROBE)).scenes.rows.some((r) => r.key === key), 'still there');
       await tap(page, `[data-down=${q(key)}]`);
       await page.waitFor(`${S}.rows.some((r) => r.key === ${q(key)} && !r.up)`);
@@ -158,26 +169,75 @@ describe('making and removing scenes (Task 7)', { skip: browserSkip() }, () => {
     });
   });
 
-  // The ⋯ menu and its Delete are Task 5's (stage-details.js, #dMore / #dDelete); until that lands this test skips.
-  it('⋯ Delete asks twice and removes it', async (t) => {
-    const run = await start();
+  // The ⋯ menu and its Delete are Task 5's (stage-details.js, #dMore / #dDelete); a refusal is said in place (#dDeleteSay).
+  it('⋯ Delete asks twice and removes it', async () => {
+    const run = await start({ grace: 60 });
     await withPage({}, async (page) => {
       await open(page, run);
       await typeScene(page, 'The Old Mill');
       await page.waitFor(`!!${S}.sel`);
       const key = (await page.evaluate(PROBE)).scenes.sel;
       await settled(page);
-      if (!(await page.evaluate('!!document.querySelector("#dMore")'))) { t.skip('needs Task 5\'s ⋯ menu (#dMore, #dDelete)'); return; }
       await tap(page, '#dMore');
       await page.waitFor('!!document.querySelector("#dDelete")');
       await tap(page, '#dDelete');
       await settled(page);
       assert.ok((await page.evaluate(PROBE)).scenes.rows.some((r) => r.key === key), 'one click only asks');
-      await page.waitFor('!!document.querySelector("#dDelete")');
+      assert.match(await page.evaluate('document.getElementById("dDelete").textContent'), /Click again/);
       await tap(page, '#dDelete');
       await page.waitFor(`!${S}.rows.some((r) => r.key === ${q(key)})`);
       await settled(page);
       assert.strictEqual((await server(run)).scenes[key], undefined);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
+
+  it('⋯ Delete on a scene that is up, or was played tonight, says why in place and keeps it', async () => {
+    const run = await start({ grace: 0 });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await typeScene(page, 'The Old Mill');
+      await page.waitFor(`!!${S}.sel`);
+      const key = (await page.evaluate(PROBE)).scenes.sel;
+      const twice = async () => {
+        await tap(page, '#dMore');
+        await page.waitFor('!!document.querySelector("#dDelete")');
+        await tap(page, '#dDelete');
+        await page.waitFor('/Click again/.test(document.getElementById("dDelete").textContent)');
+        await tap(page, '#dDelete');
+        await page.waitFor('!!document.getElementById("dDeleteSay")');
+        return page.evaluate('document.getElementById("dDeleteSay").textContent');
+      };
+      await tap(page, '#dUp');
+      await page.waitFor(`${S}.rows.some((r) => r.key === ${q(key)} && r.up)`);
+      assert.match(await twice(), /players' screen/);
+      await tap(page, '#dDown');
+      await page.waitFor(`${S}.rows.some((r) => r.key === ${q(key)} && !r.up)`);
+      assert.match(await twice(), /the party has been there tonight; it stays in the record/);
+      await settled(page);
+      assert.ok((await server(run)).scenes[key], 'kept');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).notes.filter((n) => /Not deleted/.test(n)), [], 'said in place, not as a page note');
+    });
+  });
+
+  // Escape (my call): the text stays in the box and nothing is made; Enter or + makes it, ✕-ing it is the GM's to do.
+  it('Escape in the box keeps the text and makes nothing', async () => {
+    const run = await start();
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, '#sceneNew');
+      await page.type('The Old Mill');
+      await page.key('Escape');
+      await settled(page);
+      assert.strictEqual(await page.evaluate('document.getElementById("sceneNew").value'), 'The Old Mill');
+      const p = await page.evaluate(PROBE);
+      assert.strictEqual(p.scenes.sel, null);
+      assert.ok(!p.scenes.rows.some((r) => r.made === 'table'), 'nothing made');
+      assert.ok(!Object.keys((await server(run)).scenes || {}).length);
+    });
+  });
+
+  // Picking a suggestion by ArrowDown/Enter is not tested: headless Chrome draws no datalist popup, so ArrowDown never
+  // highlights one (checked 2026-12-05: "The" + ArrowDown + Enter made a scene named "The"). Typing a place's full name,
+  // which is what the suggestion fills in, is the test above.
 });

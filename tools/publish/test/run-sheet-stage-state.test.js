@@ -530,14 +530,64 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     assert.match(say, /fight/);
   });
 
+  // one clock for a flick: up and down inside the grace time
+  const at0 = Date.parse('2026-12-04T19:00:00.000Z');
+  const sec = (n) => new Date(at0 + n * 1000).toISOString();
+  const atT = (s, a, t) => RS.reduce(s, { id: `a${++n}`, ...a }, sec(t));
+
   it('sceneDelete refuses a scene up', () => {
-    const s = act(made(), { type: 'sceneUp', key: KEY });
-    const say = refused(() => act(s, { type: 'sceneDelete', key: KEY }));
+    const s = atT(made(), { type: 'sceneUp', key: KEY }, 0);
+    const say = refused(() => atT(s, { type: 'sceneDelete', key: KEY }, 1));
     assert.match(say, /players' screen/);
-    // taken down, it goes
-    const t = act(act(s, { type: 'sceneDown', key: KEY }), { type: 'sceneDelete', key: KEY });
+    // taken down inside the grace time (a flick), it goes
+    const t = atT(atT(s, { type: 'sceneDown', key: KEY }, 2), { type: 'sceneDelete', key: KEY }, 3);
     assert.strictEqual(t.scenes[KEY], undefined);
     assert.strictEqual(t.panels[KEY], undefined, 'its panel entry goes too');
+  });
+
+  // off means off (review I2): the players' own rule, show.js panelUpNow, not the panel's `open` alone
+  it('sceneDelete: a panel All off or hidden is not up; a visible one is', () => {
+    let s = atT(made(), { type: 'sceneUp', key: KEY }, 0);
+    s = atT(s, { type: 'panelPart', group: KEY, part: 'all', on: false }, 1);
+    assert.strictEqual(s.panels[KEY].open, true, 'still open, but All off');
+    const t = atT(s, { type: 'sceneDelete', key: KEY }, 2);
+    assert.strictEqual(t.scenes[KEY], undefined, 'All off: deleted');
+    let h = atT(made(), { type: 'sceneUp', key: KEY }, 0);
+    h = atT(h, { type: 'hideBeat', group: KEY }, 1);
+    assert.strictEqual(atT(h, { type: 'sceneDelete', key: KEY }, 2).scenes[KEY], undefined, 'hidden: deleted');
+    const v = atT(made(), { type: 'sceneUp', key: KEY }, 0);
+    assert.match(refused(() => atT(v, { type: 'sceneDelete', key: KEY }, 1)), /players' screen/, 'visible: refused');
+  });
+
+  // a scene played tonight stays in the record (review I1)
+  it('sceneDelete refuses a scene the party has been at tonight', () => {
+    const been = /the party has been there tonight; it stays in the record/;
+    // up past the grace time, then down
+    let s = atT(made(), { type: 'sceneUp', key: KEY }, 0);
+    s = atT(s, { type: 'sceneDown', key: KEY }, 10);
+    assert.match(refused(() => atT(s, { type: 'sceneDelete', key: KEY }, 11)), been);
+    // the vault's grace time, as the page sends it: 3 s up is play under a 1 s grace, a flick under the default 5 s
+    let g = atT(made(), { type: 'sceneUp', key: KEY }, 0);
+    g = atT(g, { type: 'sceneDown', key: KEY }, 3);
+    assert.match(refused(() => atT(g, { type: 'sceneDelete', key: KEY, graceMs: 1000 }, 4)), been);
+    assert.strictEqual(atT(g, { type: 'sceneDelete', key: KEY }, 4).scenes[KEY], undefined);
+    // a PC stood there and left
+    let v = atT(made(), { type: 'move', pc: ADA, to: { beat: KEY, spot: null, title: 'The Old Mill' } }, 0);
+    v = atT(v, { type: 'move', pc: ADA, to: 'off' }, 1);
+    assert.ok(v.visited[KEY]);
+    assert.match(refused(() => atT(v, { type: 'sceneDelete', key: KEY }, 2)), been);
+    // a fight ran there and ended
+    let f = made();
+    f.fights = [{ id: 'old', scene: KEY, beat: null, rows: [] }];
+    assert.match(refused(() => atT(f, { type: 'sceneDelete', key: KEY }, 2)), been);
+  });
+
+  it('sceneDelete refuses a fight with the scene behind a panel or a row in its group', () => {
+    for (const fight of [{ backdrop: { place: KEY } }, { backdrop: { group: KEY } }, { rows: [{ group: KEY, note: GILT }] }]) {
+      const s = made();
+      s.fight = { id: 'f', beat: 'b-else', scene: 'b-else', groups: ['b-else'], rows: [], ...fight };
+      assert.match(refused(() => act(s, { type: 'sceneDelete', key: KEY })), /fight/, JSON.stringify(fight));
+    }
   });
 
   it('sceneDelete on a scene with PCs only planned there deletes it and they are on no scene', () => {

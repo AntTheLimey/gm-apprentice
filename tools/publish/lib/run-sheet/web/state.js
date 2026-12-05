@@ -1043,9 +1043,7 @@
 
     // A scene was played when its panel stayed up past the grace time (spec 5.8: a flick is not play) or a fight ran there.
     // One rule for a beat's own panel and a hub place's.
-    const fightAt = (k) => Boolean(state.fight && (state.fight.scene === k || (state.fight.groups || []).includes(k)))
-      || (state.fights || []).some((f) => f && f.scene === k);
-    const sceneRan = (k) => fightAt(k) || Show.stayedUp(state, k, now, graceMs);
+    const sceneRan = (k) => Show.sceneRan(state, k, now, graceMs);
 
     // a beat is reached if it is visited, marked, fired or stopped in, or its scene ran (above); a note filed under it is
     // not play there (One run sheet, Task 5: a note goes under the selected scene, and selecting a scene is not playing it)

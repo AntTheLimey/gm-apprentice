@@ -399,8 +399,8 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
       assert.deepStrictEqual(await page.evaluate('window.__removed'), [], 'one click only asks');
       await tap(page, '#dDelete');
       assert.deepStrictEqual(await page.evaluate('window.__removed'), [key]);
-      // refused: the reason is said
-      await page.waitFor('(JSON.parse(document.body.dataset.probe || "null") || { notes: [] }).notes.includes("A PC stands there: move them first.")');
+      // refused: the reason is said in place, beside ⋯ (Task 7 fix round 1: remove only answers)
+      await page.waitFor('(document.getElementById("dDeleteSay") || {}).textContent === "A PC stands there: move them first."');
     });
   });
 
