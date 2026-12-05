@@ -377,6 +377,18 @@ test('xp: the whole number in the cell is replaced (0000 to 5, 6500 (lvl 7) +300
   assert.match(row(noted.text, /^\| XP /), /\| 6800 \(level 7\) \|/);
 });
 
+// Final review round 2: a cell holding a link, or anything but a plain number with an optional note after it, is left
+// alone with the warning: `[[Level 2|6500]]` had xp=5 written into the link's target.
+test('xp: a link or other markup around the number is left alone, with the warning', async () => {
+  for (const cell of ['[[Level 2|6500]]', '[6500](x.md)', '<b>6500</b>', 'about 6500']) {
+    const r = await run(BRANNOC.replace('| XP | 6500 |', `| XP | ${cell} |`), ['xp=5']);
+    assert.match(r.out, /no writable XP row on this sheet: xp left alone/, `${cell}: ${r.out}`);
+    assert.deepEqual(r.writes, [], cell);
+  }
+  const bold = await run(BRANNOC.replace('| XP | 6500 |', '| XP | **6500** (lvl 7) |'), ['xp=+300']);
+  assert.match(row(bold.text, /^\| XP /), /\| \*\*6800\*\* \(lvl 7\) \|/);
+});
+
 test('xp: a bad value, words in the cell, or no XP row write nothing', async () => {
   const bad = await run(BRANNOC, ['xp=-5']);
   assert.equal(bad.code, 1);

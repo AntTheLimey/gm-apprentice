@@ -222,6 +222,9 @@ const awardKey = (key, row, label) => ({
     // only an empty cell or a dash counts as 0; a word (N/A, None, No) is words: left alone, as any other
     const now = readNumber(found.raw, false);
     if (now.other) return null;
+    // only a plain number (bold or not) with an optional note after it is written (final review round 2): a link, a tag or
+    // words before the number leave the cell alone, as `[[Level 2|6500]]` had xp=5 written into the link's target
+    if (!now.blank && !/^\s*(\*\*|__)?\d+(\*\*|__)?(\s+[^[\]<>]*)?\s*$/.test(String(found.raw))) return null;
     const from = now.blank ? 0 : now.value;
     const to = add ? from + n : n;
     if (!Number.isSafeInteger(to)) throw new SheetSetError(`${key}: ${from} + ${n} is too large`);
