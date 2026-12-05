@@ -61,7 +61,7 @@
       const link = (p) => `<a class="lk" data-note="${esc(p)}">${esc(P.nameOf(p))}</a>`;
       const sched = lead.scheduleHtml || (lead.schedule || []).map(esc);
       const people = (lead.people || []).map(link).join(' · ');
-      const body = `<p class="tclock"><b>${esc(lead.title)}</b>${lead.place ? ` <span class="tat">at ${link(lead.place)}</span>` : ''}</p>`
+      const body = `<p class="tclock"><b>${html(lead.titleHtml, lead.title)}</b>${lead.place ? ` <span class="tat">at ${link(lead.place)}</span>` : ''}</p>`
         + (people ? `<p class="tsub">People</p><p>${people}</p>` : '')
         + ((lead.hits || []).length ? `<p class="tsub">What could hit this</p><p>${lead.hits.map(link).join(' · ')}</p>` : '')
         + (sched.length ? `<p class="tsub">Schedule</p><ul>${sched.map((x) => `<li>${x}</li>`).join('')}</ul>` : '')

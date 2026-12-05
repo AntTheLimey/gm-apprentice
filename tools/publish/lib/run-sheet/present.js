@@ -145,6 +145,7 @@ function present(model, { index }) {
     if (Array.isArray(cu.intentions)) cu.intentionsHtml = cu.intentions.map((t) => toHtml(t, index, { inline: true }));
     if (cu.lead) {
       addHtml(cu.lead, ['md'], index, false);
+      if (typeof cu.lead.title === 'string') cu.lead.titleHtml = toHtml(cu.lead.title, index, { inline: true });
       if (Array.isArray(cu.lead.schedule)) cu.lead.scheduleHtml = cu.lead.schedule.map((t) => toHtml(t, index, { inline: true }));
     }
     for (const c of r.cards || []) for (const it of c.items || []) addHtml(it, ['md'], index, true);
