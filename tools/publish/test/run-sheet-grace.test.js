@@ -378,7 +378,8 @@ describe('an improvised scene counts as played only by the one test (final revie
     const s = play([[0, typed]]);
     const m = log(s, 60);
     assert.deepStrictEqual(lines(m, 'Improvised beats'), []);
-    assert.match(m.get('Scenes made at the table, not saved') || '', /Untouched Gallery/);
+    // round 2: the unsaved entry carries the typed place, so wrap-up still offers the Place with the Scene
+    assert.deepStrictEqual(lines(m, 'Scenes made at the table, not saved'), ['- Untouched Gallery; a new place']);
   });
   it('up 2 s: not played; up 6 s: played', () => {
     const flash = play([[0, typed], [1, { type: 'openPanel', group: 'pn-ug' }], [3, { type: 'closePanel', group: 'pn-ug' }]]);

@@ -275,6 +275,9 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     const at = key.includes('.spot.') ? ' at its place' : '';
     if (typeof sc.savedTo === 'string' && sc.savedTo) parts.push(`already a note, update it${at}: ${one(sc.savedTo)}`);
     if (typeof sc.place === 'string' && sc.place) parts.push(`place: ${/\.md$/i.test(sc.place) ? link(sc.place) : one(sc.place)}`);
+    // a scene typed by name is a place typed tonight too (final review round 2): said here, so wrap-up offers the Place
+    // with the Scene even when the scene was never played (no `New place:` line under Improvised beats then)
+    else if ((Array.isArray(state.improvised) ? state.improvised : []).some((i) => i && i.key === key && i.newPlace === true)) parts.push('a new place');
     const people = pkg(sc.people).map((p) => (hidden.has(p) ? `${p} (hidden)` : p));
     if (people.length) parts.push(`people: ${people.join(', ')}`);
     if (pkg(sc.pcs).length) parts.push(`PCs: ${pkg(sc.pcs).join(', ')}`);

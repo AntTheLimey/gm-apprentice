@@ -83,8 +83,9 @@ by reading each note. A scene listed as "already a note, update it"
 "<its place>"` when it says "at its place"), the people
 not marked hidden also in `unhide`, and `--replace-backdrop` when it
 lists a backdrop (the one set at the table wins).
-A scene there with no `place:` whose name a `- New place: <name>`
-line under `Improvised beats` also gives is a typed new scene: offer
+A scene there with no `place:` that says `a new place` (or whose name
+a `- New place: <name>` line under `Improvised beats` also gives) is a
+typed new scene: offer
 it as one entry, the place as a Place note and the scene as a Scene
 note set there. On a yes: step 4's `--type location` block for the
 place first, then the scene's `scene-new` (with the `--step-name`

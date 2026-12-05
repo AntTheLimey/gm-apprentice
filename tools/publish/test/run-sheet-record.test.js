@@ -148,7 +148,8 @@ describe('the Table Log writer', () => {
     const t = sectionsOf(body(s));
     // changed on purpose by the final review (Important 1): typed and never visited or up, it is an idea, not play
     assert.strictEqual(t.get('Improvised beats').trim(), '');
-    assert.strictEqual(t.get('Scenes made at the table, not saved').trim(), '- The Old Mill');
+    // round 2: it says it is a new place, for wrap-up's Scene plus Place offer
+    assert.strictEqual(t.get('Scenes made at the table, not saved').trim(), '- The Old Mill; a new place');
     // deleted, it leaves neither line, nor its Log line
     const key = Object.keys(s.scenes)[0];
     const g = sectionsOf(body(run([{ type: 'sceneDelete', key }], s)));

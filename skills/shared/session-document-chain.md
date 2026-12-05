@@ -235,7 +235,8 @@ Every section is a bulleted list (links where a note exists) except
 16. `Handouts handed over`
 17. `Scenes made at the table, not saved`: one bullet a scene made at the
     table (`made: table`) and never saved to the vault, with its package:
-    place, people (`(hidden)` marked), PCs placed, things, backdrop
+    place (or `a new place` for one typed by name), people (`(hidden)`
+    marked), PCs placed, things, backdrop
 18. `Log`: bullets, `- HH:MM text`
 19. `Loot`: bullets, `- [[Item]] to [[Who]]`; the run sheet no longer
     fills it (wrap-up takes loot from the Play Notes), but an older log
