@@ -84,16 +84,16 @@
   }
   // a touchpoint as a point (words led by the PC's short name), so the run sheet's own row draws it
   const tpPoint = (t) => ({ key: t.key, text: `${t.name}: ${t.text}`, textHtml: `<b>${PC.esc(t.name)}</b> ${t.textHtml || PC.esc(t.text)}` });
-  // The PCs placed at a scene: standing there when it is up, else planned for it (stage-details.js's own rule).
-  function placedHere(model, state, v) {
-    const stand = (note) => {
-      const pos = ((state && state.positions) || {})[note];
-      if (!pos || pos.off || !pos.beat) return null;
-      const b = list(model && model.beats).find((x) => x.key === pos.beat);
-      return b && list(b.spots).length > 1 && pos.spot ? pos.spot : pos.beat;
-    };
-    return list(model && model.pcs).map((p) => p.note).filter((n) => (v.up ? stand(n) === v.key : list(v.planned).includes(n)));
+  // The one placement rule (stage-details.js asks it too): the scene key a note stands at (a hub's spot, else the beat),
+  // and whether a PC is placed at a scene: standing there when it is up, else planned for it.
+  function standsAt(model, state, note) {
+    const pos = ((state && state.positions) || {})[note];
+    if (!pos || pos.off || !pos.beat) return null;
+    const b = list(model && model.beats).find((x) => x.key === pos.beat);
+    return b && list(b.spots).length > 1 && pos.spot ? pos.spot : pos.beat;
   }
+  const isHere = (model, state, v, note) => (v.up ? standsAt(model, state, note) === v.key : list(v.planned).includes(note));
+  const placedHere = (model, state, v) => list(model && model.pcs).map((p) => p.note).filter((n) => isHere(model, state, v, n));
   // The whole Points to land block of a scene: its groups (the beat's own and a hub place's), then the touchpoints of
   // the PCs placed here, last, each led by the PC's short name. `v` is the details view (`key`, `name`, `up`, `planned`).
   function blockHtml(v) {
@@ -123,7 +123,7 @@
   }
   const tpRowHtml = (t, beat, marks) => PC.pointRow(tpPoint(t), beat, markOf(marks, t.key)).replace('<li class="', `<li data-tp="${PC.esc(t.pc)}" class="`);
 
-  const api = { placedHere, PT, PT_TITLE, PT_ALT, ANYWHERE, markOf, isOpen, beatFor, groupsForScene, groupsForBeat, openIn, totalIn, openCount, findPoint: PC.findPoint, markAction, rowHtml, touchpointsFor, beatTouchpoints, tpRowHtml, blockHtml, isTp };
+  const api = { standsAt, isHere, placedHere, PT, PT_TITLE, PT_ALT, ANYWHERE, markOf, isOpen, beatFor, groupsForScene, groupsForBeat, openIn, totalIn, openCount, findPoint: PC.findPoint, markAction, rowHtml, touchpointsFor, beatTouchpoints, tpRowHtml, blockHtml, isTp };
 
   // ------------------------------------------------------------------ in the page: the one click handler
   // Any `.stgpts` list (the details panel's, Tonight's) takes the box, the words and the two buttons here.

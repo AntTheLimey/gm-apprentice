@@ -140,12 +140,7 @@
   const crewList = () => (M().pcs || []).map((p) => ({ note: p.note, name: p.name, portrait: p.portrait, comp: false }))
     .concat((M().companions || []).map((p) => ({ note: p.note, name: p.name, portrait: p.portrait, comp: true })));
   // The scene key a note stands at: a hub's spot, else the beat.
-  function standsAt(note) {
-    const pos = (S().positions || {})[note];
-    if (!pos || pos.off || !pos.beat) return null;
-    const b = (M().beats || []).find((x) => x.key === pos.beat);
-    return b && (b.spots || []).length > 1 && pos.spot ? pos.spot : pos.beat;
-  }
+  const standsAt = (note) => window.StagePoints.standsAt(M(), S(), note);
   // a scene key's beat and place, and whether it is the Plan's: stage-state.js's one copy
   const placeOfKey = (key) => window.RunSheetStage.placeOfKey(key);
   const isPlanKey = (key) => window.RunSheetStage.isPlanKey(key);
@@ -184,7 +179,7 @@
     }
     P.dispatch({ type: 'moveAll', pcs: list.map((p) => p.note), companions: comps, to: { ...placeOfKey(v.key), title: v.name } });
   }
-  const isHere = (v, note) => (v.up ? standsAt(note) === v.key : v.planned.includes(note));
+  const isHere = (v, note) => window.StagePoints.isHere(M(), S(), v, note);
   function onNoScene() {
     const planned = new Set(Object.values(S().scenes || {}).flatMap((c) => (c && Array.isArray(c.pcs) ? c.pcs : [])));
     return crewList().filter((p) => !standsAt(p.note) && !planned.has(p.note));

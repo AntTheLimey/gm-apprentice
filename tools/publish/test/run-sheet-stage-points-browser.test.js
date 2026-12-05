@@ -120,6 +120,15 @@ async function tap(page, sel) {
   const r = await page.click(sel);
   assert.ok(r.inView && r.hit, `click ${sel}: ${q(r)}`);
 }
+// a click on a PC in the crew row: the details redraw as a scene is chosen, so the first try may land on a button still moving
+async function tapCrew(page, note) {
+  const sel = `#dCrew [data-crew=${q(note)}]`;
+  // wait until the button is under its own centre and has stopped moving, then a real click
+  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.scrollIntoView({ block: 'nearest' });
+    const r = e.getBoundingClientRect(); const k = Math.round(r.x) + ',' + Math.round(r.y); const same = window.__crewAt === k; window.__crewAt = k;
+    const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return same && !!t && (t === e || e.contains(t)); })()`);
+  await tap(page, sel);
+}
 async function open(page, run) {
   await page.goto(`${run.base}/stage?probe=1`);
   return ready(page);
@@ -218,8 +227,8 @@ describe('Points to land on the details panel (decision 3)', { skip: browserSkip
       await open(page, run);
       await select(page, run.road.key);
       assert.strictEqual(await page.evaluate('!!document.querySelector("#dTouch") || !!document.querySelector("#dPoints [data-tp]")'), false, 'nobody here yet');
-      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
-      await tap(page, `#dCrew [data-crew=${q(BEN)}]`);
+      await tapCrew(page, ADA);
+      await tapCrew(page, BEN);
       await page.waitFor('!!document.querySelector("#dPoints li[data-tp]")');
       assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#dPoints li[data-tp]"), (li) => li.dataset.tp + "|" + li.querySelector(".pt-t").textContent.trim())'),
         [`${ADA}|Ada the rope she cut is still in her pack.`], 'Ben has none');
@@ -243,13 +252,13 @@ describe('Points to land on the details panel (decision 3)', { skip: browserSkip
     await withPage({}, async (page) => {
       await open(page, run);
       await select(page, run.road.key);
-      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await tapCrew(page, ADA);
       await page.waitFor('!!document.querySelector("#dPoints li[data-tp]")');
       await tap(page, `#dPoints [data-pt=${q('tp:' + ADA)}]`);
       await settled(page);
       // Ada is planned for one scene at a time: plan her at Quiet Night, where the row shows ticked
       await select(page, run.quiet.key);
-      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await tapCrew(page, ADA);
       await page.waitFor('!!document.querySelector("#dPoints li[data-tp]")');
       assert.strictEqual(await page.evaluate('document.querySelector("#dPoints li[data-tp]").className'), 'landed');
       assert.strictEqual(await page.evaluate('document.querySelectorAll("#dPoints li[data-tp]").length'), 1);
@@ -266,9 +275,9 @@ describe('Points to land on the details panel (decision 3)', { skip: browserSkip
       await open(page, run);
       await select(page, run.road.key);
       assert.strictEqual(await page.evaluate('!!document.querySelector("#dPoints [data-tp]")'), false);
-      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await tapCrew(page, ADA);
       await page.waitFor('!!document.querySelector("#dPoints [data-tp]")');
-      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await tapCrew(page, ADA);
       await page.waitFor('!document.querySelector("#dPoints [data-tp]")');
       // a scene with no points of its own and nobody placed has no block at all
       await select(page, run.quiet.key);
@@ -336,7 +345,7 @@ describe('Tonight is the points still to land (decision 8)', { skip: browserSkip
       await open(page, run);
       await page.waitFor('!!document.querySelector("#cards .tbeat")');
       await select(page, run.road.key);
-      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await tapCrew(page, ADA);
       await page.waitFor(`!!document.querySelector(${q(tonightCard(run.road.key) + ' li[data-tp]')})`);
       assert.strictEqual(await text(page, `${tonightCard(run.road.key)} .tcount`), '3 open');
       assert.strictEqual(await text(page, `${tonightCard(run.road.key)} li[data-tp] .pt-t`), 'Ada the rope she cut is still in her pack.');
