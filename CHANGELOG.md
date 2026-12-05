@@ -51,6 +51,15 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - "Jot: X dropped." is offered only for someone actually down, not merely hurt. GURPS at 0 HP reads "Reeling" (HT each turn), not down.
 - A place's open points stay in the Table Log when it was played without placing a PC, and "St. Mary's Chapel" no longer gets mixed up with "St. John's".
 - A rank is never shown as a first name on the GM's chips; a place goes by its own name, not an alias.
+- A PC or NPC whose note has no name line shows under its file name, made readable, instead of "someone"; a disguised or withheld person still stays hidden, file name included.
+- A scene carried over from an earlier session keeps its name in the Table Log and the fight bar, instead of "A scene".
+- "Put them where they were left" takes the most specific place in a PC's Location, and never the place they left from.
+- Threads show without raw `**` or file names, and a thread card's title is its own lead, not a cut-off phrase.
+- Tonight's people lists the people tonight is about (the scenes up now, the Plan, or the record's clock, handoff and threads), not the first dozen in the vault.
+- A face brought in ×3 shows as one "×3" tile to the players, counted only over the fighters they know by that face.
+- A scene only typed or flashed, or a fight set up and never started, is not recorded as played; a handout shown stays recorded even if its Plan row goes.
+- A restart mid-night finds the night's state after a session from the record was filed into another chapter (#1012).
+- Escape closes End of night; a run sheet with no scenes says how to make one.
 
 ## [1.12.205] - 2026-12-03
 
