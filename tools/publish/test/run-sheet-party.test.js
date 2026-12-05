@@ -293,6 +293,21 @@ describe('run sheet handouts, party and people', () => {
     assert.strictEqual(r.pcs[0].touch, 'scene 2 · the letter · Ash · it is his');
   });
 
+  it('a Touchpoint column in the spotlight table fills touch, not moment', () => {
+    const { index } = setup();
+    const plan = '## Spotlight Forecast\n\n| PC | Role | Moment | Touchpoint |\n|---|---|---|---|\n| [[Ada Moss]] | Scout | sees the tracks | the rope she cut |\n| [[Ben Hart]] | Face | | the letter |\n';
+    const r = readPcs(plan, index, [ADA, BEN]);
+    const [ada, ben] = r.pcs;
+    assert.strictEqual(ada.touch, 'the rope she cut');
+    assert.strictEqual(ada.moment, 'sees the tracks', 'the Moment keeps its own text');
+    assert.strictEqual(ada.role, 'Scout');
+    assert.strictEqual(ben.touch, 'the letter');
+    assert.ok(!ben.moment, 'a blank Moment stays blank');
+    // no role column: the same split
+    const r2 = readPcs('## Spotlight Forecast\n\n| PC | **Touchpoint** | What pulls |\n|---|---|---|\n| [[Ada Moss]] | the rope | her brother |\n', index, [ADA]);
+    assert.deepStrictEqual([r2.pcs[0].touch, r2.pcs[0].moment], ['the rope', 'her brother']);
+  });
+
   it('a bullet\'s parenthesis is kept unless it names the player', () => {
     const { index } = setup();
     const plan = '## PC Roster & Arcs\n\n- **[[Ben Hart]]** (whisper, scene 2): the letter\n- **[[Ada Moss]]** (Pat): the tracks\n';

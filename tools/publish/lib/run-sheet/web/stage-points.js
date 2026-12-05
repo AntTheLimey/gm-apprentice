@@ -57,18 +57,80 @@
 
   // The one mark action: `d` is a button's dataset (data-pt, or data-ptalt with data-ptkey, and data-beat): page-common's
   // pointMark. Null when the button names no point.
-  const markAction = (beats, marks, d) => PC.pointMark(d, { points: marks }, beats);
+  // A touchpoint's own text is the PC's name and the touch, as the Table Log's line says it (`pcs` is the model's).
+  const markAction = (beats, marks, d, pcs) => {
+    const a = PC.pointMark(d, { points: marks }, beats);
+    if (a && isTp(a.point)) {
+      const pc = list(pcs).find((p) => tpKey(p.note) === a.point);
+      if (pc) a.text = `${pc.name}: ${pc.touch || ''}`;
+    }
+    return a;
+  };
   // A point's row, the run sheet's markup (page-common's pointRow)
   const rowHtml = (p, beat, marks) => PC.pointRow(p, beat, markOf(marks, p.key));
 
-  const api = { PT, PT_TITLE, PT_ALT, ANYWHERE, markOf, isOpen, beatFor, groupsForScene, groupsForBeat, openIn, totalIn, openCount, findPoint: PC.findPoint, markAction, rowHtml };
+  // ------------------------------------------------------------------ PCs' touchpoints
+  // A PC's touchpoint is a point to land of its own, `tp:<pc note>`: one key per PC per night, so ticked in one scene it
+  // shows ticked in every scene that lists it. It is listed where the PC is placed (stands, or is planned), last of all.
+  const shortOf = (n) => (root && root.RunSheetFightMath ? root.RunSheetFightMath.shortName(n) : String(n || '').trim().split(/\s+/)[0] || '');
+  const tpKey = (note) => `tp:${note}`;
+  const isTp = (key) => String(key).startsWith('tp:');
+  // `v.here`: the notes of the PCs placed at the scene. A PC with no touchpoint, or not placed, has no row.
+  function touchpointsFor(model, v) {
+    const here = new Set(list(v && v.here));
+    return list(model && model.pcs).filter((p) => here.has(p.note) && (p.touch || p.touchHtml)).map((p) => ({
+      key: tpKey(p.note), pc: p.note, name: shortOf(p.name), text: p.touch || '', textHtml: typeof p.touchHtml === 'string' ? p.touchHtml : '',
+    }));
+  }
+  // a touchpoint as a point (words led by the PC's short name), so the run sheet's own row draws it
+  const tpPoint = (t) => ({ key: t.key, text: `${t.name}: ${t.text}`, textHtml: `<b>${PC.esc(t.name)}</b> ${t.textHtml || PC.esc(t.text)}` });
+  // The PCs placed at a scene: standing there when it is up, else planned for it (stage-details.js's own rule).
+  function placedHere(model, state, v) {
+    const stand = (note) => {
+      const pos = ((state && state.positions) || {})[note];
+      if (!pos || pos.off || !pos.beat) return null;
+      const b = list(model && model.beats).find((x) => x.key === pos.beat);
+      return b && list(b.spots).length > 1 && pos.spot ? pos.spot : pos.beat;
+    };
+    return list(model && model.pcs).map((p) => p.note).filter((n) => (v.up ? stand(n) === v.key : list(v.planned).includes(n)));
+  }
+  // The whole Points to land block of a scene: its groups (the beat's own and a hub place's), then the touchpoints of
+  // the PCs placed here, last, each led by the PC's short name. `v` is the details view (`key`, `name`, `up`, `planned`).
+  function blockHtml(v) {
+    const P = root.StagePage;
+    const model = P.model();
+    const state = P.state() || {};
+    const marks = state.points || {};
+    const { beat: b, groups } = root.StageScenes.pointGroups(v.key);
+    const tps = touchpointsFor(model, { here: placedHere(model, state, v) });
+    if (!groups.length && !tps.length) return '';
+    const holder = b || { key: '', title: '' };
+    const body = groups.map((g) => `${g.name ? `<p class="dpl" data-group="${PC.esc(g.key || '')}">${PC.esc(g.name)}</p>` : ''}<ul class="pts">${g.points.map((p) => rowHtml(p, holder, marks)).join('')}</ul>`).join('')
+      + (tps.length ? `<ul class="pts tps">${tps.map((t) => tpRowHtml(t, holder, marks)).join('')}</ul>` : '');
+    return `<div class="dpts stgpts" id="dPoints"><p class="lab">Points to land${b && b.title !== v.name ? ` \u00b7 ${PC.esc(b.title)}` : ''}</p>${body}</div>`;
+  }
+  // The touchpoints still open for the PCs placed at any scene of a beat (Tonight): standing there, or planned there.
+  function beatTouchpoints(model, state, beat) {
+    const own = (k) => String(k) === beat.key || String(k).split('.spot.')[0] === beat.key;
+    const stands = (state && state.positions) || {};
+    const scenes = (state && state.scenes) || {};
+    const here = list(model && model.pcs).map((p) => p.note).filter((n) => {
+      const pos = stands[n];
+      if (pos && !pos.off && pos.beat === beat.key) return true;
+      return Object.keys(scenes).some((k) => own(k) && scenes[k] && list(scenes[k].pcs).includes(n));
+    });
+    return touchpointsFor(model, { here });
+  }
+  const tpRowHtml = (t, beat, marks) => PC.pointRow(tpPoint(t), beat, markOf(marks, t.key)).replace('<li class="', `<li data-tp="${PC.esc(t.pc)}" class="`);
+
+  const api = { placedHere, PT, PT_TITLE, PT_ALT, ANYWHERE, markOf, isOpen, beatFor, groupsForScene, groupsForBeat, openIn, totalIn, openCount, findPoint: PC.findPoint, markAction, rowHtml, touchpointsFor, beatTouchpoints, tpRowHtml, blockHtml, isTp };
 
   // ------------------------------------------------------------------ in the page: the one click handler
   // Any `.stgpts` list (the details panel's, Tonight's) takes the box, the words and the two buttons here.
   if (root && root.document && root.StagePage) {
     const P = root.StagePage;
     api.mark = (d) => {
-      const a = markAction(P.derived().beats, (P.state() || {}).points || {}, d);
+      const a = markAction(P.derived().beats, (P.state() || {}).points || {}, d, (P.model() || {}).pcs);
       if (a) P.dispatch(a);
     };
     root.document.addEventListener('click', (e) => {

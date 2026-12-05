@@ -26,14 +26,17 @@
     const marks = (P.state() && P.state().points) || {};
     const key = sceneFor(m, b);
     const groups = SP.groupsForBeat(b);
-    const total = SP.totalIn(groups);
-    const open = SP.openIn(groups, marks);
+    // the open touchpoints of the PCs placed at this beat's scenes go with its points, last
+    const tps = SP.beatTouchpoints(m, P.state(), b);
+    const total = SP.totalIn(groups) + tps.length;
+    const open = SP.openIn(groups, marks) + tps.filter((t) => SP.isOpen(marks, t)).length;
     const done = total - open;
     const count = !total ? 'no points' : open ? `${open} open${done ? ` \u00b7 ${done} done` : ''}` : 'all landed';
     const head = `<button type="button" class="tbh" data-tbeat="${esc(key || '')}"${key ? '' : ' disabled'} title="${key ? 'Open this scene on the left' : 'No scene for this beat'}"><b>${b.contingency ? 'If: ' : ''}${esc(b.title)}</b><span class="tcount">${count}</span></button>`;
     if (!open) return `<div class="tbeat quiet${b.contingency ? ' if' : ''}" data-beat="${esc(b.key)}">${head}</div>`;
     const body = groups.map((g) => ({ g, shown: g.points.filter((p) => SP.isOpen(marks, p)) })).filter((x) => x.shown.length)
-      .map(({ g, shown }) => `${g.name ? `<button type="button" class="tspot" data-tbeat="${esc(g.key || key || '')}" title="Open this place on the left">${esc(g.name)}</button>` : ''}<ul class="pts">${shown.map((p) => SP.rowHtml(p, b, marks)).join('')}</ul>`).join('');
+      .map(({ g, shown }) => `${g.name ? `<button type="button" class="tspot" data-tbeat="${esc(g.key || key || '')}" title="Open this place on the left">${esc(g.name)}</button>` : ''}<ul class="pts">${shown.map((p) => SP.rowHtml(p, b, marks)).join('')}</ul>`).join('')
+      + (tps.some((t) => SP.isOpen(marks, t)) ? `<ul class="pts tps">${tps.filter((t) => SP.isOpen(marks, t)).map((t) => SP.tpRowHtml(t, b, marks)).join('')}</ul>` : '');
     return `<div class="tbeat stgpts${b.contingency ? ' if' : ''}" data-beat="${esc(b.key)}">${head}${body}</div>`;
   }
   function html(m) {

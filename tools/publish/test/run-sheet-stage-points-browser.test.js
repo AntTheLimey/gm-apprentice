@@ -212,21 +212,67 @@ describe('Points to land on the details panel (decision 3)', { skip: browserSkip
     });
   });
 
-  it('under the points, each PC placed here with their Touchpoint (a PC without one, or elsewhere, has none)', async () => {
+  it('a placed PC\'s touchpoint is a row in Points to land, named', async () => {
     const run = await start();
     await withPage({}, async (page) => {
       await open(page, run);
       await select(page, run.road.key);
-      assert.strictEqual(await page.evaluate('!!document.querySelector("#dTouch")'), false, 'nobody here yet');
+      assert.strictEqual(await page.evaluate('!!document.querySelector("#dTouch") || !!document.querySelector("#dPoints [data-tp]")'), false, 'nobody here yet');
       await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
       await tap(page, `#dCrew [data-crew=${q(BEN)}]`);
-      await page.waitFor('!!document.querySelector("#dTouch")');
-      assert.match(await text(page, '#dTouch'), /^Touchpoints here\s*Ada Moss the rope she cut is still in her pack\.$/, 'Ben has none');
-      const order = await page.evaluate(`Array.from(document.querySelector('#detail').children, (c) => c.id)`);
-      assert.ok(order.indexOf('dTouch') === order.indexOf('dPoints') + 1, `the Touchpoint sits under the points: ${order}`);
-      // moved to another scene, Ada's touchpoint goes with her
-      await select(page, run.quiet.key);
+      await page.waitFor('!!document.querySelector("#dPoints li[data-tp]")');
+      assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll("#dPoints li[data-tp]"), (li) => li.dataset.tp + "|" + li.querySelector(".pt-t").textContent.trim())'),
+        [`${ADA}|Ada the rope she cut is still in her pack.`], 'Ben has none');
+      // last in the block, after the Plan\'s own points; and no separate Touchpoints block
+      assert.deepStrictEqual(await detailPts(page), ['Ada spots the tracks at the gate.|', 'A rider is seen on the ridge.|', 'Ada the rope she cut is still in her pack.|']);
       assert.strictEqual(await page.evaluate('!!document.querySelector("#dTouch")'), false);
+      // a click ticks it with the one mark action, the PC and the touch as its words
+      await tap(page, `#dPoints [data-pt=${q('tp:' + ADA)}]`);
+      await settled(page);
+      const m = (await serverState(run)).points[`tp:${ADA}`];
+      assert.deepStrictEqual([m.mark, m.beat, m.text], ['landed', run.road.key, 'Ada Moss: the rope she cut is still in her pack.']);
+      await waitFile(path.join(run.vault, LOG), /## Points landed\n\n- The Road: Ada Moss: the rope she cut is still in her pack\./);
+      // the Plan\'s own points are still counted alone
+      assert.strictEqual(await chip(page, run.road.key), '2 points');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('ticking it in one scene shows it ticked in another', async () => {
+    const run = await start();
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await select(page, run.road.key);
+      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await page.waitFor('!!document.querySelector("#dPoints li[data-tp]")');
+      await tap(page, `#dPoints [data-pt=${q('tp:' + ADA)}]`);
+      await settled(page);
+      // Ada is planned for one scene at a time: plan her at Quiet Night, where the row shows ticked
+      await select(page, run.quiet.key);
+      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await page.waitFor('!!document.querySelector("#dPoints li[data-tp]")');
+      assert.strictEqual(await page.evaluate('document.querySelector("#dPoints li[data-tp]").className'), 'landed');
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#dPoints li[data-tp]").length'), 1);
+      // and clearing it there clears it everywhere (one key a night)
+      await tap(page, `#dPoints [data-pt=${q('tp:' + ADA)}]`);
+      await settled(page);
+      assert.strictEqual((await serverState(run)).points[`tp:${ADA}`], undefined);
+    });
+  });
+
+  it('an unplaced PC\'s touchpoint is not shown', async () => {
+    const run = await start();
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await select(page, run.road.key);
+      assert.strictEqual(await page.evaluate('!!document.querySelector("#dPoints [data-tp]")'), false);
+      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await page.waitFor('!!document.querySelector("#dPoints [data-tp]")');
+      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await page.waitFor('!document.querySelector("#dPoints [data-tp]")');
+      // a scene with no points of its own and nobody placed has no block at all
+      await select(page, run.quiet.key);
+      assert.strictEqual(await page.evaluate('!!document.querySelector("#dPoints")'), false);
     });
   });
 });
@@ -281,6 +327,23 @@ describe('Tonight is the points still to land (decision 8)', { skip: browserSkip
       assert.deepStrictEqual(lists, [
         ['Brother Ash offers to carry a letter to the coast.', 'The fire is the only warm room in the abbey.'],
         ["The knife belongs to Sister Fen, and she is not sorry."], ['The abbey bell rings once before dawn.']]);
+    });
+  });
+
+  it('a placed PC\'s open touchpoint is listed with the beat\'s points, last, and drops off when ticked', async () => {
+    const run = await start();
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await page.waitFor('!!document.querySelector("#cards .tbeat")');
+      await select(page, run.road.key);
+      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await page.waitFor(`!!document.querySelector(${q(tonightCard(run.road.key) + ' li[data-tp]')})`);
+      assert.strictEqual(await text(page, `${tonightCard(run.road.key)} .tcount`), '3 open');
+      assert.strictEqual(await text(page, `${tonightCard(run.road.key)} li[data-tp] .pt-t`), 'Ada the rope she cut is still in her pack.');
+      await tap(page, `${tonightCard(run.road.key)} [data-pt=${q('tp:' + ADA)}]`);
+      await settled(page);
+      assert.strictEqual(await page.evaluate(`!!document.querySelector(${q(tonightCard(run.road.key) + ' li[data-tp]')})`), false);
+      assert.strictEqual(await text(page, `${tonightCard(run.road.key)} .tcount`), '2 open \u00b7 1 done');
     });
   });
 

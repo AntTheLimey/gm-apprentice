@@ -49,6 +49,21 @@ const FM = ['---', 'type: session-table-log', 'session: "[[Session 02 - The Test
   'campaign: ""', 'canon_status: AUTHORITATIVE', 'created_by: run-sheet', 'publish: false', 'tags: []', '---', '', '# Session 02 - The Test - Table Log', ''].join('\n');
 const skeleton = () => FM + R.TABLE_LOG_SECTIONS.map((s) => `\n## ${s}\n${s === 'Vitals at the end' ? HEAD : ''}`).join('');
 
+describe('a ticked touchpoint is a point landed', () => {
+  it('a ticked touchpoint is under Points landed, as the PC and the touch', () => {
+    const m = JSON.parse(JSON.stringify(model));
+    const ada = m.pcs.find((p) => p.note === ADA);
+    ada.touch = 'the rope she cut is still in her pack';
+    const mk = (how) => ({ type: 'mark', point: `tp:${ADA}`, mark: how, beat: GATE.key, beatTitle: GATE.title, text: 'whatever the page sent' });
+    const t = sectionsOf(body(run([mk('landed')]), m));
+    assert.deepStrictEqual(t.get('Points landed').trim().split('\n'), [`- ${GATE.title}: ${ada.name}: ${ada.touch}`]);
+    assert.ok(!/tp:/.test(t.get('Changed since play started') || ''), 'never a point the Plan lost');
+    // tried and missed goes where the others do; cleared, it is gone
+    assert.deepStrictEqual(sectionsOf(body(run([mk('missed')]), m)).get('Tried and missed').trim().split('\n'), [`- ${GATE.title}: ${ada.name}: ${ada.touch}`]);
+    assert.strictEqual(sectionsOf(body(run([mk('landed'), mk('')]), m)).get('Points landed').trim(), '');
+  });
+});
+
 describe('the Table Log counts a hub place points (decision 4)', () => {
   it('Points landed, Tried and missed and Reached but not landed say the place', () => {
     const m = JSON.parse(JSON.stringify(model));

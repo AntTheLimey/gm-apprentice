@@ -160,7 +160,14 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
         cells.forEach((c, i) => { if (i && c && !(roleCol && i === 1)) pc.parts.push({ label: String(head[i] || '').replace(/[*_]/g, '').trim() || word, text: c }); });
       } else if (rest) pc.parts.push({ label: word, text: rest });
       if (kind.field === 'spotlight') {
-        if (cells && roleCol) { add(pc, 'role', cells[1] || ''); add(pc, 'moment', cells.slice(2).join(' · ')); } else if (cells) add(pc, 'moment', cells.slice(1).join(' · ')); else add(pc, 'moment', rest);
+        if (cells) {
+          // a column headed Touchpoint is the PC's touchpoint, never their moment
+          const isTouch = (i) => /^touchpoint/i.test(String(head[i] || '').replace(/[*_]/g, '').trim());
+          if (roleCol) add(pc, 'role', cells[1] || '');
+          const from = roleCol ? 2 : 1;
+          add(pc, 'moment', cells.slice(from).filter((c, i) => !isTouch(from + i)).filter(Boolean).join(' · '));
+          add(pc, 'touch', cells.slice(from).filter((c, i) => isTouch(from + i)).filter(Boolean).join(' · '));
+        } else add(pc, 'moment', rest);
       } else if (kind.field === 'touchpoint') {
         add(pc, 'touch', cells ? cells.slice(1).join(' · ') : rest);
       } else {

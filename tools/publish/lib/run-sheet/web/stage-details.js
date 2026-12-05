@@ -291,21 +291,11 @@
       + part('Then', b.thenHtml || (b.then ? `<p>${esc(b.then)}</p>` : '')) + (b.extraHtml || '');
   }
   // Points to land (decision 3): right below the controls that build the scene and above every other content, each with the
-  // run sheet's box, words and two small buttons (stage-points.js draws the row and sends the one `mark`); a hub place's
-  // own first, then the beat's as "Anywhere here". Under them each PC placed here, with their Touchpoint from the Plan.
+  // run sheet's box, words and two small buttons (stage-points.js draws the block and sends the one `mark`): a hub place's
+  // own first, then the beat's as "Anywhere here", then the touchpoint of each PC placed here.
   function pointsBlock(v) {
     const SP = window.StagePoints;
-    const { beat: b, groups } = SC().pointGroups(v.key);
-    const marks = S().points || {};
-    let h = '';
-    if (b && SP && groups.length) {
-      h += `<div class="dpts stgpts" id="dPoints"><p class="lab">Points to land${b.title !== v.name ? ` \u00b7 ${esc(b.title)}` : ''}</p>${groups.map((g) => `${g.name ? `<p class="dpl" data-group="${esc(g.key || '')}">${esc(g.name)}</p>` : ''}<ul class="pts">${g.points.map((p) => SP.rowHtml(p, b, marks)).join('')}</ul>`).join('')}</div>`;
-    }
-    const here = (M().pcs || []).filter((p) => isHere(v, p.note) && (p.touch || p.touchHtml));
-    if (here.length) {
-      h += `<div class="dtouch" id="dTouch"><p class="lab">Touchpoints here</p>${here.map((p) => `<div class="tp" data-tp="${esc(p.note)}"><b>${esc(P.nameOf(p.note))}</b> ${typeof p.touchHtml === 'string' ? p.touchHtml : esc(p.touch)}</div>`).join('')}</div>`;
-    }
-    return h;
+    return SP ? SP.blockHtml(v) : '';
   }
   function prepText(v) {
     const b = v.m && v.m.beat ? (M().beats || []).find((x) => x.key === v.m.beat) : null;
