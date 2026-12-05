@@ -129,7 +129,8 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
       assert.ok(!p.threads.rows.includes(idOf('shared', RECORD_THREADS.shared[0].text)), 'a card already shows it');
       assert.ok(p.threads.rows.includes(idOf('shared', ODALYS_TEXT)));
       // Pell goes to Marrow Market (another city): the cards re-rank
-      await page.choose('#sceneNew', 'Marrow Market');
+      await tap(page, '#sceneNew');
+      await page.type('Marrow Market');
       await tap(page, '#sceneNewGo');
       await page.waitFor(`!!document.querySelector(${q(`#detail [data-crew=${q(PELL)}]`)})`);
       await tap(page, `#detail [data-crew=${q(PELL)}]`);
