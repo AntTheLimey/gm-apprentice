@@ -98,6 +98,20 @@ describe('the grace time (spec 5.8)', () => {
     assert.ok(RS.derive(model, s, { now: sec(60), backdropSeen: judged(model, s) }).handedOver.some((h) => h.note === PIC && h.name === 'The Gate at Night'));
   });
 
+  it('a picture shown from Find, never in the Plan\'s lists, is handed over once past grace, and once only', () => {
+    // review fix: "Handouts handed over" read only the model's offer lists; the up times know every picture the screen drew
+    const FOUND = 'Pictures/Found in the Vault.png';
+    assert.ok(!(model.showablePics || []).includes(FOUND));
+    const s = play([[0, standAtGate], [10, { type: 'backdrop', group: GATE.key, note: FOUND }], [20, picUp], [30, picDown], [31, { type: 'backdrop', group: GATE.key, note: FOUND }], [40, picDown]]);
+    const judge = (note) => (note === FOUND || note === PIC ? 'itself' : 'none');
+    const m = log(s, 60, { backdropSeen: judge });
+    assert.deepStrictEqual(lines(m, 'Handouts handed over').sort(), [`- [[${FOUND}]]`, `- [[${PIC}]]`].sort());
+    // a flick from Find is not handed over; nor one the players' view did not draw
+    const flick = play([[0, standAtGate], [10, { type: 'backdrop', group: GATE.key, note: FOUND }], [12, picDown]]);
+    assert.deepStrictEqual(lines(log(flick, 60, { backdropSeen: judge }), 'Handouts handed over'), []);
+    assert.deepStrictEqual(lines(log(s, 60, { backdropSeen: (note) => (note === PIC ? 'itself' : 'none') }), 'Handouts handed over'), [`- [[${PIC}]]`]);
+  });
+
   it('up 3 s twice counts 6 s', () => {
     const s = play([[0, standAtGate], [10, picUp], [13, picDown], [20, picUp], [23, picDown]]);
     assert.deepStrictEqual(s.upTimes[PIC], { since: null, ms: 6000 });

@@ -1278,7 +1278,7 @@
     }
 
     // Handouts handed over: those handed over by hand, then every Plan handout, map or picture that stayed up past grace,
-    // once each
+    // then any other picture that did (shown from Find), once each
     const handedOver = Object.entries(state.handouts).map(([key, v]) => ({ key, text: v.text, name: v.name || '', note: v.note }));
     const listed = new Set(handedOver.map((h) => h.note).filter(Boolean));
     for (const h of model.handouts || []) {
@@ -1292,6 +1292,13 @@
       if (typeof note !== 'string' || !note || listed.has(note) || !upPastGrace(note)) continue;
       listed.add(note);
       handedOver.push({ key: note, text: '', name: /\.md$/i.test(note) ? stem(note) : stem(note).replace(/\.[^./]+$/, ''), note });
+    }
+    // a picture the screen drew that no list offers (shown from Find): the up times know it; past grace and drawn as itself
+    // (upPastGrace's players' view check), once per picture path
+    for (const note of Object.keys(upTimes)) {
+      if (!Show.PICTURE.test(note) || note.includes(Show.OWN_PLACE) || listed.has(note) || !upPastGrace(note)) continue;
+      listed.add(note);
+      handedOver.push({ key: note, text: '', name: stem(note).replace(/\.[^./]+$/, ''), note });
     }
 
     return {
