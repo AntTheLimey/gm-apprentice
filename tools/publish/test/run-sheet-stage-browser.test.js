@@ -491,8 +491,12 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
       for (const x of seen) assert.ok(!(x.people || []).includes(ash), `after ${x.type}: ${q(x.people)}`);
       const st = (await getState(run)).state;
       assert.ok(!st.panels[sc.key].people.includes(ash));
-      assert.ok(st.panels[sc.key].people.includes('Characters/NPCs/Sister Fen.md'), 'the others are shown');
-      assert.deepStrictEqual(st.scenes[sc.key].hidden, [ash]);
+      // the seed is the GM's scene data only (Codex review, Critical 1): nobody else goes on the open panel by it either;
+      // whoever it does not show is held hidden until the GM shows them
+      const fen = 'Characters/NPCs/Sister Fen.md';
+      assert.ok(!st.panels[sc.key].people.includes(fen), 'the others wait too');
+      assert.ok(st.scenes[sc.key].people.includes(fen), 'still in the GM\'s scene');
+      assert.deepStrictEqual([...st.scenes[sc.key].hidden].sort(), [ash, fen].sort());
     });
   });
 
