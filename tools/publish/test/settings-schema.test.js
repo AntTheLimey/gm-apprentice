@@ -83,6 +83,10 @@ test('the schema takes what it should and refuses what it should', () => {
   assert.notDeepEqual(ok({ vault: { kept_by: 'nobody' } }), []);
   assert.notDeepEqual(ok({ player_site: { features: { search: 'maybe' } } }), []);
   assert.notDeepEqual(ok({ player_site: { landing: { max_npcs: -1 } } }), []);
+  // a number written as text takes no minus sign where the least is 0 (PRENTICE review 7: the grace time)
+  assert.deepEqual(ok({ vault: { run_sheet: { counts_after_seconds: ' 12 ' } } }), []);
+  assert.notDeepEqual(ok({ vault: { run_sheet: { counts_after_seconds: '-3' } } }), []);
+  assert.notDeepEqual(ok({ vault: { run_sheet: { counts_after_seconds: -3 } } }), []);
   assert.notDeepEqual(ok({ player_site: { hide: { sections: 'GM Notes' } } }), []);
   assert.notDeepEqual(ok({ player_site: { sheets: { show: null } } }), [], 'an empty onFault:false switch is unreadable');
   assert.notDeepEqual(ok({ player_site: { hide: { secions: ['x'] } } }).concat(ok({ vault: { tonne: 1 } })), []);
