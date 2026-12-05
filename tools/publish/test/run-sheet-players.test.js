@@ -947,6 +947,15 @@ describe('a face\'s count is over each row\'s public identity (final review, Cri
     const v = forPlayers(m, st([pc, wolf('w1', { copy: 1 }), wolf('w2', { copy: 2, seen: false, undetected: true })]), {});
     assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Amber Wolf']);
   });
+  // round 2: the order numbers copies by what the players can see, never by the GM's copy numbers
+  it('the order numbers the named copies the players see, 1 up: never beside an unnamed one, never past an undetected one', () => {
+    const order = (rows) => forPlayers(m, st([pc, ...rows]), {}).panels[0].order.rows.map((r) => r.name).slice(1);
+    assert.deepStrictEqual(order([wolf('w1', { copy: 1, seen: false }), wolf('w2', { copy: 2 })]), ['Shadow', 'Amber Wolf']);
+    assert.deepStrictEqual(order([wolf('w1', { copy: 1, seen: false, undetected: true }), wolf('w2', { copy: 2 }), wolf('w3', { copy: 3 })]), ['Amber Wolf 1', 'Amber Wolf 2']);
+    assert.deepStrictEqual(order([wolf('w1', { copy: 1 }), wolf('w2', { copy: 2 })]), ['Amber Wolf 1', 'Amber Wolf 2']);
+    // the GM's order, not the copy numbers', may put copy 3 first: its number is still by copy among the named
+    assert.deepStrictEqual(order([wolf('w3', { copy: 3 }), wolf('w1', { copy: 1, seen: false }), wolf('w2', { copy: 2 })]), ['Amber Wolf 2', 'Shadow', 'Amber Wolf 1']);
+  });
   it('two named copies still count as two', () => {
     const v = forPlayers(m, st([pc, wolf('w1', { copy: 1 }), wolf('w2', { copy: 2 })]), {});
     assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Amber Wolf ×2']);

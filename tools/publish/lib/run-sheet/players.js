@@ -370,8 +370,28 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     });
     const unseen = FM.unseenLabels(clash ? rowsIn.map((r) => (r.kind === 'foe' ? { ...r, unseenN: null } : r)) : rowsIn, wordOf);
     const ticked = rowsIn.filter((r) => r.in);
-    const copiesIn = (note) => ticked.filter((x) => x.note === note && x.kind !== 'pc').length;
-    const withCopy = (name, r) => (r.copy && copiesIn(r.note) > 1 ? `${name} ${r.copy}` : name);
+    // A row's number is by its public identity (final review round 2): among the rows the players see by that name (seen,
+    // known, ticked in, never an undetected one), 1 up in the GM's copy order; none when it is the only one. The GM's own
+    // copy number would say what an unnamed or hidden row is ("Shadow" beside "Amber Wolf 2").
+    const knownName = (r) => {
+      if (r.kind === 'pc' || r.kind === 'lair' || madeUp(r)) return null;
+      const p = r.kind === 'foe' ? (r.seen ? person(r.note) : null) : person(r.note);
+      return p && p.known ? p.name : null;
+    };
+    const publicN = new Map();
+    const byFace = new Map();
+    for (const r of ticked) {
+      const nm = knownName(r);
+      if (nm === null) continue;
+      const k = `${r.note}\u0000${nm}`;
+      if (!byFace.has(k)) byFace.set(k, []);
+      byFace.get(k).push(r);
+    }
+    for (const list of byFace.values()) {
+      if (list.length < 2) continue;
+      list.slice().sort((a, b) => (Number(a.copy) || 0) - (Number(b.copy) || 0)).forEach((r, i) => publicN.set(r.id, i + 1));
+    }
+    const withCopy = (name, r) => (publicN.has(r.id) ? `${name} ${publicN.get(r.id)}` : name);
     const rows = ticked.map((r) => {
       // Out and Next by the fight's own turn rule (CodeRabbit #908: FM.takesTurn and nextLive, as the reducer moves the
       // turn): a Lair whose owners are all Out is skipped; a foe at 0 HP still in the order is neither
