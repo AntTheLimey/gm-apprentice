@@ -293,7 +293,8 @@
       if (Show.panelUpNow(s, key)) no('Not deleted: it is on the players\' screen. Take it down first.');
       // played tonight (a PC stood there, a fight ran there, or it stayed up past the grace time, derive's rule): the
       // record keeps it. `a.graceMs` is the vault's grace time as the page knows it; an older page's action, the default.
-      const graceMs = Number.isFinite(a.graceMs) && a.graceMs >= 0 ? a.graceMs : Show.GRACE_MS;
+      // the setting's range, 0 to 60 s (the server sets it from the vault on every delete it applies)
+      const graceMs = Number.isFinite(a.graceMs) ? Math.min(60000, Math.max(0, a.graceMs)) : Show.GRACE_MS;
       if ((isObj(s.visited) && s.visited[key]) || Show.sceneRan(s, key, at, graceMs)) no('Not deleted: the party has been there tonight; it stays in the record.');
       delete s.scenes[key];
       if (H) H.unimprovise(s, { key });

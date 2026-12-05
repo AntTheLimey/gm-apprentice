@@ -2684,6 +2684,56 @@ describe('the record catches up with the grace time', () => {
   });
 });
 
+// A scene made at the table is deleted only if it was not played tonight, judged by the vault's grace time, never the page's
+// (Task 7 fix round 2): a stale page sends none, a tampered one any number.
+describe('sceneDelete is judged by the vault\'s grace time', () => {
+  const YAML = require('yaml');
+  const graceOf = (vault, seconds) => {
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: seconds } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+  };
+  const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
+  // a scene from a typed name, up `upFor` seconds a while ago, then down; then the delete the page sends
+  async function upThenDelete(seconds, upFor, del) {
+    const vault = copyOf();
+    graceOf(vault, seconds);
+    const run = await start(vault);
+    const key = 'pn-d1-1';
+    let r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: 0, clientId: 'd1', actions: [
+      { type: 'sceneNew', id: 'd1-1', name: 'The Old Mill', at: ago(60) },
+      { type: 'sceneUp', id: 'd1-2', key, at: ago(30) },
+      { type: 'sceneDown', id: 'd1-3', key, at: ago(30 - upFor) },
+    ] } });
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(r.json.rejected, []);
+    r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: r.json.rev, clientId: 'd1', actions: [{ type: 'sceneDelete', id: 'd1-4', key, ...del }] } });
+    assert.strictEqual(r.status, 200);
+    return { key, r };
+  }
+
+  it('a page that sends a grace of 1e12 ms cannot delete a scene up past the vault\'s grace', async () => {
+    const { key, r } = await upThenDelete(5, 10, { graceMs: 1e12 });
+    assert.strictEqual(r.json.rejected.length, 1);
+    assert.match(r.json.rejected[0].say, /the party has been there tonight/);
+    assert.ok(r.json.state.scenes[key], 'kept');
+  });
+
+  it('a page that sends no grace, on a 1 s vault, cannot delete a scene up 3 s', async () => {
+    const { key, r } = await upThenDelete(1, 3, {});
+    assert.strictEqual(r.json.rejected.length, 1);
+    assert.match(r.json.rejected[0].say, /the party has been there tonight/);
+    assert.ok(r.json.state.scenes[key], 'kept');
+  });
+
+  it('a flick under the vault\'s grace is deleted, whatever grace the page sends', async () => {
+    const { key, r } = await upThenDelete(60, 3, { graceMs: 0 });
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.strictEqual(r.json.state.scenes[key], undefined);
+  });
+});
+
 // The events stream's hello carries the vault's run sheet settings as they are when the page connects, so a page that
 // missed a change (cut off, or connected in the middle of one) draws the vault's values (release run 1.70.96: a slow
 // first hello missed a change made while the server was down)

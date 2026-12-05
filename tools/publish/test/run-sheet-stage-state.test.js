@@ -571,6 +571,10 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     g = atT(g, { type: 'sceneDown', key: KEY }, 3);
     assert.match(refused(() => atT(g, { type: 'sceneDelete', key: KEY, graceMs: 1000 }, 4)), been);
     assert.strictEqual(atT(g, { type: 'sceneDelete', key: KEY }, 4).scenes[KEY], undefined);
+    // clamped to the setting's range, 0 to 60 s: a grace of 1e12 ms is 60 s, so 70 s up is played
+    let c = atT(made(), { type: 'sceneUp', key: KEY }, 0);
+    c = atT(c, { type: 'sceneDown', key: KEY }, 70);
+    assert.match(refused(() => atT(c, { type: 'sceneDelete', key: KEY, graceMs: 1e12 }, 71)), been);
     // a PC stood there and left
     let v = atT(made(), { type: 'move', pc: ADA, to: { beat: KEY, spot: null, title: 'The Old Mill' } }, 0);
     v = atT(v, { type: 'move', pc: ADA, to: 'off' }, 1);
