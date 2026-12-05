@@ -312,6 +312,18 @@
       // the setting's range, 0 to 60 s (the server sets it from the vault on every delete it applies)
       const graceMs = Number.isFinite(a.graceMs) ? Math.min(60000, Math.max(0, a.graceMs)) : Show.GRACE_MS;
       if ((isObj(s.visited) && s.visited[key]) || Show.sceneRan(s, key, at, graceMs)) no('Not deleted: the party has been there tonight; it stays in the record.');
+      // the GM's notes filed under it are not lost with it (review fix): re-filed under no scene, the scene's name kept as
+      // their title so the Log still says where they were typed
+      const named = str(c.name) ? c.name : ((Array.isArray(s.improvised) ? s.improvised.find((i) => isObj(i) && i.key === key) : null) || {}).title;
+      const under = (k) => typeof k === 'string' && (k === key || k.startsWith(`${key}.`));
+      if (Array.isArray(s.jots)) {
+        for (const j of s.jots) {
+          if (!isObj(j) || !(under(j.beat) || under(j.spot))) continue;
+          const title = str(named) ? named : j.title;
+          j.beat = null; j.spot = null;
+          if (str(title)) j.title = title;
+        }
+      }
       delete s.scenes[key];
       if (H) H.unimprovise(s, { key });
     },
