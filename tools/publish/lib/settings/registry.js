@@ -135,6 +135,13 @@ const REGISTRY = [
     left_out: '`#646870`',
   },
 
+  // Flicking isn't an event (one run sheet spec 5.8): the players' screen stays instant, the session record counts what
+  // stayed up this long.
+  {
+    name: 'vault.run_sheet.counts_after_seconds', type: 'number', integer: true, min: 0, max: 60, default: 5, group: 'vault',
+    does: "How long something must stay on the players' screen before the record counts it as shown",
+    left_out: '`5`',
+  },
   // How the run sheet's fight takes damage: the acting panel's Damage / healing controls always; the old type-in box
   // on every row only when this is on (#916).
   {

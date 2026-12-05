@@ -169,6 +169,24 @@
                 }
               }
             },
+            "counts_after_seconds": {
+              "description": "How long something must stay on the players' screen before the record counts it as shown",
+              "default": 5,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 60
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\s*-?\\d+\\s*$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "row_damage_box": {
               "description": "Whether each fight row on the run sheet keeps the type-in damage box (`-12`, `9 cut skull`, `f-3`) beside its HP. Off, damage and healing go in the acting panel's Damage / healing controls",
               "default": false,

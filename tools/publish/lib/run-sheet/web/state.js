@@ -28,6 +28,9 @@
       end: { vitals: {}, where: {}, advancement: '' },
       attached: {},
       fight: null, fights: [], panels: {}, shownEver: {},
+      // how long each note (and panel) has been on the players' screen (spec 5.8, flicking isn't an event):
+      // { [note]: { since: iso|null, ms } }, kept by `reduce` after every action
+      upTimes: {},
       // the notes the GM pinned to the rail tonight (#925), in the order pinned
       pins: [],
       // the notes whose rows the players saw by name in a fight that has ended (final review, ledger 86): a foe
@@ -634,6 +637,8 @@
     Stage.settle(state, s);
     // a Fight from a scene: who could be seen there after the start itself (its own panel opened), which its joins ask
     if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.scenePrint = Stage.seenPrint(s, s.fight.scene);
+    // what is on the players' screen now against what was: the clocks the grace time reads (spec 5.8)
+    Show.trackUp(s, at || null);
     if (action.id != null) {
       s.applied = (s.applied || []).concat(action.id).slice(-APPLIED_KEEP);
     }
@@ -975,7 +980,11 @@
     });
   }
 
-  function derive(model, state) {
+  // `now` and `graceMs` (spec 5.8): the record's clock and the vault's grace time; what is put up counts only once it has
+  // stayed up that long. With no `now` the wall clock is used; with no `graceMs`, the setting's default.
+  // `backdropSeen(note, { panel, place })`: the players' view's own decision for a backdrop (players.js backdropJudge; the
+  // server passes it); without it no backdrop note, and no panel's own place, counts.
+  function derive(model, state, { now, graceMs = Show.GRACE_MS, backdropSeen = null } = {}) {
     const beats = beatsOf(model, state);
     const byKey = new Map(beats.map((b) => [b.key, b]));
     const spotKeys = new Set();
@@ -1146,13 +1155,84 @@
       orphans.push({ kind: 'vitals', key: id, note: m ? m[1] : id, copy: m ? Number(m[2]) : 1, text: '', beatTitle: '', value: { hp, max, conditions } });
     }
 
+    // Up past grace (spec 5.8): a note or a panel key that stayed on the players' screen the grace time, as players.js drew
+    // it. A panel's own place, which the reducer cannot name, is kept as `<key>#place` while the panel shows it with no
+    // backdrop, and as `<key>#place|<backdrop>` behind a backdrop; either is seen only when the players' view drew it
+    // there (the judge's 'own').
+    // A page's derive has no `now`: it gets the wall clock.
+    // The own places as players.js draws them (placeOf): a beat's panel shows the beat's place; a hub place's panel its
+    // note, else the beat's. A beat of one place has no panel of its own place (groupsOf): a PC whose position kept that
+    // place's key stands on the beat's panel, counted by `<beat>#place~` (show.js visibleNotes), never by the spot's note.
+    const ownPlace = new Map();
+    const hubSpots = new Set();
+    for (const b of beats) {
+      if (b.place) ownPlace.set(b.key + Show.OWN_PLACE, b.place);
+      const hub = (b.spots || []).length > 1;
+      if (!hub && b.place) ownPlace.set(`${b.key}${Show.OWN_PLACE}~`, b.place);
+      if (hub) for (const sp of b.spots) { hubSpots.add(sp.key); if (sp.note || b.place) ownPlace.set(sp.key + Show.OWN_PLACE, sp.note || b.place); }
+    }
+    // What the players' screen drew behind a panel: the caller's judge, the players' view's own decision (players.js
+    // backdropJudge, the server passes it): 'itself', 'caption', 'own' (the panel's own place in its stead) or 'none'. A
+    // judge that fails, or none given (a page's derive), is 'none': neither a backdrop note nor any panel's own place
+    // counts. Under-counting is safe; the record never lists what the screen did not draw.
+    const outcomeOf = (note, behind) => {
+      if (typeof backdropSeen !== 'function') return 'none';
+      try { return backdropSeen(note, behind); } catch { return 'none'; }
+    };
+    const upTimes = state.upTimes && typeof state.upTimes === 'object' ? state.upTimes : {};
+    // a panel's own place counts only when the judge says the panel drew it ('own'): behind a backdrop (`<key>#place|<b>`)
+    // or with none (`<key>#place`, `<beat>#place~`); a blank panel (a withheld or unnamed place with no picture) names none
+    const placeShownBy = (k) => {
+      const at = k.indexOf(Show.OWN_PLACE);
+      if (at < 0) return null;
+      const bar = k.indexOf(`${Show.OWN_PLACE}|`);
+      const place = ownPlace.get(bar < 0 ? k : k.slice(0, bar + Show.OWN_PLACE.length)) || null;
+      if (!place) return null;
+      const behind = bar < 0 ? null : k.slice(bar + Show.OWN_PLACE.length + 1);
+      return outcomeOf(behind, { panel: k.slice(0, at), place }) === 'own' ? place : null;
+    };
+    // a note that is a backdrop kind counts as itself only when the screen drew it so; a person by its own clock
+    const asItself = (note) => (Show.backdropInfo(model, note) || Show.PICTURE.test(note) ? outcomeOf(note) === 'itself' : true);
+    const upPastGrace = (note) => (asItself(note) && Show.stayedUp(state, note, now, graceMs))
+      || Object.keys(upTimes).some((k) => placeShownBy(k) === note && Show.stayedUp(state, k, now, graceMs));
+
+    // Contingencies that fired: the explicit Fire (older states), one whose scene stayed up past grace, or one fought in
+    // (at once). A scene is the beat's panel or one of its places'.
+    const foughtAt = new Set([...(Array.isArray(state.fights) ? state.fights : []), ...(state.fight ? [state.fight] : [])]
+      .filter((f) => f && typeof f === 'object' && typeof f.scene === 'string').map((f) => f.scene));
+    const fired = Object.entries(state.fired).map(([beat, v]) => ({ beat, title: titleOf(beat, v.title) }));
+    for (const b of beats) {
+      if (!b.contingency || has(state.fired, b.key)) continue;
+      // a beat's panel, or a hub place's (a beat of one place has only the beat's panel)
+      const scenes = [b.key, ...(b.spots || []).map((sp) => sp.key).filter((k) => hubSpots.has(k))];
+      if (scenes.some((k) => foughtAt.has(k) || Show.stayedUp(state, k, now, graceMs))) fired.push({ beat: b.key, title: b.title });
+    }
+
+    // Handouts handed over: those handed over by hand, then every Plan handout, map or picture that stayed up past grace,
+    // once each
+    const handedOver = Object.entries(state.handouts).map(([key, v]) => ({ key, text: v.text, name: v.name || '', note: v.note }));
+    const listed = new Set(handedOver.map((h) => h.note).filter(Boolean));
+    for (const h of model.handouts || []) {
+      if (has(state.handouts, h.key) || (h.note && listed.has(h.note))) continue;
+      if (![h.note, h.pic].some((x) => typeof x === 'string' && x && upPastGrace(x))) continue;
+      handedOver.push({ key: h.key, text: h.text || '', name: handoutName(h), note: h.note || null });
+      if (h.note) listed.add(h.note);
+      if (h.pic) listed.add(h.pic);
+    }
+    for (const note of [].concat(model.showableDocs || [], model.showableMaps || [], model.showablePics || [])) {
+      if (typeof note !== 'string' || !note || listed.has(note) || !upPastGrace(note)) continue;
+      listed.add(note);
+      handedOver.push({ key: note, text: '', name: /\.md$/i.test(note) ? stem(note) : stem(note).replace(/\.[^./]+$/, ''), note });
+    }
+
     return {
       beats, reached, whereEnded, pointsBy, notReached, orphans, vitals, vitalsRecorded, loot,
       log: logLines,
       stopped: state.stopped ? { beat: state.stopped.beat, title: titleOf(state.stopped.beat, state.stopped.title) } : null,
-      fired: Object.entries(state.fired).map(([beat, v]) => ({ beat, title: titleOf(beat, v.title) })),
+      fired,
       improvised: state.improvised.slice(),
-      handedOver: Object.entries(state.handouts).map(([key, v]) => ({ key, text: v.text, name: v.name || '', note: v.note })),
+      handedOver,
+      upPastGrace,
       unmaskedNow, maskedAgain,
       // the sides the GM set this session, one per note, for the Table Log's Sides set
       sidesSet: Object.entries(state.sides && typeof state.sides === 'object' ? state.sides : {})

@@ -26,6 +26,9 @@ const NOTES = new Map([['Ada Moss', ADA], ['Ben Hart', BEN], ['The Gate', 'Locat
 const index = { resolve: (t) => NOTES.get(t) || null };
 const linkFor = R.linkFor(index);
 const OPTS = { linkFor, timeOf };
+// the players' view's own backdrop decision, as the server passes it: a panel's own place counts only when drawn
+const { backdropJudge } = require('../lib/run-sheet/players');
+const judgedBody = (m, s, o) => R.tableLogBody(m, s, { ...o, backdropSeen: backdropJudge(m, s, { keeper: { has: () => false } }) });
 
 let n = 0;
 const fresh = () => RS.emptyState({ stateId: 'chapter-1--session-02', session: model.session.index, plan: PLAN });
@@ -734,7 +737,7 @@ describe('places in the record', () => {
     const s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'move', pc: BEN, to: to(GATE) },
       { id: 'np1', type: 'moveGroup', pcs: [ADA], name: 'The Docks', names: ['Ada'] },
       { type: 'moveGroup', pcs: [BEN], place: YARD, key, title: 'The Chapel Yard', names: ['Ben'] }]);
-    const sec = sectionsOf(R.tableLogBody(model, s, opts));
+    const sec = sectionsOf(judgedBody(model, s, opts));
     assert.strictEqual(sec.get('Last placed at the table'), '- [[Ada Moss]]: The Docks\n- [[Ben Hart]]: [[The Chapel Yard]]');
     // review I2: a known place a PC was moved to is linked under Improvised beats too
     assert.strictEqual(sec.get('Improvised beats'), '- New place: The Docks\n- [[The Chapel Yard]]');
@@ -747,12 +750,12 @@ describe('places in the record', () => {
     let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD }]);
     // changed on purpose by Ant's ruling (Task 7 fix round 1, review I2 widened): the players fought there, so the
     // place is linked under Improvised beats, for reveal_scan to offer it for publishing
-    const idle = sectionsOf(R.tableLogBody(model, s, opts));
+    const idle = sectionsOf(judgedBody(model, s, opts));
     assert.strictEqual(idle.get('Improvised beats'), '- The Chapel Yard', 'no fight yet, nobody went: plain words');
     s = run([{ id: 'fx', type: 'fightStart', beat: key, title: 'The Chapel Yard', groups: [GATE.key], rows: [], thresholds: [], backdrop: { group: GATE.key, place: YARD } }], s);
-    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]', 'linked while the fight runs');
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]', 'linked while the fight runs');
     s = run([{ type: 'fightEnd', fight: 'fx' }], s);
-    const sec = sectionsOf(R.tableLogBody(model, s, opts));
+    const sec = sectionsOf(judgedBody(model, s, opts));
     assert.match(sec.get('Last placed at the table'), /^- \[\[Ada Moss\]\]: \[\[The Gate\]\]$/m);
     assert.strictEqual(sec.get('Improvised beats'), '- [[The Chapel Yard]]', 'Fight here at a place: linked');
   });
@@ -761,20 +764,55 @@ describe('places in the record', () => {
   it('a place Shown as its own panel is linked under Improvised beats, nobody there', () => {
     const key = model.placeKeys[YARD];
     let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD, quiet: true }]);
-    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- The Chapel Yard');
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '- The Chapel Yard');
     s = run([{ type: 'openPanel', group: key, place: YARD }], s);
-    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]');
-    s = run([{ type: 'closePanel', group: key }], s);
-    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]', 'still seen once it comes off');
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]');
+    // a minute later: up past the grace time (spec 5.8), so it was seen
+    s = RS.reduce(s, { id: 'yard-close', type: 'closePanel', group: key }, at(1));
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]', 'still seen once it comes off');
   });
 
   // CodeRabbit, #924: a Plan place Shown with nobody there is seen too, under Places the party went
   it('a Plan place Shown as its own panel, no PC there, is under Places the party went', () => {
     assert.ok(GATE.place, 'the Gate beat has a place note');
     let s = run([{ type: 'move', pc: ADA, to: to(model.beats[1]) }]);
-    assert.ok(!/The Gate/.test(sectionsOf(R.tableLogBody(model, s, opts)).get(R.PLACES_WENT) || ''));
+    assert.ok(!/The Gate/.test(sectionsOf(judgedBody(model, s, opts)).get(R.PLACES_WENT) || ''));
     s = run([{ type: 'openPanel', group: GATE.key, place: GATE.place }], s);
-    assert.match(sectionsOf(R.tableLogBody(model, s, opts)).get(R.PLACES_WENT), /\[\[The Gate\]\]/);
+    assert.match(sectionsOf(judgedBody(model, s, opts)).get(R.PLACES_WENT), /\[\[The Gate\]\]/);
+  });
+});
+
+// one run sheet spec 5.8, flicking isn't an event: the record counts what stayed on the players' screen the grace time
+describe('the grace time in the Table Log', () => {
+  const s0 = (n) => new Date(Date.parse(T0) + n * 1000).toISOString();
+  const opts = (t, more = {}) => ({ linkFor, timeOf, now: s0(t), ...more });
+  const step = (s, t, a) => RS.reduce(s, { id: `gr-${++n}`, ...a }, s0(t));
+  const open = (s, t) => step(s, t, { type: 'openPanel', group: GATE.key, place: GATE.place });
+  const close = (s, t) => step(s, t, { type: 'closePanel', group: GATE.key });
+
+  it('a place flashed 2 s is not under Places the party went, though shownEver has it', () => {
+    const s = close(open(fresh(), 0), 2);
+    assert.ok(s.shownEver[GATE.place]);
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts(600))).get(R.PLACES_WENT), '');
+  });
+
+  it('a place still up counts from when it went up to the time written', () => {
+    const s = open(fresh(), 0);
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts(4))).get(R.PLACES_WENT), '');
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts(5))).get(R.PLACES_WENT), '- [[The Gate]]');
+  });
+
+  it('graceMs 0 counts the flash; the vault setting in seconds is passed as ms', () => {
+    const s = close(open(fresh(), 0), 2);
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts(600, { graceMs: 0 }))).get(R.PLACES_WENT), '- [[The Gate]]');
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts(600, { graceMs: 2000 }))).get(R.PLACES_WENT), '- [[The Gate]]');
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts(600, { graceMs: 3000 }))).get(R.PLACES_WENT), '');
+  });
+
+  it('a contingency put up 6 s fired, with no Fire pressed', () => {
+    let s = step(fresh(), 0, { type: 'openPanel', group: CONT.key });
+    s = step(s, 6, { type: 'closePanel', group: CONT.key });
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts(600))).get('Contingencies that fired'), `- ${CONT.title}`);
   });
 });
 

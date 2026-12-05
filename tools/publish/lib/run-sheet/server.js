@@ -44,10 +44,11 @@ const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
-const { forPlayers } = require('./players');
+const { forPlayers, backdropJudge } = require('./players');
 const { tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor } = require('./record');
 const { isWithheld } = require('../processor');
 const RS = require('./web/state');
+const SHOW = require('./web/show');
 const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
 const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
@@ -425,6 +426,33 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     writeRecord(lastWritten || store.get().state);
   }
 
+  // What every Table Log write passes the writer: the links, the time now and the vault's grace time (spec 5.8: what is
+  // put up counts once it has stayed up `vault.run_sheet.counts_after_seconds`). The setting is read each time, so a
+  // change reaches the next write; unreadable settings give its default.
+  // The players' view's own decision for each backdrop goes with it (players.js backdropJudge: a Keeper plate, an unpickable
+  // or missing picture, a note with no picture are never counted as seen, and the own place only when drawn in its stead).
+  function logOpts(idx, model, state) {
+    let seconds = null;
+    try { seconds = runSheetSettings({ vaultPath: vaultRoot, deps: vaultDeps }).countsAfterSeconds; } catch { seconds = null; }
+    // a judge that cannot be built never stops the write: without one, derive counts no backdrop (it errs safe)
+    let backdropSeen;
+    try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf }); } catch { backdropSeen = undefined; }
+    return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS, backdropSeen };
+  }
+
+  // No timers in the state (spec 5.8): the record is written when something happens. So that the last thing put up in a
+  // night, with nothing after it, still reaches the Table Log, a write that leaves something on the players' screen short
+  // of the grace time sets one re-write for when the first of them passes it. The next write, or the close, replaces it.
+  let regrace = null;
+  function regraceLater(state, graceMs) {
+    if (regrace) { clearTimeout(regrace); regrace = null; }
+    if (closed || !state) return;
+    const wait = SHOW.nextGraceMs(state, now(), graceMs);
+    if (wait === null) return;
+    regrace = setTimeout(() => { regrace = null; writeRecord(lastWritten || store.get().state); }, Math.ceil(wait) + 20);
+    if (regrace.unref) regrace.unref();
+  }
+
   // The Table Log, brought up to date from the state just written.
   function writeRecord(state) {
     if (closed) return;
@@ -432,15 +460,17 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       const idx = indexNow();
       const rel = logOf(idx);
       const model = lastModel || loadModel().model;
+      const opts = logOpts(idx, model, state);
+      regraceLater(state, opts.graceMs);
       if (!rel) {
         // nothing to write yet, or no way to file one: the state is kept. A filing running now writes it when it ends.
-        if (!fileCmd || !worthFiling(tableLogBody(model, state, { linkFor: linkFor(idx) }))) return;
+        if (!fileCmd || !worthFiling(tableLogBody(model, state, opts))) return;
         startFiling();
         return;
       }
       const logFile = path.join(vaultRoot, ...rel.split('/'));
       const text = fs.readFileSync(logFile, 'utf8');
-      const body = tableLogBody(model, state, { linkFor: linkFor(idx) });
+      const body = tableLogBody(model, state, opts);
       const hash = bodyHash(body);
       const fileBody = recordBodyOf(text);
       if (bodyHash(fileBody) === hash) {
@@ -515,7 +545,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const text = fs.readFileSync(path.join(vaultRoot, ...rel.split('/')), 'utf8');
     const fileBody = recordBodyOf(text);
     const fileHash = bodyHash(fileBody);
-    const ourBody = tableLogBody(model, state, { linkFor: linkFor(lastIndex || idx) });
+    const ourBody = tableLogBody(model, state, logOpts(lastIndex || idx, model, state));
     const ours = bodyHash(ourBody);
     // An empty skeleton behind a state with content too: a first log write that failed before a stop.
     const behind = isEmptySkeleton(fileBody) && !isEmptySkeleton(ourBody);
@@ -1112,6 +1142,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       await settle(); // a refused filing's next try may start from that last write
       closed = true;
       if (recordRetry) { clearTimeout(recordRetry); recordRetry = null; }
+      if (regrace) { clearTimeout(regrace); regrace = null; }
       for (const res of [...clients, ...playersClients]) res.end();
       clients.clear();
       playersClients.clear();

@@ -27,16 +27,14 @@
 const path = require('node:path');
 const FM = require('./web/fight-math');
 const { statusesOf } = require('./web/fight');
-const { visibleGroups } = require('./web/show');
+const { visibleGroups, backdropInfo, PICTURE } = require('./web/show');
 const { deriveLive } = require('../../js/gurps-live');
 
 const PERSON = new Set(['npc', 'creature', 'pc']);
-const GM_SUFFIX = /\s*\(GM\)\s*$/i;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const has = (o, k) => Boolean(o) && Object.prototype.hasOwnProperty.call(o, k);
 // A PC's short name: fight-math's one rule (FM.shortName), the GM page's chips use it too
 const firstWord = FM.shortName;
-const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
 function layoutOf(n) {
   if (n === 0) return 'none';
@@ -49,7 +47,6 @@ function layoutOf(n) {
 }
 
 const { pickable } = require('./keeper-pictures');
-const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 
 // forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
 // `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
@@ -111,9 +108,6 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     return { name: word, pic: null, known: false };
   }
 
-  // A showable map: one the player site publishes, never the GM half of a pair.
-  const gmMaps = new Set((model.mapPairs || []).map((x) => x.gm));
-  const showableMap = (note) => (model.showableMaps || []).includes(note) && !gmMaps.has(note) && !GM_SUFFIX.test(stemOf(note));
   // The night's place beats (plan 6a Task 7): a known place's note, or a place typed tonight, by beat key.
   const improvised = new Map((Array.isArray(st.improvised) ? st.improvised : []).filter((i) => i && typeof i === 'object' && typeof i.key === 'string').map((i) => [i.key, i]));
   // A place typed tonight: its plain name as the caption, no picture.
@@ -139,24 +133,34 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       if (!canon || !keeper || isKeeper(canon) || !pickable(canon)) return null;
       return { backdrop: picOf(canon), caption: null };
     }
-    let info = null;
-    if (showableMap(note)) info = (model.mapNotes || {})[note] || null;
-    // a handout the player site publishes (#919): its picture and name, behind the panel
-    else if ((model.showableDocs || []).includes(note) && !GM_SUFFIX.test(stemOf(note))) info = (model.docNotes || {})[note] || null;
-    else {
-      // a place the Plan names, else any place in the vault a group can be moved to (plan 6a Task 7)
-      const n = has(notes, note) ? notes[note] : (has(model.placeNotes, note) ? model.placeNotes[note] : null);
-      // a map reaches the screen only as a showable map: a GM half typed `location` is no place. A place need not
-      // publish: a backdrop is only ever set by the GM's own act (Move them, Fight here, Show), and that act is
-      // the reveal (Ant, Task 7 fix round 1); wrap-up then offers to publish it from the Table Log
-      if (n && n.docType !== 'map' && String(n.type || '').toLowerCase() === 'location') info = n;
-    }
+    // a showable map, a handout the player site publishes (#919), else a place the Plan names or any place in the vault a
+    // group can be moved to (plan 6a Task 7): show.js's backdropInfo, the one rule (derive counts by it too). A map reaches
+    // the screen only as a showable map. A place need not publish: a backdrop is only ever set by the GM's own act (Move
+    // them, Fight here, Show), and that act is the reveal (Ant, Task 7 fix round 1); wrap-up then offers to publish it
+    const info = backdropInfo(model, note);
     if (!info) return null;
     return { backdrop: picOf(info.portrait), caption: info.withheld || !info.named ? null : info.name };
   }
 
+  // What a panel draws behind it, the one decision (the panels below and the record's judge both ask it): the backdrop note
+  // as `itself` (its picture); its `caption` only (a place typed tonight, or the place a pre-#914 Fight here put there);
+  // the panel's `own` place in its stead (a note with no picture, or no backdrop: `ownBack` gives it, null when Place on
+  // panel is off), when it draws a picture or a name; else `none` (refused: a Keeper, unpickable or missing picture; or no
+  // own place that shows anything).
+  function panelBackdrop(note, ownBack, fightAt) {
+    const none = { outcome: 'none', back: { backdrop: null, caption: null } };
+    // the own place counts as drawn only when it shows something: a withheld or unnamed place with no picture is a blank
+    // panel (its back is the same nothing as `none`'s)
+    const own = () => { const o = ownBack(); return o && (o.backdrop || o.caption) ? { outcome: 'own', back: o } : none; };
+    if (typeof note !== 'string' || !note) return own();
+    const shown = backdrop(note);
+    if (!shown) return none;
+    if (shown.backdrop === null && !typedPlace(note) && note !== fightAt) return own();
+    return { outcome: shown.backdrop ? 'itself' : 'caption', back: shown };
+  }
+
   // The GM side asks the same decisions (`GET /api/showable`): what this view would put up, never a second rule.
-  if (typeof expose === 'function') expose({ person, backdrop });
+  if (typeof expose === 'function') expose({ person, backdrop, panelBackdrop });
 
   // A PC's name: the first word of its note's own name, else of the party's.
   const pcs = new Map((model.pcs || []).map((p) => [p.note, p]));
@@ -200,17 +204,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   const { groups, fightGroups } = visibleGroups(model, st, { fightGroupKeys: FM.fightGroupKeys });
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};
-    let back = { backdrop: null, caption: null };
-    const own = () => (asked.placeOff ? null : backdrop(placeOf(g)));
-    if (typeof asked.backdrop === 'string' && asked.backdrop) {
-      const shown = backdrop(asked.backdrop);
-      // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place
-      // typed tonight has no picture to defer to: its name shows. `fight.backdrop` is only in states saved before
-      // #914 (Fight here then put the place behind the focused panel; it now opens the place's own panel)
-      const fightAt = st.fight && st.fight.backdrop && st.fight.backdrop.group === g.key ? st.fight.backdrop.place : null;
-      if (shown && shown.backdrop === null && !typedPlace(asked.backdrop) && asked.backdrop !== fightAt) back = own() || back;
-      else back = shown || back;
-    } else back = own() || back;
+    // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place typed
+    // tonight has no picture to defer to: its name shows. `fight.backdrop` is only in states saved before #914 (Fight
+    // here then put the place behind the focused panel; it now opens the place's own panel)
+    const fightAt = st.fight && st.fight.backdrop && st.fight.backdrop.group === g.key ? st.fight.backdrop.place : null;
+    const { back } = panelBackdrop(asked.backdrop, () => (asked.placeOff ? null : backdrop(placeOf(g))), fightAt);
     // the party's companions standing here (#982), beside the PCs, each as a fight names a person (partyPerson): its
     // unseen word with no picture until the players have seen it, never as a PC is named
     const party = [];
@@ -445,4 +443,21 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   }
 }
 
-module.exports = { forPlayers, layoutOf };
+// The players' screen's own decision for a backdrop (spec 5.8), for the record's grace time: `judge(note)` is 'itself' when
+// the screen draws the note as itself, and `judge(note, { panel, place })` the outcome behind that panel (panelBackdrop:
+// 'itself' | 'caption' | 'own' | 'none'), `place` being the panel's own place. One view built per state; anything that
+// fails is 'none', so neither the backdrop nor the own place is counted (fail closed).
+function backdropJudge(model, state, opts = {}) {
+  let seen = null;
+  try { forPlayers(model, state, { ...opts, picId: () => 'x', expose: (x) => { seen = x; } }); } catch { seen = null; }
+  const fb = state && state.fight && state.fight.backdrop;
+  return (note, { panel = null, place = null } = {}) => {
+    try {
+      if (!seen) return 'none';
+      const fightAt = fb && panel !== null && fb.group === panel ? fb.place : null;
+      return seen.panelBackdrop(note, () => (typeof place === 'string' && place ? seen.backdrop(place) : null), fightAt).outcome;
+    } catch { return 'none'; }
+  };
+}
+
+module.exports = { forPlayers, layoutOf, backdropJudge };
