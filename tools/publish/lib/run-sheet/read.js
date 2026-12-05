@@ -1006,7 +1006,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         });
       }
     } catch (err) {
-      warnings.push({ kind: 'scenes-unreadable', note: null, text: `the Stage's scenes could not all be read (${firstLine(err.message)})` });
+      warnings.push({ kind: 'scenes-unreadable', note: null, text: `the run sheet's scenes could not all be read (${firstLine(err.message)})` });
     }
     return out;
   }
