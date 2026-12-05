@@ -915,6 +915,17 @@ describe('a PC on the party panel and the order passes the withheld guard (final
     assert.strictEqual(v.panels[0].order.rows[0].name, 'someone');
     assert.ok(!JSON.stringify(v).includes('Secret'), JSON.stringify(v));
   });
+  // round 2 cross-check: a PC's true self goes up only after the GM's own reveal (tonight's Unmask, or one an earlier
+  // session's Table Log recorded); a true name in its note alone never does
+  it('a disguised PC\'s true name shows only after a reveal, never from its note alone', () => {
+    const u = { name: 'Lady Truename', portrait: 'img/true.png', since: null };
+    const masked = forPlayers(mk({ unmask: u }), st, { picId });
+    assert.ok(!JSON.stringify(masked).includes('Truename') && !JSON.stringify(masked).includes('imgtruepng'), JSON.stringify(masked));
+    const carried = forPlayers(mk({ unmask: { ...u, since: 'S02 - Table Log.md' } }), st, { picId });
+    assert.deepStrictEqual(carried.panels[0].pcs, [{ name: 'Truename', pic: '/players/pic/imgtruepng' }]);
+    const tonight = forPlayers(mk({ unmask: u }), { ...st, unmask: { [R]: { on: true, name: 'Lady Truename' } } }, { picId });
+    assert.strictEqual(tonight.panels[0].pcs[0].name, 'Truename');
+  });
   it('a plain PC still goes up by the first word of its name, with its picture', () => {
     const v = forPlayers(mk({}), st, { picId });
     assert.deepStrictEqual(v.panels[0].pcs, [{ name: 'Secret', pic: '/players/pic/imgregentpng' }]);
