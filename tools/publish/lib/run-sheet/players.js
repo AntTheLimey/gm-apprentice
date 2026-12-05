@@ -166,18 +166,22 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // The GM side asks the same decisions (`GET /api/showable`): what this view would put up, never a second rule.
   if (typeof expose === 'function') expose({ person, backdrop, panelBackdrop });
 
-  // A PC's name: the first word of its note's own name, else of the party's.
+  // A PC as the players may see it (final review, Critical 2): by `person`'s guard, the one rule, so a withheld PC is the
+  // withheld word with no picture and a disguised one (its name kept back) the word with its face, never the party's
+  // name (its file's); a known name by its first word. The party's own name and picture only for a note the model does
+  // not hold (the reader holds every party note).
   const pcs = new Map((model.pcs || []).map((p) => [p.note, p]));
-  function pcName(note, fallback) {
-    const info = infoOf(note);
+  function pcShown(note, fallback) {
     const p = pcs.get(note);
-    return firstWord(info && info.named ? info.name : (p ? p.name : fallback));
-  }
-  function pcOut(note) {
-    const p = pcs.get(note) || {};
     const info = infoOf(note);
-    return { name: pcName(note, ''), pic: picOf((info && info.portrait) || p.portrait) };
+    if (!info) return { name: firstWord(p ? p.name : fallback), pic: picOf(p && p.portrait) };
+    const g = person(note);
+    if (!g) return { name: personWord, pic: null };
+    const pic = g.pic || (info.withheld && !unmasked(note, info) ? null : picOf(p && p.portrait));
+    return { name: g.known ? firstWord(g.name) : personWord, pic };
   }
+  const pcName = (note, fallback) => pcShown(note, fallback).name;
+  const pcOut = (note) => pcShown(note, '');
 
   const beats = new Map((model.beats || []).map((b) => [b.key, b]));
   // the notes the model makes allies: a beat's ally, or a cast entry's (one brought in); the last word on a
@@ -412,7 +416,6 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     function pcTable(r) {
       const P = playersRules();
       const pc = pcs.get(r.note) || null;
-      const info = infoOf(r.note);
       const live = pc && pc.roster && Array.isArray(pc.roster.levels) && pc.roster.levels.length ? safeLive(pc.roster, r) : null;
       // every row the fight's whole column list (PRENTICE review 1), so the headings never shift: a caster's column only
       // when a caster fights; a cell a row has no figure for is empty. An ally goes up with its HP alone (plan 6a).
@@ -442,7 +445,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       if (H[1] && (live ? live.tired : low(r.fp, r.fpMax))) flags.push({ text: String(H[1].text), tint: String(H[1].tint) });
       if (r.kind !== 'pc') flags.length = 0;
       const tags = r.kind === 'pc' && live && live.encLevel > 0 && live.encName ? [String(live.encName)] : [];
-      return { cols, flags, tags, pic: r.kind === 'pc' ? picOf((info && info.portrait) || (pc && pc.portrait)) : (person(r.note) || {}).pic || null };
+      return { cols, flags, tags, pic: r.kind === 'pc' ? pcShown(r.note, '').pic : (person(r.note) || {}).pic || null };
     }
     function fightCols() {
       const anyCaster = f.rows.some((x) => x && x.in && x.caster === true && (pcs.has(x.note) || x.kind === 'pc'));

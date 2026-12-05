@@ -889,3 +889,35 @@ describe('one person on the panel and in the fight shows once (fix wave FV, D1)'
     assert.strictEqual(forPlayers(bare(true), st([pc, club('c1', { seen: true })]), { picId }).panels[0].people.length, 1);
   });
 });
+
+// Final review (Critical 2): a PC goes up by the same guard as anyone (players.js person): a withheld PC's tile and
+// order row show the withheld word and no picture; a disguised PC (its name kept back) never falls back to the party's
+// name, its file's.
+describe('a PC on the party panel and the order passes the withheld guard (final review, Critical 2)', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const R = 'Characters/PCs/Secret_Regent.md';
+  const pcNote = (over) => ({ path: R, name: 'Secret Regent', named: true, type: 'pc', withheld: false, portrait: 'img/regent.png', ...over });
+  const mk = (over) => ({ campaign: 'T', withheldWords: { person: 'someone' }, rules: systemFor('gurps-4e').describe(), cast: [],
+    notes: { [R]: pcNote(over) }, pcs: [{ note: R, name: 'Secret Regent', portrait: 'img/regent.png' }],
+    beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] });
+  const st = { positions: { [R]: { beat: 'b', spot: null } }, panels: {},
+    fight: { id: 'f', groups: ['b'], started: true, round: 1, turn: 'p', rows: [{ id: 'p', kind: 'pc', note: R, name: 'Secret Regent', in: true, ini: 7, hp: 10, max: 10, conds: [] }] } };
+  const picId = (p) => p.replace(/\W/g, '');
+  it('withheld: the word, no picture, on the tile and the order', () => {
+    const v = forPlayers(mk({ withheld: true }), st, { picId });
+    assert.deepStrictEqual(v.panels[0].pcs, [{ name: 'someone', pic: null }]);
+    assert.deepStrictEqual([v.panels[0].order.rows[0].name, v.panels[0].order.rows[0].pic], ['someone', null]);
+    assert.ok(!JSON.stringify(v).includes('Secret') && !JSON.stringify(v).includes('regent'), JSON.stringify(v));
+  });
+  it('disguised (named: false): the word, never the party\'s file name', () => {
+    const v = forPlayers(mk({ named: false }), st, { picId });
+    assert.strictEqual(v.panels[0].pcs[0].name, 'someone');
+    assert.strictEqual(v.panels[0].order.rows[0].name, 'someone');
+    assert.ok(!JSON.stringify(v).includes('Secret'), JSON.stringify(v));
+  });
+  it('a plain PC still goes up by the first word of its name, with its picture', () => {
+    const v = forPlayers(mk({}), st, { picId });
+    assert.deepStrictEqual(v.panels[0].pcs, [{ name: 'Secret', pic: '/players/pic/imgregentpng' }]);
+    assert.strictEqual(v.panels[0].order.rows[0].name, 'Secret');
+  });
+});
