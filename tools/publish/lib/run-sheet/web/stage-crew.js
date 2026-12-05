@@ -17,6 +17,8 @@
   const S = () => P.state() || {};
   const SC = () => window.StageScenes;
   const picUrl = (p) => `/vault/${String(p).split('/').map(encodeURIComponent).join('/')}`;
+  // "Ada Moss" -> "AM"; one word -> its first two letters
+  const initials = (n) => { const w = String(n || '').trim().split(/\s+/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : (w[0] || '').slice(0, 2)).toUpperCase(); };
   const shortName = (n) => (window.RunSheetFightMath ? window.RunSheetFightMath.shortName(n) : n);
 
   const crewList = () => (M().pcs || []).map((p) => ({ note: p.note, name: p.name, portrait: p.portrait, comp: false }))
@@ -70,8 +72,10 @@
     }
     P.dispatch({ type: 'move', pc: who.note, to: { beat: key, spot: null, title: SC().name(key) }, companion: false });
   }
-  function refuse(who) {
-    P.note(`${shortName(who.name)} is in the fight: end it or tick them out of it before moving them.`, { id: `crew-in-fight:${who.note}` });
+  // the notice for PCs held by the fight, here and in the scene's crew row (stage-details.js)
+  function refuse(list) {
+    const l = [].concat(list);
+    P.note(`${l.map((p) => shortName(p.name)).join(', ')} ${l.length === 1 ? 'is' : 'are'} in the fight: end it or tick them out of it before moving them.`, { id: `crew-in-fight:${l.map((p) => p.note).join('|')}` });
   }
 
   // ------------------------------------------------------------------ drawing
@@ -84,7 +88,7 @@
   }
   function row(p) {
     const w = where(p);
-    const face = p.portrait ? `<img class="cbf" src="${esc(picUrl(p.portrait))}" alt="">` : `<span class="cbf">${esc(String(p.name || '').slice(0, 2))}</span>`;
+    const face = p.portrait ? `<img class="cbf" src="${esc(picUrl(p.portrait))}" alt="">` : `<span class="cbf">${esc(initials(p.name))}</span>`;
     const at = w.key
       ? `<button type="button" class="cbat" data-crewsel="${esc(w.key)}" title="Open ${esc(SC().name(w.key))} (the players see nothing)">${esc(w.word)}${esc(SC().name(w.key))}</button>`
       : '<span class="cbat loose">on no scene</span>';
@@ -92,7 +96,7 @@
     const place = p.comp ? null : leftAt(p.note);
     if (place) {
       const there = w.key && !w.word && SC().place(w.key) === place;
-      back = there ? '' : `<div class="cbback"><small>left at ${esc(P.nameOf(place))}</small><button type="button" class="pill sm" data-crewback="${esc(p.note)}" title="${esc(`Put ${shortName(p.name)} at ${P.nameOf(place)}, where the record left them`)}">Put them where they were left</button></div>`;
+      back = there ? '' : `<div class="cbback"><small>left at ${esc(P.nameOf(place))}</small><button type="button" class="pill sm" data-crewback="${esc(p.note)}" title="${esc(`Put ${shortName(p.name)} at ${P.nameOf(place)}, where the record left them: the place goes up on the players' screen`)}">Put them where they were left</button></div>`;
     }
     return `<div class="cbrow" data-crewpc="${esc(p.note)}">${face}<span class="cbn">${esc(shortName(p.name))}${p.comp ? '<i> (companion)</i>' : ''}</span>${at}${back}</div>`;
   }
@@ -133,5 +137,5 @@
       return { crew: crewList().map((p) => { const w = where(p); return { note: p.note, at: w.key, planned: Boolean(w.word), leftAt: p.comp ? null : leftAt(p.note) }; }) };
     },
   });
-  window.StageCrew = { standsAt, inFight, putBack };
+  window.StageCrew = { standsAt, inFight, refuse, putBack };
 }());

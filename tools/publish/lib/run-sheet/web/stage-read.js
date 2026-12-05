@@ -27,7 +27,7 @@
   // [{ title, html, subs: [{ title, html }] }]: the page's sections in order
   function sections(m) {
     const out = [];
-    const head = `<p class="lab">${esc(m.campaign)} · ${esc((m.session && m.session.title) || '')} · ${m.plan ? 'from the Plan' : 'no Plan'}</p>`;
+    const head = `<p class="lab">${esc(m.campaign)} · ${esc((m.session && m.session.title) || '')} · ${m.plan ? 'from the Plan' : 'from the record'}</p>`;
     if (m.record) {
       const r = m.record;
       let h = head;
@@ -72,23 +72,24 @@
       h += b.gmNotesHtml || '';
       out.push({ title: b.title, html: h, subs, contingency: !!b.contingency, beat: b.key });
     }
-    if (!out.length) out.push({ title: 'Nothing to read', html: `${head}<p>This session has no Plan and no record to read.</p>`, subs: [] });
+    if (!out.length) out.push({ title: 'Nothing to read', html: `${head}<p>Nothing to read yet for this session.</p>`, subs: [] });
     else runLong(m, out);
     return out;
   }
 
   // If you run long (spec 5.10, 3.22), the last section: the next Plan, the chapter's unplayed scenes (model.runLong, the
   // reader's), and tonight's contingencies, each jumping to its own section here. A note opens on the right (stage-find.js
-  // takes every a[data-note]). From the record with none of them, no section.
+  // takes every a[data-note]). An empty row is left out; with nothing to list, no section.
   function runLong(m, out) {
     const N = m.runLong || {};
     const link = (p) => `<a data-note="${esc(p)}">${esc(nameOf(p))}</a>`;
     const conts = out.map((s, i) => ({ s, i })).filter((x) => x.s.contingency);
-    if (m.record && !N.nextPlan && !(N.scenes || []).length && !conts.length) return;
     const row = (label, val) => `<p><b>${label}:</b> ${val}</p>`;
-    const h = row('Next Plan', N.nextPlan ? link(N.nextPlan) : 'not written yet')
-      + row('Unplayed scenes', (N.scenes || []).length ? N.scenes.map(link).join(' · ') : 'none')
-      + row('Tonight\'s contingencies', conts.length ? conts.map((x) => `<button type="button" class="lk" data-gosec="${x.i}">${esc(x.s.title)}</button>`).join(' · ') : 'none');
+    // only the rows with something in them; with none, no section at all (a Plan night or one from the record)
+    const h = (N.nextPlan ? row('Next Plan', link(N.nextPlan)) : '')
+      + ((N.scenes || []).length ? row('Unplayed scenes', N.scenes.map(link).join(' · ')) : '')
+      + (conts.length ? row('Tonight\'s contingencies', conts.map((x) => `<button type="button" class="lk" data-gosec="${x.i}">${esc(x.s.title)}</button>`).join(' · ')) : '');
+    if (!h) return;
     out.push({ title: 'If you run long', html: h, subs: [], cls: 'runlong' });
   }
 

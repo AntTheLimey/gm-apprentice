@@ -157,8 +157,9 @@
   }
   // A PC ticked into the running fight (paused, the details show) is never moved by the crew row: the players' turn order
   // would go with their panel (one run sheet spec 5.4, Group 1 #3). A companion is never a fight's PC row.
-  const inFight = (note) => Boolean(S().fight && Array.isArray(S().fight.rows) && S().fight.rows.some((r) => r && r.kind === 'pc' && r.note === note && r.in));
-  const refuseInFight = (list) => P.note(`${list.map((p) => window.RunSheetFightMath.shortName(p.name)).join(', ')} ${list.length === 1 ? 'is' : 'are'} in the fight: end it or tick them out of it before moving them.`, { id: `crew-in-fight:${list.map((p) => p.note).join('|')}` });
+  // The check and its notice are the crew box's (stage-crew.js), one copy for both.
+  const inFight = (note) => window.StageCrew.inFight(note);
+  const refuseInFight = (list) => window.StageCrew.refuse(list);
   function crewOn(v, who, on) {
     if (v.up) {
       if (!who.comp && inFight(who.note)) { refuseInFight([who]); return; }

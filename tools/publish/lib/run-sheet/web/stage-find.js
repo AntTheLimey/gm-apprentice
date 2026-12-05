@@ -370,7 +370,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.target.id === 'findIn' && e.key === 'Escape' && !e.isComposing) { e.target.value = ''; UI.q = ''; UI.hl = -1; e.target.blur(); search(); return; }
     // Find's keys (spec 5.10): the arrows move a highlight through the hits, Enter opens the highlighted note
-    if (e.target.id === 'findIn' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); stepHighlight(e.key === 'ArrowDown' ? 1 : -1); return; }
+    if (e.target.id === 'findIn' && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.isComposing) { e.preventDefault(); stepHighlight(e.key === 'ArrowDown' ? 1 : -1); return; }
     if (e.target.id === 'findIn' && e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       const p = hitPaths()[UI.hl];

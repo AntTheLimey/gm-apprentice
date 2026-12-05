@@ -79,7 +79,7 @@ describe('readRecord', () => {
   it('the header and the no-Plan line', () => {
     const dir = open();
     const m = readRecord(dir, session({ planVault: true }));
-    assert.strictEqual(m.record.header, "Session 15, no Plan: built from Session 14's Wrap-Up");
+    assert.strictEqual(m.record.header, "Session 15: built from Session 14's Wrap-Up");
     assert.strictEqual(m.record.noPlanLine, 'No Plan for Session 15: this is built from the record. session-prep makes one.');
     assert.strictEqual(m.record.from, W14);
     assert.strictEqual(m.record.fromSession, S14);
@@ -105,7 +105,7 @@ describe('readRecord', () => {
   it('no Wrap-Up at all: no record yet', () => {
     const dir = open({ drop: [W13, W14] });
     const m = readRecord(dir, session({ number: 1, after: null, title: 'Session 1' }));
-    assert.strictEqual(m.record.header, 'Session 1, no Plan: there is no record yet');
+    assert.strictEqual(m.record.header, 'Session 1: from the record, none written yet');
     assert.strictEqual(m.record.from, null);
     assert.strictEqual(m.record.fromSession, null);
     assert.strictEqual(m.record.comingUp.empty, 'No record yet: nothing is coming up.');

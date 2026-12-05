@@ -10,10 +10,11 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
-const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
+const { copyRecordFixture } = require('./helpers/record-fixture');
 
 const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
 const q = (v) => JSON.stringify(v);
@@ -41,6 +42,37 @@ async function start({ edit } = {}) {
   const base = `http://127.0.0.1:${port}`;
   const model = (await (await fetch(`${base}/api/model`)).json()).model;
   return { ...t, base, model };
+}
+
+// Any vault: a Plan session of a fixture, or the record fixture's next session (`drop` takes Wrap-Ups away)
+async function startAt({ fixture, session, party, record = false, drop = [], edit } = {}) {
+  const vault = record ? copyRecordFixture({ drop }) : copyFixture(fixture);
+  made.push(vault);
+  if (edit) edit(vault);
+  let t;
+  if (record) {
+    const picked = pickSession(listSessions(vault), null, vault).session;
+    assert.ok(picked && !picked.plan, 'a session with no Plan');
+    const { file, stateId } = stateFileFor(vault, picked);
+    t = createTableServer({ vaultPath: vault, session: picked, stateFile: file, stateId, deps: { delayMs: 20, log: () => {} } });
+  } else {
+    const picked = pickSession(listSessions(vault), session, vault);
+    assert.ok(picked.session, picked.error);
+    t = createTableServer({ vaultPath: vault, session: picked.session, party, deps: { delayMs: 20, log: () => {} } });
+  }
+  const port = await listenLocal(t.server, 0);
+  servers.push(t);
+  const base = `http://127.0.0.1:${port}`;
+  return { ...t, base, model: (await (await fetch(`${base}/api/model`)).json()).model };
+}
+const COC = { fixture: 'run-sheet-coc', session: 'Session 01 - Fog Bound', party: ['Characters/PCs/Iris Calder.md'] };
+const COC_PLAN = 'Chapters/Chapter 1/Sessions/Session 01/Session 01 - Fog Bound - Plan.md';
+const W13 = 'Chapters/Chapter 3/Sessions/Session 13/Session 13 - Unlit - Wrap-Up.md';
+const W14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Wrap-Up.md';
+async function readMode(page) {
+  await tap(page, '#mRead');
+  await page.waitFor('!!document.querySelector("#read .toc button")');
+  return page.evaluate('Array.from(document.querySelectorAll("#read .toc button.h2"), (b) => b.textContent.trim())');
 }
 
 const ready = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.ready && p.saved === "Saved" && p; })()`);
@@ -151,5 +183,59 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
       await page.waitFor(`(() => { const s = Array.from(document.querySelectorAll("#read .readbody section")).find((x) => !x.hidden); return s && s.querySelector("h2").textContent.trim() === ${q(cont.title)}; })()`);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
+  });
+
+  it('If you run long leaves out an empty row, and is not there with nothing to list', async () => {
+    // a Plan with a contingency but no next Plan and no unplayed scenes: only the contingencies row
+    const coc = await startAt(COC);
+    await withPage({}, async (page) => {
+      await open(page, coc);
+      const toc = await readMode(page);
+      assert.strictEqual(toc[toc.length - 1], 'If you run long');
+      const t = await text(page, '#read section.runlong');
+      assert.match(t, /Tonight's contingencies/);
+      assert.ok(!/Next Plan|Unplayed scenes|none|not written/.test(t), t);
+    });
+    // the same Plan with its contingency taken away: nothing to list, no section
+    const bare = await startAt({ ...COC, edit: (v) => {
+      const f = path.join(v, COC_PLAN);
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/## Contingency Scenes[\s\S]*?(?=## PC Roster)/, ''));
+    } });
+    assert.ok(!bare.model.beats.some((b) => b.contingency), 'no contingency left');
+    // and a session from the record, nothing to list either
+    const rec = await startAt({ record: true });
+    for (const run of [bare, rec]) {
+      await withPage({}, async (page) => {
+        await open(page, run);
+        const toc = await readMode(page);
+        assert.ok(!toc.includes('If you run long'), JSON.stringify(toc));
+        assert.strictEqual(await page.evaluate('!!document.querySelector("#read section.runlong")'), false);
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+      });
+    }
+  });
+});
+
+describe('a session from the record says what it runs on (global constraint: never "no Plan")', { skip: browserSkip() }, () => {
+  it('neither the Table nor Read, nor the tab, says "no Plan": a record session and one with no record yet', async () => {
+    const withRecord = await startAt({ record: true });
+    const noRecord = await startAt({ record: true, drop: [W13, W14] });
+    assert.ok(!noRecord.model.plan && noRecord.model.record, 'a session with no Plan and no record yet');
+    for (const run of [withRecord, noRecord]) {
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await page.waitFor('document.querySelector("#cards") && document.querySelector("#cards").textContent.trim().length > 0');
+        const table = await page.evaluate('document.title + "\\n" + document.body.innerText');
+        assert.ok(!/no Plan/i.test(table), table);
+        await readMode(page);
+        const toc = await page.evaluate('Array.from(document.querySelectorAll("#read .toc button.h2"), (b) => b.dataset.sec)');
+        for (const i of toc) {
+          await tap(page, `#read .toc button.h2[data-sec="${i}"]`);
+          const read = await page.evaluate('document.getElementById("read").innerText');
+          assert.ok(!/no Plan/i.test(read), read);
+        }
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+      });
+    }
   });
 });

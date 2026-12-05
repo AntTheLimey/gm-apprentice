@@ -102,6 +102,10 @@ describe('the crew box (spec 5.1, Group 1 #4)', { skip: browserSkip() }, () => {
       assert.match(await text(page, crewRow(ADA)), /Ada.*The Gate/);
       assert.match(await text(page, crewRow(BEN)), /on no scene/);
       assert.match(await text(page, crewRow(LUCAN)), /companion/);
+      // a face, else the initials
+      const faces = await page.evaluate('Array.from(document.querySelectorAll("#crew [data-crewpc] .cbf"), (e) => e.tagName === "IMG" ? "img" : e.textContent)');
+      assert.deepStrictEqual(faces.map((x) => x === 'img' || /^[A-Z]{2}$/.test(x)), [true, true, true], JSON.stringify(faces));
+      assert.ok(faces.includes('BH') || faces[1] === 'img', JSON.stringify(faces));
       assert.strictEqual(await page.evaluate(`!!document.querySelector(${q(`${crewRow(BEN)} [data-crewsel]`)})`), false, 'on no scene: nothing to click');
       // the click selects the scene: its details open, nothing is sent
       const before = (await getState(run)).rev;
@@ -126,7 +130,19 @@ describe('the crew box (spec 5.1, Group 1 #4)', { skip: browserSkip() }, () => {
     await fromOther(run, [{ id: 'pf-fight', type: 'fightStart', beat: gate.key, title: gate.title, groups: b.groups, rows: b.rows, thresholds: b.thresholds }]);
     const fight = (await getState(run)).state.fight.id;
     await fromOther(run, [{ type: 'fightPause', fight, on: true }]);
-    assert.strictEqual((await getState(run)).state.fight.paused, true);
+    // Ben joins the Gate after the fight started: not in it. The Bell Tower is up too, with nobody there.
+    const tower = run.model.beats[1];
+    await fromOther(run, [{ type: 'move', pc: BEN, to: { beat: gate.key, spot: null, title: gate.title } },
+      { type: 'sceneUp', key: tower.key, made: 'prep', place: tower.place }]);
+    const st1 = (await getState(run)).state;
+    assert.strictEqual(st1.fight.paused, true);
+    assert.ok(!st1.fight.rows.some((r) => r.note === BEN && r.in), 'Ben is not in the fight');
+    const adaAt = st1.positions[ADA];
+    const notice = `(${PROBE}).notes.some((n) => /^Ada.* is in the fight/.test(n))`;
+    const dismiss = async (page) => {
+      await tap(page, '#notices [data-ndismiss]');
+      await page.waitFor(`!(${notice})`);
+    };
     await withPage({ width: 1600, height: 900 }, async (page) => {
       await open(page, run);
       await page.waitFor('!!document.querySelector("#fightStrip")');
@@ -134,13 +150,27 @@ describe('the crew box (spec 5.1, Group 1 #4)', { skip: browserSkip() }, () => {
       await page.waitFor('!!document.querySelector("#dCrew")');
       // Ada is here: a click would take her off the scene, out from under the paused fight's order
       await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
-      await page.waitFor(`(${PROBE}).notes.some((n) => /in the fight/.test(n))`);
+      await page.waitFor(notice);
       await settled(page);
-      assert.deepStrictEqual((await getState(run)).state.positions[ADA], { beat: gate.key, spot: null });
-      // None too: Ada stays; and moving her to another scene is refused the same way
+      assert.deepStrictEqual((await getState(run)).state.positions[ADA], adaAt);
+      await dismiss(page);
+      // None with both here: Ada is held (the notice again), Ben, free, comes off the scene
       await tap(page, '#dNone');
+      await page.waitFor(notice);
       await settled(page);
-      assert.deepStrictEqual((await getState(run)).state.positions[ADA], { beat: gate.key, spot: null });
+      let st = (await getState(run)).state;
+      assert.deepStrictEqual(st.positions[ADA], adaAt);
+      assert.strictEqual(st.positions[BEN], undefined, 'the free PC moves');
+      await dismiss(page);
+      // moving her to another scene is refused the same way
+      await tap(page, `#scenes [data-sel=${q(tower.key)}]`);
+      await page.waitFor(`window.StageScenes.selected() === ${q(tower.key)} && !!document.querySelector("#dCrew")`);
+      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await page.waitFor(notice);
+      await settled(page);
+      st = (await getState(run)).state;
+      assert.deepStrictEqual(st.positions[ADA], adaAt);
+      assert.ok(st.fight && st.fight.paused, 'the fight is still there, paused');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
@@ -158,6 +188,7 @@ describe('the crew box (spec 5.1, Group 1 #4)', { skip: browserSkip() }, () => {
       // never automatic: nobody is placed until the GM says
       assert.deepStrictEqual((await getState(run)).state.positions, {});
       assert.match(await text(page, crewRow(PELL)), /left at The Salt Inn/);
+      assert.match(await page.evaluate(`document.querySelector(${q(`${crewRow(PELL)} [data-crewback]`)}).title`), /players' screen/, 'its title says the place goes up');
       assert.strictEqual(await page.evaluate(`!!document.querySelector(${q(`${crewRow(MIRREN)} [data-crewback]`)})`), false, 'no place on record: no button');
       await tap(page, `${crewRow(PELL)} [data-crewback]`);
       await settled(page);

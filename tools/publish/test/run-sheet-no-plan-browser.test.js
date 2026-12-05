@@ -168,7 +168,7 @@ describe('the no-Plan page in a browser', { skip: browserSkip() }, () => {
         await settled(page);
         assert.strictEqual(await page.evaluate('window.scrollY'), 0);
         const head = await page.evaluate('document.querySelector("#rhead").textContent');
-        assert.match(head, /Session 15, no Plan: built from Session 14's Wrap-Up/);
+        assert.match(head, /Session 15: built from Session 14's Wrap-Up/);
         const row = await page.evaluate('document.querySelector("#where .wrow").textContent');
         for (const n of ['Joss', 'Mirren', 'Pell', 'Yarrow']) assert.match(row, new RegExp(n));
         assert.match(row, /The Salt Inn/);

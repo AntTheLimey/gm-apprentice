@@ -366,7 +366,7 @@ describe('Read mode', { skip: browserSkip() }, () => {
       assert.strictEqual(p.read.record, true);
       assert.ok(p.read.sections >= 1);
       assert.strictEqual(p.read.shown, 1);
-      assert.strictEqual(await page.evaluate('document.querySelector("#read .lab").textContent.includes("no Plan")'), true);
+      assert.strictEqual(await page.evaluate('document.querySelector("#read .lab").textContent.includes("from the record")'), true);
       assert.deepStrictEqual(p.errors, []);
     });
   });
