@@ -306,7 +306,8 @@
       },
       saved: (d) => { saved(d.rev || 0); G.saveFailed = false; indicator(); },
       'save-failed': () => { G.saveFailed = true; indicator(); },
-      'side-colours': (d) => takeSettings({ sideColours: d }),
+      // the event carries the model's own shape ({ preset, own }), as the model and the hello do
+      'side-colours': (d) => { if (d && typeof d.preset === 'string') takeSettings({ sideColours: { preset: d.preset, own: d.own } }); },
       'row-damage-box': (d) => { if (typeof d.on === 'boolean') takeSettings({ rowDamageBox: d.on }); },
       'record-failed': (d) => { recordOk(); note(window.RunSheetPageCommon.recordFailedText(d.error), { kind: 'bad', id: `rf:${d.error}` }); },
       'record-ok': () => recordOk(),
@@ -378,7 +379,7 @@
     if (!PROBE || !document.body) return;
     const out = {
       ready: G.ready, saved: ($('#saved') || {}).textContent || '', errors: probeErrors.slice(),
-      notes: G.notes.map((n) => n.text), rev: G.rev, heardRev: G.heardRev, pending: G.pending.length, answered: G.answered.length, requests: { ...requests }, stateId: G.stateId, clientId: G.clientId,
+      notes: G.notes.map((n) => n.text), rev: G.rev, heardRev: G.heardRev, pending: G.pending.length, answered: G.answered.map((x) => ({ rev: x.rev, id: x.a.id })), requests: { ...requests }, stateId: G.stateId, clientId: G.clientId,
       layout: window.StageLayout ? window.StageLayout.probe() : null,
     };
     for (const p of parts) if (p.probe) safely(p, () => Object.assign(out, p.probe()));

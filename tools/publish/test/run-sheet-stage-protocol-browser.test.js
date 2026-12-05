@@ -80,15 +80,18 @@ async function jot(page, text) {
 
 describe('the Stage: protocol probe, record notice, hello settings', { skip: browserSkip() }, () => {
   it('requests counts each route', async () => {
-    const run = await startApp();
+    const run = await startApp({ delayMs: 600000 });
     await withPage({}, async (page) => {
       const p0 = await open(page, run);
+      assert.deepStrictEqual(p0.answered, []);
       assert.strictEqual(p0.requests['GET /api/model'], 1);
       assert.strictEqual(p0.requests['GET /api/state'], 1);
       assert.strictEqual(p0.requests['POST /api/actions'], undefined, 'nothing sent yet');
       await jot(page, 'One line');
       const p = await until(page, 'p.requests["POST /api/actions"] === 1 && p.pending === 0');
       assert.strictEqual(p.requests['GET /api/state'], 1, 'a whole state was never fetched again');
+      // answered but not saved (the save is far off): the act's id and the rev the server gave it
+      assert.deepStrictEqual(p.answered, [{ rev: 1, id: `${p.clientId}-1` }]);
       assert.deepStrictEqual(p.errors, []);
     });
   });
