@@ -10,6 +10,7 @@ const RS = require('../lib/run-sheet/web/state');
 const SHOW = require('../lib/run-sheet/web/show');
 const R = require('../lib/run-sheet/record');
 const { REGISTRY } = require('../lib/settings/registry');
+const { backdropJudge } = require('../lib/run-sheet/players');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-app');
 const PLAN = 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Plan.md';
@@ -32,7 +33,10 @@ let n = 0;
 const fresh = () => RS.emptyState({ stateId: 'x', session: model.session.index, plan: PLAN });
 // [seconds, action] pairs
 const play = (steps, start) => steps.reduce((s, [t, a]) => RS.reduce(s, { id: `g-${++n}`, ...a }, sec(t)), start || fresh());
-const log = (s, t, opts = {}) => readTableLog(R.tableLogBody(model, s, { linkFor, now: sec(t), ...opts })).sections;
+// the players' view's own backdrop decision, as the server passes it (no Keeper pictures in the fixture); without one no
+// backdrop counts
+const judged = (m, s) => backdropJudge(m, s, { keeper: { has: () => false } });
+const log = (s, t, opts = {}) => readTableLog(R.tableLogBody(model, s, { linkFor, now: sec(t), backdropSeen: judged(model, s), ...opts })).sections;
 const lines = (m, name) => (m.get(name) || '').trim().split('\n').filter(Boolean);
 const picUp = { type: 'backdrop', group: GATE.key, note: PIC };
 const picDown = { type: 'backdrop', group: GATE.key, note: null };
@@ -91,7 +95,7 @@ describe('the grace time (spec 5.8)', () => {
   it('a picture up 6 s is handed over', () => {
     const s = play([[0, standAtGate], [10, picUp], [16, picDown]]);
     assert.deepStrictEqual(lines(log(s, 60), 'Handouts handed over'), [`- [[${PIC}]]`]);
-    assert.ok(RS.derive(model, s, { now: sec(60) }).handedOver.some((h) => h.note === PIC && h.name === 'The Gate at Night'));
+    assert.ok(RS.derive(model, s, { now: sec(60), backdropSeen: judged(model, s) }).handedOver.some((h) => h.note === PIC && h.name === 'The Gate at Night'));
   });
 
   it('up 3 s twice counts 6 s', () => {
@@ -109,7 +113,7 @@ describe('the grace time (spec 5.8)', () => {
   it('a Plan handout with a picture shown past grace is handed over once, beside one handed over by hand', () => {
     const h = model.handouts[0];
     const withPic = { ...model, docNotes: { ...model.docNotes, [h.note]: { ...model.docNotes[h.note], portrait: 'Pictures/Ash Note.png' } } };
-    const logPic = (s, t) => readTableLog(R.tableLogBody(withPic, s, { linkFor, now: sec(t) })).sections;
+    const logPic = (s, t) => readTableLog(R.tableLogBody(withPic, s, { linkFor, now: sec(t), backdropSeen: judged(withPic, s) })).sections;
     const s = play([[0, standAtGate], [10, { type: 'backdrop', group: GATE.key, note: h.note }], [20, picDown]]);
     assert.deepStrictEqual(lines(logPic(s, 60), 'Handouts handed over'), ["- [[Chapters/Chapter 1/Props/Ash's Note]]"]);
     const both = play([[30, { type: 'handOver', handout: h.key, on: true, text: h.text, note: h.note }]], s);
@@ -122,7 +126,7 @@ describe('the grace time (spec 5.8)', () => {
     assert.ok(!model.docNotes[h.note].portrait, 'the fixture handout has no picture');
     const s = play([[0, standAtGate], [10, { type: 'backdrop', group: GATE.key, note: h.note }], [70, picDown]]);
     assert.deepStrictEqual(lines(log(s, 80), 'Handouts handed over'), []);
-    const d = RS.derive(model, s, { now: sec(80) });
+    const d = RS.derive(model, s, { now: sec(80), backdropSeen: judged(model, s) });
     assert.strictEqual(d.upPastGrace(h.note), false);
     assert.strictEqual(d.upPastGrace(GATE.place), true, 'the Gate showed in its place');
   });
@@ -131,7 +135,7 @@ describe('the grace time (spec 5.8)', () => {
     const h = model.handouts[0];
     const s = play([[0, { type: 'openPanel', group: GATE.key }], [1, { type: 'placeOff', group: GATE.key, on: true }],
       [10, { type: 'backdrop', group: GATE.key, note: h.note }], [70, picDown]]);
-    const d = RS.derive(model, s, { now: sec(80) });
+    const d = RS.derive(model, s, { now: sec(80), backdropSeen: judged(model, s) });
     assert.strictEqual(d.upPastGrace(h.note), false);
     assert.strictEqual(d.upPastGrace(GATE.place), false, 'the Gate was up 1 s only');
     assert.deepStrictEqual(lines(log(s, 80), 'Handouts handed over'), []);
@@ -204,7 +208,6 @@ describe('the grace time (spec 5.8)', () => {
   });
 
   it('a Keeper picture put up 60 s is not handed over and is nowhere in the Table Log', () => {
-    const { backdropJudge } = require('../lib/run-sheet/players');
     const KPIC = 'Pictures/Keeper Plate.png';
     const m = { ...model, showablePics: [PIC, KPIC] };
     const keeper = { has: (p) => p === KPIC };
@@ -214,15 +217,16 @@ describe('the grace time (spec 5.8)', () => {
     assert.deepStrictEqual(lines(readTableLog(text).sections, 'Handouts handed over'), [`- [[${PIC}]]`], 'the picture the screen drew still counts');
     // and the screen's own view agrees: it puts nothing up for the Keeper picture
     const judge = backdropJudge(m, s, { keeper });
-    assert.deepStrictEqual([judge(KPIC), judge(PIC), judge("Chapters/Chapter 1/Props/Ash's Note.md")], [false, true, false]);
+    const ash = "Chapters/Chapter 1/Props/Ash's Note.md";
+    assert.deepStrictEqual([judge(KPIC), judge(PIC), judge(ash), judge(ash, { panel: GATE.key, place: GATE.place })], ['none', 'itself', 'none', 'own']);
   });
 
   it('with no now, the wall clock: a page\'s derive never counts a thing at once', () => {
     const t = Date.now();
     const s = RS.reduce(play([[0, standAtGate]]), { id: `g-${++n}`, ...picUp }, new Date(t).toISOString());
-    assert.strictEqual(RS.derive(model, s).upPastGrace(PIC), false, 'just put up');
+    assert.strictEqual(RS.derive(model, s, { backdropSeen: judged(model, s) }).upPastGrace(PIC), false, 'just put up');
     const old = RS.reduce(play([[0, standAtGate]]), { id: `g-${++n}`, ...picUp }, new Date(t - 6000).toISOString());
-    assert.strictEqual(RS.derive(model, old).upPastGrace(PIC), true, 'up 6 s by the wall clock');
+    assert.strictEqual(RS.derive(model, old, { backdropSeen: judged(model, old) }).upPastGrace(PIC), true, 'up 6 s by the wall clock');
   });
 
   it('nextGraceMs: how long until the first thing up passes grace, null when nothing waits', () => {
@@ -234,10 +238,10 @@ describe('the grace time (spec 5.8)', () => {
 
   it('derive exposes upPastGrace for a note or a panel', () => {
     const s = play([[0, standAtGate], [10, picUp], [12, picDown]]);
-    const d = RS.derive(model, s, { now: sec(60) });
+    const d = RS.derive(model, s, { now: sec(60), backdropSeen: judged(model, s) });
     assert.strictEqual(d.upPastGrace(PIC), false);
     assert.strictEqual(d.upPastGrace(GATE.key), true, 'the Gate panel has been up since 0 s');
-    assert.strictEqual(RS.derive(model, s, { now: sec(60), graceMs: 1000 }).upPastGrace(PIC), true);
+    assert.strictEqual(RS.derive(model, s, { now: sec(60), graceMs: 1000, backdropSeen: judged(model, s) }).upPastGrace(PIC), true);
   });
 
   it('an old state with no upTimes records without throwing', () => {
@@ -252,5 +256,66 @@ describe('the grace time (spec 5.8)', () => {
     const next = play([[100, { type: 'jot', text: 'later' }]], up);
     assert.strictEqual(next.upTimes[PIC].since, sec(100));
     assert.deepStrictEqual(lines(log(next, 106), 'Handouts handed over'), [`- [[${PIC}]]`]);
+  });
+
+  // players.js has three outcomes behind a panel: the backdrop as itself, the panel's own place in its stead (a note with
+  // no picture), or nothing (refused: a Keeper or unpickable picture); a place typed tonight shows only its own name. The
+  // record counts the own place only when the screen drew it (round-3 re-review).
+  describe('the record follows the players\' screen\'s own backdrop decision', () => {
+    const KPIC = 'Pictures/Keeper Plate.png';
+    const km = { ...model, showablePics: [PIC, KPIC] };
+    const keeper = { has: (p) => p === KPIC };
+    const openGate = { type: 'openPanel', group: GATE.key, place: GATE.place };
+    const went = (text) => readTableLog(text).sections.get(R.PLACES_WENT) || '';
+
+    it('an opened panel with a Keeper picture behind it 70 s: neither the picture nor the Gate is in the Table Log', () => {
+      const s = play([[0, openGate], [1, { type: 'backdrop', group: GATE.key, note: KPIC }], [71, { type: 'jot', text: 'x' }]]);
+      const text = R.tableLogBody(km, s, { linkFor, now: sec(71), backdropSeen: backdropJudge(km, s, { keeper }) });
+      assert.ok(!text.includes('Keeper Plate'), 'the Keeper picture is nowhere');
+      assert.ok(!went(text).includes('The Gate'), 'the panel was blank: the Gate never showed');
+      assert.strictEqual(RS.derive(km, s, { now: sec(71), backdropSeen: backdropJudge(km, s, { keeper }) }).upPastGrace(GATE.place), false);
+    });
+
+    it('an opened panel with a place typed tonight behind it 70 s: the Gate is not listed', () => {
+      let s = play([[0, openGate], [1, { type: 'addPlace', name: 'The Mill' }]]);
+      const typed = s.improvised[0].key;
+      s = play([[2, { type: 'backdrop', group: GATE.key, note: typed }], [72, { type: 'jot', text: 'x' }]], s);
+      const judge = backdropJudge(model, s, { keeper });
+      assert.ok(!went(R.tableLogBody(model, s, { linkFor, now: sec(72), backdropSeen: judge })).includes('The Gate'));
+      assert.strictEqual(RS.derive(model, s, { now: sec(72), backdropSeen: judge }).upPastGrace(GATE.place), false);
+    });
+
+    it('an opened panel with a handout with no picture behind it (Place on panel on): the Gate counts', () => {
+      const h = model.handouts[0];
+      const s = play([[0, openGate], [1, { type: 'backdrop', group: GATE.key, note: h.note }], [71, { type: 'jot', text: 'x' }]]);
+      const d = RS.derive(model, s, { now: sec(71), backdropSeen: backdropJudge(model, s, { keeper }) });
+      assert.strictEqual(d.upPastGrace(GATE.place), true, 'players.js drew the Gate in its stead');
+      assert.strictEqual(d.upPastGrace(h.note), false);
+    });
+
+    it('a pre-#914 Fight here place behind the panel shows only its caption: the own place behind it is not counted', () => {
+      const s = play([[0, openGate], [1, { type: 'backdrop', group: GATE.key, note: YARD }]]);
+      assert.strictEqual(judged(model, s)(YARD, { panel: GATE.key, place: GATE.place }), 'own', 'a place with no picture: the Gate in its stead');
+      const legacy = judged(model, { ...s, fight: { backdrop: { group: GATE.key, place: YARD } } });
+      assert.deepStrictEqual([legacy(YARD, { panel: GATE.key, place: GATE.place }), legacy(YARD, { panel: 'other', place: GATE.place })], ['caption', 'own']);
+    });
+
+    it('a judge that throws: neither a picture nor the own place behind a backdrop counts', () => {
+      const h = model.handouts[0];
+      const boom = () => { throw new Error('view build failed'); };
+      const s = play([[0, openGate], [1, { type: 'backdrop', group: GATE.key, note: h.note }], [71, picUp], [141, { type: 'jot', text: 'x' }]]);
+      const d = RS.derive(model, s, { now: sec(141), backdropSeen: boom });
+      assert.deepStrictEqual([d.upPastGrace(PIC), d.upPastGrace(GATE.place), d.upPastGrace(h.note)], [false, false, false]);
+      const text = R.tableLogBody(model, s, { linkFor, now: sec(141), backdropSeen: boom });
+      assert.ok(!text.includes('The Gate at Night') && !went(text).includes('The Gate'));
+    });
+
+    it('no judge at all: neither a picture nor the own place behind a backdrop counts', () => {
+      const h = model.handouts[0];
+      const s = play([[0, openGate], [1, { type: 'backdrop', group: GATE.key, note: h.note }], [71, picUp], [141, { type: 'jot', text: 'x' }]]);
+      const d = RS.derive(model, s, { now: sec(141) });
+      assert.deepStrictEqual([d.upPastGrace(PIC), d.upPastGrace(GATE.place), d.upPastGrace(h.note)], [false, false, false]);
+      assert.ok(!went(R.tableLogBody(model, s, { linkFor, now: sec(141) })).includes('The Gate'));
+    });
   });
 });

@@ -435,12 +435,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // What every Table Log write passes the writer: the links, the time now and the vault's grace time (spec 5.8: what is
   // put up counts once it has stayed up `vault.run_sheet.counts_after_seconds`). The setting is read each time, so a
   // change reaches the next write; unreadable settings give its default.
-  // The players' view's own judgement of each backdrop goes with it (players.js backdropJudge: a Keeper plate, an unpickable
-  // or missing picture, a note with no picture are never counted as seen), as the players' screen is built.
+  // The players' view's own decision for each backdrop goes with it (players.js backdropJudge: a Keeper plate, an unpickable
+  // or missing picture, a note with no picture are never counted as seen, and the own place only when drawn in its stead).
   function logOpts(idx, model, state) {
     let seconds = null;
     try { seconds = runSheetSettings({ vaultPath: vaultRoot, deps: vaultDeps }).countsAfterSeconds; } catch { seconds = null; }
-    const backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf });
+    // a judge that cannot be built never stops the write: without one, derive counts no backdrop (it errs safe)
+    let backdropSeen;
+    try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf }); } catch { backdropSeen = undefined; }
     return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS, backdropSeen };
   }
 

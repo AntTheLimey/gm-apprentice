@@ -142,8 +142,22 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     return { backdrop: picOf(info.portrait), caption: info.withheld || !info.named ? null : info.name };
   }
 
+  // What a panel draws behind it, the one decision (the panels below and the record's judge both ask it): the backdrop note
+  // as `itself` (its picture); its `caption` only (a place typed tonight, or the place a pre-#914 Fight here put there);
+  // the panel's `own` place in its stead (a note with no picture, or no backdrop: `ownBack` gives it, null when Place on
+  // panel is off); else `none` (refused: a Keeper, unpickable or missing picture; or no own place to show).
+  function panelBackdrop(note, ownBack, fightAt) {
+    const none = { outcome: 'none', back: { backdrop: null, caption: null } };
+    const own = () => { const o = ownBack(); return o ? { outcome: 'own', back: o } : none; };
+    if (typeof note !== 'string' || !note) return own();
+    const shown = backdrop(note);
+    if (!shown) return none;
+    if (shown.backdrop === null && !typedPlace(note) && note !== fightAt) return own();
+    return { outcome: shown.backdrop ? 'itself' : 'caption', back: shown };
+  }
+
   // The GM side asks the same decisions (`GET /api/showable`): what this view would put up, never a second rule.
-  if (typeof expose === 'function') expose({ person, backdrop });
+  if (typeof expose === 'function') expose({ person, backdrop, panelBackdrop });
 
   // A PC's name: the first word of its note's own name, else of the party's.
   const pcs = new Map((model.pcs || []).map((p) => [p.note, p]));
@@ -187,17 +201,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   const { groups, fightGroups } = visibleGroups(model, st, { fightGroupKeys: FM.fightGroupKeys });
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};
-    let back = { backdrop: null, caption: null };
-    const own = () => (asked.placeOff ? null : backdrop(placeOf(g)));
-    if (typeof asked.backdrop === 'string' && asked.backdrop) {
-      const shown = backdrop(asked.backdrop);
-      // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place
-      // typed tonight has no picture to defer to: its name shows. `fight.backdrop` is only in states saved before
-      // #914 (Fight here then put the place behind the focused panel; it now opens the place's own panel)
-      const fightAt = st.fight && st.fight.backdrop && st.fight.backdrop.group === g.key ? st.fight.backdrop.place : null;
-      if (shown && shown.backdrop === null && !typedPlace(asked.backdrop) && asked.backdrop !== fightAt) back = own() || back;
-      else back = shown || back;
-    } else back = own() || back;
+    // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place typed
+    // tonight has no picture to defer to: its name shows. `fight.backdrop` is only in states saved before #914 (Fight
+    // here then put the place behind the focused panel; it now opens the place's own panel)
+    const fightAt = st.fight && st.fight.backdrop && st.fight.backdrop.group === g.key ? st.fight.backdrop.place : null;
+    const { back } = panelBackdrop(asked.backdrop, () => (asked.placeOff ? null : backdrop(placeOf(g))), fightAt);
     // the party's companions standing here (#982), beside the PCs, each as a fight names a person (partyPerson): its
     // unseen word with no picture until the players have seen it, never as a PC is named
     const party = [];
@@ -432,14 +440,20 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   }
 }
 
-// Whether the players' screen draws a backdrop note as itself, by this view's own backdrop(): a picture it would put up (not
-// a Keeper plate, pickable, found) or a note with a picture. One built per state; the record's grace time asks it (spec
-// 5.8), so a picture the screen refuses never counts as handed over. Anything that fails is not seen (fail closed).
+// The players' screen's own decision for a backdrop (spec 5.8), for the record's grace time: `judge(note)` is 'itself' when
+// the screen draws the note as itself, and `judge(note, { panel, place })` the outcome behind that panel (panelBackdrop:
+// 'itself' | 'caption' | 'own' | 'none'), `place` being the panel's own place. One view built per state; anything that
+// fails is 'none', so neither the backdrop nor the own place is counted (fail closed).
 function backdropJudge(model, state, opts = {}) {
   let seen = null;
   try { forPlayers(model, state, { ...opts, picId: () => 'x', expose: (x) => { seen = x; } }); } catch { seen = null; }
-  return (note) => {
-    try { const b = seen && seen.backdrop(note); return Boolean(b && b.backdrop); } catch { return false; }
+  const fb = state && state.fight && state.fight.backdrop;
+  return (note, { panel = null, place = null } = {}) => {
+    try {
+      if (!seen) return 'none';
+      const fightAt = fb && panel !== null && fb.group === panel ? fb.place : null;
+      return seen.panelBackdrop(note, () => (typeof place === 'string' && place ? seen.backdrop(place) : null), fightAt).outcome;
+    } catch { return 'none'; }
   };
 }
 

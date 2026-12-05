@@ -303,17 +303,6 @@
     const n = own(m.notes, note) ? m.notes[note] : (own(m.placeNotes, note) ? m.placeNotes[note] : null);
     return n && n.docType !== 'map' && String(n.type || '').toLowerCase() === 'location' ? n : null;
   }
-  // Whether a note put behind a panel is seen as itself, by the model alone: a picture file, or a backdrop note with a
-  // picture. players.js puts the panel's own place (or nothing, Place on panel off) in place of one with no picture: the
-  // players never see it. A note that is no backdrop at all (a person) is not this rule's to refuse. Which picture files
-  // the players' screen refuses (Keeper plates, unpickable, not found) needs the vault's index: players.js's
-  // backdropJudge gives that judgement, and the server passes it to the record.
-  function backdropSeen(model, note) {
-    if (typeof note !== 'string' || !note) return false;
-    if (PICTURE.test(note)) return true;
-    const kind = backdropInfo(model, note);
-    return !kind || Boolean(kind.portrait);
-  }
 
   // What is on the players' screen now, from the state alone (the reducer has no model), item for item as players.js draws
   // a panel:
@@ -322,14 +311,15 @@
   //   only on the party row) and anyone made up at the table (`new:Name`, no note);
   // - unless the PCs switch is off, the PCs standing there, and the companions standing with them (only beside a PC);
   // - its backdrop, whatever Place on panel says (players.js draws `asked.backdrop` regardless; Place on panel only takes
-  //   off the scene's own place). A backdrop with no picture players.js swaps for the panel's own place: whether it has
-  //   one is the model's, so with Place on panel on the own place behind it is kept too, as `<key>#place|<backdrop>`, and
-  //   derive counts the one the players saw (backdropSeen);
+  //   off the scene's own place). players.js may draw the backdrop itself, the panel's own place in its stead (a note
+  //   with no picture), or nothing (a refused picture): that decision needs the vault, so with Place on panel on the own
+  //   place behind it is kept too, as `<key>#place|<backdrop>`, and derive counts whichever the players' view's own
+  //   decision says was drawn (players.js backdropJudge), neither without one;
   // - with no backdrop and Place on panel on, its own place, as `<key>#place` (a Plan beat's, a hub place's or the night's
   //   place beat's: derive maps it from the beat).
   // Not here: a fight's foe tiles (fight naming is its own, instant). players.js also keeps a pictureless backdrop that is
-  // the place a pre-#914 Fight here put behind the panel (`fight.backdrop`, older states only); it is counted as not seen,
-  // the safe way (a place left out of the record, never one added).
+  // the place a pre-#914 Fight here put behind the panel (`fight.backdrop`, older states only): the judge calls it
+  // 'caption', so neither it nor the own place behind it counts, the safe way (a place left out, never one added).
   // Keys are note paths, panel keys (a beat key, or `<beat>.spot.<hash>`) and `#place` tokens, which never clash.
   const OWN_PLACE = '#place';
   function visibleNotes(s) {
@@ -414,5 +404,5 @@
     }
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, backdropSeen, SHOW_HANDLERS };
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));

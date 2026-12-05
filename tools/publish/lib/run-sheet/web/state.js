@@ -1013,7 +1013,8 @@
 
   // `now` and `graceMs` (spec 5.8): the record's clock and the vault's grace time; what is put up counts only once it has
   // stayed up that long. With no `now` the wall clock is used; with no `graceMs`, the setting's default.
-  // `backdropSeen(note)`: the players' view's own judgement of a backdrop (the server passes it); without it, the model's.
+  // `backdropSeen(note, { panel, place })`: the players' view's own decision for a backdrop (players.js backdropJudge; the
+  // server passes it); without it no backdrop note, and no own place behind a backdrop, counts.
   function derive(model, state, { now, graceMs = Show.GRACE_MS, backdropSeen = null } = {}) {
     const beats = beatsOf(model, state);
     const byKey = new Map(beats.map((b) => [b.key, b]));
@@ -1186,9 +1187,9 @@
     }
 
     // Up past grace (spec 5.8): a note or a panel key that stayed on the players' screen the grace time, as players.js drew
-    // it. A backdrop with no picture was never seen (players.js puts the panel's own place there instead: show.js
-    // backdropSeen). A panel's own place, which the reducer cannot name, is kept as `<key>#place` while the panel shows it
-    // with no backdrop, and as `<key>#place|<backdrop>` behind a backdrop (seen only when that backdrop has no picture).
+    // it. A panel's own place, which the reducer cannot name, is kept as `<key>#place` while the panel shows it with no
+    // backdrop, and as `<key>#place|<backdrop>` behind a backdrop (seen only when the players' view put it there in the
+    // backdrop's stead: the judge's 'own').
     // A page's derive has no `now`: it gets the wall clock.
     // The own places as players.js draws them (placeOf): a beat's panel shows the beat's place; a hub place's panel its
     // note, else the beat's. A beat of one place has no panel of its own place (groupsOf): a PC whose position kept that
@@ -1201,18 +1202,24 @@
       if (!hub && b.place) ownPlace.set(`${b.key}${Show.OWN_PLACE}~`, b.place);
       if (hub) for (const sp of b.spots) { hubSpots.add(sp.key); if (sp.note || b.place) ownPlace.set(sp.key + Show.OWN_PLACE, sp.note || b.place); }
     }
-    // Whether the players saw a backdrop note as itself: the caller's judgement when it has one (the server passes the
-    // players' view's own, players.js backdrop(): Keeper plates, unpickable or missing pictures and notes with no picture
-    // refused), else the model's rule (show.js backdropSeen).
-    const seenBehind = typeof backdropSeen === 'function' ? backdropSeen : (note) => Show.backdropSeen(model, note);
+    // What the players' screen drew behind a panel: the caller's judge, the players' view's own decision (players.js
+    // backdropJudge, the server passes it): 'itself', 'caption', 'own' (the panel's own place in its stead) or 'none'. A
+    // judge that fails, or none given (a page's derive), is 'none': neither a backdrop note nor the own place behind any
+    // backdrop counts. Under-counting is safe; the record never lists what the screen did not draw.
+    const outcomeOf = (note, behind) => {
+      if (typeof backdropSeen !== 'function') return 'none';
+      try { return backdropSeen(note, behind); } catch { return 'none'; }
+    };
     const upTimes = state.upTimes && typeof state.upTimes === 'object' ? state.upTimes : {};
     const placeShownBy = (k) => {
       const bar = k.indexOf(`${Show.OWN_PLACE}|`);
       if (bar < 0) return ownPlace.get(k) || null;
-      return seenBehind(k.slice(bar + Show.OWN_PLACE.length + 1)) ? null : ownPlace.get(k.slice(0, bar + Show.OWN_PLACE.length)) || null;
+      const place = ownPlace.get(k.slice(0, bar + Show.OWN_PLACE.length)) || null;
+      if (!place) return null;
+      return outcomeOf(k.slice(bar + Show.OWN_PLACE.length + 1), { panel: k.slice(0, bar), place }) === 'own' ? place : null;
     };
-    // a note that is a backdrop kind counts as itself only when seen; a person (no backdrop kind) by its own clock
-    const asItself = (note) => (Show.backdropInfo(model, note) || Show.PICTURE.test(note) ? seenBehind(note) : true);
+    // a note that is a backdrop kind counts as itself only when the screen drew it so; a person by its own clock
+    const asItself = (note) => (Show.backdropInfo(model, note) || Show.PICTURE.test(note) ? outcomeOf(note) === 'itself' : true);
     const upPastGrace = (note) => (asItself(note) && Show.stayedUp(state, note, now, graceMs))
       || Object.keys(upTimes).some((k) => placeShownBy(k) === note && Show.stayedUp(state, k, now, graceMs));
 

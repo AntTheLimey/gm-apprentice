@@ -74,8 +74,8 @@ function render(sections) {
 // `now` and `graceMs` (spec 5.8, flicking isn't an event): the time it is written and the vault's grace time
 // (`vault.run_sheet.counts_after_seconds`). A place, handout, map, picture or contingency put up counts only once it has
 // stayed on the players' screen that long; the server passes both.
-// `backdropSeen`: the players' view's own judgement of a backdrop (players.js backdropJudge), so a picture the screen refuses
-// never counts; without it, the model's rule.
+// `backdropSeen`: the players' view's own decision for a backdrop (players.js backdropJudge), so a picture the screen refuses,
+// or an own place it did not draw, never counts; without it neither a backdrop nor the own place behind one counts.
 function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, graceMs, backdropSeen } = {}) {
   const d = RS.derive(model, state, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
   const bullets = (items) => items.map((t) => `- ${t}`).join('\n');
