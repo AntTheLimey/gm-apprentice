@@ -28,6 +28,9 @@
       end: { vitals: {}, where: {}, advancement: '' },
       attached: {},
       fight: null, fights: [], panels: {}, shownEver: {},
+      // how long each note (and panel) has been on the players' screen (spec 5.8, flicking isn't an event):
+      // { [note]: { since: iso|null, ms } }, kept by `reduce` after every action
+      upTimes: {},
       // the notes the GM pinned to the rail tonight (#925), in the order pinned
       pins: [],
       // the notes whose rows the players saw by name in a fight that has ended (final review, ledger 86): a foe
@@ -634,6 +637,8 @@
     Stage.settle(state, s);
     // a Fight from a scene: who could be seen there after the start itself (its own panel opened), which its joins ask
     if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.scenePrint = Stage.seenPrint(s, s.fight.scene);
+    // what is on the players' screen now against what was: the clocks the grace time reads (spec 5.8)
+    Show.trackUp(s, at || null);
     if (action.id != null) {
       s.applied = (s.applied || []).concat(action.id).slice(-APPLIED_KEEP);
     }
@@ -1006,7 +1011,9 @@
     return null;
   }
 
-  function derive(model, state) {
+  // `now` and `graceMs` (spec 5.8): the record's clock and the vault's grace time; what is put up counts only once it has
+  // stayed up that long. With neither, what is up now counts and the grace is the setting's default.
+  function derive(model, state, { now, graceMs = Show.GRACE_MS } = {}) {
     const beats = beatsOf(model, state);
     const byKey = new Map(beats.map((b) => [b.key, b]));
     const spotKeys = new Set();
@@ -1177,13 +1184,53 @@
       orphans.push({ kind: 'vitals', key: id, note: m ? m[1] : id, copy: m ? Number(m[2]) : 1, text: '', beatTitle: '', value: { hp, max, conditions } });
     }
 
+    // Up past grace (spec 5.8): a note or a panel key that stayed on the players' screen the grace time. A place also counts
+    // when a panel showing it as its own place did (a Plan beat's place is the model's, which the reducer cannot see).
+    const ownPlace = new Map();
+    for (const b of beats) {
+      if (b.place) ownPlace.set(b.key, b.place);
+      for (const sp of b.spots || []) if (sp.note || b.place) ownPlace.set(sp.key, sp.note || b.place);
+    }
+    const upTimes = state.upTimes && typeof state.upTimes === 'object' ? state.upTimes : {};
+    const upPastGrace = (note) => Show.stayedUp(state, note, now, graceMs)
+      || Object.keys(upTimes).some((k) => ownPlace.get(k) === note && Show.stayedUp(state, k, now, graceMs));
+
+    // Contingencies that fired: the explicit Fire (older states), one whose scene stayed up past grace, or one fought in
+    // (at once). A scene is the beat's panel or one of its places'.
+    const foughtAt = new Set([...(Array.isArray(state.fights) ? state.fights : []), ...(state.fight ? [state.fight] : [])]
+      .filter((f) => f && typeof f === 'object' && typeof f.scene === 'string').map((f) => f.scene));
+    const fired = Object.entries(state.fired).map(([beat, v]) => ({ beat, title: titleOf(beat, v.title) }));
+    for (const b of beats) {
+      if (!b.contingency || has(state.fired, b.key)) continue;
+      const scenes = [b.key, ...(b.spots || []).map((sp) => sp.key)];
+      if (scenes.some((k) => foughtAt.has(k) || Show.stayedUp(state, k, now, graceMs))) fired.push({ beat: b.key, title: b.title });
+    }
+
+    // Handouts handed over: those handed over by hand, then every Plan handout, map or picture that stayed up past grace,
+    // once each
+    const handedOver = Object.entries(state.handouts).map(([key, v]) => ({ key, text: v.text, name: v.name || '', note: v.note }));
+    const listed = new Set(handedOver.map((h) => h.note).filter(Boolean));
+    for (const h of model.handouts || []) {
+      if (has(state.handouts, h.key) || (h.note && listed.has(h.note))) continue;
+      if (![h.note, h.pic].some((x) => typeof x === 'string' && x && upPastGrace(x))) continue;
+      handedOver.push({ key: h.key, text: h.text || '', name: handoutName(h), note: h.note || null });
+      if (h.note) listed.add(h.note);
+      if (h.pic) listed.add(h.pic);
+    }
+    for (const note of [].concat(model.showableDocs || [], model.showableMaps || [], model.showablePics || [])) {
+      if (typeof note !== 'string' || !note || listed.has(note) || !upPastGrace(note)) continue;
+      listed.add(note);
+      handedOver.push({ key: note, text: '', name: /\.md$/i.test(note) ? stem(note) : stem(note).replace(/\.[^./]+$/, ''), note });
+    }
+
     return {
       beats, reached, whereEnded, pointsBy, notReached, orphans, vitals, vitalsRecorded, loot,
       log: logLines,
       stopped: state.stopped ? { beat: state.stopped.beat, title: titleOf(state.stopped.beat, state.stopped.title) } : null,
-      fired: Object.entries(state.fired).map(([beat, v]) => ({ beat, title: titleOf(beat, v.title) })),
+      fired,
       improvised: state.improvised.slice(),
-      handedOver: Object.entries(state.handouts).map(([key, v]) => ({ key, text: v.text, name: v.name || '', note: v.note })),
+      handedOver,
+      upPastGrace,
       unmaskedNow, maskedAgain,
       // the sides the GM set this session, one per note, for the Table Log's Sides set
       sidesSet: Object.entries(state.sides && typeof state.sides === 'object' ? state.sides : {})

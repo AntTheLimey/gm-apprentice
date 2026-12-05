@@ -281,5 +281,69 @@
     return Array.isArray(panel.people) ? panel.people.filter((x) => typeof x === 'string' && x) : [];
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, SHOW_HANDLERS };
+  // Flicking isn't an event (one run sheet spec 5.8): something put up counts for the record only once it has stayed up the
+  // grace time. The default of `vault.run_sheet.counts_after_seconds` (5), in ms; the server passes the vault's own.
+  const GRACE_MS = 5000;
+
+  // What is on the players' screen now, from the state alone (the reducer has no model): each panel up by panelUpNow (the
+  // state's own answer to visibleGroups), by its key; the people on it (panelPeople); the PCs standing there unless their
+  // faces are off; and its picture (the backdrop, else the scene's or the night's place for that key) unless Place on panel
+  // is off. A Plan beat's own place is the model's: derive's upPastGrace reads it from the panel's key. Keys are note paths
+  // and panel keys (a beat key, or `<beat>.spot.<hash>`), which never clash.
+  function visibleNotes(s) {
+    const panels = s && isObj(s.panels) ? s.panels : {};
+    const positions = s && isObj(s.positions) ? s.positions : {};
+    const standing = Object.entries(positions).filter(([, p]) => isObj(p) && !p.off && !p.companion);
+    const keys = new Set(Object.keys(panels));
+    for (const [, p] of standing) if (typeof (p.spot || p.beat) === 'string') keys.add(p.spot || p.beat);
+    const scenes = s && isObj(s.scenes) ? s.scenes : {};
+    const improvised = new Map((s && Array.isArray(s.improvised) ? s.improvised : []).filter((i) => isObj(i) && typeof i.key === 'string').map((i) => [i.key, i]));
+    const out = new Set();
+    for (const key of keys) {
+      if (!panelUpNow(s, key)) continue;
+      out.add(key);
+      const panel = isObj(panels[key]) ? panels[key] : null;
+      for (const note of panel ? panelPeople(panel) : []) out.add(note);
+      if (!panel || panel.pcsOff !== true) for (const [note, p] of standing) if ((p.spot || p.beat) === key) out.add(note);
+      if (panel && panel.placeOff === true) continue;
+      const scene = isObj(scenes[key]) ? scenes[key] : null;
+      const i = improvised.get(key);
+      const pic = (panel && panel.backdrop) || (scene && scene.place) || (i && i.place) || null;
+      if (typeof pic === 'string' && pic) out.add(pic);
+    }
+    return [...out];
+  }
+
+  // Whether a note (or a panel key) has stayed on the players' screen `graceMs` in all, counting from `since` to `now` while
+  // it is still up. No up time known is never past grace: a flash is never offered for publishing (spec 5.8). With no `now`
+  // (a caller with no clock) what is still up counts.
+  const msOf = (t) => (t instanceof Date ? t.getTime() : typeof t === 'number' ? t : Date.parse(t));
+  function stayedUp(s, note, now, graceMs = GRACE_MS) {
+    const e = s && isObj(s.upTimes) ? s.upTimes[note] : null;
+    if (!isObj(e)) return false;
+    const done = Number.isFinite(e.ms) ? e.ms : 0;
+    if (!e.since) return done >= graceMs;
+    if (now === undefined || now === null) return true;
+    const open = msOf(now) - msOf(e.since);
+    return done + (Number.isFinite(open) && open > 0 ? open : 0) >= graceMs;
+  }
+
+  // The reducer's bookkeeping after every action: what came up starts its clock at `at`, what went down adds its span.
+  function trackUp(s, at) {
+    if (!at || !Number.isFinite(msOf(at))) return;
+    if (!isObj(s.upTimes)) s.upTimes = {};
+    const up = new Set(visibleNotes(s));
+    for (const note of up) {
+      const e = s.upTimes[note];
+      if (!isObj(e)) s.upTimes[note] = { since: at, ms: 0 };
+      else if (!e.since) e.since = at;
+    }
+    for (const [note, e] of Object.entries(s.upTimes)) {
+      if (up.has(note) || !isObj(e) || !e.since) continue;
+      const span = msOf(at) - msOf(e.since);
+      s.upTimes[note] = { since: null, ms: (Number.isFinite(e.ms) ? e.ms : 0) + (Number.isFinite(span) && span > 0 ? span : 0) };
+    }
+  }
+
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, trackUp, GRACE_MS, SHOW_HANDLERS };
 }));

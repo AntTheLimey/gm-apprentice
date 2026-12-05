@@ -27,7 +27,7 @@ const { loadPublishConfig } = require('../config');
 const { unmaskedPlayAsOf } = require('./people-from-notes');
 const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
-const { readSideColours, readRowDamageBox, readOneSection, oneSectionDefault } = require('./side-colours');
+const { readSideColours, readRowDamageBox, readOneSection, oneSectionDefault, readCountsAfter } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
 const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
 const { canonicalNfc } = require('../unicode');
@@ -1002,7 +1002,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
 function runSheetSettings({ vaultPath, deps } = {}) {
   const read = readSettings({ vaultPath, deps });
   const values = read.values || {};
-  return { sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), oneSection: readOneSection(values, read.origins || {}) };
+  return {
+    sideColours: readSideColours(values).sideColours, rowDamageBox: readRowDamageBox(values), oneSection: readOneSection(values, read.origins || {}),
+    countsAfterSeconds: readCountsAfter(values),
+  };
 }
 
 module.exports = { readRunSheet, readSheet, completeness, runSheetSettings };

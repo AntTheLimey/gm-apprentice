@@ -46,4 +46,11 @@ const readOneSection = (values, origins = {}) => {
   return typeof v === 'boolean' ? v : oneSectionDefault();
 };
 
-module.exports = { SIDES, HEX, PRESETS, SITE_TOOL_FROM, DEFAULT_OWN, readSideColours, readRowDamageBox, readOneSection, oneSectionDefault };
+// The grace time (vault.run_sheet.counts_after_seconds, spec 5.8): a whole number of seconds from 0 to 60, else its default.
+const COUNTS_AFTER = REGISTRY.find((e) => e.name === 'vault.run_sheet.counts_after_seconds');
+const readCountsAfter = (values) => {
+  const v = (getPath(values, ['vault', 'run_sheet']) || {}).counts_after_seconds;
+  return Number.isInteger(v) && v >= COUNTS_AFTER.min && v <= COUNTS_AFTER.max ? v : COUNTS_AFTER.default;
+};
+
+module.exports = { SIDES, HEX, PRESETS, SITE_TOOL_FROM, DEFAULT_OWN, readSideColours, readRowDamageBox, readOneSection, oneSectionDefault, readCountsAfter };

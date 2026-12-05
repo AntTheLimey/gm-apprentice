@@ -764,7 +764,8 @@ describe('places in the record', () => {
     assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- The Chapel Yard');
     s = run([{ type: 'openPanel', group: key, place: YARD }], s);
     assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]');
-    s = run([{ type: 'closePanel', group: key }], s);
+    // a minute later: up past the grace time (spec 5.8), so it was seen
+    s = RS.reduce(s, { id: 'yard-close', type: 'closePanel', group: key }, at(1));
     assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]', 'still seen once it comes off');
   });
 
@@ -775,6 +776,40 @@ describe('places in the record', () => {
     assert.ok(!/The Gate/.test(sectionsOf(R.tableLogBody(model, s, opts)).get(R.PLACES_WENT) || ''));
     s = run([{ type: 'openPanel', group: GATE.key, place: GATE.place }], s);
     assert.match(sectionsOf(R.tableLogBody(model, s, opts)).get(R.PLACES_WENT), /\[\[The Gate\]\]/);
+  });
+});
+
+// one run sheet spec 5.8, flicking isn't an event: the record counts what stayed on the players' screen the grace time
+describe('the grace time in the Table Log', () => {
+  const s0 = (n) => new Date(Date.parse(T0) + n * 1000).toISOString();
+  const opts = (t, more = {}) => ({ linkFor, timeOf, now: s0(t), ...more });
+  const step = (s, t, a) => RS.reduce(s, { id: `gr-${++n}`, ...a }, s0(t));
+  const open = (s, t) => step(s, t, { type: 'openPanel', group: GATE.key, place: GATE.place });
+  const close = (s, t) => step(s, t, { type: 'closePanel', group: GATE.key });
+
+  it('a place flashed 2 s is not under Places the party went, though shownEver has it', () => {
+    const s = close(open(fresh(), 0), 2);
+    assert.ok(s.shownEver[GATE.place]);
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts(600))).get(R.PLACES_WENT), '');
+  });
+
+  it('a place still up counts from when it went up to the time written', () => {
+    const s = open(fresh(), 0);
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts(4))).get(R.PLACES_WENT), '');
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts(5))).get(R.PLACES_WENT), '- [[The Gate]]');
+  });
+
+  it('graceMs 0 counts the flash; the vault setting in seconds is passed as ms', () => {
+    const s = close(open(fresh(), 0), 2);
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts(600, { graceMs: 0 }))).get(R.PLACES_WENT), '- [[The Gate]]');
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts(600, { graceMs: 2000 }))).get(R.PLACES_WENT), '- [[The Gate]]');
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts(600, { graceMs: 3000 }))).get(R.PLACES_WENT), '');
+  });
+
+  it('a contingency put up 6 s fired, with no Fire pressed', () => {
+    let s = step(fresh(), 0, { type: 'openPanel', group: CONT.key });
+    s = step(s, 6, { type: 'closePanel', group: CONT.key });
+    assert.strictEqual(sectionsOf(R.tableLogBody(model, s, opts(600))).get('Contingencies that fired'), `- ${CONT.title}`);
   });
 });
 

@@ -156,6 +156,7 @@ the index; the site does not use them.
 | `vault.run_sheet.own_colours.ally` | The allies' colour on the run sheet when `vault.run_sheet.side_colours` is `own`. One colour, used in both light and dark mode | A colour like #7a3fb0 | `#7a3fb0` |
 | `vault.run_sheet.own_colours.foe` | The foes' colour on the run sheet when `vault.run_sheet.side_colours` is `own`. One colour, used in both light and dark mode | A colour like #b3261e | `#b3261e` |
 | `vault.run_sheet.own_colours.neutral` | The neutral parties' colour on the run sheet when `vault.run_sheet.side_colours` is `own`. One colour, used in both light and dark mode | A colour like #646870 | `#646870` |
+| `vault.run_sheet.counts_after_seconds` | How long something must stay on the players' screen before the record counts it as shown | A whole number from 0 to 60 | `5` |
 | `vault.run_sheet.row_damage_box` | Whether each fight row on the run sheet keeps the type-in damage box (`-12`, `9 cut skull`, `f-3`) beside its HP. Off, damage and healing go in the acting panel's Damage / healing controls | A switch | Off |
 | `vault.run_sheet.one_section` | Whether the run sheet's middle shows one section at a time, the one picked in the left rail. Off, it is one long scroll of every section, and the rail jumps within it | A switch | On |
 | `vault.stale_after_sessions` | How many sessions a draft note, or a character's open thread, can go untouched before the checks call it stale | A whole number, 1 or more | `3` |

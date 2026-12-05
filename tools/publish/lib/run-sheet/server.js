@@ -431,6 +431,15 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     writeRecord(lastWritten || store.get().state);
   }
 
+  // What every Table Log write passes the writer: the links, the time now and the vault's grace time (spec 5.8: what is
+  // put up counts once it has stayed up `vault.run_sheet.counts_after_seconds`). The setting is read each time, so a
+  // change reaches the next write; unreadable settings give its default.
+  function logOpts(idx) {
+    let seconds = null;
+    try { seconds = runSheetSettings({ vaultPath: vaultRoot, deps: vaultDeps }).countsAfterSeconds; } catch { seconds = null; }
+    return { linkFor: linkFor(idx), now: now().toISOString(), ...(Number.isInteger(seconds) ? { graceMs: seconds * 1000 } : {}) };
+  }
+
   // The Table Log, brought up to date from the state just written.
   function writeRecord(state) {
     if (closed) return;
@@ -440,13 +449,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       const model = lastModel || loadModel().model;
       if (!rel) {
         // nothing to write yet, or no way to file one: the state is kept. A filing running now writes it when it ends.
-        if (!fileCmd || !worthFiling(tableLogBody(model, state, { linkFor: linkFor(idx) }))) return;
+        if (!fileCmd || !worthFiling(tableLogBody(model, state, logOpts(idx)))) return;
         startFiling();
         return;
       }
       const logFile = path.join(vaultRoot, ...rel.split('/'));
       const text = fs.readFileSync(logFile, 'utf8');
-      const body = tableLogBody(model, state, { linkFor: linkFor(idx) });
+      const body = tableLogBody(model, state, logOpts(idx));
       const hash = bodyHash(body);
       const fileBody = recordBodyOf(text);
       if (bodyHash(fileBody) === hash) {
@@ -521,7 +530,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const text = fs.readFileSync(path.join(vaultRoot, ...rel.split('/')), 'utf8');
     const fileBody = recordBodyOf(text);
     const fileHash = bodyHash(fileBody);
-    const ourBody = tableLogBody(model, state, { linkFor: linkFor(lastIndex || idx) });
+    const ourBody = tableLogBody(model, state, logOpts(lastIndex || idx));
     const ours = bodyHash(ourBody);
     // An empty skeleton behind a state with content too: a first log write that failed before a stop.
     const behind = isEmptySkeleton(fileBody) && !isEmptySkeleton(ourBody);
@@ -1112,7 +1121,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           idx = indexNow();
           model = lastModel || loadModel().model;
         } catch (err) { json(res, 500, { error: String(err.message).split('\n')[0] }); return; }
-        json(res, 200, { text: tableLogBody(model, store.get().state, { linkFor: linkFor(lastIndex || idx) }) });
+        json(res, 200, { text: tableLogBody(model, store.get().state, logOpts(lastIndex || idx)) });
       },
     },
     {
