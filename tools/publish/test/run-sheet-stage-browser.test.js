@@ -92,9 +92,10 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
           assert.ok(await page.evaluate(`!!document.querySelector(${q(sel)})`), `${sel} is there`);
         }
         for (const sel of ['#left', '#stageTop', '#right']) assert.ok(await visible(page, sel), `${sel} shows`);
-        // the old run sheet is still the page at /
-        const gm = await (await fetch(`${run.base}/`)).text();
-        assert.match(gm, /<script src="\/web\/gm\.js"><\/script>/);
+        // one run sheet: / serves the Stage's own page, never the old one's script
+        const one = await (await fetch(`${run.base}/`)).text();
+        assert.match(one, /<script src="\/web\/stage-main\.js"><\/script>/);
+        assert.doesNotMatch(one, /\/web\/gm\.js/);
       });
     });
   }
