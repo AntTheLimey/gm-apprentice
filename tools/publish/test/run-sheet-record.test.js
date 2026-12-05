@@ -146,7 +146,8 @@ describe('the Table Log writer', () => {
     // Task 7 (spec 5.3): one action makes the place entry and the scene; wrap-up offers the two as one entry
     const s = run([{ type: 'sceneNew', name: 'The Old Mill' }]);
     const t = sectionsOf(body(s));
-    assert.strictEqual(t.get('Improvised beats').trim(), '- New place: The Old Mill');
+    // changed on purpose by the final review (Important 1): typed and never visited or up, it is an idea, not play
+    assert.strictEqual(t.get('Improvised beats').trim(), '');
     assert.strictEqual(t.get('Scenes made at the table, not saved').trim(), '- The Old Mill');
     // deleted, it leaves neither line, nor its Log line
     const key = Object.keys(s.scenes)[0];
@@ -911,8 +912,13 @@ describe('places in the record', () => {
     // changed on purpose by Ant's ruling (Task 7 fix round 1, review I2 widened): the players fought there, so the
     // place is linked under Improvised beats, for reveal_scan to offer it for publishing
     const idle = sectionsOf(judgedBody(model, s, opts));
-    assert.strictEqual(idle.get('Improvised beats'), '- The Chapel Yard', 'no fight yet, nobody went: plain words');
-    s = run([{ id: 'fx', type: 'fightStart', beat: key, title: 'The Chapel Yard', groups: [GATE.key], rows: [], thresholds: [], backdrop: { group: GATE.key, place: YARD } }], s);
+    // changed on purpose by the final review (Important 1): no fight yet, nobody went, never up: not played, not listed
+    assert.strictEqual(idle.get('Improvised beats'), '', 'no fight yet, nobody went: not listed');
+    // changed on purpose by the final review (Important 2): Fight here alone is setup, Start makes it a fight
+    const wolf = { id: 'w1', kind: 'foe', note: null, foeKey: null, name: 'Wolf', addedNew: true, seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [] };
+    s = run([{ id: 'fx', type: 'fightStart', beat: key, title: 'The Chapel Yard', groups: [GATE.key], rows: [wolf], thresholds: [], backdrop: { group: GATE.key, place: YARD } }], s);
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '', 'set up, not fought: not listed');
+    s = run([{ type: 'fightNext', fight: 'fx', from: null, round: 0 }], s);
     assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]', 'linked while the fight runs');
     s = run([{ type: 'fightEnd', fight: 'fx' }], s);
     const sec = sectionsOf(judgedBody(model, s, opts));
@@ -924,7 +930,8 @@ describe('places in the record', () => {
   it('a place Shown as its own panel is linked under Improvised beats, nobody there', () => {
     const key = model.placeKeys[YARD];
     let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD, quiet: true }]);
-    assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '- The Chapel Yard');
+    // changed on purpose by the final review (Important 1): never up, nobody there: not played, not listed
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '');
     s = run([{ type: 'openPanel', group: key, place: YARD }], s);
     assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]');
     // a minute later: up past the grace time (spec 5.8), so it was seen

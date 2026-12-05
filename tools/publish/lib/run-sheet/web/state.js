@@ -49,6 +49,9 @@
       // the GM's thread clicks (spec 5.5): { [thread id]: { list, text, move: 'close'|'park'|'wake', at } }, for wrap-up to
       // write to the vault. players.js never reads it.
       threadMoves: {},
+      // the handouts the players saw past the grace time, kept by the server when the record first lists them (final
+      // review, Important 3): [{ key, text, name, note }]. One shown stays handed over when its Plan row goes. Never a page's.
+      handedEver: [],
     };
   }
 
@@ -701,6 +704,7 @@
     s.recordHash = state.recordHash;
     if (has(state, 'filed')) s.filed = state.filed; else delete s.filed;
     if (has(state, 'aliveAt')) s.aliveAt = state.aliveAt; else delete s.aliveAt;
+    if (has(state, 'handedEver')) s.handedEver = state.handedEver;
     return s;
   }
 
@@ -1173,7 +1177,7 @@
 
     const titleOf = (key, saved) => (byKey.get(key) ? byKey.get(key).title : saved || '');
     const entries = state.jots.map((j, i) => ({ at: j.at, o: i, beatKey: j.beat, beatTitle: j.beat ? titleOf(j.beat, j.title) : (j.title || ''), text: j.text, id: j.id }))
-      .concat(state.events.map((e, i) => ({ at: e.at, o: 1e6 + i, beatKey: e.beat, beatTitle: e.beat ? titleOf(e.beat, e.title) : '', text: e.text, ...(e.fight ? { fight: true } : {}), ...(e.tookBack ? { tookBack: true } : {}) })));
+      .concat(state.events.map((e, i) => ({ at: e.at, o: 1e6 + i, beatKey: e.beat, beatTitle: e.beat ? titleOf(e.beat, e.title) : '', text: e.text, ...(e.fight ? { fight: true } : {}), ...(e.fid != null ? { fid: e.fid } : {}), ...(e.tookBack ? { tookBack: true } : {}) })));
     // a long rest passes over anyone at 0 HP, and says so at the time of the rest
     for (const v of vitals) {
       if (v.restSkipped) entries.push({ at: state.end.longRestAt, o: 2e6, beatKey: null, beatTitle: '', text: `${v.name} is at 0 HP, so the long rest does nothing for them.` });
@@ -1287,8 +1291,9 @@
 
     // Contingencies that fired: the explicit Fire (older states), one whose scene stayed up past grace, or one fought in
     // (at once). A scene is the beat's panel or one of its places'.
+    // a fight set up and never fought (Fight here alone) fires nothing (final review, Important 2)
     const foughtAt = new Set([...(Array.isArray(state.fights) ? state.fights : []), ...(state.fight ? [state.fight] : [])]
-      .filter((f) => f && typeof f === 'object' && typeof f.scene === 'string').map((f) => f.scene));
+      .filter((f) => f && typeof f === 'object' && typeof f.scene === 'string' && FM.fightPlayed(f)).map((f) => f.scene));
     const fired = Object.entries(state.fired).map(([beat, v]) => ({ beat, title: titleOf(beat, v.title) }));
     for (const b of beats) {
       if (!b.contingency || has(state.fired, b.key)) continue;
@@ -1320,6 +1325,13 @@
       if (!Show.PICTURE.test(note) || note.includes(Show.OWN_PLACE) || listed.has(note) || !upPastGrace(note)) continue;
       listed.add(note);
       handedOver.push({ key: note, text: '', name: stem(note).replace(/\.[^./]+$/, ''), note });
+    }
+    // and every one the record has listed as seen before (the server's `handedEver`): the players saw it, whatever the
+    // Plan offers now
+    for (const h of Array.isArray(state.handedEver) ? state.handedEver : []) {
+      if (!h || typeof h !== 'object' || typeof h.note !== 'string' || !h.note || listed.has(h.note)) continue;
+      listed.add(h.note);
+      handedOver.push({ key: String(h.key || h.note), text: String(h.text || ''), name: String(h.name || ''), note: h.note });
     }
 
     return {

@@ -59,12 +59,17 @@ function ownName(fm, body) {
 // site titles a page with no name (Canticle's and Dead End's PC notes carry neither `name:` nor a heading, and the players'
 // screen put Freddy and Six up as "someone"). `named` says the players may see it: only a disguise keeps a file's name
 // back (a note with a secret name, `gm_aliases` or `unmasked_name`, or a true face: its file may be named for who he
-// really is), so it stays unnamed and goes up by the withheld word. A withheld note is the caller's to hold back.
+// really is; or a title the strip chain hid), so it stays unnamed and goes up by the withheld word. A withheld note is the caller's to hold back.
+// A title the strip chain hid (final review, Critical 1: `Secret_Regent.md` headed `# Secret Regent` in a gm-only block)
+// is the note's real name, and its file may carry the same words: any `# heading` line in the raw body (a callout's or a
+// code fence's too) keeps the file's name back. Only ever a refusal.
+const RAW_TITLE = /^[ \t>]*#[ \t]+\S/m;
 function shownName(fm, body, rel) {
   const own = ownName(fm, body);
   if (own) return { name: own, named: true };
   const f = fm || {};
-  const disguised = noteSecretNames(f).length > 0 || unmaskedNameUnread(f) !== null || nameList(f.unmasked_portrait).length > 0;
+  const disguised = noteSecretNames(f).length > 0 || unmaskedNameUnread(f) !== null || nameList(f.unmasked_portrait).length > 0
+    || RAW_TITLE.test(String(body || '').replace(/\r/g, ''));
   return { name: stemName(rel), named: !disguised };
 }
 

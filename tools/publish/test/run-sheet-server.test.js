@@ -2911,3 +2911,44 @@ describe('hello carries the run sheet settings', () => {
     assert.strictEqual(h.settings, undefined);
   });
 });
+
+// Final review (Important 3): a handout the players saw past grace stays handed over when its Plan row goes, the model is
+// read again and the record is written after: the reveal is kept when it happens.
+describe('a handout shown past grace stays in the record after its Plan row goes (final review, Important 3)', () => {
+  const YAML = require('yaml');
+  const NOTE = "Chapters/Chapter 1/Props/Ash's Note.md";
+  const PLAN_FILE = 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Plan.md';
+  it('shown, past grace, Plan row removed, model read again, a jot: still handed over', async () => {
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: 1 } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    const notePath = path.join(vault, ...NOTE.split('/'));
+    // unpublished: only its Plan row offers it (the player site never has it)
+    fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/prop_kind: document(\r?\n)/, 'prop_kind: document$1portrait: "ash-note.png"$1publish: none$1'));
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, '_attachments', 'ash-note.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    const run = await start(vault);
+    const { model } = (await req(run.port, 'GET', '/api/model')).json;
+    const gate = model.beats[0];
+    const r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: 0, clientId: 'g1', actions: [
+      { type: 'move', id: 'g1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
+      { type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE },
+    ] } });
+    assert.strictEqual(r.status, 200);
+    const handed = () => /## Handouts handed over\n\n- \[\[[^\]]*Ash's Note\]\]\n/.test(logLf(vault));
+    await waitFor(handed, 4000);
+    // the Plan's handout row and its scene line go; the model is read again
+    const planPath = path.join(vault, ...PLAN_FILE.split('/'));
+    fs.writeFileSync(planPath, fs.readFileSync(planPath, 'utf8').replace(/\*\*Handouts:\*\* \[\[Ash's Note\]\]\r?\n/, '').replace(/\| \[\[Ash's Note\]\] \|[^\n]*\n/, ''));
+    const again = (await req(run.port, 'GET', '/api/model')).json.model;
+    assert.ok(!(again.handouts || []).some((h) => h.note === NOTE) && !(again.showableDocs || []).includes(NOTE), 'no longer offered');
+    const r2 = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: r.json.rev, clientId: 'g1', actions: [
+      { type: 'jot', id: 'g1-3', beat: gate.key, text: 'Ada pockets the note', title: gate.title },
+    ] } });
+    assert.strictEqual(r2.status, 200, JSON.stringify(r2.json));
+    await waitFor(() => /Ada pockets the note/.test(logLf(vault)), 4000);
+    assert.ok(handed(), logLf(vault));
+  });
+});

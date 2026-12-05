@@ -882,6 +882,23 @@ describe('real-vault shapes (Task 11b)', () => {
       assert.deepStrictEqual([w.place, w.from], [null, null]);
     });
 
+    // Final review (Important 4): a PC note "On the road from [[The Salt Inn]]" names only the place they left: no
+    // fallback puts them back there, so the crew box shows no Put them back.
+    it(`a PC note naming only the place they left gives no place to put them back${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, 'Characters/PCs/Pell Rowan.md', (t) => t.replace('**Location:** [[The Salt Inn]]', '**Location:** On the road from [[The Salt Inn]]'));
+      let w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], null);
+      // a later sentence naming the place they left, the same
+      edit(dir, 'Characters/PCs/Pell Rowan.md', (t) => t.replace('**Location:** On the road from [[The Salt Inn]]', '**Location:** On the road. They came from [[The Salt Inn]] at dawn.'));
+      w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], null);
+      // the place they left and the place they are: the place they are
+      edit(dir, 'Characters/PCs/Pell Rowan.md', (t) => t.replace('**Location:** On the road. They came from [[The Salt Inn]] at dawn.', '**Location:** Dawn. In [[Marrow Market]], a day from [[The Salt Inn]].'));
+      w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], loc('Marrow Market'));
+    });
+
     // Task 12 (Task 5's deferred minor): a card joined on a place is titled by that place when a person ties it.
     it(`a card joined on a place, tied with a person, is titled by the place${tag}`, () => {
       const dir = open({ crlf });

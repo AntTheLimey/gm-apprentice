@@ -254,6 +254,27 @@ describe('Tonight\'s people are tonight\'s (cold drive)', () => {
     // nothing tied to tonight: no list
     assert.deepStrictEqual(RR.tonightPeople({ cast: model.cast, pcs: model.pcs, scenes: [], people: [] }), []);
   });
+
+  // Final review (Minor 2): the people added during play are tonight's too: the live scenes' rosters and the people shown
+  // now come first, before the ranking and the cap, so a vault NPC on the players' screen is never missing from the list.
+  it('the live scenes\' rosters and the people shown now lead the list, before the cap', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-colddrive-'));
+    made.push(dir);
+    fs.cpSync(FIXTURE, dir, { recursive: true });
+    const picked = pickSession(listSessions(dir), 'Session 02 - The Test', dir);
+    const model = await modelFrom(createTableServer({ vaultPath: dir, session: picked.session, party: [ADA, BEN], deps: { delayMs: 20, log: () => {} } }));
+    const RIME = 'Characters/NPCs/Abbot Rime.md';
+    const WYRM = 'Creatures/Glacier Wyrm.md';
+    // an improvised scene up with the Abbot in its roster; the Wyrm shown on its panel
+    const state = { scenes: { 'pn-x': { people: [RIME], made: 'table' }, 'pn-y': { people: ['new:Odd Man', ADA], made: 'table' } },
+      panels: { 'pn-x': { open: true, people: [RIME, WYRM] } } };
+    const live = RR.liveNotes(state, ['pn-x']);
+    assert.deepStrictEqual(live, [RIME, WYRM], 'the up scene\'s roster, then who is shown; never a made-up name; a PC is the list\'s to drop');
+    const list = RR.tonightPeople(model, { live, max: 3 });
+    assert.deepStrictEqual(list.slice(0, 2), [RIME, WYRM]);
+    assert.strictEqual(list.length, 3);
+    assert.ok(!RR.tonightPeople(model, { live: [ADA] }).includes(ADA), 'never a PC');
+  });
 });
 
 describe('threads render their markdown and name a PC\'s list readably (cold drive D4)', () => {

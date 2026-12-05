@@ -72,6 +72,19 @@ function localTime(iso) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+// The handouts to keep as seen (final review, Important 3): the state's `handedEver` with every handout this write lists
+// as up past grace (never one ticked by hand: the GM may untick that), or null when it adds none. The server keeps it, so
+// a handout the players saw stays in the record when its Plan row goes. Same options as tableLogBody.
+function handedEverNext(model, state, { now, graceMs, backdropSeen } = {}) {
+  const d = RS.derive(model, state, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
+  const ever = Array.isArray(state && state.handedEver) ? state.handedEver.filter((h) => h && typeof h === 'object') : [];
+  const have = new Set(ever.map((h) => h.note));
+  const byHand = (state && state.handouts) || {};
+  const add = d.handedOver.filter((h) => typeof h.note === 'string' && h.note && !have.has(h.note) && !Object.prototype.hasOwnProperty.call(byHand, h.key))
+    .map((h) => ({ key: h.key, text: h.text || '', name: h.name || '', note: h.note }));
+  return add.length ? ever.concat(add) : null;
+}
+
 // A section is its heading and its text; an empty one is a bare heading.
 function render(sections) {
   return sections.map(({ title, text }) => (text ? `## ${title}\n\n${text}\n` : `## ${title}\n`)).join('\n');
@@ -134,7 +147,10 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     const made = (state.improvised || []).find((x) => x.key === key);
     return made && made.title ? made.title : key;
   };
-  const { groups: up } = SHOW.visibleGroups(model, state, { fightGroupKeys: FM.fightGroupKeys });
+  // the players' view's own selection (players.js): with a scene shown as its place alone, that panel only (final review)
+  const { groups: allUp } = SHOW.visibleGroups(model, state, { fightGroupKeys: FM.fightGroupKeys });
+  const aloneKey = SHOW.aloneKeyOf(state, allUp.map((g) => g.key));
+  const up = aloneKey ? allUp.filter((g) => g.key === aloneKey) : allUp;
   const lastUp = up.map((g) => `On the players' screen: ${one(nameOfGroup(g.key))}`);
   if (d.stopped) {
     const b = beatByKey.get(d.stopped.beat);
@@ -178,12 +194,16 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // (spec 5.8): a flash is never offered for publishing. shownEver itself stays instant (the players' names, fight naming).
   const shownEver = (state && state.shownEver) || {};
   const shown = (note) => Boolean(shownEver[note]) && d.upPastGrace(note);
-  const fought = new Set([...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].map((f) => f && f.beat));
-  // A scene made with "+ Make it a scene" (`tm-`) is an idea until it is played: it counts here only once a PC stood there,
-  // a fight was fought there, or its panel stayed on the players' screen the grace time. Until then it is only
-  // under Scenes made at the table, not saved; wrap-up reads this section as what happened.
+  // a fight set up and never fought (Fight here alone, no Start, no combat action) is no fight (final review, Important 2)
+  const allFights = [...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].filter((f) => f && typeof f === 'object');
+  const fought = new Set(allFights.filter(FM.fightPlayed).map((f) => f.beat));
+  // A scene made at the table, typed, from a thread or put up from Find, is an idea until it is played (final review,
+  // Important 1: the one test for every improvised scene, not only "+ Make it a scene"'s `tm-`): it counts here only once
+  // a PC stood there, a fight was fought there, or its panel stayed on the players' screen the grace time. Until then it
+  // is only under Scenes made at the table, not saved; wrap-up reads this section as what happened. An `i-` beat is the
+  // old GM page's own "Improvised beat" line, the GM's word that it happened.
   const grace = graceMs !== undefined ? graceMs : SHOW.GRACE_MS;
-  const played = (i) => !String(i.key).startsWith('tm-') || Boolean(visited[i.key]) || fought.has(i.key)
+  const played = (i) => String(i.key).startsWith('i-') || Boolean(visited[i.key]) || fought.has(i.key)
     || SHOW.stayedUp(state, i.key, now, grace);
   sec['Improvised beats'] = bullets(d.improvised.filter(played).map((i) => {
     if (i.newPlace) return `${NEW_PLACE} ${one(i.title)}`;
@@ -264,7 +284,9 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   }));
 
   // the GM's "Took back" line stays on the page: the Table Log keeps no trace of an add that never was
-  sec.Log = bullets(d.log.filter((l) => !l.tookBack).map((l) => `${timeOf(l.at)} ${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}`));
+  // the lines of a fight set up and never fought stay out: it did not happen
+  const unfought = new Set(allFights.filter((f) => !FM.fightPlayed(f)).map((f) => f.id));
+  sec.Log = bullets(d.log.filter((l) => !l.tookBack && !(l.fid != null && unfought.has(l.fid))).map((l) => `${timeOf(l.at)} ${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}`));
 
   sec.Loot = bullets(d.loot.map((l) => `${l.item ? link(l.item) : one(l.text)} to ${who(l.to)}`));
 
@@ -386,4 +408,5 @@ function needsBackup(fileText, recordHash) {
   return bodyHash(b) !== recordHash;
 }
 
-module.exports = { TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, THREADS_IN_PLAY, THREAD_MOVES, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, worthFiling, needsBackup, linkFor, timeOf: localTime };
+module.exports = {
+  handedEverNext, TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, THREADS_IN_PLAY, THREAD_MOVES, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, worthFiling, needsBackup, linkFor, timeOf: localTime };

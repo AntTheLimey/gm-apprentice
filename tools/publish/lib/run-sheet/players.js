@@ -166,18 +166,22 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // The GM side asks the same decisions (`GET /api/showable`): what this view would put up, never a second rule.
   if (typeof expose === 'function') expose({ person, backdrop, panelBackdrop });
 
-  // A PC's name: the first word of its note's own name, else of the party's.
+  // A PC as the players may see it (final review, Critical 2): by `person`'s guard, the one rule, so a withheld PC is the
+  // withheld word with no picture and a disguised one (its name kept back) the word with its face, never the party's
+  // name (its file's); a known name by its first word. The party's own name and picture only for a note the model does
+  // not hold (the reader holds every party note).
   const pcs = new Map((model.pcs || []).map((p) => [p.note, p]));
-  function pcName(note, fallback) {
-    const info = infoOf(note);
+  function pcShown(note, fallback) {
     const p = pcs.get(note);
-    return firstWord(info && info.named ? info.name : (p ? p.name : fallback));
-  }
-  function pcOut(note) {
-    const p = pcs.get(note) || {};
     const info = infoOf(note);
-    return { name: pcName(note, ''), pic: picOf((info && info.portrait) || p.portrait) };
+    if (!info) return { name: firstWord(p ? p.name : fallback), pic: picOf(p && p.portrait) };
+    const g = person(note);
+    if (!g) return { name: personWord, pic: null };
+    const pic = g.pic || (info.withheld && !unmasked(note, info) ? null : picOf(p && p.portrait));
+    return { name: g.known ? firstWord(g.name) : personWord, pic };
   }
+  const pcName = (note, fallback) => pcShown(note, fallback).name;
+  const pcOut = (note) => pcShown(note, '');
 
   const beats = new Map((model.beats || []).map((b) => [b.key, b]));
   // the notes the model makes allies: a beat's ally, or a cast entry's (one brought in); the last word on a
@@ -239,7 +243,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         continue;
       }
       const p = person(note);
-      if (p) people.push({ name: p.name, pic: p.pic, note });
+      if (p) people.push({ name: p.name, pic: p.pic, note, known: p.known });
     }
     const fighting = !aloneKey && order && fightGroups.includes(g.key);
     // the fight's foes on the place panel too (#897 b): a foe's own picture, else one tile per group by its name,
@@ -251,20 +255,25 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       // wave FV, D1: an unnamed one showed as "someone" with its picture and again as "Someone"): their tile stands for
       // every row of that note, counting the copies not Down beside it (cold drive D6: three wolves were a "Frost Wolf"
       // tile and a "Frost Wolf ×2" tile; now one "Frost Wolf ×3", never folded into a count-less tile: Sol final review)
-      const onPanel = new Map(people.filter((x) => x.note).map((x) => [x.note, 0]));
+      // A row joins a tile only by its public identity (final review, Critical 3): a named tile counts the rows the players
+      // see by that name, an unnamed tile the rows that go by its word; a row of the same note that the players know
+      // otherwise (one named wolf, one set to unnamed) is its own tile by its own word, so a count never says what it is
+      const onPanel = new Map(people.filter((x) => x.note).map((x) => [x.note, { n: 0, known: x.known, word: String(x.name).toLowerCase() }]));
+      const sameFace = (t, r) => (t.known ? r.hidden === false : r.hidden === true && String(r.name).replace(/\s+\d+$/, '').toLowerCase() === t.word);
       for (const [k, r] of order.rows.entries()) {
         if (!('wound' in r) || r.lair) continue;
         // a companion fought as a foe is in the order, never a tile here: the party row is its only place (#982)
         if (companionNotes.has(order.notes[k])) continue;
         const up = !(r.out || (r.wound && r.wound.level === 3));
-        if (onPanel.has(order.notes[k])) { onPanel.set(order.notes[k], onPanel.get(order.notes[k]) + (up ? 1 : 0)); continue; }
+        const tile = onPanel.get(order.notes[k]);
+        if (tile && sameFace(tile, r)) { tile.n += up ? 1 : 0; continue; }
         if (r.pic) { if (!people.some((x) => x.name === r.name)) people.push({ name: r.name, pic: r.pic }); continue; }
         // an unseen one by its word, whatever its number
         const base = String(r.name).replace(/\s+\d+$/, '');
         byName.set(base, (byName.get(base) || 0) + (up ? 1 : 0));
       }
       for (const x of people) {
-        const n = x.note ? onPanel.get(x.note) : 0;
+        const n = x.note ? onPanel.get(x.note).n : 0;
         if (n > 1) x.name = `${x.name} \u00d7${n}`;
       }
       for (const [base, n] of byName) if (n > 0 && !people.some((x) => x.name === base)) people.push({ name: n > 1 ? `${base} \u00d7${n}` : base, pic: null });
@@ -412,7 +421,6 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     function pcTable(r) {
       const P = playersRules();
       const pc = pcs.get(r.note) || null;
-      const info = infoOf(r.note);
       const live = pc && pc.roster && Array.isArray(pc.roster.levels) && pc.roster.levels.length ? safeLive(pc.roster, r) : null;
       // every row the fight's whole column list (PRENTICE review 1), so the headings never shift: a caster's column only
       // when a caster fights; a cell a row has no figure for is empty. An ally goes up with its HP alone (plan 6a).
@@ -442,7 +450,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       if (H[1] && (live ? live.tired : low(r.fp, r.fpMax))) flags.push({ text: String(H[1].text), tint: String(H[1].tint) });
       if (r.kind !== 'pc') flags.length = 0;
       const tags = r.kind === 'pc' && live && live.encLevel > 0 && live.encName ? [String(live.encName)] : [];
-      return { cols, flags, tags, pic: r.kind === 'pc' ? picOf((info && info.portrait) || (pc && pc.portrait)) : (person(r.note) || {}).pic || null };
+      return { cols, flags, tags, pic: r.kind === 'pc' ? pcShown(r.note, '').pic : (person(r.note) || {}).pic || null };
     }
     function fightCols() {
       const anyCaster = f.rows.some((x) => x && x.in && x.caster === true && (pcs.has(x.note) || x.kind === 'pc'));

@@ -175,11 +175,12 @@ describe('the grace time (spec 5.8)', () => {
     assert.match(log(s, 60).get(R.PLACES_WENT), /\[\[The Gate\]\]/);
   });
 
-  it('a known place flashed 2 s stays plain words under Improvised beats; up 6 s it is linked', () => {
+  // changed on purpose by the final review (Important 1): flashed, the scene was never played, so it is not listed at all
+  it('a known place flashed 2 s is not under Improvised beats; up 6 s it is linked', () => {
     const key = model.placeKeys[YARD];
     const make = { type: 'improvise', key, title: 'The Chapel Yard', place: YARD, quiet: true };
     const flash = play([[0, make], [1, { type: 'openPanel', group: key, place: YARD }], [3, { type: 'closePanel', group: key }]]);
-    assert.strictEqual(log(flash, 60).get('Improvised beats'), '- The Chapel Yard');
+    assert.strictEqual(log(flash, 60).get('Improvised beats'), '');
     const stay = play([[0, make], [1, { type: 'openPanel', group: key, place: YARD }], [7, { type: 'closePanel', group: key }]]);
     assert.strictEqual(log(stay, 60).get('Improvised beats'), '- [[The Chapel Yard]]');
   });
@@ -194,8 +195,11 @@ describe('the grace time (spec 5.8)', () => {
   it('a contingency fought at once fired: a real Fight started in its scene', () => {
     const Stage = require('../lib/run-sheet/web/stage-state');
     let s = play([[0, { type: 'openPanel', group: CONT.key }]]);
-    s = RS.reduce(s, { id: `g-${++n}`, type: 'fightStart', beat: CONT.key, scene: CONT.key, scenePrint: Stage.seenPrint(s, CONT.key), title: CONT.title, groups: [CONT.key], rows: [], thresholds: [] }, sec(0));
+    // changed on purpose by the final review (Important 2): Fight alone is setup; Start makes it a fight
+    const wolf = { id: 'w1', kind: 'foe', note: null, foeKey: null, name: 'Wolf', addedNew: true, seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [] };
+    s = RS.reduce(s, { id: `g-${++n}`, type: 'fightStart', beat: CONT.key, scene: CONT.key, scenePrint: Stage.seenPrint(s, CONT.key), title: CONT.title, groups: [CONT.key], rows: [wolf], thresholds: [] }, sec(0));
     assert.strictEqual(s.fight && s.fight.scene, CONT.key, 'the fight started in the scene');
+    s = RS.reduce(s, { id: `g-${++n}`, type: 'fightNext', fight: s.fight.id, from: null, round: 0 }, sec(0));
     assert.deepStrictEqual(lines(log(s, 0), 'Contingencies that fired'), [`- ${CONT.title}`], 'at once, inside the grace time');
     s = play([[1, { type: 'closePanel', group: CONT.key }], [2, { type: 'fightEnd', fight: s.fight.id }]], s);
     assert.deepStrictEqual(lines(log(s, 60), 'Contingencies that fired'), [`- ${CONT.title}`], 'and after the fight ends');
@@ -363,5 +367,85 @@ describe('the grace time (spec 5.8)', () => {
       assert.deepStrictEqual([d.upPastGrace(PIC), d.upPastGrace(GATE.place), d.upPastGrace(h.note)], [false, false, false]);
       assert.ok(!went(R.tableLogBody(model, s, { linkFor, now: sec(141) })).includes('The Gate'));
     });
+  });
+});
+
+// Final review (Important 1): a scene typed or put up briefly is played only by the same test as any other: a visit, a
+// real fight, or its panel up past the grace time. Until then it is an idea, under Scenes made at the table, not saved.
+describe('an improvised scene counts as played only by the one test (final review, Important 1)', () => {
+  const typed = { type: 'sceneNew', id: 'ug', name: 'Untouched Gallery' };
+  it('a typed scene nobody visited, never up: not under Improvised beats; still under the unsaved scenes', () => {
+    const s = play([[0, typed]]);
+    const m = log(s, 60);
+    assert.deepStrictEqual(lines(m, 'Improvised beats'), []);
+    assert.match(m.get('Scenes made at the table, not saved') || '', /Untouched Gallery/);
+  });
+  it('up 2 s: not played; up 6 s: played', () => {
+    const flash = play([[0, typed], [1, { type: 'openPanel', group: 'pn-ug' }], [3, { type: 'closePanel', group: 'pn-ug' }]]);
+    assert.deepStrictEqual(lines(log(flash, 60), 'Improvised beats'), []);
+    const stay = play([[0, typed], [1, { type: 'openPanel', group: 'pn-ug' }], [8, { type: 'closePanel', group: 'pn-ug' }]]);
+    assert.deepStrictEqual(lines(log(stay, 60), 'Improvised beats'), ['- New place: Untouched Gallery']);
+  });
+  it('a PC moved there: played', () => {
+    const s = play([[0, typed], [1, { type: 'move', pc: ADA, to: { beat: 'pn-ug', spot: null, title: 'Untouched Gallery' } }]]);
+    assert.deepStrictEqual(lines(log(s, 60), 'Improvised beats'), ['- New place: Untouched Gallery']);
+  });
+  it('a known place flashed 2 s is not played', () => {
+    const key = model.placeKeys[YARD];
+    const flash = play([[0, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD, quiet: true }], [1, { type: 'openPanel', group: key, place: YARD }], [3, { type: 'closePanel', group: key }]]);
+    assert.deepStrictEqual(lines(log(flash, 60), 'Improvised beats'), []);
+  });
+});
+
+// Final review (Important 2): Fight here alone is setup, not a fight. A fight is played from Start, or from a combat
+// action the GM recorded (pre-initiative damage counts, and its line stays).
+describe('a fight set up and never fought is not a fight (final review, Important 2)', () => {
+  const Stage = require('../lib/run-sheet/web/stage-state');
+  const row = { id: 'w1', kind: 'foe', note: null, foeKey: null, name: 'Wolf', addedNew: true, seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [] };
+  const setUp = (id) => {
+    let s = play([[0, { type: 'openPanel', group: CONT.key }]]);
+    s = RS.reduce(s, { id: `g-${++n}`, type: 'fightStart', fight: id, beat: CONT.key, scene: CONT.key, scenePrint: Stage.seenPrint(s, CONT.key), title: CONT.title, groups: [CONT.key], rows: [{ ...row }], thresholds: [] }, sec(1));
+    return s;
+  };
+  it('Fight here, then End before Start or any action, inside the grace time: no contingency fired, no "Fight starts" in the Log', () => {
+    let s = setUp('fa');
+    const id = s.fight.id;
+    s = play([[2, { type: 'fightEnd', fight: id }], [3, { type: 'closePanel', group: CONT.key }]], s);
+    const m = log(s, 60);
+    assert.deepStrictEqual(lines(m, 'Contingencies that fired'), []);
+    assert.doesNotMatch(m.get('Log') || '', /Fight starts|Fight ends/);
+  });
+  it('the same while it runs unstarted', () => {
+    const s = setUp('fb');
+    assert.deepStrictEqual(lines(log(s, 2), 'Contingencies that fired'), []);
+  });
+  it('Start makes it a fight: the contingency fired at once', () => {
+    let s = setUp('fc');
+    s = play([[2, { type: 'fightNext', fight: s.fight.id, from: null, round: 0 }]], s);
+    assert.strictEqual(s.fight.started, true);
+    assert.deepStrictEqual(lines(log(s, 3), 'Contingencies that fired'), [`- ${CONT.title}`]);
+  });
+  it('damage before initiative makes it a fight, and its line stays in the Log after End', () => {
+    let s = setUp('fd');
+    const id = s.fight.id;
+    s = play([[2, { type: 'hp', fight: id, row: 'w1', entry: '-3' }], [3, { type: 'fightEnd', fight: id }], [4, { type: 'closePanel', group: CONT.key }]], s);
+    assert.strictEqual(s.fights[0].rows[0].hp, 7);
+    const m = log(s, 60);
+    assert.deepStrictEqual(lines(m, 'Contingencies that fired'), [`- ${CONT.title}`]);
+    assert.match(m.get('Log') || '', /Fight starts/);
+    assert.match(m.get('Log') || '', /Wolf/);
+  });
+});
+
+// Final review (Minor 1): Last scene up says what the players' screen showed, by the players' view's own selection: with
+// one scene shown as its place alone, that panel only.
+describe('Last scene up uses the players\' view\'s panels (final review, Minor 1)', () => {
+  it('two scenes up, one shown alone: only that one is on the players\' screen', () => {
+    let s = play([[0, { type: 'openPanel', group: GATE.key }], [1, { type: 'openPanel', group: CONT.key }]]);
+    assert.strictEqual(lines(log(s, 2), 'Last scene up').length, 2);
+    s = play([[2, { type: 'scenePlaceAlone', key: CONT.key, on: true }]], s);
+    const v = require('../lib/run-sheet/players').forPlayers(model, s, { picId: () => 'x', keeper: { has: () => false } });
+    assert.strictEqual(v.panels.length, 1, 'the players see one panel');
+    assert.deepStrictEqual(lines(log(s, 3), 'Last scene up'), [`- On the players' screen: ${CONT.title}`]);
   });
 });

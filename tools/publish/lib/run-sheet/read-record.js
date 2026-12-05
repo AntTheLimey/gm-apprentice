@@ -201,11 +201,14 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
       firstSentence = before;
       break;
     }
-    const at = (s) => uniq([...s.matchAll(/(\bfrom\s+(?:the\s+)?)?\[\[([^\]|#]+)[^\]]*\]\]/gi)]
-      .filter((m) => !m[1]).map((m) => index.resolve(m[2].trim())).filter(isPlace));
+    const linked = (s) => [...s.matchAll(/(\bfrom\s+(?:the\s+)?)?\[\[([^\]|#]+)[^\]]*\]\]/gi)];
+    // a place they came "from", anywhere in the line, is never where they are: no fallback brings it back (final review,
+    // Important 4: "On the road from [[The Salt Inn]]" put the crew back at the inn)
+    const left = new Set(linked(t).filter((m) => m[1]).map((m) => index.resolve(m[2].trim())).filter(Boolean));
+    const at = (s) => uniq(linked(s).filter((m) => !m[1]).map((m) => index.resolve(m[2].trim())).filter((p) => isPlace(p) && !left.has(p)));
     let places = at(firstSentence);
     if (!places.length) places = at(t);
-    if (!places.length) places = placesIn(t);
+    if (!places.length) places = placesIn(t).filter((p) => !left.has(p));
     const inner = places.filter((p) => !places.some((q) => q !== p && chain(q).slice(1).includes(p)));
     let best = null;
     for (const p of inner) if (!best || depth(p) >= depth(best)) best = p;
