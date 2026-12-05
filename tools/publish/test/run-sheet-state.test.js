@@ -205,7 +205,11 @@ describe('run sheet state', () => {
       // put up and taken down since, nothing marked: still reached
       assert.deepStrictEqual(open(run([{ type: 'openPanel', group: sp.key }, { type: 'closePanel', group: sp.key }])), sp.points.map((p) => p.key).sort());
       // a fight's panel there, running or the Stage scene of an ended one
-      s = run([{ type: 'fightStart', beat: hub.key, scene: sp.key, title: 'Knives', groups: [sp.key], rows: [], thresholds: [] }]);
+      // changed on purpose by the final review round 2 (I2): a fight set up there and not yet played reaches nothing; Start does
+      const foe = { id: 'k1', kind: 'foe', note: null, foeKey: null, name: 'Knife', addedNew: true, seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [] };
+      s = run([{ type: 'fightStart', beat: hub.key, scene: sp.key, title: 'Knives', groups: [sp.key], rows: [foe], thresholds: [] }]);
+      assert.deepStrictEqual(open(s), [], 'set up, not played');
+      s = run([{ type: 'fightNext', fight: s.fight.id, from: null, round: 0 }], s);
       assert.deepStrictEqual(open(s), sp.points.map((p) => p.key).sort(), 'a running fight there');
       s = run([{ type: 'fightEnd', fight: s.fight.id }], s);
       assert.deepStrictEqual(open(s), sp.points.map((p) => p.key).sort(), 'an ended fight there');
