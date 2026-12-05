@@ -675,7 +675,7 @@
 
   // reduce(state, action, at) -> a new state. An action id already in `applied` changes nothing; an
   // unknown action returns the same object.
-  function reduce(state, action, at) {
+  function reduce(state, action, at, received) {
     if (!action || typeof action !== 'object' || !has(HANDLERS, action.type)) return state;
     if (action.id != null && state.applied && state.applied.includes(action.id)) return state;
     // a title once the session is filed is refused: the state is left as it was
@@ -687,8 +687,9 @@
     Stage.settle(state, s);
     // a Fight from a scene: who could be seen there after the start itself (its own panel opened), which its joins ask
     if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.scenePrint = Stage.seenPrint(s, s.fight.scene);
-    // what is on the players' screen now against what was: the clocks the grace time reads (spec 5.8)
-    Show.trackUp(s, at || null);
+    // what is on the players' screen now against what was: the clocks the grace time reads (spec 5.8), from the time the
+    // server got the action when it says (a batch from a page back from a cut shows the players only its end), else `at`
+    Show.trackUp(s, received || at || null);
     if (action.id != null) {
       s.applied = (s.applied || []).concat(action.id).slice(-APPLIED_KEEP);
     }

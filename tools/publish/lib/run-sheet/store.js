@@ -239,7 +239,8 @@ function createStore({
       return { rev };
     },
     // Reduces each action on its own, on the newest state, stamping `at` (the action's own valid time not
-    // in the future, else `now`). One that throws is skipped and named in `rejected`. `rev` bumps once
+    // in the future, else `now`); `now` goes too, as the time it reached the server (the grace time's clock: the players
+    // see what the server holds, never a page's clicks in between). One that throws is skipped and named in `rejected`. `rev` bumps once
     // when anything changed. `base` is not asked for: actions land on whatever the store holds, and an
     // action id already applied changes nothing (5b decision 25).
     apply({ stateId: theirs, actions, reduce, upgrade: up = upgrade, fresh: fr = fresh, now: clock = now } = {}) {
@@ -255,7 +256,7 @@ function createStore({
         const ms = typeof own === 'string' && /^\d{4}-\d\d-\d\dT/.test(own) ? Date.parse(own) : NaN;
         const t = clock();
         const at = Number.isFinite(ms) && ms <= t.getTime() ? new Date(ms).toISOString() : t.toISOString();
-        try { s = reduce(s, action, at); } catch (err) {
+        try { s = reduce(s, action, at, t.toISOString()); } catch (err) {
           rejected.push({ id: action && action.id != null ? action.id : null, type: action && action.type != null ? action.type : null, error: String((err && err.message) || err).split('\n')[0], ...(err && typeof err.say === 'string' && err.say ? { say: err.say } : {}) });
         }
       }

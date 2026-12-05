@@ -572,6 +572,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (fileHash === ours || (state.recordHash && fileHash === state.recordHash) || behind) writeRecord(state);
   }
 
+  // Starts or stops the grace time's clocks on the held state, as one server step (never a page's action).
+  function upClocks(step) {
+    store.apply({ stateId, actions: [{ type: 'upClocks' }], reduce: (s, a, at) => {
+      const t = JSON.parse(JSON.stringify(s));
+      return step(t, at) ? t : s;
+    } });
+  }
+
   const store = createStore({
     file,
     stateId,
@@ -605,6 +613,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   });
   store.load(); // throws code LOCKED for a session another server holds, IN_CLOUD for a state iCloud took off the disk
   savedRev = store.get().rev; // every rev this server hands out is above it
+  // the grace time's clocks run only while a server is up (spec 5.8): what is up restarts its clock now
+  upClocks(SHOW.resumeUp);
   if (store.broken) {
     const rel = path.relative(vaultRoot, store.broken).split(path.sep).join('/');
     notices.push({ kind: 'state-broken', path: rel, text: `The saved state did not read; it is kept at ${rel} and the sheet starts fresh.` });
@@ -1159,6 +1169,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     closing = (async () => {
       clearInterval(ping);
       await playersDoor.stop();
+      // the players' screen stops with the server: an open up time ends now, kept for the record (spec 5.8)
+      try { upClocks(SHOW.pauseUp); } catch (err) { log(`run sheet: could not stop the grace clocks (${String((err && err.message) || err).split('\n')[0]}).`); }
       let saveError = null;
       // A filing running now ends first, so the log it files gets the play it was filed for, and no child is left
       // writing the vault after the sheet has stopped.

@@ -318,10 +318,12 @@ describe('the server reads the threads itself', () => {
     const calls = [];
     return { calls, go: () => let_go(), run: async (cmd) => { calls.push(cmd); await gate; return { ok: true, out: JSON.stringify(THREADS) }; } };
   };
+  // the servers' clock: the grace time counts from the time an action reaches the server, so a test moves it on
+  let clock = T0 + 3600 * 1000;
   async function serve(vault, runThreads) {
     const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
     const t = createTableServer({ vaultPath: vault, session: picked.session, party: [ADA, BEN], threadsCmd: ['gma', 'threads'],
-      deps: { delayMs: 10, log: () => {}, now: () => new Date(T0 + 3600 * 1000), runThreads } });
+      deps: { delayMs: 10, log: () => {}, now: () => new Date(clock), runThreads } });
     const port = await listenLocal(t.server, 0);
     live.push(t);
     return { ...t, port };
@@ -360,10 +362,9 @@ describe('the server reads the threads itself', () => {
     const th = held();
     const run = await serve(vault, th.run);
     await until(() => th.calls.length === 1, 'the server asked for the threads by itself');
-    await act(run, [
-      { id: 'a1', type: 'show', group: GATE.key, note: ASH, on: true, at: iso(0) },
-      { id: 'a2', type: 'closePanel', group: GATE.key, at: iso(10) },
-    ]);
+    await act(run, [{ id: 'a1', type: 'show', group: GATE.key, note: ASH, on: true, at: iso(0) }]);
+    clock += 10000; // up ten seconds as the server saw it
+    await act(run, [{ id: 'a2', type: 'closePanel', group: GATE.key, at: iso(10) }]);
     await new Promise((r) => setTimeout(r, 200));
     assert.ok(!logOf(vault).includes('Brother Ash|the monk'), 'the record waits for the threads');
     th.go();

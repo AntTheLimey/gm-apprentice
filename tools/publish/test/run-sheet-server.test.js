@@ -2694,19 +2694,22 @@ describe('sceneDelete is judged by the vault\'s grace time', () => {
     cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: seconds } };
     fs.writeFileSync(cfgPath, YAML.stringify(cfg));
   };
-  const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
-  // a scene from a typed name, up `upFor` seconds a while ago, then down; then the delete the page sends
+  // a scene from a typed name, up `upFor` seconds by the server's clock (its own requests: the up time counts what the
+  // players saw, from the server's receipt), then down; then the delete the page sends
   async function upThenDelete(seconds, upFor, del) {
     const vault = copyOf();
     graceOf(vault, seconds);
-    const run = await start(vault);
+    let clock = Date.now();
+    const run = await start(vault, undefined, { deps: { now: () => new Date(clock) } });
     const key = 'pn-d1-1';
     let r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: 0, clientId: 'd1', actions: [
-      { type: 'sceneNew', id: 'd1-1', name: 'The Old Mill', at: ago(60) },
-      { type: 'sceneUp', id: 'd1-2', key, at: ago(30) },
-      { type: 'sceneDown', id: 'd1-3', key, at: ago(30 - upFor) },
+      { type: 'sceneNew', id: 'd1-1', name: 'The Old Mill' },
+      { type: 'sceneUp', id: 'd1-2', key },
     ] } });
     assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(r.json.rejected, []);
+    clock += upFor * 1000;
+    r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: r.json.rev, clientId: 'd1', actions: [{ type: 'sceneDown', id: 'd1-3', key }] } });
     assert.deepStrictEqual(r.json.rejected, []);
     r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: r.json.rev, clientId: 'd1', actions: [{ type: 'sceneDelete', id: 'd1-4', key, ...del }] } });
     assert.strictEqual(r.status, 200);
@@ -2731,6 +2734,54 @@ describe('sceneDelete is judged by the vault\'s grace time', () => {
     const { key, r } = await upThenDelete(60, 3, { graceMs: 0 });
     assert.deepStrictEqual(r.json.rejected, []);
     assert.strictEqual(r.json.state.scenes[key], undefined);
+  });
+});
+
+// The grace time counts what the players saw (review fix): the up time runs from the server's receipt, so a show and a
+// hide that reach it in one batch (a page back from a cut) count about 0 s whatever their click times; and time with the
+// server stopped never counts (spec 5.8).
+describe('the grace time counts what the players saw', () => {
+  const SHOW = require('../lib/run-sheet/web/show');
+  const key = 'pn-u1-1';
+  const post = (run, base, actions) => req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base, clientId: 'u1', actions } });
+
+  it('a show and a hide in one batch, six seconds apart by the page\'s clock, count nothing', async () => {
+    const vault = copyOf();
+    const clock = Date.now();
+    const run = await start(vault, undefined, { deps: { now: () => new Date(clock) } });
+    const ago = (sec) => new Date(clock - sec * 1000).toISOString();
+    const r = await post(run, 0, [
+      { type: 'sceneNew', id: 'u1-1', name: 'The Old Mill', at: ago(60) },
+      { type: 'sceneUp', id: 'u1-2', key, at: ago(30) },
+      { type: 'sceneDown', id: 'u1-3', key, at: ago(24) },
+    ]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.ok(!SHOW.stayedUp(r.json.state, key, new Date(clock).toISOString()), JSON.stringify(r.json.state.upTimes));
+    // the log keeps the click times
+    assert.ok(r.json.state.scenes[key], 'made');
+  });
+
+  it('a scene left up across a stop and a start counts only the time a server was up', async () => {
+    const vault = copyOf();
+    let clock = Date.now();
+    const deps = { now: () => new Date(clock) };
+    let run = await start(vault, undefined, { deps });
+    let r = await post(run, 0, [{ type: 'sceneNew', id: 'u1-1', name: 'The Old Mill' }, { type: 'sceneUp', id: 'u1-2', key }]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    clock += 1000;
+    await run.close();
+    clock += 3600 * 1000; // the night after
+    run = await start(vault, undefined, { deps });
+    const got = (await req(run.port, 'GET', '/api/state')).json;
+    const iso = () => new Date(clock).toISOString();
+    assert.ok(!SHOW.stayedUp(got.state, key, iso()), JSON.stringify(got.state.upTimes));
+    clock += 1000;
+    r = await post(run, got.rev, [{ type: 'sceneDown', id: 'u1-3', key }]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.ok(!SHOW.stayedUp(r.json.state, key, iso()), JSON.stringify(r.json.state.upTimes));
+    assert.strictEqual(r.json.state.upTimes[key].ms, 2000, 'a second before the stop and one after the start');
+    r = await post(run, r.json.rev, [{ type: 'sceneDelete', id: 'u1-4', key }]);
+    assert.deepStrictEqual(r.json.rejected, [], 'a flick, never played');
   });
 });
 

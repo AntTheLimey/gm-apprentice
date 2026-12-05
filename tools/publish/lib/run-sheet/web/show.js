@@ -414,5 +414,29 @@
     }
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
+  // A server stopping: every open span ends at `at`, its time kept (nothing is shown while no server runs). True when any
+  // span was open.
+  function pauseUp(s, at) {
+    if (!s || !isObj(s.upTimes) || !at || !Number.isFinite(msOf(at))) return false;
+    let any = false;
+    for (const [note, e] of Object.entries(s.upTimes)) {
+      if (!isObj(e) || !e.since) continue;
+      const span = msOf(at) - msOf(e.since);
+      s.upTimes[note] = { since: null, ms: (Number.isFinite(e.ms) ? e.ms : 0) + (Number.isFinite(span) && span > 0 ? span : 0) };
+      any = true;
+    }
+    return any;
+  }
+
+  // A server starting: a span left open (a stop that never closed it) restarts at `at`, so the downtime never counts
+  // (spec 5.8); what is up and was paused at the stop starts again at `at`. True when anything changed.
+  function resumeUp(s, at) {
+    if (!s || !isObj(s.upTimes) || !at || !Number.isFinite(msOf(at))) return false;
+    const before = JSON.stringify(s.upTimes);
+    for (const e of Object.values(s.upTimes)) if (isObj(e) && e.since) e.since = null;
+    trackUp(s, at);
+    return JSON.stringify(s.upTimes) !== before;
+  }
+
+  return { pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));
