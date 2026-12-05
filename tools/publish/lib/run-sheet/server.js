@@ -322,13 +322,21 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // not a page ever asks); until that first answer lands, the record is not written (`threadsWait`), so a write never
   // drops the thread lines an earlier run wrote. A failed answer ends the wait too: the record is then written without.
   const runThreads = deps.runThreads || runFileLog;
+  const threadsBoundMs = timeoutMs + 2 * graceMs;
   let threads = null;
   let threadsRun = null;
   const threadsNow = (fresh) => {
     if (!Array.isArray(threadsCmd)) return Promise.resolve({ threads: null, why: 'no-cmd' });
     if (threads && !fresh) return Promise.resolve(threads);
     if (!threadsRun) {
-      threadsRun = Promise.resolve().then(() => runThreads(threadsCmd)).then((r) => {
+      // bounded: the command only reads, so the answer need not wait for a child that outlives its kill (a stuck read on
+      // a synced vault): past the filing's time limit and two graces it is "took too long", and the record goes on
+      let bound = null;
+      const tooLong = new Promise((resolve) => {
+        bound = setTimeout(() => resolve({ ok: false, why: 'took too long' }), threadsBoundMs);
+        if (bound.unref) bound.unref();
+      });
+      threadsRun = Promise.race([Promise.resolve().then(() => runThreads(threadsCmd)), tooLong]).finally(() => clearTimeout(bound)).then((r) => {
         if (!r || !r.ok) return { threads: null, why: (r && r.why) || 'the threads command failed' };
         try { return { threads: JSON.parse(r.out), at: now().toISOString() }; } catch { return { threads: null, why: 'the threads command did not print JSON' }; }
       }, (err) => ({ threads: null, why: String((err && err.message) || err) })).then((t) => { if (t.threads) threads = t; threadsRun = null; return t; });

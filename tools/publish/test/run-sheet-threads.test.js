@@ -223,6 +223,22 @@ describe('threads in the Table Log', () => {
     assert.equal(lines.filter((l) => /Who sent/.test(l)).length, 1, lines.join('\n'));
   });
 
+  // fix round 2: only a card's or the clock's scene is folded into the thread it says; two threads never fold
+  const atGate = (list) => ({ current: 1, shared: list.filter((x) => !x.pc), pcs: list.filter((x) => x.pc).map((x) => ({ pc: x.pc, name: x.name, threads: [x] })), dormant: [], unlisted: [] });
+  const gateUp = () => step(step(fresh(), 0, { type: 'openPanel', group: GATE.key, place: GATE.place }), 10, { type: 'closePanel', group: GATE.key });
+  it('a thread whose words hold another thread\'s is its own line', () => {
+    const t = atGate([{ text: 'Who barred [[The Gate]]?', hidden: false }, { text: 'Who barred [[The Gate]]? and why at night', hidden: false }]);
+    assert.equal(sections(gateUp(), opts(600, { threads: t })).get(IN_PLAY), '- Who barred [[The Gate]]? (shared)\n- Who barred [[The Gate]]? and why at night (shared)');
+  });
+  it('the same words on two PCs\' lists are two lines, each with its list', () => {
+    const t = atGate([{ pc: ADA, name: 'Ada Moss', text: 'Hold [[The Gate]]', hidden: false }, { pc: BEN, name: 'Ben Hart', text: 'Hold [[The Gate]]', hidden: false }]);
+    assert.equal(sections(gateUp(), opts(600, { threads: t })).get(IN_PLAY), '- Hold [[The Gate]] (Ada Moss)\n- Hold [[The Gate]] (Ben Hart)');
+  });
+  it('a hidden thread keeps its own (hidden) line beside a visible one with the same words', () => {
+    const t = atGate([{ text: 'Who barred [[The Gate]]?', hidden: false }, { text: 'Who barred [[The Gate]]? The abbot, in secret', hidden: true }]);
+    assert.equal(sections(gateUp(), opts(600, { threads: t })).get(IN_PLAY), '- Who barred [[The Gate]]? (shared)\n- Who barred [[The Gate]]? The abbot, in secret (shared) (hidden)');
+  });
+
   it('a scene made from a thread is under Improvised beats only once played; till then only unsaved', () => {
     const IMP = 'Improvised beats';
     const UNSAVED = 'Scenes made at the table, not saved';
@@ -316,6 +332,26 @@ describe('the server reads the threads itself', () => {
     const r = await fetch(`http://127.0.0.1:${run.port}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stateId: st.stateId, base: st.rev, actions, clientId: 't' }) });
     assert.equal(r.status, 200, await r.text());
   }
+
+  it('a threads command that never answers: the record is written without threads after the bound, and close returns', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-threads-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    const calls = [];
+    // the filing's time limit 200 ms and its grace 50 ms: the bound is 300 ms
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: [ADA, BEN], threadsCmd: ['gma', 'threads'],
+      deps: { delayMs: 10, log: () => {}, now: () => new Date(T0 + 3600 * 1000), fileLogTimeoutMs: 200, fileLogGraceMs: 50,
+        runThreads: (cmd) => { calls.push(cmd); return new Promise(() => {}); } } });
+    const port = await listenLocal(t.server, 0);
+    live.push(t);
+    await until(() => calls.length === 1, 'asked');
+    await act({ port }, [{ id: 'n1', type: 'jot', text: 'the gate held', at: iso(0) }]);
+    await until(() => logOf(vault).includes('the gate held'), 'written without threads after the bound');
+    assert.equal((await (await fetch(`http://127.0.0.1:${port}/api/threads`)).json()).threads, null);
+    const closed = await Promise.race([t.close().then(() => 'closed'), new Promise((r) => setTimeout(() => r('hung'), 3000))]);
+    assert.equal(closed, 'closed');
+  });
 
   it('no page asks: the server reads them, and the record holds the thread line once they land', async () => {
     const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-threads-'));

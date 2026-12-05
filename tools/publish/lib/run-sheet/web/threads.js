@@ -135,15 +135,15 @@
     const seen = new Set();
     const said = [];
     // a hidden thread is marked as the log marks a hidden person: `(hidden)`
-    const add = (id, text, list, hidden) => {
+    const add = (id, text, list, hidden, thread = true) => {
       if (seen.has(id) || !str(text)) return;
-      // a card's scene whose thread is already here by its link (or the other way round) is one line, not two
-      const k = key(text);
-      if (k && said.some((x) => x === k || x.includes(k) || k.includes(x))) return;
       seen.add(id);
-      said.push(k);
+      if (thread) said.push(key(text));
       lines.push(`${one(text)}${list ? ` (${list})` : ''}${hidden ? ' (hidden)' : ''}`);
     };
+    // a card's or the clock's scene says a thread already written (by its link, or as its own made scene) in other words:
+    // one line, the thread's. Two threads are never folded into one: each is its own line, list and mark.
+    const told = (text) => { const k = key(text); return Boolean(k) && said.some((x) => x && (x === k || x.includes(k) || k.includes(x))); };
     const up = typeof upPastGrace === 'function' ? candidates.filter((n) => str(n) && upPastGrace(n)).map(stemOf) : [];
     const upSet = new Set(up);
     const scenes = isObj(s.scenes) ? s.scenes : {};
@@ -155,7 +155,9 @@
     const LIST = { card: 'the last wrap-up', clock: 'the clock' };
     for (const [k, sc] of Object.entries(scenes)) {
       if (!k.startsWith('tm-') || !isObj(sc) || !isObj(sc.from) || typeof sceneUp !== 'function' || !sceneUp(k)) continue;
-      add(String(sc.from.id || k.slice(3)), sc.from.text, LIST[sc.from.kind] || sc.from.list || '', sc.from.hidden === true);
+      const madeOfThread = sc.from.kind === 'thread';
+      if (!madeOfThread && told(sc.from.text)) continue;
+      add(String(sc.from.id || k.slice(3)), sc.from.text, LIST[sc.from.kind] || sc.from.list || '', sc.from.hidden === true, madeOfThread);
     }
     return lines;
   }

@@ -219,12 +219,14 @@ Every section is a bulleted list (links where a note exists) except
 12. `Threads in play tonight`: one bullet per campaign thread whose
     linked people or place stayed on the players' screen past the grace
     time, or whose scene made with "+ Make it a scene" did:
-    `- <thread text> (<list>)`. A hint for ageing and weaving threads,
-    never proof
+    `- <thread text> (<list>)`, with ` (hidden)` after it for a hidden
+    thread (a mark, never part of the list's name). A hint for ageing and
+    weaving threads, never proof
 13. `Thread moves`: the GM's clicks on a thread, for wrap-up to write to
     the thread lists with the Wrap-Up: `- Closed: <text> (<list>)`,
     `- Parked: <text> (<list>)`, `- Woke: <text> (<list>)`; `<list>` is
-    `shared`, `dormant` or the PC's name
+    `shared`, `dormant` or the PC's name; a hidden thread's line ends
+    ` (hidden)` after the list (a mark, never part of the list's name)
 14. `Unmasked this session`
 15. `Sides set`: bullets, `- [[Note]]: foe`, `ally` or `neutral`; a side
     the GM set that every copy of the note shared
