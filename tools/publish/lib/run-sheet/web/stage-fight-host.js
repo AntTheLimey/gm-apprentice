@@ -66,6 +66,19 @@
     el.textContent = SC.sideCss(SC.readChoice((SP.model() || {}).sideColours));
   }
 
+  function sideColoursHeard(data) {
+    const m = SP.model();
+    const c = SC && SC.readChoice(data);
+    if (m && c) { m.sideColours = c; applySides(); }
+  }
+  function rowBoxHeard(on) {
+    const m = SP.model();
+    if (!m || typeof on !== 'boolean' || Boolean(m.rowDamageBox) === on) return;
+    for (const p of parts) if (p.rowBoxChanged) p.rowBoxChanged(on);
+    m.rowDamageBox = on;
+    update();
+  }
+
   // ------------------------------------------------------------------ the right column: one chooser
   // A note opened from anywhere covers the rest; then the fight's pane (unless the GM asked for Tonight); then Tonight.
   function applyRight() {
@@ -339,18 +352,14 @@
       }
     },
     onEvent(name, data) {
-      if (name === 'side-colours') {
-        const m = SP.model();
-        const c = SC && SC.readChoice(data);
-        if (m && c) { m.sideColours = c; applySides(); }
-      }
+      if (name === 'side-colours') sideColoursHeard(data);
       // another window turned the rows' damage box on or off (#916), as gm.js hears it
-      if (name === 'row-damage-box') {
-        const m = SP.model();
-        if (!m || typeof data.on !== 'boolean' || m.rowDamageBox === data.on) return;
-        for (const p of parts) if (p.rowBoxChanged) p.rowBoxChanged(data.on);
-        m.rowDamageBox = data.on;
-        update();
+      if (name === 'row-damage-box') rowBoxHeard(data.on);
+      // every hello carries the vault's settings: one changed while this page was cut off is applied as its event would
+      // have been. A hello with none (the vault's settings could not be read) changes nothing.
+      if (name === 'hello' && data && data.settings) {
+        if (data.settings.sideColours !== undefined) sideColoursHeard(data.settings.sideColours);
+        rowBoxHeard(data.settings.rowDamageBox);
       }
     },
     probe() {

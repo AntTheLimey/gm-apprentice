@@ -196,5 +196,8 @@
   // The notice when the server kept a hand-changed Table Log aside (`record-kept`): both GM pages say it (fix wave FV, C10)
   const keptText = (p) => `The Table Log was changed outside the sheet; the earlier text is kept at ${p}.`;
 
-  return { esc, stem, encodePath, picUrl, words, names, createArm, keptText, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, sceneKeyOf, placesOfFight, attachablePoints, groupLabel, groups, stranded, panelKeyNow };
+  // The notice when the Table Log could not be written (`record-failed`, or `record-failing` in the model's notices)
+  const recordFailedText = (error) => `The Table Log could not be written: ${error || 'no reason given'}. The sheet keeps the state and tries again.`;
+
+  return { esc, stem, encodePath, picUrl, words, names, createArm, keptText, recordFailedText, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, sceneKeyOf, placesOfFight, attachablePoints, groupLabel, groups, stranded, panelKeyNow };
 }));

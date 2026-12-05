@@ -1,0 +1,182 @@
+'use strict';
+// The Stage's protocol probe, record-failure notice and hello settings (one run sheet, Task 1), in a real Chrome against
+// the real server, by real input only (helpers/cdp.js clicks and typed keys), never dispatchEvent or .click():
+// - the probe says how many requests went to each route, the newest rev another tab wrote, and what was answered but not saved
+// - `?probe=1&stateId=x` is a page for another session: its first act is answered 409 and the page reloads onto the server's
+// - `record-failed` shows a notice, `record-ok` clears it; a page loaded while the record fails says so at once
+// - a hello carries the vault's settings: a colour changed while the page's event stream was cut restyles the order on reconnect
+const { describe, it, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+const { applyChanges } = require('../lib/settings/write');
+const RS = require('../lib/run-sheet/web/state');
+const { browserSkip } = require('./helpers/browser');
+const { withPage } = require('./helpers/cdp');
+const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
+
+const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
+const APP = path.join(__dirname, 'fixtures', 'run-sheet-app');
+const APP_PARTY = ['Characters/PCs/Ada Moss.md', 'Characters/PCs/Ben Hart.md'];
+const COC_PARTY = ['Characters/PCs/Iris Calder.md', 'Characters/PCs/Jonas Finch.md', 'Characters/PCs/Mabel Quill.md'];
+const q = (v) => JSON.stringify(v);
+
+const made = [];
+const servers = [];
+after(async () => {
+  for (const t of servers) { try { await t.close(); } catch { /* closed already */ } }
+  for (const d of made) { try { d(); } catch { /* gone */ } }
+});
+
+async function startApp(deps = {}) {
+  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-stage-proto-'));
+  made.push(() => fs.rmSync(vault, { recursive: true, force: true }));
+  fs.cpSync(APP, vault, { recursive: true });
+  const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+  assert.ok(picked.session, picked.error);
+  const t = createTableServer({ vaultPath: vault, session: picked.session, party: APP_PARTY, deps: { delayMs: 20, log: () => {}, ...deps } });
+  const port = await listenLocal(t.server, 0);
+  servers.push(t);
+  return { ...t, vault, base: `http://127.0.0.1:${port}` };
+}
+async function startCoc() {
+  const vault = copyFixture('run-sheet-coc');
+  made.push(() => removeFixture(vault));
+  const picked = pickSession(listSessions(vault), 'Session 01 - Fog Bound', vault);
+  assert.ok(picked.session, picked.error);
+  const t = createTableServer({ vaultPath: vault, session: picked.session, party: COC_PARTY, deps: { delayMs: 20, log: () => {} } });
+  const port = await listenLocal(t.server, 0);
+  servers.push(t);
+  const base = `http://127.0.0.1:${port}`;
+  const model = (await (await fetch(`${base}/api/model`)).json()).model;
+  return { ...t, vault, base, model, key: model.beats[0].key };
+}
+
+const api = async (run, method, url, body) => (await fetch(`${run.base}${url}`, {
+  method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined,
+})).json();
+const until = (page, test, ms) => page.waitFor(`(() => { const p = ${PROBE}; return p && (${test}) && p; })()`, ms);
+const settled = (page) => until(page, 'p.ready && p.saved === "Saved" && p.pending === 0');
+async function open(page, run, query = '') {
+  await page.goto(`${run.base}/stage?probe=1${query}`);
+  return settled(page);
+}
+async function tap(page, sel) {
+  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.scrollIntoView({ block: 'nearest' });
+    const b = e.getBoundingClientRect(); const was = window.__tapAt; window.__tapAt = b.top + ',' + b.left;
+    return was === window.__tapAt && b.top >= 0 && b.top < innerHeight; })()`);
+  const r = await page.click(sel);
+  assert.ok(r.inView && r.hit, `click ${sel}: ${q(r)}`);
+}
+// a jot through the Stage's note box: a real click, the words, Enter
+async function jot(page, text) {
+  await tap(page, '#noteIn');
+  await page.type(text);
+  await page.key('Enter');
+}
+
+describe('the Stage: protocol probe, record notice, hello settings', { skip: browserSkip() }, () => {
+  it('requests counts each route', async () => {
+    const run = await startApp();
+    await withPage({}, async (page) => {
+      const p0 = await open(page, run);
+      assert.strictEqual(p0.requests['GET /api/model'], 1);
+      assert.strictEqual(p0.requests['GET /api/state'], 1);
+      assert.strictEqual(p0.requests['POST /api/actions'], undefined, 'nothing sent yet');
+      await jot(page, 'One line');
+      const p = await until(page, 'p.requests["POST /api/actions"] === 1 && p.pending === 0');
+      assert.strictEqual(p.requests['GET /api/state'], 1, 'a whole state was never fetched again');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  it('a stale stateId is answered with a 409 session and the page reloads', async () => {
+    const run = await startApp();
+    await withPage({}, async (page) => {
+      await open(page, run, '&stateId=x');
+      await jot(page, 'For the other session');
+      const p = await until(page, 'p.notes.some((n) => n.startsWith("This page was showing"))');
+      assert.ok(p.notes.includes('This page was showing Session 2; it now shows Session 2.'), JSON.stringify(p.notes));
+      assert.strictEqual(p.stateId, run.stateId);
+      assert.strictEqual(p.pending, 0, 'the other session\'s action is dropped');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  it('heardRev follows another tab\'s write', async () => {
+    const run = await startApp();
+    await withPage({}, async (page) => {
+      const p0 = await open(page, run);
+      assert.strictEqual(p0.heardRev, 0);
+      const { state, rev } = await api(run, 'GET', '/api/state');
+      const other = RS.reduce(state, { type: 'jot', id: 'other-1', text: 'From the other tab', beat: null }, new Date().toISOString());
+      const put = await api(run, 'PUT', '/api/state', { stateId: run.stateId, base: rev, state: other, clientId: 'another-tab' });
+      assert.strictEqual(put.rev, rev + 1);
+      const p = await until(page, `p.heardRev === ${put.rev}`);
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  it('record-failed shows a notice and record-ok clears it; a page loaded while it fails says so', async () => {
+    let logStuck = false;
+    const busy = (msg) => { const e = new Error(msg); e.code = 'EBUSY'; return e; };
+    const flaky = { ...fs, renameSync: (x, y) => { if (logStuck && y.endsWith('Table Log.md')) throw busy('EBUSY: resource busy or locked'); return fs.renameSync(x, y); } };
+    const run = await startApp({ fs: flaky, recordRetryMs: [100] });
+    const words = 'The Table Log could not be written: EBUSY: resource busy or locked. The sheet keeps the state and tries again.';
+    const { model } = await api(run, 'GET', '/api/model');
+    const b = model.beats[0];
+    const mark = async (id, how) => {
+      const { state, rev } = await api(run, 'GET', '/api/state');
+      const marked = RS.reduce(state, { type: 'mark', id, point: b.points[0].key, mark: how, beat: b.key, beatTitle: b.title, text: b.points[0].text }, new Date().toISOString());
+      await api(run, 'PUT', '/api/state', { stateId: run.stateId, base: rev, state: marked, clientId: 'another-tab' });
+    };
+    await withPage({}, async (page) => {
+      await open(page, run);
+      logStuck = true;
+      await mark('x-1', 'landed');
+      let p = await until(page, 'p.notes.length');
+      assert.deepStrictEqual(p.notes, [words]);
+      assert.strictEqual(await page.evaluate('document.querySelector("#notices p").className'), 'bad');
+      logStuck = false; // the retry writes it: `record-ok` clears the notice
+      p = await until(page, 'p.notes.length === 0');
+      // a page loaded while it fails says so from the model's notices
+      logStuck = true;
+      await mark('x-2', 'tried');
+      for (let i = 0; i < 100 && !(await api(run, 'GET', '/api/model')).notices.some((n) => n.kind === 'record-failing'); i++) await new Promise((r) => { setTimeout(r, 20); });
+      await page.reload();
+      p = await until(page, 'p.ready && p.notes.length');
+      assert.deepStrictEqual(p.notes, [words]);
+      logStuck = false;
+      p = await until(page, 'p.notes.length === 0');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  it('a hello carrying side colours restyles the order', async () => {
+    const run = await startCoc();
+    await withPage({}, async (page) => {
+      await page.colorScheme('light');
+      await open(page, run);
+      await tap(page, `#scenes [data-sel=${q(run.key)}]`);
+      await page.waitFor('!!document.querySelector("#detail .dhead")');
+      await tap(page, '#dAll');
+      await until(page, 'p.details && p.details.crew.length && p.details.crew.every((c) => c.here)');
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await tap(page, '#dFight');
+      const p = await until(page, 'p.stageFight && p.stageFight.fighting && p.fight');
+      const row = p.fight.rows.find((r) => r.side === 'pc');
+      const bar = () => page.evaluate(`getComputedStyle(document.querySelector('[data-frow="${row.id}"]')).borderLeftColor`);
+      assert.strictEqual(await bar(), 'rgb(44, 119, 57)', 'Pens: the party is green');
+      // the event stream is cut; the vault's setting changes while it is down (no event is sent to anyone); it comes back
+      run.server.closeAllConnections();
+      applyChanges(run.vault, [{ op: 'set', name: 'vault.run_sheet.side_colours', value: 'colour_blind' }]);
+      await page.waitFor(`getComputedStyle(document.querySelector('[data-frow="${row.id}"]')).borderLeftColor === 'rgb(0, 108, 169)'`, 20000);
+      assert.deepStrictEqual(await page.evaluate('window.StagePage.settings().sideColours.preset'), 'colour_blind');
+      assert.deepStrictEqual((await until(page, 'true')).errors, []);
+    });
+  });
+});

@@ -33,9 +33,21 @@
     pending: [], answered: [], inflight: false, clientId: randomId(), seq: 0, switching: false,
     down: false, putFailing: false, saveFailed: false, putRev: 0, savedRev: 0, heardRev: 0,
     retry: null, resyncTimer: null, notes: [],
+    settings: {}, // the last { sideColours, rowDamageBox, countsAfterSeconds } heard (the model, a hello, a setting's event)
   };
   const parts = [];
   const MAX_SEND = 200; // the server takes at most 200 actions in one POST
+
+  // Tests only: count requests by route, so a test can say no whole state was ever sent.
+  const requests = {};
+  if (PROBE && window.fetch) {
+    const send = window.fetch.bind(window);
+    window.fetch = (url, opts = {}) => {
+      const k = `${String(opts.method || 'GET').toUpperCase()} ${String(url).split('?')[0]}`;
+      requests[k] = (requests[k] || 0) + 1;
+      return send(url, opts);
+    };
+  }
 
   // ------------------------------------------------------------------ talking to the server
   async function getJson(url) {
@@ -53,6 +65,7 @@
     if (id && G.notes.some((n) => n.id === id)) return;
     G.notes.push({ text, kind, more: String(more || ''), id: id || `n${G.notes.length}-${Date.now()}`, ...(of != null ? { of } : {}) });
     renderNotes();
+    probe();
   }
   const dropNotesOf = (actionId) => { G.notes = G.notes.filter((n) => n.of === undefined || n.of !== actionId); };
   // Each notice has a ✕ (a fight posts many, and they piled up): gone from this page only.
@@ -85,7 +98,23 @@
       else if (n.kind === 'record-kept') note(window.RunSheetPageCommon.keptText(n.path), { id: `kept:${n.path}` });
     }
     G.saveFailed = (m.notices || []).some((n) => n.kind === 'save-failing');
+    const failing = (m.notices || []).find((n) => n.kind === 'record-failing');
+    if (failing) note(window.RunSheetPageCommon.recordFailedText(failing.error), { kind: 'bad', id: `rf:${failing.error}` });
+    else recordOk();
+    takeSettings({ sideColours: G.model.sideColours, rowDamageBox: G.model.rowDamageBox, countsAfterSeconds: G.model.countsAfterSeconds });
     for (const p of parts) if (p.onModel) safely(p, () => p.onModel(G.model));
+  }
+
+  // The record's failure notices all begin `rf:`; the record writing again takes them away.
+  function recordOk() {
+    const before = G.notes.length;
+    G.notes = G.notes.filter((n) => !String(n.id).startsWith('rf:'));
+    if (G.notes.length !== before) { renderNotes(); probe(); }
+  }
+  // The vault's run sheet settings as last heard: only the ones given, so a hello without one changes nothing.
+  function takeSettings(s) {
+    if (!s) return;
+    for (const k of ['sideColours', 'rowDamageBox', 'countsAfterSeconds']) if (s[k] !== undefined) G.settings[k] = s[k];
   }
 
   function serverIs(id) {
@@ -252,7 +281,7 @@
   }
 
   // The events a part may want as they come (onEvent(name, data)); the page's own handling comes first.
-  const PASSED = ['hello', 'saved', 'state', 'players-ok', 'side-colours', 'row-damage-box', 'one-section', 'door', 'record-kept', 'save-failed'];
+  const PASSED = ['hello', 'saved', 'state', 'players-ok', 'side-colours', 'row-damage-box', 'one-section', 'door', 'record-kept', 'save-failed', 'record-failed', 'record-ok'];
   function listen() {
     let es;
     try { es = new EventSource('/api/events'); } catch (e) { return; }
@@ -262,7 +291,14 @@
         const restarted = G.serverId && d.serverId && d.serverId !== G.serverId;
         serverIs(d.serverId);
         if (typeof d.savedRev === 'number') saved(d.savedRev);
-        if (d.status) G.saveFailed = d.status.saving === 'failing';
+        if (d.status) {
+          G.saveFailed = d.status.saving === 'failing';
+          if (d.status.record === 'failing') note(window.RunSheetPageCommon.recordFailedText(d.status.recordError), { kind: 'bad', id: `rf:${d.status.recordError}` });
+          else recordOk();
+        }
+        // every hello carries the vault's settings: a change made while this page was cut off sent its event to nobody.
+        // Each part applies them as it would the matching event (stage-fight-host.js).
+        takeSettings(d.settings);
         if (G.down || restarted) { if (G.resyncTimer) { clearTimeout(G.resyncTimer); G.resyncTimer = null; } resync(); }
         // another window wrote between our load and this stream (or while it reconnected): the hello's rev says so
         else if (typeof d.rev === 'number' && d.rev > G.rev) { G.heardRev = Math.max(G.heardRev, d.rev); refresh(); }
@@ -270,6 +306,10 @@
       },
       saved: (d) => { saved(d.rev || 0); G.saveFailed = false; indicator(); },
       'save-failed': () => { G.saveFailed = true; indicator(); },
+      'side-colours': (d) => takeSettings({ sideColours: d }),
+      'row-damage-box': (d) => { if (typeof d.on === 'boolean') takeSettings({ rowDamageBox: d.on }); },
+      'record-failed': (d) => { recordOk(); note(window.RunSheetPageCommon.recordFailedText(d.error), { kind: 'bad', id: `rf:${d.error}` }); },
+      'record-ok': () => recordOk(),
       'record-kept': (d) => { if (d.path) note(window.RunSheetPageCommon.keptText(d.path), { id: `kept:${d.path}` }); },
       state: (d) => {
         if (d.clientId === G.clientId) return;
@@ -338,7 +378,7 @@
     if (!PROBE || !document.body) return;
     const out = {
       ready: G.ready, saved: ($('#saved') || {}).textContent || '', errors: probeErrors.slice(),
-      notes: G.notes.map((n) => n.text), rev: G.rev, pending: G.pending.length, stateId: G.stateId, clientId: G.clientId,
+      notes: G.notes.map((n) => n.text), rev: G.rev, heardRev: G.heardRev, pending: G.pending.length, answered: G.answered.length, requests: { ...requests }, stateId: G.stateId, clientId: G.clientId,
       layout: window.StageLayout ? window.StageLayout.probe() : null,
     };
     for (const p of parts) if (p.probe) safely(p, () => Object.assign(out, p.probe()));
@@ -355,6 +395,7 @@
     nameOf,
     nextId: () => `${G.clientId}-${G.seq + 1}`,
     model: () => G.model,
+    settings: () => ({ ...G.settings }),
     state: () => G.state,
     session: () => G.session,
     derived: () => RS.derive(G.model, G.state),
@@ -383,6 +424,7 @@
       G.state = st.state;
       G.rev = st.rev;
       G.savedRev = st.rev;
+      if (PROBE && params.get('stateId')) G.stateId = params.get('stateId'); // tests only: a page for another session
     } catch (e) {
       $('#detail').innerHTML = `<h2>The Stage could not start</h2><p class="bad">${esc(e.message)}</p><p>Reload the page once the server is running.</p>`;
       if (PROBE) probeErrors.push(String(e.message));
