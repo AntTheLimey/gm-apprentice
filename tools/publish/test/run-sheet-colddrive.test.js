@@ -174,6 +174,24 @@ describe('a card with no person to name it is titled by its own words, never cut
   });
 });
 
+describe('the clock ticking now reads as a heading (cold drive)', () => {
+  it('Dead End\'s shape: a clock line written lower case after its label', () => {
+    const dir = copyRecordFixture();
+    made.push(dir);
+    const W14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Wrap-Up.md';
+    const f = path.join(dir, W14);
+    const t = fs.readFileSync(f, 'utf8');
+    const from = '- **Ticking clocks:** The Harbour Festival opens at dusk on Day 14.';
+    assert.ok(t.includes(from));
+    fs.writeFileSync(f, t.replace(from, '- **Ticking clocks:** the post-festival gridlock at the Harbour Festival, and the clerk\'s levy.'));
+    const session = { index: null, title: 'Session 15', number: 15, chapter: 'Chapters/Chapter 3/Chapter 3.md', after: 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger.md', played: false, playDate: null, planVault: false, fromRecord: true };
+    const lead = readRecord(dir, session).record.comingUp.lead;
+    assert.match(lead.title, /^The post-festival gridlock/);
+    assert.match(lead.clock, /^the post-festival gridlock/, 'the record\'s own words are kept as written');
+    removeFixture(dir);
+  });
+});
+
 describe('threads render their markdown and name a PC\'s list readably (cold drive D4)', () => {
   // the threads command's answer as Canticle gives it: a PC's list by file name, `**` round a link
   const ANSWER = {

@@ -375,7 +375,9 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
         return re.test(raw) || pt.links(raw).some((t) => index.resolve(t) === place);
       }).sort();
     }
-    return { title: clock, clock, word: found ? found.word : null, place, people, hits, schedule: [], md: h };
+    // the title reads as a heading: a clock the wrap-up wrote mid-sentence ("the post-festival gridlock...") starts capital
+    const title = typeof clock === 'string' ? clock.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : clock;
+    return { title, clock, word: found ? found.word : null, place, people, hits, schedule: [], md: h };
   }
 
   // Possible scenes: the open items of the last Wrap-Up (rounds 8 and 9). Cards come only from Unresolved Threads, NPCs
