@@ -210,7 +210,7 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
       // Pell placed here brings his own thread, marked with him
       await tap(page, `#detail [data-crew=${q(PELL)}]`);
       await page.waitFor(`${TP}.here.length === 2`);
-      assert.match(await page.evaluate('document.getElementById("dThreads").textContent'), /Get the page back from Harl Brannock\s*Pell Rowan/);
+      assert.match(await page.evaluate('document.getElementById("dThreads").textContent'), /Get the page back from Harl Brannock \(Pell Rowan\)/);
     });
   });
 
