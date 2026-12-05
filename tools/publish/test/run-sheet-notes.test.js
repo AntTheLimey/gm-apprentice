@@ -292,6 +292,20 @@ describe('the file-name fallback never stands in for a hidden title (final revie
       assert.strictEqual(shownName({ type: 'npc' }, b, REGENT).named, false, JSON.stringify(b));
     }
   });
+  // round 3, the structural rule: any H1-like text anywhere in the raw note holds the file's name back
+  it('any H1-like text anywhere keeps the file\'s name back; a ## section or a marker with no H1 does not', () => {
+    const hidden = [
+      '<!--\ngm-only\n--># Secret Regent\n<!-- /gm-only -->\n', // Codex: after a multi-line marker's closing -->
+      '<!-- # Secret Regent -->\n', // Codex: a one-line comment
+      '%%\n# Secret Regent\n%%\n', '%% # Secret Regent %%\n', // %% comments
+      '```md\n# Secret Regent\n```\n', // a code fence
+      '<!-- spoiler -->\n# Secret Regent\n<!-- /spoiler -->\n',
+    ];
+    for (const b of hidden) assert.strictEqual(shownName({ type: 'npc' }, b, REGENT).named, false, JSON.stringify(b));
+    const plain = ['## Background\n\nA quiet man.\n', '### Notes\n', '<!-- gm-only -->\nHe lies.\n<!-- /gm-only -->\n## Background\n',
+      '<!-- UNVERIFIED: a pistol -->\n> [!info] Keeper Only\n> stats\n', 'Room #3 and issue#4.\n'];
+    for (const b of plain) assert.deepStrictEqual(shownName({ type: 'pc' }, b, 'Characters/PCs/Six.md'), { name: 'Six', named: true }, JSON.stringify(b));
+  });
   it('a note with no heading at all still goes up by its file\'s name; a public heading wins', () => {
     assert.deepStrictEqual(shownName({ type: 'pc' }, '## Current Status\n\nWell.\n', 'Characters/PCs/Six.md'), { name: 'Six', named: true });
     assert.deepStrictEqual(shownName({ type: 'npc' }, '# The Ferryman\n<!-- gm-only -->\n# Secret Regent\n<!-- /gm-only -->\n', REGENT), { name: 'The Ferryman', named: true });

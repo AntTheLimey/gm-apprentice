@@ -61,16 +61,12 @@ function ownName(fm, body) {
 // back (a note with a secret name, `gm_aliases` or `unmasked_name`, or a true face: its file may be named for who he
 // really is; or a title the strip chain hid), so it stays unnamed and goes up by the withheld word. A withheld note is the caller's to hold back.
 // A title the strip chain hid (final review, Critical 1: `Secret_Regent.md` headed `# Secret Regent` in a gm-only block)
-// is the note's real name, and its file may carry the same words: any `# heading` line in the raw body (a callout's or a
-// code fence's too) keeps the file's name back. Only ever a refusal.
-// Round 2: a line is read with its inline markers taken out first (`<!-- gm-only --># Secret Regent<!-- /gm-only -->`,
-// `%%# X%%`, a heading wrapped in HTML tags), so a title on the same line as the markers holds the name back too.
-const RAW_TITLE = /^[ \t>]*#[ \t]+\S/;
-const rawHasTitle = (body) => {
-  const t = String(body || '').replace(/\r/g, '');
-  // each line as written (a heading inside a multi-line comment), and with its inline markers out
-  return t.split('\n').some((l) => RAW_TITLE.test(l) || RAW_TITLE.test(l.replace(/<!--.*?-->/g, '').replace(/%%/g, '').replace(/<[^>]*>/g, '')));
-};
+// is the note's real name, and its file may carry the same words. The rule (round 3, made structural): any H1-like text
+// anywhere in the raw note, inside or outside comments, fences, `%%` or gm-only blocks, at a line start or after
+// whitespace, `>`, `-->` or `%%`, keeps the file's name back. A `## Section` never counts, and a hidden marker with no H1 in it
+// does not either (Freddy's gm-only notes, Six's comment). Only ever a refusal.
+const RAW_H1 = /(^|[\s>%])#(?!#)[ \t]+\S/;
+const rawHasTitle = (body) => RAW_H1.test(String(body || ''));
 function shownName(fm, body, rel) {
   const own = ownName(fm, body);
   if (own) return { name: own, named: true };
