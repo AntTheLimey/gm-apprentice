@@ -273,3 +273,20 @@ describe('run sheet note index', () => {
     assert.ok(!idx.warnings.some((w) => w.kind === 'unreadable-folder'));
   });
 });
+
+// Final review (Critical 1): a title the strip chain hides is the note's real name. The file's name may be that same
+// name (`Secret_Regent.md` headed `# Secret Regent` inside a gm-only block), so it is never a fallback then.
+describe('the file-name fallback never stands in for a hidden title (final review, Critical 1)', () => {
+  const { shownName } = require('../lib/run-sheet/notes');
+  const REGENT = 'Characters/NPCs/Secret_Regent.md';
+  it('a heading fenced as GM-only keeps the file\'s name back', () => {
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '<!-- gm-only -->\n# Secret Regent\n<!-- /gm-only -->\n\nA quiet man.\n', REGENT).named, false);
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '<!-- spoiler -->\n# Secret Regent\n<!-- /spoiler -->\n', REGENT).named, false);
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '%%\n# Secret Regent\n%%\n', REGENT).named, false);
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '> [!gm]\n> # Secret Regent\n', REGENT).named, false);
+  });
+  it('a note with no heading at all still goes up by its file\'s name; a public heading wins', () => {
+    assert.deepStrictEqual(shownName({ type: 'pc' }, '## Current Status\n\nWell.\n', 'Characters/PCs/Six.md'), { name: 'Six', named: true });
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '# The Ferryman\n<!-- gm-only -->\n# Secret Regent\n<!-- /gm-only -->\n', REGENT), { name: 'The Ferryman', named: true });
+  });
+});
