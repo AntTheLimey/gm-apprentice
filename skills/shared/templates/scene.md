@@ -5,7 +5,7 @@ name: ""                 # optional: the name shown, when not the file name (emp
 status: planned          # planned | paused | played | dropped
 played_in: []            # sessions, written by wrap-up
 entities: []
-hidden: []               # people here the players are not shown; the Stage puts them up hidden (scene-package writes it)
+hidden: []               # people here the players are not shown; the run sheet puts them up hidden (scene-package writes it)
 locations: []
 maps: []
 handouts: []             # handout files for this scene, as [[file]] links

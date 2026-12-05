@@ -505,7 +505,7 @@ another keeps its folder in the link ([[Folder/Name]]).
 Refused, nothing written: a field it writes using a YAML
 anchor or alias, or in a shape it cannot rewrite (a list as
 >- or | text, one value, or over several lines), or a result
-the Stage's own reader (the publish tool's) cannot read or
+the run sheet's own reader (the publish tool's) cannot read or
 reads with a value lost. name: the name shown, when it is not
 the file name (set once). --place puts entities, hidden,
 maps, handouts and backdrop in places["[[Place]]"] instead

@@ -6624,7 +6624,7 @@ def build_parser() -> argparse.ArgumentParser:
             "Refused, nothing written: a field it writes using a YAML\n"
             "anchor or alias, or in a shape it cannot rewrite (a list as\n"
             ">- or | text, one value, or over several lines), or a result\n"
-            "the Stage's own reader (the publish tool's) cannot read or\n"
+            "the run sheet's own reader (the publish tool's) cannot read or\n"
             "reads with a value lost. name: the name shown, when it is not\n"
             "the file name (set once). --place puts entities, hidden,\n"
             "maps, handouts and backdrop in places[\"[[Place]]\"] instead\n"
