@@ -1795,6 +1795,36 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'POST', '/api/players/view', { body: {} })).status, 405);
     assert.strictEqual((await req(run.port, 'GET', '/players/nothing-here.js')).text, 'Not found');
   });
+
+  // Ported from the old page's browser tests (retired with the old look, PRENTICE review 6): what the Stage's Show asks
+  // (/api/showable) and what the players' view puts up (players.js) refuse a Plan picture that is a Keeper map's plate and
+  // a GM map; the player map still goes up.
+  it('a Plan picture that is a Keeper map\'s plate: not offered, not showable, never behind a panel', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Room Plate (GM).md'), '---\nname: Room Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[gatehouse-room.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const { model } = (await req(run.port, 'GET', '/api/model')).json;
+    assert.deepStrictEqual(model.showablePics, [], 'the Plan offers it nowhere');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    for (const p of ['_attachments/gatehouse-room.png', 'gatehouse-room.png']) {
+      assert.strictEqual(await ask(p), false, p);
+      assert.strictEqual(await backdropOf(run, p), null, `${p} never behind the panel`);
+    }
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'positive control: a free picture says yes');
+    // and without the plate's map the same picture is the players' to see
+    const plain = await playersRun();
+    assert.strictEqual((await req(plain.port, 'GET', `/api/showable?path=${encodeURIComponent('_attachments/gatehouse-room.png')}`)).json.ok, true, 'positive control');
+  });
+
+  it('a GM map: not showable and never behind a panel; the player map goes up', async () => {
+    const run = await playersRun();
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask('Documents/Map of the Gate (GM).md'), false, 'the GM map');
+    assert.strictEqual(await backdropOf(run, 'Documents/Map of the Gate (GM).md'), null, 'never behind the panel');
+    assert.strictEqual(await ask('Documents/Map of the Gate.md'), true, 'the player map');
+    assert.match(String(await backdropOf(run, 'Documents/Map of the Gate.md')), /^\/players\/pic\/[0-9a-f]{20}$/, 'the player map goes up');
+    assert.strictEqual((await view(run)).panels[0].caption, 'Map of the Gate');
+  });
 });
 
 // #916: POST /api/settings/row-damage-box, the fight rows' type-in box, written as the colours are
