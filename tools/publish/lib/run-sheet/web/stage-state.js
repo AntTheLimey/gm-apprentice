@@ -169,7 +169,7 @@
       if (str(a.place)) c.place = a.place;
       // "+ Make it a scene" (spec 5.5): the card, thread or clock it came from, for the record's Threads in play tonight
       if (isObj(a.from) && ['card', 'thread', 'clock'].includes(a.from.kind) && str(a.from.text)) {
-        c.from = { kind: a.from.kind, id: str(a.from.id) ? a.from.id : '', text: a.from.text, ...(str(a.from.list) ? { list: a.from.list } : {}) };
+        c.from = { kind: a.from.kind, id: str(a.from.id) ? a.from.id : '', text: a.from.text, ...(str(a.from.list) ? { list: a.from.list } : {}), ...(a.from.hidden === true ? { hidden: true } : {}) };
       }
       // a scene that is already a note: the package seeded is the one saved, so only later edits read as unsaved
       if (str(a.savedTo)) { c.savedTo = a.savedTo; c.savedRev = fingerprint(c); }

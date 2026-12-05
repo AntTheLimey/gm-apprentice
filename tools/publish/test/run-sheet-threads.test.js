@@ -176,7 +176,7 @@ describe('threads in the Table Log', () => {
     const six = hideAsh(showAsh(fresh(), 0), 6);
     const lines = sections(six, opts(600)).get(IN_PLAY);
     // Ash on the Gate's panel: the Gate's own place was up with him, so the thread at the Gate is in play too
-    assert.equal(lines, `- Who sent [[Brother Ash|the monk]] to the abbey? (shared)\n- ${HIDDEN_TEXT} at [[The Gate]] (shared)`);
+    assert.equal(lines, `- Who sent [[Brother Ash|the monk]] to the abbey? (shared)\n- ${HIDDEN_TEXT} at [[The Gate]] (shared) (hidden)`);
     assert.doesNotMatch(lines, /a hint/);
     const two = hideAsh(showAsh(fresh(), 0), 2);
     assert.equal(sections(two, opts(600)).get(IN_PLAY), '');
@@ -189,16 +189,60 @@ describe('threads in the Table Log', () => {
     const id = idOf('Ben Hart', text);
     const key = `tm-${id}`;
     let s = step(fresh(), 0, { type: 'improvise', key, title: 'Pay back Sister Fen', quiet: true });
-    s = step(s, 0, { type: 'sceneSeed', key, made: 'table', people: [FEN], from: { kind: 'thread', id, text } });
-    assert.deepEqual(s.scenes[key].from, { kind: 'thread', id, text });
+    s = step(s, 0, { type: 'sceneSeed', key, made: 'table', people: [FEN], from: { kind: 'thread', id, text, list: 'Ben Hart' } });
+    assert.deepEqual(s.scenes[key].from, { kind: 'thread', id, text, list: 'Ben Hart' });
     s = step(s, 1, { type: 'sceneUp', key, made: 'table' });
     s = step(s, 2, { type: 'sceneDown', key });
     assert.equal(sections(s, opts(600)).get(IN_PLAY), '', 'a 1 s flash');
     s = step(s, 3, { type: 'sceneUp', key, made: 'table' });
     s = step(s, 10, { type: 'sceneDown', key });
     assert.equal(sections(s, opts(600)).get(IN_PLAY), '- Pay back [[Sister Fen]] (Ben Hart)');
-    // and with no thread list read tonight, the scene still says it
-    assert.equal(sections(s, opts(600, { threads: null })).get(IN_PLAY), '- Pay back [[Sister Fen]]');
+    // and with no thread list read tonight, the scene still says it, with its list
+    assert.equal(sections(s, opts(600, { threads: null })).get(IN_PLAY), '- Pay back [[Sister Fen]] (Ben Hart)');
+  });
+
+  it('a hidden thread is marked (hidden) under Threads in play tonight and Thread moves', () => {
+    const text = `${HIDDEN_TEXT} at [[The Gate]]`;
+    let s = step(fresh(), 0, { type: 'threadMove', thread: idOf('shared', text), list: 'shared', text, move: 'close', hidden: true });
+    s = step(s, 1, { type: 'openPanel', group: GATE.key, place: GATE.place });
+    s = step(s, 10, { type: 'closePanel', group: GATE.key });
+    const sec = sections(s, opts(600));
+    assert.equal(sec.get(MOVES), `- Closed: ${text} (shared) (hidden)`);
+    assert.match(sec.get(IN_PLAY), new RegExp(`${HIDDEN_TEXT} at \\[\\[The Gate\\]\\] \\(shared\\) \\(hidden\\)`));
+  });
+
+  it('a card made into a scene whose thread is also in play by its link is one line', () => {
+    const card = 'Who sent [[Brother Ash|the monk]] to the abbey? · Find out before the bell';
+    const key = 'tm-card1';
+    let s = step(fresh(), 0, { type: 'improvise', key, title: 'Brother Ash', quiet: true });
+    s = step(s, 0, { type: 'sceneSeed', key, made: 'table', people: [ASH], from: { kind: 'card', id: 'card1', text: card } });
+    s = step(s, 1, { type: 'sceneUp', key, made: 'table' });
+    s = step(s, 1, { type: 'show', group: key, note: ASH, on: true });
+    s = step(s, 10, { type: 'sceneDown', key });
+    const lines = sections(s, opts(600)).get(IN_PLAY).split('\n');
+    assert.equal(lines.filter((l) => /Who sent/.test(l)).length, 1, lines.join('\n'));
+  });
+
+  it('a scene made from a thread is under Improvised beats only once played; till then only unsaved', () => {
+    const IMP = 'Improvised beats';
+    const UNSAVED = 'Scenes made at the table, not saved';
+    const key = `tm-${idOf('shared', HIDDEN_TEXT)}`;
+    let s = step(fresh(), 0, { type: 'improvise', key, title: 'New scene', quiet: true });
+    s = step(s, 0, { type: 'sceneSeed', key, made: 'table', people: [ASH], hidden: [ASH], from: { kind: 'thread', id: 'x', text: HIDDEN_TEXT, hidden: true } });
+    s = step(s, 0, { type: 'sceneName', key, name: 'New scene', made: 'table' });
+    let sec = sections(s, opts(600));
+    assert.equal(sec.get(IMP), '', 'made, never played');
+    assert.match(sec.get(UNSAVED), /^- New scene; /);
+    assert.doesNotMatch(R.tableLogBody(model, s, opts(600)), /poisoned/, 'the thread\'s words are nowhere but its own sections');
+    // a 2 s flash is not played either
+    const flash = step(step(s, 1, { type: 'sceneUp', key, made: 'table' }), 3, { type: 'sceneDown', key });
+    assert.equal(sections(flash, opts(600)).get(IMP), '');
+    // up past the grace time: played
+    const up = step(step(s, 1, { type: 'sceneUp', key, made: 'table' }), 10, { type: 'sceneDown', key });
+    assert.equal(sections(up, opts(600)).get(IMP), '- New scene');
+    // a PC placed there: played
+    const visited = step(s, 1, { type: 'move', pc: ADA, to: { beat: key, spot: null, title: 'New scene' } });
+    assert.equal(sections(visited, opts(600)).get(IMP), '- New scene');
   });
 
   it('an old state with no threadMoves records', () => {
@@ -231,5 +275,75 @@ describe('the players\' view carries no thread', () => {
     assert.ok(view.panels.some((p) => p.pcs.length), 'the scene is on the players\' screen');
     const json = JSON.stringify(view);
     for (const words of [HIDDEN_TEXT, 'poisoned', name]) assert.ok(!json.includes(words), `${words} reached the players: ${json}`);
+  });
+});
+
+// spec 5.5: the server reads the threads itself every night, and the record waits for them, so Threads in play tonight
+// never depends on a page having asked, and a restart never drops the lines written before it
+describe('the server reads the threads itself', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+  const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+  const LOG = 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Table Log.md';
+  const T0 = Date.parse('2026-12-05T20:00:00.000Z');
+  const iso = (s) => new Date(T0 + s * 1000).toISOString();
+  const LINE = '## Threads in play tonight\n\n- Who sent [[Brother Ash|the monk]] to the abbey? (shared)';
+  const dirs = [];
+  const live = [];
+  const { after } = require('node:test');
+  after(async () => { for (const t of live) { try { await t.close(); } catch { /* closed */ } } for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+  const lf = (t) => t.replace(/\r\n/g, '\n');
+  const logOf = (vault) => lf(fs.readFileSync(path.join(vault, LOG), 'utf8'));
+  // a threads command that answers only when let go
+  const held = () => {
+    let let_go;
+    const gate = new Promise((r) => { let_go = r; });
+    const calls = [];
+    return { calls, go: () => let_go(), run: async (cmd) => { calls.push(cmd); await gate; return { ok: true, out: JSON.stringify(THREADS) }; } };
+  };
+  async function serve(vault, runThreads) {
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: [ADA, BEN], threadsCmd: ['gma', 'threads'],
+      deps: { delayMs: 10, log: () => {}, now: () => new Date(T0 + 3600 * 1000), runThreads } });
+    const port = await listenLocal(t.server, 0);
+    live.push(t);
+    return { ...t, port };
+  }
+  const until = async (fn, what) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > 5000) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 20)); } };
+  async function act(run, actions) {
+    const st = await (await fetch(`http://127.0.0.1:${run.port}/api/state`)).json();
+    const r = await fetch(`http://127.0.0.1:${run.port}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stateId: st.stateId, base: st.rev, actions, clientId: 't' }) });
+    assert.equal(r.status, 200, await r.text());
+  }
+
+  it('no page asks: the server reads them, and the record holds the thread line once they land', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-threads-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const th = held();
+    const run = await serve(vault, th.run);
+    await until(() => th.calls.length === 1, 'the server asked for the threads by itself');
+    await act(run, [
+      { id: 'a1', type: 'show', group: GATE.key, note: ASH, on: true, at: iso(0) },
+      { id: 'a2', type: 'closePanel', group: GATE.key, at: iso(10) },
+    ]);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(!logOf(vault).includes('Brother Ash|the monk'), 'the record waits for the threads');
+    th.go();
+    await until(() => logOf(vault).includes(LINE), 'the thread line after the threads land');
+    assert.equal(th.calls.length, 1);
+
+    // a restart: the new server's start and its first write keep the line, whether or not its threads have landed
+    await run.close();
+    const th2 = held();
+    const again = await serve(vault, th2.run);
+    await until(() => th2.calls.length === 1, 'asked again on the restart');
+    await act(again, [{ id: 'a3', type: 'jot', text: 'the bell rang', at: iso(20) }]);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(logOf(vault).includes(LINE), 'not dropped while the threads are being read');
+    th2.go();
+    await until(() => logOf(vault).includes('the bell rang'), 'the held write lands');
+    assert.ok(logOf(vault).includes(LINE), 'and keeps the thread line');
   });
 });

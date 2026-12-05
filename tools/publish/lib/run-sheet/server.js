@@ -318,6 +318,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
 
   // The vault's open threads (#919), from `threadsCmd` (gma's session-context --threads --json): asked once a night,
   // again on ?fresh=1; one run at a time. Never blocks the sheet: a failure is said in the section.
+  // The server asks for them itself as it starts (spec 5.5: the Table Log's Threads in play tonight needs them whether or
+  // not a page ever asks); until that first answer lands, the record is not written (`threadsWait`), so a write never
+  // drops the thread lines an earlier run wrote. A failed answer ends the wait too: the record is then written without.
   const runThreads = deps.runThreads || runFileLog;
   let threads = null;
   let threadsRun = null;
@@ -332,6 +335,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     }
     return threadsRun;
   };
+  let threadsWait = Array.isArray(threadsCmd);
+  let owedWrite = false;
+  let owedReconcile = false;
 
   let filing = null; // the filing running now: one at a time
   // The command for this filing: a session not filed yet takes the title the GM typed, else the open date (D2, D3).
@@ -457,6 +463,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // The Table Log, brought up to date from the state just written.
   function writeRecord(state) {
     if (closed) return;
+    if (threadsWait) { owedWrite = true; return; }
     try {
       const idx = indexNow();
       const rel = logOf(idx);
@@ -537,6 +544,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // the state is rewritten (a kill after the state write, before the log's). Anything else waits for
   // the next change, as before.
   function reconcile() {
+    if (threadsWait) { owedReconcile = true; return; }
     const idx = indexNow();
     const rel = logOf(idx);
     // No log yet: a start after a filing that failed, with play already in the state, files it now (#855).
@@ -625,6 +633,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     log(`run sheet: could not tidy the Table Log's folder (${String(err.message).split('\n')[0]}).`);
   }
   try { reconcile(); } catch { /* the Plan or the log does not read: the first change tries again */ }
+  // the threads, asked once as the night starts; the record waits for them (see threadsWait)
+  const threadsLanded = threadsWait ? threadsNow(false).then(() => {
+    threadsWait = false;
+    if (closed) return;
+    if (owedReconcile) { owedReconcile = false; try { reconcile(); } catch { /* as at start */ } }
+    if (owedWrite) { owedWrite = false; writeRecord(lastWritten || store.get().state); }
+  }) : Promise.resolve();
 
   // --- answers ---------------------------------------------------------------------------------
   const json = (res, status, obj) => {
@@ -1132,6 +1147,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       // reconcile brings the log up to date (it was the server's own last write, or the skeleton).
       if (recordRetry) { clearTimeout(recordRetry); recordRetry = null; if (lastWritten) writeRecord(lastWritten); }
       // The state still due is written now; that write, or the last try, may start a filing. Each such filing ends
+      // the threads first: a record write held for them lands before the close (the command has its own time limit)
+      await threadsLanded;
       // before the store closes, so the `filed` and `recordHash` it saves land in the state file (Task 12).
       for (let i = 0; i < 5; i++) {
         await settle();

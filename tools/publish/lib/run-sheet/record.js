@@ -171,7 +171,13 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   const shownEver = (state && state.shownEver) || {};
   const shown = (note) => Boolean(shownEver[note]) && d.upPastGrace(note);
   const fought = new Set([...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].map((f) => f && f.beat));
-  sec['Improvised beats'] = bullets(d.improvised.map((i) => {
+  // A scene made with "+ Make it a scene" (`tm-`) is an idea until it is played: it counts here only once a PC stood there,
+  // a fight was fought there, or its panel stayed on the players' screen the grace time. Until then it is only
+  // under Scenes made at the table, not saved; wrap-up reads this section as what happened.
+  const grace = graceMs !== undefined ? graceMs : SHOW.GRACE_MS;
+  const played = (i) => !String(i.key).startsWith('tm-') || Boolean(visited[i.key]) || fought.has(i.key)
+    || SHOW.stayedUp(state, i.key, now, grace);
+  sec['Improvised beats'] = bullets(d.improvised.filter(played).map((i) => {
     if (i.newPlace) return `${NEW_PLACE} ${one(i.title)}`;
     if (typeof i.place === 'string' && i.place && (visited[i.key] || fought.has(i.key) || shown(i.place))) return placeLink(i.place);
     return one(i.title);
@@ -211,7 +217,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   for (const i of d.improvised) if (i && typeof i.place === 'string' && i.place) candidates.add(i.place);
   sec[THREADS_IN_PLAY] = bullets(TH.inPlay(threads, state, {
     upPastGrace: d.upPastGrace,
-    sceneUp: (k) => SHOW.stayedUp(state, k, now, graceMs !== undefined ? graceMs : SHOW.GRACE_MS),
+    sceneUp: (k) => SHOW.stayedUp(state, k, now, grace),
     candidates: [...candidates],
   }));
   sec[THREAD_MOVES] = bullets(TH.moveLines(state && state.threadMoves));

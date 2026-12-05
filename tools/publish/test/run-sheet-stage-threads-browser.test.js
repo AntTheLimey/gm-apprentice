@@ -26,6 +26,8 @@ const FESTIVAL = 'Locations/Harbour Festival Grounds.md';
 const CARD_ODALYS = '014ce43b9b45';
 const CARD_HARL = '210a7921373a';
 const ODALYS_TEXT = 'What does [[Odalys Venn]] owe the guild?';
+const IMRY = 'Characters/NPCs/Sister Imry.md';
+const HIDDEN_TEXT = '[[Sister Imry]] forged the guild seal herself';
 
 const RECORD_THREADS = {
   current: 15,
@@ -34,6 +36,7 @@ const RECORD_THREADS = {
     { text: 'someone keeps slipping the crew notes with no name on them', hidden: false, party: true, involves: [], age: 1, stale: false },
     { text: ODALYS_TEXT, hidden: false, party: false, involves: [], age: 3, stale: true },
     { text: 'The festival lamps at [[Harbour Festival Grounds]]', hidden: false, party: true, involves: [], age: 1, stale: false },
+    { text: HIDDEN_TEXT, hidden: true, party: true, involves: [], age: 1, stale: false },
   ],
   pcs: [{ pc: PELL, name: 'Pell Rowan', threads: [{ text: 'Get the page back from [[Harl Brannock]]', hidden: false, age: 1, stale: false }] }],
   dormant: [{ text: 'The drowned bell of [[Dock Row]]', hidden: false, involves: [], since: 'Session 9' }],
@@ -207,6 +210,26 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
       await tap(page, `#detail [data-crew=${q(PELL)}]`);
       await page.waitFor(`${TP}.here.length === 2`);
       assert.match(await page.evaluate('document.getElementById("dThreads").textContent'), /Get the page back from Harl Brannock\s*Pell Rowan/);
+    });
+  });
+
+  it('a scene made from a hidden thread is named plainly, its people hidden, and the players see none of it', async () => {
+    const run = await start('record');
+    const id = idOf('shared', HIDDEN_TEXT);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `#threads [data-thmake="${id}"]`);
+      await page.waitFor(`(${PROBE}).scenes.sel === ${q(`tm-${id}`)}`);
+      await settled(page);
+      const sc = (await state(run)).scenes[`tm-${id}`];
+      assert.strictEqual(sc.name, 'Sister Imry');
+      assert.deepStrictEqual([sc.people, sc.hidden], [[IMRY], [IMRY]]);
+      assert.deepStrictEqual([sc.from.hidden, sc.from.list], [true, 'shared']);
+      await tap(page, '#dUp');
+      await settled(page);
+      const players = await (await fetch(`${run.base}/api/players/view`)).text();
+      assert.ok(players.includes('panels'), players.slice(0, 200));
+      assert.doesNotMatch(players, /forged|guild seal|Imry/);
     });
   });
 

@@ -133,23 +133,29 @@
     const s = isObj(state) ? state : {};
     const lines = [];
     const seen = new Set();
-    const add = (id, text, list) => {
+    const said = [];
+    // a hidden thread is marked as the log marks a hidden person: `(hidden)`
+    const add = (id, text, list, hidden) => {
       if (seen.has(id) || !str(text)) return;
+      // a card's scene whose thread is already here by its link (or the other way round) is one line, not two
+      const k = key(text);
+      if (k && said.some((x) => x === k || x.includes(k) || k.includes(x))) return;
       seen.add(id);
-      lines.push(`${one(text)}${list ? ` (${list})` : ''}`);
+      said.push(k);
+      lines.push(`${one(text)}${list ? ` (${list})` : ''}${hidden ? ' (hidden)' : ''}`);
     };
     const up = typeof upPastGrace === 'function' ? candidates.filter((n) => str(n) && upPastGrace(n)).map(stemOf) : [];
     const upSet = new Set(up);
     const scenes = isObj(s.scenes) ? s.scenes : {};
     const madeUp = (id) => typeof sceneUp === 'function' && isObj(scenes[`tm-${id}`]) && sceneUp(`tm-${id}`);
     for (const it of itemsOf(threads)) {
-      if (madeUp(it.id) || linksOf(it.text).some((l) => upSet.has(stemOf(l)))) add(it.id, it.text, it.dormant ? DORMANT : it.list);
+      if (madeUp(it.id) || linksOf(it.text).some((l) => upSet.has(stemOf(l)))) add(it.id, it.text, it.dormant ? DORMANT : it.list, it.hidden);
     }
     // a card or the clock made into a scene, or a thread whose list was not read tonight
     const LIST = { card: 'the last wrap-up', clock: 'the clock' };
     for (const [k, sc] of Object.entries(scenes)) {
       if (!k.startsWith('tm-') || !isObj(sc) || !isObj(sc.from) || typeof sceneUp !== 'function' || !sceneUp(k)) continue;
-      add(String(sc.from.id || k.slice(3)), sc.from.text, LIST[sc.from.kind] || sc.from.list || '');
+      add(String(sc.from.id || k.slice(3)), sc.from.text, LIST[sc.from.kind] || sc.from.list || '', sc.from.hidden === true);
     }
     return lines;
   }
@@ -160,7 +166,7 @@
     return Object.values(isObj(moves) ? moves : {})
       .filter((m) => isObj(m) && MOVES.includes(m.move) && str(m.text))
       .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
-      .map((m) => `${MOVE_WORD[m.move]}: ${one(m.text)}${str(m.list) ? ` (${one(m.list)})` : ''}`);
+      .map((m) => `${MOVE_WORD[m.move]}: ${one(m.text)}${str(m.list) ? ` (${one(m.list)})` : ''}${m.hidden === true ? ' (hidden)' : ''}`);
   }
 
   return { threadId, linksOf, plain, itemsOf, threadGroups, threadsHere, quietWords, cardsFirst, inPlay, moveLines, isOpen, MOVES, SHARED, DORMANT };

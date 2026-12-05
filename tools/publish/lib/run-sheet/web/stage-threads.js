@@ -102,14 +102,18 @@
   // A scene made at the table from a card, a thread or the clock card, keyed `tm-<id>` (one scene per card: a second
   // click opens it again), with the card's place and people, then selected. `from` stays with the scene, so the record's
   // "Threads in play tonight" names what it came from once it has stayed up the grace time.
-  function makeScene({ kind, id, text, name, place = null, people = [] }) {
+  // A hidden thread's people go in hidden (sceneSeed's `hidden`: they never reach the players' screen until shown) and its
+  // scene takes a plain name, never the thread's words.
+  function makeScene({ kind, id, text, name, place = null, people = [], list = '', hidden = false }) {
     const sc = SC();
     if (!sc || !id) return null;
     const key = `tm-${id}`;
     if (!sc.scene(key)) {
-      const title = String(name || '').trim() || 'A scene';
+      const title = String(name || '').trim() || 'New scene';
+      const who = people.filter((p) => typeof p === 'string' && p && !isPc(p));
       P.dispatch({ type: 'improvise', key, title, ...(place ? { place } : {}), quiet: true });
-      P.dispatch({ type: 'sceneSeed', key, made: 'table', ...(place ? { place } : {}), people: people.filter((p) => typeof p === 'string' && p && !isPc(p)), from: { kind, id, text: String(text || title) } });
+      P.dispatch({ type: 'sceneSeed', key, made: 'table', ...(place ? { place } : {}), people: who, ...(hidden ? { hidden: who } : {}),
+        from: { kind, id, text: String(text || title), ...(list ? { list } : {}), ...(hidden ? { hidden: true } : {}) } });
       P.dispatch({ type: 'sceneName', key, name: title, made: 'table' });
       UI.made += 1;
     }
@@ -127,7 +131,9 @@
     const it = TH.itemsOf(threads()).find((x) => x.id === id);
     if (!it) return;
     const n = notesOf(it.text, notesByStem());
-    makeScene({ kind: 'thread', id: it.id, text: it.text, name: TH.plain(it.text).slice(0, 60), place: n.place, people: n.people });
+    // a hidden thread's scene is named for the place or the person it names, else "New scene"
+    const name = it.hidden ? (n.place ? P.nameOf(n.place) : n.people.length ? P.nameOf(n.people[0]) : 'New scene') : TH.plain(it.text).slice(0, 60);
+    makeScene({ kind: 'thread', id: it.id, text: it.text, name, place: n.place, people: n.people, list: it.dormant ? TH.DORMANT : it.list, hidden: it.hidden });
   }
   // the clock card (stage-tonight.js): the last wrap-up's top clock, its place and people
   function fromClock() {
@@ -243,7 +249,7 @@
       const it = TH.itemsOf(threads()).find((x) => x.id === d.th);
       if (!it) return;
       if (d.thmove === 'undo') P.dispatch({ type: 'threadMove', thread: it.id, move: null });
-      else P.dispatch({ type: 'threadMove', thread: it.id, list: it.dormant ? TH.DORMANT : it.list, text: it.text, move: d.thmove });
+      else P.dispatch({ type: 'threadMove', thread: it.id, list: it.dormant ? TH.DORMANT : it.list, text: it.text, move: d.thmove, ...(it.hidden ? { hidden: true } : {}) });
     }
   });
   document.addEventListener('toggle', (e) => {
