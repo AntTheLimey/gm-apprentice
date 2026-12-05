@@ -29,7 +29,7 @@ const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
 const { readSideColours, readRowDamageBox, readCountsAfter } = require('./side-colours');
 const { readerFrom } = require('../vault-reader');
-const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode } = require('../processor');
+const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gmAliasRewriter } = require('../processor');
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
@@ -38,6 +38,9 @@ const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
 const { readSeen } = require('./seen');
 const { placeKey, normalise } = require('./keys');
+const { endOfNightFor } = require('./end-of-night');
+const { pcKeepList, storyMomentsOn } = require('../pc-prose');
+const { overviewView, houseRulesOf } = require('../shared-threads');
 const { SIDES_SET } = require('./record');
 const { isSide } = require('./web/fight-math');
 
@@ -163,6 +166,31 @@ function readRunSheet(vaultPath, planPath, { party = [], deps } = {}) {
     early.push({ kind: 'unreadable-frontmatter', note: plan, text: `frontmatter does not parse: ${firstLine(err.message)}` });
   }
   return readSheet(vaultPath, { planRel: plan, fm, body, party, deps, early });
+}
+
+// The Overview's House Rules as the player site prints them ('' when none, or when anything fails to read): the
+// Overview vaultlib picks, through the site's GM-alias rewrite and its player-safe strip chain, as the build and the leak
+// gate make it (build.js, leak-gate/collect.js: overviewView with `rewrite`, then houseRulesOf). The rewrite is built
+// over every note the index holds, page-shaped as the scanner makes them; `publishes(rel)` says which publish to the
+// player site (a published page's own name is public). With no answer (the publish list unread) none counts as
+// published, so every secret name is rewritten: the safe way.
+function houseRulesFor(vaultPath, index, { deps, publishes = null } = {}) {
+  try {
+    const fmOf = (p) => index.read(p).fm || {};
+    const overviews = index.notes().filter((p) => low(fmOf(p).type) === 'campaign_overview');
+    if (!overviews.length) return '';
+    const pc = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, site: 'player', deps });
+    const pages = index.notes().map((p) => ({
+      title: stemOf(p), displayTitle: displayTitleOf(fmOf(p), stemOf(p)), vaultPath: p.replace(/\.md$/i, ''),
+      sourcePath: path.join(vaultPath, p), frontmatter: fmOf(p), markdown: index.read(p).body || '', rel: p,
+    }));
+    const published = typeof publishes === 'function' ? pages.filter((pg) => { try { return publishes(pg.rel); } catch { return false; } }) : [];
+    const aliasRewriter = gmAliasRewriter(pages, published, pages, pc.withheld_words);
+    const corpus = pages.filter((pg) => overviews.includes(pg.rel));
+    const view = overviewView({ allNotes: corpus, corpus, config: { vaultPath }, rewrite: aliasRewriter ? aliasRewriter.markdown : null,
+      viewOptions: { gm: false, mark: null, excludeCallouts: pc.exclude_callouts, excludeSections: pc.exclude_sections, pcKeepSections: pcKeepList(pc), storyMoments: storyMomentsOn(pc) } });
+    return view === null ? '' : houseRulesOf(view);
+  } catch { return ''; }
 }
 
 // The shared core. With a Plan (`planRel`, its `fm` and `body`) the session is read from the Plan; with none, `session`
@@ -519,6 +547,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // A foe's starting seen: it publishes, or an earlier played session named it. A publish list that does
   // not read leaves nothing known to publish, so nothing starts seen.
   model.seenFrom = {};
+  // whether a note publishes to the player site (null when the publish list or settings cannot be read): the seen list
+  // and End of night's House Rules (their alias rewrite) both ask it
+  let publishesToPlayers = null;
   if (!manifestRead) {
     model.warnings.push({ kind: 'seen-list', note: null, text: 'the publish list could not be read: no foe starts seen, and names from earlier sessions are not read either' });
   } else {
@@ -530,7 +561,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     } else {
       const strictMap = strict.folder_map && typeof strict.folder_map === 'object' ? strict.folder_map : {};
       const strictMapped = (rel) => !Object.keys(strictMap).length || !rel.includes('/') || mapFolder(rel.slice(0, rel.lastIndexOf('/')), strictMap) !== null;
-      const publishesToPlayers = (rel) => strict.switches.site === true
+      publishesToPlayers = (rel) => strict.switches.site === true
         && !hiddenDir(rel)
         && publishesPage(decidePage({ rel, frontmatter: fmOf(rel) }, { rel, publishConfig: strict, manifest, folderMapped: strictMapped(rel) }));
       // With no Plan, a session not filed yet reads every session up to and including `after` (as readCarried does).
@@ -584,6 +615,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
     return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: 'map', withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
+  // End of night (spec 5.7): the system's end-of-session step, and on a CoC campaign the House Rules' Luck line, read
+  // from the Overview's player-safe published view (the House Rules page's own text), since a reminder may go up on
+  // the players' screen. Added last: its words are no note paths.
+  model.endOfNight = endOfNightFor(system, { houseRules: houseRulesFor(vaultPath, index, { deps, publishes: publishesToPlayers }) });
   return model;
 
   // The index's answer, asked once per note (a picture that cannot be found is its warning).

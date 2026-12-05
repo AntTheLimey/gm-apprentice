@@ -25,7 +25,11 @@
       applied: [], recordHash: null,
       positions: {}, visited: {}, points: {}, fired: {}, stopped: null, improvised: [],
       brought: {}, unmask: {}, handouts: {}, loot: {}, jots: [], events: [],
-      end: { vitals: {}, where: {}, advancement: '' },
+      // End of night (spec 5.7): `where` the GM's own words for where a PC ended, `notes` a one-line note each, `award`
+      // the advancement box ({ unit, party, byPc }); `advancement` is the old typed text, kept for an older state
+      end: { vitals: {}, where: {}, notes: {}, advancement: '', award: null },
+      // the reminder the GM put on the players' screen from End of night ({ id, text }), or null
+      reminder: null,
       attached: {},
       fight: null, fights: [], panels: {}, shownEver: {},
       // how long each note (and panel) has been on the players' screen (spec 5.8, flicking isn't an event):
@@ -477,6 +481,31 @@
       }
       for (const [pc, text] of Object.entries(a.where || {})) { if (String(text || '').trim()) s.end.where[pc] = String(text); else delete s.end.where[pc]; }
       if (typeof a.advancement === 'string') s.end.advancement = a.advancement;
+      if (a.notes && typeof a.notes === 'object') {
+        if (!s.end.notes || typeof s.end.notes !== 'object') s.end.notes = {};
+        for (const [pc, text] of Object.entries(a.notes)) { if (String(text || '').trim()) s.end.notes[pc] = String(text); else delete s.end.notes[pc]; }
+      }
+      // the award box: a whole number, 0 or more, for the party and per PC; a blank one, a fraction or a negative goes;
+      // nothing left is no award
+      if (a.award === null) s.end.award = null;
+      else if (a.award && typeof a.award === 'object') {
+        const n = (v) => {
+          if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+          const x = Number(v);
+          return Number.isInteger(x) && x >= 0 ? x : null;
+        };
+        const byPc = {};
+        for (const [pc, v] of Object.entries(a.award.byPc && typeof a.award.byPc === 'object' ? a.award.byPc : {})) if (n(v) !== null) byPc[pc] = n(v);
+        const party = n(a.award.party);
+        s.end.award = party === null && !Object.keys(byPc).length ? null
+          : { unit: a.award.unit === 'cp' ? 'cp' : 'xp', party, byPc };
+      }
+    },
+    // End of night's reminder (spec 5.7): `item` { id } goes up on the players' screen, null takes it down. Only the id
+    // is kept: the players' view sends the model's own text for it (players.js). A text an older page sent is ignored.
+    remind(s, a) {
+      const it = a.item;
+      s.reminder = it && typeof it === 'object' && typeof it.id === 'string' && it.id ? { id: it.id } : null;
     },
     // A long rest sets every row to full; `longRest {on: false}` takes it back, with the figures the GM had set.
     longRest(s, a, at) {
@@ -1056,7 +1085,9 @@
     const whereEnded = (model.pcs || []).map((pc) => {
       const pos = state.positions[pc.note];
       const text = state.end.where[pc.note] || '';
-      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text };
+      // End of night's one-line note (spec 5.7); an older state has no `notes`
+      const note = (state.end.notes && typeof state.end.notes === 'object' && state.end.notes[pc.note]) || '';
+      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text, note };
       if (!pos) return r;
       const beat = byKey.get(pos.beat);
       if (!beat) return { ...r, status: 'gone', title: '(gone from the Plan)' };
@@ -1245,6 +1276,7 @@
       sidesSet: Object.entries(state.sides && typeof state.sides === 'object' ? state.sides : {})
         .filter(([, side]) => FM.isSide(side)).map(([note, side]) => ({ note, side })),
       advancement: state.end.advancement || '',
+      award: state.end.award && typeof state.end.award === 'object' ? state.end.award : null,
       fight: fightView(model, state, byKey, unmaskedNow),
       fightLog: logLines.filter((l) => l.fight),
       afterFight: afterFightOf(model, state, unmaskedNow),
