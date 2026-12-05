@@ -112,6 +112,29 @@ describe('the thread helpers', () => {
   });
 });
 
+// review fix: two notes with one file name in two folders; a thread linking one is in play only when that one was up
+describe('threads in play match notes by path', () => {
+  const PLACE_MILL = 'Locations/The Mill.md';
+  const NPC_MILL = 'Characters/NPCs/The Mill.md';
+  const th = (text) => ({ shared: [{ text, hidden: false, involves: [] }], pcs: [], dormant: [] });
+  const upOnly = (path) => ({ upPastGrace: (n) => n === path, candidates: [PLACE_MILL, NPC_MILL] });
+  const resolve = (t) => ({ 'The Mill': NPC_MILL, 'Locations/The Mill': PLACE_MILL, 'Characters/NPCs/The Mill': NPC_MILL }[t] || null);
+
+  it('a link with a folder names its note: the other note of that name up is not it', () => {
+    const t = th('Who owns [[Characters/NPCs/The Mill|the miller]]?');
+    assert.deepEqual(TH.inPlay(t, {}, upOnly(PLACE_MILL)), []);
+    assert.deepEqual(TH.inPlay(t, {}, upOnly(NPC_MILL)), ['Who owns [[Characters/NPCs/The Mill|the miller]]? (shared)']);
+  });
+
+  it('a bare link is the note the vault resolves it to, when the record knows the vault', () => {
+    const t = th('Who owns [[The Mill]]?');
+    assert.deepEqual(TH.inPlay(t, {}, { ...upOnly(PLACE_MILL), resolve }), []);
+    assert.deepEqual(TH.inPlay(t, {}, { ...upOnly(NPC_MILL), resolve }), ['Who owns [[The Mill]]? (shared)']);
+    // no vault (a page): by its name, as before
+    assert.deepEqual(TH.inPlay(t, {}, upOnly(PLACE_MILL)), ['Who owns [[The Mill]]? (shared)']);
+  });
+});
+
 describe('the threadMove action', () => {
   const fresh = () => RS.emptyState({ stateId: 's', session: model.session.index, plan: PLAN });
   it('an empty state has no moves', () => {
@@ -318,10 +341,12 @@ describe('the server reads the threads itself', () => {
     const calls = [];
     return { calls, go: () => let_go(), run: async (cmd) => { calls.push(cmd); await gate; return { ok: true, out: JSON.stringify(THREADS) }; } };
   };
+  // the servers' clock: the grace time counts from the time an action reaches the server, so a test moves it on
+  let clock = T0 + 3600 * 1000;
   async function serve(vault, runThreads) {
     const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
     const t = createTableServer({ vaultPath: vault, session: picked.session, party: [ADA, BEN], threadsCmd: ['gma', 'threads'],
-      deps: { delayMs: 10, log: () => {}, now: () => new Date(T0 + 3600 * 1000), runThreads } });
+      deps: { delayMs: 10, log: () => {}, now: () => new Date(clock), runThreads } });
     const port = await listenLocal(t.server, 0);
     live.push(t);
     return { ...t, port };
@@ -360,10 +385,9 @@ describe('the server reads the threads itself', () => {
     const th = held();
     const run = await serve(vault, th.run);
     await until(() => th.calls.length === 1, 'the server asked for the threads by itself');
-    await act(run, [
-      { id: 'a1', type: 'show', group: GATE.key, note: ASH, on: true, at: iso(0) },
-      { id: 'a2', type: 'closePanel', group: GATE.key, at: iso(10) },
-    ]);
+    await act(run, [{ id: 'a1', type: 'show', group: GATE.key, note: ASH, on: true, at: iso(0) }]);
+    clock += 10000; // up ten seconds as the server saw it
+    await act(run, [{ id: 'a2', type: 'closePanel', group: GATE.key, at: iso(10) }]);
     await new Promise((r) => setTimeout(r, 200));
     assert.ok(!logOf(vault).includes('Brother Ash|the monk'), 'the record waits for the threads');
     th.go();
@@ -381,5 +405,51 @@ describe('the server reads the threads itself', () => {
     th2.go();
     await until(() => logOf(vault).includes('the bell rang'), 'the held write lands');
     assert.ok(logOf(vault).includes(LINE), 'and keeps the thread line');
+  });
+
+  // review fix: a threads read that fails keeps the lines the record holds; one that succeeds later rewrites the record
+  const flaky = () => {
+    const f = { ok: false, calls: 0 };
+    f.run = async () => { f.calls++; return f.ok ? { ok: true, out: JSON.stringify(THREADS) } : { ok: false, why: 'exit 2' }; };
+    return f;
+  };
+  const showAsh = async (run, id) => {
+    await act(run, [{ id: `${id}-1`, type: 'show', group: GATE.key, note: ASH, on: true, at: new Date(clock).toISOString() }]);
+    clock += 10000;
+    await act(run, [{ id: `${id}-2`, type: 'closePanel', group: GATE.key, at: new Date(clock).toISOString() }]);
+  };
+
+  it('a failed read on a restart keeps the thread lines written before it', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-threads-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const f = flaky();
+    f.ok = true;
+    const run = await serve(vault, f.run);
+    await showAsh(run, 'k');
+    await until(() => logOf(vault).includes(LINE), 'the thread line');
+    await run.close();
+    f.ok = false;
+    const again = await serve(vault, f.run);
+    await until(() => f.calls === 2, 'asked again, and failed');
+    await act(again, [{ id: 'k3', type: 'jot', text: 'the bell rang', at: new Date(clock).toISOString() }]);
+    await until(() => logOf(vault).includes('the bell rang'), 'the write lands');
+    assert.ok(logOf(vault).includes(LINE), `the thread line is kept:\n${logOf(vault)}`);
+  });
+
+  it('a read that fails, then succeeds, writes the thread lines without another action', async () => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-threads-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const f = flaky();
+    const run = await serve(vault, f.run);
+    await until(() => f.calls === 1, 'asked, and failed');
+    await showAsh(run, 'm');
+    await until(() => /## Last placed|## Handouts handed over\n\n- /.test(logOf(vault)) || logOf(vault).includes('Brother Ash'), 'the play written');
+    assert.ok(!logOf(vault).includes(LINE), 'no threads yet');
+    f.ok = true;
+    const r = await (await fetch(`http://127.0.0.1:${run.port}/api/threads?fresh=1`)).json();
+    assert.ok(r.threads, 'read');
+    await until(() => logOf(vault).includes(LINE), 'the record rewritten once the threads land');
   });
 });

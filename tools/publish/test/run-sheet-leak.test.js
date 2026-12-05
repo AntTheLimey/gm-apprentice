@@ -885,7 +885,7 @@ describe('End of night on the players\' screen (Task 9)', () => {
   const RS = require('../lib/run-sheet/web/state');
   const { endOfNightFor } = require('../lib/run-sheet/end-of-night');
   const base = readRunSheet(FIXTURE, S.PLAN, { party: S.PARTY });
-  const model = { ...base, endOfNight: endOfNightFor('coc-7e', { houseRules: '- Luck: roll over it to gain 2D10.' }) };
+  const model = { ...base, endOfNight: endOfNightFor('coc-7e', { houseRules: '- Luck: roll over it to gain 2D10.', leaks: () => false }) };
   const forbidden = forbiddenList(FIXTURE, base).map((x) => ({ ...x, hit: matcher(x) }));
   const sandbox = { self: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'players', 'render.js'), 'utf8'), sandbox);

@@ -332,9 +332,21 @@
     const keys = new Set(Object.keys(panels));
     for (const [, p] of placed) if (!p.companion && typeof at(p) === 'string') keys.add(at(p));
     const out = new Set();
+    // Show the place alone (spec 2.8, 3.14): the players see that one panel, its place with no faces, and nothing else.
+    // Two at once: players.js shows the first in the players' order, which needs the model; none is counted (the record
+    // never lists what the screen may not have drawn).
+    const alone = [...keys].filter((k) => panelUpNow(s, k) && aloneKeyOf(s, [k]));
+    if (alone.length > 1) return [];
     for (const key of keys) {
-      if (!panelUpNow(s, key)) continue;
+      if (!panelUpNow(s, key) || (alone.length && key !== alone[0])) continue;
       out.add(key);
+      if (alone.length) {
+        const bare = isObj(panels[key]) ? panels[key] : {};
+        const behind = typeof bare.backdrop === 'string' && bare.backdrop ? bare.backdrop : null;
+        if (behind) out.add(behind);
+        if (bare.placeOff !== true) out.add(behind ? `${key}${OWN_PLACE}|${behind}` : key + OWN_PLACE);
+        continue;
+      }
       const panel = isObj(panels[key]) ? panels[key] : null;
       for (const note of panel ? panelPeople(panel) : []) if (!companions.has(note) && !note.startsWith('new:')) out.add(note);
       if (!panel || panel.pcsOff !== true) {
@@ -352,13 +364,28 @@
     // So the beat's own place is kept as well, as `<beat>#place~`, while that panel is not taken off and shows its place
     // (no backdrop, Place on panel on); derive counts it only for a beat that is no hub, and a hub place's token only for
     // a hub. A beat panel already up counts by its own `<beat>#place` above.
-    for (const [, p] of placed) {
+    for (const [, p] of alone.length ? [] : placed) {
       if (p.companion || typeof p.spot !== 'string' || !p.spot || p.spot === p.beat || typeof p.beat !== 'string') continue;
       const b = isObj(panels[p.beat]) ? panels[p.beat] : null;
       if (out.has(p.beat) || (b && (b.hidden === true || b.allOff === true || b.placeOff === true || (typeof b.backdrop === 'string' && b.backdrop)))) continue;
       out.add(`${p.beat}${OWN_PLACE}~`);
     }
     return [...out];
+  }
+
+  // Show the place alone (spec 2.8, 3.14): of `keys` (panel keys, in the players' order), the first whose scene is up showing
+  // its place alone, else null. players.js draws that panel alone; one rule for it, the clocks and the GM's status.
+  function aloneKeyOf(s, keys) {
+    const scenes = s && isObj(s.scenes) ? s.scenes : {};
+    const panels = s && isObj(s.panels) ? s.panels : {};
+    return (Array.isArray(keys) ? keys : []).find((k) => isObj(scenes[k]) && scenes[k].alone === true && isObj(panels[k]) && panels[k].open === true) || null;
+  }
+  // Whether a panel up is off the players' screen for now because another scene shows its place alone (the GM's "On their
+  // screen" says so). `fightGroupKeys` as visibleGroups takes it.
+  function hiddenByAlone(model, state, key, opts = {}) {
+    const keys = visibleGroups(model, state, opts).groups.map((g) => g.key);
+    const a = aloneKeyOf(state, keys);
+    return Boolean(a) && a !== key && keys.includes(key);
   }
 
   // Whether a note (or a panel key) has stayed on the players' screen `graceMs` in all, counting from `since` to `now` while
@@ -414,5 +441,37 @@
     }
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
+  // A server stopping: every open span ends at `at`, its time kept (nothing is shown while no server runs). True when any
+  // span was open.
+  function pauseUp(s, at) {
+    if (!s || !isObj(s.upTimes) || !at || !Number.isFinite(msOf(at))) return false;
+    let any = false;
+    for (const [note, e] of Object.entries(s.upTimes)) {
+      if (!isObj(e) || !e.since) continue;
+      const span = msOf(at) - msOf(e.since);
+      s.upTimes[note] = { since: null, ms: (Number.isFinite(e.ms) ? e.ms : 0) + (Number.isFinite(span) && span > 0 ? span : 0) };
+      any = true;
+    }
+    return any;
+  }
+
+  // A server starting: a span left open (a stop that never closed it: a crash) ends at `lastAlive`, the last time the old
+  // server is known to have run (its last state or record write), capped at `at`, so what the record listed stays and the
+  // downtime never counts (spec 5.8); with no `lastAlive` it adds nothing. What is up starts again at `at`. True when
+  // anything changed.
+  function resumeUp(s, at, lastAlive = null) {
+    if (!s || !isObj(s.upTimes) || !at || !Number.isFinite(msOf(at))) return false;
+    const before = JSON.stringify(s.upTimes);
+    const end = lastAlive !== null && lastAlive !== undefined && Number.isFinite(msOf(lastAlive)) ? Math.min(msOf(lastAlive), msOf(at)) : null;
+    for (const e of Object.values(s.upTimes)) {
+      if (!isObj(e) || !e.since) continue;
+      const span = end === null ? 0 : end - msOf(e.since);
+      e.ms = (Number.isFinite(e.ms) ? e.ms : 0) + (Number.isFinite(span) && span > 0 ? span : 0);
+      e.since = null;
+    }
+    trackUp(s, at);
+    return JSON.stringify(s.upTimes) !== before;
+  }
+
+  return { aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));

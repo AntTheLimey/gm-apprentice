@@ -83,6 +83,15 @@
     for (const note of c.hidden) if (panel.people.includes(note)) SH.show(s, { group: key, note, on: false }, at);
   }
 
+  // A scene put up by a Fight (state.js fightStart's panel): its beat as ▶ registers it (sceneUp's ensureBeat), so a
+  // carried-over (`sn-`) scene never up is a panel the players' screen has (Codex review). The scene's entry, when the
+  // table has one, gives the title and place; else the Fight's own.
+  function beatForFight(s, key, title, place, at) {
+    if (!str(key)) return;
+    const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : {};
+    ensureBeat(s, key, { name: c.name || (str(title) ? title : ''), place: c.place || (str(place) ? place : null) }, at);
+  }
+
   // A carried-over (`sn-`) or table-made (`t-`) scene that has no beat yet gets its beat in the same step as a Show.
   function registerScene(s, group, at) {
     if (str(group) && !isPlanKey(group) && (/^(sn|t)-/.test(group) || (isObj(s.scenes) && isObj(s.scenes[group])))) {
@@ -94,11 +103,17 @@
   // Fight that puts the scene's panel up (state.js fightStart) both spend it here, so a fight never leaves the crew
   // planned for a scene the players see (the GM's chip and the players' screen tell one story).
   // `companions` (#982): which of the planned are the party's companions, as the page knows it
-  function spend(s, key, c, companions, at) {
+  // `keepFighters`: a PC ticked into the fight (running or paused) stays where they stand, so the players' turn order never
+  // goes with a panel the crew row moved (Codex review: a crew chip on a scene that is down, or a second tab's queued
+  // scenePc, then ▶). The page says so beforehand with the crew box's words (stage-crew.js refuse). A Fight's own start
+  // spends without it: the PCs it ticked in are the ones it moves.
+  const fighting = (s) => new Set(isObj(s.fight) && Array.isArray(s.fight.rows) ? s.fight.rows.filter((r) => isObj(r) && r.kind === 'pc' && r.in && str(r.note)).map((r) => r.note) : []);
+  function spend(s, key, c, companions, at, keepFighters = false) {
     if (move && c.pcs.length) {
       const to = { ...placeOfKey(key), title: c.name || '' };
       const comp = Array.isArray(companions) ? companions : null;
-      for (const pc of c.pcs) move(s, { pc, to, ...(comp ? { companion: comp.includes(pc) } : {}) }, at);
+      const held = keepFighters ? fighting(s) : new Set();
+      for (const pc of c.pcs) if (!held.has(pc)) move(s, { pc, to, ...(comp ? { companion: comp.includes(pc) } : {}) }, at);
     }
     c.pcs = [];
   }
@@ -176,7 +191,7 @@
     },
     // A prep scene's package, written whole the first time a tab acts on it (Task 10 review): only when the scene has no
     // entry, so a stale tab's seed never re-adds someone another tab removed, and an empty package still makes the entry.
-    // Hidden people are hidden as they arrive: with the panel already open they never reach the players' screen.
+    // Hidden people are hidden as they arrive, and with the panel already open nobody reaches the players' screen by it.
     sceneSeed(s, a, at) {
       if (!str(a.key)) return;
       if (isObj(s.scenes) && isObj(s.scenes[a.key])) return;
@@ -193,9 +208,13 @@
       }
       // a scene that is already a note: the package seeded is the one saved, so only later edits read as unsaved
       if (str(a.savedTo)) { c.savedTo = a.savedTo; c.savedRev = fingerprint(c); }
+      // the GM's scene data only (Codex review, Critical 1): seeded into a panel already up (a Fight put it up), nobody goes
+      // on the players' screen by it, nor its picture. Whoever the panel does not show is held hidden, as sceneAdd holds one
+      // added while up: only Show reveals them (▶ and ↩ show the unhidden alone), never a rename or any other first edit
       if (!isUp(s, a.key)) return;
-      for (const n of c.people) if (!c.hidden.includes(n)) SH.show(s, { group: a.key, note: n, on: true }, at);
-      if (c.backdrop) { SH.backdrop(s, { group: a.key, note: c.backdrop }, at); SH.placeOff(s, { group: a.key, on: false }, at); }
+      const panel = s.panels[a.key];
+      const on = Array.isArray(panel.people) ? panel.people : [];
+      for (const n of c.people) if (!on.includes(n)) add(c.hidden, n);
     },
     sceneBackdrop(s, a, at) {
       if (!str(a.key)) return;
@@ -252,7 +271,7 @@
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       dropHidden(s, a.key, c, at); // up already, the same: a hidden person is never left on its panel
       if (!c.alone) for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
-      spend(s, a.key, c, a.companions, at);
+      spend(s, a.key, c, a.companions, at, true);
       if (c.backdrop) SH.backdrop(s, { group: a.key, note: c.backdrop }, at);
       keepSwitches(s, a.key, c, at);
     },
@@ -312,6 +331,18 @@
       // the setting's range, 0 to 60 s (the server sets it from the vault on every delete it applies)
       const graceMs = Number.isFinite(a.graceMs) ? Math.min(60000, Math.max(0, a.graceMs)) : Show.GRACE_MS;
       if ((isObj(s.visited) && s.visited[key]) || Show.sceneRan(s, key, at, graceMs)) no('Not deleted: the party has been there tonight; it stays in the record.');
+      // the GM's notes filed under it are not lost with it (review fix): re-filed under no scene, the scene's name kept as
+      // their title so the Log still says where they were typed
+      const named = str(c.name) ? c.name : ((Array.isArray(s.improvised) ? s.improvised.find((i) => isObj(i) && i.key === key) : null) || {}).title;
+      const under = (k) => typeof k === 'string' && (k === key || k.startsWith(`${key}.`));
+      if (Array.isArray(s.jots)) {
+        for (const j of s.jots) {
+          if (!isObj(j) || !(under(j.beat) || under(j.spot))) continue;
+          const title = str(named) ? named : j.title;
+          j.beat = null; j.spot = null;
+          if (str(title)) j.title = title;
+        }
+      }
       delete s.scenes[key];
       if (H) H.unimprovise(s, { key });
     },
@@ -395,5 +426,5 @@
     return out;
   }
 
-  return { STAGE_HANDLERS, spendPlan, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
+  return { STAGE_HANDLERS, spendPlan, beatForFight, fighting, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
 }));

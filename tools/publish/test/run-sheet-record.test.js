@@ -156,6 +156,25 @@ describe('the Table Log writer', () => {
     assert.ok(!g.get('Log').includes('Old Mill'), g.get('Log'));
   });
 
+  it('a deleted scene\'s notes stay in the Log, under the scene\'s name', () => {
+    // review fix: a note filed under a typed scene (selecting is not play) survives the scene's delete
+    let s = run([{ type: 'sceneNew', name: 'The Drowned Rat' }]);
+    const key = Object.keys(s.scenes)[0];
+    s = run([{ type: 'jot', beat: key, text: 'Ada owes the barman 3 crowns', title: 'The Drowned Rat' }], s);
+    s = run([{ type: 'sceneDelete', key }], s);
+    assert.strictEqual(s.jots.length, 1, 'the note survives');
+    assert.strictEqual(s.jots[0].beat, null);
+    assert.ok(!(key in s.scenes));
+    const log = sectionsOf(body(s)).get('Log');
+    assert.match(log, /The Drowned Rat: Ada owes the barman 3 crowns/, log);
+    // a note sent without a title still keeps the scene's name
+    let t = run([{ type: 'sceneNew', name: 'The Old Mill' }]);
+    const k2 = Object.keys(t.scenes)[0];
+    t = run([{ type: 'jot', beat: k2, text: 'the wheel turns' }, { type: 'sceneDelete', key: k2 }], t);
+    assert.match(sectionsOf(body(t)).get('Log'), /The Old Mill: the wheel turns/);
+    assert.strictEqual(sectionsOf(body(t)).get('Changed since play started').trim(), '', 'no orphan beat for a re-filed note');
+  });
+
   it('a table file with no scenes, or an odd one, offers nothing and never throws', () => {
     for (const scenes of [undefined, null, [], 'x', { a: null, b: 5, c: { made: 'table' } }]) {
       const s = fresh();

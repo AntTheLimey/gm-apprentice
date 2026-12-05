@@ -27,7 +27,7 @@
 const path = require('node:path');
 const FM = require('./web/fight-math');
 const { statusesOf } = require('./web/fight');
-const { visibleGroups, backdropInfo, PICTURE } = require('./web/show');
+const { visibleGroups, aloneKeyOf, backdropInfo, PICTURE } = require('./web/show');
 const { deriveLive } = require('../../js/gurps-live');
 
 const PERSON = new Set(['npc', 'creature', 'pc']);
@@ -201,7 +201,12 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // every panel the players see: each group of PCs, and each place the GM put up by itself (#914), less the ones taken
   // off unless the running fight shows on them; every group holding a ticked PC shows the order, not only the groups
   // the fight was started with (proof M2). show.js's visibleGroups is the one rule; the Stage asks it too.
-  const { groups, fightGroups } = visibleGroups(model, st, { fightGroupKeys: FM.fightGroupKeys });
+  const { groups: all, fightGroups } = visibleGroups(model, st, { fightGroupKeys: FM.fightGroupKeys });
+  // Show the place alone (one run sheet spec 2.8, 3.14: the picture full screen for a moment, then back): while a scene up
+  // shows its place alone, that panel is the whole screen, its picture with no faces and no order. Nothing in the state
+  // changes for it, so ↩ gives the screen back as it was. Only ever fewer panels and fewer faces.
+  const aloneKey = aloneKeyOf(st, all.map((g) => g.key));
+  const groups = aloneKey ? all.filter((g) => g.key === aloneKey) : all;
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};
     // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place typed
@@ -232,7 +237,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       const p = person(note);
       if (p) people.push({ name: p.name, pic: p.pic, note });
     }
-    const fighting = order && fightGroups.includes(g.key);
+    const fighting = !aloneKey && order && fightGroups.includes(g.key);
     // the fight's foes on the place panel too (#897 b): a foe's own picture, else one tile per group by its name,
     // counting the ones not Down ("Security Guard ×5"); one that goes by its unseen word as that word (#921, "Someone
     // ×2"); an undetected one is not in the order, so never here
@@ -264,11 +269,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       id: `p${i + 1}`,
       // the GM's PCs or NPCs switch off on this panel (panelPart): those faces leave it, the place stays. The PCs switch is
       // the party's: the companions standing here (#982) go with it
-      pcs: asked.pcsOff === true ? [] : g.pcs.map(pcOut),
+      pcs: aloneKey || asked.pcsOff === true ? [] : g.pcs.map(pcOut),
       // only when a companion stands here and the party is on: a vault with none sends what it sent before
-      ...(party.length && asked.pcsOff !== true ? { party } : {}),
+      ...(party.length && !aloneKey && asked.pcsOff !== true ? { party } : {}),
       // a tile's note is this function's own (D1, one tile per note): never sent
-      people: asked.npcsOff === true ? [] : people.map((x) => ({ name: x.name, pic: x.pic })),
+      people: aloneKey || asked.npcsOff === true ? [] : people.map((x) => ({ name: x.name, pic: x.pic })),
       backdrop: back.backdrop,
       caption: back.caption,
       order: fighting ? { round: order.round, paused: order.paused, title: order.title, rows: order.rows.map((r) => ({ ...r, ...(r.statuses ? { statuses: r.statuses.slice() } : {}),

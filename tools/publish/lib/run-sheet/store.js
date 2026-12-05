@@ -21,7 +21,9 @@ const { runCommand } = require('../run-command');
 
 // `filed` ({ index, at }) is set by the server once it has filed a no-Plan session (Task 7): a page's PUT never changes
 // it, and once it is set the PUT never changes the session's `title` either (renaming a filed note is wrap-up's).
-const SERVER_KEYS = ['recordHash', 'filed'];
+// `aliveAt` is the server's own stamp of its last state write (every Table Log rewrite is followed by one, with its
+// recordHash): after a crash the grace clocks' open spans end there (show.js resumeUp), never at a file's time.
+const SERVER_KEYS = ['recordHash', 'filed', 'aliveAt'];
 const REV_GAP = 1000;
 const LOCK_FRESH_MS = 60 * 1000;
 const SF_DATALESS = 0x40000000;
@@ -115,6 +117,8 @@ function createStore({
   // state again (the server's recordHash), 'failed' when the write did not land (a retry is scheduled).
   function writeNow() {
     if (!dirty) return 'clean';
+    // the server is alive as it writes: stamped on the state itself, never a change of its own (no rev, no new write)
+    cur = { ...cur, aliveAt: now().toISOString() };
     const snapshot = cur;
     const text = `${JSON.stringify(snapshot, null, 1)}\n`;
     try {
@@ -234,12 +238,14 @@ function createStore({
       rev++;
       cur = own(whole, rev, prev.recordHash);
       if (Object.prototype.hasOwnProperty.call(prev, 'filed')) cur.filed = prev.filed; else delete cur.filed;
+      if (Object.prototype.hasOwnProperty.call(prev, 'aliveAt')) cur.aliveAt = prev.aliveAt; else delete cur.aliveAt;
       if (prev.filed && Object.prototype.hasOwnProperty.call(prev, 'title')) cur.title = prev.title;
       changed();
       return { rev };
     },
     // Reduces each action on its own, on the newest state, stamping `at` (the action's own valid time not
-    // in the future, else `now`). One that throws is skipped and named in `rejected`. `rev` bumps once
+    // in the future, else `now`); `now` goes too, as the time it reached the server (the grace time's clock: the players
+    // see what the server holds, never a page's clicks in between). One that throws is skipped and named in `rejected`. `rev` bumps once
     // when anything changed. `base` is not asked for: actions land on whatever the store holds, and an
     // action id already applied changes nothing (5b decision 25).
     apply({ stateId: theirs, actions, reduce, upgrade: up = upgrade, fresh: fr = fresh, now: clock = now } = {}) {
@@ -255,7 +261,7 @@ function createStore({
         const ms = typeof own === 'string' && /^\d{4}-\d\d-\d\dT/.test(own) ? Date.parse(own) : NaN;
         const t = clock();
         const at = Number.isFinite(ms) && ms <= t.getTime() ? new Date(ms).toISOString() : t.toISOString();
-        try { s = reduce(s, action, at); } catch (err) {
+        try { s = reduce(s, action, at, t.toISOString()); } catch (err) {
           rejected.push({ id: action && action.id != null ? action.id : null, type: action && action.type != null ? action.type : null, error: String((err && err.message) || err).split('\n')[0], ...(err && typeof err.say === 'string' && err.say ? { say: err.say } : {}) });
         }
       }

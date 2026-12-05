@@ -137,5 +137,14 @@
       return { crew: crewList().map((p) => { const w = where(p); return { note: p.note, at: w.key, planned: Boolean(w.word), leftAt: p.comp ? null : leftAt(p.note) }; }) };
     },
   });
-  window.StageCrew = { standsAt, inFight, refuse, putBack };
+  // Putting a scene up (▶, or ⤢ on a scene that is down) spends its PC plan, but a PC planned there who is in the fight
+  // stays where they stand (the reducer keeps them: stage-state.js spend): said beforehand with the words above.
+  function sayKept(key) {
+    const st = (S().scenes || {})[key];
+    if (!st || !Array.isArray(st.pcs) || !st.pcs.length || !window.RunSheetStage) return;
+    const held = window.RunSheetStage.fighting(S());
+    const kept = (M().pcs || []).filter((p) => st.pcs.includes(p.note) && held.has(p.note));
+    if (kept.length) refuse(kept);
+  }
+  window.StageCrew = { standsAt, inFight, refuse, putBack, sayKept };
 }());

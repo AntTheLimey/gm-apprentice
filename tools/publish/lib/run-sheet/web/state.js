@@ -6,7 +6,7 @@
 //
 // State is stored against the reader's keys (beat, spot, point, loot, handout), each with the words
 // it had, so an item whose key the Plan later loses can still be shown (an orphan) and re-attached.
-// `rev`, `stateId`, `recordHash` and `filed` belong to the server: `reduce` never touches them. Keys the page
+// `rev`, `stateId`, `recordHash`, `filed` and `aliveAt` belong to the server: `reduce` never touches them. Keys the page
 // does not know pass through `reduce` and `derive` untouched.
 //
 // The fight (plan 5b) lives here too: fight-math.js holds its pure helpers and fight.js its handlers, which
@@ -581,6 +581,8 @@
     if (had || !s.fight || !p || typeof p !== 'object' || typeof p.group !== 'string' || !p.group) return;
     // `p.downs`: the take-downs the page had seen of it; one since (another tab's) keeps it down (Sol review, C1)
     if (!Show.fightMayOpen(s.panels && s.panels[p.group], Number.isInteger(p.downs) ? p.downs : 0)) return;
+    // the scene's beat first, as ▶ registers it: a carried-over scene never up is a panel the players have (Codex review)
+    Stage.beatForFight(s, p.group, a.title, p.place, at);
     Show.SHOW_HANDLERS.openPanel(s, { group: p.group, place: typeof p.place === 'string' && p.place ? p.place : null }, at);
     // the scene is up now: its PC plan is spent as ▶ spends it (stage-state.js spendPlan), so the planned crew stands there
     Stage.spendPlan(s, p.group, p.companions, at);
@@ -675,7 +677,7 @@
 
   // reduce(state, action, at) -> a new state. An action id already in `applied` changes nothing; an
   // unknown action returns the same object.
-  function reduce(state, action, at) {
+  function reduce(state, action, at, received) {
     if (!action || typeof action !== 'object' || !has(HANDLERS, action.type)) return state;
     if (action.id != null && state.applied && state.applied.includes(action.id)) return state;
     // a title once the session is filed is refused: the state is left as it was
@@ -687,8 +689,9 @@
     Stage.settle(state, s);
     // a Fight from a scene: who could be seen there after the start itself (its own panel opened), which its joins ask
     if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.scenePrint = Stage.seenPrint(s, s.fight.scene);
-    // what is on the players' screen now against what was: the clocks the grace time reads (spec 5.8)
-    Show.trackUp(s, at || null);
+    // what is on the players' screen now against what was: the clocks the grace time reads (spec 5.8), from the time the
+    // server got the action when it says (a batch from a page back from a cut shows the players only its end), else `at`
+    Show.trackUp(s, received || at || null);
     if (action.id != null) {
       s.applied = (s.applied || []).concat(action.id).slice(-APPLIED_KEEP);
     }
@@ -697,6 +700,7 @@
     s.stateId = state.stateId;
     s.recordHash = state.recordHash;
     if (has(state, 'filed')) s.filed = state.filed; else delete s.filed;
+    if (has(state, 'aliveAt')) s.aliveAt = state.aliveAt; else delete s.aliveAt;
     return s;
   }
 
@@ -1156,7 +1160,7 @@
     }
 
     const titleOf = (key, saved) => (byKey.get(key) ? byKey.get(key).title : saved || '');
-    const entries = state.jots.map((j, i) => ({ at: j.at, o: i, beatKey: j.beat, beatTitle: j.beat ? titleOf(j.beat, j.title) : '', text: j.text, id: j.id }))
+    const entries = state.jots.map((j, i) => ({ at: j.at, o: i, beatKey: j.beat, beatTitle: j.beat ? titleOf(j.beat, j.title) : (j.title || ''), text: j.text, id: j.id }))
       .concat(state.events.map((e, i) => ({ at: e.at, o: 1e6 + i, beatKey: e.beat, beatTitle: e.beat ? titleOf(e.beat, e.title) : '', text: e.text, ...(e.fight ? { fight: true } : {}), ...(e.tookBack ? { tookBack: true } : {}) })));
     // a long rest passes over anyone at 0 HP, and says so at the time of the rest
     for (const v of vitals) {
@@ -1277,11 +1281,12 @@
     }
 
     // Handouts handed over: those handed over by hand, then every Plan handout, map or picture that stayed up past grace,
-    // once each
+    // then any other picture that did (shown from Find), once each
     const handedOver = Object.entries(state.handouts).map(([key, v]) => ({ key, text: v.text, name: v.name || '', note: v.note }));
     const listed = new Set(handedOver.map((h) => h.note).filter(Boolean));
     for (const h of model.handouts || []) {
-      if (has(state.handouts, h.key) || (h.note && listed.has(h.note))) continue;
+      // handed over already (by hand, or its note): its picture is that handout too, never a second line
+      if (has(state.handouts, h.key) || (h.note && listed.has(h.note))) { if (h.note) listed.add(h.note); if (h.pic) listed.add(h.pic); continue; }
       if (![h.note, h.pic].some((x) => typeof x === 'string' && x && upPastGrace(x))) continue;
       handedOver.push({ key: h.key, text: h.text || '', name: handoutName(h), note: h.note || null });
       if (h.note) listed.add(h.note);
@@ -1291,6 +1296,13 @@
       if (typeof note !== 'string' || !note || listed.has(note) || !upPastGrace(note)) continue;
       listed.add(note);
       handedOver.push({ key: note, text: '', name: /\.md$/i.test(note) ? stem(note) : stem(note).replace(/\.[^./]+$/, ''), note });
+    }
+    // a picture the screen drew that no list offers (shown from Find): the up times know it; past grace and drawn as itself
+    // (upPastGrace's players' view check), once per picture path
+    for (const note of Object.keys(upTimes)) {
+      if (!Show.PICTURE.test(note) || note.includes(Show.OWN_PLACE) || listed.has(note) || !upPastGrace(note)) continue;
+      listed.add(note);
+      handedOver.push({ key: note, text: '', name: stem(note).replace(/\.[^./]+$/, ''), note });
     }
 
     return {

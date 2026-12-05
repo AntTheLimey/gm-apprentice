@@ -39,8 +39,12 @@ describe('End of night per system (spec 5.7)', () => {
 
   it('coc luck uses a House Rules line mentioning Luck', () => {
     const houseRules = '- Firearms jam on 96+.\n### Luck\n- **Luck** recovers 2D10 when you roll over it, after each session.\n- Another Luck line.';
-    const e = endOfNightFor('coc-7e', { houseRules });
+    const e = endOfNightFor('coc-7e', { houseRules, leaks: () => false });
     assert.equal(e.reminders[0].text, 'Luck recovers 2D10 when you roll over it, after each session.');
+    // no secret check given: fail closed, the book's (Codex review, follow-up)
+    assert.equal(endOfNightFor('coc-7e', { houseRules }).reminders[0].text, 'Roll for Luck: roll over your Luck to gain 1D10');
+    // a check that throws: the book's too
+    assert.equal(endOfNightFor('coc-7e', { houseRules, leaks: () => { throw new Error('x'); } }).reminders[0].text, 'Roll for Luck: roll over your Luck to gain 1D10');
     // none mentioning Luck: the book's
     assert.equal(endOfNightFor('coc-7e', { houseRules: '- Firearms jam on 96+.' }).reminders[0].text, 'Roll for Luck: roll over your Luck to gain 1D10');
     // a word that only contains it is no mention
@@ -101,6 +105,35 @@ describe('the model\'s End of night (read.js)', () => {
     const overview = '---\ntype: campaign_overview\n---\n\n## House Rules\n\n<!-- gm-only -->\nLuck GMONLYSENTINEL: secretly 3D10.\n<!-- /gm-only -->\n\n- Firearms jam on 96+.\n';
     const m = readRunSheet(withSystem('coc-7e', overview), PLAN, {});
     assert.equal(m.endOfNight.reminders[0].text, 'Roll for Luck: roll over your Luck to gain 1D10');
+  });
+
+  // Codex review, Critical 2: a Luck line that still names a secret after the site's rewrite (a withheld name as plain words,
+  // a gm_aliases name, a disguised NPC's true name, by a link the rewrite prints as plain text) falls back to the book's
+  // reminder, by the leak gate's own secret-name check
+  it('a Luck line that names a withheld note, a GM alias or a true name gives the book\'s reminder', () => {
+    const LUCK = 'Roll for Luck: roll over your Luck to gain 1D10';
+    const rule = (line) => `---\ntype: campaign_overview\n---\n\n## House Rules\n\n- ${line}\n`;
+    for (const line of ['Luck returns when Hidden Abbot grants a blessing.', 'Luck returns when [[Lucan Truename]] grants a blessing.',
+      'Luck returns when The Pale Courier Two grants a blessing.', 'Luck returns when Lucan Truename grants a blessing.',
+      // `plain` drops `_`: the line as written is checked too
+      'Luck returns when Hidden_Abbot grants a blessing.', 'Luck returns when *Hidden_Abbot* grants a blessing.']) {
+      const m = readRunSheet(withSystem('coc-7e', rule(line)), PLAN, {});
+      assert.equal(m.endOfNight.reminders[0].text, LUCK, line);
+    }
+    // positive control: a public name stays, and the rewritten link to a withheld note is the withheld word
+    assert.equal(readRunSheet(withSystem('coc-7e', rule('Luck returns when Masked Gilt grants a blessing.')), PLAN, {}).endOfNight.reminders[0].text,
+      'Luck returns when Masked Gilt grants a blessing.');
+    const m = readRunSheet(withSystem('coc-7e', rule('Luck returns when [[Hidden Abbot]] grants a blessing.')), PLAN, {});
+    assert.equal(m.endOfNight.reminders[0].text, `Luck returns when ${m.withheldWords.person} grants a blessing.`);
+  });
+
+  it('a Luck line holding a player_site.never_show word gives the book\'s reminder', () => {
+    const vault = withSystem('coc-7e', '---\ntype: campaign_overview\n---\n\n## House Rules\n\n- Luck returns at the Ember Vault after each session.\n');
+    const cfg = path.join(vault, '_meta', 'vault-config.yaml');
+    // positive control: without the word listed the line goes up
+    assert.equal(readRunSheet(vault, PLAN, {}).endOfNight.reminders[0].text, 'Luck returns at the Ember Vault after each session.');
+    fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('player_site:\n', 'player_site:\n  never_show: [Ember Vault]\n'));
+    assert.equal(readRunSheet(vault, PLAN, {}).endOfNight.reminders[0].text, 'Roll for Luck: roll over your Luck to gain 1D10');
   });
 
   it('a GURPS campaign gets the cp box; the fixture\'s D&D the XP box', () => {

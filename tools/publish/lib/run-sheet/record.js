@@ -82,9 +82,12 @@ function render(sections) {
 // stayed on the players' screen that long; the server passes both.
 // `threads`: the server's cached `/api/threads` answer's `threads` (null when none was read tonight: Threads in play then
 // names only the scenes made from a thread, card or clock).
+// `resolve`: the vault index's link resolver (title -> note path), so a thread's bare link names one note (by path).
+// `threadsKept`: the Threads in play tonight lines the Table Log holds now, passed when a threads read failed (`threads`
+// null): they are kept, never erased by a night whose threads could not be read; the lines this state gives join them.
 // `backdropSeen`: the players' view's own decision for a backdrop (players.js backdropJudge), so a picture the screen refuses,
 // or an own place it did not draw (a blank panel), never counts; without it neither a backdrop nor any own place counts.
-function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, graceMs, backdropSeen, threads = null } = {}) {
+function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, graceMs, backdropSeen, threads = null, threadsKept = null, resolve = null } = {}) {
   const d = RS.derive(model, state, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
   const bullets = (items) => items.map((t) => `- ${t}`).join('\n');
   const sec = {};
@@ -222,7 +225,13 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     upPastGrace: d.upPastGrace,
     sceneUp: (k) => SHOW.stayedUp(state, k, now, grace),
     candidates: [...candidates],
+    resolve,
   }));
+  if (!threads && typeof threadsKept === 'string' && threadsKept.trim()) {
+    const kept = threadsKept.split('\n').map((l) => l.trimEnd()).filter((l) => l.trim());
+    const ours = sec[THREADS_IN_PLAY] ? sec[THREADS_IN_PLAY].split('\n') : [];
+    sec[THREADS_IN_PLAY] = [...kept, ...ours.filter((l) => !kept.includes(l))].join('\n');
+  }
   sec[THREAD_MOVES] = bullets(TH.moveLines(state && state.threadMoves));
   sec['Unmasked this session'] = bullets(
     d.unmaskedNow.filter((u) => !u.carried).map((u) => `${link(u.note)} as ${one(u.name)}`)

@@ -1795,6 +1795,36 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'POST', '/api/players/view', { body: {} })).status, 405);
     assert.strictEqual((await req(run.port, 'GET', '/players/nothing-here.js')).text, 'Not found');
   });
+
+  // Ported from the old page's browser tests (retired with the old look, PRENTICE review 6): what the Stage's Show asks
+  // (/api/showable) and what the players' view puts up (players.js) refuse a Plan picture that is a Keeper map's plate and
+  // a GM map; the player map still goes up.
+  it('a Plan picture that is a Keeper map\'s plate: not offered, not showable, never behind a panel', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Room Plate (GM).md'), '---\nname: Room Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[gatehouse-room.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const { model } = (await req(run.port, 'GET', '/api/model')).json;
+    assert.deepStrictEqual(model.showablePics, [], 'the Plan offers it nowhere');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    for (const p of ['_attachments/gatehouse-room.png', 'gatehouse-room.png']) {
+      assert.strictEqual(await ask(p), false, p);
+      assert.strictEqual(await backdropOf(run, p), null, `${p} never behind the panel`);
+    }
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'positive control: a free picture says yes');
+    // and without the plate's map the same picture is the players' to see
+    const plain = await playersRun();
+    assert.strictEqual((await req(plain.port, 'GET', `/api/showable?path=${encodeURIComponent('_attachments/gatehouse-room.png')}`)).json.ok, true, 'positive control');
+  });
+
+  it('a GM map: not showable and never behind a panel; the player map goes up', async () => {
+    const run = await playersRun();
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask('Documents/Map of the Gate (GM).md'), false, 'the GM map');
+    assert.strictEqual(await backdropOf(run, 'Documents/Map of the Gate (GM).md'), null, 'never behind the panel');
+    assert.strictEqual(await ask('Documents/Map of the Gate.md'), true, 'the player map');
+    assert.match(String(await backdropOf(run, 'Documents/Map of the Gate.md')), /^\/players\/pic\/[0-9a-f]{20}$/, 'the player map goes up');
+    assert.strictEqual((await view(run)).panels[0].caption, 'Map of the Gate');
+  });
 });
 
 // #916: POST /api/settings/row-damage-box, the fight rows' type-in box, written as the colours are
@@ -2694,19 +2724,22 @@ describe('sceneDelete is judged by the vault\'s grace time', () => {
     cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: seconds } };
     fs.writeFileSync(cfgPath, YAML.stringify(cfg));
   };
-  const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
-  // a scene from a typed name, up `upFor` seconds a while ago, then down; then the delete the page sends
+  // a scene from a typed name, up `upFor` seconds by the server's clock (its own requests: the up time counts what the
+  // players saw, from the server's receipt), then down; then the delete the page sends
   async function upThenDelete(seconds, upFor, del) {
     const vault = copyOf();
     graceOf(vault, seconds);
-    const run = await start(vault);
+    let clock = Date.now();
+    const run = await start(vault, undefined, { deps: { now: () => new Date(clock) } });
     const key = 'pn-d1-1';
     let r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: 0, clientId: 'd1', actions: [
-      { type: 'sceneNew', id: 'd1-1', name: 'The Old Mill', at: ago(60) },
-      { type: 'sceneUp', id: 'd1-2', key, at: ago(30) },
-      { type: 'sceneDown', id: 'd1-3', key, at: ago(30 - upFor) },
+      { type: 'sceneNew', id: 'd1-1', name: 'The Old Mill' },
+      { type: 'sceneUp', id: 'd1-2', key },
     ] } });
     assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(r.json.rejected, []);
+    clock += upFor * 1000;
+    r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: r.json.rev, clientId: 'd1', actions: [{ type: 'sceneDown', id: 'd1-3', key }] } });
     assert.deepStrictEqual(r.json.rejected, []);
     r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: r.json.rev, clientId: 'd1', actions: [{ type: 'sceneDelete', id: 'd1-4', key, ...del }] } });
     assert.strictEqual(r.status, 200);
@@ -2731,6 +2764,115 @@ describe('sceneDelete is judged by the vault\'s grace time', () => {
     const { key, r } = await upThenDelete(60, 3, { graceMs: 0 });
     assert.deepStrictEqual(r.json.rejected, []);
     assert.strictEqual(r.json.state.scenes[key], undefined);
+  });
+});
+
+// The grace time counts what the players saw (review fix): the up time runs from the server's receipt, so a show and a
+// hide that reach it in one batch (a page back from a cut) count about 0 s whatever their click times; and time with the
+// server stopped never counts (spec 5.8).
+describe('the grace time counts what the players saw', () => {
+  const SHOW = require('../lib/run-sheet/web/show');
+  const key = 'pn-u1-1';
+  const post = (run, base, actions) => req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base, clientId: 'u1', actions } });
+
+  it('a show and a hide in one batch, six seconds apart by the page\'s clock, count nothing', async () => {
+    const vault = copyOf();
+    const clock = Date.now();
+    const run = await start(vault, undefined, { deps: { now: () => new Date(clock) } });
+    const ago = (sec) => new Date(clock - sec * 1000).toISOString();
+    const r = await post(run, 0, [
+      { type: 'sceneNew', id: 'u1-1', name: 'The Old Mill', at: ago(60) },
+      { type: 'sceneUp', id: 'u1-2', key, at: ago(30) },
+      { type: 'sceneDown', id: 'u1-3', key, at: ago(24) },
+    ]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.ok(!SHOW.stayedUp(r.json.state, key, new Date(clock).toISOString()), JSON.stringify(r.json.state.upTimes));
+    // the log keeps the click times
+    assert.ok(r.json.state.scenes[key], 'made');
+  });
+
+  it('a scene left up across a stop and a start counts only the time a server was up', async () => {
+    const vault = copyOf();
+    let clock = Date.now();
+    const deps = { now: () => new Date(clock) };
+    let run = await start(vault, undefined, { deps });
+    let r = await post(run, 0, [{ type: 'sceneNew', id: 'u1-1', name: 'The Old Mill' }, { type: 'sceneUp', id: 'u1-2', key }]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    clock += 1000;
+    await run.close();
+    clock += 3600 * 1000; // the night after
+    run = await start(vault, undefined, { deps });
+    const got = (await req(run.port, 'GET', '/api/state')).json;
+    const iso = () => new Date(clock).toISOString();
+    assert.ok(!SHOW.stayedUp(got.state, key, iso()), JSON.stringify(got.state.upTimes));
+    clock += 1000;
+    r = await post(run, got.rev, [{ type: 'sceneDown', id: 'u1-3', key }]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.ok(!SHOW.stayedUp(r.json.state, key, iso()), JSON.stringify(r.json.state.upTimes));
+    assert.strictEqual(r.json.state.upTimes[key].ms, 2000, 'a second before the stop and one after the start');
+    r = await post(run, r.json.rev, [{ type: 'sceneDelete', id: 'u1-4', key }]);
+    assert.deepStrictEqual(r.json.rejected, [], 'a flick, never played');
+  });
+
+  it('an action that arrives once close has begun is refused: no span reopens after the pause', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    let r = await post(run, 0, [{ type: 'sceneNew', id: 'u2-1', name: 'The Old Mill' }]);
+    const closed = run.close();
+    // sent while the close runs (it waits on the players' door, the threads and any filing before the store closes)
+    r = await post(run, r.json.rev, [{ type: 'sceneUp', id: 'u2-2', key: 'pn-u2-1' }]).catch(() => ({ status: 'refused' }));
+    assert.ok(r.status === 503 || r.status === 'refused', `refused: ${r.status}`);
+    await closed;
+    const saved = JSON.parse(fs.readFileSync(path.join(tableDir(vault), `${run.stateId}.json`), 'utf8'));
+    assert.ok(!Object.values(saved.upTimes || {}).some((e) => e && e.since), JSON.stringify(saved.upTimes));
+  });
+
+  it('a crash keeps the up time to the last write: what the record listed stays listed after the restart', async () => {
+    const YAML = require('yaml');
+    const NOTE = "Chapters/Chapter 1/Props/Ash's Note.md";
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: 1 } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    const notePath = path.join(vault, ...NOTE.split('/'));
+    fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/prop_kind: document(\r?\n)/, 'prop_kind: document$1portrait: "ash-note.png"$1'));
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, '_attachments', 'ash-note.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    let offset = 0;
+    const deps = { now: () => new Date(Date.now() + offset) };
+    const a = await start(vault, undefined, { deps });
+    const { model } = (await req(a.port, 'GET', '/api/model')).json;
+    const gate = model.beats[0];
+    let r = await post(a, 0, [
+      { type: 'move', id: 'c1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
+      { type: 'backdrop', id: 'c1-2', group: gate.key, note: NOTE },
+    ]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    const handed = () => /## Handouts handed over\n\n- \[\[/.test(logLf(vault));
+    await waitFor(handed, 4000);
+    await wait(100);
+    // the files as a power cut leaves them: copied now, put back after a close (which would end the span itself)
+    const stateFile = path.join(tableDir(vault), `${a.stateId}.json`);
+    const logFile = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Table Log.md');
+    const saved = [stateFile, logFile].map((f) => ({ f, text: fs.readFileSync(f), st: fs.statSync(f) }));
+    assert.ok(saved[0].text.includes('"since"'), 'the span is open in the saved state');
+    await a.close();
+    // put back as the crash left them, then touched in the night (a hand edit, a git pull, a sync tool's download time):
+    // the files' times say nothing about when the server last ran; its own stamp does
+    const touched = new Date(Date.now() + 3600 * 1000 - 2000);
+    for (const x of saved) { fs.writeFileSync(x.f, x.text); fs.utimesSync(x.f, touched, touched); }
+    assert.ok(JSON.parse(saved[0].text).aliveAt, 'the server stamped its last write');
+    fs.writeFileSync(path.join(tableDir(vault), `${a.stateId}.lock`), JSON.stringify({ pid: 999999, port: 1 }));
+    offset = 3600 * 1000; // the next night
+    const b = await start(vault, undefined, { deps });
+    const got = (await req(b.port, 'GET', '/api/state')).json;
+    r = await post(b, got.rev, [{ type: 'jot', id: 'c1-3', text: 'the bell rang' }]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    await waitFor(() => logLf(vault).includes('the bell rang'));
+    assert.ok(handed(), `kept:\n${logLf(vault)}`);
+    const ms = r.json.state.upTimes[NOTE].ms;
+    assert.ok(ms >= 1000 && ms < 60000, `up to the last write, never the night between: ${ms}`);
   });
 });
 

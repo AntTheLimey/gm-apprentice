@@ -42,10 +42,11 @@ const { searchVault, pictureFiles, keeperNote } = require('./search');
 const { keeperPictures, pickable, listedPath } = require('./keeper-pictures');
 const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
+const { readTableLog } = require('./table-log');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
 const { forPlayers, backdropJudge } = require('./players');
-const { tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor } = require('./record');
+const { tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor, THREADS_IN_PLAY } = require('./record');
 const { isWithheld } = require('../processor');
 const RS = require('./web/state');
 const SHOW = require('./web/show');
@@ -339,7 +340,15 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       threadsRun = Promise.race([Promise.resolve().then(() => runThreads(threadsCmd)), tooLong]).finally(() => clearTimeout(bound)).then((r) => {
         if (!r || !r.ok) return { threads: null, why: (r && r.why) || 'the threads command failed' };
         try { return { threads: JSON.parse(r.out), at: now().toISOString() }; } catch { return { threads: null, why: 'the threads command did not print JSON' }; }
-      }, (err) => ({ threads: null, why: String((err && err.message) || err) })).then((t) => { if (t.threads) threads = t; threadsRun = null; return t; });
+      }, (err) => ({ threads: null, why: String((err && err.message) || err) })).then((t) => {
+        threadsRun = null;
+        if (!t.threads) return t;
+        // a read that lands after one failed, or that changed: the record is rewritten with it, not only on the next action
+        const changed = !threads || JSON.stringify(threads.threads) !== JSON.stringify(t.threads);
+        threads = t;
+        if (changed && !threadsWait && !closed) writeRecord(lastWritten || store.get().state);
+        return t;
+      });
     }
     return threadsRun;
   };
@@ -455,7 +464,18 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let backdropSeen;
     try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf }); } catch { backdropSeen = undefined; }
     // the campaign's threads as `/api/threads` last read them (spec 5.5: Threads in play tonight); none read yet, none passed
-    return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: graceMsNow(), backdropSeen, threads: threads && threads.threads ? threads.threads : null };
+    const read = threads && threads.threads ? threads.threads : null;
+    return { linkFor: linkFor(idx), resolve: (t) => idx.resolve(t), now: now().toISOString(), graceMs: graceMsNow(), backdropSeen, threads: read, ...(read ? {} : { threadsKept: threadsKeptOf(idx) }) };
+  }
+  // The Threads in play tonight lines the Table Log holds, for a write whose threads could not be read (a restart whose
+  // read failed keeps what an earlier read wrote). Only with a threads command: without one there was never a read.
+  function threadsKeptOf(idx) {
+    if (!Array.isArray(threadsCmd)) return null;
+    try {
+      const rel = logOf(idx);
+      if (!rel) return null;
+      return readTableLog(fs.readFileSync(path.join(vaultRoot, ...rel.split('/')), 'utf8')).sections.get(THREADS_IN_PLAY) || null;
+    } catch { return null; }
   }
 
   // No timers in the state (spec 5.8): the record is written when something happens. So that the last thing put up in a
@@ -572,6 +592,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (fileHash === ours || (state.recordHash && fileHash === state.recordHash) || behind) writeRecord(state);
   }
 
+  // Starts or stops the grace time's clocks on the held state, as one server step (never a page's action).
+  function upClocks(step) {
+    store.apply({ stateId, actions: [{ type: 'upClocks' }], reduce: (s, a, at) => {
+      const t = JSON.parse(JSON.stringify(s));
+      return step(t, at) ? t : s;
+    } });
+  }
+
   const store = createStore({
     file,
     stateId,
@@ -605,6 +633,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   });
   store.load(); // throws code LOCKED for a session another server holds, IN_CLOUD for a state iCloud took off the disk
   savedRev = store.get().rev; // every rev this server hands out is above it
+  // the grace time's clocks run only while a server is up (spec 5.8): what is up restarts its clock now
+  // a crash's open spans end at the old server's own last stamp (`aliveAt`), never a file's time a sync or an edit can move
+  upClocks((s, at) => SHOW.resumeUp(s, at, typeof s.aliveAt === 'string' ? s.aliveAt : null));
   if (store.broken) {
     const rel = path.relative(vaultRoot, store.broken).split(path.sep).join('/');
     notices.push({ kind: 'state-broken', path: rel, text: `The saved state did not read; it is kept at ${rel} and the sheet starts fresh.` });
@@ -1159,6 +1190,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     closing = (async () => {
       clearInterval(ping);
       await playersDoor.stop();
+      // the players' screen stops with the server: an open up time ends now, kept for the record (spec 5.8)
+      try { upClocks(SHOW.pauseUp); } catch (err) { log(`run sheet: could not stop the grace clocks (${String((err && err.message) || err).split('\n')[0]}).`); }
       let saveError = null;
       // A filing running now ends first, so the log it files gets the play it was filed for, and no child is left
       // writing the vault after the sheet has stopped.

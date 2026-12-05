@@ -272,10 +272,15 @@ describe('scene state', () => {
 });
 
 describe('sceneSeed', () => {
-  it('writes the whole package once; a hidden person never reaches an open panel', () => {
+  // Codex review, Critical 1 (was: the seed showed the unhidden on an open panel): seeding is the GM's scene data only;
+  // whoever the open panel does not show is held hidden until the GM shows them
+  it('writes the whole package once; nobody reaches an open panel by it', () => {
     let s = act(fresh(), { type: 'openPanel', group: SPOT1 });
     s = act(s, { type: 'sceneSeed', key: SPOT1, people: [GILT, QUIET], hidden: [QUIET], things: ['Items/Lantern.md'], made: 'prep' });
-    assert.deepEqual(s.panels[SPOT1].people, [GILT], 'hidden stays off the panel');
+    assert.deepEqual(s.panels[SPOT1].people, [], 'nobody goes on the panel by a seed');
+    assert.deepEqual([...s.scenes[SPOT1].hidden].sort(), [GILT, QUIET].sort());
+    s = act(s, { type: 'show', group: SPOT1, note: GILT, on: true });
+    assert.deepEqual(s.panels[SPOT1].people, [GILT], 'Show reveals');
     assert.deepEqual(s.scenes[SPOT1].hidden, [QUIET]);
     assert.deepEqual([...s.scenes[SPOT1].people].sort(), [GILT, QUIET].sort());
     assert.deepEqual(s.scenes[SPOT1].things, ['Items/Lantern.md']);
@@ -650,4 +655,34 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     assert.strictEqual(s.scenes[KEY], undefined);
     assert.strictEqual(s.positions[GILT], undefined);
   });
+});
+
+// Codex review: a paused fight's PC planned for a scene that is down (the crew chip, or a second tab's queued scenePc) is
+// never moved when the scene goes up: the reducer leaves anyone ticked into the fight where they stand.
+describe('putting a scene up never moves a PC the fight holds', () => {
+  const FMx = require('../lib/run-sheet/web/fight-math');
+  const StageX = require('../lib/run-sheet/web/stage-state');
+  const fightAt = (s, key) => {
+    const id = `f${++n}`;
+    const b = FMx.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: key, idBase: id });
+    for (const r of b.rows) if (r.kind === 'pc') r.in = true; // as the Stage's Fight ticks whoever stands there
+    return RS.reduce(s, { id, type: 'fightStart', beat: null, scene: key, scenePrint: StageX.seenPrint(s, key), title: 'Fire', groups: [key], rows: b.rows, thresholds: [] }, now());
+  };
+  for (const paused of [true, false]) {
+    it(paused ? 'paused' : 'running', () => {
+      let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT1, title: HUB.title } });
+      s = act(s, { type: 'move', pc: BEN, to: { beat: HUB.key, spot: SPOT1, title: HUB.title } });
+      s = fightAt(s, SPOT1);
+      assert.ok(s.fight.rows.some((r) => r.kind === 'pc' && r.note === ADA && r.in), 'Ada fights');
+      // Ben is ticked out of the fight: he may go
+      s = act(s, { type: 'fightTick', fight: s.fight.id, row: s.fight.rows.find((r) => r.note === BEN).id, in: false });
+      if (paused) s = act(s, { type: 'fightPause', on: true });
+      s = act(s, { type: 'scenePc', key: SPOT2, pc: ADA, on: true });
+      s = act(s, { type: 'scenePc', key: SPOT2, pc: BEN, on: true });
+      s = act(s, { type: 'sceneUp', key: SPOT2 });
+      assert.equal(s.positions[ADA].spot, SPOT1, 'Ada stays in the fight\'s place');
+      assert.equal(s.positions[BEN].spot, SPOT2, 'Ben, out of the fight, goes');
+      assert.deepEqual(s.scenes[SPOT2].pcs, [], 'the plan is spent');
+    });
+  }
 });
