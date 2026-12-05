@@ -186,6 +186,37 @@ describe('the grace time (spec 5.8)', () => {
     assert.deepStrictEqual(lines(m, 'Contingencies that fired'), [`- ${CONT.title}`]);
   });
 
+  // players.js draws a PC on a beat of one place on the beat's own panel, whatever spot key their position kept
+  it('a beat of one place, a position that kept its place key: the beat\'s place counts, the place note does not', () => {
+    const OTHER = 'Locations/The Other Gate.md';
+    const m = JSON.parse(JSON.stringify(model));
+    const gate = m.beats.find((b) => b.key === GATE.key);
+    assert.strictEqual(gate.spots.length, 1, 'a beat of one place');
+    gate.spots[0].note = OTHER;
+    const s = play([[0, { type: 'move', pc: ADA, to: { beat: GATE.key, spot: gate.spots[0].key, title: GATE.title } }], [60, { type: 'jot', text: 'later' }]]);
+    assert.ok(SHOW.visibleNotes(s).includes(`${GATE.key}#place~`));
+    const d = RS.derive(m, s, { now: sec(60) });
+    assert.strictEqual(d.upPastGrace(GATE.place), true, 'the beat\'s place, as players.js draws it');
+    assert.strictEqual(d.upPastGrace(OTHER), false, 'the spot note was never on the screen');
+    // the beat's panel taken off: nothing of it counts
+    const hidden = play([[0, { type: 'move', pc: ADA, to: { beat: GATE.key, spot: gate.spots[0].key, title: GATE.title } }], [1, { type: 'hideBeat', group: GATE.key }], [60, { type: 'jot', text: 'later' }]]);
+    assert.strictEqual(RS.derive(m, hidden, { now: sec(60) }).upPastGrace(GATE.place), false);
+  });
+
+  it('a Keeper picture put up 60 s is not handed over and is nowhere in the Table Log', () => {
+    const { backdropJudge } = require('../lib/run-sheet/players');
+    const KPIC = 'Pictures/Keeper Plate.png';
+    const m = { ...model, showablePics: [PIC, KPIC] };
+    const keeper = { has: (p) => p === KPIC };
+    const s = play([[0, standAtGate], [10, { type: 'backdrop', group: GATE.key, note: KPIC }], [70, { type: 'backdrop', group: GATE.key, note: PIC }], [80, picDown]]);
+    const text = R.tableLogBody(m, s, { linkFor, now: sec(90), backdropSeen: backdropJudge(m, s, { keeper }) });
+    assert.ok(!text.includes('Keeper Plate'), 'not anywhere');
+    assert.deepStrictEqual(lines(readTableLog(text).sections, 'Handouts handed over'), [`- [[${PIC}]]`], 'the picture the screen drew still counts');
+    // and the screen's own view agrees: it puts nothing up for the Keeper picture
+    const judge = backdropJudge(m, s, { keeper });
+    assert.deepStrictEqual([judge(KPIC), judge(PIC), judge("Chapters/Chapter 1/Props/Ash's Note.md")], [false, true, false]);
+  });
+
   it('with no now, the wall clock: a page\'s derive never counts a thing at once', () => {
     const t = Date.now();
     const s = RS.reduce(play([[0, standAtGate]]), { id: `g-${++n}`, ...picUp }, new Date(t).toISOString());

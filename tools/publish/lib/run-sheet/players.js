@@ -27,7 +27,7 @@
 const path = require('node:path');
 const FM = require('./web/fight-math');
 const { statusesOf } = require('./web/fight');
-const { visibleGroups, backdropInfo } = require('./web/show');
+const { visibleGroups, backdropInfo, PICTURE } = require('./web/show');
 const { deriveLive } = require('../../js/gurps-live');
 
 const PERSON = new Set(['npc', 'creature', 'pc']);
@@ -47,7 +47,6 @@ function layoutOf(n) {
 }
 
 const { pickable } = require('./keeper-pictures');
-const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 
 // forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
 // `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
@@ -433,4 +432,15 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   }
 }
 
-module.exports = { forPlayers, layoutOf };
+// Whether the players' screen draws a backdrop note as itself, by this view's own backdrop(): a picture it would put up (not
+// a Keeper plate, pickable, found) or a note with a picture. One built per state; the record's grace time asks it (spec
+// 5.8), so a picture the screen refuses never counts as handed over. Anything that fails is not seen (fail closed).
+function backdropJudge(model, state, opts = {}) {
+  let seen = null;
+  try { forPlayers(model, state, { ...opts, picId: () => 'x', expose: (x) => { seen = x; } }); } catch { seen = null; }
+  return (note) => {
+    try { const b = seen && seen.backdrop(note); return Boolean(b && b.backdrop); } catch { return false; }
+  };
+}
+
+module.exports = { forPlayers, layoutOf, backdropJudge };

@@ -47,7 +47,7 @@ const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
-const { forPlayers } = require('./players');
+const { forPlayers, backdropJudge } = require('./players');
 const { tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor } = require('./record');
 const { isWithheld } = require('../processor');
 const RS = require('./web/state');
@@ -435,10 +435,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // What every Table Log write passes the writer: the links, the time now and the vault's grace time (spec 5.8: what is
   // put up counts once it has stayed up `vault.run_sheet.counts_after_seconds`). The setting is read each time, so a
   // change reaches the next write; unreadable settings give its default.
-  function logOpts(idx) {
+  // The players' view's own judgement of each backdrop goes with it (players.js backdropJudge: a Keeper plate, an unpickable
+  // or missing picture, a note with no picture are never counted as seen), as the players' screen is built.
+  function logOpts(idx, model, state) {
     let seconds = null;
     try { seconds = runSheetSettings({ vaultPath: vaultRoot, deps: vaultDeps }).countsAfterSeconds; } catch { seconds = null; }
-    return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS };
+    const backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf });
+    return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS, backdropSeen };
   }
 
   // No timers in the state (spec 5.8): the record is written when something happens. So that the last thing put up in a
@@ -461,7 +464,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       const idx = indexNow();
       const rel = logOf(idx);
       const model = lastModel || loadModel().model;
-      const opts = logOpts(idx);
+      const opts = logOpts(idx, model, state);
       regraceLater(state, opts.graceMs);
       if (!rel) {
         // nothing to write yet, or no way to file one: the state is kept. A filing running now writes it when it ends.
@@ -546,7 +549,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const text = fs.readFileSync(path.join(vaultRoot, ...rel.split('/')), 'utf8');
     const fileBody = recordBodyOf(text);
     const fileHash = bodyHash(fileBody);
-    const ourBody = tableLogBody(model, state, logOpts(lastIndex || idx));
+    const ourBody = tableLogBody(model, state, logOpts(lastIndex || idx, model, state));
     const ours = bodyHash(ourBody);
     // An empty skeleton behind a state with content too: a first log write that failed before a stop.
     const behind = isEmptySkeleton(fileBody) && !isEmptySkeleton(ourBody);
@@ -1137,7 +1140,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           idx = indexNow();
           model = lastModel || loadModel().model;
         } catch (err) { json(res, 500, { error: String(err.message).split('\n')[0] }); return; }
-        json(res, 200, { text: tableLogBody(model, store.get().state, logOpts(lastIndex || idx)) });
+        json(res, 200, { text: tableLogBody(model, store.get().state, logOpts(lastIndex || idx, model, store.get().state)) });
       },
     },
     {

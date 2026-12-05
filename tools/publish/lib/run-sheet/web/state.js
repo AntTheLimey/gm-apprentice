@@ -1013,7 +1013,8 @@
 
   // `now` and `graceMs` (spec 5.8): the record's clock and the vault's grace time; what is put up counts only once it has
   // stayed up that long. With no `now` the wall clock is used; with no `graceMs`, the setting's default.
-  function derive(model, state, { now, graceMs = Show.GRACE_MS } = {}) {
+  // `backdropSeen(note)`: the players' view's own judgement of a backdrop (the server passes it); without it, the model's.
+  function derive(model, state, { now, graceMs = Show.GRACE_MS, backdropSeen = null } = {}) {
     const beats = beatsOf(model, state);
     const byKey = new Map(beats.map((b) => [b.key, b]));
     const spotKeys = new Set();
@@ -1189,18 +1190,30 @@
     // backdropSeen). A panel's own place, which the reducer cannot name, is kept as `<key>#place` while the panel shows it
     // with no backdrop, and as `<key>#place|<backdrop>` behind a backdrop (seen only when that backdrop has no picture).
     // A page's derive has no `now`: it gets the wall clock.
+    // The own places as players.js draws them (placeOf): a beat's panel shows the beat's place; a hub place's panel its
+    // note, else the beat's. A beat of one place has no panel of its own place (groupsOf): a PC whose position kept that
+    // place's key stands on the beat's panel, counted by `<beat>#place~` (show.js visibleNotes), never by the spot's note.
     const ownPlace = new Map();
+    const hubSpots = new Set();
     for (const b of beats) {
       if (b.place) ownPlace.set(b.key + Show.OWN_PLACE, b.place);
-      for (const sp of b.spots || []) if (sp.note || b.place) ownPlace.set(sp.key + Show.OWN_PLACE, sp.note || b.place);
+      const hub = (b.spots || []).length > 1;
+      if (!hub && b.place) ownPlace.set(`${b.key}${Show.OWN_PLACE}~`, b.place);
+      if (hub) for (const sp of b.spots) { hubSpots.add(sp.key); if (sp.note || b.place) ownPlace.set(sp.key + Show.OWN_PLACE, sp.note || b.place); }
     }
+    // Whether the players saw a backdrop note as itself: the caller's judgement when it has one (the server passes the
+    // players' view's own, players.js backdrop(): Keeper plates, unpickable or missing pictures and notes with no picture
+    // refused), else the model's rule (show.js backdropSeen).
+    const seenBehind = typeof backdropSeen === 'function' ? backdropSeen : (note) => Show.backdropSeen(model, note);
     const upTimes = state.upTimes && typeof state.upTimes === 'object' ? state.upTimes : {};
     const placeShownBy = (k) => {
       const bar = k.indexOf(`${Show.OWN_PLACE}|`);
       if (bar < 0) return ownPlace.get(k) || null;
-      return Show.backdropSeen(model, k.slice(bar + Show.OWN_PLACE.length + 1)) ? null : ownPlace.get(k.slice(0, bar + Show.OWN_PLACE.length)) || null;
+      return seenBehind(k.slice(bar + Show.OWN_PLACE.length + 1)) ? null : ownPlace.get(k.slice(0, bar + Show.OWN_PLACE.length)) || null;
     };
-    const upPastGrace = (note) => (Show.backdropSeen(model, note) && Show.stayedUp(state, note, now, graceMs))
+    // a note that is a backdrop kind counts as itself only when seen; a person (no backdrop kind) by its own clock
+    const asItself = (note) => (Show.backdropInfo(model, note) || Show.PICTURE.test(note) ? seenBehind(note) : true);
+    const upPastGrace = (note) => (asItself(note) && Show.stayedUp(state, note, now, graceMs))
       || Object.keys(upTimes).some((k) => placeShownBy(k) === note && Show.stayedUp(state, k, now, graceMs));
 
     // Contingencies that fired: the explicit Fire (older states), one whose scene stayed up past grace, or one fought in
@@ -1210,7 +1223,8 @@
     const fired = Object.entries(state.fired).map(([beat, v]) => ({ beat, title: titleOf(beat, v.title) }));
     for (const b of beats) {
       if (!b.contingency || has(state.fired, b.key)) continue;
-      const scenes = [b.key, ...(b.spots || []).map((sp) => sp.key)];
+      // a beat's panel, or a hub place's (a beat of one place has only the beat's panel)
+      const scenes = [b.key, ...(b.spots || []).map((sp) => sp.key).filter((k) => hubSpots.has(k))];
       if (scenes.some((k) => foughtAt.has(k) || Show.stayedUp(state, k, now, graceMs))) fired.push({ beat: b.key, title: b.title });
     }
 

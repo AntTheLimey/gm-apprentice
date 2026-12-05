@@ -303,9 +303,11 @@
     const n = own(m.notes, note) ? m.notes[note] : (own(m.placeNotes, note) ? m.placeNotes[note] : null);
     return n && n.docType !== 'map' && String(n.type || '').toLowerCase() === 'location' ? n : null;
   }
-  // Whether a note put behind a panel is seen as itself: a picture file, or a backdrop note with a picture. players.js puts
-  // the panel's own place (or nothing, Place on panel off) in place of one with no picture: the players never see it.
-  // A note that is no backdrop at all (a person) is not this rule's to refuse.
+  // Whether a note put behind a panel is seen as itself, by the model alone: a picture file, or a backdrop note with a
+  // picture. players.js puts the panel's own place (or nothing, Place on panel off) in place of one with no picture: the
+  // players never see it. A note that is no backdrop at all (a person) is not this rule's to refuse. Which picture files
+  // the players' screen refuses (Keeper plates, unpickable, not found) needs the vault's index: players.js's
+  // backdropJudge gives that judgement, and the server passes it to the record.
   function backdropSeen(model, note) {
     if (typeof note !== 'string' || !note) return false;
     if (PICTURE.test(note)) return true;
@@ -325,7 +327,9 @@
   //   derive counts the one the players saw (backdropSeen);
   // - with no backdrop and Place on panel on, its own place, as `<key>#place` (a Plan beat's, a hub place's or the night's
   //   place beat's: derive maps it from the beat).
-  // Not here: a fight's foe tiles (fight naming is its own, instant).
+  // Not here: a fight's foe tiles (fight naming is its own, instant). players.js also keeps a pictureless backdrop that is
+  // the place a pre-#914 Fight here put behind the panel (`fight.backdrop`, older states only); it is counted as not seen,
+  // the safe way (a place left out of the record, never one added).
   // Keys are note paths, panel keys (a beat key, or `<beat>.spot.<hash>`) and `#place` tokens, which never clash.
   const OWN_PLACE = '#place';
   function visibleNotes(s) {
@@ -351,6 +355,17 @@
       if (back) out.add(back);
       if (panel && panel.placeOff === true) continue;
       out.add(back ? `${key}${OWN_PLACE}|${back}` : key + OWN_PLACE);
+    }
+    // A PC whose position kept a place's key (`spot`) stands on that place's panel only in a hub; in a beat of one place
+    // players.js draws them on the beat's own panel (groupsOf's standsAt), which the reducer cannot tell from the state.
+    // So the beat's own place is kept as well, as `<beat>#place~`, while that panel is not taken off and shows its place
+    // (no backdrop, Place on panel on); derive counts it only for a beat that is no hub, and a hub place's token only for
+    // a hub. A beat panel already up counts by its own `<beat>#place` above.
+    for (const [, p] of placed) {
+      if (p.companion || typeof p.spot !== 'string' || !p.spot || p.spot === p.beat || typeof p.beat !== 'string') continue;
+      const b = isObj(panels[p.beat]) ? panels[p.beat] : null;
+      if (out.has(p.beat) || (b && (b.hidden === true || b.allOff === true || b.placeOff === true || (typeof b.backdrop === 'string' && b.backdrop)))) continue;
+      out.add(`${p.beat}${OWN_PLACE}~`);
     }
     return [...out];
   }
@@ -399,5 +414,5 @@
     }
   }
 
-  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, backdropInfo, backdropSeen, SHOW_HANDLERS };
+  return { groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, backdropSeen, SHOW_HANDLERS };
 }));
