@@ -3982,6 +3982,7 @@ TABLE_LOG_SECTIONS: tuple[str, ...] = (
     "Tried and missed", "Overtaken", "Reached but not landed",
     "Not reached", "Changed since play started",
     "Contingencies that fired", "Improvised beats", "Places the party went",
+    "Threads in play tonight", "Thread moves",
     "Unmasked this session", "Sides set", "Handouts handed over",
     "Scenes made at the table, not saved", "Log", "Loot",
     "Vitals at the end", "Advancement",

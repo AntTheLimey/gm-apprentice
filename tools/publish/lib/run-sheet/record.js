@@ -1,5 +1,5 @@
 'use strict';
-// The Table Log writer: the 19-section body a session's state renders to, and the rewrite of a Table
+// The Table Log writer: the 21-section body a session's state renders to, and the rewrite of a Table
 // Log note around it (skills/shared/session-document-chain.md §3c; the reader is table-log.js).
 // Pure: it reads no file and no clock. The server (step 7) decides when to write and what to keep aside.
 
@@ -9,6 +9,7 @@ const RS = require('./web/state');
 const SHOW = require('./web/show');
 const FM = require('./web/fight-math');
 const { fingerprint } = require('./web/stage-state');
+const TH = require('./web/threads');
 const { fenceMask } = require('./plan-text');
 const { vitalsColumns } = require('../shared-lists');
 
@@ -17,6 +18,11 @@ const SIDES_SET = 'Sides set';
 // every known place a PC stood at tonight, linked, in order of first arrival (Task 13 proof: Ant's ruling, a place the
 // players go to becomes visible and published; reveal_scan reads this section)
 const PLACES_WENT = 'Places the party went';
+// The campaign's threads (spec 5.5): those whose people or place stayed on the players' screen past the grace time, or
+// whose "+ Make it a scene" scene did (a hint for wrap-up, never proof), and the GM's Close / Park / Wake clicks, which
+// wrap-up writes to the thread lists.
+const THREADS_IN_PLAY = 'Threads in play tonight';
+const THREAD_MOVES = 'Thread moves';
 // The Stage's scenes made at the table that the GM never saved to the vault; wrap-up offers them as Scene notes.
 const UNSAVED_SCENES = 'Scenes made at the table, not saved';
 // The same list as `TABLE_LOG_SECTIONS` in skills/shared/scripts/vault_write.py; a test compares the two.
@@ -25,7 +31,7 @@ const TABLE_LOG_SECTIONS = [
   'Last placed at the table', 'Last scene up', 'Points landed',
   'Tried and missed', 'Overtaken', 'Reached but not landed',
   'Not reached', 'Changed since play started',
-  'Contingencies that fired', 'Improvised beats', PLACES_WENT,
+  'Contingencies that fired', 'Improvised beats', PLACES_WENT, THREADS_IN_PLAY, THREAD_MOVES,
   'Unmasked this session', SIDES_SET, 'Handouts handed over', UNSAVED_SCENES, 'Log', 'Loot',
   'Vitals at the end', 'Advancement',
 ];
@@ -74,9 +80,11 @@ function render(sections) {
 // `now` and `graceMs` (spec 5.8, flicking isn't an event): the time it is written and the vault's grace time
 // (`vault.run_sheet.counts_after_seconds`). A place, handout, map, picture or contingency put up counts only once it has
 // stayed on the players' screen that long; the server passes both.
+// `threads`: the server's cached `/api/threads` answer's `threads` (null when none was read tonight: Threads in play then
+// names only the scenes made from a thread, card or clock).
 // `backdropSeen`: the players' view's own decision for a backdrop (players.js backdropJudge), so a picture the screen refuses,
 // or an own place it did not draw (a blank panel), never counts; without it neither a backdrop nor any own place counts.
-function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, graceMs, backdropSeen } = {}) {
+function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, graceMs, backdropSeen, threads = null } = {}) {
   const d = RS.derive(model, state, { now, backdropSeen, ...(graceMs !== undefined ? { graceMs } : {}) });
   const bullets = (items) => items.map((t) => `- ${t}`).join('\n');
   const sec = {};
@@ -196,6 +204,17 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   went.sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
   const wentSeen = new Set();
   sec[PLACES_WENT] = bullets(went.filter((x) => !wentSeen.has(x.note) && wentSeen.add(x.note)).map((x) => placeLink(x.note)));
+  // the notes that may have been up: every note the screen clock knows, and every place a panel could have shown
+  const candidates = new Set(Object.keys((state && state.upTimes) || {}).filter((k) => !k.includes('#')));
+  for (const b of d.beats) for (const n of [b.place, ...(b.spots || []).map((sp) => sp && sp.note)]) if (typeof n === 'string' && n) candidates.add(n);
+  for (const sc of scenesOf(state)) if (sc && typeof sc.place === 'string' && sc.place) candidates.add(sc.place);
+  for (const i of d.improvised) if (i && typeof i.place === 'string' && i.place) candidates.add(i.place);
+  sec[THREADS_IN_PLAY] = bullets(TH.inPlay(threads, state, {
+    upPastGrace: d.upPastGrace,
+    sceneUp: (k) => SHOW.stayedUp(state, k, now, graceMs !== undefined ? graceMs : SHOW.GRACE_MS),
+    candidates: [...candidates],
+  }));
+  sec[THREAD_MOVES] = bullets(TH.moveLines(state && state.threadMoves));
   sec['Unmasked this session'] = bullets(
     d.unmaskedNow.filter((u) => !u.carried).map((u) => `${link(u.note)} as ${one(u.name)}`)
       .concat(d.maskedAgain.map((u) => `${link(u.note)} masked again`)),
@@ -259,6 +278,8 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   return render(TABLE_LOG_SECTIONS.map((title) => ({ title, text: sec[title] || '' })));
 }
 
+const scenesOf = (state) => (state && state.scenes && typeof state.scenes === 'object' && !Array.isArray(state.scenes) ? Object.values(state.scenes) : []);
+
 // A section's text without the blank lines round it; a first line's indent is kept (an indented
 // code block or a nested bullet means something).
 const unpad = (text) => text.replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '');
@@ -285,8 +306,8 @@ function isTableLog(fileText) {
   return !!m && /^type:\s*["']?session-table-log["']?\s*$/m.test(m[1]);
 }
 
-// The note with its 19 sections replaced by `body`: the frontmatter, everything above the first `##`
-// and any `##` section that is not one of the 19 (kept after Advancement, in order) stay as they are.
+// The note with its 21 sections replaced by `body`: the frontmatter, everything above the first `##`
+// and any `##` section that is not one of the 21 (kept after Advancement, in order) stay as they are.
 function rewriteTableLog(fileText, body) {
   if (!isTableLog(fileText)) {
     const e = new Error('not a Table Log note (type: session-table-log): not written');
@@ -301,7 +322,7 @@ function rewriteTableLog(fileText, body) {
   return crlf ? out.replace(/\n/g, '\r\n') : out;
 }
 
-// The file's 19-section body, normalised: LF, trimmed, in file order. What a hash is taken over. An old heading is
+// The file's 21-section body, normalised: LF, trimmed, in file order. What a hash is taken over. An old heading is
 // still part of the body, as written, so a log written before the rename hashes as the server last wrote it.
 function recordBodyOf(fileText) {
   return render(split(fileText).sections.filter((s) => TITLES.has(low(s.title)) || OLD_TITLES.has(low(s.title)))).trim();
@@ -331,4 +352,4 @@ function needsBackup(fileText, recordHash) {
   return bodyHash(b) !== recordHash;
 }
 
-module.exports = { TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, worthFiling, needsBackup, linkFor, timeOf: localTime };
+module.exports = { TABLE_LOG_SECTIONS, OLD_HEADINGS, SIDES_SET, PLACES_WENT, THREADS_IN_PLAY, THREAD_MOVES, NEW_PLACE, tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, isEmptySkeleton, worthFiling, needsBackup, linkFor, timeOf: localTime };

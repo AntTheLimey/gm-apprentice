@@ -1,0 +1,230 @@
+'use strict';
+// Threads on the run sheet (one run sheet spec 5.5, 5.1), in a real browser against the real server, by real input only
+// (helpers/cdp.js held clicks), never dispatchEvent or .click(). The threads command's answer is a fixed one naming the
+// record fixture's people and places (and a thread the record's cards already show), as `gma table --threads-cmd` gives it.
+// - a Plan session: Threads is the last section, folded to one line with its counts;
+// - a session from the record: Threads leads the left column, open, the record's cards first, ranked by where the crew
+//   stands now (they re-rank as a PC moves), the thread lists after without any thread a card shows;
+// - Park moves a thread to dormant, marked, with Undo; a card has + Make it a scene and never Close / Park / Wake;
+// - + Make it a scene makes and selects a scene with the card's place and people; Threads here lists the scene's threads
+//   and a link in one opens its note; the clock card leads Tonight and makes its scene at its place.
+const { describe, it, after } = require('node:test');
+const assert = require('node:assert');
+const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
+const { browserSkip } = require('./helpers/browser');
+const { withPage } = require('./helpers/cdp');
+const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
+const { copyRecordFixture } = require('./helpers/record-fixture');
+
+const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
+const TP = `(${PROBE}).threads`;
+const q = (v) => JSON.stringify(v);
+const ODALYS = 'Characters/NPCs/Odalys Venn.md';
+const PELL = 'Characters/PCs/Pell Rowan.md';
+const FESTIVAL = 'Locations/Harbour Festival Grounds.md';
+const CARD_ODALYS = '014ce43b9b45';
+const CARD_HARL = '210a7921373a';
+const ODALYS_TEXT = 'What does [[Odalys Venn]] owe the guild?';
+
+const RECORD_THREADS = {
+  current: 15,
+  shared: [
+    // the record's "Unsigned notes" card shows this one: it is left out of the lists
+    { text: 'someone keeps slipping the crew notes with no name on them', hidden: false, party: true, involves: [], age: 1, stale: false },
+    { text: ODALYS_TEXT, hidden: false, party: false, involves: [], age: 3, stale: true },
+    { text: 'The festival lamps at [[Harbour Festival Grounds]]', hidden: false, party: true, involves: [], age: 1, stale: false },
+  ],
+  pcs: [{ pc: PELL, name: 'Pell Rowan', threads: [{ text: 'Get the page back from [[Harl Brannock]]', hidden: false, age: 1, stale: false }] }],
+  dormant: [{ text: 'The drowned bell of [[Dock Row]]', hidden: false, involves: [], since: 'Session 9' }],
+  unlisted: [],
+};
+const PLAN_THREADS = {
+  current: 2,
+  shared: [
+    { text: 'Who rang the bell?', hidden: false, party: true, involves: [], age: 1, stale: false },
+    { text: 'The road north closes', hidden: false, party: true, involves: [], age: 4, stale: true },
+  ],
+  pcs: [{ pc: 'Characters/PCs/Ada Moss.md', name: 'Ada Moss', threads: [{ text: 'Find her brother', hidden: false, age: 1, stale: false }] }],
+  dormant: [],
+  unlisted: [],
+};
+
+const made = [];
+const servers = [];
+after(async () => {
+  for (const t of servers) { try { await t.close(); } catch { /* closed already */ } }
+  for (const d of made) removeFixture(d);
+});
+
+async function start(which) {
+  let t;
+  const threadsCmd = ['gma', 'session-context', '--threads', '--json'];
+  if (which === 'record') {
+    const vault = copyRecordFixture();
+    made.push(vault);
+    const session = pickSession(listSessions(vault), null, vault).session;
+    const { file, stateId } = stateFileFor(vault, session);
+    t = createTableServer({ vaultPath: vault, session, stateFile: file, stateId, threadsCmd,
+      deps: { delayMs: 20, log: () => {}, runThreads: async () => ({ ok: true, out: JSON.stringify(RECORD_THREADS) }) } });
+  } else {
+    const vault = copyFixture('run-sheet-app');
+    made.push(vault);
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    t = createTableServer({ vaultPath: vault, session: picked.session, party: ['Characters/PCs/Ada Moss.md', 'Characters/PCs/Ben Hart.md'], threadsCmd,
+      deps: { delayMs: 20, log: () => {}, runThreads: async () => ({ ok: true, out: JSON.stringify(PLAN_THREADS) }) } });
+  }
+  const port = await listenLocal(t.server, 0);
+  servers.push(t);
+  const base = `http://127.0.0.1:${port}`;
+  return { ...t, base, model: (await (await fetch(`${base}/api/model`)).json()).model };
+}
+const state = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
+const ready = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.ready && p.saved === "Saved" && p.threads && p.threads.loaded && p; })()`);
+const settled = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.pending === 0 && p.saved === "Saved" && p; })()`);
+async function tap(page, sel) {
+  const r = await page.click(sel);
+  assert.ok(r.inView && r.hit, `click ${sel}: ${q(r)}`);
+}
+async function open(page, run) {
+  await page.goto(`${run.base}/?probe=1`);
+  return ready(page);
+}
+const idOf = (list, text) => require('../lib/run-sheet/web/threads').threadId(list, text);
+
+describe('threads on the run sheet', { skip: browserSkip() }, () => {
+  it('a Plan session folds Threads to one line with counts', async () => {
+    const run = await start('plan');
+    await withPage({}, async (page) => {
+      const p = await open(page, run);
+      assert.deepStrictEqual(p.errors, []);
+      assert.deepStrictEqual(p.threads.left, ['find', 'pins', 'scenes', 'handouts', 'crew', 'threads']);
+      assert.strictEqual(p.threads.open, false, 'folded');
+      assert.strictEqual(p.threads.line, 'Threads · 3 · 1 quiet');
+      await tap(page, '#threadsSum');
+      await page.waitFor(`${TP}.open === true && ${TP}.rows.length === 3`);
+      const text = await page.evaluate('document.getElementById("threads").textContent');
+      assert.match(text, /Shared/);
+      assert.match(text, /Ada Moss/);
+      assert.match(text, /quiet for 4 sessions/);
+    });
+  });
+
+  it('a record session leads the left column with Threads, cards first, ranked by the crew\'s place', async () => {
+    const run = await start('record');
+    await withPage({}, async (page) => {
+      const p = await open(page, run);
+      assert.deepStrictEqual(p.errors, []);
+      assert.deepStrictEqual(p.threads.left, ['find', 'pins', 'threads', 'scenes', 'handouts', 'crew']);
+      assert.strictEqual(p.threads.open, true);
+      // the record has the crew at the Salt Inn: Odalys (there) and Harl (Dock Row, the same district) are here
+      assert.strictEqual(p.threads.where, 'Locations/The Salt Inn.md');
+      assert.deepStrictEqual(p.threads.cards.slice(0, 2).sort(), [CARD_ODALYS, CARD_HARL].sort());
+      // the cards come before any thread, and the thread a card shows is not listed again
+      const firstThread = await page.evaluate('(() => { const all = Array.from(document.querySelectorAll("#threads [data-card], #threads [data-thread]")); return all.findIndex((e) => e.dataset.thread); })()');
+      assert.strictEqual(firstThread, p.threads.cards.length);
+      assert.ok(!p.threads.rows.includes(idOf('shared', RECORD_THREADS.shared[0].text)), 'a card already shows it');
+      assert.ok(p.threads.rows.includes(idOf('shared', ODALYS_TEXT)));
+      // Pell goes to Marrow Market (another city): the cards re-rank
+      await page.choose('#sceneNew', 'Marrow Market');
+      await tap(page, '#sceneNewGo');
+      await page.waitFor(`!!document.querySelector(${q(`#detail [data-crew=${q(PELL)}]`)})`);
+      await tap(page, `#detail [data-crew=${q(PELL)}]`);
+      await tap(page, '#dUp');
+      await page.waitFor(`${TP}.where === "Locations/Marrow Market.md"`);
+      const after = (await page.evaluate(PROBE)).threads.cards;
+      assert.notDeepStrictEqual(after.slice(0, 2).sort(), [CARD_ODALYS, CARD_HARL].sort(), `re-ranked: ${q(after)}`);
+      assert.deepStrictEqual(after.slice(-2).sort(), [CARD_ODALYS, CARD_HARL].sort(), 'Odalys and Harl are elsewhere now');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('Park moves the thread to dormant with Undo', async () => {
+    const run = await start('record');
+    const id = idOf('shared', ODALYS_TEXT);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `#threads [data-thmove="park"][data-th="${id}"]`);
+      await page.waitFor(`!!document.querySelector('#threads details[data-thfold="dormant"][open] [data-thread="${id}"].moved')`);
+      assert.match(await page.evaluate(`document.querySelector('[data-thread="${id}"]').textContent`), /Parked/);
+      await settled(page);
+      const st = await state(run);
+      assert.deepStrictEqual({ ...st.threadMoves[id], at: undefined }, { list: 'shared', text: ODALYS_TEXT, move: 'park', at: undefined });
+      await tap(page, `#threads [data-thmove="undo"][data-th="${id}"]`);
+      await page.waitFor(`!document.querySelector('#threads details[data-thfold="dormant"] [data-thread="${id}"]') && !!document.querySelector('#threads [data-thread="${id}"]:not(.moved)')`);
+      await settled(page);
+      assert.deepStrictEqual((await state(run)).threadMoves, {});
+    });
+  });
+
+  it('an NPC follow-up card has Make it a scene and no Close', async () => {
+    const run = await start('record');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const card = `#threads [data-card="${CARD_HARL}"]`;
+      assert.match(await page.evaluate(`document.querySelector('${card}').textContent`), /NPCs Needing Follow-Up/);
+      assert.ok(await page.evaluate(`!!document.querySelector('${card} [data-thcard]')`));
+      assert.strictEqual(await page.evaluate(`document.querySelectorAll('${card} [data-thmove]').length`), 0);
+      assert.doesNotMatch(await page.evaluate(`document.querySelector('${card}').textContent`), /Close|Park|Wake/);
+    });
+  });
+
+  it('Make it a scene makes and selects a scene with the card\'s place and people', async () => {
+    const run = await start('record');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `#threads [data-card="${CARD_ODALYS}"] [data-thcard]`);
+      const key = `tm-${CARD_ODALYS}`;
+      await page.waitFor(`(${PROBE}).scenes.sel === ${q(key)}`);
+      await settled(page);
+      const sc = (await state(run)).scenes[key];
+      assert.deepStrictEqual(sc.people, [ODALYS]);
+      assert.strictEqual(sc.made, 'table');
+      assert.strictEqual(sc.name, 'Odalys Venn');
+      assert.strictEqual(sc.from.kind, 'card');
+      assert.strictEqual(sc.from.id, CARD_ODALYS);
+      // a second click opens the same scene again, no second one
+      await tap(page, `#threads [data-card="${CARD_ODALYS}"] [data-thcard]`);
+      await settled(page);
+      assert.strictEqual(Object.keys((await state(run)).scenes).filter((k) => k.startsWith('tm-')).length, 1);
+      // nothing went up
+      assert.ok(!((await state(run)).panels || {})[key]);
+    });
+  });
+
+  it('Threads here shows the scene\'s threads and opens a note on a click', async () => {
+    const run = await start('record');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `#threads [data-card="${CARD_ODALYS}"] [data-thcard]`);
+      await page.waitFor('!!document.getElementById("dThreads")');
+      const here = (await page.evaluate(PROBE)).threads.here;
+      assert.deepStrictEqual(here, [idOf('shared', ODALYS_TEXT)]);
+      assert.match(await page.evaluate('document.getElementById("dThreads").textContent'), /quiet for 3 sessions/);
+      await tap(page, `#dThreads a[data-note=${q(ODALYS)}]`);
+      await page.waitFor(`((${PROBE}).find.open || {}).path === ${q(ODALYS)}`);
+      // Pell placed here brings his own thread, marked with him
+      await tap(page, `#detail [data-crew=${q(PELL)}]`);
+      await page.waitFor(`${TP}.here.length === 2`);
+      assert.match(await page.evaluate('document.getElementById("dThreads").textContent'), /Get the page back from Harl Brannock\s*Pell Rowan/);
+    });
+  });
+
+  it('the clock card leads Tonight on a record session', async () => {
+    const run = await start('record');
+    await withPage({}, async (page) => {
+      const p = await open(page, run);
+      assert.strictEqual(p.tonight.titles[0], 'The clock ticking now');
+      assert.ok(!p.tonight.titles.includes('Odalys Venn'), `the cards left Tonight: ${q(p.tonight.titles)}`);
+      await tap(page, '#cards [data-thclock]');
+      await page.waitFor(`String((${PROBE}).scenes.sel).startsWith("tm-clock")`);
+      await settled(page);
+      const key = (await page.evaluate(PROBE)).scenes.sel;
+      const sc = (await state(run)).scenes[key];
+      assert.strictEqual(sc.place, FESTIVAL);
+      assert.deepStrictEqual(sc.people.sort(), ['Characters/NPCs/Harl Brannock.md', ODALYS].sort());
+      assert.strictEqual(sc.from.kind, 'clock');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+});

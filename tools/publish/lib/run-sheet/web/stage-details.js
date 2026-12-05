@@ -325,7 +325,9 @@
     else {
       const v = view(key);
       const current = v.pictureOff ? null : v.backdrop || v.place || null;
-      h = (v.up ? '' : preview(v, current)) + header(v) + behindRow(v, current) + crewRow(v) + inScene(v) + pointsBlock(v) + prepText(v);
+      // Threads here (spec 5.5) under Points to land: stage-threads.js draws it
+      const threadsHere = window.StageThreads && window.StageThreads.hereHtml ? window.StageThreads.hereHtml(v) : '';
+      h = (v.up ? '' : preview(v, current)) + header(v) + behindRow(v, current) + crewRow(v) + inScene(v) + pointsBlock(v) + threadsHere + prepText(v);
     }
     if (el.dataset.drawn === h) return;
     const f = document.activeElement;

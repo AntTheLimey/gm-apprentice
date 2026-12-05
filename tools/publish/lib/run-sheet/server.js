@@ -437,7 +437,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     // a judge that cannot be built never stops the write: without one, derive counts no backdrop (it errs safe)
     let backdropSeen;
     try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf }); } catch { backdropSeen = undefined; }
-    return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS, backdropSeen };
+    // the campaign's threads as `/api/threads` last read them (spec 5.5: Threads in play tonight); none read yet, none passed
+    return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS, backdropSeen, threads: threads && threads.threads ? threads.threads : null };
   }
 
   // No timers in the state (spec 5.8): the record is written when something happens. So that the last thing put up in a

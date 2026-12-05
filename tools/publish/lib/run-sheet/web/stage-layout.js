@@ -100,15 +100,43 @@
     // double-click puts the divider back where it started
     split.addEventListener('dblclick', () => { document.documentElement.style.removeProperty('--top'); delete L.split; keep(); });
 
-    const shut = new Set(Array.isArray(L.shut) ? L.shut.filter((x) => typeof x === 'string') : []);
+    shut = new Set(Array.isArray(L.shut) ? L.shut.filter((x) => typeof x === 'string') : []);
+    opened = new Set(Array.isArray(L.opened) ? L.opened.filter((x) => typeof x === 'string') : []);
     for (const d of document.querySelectorAll('details.sec[data-sec]')) {
       if (shut.has(d.dataset.sec)) d.open = false;
       d.addEventListener('toggle', () => {
-        if (d.open) shut.delete(d.dataset.sec); else shut.add(d.dataset.sec);
+        // a fold the page set itself (startOpen) is not the GM's choice
+        if (d.dataset.auto === String(d.open)) { delete d.dataset.auto; return; }
+        delete d.dataset.auto;
+        const sec = d.dataset.sec;
+        if (d.open) { shut.delete(sec); opened.add(sec); } else { shut.add(sec); opened.delete(sec); }
         L.shut = [...shut];
+        L.opened = [...opened];
         keep();
       });
     }
+  }
+  let shut = new Set();
+  let opened = new Set();
+
+  // The left column's sections in the order a layout gives them (spec 5.1: a Plan session and one from the record order
+  // them differently), by their `data-sec`; the drag handle stays last.
+  function order(secs) {
+    const left = $('#left');
+    if (!left) return;
+    const grip = $('#lgrip');
+    for (const name of secs) {
+      const d = left.querySelector(`:scope > details.sec[data-sec="${name}"]`);
+      if (d) left.insertBefore(d, grip);
+    }
+  }
+  // A section's fold as the layout starts it, unless the GM folded or opened it himself in this browser.
+  function startOpen(sec, open) {
+    if (shut.has(sec) || opened.has(sec)) return;
+    const d = document.querySelector(`details.sec[data-sec="${sec}"]`);
+    if (!d || d.open === open) return;
+    d.dataset.auto = String(open);
+    d.open = open;
   }
 
   // what the layout is now, for the page's probe (tests only)
@@ -126,5 +154,5 @@
   function getPart(name) { const v = L[name]; return v && typeof v === 'object' && !Array.isArray(v) ? v : null; }
   function setPart(name, value) { if (value == null) delete L[name]; else L[name] = value; keep(); }
 
-  window.StageLayout = { init, probe, KEY, getPart, setPart };
+  window.StageLayout = { init, probe, KEY, getPart, setPart, order, startOpen };
 }());

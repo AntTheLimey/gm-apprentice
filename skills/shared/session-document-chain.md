@@ -216,23 +216,32 @@ Every section is a bulleted list (links where a note exists) except
 11. `Places the party went`: one `- [[Place]]` per known place a PC
     stood at tonight, in order of first arrival (a Plan beat's place, a
     hub spot's note, or a known place moved to)
-12. `Unmasked this session`
-13. `Sides set`: bullets, `- [[Note]]: foe`, `ally` or `neutral`; a side
+12. `Threads in play tonight`: one bullet per campaign thread whose
+    linked people or place stayed on the players' screen past the grace
+    time, or whose scene made with "+ Make it a scene" did:
+    `- <thread text> (<list>)`. A hint for ageing and weaving threads,
+    never proof
+13. `Thread moves`: the GM's clicks on a thread, for wrap-up to write to
+    the thread lists with the Wrap-Up: `- Closed: <text> (<list>)`,
+    `- Parked: <text> (<list>)`, `- Woke: <text> (<list>)`; `<list>` is
+    `shared`, `dormant` or the PC's name
+14. `Unmasked this session`
+15. `Sides set`: bullets, `- [[Note]]: foe`, `ally` or `neutral`; a side
     the GM set that every copy of the note shared
-14. `Handouts handed over`
-15. `Scenes made at the table, not saved`: one bullet a scene made at the
+16. `Handouts handed over`
+17. `Scenes made at the table, not saved`: one bullet a scene made at the
     table (`made: table`) and never saved to the vault, with its package:
     place, people (`(hidden)` marked), PCs placed, things, backdrop
-16. `Log`: bullets, `- HH:MM text`
-17. `Loot`: bullets, `- [[Item]] to [[Who]]`
-18. `Vitals at the end`: a table `| Who | HP | Conditions |`, with the
+18. `Log`: bullets, `- HH:MM text`
+19. `Loot`: bullets, `- [[Item]] to [[Who]]`
+20. `Vitals at the end`: a table `| Who | HP | Conditions |`, with the
     columns the system's `game_systems` entry lists under
     `run_sheet.vitals` (Call of Cthulhu: `| Who | HP | MP | SAN | Luck |
     Conditions |`; GURPS: `| Who | HP | FP | Conditions |`); the Who cell
     is a bare wikilink (`[[Name]]`, no pipe: Obsidian's table rule) and
     the HP cell is `current/max` or `current`. MP and FP are
     `current/max`; SAN and Luck are bare numbers
-19. `Advancement`
+21. `Advancement`
 
 How the run sheet writes them: `Log` is `- HH:MM Beat title: text`, or
 `- HH:MM text` with no beat; `Last placed at the table` is `- [[PC]]:

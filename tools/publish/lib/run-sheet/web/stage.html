@@ -21,13 +21,14 @@
 </header>
 <div class="notes-bar" id="notices" role="status" aria-live="polite"></div>
 <div class="grid3" id="grid">
-  <aside class="col left" id="left" aria-label="Find, scenes and the crew">
+  <aside class="col left" id="left" aria-label="Find, scenes, the crew and threads">
     <div class="colhead"><span class="lab">The table</span><button type="button" class="fold" id="lfold" title="Fold this column" aria-label="Fold the left column">⟨</button></div>
     <details class="sec" data-sec="find" open><summary class="lab">Find</summary><div class="mount" id="find"></div></details>
     <details class="sec" data-sec="pins" open><summary class="lab">Pinned</summary><div class="mount" id="pins"></div></details>
     <details class="sec" data-sec="scenes" open><summary class="lab">Scenes</summary><div class="mount" id="scenes"></div></details>
     <details class="sec" data-sec="handouts" open><summary class="lab">Maps and handouts</summary><div class="mount" id="handouts"></div></details>
     <details class="sec" data-sec="crew" open><summary class="lab">The crew</summary><div class="mount" id="crew"></div></details>
+    <details class="sec" data-sec="threads" open><summary class="lab" id="threadsSum">Threads</summary><div class="mount" id="threads"></div></details>
     <div class="vgrip" id="lgrip" data-side="l" role="separator" aria-orientation="vertical" aria-label="Drag to widen the left column" title="Drag to widen"></div>
   </aside>
   <main class="middle" id="middle">
@@ -59,6 +60,7 @@
 <script src="/web/coc-math.js"></script>
 <script src="/web/fight-math.js"></script>
 <script src="/web/record-rank.js"></script>
+<script src="/web/threads.js"></script>
 <script src="/web/gurps-math.js"></script>
 <script src="/web/fight.js"></script>
 <script src="/web/show.js"></script>
@@ -85,5 +87,6 @@
 <script src="/web/stage-fight.js"></script>
 <script src="/web/stage-find.js"></script>
 <script src="/web/stage-tonight.js"></script>
+<script src="/web/stage-threads.js"></script>
 </body>
 </html>

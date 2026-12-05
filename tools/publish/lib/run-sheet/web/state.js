@@ -42,6 +42,9 @@
       // server sets once it has filed the session. The title is refused from then on: wrap-up renames a filed note.
       title: '',
       filed: null,
+      // the GM's thread clicks (spec 5.5): { [thread id]: { list, text, move: 'close'|'park'|'wake', at } }, for wrap-up to
+      // write to the vault. players.js never reads it.
+      threadMoves: {},
     };
   }
 
@@ -307,6 +310,15 @@
       log(s, at, key, `${name} (a new place).`, name);
     },
     // A note pinned to the rail, or taken off it (#925): the night's own list, kept with the sheet
+    // Close / Park / Wake on a thread (spec 5.5): one click, recorded for wrap-up; `move: null` is its Undo. The thread's
+    // id rides as `thread` (`id` is the action's own).
+    threadMove(s, a, at) {
+      if (typeof a.thread !== 'string' || !a.thread) return;
+      if (!s.threadMoves || typeof s.threadMoves !== 'object' || Array.isArray(s.threadMoves)) s.threadMoves = {};
+      if (a.move === null) { delete s.threadMoves[a.thread]; return; }
+      if (!['close', 'park', 'wake'].includes(a.move) || typeof a.text !== 'string' || !a.text.trim()) return;
+      s.threadMoves[a.thread] = { list: typeof a.list === 'string' ? a.list : '', text: a.text, move: a.move, at: at || null };
+    },
     pin(s, a) {
       if (typeof a.note !== 'string' || !a.note) return;
       if (!Array.isArray(s.pins)) s.pins = [];
