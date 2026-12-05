@@ -210,7 +210,7 @@
       if (str(a.savedTo)) { c.savedTo = a.savedTo; c.savedRev = fingerprint(c); }
       // the GM's scene data only (Codex review, Critical 1): seeded into a panel already up (a Fight put it up), nobody goes
       // on the players' screen by it, nor its picture. Whoever the panel does not show is held hidden, as sceneAdd holds one
-      // added while up: Show, ▶ or the arrow back reveal them, never a rename or any other first edit
+      // added while up: only Show reveals them (▶ and ↩ show the unhidden alone), never a rename or any other first edit
       if (!isUp(s, a.key)) return;
       const panel = s.panels[a.key];
       const on = Array.isArray(panel.people) ? panel.people : [];
