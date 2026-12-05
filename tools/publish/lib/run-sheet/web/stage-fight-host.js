@@ -172,7 +172,7 @@
     applyLayout();
     SP.probe();
   }, true);
-  window.addEventListener('resize', () => { H.held = { l: false, r: false }; H.opened = { l: false, r: false }; if (SP.state()) update(); });
+  window.addEventListener('resize', () => { H.held = { l: false, r: false }; H.opened = { l: false, r: false }; H.nameMax = null; if (SP.state()) update(); });
   // The order / panel divider (fight-frame.js): its height kept in the Stage's own layout key, `stage:layout`, as `fight`
   {
     const kept = window.StageLayout && window.StageLayout.getPart('fight');
@@ -298,7 +298,13 @@
       applyRight();
       keptScroll();
       if (pane && hadPane && right) right.scrollTop = rTop;
-      H.om = fighting ? FF.orderMin(d, parts, $('#side')) : FF.ORDER_FLOOR;
+      // from Start, a name reserves no more than the widest had then: a long name added mid-fight is cut in its row,
+      // not given room that would fold a column (#897 g: the columns fold at Fight, never mid-fight). A new fight or a
+      // resize measures afresh.
+      if (!f || !f.started || H.nameFor !== f.id) { H.nameFor = f && f.started ? f.id : null; H.nameMax = null; }
+      const measured = {};
+      H.om = fighting ? FF.orderMin(d, parts, $('#side'), H.nameMax, measured) : FF.ORDER_FLOOR;
+      if (fighting && f && f.started && H.nameMax == null) H.nameMax = measured.name || null;
       applyLayout();
       for (const p of parts) if (p.afterLayout) p.afterLayout();
 

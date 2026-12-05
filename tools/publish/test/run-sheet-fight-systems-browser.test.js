@@ -3393,7 +3393,7 @@ describe('the entry box and the HP figure never overlap (step 6b Task 37 fix rou
 describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: browserSkip() }, () => {
   const LONG = 'Bartholomew Featherstonehaugh the Younger';
   for (const [w, h] of SIZES) {
-    it(`${w}: the split holds from Fight through Start, a turn, the dice set in two taps and a typed attack; the hint is reachable; a long name is capped`, { todo: w === 1449 ? 'bug: at 1449 a long name added mid-fight folds the left column (its 10 rem cap should leave the order as wide as it was)' : undefined }, async () => {
+    it(`${w}: the split holds from Fight through Start, a turn, the dice set in two taps and a typed attack; the hint is reachable; a long name is capped`, async () => {
       const run = await start('coc', { randomInt: () => 3 });
       await withPage({ width: w, height: h }, async (page) => {
         const edge = async (label) => { const p = await settled(page); return [label, ...split(p)]; };
@@ -3464,6 +3464,9 @@ describe('CoC fight rows on one line (step 6b Task 38), by real input', { skip: 
         assert.strictEqual(nm[3], 'ellipsis');
         p = await settled(page);
         assert.deepStrictEqual([p.layout.auto.l, p.layout.auto.r], folds, `${w}: the long name moved the folds`);
+        // and the split with them: the order's least width is as it was at Start (a name added mid-fight reserves no more
+        // than the widest had then)
+        assert.strictEqual(p.layout.orderMin, seen.at(-1)[4], `${w}: the long name moved the order's least width`);
         sane(p, `t38 long name ${w}`);
         await shot(page, `t38-coc-${w}`);
       });
