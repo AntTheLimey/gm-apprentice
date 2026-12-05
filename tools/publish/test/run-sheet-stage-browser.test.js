@@ -212,7 +212,8 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
     await withPage({}, async (page) => {
       await open(page, run);
       const order = await page.evaluate('Array.from(document.querySelectorAll("#left details.sec"), (d) => d.dataset.sec)');
-      assert.deepStrictEqual(order, ['find', 'pins', 'scenes', 'handouts', 'crew']);
+      // one run sheet Task 8 (spec 5.1): a Plan session ends the column with Threads, folded to one line
+      assert.deepStrictEqual(order, ['find', 'pins', 'scenes', 'handouts', 'crew', 'threads']);
       const find = await box(page, 'details[data-sec=find]');
       const pins = await box(page, 'details[data-sec=pins] > summary');
       assert.ok(pins.top >= find.bottom - 1 && pins.top - find.bottom < 40, `Pinned at ${pins.top}, Find ends ${find.bottom}`);

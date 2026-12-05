@@ -2,8 +2,8 @@
 // from anywhere hides it, stage-find.js, and ← Tonight brings it back). With a Plan: the brief, then each beat as a
 // card of its Points still to land, tickable (a hub's places first, then "Anywhere here"); a click on a beat's title or a
 // place's name selects that scene on the left (nothing is shown to the players).
-// With no Plan (the record): the record's cards, the same sections Read mode reads (`StageRead.sections`), one folding
-// card each, the first open.
+// From the record: the clock ticking now leads, then Last time, World, Handoff and intentions (recordHtml); the record's
+// cards are in the left column's Threads (stage-threads.js).
 // Either way, at the foot: the notes typed tonight under no scene, in a closed "Not under a scene (n)" fold (#tLoose),
 // each with ✕ (two clicks; stage-details.js draws the list and handles it).
 (function () {
@@ -48,10 +48,44 @@
       + (tps.some((t) => SP.isOpen(marks, t)) ? `<ul class="pts tps">${tps.filter((t) => SP.isOpen(marks, t)).map((t) => SP.tpRowHtml(t, b, marks)).join('')}</ul>` : '');
     return `<div class="tbeat stgpts${b.contingency ? ' if' : ''}" data-beat="${esc(b.key)}">${head}${body}</div>`;
   }
-  function html(m) {
-    if (m.record && window.StageRead) {
-      return window.StageRead.sections(m).map((s, i) => `<details class="tcard"${i === 0 ? ' open' : ''}><summary>${esc(s.title)}</summary><div class="tbody">${s.html}</div></details>`).join('') + loose();
+  // Played from the record (spec 5.1): the clock ticking now, then Last time, the World, the Handoff and what the players
+  // said they'd do; anything the record carries in the background folded at the end. The record's cards are in the
+  // Threads section on the left (stage-threads.js), ranked near the crew.
+  function recordHtml(r) {
+    const html = (h, md) => h || esc(md || '');
+    const card = (title, body, open, cls = '') => (body ? `<details class="tcard${cls}"${open ? ' open' : ''}><summary>${esc(title)}</summary><div class="tbody">${body}</div></details>` : '');
+    const cu = r.comingUp || {};
+    const lead = cu.lead;
+    let h = '';
+    if (lead) {
+      const link = (p) => `<a class="lk" data-note="${esc(p)}">${esc(P.nameOf(p))}</a>`;
+      const sched = lead.scheduleHtml || (lead.schedule || []).map(esc);
+      const people = (lead.people || []).map(link).join(' · ');
+      const body = `<p class="tclock"><b>${esc(lead.title)}</b>${lead.place ? ` <span class="tat">at ${link(lead.place)}</span>` : ''}</p>`
+        + (people ? `<p class="tsub">People</p><p>${people}</p>` : '')
+        + ((lead.hits || []).length ? `<p class="tsub">What could hit this</p><p>${lead.hits.map(link).join(' · ')}</p>` : '')
+        + (sched.length ? `<p class="tsub">Schedule</p><ul>${sched.map((x) => `<li>${x}</li>`).join('')}</ul>` : '')
+        + '<p><button type="button" class="thb mk" data-thclock="1" title="A scene made at the table for this clock, with its place and people">+ Make it a scene</button></p>';
+      h += card('The clock ticking now', body, true, ' tlead');
     }
+    if (r.lastTime) h += card('Last time', html(r.lastTime.recapHtml, r.lastTime.recap).trim(), !lead);
+    if (r.world) {
+      const w = r.world;
+      const each = (xs, hs) => (xs || []).map((x, i) => html((hs || [])[i], x));
+      const li = (w.date ? [`<li><b>Date:</b> ${html(w.dateHtml, w.date)}</li>`] : [])
+        .concat(each(w.threats, w.threatsHtml).map((x) => `<li><b>Threat:</b> ${x}</li>`), each(w.clocks, w.clocksHtml).map((x) => `<li><b>Clock:</b> ${x}</li>`));
+      h += card('The world', li.length ? `<ul>${li.join('')}</ul>` : '', false);
+    }
+    const ho = html(cu.handoffHtml, cu.handoff).trim();
+    h += card('Handoff', ho, false);
+    const inSched = new Set((lead && lead.schedule) || []);
+    const said = (cu.intentions || []).map((t, i) => [t, (cu.intentionsHtml || [])[i] || esc(t)]).filter(([t]) => !inSched.has(t)).map((x) => x[1]);
+    h += card("What the players said they'd do", said.length ? `<ul>${said.map((x) => `<li>${x}</li>`).join('')}</ul>` : '', false);
+    h += card('Background', (r.background || []).length ? `<ul>${r.background.map((b) => `<li>${html(b.mdHtml, b.md)}</li>`).join('')}</ul>` : '', false);
+    return h || `<p class="none">${esc(cu.empty || 'Nothing on the record.')}</p>`;
+  }
+  function html(m) {
+    if (m.record) return recordHtml(m.record) + loose();
     let h = '';
     const b = m.brief;
     if (b && (b.overviewHtml || b.overview)) h += `<details class="tcard" open><summary>The Brief</summary><div class="tbody">${b.overviewHtml || esc(b.overview)}</div></details>`;
@@ -83,6 +117,9 @@
 #cards .tspot { display: block; border: 0; background: none; color: var(--muted); font: 600 12px/1.4 var(--mono); padding: 6px 4px 0; cursor: pointer; text-align: left; }
 #cards .tspot:hover, #cards .tbh:hover b { text-decoration: underline; }
 #cards .none { color: var(--muted); font-size: 13px; }
+#cards .tlead { border-color: var(--lamp); }
+#cards .tsub { color: var(--muted); font: 600 12px var(--body); margin: 8px 0 2px; }
+#cards .tat { color: var(--muted); }
 #cards .jots { margin: 2px 0; padding-left: 18px; }
 #cards .jots li { display: flex; align-items: baseline; gap: 6px; }
 #cards .jots .jt { flex: 1; }
@@ -102,7 +139,7 @@
     },
     probe() {
       const el = $('#cards');
-      return { tonight: { cards: el ? el.querySelectorAll('.tcard').length : 0, beats: el ? el.querySelectorAll('[data-tbeat]').length : 0, shown: el ? !el.hidden : false } };
+      return { tonight: { cards: el ? el.querySelectorAll('.tcard').length : 0, beats: el ? el.querySelectorAll('[data-tbeat]').length : 0, shown: el ? !el.hidden : false, titles: el ? Array.from(el.querySelectorAll('.tcard > summary'), (x) => x.textContent) : [] } };
     },
   });
 }());

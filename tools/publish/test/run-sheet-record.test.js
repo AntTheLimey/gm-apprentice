@@ -82,8 +82,8 @@ describe('the Table Log counts a hub place points (decision 4)', () => {
 describe('the Table Log writer', () => {
   it("the sections are vault_write's", () => {
     assert.deepStrictEqual(R.TABLE_LOG_SECTIONS, pySections());
-    // 19 since the Stage added Scenes made at the table, not saved; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual(R.TABLE_LOG_SECTIONS.length, 19);
+    // 21 since the run sheet added Threads in play tonight and Thread moves; 19 since the Stage added Scenes made at the table, not saved; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
+    assert.strictEqual(R.TABLE_LOG_SECTIONS.length, 21);
     assert.match(PY, /TABLE_LOG_VITALS_HEAD = "\\n\| Who \| HP \| Conditions \|\\n\| --- \| --- \| --- \|\\n"/);
   });
 
@@ -457,8 +457,8 @@ describe('the Table Log writer', () => {
     const s = run([{ type: 'endSet', vitals: { [ADA]: { hp: 9, conditions: 'Winded' }, 'Characters/NPCs/Guard.md': { hp: 4 }, 'Characters/NPCs/Guard.md#2': { hp: 7 } } }]);
     const b = R.tableLogBody(m, s, OPTS);
     const r = readTableLog(b);
-    // 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.deepStrictEqual([...r.sections.keys()].length, 19);
+    // 21 since the run sheet added Threads in play tonight and Thread moves; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
+    assert.deepStrictEqual([...r.sections.keys()].length, 21);
     assert.deepStrictEqual(r.vitals.map((v) => [v.who, v.hpNow, v.hpMax, v.conditions]), [
       ['Ada Moss', 9, 30, 'Winded'], ['Guard', 4, 11, ''], ['Guard', 7, 11, '']]);
     assert.deepStrictEqual(r.vitals.map((v) => v.copy), [null, null, 2]);
@@ -485,8 +485,8 @@ describe('the Table Log writer', () => {
     assert.deepStrictEqual(rows, ['| [[Ada Moss]] | 5/3/30 | Winded |', '| [[Ben Hart]] | 7 /x/20 |  |']);
     const r = readTableLog(b);
     assert.deepStrictEqual(r.vitals.map((v) => [v.who, v.conditions]), [['Ada Moss', 'Winded'], ['Ben Hart', '']]);
-    // 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual([...r.sections.keys()].length, 19);
+    // 21 since the run sheet added Threads in play tonight and Thread moves; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
+    assert.strictEqual([...r.sections.keys()].length, 21);
   });
 
   it('an ambiguous stem is linked by path', () => {
