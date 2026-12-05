@@ -41,7 +41,7 @@ for (const crlf of [false, true]) {
       const { record } = model(crlf);
       const r = RR.rankCards(record.cards, SALT, record.loc, record.peopleAt);
       assert.deepStrictEqual(titles(r.here), ['Odalys Venn', 'Harl Brannock']);
-      assert.deepStrictEqual(titles(r.could), ['Unsigned notes: someone keeps slipping', 'Corvin Tash']);
+      assert.deepStrictEqual(titles(r.could), ['Unsigned notes', 'Corvin Tash']);
       assert.deepStrictEqual(titles(r.elsewhere), []);
     });
 
@@ -49,7 +49,7 @@ for (const crlf of [false, true]) {
       const { record } = model(crlf);
       const r = RR.rankCards(record.cards, loc('Marrow Market'), record.loc, record.peopleAt);
       assert.deepStrictEqual(titles(r.here), []);
-      assert.deepStrictEqual(titles(r.could), ['Unsigned notes: someone keeps slipping', 'Corvin Tash']);
+      assert.deepStrictEqual(titles(r.could), ['Unsigned notes', 'Corvin Tash']);
       assert.deepStrictEqual(titles(r.elsewhere), ['Odalys Venn', 'Harl Brannock']);
     });
 

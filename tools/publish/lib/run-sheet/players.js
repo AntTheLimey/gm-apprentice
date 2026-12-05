@@ -3,10 +3,11 @@
 // the server from the model and the state. It is a whitelist: each object below is made key by key, and a
 // key not written here is a bug (the leak test checks keys). Nothing from the GM page passes through.
 //
-// Names come from the notes alone: a note's own `name`, the withheld word, or the note's unmasked name after
-// Unmask. Never Plan text, never a file's stem (a disguised NPC's file may be named for who he really is),
-// never words the state carries: a fight row's unseen word and whether it is a PC are the model's too
-// (Review L1). A note the model does not hold, or of the wrong kind, is dropped.
+// Names come from the notes alone: a note's own `name`, else its file's name as words (cold drive D1, as the player
+// site titles it), the withheld word, or the note's unmasked name after Unmask. Never Plan text, never a disguise's
+// file name (a disguised NPC's file may be named for who he really is: notes.js shownName), never words the state
+// carries: a fight row's unseen word and whether it is a PC are the model's too (Review L1). A note the model does not
+// hold, or of the wrong kind, is dropped.
 //
 // A row's side is the row's, as the GM has it now (plan 6a, review P1): the running fight's row, then the
 // side the GM set (`state.sides`), then one carried from an earlier session, then the reader's. An ally goes
@@ -155,7 +156,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     if (typeof note !== 'string' || !note) return own();
     const shown = backdrop(note);
     if (!shown) return none;
-    if (shown.backdrop === null && !typedPlace(note) && note !== fightAt) return own();
+    // a paper the players may be shown that has no picture (cold drive D8, a text handout) goes up as its name, as a place
+    // typed tonight does: never the panel's own place in its stead
+    const textPaper = shown.backdrop === null && Boolean(shown.caption) && (model.showableDocs || []).includes(note);
+    if (shown.backdrop === null && !typedPlace(note) && note !== fightAt && !textPaper) return own();
     return { outcome: shown.backdrop ? 'itself' : 'caption', back: shown };
   }
 
@@ -245,25 +249,33 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       const byName = new Map();
       // a person already on the panel (Shown, or added from Find) is one of the fight's rows by note, not by name (fix
       // wave FV, D1: an unnamed one showed as "someone" with its picture and again as "Someone"): their tile stands for
-      // the first row of that note; a second copy (x2) still adds its own
-      const standsFor = new Set(people.map((x) => x.note).filter(Boolean));
-      // the names a later copy of a person on the panel goes by: its tile is its own, never folded into the panel's tile of
-      // the same name (Sol final review: a portraitless Guard x2 showed one tile for two rows)
-      const shownNotes = new Set(standsFor);
-      const copies = new Set();
+      // every row of that note, counting the copies not Down beside it (cold drive D6: three wolves were a "Frost Wolf"
+      // tile and a "Frost Wolf ×2" tile; now one "Frost Wolf ×3", never folded into a count-less tile: Sol final review)
+      const onPanel = new Map(people.filter((x) => x.note).map((x) => [x.note, 0]));
       for (const [k, r] of order.rows.entries()) {
         if (!('wound' in r) || r.lair) continue;
         // a companion fought as a foe is in the order, never a tile here: the party row is its only place (#982)
         if (companionNotes.has(order.notes[k])) continue;
-        if (standsFor.delete(order.notes[k])) continue;
+        const up = !(r.out || (r.wound && r.wound.level === 3));
+        if (onPanel.has(order.notes[k])) { onPanel.set(order.notes[k], onPanel.get(order.notes[k]) + (up ? 1 : 0)); continue; }
         if (r.pic) { if (!people.some((x) => x.name === r.name)) people.push({ name: r.name, pic: r.pic }); continue; }
         // an unseen one by its word, whatever its number
         const base = String(r.name).replace(/\s+\d+$/, '');
-        const up = !(r.out || (r.wound && r.wound.level === 3));
         byName.set(base, (byName.get(base) || 0) + (up ? 1 : 0));
-        if (shownNotes.has(order.notes[k])) copies.add(base);
       }
-      for (const [base, n] of byName) if (n > 0 && (copies.has(base) || !people.some((x) => x.name === base))) people.push({ name: n > 1 ? `${base} \u00d7${n}` : base, pic: null });
+      for (const x of people) {
+        const n = x.note ? onPanel.get(x.note) : 0;
+        if (n > 1) x.name = `${x.name} \u00d7${n}`;
+      }
+      for (const [base, n] of byName) if (n > 0 && !people.some((x) => x.name === base)) people.push({ name: n > 1 ? `${base} \u00d7${n}` : base, pic: null });
+    } else {
+      // before a fight, a face the GM set at x N in the scene (Stage Task 13) shows its number too: the GM's chip read
+      // "Frost Wolf x3", the players' tile "Frost Wolf" (cold drive)
+      const counts = (st.scenes && st.scenes[g.key] && st.scenes[g.key].counts) || {};
+      for (const x of people) {
+        const n = x.note ? Math.floor(Number(counts[x.note])) : 0;
+        if (n > 1) x.name = `${x.name} \u00d7${Math.min(n, 20)}`;
+      }
     }
     return {
       id: `p${i + 1}`,

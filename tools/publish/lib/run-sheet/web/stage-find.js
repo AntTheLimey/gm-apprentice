@@ -1,8 +1,9 @@
 // The Stage's Find, Pinned and Maps-and-handouts lists, the note that reads on the right, and the one-line Note box (the
-// Stage plan, Task 12), a part of stage-main.js. Find lists tonight's people and places first (the Plan's cast, then
-// anything the vault search adds); a hit is one chip: a picture, its name and kind, ☆/★ (pin for tonight) and +/−
-// (in the scene or not). The name opens the note in the right column, over Tonight, with ← Tonight to go back; any
-// `a[data-note]` link anywhere does the same, Read mode's too (the page goes back to Table). Every control shows the
+// Stage plan, Task 12), a part of stage-main.js. Find lists tonight's people first: with nothing typed, the people tonight
+// is about (record-rank.js tonightPeople); typed, tonight's people and places, then anything the vault search adds. A
+// hit is one chip: a picture, its name and kind, ☆/★ (pin for tonight) and +/− (in the scene or not). The name opens
+// the note in the right column, over Tonight, with ← Tonight to go back; any `a[data-note]` link anywhere does the same,
+// Read mode's too (the page goes back to Table). Every control shows the
 // state it is in and what a click does: + Add to scene / − Remove, Show to table / ■ Take it down, ☆ Pin for tonight /
 // ★ Pinned · Unpin. A Keeper-only result is marked KEEPER and never offers Show (the server holds it back as well).
 // The scene acted on is the selected one (`StagePage.selected()`); a prep scene's package is seeded first. "+ name (new)"
@@ -186,8 +187,17 @@
     return cast.concat((m.pcs || []).map((x) => ({ note: x.note, name: x.name })))
       .concat(Object.keys(m.placeKeys || {}).map((note) => ({ note, name: P.nameOf(note), aliases: ((m.placeNotes || {})[note] || {}).aliases || [] })));
   }
+  // with nothing typed: the people tonight is about (record-rank.js tonightPeople), nearest the crew first
+  function tonightsPeople() {
+    const RR = window.RunSheetRecordRank;
+    if (!RR || !RR.tonightPeople) return [];
+    const TS = window.StageThreads;
+    const where = TS && TS.crewPlace ? TS.crewPlace() : null;
+    const upKeys = SC() ? (M().scenes || []).map((s) => s.key).filter((k) => SC().isUp(k)) : [];
+    return RR.tonightPeople(M(), { where, upKeys, max: 12 });
+  }
   function tonight(q) {
-    if (!q) return (M().cast || []).filter((c) => c.type !== 'pc' && c.note).slice(0, 12).map((c) => infoOf(c.note));
+    if (!q) return tonightsPeople().map(infoOf);
     return RS.castSearch(findables(), q, 8).map((c) => infoOf(c.note));
   }
   // Enter with no highlight (the old page's rule, FM.enterChoice, one with the Add box and Move them): the first hit its
@@ -223,6 +233,7 @@
     if (UI.busy) h += '<p class="none">Searching…</p>';
     else if (UI.err) h += `<p class="none bad">${esc(UI.err)}</p>`;
     else if (q && !a.length && !b.length) h += '<p class="none">Nothing by that name.</p>';
+    else if (!q && !a.length) h += '<p class="none" id="findNone">Nobody is tied to tonight yet: type a name above to find anyone.</p>';
     if (q) {
       const np = `new:${q}`;
       h += inScene(np)

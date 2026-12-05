@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { scanAllNotes, scanAttachments } = require('../scanner');
 const { parseNote } = require('../frontmatter');
-const { nameList, gmAliasList, portraitBasename, strippedLines } = require('../processor');
+const { nameList, gmAliasList, portraitBasename, strippedLines, noteSecretNames, unmaskedNameUnread } = require('../processor');
 const { canonicalNfc, nfcLookupTable } = require('../unicode');
 const { readSettings } = require('../settings/read');
 const { readerFrom } = require('../vault-reader');
@@ -53,6 +53,19 @@ function ownName(fm, body) {
     if (name) return name;
   }
   return '';
+}
+
+// The name a person or place goes up by (cold drive D1): its own (`ownName`), else its file's name as words, as the player
+// site titles a page with no name (Canticle's and Dead End's PC notes carry neither `name:` nor a heading, and the players'
+// screen put Freddy and Six up as "someone"). `named` says the players may see it: only a disguise keeps a file's name
+// back (a note with a secret name, `gm_aliases` or `unmasked_name`, or a true face: its file may be named for who he
+// really is), so it stays unnamed and goes up by the withheld word. A withheld note is the caller's to hold back.
+function shownName(fm, body, rel) {
+  const own = ownName(fm, body);
+  if (own) return { name: own, named: true };
+  const f = fm || {};
+  const disguised = noteSecretNames(f).length > 0 || unmaskedNameUnread(f) !== null || nameList(f.unmasked_portrait).length > 0;
+  return { name: stemName(rel), named: !disguised };
 }
 
 function wikiTarget(value) {
@@ -443,4 +456,4 @@ function buildIndex(vaultPath, { deps } = {}) {
   });
 }
 
-module.exports = { buildIndex, stemOf, stemName, ownName };
+module.exports = { buildIndex, stemOf, stemName, ownName, shownName };

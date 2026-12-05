@@ -14,6 +14,14 @@
   const picUrl = (p) => (p ? `/vault/${encodePath(p)}` : null);
   // a link's words: a file's underscored name reads as words (#950: "Marcus_Hale" in Who's here)
   const words = (t) => (typeof t === 'string' && t.includes('_') && !/\s/.test(t.trim()) ? t.replace(/_+/g, ' ').trim() : t);
+  // a picture file has no name of its own: its file name as words, no extension (cold drive: Find listed
+  // "chitpur-road.jpg"); search.js names its picture hits the same way
+  const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const pictureWords = (p) => {
+    const file = String(p || '').split('/').pop();
+    const w = file.replace(PICTURE, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return w ? w.charAt(0).toUpperCase() + w.slice(1) : file;
+  };
 
   // ------------------------------------------------------------------ names, faces and links
   // `getModel()` is read on every call: a page swaps its model when the vault changes.
@@ -27,7 +35,7 @@
     const recName = (p) => { const r = M().record; return (r && r.names && r.names[p]) || null; };
     // a name that is only its file's stem reads as words (#950: "Adrien_de_Montferrand" on the sheet)
     const spaced = (p, n) => (typeof n === 'string' && n === stem(p) ? n.replace(/_/g, ' ') : n);
-    const rawNameOf = (p) => { const rn = recName(p); if (rn) return rn; const pc = pcOf(p); if (pc) return pc.name; const c = castOf(p); if (c) return c.name; const n = noteInfo(p); return n ? (n.title || n.name) : stem(p); };
+    const rawNameOf = (p) => { const rn = recName(p); if (rn) return rn; const pc = pcOf(p); if (pc) return pc.name; const c = castOf(p); if (c) return c.name; const n = noteInfo(p); return n ? (n.title || n.name) : PICTURE.test(String(p || '')) ? pictureWords(p) : stem(p); };
     const nameOf = (p) => spaced(p, rawNameOf(p));
     const portraitOf = (p) => { const pc = pcOf(p); if (pc && pc.portrait) return pc.portrait; const n = noteInfo(p); if (n && n.portrait) return n.portrait; const c = castOf(p); return c ? c.portrait : null; };
     const unmaskOf = (p) => { const n = noteInfo(p); return n && n.unmask ? n.unmask : null; };
@@ -194,5 +202,5 @@
   // The notice when the Table Log could not be written (`record-failed`, or `record-failing` in the model's notices)
   const recordFailedText = (error) => `The Table Log could not be written: ${error || 'no reason given'}. The sheet keeps the state and tries again.`;
 
-  return { esc, stem, encodePath, picUrl, words, names, createArm, keptText, recordFailedText, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, sceneKeyOf, placesOfFight, groupLabel, groups, stranded, panelKeyNow };
+  return { esc, stem, encodePath, picUrl, words, pictureWords, names, createArm, keptText, recordFailedText, cueHTML, PT, PT_TITLE, PT_ALT, ptAltHTML, pointButton, pointMark, pointRow, findPoint, sceneKeyOf, placesOfFight, groupLabel, groups, stranded, panelKeyNow };
 }));

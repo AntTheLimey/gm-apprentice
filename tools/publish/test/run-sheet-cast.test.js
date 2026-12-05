@@ -59,7 +59,8 @@ describe('run sheet cast', () => {
     const index = buildIndex(dir);
     const hound = readCast(index, { carried: null }).find((c) => c.note === 'Creatures/Ice_Hound.md');
     assert.equal(hound.name, 'Ice Hound');
-    assert.equal(hound.named, false);
+    // cold drive D1 changed this on purpose: a person with no name of its own may go up by its file's name as words
+    assert.equal(hound.named, true);
     assert.deepEqual(foesOf('Creatures/Ice_Hound.md', index, 1, 'b').foes.map((f) => f.name), ['Ice Hound']);
   });
   it('a pc has no foe and no play-as', () => {

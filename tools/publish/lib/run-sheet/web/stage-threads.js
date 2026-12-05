@@ -52,8 +52,12 @@
     return out;
   }
   // A thread's words as the page draws them: each link its note's link (its alias, else its name), plain words otherwise.
-  function textHtml(text, byStem) {
-    const words = (t) => esc(String(t).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, '$1$2').replace(/\s+/g, ' '));
+  // The server's rendering first (`html`, present.js's inline markdown and links: a `**` round a link is bold, cold drive D4);
+  // this pass only for an answer without it.
+  function textHtml(text, byStem, html) {
+    if (typeof html === 'string' && html) return html;
+    // a `**` a link splits is no pair inside one stretch of words: any left over goes too, never shown raw
+    const words = (t) => esc(String(t).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, '$1$2').replace(/\*\*/g, '').replace(/\s+/g, ' '));
     let out = '';
     let last = 0;
     const re = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
@@ -152,7 +156,7 @@
     else if (it.dormant) btns = moveBtn(it, 'wake', 'Wake', 'Back from dormant: it is live again') + moveBtn(it, 'close', 'Close', 'Finished, or never a thread');
     else btns = moveBtn(it, 'close', 'Close', 'Finished, or never a thread') + moveBtn(it, 'park', 'Park', 'Left behind: to dormant');
     const mk = make && !it.moved ? `<button type="button" class="thb mk" data-thmake="${esc(it.id)}" title="A scene made at the table for this thread, with its place and people">+ Make it a scene</button>` : '';
-    return `<li class="thr${it.moved ? ' moved' : ''}" data-thread="${esc(it.id)}"><span class="tht">${textHtml(it.text, byStem)}</span>${marks}<span class="thbs">${btns}${mk}</span></li>`;
+    return `<li class="thr${it.moved ? ' moved' : ''}" data-thread="${esc(it.id)}"><span class="tht">${textHtml(it.text, byStem, it.html)}</span>${marks}<span class="thbs">${btns}${mk}</span></li>`;
   }
   function cardRow({ c, near }) {
     const who = [...(c.places || []), ...(c.people || [])].map((p) => `<a class="lk" data-note="${esc(p)}">${esc(P.nameOf(p))}</a>`).join(' · ');
@@ -220,7 +224,7 @@
     const byStem = notesByStem();
     const list = TH.threadsHere(t, { people: v.people || [], place: v.place || null, things: v.things || [], pcs: pcsAt(v), moves: S().threadMoves || {} });
     if (!list.length) return none;
-    const row = (x) => `<li class="thr" data-here="${esc(x.id)}"><span class="tht">${textHtml(x.text, byStem)}</span>${x.pc ? ` <a class="lk thpc" data-note="${esc(x.pc)}">${esc(x.pcName)}</a>` : ''}${x.hidden ? ' <span class="thm">hidden</span>' : ''}${x.quiet != null ? ` <span class="thm quiet">${esc(TH.quietWords(x.quiet))}</span>` : ''}</li>`;
+    const row = (x) => `<li class="thr" data-here="${esc(x.id)}"><span class="tht">${textHtml(x.text, byStem, x.html)}</span>${x.pc ? ` (<a class="lk thpc" data-note="${esc(x.pc)}">${esc(x.pcName)}</a>)` : ''}${x.hidden ? ' <span class="thm">hidden</span>' : ''}${x.quiet != null ? ` <span class="thm quiet">${esc(TH.quietWords(x.quiet))}</span>` : ''}</li>`;
     return `<div class="dthreads" id="dThreads"><p class="lab">Threads here</p><ul class="thl">${list.map(row).join('')}</ul></div>`;
   }
 

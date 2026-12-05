@@ -2438,10 +2438,10 @@
     const inFight = FM.fightGroupKeys(f, RP.groups());
     // a group nobody stands in any more (its people joined another) goes once someone is in (PRENTICE's review 2)
     const someone = inFight.filter((g) => groupWho(g));
-    // a night with no Plan (Task 8, P7): a place nobody stands at yet reads as the place alone, never "— · <place>", and a
-    // group holding every PC is "the crew"
+    // a place nobody stands at yet reads as the place alone, never "— · <place>" (Task 8, P7; on a Plan night too, cold
+    // drive D7), and on a night with no Plan a group holding every PC is "the crew"
     const rec = Boolean(model().record);
-    const chip = (g) => (rec && !groupWho(g) ? esc(RP.groupLabel(g, d)) : `${esc(groupWho(g) || '—')} · ${planned(g) ? 'planned for ' : ''}${esc(RP.groupLabel(g, d))}`);
+    const chip = (g) => (!groupWho(g) ? esc(RP.groupLabel(g, d)) : `${esc(groupWho(g))} · ${planned(g) ? 'planned for ' : ''}${esc(RP.groupLabel(g, d))}`);
     const addWho = (k) => (rec && groupPcs(k).length && groupPcs(k).length === (model().pcs || []).length ? 'the crew' : groupWho(k));
     h += `<div class="fin"><span class="muted">In this fight:</span> ${(someone.length ? someone : inFight).map((g) => `<span class="gchip">${chip(g)}</span>`).join(' ')}</div>`;
     const others = RP.groups().filter((g) => !inFight.includes(g.key));

@@ -330,7 +330,7 @@ describe('readRecord', () => {
 // ---- Possible scenes (Task 5). Expected titles and counts are written from the rules (rounds 8 and 9), not from the code:
 // Threads/NPC follow-ups/Intentions only; a ticked or struck item is gone; one card per person (first NPC named);
 // cards sharing a subject note join, one hop; an item with no person and no link keeps a card titled by its first
-// five words.
+// own words (its bold lead, else its first clause).
 const ODALYS = npc('Odalys Venn');
 const CORVIN = npc('Corvin Tash');
 const HARL = npc('Harl Brannock');
@@ -347,7 +347,7 @@ describe('the possible scenes', () => {
       // The ledger-page thread alone shares three words with the ticked checklist line (ledger, page, safe), and the ferry
       // toll is struck, so what is left: Who paid (Odalys), Unsigned notes, and the follow-ups for
       // Odalys, Harl and Corvin, and the Guildhall visit. The Festival schedule is the lead's, not a card.
-      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash']);
+      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash']);
       assert.deepStrictEqual(m.record.cards.map((c) => c.items.length), [2, 1, 1, 2]);
       assert.deepStrictEqual(m.record.cards[0].items.map((i) => i.source), ['Unresolved Threads', 'NPCs Needing Follow-Up']);
       assert.deepStrictEqual(m.record.cards[1].items.map((i) => i.source), ['Unresolved Threads']);
@@ -369,7 +369,7 @@ describe('the possible scenes', () => {
       // card that shares the Harl Brannock note with it, so the two join, titled by the note linked most (Odalys).
       edit(dir, W14, (t) => t.replace('- [x] ~~Decide', '- [ ] ~~Decide'));
       const m = readRecord(dir, session());
-      assert.deepStrictEqual(titles(m), ['Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Odalys Venn']);
+      assert.deepStrictEqual(titles(m), ['Unsigned notes', 'Corvin Tash', 'Odalys Venn']);
       assert.deepStrictEqual(m.record.cards[2].items.map((i) => i.md.replace(/\*\*/g, '').split(':')[0]), ['Ledger page', 'Who paid the guild', '[[Odalys Venn]]', '[[Harl Brannock]]']);
       assert.doesNotMatch(m.record.cards.flatMap((c) => c.items.map((i) => i.md)).join('\n'), /ferry toll/i);
     });
@@ -384,13 +384,13 @@ describe('the possible scenes', () => {
       assert.match(textOf(m), /\*\*Ledger page:\*\*/);
       assert.match(textOf(m), /what he does with the ledger page/);
       // the two share Harl's note, so they join on it
-      assert.deepStrictEqual(titles(m), ['Unsigned notes: someone keeps slipping', 'Corvin Tash', 'Odalys Venn']);
+      assert.deepStrictEqual(titles(m), ['Unsigned notes', 'Corvin Tash', 'Odalys Venn']);
       // Harl's line now shares four (decide, ledger, page, safe): the closer one goes, the Ledger page thread stays
       edit(dir, W14, (t) => t.replace('with the ledger page tonight.', 'with the ledger page and the safe tonight.'));
       m = readRecord(dir, session());
       assert.match(textOf(m), /\*\*Ledger page:\*\*/);
       assert.doesNotMatch(textOf(m), /what he does with/);
-      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Corvin Tash']);
+      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Corvin Tash']);
       assert.strictEqual(m.record.cards[0].items.length, 3);
     });
 
@@ -405,9 +405,9 @@ describe('the possible scenes', () => {
       assert.deepStrictEqual(odalys.places, []);
     });
 
-    it(`a plain-words thread keeps its own card, titled by its first five words${tag}`, () => {
+    it(`a plain-words thread keeps its own card, titled by its own bold lead${tag}`, () => {
       const c = readRecord(open({ crlf }), session()).record.cards[1];
-      assert.strictEqual(c.title, 'Unsigned notes: someone keeps slipping');
+      assert.strictEqual(c.title, 'Unsigned notes');
       assert.deepStrictEqual([c.people, c.places, c.notes], [[], [], []]);
       assert.strictEqual(c.items.length, 1);
     });
@@ -467,7 +467,7 @@ describe('the possible scenes', () => {
       const m = readRecord(dir, session());
       // Guild: Unsigned notes, Lamp oil and Corvin's card (3 cards) joins first. Dock levy shares the Charter only with a
       // card that has already joined, so it stays alone.
-      assert.deepStrictEqual(titles(m), ['Odalys Venn', "Dock levy: the harbourmaster's clerk", 'Harl Brannock', 'Lamplighters Guild']);
+      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Dock levy', 'Harl Brannock', 'Lamplighters Guild']);
       assert.deepStrictEqual(m.record.cards.map((c) => c.items.length), [2, 1, 1, 4]);
       assert.deepStrictEqual(m.record.cards[1].notes, ['Items/Ferry Charter.md']);
     });
@@ -481,7 +481,7 @@ describe('the possible scenes', () => {
       // Mara Venn shares the word, so "Venn" alone names neither
       put(dir, npc('Mara Venn'), '---\ntype: npc\nname: Mara Venn\n---\n');
       const m = readRecord(dir, session());
-      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: Venn keeps slipping', 'Harl Brannock', 'Corvin Tash']);
+      assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash']);
       // a full name, an alias and a link always count
       edit(dir, W14, (t) => t.replace('- **Unsigned notes:** Venn keeps', '- **Unsigned notes:** Odalys Venn keeps'));
       assert.strictEqual(readRecord(dir, session()).record.cards[0].items.length, 3);
@@ -497,7 +497,7 @@ describe('the possible scenes', () => {
       for (const l of ['[[Harbour Festival Grounds]]', '[[Harbour District]]', '[[Mirren Fell]]']) {
         const dir = open({ crlf });
         edit(dir, W14, link(l));
-        assert.deepStrictEqual(titles(readRecord(dir, session())), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash'], l);
+        assert.deepStrictEqual(titles(readRecord(dir, session())), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash'], l);
       }
       // control: Dock Row sits below the party's area (Harbour District), so it joins
       const dir = open({ crlf });
@@ -516,11 +516,11 @@ describe('the possible scenes', () => {
       .replace('so someone else did.', 'so someone else did. See [[Session 14 - Ledger]].')
       .replace('with no name on them.', 'with no name on them. See [[Session 14 - Ledger]].'));
     const m = readRecord(dir, session());
-    assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash']);
+    assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash']);
     assert.deepStrictEqual(m.record.cards[0].notes, [ODALYS]);
     // a chapter note neither
     edit(dir, W14, (t) => t.split('[[Session 14 - Ledger]]').join('[[Chapter 3]]'));
-    assert.deepStrictEqual(titles(readRecord(dir, session())), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash']);
+    assert.deepStrictEqual(titles(readRecord(dir, session())), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash']);
   });
 
   it('only an item that is one struck span drops; a partly struck item is live', () => {
@@ -548,7 +548,7 @@ describe('the possible scenes', () => {
     edit(dir, W14, (t) => t.replace('The Harbour Festival opens at dusk on Day 14. ', ''));
     const m = readRecord(dir, session());
     assert.deepStrictEqual(m.record.comingUp.lead.schedule, []);
-    assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes: someone keeps slipping', 'Harl Brannock', 'Corvin Tash', 'Festival schedule: the crew will']);
+    assert.deepStrictEqual(titles(m), ['Odalys Venn', 'Unsigned notes', 'Harl Brannock', 'Corvin Tash', 'Festival schedule']);
   });
 
   it('a template-fresh Wrap-Up and a missing one make no cards and no Background', () => {
@@ -751,8 +751,8 @@ describe('real-vault shapes (Task 11b)', () => {
       const r = readRecord(dir, session()).record;
       const ts = r.cards.map((c) => c.title);
       assert.ok(ts.includes('Ottilie Marsh'), ts.join(' | '));
-      // the first five words, the link read as the note's title
-      assert.ok(ts.includes('The Ferry Charter terms are'), ts.join(' | '));
+      // its first clause, the link read as the note's title
+      assert.ok(ts.includes('The Ferry Charter terms are still unsigned'), ts.join(' | '));
       assert.ok(ts.every((x) => !x.includes('_')), ts.join(' | '));
       assert.strictEqual(r.names[npc('Ottilie_Marsh')], 'Ottilie Marsh');
       assert.strictEqual(r.names['Items/Ferry_Charter.md'], 'The Ferry Charter');

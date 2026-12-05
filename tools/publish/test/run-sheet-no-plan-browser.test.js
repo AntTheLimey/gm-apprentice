@@ -451,8 +451,9 @@ describe('where the record left the crew (A 3.25)', { skip: browserSkip() }, () 
     await withPage({ width: 1449, height: HEIGHT }, async (page) => {
       await open(page, run);
       await page.waitFor('/left at The Salt Inn/i.test(document.getElementById("crew").innerText)', 3000);
-      // the first PC's button, found by its words and marked so a real click can name it
-      const ok = await page.evaluate(`(() => { const b = Array.from(document.querySelectorAll('#crew button')).find((x) => /where (they|she|he) (was|were) left|left at/i.test(x.textContent + ' ' + (x.title || ''))); if (!b) return false; b.setAttribute('data-test-putback', ''); return true; })()`);
+      // the first PC's button, found by its words and marked so a real click can name it (cold drive D3 changed its words on
+      // purpose: "Put Pell back there", one PC named)
+      const ok = await page.evaluate(`(() => { const b = Array.from(document.querySelectorAll('#crew button')).find((x) => /where (they|she|he) (was|were) left|left at|^Put \\S+ back there$/i.test(x.textContent.trim())); if (!b) return false; b.setAttribute('data-test-putback', ''); return true; })()`);
       assert.ok(ok, 'a put-back button in the crew box');
       await SP.tap(page, '[data-test-putback]');
       await settled(page);

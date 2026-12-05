@@ -123,6 +123,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   const nameOfGroup = (key) => {
     const scene = state.scenes && state.scenes[key];
     if (scene && scene.name) return scene.name;
+    // an improvised beat's title is derive's (state.js improTitle): a carried-over scene by its own name (cold drive D2)
     for (const b of d.beats) {
       if (b.key === key) return b.title;
       const spot = (b.spots || []).find((x) => x.key === key);

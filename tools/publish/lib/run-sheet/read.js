@@ -10,7 +10,9 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const pt = require('./plan-text');
-const { buildIndex, stemOf, ownName } = require('./notes');
+const { buildIndex, stemOf, ownName, shownName } = require('./notes');
+// the kinds of note that are people: one with no name of its own goes up by its file's name (cold drive D1)
+const PERSON_TYPES = new Set(['npc', 'creature', 'pc']);
 const { placeTitle } = require('./place-name');
 const { readBeats, sceneSection, splitGm } = require('./beats');
 const { readPcs, SECTIONS: PC_SECTIONS } = require('./party');
@@ -588,7 +590,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       });
     }
   }
-  // What the players' screen needs of each: its own name (never the stem) and its picture.
+  // What the players' screen needs of each: its name and its picture.
   // A paper a Handouts row names is the GM's to hand over, published yet or not (#959, Ant: "just because I print it
   // out, doesnt mean I dont also want to show it on the big screen"): showable by its picture, unless the row says it is
   // the Keeper's, the note is a GM's copy or a map, or the player site hides its folder. Unread settings: none.
@@ -623,10 +625,12 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // with the publish settings unread no picture can be told safe from a hidden folder, as no map or paper can (Codex)
   model.showablePics = !manifestRead || !strict ? [] : showablePictures(beats, model.handouts, index, { planBody: body, splitGm }).filter((p) => !hiddenDir(p));
   for (const h of model.handouts || []) { const pic = handoutPicture(h.name, index); if (pic && model.showablePics.includes(pic)) h.pic = pic; }
+  // a paper's name as the rest of the sheet names a note (cold drive D8: the chip read "Ashworth Chandernagore Chit" where
+  // its own heading is "Ashworth's Chandernagore Chit"): its own name, else its file's name as words (notes.js shownName)
   model.docNotes = Object.fromEntries(model.showableDocs.map((m) => {
     const mfm = fmOf(m);
-    const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
-    return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: low(mfm.doc_type), withheld: isWithheld(mfm), portrait: portraitOf(m) }];
+    const body = index.has(m) ? index.read(m).body : '';
+    return [m, { path: m, name: shownName(mfm, body, m).name, named: Boolean(ownName(mfm, body)), type: low(mfm.type), docType: low(mfm.doc_type), withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
   model.mapNotes = Object.fromEntries(showableMaps.map((m) => {
     const mfm = fmOf(m);
@@ -651,13 +655,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const nfm = read.fm || {};
     const portrait = portraitOf(p);
     const own = ownName(nfm, read.body);
+    const shown = shownName(nfm, read.body, p);
     return {
       path: p,
-      // no name of its own: its file's name as words (#950); `named` keeps it off the players' screen all the same
       // its own name (`name:`, else its `# heading`), else its file's name as words (#950)
-      name: own || stemOf(p).replace(/_/g, ' '),
-      // whether `name` is the note's own: the players' screen never shows a file's stem (5b decision 12)
-      named: Boolean(own),
+      name: shown.name,
+      // whether the players may see `name`: a person's file's name too (cold drive D1), never a disguise's (notes.js
+      // shownName); a place or a paper only by a name of its own, as before (an unnamed place goes up captionless)
+      named: PERSON_TYPES.has(low(nfm.type)) ? shown.named : Boolean(own),
       type: low(nfm.type),
       withheld: isWithheld(nfm),
       unseenAs: typeof nfm.unseen_as === 'string' ? nfm.unseen_as.trim() : '',

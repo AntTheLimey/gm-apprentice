@@ -512,14 +512,20 @@ describe('the players\' view', () => {
     assert.equal(view(s, m).panels[0].pcs[0].name, 'Adelaide');
   });
 
-  it('a name never falls back to the file\'s stem', () => {
+  // Cold drive D1 changed this on purpose: a note with no name of its own goes up by its file's name as words, as the
+  // player site titles it (Freddy's and Six's PC notes have no `name:` and no heading). Only a disguise keeps it back.
+  it('a name with none of its own falls back to the file\'s name as words; a disguise\'s never does', () => {
     const m = reread(QUIET, (t) => t.replace(/name: Quiet Dead\r?\n/, ''));
     const m2 = reread(GATE, (t) => t.replace(/name: The Gate\r?\n/, ''));
     let s = move(fresh(), BEN, FIGHT);
     s = act(s, { type: 'show', group: FIGHT.key, note: QUIET, on: true });
-    assert.equal(view(s, m).panels[0].people[0].name, 'a stranger');
-    assert.equal(view(s, m2).panels[0].caption, null);
-    assert.ok(!JSON.stringify(view(s, m)).includes('Quiet'));
+    assert.equal(view(s, m).panels[0].people[0].name, 'Quiet Dead');
+    assert.equal(view(s, m2).panels[0].caption, null, 'a place goes up by a name of its own only, as before');
+    for (const secret of ['gm_aliases: [Quiet Dead]', 'unmasked_name: Lord Quiet', 'unmasked_portrait: quiet-face.png']) {
+      const d = reread(QUIET, (t) => t.replace(/name: Quiet Dead\r?\n/, `${secret}\n`));
+      assert.equal(view(s, d).panels[0].people[0].name, 'a stranger', secret);
+      assert.ok(!JSON.stringify(view(s, d)).includes('Quiet'), secret);
+    }
   });
 
   it('both fighting panels show the order; the third does not', () => {
@@ -858,22 +864,27 @@ describe('one person on the panel and in the fight shows once (fix wave FV, D1)'
     const v = forPlayers(named, st([pc, club('c1', { seen: true })]), { picId });
     assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Clubber']);
   });
-  it('two genuine copies (x2) still show as two', () => {
+  // Cold drive D6 changed these on purpose: the panel's tile stands for every row of its note and says how many are up
+  // ("Frost Wolf ×3"), where it was one count-less tile plus a "×2" tile for the rest. Never a count lost (Sol final review).
+  it('two genuine copies (x2) show as one tile counting both', () => {
     const v = forPlayers(m, st([pc, club('c1'), club('c2', { copy: 2 })]), { picId });
-    assert.strictEqual(v.panels[0].people.length, 2, JSON.stringify(v.panels[0].people));
+    assert.deepStrictEqual(v.panels[0].people, [{ name: 'someone \u00d72', pic: '/players/pic/imgclubberpng' }]);
     const named = { ...m, notes: { [CLUB]: { ...m.notes[CLUB], named: true } } };
     const w = forPlayers(named, st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2 })]), { picId });
-    assert.strictEqual(w.panels[0].people.length, 2, JSON.stringify(w.panels[0].people));
+    assert.deepStrictEqual(w.panels[0].people.map((x) => x.name), ['Clubber \u00d72']);
+    // one Down: the count is the ones still up
+    const x = forPlayers(named, st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2, hp: 0, out: true })]), { picId });
+    assert.deepStrictEqual(x.panels[0].people.map((y) => y.name), ['Clubber']);
   });
   // Sol final review (Minor): the x2 cases above have a portrait; without one the second copy's tile went by the same
-  // name as the panel's and was folded into it
-  it('two copies without a portrait, named and unnamed: two tiles', () => {
+  // name as the panel's and was folded into it, its count lost
+  it('two copies without a portrait, named and unnamed: one tile with the count', () => {
     const bare = (named) => ({ ...m, notes: { [CLUB]: { ...m.notes[CLUB], portrait: null, named } } });
     const v = forPlayers(bare(true), st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2 })]), { picId });
-    assert.deepStrictEqual(v.panels[0].people, [{ name: 'Clubber', pic: null }, { name: 'Clubber', pic: null }]);
+    assert.deepStrictEqual(v.panels[0].people, [{ name: 'Clubber \u00d72', pic: null }]);
     assert.deepStrictEqual(v.panels[0].order.rows.map((r) => r.name), ['Ann', 'Clubber 1', 'Clubber 2']);
     const u = forPlayers(bare(false), st([pc, club('c1'), club('c2', { copy: 2 })]), { picId });
-    assert.strictEqual(u.panels[0].people.length, 2, JSON.stringify(u.panels[0].people));
+    assert.deepStrictEqual(u.panels[0].people.map((y) => y.name), ['someone \u00d72']);
     // one copy only: still one tile
     assert.strictEqual(forPlayers(bare(true), st([pc, club('c1', { seen: true })]), { picId }).panels[0].people.length, 1);
   });

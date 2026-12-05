@@ -141,8 +141,12 @@
       if (NEW.test(p.note)) rows = join({ name, count: p.n }, label, from);
       else if (list(model.cast).some((c) => c.note === p.note)) {
         const bench = arriving.has(p.note) ? p.note : null;
-        rows = join({ cast: p.note }, '', from, bench);
-        const more = rows && p.n > 1 ? join({ more: p.note, count: p.n - 1 }, label, from, bench) : false;
+        // the whole count in one join, so the log says it once ("Frost Wolf ×3 join the fight", cold drive D6: never
+        // "Frost Wolf joins" and then "Frost Wolf ×3 join"); a named NPC is one row (#897 c), so its copies follow, said as more
+        const npc = (list(model.cast).find((c) => c.note === p.note) || {}).type === 'npc';
+        rows = join({ cast: p.note, count: npc ? 1 : p.n }, p.n > 1 && !npc ? label : '', from, bench);
+        const k = rows ? p.n - rows.length : 0;
+        const more = rows && k > 0 ? join({ more: p.note, count: k }, k > 1 ? `${k} more of ${name}` : `Another ${name}`, from, bench) : false;
         if (more) rows = rows.concat(more);
       }
       if (rows) joined.push(...rows.map((r) => r.id));

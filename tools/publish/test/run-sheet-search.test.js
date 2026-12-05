@@ -101,6 +101,9 @@ describe('run sheet search', () => {
     assert.equal(hit.kind, 'Pictures');
     assert.equal(hit.path, '_attachments/lantern-dusk.png');
     assert.equal(hit.from, '');
+    // named as words, never its file name (the cold drive: "chitpur-road.jpg" in Find)
+    assert.equal(hit.name, 'Lantern dusk');
+    assert.equal(find('night hound').find((h) => h.kind === 'Pictures').name, 'Hound');
   });
 
   it('accents and dashes match', () => {
@@ -144,18 +147,18 @@ describe('run sheet search', () => {
   it('marks a plate the players\' view would refuse as the Keeper\'s', () => {
     const dir = vault();
     const idx = buildIndex(dir);
-    const plain = byName(searchVault(idx, pictureFiles(dir), 'hero'), 'hero.png');
+    const plain = searchVault(idx, pictureFiles(dir), 'hero').find((h) => h.path.endsWith('hero.png'));
     assert.equal(plain.keeper, false);
     const keeper = { has: (p) => p.endsWith('hero.png') };
-    assert.equal(byName(searchVault(idx, pictureFiles(dir), 'hero', { keeper }), 'hero.png').keeper, true);
+    assert.equal(searchVault(idx, pictureFiles(dir), 'hero', { keeper }).find((h) => h.path.endsWith('hero.png')).keeper, true);
   });
 
   it('a picture fenced gm-only in a note is the Keeper\'s in Find', () => {
     const dir = vault();
     fs.writeFileSync(path.join(dir, 'Locations', 'Gate.md'), '---\ntype: location\n---\n\n# Gate\n\n![[quay.png]]\n\n<!--gm-only-->\n![[lantern-dusk.png]]\n<!--/gm-only-->\n');
     const hits = searchVault(buildIndex(dir), pictureFiles(dir), 'lantern');
-    assert.equal(byName(hits, 'lantern-dusk.png').keeper, true);
-    assert.equal(byName(searchVault(buildIndex(dir), pictureFiles(dir), 'quay'), 'quay.png').keeper, false);
+    assert.equal(byName(hits, 'Lantern dusk').keeper, true);
+    assert.equal(byName(searchVault(buildIndex(dir), pictureFiles(dir), 'quay'), 'Quay').keeper, false);
   });
 
   it('lists every same-named picture under its own path: a root plate.png is never the attachment (PRENTICE M4)', () => {

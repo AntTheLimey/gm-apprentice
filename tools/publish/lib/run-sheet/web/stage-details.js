@@ -35,7 +35,7 @@
   };
   const PIC = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
   const COUNT_CAP = 20; // the most of one note a fight from a scene brings (stage-state.js sceneCount caps it too)
-  const UI = { key: null, renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, asked: new Set(), ok: {}, timers: {},
+  const UI = { key: null, renaming: false, backQ: '', backHits: null, addQ: '', addHits: null, known: {}, names: {}, asked: new Set(), ok: {}, timers: {},
     folds: {}, unmaskAsk: null, more: false, arm: null };
   const ARM_MS = 4000; // a two-click ✕ or Delete waits this long for its second click
 
@@ -82,8 +82,8 @@
     }
     lookup(p);
     return PIC.test(p)
-      ? { name: stem(p), kind: 'Pictures', portrait: p, keeper: true, sure: false }
-      : { name: stem(p).replace(/_/g, ' '), kind: 'Other', portrait: null, keeper: true, sure: false };
+      ? { name: window.RunSheetPageCommon.pictureWords(p), kind: 'Pictures', portrait: p, keeper: true, sure: false }
+      : { name: UI.names[p] || stem(p).replace(/_/g, ' '), kind: 'Other', portrait: null, keeper: true, sure: false };
   }
   // Ask the search once for a note the model does not know (one added from the add box before a reload).
   function lookup(p) {
@@ -91,7 +91,10 @@
     UI.asked.add(p);
     P.getJson(`/api/search?q=${encodeURIComponent(stem(p).replace(/_/g, ' '))}`).then((r) => {
       const hit = ((r && r.hits) || []).find((h) => h.path === p);
-      if (hit) { UI.known[p] = hit; P.render(); }
+      if (hit) { UI.known[p] = hit; P.render(); return; }
+      // not found by its file's words: its own name from the note itself (cold drive D8: a chip read the file's name where
+      // Find showed "Ashworth's Chandernagore Chit"), for the chip's words only; it stays unsure, never offered
+      P.getJson(`/api/note?path=${encodeURIComponent(p)}`).then((n) => { if (n && typeof n.name === 'string' && n.name) { UI.names[p] = n.name; P.render(); } }).catch(() => {});
     }).catch(() => { /* stays unsure: never offered to the players */ });
   }
   const keep = (hits) => { for (const h of hits || []) UI.known[h.path] = h; };
@@ -109,6 +112,9 @@
   }
   // a person is never a backdrop, whatever /api/showable says of them as a person
   const pickable = (p) => showable(p) && info(p).kind !== 'People' && !!pictureOf(p) && okToShow(p);
+  // a paper the players may be shown that has no picture (cold drive D8, a text handout): it goes up behind the scene as
+  // its name (players.js panelBackdrop), from its chip
+  const paperUp = (p) => showable(p) && !pictureOf(p) && (M().showableDocs || []).includes(p) && okToShow(p);
 
   // ------------------------------------------------------------------ the scene as the table has it
   function view(key) {
@@ -223,7 +229,7 @@
   }
   function thumb(p, current) {
     const i = info(p);
-    return `<button type="button" class="bth${p === current ? ' on' : ''}" data-back="${esc(p)}" aria-pressed="${p === current}" title="${p === current ? 'Behind the scene now' : `Put ${esc(i.name)} behind the scene`}"><img src="${esc(picUrl(i.portrait))}" alt=""><span>${esc(i.name.replace(/[-_]/g, ' '))}</span></button>`;
+    return `<button type="button" class="bth${p === current ? ' on' : ''}" data-back="${esc(p)}" aria-pressed="${p === current}" title="${p === current ? 'Behind the scene now' : `Put ${esc(i.name)} behind the scene`}"><img src="${esc(picUrl(i.portrait))}" alt=""><span>${esc(PIC.test(i.name) ? window.RunSheetPageCommon.pictureWords(i.name) : i.name.replace(/[-_]/g, ' '))}</span></button>`;
   }
   function behindRow(v, current) {
     const own = uniq([v.place].concat(v.things, v.backdrop ? [v.backdrop] : [])).filter(pickable);
@@ -262,7 +268,13 @@
       const i = info(n);
       const on = shownNow(v, n);
       const pic = showable(n) ? i.portrait : null;
-      const toggle = i.keeper
+      // a companion reaches the players only by being placed (#982), with the party: never by a Show here, so its chip says
+      // where it stands and points at the PCs row, never "shown" (cold drive D5: Lucan read "shown" and never went up)
+      const comp = (M().companions || []).some((x) => x.note === n);
+      const compHere = comp && isHere(v, n);
+      const toggle = comp
+        ? `<span class="cr ${compHere ? 'on' : 'hid'} comp" title="${compHere ? 'Here with the party: the players see them' : 'A companion goes up with the party: put them here in the PCs row above'}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${compHere ? 'here, with the party' : 'not placed'}</small></span></span>`
+        : i.keeper
         ? `<span class="cr hid keeper" title="${i.sure ? 'From a Keeper note: never shown to the players' : 'Checking whether the players may see this…'}"><span>${esc(i.name)}<small>${i.sure ? 'KEEPER · hidden' : 'hidden'}</small></span></span>`
         : `<button type="button" class="cr ${on ? 'on' : 'hid'}" data-showp="${esc(n)}" aria-pressed="${on}" title="${on ? 'Shown: click to hide from the players (stays in the scene)' : 'Hidden: click to show to the players'}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${on ? 'shown' : 'hidden'}</small></span></button>`;
       // how many of this note a fight started here brings in (decision 9; the GM: "what are all those x1"): a PC or a
@@ -280,7 +292,10 @@
     for (const n of v.things) {
       const i = info(n);
       const pic = showable(n) ? i.portrait : null;
-      put(n, `<span class="np thing" data-in="${esc(n)}"><span class="cr th">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name.replace(/_/g, ' '))}${i.keeper && i.sure ? '<small>KEEPER</small>' : ''}</span></span><button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
+      const behind = v.backdrop === n && !v.pictureOff;
+      const paper = paperUp(n)
+        ? `<button type="button" class="npx paper${behind ? ' on' : ''}" data-back="${esc(n)}" aria-pressed="${behind}" title="${behind ? 'Behind the scene now, as its name: click to take it off' : 'Put it up behind the scene: the players see its name (it has no picture)'}">${behind ? 'Up' : 'Show'}</button>` : '';
+      put(n, `<span class="np thing" data-in="${esc(n)}"><span class="cr th">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name.replace(/_/g, ' '))}${i.keeper && i.sure ? '<small>KEEPER</small>' : ''}</span></span>${paper}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
     }
     const inIt = new Set(v.people.concat(v.things));
     let results = '';
@@ -417,7 +432,7 @@
     if (!el) return;
     const key = P.selected ? P.selected() : null;
     let h;
-    if (!key || !SC()) h = '<p class="none">Click a scene on the left to open it here. ▶ beside it puts it up for the players.</p>';
+    if (!key || !SC()) h = `<p class="none">${esc(SC() && SC().noneWords ? SC().noneWords() : 'Click a scene on the left to open it here. ▶ beside it puts it up for the players.')}</p>`;
     else {
       const v = view(key);
       const current = v.pictureOff ? null : v.backdrop || v.place || null;
@@ -488,6 +503,7 @@
       if (!v.up && !v.alone && window.StageCrew) window.StageCrew.sayKept(key);
       send({ type: 'scenePlaceAlone', key, on: !v.alone, ...(v.place ? { place: v.place } : {}), companions: (M().companions || []).map((c) => c.note) });
     } else if (d.back != null) {
+      if (paperUp(d.back)) { send({ type: 'sceneBackdrop', key, note: v.backdrop === d.back ? null : d.back }); return; }
       if (!pickable(d.back)) return;
       send({ type: 'sceneBackdrop', key, note: d.back === v.place ? null : d.back });
     } else if (who) crewOn(v, who, !isHere(v, who.note));
@@ -601,6 +617,7 @@
 #detail .pnote { flex-basis: 100%; color: var(--muted); font-size: 12px; padding: 0 8px; }
 #detail .umask.ask { font-size: 12px; display: inline-flex; align-items: center; gap: 3px; }
 #detail .npx.um.on { color: var(--live); border-color: var(--live); }
+#detail .npx.paper.on { color: var(--live); border-color: var(--live); }
 #detail .npx.arm, #detail .pill.arm { color: var(--bad, #b33); border-color: var(--bad, #b33); }
 #detail .dtreasure, #detail .dfold { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
 #detail .dtreasure ul, #detail .jots { margin: 2px 0; padding-left: 18px; }
