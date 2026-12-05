@@ -79,6 +79,12 @@
   }
   function putUp(key) {
     const place = placeOf(key);
+    // a PC planned here who is in the fight stays where they stand (the reducer keeps them: stage-state.js spend); said
+    // with the crew box's words
+    const st = stateScene(key);
+    const held = window.RunSheetStage && window.StageCrew && st && Array.isArray(st.pcs) ? window.RunSheetStage.fighting(S()) : null;
+    const kept = held ? (M().pcs || []).filter((p) => st.pcs.includes(p.note) && held.has(p.note)) : [];
+    if (kept.length) window.StageCrew.refuse(kept);
     act({ type: 'sceneUp', key, made: madeOf(key), companions: (M().companions || []).map((c) => c.note), ...(place ? { place } : {}) });
   }
   function takeDown(key) { act({ type: 'sceneDown', key }); }

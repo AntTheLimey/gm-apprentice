@@ -103,6 +103,24 @@ describe('the model\'s End of night (read.js)', () => {
     assert.equal(m.endOfNight.reminders[0].text, 'Roll for Luck: roll over your Luck to gain 1D10');
   });
 
+  // Codex review, Critical 2: a Luck line that still names a secret after the site's rewrite (a withheld name as plain words,
+  // a gm_aliases name, a disguised NPC's true name, by a link the rewrite prints as plain text) falls back to the book's
+  // reminder, by the leak gate's own secret-name check
+  it('a Luck line that names a withheld note, a GM alias or a true name gives the book\'s reminder', () => {
+    const LUCK = 'Roll for Luck: roll over your Luck to gain 1D10';
+    const rule = (line) => `---\ntype: campaign_overview\n---\n\n## House Rules\n\n- ${line}\n`;
+    for (const line of ['Luck returns when Hidden Abbot grants a blessing.', 'Luck returns when [[Lucan Truename]] grants a blessing.',
+      'Luck returns when The Pale Courier Two grants a blessing.', 'Luck returns when Lucan Truename grants a blessing.']) {
+      const m = readRunSheet(withSystem('coc-7e', rule(line)), PLAN, {});
+      assert.equal(m.endOfNight.reminders[0].text, LUCK, line);
+    }
+    // positive control: a public name stays, and the rewritten link to a withheld note is the withheld word
+    assert.equal(readRunSheet(withSystem('coc-7e', rule('Luck returns when Masked Gilt grants a blessing.')), PLAN, {}).endOfNight.reminders[0].text,
+      'Luck returns when Masked Gilt grants a blessing.');
+    const m = readRunSheet(withSystem('coc-7e', rule('Luck returns when [[Hidden Abbot]] grants a blessing.')), PLAN, {});
+    assert.equal(m.endOfNight.reminders[0].text, `Luck returns when ${m.withheldWords.person} grants a blessing.`);
+  });
+
   it('a GURPS campaign gets the cp box; the fixture\'s D&D the XP box', () => {
     assert.equal(readRunSheet(withSystem('gurps-4e'), PLAN, {}).endOfNight.award.unit, 'cp');
     assert.equal(readRunSheet(FIXTURE, PLAN, {}).endOfNight.award.unit, 'xp');

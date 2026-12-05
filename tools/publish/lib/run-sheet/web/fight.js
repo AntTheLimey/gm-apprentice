@@ -809,6 +809,7 @@
       if (!f.started) {
         // Start puts every row in its sorted place by the system's order, however it came (held, added by name after a
         // Sort, or GURPS's fixed order that left an add last): nothing before Start fixes a place
+        // NB: this re-sorts the WHOLE order, so a hand reorder or tie-break added later must be kept here or Start undoes it
         f.rows = FM.sortRows(f.rows, FM.rulesOf(f));
         f.sorted = true;
         for (const r of f.rows) if (r.held) r.held = false;
