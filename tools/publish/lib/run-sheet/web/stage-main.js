@@ -323,7 +323,9 @@
         for (const p of parts) if (p.onEvent) safely(p, () => p.onEvent(name, d));
       });
     }
-    es.onerror = () => { if (es.readyState === EventSource.CLOSED) lost(); };
+    // any error says Not connected, as gm.js did: while the browser retries a dead server the stream stays CONNECTING,
+    // never CLOSED; lost() asks /api/state every 2 s and a blip clears on the first answer (or the next hello)
+    es.onerror = () => { if (!G.down) lost(); };
   }
 
   // ------------------------------------------------------------------ drawing

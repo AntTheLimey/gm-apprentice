@@ -97,9 +97,8 @@ async function markFirst(page, run) {
   return b;
 }
 
-// Found porting these tests (one run sheet, Task 4): the Stage's event stream marks the page down only when the browser
-// has closed it for good (stage-main.js listen, `es.readyState === CLOSED`); while it retries, the page still says Saved.
-// gm.js went down on any stream error. The tests that kill the server are todo until that is fixed.
+// The tests that kill the server wait for "Not connected": the page says it on any stream error, as gm.js did, not only
+// once the browser closes the stream for good (a bug found porting these tests).
 describe('the run sheet\'s protocol in a browser', { skip: browserSkip() }, () => {
   it('every scene listed with no script errors; no Roll before a fight; N goes to the Note box', async () => {
     const run = await start(FIXTURE, 'Session 02 - The Test');
@@ -154,7 +153,7 @@ describe('the run sheet\'s protocol in a browser', { skip: browserSkip() }, () =
     });
   });
 
-  it('a note the server answered but had not yet written is sent again after the server dies', { todo: 'bug: the Stage says "Not connected" only once its event stream is CLOSED, never on an error while it retries (gm.js went down on any error), so a dead server goes unsaid' }, async () => {
+  it('a note the server answered but had not yet written is sent again after the server dies', async () => {
     const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-page-'));
     made.push(vault);
     fs.cpSync(FIXTURE, vault, { recursive: true });
@@ -225,7 +224,7 @@ describe('the run sheet\'s protocol in a browser', { skip: browserSkip() }, () =
     assert.strictEqual(landed(state), 1, 'the page\'s own action landed');
   });
 
-  it('a page left open while the server is switched to another session names the new one (proof defect 1)', { todo: 'bug: the Stage says "Not connected" only once its event stream is CLOSED, never on an error while it retries (gm.js went down on any error), so a dead server goes unsaid' }, async () => {
+  it('a page left open while the server is switched to another session names the new one (proof defect 1)', async () => {
     const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-page-'));
     made.push(vault);
     fs.cpSync(FIXTURE, vault, { recursive: true });
@@ -250,7 +249,7 @@ describe('the run sheet\'s protocol in a browser', { skip: browserSkip() }, () =
 
   // The question itself is the browser's, on closing the tab: the test raises the page's beforeunload as the browser
   // would and reads whether the page asked (a measurement of the page, not input to it).
-  it('closing the tab while clicks are unsent asks first (PR review L5)', { todo: 'bug: the Stage says "Not connected" only once its event stream is CLOSED, never on an error while it retries (gm.js went down on any error), so a dead server goes unsaid' }, async () => {
+  it('closing the tab while clicks are unsent asks first (PR review L5)', async () => {
     const gone = await start(FIXTURE, 'Session 02 - The Test');
     const asks = 'window.dispatchEvent(Object.assign(new Event("beforeunload", { cancelable: true }))) === false';
     await withPage({ width: 1449, height: 762 }, async (page) => {
@@ -440,7 +439,7 @@ describe('the run sheet writes actions', { skip: browserSkip() }, () => {
     });
   });
 
-  it('a restart re-sends what was answered but not saved; each lands once', { todo: 'bug: the Stage says "Not connected" only once its event stream is CLOSED, never on an error while it retries (gm.js went down on any error), so a dead server goes unsaid' }, async () => {
+  it('a restart re-sends what was answered but not saved; each lands once', async () => {
     // The first server writes nothing once it is "killed": its fs drops every write.
     const box = { dead: false };
     const deadFs = new Proxy(fs, { get: (o, k) => (['writeFileSync', 'renameSync', 'rmSync', 'mkdirSync', 'appendFileSync', 'fsyncSync', 'openSync', 'closeSync', 'writeSync'].includes(k)
