@@ -1,13 +1,13 @@
 'use strict';
-// The GM pages' one fight view (spec §6.4, §6.5; plan 5b Task 10): one `RunSheetPage.parts` entry, loaded after
-// gm.js on `/` or after stage-fight-host.js (which defines `RunSheetPage` for it) on the Stage. Every change is
+// The run sheet's one fight view (spec §6.4, §6.5; plan 5b Task 10): one `RunSheetPage.parts` entry, loaded after
+// stage-fight-host.js, which defines `RunSheetPage` for it. Every change is
 // an action through the page's one `dispatch` (fight.js reduces it, here and on the server); rows are built
 // with fight-math's `rowsForFight`/`joinRows` and travel in the action, so `reduce` never sees the model.
 // Rolls come from the server's `/api/roll`: no dice here.
 //
 // While a fight runs (and is not paused) it takes the middle column, `#side`: the turn order, one line per
 // row, in its own scroll box under a toolbar that stays put, with the acting creature's panel under it (beside
-// it once the middle is wide enough: the page's layout, gm.js or stage-fight-host.js). The right pane, `#sheet`, holds only the fight's beat cut
+// it once the middle is wide enough: the page's layout, stage-fight-host.js). The right pane holds only the fight's beat cut
 // (`pane`). Paused, the beats come back with a strip of the order kept at the top. After End fight, a box above
 // the beat lists every status still on.
 //
@@ -229,53 +229,7 @@
   }
   const rowOfKey = (key, n) => key.split('|').slice(n).join('|');
 
-  // ------------------------------------------------------------------ starting, adding
-  // `here` is Fight here's: { at, place }, the beat's or hub spot's key and the place note (a place beat is one
-  // by itself).
-  function startFight(key, here = null) {
-    const d = RP.derived();
-    const b = d.beats.find((x) => x.key === key);
-    if (!b || state().fight) return;
-    const id = RP.nextId();
-    // a contingency has no PCs of its own: the focused group fights it (decision 13). Fight here ticks only the
-    // PCs at the place, and nobody when none stands there (final review P4.7): the focused group is on Add.
-    const focus = RP.focusedPcGroup();
-    const groups = b.contingency ? [focus].filter(Boolean) : undefined;
-    const at = here ? here.at : b.placeBeat ? key : null;
-    const built = FM.rowsForFight({ model: model(), derived: d, state: state(), beatKey: key, groups, idBase: id, ...(at ? { at } : {}) });
-    // Fight here where no PC stands (#914): the place goes up as its own panel, beside the others, with the order on
-    // it; no other panel's place changes. PCs who stand there already have it as theirs.
-    const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in);
-    const own = at && nobody ? at : null;
-    const groups2 = own && !built.groups.includes(own) ? built.groups.concat(own) : built.groups;
-    RP.ui.focus = key;
-    // Show goes to the fight's own panel; who fights is still the focused group of PCs (RP.focusedPcGroup)
-    if (own) RP.ui.focusGroup = own;
-    ui.mine = id;
-    RP.ui.pane = 'cut';
-    // the place's own panel is part of the start (Sol review): a start that loses the race, or a stale tab's, puts nothing
-    // up, and a panel the GM switched off (hidden, All off) stays off (decision 2, as the Stage's Fight: show.js
-    // fightMayOpen, asked here of the panel this page sees and again by the reducer of the panel as it stands)
-    const S = window.RunSheetShow;
-    const asked = own && state().panels ? state().panels[own] : null;
-    // `downs`: the take-downs this page has seen of it, so the server keeps down one taken down since (Sol review, C1)
-    const panel = own && S && S.fightMayOpen(asked) ? { group: own, place: here ? here.place : b.place || null, downs: S.downsOf(asked) } : null;
-    // Fight here records where it is as the Stage's Fight does (`scene`: the hub place's key, else the beat's), so after
-    // End the Stage's Clear all finds that place's row (Sol review, minor)
-    // `scenePrint`: who can be seen there as this page holds it (stage-state.js seenPrint); the reducer works it out again
-    // and refuses the start when another window has changed it since (fix wave FG)
-    const scenePrint = here && here.at ? window.RunSheetStage.seenPrint(state(), here.at) : null;
-    // a prep scene no tab has acted on yet: the people its package keeps hidden start unseen, as the reducer starts the
-    // ones the scene's own entry keeps off (stage-state.js keptOff; Sol FE review, Critical 2)
-    const sc = here && here.at && !(state().scenes && state().scenes[here.at]) ? (model().scenes || []).find((x) => x && x.key === here.at) : null;
-    const pkgHidden = new Set(sc && Array.isArray(sc.hidden) ? sc.hidden : []);
-    for (const r of built.rows) if (r.kind !== 'pc' && r.kind !== 'lair' && pkgHidden.has(r.note)) r.seen = false;
-    RP.dispatch({ type: 'fightStart', beat: key, ...(here && here.at ? { scene: here.at, scenePrint } : {}), title: b.title, groups: groups2, rows: built.rows, thresholds: built.thresholds, carried: carried(d), rules: model().rules.fight, ...(panel ? { panel } : {}) });
-    // the pane opens at its top, whatever the run sheet's scroll was (review F3)
-    RP.paneTop();
-    const g = state().fight;
-    if (g && g.id === id) pickBlank(g.rows.map((r) => r.id));
-  }
+  // ------------------------------------------------------------------ adding
   // A blank row reached (Task 23, D3a): Add with blank rows, or Fight bringing them in, picks the first for the panel
   // and puts the cursor in that panel's first empty box, in view. Only where the panel has boxes (CoC, GURPS): D&D's
   // blank row is typed on its row, as before.
@@ -299,22 +253,6 @@
     const el = k ? RP.focusTo(attr(STAT[k].k, b.dataset[k])) : null;
     if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
-  // Fight here at a place (plan 6a Task 7): its place beat first (the reader's key, so a second Fight here
-  // finds it again), then the fight. Nobody moves.
-  // A place the Plan has a beat (or hub spot) for fights on that beat, with its planned foes, as its own Fight
-  // does (review I1). The place beat's "Improvised beat." line is not written: "Fight starts at…" says it (M4).
-  function fightHere(note) {
-    const key = (model().placeKeys || {})[note];
-    if (!key || state().fight) return;
-    // a night with no Plan: the crew the sheet has not placed stand where the record has them first (Task 8, P7)
-    if (model().record && RP.placeCrew) RP.placeCrew();
-    // the beat or spot where a PC of the focused group stands now, else the first unvisited (final review O2)
-    const plan = RS.planTarget(model(), state(), note, groupPcs(RP.focusedPcGroup()));
-    if (plan) { startFight(plan.beat, { at: plan.spot || plan.beat, place: note }); return; }
-    if (!RP.derived().beats.some((b) => b.key === key)) RP.dispatch({ type: 'improvise', key, title: RP.nameOf(note), place: note, quiet: true });
-    startFight(key);
-  }
-
   // What the Add box searches: the cast, and the group notes with stat lines (#880), which open their offer
   const groupsOf = () => model().groups || [];
   const groupOf = (note) => groupsOf().find((g) => g.note === note) || null;
@@ -466,8 +404,6 @@
   const topH = () => ($('#top') ? $('#top').offsetHeight : 52);
   function scrollTo(el, above = 0) {
     if (!el) return;
-    // a beat or the After the fight box in a section one section at a time does not show: that section first (#918)
-    RP.reveal(el);
     window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - topH() - above - 8), behavior: 'instant' });
     RP.probe();
   }
@@ -2470,8 +2406,7 @@
       + `<button type="button" id="fArea" class="${ui.area ? 'on' : ''}" aria-pressed="${ui.area}" title="Tick several rows, type the damage once">Area</button>`
       + toHitButton('fToHit', shown && shown.kind !== 'lair' ? shown.id : '')
       + '<button type="button" id="fPause" title="Play the beat on (a bargain, a parley); every number is kept">Pause</button>'
-      + `${RP.armBtn('fightEnd', 'End fight', 'id="fEnd"', 'End the fight: two clicks. Every status is kept')}`
-      + `${RP.layout.pv ? '' : '<button type="button" id="fPvShow" title="Bring the players\' screen preview back">Players\' screen ▸</button>'}</div>`;
+      + `${RP.armBtn('fightEnd', 'End fight', 'id="fEnd"', 'End the fight: two clicks. Every status is kept')}</div>`;
     const missing = ui.ask === f.id && !f.started ? missingInit(view) : [];
     if (missing.length) h += `<div class="fask">No initiative yet for ${esc(missing.map((r) => r.gmName).join(', '))}. Start anyway? <button type="button" id="fStartAnyway" class="primary">Start anyway</button> <button type="button" id="fAskNo">Not yet</button></div>`;
     // every group holding a ticked PC is in (proof M2); Add offers only the rest
@@ -2789,24 +2724,12 @@
     focusAttrs: ['data-fini', 'data-fhp', 'data-fmax', 'data-fac', 'data-ffpmax', 'data-fother', 'data-fstatus', 'data-ftick', 'data-fsel',
       'data-fvis', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fmore', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
       'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup', 'data-fq',
-      'data-fspend', 'data-fafter', 'data-fjot', 'data-fight', 'data-fplace', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
+      'data-fspend', 'data-fafter', 'data-fjot', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
       'data-fshockset', 'data-fdef', 'data-fpdef', 'data-fretreat', 'data-fman', 'data-fmand', 'data-fmanrow',
       'data-fmelee', 'data-fmdice', 'data-fmdopen', 'data-fmlvl', 'data-fmx', 'data-fmout', 'data-fdmgdb', 'data-fdmgimp', 'data-fdmgx', 'data-fdmgclose',
       'data-fdmgpick', 'data-fshoot', 'data-fshr', 'data-fshc', 'data-fshgun', 'data-fshdive', 'data-fshdv', 'data-fshroll', 'data-fshlvl', 'data-fshx',
       'data-fshmal', 'data-faim', 'data-faimoff', 'data-freload', 'data-ftyped',
       'data-fwn', 'data-fwl', 'data-fwd', 'data-fwfind', 'data-fwlist', 'data-fpwfill', 'data-fpamt', 'data-fppool', 'data-fptype', 'data-fploc', 'data-fpside', 'data-fpapply', 'data-fpheal', 'data-fptemp', 'data-frowbox', ...PANEL_KEYS.map((k) => `data-fs-${k}`)],
-    // Fight here on a place tile or a place's drawer (plan 6a Task 7); nothing while a fight runs
-    placeButtons(note) {
-      if (!allowed() || state().fight || !(model().placeKeys || {})[note]) return '';
-      return `<button type="button" data-fplace="${esc(note)}" title="Fight here: the place's creatures are ticked in, its people benched; only PCs standing here are ticked, and nobody moves">Fight here</button>`;
-    },
-    beatButtons(b) {
-      if (!allowed()) return '';
-      const f = state().fight;
-      if (!f) return `<button type="button" data-fight="${esc(b.key)}" title="Fight here: the beat's foes and allies, and the PCs standing here, are ticked in">Fight</button>`;
-      if (f.beat === b.key) return '';
-      return `<button type="button" data-faddbeat="${esc(b.key)}" title="Bring this beat's PCs, foes and allies into the fight">Add to the fight</button>`;
-    },
     side() {
       const s = state();
       const f = s.fight;
@@ -2842,7 +2765,7 @@
       return d.afterFight ? afterHTML(d) : '';
     },
     click(ev) { return onClick(ev); },
-    // Rows the order's least width is measured with as well as its own (the page's orderMin, gm.js or stage-fight-host.js; Task 34): a foe row with the
+    // Rows the order's least width is measured with as well as its own (the page's orderMin, stage-fight-host.js; Task 34): a foe row with the
     // fight's longest name and two-digit figures, once acting and once not, so the order's column is as wide from Fight
     // as its rows can grow and the split beside it holds still as they gain numbers. It reserves only what this fight
     // can show: a Block where some foe or ally has one, a gun's Shoot and aim where some row can shoot. CoC measures it
@@ -2989,8 +2912,6 @@
     if (!t || t.disabled) return false;
     const d = t.dataset;
     const f = state().fight;
-    if (d.fight) { startFight(d.fight); return true; }
-    if (d.fplace) { fightHere(d.fplace); return true; }
     if (d.faddbeat) { addTo({ beat: d.faddbeat }); return true; }
     if (d.fmore) { const x = rowById(d.fmore); if (x && x.note) addTo({ more: x.note }); return true; }
     if (d.fafter) { const [row, st] = split(d.fafter); const lf = lastFight(); if (lf) RP.dispatch({ type: 'afterClear', fight: lf.id, row, status: st }); return true; }
@@ -3009,11 +2930,10 @@
     if (t.id === 'fEnd') {
       RP.armed('fightEnd', () => {
         RP.ui.pane = 'cut';
-        const beat = f.beat;
         F({ type: 'fightEnd' });
         scrollTo($('#afterFight'));
-        // focus to a live control, never the page (RF1): the after-fight box's Clear all, else the beat's Fight
-        RP.focusTo(['#fAfterAll', `[id="beat:${beat}"] [data-fight]`, '#hjot'].find((k) => document.querySelector(k)));
+        // focus to a live control, never the page (RF1): the after-fight box's Clear all
+        RP.focusTo(document.querySelector('#fAfterAll') ? '#fAfterAll' : null);
       });
       return true;
     }
@@ -3035,10 +2955,10 @@
     if (d.fsame) {
       F({ type: 'sameForAll', row: d.fsame });
       // a button that went disabled (nothing left to copy) gives focus to Start or Next, else the row's initiative box
-      // in the order, else the header jot: never the page (RF1)
+      // in the order: never the page (RF1)
       const b = document.querySelector(attr('data-fsame', d.fsame));
       const live = (k) => { const el = document.querySelector(k); return el && !el.disabled; };
-      RP.focusTo([b && !b.disabled ? attr('data-fsame', d.fsame) : null, '#fNext', `${attr('data-frow', d.fsame)} [data-fini]`, '#hjot'].find((k) => k && live(k)));
+      RP.focusTo([b && !b.disabled ? attr('data-fsame', d.fsame) : null, '#fNext', `${attr('data-frow', d.fsame)} [data-fini]`].find((k) => k && live(k)));
       return true;
     }
     if (d.faddcast) { addTo({ cast: d.faddcast, count: 1 }); return true; }
@@ -3385,7 +3305,7 @@
     const t = ev.target;
     const d = (t && t.dataset) || {};
     // a letter on a closed status list never picks a status by the browser's type-ahead: a status is chosen, not typed
-    // (here, not in the page, so both GM pages have it)
+    // (here, with the fight's own controls)
     if (t.matches && t.matches('select[data-fstatus]') && ev.key.length === 1 && ev.key !== ' ' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) { ev.preventDefault(); return; }
     if (ev.isComposing) return;
     // Alt+Enter on a row's tick box opens that row's panel, as a click on its name does (#947). Only there: a status or
@@ -3866,8 +3786,7 @@
   });
 
   RP.parts.push(part);
-  // A fight started, or rows joined, by another view of the page (the Stage's Fight, stage-fight.js): what startFight
-  // does after its dispatches. `ui.mine` for the two-window race note, the pane at its top, focus on the first blank
+  // A fight started, or rows joined, by the Stage's Fight (stage-fight.js), after its dispatches: `ui.mine` for the two-window race note, the pane at its top, focus on the first blank
   // row's panel box, else Start (never the page).
   window.RunSheetFightView = {
     started(id) {

@@ -1,5 +1,5 @@
 'use strict';
-// The run sheet's redraw loop (Stage fight plan, Task 4), shared by `/` (gm.js) and the Stage: every change redraws
+// The run sheet's redraw loop (Stage fight plan, Task 4): every change redraws
 // the page whole, then puts focus, caret and half-typed words back; a press of the mouse holds the redraws until its
 // click has landed (#852); an end-panel box whose words differ from the saved ones commits before the redraw that
 // would swallow its `change`. Browser only: `window.RunSheetRedraw.create(opts)`, once per page, at the point in the
@@ -18,7 +18,6 @@
 //   typingScope       where a focused box's words are put back after a redraw
 //   typingSelects     the lists that keep their pick the same way (#867, #933 review)
 //   beforeUpdate()    runs before each update's redraw (the page's prunes)
-//   reveal(el)        shows a thing a page mode hides before focus goes to it (#918); () => false when there is none
 // An option left out takes its default; one passed as `undefined` overrides the default with undefined (Object.assign),
 // so pass a page's own or leave the key out.
 //
@@ -28,7 +27,7 @@
   function create(opts) {
     const o = Object.assign({
       ready: () => true, parts: [], focusAttrs: [], commitOnChange: '', drafts: '', typingScope: 'body', typingSelects: '',
-      beforeUpdate: () => {}, reveal: () => false,
+      beforeUpdate: () => {},
     }, opts);
     let drafts = {};
 
@@ -89,7 +88,6 @@
       wantFocus = key;
       const el = key && document.querySelector(key);
       if (!el) return null;
-      o.reveal(el);
       el.focus({ preventScroll: false });
       if (el.select) el.select();
       return el;

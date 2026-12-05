@@ -1,7 +1,7 @@
 'use strict';
-// The sides' colours in a fight (plan 6a Task 9), shared by the run sheet's pages: `/` (gm.js) and the Stage. UMD like
+// The sides' colours in a fight on the run sheet (plan 6a Task 9). UMD like
 // show.js: `module.exports` under node, `window.RunSheetSideColours` in the browser. One table for the page's variables
-// and the Colours menu's swatches. The vault setting itself is read and written on the server (../side-colours.js).
+// and the swatches. The vault setting itself is read on the server (../side-colours.js) and changed with `gma settings`.
 //
 // Order: PC, ally, foe, neutral. Every colour reaches 4.5:1 as text on the page, panel and current-row backgrounds in
 // its mode (test/run-sheet-side-colours.test.js is the judge). Colour-blind safe is the Okabe-Ito hues. Three light

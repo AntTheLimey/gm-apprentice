@@ -48,7 +48,7 @@
         // only with a PC here: a panel the GM opened, or a fight's or a backdrop's, shows no companion standing there alone
         const companions = pcs.length ? (model.companions || []).filter(standing).map((p) => p.note) : [];
         // `hidden` (Ant, Session 17): the GM took it off the players' screen with PCs still there; the page lists it to bring
-        // back, the players' view leaves it out. All off (panelPart) is the same to both pages: one rule (both reviews)
+        // back, the players' view leaves it out. All off (panelPart) is the same: one rule (both reviews)
         if (pcs.length || (open && isObj(asked[slot.key]) && asked[slot.key].open === true)) groups.push({ key: slot.key, beat: b.key, spot: slot.spot, pcs, ...(companions.length ? { companions } : {}), ...(isObj(asked[slot.key]) && (asked[slot.key].hidden === true || asked[slot.key].allOff === true) ? { hidden: true } : {}) });
       }
     }

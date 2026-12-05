@@ -6,7 +6,6 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
-const { SITE_TOOL_FROM } = require('../lib/run-sheet/side-colours');
 const { listSessions, pickSession, stateIdOf } = require('../lib/run-sheet/sessions');
 const RS = require('../lib/run-sheet/web/state');
 const { readRunSheet } = require('../lib/run-sheet/read');
@@ -273,6 +272,55 @@ describe('run sheet server', () => {
     }
   });
 
+  // One run sheet (spec §6 #1): `/` is the Stage, `/stage` its alias; the old page is gone with no back door
+  it('GET / serves the run sheet', async () => {
+    const run = await start(copyOf());
+    const root = await req(run.port, 'GET', '/');
+    assert.strictEqual(root.status, 200);
+    assert.match(root.text, /<title>Run sheet<\/title>/);
+    assert.ok(!root.text.includes('gm.js'), 'not the old page');
+    assert.strictEqual((await req(run.port, 'GET', '/stage')).text, root.text, '/stage is the same page');
+    for (const old of ['/web/gm.js', '/web/gm.html', '/web/gm.css']) assert.strictEqual((await req(run.port, 'GET', old)).status, 404, old);
+  });
+
+  it('GET /api/record is 404', async () => {
+    const run = await start(copyOf());
+    assert.strictEqual((await req(run.port, 'GET', '/api/record')).status, 404);
+    assert.strictEqual((await req(run.port, 'GET', `/api/person?path=${encodeURIComponent(ASH)}`)).status, 404);
+  });
+
+  it('POST /api/settings/one-section is 404', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    const before = fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8');
+    assert.strictEqual((await req(run.port, 'POST', '/api/settings/one-section', { body: { on: true } })).status, 404);
+    assert.strictEqual((await req(run.port, 'POST', '/api/settings/side-colours', { body: { preset: 'colour_blind' } })).status, 404);
+    assert.strictEqual((await req(run.port, 'POST', '/api/scene-save', { body: { key: 'x' } })).status, 404);
+    assert.strictEqual(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'), before);
+  });
+
+  it('a 1.12 state with oneSection in settings loads', async () => {
+    // a vault from before the setting was retired still writes it: the sheet opens, and says nothing of it
+    const YAML = require('yaml');
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), one_section: false, row_damage_box: true } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    const run = await start(vault);
+    const m = await req(run.port, 'GET', '/api/model');
+    assert.strictEqual(m.status, 200, m.text);
+    assert.ok(!('oneSection' in m.json.model), 'the model has no oneSection');
+    assert.strictEqual(m.json.model.rowDamageBox, true, 'the other run sheet settings still read');
+    const l = listen(run.port);
+    for (let i = 0; i < 100 && !l.events.some((e) => e.event === 'hello'); i++) await wait(20);
+    l.close();
+    const hello = (l.events.find((e) => e.event === 'hello') || {}).data;
+    assert.ok(hello && hello.settings, 'hello carries the settings');
+    assert.ok(!('oneSection' in hello.settings), 'and no oneSection in them');
+    assert.strictEqual(hello.settings.rowDamageBox, true);
+  });
+
   it('/api/search answers { hits } for the Find box', async () => {
     const run = await start(copyOf());
     const r = await req(run.port, 'GET', `/api/search?q=${encodeURIComponent('brother ash')}`);
@@ -525,16 +573,6 @@ describe('run sheet server', () => {
       const state = sse.events.find((e) => e.event === 'state');
       assert.deepStrictEqual(state.data, { rev: 1, clientId: 'c1' });
     } finally { sse.close(); }
-  });
-
-  it('the record route gives the body the state renders now', async () => {
-    const run = await start(copyOf());
-    await markFirst(run);
-    const r = await req(run.port, 'GET', '/api/record');
-    assert.strictEqual(r.status, 200);
-    // 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual((r.json.text.match(/^## /gm) || []).length, 19);
-    assert.match(r.json.text, /## Points landed\n\n- The Gate: the tracks/);
   });
 
   it('the Table Log is rewritten after a point is marked, and not after a no-op PUT', async () => {
@@ -803,7 +841,6 @@ describe('run sheet server', () => {
     const b = await start(vault);
     await req(b.port, 'GET', '/api/model');
     await req(b.port, 'GET', '/api/state');
-    await req(b.port, 'GET', '/api/record');
     await wait(150);
     await b.close();
     assert.deepStrictEqual([fs.statSync(path.join(vault, LOG)).mtimeMs, fs.statSync(stateFile).mtimeMs], t);
@@ -860,7 +897,7 @@ describe('run sheet server', () => {
 
   it('no outside address in web/', () => {
     const files = fs.readdirSync(WEB, { recursive: true }).map(String).filter((n) => fs.statSync(path.join(WEB, n)).isFile());
-    assert.ok(files.includes('gm.html'));
+    assert.ok(files.includes('stage.html'));
     for (const n of files) {
       assert.doesNotMatch(fs.readFileSync(path.join(WEB, n), 'utf8'), /https?:\/\//i, n);
     }
@@ -1124,7 +1161,6 @@ describe('run sheet server: the third review', () => {
         assert.strictEqual((await req(run.port, 'GET', '/api/model')).status, 200);
         const st = (await req(run.port, 'GET', '/api/state')).json.state;
         for (const k of Object.keys(RS.emptyState({}))) assert.ok(k in st, k);
-        assert.strictEqual((await req(run.port, 'GET', '/api/record')).status, 200);
         assert.strictEqual((await markFirst(run)).status, 200);
         await waitFor(() => /## Points landed\n\n- The Gate: the tracks/.test(logLf(vault)));
         assert.strictEqual(run.store.broken, null);
@@ -1161,7 +1197,7 @@ describe('run sheet server: the third review', () => {
       ['/api/model', sf('same-site', 'cors', 'empty')],
       ['/api/state', sf('cross-site', 'navigate', 'document')],
       ['/vault/Pictures/rook.png', sf('cross-site', 'no-cors', 'image')],
-      ['/web/gm.js', sf('same-site', 'no-cors', 'script')],
+      ['/web/stage-main.js', sf('same-site', 'no-cors', 'script')],
     ];
     for (const [u, h] of refused) assert.strictEqual((await req(run.port, 'GET', u, { headers: h })).status, 403, `${u} ${JSON.stringify(h)}`);
     assert.strictEqual((await req(run.port, 'GET', '/', { headers: sf('cross-site', 'navigate', 'document') })).status, 200, 'a link to the page');
@@ -1821,168 +1857,6 @@ describe('the rows\' damage box setting', () => {
   });
 });
 
-// #918: POST /api/settings/one-section, the middle's one section at a time, written as the rows' damage box is
-describe('the one-section setting', () => {
-  const YAML = require('yaml');
-  const OLD_POLL = { ok: true, ours: false, spec: 'gm-apprentice-publish@1.70.40', installedBefore: '1.70.40' };
-  const cfgFile = (vault) => path.join(vault, '_meta', 'vault-config.yaml');
-  const settingsOf = (vault) => YAML.parse(fs.readFileSync(cfgFile(vault), 'utf8'));
-  const post = (run, body) => req(run.port, 'POST', '/api/settings/one-section', { body });
-
-  it('POST writes the vault setting, the model carries it, and an open page hears of it', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    // on by default since #952; the vault's word below is what changes it
-    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.oneSection, true);
-    const events = listen(run.port);
-    await wait(50);
-    const r = await post(run, { on: true });
-    assert.strictEqual(r.status, 200, r.text);
-    assert.deepStrictEqual(r.json, { on: true });
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.one_section, true);
-    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.oneSection, true);
-    await waitFor(() => events.events.some((e) => e.event === 'one-section' && e.data && e.data.on === true));
-    events.close();
-    assert.strictEqual((await post(run, { on: false })).status, 200);
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.one_section, false);
-    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.oneSection, false);
-  });
-  it('saved but the sheet cannot be read again: still 200, and the open pages still hear the saved value', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    const events = listen(run.port);
-    await wait(50);
-    fs.rmSync(path.join(vault, 'Chapters'), { recursive: true, force: true });
-    const r = await post(run, { on: true });
-    assert.strictEqual(r.status, 200, r.text);
-    assert.deepStrictEqual(r.json, { on: true, note: 'saved, but the sheet could not be re-read' });
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.one_section, true);
-    await waitFor(() => events.events.some((e) => e.event === 'one-section' && e.data && e.data.on === true));
-    events.close();
-  });
-  it('POST with no on, or not true or false, is 400 and writes nothing', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    const before = fs.readFileSync(cfgFile(vault), 'utf8');
-    for (const body of [{}, { on: 'yes' }, { on: 1 }, { on: null }]) assert.strictEqual((await post(run, body)).status, 400, JSON.stringify(body));
-    assert.strictEqual(fs.readFileSync(cfgFile(vault), 'utf8'), before);
-  });
-  it('POST on a site pinned to an older tool is 409 and writes nothing', async () => {
-    const vault = copyOf();
-    const cfg = settingsOf(vault);
-    cfg.player_site = { ...cfg.player_site, folder: 'site' };
-    fs.writeFileSync(cfgFile(vault), YAML.stringify(cfg));
-    fs.mkdirSync(path.join(vault, 'site'));
-    const before = fs.readFileSync(cfgFile(vault), 'utf8');
-    const run = await start(vault, 'Session 02 - The Test', { deps: { pinCheck: () => OLD_POLL } });
-    const r = await post(run, { on: true });
-    assert.strictEqual(r.status, 409);
-    assert.match(r.json.error, /gma update/);
-    assert.strictEqual(fs.readFileSync(cfgFile(vault), 'utf8'), before);
-  });
-});
-
-// plan 6a Task 8: POST /api/settings/side-colours
-describe('the side-colours setting', () => {
-  const YAML = require('yaml');
-  const OLD_POLL = { ok: true, ours: false, spec: 'gm-apprentice-publish@1.70.40', installedBefore: '1.70.40' };
-  const settingsOf = (vault) => YAML.parse(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'));
-  const withSite = (vault) => {
-    const cfg = settingsOf(vault);
-    cfg.player_site = { ...cfg.player_site, folder: 'site' };
-    fs.writeFileSync(path.join(vault, '_meta', 'vault-config.yaml'), YAML.stringify(cfg));
-    fs.mkdirSync(path.join(vault, 'site'));
-  };
-  const post = (run, body) => req(run.port, 'POST', '/api/settings/side-colours', { body });
-
-  it('POST writes the vault setting', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    const own = { pc: '#112233', ally: '#223344', foe: '#334455', neutral: '#445566' };
-    const r = await post(run, { preset: 'own', own });
-    assert.strictEqual(r.status, 200, r.text);
-    const cfg = settingsOf(vault);
-    assert.strictEqual(cfg.vault.run_sheet.side_colours, 'own');
-    assert.strictEqual(cfg.vault.run_sheet.own_colours.foe, '#334455');
-    const m = await req(run.port, 'GET', '/api/model');
-    assert.deepStrictEqual(m.json.model.sideColours, { preset: 'own', own });
-    const back = await post(run, { preset: 'colour_blind' });
-    assert.strictEqual(back.status, 200, back.text);
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.side_colours, 'colour_blind');
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.own_colours.pc, '#112233', 'own colours are kept');
-  });
-  it('a write is announced to an open page, which re-reads the model', async () => {
-    const run = await start(copyOf());
-    const events = listen(run.port);
-    await wait(50);
-    const r = await post(run, { preset: 'colour_blind' });
-    assert.strictEqual(r.status, 200, r.text);
-    await waitFor(() => events.events.some((e) => e.event === 'side-colours'));
-    events.close();
-  });
-  it('POST with an unknown preset is 400', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    const before = fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8');
-    assert.strictEqual((await post(run, { preset: 'neon' })).status, 400);
-    assert.strictEqual((await post(run, { preset: 'own', own: { pc: 'red' } })).status, 400);
-    assert.strictEqual((await post(run, {})).status, 400);
-    assert.strictEqual(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'), before);
-  });
-  it('POST on a site pinned to an older tool is 409 and writes nothing', async () => {
-    const vault = copyOf();
-    withSite(vault);
-    const before = fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8');
-    const run = await start(vault, 'Session 02 - The Test', { deps: { pinCheck: () => OLD_POLL } });
-    const r = await post(run, { preset: 'colour_blind' });
-    assert.strictEqual(r.status, 409);
-    assert.match(r.json.error, /gma update/);
-    assert.strictEqual(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'), before);
-  });
-  it('POST when the site tool cannot be checked is 409 and writes nothing', async () => {
-    const vault = copyOf();
-    withSite(vault);
-    const before = fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8');
-    const run = await start(vault, 'Session 02 - The Test', { deps: { pinCheck: () => { throw new Error('no network\nmore'); } } });
-    const r = await post(run, { preset: 'colour_blind' });
-    assert.strictEqual(r.status, 409);
-    assert.match(r.json.error, /could not be checked \(no network\).*nothing was written/);
-    assert.strictEqual(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'), before);
-  });
-  it('a partial own, and own colours under another preset, write what was given', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    assert.strictEqual((await post(run, { preset: 'own', own: { foe: '#AA0000' } })).status, 200);
-    let c = settingsOf(vault).vault.run_sheet;
-    assert.strictEqual(c.own_colours.foe, '#aa0000');
-    assert.strictEqual(c.own_colours.pc, undefined, 'only the given colour is written');
-    assert.strictEqual((await post(run, { preset: 'pens', own: { pc: '#010203' } })).status, 200);
-    c = settingsOf(vault).vault.run_sheet;
-    assert.strictEqual(c.side_colours, 'pens');
-    assert.strictEqual(c.own_colours.pc, '#010203');
-    assert.strictEqual(c.own_colours.foe, '#aa0000');
-  });
-  it('POST when the model cannot be re-read after the write answers 200 with what the file now holds', async () => {
-    const vault = copyOf();
-    let broken = false;
-    const run = await start(vault, 'Session 02 - The Test', { deps: { readRunSheet: (...a) => { if (broken) throw new Error('boom'); return readRunSheet(...a); } } });
-    broken = true;
-    const r = await post(run, { preset: 'own', own: { foe: ' #AA0000 ' } });
-    assert.strictEqual(r.status, 200, r.text);
-    assert.strictEqual(r.json.note, 'saved, but the sheet could not be re-read');
-    assert.deepStrictEqual(r.json.sideColours, { preset: 'own', own: { pc: '#2c7739', ally: '#7a3fb0', foe: '#aa0000', neutral: '#646870' } });
-  });
-  it('POST on a site with a current tool, or on a vault with no site, writes', async () => {
-    const vault = copyOf();
-    withSite(vault);
-    const run = await start(vault, 'Session 02 - The Test', { deps: { pinCheck: () => ({ ok: true, ours: false, spec: `gm-apprentice-publish@${SITE_TOOL_FROM}`, installedBefore: SITE_TOOL_FROM }) } });
-    assert.strictEqual((await post(run, { preset: 'colour_blind' })).status, 200);
-    // no site: the gate is not asked, so an old answer changes nothing
-    const bare = await start(copyOf(), 'Session 02 - The Test', { deps: { pinCheck: () => OLD_POLL } });
-    assert.strictEqual((await post(bare, { preset: 'colour_blind' })).status, 200);
-  });
-});
-
 // Task 7: a session with no Plan, opened from the record (test/fixtures/run-sheet-record: Sessions 13 and 14 wrapped up,
 // Session 15 not in the vault yet). The session and its Table Log are filed on the first thing that happens at the table,
 // in the background, one filing at a time, with the title the GM typed or the date the sheet opened (D2, D3, D9).
@@ -2124,9 +1998,9 @@ describe('run sheet server: a session from the record (Task 7)', () => {
     assert.match(fs.readFileSync(run.stateFile, 'utf8'), /The crew lands at Dock Row\./);
   });
 
-  // CodeRabbit #895: the filing's own read is the page's next model only while nothing newer was read: colours set after
-  // the filing and before that fetch are not undone by it.
-  it('F3: a model read after the filing (new side colours) is what the next model gives', async () => {
+  // CodeRabbit #895: the filing's own read is the page's next model only while nothing newer was read: a setting written
+  // after the filing and before that fetch is not undone by it.
+  it('F3: a model read after the filing (a new setting) is what the next model gives', async () => {
     const vault = recVault();
     const f = tableFiler(vault);
     const run = await startRec(vault, { runFileLog: f.runFileLog });
@@ -2134,10 +2008,10 @@ describe('run sheet server: a session from the record (Task 7)', () => {
     try {
       await jot(run, 'The crew lands at Dock Row.');
       await waitFor(() => sse.events.find((e) => e.event === 'record-filed'));
-      const r = await req(run.port, 'POST', '/api/settings/side-colours', { body: { preset: 'colour_blind' } });
+      const r = await req(run.port, 'POST', '/api/settings/row-damage-box', { body: { on: true } });
       assert.strictEqual(r.status, 200, r.text);
       const m = (await req(run.port, 'GET', '/api/model')).json;
-      assert.strictEqual(m.model.sideColours.preset, 'colour_blind');
+      assert.strictEqual(m.model.rowDamageBox, true);
     } finally { sse.close(); }
   });
 
@@ -2792,13 +2666,12 @@ describe('hello carries the run sheet settings', () => {
     const vault = copyOf();
     const run = await start(vault);
     const first = await helloOf(run);
-    // one section is on by default since #952
-    assert.deepStrictEqual([first.settings.oneSection, first.settings.rowDamageBox, first.settings.sideColours.preset], [true, false, 'pens']);
+    assert.deepStrictEqual([first.settings.rowDamageBox, first.settings.sideColours.preset], [false, 'pens']);
     const cfg = YAML.parse(fs.readFileSync(cfgPath(vault), 'utf8'));
-    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), one_section: false, row_damage_box: true, side_colours: 'colour_blind' } };
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), row_damage_box: true, side_colours: 'colour_blind' } };
     fs.writeFileSync(cfgPath(vault), YAML.stringify(cfg));
     const next = await helloOf(run);
-    assert.deepStrictEqual([next.settings.oneSection, next.settings.rowDamageBox, next.settings.sideColours.preset], [false, true, 'colour_blind']);
+    assert.deepStrictEqual([next.settings.rowDamageBox, next.settings.sideColours.preset], [true, 'colour_blind']);
   });
 
   it('a vault whose settings cannot be read still says hello, with no settings', async () => {

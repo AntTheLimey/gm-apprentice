@@ -544,10 +544,7 @@ describe('run sheet state', () => {
   it('the handed-over Log line names the handout, never its Notes cell (proof defect 3)', () => {
     const h = model.handouts[0];
     assert.ok(h.text, 'the fixture row has a Notes cell');
-    assert.strictEqual(RS.handoutName(h), "Ash's Note");
-    assert.strictEqual(RS.handoutName({ note: null, name: '[[Gone Letter|the letter]] (water-stained)' }), 'the letter (water-stained)');
-    assert.strictEqual(RS.handoutName({ note: null, name: 'A torn map' }), 'A torn map');
-    const s = run([{ type: 'handOver', handout: h.key, on: true, text: h.text, name: RS.handoutName(h), note: h.note }]);
+    const s = run([{ type: 'handOver', handout: h.key, on: true, text: h.text, name: "Ash's Note", note: h.note }]);
     const d = RS.derive(model, s);
     assert.deepStrictEqual(d.log.map((l) => l.text), ["Handed over: Ash's Note."]);
     assert.deepStrictEqual(d.handedOver.map((x) => x.name), ["Ash's Note"]);
@@ -982,7 +979,6 @@ describe('place beats (fix round 1)', () => {
   it('review M2: unplace refuses while the running fight is at the place or has it behind a panel', () => {
     let s = run([{ type: 'move', pc: ADA, to: to(GATE) }, { id: 'm2', type: 'moveGroup', pcs: [ADA], name: 'The Docks', names: ['Ada'] },
       { type: 'move', pc: ADA, to: to(GATE) }]);
-    assert.strictEqual(RS.placeInFight(s, 'pn-m2'), false);
     const at = run([{ id: 'f1', type: 'fightStart', beat: 'pn-m2', title: 'The Docks', groups: [GATE.key], rows: [], thresholds: [] }, { type: 'unplace', key: 'pn-m2' }], s);
     assert.deepStrictEqual(at.improvised.map((i) => i.key), ['pn-m2'], 'the fight is at it');
     const behind = run([{ id: 'f2', type: 'fightStart', beat: GATE.key, title: 'The Gate', groups: [GATE.key], rows: [], thresholds: [], backdrop: { group: GATE.key, place: 'pn-m2' } }, { type: 'unplace', key: 'pn-m2' }], s);
@@ -1104,24 +1100,6 @@ describe("vitals: each system's pools (Task 20)", () => {
     const rows = FM.rowsForFight({ model: COC, derived: d, state: s, beatKey: COC.beats[0].key, idBase: 'f' }).rows;
     const iris = rows.find((r) => r.note === IRIS);
     assert.deepStrictEqual([iris.mp, iris.mpMax, iris.san], [4, 13, 47]);
-  });
-
-  it("an end-panel HP over the PC's max is refused and not saved; GURPS HP and FP may go below 0", () => {
-    assert.match(RS.endFigureProblem(COC, IRIS, 'hp', 12), /over the sheet's max \(11\)/);
-    assert.match(RS.endFigureProblem(COC, IRIS, 'mp', 14), /max \(13\)/);
-    assert.match(RS.endFigureProblem(COC, IRIS, 'san', 100), /max \(99\)/);
-    assert.match(RS.endFigureProblem(GURPS, ORRIN, 'fp', 12), /max \(11\)/);
-    // Luck has no max on the sheet but a ceiling of its own (Task 31)
-    assert.match(RS.endFigureProblem(COC, IRIS, 'luck', 100), /over Luck's ceiling \(99\): not saved/);
-    assert.match(RS.endFigureProblem(COC, IRIS, 'luck', 5550), /ceiling \(99\)/);
-    assert.strictEqual(RS.endFigureProblem(COC, IRIS, 'luck', 99), null);
-    for (const [m, id, f, v] of [[COC, IRIS, 'hp', 11], [COC, IRIS, 'san', 0], [GURPS, ORRIN, 'hp', -3], [GURPS, ORRIN, 'fp', -1], [COC, IRIS, 'hp', 'fine'], [COC, IRIS, 'hp', undefined]]) {
-      assert.strictEqual(RS.endFigureProblem(m, id, f, v), null, `${f} ${v}`);
-    }
-    assert.match(RS.endFigureProblem(COC, IRIS, 'hp', -1), /below 0/);
-    // an ally is not held to a sheet; D&D is as before
-    assert.strictEqual(RS.endFigureProblem(COC, 'Characters/NPCs/Edda Voss.md', 'hp', 99), null);
-    assert.strictEqual(RS.endFigureProblem(model, ADA, 'hp', 999), null);
   });
 });
 

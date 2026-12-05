@@ -322,8 +322,11 @@ async function runTable({ vault, session, port = DEFAULT_PORT, open = true, part
 
   out(`Run sheet for ${chosen.title}: ${url}`);
   out('Ctrl+C to stop.');
-  const n = ((model.body.model && model.body.model.warnings) || []).length;
-  if (n > 0) out(`${n} prep note${n === 1 ? '' : 's'} on the page`);
+  // the reader's warnings, one line each, for the apprentice to read and fix before play (spec §5.6)
+  for (const w of (model.body.model && model.body.model.warnings) || []) {
+    const stem = w && w.note ? String(w.note).split(/[\\/]/).pop().replace(/\.md$/i, '') : '';
+    out(`  ⚠ ${stem ? `${stem}: ` : ''}${w && w.text ? w.text : ''}`);
+  }
   if (open) (deps.openBrowser || openBrowser)(url);
 
   const proc = deps.proc || process;

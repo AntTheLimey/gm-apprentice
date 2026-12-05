@@ -357,8 +357,8 @@ describe('the place alone, and no picture', () => {
 });
 
 describe('serving', () => {
-  it('gm.html loads stage-state.js after show.js and before state.js', () => {
-    const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'gm.html'), 'utf8');
+  it('stage.html loads stage-state.js after show.js and before state.js', () => {
+    const html = require('node:fs').readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'stage.html'), 'utf8');
     const at = (f) => html.indexOf(`src="/web/${f}"`);
     assert.ok(at('show.js') > 0 && at('stage-state.js') > at('show.js') && at('state.js') > at('stage-state.js'));
   });

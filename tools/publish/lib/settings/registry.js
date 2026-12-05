@@ -142,12 +142,11 @@ const REGISTRY = [
     does: 'Whether each fight row on the run sheet keeps the type-in damage box (`-12`, `9 cut skull`, `f-3`) beside its HP. Off, damage and healing go in the acting panel\'s Damage / healing controls',
     left_out: 'Off',
   },
-  // How the run sheet's middle reads: one long scroll of every section, or only the section picked in the left
-  // rail (#918).
+  // Retired with the old run sheet page (one run sheet): the Stage has no sections to show one at a time. The update
+  // takes it out of a vault that still writes it (run-sheet-one-section-retired).
   {
-    name: 'vault.run_sheet.one_section', type: 'switch', default: true, group: 'vault',
-    does: 'Whether the run sheet\'s middle shows one section at a time, the one picked in the left rail. Off, it is one long scroll of every section, and the rail jumps within it',
-    left_out: 'On',
+    name: 'vault.run_sheet.one_section', type: 'any', retired: true, group: 'vault',
+    retiredSays: 'is no longer used: the run sheet is one page; the update removes it',
   },
 
   // Numbers the vault scripts (not the site build) read

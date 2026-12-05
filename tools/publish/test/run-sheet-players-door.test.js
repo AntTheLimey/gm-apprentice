@@ -95,13 +95,13 @@ describe('the players door', () => {
     assert.match(hello, /event: hello/);
 
     // every GM route is refused through the door
-    for (const p of ['/', '/stage', '/api/model', '/api/state', '/api/note', '/api/actions', '/api/search', '/api/scene-save', '/web/gm.js', '/api/settings/players-door', '/api/players', '/playersX']) {
+    for (const p of ['/', '/stage', '/api/model', '/api/state', '/api/note', '/api/actions', '/api/search', '/web/stage-main.js', '/api/settings/players-door', '/api/players', '/playersX']) {
       const r = await get(door, p);
       assert.equal(r.status, 404, p);
     }
     // the same routes do answer on the run sheet's own port, so the 404s are the door's
     assert.equal((await get(t.port, '/api/state')).status, 200);
-    assert.equal((await get(t.port, '/web/gm.js')).status, 200);
+    assert.equal((await get(t.port, '/web/stage-main.js')).status, 200);
 
     // off: the door closes
     const offBody = JSON.stringify({ on: false });
@@ -130,7 +130,7 @@ describe('the players door', () => {
     const p = await door.start();
     closers.push(() => door.stop());
     for (const line of [
-      'GET /players/../api/state', 'GET /players/%2e%2e/api/state', 'GET /players/%2E%2E/web/gm.js', 'GET /api/players/../state',
+      'GET /players/../api/state', 'GET /players/%2e%2e/api/state', 'GET /players/%2E%2E/web/stage-main.js', 'GET /api/players/../state',
       'GET /players/..%2fapi/state', 'GET /players/..%5capi/state', 'GET /players/%00', 'GET //players', 'GET http://127.0.0.1/api/state',
       'GET /players/%zz', 'GET /players/./x',
     ]) {
@@ -141,7 +141,7 @@ describe('the players door', () => {
 
   it('passes() only lets the players\' half through', () => {
     for (const ok of ['/players', '/players/', '/players/pic/abc', '/players/players.js', '/api/players/view', '/api/players/events?x=1']) assert.ok(passes(ok), ok);
-    for (const no of ['/', '/players-x', '/api/players', '/api/model', '/web/gm.js', '/players/../', '', undefined]) assert.ok(!passes(no), String(no));
+    for (const no of ['/', '/players-x', '/api/players', '/api/model', '/web/stage-main.js', '/players/../', '', undefined]) assert.ok(!passes(no), String(no));
   });
 
   it('stops with the run sheet', async () => {

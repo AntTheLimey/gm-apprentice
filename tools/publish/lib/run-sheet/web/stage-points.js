@@ -8,14 +8,14 @@
 // shown first, then the beat's as "Anywhere here". A point is open until it is landed or overtaken: tried and missed (✗)
 // stays open, marked, so it is still out there.
 //
-// The mark is the run sheet's own (gm.js's points click handler): the box takes unmarked to landed and any mark to none; a
+// The mark is the run sheet's own (page-common.js pointMark): the box takes unmarked to landed and any mark to none; a
 // small button its mark, or none when it is already that. A hub place's point says its place in the row's title
 // (`Beat · Place`), as state.js's derive does for the Table Log.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(null);
   else root.StagePoints = factory(root);
 }(typeof self !== 'undefined' ? self : this, function (root) {
-  // the run sheet's own marks, words and row (page-common.js): one source for `/` and the Stage
+  // the run sheet's own marks, words and row (page-common.js): one source
   const PC = root && root.RunSheetPageCommon ? root.RunSheetPageCommon : require('./page-common');
   const { PT, PT_TITLE, PT_ALT } = PC;
   const ANYWHERE = 'Anywhere here';
@@ -56,7 +56,7 @@
   const openCount = (beats, scenes, marks, key) => openIn(groupsForScene(beatFor(beats, scenes, key), key), marks);
 
   // The one mark action: `d` is a button's dataset (data-pt, or data-ptalt with data-ptkey, and data-beat): page-common's
-  // pointMark, the one `/` sends too. Null when the button names no point.
+  // pointMark. Null when the button names no point.
   const markAction = (beats, marks, d) => PC.pointMark(d, { points: marks }, beats);
   // A point's row, the run sheet's markup (page-common's pointRow)
   const rowHtml = (p, beat, marks) => PC.pointRow(p, beat, markOf(marks, p.key));

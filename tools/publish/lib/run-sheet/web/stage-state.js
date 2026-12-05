@@ -325,10 +325,10 @@
     return `${h.toString(16)}.${text.length.toString(16)}`;
   }
 
-  // Who the players are kept from seeing at a key (Sol FE review, Critical 2: `/`'s Fight here built its rows from the
+  // Who the players are kept from seeing at a key (Sol FE review, Critical 2: the old page's Fight here built its rows from the
   // beat's planned foes, and a creature the GM had Shown once and then hidden started seen, named in the players' order):
   // the scene's hidden list, and while its panel is up, anyone on the scene's roster the players do not see on it (hidden
-  // there by `/`'s Hide, or the place shown alone). A Fight from the scene starts them unseen (state.js fightStart).
+  // there by a Hide, or the place shown alone). A Fight from the scene starts them unseen (state.js fightStart).
   function keptOff(s, key) {
     const c = isObj(s && s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
     const p = isObj(s && s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;

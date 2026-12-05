@@ -18,9 +18,9 @@ const CSS_DIR = path.join(__dirname, '..', 'css');
 const read = (...p) => lf(fs.readFileSync(path.join(...p), 'utf8'));
 const tohitCss = () => read(CSS_DIR, 'tohit.css');
 const styleCss = () => read(CSS_DIR, 'style.css');
-// the page's tokens live in page-base.css, which both GM pages (/ and the Stage) link first
+// the page's tokens live in page-base.css, which the run sheet links first
 const gmCss = () => read(__dirname, '..', 'lib', 'run-sheet', 'web', 'page-base.css');
-// the dialog's box mapping lives in fight.css (the fight's styles, split out of gm.css); the tokens it maps are page-base.css's
+// the dialog's box mapping lives in fight.css (the fight's styles); the tokens it maps are page-base.css's
 const fightCss = () => read(__dirname, '..', 'lib', 'run-sheet', 'web', 'fight.css');
 const squash = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').trim();
 // Every style rule in a sheet, at any depth, with the at-rule preludes it sits under.

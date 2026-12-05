@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Stage</title>
+<title>Run sheet</title>
 <!-- page-base.css first (the tokens and the fight's generic rules, scoped to .rsbase), then the Stage's own, then the fight's -->
 <link rel="stylesheet" href="/web/page-base.css">
 <link rel="stylesheet" href="/web/stage.css">
@@ -12,7 +12,7 @@
 </head>
 <body>
 <header class="top" id="top">
-  <h1 class="t" id="ttl">The Stage</h1>
+  <h1 class="t" id="ttl">Run sheet</h1>
   <span class="sp"></span>
   <span class="tools" id="topTools"><span class="mode" role="group" aria-label="Mode"><button type="button" class="pill on" id="mTable" aria-pressed="true">Table</button><button type="button" class="pill" id="mRead" aria-pressed="false">Read</button></span><button type="button" class="pill" id="previewBtn" aria-pressed="false" title="A live copy of the players' screen, floating over the page">Preview</button></span>
   <a class="pill" href="/players" target="_blank" rel="noopener">Players' screen ↗</a>
@@ -41,8 +41,8 @@
     <div class="split" id="split" role="separator" aria-orientation="horizontal" aria-label="Drag to share the room between the panels and the details" title="Drag to resize"></div>
     <div class="detail mount" id="detail"></div>
     <!-- the fight's mount: gm-fight.js draws #side (the order and the acting panel). `app part-side` is a CSS adapter: it
-         lets fight.css keep its run sheet selectors (.app.part-side.beside .fview, .app.actset ...); gm.css, whose .app
-         grid rules would apply, is not loaded here. `rsbase` scopes page-base.css's controls' skin to the fight. -->
+         lets fight.css keep its selectors (.app.part-side.beside .fview, .app.actset ...). `rsbase` scopes
+         page-base.css's controls' skin to the fight. -->
     <div class="fhost app part-side rsbase" id="fightHost" hidden><div class="mount" id="fightOffer"></div><aside class="side part" id="side" aria-label="The fight"></aside></div>
     <div class="notebar mount" id="noteBar"></div>
   </main>

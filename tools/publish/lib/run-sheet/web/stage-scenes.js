@@ -26,7 +26,7 @@
   const stateScene = (key) => (S().scenes || {})[key] || null;
   const improvised = (key) => (S().improvised || []).find((i) => i.key === key) || null;
   // Up is what the players' view shows: show.js's visibleGroups, the one rule players.js uses too (open panels and PCs'
-  // groups alike, less those taken off, a running fight's too: off means off). A PC moved there from / puts it up; All off downs it.
+  // groups alike, less those taken off, a running fight's too: off means off). A PC moved there puts it up; All off downs it.
   const visibleGroups = () => (SH ? SH.visibleGroups(M(), S(), { fightGroupKeys: window.RunSheetFightMath && window.RunSheetFightMath.fightGroupKeys }).groups : []);
   const isUp = (key) => visibleGroups().some((g) => g.key === key);
   function nameOf(key) {

@@ -5147,8 +5147,8 @@ def cmd_scene_played(batch: Batch, args: argparse.Namespace,
 
 # --- scene-package ------------------------------------------------------------
 
-# The picture file types; scene-save.js's PICTURE_EXT is the same list
-# (a test compares them).
+# The picture file types; the run sheet's server.js PICTURE_TYPES is the
+# same list (a test compares them).
 PICTURE_EXTS = ("jpg", "jpeg", "png", "webp", "gif", "svg", "avif")
 PACKAGE_LISTS = ("entities", "hidden", "locations", "maps", "handouts")
 PLACE_LISTS = ("entities", "hidden", "maps", "handouts")

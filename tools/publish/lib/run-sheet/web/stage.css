@@ -170,7 +170,7 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 #detnote { color: var(--lamp); font-size: 13px; }
 
 /* Points to land (stage-points.js): the details panel's block, Tonight's lists and the open count on rows and panels. The
-   rows look as the run sheet's do (gm.css: the box, the words, the two small buttons, the three states). */
+   rows: the box, the words, the two small buttons, the three states. */
 .stgpts ul.pts { list-style: none; padding: 0; margin: 0; }
 .stgpts ul.pts li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
 .stgpts .ptb { min-width: 30px; width: 30px; height: 30px; padding: 0; font: 700 1rem/1 var(--mono); text-align: center; flex: none; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }

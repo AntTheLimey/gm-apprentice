@@ -1,6 +1,6 @@
 // The fight on the Stage (Stage fight plan, Tasks 8-10). gm-fight.js stays the only fight code: it reads
-// `window.RunSheetPage` once, as it loads, and on `/` gm.js defines it. Here this file does, from the Stage's own pieces
-// (StagePage: dispatch, model, state, the redraw) and the modules both pages share (page-common.js: names, faces, links,
+// `window.RunSheetPage` once, as it loads, and this file defines it from the Stage's own pieces
+// (StagePage: dispatch, model, state, the redraw) and the shared modules (page-common.js: names, faces, links,
 // the two-click button, cues and point marks; fight-frame.js: the order's least width, the beside switch, the order /
 // panel divider, kept scrolls; side-colours.js). It loads after stage-main.js and before gm-fight.js and gm-tohit.js,
 // which push their parts into `RunSheetPage.parts`; one Stage part here calls their hooks and puts what they draw where
@@ -50,14 +50,6 @@
   function groupLabel(key, d = SP.derived()) {
     const l = PC.groupLabel(key, d);
     return l === key && window.StageScenes ? window.StageScenes.name(key) : l;
-  }
-  // only reached from Fight here on / (startFight, fightHere), which the Stage never draws: the selected scene when it is
-  // a group of PCs, else the first group
-  function focusedPcGroup() {
-    const gs = groups();
-    const sel = window.StageScenes && window.StageScenes.selected();
-    if (sel && gs.some((g) => g.key === sel)) return sel;
-    return gs.length ? gs[0].key : null;
   }
   function applySides() {
     if (!SC) return;
@@ -128,7 +120,7 @@
       return;
     }
     // the GM's own folds stay his; the page folds the left, then the right, while the middle is under the order's least
-    // width, and holds them until the window is resized (as on /, #897 g, ruling R5). Never saved.
+    // width, and holds them until the window is resized (#897 g, ruling R5). Never saved.
     const cs = getComputedStyle(grid);
     const lw = px(cs.getPropertyValue('--lw')) || 290;
     const rw = px(cs.getPropertyValue('--rw')) || 320;
@@ -214,16 +206,11 @@
     drawing: () => SP.drawing(),
     pressing: () => SP.pressing(),
     focusTo: (k) => SP.focusTo(k),
-    // the Stage has no one-section mode
-    reveal: () => false,
     parts,
     armBtn, armed, link: N.link, face: N.face, nameOf: N.nameOf, unmaskOf: N.unmaskOf, isUnmasked: N.isUnmasked,
     cueHTML, ptAltHTML: PC.ptAltHTML, PT_TITLE: PC.PT_TITLE,
-    groups, groupLabel, focusedPcGroup, focusedGroup: focusedPcGroup,
-    // placeCrew: left out on purpose. gm-fight calls it only when it is there, from Fight here on /'s place, which the
-    // Stage never draws (the Stage's Fight is stage-fight.js's)
+    groups, groupLabel,
     paneTop,
-    layout: { pv: true }, // the Stage's top bar has Preview: no "Players' screen ▸" on the fight's toolbar
     layoutProbe,
     orderMin: () => H.om,
   };
@@ -344,7 +331,7 @@
         const c = SC && SC.readChoice(data);
         if (m && c) { m.sideColours = c; applySides(); }
       }
-      // another window turned the rows' damage box on or off (#916), as gm.js hears it
+      // another window turned the rows' damage box on or off (#916)
       if (name === 'row-damage-box') {
         const m = SP.model();
         if (!m || typeof data.on !== 'boolean' || m.rowDamageBox === data.on) return;

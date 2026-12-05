@@ -1287,8 +1287,8 @@ describe('the fight in the state', () => {
     assert.ok(d.fightLog.every((l) => l.beatTitle === GATE.title));
   });
 
-  it('gm.html loads fight-math.js and fight.js before state.js', () => {
-    const html = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'gm.html'), 'utf8');
+  it('stage.html loads fight-math.js and fight.js before state.js', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'stage.html'), 'utf8');
     const i = (f) => html.indexOf(`src="/web/${f}"`);
     assert.ok(i('fight-math.js') > 0 && i('fight-math.js') < i('fight.js') && i('fight.js') < i('state.js'));
   });

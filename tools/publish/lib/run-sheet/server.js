@@ -38,9 +38,6 @@ const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
-const { sceneSaveCommands, saveScene, HANDOUT_TYPES } = require('./scene-save');
-const { parseNote } = require('../frontmatter');
-const { fingerprint } = require('./web/stage-state');
 const { searchVault, pictureFiles, keeperNote } = require('./search');
 const { keeperPictures, pickable, listedPath } = require('./keeper-pictures');
 const { loadPublishConfig } = require('../config');
@@ -54,8 +51,7 @@ const RS = require('./web/state');
 const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
 const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
-const { SIDES, HEX, PRESETS, SITE_TOOL_FROM, readSideColours } = require('./side-colours');
-const { readSettings } = require('../settings/read');
+const { SITE_TOOL_FROM } = require('./side-colours');
 const { createPlayersDoor } = require('./players-door');
 const { systemFor } = require('./systems');
 const { pcTohit, typedTohit, servedCss } = require('./tohit');
@@ -271,9 +267,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // has no SIGINT to send: kill() as before.
   const timeoutMs = deps.fileLogTimeoutMs || FILE_LOG_TIMEOUT_MS;
   const graceMs = deps.fileLogGraceMs || FILE_LOG_GRACE_MS;
-  const runFileLog = deps.runFileLog || ((cmd, stdin) => new Promise((resolve) => {
+  const runFileLog = deps.runFileLog || ((cmd) => new Promise((resolve) => {
     let child;
-    try { child = spawn(cmd[0], cmd.slice(1), { windowsHide: true, stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }); } catch (err) {
+    try { child = spawn(cmd[0], cmd.slice(1), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (err) {
       resolve({ ok: false, why: err.message });
       return;
     }
@@ -297,8 +293,6 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         late = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* already gone */ } }, graceMs);
       }, graceMs);
     }, timeoutMs);
-    // a command with text for stdin (scene-save's JSON) gets it, then its end
-    if (stdin !== undefined && child.stdin) { child.stdin.on('error', () => {}); child.stdin.end(stdin); }
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (c) => { out += c; });
@@ -741,8 +735,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   const doorState = () => ({ on: playersDoor.isOn(), port: playersDoor.port(), urls: playersDoor.urls(), serverId, rev: doorRev });
 
   const ROUTES = [
-    { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/gm.html' }, res) },
-    // the Stage (Task 9): the run sheet rebuilt around scenes, beside the run sheet until it takes `/` over
+    // the run sheet (the Stage); `/stage` stays an alias, so links and tests that open it still do
+    { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/stage.html' }, res) },
     { method: 'GET', path: '/stage', handle: (req, res) => webFiles({ method: 'GET', url: '/stage.html' }, res) },
     { method: 'GET', prefix: '/web/', handle: (req, res, u) => webFiles({ method: 'GET', url: u.raw.slice('/web'.length) }, res) },
     // The GURPS to-hit calculator (Task 24, D7): the site's own script as it is, its styles with the narrow copy, and
@@ -862,16 +856,6 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     },
     {
       method: 'GET',
-      path: '/api/person',
-      handle: (req, res, u) => {
-        const p = u.query.get('path');
-        const hit = lastModel && (lastModel.cast || []).find((c) => c.note === p);
-        if (!hit) { json(res, 404, { error: 'no such person' }); return; }
-        json(res, 200, { playAs: hit.playAs || '', wants: hit.wants || '' });
-      },
-    },
-    {
-      method: 'GET',
       prefix: '/vault/',
       handle: (req, res, u) => {
         // The same string the file handler resolves: the path alone, without `?` or `#`, decoded.
@@ -984,135 +968,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         });
       },
     },
-    // the run sheet's on-off settings: the rows' damage box (#916), the middle's one section at a time (#918)
+    // the run sheet's on-off setting: the rows' damage box (#916)
     switchRoute('/api/settings/row-damage-box', 'vault.run_sheet.row_damage_box', 'row-damage-box', 'rowDamageBox'),
-    switchRoute('/api/settings/one-section', 'vault.run_sheet.one_section', 'one-section', 'oneSection'),
-    {
-      method: 'POST',
-      path: '/api/settings/side-colours',
-      handle: (req, res) => {
-        withJson(req, res, (msg) => {
-          const own = msg && msg.own;
-          const ownOk = own === undefined || (own && typeof own === 'object' && !Array.isArray(own) && Object.keys(own).every((k) => SIDES.includes(k) && typeof own[k] === 'string' && HEX.test(own[k].trim())));
-          if (!msg || !PRESETS.includes(msg.preset) || !ownOk) {
-            json(res, 400, { error: `the body needs { preset: ${PRESETS.join(' | ')}, own?: { pc, ally, foe, neutral } } with each colour like #2c7739` });
-            return;
-          }
-          if (siteToolStops(res)) return;
-          const changes = [{ op: 'set', name: 'vault.run_sheet.side_colours', value: msg.preset }];
-          for (const k of SIDES) if (own && own[k] !== undefined) changes.push({ op: 'set', name: `vault.run_sheet.own_colours.${k}`, value: own[k].trim().toLowerCase() });
-          try { applyChanges(vaultRoot, changes); } catch (err) {
-            json(res, 400, { error: (err && err.refusals && err.refusals.join('\n')) || String((err && err.message) || err).split('\n')[0] });
-            return;
-          }
-          let model;
-          try { ({ model } = loadModel()); } catch {
-            // This path skips broadcast and refreshPlayers: other open pages update on their next model fetch.
-            let written;
-            try { written = readSideColours(readSettings({ vaultPath: vaultRoot, deps: vaultDeps }).values || {}).sideColours; } catch { written = { preset: msg.preset, own: null }; }
-            json(res, 200, { sideColours: written, note: 'saved, but the sheet could not be re-read' });
-            return;
-          }
-          json(res, 200, { sideColours: model.sideColours });
-          broadcast('side-colours', model.sideColours);
-          refreshPlayers();
-        });
-      },
-    },
     {
       method: 'GET',
       path: '/api/threads',
       handle: (req, res) => {
         const fresh = /[?&]fresh=1\b/.test(req.url || '');
         threadsNow(fresh).then((t) => json(res, 200, t), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
-      },
-    },
-    {
-      // Saves a Stage scene into the vault through `gma vault-write` (scene-save.js): the notes' own commands, previewed
-      // then written; a refused preview writes nothing and answers 409 with its message.
-      method: 'POST',
-      path: '/api/scene-save',
-      handle: (req, res) => {
-        withJson(req, res, async (msg) => {
-          if (closing) { json(res, 503, { error: STOPPING }); return; }
-          const key = msg && typeof msg.key === 'string' ? msg.key : '';
-          const scene = key && store.get().state.scenes ? store.get().state.scenes[key] : null;
-          if (!scene) { json(res, 404, { error: 'that scene is not on the Stage' }); return; }
-          const c = fileCmd && fileCmd.cmd;
-          const base = deps.sceneBase || (c && c.length >= 4 ? [c[0], c[1], 'vault-write', c[3]] : null);
-          if (!base) { json(res, 409, { error: 'the sheet was started without gma, so it cannot write the vault' }); return; }
-          // `rev`: the package this save wrote, taken from the scene as it was when the save began; a change since leaves
-          // the scene unsaved in the Table Log's eyes.
-          const dispatch = (p, rev) => {
-            const r = store.apply({ stateId, actions: [{ type: 'sceneSaved', key, path: p, ...(rev ? { rev } : {}) }], reduce });
-            if (!r.conflict) { broadcast('state', { rev: r.rev, clientId: typeof msg.clientId === 'string' ? msg.clientId : null }); refreshPlayers(); }
-          };
-          if (savingKeys.has(key)) { json(res, 409, { error: 'already saving that scene' }); return; }
-          savingKeys.add(key);
-          let done;
-          const running = new Promise((r) => { done = r; });
-          savingNow.add(running);
-          try {
-            const modelScene = ((lastModel || loadModel().model).scenes || []).find((x) => x.key === key);
-            // a path that leaves the vault is not read, and is not saved
-            for (const n of [...(scene.things || []), ...(scene.people || []), ...(scene.hidden || [])]) {
-              if (String(n).startsWith('new:')) continue;
-              const rel = path.relative(vaultRoot, path.resolve(vaultRoot, String(n)));
-              if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`${n} is outside the vault`);
-            }
-            // A picture as a saved note links it: a listed root picture (`./plate.png`) by its bare name, never `./`
-            // (Obsidian reads that from the note's folder, the site not at all). When that bare name would open a
-            // same-named attachment instead (the site's rule, notes.js `picture`), it is not saved, and the GM is told.
-            const savedPicture = (p) => {
-              const raw = String(p).replace(/\\/g, '/');
-              const norm = path.posix.normalize(raw.replace(/^\/+/, ''));
-              if (!raw.includes('/')) return { link: norm };
-              const idx = indexNow();
-              // a folder path names that file or nothing: never saved as its bare name (vault_write.py does the same)
-              if (norm.includes('/')) return idx.pictureAt(norm) ? { link: norm } : { refused: `not saved: ${raw} (no such file)` };
-              const exact = idx.pictureAt(norm);
-              if (exact && idx.picture(norm) === exact) return { link: norm };
-              return { refused: exact
-                ? `not saved: ${norm} (a picture of that name in the pictures folder would be opened instead; give the root one its own name)`
-                : `not saved: ${raw} (no such file)` };
-            };
-            const kindOf = (n) => {
-              try {
-                const fm = parseNote(fs.readFileSync(path.join(vaultRoot, n), 'utf8')).data || {};
-                return String(fm.doc_type || '').toLowerCase() === 'map' ? 'map' : HANDOUT_TYPES.has(String(fm.type || '').toLowerCase()) ? 'handout' : 'entity';
-              } catch { return 'entity'; }
-            };
-            const rev = fingerprint({ ...scene, savedTo: scene.savedTo || true }); // the name stays out once a note is made
-            // Saves run one at a time, and a new scene's file name is the writer's pick against the vault's notes as they
-            // are now (a save a moment ago included), so two scenes made at Quay never both pick "Quay - Scene".
-            let cmds;
-            const r = await serialSave(async () => {
-              cmds = sceneSaveCommands(scene, modelScene, session, { kindOf, pictureLink: savedPicture });
-              // a new note and its package are one batch: refused, nothing is written and the scene stays unsaved
-              return saveScene(cmds, { base, run: deps.runSceneSave || runFileLog });
-            });
-            if (!r.ok) { json(res, 409, { error: r.error }); return; }
-            dispatch(r.path, rev);
-            const left = [cmds.notWritten && cmds.notWritten.length ? `not written: ${cmds.notWritten.join(', ')} (a hub place's block has no Situation line)` : null,
-              ...(cmds.refused || [])].filter(Boolean).join('; ') || null;
-            json(res, 200, left ? { path: r.path, note: left } : { path: r.path });
-          } catch (err) {
-            json(res, 409, { error: String((err && err.message) || err).split('\n')[0] });
-          } finally { savingKeys.delete(key); savingNow.delete(running); done(); }
-        });
-      },
-    },
-    {
-      method: 'GET',
-      path: '/api/record',
-      handle: (req, res) => {
-        let model;
-        let idx;
-        try {
-          idx = indexNow();
-          model = lastModel || loadModel().model;
-        } catch (err) { json(res, 500, { error: String(err.message).split('\n')[0] }); return; }
-        json(res, 200, { text: tableLogBody(model, store.get().state, { linkFor: linkFor(lastIndex || idx) }) });
       },
     },
     {
@@ -1217,16 +1080,6 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     }
   });
 
-  // Scene saves running now (one per scene key); close() waits for them, as it does for a filing.
-  const savingKeys = new Set();
-  // one scene save at a time: each picks its file name after the one before has written
-  let saveTurn = Promise.resolve();
-  const serialSave = (work) => {
-    const turn = saveTurn.then(work);
-    saveTurn = turn.catch(() => {});
-    return turn;
-  };
-  const savingNow = new Set();
   let closing = null;
   function close() {
     if (closing) return closing;
@@ -1244,7 +1097,6 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         }
       };
       await settle();
-      while (savingNow.size) await Promise.all([...savingNow]);
       // A record write still waiting on its retry gets one last try; if it fails, the next start's
       // reconcile brings the log up to date (it was the server's own last write, or the skeleton).
       if (recordRetry) { clearTimeout(recordRetry); recordRetry = null; if (lastWritten) writeRecord(lastWritten); }

@@ -786,7 +786,7 @@ describe('a folder note\'s place in the record', () => {
   it('Locations/North/index.md with no name is North: its title, its Log line and its link', () => {
     assert.strictEqual(model.placeNotes[NORTH].title, 'North');
     const key = model.placeKeys[NORTH];
-    // as the page sends it: the title is the place's (gm.js nameOf reads it)
+    // as the page sends it: the title is the place's (page-common.js nameOf reads it)
     const s = run([{ type: 'move', pc: ADA, to: to(GATE) },
       { type: 'moveGroup', pcs: [ADA], place: NORTH, key, title: model.placeNotes[NORTH].title, names: ['Ada'] }]);
     assert.strictEqual(RS.derive(model, s).beats.find((b) => b.key === key).title, 'North');

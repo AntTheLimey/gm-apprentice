@@ -20,7 +20,7 @@
   // Each beat as its Points still to land (decision 8: the old title / When / Who cards "don't bring any value"). A hub's
   // places first, each its own list, then "Anywhere here". A tick drops the point off this list (the details panel still
   // shows it, to clear); tried and missed stays, marked. A beat with nothing open folds to one line. Rows are
-  // stage-points.js's, so a click is the same `mark` as on the details panel and on /.
+  // stage-points.js's, so a click is the same `mark` as on the details panel.
   function beatCard(m, b) {
     const SP = window.StagePoints;
     const marks = (P.state() && P.state().points) || {};
