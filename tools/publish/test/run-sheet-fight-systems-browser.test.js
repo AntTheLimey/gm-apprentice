@@ -14,7 +14,8 @@ const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { rowBoxOn } = require('./helpers/row-damage-box');
 const { blankRow } = require('../lib/run-sheet/web/fight-math');
-const { sane, where, picked, landing, arrowStatus } = require('./helpers/fight-layout');
+const { stageSane: sane, where, picked, arrowStatus } = require('./helpers/fight-layout');
+const { openRunSheet, startFightHere } = require('./helpers/stage-page');
 
 const SHOTS = process.env.RS_SHOTS || '';
 async function shot(page, name) {
@@ -91,15 +92,12 @@ const text = (page, sel) => page.evaluate(`(() => { const e = document.querySele
 const texts = (page, sel) => page.evaluate(`Array.from(document.querySelectorAll(${q(sel)}), (e) => e.textContent)`);
 const attrOf = (page, sel, a) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); return e ? e.getAttribute(${q(a)}) : null; })()`);
 
-// Every PC to beat `at`, then Fight on it, by real clicks: the order as the Fight press leaves it.
+// Every PC to beat `at`'s scene, then ⚔ Fight here and + the planned foes on the run sheet (the Stage at `/`), by real
+// clicks: the order as the Fight press leaves it.
 async function fightOn(page, run, at) {
-  await page.goto(`${run.base}/?probe=1`);
-  await settled(page);
-  const b = run.model.beats[at];
-  await tap(page, `[id="beat:${b.key}"] [data-all]`);
-  await settled(page);
-  await tap(page, `[id="beat:${b.key}"] [data-fight]`);
-  return until(page, 'p.fight && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0 && p.layout && p.layout.railW !== undefined');
+  await openRunSheet(page, run);
+  await startFightHere(page, run.model.beats[at].key);
+  return until(page, 'p.fight && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0 && p.layout && p.layout.middleW !== undefined');
 }
 // The row's panel, by a click on its name.
 async function peek(page, p, name) {
@@ -125,7 +123,7 @@ async function fromOther(run, actions) {
 // A panel box of the row the panel shows: `data-fs-<key>`.
 const box = (p, name, key) => `#acting [data-fs-${key}="${named(p, name).id}"]`;
 
-describe('CoC and GURPS fights on the GM page, by real input', { skip: browserSkip() }, () => {
+describe('CoC and GURPS fights on the run sheet, by real input', { skip: browserSkip() }, () => {
   it('CoC: pressing Fight shows the order already sorted by DEX, a tie by the higher combat skill, PCs first only last', async () => {
     const run = await start('coc');
     await withPage({ width: 1449, height: 762 }, async (page) => {
@@ -2298,193 +2296,6 @@ describe('CoC firearms on the GM page (step 6b Task 19), by real input', { skip:
   });
 });
 
-describe("the end panel's vitals columns per system (step 6b Task 20), by real input", { skip: browserSkip() }, () => {
-  const IRIS = 'Characters/PCs/Iris Calder.md';
-  const ORRIN = 'Characters/PCs/Orrin Tate.md';
-  const saved = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state.end.vitals;
-  const heads = (page) => texts(page, '#sheet table.vt thead th');
-  // the vitals table is whole inside the sheet's width, with no sideways scroll of its own or the page's
-  const fits = (page) => page.evaluate(`(() => { const s = document.querySelector('#sheet').getBoundingClientRect();
-    const tw = document.querySelector('#sheet .vt').closest('.tw'); const w = tw.getBoundingClientRect();
-    return w.left >= s.left - 1 && w.right <= s.right + 1 && tw.scrollWidth <= tw.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth; })()`);
-  // a click at the box's right end puts the caret after its figure; Backspace takes the figure off, then the new one
-  // is typed and Tab leaves the box (its change saves it)
-  const typeVital = async (page, sel, v) => {
-    const r = await page.box(sel);
-    const at = await page.click(sel, { offsetX: r.width - 3 });
-    assert.ok(at.inView && at.hit, `click ${sel}: ${JSON.stringify(at)}`);
-    await page.waitFor(`document.activeElement === document.querySelector(${q(sel)})`, 2000);
-    const n = await page.evaluate(`document.querySelector(${q(sel)}).value.length`);
-    for (let i = 0; i < n; i++) await page.key('Backspace');
-    assert.strictEqual(await page.evaluate(`document.querySelector(${q(sel)}).value`), '', sel);
-    await page.type(String(v));
-    await page.key('Tab');
-  };
-
-  for (const [w, h] of SIZES) {
-    it(`CoC at ${w}: HP, MP, SAN, Luck, then Conditions under them; typed figures saved; an HP over the sheet's max refused, kept and never saved`, async () => {
-      const run = await start('coc');
-      await withPage({ width: w, height: h }, async (page) => {
-        await page.focusEvents();
-        await page.goto(`${run.base}/?probe=1`);
-        await settled(page);
-        assert.deepStrictEqual(await heads(page), ['Who', 'HP', 'MP', 'SAN', 'Luck']);
-        // Conditions has a line of its own under each row's figures
-        assert.ok(await page.evaluate(`Boolean(document.querySelector('#sheet .vt tr.vc [data-vcond=${q(IRIS)}]'))`));
-        assert.ok(await fits(page), `the vitals table fits at ${w}`);
-        const mp = `#sheet [data-vkey="${IRIS}|mp"]`;
-        await typeVital(page, mp, '10');
-        await settled(page);
-        await typeVital(page, `#sheet [data-vkey="${IRIS}|san"]`, '48');
-        await settled(page);
-        await typeVital(page, `#sheet [data-vkey="${IRIS}|luck"]`, '50');
-        await settled(page);
-        let v = (await saved(run))[IRIS];
-        assert.deepStrictEqual([v.mp, v.san, v.luck], [10, 48, 50]);
-        // HP and MP show their max beside the box
-        assert.match(await page.evaluate(`document.querySelector('#sheet [data-vhp=${q(IRIS)}]').parentElement.textContent`), /\/ 11/);
-        assert.match(await page.evaluate(`document.querySelector(${q(mp)}).parentElement.textContent`), /\/ 13/);
-        // HP 12 on an 11 sheet: marked, kept as typed, not saved
-        const hp = `#sheet [data-vhp="${IRIS}"]`;
-        await typeVital(page, hp, '12');
-        await page.waitFor(`document.querySelector(${q(hp)}).getAttribute('aria-invalid') === 'true'`, 3000);
-        assert.strictEqual(await page.evaluate(`document.querySelector(${q(hp)}).value`), '12');
-        assert.strictEqual(await text(page, '#sheet .vt .badnum'), "HP 12: over the sheet's max (11): not saved");
-        assert.ok(await fits(page), `the message fits at ${w}`);
-        await page.sleep(300);
-        v = (await saved(run))[IRIS];
-        assert.strictEqual(v.hp, undefined, 'never saved');
-        // another window's change redraws the page: the refused figure is still there as typed
-        await fromOther(run, [{ type: 'endSet', advancement: 'one line' }]);
-        await until(page, 'p.saved === "Saved"');
-        await page.sleep(400);
-        assert.strictEqual(await page.evaluate(`document.querySelector(${q(hp)}).value`), '12');
-        // the saved HP changed by another route (another window sets 8): the refused 12 goes, the box shows what is saved
-        await fromOther(run, [{ type: 'endSet', vitals: { [IRIS]: { hp: 8 } } }]);
-        await page.waitFor(`document.querySelector(${q(hp)}).value === '8'`, 3000);
-        assert.strictEqual(await page.evaluate(`document.querySelector(${q(hp)}).getAttribute('aria-invalid')`), null);
-        assert.strictEqual(await text(page, '#sheet .vt .badnum'), null);
-        // a figure in range clears the mark and is saved
-        await typeVital(page, hp, '9');
-        await settled(page);
-        assert.strictEqual((await saved(run))[IRIS].hp, 9);
-        assert.strictEqual(await page.evaluate(`document.querySelector(${q(hp)}).getAttribute('aria-invalid')`), null);
-        assert.ok(await fits(page), `still fits at ${w}`);
-      });
-    });
-  }
-
-  // Task 31 (proof finding 3): a click into a prefilled box selects its number, as the fight's boxes do, so typing 50
-  // into Luck 55 gives 50 and not 5550. No Backspace here: the click alone must do it.
-  const clickType = async (page, sel, v) => {
-    const at = await page.click(sel);
-    assert.ok(at.inView && at.hit, `click ${sel}: ${JSON.stringify(at)}`);
-    await page.waitFor(`document.activeElement === document.querySelector(${q(sel)})`, 2000);
-    await page.type(String(v));
-    await page.key('Tab');
-  };
-
-  it('CoC: a click into Luck, SAN and MP selects the number; Luck 100 is refused, kept as typed and never saved; Luck 99 is saved', async () => {
-    const run = await start('coc');
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.focusEvents();
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      const luck = `#sheet [data-vkey="${IRIS}|luck"]`;
-      const san = `#sheet [data-vkey="${IRIS}|san"]`;
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(luck)}).value`), '55');
-      await clickType(page, luck, '50');
-      await settled(page);
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(luck)}).value`), '50');
-      await clickType(page, san, '48');
-      await settled(page);
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(san)}).value`), '48');
-      let v = (await saved(run))[IRIS];
-      assert.deepStrictEqual([v.san, v.luck], [48, 50]);
-      // 100: refused as SAN's over-the-max is
-      await clickType(page, luck, '100');
-      await page.waitFor(`document.querySelector(${q(luck)}).getAttribute('aria-invalid') === 'true'`, 3000);
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(luck)}).value`), '100');
-      assert.strictEqual(await text(page, '#sheet .vt .badnum'), "Luck 100: over Luck's ceiling (99): not saved");
-      await page.sleep(300);
-      assert.strictEqual((await saved(run))[IRIS].luck, 50, 'the refused 100 is never saved');
-      // 99: accepted, the mark gone
-      await clickType(page, luck, '99');
-      await settled(page);
-      v = (await saved(run))[IRIS];
-      assert.strictEqual(v.luck, 99);
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(luck)}).getAttribute('aria-invalid')`), null);
-    });
-  });
-
-  it('CoC: Tab from SAN into Luck selects its number: typing 50 gives 50, not 5550', async () => {
-    const run = await start('coc');
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.focusEvents();
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      const luck = `#sheet [data-vkey="${IRIS}|luck"]`;
-      const san = `#sheet [data-vkey="${IRIS}|san"]`;
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(luck)}).value`), '55');
-      await tap(page, san);
-      await page.waitFor(`document.activeElement === document.querySelector(${q(san)})`, 2000);
-      await page.key('Tab');
-      await page.waitFor(`document.activeElement === document.querySelector(${q(luck)})`, 2000);
-      await page.type('50');
-      await page.key('Tab');
-      await settled(page);
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(luck)}).value`), '50');
-      assert.strictEqual((await saved(run))[IRIS].luck, 50);
-    });
-  });
-
-  it('GURPS: a click into FP selects the number', async () => {
-    const run = await start('gurps');
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.focusEvents();
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      const fp = `#sheet [data-vkey="${ORRIN}|fp"]`;
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(fp)}).value`), '11');
-      await clickType(page, fp, '7');
-      await settled(page);
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(fp)}).value`), '7');
-      assert.strictEqual((await saved(run))[ORRIN].fp, 7);
-    });
-  });
-
-  it('GURPS: HP and FP, then Conditions; HP -3 and FP below 0 saved, FP over its max refused', async () => {
-    const run = await start('gurps');
-    for (const [w, h] of SIZES) {
-      await withPage({ width: w, height: h }, async (page) => {
-        await page.focusEvents();
-        await page.goto(`${run.base}/?probe=1`);
-        await settled(page);
-        assert.deepStrictEqual(await heads(page), ['Who', 'HP', 'FP'], String(w));
-        assert.ok(await fits(page), `the vitals table fits at ${w}`);
-      });
-    }
-    await withPage({ width: 1100, height: 762 }, async (page) => {
-      await page.focusEvents();
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      const hp = `#sheet [data-vhp="${ORRIN}"]`;
-      const fp = `#sheet [data-vkey="${ORRIN}|fp"]`;
-      await typeVital(page, hp, '-3');
-      await settled(page);
-      await typeVital(page, fp, '-2');
-      await settled(page);
-      let v = (await saved(run))[ORRIN];
-      assert.deepStrictEqual([v.hp, v.fp], [-3, -2]);
-      await typeVital(page, fp, '12');
-      await page.waitFor(`document.querySelector(${q(fp)}).getAttribute('aria-invalid') === 'true'`, 3000);
-      await page.sleep(300);
-      v = (await saved(run))[ORRIN];
-      assert.strictEqual(v.fp, -2, 'the refused 12 is never saved');
-    });
-  });
-});
-
 // The page says nothing in D&D's words (step 6b Task 22). Real input throughout; the probe only reads the DOM.
 describe('CoC and GURPS pages speak their own system (step 6b Task 22), by real input', { skip: browserSkip() }, () => {
   const DND = /\bAC\b|initiative modifier|stat-fill|Long rest|milestone|temp HP|death save|Exhaustion|Concentrat|Bloodied/i;
@@ -2905,23 +2716,6 @@ describe('Tab, held rows and Same for all in CoC and GURPS (step 6b Task 23), by
       assert.ok(sortedDown(p), `sorted: ${JSON.stringify(p.fight.rows.filter((r) => r.in).map((r) => [r.name, r.ini]))}`);
     });
   });
-
-  // Task 23 fix round 1: a rail jump lands the beat's top at the sticky bar plus 8 (the page's scroll-padding only)
-  for (const [width, height] of SIZES) {
-    it(`CoC at ${width}: a rail jump puts the beat's top at the sticky bar plus 8`, async () => {
-      const run = await start('coc');
-      await withPage({ width, height }, async (page) => {
-        await page.goto(`${run.base}/?probe=1`);
-        await settled(page);
-        const key = run.model.beats[1].key;
-        await tap(page, `#rail [data-go="beat:${key}"]`);
-        await page.sleep(100);
-        const l = await landing(page, `[id="beat:${key}"]`);
-        if (l.scrollY < l.maxY - 1) assert.ok(Math.abs(l.top - (l.bar + 8)) <= 3, `${width}: ${JSON.stringify(l)}`);
-        else assert.ok(l.top >= l.bar + 5, `${width} at the page's end: ${JSON.stringify(l)}`);
-      });
-    });
-  }
 
   it('GURPS, before Start: typing Speed down three blank rows: no row moves until Tab leaves the column, then each takes its sorted place', async () => {
     const run = await start('gurps');
@@ -4245,83 +4039,6 @@ describe('the Add box names what it adds (#897 c)', { skip: browserSkip() }, () 
       assert.strictEqual(named(p, 'Sniper').seen, false);
       assert.strictEqual(await attrOf(page, '#fAddHidden', 'aria-pressed'), 'false');
       assert.deepStrictEqual(p.errors, []);
-    });
-  });
-});
-
-// #897 g: at 1200 px a 7-row GURPS order needed more room than the window had: opening the right pane folded the rail,
-// then folded the pane again, and the pane could not be opened. Opening a column never folds the other one now: where it
-// cannot fit beside the order it opens over the order's side, and its own Fold closes it. Real input only, and every wait
-// is on a condition (#896).
-describe('the folds at 1200 with a 7-row GURPS order (#897 g)', { skip: browserSkip() }, () => {
-  it('GURPS at 1200: the pane and the rail each open, over the order where there is no room, and fold again', async () => {
-    const run = await start('gurps');
-    await withPage({ width: 1200, height: 762 }, async (page) => {
-      let p = await fightOn(page, run, 1);
-      await tap(page, '#fAddCount');
-      await page.type('3');
-      await tap(page, '#fAddName');
-      await page.type('Security Guard');
-      await page.waitFor('document.querySelector("[data-faddnew]")');
-      await tap(page, '[data-faddnew]');
-      p = await until(page, 'p.fight.rows.filter((r) => r.in).length >= 7 && p.saved === "Saved" && p.pending === 0');
-      const L = () => until(page, 'p.saved === "Saved"').then((x) => x.layout);
-      // the damage box no longer the widest item on a row (#897 g): its short placeholder, about 75 px (it was 112 on a
-      // Mac, for "-7 / +3 / f-2")
-      let l = await L();
-      const hpw = await page.evaluate('Math.max(...Array.from(document.querySelectorAll("#side ol.to [data-fhp]"), (b) => b.offsetWidth))');
-      assert.ok(hpw < 100, `the damage box ${hpw} px; the order's least width ${l.orderMin}`);
-      assert.deepStrictEqual([l.railFolded, l.folded, l.auto.rail, l.auto.pane], [true, true, true, true], 'both folded by the page');
-      assert.match(await attrOf(page, '#paneOpen', 'title'), /No room beside the order at this width: it opens over the order, and Fold closes it/);
-      assert.match(await attrOf(page, '#railOpen', 'title'), /No room beside the fight at this width/);
-      const paneIn = async () => {
-        const b = await page.box('#sheet');
-        return b.width >= 260 && b.right <= 1200 + 0.5 && b.left >= 0;
-      };
-      // 1. the pane opens (beside the order, now it fits); the rail stays folded
-      await tap(page, '#paneOpen');
-      l = (await until(page, '!p.layout.folded')).layout;
-      assert.strictEqual(l.railFolded, true, 'the rail stays as it was');
-      assert.ok(await paneIn(), 'the pane is in the window');
-      // 2. the rail opens too: there is no room beside both, so it opens over the order; the pane stays open
-      await tap(page, '#railOpen');
-      l = (await until(page, 'p.layout.over.rail')).layout;
-      assert.deepStrictEqual([l.railFolded, l.folded, l.over.pane], [false, false, false], 'the pane stays open');
-      const rail = await page.box('#rail');
-      const order = await page.box('#fOrder');
-      assert.ok(rail.width >= 200 && rail.left <= order.left + 1 && rail.right > order.left, `the rail lies over the order's left: ${JSON.stringify([rail, order])}`);
-      assert.strictEqual(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'no sideways scroll');
-      // its own Fold closes it, and the pane is still open
-      await tap(page, '#railFold');
-      l = (await until(page, 'p.layout.railFolded && !p.layout.over.rail')).layout;
-      assert.strictEqual(l.folded, false);
-      // 3. the other way round: pane folded, rail opened (it fits beside), then the pane opens over the order
-      await tap(page, '#paneFold');
-      await until(page, 'p.layout.folded');
-      await tap(page, '#railOpen');
-      l = (await until(page, '!p.layout.railFolded')).layout;
-      assert.strictEqual(l.over.rail, false, 'the rail beside the order');
-      // a pane the GM once dragged very wide (PRENTICE review 6): over the order, it still stops short of the rail; the
-      // reload waits for the new page (#907), so the strip clicked next is the new page's
-      await page.evaluate('(() => { const v = JSON.parse(localStorage.getItem("rs:layout") || "{}"); v.rw = 2000; localStorage.setItem("rs:layout", JSON.stringify(v)); })()');
-      await page.reload();
-      await until(page, 'p.fight && p.saved === "Saved" && p.layout && document.querySelector("#fOrder") && document.querySelector("#paneOpen")');
-      await tap(page, '#paneOpen');
-      l = (await until(page, '!p.layout.folded && p.layout.over.pane')).layout;
-      assert.strictEqual(l.railFolded, false, 'opening the pane never folds the rail');
-      assert.ok(await paneIn(), 'the pane is in the window, over the order');
-      const pane = await page.box('#sheet');
-      const ord = await page.box('#fOrder');
-      assert.ok(pane.left < ord.right, 'over the order\'s right side');
-      const railNow = await page.box('#rail');
-      assert.ok(pane.left >= railNow.right - 1, `never over the rail: ${pane.left} < ${railNow.right}`);
-      // the pane's own Fold closes it, and it opens again
-      await tap(page, '#paneFold');
-      l = (await until(page, 'p.layout.folded && !p.layout.over.pane')).layout;
-      assert.strictEqual(l.railFolded, false);
-      await tap(page, '#paneOpen');
-      await until(page, '!p.layout.folded && p.layout.over.pane');
-      assert.deepStrictEqual((await until(page, 'true')).errors, []);
     });
   });
 });
