@@ -132,7 +132,10 @@ describe('the model\'s End of night (read.js)', () => {
     const cfg = path.join(vault, '_meta', 'vault-config.yaml');
     // positive control: without the word listed the line goes up
     assert.equal(readRunSheet(vault, PLAN, {}).endOfNight.reminders[0].text, 'Luck returns at the Ember Vault after each session.');
-    fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace('player_site:\n', 'player_site:\n  never_show: [Ember Vault]\n'));
+    // a Windows checkout's config is CRLF: a match on `\n` alone missed, and the test read an unguarded config
+    const listed = fs.readFileSync(cfg, 'utf8').replace(/player_site:(\r?\n)/, '$&  never_show: [Ember Vault]$1');
+    assert.match(listed, /never_show: \[Ember Vault\]/);
+    fs.writeFileSync(cfg, listed);
     assert.equal(readRunSheet(vault, PLAN, {}).endOfNight.reminders[0].text, 'Roll for Luck: roll over your Luck to gain 1D10');
   });
 

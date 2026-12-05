@@ -33,6 +33,8 @@ const DUEL = 'Chapters/Chapter 1/Scenes/Scene_The_Duel.md';
 const CHIT = 'Documents/Ashworth_Chandernagore_Chit.md';
 
 const made = [];
+// a test's own text in the line ends of the file it edits: a Windows checkout, or a GM's notes, may be CRLF
+const inEol = (fileText, text) => (fileText.includes('\r\n') ? text.replace(/\r?\n/g, '\r\n') : text);
 const servers = [];
 after(async () => {
   for (const s of servers) await s.close();
@@ -129,20 +131,21 @@ describe('where they were left is the most specific place (cold drive D3)', () =
   const JOSS = 'Characters/PCs/Joss Harker.md';
   const W14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Wrap-Up.md';
   const session = { index: null, title: 'Session 15', number: 15, chapter: 'Chapters/Chapter 3/Chapter 3.md', after: 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger.md', played: false, playDate: null, planVault: false, fromRecord: true };
-  it('Dead End\'s shape: planet, city, club and district in one sentence, then where they lodge; a place they came back from is not where they are', () => {
-    const dir = copyRecordFixture();
+  for (const crlf of [false, true]) it(`Dead End\'s shape: planet, city, club and district in one sentence, then where they lodge; a place they came back from is not where they are${crlf ? ' (CRLF)' : ''}`, () => {
+    const dir = copyRecordFixture({ crlf });
     made.push(dir);
     const edit = (rel, from, to) => {
       const f = path.join(dir, rel);
       const t = fs.readFileSync(f, 'utf8');
-      assert.ok(t.includes(from), `${rel} holds ${from}`);
-      fs.writeFileSync(f, t.replace(from, to));
+      assert.ok(inEol(t, from), `${rel} holds ${from}`);
+      fs.writeFileSync(f, t.replace(inEol(t, from), inEol(t, to)));
     };
     // the Salt Inn sits in Dock Row in the Harbour District, in Veyland; Marrow Market in Veyland
     edit('Locations/Harbour District.md', 'name: Harbour District\n', 'name: Harbour District\nparent_location: "[[Veyland]]"\n');
     edit(PELL, '**Location:** [[The Salt Inn]]', '**Location:** on [[Veyland]] (1.2G), in [[Harbour District]], at [[The Salt Inn]] in [[Dock Row]] with [[Joss Harker]], as [[Corvin Tash]]\'s guests for the evening. Lodging at the [[Marrow Market]].');
     const joss = path.join(dir, JOSS);
-    fs.writeFileSync(joss, fs.readFileSync(joss, 'utf8').replace(/\n*$/, '\n\n**Location:** on [[Veyland]] (1.2G), at the bar of the [[Marrow Market]] with [[Pell Rowan]], where the crew lodge, after the crowd turned their cab back from the [[Harbour Festival Grounds]]. St. Brannock\'s bells were ringing.\n'));
+    const jt = fs.readFileSync(joss, 'utf8');
+    fs.writeFileSync(joss, jt.replace(/(\r?\n)*$/, inEol(jt, '\n\n**Location:** on [[Veyland]] (1.2G), at the bar of the [[Marrow Market]] with [[Pell Rowan]], where the crew lodge, after the crowd turned their cab back from the [[Harbour Festival Grounds]]. St. Brannock\'s bells were ringing.\n')));
     edit(W14, '- **Location:** [[The Salt Inn]]', '- **Location:** [[Harbour District]] on [[Veyland]]. Pell is at [[The Salt Inn]], and Joss is at the [[Marrow Market]] bar.');
     const m = readRecord(dir, session);
     assert.strictEqual(m.record.whereNow.byPc[PELL], 'Locations/The Salt Inn.md');
@@ -153,19 +156,19 @@ describe('where they were left is the most specific place (cold drive D3)', () =
 });
 
 describe('a card with no person to name it is titled by its own words, never cut mid-thought (cold drive)', () => {
-  it('Dead End\'s shapes: a bold lead with a colon, a bold subject in a sentence, a long plain line', () => {
-    const dir = copyRecordFixture();
+  for (const crlf of [false, true]) it(`Dead End\'s shapes: a bold lead with a colon, a bold subject in a sentence, a long plain line${crlf ? ' (CRLF)' : ''}`, () => {
+    const dir = copyRecordFixture({ crlf });
     made.push(dir);
     const W14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Wrap-Up.md';
     const f = path.join(dir, W14);
     const t = fs.readFileSync(f, 'utf8');
     const from = '- **Unsigned notes:** someone keeps slipping the crew notes with no name on them.\n';
-    assert.ok(t.includes(from));
-    fs.writeFileSync(f, t.replace(from, `${from}- **Watchers on the crew:** two figures in a van down the street and a rider on a dirt bike with binoculars.
+    assert.ok(t.includes(inEol(t, from)));
+    fs.writeFileSync(f, t.replace(inEol(t, from), inEol(t, `${from}- **Watchers on the crew:** two figures in a van down the street and a rider on a dirt bike with binoculars.
 - **The gulls on the balconies** over the square, panicked and in no registry anyone holds.
 - **The crew** have taken the long supply run out past the breakwater to the far islands.
 - Nobody stated a new plan at the table; the session stopped mid-fight.
-`));
+`)));
     const session = { index: null, title: 'Session 15', number: 15, chapter: 'Chapters/Chapter 3/Chapter 3.md', after: 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger.md', played: false, playDate: null, planVault: false, fromRecord: true };
     const titles = readRecord(dir, session).record.cards.map((c) => c.title);
     for (const want of ['Unsigned notes', 'Watchers on the crew', 'The gulls on the balconies over the square', 'The crew have taken the long supply run…', 'Nobody stated a new plan at the table']) {
