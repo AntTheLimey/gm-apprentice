@@ -151,6 +151,29 @@ describe('where they were left is the most specific place (cold drive D3)', () =
   });
 });
 
+describe('a card with no person to name it is titled by its own words, never cut mid-thought (cold drive)', () => {
+  it('Dead End\'s shapes: a bold lead with a colon, a bold subject in a sentence, a long plain line', () => {
+    const dir = copyRecordFixture();
+    made.push(dir);
+    const W14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Wrap-Up.md';
+    const f = path.join(dir, W14);
+    const t = fs.readFileSync(f, 'utf8');
+    const from = '- **Unsigned notes:** someone keeps slipping the crew notes with no name on them.\n';
+    assert.ok(t.includes(from));
+    fs.writeFileSync(f, t.replace(from, `${from}- **Watchers on the crew:** two figures in a van down the street and a rider on a dirt bike with binoculars.
+- **The gulls on the balconies** over the square, panicked and in no registry anyone holds.
+- **The crew** have taken the long supply run out past the breakwater to the far islands.
+- Nobody stated a new plan at the table; the session stopped mid-fight.
+`));
+    const session = { index: null, title: 'Session 15', number: 15, chapter: 'Chapters/Chapter 3/Chapter 3.md', after: 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger.md', played: false, playDate: null, planVault: false, fromRecord: true };
+    const titles = readRecord(dir, session).record.cards.map((c) => c.title);
+    for (const want of ['Unsigned notes', 'Watchers on the crew', 'The gulls on the balconies over the square', 'The crew have taken the long supply run…', 'Nobody stated a new plan at the table']) {
+      assert.ok(titles.includes(want), `${want} in ${titles.join(' | ')}`);
+    }
+    removeFixture(dir);
+  });
+});
+
 describe('threads render their markdown and name a PC\'s list readably (cold drive D4)', () => {
   // the threads command's answer as Canticle gives it: a PC's list by file name, `**` round a link
   const ANSWER = {

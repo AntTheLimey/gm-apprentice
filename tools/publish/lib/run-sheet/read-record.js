@@ -455,7 +455,15 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
     const n = index.resolve(t.trim());
     return n ? nameOf(n) : t;
   });
-  const firstFive = (md) => stripMd(linkWords(md)).split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
+  // A card with no person or note to name it is titled by its own words (cold drive: "Watchers on the crew: two" read as a
+  // cut-off title): a bold lead the line gives itself ("**Watchers on the crew:** two figures..."), else its first clause,
+  // a long one cut at eight words with "…", so a title never ends mid-thought without saying so.
+  const ownTitle = (md) => {
+    const lead = /^\s*\*\*([^*]+?):\s*\*\*/.exec(nl(md)) || /^\s*\*\*([^*]+?)\*\*:/.exec(nl(md));
+    if (lead && stripMd(linkWords(lead[1])).trim()) return stripMd(linkWords(lead[1])).trim();
+    const words = stripMd(linkWords(md)).split(/[,;:!?](?=\s|$)|\.(?=\s+[A-Z]|$)|\s[—–]\s/)[0].split(/\s+/).filter(Boolean);
+    return words.length <= 10 ? words.join(' ') : `${words.slice(0, 8).join(' ')}…`;
+  };
   // A card's id is its items' words; two cards with the same words (one line in two sections) take their sections too, and
   // a repeat within one section its place among them, so every id is its own and the same on every read (CodeRabbit #895).
   const used = new Set();
@@ -484,7 +492,7 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
       const top = sorted.length ? sorted.filter((x) => x[1] === sorted[0][1]) : [];
       const best = top.find((x) => x[0] === grp.joinedOn) || top[0];
       title = nameOf(best ? best[0] : grp.joinedOn);
-    } else title = firstFive(grp.items[0].md);
+    } else title = ownTitle(grp.items[0].md);
     return {
       id: idOf(grp),
       title,
