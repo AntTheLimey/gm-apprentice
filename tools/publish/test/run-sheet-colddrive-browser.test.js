@@ -167,3 +167,59 @@ describe('the cold drive\'s small defects on a night from the record (D3, D9)', 
     });
   });
 });
+
+// Find's "Tonight's people" with nothing typed: the people tonight is about, never the vault A to Z (the cold drive's Dead
+// End listed "Aco Brownlow, Adelina Feliciano, Aequorea victoria"); a pointer to Find when nobody is tied to tonight.
+describe('Tonight\'s people are tonight\'s', { skip: browserSkip() }, () => {
+  const tonightNames = (page) => page.evaluate('Array.from(document.querySelectorAll("#findRows .fchip .fn"), (e) => e.firstChild.textContent.trim())');
+  it('a Plan night: the Plan\'s scenes\' people, the scene up first, then its cast; never a PC', async () => {
+    const run = await start({ edit: (v) => {
+      fs.writeFileSync(path.join(v, 'Characters/NPCs/Aaron Aardvark.md'), '---\ntype: npc\nstatus: alive\n---\n\n## Overview\n\nNobody tonight.\n');
+    } });
+    await withPage({}, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#findRows .fchip")');
+      assert.match(await text(page, '#findRows .flab'), /^Tonight's people$/);
+      assert.deepStrictEqual(await tonightNames(page), ['Brother Ash', 'Frost Wolf', 'Lucan Grey', 'Sister Fen']);
+      // the Bell Tower up: its people lead
+      const tower = run.model.beats[1];
+      await tap(page, `#scenes [data-go=${q(tower.key)}]`);
+      await settled(page);
+      await page.waitFor(`(() => { const e = document.querySelector("#findRows .fchip .fn"); return !!e && /^Sister Fen/.test(e.textContent); })()`);
+      assert.deepStrictEqual(await tonightNames(page), ['Sister Fen', 'Brother Ash', 'Frost Wolf', 'Lucan Grey']);
+      assert.deepStrictEqual((await page.evaluate(SP.PROBE)).errors, []);
+    });
+  });
+
+  it('a night from the record (Dead End\'s shapes): the Handoff\'s, cards\' and Last time\'s people; nobody tied: a pointer', async () => {
+    const W14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Wrap-Up.md';
+    const run = await start({ record: true, edit: (v) => {
+      for (const n of ['Aco Brownlow', 'Adelina Feliciano']) fs.writeFileSync(path.join(v, `Characters/NPCs/${n}.md`), '---\ntype: npc\nstatus: alive\n---\n\n## Overview\n\nNobody tonight.\n');
+      const f = path.join(v, W14);
+      const t = fs.readFileSync(f, 'utf8');
+      const from = 'The crew sits in [[The Salt Inn]] after dark, arguing over [[Harl Brannock]] taking the page. [[Odalys Venn]] is upstairs and has heard all of it.';
+      assert.ok(t.includes(from));
+      fs.writeFileSync(f, t.replace(from, 'Session 15 opens after dark at [[The Salt Inn]], with [[Pell Rowan]] and Joss arguing over [[Harl Brannock]]\'s offer of work, and [[Odalys Venn]] upstairs.'));
+    } });
+    await withPage({}, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#findRows .fchip")');
+      assert.deepStrictEqual(await tonightNames(page), ['Harl Brannock', 'Odalys Venn', 'Corvin Tash']);
+      assert.deepStrictEqual((await page.evaluate(SP.PROBE)).errors, []);
+    });
+    // a record that ties nobody to tonight (its people are not people: Special Forces' shape, a party alone)
+    const bare = await start({ record: true, edit: (v) => {
+      for (const n of ['Corvin Tash', 'Harl Brannock', 'Odalys Venn', 'Sister Imry']) {
+        const f = path.join(v, `Characters/NPCs/${n}.md`);
+        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^type: npc$/m, 'type: faction'));
+      }
+    } });
+    await withPage({}, async (page) => {
+      await openRunSheet(page, bare);
+      await page.waitFor('!!document.getElementById("findNone")');
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#findRows .fchip").length'), 0);
+      assert.strictEqual(await text(page, '#findNone'), 'Nobody is tied to tonight yet: type a name above to find anyone.');
+      assert.deepStrictEqual((await page.evaluate(SP.PROBE)).errors, []);
+    });
+  });
+});

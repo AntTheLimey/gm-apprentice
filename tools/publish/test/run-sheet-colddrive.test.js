@@ -20,6 +20,7 @@ const { removeFixture } = require('./helpers/systems-fixture');
 const RS = require('../lib/run-sheet/web/state');
 const R = require('../lib/run-sheet/record');
 const TH = require('../lib/run-sheet/web/threads');
+const RR = require('../lib/run-sheet/web/record-rank');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-app');
 const PLAN = 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Plan.md';
@@ -189,6 +190,69 @@ describe('the clock ticking now reads as a heading (cold drive)', () => {
     assert.match(lead.title, /^The post-festival gridlock/);
     assert.match(lead.clock, /^the post-festival gridlock/, 'the record\'s own words are kept as written');
     removeFixture(dir);
+  });
+});
+
+// Find's "Tonight's people" with nothing typed (the cold drive: Dead End listed the vault A to Z, "Aco Brownlow, Adelina
+// Feliciano, Aequorea victoria"). The model as the page gets it, from the server (links as `data-note` HTML).
+async function modelFrom(t) {
+  const port = await listenLocal(t.server, 0);
+  servers.push(t);
+  return new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path: '/api/model', headers: { Host: `127.0.0.1:${port}` } }, (res) => {
+      const c = [];
+      res.on('data', (x) => c.push(x));
+      res.on('end', () => resolve(JSON.parse(Buffer.concat(c).toString('utf8')).model));
+    }).on('error', reject);
+  });
+}
+describe('Tonight\'s people are tonight\'s (cold drive)', () => {
+  it('from the record (Dead End\'s shapes): the clock, Handoff, intentions, cards and Last time\'s people, nearest first; never the vault A to Z, never a PC', async () => {
+    const dir = copyRecordFixture();
+    made.push(dir);
+    // people nobody links tonight, named to sort first, as Dead End's do
+    write(dir, 'Characters/NPCs/Aco Brownlow.md', '---\ntype: npc\nstatus: alive\n---\n\n## Overview\n\nA fixer.\n');
+    write(dir, 'Characters/NPCs/Adelina Feliciano.md', '---\ntype: npc\nstatus: alive\n---\n\n## Overview\n\nA dealer.\n');
+    write(dir, 'Creatures/Aequorea victoria.md', '---\ntype: creature\n---\n\nA jellyfish.\n');
+    // Dead End's Handoff shape: places and people by file name, a PC linked too
+    const W14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Wrap-Up.md';
+    const f = path.join(dir, W14);
+    const text = fs.readFileSync(f, 'utf8');
+    const from = 'The crew sits in [[The Salt Inn]] after dark, arguing over [[Harl Brannock]] taking the page. [[Odalys Venn]] is upstairs and has heard all of it.';
+    assert.ok(text.includes(from));
+    fs.writeFileSync(f, text.replace(from, 'Session 15 opens after dark at [[The Salt Inn]], with [[Pell Rowan]] and Joss arguing over [[Harl Brannock]]\'s offer of work, and [[Odalys Venn]] upstairs.'));
+    const session = pickSession(listSessions(dir), null, dir).session;
+    assert.ok(session && session.fromRecord);
+    const model = await modelFrom(createTableServer({ vaultPath: dir, session, deps: { delayMs: 20, log: () => {} } }));
+    const where = model.record.whereNow.place;
+    const list = RR.tonightPeople(model, { where });
+    const names = list.map((n) => model.cast.find((c) => c.note === n).name);
+    for (const no of ['Aco Brownlow', 'Adelina Feliciano', 'Aequorea victoria', 'Sister Imry']) assert.ok(!names.includes(no), `${no} in ${names}`);
+    assert.ok(list.every((n) => !(model.pcs || []).some((p) => p.note === n) && model.cast.find((c) => c.note === n).type !== 'pc'), 'never a PC');
+    // Harl (Dock Row) and Odalys (the Salt Inn) stand in the crew's area: first, in the Handoff's order; Corvin, with no
+    // place on record, whom the cards and Last time name, after them
+    assert.strictEqual(where, 'Locations/The Salt Inn.md');
+    assert.deepStrictEqual(names, ['Harl Brannock', 'Odalys Venn', 'Corvin Tash']);
+    // with the crew placed nowhere known, nobody is nearer: the order is the sources' (the Handoff's first)
+    assert.deepStrictEqual(RR.tonightPeople(model, { where: null }).map((n) => model.cast.find((c) => c.note === n).name), ['Harl Brannock', 'Odalys Venn', 'Corvin Tash']);
+    assert.ok(list.length <= 12);
+    removeFixture(dir);
+  });
+
+  it('from a Plan (the D&D fixture): the scenes up now first, then the Plan\'s other scenes, then its cast; never the vault A to Z, never a PC', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-colddrive-'));
+    made.push(dir);
+    fs.cpSync(FIXTURE, dir, { recursive: true });
+    const picked = pickSession(listSessions(dir), 'Session 02 - The Test', dir);
+    const model = await modelFrom(createTableServer({ vaultPath: dir, session: picked.session, party: [ADA, BEN], deps: { delayMs: 20, log: () => {} } }));
+    const name = (n) => model.cast.find((c) => c.note === n).name;
+    assert.deepStrictEqual(RR.tonightPeople(model).map(name), ['Brother Ash', 'Frost Wolf', 'Lucan Grey', 'Sister Fen']);
+    const tower = model.scenes.find((s) => s.name === 'The Bell Tower');
+    assert.deepStrictEqual(RR.tonightPeople(model, { upKeys: [tower.key] }).map(name), ['Sister Fen', 'Brother Ash', 'Frost Wolf', 'Lucan Grey']);
+    // the vault's other people (Abbot Rime, the Glacier Wyrm...) are Find's to find, not tonight's
+    assert.ok(!RR.tonightPeople(model).map(name).includes('Abbot Rime'));
+    // nothing tied to tonight: no list
+    assert.deepStrictEqual(RR.tonightPeople({ cast: model.cast, pcs: model.pcs, scenes: [], people: [] }), []);
   });
 });
 
