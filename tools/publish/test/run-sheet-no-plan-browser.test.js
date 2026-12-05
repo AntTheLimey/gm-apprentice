@@ -177,15 +177,17 @@ describe('a night played from the record, on the run sheet', { skip: browserSkip
     });
   }
 
-  it('the page\'s words never say "no Plan"', { todo: 'Task 10 (Read mode still says "· no Plan" and "Session 15, no Plan: built from …"; Task 10 says "from the record")' }, async () => {
+  it('the page\'s words never say "no Plan"', async () => {
     const run = await startRec();
     await withPage({ width: 1449, height: HEIGHT }, async (page) => {
       await open(page, run);
       assert.doesNotMatch(await page.evaluate('document.body.innerText'), /no Plan/i, 'Table mode');
       await SP.tap(page, '#mRead');
-      await page.sleep(300);
-      assert.doesNotMatch(await page.evaluate('document.body.innerText'), /no Plan/i, 'Read mode');
-      assert.match(await page.evaluate('document.body.innerText'), /Session 15: built from Session 14's Wrap-Up/, 'Read mode names the record it is built from');
+      await page.waitFor('!document.getElementById("read").hidden && !!document.querySelector("#read .lab")');
+      const read = await page.evaluate('document.body.innerText');
+      assert.doesNotMatch(read, /no Plan/i, 'Read mode');
+      assert.match(read, /from the record/i, 'Read mode says what it runs on (its head is in capitals)');
+      assert.match(read, /Session 15: built from Session 14's Wrap-Up/, 'Read mode names the record it is built from');
     });
   });
 
@@ -444,7 +446,7 @@ describe('more than one place on the players\' screen (#914)', { skip: browserSk
 // A 3.25 (#75): where the record left the crew, one click per PC to put them there. Built in Task 10 (the crew box's
 // "left at <place>" and its button); the old page's Where they are row and its Show retired.
 describe('where the record left the crew (A 3.25)', { skip: browserSkip() }, () => {
-  it('the crew box says each PC was left at The Salt Inn, and one click puts them there with no move logged', { todo: 'Task 10' }, async () => {
+  it('the crew box says where the record left a PC (Pell, The Salt Inn), and one click puts him there with no move logged', async () => {
     const run = await startRec();
     await withPage({ width: 1449, height: HEIGHT }, async (page) => {
       await open(page, run);
@@ -455,7 +457,10 @@ describe('where the record left the crew (A 3.25)', { skip: browserSkip() }, () 
       await SP.tap(page, '[data-test-putback]');
       await settled(page);
       const p = await probe(page);
-      assert.ok(p.crew.some((c) => /Salt Inn/.test(String(c.at))), `someone stands at the Salt Inn: ${q(p.crew)}`);
+      // the crew row's `at` is the scene's key: the scene made there stands at the record's place for them
+      const back = p.crew.filter((c) => c.at && c.leftAt === 'Locations/The Salt Inn.md');
+      assert.strictEqual(back.length, 1, `one PC put back: ${q(p.crew)}`);
+      assert.strictEqual(await page.evaluate(`window.StageScenes.place(${q(back[0].at)})`), 'Locations/The Salt Inn.md', 'the scene is at the Salt Inn');
       const s = await stateOf(run);
       assert.ok(!s.events.some((l) => /\bmove/i.test(l.text || '')), `putting the crew where the record has them logs no move: ${q(s.events)}`);
     });
@@ -465,7 +470,7 @@ describe('where the record left the crew (A 3.25)', { skip: browserSkip() }, () 
 // #919 / A 2.10: with no Plan, Threads lists the record's cards and the vault's open threads (Task 8); the players' screen
 // holds no thread text. The old page's Hand over half is the Stage's Maps and handouts (stage-browser).
 describe('Threads on a night played from the record (#919, A 2.10)', { skip: browserSkip() }, () => {
-  it('the threads show, ranked near the crew, with + Make it a scene; none reach the players', { todo: 'Task 8' }, async () => {
+  it('the threads show, ranked near the crew, with + Make it a scene; none reach the players', async () => {
     const run = await startRec({ threads: true });
     await withPage({ width: 1449, height: HEIGHT }, async (page) => {
       await open(page, run);
@@ -482,7 +487,7 @@ describe('Threads on a night played from the record (#919, A 2.10)', { skip: bro
 
 // #915 / A 3.12: a note's connections, grouped as on the player site; a click on one opens it (Task 10)
 describe('a note\'s connections (#915, A 3.12)', { skip: browserSkip() }, () => {
-  it('Corvin Tash: his guild and his place under their groups; a click opens the place', { todo: 'Task 10' }, async () => {
+  it('Corvin Tash: his guild and his place under their groups; a click opens the place', async () => {
     const run = await startRec();
     await withPage({ width: 1449, height: HEIGHT }, async (page) => {
       await open(page, run);

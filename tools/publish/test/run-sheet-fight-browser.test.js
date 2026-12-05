@@ -292,7 +292,7 @@ describe('the run sheet runs a fight', { skip: browserSkip() }, () => {
   });
 
   // A 3.6: a note goes under the running fight's scene (the old page's J jot went to the fight's beat)
-  it('a note written during a fight goes under the fight\'s scene', { todo: 'Task 5' }, async () => {
+  it('a note written during a fight goes under the fight\'s scene', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       const { b } = await started(page, run);
@@ -649,7 +649,7 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
     });
   });
 
-  it('proof Low: the cut\'s Who\'s here shows the unmasked name and play-as', { todo: 'Task 5' }, async () => {
+  it('proof Low: the cut\'s Who\'s here shows the unmasked name and play-as', async () => {
     const run = await start({ edit: (v) => {
       const f = path.join(v, ...GILT.split('/'));
       fs.writeFileSync(f, lf(fs.readFileSync(f, 'utf8')).replace('GMNOTE-Masked Gilt\n', 'GMNOTE-Masked Gilt\n\n### Playing Them\n\n**Speech:** loud, self-important.\n\n**Unmasked:** quiet and exact.\n'));
@@ -661,7 +661,7 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
       // the run sheet's Unmask is in the scene details' Who's here (Task 5, A 2.6: press, then confirm), with the fight paused
       await click(page, '#fPause');
       await click(page, `#detail [data-unmask="${GILT}"]`);
-      await click(page, `#detail [data-unmask="${GILT}"]`);
+      await click(page, `#detail [data-unmask-yes="${GILT}"]`);
       await settled(page);
       await click(page, '#fResume');
       const text = await cut();
@@ -762,7 +762,12 @@ describe('Undo for an add by name and for a group join (#841)', { skip: browserS
       await page.waitFor('!!document.querySelector("#dDown")');
       await click(page, `#dCrew [data-crew=${q(ADA)}]`);
       await settled(page);
-      await page.choose('#sceneNew', 'Rat Cellar');
+      // the scene list's box takes a typed place (a box with a list, no longer a select)
+      // the place's whole name, as its list offers it
+      const ratCellar = (await page.evaluate(`(() => { const w = ${JSON.stringify('Rat Cellar'.toLowerCase())}; const o = Array.from(document.querySelectorAll('#sceneNewList option')).find((x) => x.value.toLowerCase().startsWith(w)); return o ? o.value : null; })()`));
+      assert.ok(ratCellar, 'the list offers the Rat Cellar');
+      await click(page, '#sceneNew');
+      await page.type(ratCellar);
       await click(page, '#sceneNewGo');
       await page.waitFor(`!!document.querySelector("#detail .dhead") && window.StageScenes.selected() !== ${q(b1.key)}`);
       await click(page, '#dUp');

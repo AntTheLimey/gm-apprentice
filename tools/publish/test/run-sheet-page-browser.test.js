@@ -484,14 +484,17 @@ describe('the run sheet writes actions', { skip: browserSkip() }, () => {
 // The old page's find box (the audit's S3) walked its hits by the arrows and opened one by Enter; the Stage's Find gets
 // the same keys (A 3.11, Task 10). Enter never opens a note found only by words inside its GM alias.
 describe('Find by the keyboard (A 3.11)', { skip: browserSkip() }, () => {
-  it('the arrows move through the hits, Enter opens the one picked; Enter takes the first; never a hit by its alias alone', { todo: 'Task 10' }, async () => {
+  it('the arrows move through the hits, Enter opens the one picked; Enter takes the first; never a hit by its alias alone', async () => {
     const run = await startPlayers();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await SP.openRunSheet(page, run);
       await tap(page, '#findIn');
       await page.type('GÁTE');
-      await until(page, 'p.find.rows.length > 1');
+      await until(page, 'p.find.rows.length > 1 && !p.find.busy');
+      // the Stage's first ArrowDown lights the first hit (nothing is lit before), the second the next
       await page.key('ArrowDown');
+      await page.key('ArrowDown');
+      await until(page, 'p.find.hl === 1');
       await page.key('Enter');
       let p = await until(page, 'p.find.open && p.find.open.loaded');
       assert.strictEqual(p.find.open.path, p.find.rows[1].path, 'the second hit, picked by the arrow');
@@ -504,6 +507,9 @@ describe('Find by the keyboard (A 3.11)', { skip: browserSkip() }, () => {
       p = await until(page, 'p.find.open && p.find.open.loaded');
       assert.strictEqual(p.find.open.path, 'Creatures/Frost Wolf.md', 'Enter takes the first hit');
       await page.key('Escape');
+      // Esc leaves the box; the note read on the right stays until ← Tonight closes it
+      await tap(page, '#nvBack');
+      await until(page, 'p.find.open === null');
       // "Courier" is inside Lucan Grey's GM alias "The Pale Courier": listed, but Enter alone opens nothing
       await tap(page, '#findIn');
       await page.evaluate('document.activeElement.select()');

@@ -1895,7 +1895,12 @@ describe('the no-Plan run sheet leaks no Wrap-Up GM Notes to the players (Task 1
   // one run sheet, Task 4: the run sheet is the Stage. A scene at a place made with + (once the old page's lead card's
   // Fight here and Where they are's Move them), put up with the whole crew there, by real clicks
   const sceneAt = async (page, name) => {
-    await page.choose('#sceneNew', name);
+    // the scene list's box takes a typed place (a box with a list, no longer a select)
+    // the place's whole name, as its list offers it (a typed prefix would make a new place)
+    const whole = (await page.evaluate(`(() => { const w = ${JSON.stringify(name.toLowerCase())}; const o = Array.from(document.querySelectorAll('#sceneNewList option')).find((x) => x.value.toLowerCase().startsWith(w)); return o ? o.value : null; })()`));
+    assert.ok(whole, `the list offers ${name}`);
+    await SP.tap(page, '#sceneNew');
+    await page.type(whole);
     const before = await page.evaluate('window.StageScenes.selected()');
     await SP.tap(page, '#sceneNewGo');
     await page.waitFor(`!!document.querySelector('#detail .dhead') && window.StageScenes.selected() !== ${JSON.stringify(before)}`);

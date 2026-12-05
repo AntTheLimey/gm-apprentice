@@ -102,7 +102,7 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
 
   // Group 1 #12 / A 3.15: the old page's "Show who" for a companion is dropped if Find → Show on one reveals it (marks it
   // seen, names it on the players' screen); Task 11 proves or fixes that path
-  it('Find → Show on a placed companion reveals him: his name goes up with the party, once, never the gm alias', { todo: 'Task 11' }, async () => {
+  it('Find → Show on a placed companion reveals him: his name goes up with the party, once, never the gm alias', async () => {
     const run = await start();
     const beat = run.model.beats.find((b) => b.title === 'Ashfall Reckoning');
     await withPage({ width: 1449, height: 900 }, async (page) => {
@@ -115,8 +115,11 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       await players.waitFor('Boolean(document.querySelector(".tile.comp"))');
       await tap(page, '#findIn');
       await page.type('Lucan');
-      await page.waitFor(`!!document.querySelector('[data-show=${q(LUCAN)}]')`);
-      await tap(page, `[data-show=${q(LUCAN)}]`);
+      // Find's Show is on the note it opens (#nvShow), not on the hit's chip
+      await page.waitFor(`!!document.querySelector(${q(`#find [data-hit="${LUCAN}"] [data-open]`)})`);
+      await tap(page, `#find [data-hit=${q(LUCAN)}] [data-open]`);
+      await page.waitFor('!!document.getElementById("nvShow") && document.getElementById("nvShow").textContent === "Show to table"');
+      await tap(page, '#nvShow');
       await players.waitFor('[...document.querySelectorAll(".tile.comp .nm")].some((e) => e.textContent === "Lucan Grey")');
       await settled(page);
       const seen = await tilesOf(players);
@@ -193,7 +196,9 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
     await withPage({ width: 1449, height: 900 }, async (page) => {
       await openRunSheet(page, run);
       const place = Object.keys(model.placeKeys)[0];
-      await page.choose('#sceneNew', place.split('/').pop().replace(/\.md$/, ''));
+      // the scene list's box takes a typed place (a box with a list, no longer a select)
+      await tap(page, '#sceneNew');
+      await page.type(place.split('/').pop().replace(/\.md$/, ''));
       await tap(page, '#sceneNewGo');
       await page.waitFor('!!document.querySelector("#detail .dhead")');
       await tap(page, '#dUp');

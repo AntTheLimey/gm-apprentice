@@ -1437,13 +1437,13 @@ describe('D&D: Tab, held rows and Same for all (step 6b Task 23), by real input'
 // page's rail, pane and one-column placements retired; the Stage's find box is in its left column, which a fight at 1100
 // folds. Find by the keyboard is A 3.11, built in Task 10.
 describe('the find box from the keyboard', { skip: browserSkip() }, () => {
-  it('1100, in a fight with the left column folded: "/" reaches the find box, on screen; Enter opens the first hit; "/" typed in a box is a slash', { todo: 'Task 10' }, async () => {
+  it('1100, in a fight with the left column folded: "/" reaches the find box, on screen; Enter opens the first hit; "/" typed in a box is a slash', async () => {
     const run = await start();
     await withPage({ width: 1100, height: 762 }, async (page) => {
       let p = await fightAt(page, run);
       p = await until(page, 'p.layout.auto.l');
       // focus off any box: a click on the fight's round line
-      await page.click('#round');
+      await tap(page, '#fOrder .fh b');
       await page.key('/');
       await page.waitFor('document.activeElement && document.activeElement.id === "findIn"', 2000);
       const v = await page.evaluate('(() => { const r = document.getElementById("findIn").getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()');
@@ -1452,9 +1452,14 @@ describe('the find box from the keyboard', { skip: browserSkip() }, () => {
       await page.type('chapel');
       await page.waitFor('document.querySelector("#find [data-hit]")');
       await page.key('Enter');
-      await page.waitFor('/The Chapel Yard/.test((document.querySelector("#detnote") || {}).textContent || "")');
+      // Find's note reads in the right column (#noteView)
+      await page.waitFor('/The Chapel Yard/.test((document.querySelector("#noteView .nvname") || {}).textContent || "")');
       sane(await P(page), '1100 fight, find');
       await page.key('Escape');
+      // "/" opened the folded column over the middle; its Fold closes it again
+      assert.strictEqual((await P(page)).layout.over.l, true, 'the left column is open over the middle');
+      await tap(page, '#lfold');
+      await until(page, '!p.layout.over.l && p.layout.auto.l');
       await tap(page, '#fAddName');
       await page.key('/');
       assert.strictEqual(await page.evaluate('document.getElementById("fAddName").value'), '/');
