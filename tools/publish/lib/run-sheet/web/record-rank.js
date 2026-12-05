@@ -69,12 +69,24 @@
   // an empty list.
   const unesc = (s) => String(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   const notesIn = (html) => [...String(html || '').matchAll(/data-note="([^"]*)"/g)].map((x) => unesc(x[1]));
-  function tonightPeople(model, { where = null, upKeys = [], max = 12 } = {}) {
+  // `live` (final review, Minor 2): the people on the scenes up now and on the players' screen (liveNotes), tonight's
+  // before anyone the record or the Plan ties to it, ahead of the ranking and the cap: a vault NPC added in play is one.
+  // Never a PC or a place. One outside the cast is Find's to vouch for (stage-find.js infoOf holds it as the Keeper's
+  // until its note says otherwise), so the KEEPER guard still holds.
+  function tonightPeople(model, { where = null, upKeys = [], live = [], max = 12 } = {}) {
     const m = model || {};
     const pcs = new Set((m.pcs || []).map((p) => p && p.note));
     const people = new Set((m.cast || []).filter((c) => c && c.note && c.type !== 'pc' && !pcs.has(c.note)).map((c) => c.note));
+    const castType = new Map((m.cast || []).filter((c) => c && c.note).map((c) => [c.note, c.type]));
+    const lead = [];
+    for (const n of Array.isArray(live) ? live : []) {
+      if (typeof n !== 'string' || !/\.md$/i.test(n) || pcs.has(n) || castType.get(n) === 'pc' || lead.includes(n)) continue;
+      if ((m.placeKeys && Object.prototype.hasOwnProperty.call(m.placeKeys, n)) || (m.docNotes && Object.prototype.hasOwnProperty.call(m.docNotes, n))) continue;
+      lead.push(n);
+    }
     const order = [];
     const add = (n) => { if (typeof n === 'string' && people.has(n) && !order.includes(n)) order.push(n); };
+    const withLead = (rest) => lead.concat(rest.filter((n) => !lead.includes(n))).slice(0, max);
     const r = m.record;
     if (r) {
       const cu = r.comingUp || {};
@@ -94,14 +106,27 @@
       // no place known for the crew: nobody is nearer than anyone (rankCards: every card could come)
       const tier = (n) => { if (!where) return 1; const at = (r.peopleAt || {})[n]; if (!at) return 1; return area && within(at, area, loc) ? 0 : 2; };
       const ranked = order.map((n, i) => ({ n, i, t: tier(n) })).sort((a, b) => a.t - b.t || a.i - b.i).map((x) => x.n);
-      return ranked.slice(0, max);
+      return withLead(ranked);
     }
     const up = new Set(upKeys || []);
     const scenes = m.scenes || [];
     for (const s of scenes.filter((x) => up.has(x.key)).concat(scenes.filter((x) => !up.has(x.key)))) for (const p of s.people || []) add(p && p.note);
     for (const p of m.people || []) add(p && p.note);
-    return order.slice(0, max);
+    return withLead(order);
   }
 
-  return { areaOf, rankCards, placesFor, tonightPeople };
+  // The people live now (final review, Minor 2), for tonightPeople's `live`: each scene up's roster (`upKeys`, in order),
+  // then the people shown on those panels; vault notes only, each once (a made-up `new:` name has no note to open).
+  function liveNotes(state, upKeys) {
+    const s = state || {};
+    const obj = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+    const keys = (Array.isArray(upKeys) ? upKeys : []).filter((k) => typeof k === 'string');
+    const out = [];
+    const add = (n) => { if (typeof n === 'string' && /\.md$/i.test(n) && !out.includes(n)) out.push(n); };
+    for (const k of keys) { const c = obj(obj(s.scenes)[k]); (Array.isArray(c.people) ? c.people : []).forEach(add); }
+    for (const k of keys) { const p = obj(obj(s.panels)[k]); (Array.isArray(p.people) ? p.people : []).forEach(add); }
+    return out;
+  }
+
+  return { areaOf, rankCards, placesFor, tonightPeople, liveNotes };
 }));

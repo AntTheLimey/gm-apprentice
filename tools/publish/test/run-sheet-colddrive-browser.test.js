@@ -191,6 +191,31 @@ describe('Tonight\'s people are tonight\'s', { skip: browserSkip() }, () => {
     });
   });
 
+  // Final review (Minor 2): a vault NPC added in play to a scene made at the table, and shown, is tonight's: it leads the
+  // list, though neither the Plan nor the record names it
+  it('a vault NPC on a scene made at the table, up and shown, leads Tonight\'s people', async () => {
+    const AARON = 'Characters/NPCs/Aaron Aardvark.md';
+    const run = await start({ edit: (v) => {
+      fs.writeFileSync(path.join(v, AARON), '---\ntype: npc\nname: Aaron Aardvark\nstatus: alive\n---\n\n## Overview\n\nNobody tonight.\n');
+    } });
+    const r = await fetch(`${run.base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: run.base },
+      body: JSON.stringify({ stateId: run.stateId, base: 0, clientId: 'm2', actions: [
+        { type: 'sceneNew', id: 'gal', name: 'Untouched Gallery' },
+        { type: 'sceneAdd', id: 'gal-2', key: 'pn-gal', note: AARON, kind: 'person' },
+        { type: 'openPanel', id: 'gal-3', group: 'pn-gal' },
+        { type: 'show', id: 'gal-4', group: 'pn-gal', note: AARON, on: true },
+      ] }) });
+    assert.strictEqual(r.status, 200, await r.text());
+    assert.ok((await playersView(run)).panels.some((p) => p.people.some((x) => x.name === 'Aaron Aardvark')), 'on the players\' screen');
+    await withPage({}, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#findRows .fchip")');
+      const names = await tonightNames(page);
+      assert.strictEqual(names[0], 'Aaron Aardvark', JSON.stringify(names));
+      assert.deepStrictEqual((await page.evaluate(SP.PROBE)).errors, []);
+    });
+  });
+
   it('a night from the record (Dead End\'s shapes): the Handoff\'s, cards\' and Last time\'s people; nobody tied: a pointer', async () => {
     const W14 = 'Chapters/Chapter 3/Sessions/Session 14/Session 14 - Ledger - Wrap-Up.md';
     const run = await start({ record: true, edit: (v) => {

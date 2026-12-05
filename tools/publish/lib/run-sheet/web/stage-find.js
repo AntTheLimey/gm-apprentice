@@ -194,7 +194,10 @@
     const TS = window.StageThreads;
     const where = TS && TS.crewPlace ? TS.crewPlace() : null;
     const upKeys = SC() ? (M().scenes || []).map((s) => s.key).filter((k) => SC().isUp(k)) : [];
-    return RR.tonightPeople(M(), { where, upKeys, max: 12 });
+    // the people live now (final review, Minor 2): every scene up, Plan's or made at the table, and who it shows
+    const liveKeys = SC() ? [...new Set(upKeys.concat(Object.keys(S().scenes || {}), Object.keys(S().panels || {})))].filter((k) => SC().isUp(k)) : [];
+    const live = RR.liveNotes ? RR.liveNotes(S(), liveKeys) : [];
+    return RR.tonightPeople(M(), { where, upKeys, live, max: 12 });
   }
   function tonight(q) {
     if (!q) return tonightsPeople().map(infoOf);
