@@ -243,8 +243,7 @@ infra only; the at-table session is capability 7.
   Both hosts can run in parallel from the same `docs/`.
 - `gma table <vault>` — runs tonight's session from the run sheet, a
   page on the GM's computer (not a published site); `gma llms table`.
-  The Stage, the scene-first run sheet, is the same page's `/stage`;
-  the old run sheet stays at `/`.
+  One page, built around scenes.
 
 ## Companion Skills
 

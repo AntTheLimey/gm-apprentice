@@ -200,7 +200,8 @@ tags: []
 Every section is a bulleted list (links where a note exists) except
 `Vitals at the end` and `Log`.
 
-1. `Last placed at the table`
+1. `Last placed at the table`: where the run sheet last placed each
+   PC; a line End of night filled ends `(the GM's word)`
 2. `Last scene up`: the scenes on the players' screen when the log was
    last written (`On the players' screen: <name>`) and the GM's own Stop
    here mark (`Marked "stop here": <title>`)
@@ -235,7 +236,9 @@ Every section is a bulleted list (links where a note exists) except
     table (`made: table`) and never saved to the vault, with its package:
     place, people (`(hidden)` marked), PCs placed, things, backdrop
 18. `Log`: bullets, `- HH:MM text`
-19. `Loot`: bullets, `- [[Item]] to [[Who]]`
+19. `Loot`: bullets, `- [[Item]] to [[Who]]`; the run sheet no longer
+    fills it (wrap-up takes loot from the Play Notes), but an older log
+    may have lines
 20. `Vitals at the end`: a table `| Who | HP | Conditions |`, with the
     columns the system's `game_systems` entry lists under
     `run_sheet.vitals` (Call of Cthulhu: `| Who | HP | MP | SAN | Luck |
@@ -243,12 +246,15 @@ Every section is a bulleted list (links where a note exists) except
     is a bare wikilink (`[[Name]]`, no pipe: Obsidian's table rule) and
     the HP cell is `current/max` or `current`. MP and FP are
     `current/max`; SAN and Luck are bare numbers
-21. `Advancement`
+21. `Advancement`: End of night's award box, one bullet a PC,
+    `- [[PC]]: 5 cp` (GURPS) or `- [[PC]]: 300 XP` (D&D, PF2e)
 
 How the run sheet writes them: `Log` is `- HH:MM Beat title: text`, or
 `- HH:MM text` with no beat; `Last placed at the table` is `- [[PC]]:
 [[Place]]` (`- [[PC]]: [[Hub place]] (spot words)` for a spot with no
 note, `- [[PC]]: Beat title` for a beat with no place, or `not placed`;
+End of night's words for a PC (where, a note, or both) make the line
+`- [[PC]]: <where>; <note> (the GM's word)`;
 an older Table Log may still say `off-screen`, and may head these two sections `Where everyone ended` and `Stopped in`: read both, the writer replaces them); `Not reached` is one `- Beat title` per beat; each line
 the GM typed under `Advancement` is one bullet; an ally's copies are
 `| [[Guard]] 2 | 9/11 | |`, the number outside the link; a carried
@@ -268,18 +274,31 @@ the fight, 20:14)` is the last one the sheet saw, not one set at the
 end. Vitals rows are only values the GM set, a fight changed or a long
 rest gave, so a GM who touched nothing leaves bare headings.
 
+**Flicking isn't an event.** Something put up on the players' screen
+counts for the record only once it stayed up the grace time
+(`vault.run_sheet.counts_after_seconds`, default 5 seconds): a handout,
+map or picture under `Handouts handed over`, a contingency under
+`Contingencies that fired` (at once when a fight starts there), a known
+place under `Improvised beats` or `Places the party went`, and a thread
+under `Threads in play tonight`. A flash is never offered for
+publishing.
+
 A section with nothing in it, or missing altogether, means nothing was
 recorded for it. It is never an error, and never read as "none
 happened"; wrap-up works as it does without a Table Log. `Last placed at the table` and
 `Last scene up` say only what was recorded: the session may have been wrapped
 up early, mid-scene or not at all, so they are a hint of where things stood,
-never where the session ended.
+never where the session ended. A `Last placed at the table` line
+marked `(the GM's word)` is the exception: the GM typed it at the end,
+on purpose, and wrap-up writes it into the PC's Current Status without
+asking.
 
 **Where the records disagree:** the Table Log wins for numbers (HP,
-vitals), loot, point states and where everyone was last placed; the Play Notes and
-Export win for what was said and decided. Wrap-up names each
+vitals), point states and where everyone was last placed; the Play Notes and
+Export win for what was said and decided, and for loot. Wrap-up names each
 disagreement in its review. Where the Table Log's end-of-session vitals
-differ from what flush wrote, the review names both and the GM picks.
+differ from what flush wrote, the player's sheet (flush's figure) wins:
+the review names both, and the GM is never asked about a PC's figures.
 The run sheet starts an ally from the latest played session's Table Log
 whose vitals name it, else the note.
 

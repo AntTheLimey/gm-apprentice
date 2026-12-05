@@ -83,6 +83,13 @@ by reading each note. A scene listed as "already a note, update it"
 "<its place>"` when it says "at its place"), the people
 not marked hidden also in `unhide`, and `--replace-backdrop` when it
 lists a backdrop (the one set at the table wins).
+A scene there with no `place:` whose name a `- New place: <name>`
+line under `Improvised beats` also gives is a typed new scene: offer
+it as one entry, the place as a Place note and the scene as a Scene
+note set there. On a yes: step 4's `--type location` block for the
+place first, then the scene's `scene-new` (with the `--step-name`
+file name, since the place now has the name) and `scene-package`, the
+new place in `locations`. Step 4 does not offer that place again.
 Leave the index body alone: handoffs and notes for next session go in
 this Wrap-Up's GM Notes.
 
@@ -147,14 +154,24 @@ with `--write`, not in the batch: the rest works from the records.
 With neither notes nor an export, ask the GM for notes (paste, path,
 or dictation) for the Play Notes.
 If there is a Table Log, it wins for numbers (HP, vitals; except a
-PC's HP that flush changed: step 4), loot, Plan point states and where
+PC's figure that flush changed: step 3c), Plan point states and where
 everyone was last placed; the Play Notes and Export win for what was said and
-decided. Of the point states only `Points landed` is something the
+decided, and for loot (the Table Log's `Loot` is filled only in an
+older log). Of the point states only `Points landed` is something the
 players have: the other four feed Skipped Prep, never the recap, a
-PC's fields or 5c's list. An empty or missing section is nothing
-recorded, not "none happened". `Last placed at the table` and `Last scene up`
-are a hint of where things stood, never where the session ended: ask the GM, or read
-the play notes, for the ending. Step 5b's review names each
+PC's fields or 5c's list. `Changed since play started` holds marks
+made on things the Plan has since lost (a point, loot, a handout, a
+spot, vitals, a beat): read each line as the section it would
+otherwise be in. An empty or missing section is nothing
+recorded, not "none happened", and never a question for the GM.
+A `Last placed at the table` line ending `(the GM's word)` is End of
+night's: where that PC ended, in the GM's own words, written into
+their Current Status as it is (step 3c), never asked about. The other
+lines, and `Last scene up`, are a hint of where things stood, never
+where the session ended: read the play notes for the ending, and ask
+the GM only where nothing says. `Thread moves` are the GM's own clicks
+(Close, Park, Wake): step 5 writes them. `Threads in play tonight` is
+a hint (step 5), never proof that anything happened. Step 5b's review names each
 disagreement with both versions and which won.
 Read the PC roster and the session's Plan for planned-vs-actual.
 `gma plan-check <plan> --inventory` gives per-section status and
@@ -255,7 +272,8 @@ the narrative. Apply the house rules as you would the book.
 
    Compare `vw status <PC> --show` with Steps 2-3: add a PC's new
    threads (not shared) and exclusive knowledge, refresh
-   `Location`/`Condition`/`Carrying`, and the lede above the fields
+   `Location`/`Condition`/`Carrying` (a PC's `Last placed` line marked
+   `(the GM's word)` is their `Location`, its note kept with it), and the lede above the fields
    when it no longer holds (one present-tense line, sent first). Never drop a thread: Reconcile
    closes it. An item led by a session label or date goes back
    without it (`shared/pc-body-structure.md`). A field that repeats
@@ -268,8 +286,11 @@ the narrative. Apply the house rules as you would the book.
    them in place (fields: `shared/pc-body-structure.md`). Don't
    read or hand-edit the sheet.
 3. Write an advancement change (XP, points) to a sheet only when
-   the Table Log's `Advancement`, the Play Notes or the GM give the amount; a missing award goes
-   in the Keeper Checklist.
+   the Table Log's `Advancement` (`[[PC]]: 5 cp`, End of night's award
+   box), the Play Notes or the GM give the amount. A PC's figures are
+   the players' to keep: never ask the GM about an award, HP, Sanity
+   or a condition, and put none on the Keeper Checklist or any other
+   list.
 4. End-of-session vitals (HP, Hit Dice spent, Sanity, conditions),
    per value: the one the Table Log's `Vitals at the end` has for the
    PC, else the Play Notes' or the GM's, go in the Current Status prose and
@@ -279,19 +300,17 @@ the narrative. Apply the house rules as you would the book.
    row's HP, MP, SAN, Luck, FP go to `hp mp san luck fp`, and each CoC status key
    Conditions names is yes (`major-wound=yes`); one it does not name is left alone, as
    the run sheet never read the sheet's statuses. A value not given is left alone, never guessed. A field
-   step 1's flush changed is the player's: leave it as flush wrote
-   it, and where the notes disagree, 5b's review names both for the
-   GM. Where the Table Log's HP differs from what flush wrote, leave
-   `hp=` out of that PC's `=== sheet` block, and any HP figure out of
-   its Current Status prose, and show both in 5b's review; on the GM's
-   pick, add both before `--write`. With no answer (a headless run),
-   flush's value stands (in the prose too), the review says so, and the
-   Keeper Checklist gets the pick with both numbers. An ally the Table
+   step 1's flush changed is the player's sheet, and the player's sheet
+   wins: leave it as flush wrote it, keep that key out of the PC's
+   `=== sheet` block, and put flush's figure (never the Table Log's)
+   in the Current Status prose. 5b's review names both figures in one
+   line, as information, not a question. An ally the Table
    Log's vitals name: its end vitals stay there, where the next run
    sheet reads them. A figure written `(after the fight, HH:MM)` is the
    last one the sheet saw: when the Play Notes mention a rest after it,
-   ask the GM. Loot goes in the `Carrying` of whoever the Table
-   Log's `Loot` names (a PC's `=== status` block).
+   leave that figure out (the player's sheet keeps it). Loot goes in the
+   `Carrying` of whoever got it, from the Play Notes (and an older
+   Table Log's `Loot`), in a PC's `=== status` block.
 
 Each PC's refreshed fields show in full in step 5b's review; write
 no receipt into the Wrap-Up — the PC sheet is the record.
@@ -305,7 +324,8 @@ locations and NPC relationships when creating entities.
 - **New entities:** each `- New place: <name>` line under the Table
   Log's `Improvised beats` is a place the GM typed in play, with no
   note then. One the vault has a note for by now (session-play may
-  have saved it) is an updated entity. For each other, offer a
+  have saved it) is an updated entity; one already offered with its
+  typed scene (step 1) is not offered again. For each other, offer a
   location note, yes or no each, once even when the Play Notes or the
   Export name it too; a yes is a `--type location` block, from what
   the records say of it. For any new entity,
@@ -454,9 +474,24 @@ person, place, group or thing a bullet names that has a note, as the
 recap does. When the bullet calls it something else, keep its words
 as the link's text ("the van" → `[[Apex Bio Cleaning Van|the van]]`):
 the run sheet joins threads by the notes they link, and matches the
-Keeper Checklist by the words shown. Then one `=== threads --wrapup "<wrap-up>"`
-block: `add shared` new shared threads, `move` a PC's that now
-involves 2+ PCs, never `(hidden)` ones. Reconcile (step 6) closes and parks. If the
+Keeper Checklist by the words shown. A thread the Table Log's
+`Threads in play tonight` names, still open, that the notes bear out:
+keep it in Unresolved Threads in its own words (that is what keeps it
+from reading as quiet), and the Handoff may name it for weaving into
+the next session; the line alone proves nothing happened. Then one `=== threads --wrapup "<wrap-up>"`
+block (`TAB` is a tab): `add shared` new shared threads, `move` a PC's that now
+involves 2+ PCs, never `(hidden)` ones. Then a row per `Thread moves`
+line, the GM's own clicks, written without asking:
+`Closed: <text> (<list>)` is `close TAB <list> TAB <lead> TAB <evidence>`, `Parked: ...` is
+`rest TAB <list> TAB <lead> TAB <why>`, `Woke: ...` is `wake TAB <lead> TAB <who>`
+(`party`, or the PCs the thread involves). `<list>` is as the line
+gives it (`shared`, `dormant` or a PC's name), `<lead>` the thread's
+bold lead or its whole text, and the evidence or why comes from the
+night's notes (else "closed at the table" or "left behind at the
+table"). A line ending `(hidden)` is a hidden thread the tool will not
+touch: a hand edit after step 5b, its hidden markers kept. A row the
+tool refuses (the thread already moved or reworded) comes out of the
+block, and 5b's review says so. Reconcile (step 6) closes and parks the rest. If the
 notes don't show what the players enjoyed, ask the GM once. Whatever an older vault template copy says:
 Skipped Prep lists every planned scene and clue that didn't fire,
 with what the players still need; Pending Consequences are decisions
@@ -492,6 +527,16 @@ you wrote or changed: use the word the row names, or where it names
 none the listed word that fits (`gma publish relationships words`
 prints them). Leave any other tone WARNING to campaign-qa; never run
 `gma tones` here. Don't re-read files to self-check.
+
+A session played from the record (no Plan) is filed under the date
+it was played (`Session 18 - 5 Dec 2026`). While its title is still
+that date, propose one from what happened in the review: a few words, in the manner of the campaign's
+other session titles. On the GM's yes, after the write, rename the
+index and each play record beside it (`- Play Notes`, `- Table Log`,
+`- Export`) with `gma relink <vault> "<old path>" "<new name>"`, a
+preview and then `--apply`, so every link follows; the steps below use
+the new name. With no yes (a headless run) rename nothing: the report
+gives the proposed title.
 
 ### 5c. What came out tonight
 
