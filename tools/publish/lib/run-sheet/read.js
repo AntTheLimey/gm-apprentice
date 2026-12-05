@@ -22,7 +22,8 @@ const { foesFor } = require('./foes');
 const { systemFor } = require('./systems');
 const { readTableLog, VITALS } = require('./table-log');
 const { orderedSessions } = require('../story-spine');
-const { displayTitleOf, mapFolder, matchExcludedDir } = require('../scanner');
+const { displayTitleOf, mapFolder, matchExcludedDir, buildLinkMap } = require('../scanner');
+const { secretNamesOf, publicWordsOf, findSecretNames } = require('../note-faults');
 const { loadPublishConfig } = require('../config');
 const { unmaskedPlayAsOf } = require('./people-from-notes');
 const { parseNote } = require('../frontmatter');
@@ -173,12 +174,13 @@ function readRunSheet(vaultPath, planPath, { party = [], deps } = {}) {
 // gate make it (build.js, leak-gate/collect.js: overviewView with `rewrite`, then houseRulesOf). The rewrite is built
 // over every note the index holds, page-shaped as the scanner makes them; `publishes(rel)` says which publish to the
 // player site (a published page's own name is public). With no answer (the publish list unread) none counts as
-// published, so every secret name is rewritten: the safe way.
+// published, so every secret name is rewritten: the safe way. Returns `{ text, leaks(line) }`: whether a line of it
+// still names a secret.
 function houseRulesFor(vaultPath, index, { deps, publishes = null } = {}) {
   try {
     const fmOf = (p) => index.read(p).fm || {};
     const overviews = index.notes().filter((p) => low(fmOf(p).type) === 'campaign_overview');
-    if (!overviews.length) return '';
+    if (!overviews.length) return { text: '', leaks: () => true };
     const pc = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, site: 'player', deps });
     const pages = index.notes().map((p) => ({
       title: stemOf(p), displayTitle: displayTitleOf(fmOf(p), stemOf(p)), vaultPath: p.replace(/\.md$/i, ''),
@@ -189,8 +191,18 @@ function houseRulesFor(vaultPath, index, { deps, publishes = null } = {}) {
     const corpus = pages.filter((pg) => overviews.includes(pg.rel));
     const view = overviewView({ allNotes: corpus, corpus, config: { vaultPath }, rewrite: aliasRewriter ? aliasRewriter.markdown : null,
       viewOptions: { gm: false, mark: null, excludeCallouts: pc.exclude_callouts, excludeSections: pc.exclude_sections, pcKeepSections: pcKeepList(pc), storyMoments: storyMomentsOn(pc) } });
-    return view === null ? '' : houseRulesOf(view);
-  } catch { return ''; }
+    const text = view === null ? '' : houseRulesOf(view);
+    // Whether a line of it still names a secret (a withheld note's name as plain words, a gm_aliases name, a disguised NPC's
+    // true name): the leak gate's own secret-name search (note-faults.js), over the same pages and the same published set.
+    // Any doubt reads as a secret.
+    const secrets = secretNamesOf({ notes: pages, publishedRels: new Set(published.map((pg) => canonicalNfc(pg.rel))), outOf: () => null, linkMap: buildLinkMap(published) });
+    const publicWords = publicWordsOf(buildLinkMap(published), published, secrets.privateNames);
+    const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const leaks = (line) => {
+      try { return Boolean(secrets.probe) && secrets.mayHold(esc(line)) && findSecretNames(esc(line), secrets.names, { publicWords }).length > 0; } catch { return true; }
+    };
+    return { text, leaks };
+  } catch { return { text: '', leaks: () => true }; }
 }
 
 // The shared core. With a Plan (`planRel`, its `fm` and `body`) the session is read from the Plan; with none, `session`
@@ -624,7 +636,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // End of night (spec 5.7): the system's end-of-session step, and on a CoC campaign the House Rules' Luck line, read
   // from the Overview's player-safe published view (the House Rules page's own text), since a reminder may go up on
   // the players' screen. Added last: its words are no note paths.
-  model.endOfNight = endOfNightFor(system, { houseRules: houseRulesFor(vaultPath, index, { deps, publishes: publishesToPlayers }) });
+  const rules = houseRulesFor(vaultPath, index, { deps, publishes: publishesToPlayers });
+  model.endOfNight = endOfNightFor(system, { houseRules: rules.text, leaks: rules.leaks });
   return model;
 
   // The index's answer, asked once per note (a picture that cannot be found is its warning).

@@ -47,7 +47,16 @@ function luckRule(houseRules) {
   return null;
 }
 
-function endOfNightFor(raw, { houseRules = '' } = {}) {
+// The House Rules' Luck line, unless it names a secret: then the book's reminder (fail closed, a check that throws included).
+function safeLuck(rule, leaks) {
+  if (!rule) return LUCK;
+  if (typeof leaks !== 'function') return rule;
+  try { return leaks(rule) ? LUCK : rule; } catch { return LUCK; }
+}
+
+// `leaks(text)`: whether a text still names a secret (read.js houseRulesFor, the leak gate's secret-name search). A Luck
+// line it flags gives the book's reminder instead.
+function endOfNightFor(raw, { houseRules = '', leaks = null } = {}) {
   const id = systemId(raw);
   if (id === 'gurps-4e') return { award: { unit: 'cp', label: 'Character points' }, reminders: [] };
   if (id === 'dnd-5e-2024' || id === 'pf2e') return { award: { unit: 'xp', label: 'XP' }, reminders: [] };
@@ -55,7 +64,7 @@ function endOfNightFor(raw, { houseRules = '' } = {}) {
     return {
       award: null,
       reminders: [
-        { id: 'luck', label: 'Roll for Luck', text: luckRule(houseRules) || LUCK },
+        { id: 'luck', label: 'Roll for Luck', text: safeLuck(luckRule(houseRules), leaks) },
         { id: 'development', label: "Chapter's end: development phase", text: DEVELOPMENT },
       ],
     };
