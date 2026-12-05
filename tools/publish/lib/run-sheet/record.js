@@ -178,7 +178,9 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // (spec 5.8): a flash is never offered for publishing. shownEver itself stays instant (the players' names, fight naming).
   const shownEver = (state && state.shownEver) || {};
   const shown = (note) => Boolean(shownEver[note]) && d.upPastGrace(note);
-  const fought = new Set([...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].map((f) => f && f.beat));
+  // a fight set up and never fought (Fight here alone, no Start, no combat action) is no fight (final review, Important 2)
+  const allFights = [...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].filter((f) => f && typeof f === 'object');
+  const fought = new Set(allFights.filter(FM.fightPlayed).map((f) => f.beat));
   // A scene made at the table, typed, from a thread or put up from Find, is an idea until it is played (final review,
   // Important 1: the one test for every improvised scene, not only "+ Make it a scene"'s `tm-`): it counts here only once
   // a PC stood there, a fight was fought there, or its panel stayed on the players' screen the grace time. Until then it
@@ -266,7 +268,9 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   }));
 
   // the GM's "Took back" line stays on the page: the Table Log keeps no trace of an add that never was
-  sec.Log = bullets(d.log.filter((l) => !l.tookBack).map((l) => `${timeOf(l.at)} ${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}`));
+  // the lines of a fight set up and never fought stay out: it did not happen
+  const unfought = new Set(allFights.filter((f) => !FM.fightPlayed(f)).map((f) => f.id));
+  sec.Log = bullets(d.log.filter((l) => !l.tookBack && !(l.fid != null && unfought.has(l.fid))).map((l) => `${timeOf(l.at)} ${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}`));
 
   sec.Loot = bullets(d.loot.map((l) => `${l.item ? link(l.item) : one(l.text)} to ${who(l.to)}`));
 

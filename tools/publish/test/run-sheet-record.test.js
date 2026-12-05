@@ -914,7 +914,11 @@ describe('places in the record', () => {
     const idle = sectionsOf(judgedBody(model, s, opts));
     // changed on purpose by the final review (Important 1): no fight yet, nobody went, never up: not played, not listed
     assert.strictEqual(idle.get('Improvised beats'), '', 'no fight yet, nobody went: not listed');
-    s = run([{ id: 'fx', type: 'fightStart', beat: key, title: 'The Chapel Yard', groups: [GATE.key], rows: [], thresholds: [], backdrop: { group: GATE.key, place: YARD } }], s);
+    // changed on purpose by the final review (Important 2): Fight here alone is setup, Start makes it a fight
+    const wolf = { id: 'w1', kind: 'foe', note: null, foeKey: null, name: 'Wolf', addedNew: true, seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [] };
+    s = run([{ id: 'fx', type: 'fightStart', beat: key, title: 'The Chapel Yard', groups: [GATE.key], rows: [wolf], thresholds: [], backdrop: { group: GATE.key, place: YARD } }], s);
+    assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '', 'set up, not fought: not listed');
+    s = run([{ type: 'fightNext', fight: 'fx', from: null, round: 0 }], s);
     assert.strictEqual(sectionsOf(judgedBody(model, s, opts)).get('Improvised beats'), '- [[The Chapel Yard]]', 'linked while the fight runs');
     s = run([{ type: 'fightEnd', fight: 'fx' }], s);
     const sec = sectionsOf(judgedBody(model, s, opts));

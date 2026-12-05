@@ -1173,7 +1173,7 @@
 
     const titleOf = (key, saved) => (byKey.get(key) ? byKey.get(key).title : saved || '');
     const entries = state.jots.map((j, i) => ({ at: j.at, o: i, beatKey: j.beat, beatTitle: j.beat ? titleOf(j.beat, j.title) : (j.title || ''), text: j.text, id: j.id }))
-      .concat(state.events.map((e, i) => ({ at: e.at, o: 1e6 + i, beatKey: e.beat, beatTitle: e.beat ? titleOf(e.beat, e.title) : '', text: e.text, ...(e.fight ? { fight: true } : {}), ...(e.tookBack ? { tookBack: true } : {}) })));
+      .concat(state.events.map((e, i) => ({ at: e.at, o: 1e6 + i, beatKey: e.beat, beatTitle: e.beat ? titleOf(e.beat, e.title) : '', text: e.text, ...(e.fight ? { fight: true } : {}), ...(e.fid != null ? { fid: e.fid } : {}), ...(e.tookBack ? { tookBack: true } : {}) })));
     // a long rest passes over anyone at 0 HP, and says so at the time of the rest
     for (const v of vitals) {
       if (v.restSkipped) entries.push({ at: state.end.longRestAt, o: 2e6, beatKey: null, beatTitle: '', text: `${v.name} is at 0 HP, so the long rest does nothing for them.` });
@@ -1287,8 +1287,9 @@
 
     // Contingencies that fired: the explicit Fire (older states), one whose scene stayed up past grace, or one fought in
     // (at once). A scene is the beat's panel or one of its places'.
+    // a fight set up and never fought (Fight here alone) fires nothing (final review, Important 2)
     const foughtAt = new Set([...(Array.isArray(state.fights) ? state.fights : []), ...(state.fight ? [state.fight] : [])]
-      .filter((f) => f && typeof f === 'object' && typeof f.scene === 'string').map((f) => f.scene));
+      .filter((f) => f && typeof f === 'object' && typeof f.scene === 'string' && FM.fightPlayed(f)).map((f) => f.scene));
     const fired = Object.entries(state.fired).map(([beat, v]) => ({ beat, title: titleOf(beat, v.title) }));
     for (const b of beats) {
       if (!b.contingency || has(state.fired, b.key)) continue;

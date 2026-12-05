@@ -29,7 +29,8 @@
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   // The fight's lines are ordinary Log lines, marked `fight: true` (decision 2).
-  const say = (s, f, at, text) => { s.events.push({ at, beat: f.beat || null, text, title: f.title || '', fight: true }); };
+  // each line names its fight (`fid`), so the record can leave out the lines of one set up and never fought
+  const say = (s, f, at, text) => { s.events.push({ at, beat: f.beat || null, text, title: f.title || '', fight: true, ...(f.id != null ? { fid: f.id } : {}) }); };
 
   // The GM's name for a row at this moment: unmasked when Unmask is on, then the copy number once there are two.
   // A line of the fight's log that names a row marks it `logged`, so a row the log names is never taken back
@@ -1500,7 +1501,9 @@
       sayRoster(s, f, at, `Fight ends ${f.round ? `after round ${f.round}` : 'before the first turn'}: `, rosterItems(s, f), '.');
       if (!Array.isArray(s.fights)) s.fights = [];
       // the Stage scene it started from goes with it (a hub place, a scene made at the table): after End, focus finds it
-      s.fights.push({ id: f.id, beat: f.beat, ...(f.scene ? { scene: f.scene } : {}), title: f.title, round: f.round, startedAt: f.startedAt, endedAt: at, rows: f.rows, carried: f.carried || {} });
+      // whether it was fought (FM.fightPlayed): Start, or a combat action the GM recorded; setup alone is no fight
+      s.fights.push({ id: f.id, beat: f.beat, ...(f.scene ? { scene: f.scene } : {}), title: f.title, round: f.round, startedAt: f.startedAt, endedAt: at, rows: f.rows, carried: f.carried || {},
+        started: f.started === true, acted: f.acted === true });
       // a row the players saw by name (seen and ticked in) is remembered for its note (`seenEver`), so a turned ally
       // never comes back next fight as a "Stranger" (final review, ledger 86). It starts a foe seen (its name, never
       // its HP); an ally the reader only infers does not start seen from it (re-review): that is `seenFrom`'s, or the
@@ -1545,12 +1548,19 @@
 
   // Conditions keep their own time too: an initiative or a toggle after an end-panel clear must not make the
   // fight's older statuses the newer figure. Every handler on the running fight stamps the rows it changed.
+  // A combat action the GM recorded (final review, Important 2) makes the fight a fight before Start (damage before
+  // initiative), once it changed a row or wrote a line; setting up (rows, initiative, sides, stats) never does.
+  const COMBAT = new Set(['hp', 'half', 'card', 'cardRolled', 'setShock', 'defendRolled', 'retreat', 'manoeuvre', 'melee', 'outnumbered',
+    'aim', 'shot', 'reload', 'dive', 'resisted', 'status', 'exhaustion', 'concentrating', 'deathSave', 'out', 'counter', 'recharge',
+    'rechargeRoll', 'area']);
   for (const [type, fn] of Object.entries(FIGHT_HANDLERS)) {
     if (type === 'afterClear' || type === 'afterClearAll') continue;
     FIGHT_HANDLERS[type] = (s, a, at) => {
       const rows = s.fight && Array.isArray(s.fight.rows) ? s.fight.rows : [];
       const before = new Map(rows.map((r) => [r, statusesOf(r).join('\n')]));
+      const was = COMBAT.has(type) && s.fight && !s.fight.acted ? { id: s.fight.id, rows: JSON.stringify(rows), lines: s.events.length } : null;
       fn(s, a, at);
+      if (was && s.fight && s.fight.id === was.id && (s.events.length !== was.lines || JSON.stringify(s.fight.rows) !== was.rows)) s.fight.acted = true;
       for (const [r, was] of before) if (statusesOf(r).join('\n') !== was) r.condAt = at;
       if (s.fight && Array.isArray(s.fight.rows)) settleCoc(s.fight);
       // a row Out, by any route, owes nothing more: its cards go, with no line
