@@ -179,13 +179,30 @@
   }
 
   // ------------------------------------------------------------------ Find
-  function tonight(q) {
+  // tonight's findables: the Plan's cast, the PCs, the known places
+  function findables() {
     const m = M();
     const cast = (m.cast || []).filter((c) => c.type !== 'pc' && c.note);
-    if (!q) return cast.slice(0, 12).map((c) => infoOf(c.note));
-    const all = cast.concat((m.pcs || []).map((x) => ({ note: x.note, name: x.name })))
+    return cast.concat((m.pcs || []).map((x) => ({ note: x.note, name: x.name })))
       .concat(Object.keys(m.placeKeys || {}).map((note) => ({ note, name: P.nameOf(note), aliases: ((m.placeNotes || {})[note] || {}).aliases || [] })));
-    return RS.castSearch(all, q, 8).map((c) => infoOf(c.note));
+  }
+  function tonight(q) {
+    if (!q) return (M().cast || []).filter((c) => c.type !== 'pc' && c.note).slice(0, 12).map((c) => infoOf(c.note));
+    return RS.castSearch(findables(), q, 8).map((c) => infoOf(c.note));
+  }
+  // Enter with no highlight (the old page's rule, FM.enterChoice, one with the Add box and Move them): the first hit its
+  // words truly name (a word start of its name, a whole alias, a near typo), tonight's first, then the vault's; never one
+  // found only by words inside an alias. Null when none: the arrows pick any hit.
+  function enterPick() {
+    const FM = window.RunSheetFightMath;
+    const q = UI.q.trim();
+    if (!FM || !FM.enterChoice || !q) return null;
+    const shown = new Set(hitPaths());
+    const mine = FM.enterChoice(findables(), q, RS.castSearch, 8);
+    if (mine && shown.has(mine.note)) return mine.note;
+    const vault = findRows().vault.map((x) => ({ note: x.path, name: x.name }));
+    const other = FM.enterChoice(vault, q, (c) => c, vault.length);
+    return other && shown.has(other.note) ? other.note : null;
   }
   function findRows() {
     const q = UI.q.trim();
@@ -369,12 +386,14 @@
   document.addEventListener('focusin', (e) => { if (e.target.id === 'findIn') e.target.select(); });
   document.addEventListener('keydown', (e) => {
     if (e.target.id === 'findIn' && e.key === 'Escape' && !e.isComposing) { e.target.value = ''; UI.q = ''; UI.hl = -1; e.target.blur(); search(); return; }
-    // Find's keys (spec 5.10): the arrows move a highlight through the hits, Enter opens the highlighted note
+    // Find's keys (spec 5.10): the arrows move a highlight through the hits, Enter opens the highlighted note, or with none
+    // the first hit its words truly name (enterPick)
     if (e.target.id === 'findIn' && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.isComposing) { e.preventDefault(); stepHighlight(e.key === 'ArrowDown' ? 1 : -1); return; }
     if (e.target.id === 'findIn' && e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
-      const p = hitPaths()[UI.hl];
+      const p = UI.hl < 0 ? enterPick() : hitPaths()[UI.hl];
       if (p) openNote(p);
+      else if (UI.q.trim() && hitPaths().length) P.note('Pick one from the list (arrows, then Enter).', { id: 'find-enter' });
       return;
     }
     if (e.target.id === 'noteIn') {
@@ -394,7 +413,14 @@
       || (tag === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|color|file)$/i.test(t.type || ''))
       || (tag === 'SELECT' && !(t.matches && t.matches('select[data-fstatus]')));
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === '/' && input()) { e.preventDefault(); input().focus(); }
+    if (e.key === '/' && input()) {
+      e.preventDefault();
+      // a folded left column (the GM's fold, or the page's in a fight) opens first, as its own tab does, so the box is on
+      // screen to type in
+      const tab = $('#lunfold');
+      if (!input().getClientRects().length && tab && tab.getClientRects().length) tab.click();
+      input().focus();
+    }
     else if ((e.key === 'n' || e.key === 'N') && $('#noteIn')) { e.preventDefault(); $('#noteIn').focus(); }
   });
   document.addEventListener('click', (e) => {
