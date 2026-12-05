@@ -417,9 +417,12 @@
     const f = document.activeElement;
     const keepId = f && el.contains(f) && /^(backQ|addQ|dRename)$/.test(f.id) ? f.id : null;
     const caret = keepId ? f.selectionStart : null;
+    // a crew chip pressed from the keyboard keeps focus through the redraw its press causes (#982)
+    const keepCrew = f && el.contains(f) && f.dataset && f.dataset.crew ? f.dataset.crew : null;
     el.innerHTML = h;
     el.dataset.drawn = h;
     if (keepId) { const n = document.getElementById(keepId); if (n) { n.focus(); try { n.setSelectionRange(caret, caret); } catch (e) { /* not a text box */ } } }
+    if (keepCrew) { const n = el.querySelector(`[data-crew="${CSS.escape(keepCrew)}"]`); if (n) n.focus(); }
     if (UI.renaming && !keepId) { const n = $('#dRename'); if (n) { n.focus(); n.select(); } }
   }
 

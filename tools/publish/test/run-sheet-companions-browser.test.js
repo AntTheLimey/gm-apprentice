@@ -127,9 +127,9 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
     });
   });
 
-  // The old page's Here strip kept focus on a chip through the redraw its Enter caused (#982); the Stage's details redraw
-  // drops it to the page, so a keyboard user loses their place after every press. Found porting this test.
-  it('the keyboard places companions from the crew row with focus kept; All here takes every companion along', { todo: 'bug: a crew chip loses focus when the details redraw after its press' }, async () => {
+  // The old page's Here strip kept focus on a chip through the redraw its Enter caused (#982); the Stage's crew row does
+  // too, so a keyboard user places one after another (a bug found porting this test).
+  it('the keyboard places companions from the crew row with focus kept; All here takes every companion along', async () => {
     const run = await start((vault) => {
       fs.writeFileSync(path.join(vault, 'Characters', 'NPCs', 'Tamsin Reed.md'), '---\nname: Tamsin Reed\ntype: npc\ncompanion: true\n---\n\nA guide.\n');
       fs.mkdirSync(path.join(vault, 'Creatures'), { recursive: true });
