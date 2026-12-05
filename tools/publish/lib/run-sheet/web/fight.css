@@ -131,6 +131,7 @@ ol.to input[aria-invalid="true"], ol.to input.pending { outline: 2px solid var(-
    the order's least width never counts it */
 ol.to > li.row2 { flex-wrap: wrap; min-height: 0; gap: 2px 6px; padding: 0 4px 3px 22px; border-top: 0; }
 ol.to > li.row2 .l2st { display: flex; flex-wrap: wrap; gap: 2px; }
+ol.to .upnote { font: 600 .7rem var(--mono); color: var(--muted); white-space: nowrap; }
 ol.to .badnum, ol.to .pendnum { color: var(--bad); font: 600 .7rem var(--mono); white-space: nowrap; }
 ol.to input.other { width: 9rem; text-align: left; }
 ol.to select { font-size: .72rem; padding: 0 1px; max-width: 4.2rem; }
