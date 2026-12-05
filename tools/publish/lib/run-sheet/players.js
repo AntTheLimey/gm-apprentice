@@ -27,7 +27,7 @@
 const path = require('node:path');
 const FM = require('./web/fight-math');
 const { statusesOf } = require('./web/fight');
-const { visibleGroups, backdropInfo, PICTURE } = require('./web/show');
+const { visibleGroups, aloneKeyOf, backdropInfo, PICTURE } = require('./web/show');
 const { deriveLive } = require('../../js/gurps-live');
 
 const PERSON = new Set(['npc', 'creature', 'pc']);
@@ -205,8 +205,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // Show the place alone (one run sheet spec 2.8, 3.14: the picture full screen for a moment, then back): while a scene up
   // shows its place alone, that panel is the whole screen, its picture with no faces and no order. Nothing in the state
   // changes for it, so ↩ gives the screen back as it was. Only ever fewer panels and fewer faces.
-  const aloneKey = all.map((g) => g.key).find((k) => st.scenes && typeof st.scenes === 'object' && st.scenes[k] && st.scenes[k].alone === true
-    && st.panels && st.panels[k] && st.panels[k].open === true);
+  const aloneKey = aloneKeyOf(st, all.map((g) => g.key));
   const groups = aloneKey ? all.filter((g) => g.key === aloneKey) : all;
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};

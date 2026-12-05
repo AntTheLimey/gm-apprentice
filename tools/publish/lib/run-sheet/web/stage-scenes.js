@@ -31,6 +31,8 @@
   // groups alike, less those taken off, a running fight's too: off means off). A PC moved there puts it up; All off downs it.
   const visibleGroups = () => (SH ? SH.visibleGroups(M(), S(), { fightGroupKeys: window.RunSheetFightMath && window.RunSheetFightMath.fightGroupKeys }).groups : []);
   const isUp = (key) => visibleGroups().some((g) => g.key === key);
+  // up and on the players' screen now: not while another scene shows its place alone (spec 2.8, 3.14), which hides it
+  const onScreen = (key) => isUp(key) && !(SH && SH.hiddenByAlone && SH.hiddenByAlone(M(), S(), key, { fightGroupKeys: window.RunSheetFightMath && window.RunSheetFightMath.fightGroupKeys }));
   function nameOf(key) {
     const c = stateScene(key);
     if (c && c.name) return c.name;
@@ -240,7 +242,7 @@
     const el = $('#detail');
     if (!el) return;
     el.innerHTML = UI.sel
-      ? `<h2>${esc(nameOf(UI.sel))}</h2><p class="state">${isUp(UI.sel) ? 'On their screen' : 'Not shown yet'}</p>`
+      ? `<h2>${esc(nameOf(UI.sel))}</h2><p class="state">${onScreen(UI.sel) ? 'On their screen' : isUp(UI.sel) ? 'Not on their screen now: a place is shown alone' : 'Not shown yet'}</p>`
       : '<p class="none">Click a scene on the left to open it here. ▶ beside it puts it up for the players.</p>';
   }
 
@@ -293,5 +295,5 @@
     },
   });
   P.selected = () => UI.sel;
-  window.StageScenes = { pointGroups, openPoints, selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, seed, act, putUp, takeDown, makeAt, newScene, remove, rename, startRename, model: modelScene, scene: stateScene };
+  window.StageScenes = { pointGroups, openPoints, selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, onScreen, seed, act, putUp, takeDown, makeAt, newScene, remove, rename, startRename, model: modelScene, scene: stateScene };
 }());

@@ -124,6 +124,8 @@
       planned: c ? c.pcs.slice() : [],
       place: SC().place(key),
       up: SC().isUp(key),
+      // on the players' screen now (another scene's place alone hides it for that moment)
+      onScreen: typeof SC().onScreen === 'function' ? SC().onScreen(key) : SC().isUp(key),
       name: SC().name(key),
       alone: !!(c && c.alone),
       pictureOff: !!(c && c.pictureOff),
@@ -217,7 +219,7 @@
     const more = !canDelete ? '' : `<button type="button" class="pill sm" id="dMore" aria-expanded="${UI.more}" title="More for this scene" aria-label="More for this scene">⋯</button>${UI.more ? `<button type="button" class="pill sm${del ? ' arm' : ''}" id="dDelete" title="${del ? 'Click again to delete this scene' : 'Delete this scene made at the table (two clicks)'}">${del ? 'Delete? Click again' : 'Delete'}</button>` : ''}${UI.delSay && UI.delSay.key === v.key ? `<span class="dsay" id="dDeleteSay" role="status">${esc(UI.delSay.say)}</span>` : ''}`;
     const read = window.StageRead && window.StageRead.has && window.StageRead.has(v.key)
       ? '<button type="button" class="pill sm" id="dReadAll" title="Read this scene\'s own section in Read; Table brings you back here">Read the whole scene →</button>' : '';
-    return `<div class="dhead" id="dHead">${nm}<span class="state ${v.up ? 'live' : 'draft'}">${v.up ? 'On their screen' : 'Not shown yet'}</span>${go}${alone}${fight}${more}${read}</div>`;
+    return `<div class="dhead" id="dHead">${nm}<span class="state ${v.onScreen ? 'live' : 'draft'}">${v.onScreen ? 'On their screen' : v.up ? 'Not on their screen now: a place is shown alone' : 'Not shown yet'}</span>${go}${alone}${fight}${more}${read}</div>`;
   }
   function thumb(p, current) {
     const i = info(p);

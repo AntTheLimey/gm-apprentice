@@ -681,3 +681,47 @@ describe('a fight\'s own panel is part of its start', () => {
     assert.equal(Show.fightMayOpen(undefined, 0), true);
   });
 });
+
+// Show the place alone (spec 2.8, 3.14) hides every other panel from the players for a moment: the grace clocks and the
+// GM's "On their screen" follow what the players see (players.js forPlayers draws the one panel, no faces)
+describe('Show the place alone: the clocks and the GM\'s status follow the players\' screen', () => {
+  const { forPlayers } = require('../lib/run-sheet/players');
+  const LUCAN = 'Characters/NPCs/Lucan Grey.md';
+  const at = (sec) => new Date(T0 + sec * 1000).toISOString();
+  const step = (s, sec, a) => RS.reduce(s, { id: `al${++n}`, ...a }, at(sec));
+  const setUp = () => {
+    let s = step(fresh(), 0, { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT1, title: HUB.title } });
+    s = step(s, 0, { type: 'move', pc: BEN, to: { beat: HUB.key, spot: SPOT2, title: HUB.title } });
+    s = step(s, 0, { type: 'sceneAdd', key: SPOT1, note: LUCAN, kind: 'person' });
+    s = step(s, 0, { type: 'sceneUp', key: SPOT1 });
+    s = step(s, 0, { type: 'sceneUp', key: SPOT2 });
+    return s;
+  };
+
+  it('no up time accrues for a panel, or a face, the place alone hides', () => {
+    let s = setUp();
+    s = step(s, 10, { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    const shown = forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign });
+    assert.equal(shown.panels.length, 1, 'positive control: the players see one panel');
+    const hidden = new Set([SPOT2, ADA, BEN, LUCAN]);
+    assert.deepEqual(Show.visibleNotes(s).filter((k) => hidden.has(k)), [], 'nothing hidden is counted as up');
+    assert.ok(Show.visibleNotes(s).includes(SPOT1), 'the place alone is up');
+    s = step(s, 70, { type: 'scenePlaceAlone', key: SPOT1, on: false });
+    // ten seconds before, a minute hidden: the clocks hold 10 s for the hidden ones, 70 s for the place shown alone
+    s = step(s, 71, { type: 'jot', text: 'x' });
+    assert.equal(Show.stayedUp(s, SPOT2, at(71), 11000), true, '10 s + 1 s after');
+    assert.equal(Show.stayedUp(s, SPOT2, at(71), 12000), false, 'the minute alone never counted');
+    assert.equal(Show.stayedUp(s, LUCAN, at(71), 12000), false, 'nor the face the place alone hid');
+    assert.equal(Show.stayedUp(s, SPOT1, at(71), 71000), true, 'the place shown alone ran on');
+  });
+
+  it('the GM\'s status: a panel the place alone hides is not on their screen for that moment', () => {
+    let s = setUp();
+    assert.equal(Show.hiddenByAlone(model, s, SPOT2), false);
+    s = step(s, 10, { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    assert.equal(Show.hiddenByAlone(model, s, SPOT2), true);
+    assert.equal(Show.hiddenByAlone(model, s, SPOT1), false, 'the place alone is on their screen');
+    s = step(s, 20, { type: 'scenePlaceAlone', key: SPOT1, on: false });
+    assert.equal(Show.hiddenByAlone(model, s, SPOT2), false, '↩: on their screen again');
+  });
+});
