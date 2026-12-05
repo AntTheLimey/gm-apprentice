@@ -540,7 +540,9 @@ describe('the players\' screen leak test', () => {
         '7': ({ view }) => assert.equal(view.panels[0].order.paused, false),
         '8': ({ view }) => {
           const names = view.panels[0].order.rows.map((r) => r.name);
-          assert.ok(names.includes('Ice Mephit 1') && names.includes('Mephit 2'), names.join(', '));
+          // changed on purpose (final review round 2, C3): the one mephit the players know by name has no number, as the
+          // GM's copy number "1" told them the unseen "Mephit 2" beside it was the other Ice Mephit
+          assert.ok(names.includes('Ice Mephit') && names.includes('Mephit 2') && !names.some((x) => /^Ice Mephit \d/.test(x)), names.join(', '));
         },
         '8b': ({ view }) => {
           const names = view.panels[0].order.rows.map((r) => r.name);
@@ -732,9 +734,11 @@ describe('the players\' screen follows the row\'s side (plan 6a Task 5 / review 
     const v = view(s);
     const r = shown(v, s, MEPHIT, 1);
     assert.deepEqual(keys(r), PC_ROW);
-    assert.equal(r.name, 'Ice Mephit 1');
+    // changed on purpose (final review round 2, C3): the only mephit the players know by name goes unnumbered; its copy
+    // number would say what the unseen one is. 'Ice Mephit 1' is no longer an allowed word on the screen
+    assert.equal(r.name, 'Ice Mephit');
     assert.equal(r.hp, '7341/7341');
-    clean(v, new Set(['Ice Mephit', 'Ice Mephit 1', '7341', 'Brother Venn']), 'a mephit set to ally');
+    clean(v, new Set(['Ice Mephit', '7341', 'Brother Venn']), 'a mephit set to ally');
     // the other mephit is still a foe, numbered by its word
     assert.deepEqual(keys(shown(v, s, MEPHIT, 2)), FOE_ROW);
     // plan 6a fix round 1 / review M3: the copy switched to ally still counts, so the other keeps its number
@@ -804,7 +808,8 @@ describe('the players\' screen follows the row\'s side (plan 6a Task 5 / review 
     s = setSide(s, MEPHIT, 'foe', 1);
     assert.equal((s.sides || {})[MEPHIT], undefined);
     s = act(s, { type: 'seen', fight: s.fight.id, row: rowOf(s, MEPHIT, 1).id, on: true });
-    assert.equal(shown(view(s, m), s, MEPHIT, 1).name, 'Ice Mephit 1', 'the players saw its name');
+    // changed on purpose (final review round 2, C3): its name, unnumbered beside the unseen copy
+    assert.equal(shown(view(s, m), s, MEPHIT, 1).name, 'Ice Mephit', 'the players saw its name');
     s = act(s, { type: 'fightEnd', fight: s.fight.id });
     // the next fight: the reader infers both allies again; neither starts seen from what the players saw
     const id = `p1-${++n}`;
