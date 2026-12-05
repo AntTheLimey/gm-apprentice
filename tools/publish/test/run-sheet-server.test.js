@@ -2814,6 +2814,19 @@ describe('the grace time counts what the players saw', () => {
     assert.deepStrictEqual(r.json.rejected, [], 'a flick, never played');
   });
 
+  it('an action that arrives once close has begun is refused: no span reopens after the pause', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    let r = await post(run, 0, [{ type: 'sceneNew', id: 'u2-1', name: 'The Old Mill' }]);
+    const closed = run.close();
+    // sent while the close runs (it waits on the players' door, the threads and any filing before the store closes)
+    r = await post(run, r.json.rev, [{ type: 'sceneUp', id: 'u2-2', key: 'pn-u2-1' }]).catch(() => ({ status: 'refused' }));
+    assert.ok(r.status === 503 || r.status === 'refused', `refused: ${r.status}`);
+    await closed;
+    const saved = JSON.parse(fs.readFileSync(path.join(tableDir(vault), `${run.stateId}.json`), 'utf8'));
+    assert.ok(!Object.values(saved.upTimes || {}).some((e) => e && e.since), JSON.stringify(saved.upTimes));
+  });
+
   it('a crash keeps the up time to the last write: what the record listed stays listed after the restart', async () => {
     const YAML = require('yaml');
     const NOTE = "Chapters/Chapter 1/Props/Ash's Note.md";
