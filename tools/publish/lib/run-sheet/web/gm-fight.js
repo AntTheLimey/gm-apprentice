@@ -441,6 +441,12 @@
   }
 
   // ------------------------------------------------------------------ drawing: the order
+  // A row's name, its trailing number kept apart (a span that never shrinks): where the name must be cut, "Deep One Hy… 2"
+  // still tells group mates apart. The words are the same; only the cut falls before the number.
+  function nameParts(name) {
+    const m = /^(.*\S)(\s+\d+)$/.exec(String(name || ''));
+    return m ? `<span class="nmh">${esc(m[1])}</span><span class="nmn">${esc(m[2])}</span>` : esc(name);
+  }
   // The system's statuses (rules.statuses); Concentrating and Exhaustion only where its toggles have them.
   function statusSelect(r) {
     const conds = new Set(r.conds || []);
@@ -645,7 +651,7 @@
     // and always the name, a lair's too, so a name cut short is whole there (Task 38 fix round)
     // a button (#947: a keyboard GM opens any row's panel), kept out of the Tab walk through a row's boxes (#867, Task 23):
     // Alt+Enter on the row's tick box presses it. A lair row has no boxes, so its name takes a Tab stop of its own.
-    const name = `<button type="button" class="nm" tabindex="${r.kind === 'lair' ? 0 : -1}" data-fpeek="${esc(r.id)}" title="${esc(side ? `${r.gmName} (${side === 'pc' ? 'PC' : side}${r.sideFrom ? `: ${r.sideFrom}` : ''}). Show this one's panel` : `${r.gmName}. Show this one's panel`)}">${esc(r.gmName)}</button>`;
+    const name = `<button type="button" class="nm" tabindex="${r.kind === 'lair' ? 0 : -1}" data-fpeek="${esc(r.id)}" title="${esc(side ? `${r.gmName} (${side === 'pc' ? 'PC' : side}${r.sideFrom ? `: ${r.sideFrom}` : ''}). Show this one's panel` : `${r.gmName}. Show this one's panel`)}">${nameParts(r.gmName)}</button>`;
     if (r.kind === 'lair') {
       const owners = (r.of || []).map((id) => view.rows.find((x) => x.id === id)).filter(Boolean).map((x) => x.gmName);
       return `<li class="${cls} lair" data-frow="${esc(r.id)}"><span class="tk"></span><span class="ini fixed">20</span>${name}<span class="tag">loses ties${owners.length ? ` · ${esc(owners.join(', '))}` : ''}</span></li>`;

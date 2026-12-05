@@ -118,6 +118,26 @@
 
   // ------------------------------------------------------------------ the fight's layout
   const px = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
+  // The middle's room for #side with the left and right columns open or folded (the grid less the open columns and the
+  // middle's padding, 40 px beside a folded column), and the folds as they stand now (the GM's, or the page's held ones).
+  function roomNow() {
+    const grid = $('#grid');
+    const cs = getComputedStyle(grid);
+    const lw = px(cs.getPropertyValue('--lw')) || 290;
+    const rw = px(cs.getPropertyValue('--rw')) || 320;
+    const gw = grid.clientWidth;
+    const room = (l, r) => gw - (l ? 0 : lw) - (r ? 0 : rw) - (l ? 40 : 14) - (r ? 40 : 14);
+    return { room, l: grid.classList.contains('lfold') || (H.held.l && !H.opened.l), r: grid.classList.contains('rfold') || (H.held.r && !H.opened.r) };
+  }
+  // Whether the order's least width `om` fits the fight as it is laid out now: no column would fold for it and the panel
+  // stays beside the order or under it as it is.
+  function fitsAsIs(om) {
+    const { room, l, r } = roomNow();
+    const side = $('#side');
+    const border = side.offsetWidth - side.clientWidth;
+    const w = side.getBoundingClientRect().width - border;
+    return room(l, r) >= om && FF.beside(w, om - border).beside === FF.beside(w, H.om - border).beside;
+  }
   function applyLayout() {
     const host = $('#fightHost');
     const grid = $('#grid');
@@ -134,16 +154,11 @@
     }
     // the GM's own folds stay his; the page folds the left, then the right, while the middle is under the order's least
     // width, and holds them until the window is resized (#897 g, ruling R5). Never saved.
-    const cs = getComputedStyle(grid);
-    const lw = px(cs.getPropertyValue('--lw')) || 290;
-    const rw = px(cs.getPropertyValue('--rw')) || 320;
-    const gw = grid.clientWidth;
     const lf = grid.classList.contains('lfold');
     const rf = grid.classList.contains('rfold');
-    // the middle's room for #side: the grid less the open columns and the middle's padding (40 px beside a folded column)
-    const room = (l, r) => gw - (l ? 0 : lw) - (r ? 0 : rw) - (l ? 40 : 14) - (r ? 40 : 14);
-    let l = lf || (H.held.l && !H.opened.l);
-    let r = rf || (H.held.r && !H.opened.r);
+    const { room, l: l0, r: r0 } = roomNow();
+    let l = l0;
+    let r = r0;
     if (room(l, r) < H.om && !l && !H.opened.l) { l = true; H.auto.l = true; }
     if (room(l, r) < H.om && !r && !H.opened.r) { r = true; H.auto.r = true; }
     H.held.l = H.held.l || H.auto.l;
@@ -298,13 +313,19 @@
       applyRight();
       keptScroll();
       if (pane && hadPane && right) right.scrollTop = rTop;
-      // from Start, a name reserves no more than the widest had then: a long name added mid-fight is cut in its row,
-      // not given room that would fold a column (#897 g: the columns fold at Fight, never mid-fight). A new fight or a
-      // resize measures afresh.
-      if (!f || !f.started || H.nameFor !== f.id) { H.nameFor = f && f.started ? f.id : null; H.nameMax = null; }
+      // A name reserves its whole width up to the system's cap (CoC 10 rem, else 14) wherever that fits. From Start, a
+      // name added mid-fight that would need more room than the fight has (a column folding, the panel leaving the
+      // order's side) reserves no more than the widest name had: it is cut in its row, its number kept in view
+      // (gm-fight.js nameParts), never given room that moves the split (#897 g: the columns fold at Fight, never
+      // mid-fight). A new fight or a resize measures afresh.
       const measured = {};
-      H.om = fighting ? FF.orderMin(d, parts, $('#side'), H.nameMax, measured) : FF.ORDER_FLOOR;
-      if (fighting && f && f.started && H.nameMax == null) H.nameMax = measured.name || null;
+      let om = fighting ? FF.orderMin(d, parts, $('#side'), null, measured) : FF.ORDER_FLOOR;
+      const started = fighting && f && f.started;
+      if (!started) H.nameFor = null;
+      else if (H.nameFor !== f.id || H.nameMax == null) { H.nameFor = f.id; H.nameMax = measured.name || null; }
+      else if (om <= H.om || fitsAsIs(om)) H.nameMax = Math.max(H.nameMax, measured.name || 0);
+      else om = FF.orderMin(d, parts, $('#side'), H.nameMax);
+      H.om = om;
       applyLayout();
       for (const p of parts) if (p.afterLayout) p.afterLayout();
 
