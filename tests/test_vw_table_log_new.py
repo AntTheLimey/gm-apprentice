@@ -31,7 +31,7 @@ SECTIONS = [
     "Threads in play tonight", "Thread moves",
     "Unmasked this session", "Sides set", "Handouts handed over",
     "Scenes made at the table, not saved", "Log", "Loot",
-    "Vitals at the start", "Vitals at the end", "Advancement",
+    "Vitals at the end", "Advancement",
 ]
 
 
@@ -72,9 +72,9 @@ class TableLogNewTests(unittest.TestCase):
         # every section empty but the vitals table's header and separator rows
         self.assertEqual(
             [s.strip() for s in re.split(r"^## .*$", body, flags=re.M)[1:]],
-            # 20 empty since wrap-up reads "Vitals at the start"; 19 since the run sheet added "Threads in play tonight" and "Thread moves"; 17 since the Stage added "Scenes made at the table, not saved"; 16 since the 6a Task 13 proof added "Places the party went" (Ant's ruling: a place the players
+            # 19 empty since the run sheet added "Threads in play tonight" and "Thread moves"; 17 since the Stage added "Scenes made at the table, not saved"; 16 since the 6a Task 13 proof added "Places the party went" (Ant's ruling: a place the players
             # go to is published); 15 since run sheet 6a added "Sides set"
-            [""] * 20 + ["| Who | HP | Conditions |\n| --- | --- | --- |", ""])
+            [""] * 19 + ["| Who | HP | Conditions |\n| --- | --- | --- |", ""])
         errors = [m for level, m in schema_rules.frontmatter_findings(
             fm, None, vl.raw_frontmatter(text)) if level == "ERROR"]
         self.assertEqual(errors, [])

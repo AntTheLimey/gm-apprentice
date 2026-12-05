@@ -153,8 +153,8 @@ export-new --session "<index>" --export PATH`. These run on their own
 with `--write`, not in the batch: the rest works from the records.
 With neither notes nor an export, ask the GM for notes (paste, path,
 or dictation) for the Play Notes.
-If there is a Table Log, it wins for numbers (HP, vitals; except a
-figure the player changed during the session: step 3c), Plan point states and where
+If there is a Table Log, it wins for an ally's or foe's numbers (a
+PC's figures are the players': step 3c), Plan point states and where
 everyone was last placed; the Play Notes and Export win for what was said and
 decided, and for loot (the Table Log's `Loot` is filled only in an
 older log). Of the point states only `Points landed` is something the
@@ -295,37 +295,24 @@ the narrative. Apply the house rules as you would the book.
    and the Current Status, recap, Story entries and logs say only what
    the players know, by the names they know. Put
    the changed fields in a `=== status <PC>` block; it rewrites
-   them in place (fields: `shared/pc-body-structure.md`). Don't
-   read or hand-edit the sheet.
+   them in place (fields: `shared/pc-body-structure.md`). Never
+   hand-edit the sheet.
 3. Write an advancement change (XP, points) to a sheet only when
    the Table Log's `Advancement` (`[[PC]]: 5 cp`, End of night's award
-   box), the Play Notes or the GM give the amount. A PC's figures are
-   the players' to keep: never ask the GM about an award, HP, Sanity
-   or a condition, and put none on the Keeper Checklist or any other
-   list.
-4. End-of-session vitals (HP, Hit Dice spent, Sanity, conditions),
-   per value: the one the Table Log's `Vitals at the end` has for the
-   PC, else the Play Notes' or the GM's, go in the Current Status prose and
-   in a `=== sheet <PC> hp=41 hit-dice=1/5` block after them, which
-   writes the Stat Sheet the party board reads (D&D, CoC, GURPS; a
-   wrong key's refusal lists the keys). In a run-sheet log (`created_by: run-sheet`), a PC
-   row's HP, MP, SAN, Luck, FP go to `hp mp san luck fp`, and each CoC status key
-   Conditions names is yes (`major-wound=yes`); one it does not name is left alone, as
-   the run sheet never read the sheet's statuses. A value not given is left alone, never guessed.
-   **One rule for a PC's figures:** compare each key the sheet holds now
-   (after step 1's flush) with the same key in the Table Log's
-   `Vitals at the start`, the PC's figures as play began. The same:
-   write the Table Log's end figure. Different: the player changed it,
-   so the player's figure wins; keep that key out of the `=== sheet`
-   block and put the player's figure in the Current Status prose. No
-   start figure for that PC or key (an older Table Log, a PC who joined
-   unlisted): write neither figure. In both of the last two cases name
-   both figures in 5b's review as information; never ask, and nothing
-   goes on a checklist. An ally the Table
-   Log's vitals name: its end vitals stay there, where the next run
-   sheet reads them. A figure written `(after the fight, HH:MM)` is the
-   last one the sheet saw: when the Play Notes mention a rest after it,
-   leave that figure out (the player's sheet keeps it). Loot goes in the
+   box), the Play Notes or the GM give the amount, in a
+   `=== sheet <PC> xp=…` block (a wrong key's refusal lists the keys).
+   Never ask the GM about an award.
+4. **A PC's figures are the players' own:** HP, Hit Dice, pools (MP,
+   FP, Energy Reserve), SAN, Luck, and conditions such as a Major
+   Wound. Wrap-up writes none of them to a PC's note, from the Table
+   Log, the Play Notes or anywhere else: no `=== sheet` key for them
+   and no figure in the Current Status. Read the PC's note, and list in
+   5b's review, as information, each figure in the Table Log's
+   `Vitals at the end` that differs from the sheet's (`Sela: the Table
+   Log has HP 3/12 after the fight; her sheet has 8/12`). Never ask the
+   GM about one, and put none on the Keeper Checklist or any other
+   list. An ally or foe the Table Log's vitals name: its end vitals
+   stay there, where the next run sheet reads them. Loot goes in the
    `Carrying` of whoever got it, from the Play Notes (and an older
    Table Log's `Loot`), in a PC's `=== status` block.
 

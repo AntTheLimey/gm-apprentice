@@ -49,9 +49,6 @@
       // the GM's thread clicks (spec 5.5): { [thread id]: { list, text, move: 'close'|'park'|'wake', at } }, for wrap-up to
       // write to the vault. players.js never reads it.
       threadMoves: {},
-      // each PC's figures as the vault held them when play started ({ [note]: { hp, max, ...pools } }), set by the
-      // server once and never changed: wrap-up compares a sheet with them to tell a player's change from the start
-      startVitals: null,
     };
   }
 
@@ -909,18 +906,6 @@
     for (const c of cols) { out[c.field] = numOr(nowOf(p, c.field), c.max && p[c.max]); if (c.max) out[c.max] = numOr(p[c.max]); }
     return out;
   }
-  // The PCs' start-of-night figures the server keeps in `startVitals`: each PC `have` lacks, from its sheet as the model
-  // read it (HP as the vitals table reads it, and the table's pools with their maxima). A PC the Plan gains later gets
-  // its figures when it first appears; one already there is never read again, so a later flush never moves its start.
-  function startFigures(model, have) {
-    const out = {};
-    const cols = poolColumns(model);
-    for (const p of (model && model.pcs) || []) {
-      if (!p || typeof p.note !== 'string' || (have && has(have, p.note))) continue;
-      out[p.note] = { hp: p.hpNow ?? p.hpMax ?? null, max: p.hpMax ?? null, ...pcPools(p, cols) };
-    }
-    return out;
-  }
   // An ally's from its fight row as the reader gave it: a carried figure first (the last Table Log's), then a block's
   // stated start (`fpStart`), then the block's figure. Luck is a PC's alone.
   function allyPools(f, cols) {
@@ -1375,5 +1360,5 @@
     return left.length ? { fight: f.id, title: f.title || '', rows: left } : null;
   }
 
-  return { emptyState, upgrade, reduce, derive, cyclePoint, armClick, castSearch, planTarget, fightFigures, vitalColumns, poolWords, startFigures };
+  return { emptyState, upgrade, reduce, derive, cyclePoint, armClick, castSearch, planTarget, fightFigures, vitalColumns, poolWords };
 }));

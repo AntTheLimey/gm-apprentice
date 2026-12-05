@@ -82,8 +82,8 @@ describe('the Table Log counts a hub place points (decision 4)', () => {
 describe('the Table Log writer', () => {
   it("the sections are vault_write's", () => {
     assert.deepStrictEqual(R.TABLE_LOG_SECTIONS, pySections());
-    // 22 since wrap-up reads Vitals at the start; 21 since the run sheet added Threads in play tonight and Thread moves; 19 since the Stage added Scenes made at the table, not saved; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual(R.TABLE_LOG_SECTIONS.length, 22);
+    // 21 since the run sheet added Threads in play tonight and Thread moves; 19 since the Stage added Scenes made at the table, not saved; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
+    assert.strictEqual(R.TABLE_LOG_SECTIONS.length, 21);
     assert.match(PY, /TABLE_LOG_VITALS_HEAD = "\\n\| Who \| HP \| Conditions \|\\n\| --- \| --- \| --- \|\\n"/);
   });
 
@@ -482,8 +482,8 @@ describe('the Table Log writer', () => {
     const s = run([{ type: 'endSet', vitals: { [ADA]: { hp: 9, conditions: 'Winded' }, 'Characters/NPCs/Guard.md': { hp: 4 }, 'Characters/NPCs/Guard.md#2': { hp: 7 } } }]);
     const b = R.tableLogBody(m, s, OPTS);
     const r = readTableLog(b);
-    // 22 since wrap-up reads Vitals at the start; 21 since the run sheet added Threads in play tonight and Thread moves; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.deepStrictEqual([...r.sections.keys()].length, 22);
+    // 21 since the run sheet added Threads in play tonight and Thread moves; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
+    assert.deepStrictEqual([...r.sections.keys()].length, 21);
     assert.deepStrictEqual(r.vitals.map((v) => [v.who, v.hpNow, v.hpMax, v.conditions]), [
       ['Ada Moss', 9, 30, 'Winded'], ['Guard', 4, 11, ''], ['Guard', 7, 11, '']]);
     assert.deepStrictEqual(r.vitals.map((v) => v.copy), [null, null, 2]);
@@ -510,8 +510,8 @@ describe('the Table Log writer', () => {
     assert.deepStrictEqual(rows, ['| [[Ada Moss]] | 5/3/30 | Winded |', '| [[Ben Hart]] | 7 /x/20 |  |']);
     const r = readTableLog(b);
     assert.deepStrictEqual(r.vitals.map((v) => [v.who, v.conditions]), [['Ada Moss', 'Winded'], ['Ben Hart', '']]);
-    // 22 since wrap-up reads Vitals at the start; 21 since the run sheet added Threads in play tonight and Thread moves; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual([...r.sections.keys()].length, 22);
+    // 21 since the run sheet added Threads in play tonight and Thread moves; 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
+    assert.strictEqual([...r.sections.keys()].length, 21);
   });
 
   it('an ambiguous stem is linked by path', () => {
@@ -656,67 +656,6 @@ describe('the reader carries what the writer wrote', () => {
       '## Planned Scenes', '', '### Scene 1: Again', '**Situation:** Lucan again.', '**NPCs**', '- **[[Lucan Grey]] (2):** helps', ''].join('\n'));
     const rows = lucans(readRunSheet(dir, p3, { party })).filter((f) => /^Lucan Grey \d$/.test(f.name)).map((f) => [f.name, f.hpNow, f.carriedFrom]);
     assert.deepStrictEqual(rows, [['Lucan Grey 1', null, null], ['Lucan Grey 2', 5, S1_LOG]]);
-  });
-});
-
-describe('the Table Log writer: Vitals at the start (wrap-up tells a player\'s change from the log\'s figure)', () => {
-  const startRows = (b) => (sectionsOf(b).get('Vitals at the start') || '').split('\n').filter(Boolean);
-
-  it('is empty until the server has kept the start figures', () => {
-    const s = run([{ type: 'move', pc: ADA, to: to(GATE) }]);
-    assert.deepStrictEqual(startRows(body(s)), []);
-  });
-
-  it('each PC as the sheet read when play started, in party order, with no Conditions column', () => {
-    const s = { ...run([{ type: 'move', pc: ADA, to: to(GATE) }]), startVitals: RS.startFigures(model, {}) };
-    const ada = model.pcs.find((p) => p.note === ADA);
-    const ben = model.pcs.find((p) => p.note === BEN);
-    const fig = (p) => `${p.hpNow ?? p.hpMax}/${p.hpMax}`;
-    assert.deepStrictEqual(startRows(body(s)), ['| Who | HP |', '| --- | --- |',
-      `| [[Ada Moss]] | ${fig(ada)} |`, `| [[Ben Hart]] | ${fig(ben)} |`]);
-  });
-
-  it('a later fight or end-panel figure never moves the start, and the end table is as before', () => {
-    const s0 = run([{ type: 'endSet', vitals: { [ADA]: { hp: 3 } } }]);
-    const s = { ...s0, startVitals: { [ADA]: { hp: 30, max: 30 } } };
-    const b = body(s);
-    assert.deepStrictEqual(startRows(b).slice(2), ['| [[Ada Moss]] | 30/30 |']);
-    assert.ok(sectionsOf(b).get('Vitals at the end').includes('| [[Ada Moss]] | 3/30 |'));
-    assert.deepStrictEqual(readTableLog(b).vitals.map((v) => [v.who, v.hpNow]), [['Ada Moss', 3]], 'the end reader reads only the end table');
-  });
-
-  it('a PC the party has lost since is still written, after the party', () => {
-    const s = { ...fresh(), startVitals: { 'Characters/PCs/Gone.md': { hp: 5, max: 9 }, [ADA]: { hp: 30, max: 30 } } };
-    assert.deepStrictEqual(startRows(body(s)).slice(2), ['| [[Ada Moss]] | 30/30 |', '| [[Characters/PCs/Gone]] | 5/9 |']);
-  });
-
-  it('the pools are written with their maxima (GURPS FP); a figure the sheet lacks is a blank cell', () => {
-    const m = JSON.parse(JSON.stringify(model));
-    m.rules = { ...(m.rules || {}), vitals: [
-      { column: 'HP', field: 'hp', shape: 'current/max', max: 'max' },
-      { column: 'FP', field: 'fp', shape: 'current/max', max: 'fpMax' },
-      { column: 'Conditions', field: 'conditions', shape: 'text' }] };
-    const ada = m.pcs.find((p) => p.note === ADA);
-    Object.assign(ada, { hpNow: 8, hpMax: 12, fpNow: 6, fpMax: 10 });
-    const ben = m.pcs.find((p) => p.note === BEN);
-    Object.assign(ben, { hpNow: 11, hpMax: 11, fpNow: null, fpMax: null });
-    const s = { ...fresh(), startVitals: RS.startFigures(m, {}) };
-    assert.deepStrictEqual(startRows(body(s, m)), ['| Who | HP | FP |', '| --- | --- | --- |',
-      '| [[Ada Moss]] | 8/12 | 6/10 |', '| [[Ben Hart]] | 11/11 |  |']);
-  });
-
-  it('startFigures reads only a PC it does not have yet, so a later flush never moves a start', () => {
-    assert.deepStrictEqual(Object.keys(RS.startFigures(model, { [ADA]: { hp: 1 } })), [BEN]);
-    assert.deepStrictEqual(RS.startFigures(model, { [ADA]: {}, [BEN]: {} }), {});
-  });
-
-  it('the start figures alone never give the log a reason to be filed', () => {
-    const s = { ...fresh(), startVitals: RS.startFigures(model, {}) };
-    const b = body(s);
-    assert.ok(startRows(b).length > 2);
-    assert.strictEqual(R.worthFiling(b), false);
-    const played = { ...run([{ type: 'move', pc: ADA, to: to(GATE) }]), startVitals: s.startVitals };
-    assert.strictEqual(R.worthFiling(body(played)), true);
   });
 });
 

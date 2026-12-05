@@ -3985,7 +3985,7 @@ TABLE_LOG_SECTIONS: tuple[str, ...] = (
     "Threads in play tonight", "Thread moves",
     "Unmasked this session", "Sides set", "Handouts handed over",
     "Scenes made at the table, not saved", "Log", "Loot",
-    "Vitals at the start", "Vitals at the end", "Advancement",
+    "Vitals at the end", "Advancement",
 )
 # D&D's vitals header, and a vault's with no system or none of its own: the
 # run sheet's reader takes a table with no header row as these three columns.
