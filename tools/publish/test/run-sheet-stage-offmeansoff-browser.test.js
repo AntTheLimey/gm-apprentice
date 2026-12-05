@@ -2,7 +2,7 @@
 // The GM's decisions from the Stage fight prototype round (2026-12-04), in a real browser against the real server, by
 // real input only (helpers/cdp.js held clicks), never dispatchEvent or .click():
 // - decision 2, off means off: a running fight never puts up, keeps up or un-hides a panel the GM switched off; Take it
-//   down works on the fight's panel mid-fight, on the Stage (panel chip, scene row ■, details) and on / (Hide, ✕, All);
+//   down works on the fight's panel mid-fight, on the Stage (panel chip, scene row ■, details);
 //   the fight keeps running GM-side. Fight on a hidden or All-off panel keeps the GM's switches through Fight and End.
 // - decision 7, two tigers: a creature both on the scene's panel and planned by the beat is one fight row.
 // - decision 9, the xN count: none on a PC or companion; a quiet + at one; - xN + above (cap 20).
@@ -143,40 +143,6 @@ describe('off means off mid-fight (decision 2)', { skip: browserSkip() }, () => 
     });
   });
 
-  it('on /, Hide, ✕ and All take the fight\'s panel down mid-fight (paused); the fight runs on', async () => {
-    const run = await startPlayers();
-    await withPage({}, async (page) => {
-      const key = await setUp(page, run);
-      await putUp(page, key);
-      await fightHere(page, key);
-      const fid = await page.evaluate('window.StagePage.state().fight.id');
-      await page.goto(`${run.base}/?probe=1`);
-      await page.waitFor('!!document.querySelector("#fPause")');
-      await tap(page, '#fPause');
-      await page.waitFor(`!!document.querySelector('[id="beat:${key}"] [data-hidebeat]') && !!document.querySelector('#pvctl [data-pclose=${q(key)}]')`);
-      const steps = [
-        { sel: `[id="beat:${key}"] [data-hidebeat]`, back: `[id="beat:${key}"] [data-showbeat]` },
-        { sel: `#pvctl [data-pclose=${q(key)}]`, back: `#pvctl [data-popen=${q(key)}]` },
-        { sel: `#pvctl [data-ppart="all"][data-pg=${q(key)}]`, back: `#pvctl [data-ppart="all"][data-pg=${q(key)}]` },
-      ];
-      for (const { sel, back } of steps) {
-        await page.waitFor(`!!document.querySelector(${q(sel)}) && !document.querySelector(${q(sel)}).disabled`);
-        await tap(page, sel);
-        await viewUntil(run, (v) => v.panels.length === 0, `${sel}: the players see no panel`);
-        const st = await serverState(run);
-        assert.ok(st.fight && st.fight.id === fid, `${sel}: the fight keeps running`);
-        await page.waitFor(`!!document.querySelector(${q(back)})`);
-        await tap(page, back);
-        await viewUntil(run, (v) => v.panels.length === 1 && v.panels[0].order, `${sel}: back up with the order`);
-      }
-      // Resume draws the order again
-      await page.waitFor('!!document.querySelector("#fResume")');
-      await tap(page, '#fResume');
-      await page.waitFor('!!document.querySelector("#fNext") || !!document.querySelector("#fPause")');
-      assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
-    });
-  });
-
   it('Fight on a panel taken down (hidden, PCs there) keeps it hidden: nothing reaches the players', async () => {
     const run = await startPlayers();
     await withPage({}, async (page) => {
@@ -210,7 +176,7 @@ describe('off means off mid-fight (decision 2)', { skip: browserSkip() }, () => 
       assert.strictEqual(st.panels[key].allOff, true, 'All off kept through Fight');
       assert.deepStrictEqual((await view(run)).panels, [], 'the players see nothing');
       assert.deepStrictEqual((await rows(page)).filter((r) => r.in).map((r) => r.note).sort(), [GILT, IMP].sort(), 'the roster less the hidden, no PC');
-      // End fight on / (two clicks)
+      // End fight on the run sheet reloaded at its own address (two clicks)
       await page.goto(`${run.base}/?probe=1`);
       await page.waitFor('!!document.querySelector("#fEnd")');
       await tap(page, '#fEnd');

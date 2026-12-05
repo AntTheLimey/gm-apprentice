@@ -3,9 +3,7 @@
 // input only (helpers/cdp.js held clicks), never dispatchEvent or .click(). Setup that is not the behaviour under test goes
 // through the page's own dispatch.
 // - PRENTICE FE M2: a Stage Fight the server refuses leaves only the refusal, never "Fight at X: n in." first.
-// - Sol FE Critical 2: `/`'s Fight here never names a creature the GM hid at the place (and its click sends the scene's
-//   fingerprint: without it the server refuses the start as a page older than the sheet).
-// - Sol FE Minor + PRENTICE: Put back up sends `regroup` from either page's click, so the fight moves to the key the panel
+// - Sol FE Minor + PRENTICE: Put back up sends `regroup` from the Stage's click, so the fight moves to the key the panel
 //   it opens answers to (a hub the Plan cut down to one place).
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
@@ -23,8 +21,6 @@ const ADA = 'Characters/PCs/Ada Moss.md';
 const BEN = 'Characters/PCs/Ben Hart.md';
 const LUCAN = 'Characters/NPCs/Lucan Grey.md';
 const VENN = 'Characters/NPCs/Brother Venn.md';
-const WYRM = 'Creatures/Glacier Wyrm.md';
-const GATE = 'Locations/The Gate.md';
 const S2 = 'Chapters/Chapter 1/Sessions/Session 02/';
 const PLAN2 = `${S2}Session 02 - The Test - Plan.md`;
 const q = (v) => JSON.stringify(v);
@@ -118,68 +114,6 @@ describe('a Stage Fight the server refuses says only that (PRENTICE FE review, M
   });
 });
 
-describe('`/`\'s Fight here never names a creature hidden at the place (Sol FE review, Critical 2)', { skip: browserSkip() }, () => {
-  it('the Wyrm Shown, then hidden on the Stage: Fight here starts (its click sends the scene\'s print) and the order names no Wyrm', async () => {
-    const run = await serve('Session 03 - Next');
-    const ash = run.model.beats[0];
-    assert.strictEqual(ash.place, GATE);
-    await withPage({ width: 1449, height: 900 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      // setup: Ada at the gate, its scene up with the Wyrm Shown, then the Stage's Hide of it
-      for (const a of [{ type: 'move', pc: ADA, to: { beat: ash.key, spot: null, title: ash.title } }, { type: 'sceneUp', key: ash.key, people: [WYRM] },
-        { type: 'show', group: ash.key, note: WYRM, on: true }, { type: 'sceneHide', key: ash.key, note: WYRM, hidden: true }]) await page.evaluate(`window.RunSheetPage.dispatch(${q(a)})`);
-      await settled(page);
-      const st0 = await serverState(run);
-      assert.ok(st0.shownEver[WYRM] && st0.scenes[ash.key].hidden.includes(WYRM), 'Shown once, hidden now');
-      await tap(page, `#places [data-fplace="${GATE}"]`);
-      await until(page, 'p.fight && p.saved === "Saved" && p.pending === 0');
-      const st = await serverState(run);
-      assert.ok(st.fight, `the fight runs (the click sent the scene's print): ${q((await page.evaluate(PROBE)).notes)}`);
-      assert.strictEqual(st.fight.scene, ash.key);
-      const wyrm = st.fight.rows.find((r) => r.note === WYRM);
-      assert.ok(wyrm, 'the planned Wyrm is in the GM\'s fight');
-      assert.strictEqual(wyrm.seen, false, 'unseen');
-      const names = orderNames(await view(run));
-      assert.ok(names.length > 0, 'the players have the order');
-      assert.ok(!names.some((n) => /Wyrm/.test(n)), `the order never names it: ${q(names)}`);
-      assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
-    });
-  });
-
-  it('a prep scene nobody has acted on, whose note keeps the Wyrm hidden: Fight here (the Wyrm Shown elsewhere before) names no Wyrm', async () => {
-    const PLAN3 = 'Chapters/Chapter 1/Sessions/Session 03/Session 03 - Next - Plan.md';
-    const run = await serve('Session 03 - Next', (v) => {
-      fs.writeFileSync(path.join(v, 'Chapters/Chapter 1/Scenes/Ashfall.md'), '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nplayed_in: []\nentities: ["[[Glacier Wyrm]]"]\nhidden: ["[[Glacier Wyrm]]"]\nlocations: ["[[The Gate]]"]\n---\n\nThe wyrm waits under the ice.\n');
-      const f = path.join(v, PLAN3);
-      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('### Scene 1: Ashfall Reckoning', '### Scene 1: [[Ashfall]]'));
-    });
-    const ash = run.model.beats[0];
-    const sc = run.model.scenes.find((x) => x.key === ash.key);
-    assert.ok(ash.place === GATE && ash.foes.some((x) => x.note === WYRM), `the beat at the gate plans the Wyrm: ${q(ash.title)}`);
-    assert.deepStrictEqual(sc && sc.hidden, [WYRM], 'the scene note keeps it hidden');
-    const hub = run.model.beats.find((b) => b.spots.length > 1);
-    await withPage({ width: 1449, height: 900 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      // setup: Ada at the gate; the Wyrm Shown once at another place (so it would start seen)
-      for (const a of [{ type: 'move', pc: ADA, to: { beat: ash.key, spot: null, title: ash.title } }, { type: 'show', group: hub.spots[0].key, note: WYRM, on: true },
-        { type: 'show', group: hub.spots[0].key, note: WYRM, on: false }]) await page.evaluate(`window.RunSheetPage.dispatch(${q(a)})`);
-      await settled(page);
-      const st0 = await serverState(run);
-      assert.ok(st0.shownEver[WYRM] && !(st0.scenes && st0.scenes[ash.key]), 'Shown once; the scene has no entry yet');
-      await tap(page, `#places [data-fplace="${GATE}"]`);
-      await until(page, 'p.fight && p.saved === "Saved" && p.pending === 0');
-      const st = await serverState(run);
-      assert.ok(st.fight && st.fight.scene === ash.key);
-      assert.strictEqual(st.fight.rows.find((r) => r.note === WYRM).seen, false, 'unseen');
-      const names = orderNames(await view(run));
-      assert.ok(names.length > 0 && !names.some((n) => /Wyrm/.test(n)), `the order never names it: ${q(names)}`);
-      assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
-    });
-  });
-});
-
 // The fight at the guest wing; the Plan then cut the hub down to the guest wing alone (it answers to the hub's own key),
 // and every panel taken down: Put back up opens the hub's panel and must move the fight there (`regroup`)
 async function cutHubRun() {
@@ -244,19 +178,4 @@ describe('Put back up sends `regroup` from either page\'s click (Sol FE review, 
     });
   });
 
-  it('/: "▶ Put … back up" moves the fight to the hub\'s key', async () => {
-    const run = await cutHubRun();
-    await withPage({ width: 1449, height: 900 }, async (page) => {
-      await fightAtWing(page, run);
-      await page.goto(`${run.base}/?probe=1`);
-      await until(page, 'p.fight && p.saved === "Saved" && p.pending === 0');
-      for (const k of [run.wing.key, run.hub.key]) await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'closePanel', group: k })})`);
-      await settled(page);
-      await page.waitFor(`!!document.querySelector('#strandUp[data-strand-up=${q(run.hub.key)}]')`);
-      await tap(page, '#strandUp');
-      const st = await regrouped(run);
-      assert.deepStrictEqual(st.fight.groups, [run.hub.key]);
-      assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
-    });
-  });
 });

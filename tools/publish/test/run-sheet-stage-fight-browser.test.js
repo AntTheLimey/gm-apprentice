@@ -8,10 +8,10 @@
 //   the fight's own split dragged and kept over a reload; a note opened mid-fight covers the cut and comes back; Tonight.
 // - Task 10: Pause (the details back, the scene selected, Tonight on the right), Resume, End fight in two clicks, the
 //   after box and Clear all at the top of the middle; focus never on the page.
-// - decision 6, on the Stage and on /: a ticked PC on a panel taken down mid-fight is on no screen; the GM's view says so,
+// - decision 6: a ticked PC on a panel taken down mid-fight is on no screen; the GM's view says so,
 //   and one Move brings them all to the fight's panel, where the players then see every PC and the order.
 // - Task 11: a whole fight per system by real input from a cold start (CoC, GURPS, GURPS with no Plan, D&D), and the same
-//   fight from `/` and the Stage at once.
+//   fight from two Stage tabs at once (`/stage` and `/`, the same page).
 // - decision 2 once the fight takes the middle: the live panel chip and the scene row ■ still take the fight's panel
 //   down mid-fight; the details' ■ is hidden with the details, and works paused.
 const { describe, it, after } = require('node:test');
@@ -378,8 +378,8 @@ describe('Pause, Resume and End in the Stage (Task 10)', { skip: browserSkip() }
 // see. Both GM pages say so (page-common's note, from show.js strandedPcs) with one button that moves them all to the
 // fight's panel. Ada walks to a spot of the hub mid-fight; the GM takes the spot down by its own control (real clicks).
 describe('PCs in the fight on no panel the players can see (decision 6)', { skip: browserSkip() }, () => {
-  for (const where of ['stage', 'gm']) {
-    it(`${where === 'stage' ? 'the Stage' : '/'}: take the spot down mid-fight, the note names Ada, Move puts every PC and the order on one panel`, async () => {
+  {
+    it(`the Stage: take the spot down mid-fight, the note names Ada, Move puts every PC and the order on one panel`, async () => {
       const run = await start('dnd');
       const [ADA, BEN] = run.party;
       const hub = run.model.beats.find((b) => (b.spots || []).length > 1);
@@ -391,33 +391,18 @@ describe('PCs in the fight on no panel the players can see (decision 6)', { skip
         // Ada walks to the hub's first spot (the GM's move): her spot's panel comes up beside the fight's
         await fromOther(run, [{ type: 'move', pc: ADA, to: { beat: hub.key, spot, title: hub.title } }]);
         await viewUntil(run, (v) => v.panels.length === 2, 'two panels: the fight\'s and Ada\'s spot');
-        const note = where === 'stage' ? '#fightTop #strandNote' : '#side #strandNote';
-        if (where === 'gm') {
-          await page.goto(`${run.base}/?probe=1`);
-          await page.waitFor('!!document.querySelector("#fNext") || !!document.querySelector("#fPause")');
-        }
-        // the GM takes her spot down: on the Stage by its live panel chip mid-fight; on / the panel list's ✕ shows while
-        // the fight is paused (the side column is the fight's while it runs), the note above it, then above the fight
-        const down = where === 'stage' ? `#panels [data-panel=${q(spot)}] [data-down]` : `#pvctl [data-pclose=${q(spot)}]`;
-        if (where === 'gm') {
-          await tap(page, '#fPause');
-          await page.waitFor('!!document.querySelector("#fResume")');
-        }
+        const note = '#fightTop #strandNote';
+        // the GM takes her spot down by its live panel chip mid-fight
+        const down = `#panels [data-panel=${q(spot)}] [data-down]`;
         await page.waitFor(`!!document.querySelector(${q(down)})`);
         assert.ok(!(await page.evaluate('!!document.querySelector("#strandNote")')), 'nobody stranded while her spot is up');
         await tap(page, down);
         await viewUntil(run, (v) => v.panels.length === 1 && !JSON.stringify(v.panels[0].pcs).includes('Ada'), 'Ada on no panel');
-        if (where === 'gm') {
-          await page.waitFor('!!document.querySelector("#pvctl #strandNote")');
-          await tap(page, '#fResume');
-          await page.waitFor('!!document.querySelector("#fPause")');
-        }
         await page.waitFor(`!!document.querySelector(${q(note)})`);
         const text = await page.evaluate(`document.querySelector(${q(note)}).textContent`);
         assert.match(text, /^1 PC in this fight is on no panel the players can see: Ada Moss \(at .+\)\./, text);
         assert.ok(!/Ben Hart/.test(text), 'Ben stands on the fight\'s panel');
         assert.match(await page.evaluate('document.querySelector("#strandMove").textContent'), /^Move Ada Moss to Ashfall Reckoning$/);
-        if (where === 'gm') assert.ok(await page.evaluate('(() => { const n = document.querySelector("#strandNote"); const f = document.querySelector("#side .fview, #side .fh, #side ol.to"); return Boolean(f) && Boolean(n.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING); })()'), 'above the fight in the side column');
         // the one button
         await tap(page, '#strandMove');
         const v = await viewUntil(run, (x) => x.panels.length === 1 && x.panels[0].order, 'one panel with the order');
@@ -785,9 +770,9 @@ describe('whole fights in the Stage by real input (Task 11)', { skip: browserSki
   });
 });
 
-// `/` and `/stage` on one server in one fight (plan section 5, "Two tabs"): the same reducer and protocol, actions idempotent
-// by id, page-only state per tab.
-describe('two tabs: `/` and the Stage on one fight (Task 11)', { skip: browserSkip() }, () => {
+// Two run sheet tabs on one server in one fight (plan section 5, "Two tabs"; one run sheet, Task 4: once `/` and the Stage,
+// now `/stage` and `/`, both the Stage): the same reducer and protocol, actions idempotent by id, page-only state per tab.
+describe('two tabs: two Stage tabs on one fight (Task 11)', { skip: browserSkip() }, () => {
   async function bothOnAFight(page, run, { rowBox = true } = {}) {
     await open(page, run);
     let p = await fightByCrew(page, run, { key: run.key });
@@ -823,12 +808,12 @@ describe('two tabs: `/` and the Stage on one fight (Task 11)', { skip: browserSk
       await page.sleep(300);
       assert.strictEqual((await serverState(run)).fight.rows.find((r) => r.id === foe.id).hp, foe.hp - 5, 'each hit once, on the server');
       assert.strictEqual(await page.evaluate('window.__sent.filter((x) => x.type === "hp").length'), 1, 'the Stage sent its one hit');
-      assert.strictEqual(await gm.evaluate('window.__sent.filter((x) => x.type === "hp").length'), 1, '/ sent its one hit');
+      assert.strictEqual(await gm.evaluate('window.__sent.filter((x) => x.type === "hp").length'), 1, 'the other tab sent its one hit');
       assert.deepStrictEqual([(await P(page)).errors, (await P(gm)).errors], [[], []]);
     });
   });
 
-  it('a turn moved on / shows on the Stage, and the words half-typed there are kept', async () => {
+  it('a turn moved on one tab shows on the other, and the words half-typed there are kept', async () => {
     const run = await start('dnd');
     await withPage({}, async (page) => {
       const { gm, p } = await bothOnAFight(page, run);
@@ -846,7 +831,7 @@ describe('two tabs: `/` and the Stage on one fight (Task 11)', { skip: browserSk
     });
   });
 
-  it('End on the Stage shows the after box on /', async () => {
+  it('End on one tab shows the after box on the other', async () => {
     const run = await start('dnd');
     await withPage({}, async (page) => {
       const { gm, p } = await bothOnAFight(page, run);
@@ -857,24 +842,25 @@ describe('two tabs: `/` and the Stage on one fight (Task 11)', { skip: browserSk
       await tap(page, '#fEnd');
       await until(page, '!p.fight && p.after && p.saved === "Saved" && p.pending === 0');
       await until(gm, '!p.fight && p.after');
-      assert.ok(await shown(gm, '#afterFight'), 'the after box on /');
+      assert.ok(await shown(gm, '#afterFight'), 'the after box on the other tab');
       assert.match(await gm.evaluate('document.querySelector("#afterFight").textContent'), /Prone/);
       assert.deepStrictEqual([(await P(page)).errors, (await P(gm)).errors], [[], []]);
     });
   });
 
-  it('a Fight raced from both pages: one wins, the other says "A fight is already running"', async () => {
+  it('a Fight raced from both tabs: one wins, the other says "A fight is already running"', async () => {
     const run = await start('dnd');
     await withPage({}, async (page) => {
       await open(page, run);
       await fightByCrew(page, run, { key: run.key, go: false });
       const gm = await page.newTab(`${run.base}/?probe=1`);
       await until(gm, 'p.saved === "Saved"');
-      await gm.waitFor(`!!document.querySelector('[id="beat:${run.key}"] [data-fight]')`);
+      await tap(gm, `#scenes [data-sel=${q(run.key)}]`);
+      await gm.waitFor(`!!document.querySelector('#dFight') && window.StageScenes.selected() === ${q(run.key)}`);
       // the Stage's actions go out a moment late, so both presses are made before either page has heard the other's fight
       await page.evaluate(`(() => { const of = window.fetch; window.fetch = (u, o) => (String(u).includes('/api/actions') ? new Promise((r) => setTimeout(r, 1200)).then(() => of(u, o)) : of(u, o)); return true; })()`);
       await tap(page, '#dFight');
-      await tap(gm, `[id="beat:${run.key}"] [data-fight]`);
+      await tap(gm, '#dFight');
       await until(gm, 'p.fight && p.saved === "Saved"');
       await page.waitFor('/A fight is already running; this page now shows it\\./.test(document.body.textContent)', 8000);
       const st = await serverState(run);

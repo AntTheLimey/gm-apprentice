@@ -5,11 +5,10 @@
 // - PRENTICE Important 2: while a fight runs on the Stage at a hub place, the fight's cut lists that place's own Points to
 //   land first (tickable, the same marks and Table Log line), then the beat's.
 // - Sol Important 2: focus on a point in the fight's cut stays there through a redraw, though the hidden scene details
-//   hold the same point (Stage and /).
+//   hold the same point.
 // - Sol Minor 1: after End at a hub place, Clear all puts focus on that place's scene row.
-// - PRENTICE Minor 1: Fight here on / at a place whose panel is All off keeps it off (as the Stage's Fight does).
 // The Stage vault is the players fixture, Session 02, with its Plan swapped for one with a hub whose places have points of
-// their own (as run-sheet-stage-points-browser.test.js has it). The / vault is the run-sheet-app fixture.
+// their own (as run-sheet-stage-points-browser.test.js has it).
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -22,7 +21,6 @@ const { withPage } = require('./helpers/cdp');
 
 const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
 const PLAYERS = path.join(__dirname, 'fixtures', 'run-sheet-players');
-const APP = path.join(__dirname, 'fixtures', 'run-sheet-app');
 const S2 = 'Chapters/Chapter 1/Sessions/Session 02/';
 const PLAN = `${S2}Session 02 - The Test - Plan.md`;
 const LOG = `${S2}Session 02 - The Test - Table Log.md`;
@@ -105,7 +103,6 @@ async function tap(page, sel) {
   assert.ok(r.inView && r.hit, `click ${sel}: ${q(r)}`);
 }
 const serverState = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
-const view = async (run) => (await (await fetch(`${run.base}/api/players/view`)).json());
 // another window's change, straight to the server: this page hears it and redraws
 async function fromElsewhere(run, action) {
   const st = await serverState(run);
@@ -191,42 +188,6 @@ describe('focus on a point in the fight\'s cut survives a redraw (Sol review, Im
     });
   });
 
-  // On / the cut takes the beat's place in the pane, so the point is drawn once: the cut's scoped key and the full beat's
-  // plain one each keep focus through a redraw (no change to / elsewhere)
-  it('on /: focus stays on a point in the cut, and on the same point in the full beat', async () => {
-    const run = await stageRun();
-    await withPage({ width: 1449, height: 900 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      const key = run.road.key;
-      await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'move', pc: ADA, to: { beat: key, spot: null, title: 'The Road' } })})`);
-      await settled(page);
-      await page.waitFor(`!!document.querySelector('[id="beat:${key}"] [data-fight]')`);
-      await tap(page, `[id="beat:${key}"] [data-fight]`);
-      await page.waitFor('!!document.querySelector("#fightCut")');
-      await settled(page);
-      const p = run.road.points[0];
-      const k = `${p.key}:missed`;
-      await tap(page, `#fightCut [data-ptfocus=${q(k)}]`);
-      await settled(page);
-      assert.deepStrictEqual(await focusAt(page), { pane: 'cut', ptfocus: k, pt: null });
-      let before = (await page.evaluate(PROBE)).rev;
-      await fromElsewhere(run, { type: 'jot', text: 'From the other tab.' });
-      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.rev > ${before} && p; })()`);
-      assert.deepStrictEqual(await focusAt(page), { pane: 'cut', ptfocus: k, pt: null });
-      // the full beat in the pane: its point keeps its own (plain) key's focus as before
-      await tap(page, '#fightCut [data-pane="beat"]');
-      await page.waitFor(`!document.querySelector("#fightCut") && !!document.querySelector('#sheet [data-ptfocus=${q(k)}]')`);
-      await tap(page, `#sheet [data-ptfocus=${q(k)}]`);
-      await settled(page);
-      assert.deepStrictEqual(await focusAt(page), { pane: 'sheet', ptfocus: k, pt: null });
-      before = (await page.evaluate(PROBE)).rev;
-      await fromElsewhere(run, { type: 'jot', text: 'Again from the other tab.' });
-      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.rev > ${before} && p; })()`);
-      assert.deepStrictEqual(await focusAt(page), { pane: 'sheet', ptfocus: k, pt: null });
-      assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
-    });
-  });
 });
 
 describe('Clear all after a fight at a hub place (Sol review, Minor 1)', { skip: browserSkip() }, () => {
@@ -248,44 +209,6 @@ describe('Clear all after a fight at a hub place (Sol review, Minor 1)', { skip:
       await page.waitFor('!document.querySelector("#afterFight")');
       await page.waitFor(`document.activeElement && document.activeElement.matches('#scenes [data-sel=${q(run.wing.key)}]')`);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
-    });
-  });
-});
-
-describe('Fight here on / keeps an All-off panel off (PRENTICE review M1, decision 2)', { skip: browserSkip() }, () => {
-  it('nobody at The Gate, its panel up and All off: Fight here starts the fight and the players see nothing', async () => {
-    const GATE_NOTE = 'Locations/The Gate.md';
-    const run = await serve(APP, 'Session 02 - The Test');
-    const gate = run.model.beats[0];
-    await withPage({ width: 1449, height: 900 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      for (const a of [{ type: 'openPanel', group: gate.key }, { type: 'panelPart', group: gate.key, part: 'all', on: false }]) {
-        await page.evaluate(`window.RunSheetPage.dispatch(${q(a)})`);
-      }
-      await settled(page);
-      assert.deepStrictEqual((await view(run)).panels, []);
-      await tap(page, `#places [data-fplace="${GATE_NOTE}"]`);
-      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === "Saved" && p.pending === 0 && p; })()`);
-      const st = await serverState(run);
-      assert.ok(st.fight, 'the fight runs');
-      assert.strictEqual(st.fight.beat, gate.key);
-      assert.strictEqual(st.panels[gate.key].allOff, true, 'All off is kept');
-      assert.deepStrictEqual((await view(run)).panels, [], 'the players see nothing');
-      // and with the panel down (not up at all), Fight here still puts the place up as its own panel (#914)
-      await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'fightEnd', fight: st.fight.id })})`);
-      await page.evaluate(`window.RunSheetPage.dispatch(${q({ type: 'closePanel', group: gate.key })})`);
-      await settled(page);
-      await page.waitFor(`!!document.querySelector('#places [data-fplace="${GATE_NOTE}"]')`);
-      await tap(page, `#places [data-fplace="${GATE_NOTE}"]`);
-      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.fight && p.saved === "Saved" && p.pending === 0 && p; })()`);
-      const st2 = await serverState(run);
-      const up = Object.keys(st2.panels).filter((k) => st2.panels[k].open === true);
-      assert.strictEqual(up.length, 1, `one panel of its own: ${q(st2.panels)}`);
-      const v = await view(run);
-      assert.strictEqual(v.panels.length, 1);
-      assert.ok(v.panels[0].order, 'with the order');
-      assert.deepStrictEqual((await page.evaluate(PROBE)).errors || [], []);
     });
   });
 });
