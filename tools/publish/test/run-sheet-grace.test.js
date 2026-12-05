@@ -175,11 +175,12 @@ describe('the grace time (spec 5.8)', () => {
     assert.match(log(s, 60).get(R.PLACES_WENT), /\[\[The Gate\]\]/);
   });
 
-  it('a known place flashed 2 s stays plain words under Improvised beats; up 6 s it is linked', () => {
+  // changed on purpose by the final review (Important 1): flashed, the scene was never played, so it is not listed at all
+  it('a known place flashed 2 s is not under Improvised beats; up 6 s it is linked', () => {
     const key = model.placeKeys[YARD];
     const make = { type: 'improvise', key, title: 'The Chapel Yard', place: YARD, quiet: true };
     const flash = play([[0, make], [1, { type: 'openPanel', group: key, place: YARD }], [3, { type: 'closePanel', group: key }]]);
-    assert.strictEqual(log(flash, 60).get('Improvised beats'), '- The Chapel Yard');
+    assert.strictEqual(log(flash, 60).get('Improvised beats'), '');
     const stay = play([[0, make], [1, { type: 'openPanel', group: key, place: YARD }], [7, { type: 'closePanel', group: key }]]);
     assert.strictEqual(log(stay, 60).get('Improvised beats'), '- [[The Chapel Yard]]');
   });
@@ -363,5 +364,32 @@ describe('the grace time (spec 5.8)', () => {
       assert.deepStrictEqual([d.upPastGrace(PIC), d.upPastGrace(GATE.place), d.upPastGrace(h.note)], [false, false, false]);
       assert.ok(!went(R.tableLogBody(model, s, { linkFor, now: sec(141) })).includes('The Gate'));
     });
+  });
+});
+
+// Final review (Important 1): a scene typed or put up briefly is played only by the same test as any other: a visit, a
+// real fight, or its panel up past the grace time. Until then it is an idea, under Scenes made at the table, not saved.
+describe('an improvised scene counts as played only by the one test (final review, Important 1)', () => {
+  const typed = { type: 'sceneNew', id: 'ug', name: 'Untouched Gallery' };
+  it('a typed scene nobody visited, never up: not under Improvised beats; still under the unsaved scenes', () => {
+    const s = play([[0, typed]]);
+    const m = log(s, 60);
+    assert.deepStrictEqual(lines(m, 'Improvised beats'), []);
+    assert.match(m.get('Scenes made at the table, not saved') || '', /Untouched Gallery/);
+  });
+  it('up 2 s: not played; up 6 s: played', () => {
+    const flash = play([[0, typed], [1, { type: 'openPanel', group: 'pn-ug' }], [3, { type: 'closePanel', group: 'pn-ug' }]]);
+    assert.deepStrictEqual(lines(log(flash, 60), 'Improvised beats'), []);
+    const stay = play([[0, typed], [1, { type: 'openPanel', group: 'pn-ug' }], [8, { type: 'closePanel', group: 'pn-ug' }]]);
+    assert.deepStrictEqual(lines(log(stay, 60), 'Improvised beats'), ['- New place: Untouched Gallery']);
+  });
+  it('a PC moved there: played', () => {
+    const s = play([[0, typed], [1, { type: 'move', pc: ADA, to: { beat: 'pn-ug', spot: null, title: 'Untouched Gallery' } }]]);
+    assert.deepStrictEqual(lines(log(s, 60), 'Improvised beats'), ['- New place: Untouched Gallery']);
+  });
+  it('a known place flashed 2 s is not played', () => {
+    const key = model.placeKeys[YARD];
+    const flash = play([[0, { type: 'improvise', key, title: 'The Chapel Yard', place: YARD, quiet: true }], [1, { type: 'openPanel', group: key, place: YARD }], [3, { type: 'closePanel', group: key }]]);
+    assert.deepStrictEqual(lines(log(flash, 60), 'Improvised beats'), []);
   });
 });

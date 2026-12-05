@@ -179,11 +179,13 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   const shownEver = (state && state.shownEver) || {};
   const shown = (note) => Boolean(shownEver[note]) && d.upPastGrace(note);
   const fought = new Set([...(Array.isArray(state && state.fights) ? state.fights : []), ...(state && state.fight ? [state.fight] : [])].map((f) => f && f.beat));
-  // A scene made with "+ Make it a scene" (`tm-`) is an idea until it is played: it counts here only once a PC stood there,
-  // a fight was fought there, or its panel stayed on the players' screen the grace time. Until then it is only
-  // under Scenes made at the table, not saved; wrap-up reads this section as what happened.
+  // A scene made at the table, typed, from a thread or put up from Find, is an idea until it is played (final review,
+  // Important 1: the one test for every improvised scene, not only "+ Make it a scene"'s `tm-`): it counts here only once
+  // a PC stood there, a fight was fought there, or its panel stayed on the players' screen the grace time. Until then it
+  // is only under Scenes made at the table, not saved; wrap-up reads this section as what happened. An `i-` beat is the
+  // old GM page's own "Improvised beat" line, the GM's word that it happened.
   const grace = graceMs !== undefined ? graceMs : SHOW.GRACE_MS;
-  const played = (i) => !String(i.key).startsWith('tm-') || Boolean(visited[i.key]) || fought.has(i.key)
+  const played = (i) => String(i.key).startsWith('i-') || Boolean(visited[i.key]) || fought.has(i.key)
     || SHOW.stayedUp(state, i.key, now, grace);
   sec['Improvised beats'] = bullets(d.improvised.filter(played).map((i) => {
     if (i.newPlace) return `${NEW_PLACE} ${one(i.title)}`;
