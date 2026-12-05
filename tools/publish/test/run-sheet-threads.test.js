@@ -112,6 +112,29 @@ describe('the thread helpers', () => {
   });
 });
 
+// review fix: two notes with one file name in two folders; a thread linking one is in play only when that one was up
+describe('threads in play match notes by path', () => {
+  const PLACE_MILL = 'Locations/The Mill.md';
+  const NPC_MILL = 'Characters/NPCs/The Mill.md';
+  const th = (text) => ({ shared: [{ text, hidden: false, involves: [] }], pcs: [], dormant: [] });
+  const upOnly = (path) => ({ upPastGrace: (n) => n === path, candidates: [PLACE_MILL, NPC_MILL] });
+  const resolve = (t) => ({ 'The Mill': NPC_MILL, 'Locations/The Mill': PLACE_MILL, 'Characters/NPCs/The Mill': NPC_MILL }[t] || null);
+
+  it('a link with a folder names its note: the other note of that name up is not it', () => {
+    const t = th('Who owns [[Characters/NPCs/The Mill|the miller]]?');
+    assert.deepEqual(TH.inPlay(t, {}, upOnly(PLACE_MILL)), []);
+    assert.deepEqual(TH.inPlay(t, {}, upOnly(NPC_MILL)), ['Who owns [[Characters/NPCs/The Mill|the miller]]? (shared)']);
+  });
+
+  it('a bare link is the note the vault resolves it to, when the record knows the vault', () => {
+    const t = th('Who owns [[The Mill]]?');
+    assert.deepEqual(TH.inPlay(t, {}, { ...upOnly(PLACE_MILL), resolve }), []);
+    assert.deepEqual(TH.inPlay(t, {}, { ...upOnly(NPC_MILL), resolve }), ['Who owns [[The Mill]]? (shared)']);
+    // no vault (a page): by its name, as before
+    assert.deepEqual(TH.inPlay(t, {}, upOnly(PLACE_MILL)), ['Who owns [[The Mill]]? (shared)']);
+  });
+});
+
 describe('the threadMove action', () => {
   const fresh = () => RS.emptyState({ stateId: 's', session: model.session.index, plan: PLAN });
   it('an empty state has no moves', () => {

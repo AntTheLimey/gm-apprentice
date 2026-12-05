@@ -465,7 +465,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf }); } catch { backdropSeen = undefined; }
     // the campaign's threads as `/api/threads` last read them (spec 5.5: Threads in play tonight); none read yet, none passed
     const read = threads && threads.threads ? threads.threads : null;
-    return { linkFor: linkFor(idx), now: now().toISOString(), graceMs: graceMsNow(), backdropSeen, threads: read, ...(read ? {} : { threadsKept: threadsKeptOf(idx) }) };
+    return { linkFor: linkFor(idx), resolve: (t) => idx.resolve(t), now: now().toISOString(), graceMs: graceMsNow(), backdropSeen, threads: read, ...(read ? {} : { threadsKept: threadsKeptOf(idx) }) };
   }
   // The Threads in play tonight lines the Table Log holds, for a write whose threads could not be read (a restart whose
   // read failed keeps what an earlier read wrote). Only with a threads command: without one there was never a read.

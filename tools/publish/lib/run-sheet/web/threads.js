@@ -5,8 +5,8 @@
 // `threads` is the `threads` of `/api/threads` (session_context.py thread_data): { shared[{ text, hidden, party, involves[],
 // age, stale }], pcs[{ pc, name, threads[{ text, hidden, age, stale }] }], dormant[{ text, hidden, involves[], since }],
 // unlisted[] }. Its fields are uneven: no links (they are the `[[...]]` in the text), `involves` names PCs only (by their
-// link names), a PC's own threads have no `involves`. A thread is matched to notes by its links' last part, the note's
-// file stem, case folded: the page and the record have no vault index.
+// link names), a PC's own threads have no `involves`. On the page a thread is matched to notes by its links' last part,
+// the note's file stem, case folded (the page has no vault index); the record's inPlay matches by path (see there).
 //
 // `moves` is the state's `threadMoves`: { [id]: { list, text, move: 'close'|'park'|'wake', at } }, the GM's clicks,
 // written to the vault by wrap-up. Nothing here is ever on the players' screen: players.js never reads threads or moves.
@@ -129,7 +129,9 @@
   // "Threads in play tonight" (spec 5.5, the Table Log): one line per thread whose linked people or place stayed on the
   // players' screen past the grace time (`upPastGrace(note)`, derive's), or whose scene made with "+ Make it a scene"
   // (`tm-<id>`) did (`sceneUp(key)`). `candidates` are the note paths that may have been up. Wrap-up reads it as a hint.
-  function inPlay(threads, state, { upPastGrace, sceneUp, candidates = [] } = {}) {
+  // A link is matched by path (review fix: two notes may share a file name): one with a folder names its note (or the one
+  // whose path ends so); a bare one is the note `resolve(link)` gives (the vault's index, the server's), else its name.
+  function inPlay(threads, state, { upPastGrace, sceneUp, candidates = [], resolve = null } = {}) {
     const s = isObj(state) ? state : {};
     const lines = [];
     const seen = new Set();
@@ -144,12 +146,20 @@
     // a card's or the clock's scene says a thread already written (by its link, or as its own made scene) in other words:
     // one line, the thread's. Two threads are never folded into one: each is its own line, list and mark.
     const told = (text) => { const k = key(text); return Boolean(k) && said.some((x) => x && (x === k || x.includes(k) || k.includes(x))); };
-    const up = typeof upPastGrace === 'function' ? candidates.filter((n) => str(n) && upPastGrace(n)).map(stemOf) : [];
-    const upSet = new Set(up);
+    const up = typeof upPastGrace === 'function' ? candidates.filter((n) => str(n) && upPastGrace(n)) : [];
+    const upSet = new Set(up.map(stemOf));
+    const pathKey = (p) => fold(String(p).replace(/\.md$/i, ''));
+    const upPaths = up.map(pathKey);
+    const resolved = (l) => { if (typeof resolve !== 'function') return null; try { const p = resolve(l); return str(p) ? p : null; } catch { return null; } };
+    const linkUp = (l) => {
+      if (l.includes('/')) { const k = pathKey(l); return upPaths.some((p) => p === k || p.endsWith(`/${k}`)); }
+      const p = resolved(l);
+      return p ? upPaths.includes(pathKey(p)) : upSet.has(stemOf(l));
+    };
     const scenes = isObj(s.scenes) ? s.scenes : {};
     const madeUp = (id) => typeof sceneUp === 'function' && isObj(scenes[`tm-${id}`]) && sceneUp(`tm-${id}`);
     for (const it of itemsOf(threads)) {
-      if (madeUp(it.id) || linksOf(it.text).some((l) => upSet.has(stemOf(l)))) add(it.id, it.text, it.dormant ? DORMANT : it.list, it.hidden);
+      if (madeUp(it.id) || linksOf(it.text).some(linkUp)) add(it.id, it.text, it.dormant ? DORMANT : it.list, it.hidden);
     }
     // a card or the clock made into a scene, or a thread whose list was not read tonight
     const LIST = { card: 'the last wrap-up', clock: 'the clock' };
