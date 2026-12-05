@@ -88,11 +88,19 @@
   }
   function takeDown(key) { act({ type: 'sceneDown', key }); }
   // + on a place: a new scene there, made at the table, named after the place, selected at once. The players' screen
-  // knows a panel by a beat or an improvised place, so the scene is an improvised place too.
+  // knows a panel by a beat or an improvised place, so the scene is an improvised place too. A table scene already at that
+  // place under the place's own name (a PC put back there, say) is that scene again: two of the same name are one to the GM.
   function makeAt(place) {
     if (!place) return null;
-    const key = `t-${P.nextId()}`;
     const name = P.nameOf(place);
+    const same = Object.keys(S().scenes || {}).concat((S().improvised || []).map((i) => i.key))
+      .find((k) => madeOf(k) === 'table' && placeOf(k) === place && nameOf(k) === name);
+    if (same) {
+      if (!(S().improvised || []).some((i) => i.key === same)) P.dispatch({ type: 'improvise', key: same, title: name, place, quiet: true });
+      select(same);
+      return same;
+    }
+    const key = `t-${P.nextId()}`;
     P.dispatch({ type: 'improvise', key, title: name, place, quiet: true });
     // the scene holds its place from the start, so a rename and a save before ▶ keep it
     P.dispatch({ type: 'sceneSeed', key, made: 'table', place });

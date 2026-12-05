@@ -6,7 +6,8 @@
 // - the fight bar names a place nobody stands at by itself, never "— · The Gate" (D7)
 // - a text handout (no picture) in a scene goes up from its chip, as its name (D8)
 // - with no scenes, the middle says to type one (D9); Escape closes End of night (D9)
-// - "left at" names the most specific place, its button names the one PC it moves, one line at 1280 (D3)
+// - "left at" names the most specific place, its button names the one PC it moves, one line at 1280 (D3); the place
+//   typed after is the scene they stand in, never a second of the same name
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -151,6 +152,15 @@ describe('the cold drive\'s small defects on a night from the record (D3, D9)', 
       await page.key('Escape');
       await page.waitFor('document.getElementById("endPanel").hidden');
       assert.strictEqual(await page.evaluate('document.activeElement && document.activeElement.id'), 'endBtn');
+      // Put back, then the place typed in the box: the scene Pell stands in, never a second one of the same name
+      await tap(page, `${row} [data-crewback]`);
+      await settled(page);
+      const there = await page.evaluate(`window.StageCrew.standsAt(${q(PELL)})`);
+      assert.ok(there, 'Pell stands in a scene');
+      await SP.fill(page, '#sceneNew', 'The Salt Inn', { enter: true });
+      await settled(page);
+      assert.strictEqual(await page.evaluate('window.StageScenes.selected()'), there);
+      assert.deepStrictEqual((await playersView(run)).panels.map((p) => p.caption), ['The Salt Inn']);
       assert.deepStrictEqual((await page.evaluate(SP.PROBE)).errors, []);
     });
   });
