@@ -79,6 +79,8 @@ describe('the cold drive\'s small defects on a Plan night (D5, D6, D7, D8)', { s
       await settled(page);
       assert.match(await text(page, chip), /not placed/, 'up, still not on the players\' screen, and it says so');
       assert.ok(!JSON.stringify(await playersView(run)).includes('Lucan'));
+      // before the fight, the wolves the GM's chip shows at x3 are one tile with its number on the players' screen too
+      assert.deepStrictEqual((await playersView(run)).panels.flatMap((p) => p.people.map((x) => x.name)).filter((x) => /Frost Wolf/.test(x)), ['Frost Wolf ×3']);
       // D7: Fight here with nobody placed: the bar names the Gate alone
       await startFightHere(page, gate.key, { all: false });
       await page.waitFor('!!document.querySelector(".fin")');

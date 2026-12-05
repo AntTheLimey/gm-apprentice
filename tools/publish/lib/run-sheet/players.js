@@ -268,6 +268,14 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         if (n > 1) x.name = `${x.name} \u00d7${n}`;
       }
       for (const [base, n] of byName) if (n > 0 && !people.some((x) => x.name === base)) people.push({ name: n > 1 ? `${base} \u00d7${n}` : base, pic: null });
+    } else {
+      // before a fight, a face the GM set at x N in the scene (Stage Task 13) shows its number too: the GM's chip read
+      // "Frost Wolf x3", the players' tile "Frost Wolf" (cold drive)
+      const counts = (st.scenes && st.scenes[g.key] && st.scenes[g.key].counts) || {};
+      for (const x of people) {
+        const n = x.note ? Math.floor(Number(counts[x.note])) : 0;
+        if (n > 1) x.name = `${x.name} \u00d7${Math.min(n, 20)}`;
+      }
     }
     return {
       id: `p${i + 1}`,
