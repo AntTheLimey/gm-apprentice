@@ -883,7 +883,19 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           if (!connCache.has(idx)) connCache.set(idx, connectionsOf(idx));
           connections = connCache.get(idx)(p);
         } catch (err) { log(`run sheet: connections for ${p} could not be worked out (${String(err.message).split('\n')[0]})`); }
-        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm, p), html: toHtml(body, idx), connections });
+        // a person's own `location` field, read-only, as the note says it (it can be stale): "the note says: last at X"
+        let location = null;
+        if (['npc', 'pc', 'person', 'creature'].includes(String(fm.type || '').toLowerCase())) {
+          const raw = Array.isArray(fm.location) ? fm.location[0] : fm.location;
+          const said = raw == null ? '' : String(raw).trim();
+          const target = ((/\[\[([^\]|#]+)/.exec(said) || [])[1] || said).trim();
+          if (target) {
+            let at = null;
+            try { at = idx.resolve(target) || null; } catch { at = null; }
+            location = { path: at, name: at ? (idx.nameOf(at) || stemName(at)) : target };
+          }
+        }
+        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm, p), html: toHtml(body, idx), connections, location });
       },
     },
     {

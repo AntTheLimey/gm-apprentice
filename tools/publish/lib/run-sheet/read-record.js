@@ -243,8 +243,8 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
 
   let header;
   if (given.played) header = `${label}: played${shortDate(given.playDate) ? ` ${shortDate(given.playDate)}` : ''}, not wrapped up yet`;
-  else if (!wrapUp) header = `${label}, no Plan: there is no record yet`;
-  else header = `${label}, no Plan: built from ${afterSession.label}'s Wrap-Up`;
+  else if (!wrapUp) header = `${label}: from the record, none written yet`;
+  else header = `${label}: built from ${afterSession.label}'s Wrap-Up`;
 
   // Last time
   const recap = sectionText(wrapBody, 2, /^(?:narrative )?recap$/i);
