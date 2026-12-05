@@ -276,7 +276,11 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     };
   });
 
-  return { campaign: String(campaign || model.campaign || ''), layout: layoutOf(panels.length), panels };
+  // End of night's reminder (spec 5.7), only while the GM has one up: the model's own words for the id he pressed (a
+  // fixed paraphrase, or the House Rules' public Luck line), never the state's text, and nothing else of End of night
+  const rem = st.reminder && typeof st.reminder === 'object' && typeof st.reminder.id === 'string'
+    ? ((model.endOfNight && Array.isArray(model.endOfNight.reminders) ? model.endOfNight.reminders : []).find((r) => r && r.id === st.reminder.id) || null) : null;
+  return { campaign: String(campaign || model.campaign || ''), layout: layoutOf(panels.length), panels, ...(rem && typeof rem.text === 'string' && rem.text ? { reminder: { text: rem.text } } : {}) };
 
   // The running fight's order as the players know it (decision 7): ticked rows only, in the GM's order.
   function orderOf() {

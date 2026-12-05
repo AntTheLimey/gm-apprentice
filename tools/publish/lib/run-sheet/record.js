@@ -93,7 +93,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
 
   // Everyone left unplaced is "not placed", but only when someone was placed: a GM who touched
   // nothing gets a bare section, never a made-up "everyone at beat 1".
-  const anyPlaced = d.whereEnded.some((w) => w.status !== 'unplaced' || w.text);
+  const anyPlaced = d.whereEnded.some((w) => w.status !== 'unplaced' || w.text || w.note);
   sec['Last placed at the table'] = bullets(d.whereEnded.filter((w) => anyPlaced).map((w) => {
     let at;
     if (w.text) at = one(w.text);
@@ -101,7 +101,10 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     else if (w.status === 'gone') at = one(w.title);
     else if (w.place) at = `${placeLink(w.place)}${w.spotName ? ` (${one(w.spotName)})` : ''}`;
     else at = one(w.title);
-    return `${link(w.pc)}: ${at}`;
+    // End of night's words (spec 5.7): where the GM said, and his note, are the GM's word, which wrap-up writes as it is;
+    // the plain placing stays a hint
+    const words = [at, one(w.note)].filter(Boolean).join('; ');
+    return `${link(w.pc)}: ${words}${w.text || w.note ? " (the GM's word)" : ''}`;
   }));
 
   // The scenes on the players' screen when this was last written, and the GM's own Stop here mark if he made one.
@@ -254,7 +257,21 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   sec[VITALS] = rows.length ? `${vitalsHead(cols)}\n${rows.join('\n')}` : '';
 
   // Each non-empty line the GM typed is one bullet, so a typed `## ` never makes a section.
-  sec.Advancement = bullets(lf(d.advancement).split('\n').map((l) => l.trim()).filter(Boolean));
+  // End of night's award box (spec 5.7): the party's amount for every PC, a PC's own amount over it, one line a PC;
+  // an older state's typed text is kept below, a line a bullet
+  const award = d.award;
+  const awarded = [];
+  if (award) {
+    const unit = award.unit === 'cp' ? 'cp' : 'XP';
+    const byPc = award.byPc && typeof award.byPc === 'object' ? award.byPc : {};
+    const num = (v) => typeof v === 'number' && Number.isFinite(v);
+    const pcs = (model.pcs || []).map((p) => p.note);
+    for (const pc of [...pcs, ...Object.keys(byPc).filter((k) => !pcs.includes(k))]) {
+      const n = num(byPc[pc]) ? byPc[pc] : num(award.party) ? award.party : null;
+      if (n !== null) awarded.push(`${link(pc)}: ${n} ${unit}`);
+    }
+  }
+  sec.Advancement = bullets([...awarded, ...lf(d.advancement).split('\n').map((l) => l.trim()).filter(Boolean)]);
 
   return render(TABLE_LOG_SECTIONS.map((title) => ({ title, text: sec[title] || '' })));
 }
