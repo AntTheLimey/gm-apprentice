@@ -95,7 +95,9 @@
     try {
       displayOnly();
       try { applyLook(m, v.look); } catch (e) { errors.push(String(e)); }
-      // his ship's button: theirs too, once per press
+      // his ship's button: theirs too, once per press; his count starts again at 0 when his page reloads, and the next
+      // press must still be mirrored (review r4)
+      if (typeof v.crew === 'number' && v.crew < crewSeen) crewSeen = v.crew;
       if (typeof v.crew === 'number' && v.crew > crewSeen) {
         crewSeen = v.crew;
         if (v.follow) {
