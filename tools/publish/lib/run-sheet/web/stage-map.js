@@ -207,8 +207,24 @@
       const v = { mode: m.mode(), current: typeof m.current === 'function' ? m.current() : null, pos: cam.pos, target: cam.target, pick: pickNow, crew: crewN };
       if (typeof m.camera.fov === 'number') v.fov = Math.round(m.camera.fov * 100) / 100;
       if (follow) v.follow = true;
+      const look = lookNow(f.contentDocument, m);
+      if (look) v.look = look;
       return v;
     } catch (e) { return null; }
+  }
+  // his map's display settings (its own controls, and its timeline's step): the players' map matches them. Never the
+  // Keeper layer (#lock): it is not read.
+  const TOGGLE_IDS = { traffic: 'traffic', labels: 'labelsOn', orbits: 'orbitsOn', trail: 'trailOn', zoom: 'zoomOn', fog: 'fogOn', heat: 'heatOn' };
+  function lookNow(d, m) {
+    if (!d) return null;
+    const out = {};
+    const skin = d.querySelector('#skin');
+    if (skin && skin.value) out.skin = skin.value;
+    for (const [k, id] of Object.entries(TOGGLE_IDS)) { const b = d.getElementById(id); if (b && b.type === 'checkbox') out[k] = b.checked; }
+    const sp = d.getElementById('speed');
+    if (sp && sp.value !== '' && Number.isInteger(Number(sp.value))) out.speed = Number(sp.value);
+    if (typeof m.horizon === 'function') { const h = m.horizon(); out.hz = Number.isInteger(h) ? h : null; }
+    return Object.keys(out).length ? out : null;
   }
   function sync() {
     const up = isUp();

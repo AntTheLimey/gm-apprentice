@@ -63,6 +63,7 @@
       mapBox.id = 'mapUp';
       mapBox.innerHTML = '<iframe id="mapFrame" title="Map" src="/players/map"></iframe>';
       document.body.append(mapBox);
+      mapBox.querySelector('iframe').addEventListener('load', displayOnly);
     }
     if (mapBox) { if (up && mapBox.hidden) snap = true; mapBox.hidden = !up; }
     if (up) followMap();
@@ -92,6 +93,8 @@
     mapBusy = true;
     const v = goal;
     try {
+      displayOnly();
+      try { applyLook(m, v.look); } catch (e) { errors.push(String(e)); }
       // his ship's button: theirs too, once per press
       if (typeof v.crew === 'number' && v.crew > crewSeen) {
         crewSeen = v.crew;
@@ -109,6 +112,42 @@
     } catch (e) { errors.push(String(e)); }
     mapBusy = false;
     if (goal !== v) followMap();
+  }
+  // Their screen is a display, not a control: the map's own controls, help, legend, timeline, ship button and Keeper
+  // toggle are hidden, and nothing on it takes a click; the map and its right-hand panel's words stay.
+  const DISPLAY_ONLY = '#help, #legend, #controls, #timeline, #findcrew, #lock, #keyin, #hint, #tip, #panel .back, #panel a.btn, #panel .linkbtn { display: none !important; }'
+    + ' html, body, body * { pointer-events: none !important; }';
+  function displayOnly() {
+    let d = null;
+    try { d = mapBox.querySelector('iframe').contentDocument; } catch (e) { d = null; }
+    if (!d || !d.head || d.getElementById('playersDisplayOnly')) return;
+    const st = d.createElement('style');
+    st.id = 'playersDisplayOnly';
+    st.textContent = DISPLAY_ONLY;
+    d.head.append(st);
+  }
+  // the GM's display settings: set on their map's own controls, each with the event the map listens for (never the Keeper
+  // layer), and the timeline's step by the map's setHorizon
+  const TOGGLE_IDS = { traffic: 'traffic', labels: 'labelsOn', orbits: 'orbitsOn', trail: 'trailOn', zoom: 'zoomOn', fog: 'fogOn', heat: 'heatOn' };
+  function applyLook(m, look) {
+    if (!look) return;
+    const w = mapBox.querySelector('iframe').contentWindow;
+    const d = w.document;
+    const skin = d.getElementById('skin');
+    if (skin && typeof look.skin === 'string' && skin.value !== look.skin && [...skin.options].some((o) => o.value === look.skin)) {
+      skin.value = look.skin;
+      skin.dispatchEvent(new w.Event('change', { bubbles: true }));
+    }
+    for (const [k, id] of Object.entries(TOGGLE_IDS)) {
+      const b = d.getElementById(id);
+      if (b && typeof look[k] === 'boolean' && b.checked !== look[k]) { b.checked = look[k]; b.dispatchEvent(new w.Event('change', { bubbles: true })); }
+    }
+    const sp = d.getElementById('speed');
+    if (sp && Number.isInteger(look.speed) && Number(sp.value) !== look.speed) { sp.value = String(look.speed); sp.dispatchEvent(new w.Event('input', { bubbles: true })); }
+    if ('hz' in look && typeof m.setHorizon === 'function' && typeof m.horizon === 'function') {
+      const want = look.hz === null ? Infinity : look.hz;
+      if (m.horizon() !== want) m.setHorizon(look.hz);
+    }
   }
   const here = (m, v) => (v.mode === 'system' ? m.current() === v.current : m.mode() === 'sector');
   // the GM's pick, as their own map would show it: never a camera flight (the camera is his)

@@ -10,6 +10,8 @@
 <div id="side">
   <div id="picks"><button id="findcrew" type="button">◆ Albatross</button><button type="button" data-ent="Vega">Vega</button><button type="button" data-ent="Secret Base">Secret Base</button><button type="button" data-ent="Nowhere">Nowhere</button><button type="button" data-ship="Ghost Ship">Ghost Ship</button><button type="button" data-fly="Secret Base">Fly to Secret Base</button></div>
   <div id="panel"></div>
+  <div id="help">Drag to orbit</div>
+  <div id="controls"><select id="skin"><option value="holo">Holo</option><option value="chart">Chart</option></select><input id="fogOn" type="checkbox" checked><input id="speed" type="range" min="-2" max="3" step="1" value="0"><button id="lock" type="button">Keeper</button></div>
 </div>
 <script>
 (function () {
@@ -46,7 +48,15 @@
     await new Promise((r) => setTimeout(r, 300));
     controls.enabled = true;
   }
-  window.__map = { camera, controls, ships, onPick, mode: () => mode, current: () => current, enterSystem, toSector, picks, crewGo: () => crewGo };
+  // the display settings, as the star map keeps them (each control's own event), and the timeline's step
+  const looks = [];
+  document.getElementById('skin').addEventListener('change', (e) => looks.push('skin:' + e.target.value));
+  document.getElementById('fogOn').addEventListener('change', (e) => looks.push('fog:' + e.target.checked));
+  document.getElementById('speed').addEventListener('input', (e) => looks.push('speed:' + e.target.value));
+  let HZ = Infinity;
+  const setHorizon = (n) => { HZ = n == null ? Infinity : n; looks.push('hz:' + n); };
+  document.getElementById('controls').addEventListener('dblclick', () => setHorizon(HZ === Infinity ? 3 : null));
+  window.__map = { looks, setHorizon, horizon: () => HZ, camera, controls, ships, onPick, mode: () => mode, current: () => current, enterSystem, toSector, picks, crewGo: () => crewGo };
   // a click pans the camera one step along x, as a drag would (the tests' real input)
   document.getElementById('pan').addEventListener('click', () => { camera.position.x += 1; controls.target.x += 1; controls.update(); show(); });
   document.getElementById('picks').addEventListener('click', (e) => {

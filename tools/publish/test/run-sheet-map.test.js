@@ -261,6 +261,11 @@ describe('the players\' map follows the GM\'s', () => {
     assert.strictEqual(cleanView({ ...view(), pick: { type: 'keeper', name: 'x' } }).pick, null);
     assert.strictEqual(cleanView({ ...view(), pick: { type: 'ent' } }).pick, null);
     assert.strictEqual(cleanView({ ...view(), fov: 'wide', crew: -1, follow: 'yes' }).fov, undefined);
+    // the display settings: skin, toggles, speed, the timeline's step; never the Keeper layer or anything else
+    assert.deepStrictEqual(cleanView({ ...view(), look: { skin: 'chart', fog: false, labels: true, speed: 2, hz: 7, keeper: true, lock: 'open', skinHtml: '<b>' } }).look,
+      { skin: 'chart', fog: false, labels: true, speed: 2, hz: 7 });
+    assert.strictEqual(cleanView({ ...view(), look: { skin: '<script>', speed: 9, hz: -1, fog: 'no' } }).look, undefined);
+    assert.deepStrictEqual(cleanView({ ...view(), look: { hz: null } }).look, { hz: null });
   });
 
   it('a name passes only when the players\' copy names it whole ("Kess" is not "Kessler")', async () => {

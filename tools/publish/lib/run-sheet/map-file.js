@@ -62,6 +62,18 @@ function cleanPick(p) {
   const name = aName(p.name);
   return name ? { type: p.type, name } : null;
 }
+// The GM's display settings on his map, for the players' to match: the skin, the display toggles, the speed and the
+// timeline's step (the horizon: a session number, or null for now). Never the Keeper layer.
+const TOGGLES = ['traffic', 'labels', 'orbits', 'trail', 'zoom', 'fog', 'heat'];
+function cleanLook(l) {
+  if (!l || typeof l !== 'object') return null;
+  const out = {};
+  if (typeof l.skin === 'string' && /^[a-z][\w-]{0,30}$/i.test(l.skin)) out.skin = l.skin;
+  for (const k of TOGGLES) if (typeof l[k] === 'boolean') out[k] = l[k];
+  if (Number.isInteger(l.speed) && l.speed >= -2 && l.speed <= 3) out.speed = l.speed;
+  if (l.hz === null || (Number.isInteger(l.hz) && l.hz >= 0 && l.hz < 1e4)) out.hz = l.hz;
+  return Object.keys(out).length ? out : null;
+}
 function cleanView(v) {
   if (!v || typeof v !== 'object') return null;
   const mode = v.mode === 'system' || v.mode === 'sector' ? v.mode : null;
@@ -74,6 +86,8 @@ function cleanView(v) {
   if (v.pick !== undefined) out.pick = cleanPick(v.pick);
   if (Number.isInteger(v.crew) && v.crew >= 0 && v.crew < 1e6) out.crew = v.crew;
   if (v.follow === true) out.follow = true;
+  const look = cleanLook(v.look);
+  if (look) out.look = look;
   return out;
 }
 

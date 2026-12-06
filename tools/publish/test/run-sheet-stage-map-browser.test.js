@@ -176,6 +176,33 @@ describe('the Map', { skip: browserSkip() }, () => {
     });
   });
 
+  it('the players\' map is a display: none of its own controls; the GM\'s skin, toggles, speed and timeline step reach it', async () => {
+    const run = await start(true);
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      const players = await page.newTab(`${run.base}/players?probe=1`);
+      await tap(page, '#mMap');
+      await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "gm"; })()`);
+      await tap(page, '#mapShow');
+      await players.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "players" && f.shown; })()`);
+      const pmWait = (expr) => players.waitFor(`(() => { const w = document.querySelector('#mapFrame').contentWindow; const m = w && w.__map; const d = w && w.document; return !!m && (${expr}); })()`);
+      // their copy's controls, help and Keeper toggle are gone, nothing takes a click; the panel's words stay
+      await pmWait(`['#controls', '#help', '#lock', '#findcrew'].every((s) => w.getComputedStyle(d.querySelector(s)).display === 'none')
+        && w.getComputedStyle(d.querySelector('#panel')).display !== 'none' && w.getComputedStyle(d.body).pointerEvents === 'none'`);
+      // the GM's fog toggle (a real click), his skin and speed (set as his controls would be) and a timeline step
+      await clickInFrame(page, '#mapFrame', '#fogOn');
+      await page.evaluate(`(() => { const w = document.querySelector('#mapFrame').contentWindow; const d = w.document;
+        d.getElementById('skin').value = 'chart'; d.getElementById('skin').dispatchEvent(new w.Event('change'));
+        d.getElementById('speed').value = '2'; d.getElementById('speed').dispatchEvent(new w.Event('input'));
+        w.__map.setHorizon(3); })()`);
+      await pmWait('["fog:false", "skin:chart", "speed:2", "hz:3"].every((x) => m.looks.includes(x)) && m.horizon() === 3 && d.getElementById("skin").value === "chart"');
+      // back to now
+      await page.evaluate('document.querySelector("#mapFrame").contentWindow.__map.setHorizon(null)');
+      await pmWait('m.horizon() === Infinity');
+    });
+  });
+
   it('no Map in the vault: no Map button', async () => {
     const run = await start(false);
     await withPage({ width: 1449, height: 900 }, async (page) => {
