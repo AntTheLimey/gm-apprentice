@@ -63,39 +63,138 @@
       mapBox.id = 'mapUp';
       mapBox.innerHTML = '<iframe id="mapFrame" title="Map" src="/players/map"></iframe>';
       document.body.append(mapBox);
+      mapBox.querySelector('iframe').addEventListener('load', displayOnly);
     }
-    if (mapBox) mapBox.hidden = !up;
+    if (mapBox) { if (up && mapBox.hidden) snap = true; mapBox.hidden = !up; }
     if (up) followMap();
   }
 
-  // The GM's map's view while it is up (the stream's `map`): the players' map goes where his is, by the map's own
-  // navigation (enterSystem / toSector), then its camera. A system their copy does not have fails quietly there and they
-  // stay where they were; a map without window.__map is shown, never moved. One view at a time, the newest kept.
-  let mapView = null;
+  // The GM's map's view while it is up (the stream's `map`). The players' map goes where his is by the map's own navigation
+  // (enterSystem / toSector), shows what he picked (the map's own onPick, with that ref: their copy draws its own panel),
+  // and its camera eases toward his every frame (their own mouse is off meanwhile, so its damping never fights the GM).
+  // His ship's button presses theirs (their copy plays the ship's leg itself, and its camera follows their own ship until he
+  // takes the camera back). A system their copy does not have fails quietly there and they stay where they were; a map
+  // without window.__map is shown, never moved.
+  let goal = null;      // the newest view
   let mapBusy = false;
   let mapWait = 0;
+  let snap = true;      // the next frame jumps straight to the goal (a new system, a first view)
+  let crewSeen = 0;
+  let pickSeen = '';
+  const frameMap = () => {
+    const f = mapBox && mapBox.querySelector('iframe');
+    try { return f && f.contentWindow ? f.contentWindow.__map || null : null; } catch (e) { return null; }
+  };
+  const usable = (m) => Boolean(m && m.camera && m.controls && typeof m.mode === 'function');
   async function followMap() {
-    if (mapBusy || !mapView || !mapBox || mapBox.hidden) return;
-    const f = mapBox.querySelector('iframe');
-    let m = null;
-    try { m = f.contentWindow ? f.contentWindow.__map : null; } catch (e) { m = null; }
-    if (!m || !m.camera || !m.controls || typeof m.mode !== 'function') { clearTimeout(mapWait); mapWait = setTimeout(followMap, 500); return; }
+    if (mapBusy || !goal || !mapBox || mapBox.hidden) return;
+    const m = frameMap();
+    if (!usable(m)) { clearTimeout(mapWait); mapWait = setTimeout(followMap, 500); return; }
     mapBusy = true;
-    const v = mapView;
-    mapView = null;
+    const v = goal;
     try {
-      if (v.mode === 'system' && v.current && m.current() !== v.current && typeof m.enterSystem === 'function') await m.enterSystem(v.current);
-      else if (v.mode === 'sector' && m.mode() !== 'sector' && typeof m.toSector === 'function') await m.toSector();
-      const there = v.mode === 'system' ? m.current() === v.current : m.mode() === 'sector';
-      if (there) {
-        m.camera.position.set(v.pos.x, v.pos.y, v.pos.z);
-        m.controls.target.set(v.target.x, v.target.y, v.target.z);
-        if (typeof m.controls.update === 'function') m.controls.update();
+      displayOnly();
+      try { applyLook(m, v.look); } catch (e) { errors.push(String(e)); }
+      // his ship's button: theirs too, once per press
+      if (typeof v.crew === 'number' && v.crew > crewSeen) {
+        crewSeen = v.crew;
+        if (v.follow) {
+          const b = mapBox.querySelector('iframe').contentDocument.querySelector('#findcrew');
+          if (b) { b.click(); pickSeen = JSON.stringify(v.pick || null); }
+        }
+      }
+      if (!v.follow) {
+        if (v.mode === 'system' && v.current && m.current() !== v.current && typeof m.enterSystem === 'function') { await m.enterSystem(v.current); snap = true; }
+        else if (v.mode === 'sector' && m.mode() !== 'sector' && typeof m.toSector === 'function') { await m.toSector(); snap = true; }
+        const pk = JSON.stringify(v.pick || null);
+        if (v.pick !== undefined && pk !== pickSeen && here(m, v)) { pickSeen = pk; showPick(m, v.pick); }
       }
     } catch (e) { errors.push(String(e)); }
     mapBusy = false;
-    if (mapView) followMap();
+    if (goal !== v) followMap();
   }
+  // Their screen is a display, not a control: the map's own controls, help, legend, timeline, ship button and Keeper
+  // toggle are hidden, and nothing on it takes a click; the map and its right-hand panel's words stay.
+  const DISPLAY_ONLY = '#help, #legend, #controls, #timeline, #findcrew, #lock, #keyin, #hint, #tip, #panel .back, #panel a.btn, #panel .linkbtn { display: none !important; }'
+    + ' html, body, body * { pointer-events: none !important; }';
+  function displayOnly() {
+    let d = null;
+    try { d = mapBox.querySelector('iframe').contentDocument; } catch (e) { d = null; }
+    if (!d || !d.head || d.getElementById('playersDisplayOnly')) return;
+    const st = d.createElement('style');
+    st.id = 'playersDisplayOnly';
+    st.textContent = DISPLAY_ONLY;
+    d.head.append(st);
+  }
+  // the GM's display settings: set on their map's own controls, each with the event the map listens for (never the Keeper
+  // layer), and the timeline's step by the map's setHorizon
+  const TOGGLE_IDS = { traffic: 'traffic', labels: 'labelsOn', orbits: 'orbitsOn', trail: 'trailOn', zoom: 'zoomOn', fog: 'fogOn', heat: 'heatOn' };
+  function applyLook(m, look) {
+    if (!look) return;
+    const w = mapBox.querySelector('iframe').contentWindow;
+    const d = w.document;
+    const skin = d.getElementById('skin');
+    if (skin && typeof look.skin === 'string' && skin.value !== look.skin && [...skin.options].some((o) => o.value === look.skin)) {
+      skin.value = look.skin;
+      skin.dispatchEvent(new w.Event('change', { bubbles: true }));
+    }
+    for (const [k, id] of Object.entries(TOGGLE_IDS)) {
+      const b = d.getElementById(id);
+      if (b && typeof look[k] === 'boolean' && b.checked !== look[k]) { b.checked = look[k]; b.dispatchEvent(new w.Event('change', { bubbles: true })); }
+    }
+    const sp = d.getElementById('speed');
+    if (sp && Number.isInteger(look.speed) && Number(sp.value) !== look.speed) { sp.value = String(look.speed); sp.dispatchEvent(new w.Event('input', { bubbles: true })); }
+    if ('hz' in look && typeof m.setHorizon === 'function' && typeof m.horizon === 'function') {
+      const want = look.hz === null ? Infinity : look.hz;
+      if (m.horizon() !== want) m.setHorizon(look.hz);
+    }
+  }
+  const here = (m, v) => (v.mode === 'system' ? m.current() === v.current : m.mode() === 'sector');
+  // the GM's pick, as their own map would show it: never a camera flight (the camera is his)
+  function showPick(m, p) {
+    if (typeof m.onPick !== 'function') return;
+    if (!p) return;
+    if (p.type === 'ent' || p.type === 'route') m.onPick({ type: p.type, name: p.name }, false, false);
+    else if (p.type === 'voyage') m.onPick({ type: 'voyage' }, false, false);
+    else if (p.type === 'ship') {
+      const s = (m.ships || []).find((x) => x && x.name === p.name);
+      if (s) m.onPick({ type: 'ship', id: s.id }, false, false);
+    } else if (p.type === 'none' && m.mode() === 'sector') {
+      // the sector's own panel: the map's Escape puts it back (in a system, Escape would leave the system)
+      const w = mapBox.querySelector('iframe').contentWindow;
+      w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    }
+  }
+  // every frame: ease the camera toward the GM's (a third of the way), snapping when close or on a new system
+  const EASE = 0.3;
+  const EPS = 1e-3;
+  function ease() {
+    requestAnimationFrame(ease);
+    const v = goal;
+    if (!v || !mapBox || mapBox.hidden || mapBusy || v.follow) return;
+    const m = frameMap();
+    if (!usable(m) || !here(m, v)) return;
+    const c = m.camera.position;
+    const t = m.controls.target;
+    m.controls.enabled = false; // their mouse and its damping are off while the GM drives
+    const k = snap ? 1 : EASE;
+    snap = false;
+    let far = 0;
+    for (const [a, b] of [[c, v.pos], [t, v.target]]) {
+      const nx = a.x + (b.x - a.x) * k;
+      const ny = a.y + (b.y - a.y) * k;
+      const nz = a.z + (b.z - a.z) * k;
+      far = Math.max(far, Math.abs(b.x - nx), Math.abs(b.y - ny), Math.abs(b.z - nz));
+      a.set(nx, ny, nz);
+    }
+    if (far < EPS) { c.set(v.pos.x, v.pos.y, v.pos.z); t.set(v.target.x, v.target.y, v.target.z); }
+    if (typeof v.fov === 'number' && typeof m.camera.fov === 'number' && m.camera.fov !== v.fov) {
+      m.camera.fov = v.fov;
+      if (typeof m.camera.updateProjectionMatrix === 'function') m.camera.updateProjectionMatrix();
+    }
+    if (typeof m.controls.update === 'function') m.controls.update();
+  }
+  requestAnimationFrame(ease);
 
   function draw(next) {
     view = next;
@@ -126,7 +225,7 @@
       try { draw(JSON.parse(ev.data)); setOffline(false); } catch (e) { errors.push(String(e)); }
     });
     es.addEventListener('map', (ev) => {
-      try { mapView = JSON.parse(ev.data); } catch (e) { errors.push(String(e)); return; }
+      try { goal = JSON.parse(ev.data); } catch (e) { errors.push(String(e)); return; }
       followMap();
     });
     es.addEventListener('error', () => setOffline(true));

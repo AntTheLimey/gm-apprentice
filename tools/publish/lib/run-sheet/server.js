@@ -54,7 +54,7 @@ const SHOW = require('./web/show');
 const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
 const { readSettings } = require('../settings/read');
-const { readMapSetting, mapFileOf, cleanView, CSP_MAP } = require('./map-file');
+const { readMapSetting, mapFileOf, cleanView, namesWhole, CSP_MAP } = require('./map-file');
 const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
 const { SITE_TOOL_FROM } = require('./side-colours');
 const os = require('node:os');
@@ -803,7 +803,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (!real) return false;
     const mtime = fs.statSync(real).mtimeMs;
     if (mapSync.file !== real || mapSync.mtime !== mtime) Object.assign(mapSync, { file: real, mtime, text: fs.readFileSync(real, 'utf8') });
-    return mapSync.text.includes(name);
+    return namesWhole(mapSync.text, name);
   }
   function takeMapView(v) {
     const m = mapNow();
@@ -811,6 +811,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const view = cleanView(v);
     if (!view || (view.mode === 'system' && !view.current)) return false;
     if (view.current && !playersNames(m, view.current)) return false;
+    // a pick the players' copy has no name for (a GM-only place, ship or lane): the whole view waits, so neither its name
+    // nor the camera on it reaches them; their map and panel stay as they were
+    if (view.pick && view.pick.name && !playersNames(m, view.pick.name)) return false;
     const text = JSON.stringify(view);
     if (text === mapSync.json) return true;
     mapSync.view = view;
@@ -821,7 +824,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   function sendMap(res, which) {
     const m = mapNow();
     const rel = m ? (which === 'gm' ? m.gm || m.players : m.players) : null;
-    const real = rel ? mapFileOf(vaultRoot, rel, fs) : null;
+    let real = rel ? mapFileOf(vaultRoot, rel, fs) : null;
+    // the players' copy set to the very file the GM's is (by another name or a link): a misconfig never serves the GM's
+    if (real && which === 'players' && m.gm && mapFileOf(vaultRoot, m.gm, fs) === real) {
+      log(`run sheet: the players' map ${rel} is the GM's map file; it was not served to the players.`);
+      real = null;
+      plain(res, 404, 'Not found');
+      return;
+    }
     if (!real) {
       if (rel) log(`run sheet: the map ${rel} was not served (not an .html file inside the vault).`);
       plain(res, 404, 'Not found');
@@ -973,6 +983,23 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     },
     // the Map: whether there is one, its button's name and whether the GM has a copy of his own (never a path)
     { method: 'GET', path: '/api/map', handle: (req, res) => { const m = mapNow(); json(res, 200, { map: m ? { label: m.label, gm: Boolean(m.gm) } : null }); } },
+    // a map's "Open note" link (obsidian://open?...&file=Locations/X, a vault path without .md): the note it names, as the
+    // GM page's notes are keyed ({ path }), or 404 when the vault has no such note (GM only: outside /api/players/)
+    {
+      method: 'GET',
+      path: '/api/note/find',
+      handle: (req, res, u) => {
+        const f = String(u.query.get('file') || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
+        const idx = indexNow();
+        let p = null;
+        if (f) {
+          for (const c of [f, `${f}.md`]) if (!p && idx.has(c)) p = c;
+          if (!p) { try { p = idx.resolve(f.replace(/\.md$/i, '')) || idx.resolve(f.replace(/\.md$/i, '').split('/').pop()) || null; } catch { p = null; } }
+        }
+        if (p && idx.has(p)) json(res, 200, { path: p });
+        else json(res, 404, { error: 'no such note' });
+      },
+    },
     // the GM page's Map mode: outside /players/, so the players' door never passes it
     { method: 'GET', path: '/map/gm', handle: (req, res) => sendMap(res, 'gm') },
     // the GM's map's view, for the players' map to follow while it is up (GM only: outside /api/players/)
