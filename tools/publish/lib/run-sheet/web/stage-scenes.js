@@ -65,15 +65,23 @@
   // re-adds nobody, and an empty package still makes the entry), hidden people hidden as they arrive. Every edit sends
   // it first. A planned person with no note stays out: a name is not a path.
   const notes = (m) => (m.people || []).map((p) => p.note).filter(Boolean);
-  function seed(key) {
+  function seed(key) { for (const a of seedActions(key)) P.dispatch(a); }
+  // SKETCH (mid/opt): the actions ▶ would send, for the players' view as it would be (StageScreen)
+  function asIf(key) {
+    const place = placeOf(key);
+    return seedActions(key).concat({ type: 'sceneUp', key, made: madeOf(key), companions: (M().companions || []).map((c) => c.note), ...(place ? { place } : {}) });
+  }
+  function seedActions(key) {
+    const out = [];
     const m = modelScene(key);
-    if (!m) return;
+    if (!m) return out;
     const fresh = !stateScene(key);
     // a carried-over scene (`sn-`) sends its name too: the state holds no other copy of it (cold drive D2)
-    P.dispatch({ type: 'sceneSeed', key, made: m.made === 'table' ? 'table' : 'prep', ...(/^sn-/.test(key) && m.name ? { name: m.name } : {}), people: notes(m), hidden: (m.hidden || []).slice(),
+    out.push({ type: 'sceneSeed', key, made: m.made === 'table' ? 'table' : 'prep', ...(/^sn-/.test(key) && m.name ? { name: m.name } : {}), people: notes(m), hidden: (m.hidden || []).slice(),
       things: [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []).filter((x) => typeof x === 'string'))], backdrop: m.backdrop || null, ...(m.place ? { place: m.place } : {}), ...(m.savedTo ? { savedTo: m.savedTo } : {}) });
     // a face's planned count (x N) rides along only on the first seed, so another tab's change is never undone
-    if (fresh) for (const x of m.people || []) if (x.note && x.count > 1) P.dispatch({ type: 'sceneCount', key, note: x.note, n: x.count, made: m.made === 'table' ? 'table' : 'prep' });
+    if (fresh) for (const x of m.people || []) if (x.note && x.count > 1) out.push({ type: 'sceneCount', key, note: x.note, n: x.count, made: m.made === 'table' ? 'table' : 'prep' });
+    return out;
   }
   // Every scene edit goes through here (Tasks 11 and 12 too): the seed first, then the edit.
   function act(a) {
@@ -307,5 +315,5 @@
     },
   });
   P.selected = () => UI.sel;
-  window.StageScenes = { pointGroups, openPoints, noneWords, selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, onScreen, seed, act, putUp, takeDown, makeAt, newScene, remove, rename, startRename, model: modelScene, scene: stateScene };
+  window.StageScenes = { asIf, pointGroups, openPoints, noneWords, selected: () => UI.sel, select, name: nameOf, place: placeOf, made: madeOf, isUp, onScreen, seed, act, putUp, takeDown, makeAt, newScene, remove, rename, startRename, model: modelScene, scene: stateScene };
 }());

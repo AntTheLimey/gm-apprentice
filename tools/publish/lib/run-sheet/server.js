@@ -1130,6 +1130,28 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       },
     },
     {
+      // SKETCH (mid/opt): the players' view as it would be after the GM page's own actions (its ▶), worked out on a copy
+      // of the state by the one reducer and the one players' view, never saved. `at` is the panel of `key` in it (-1: none),
+      // `keys` every panel's scene, `pics` the pictures by the ids the view names them with (the GM page shows them).
+      method: 'GET',
+      path: '/api/players/asif',
+      handle: (req, res, u) => {
+        let actions;
+        try { actions = JSON.parse(u.query.get('a') || '[]'); } catch { json(res, 400, { error: 'bad actions' }); return; }
+        if (!Array.isArray(actions)) { json(res, 400, { error: 'bad actions' }); return; }
+        const key = u.query.get('key') || '';
+        const pics = {};
+        const model = lastModel || loadModel().model;
+        const at = new Date().toISOString();
+        let s = store.get().state;
+        actions.forEach((a, i) => { s = reduce(s, { ...a, id: `asif-${i}-${Date.now()}` }, at, at); });
+        const picId = (p) => { const id = crypto.createHash('sha256').update(`asif\n${p}`).digest('hex').slice(0, 20); pics[id] = p; return id; };
+        const view = buildPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf });
+        const keys = SHOW.visibleGroups(model, s, { fightGroupKeys: require('./web/fight-math').fightGroupKeys }).groups.map((g) => g.key);
+        json(res, 200, { view, pics, keys, at: keys.indexOf(key) });
+      },
+    },
+    {
       method: 'GET',
       path: '/api/players/events',
       handle: (req, res) => {

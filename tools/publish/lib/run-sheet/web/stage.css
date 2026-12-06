@@ -247,3 +247,7 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
   .grid3 > .middle { grid-column: 2; grid-row: 1; }
   .grid3 > .right { grid-column: 3; grid-row: 1; }
 }
+
+/* SKETCH (mid/opt): the players' screen, small, by their own page's renderer */
+.scrbox { position: relative; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); background: #0d1117; flex: none; }
+.scrbox iframe { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; border: 0; transform-origin: 0 0; }

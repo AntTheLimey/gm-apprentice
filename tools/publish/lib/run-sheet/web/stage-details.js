@@ -436,7 +436,8 @@
     else {
       const v = view(key);
       const current = v.pictureOff ? null : v.backdrop || v.place || null;
-      h = header(v) + (v.up ? '' : preview(v, current)) + behindRow(v, current) + whosHere(v) + pointsHtml(v) + threadsHtml(v) + prepText(v)
+      // SKETCH (mid/opt A): the middle-top draws the scene as it will go up, so no second preview here
+      h = header(v) + behindRow(v, current) + whosHere(v) + pointsHtml(v) + threadsHtml(v) + prepText(v)
         + treasureBlock(v) + gmNotesBlock(v) + notesBlock(v);
     }
     if (el.dataset.drawn === h) return;
