@@ -81,6 +81,19 @@ describe('run sheet note index', () => {
     for (const d of ['A', 'B', 'Old']) assert.strictEqual(idx.resolve(`Dup/${d}/Twin`), `Dup/${d}/Twin.md`);
   });
 
+  it('a shared name is ambiguous in any letter case, as a link is followed', () => {
+    const dir = copy();
+    for (const d of ['Dup/A', 'Dup/B']) {
+      fs.mkdirSync(path.join(dir, d), { recursive: true });
+      fs.writeFileSync(path.join(dir, d, 'Quay.md'), '---\ntype: location\n---\n');
+    }
+    const idx = buildIndex(dir);
+    assert.strictEqual(idx.resolve('quay'), null);
+    assert.strictEqual(idx.isAmbiguous('quay'), true);
+    assert.strictEqual(idx.isAmbiguous('QUAY'), true);
+    assert.strictEqual(idx.linkProblem('quay').kind, 'ambiguous-link');
+  });
+
   it('left-out folders are skipped', () => {
     const dir = copy();
     for (const d of ['_archive', '_Templates', '_midwife', '_meta', '_QA', 'node_modules']) {
