@@ -91,9 +91,10 @@ a `- New place: <name>` line under `Improvised beats` also gives) is a
 typed new scene: offer
 it as one entry, the place as a Place note and the scene as a Scene
 note set there. On a yes: step 4's `--type location` block for the
-place first, then the scene's `scene-new` (with the `--step-name`
-file name, since the place now has the name) and `scene-package`, the
-new place in `locations`. Step 4 does not offer that place again.
+place first, then the scene's `scene-new --step-name` and
+`scene-package`, the new place in `locations`. The place takes the
+name first, so take the scene's file name from a preview of the batch
+with the place block in it, not from a dry run on its own. Step 4 does not offer that place again.
 Leave the index body alone: handoffs and notes for next session go in
 this Wrap-Up's GM Notes.
 
