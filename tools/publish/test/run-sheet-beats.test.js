@@ -306,6 +306,26 @@ describe('run sheet beats', () => {
         const linked = hubWith("- **[[St. Mary's Chapel]]:** candles.", `**Points to land** (at [[St. Mary's Chapel.md]])${list}`, { "Locations/St. Mary's Chapel.md": loc() });
         assert.deepStrictEqual(pointsOf(linked, 0), ['A point here.']);
       });
+      it('a place whose name holds parentheses, as words or a link', () => {
+        const words = hubWith('- **Quay (Upper):** the steps.', `**Points to land** (at Quay (Upper))${list}`);
+        assert.deepStrictEqual(pointsOf(words, 0), ['A point here.']);
+        assert.strictEqual(words.extra, '');
+        const notes = { 'Locations/Quay (Upper).md': loc() };
+        const linked = hubWith('- **[[Quay (Upper)]]:** the steps.', `**Points to land** (at [[Quay (Upper)]])${list}`, notes);
+        assert.deepStrictEqual(pointsOf(linked, 0), ['A point here.']);
+      });
+      it('a heading linking one of two same-named notes goes on that note, not on the name', () => {
+        const notes = { 'Locations/East/Quay.md': loc(), 'Locations/West/Quay.md': loc() };
+        const b = hubWith('- **[[Locations/East/Quay|East quay]]:** fish.\n- **[[Locations/West/Quay|West quay]]:** salt.', `**Points to land** (at [[Locations/East/Quay]])${list}`, notes);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+        assert.strictEqual(b.spots[1].points, undefined);
+        assert.strictEqual(b.extra, '');
+      });
+      it('a blank line between two of its bullets keeps both', () => {
+        const b = hubWith('- **The Gate House:** the lodge.', '**Points to land** (at The Gate House)\n- [ ] One.\n\n- [ ] Two.\n');
+        assert.deepStrictEqual(pointsOf(b, 0), ['One.', 'Two.']);
+        assert.strictEqual(b.extra, '');
+      });
     });
 
     it('a Plan without per-place lists reads byte-identically: no `points` field on any place', () => {

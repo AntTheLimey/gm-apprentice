@@ -62,7 +62,10 @@ had, clues dropped, where everyone is, what each PC is in the middle
 of; a cliffhanger: who was there. It goes in a block
 `=== scene-paused --scene "<scene>" --session "<session index>"`
 with the snapshot as its body; `--new` only for a scene with no note
-(it files one in the session's chapter). Others born at the table
+(it files one in the session's chapter) that the Table Log's `not
+saved` list below doesn't hold: one it holds and the GM saves is made
+there by `scene-new`, so its `scene-paused` block comes after that,
+without `--new`. Others born at the table
 that finished get no file. One the GM says won't be finished:
 `=== scene-played --scene "<scene>" --dropped`. Unplayed ones go
 under Skipped Prep.
@@ -88,9 +91,10 @@ a `- New place: <name>` line under `Improvised beats` also gives) is a
 typed new scene: offer
 it as one entry, the place as a Place note and the scene as a Scene
 note set there. On a yes: step 4's `--type location` block for the
-place first, then the scene's `scene-new` (with the `--step-name`
-file name, since the place now has the name) and `scene-package`, the
-new place in `locations`. Step 4 does not offer that place again.
+place first, then the scene's `scene-new --step-name` and
+`scene-package`, the new place in `locations`. The place takes the
+name first, so take the scene's file name from a preview of the batch
+with the place block in it, not from a dry run on its own. Step 4 does not offer that place again.
 Leave the index body alone: handoffs and notes for next session go in
 this Wrap-Up's GM Notes.
 

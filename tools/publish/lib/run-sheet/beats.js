@@ -657,22 +657,34 @@ function readBeats(planBody, index) {
       const lm = text.match(/^\[\[([^\]]+)\]\]$/);
       if (lm) {
         const l = linkParts(lm[1]);
-        return { note: index.resolve(l.target), words: [nameWords(l.display), nameWords(l.name)].filter(Boolean) };
+        return { note: index.resolve(l.target), link: true, words: [nameWords(l.display), nameWords(l.name)].filter(Boolean) };
       }
       return { note: index.resolve(text), words: [nameWords(text)].filter(Boolean) };
     };
     lines.forEach((line, i) => {
       if (fenced[i]) return;
-      const m = line.match(/^\*\*Points to land:?\*\*[ \t]*\(([^)]*)\)[ \t]*$/i);
+      // The outer parentheses: a place's own name may hold some (`Quay (Upper)`).
+      const m = line.match(/^\*\*Points to land:?\*\*[ \t]*\((.*)\)[ \t]*$/i);
       if (!m) return;
       const head = headOf(m[1]);
       if (!head.note && !head.words.length) return;
-      const hits = spots.filter((x) => (head.note && head.note === x.note) || namesOfSpot(x).some((n) => head.words.includes(n)));
+      // A linked heading goes on the place with its note; names decide only when no place has it. Plain words
+      // stay names, so a name two places answer to stays ambiguous.
+      const byNote = head.link && head.note ? spots.filter((x) => x.note === head.note) : [];
+      const hits = byNote.length ? byNote : spots.filter((x) => namesOfSpot(x).some((n) => head.words.includes(n)));
       if (hits.length !== 1) return;
       let end = i;
       let j = i + 1;
       while (j < lines.length && isBlank(lines[j])) j++;
-      for (; j < lines.length && !fenced[j] && (/^[-*+]\s/.test(lines[j]) || (/^\s+\S/.test(lines[j]) && end > i)); j++) end = j;
+      for (; j < lines.length && !fenced[j]; j++) {
+        if (/^[-*+]\s/.test(lines[j]) || (/^\s+\S/.test(lines[j]) && end > i)) { end = j; continue; }
+        // A blank line between two bullets keeps the list going; before anything else it ends it.
+        if (!isBlank(lines[j]) || end === i) break;
+        let k = j;
+        while (k < lines.length && isBlank(lines[k])) k++;
+        if (k >= lines.length || fenced[k] || !/^[-*+]\s/.test(lines[k])) break;
+        j = k - 1;
+      }
       if (end === i) return;
       const items = offset(pt.bullets(lines.slice(i + 1, end + 1).join('\n')), i + 1);
       hits[0].points = (hits[0].points || []).concat(items.map((x) => ({ text: x.text, box: x.box })));

@@ -20,6 +20,7 @@ const { sessionParty } = require('./session-party');
 const { readPeople, TITLE: PEOPLE_TITLE } = require('./people');
 const { readHandouts, TITLE: HANDOUTS_TITLE } = require('./handouts');
 const { showablePictures, handoutPicture, KEEPERS } = require('./pictures');
+const { listedPath } = require('./keeper-pictures');
 const { foesFor } = require('./foes');
 const { systemFor } = require('./systems');
 const { readTableLog, VITALS } = require('./table-log');
@@ -879,10 +880,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       return ls.length ? ls : (t.trim() ? [t.trim()] : []);
     });
     // a link as the package holds it: the note's path, else the picture file it finds (by its vault path, or by name in
-    // the pictures folder), else the target as written
+    // the pictures folder; one at the root as `./name`, as the Stage lists pictures, so it is never read again as a
+    // same-named one in the pictures folder), else the target as written
     const refOf = (t) => {
       const bare = String(t).replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim();
-      return index.resolve(t) || (typeof index.picture === 'function' && index.picture(bare)) || bare;
+      const note = index.resolve(t);
+      if (note) return note;
+      const pic = typeof index.picture === 'function' && index.picture(bare);
+      return pic ? listedPath(pic) : bare;
     };
     const refs = (v) => targets(v).map(refOf).filter(Boolean);
     const personOf = (note, name, count = 1) => ({ note, name: name || (note ? stemOf(note) : ''), count });
@@ -925,7 +930,16 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const b = beats.find((x) => !taken.has(x.key) && ((h.link && x.sceneNote && index.resolve(h.link) === x.sceneNote) || norm(h.text) === norm(x.title)));
       if (b) { taken.add(b.key); numbers.set(b.key, h.n); }
     }
-    const rowsFor = (b) => handoutsRead.handouts.filter((h) => String(h.scene || '').split(/[,;&]|\band\b/i).some((tok) => {
+    // A Scene cell: the whole cell, each `,`/`;` part whole (`The Crown and Anchor`), then those split at `&` and
+    // `and`, always outside links (`[[Scenes/Research and Rescue]]` stays one).
+    const cellParts = (cell) => {
+      const kept = [];
+      const masked = cell.replace(/\[\[[^\]]*\]\]/g, (m) => `\u0000${kept.push(m) - 1}\u0000`);
+      const parts = masked.split(/[,;]/);
+      return [masked, ...parts, ...parts.flatMap((p) => p.split(/&|\band\b/i))]
+        .map((tok) => tok.replace(/\u0000(\d+)\u0000/g, (_m, n) => kept[Number(n)]));
+    };
+    const rowsFor = (b) => handoutsRead.handouts.filter((h) => cellParts(String(h.scene || '')).some((tok) => {
       const t = tok.trim();
       if (!t) return false;
       const link = pt.links(t)[0];
@@ -1009,7 +1023,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
           made: low(nfm.made_at) === 'table' ? 'table' : 'prep',
           hub: null,
           contingency: false,
-          people: pk.people,
+          // the note's own NPCs list read as a beat's who (with its counts) first, then its package's people
+          people: uniqBy([...((nb && nb.beat.who) || []).map((w) => personOf(w.note, w.name, w.count || 1)), ...pk.people], (p) => p.note || p.name),
           hidden: pk.hidden,
           things: pk.things,
           maps: pk.maps,
