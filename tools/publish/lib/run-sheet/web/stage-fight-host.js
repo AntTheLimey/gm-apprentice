@@ -175,12 +175,29 @@
     const w = side.getBoundingClientRect().width - border;
     return room(l, r) >= om && FF.beside(w, om - border).beside === FF.beside(w, H.om - border).beside;
   }
+  // A short middle (notices in the bar take from it, --noteh) shrank the order below its toolbar plus its rows' least
+  // height (68 px, fight.css), and its last rows ran on under the acting panel's divider, where a click met the divider.
+  // The order is held at that least height; its toolbar's own size changes (a wrap, the quick figures box) re-measure it.
+  const ORDER_ROWS_MIN = 68;
+  let topSeen = null;
+  const topWatch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => holdOrder());
+  function holdOrder() {
+    const fo = $('#fightHost .fview .fo');
+    const top = fo && fo.querySelector('.fotop');
+    if (!top) return;
+    if (topWatch && top !== topSeen) { topWatch.disconnect(); topWatch.observe(top); topSeen = top; }
+    fo.style.minHeight = '';
+    const cs = getComputedStyle(fo);
+    const least = Math.ceil(top.getBoundingClientRect().height + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + ORDER_ROWS_MIN);
+    if (least > (parseFloat(cs.minHeight) || 0)) fo.style.minHeight = `${least}px`;
+  }
   function applyLayout() {
     const host = $('#fightHost');
     const grid = $('#grid');
     if (!host || !grid) return;
     const fighting = !host.hidden;
     FF.applySplit(host, fighting ? H.acth : null);
+    if (fighting) holdOrder();
     H.auto = { l: false, r: false };
     if (!fighting || window.innerWidth <= STACKED) {
       H.held = { l: false, r: false };
