@@ -81,6 +81,7 @@
     view.hidden = true;
     view.innerHTML = `<iframe id="mapFrame" title="${P.esc(info.label)}"></iframe>`;
     ($('#read') || $('#grid')).after(view);
+    view.querySelector('#mapFrame').addEventListener('load', hookFrame);
     b.addEventListener('click', enter);
     // the Stage panel's line while the map is up, beside "Live: what the players see"
     // (its own element on the line's right: stage-screen.js rewrites the line's words)
@@ -94,6 +95,39 @@
     setInterval(sync, SYNC_MS);
     for (const id of ['#mStage', '#mRead']) { const x = $(id); if (x) x.addEventListener('click', leave); }
     P.probe();
+  }
+
+  // ------------------------------------------------------------------ the map's own links
+  // The map's "Open note ↗" (and recap ↗) links are obsidian:// links (../page on a published site): in this frame they
+  // would only be blocked. A click on one opens that note in the Reference Panel instead, as the page opens any note
+  // (Stage comes back, the map stays loaded); a note the vault does not have gets the page's small notice.
+  function hookFrame() {
+    const f = view && view.querySelector('#mapFrame');
+    let d = null;
+    try { d = f.contentDocument; } catch (e) { d = null; }
+    if (!d || d.__runSheetHooked) return;
+    d.__runSheetHooked = true;
+    d.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest && e.target.closest('a[href]');
+      if (!a) return;
+      const href = a.getAttribute('href') || '';
+      if (!/^obsidian:/i.test(href) && !/^\.\.\//.test(href)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      let file = '';
+      try { file = /^obsidian:/i.test(href) ? (new URL(href).searchParams.get('file') || '') : decodeURIComponent(href.slice(3)).replace(/\.html?$/i, ''); } catch (err) { file = ''; }
+      openFromMap(file, a.textContent);
+    }, true);
+  }
+  async function openFromMap(file, words) {
+    let p = null;
+    if (file) { try { p = (await P.getJson(`/api/note/find?file=${encodeURIComponent(file)}`)).path || null; } catch (e) { p = null; } }
+    if (!p || !window.StageFind || typeof window.StageFind.openNote !== 'function') {
+      P.note(`The map's note ${file ? `"${file}"` : `(${String(words || '').trim()})`} is not in this vault.`, { id: `mapnote:${file}` });
+      return;
+    }
+    if (on && $('#mStage')) $('#mStage').click();
+    window.StageFind.openNote(p);
   }
 
   // ------------------------------------------------------------------ the players' map follows the GM's

@@ -51,6 +51,15 @@ const frameOf = (sel) => `(() => { const f = document.querySelector(${q(sel)}); 
   return { copy: d.body.dataset.map, mode: m.mode(), current: m.current(), x: m.camera.position.x, tx: m.controls.target.x, shown: f.getBoundingClientRect().width > 0 }; })()`;
 const playersProbe = (players, test) => players.waitFor(`(() => { const p = JSON.parse(document.body.dataset.probe || "null"); return !!p && (${test}); })()`);
 
+// a real click on an element inside a page's map frame, by its place on the page
+async function clickInFrame(page, frameSel, sel) {
+  const at = await page.evaluate(`(() => { const f = document.querySelector(${q(frameSel)}); const r = f.getBoundingClientRect();
+    const e = f.contentDocument.querySelector(${q(sel)}); if (!e) return null; const b = e.getBoundingClientRect();
+    return { x: r.left + b.left + b.width / 2, y: r.top + b.top + b.height / 2 }; })()`);
+  assert.ok(at, `${sel} is in the map`);
+  await page.clickAt(at.x, at.y);
+}
+
 describe('the Map', { skip: browserSkip() }, () => {
   it('Map shows the GM\'s copy full screen; Show the players puts theirs up; the GM\'s moves reach it; Take down', async () => {
     const run = await start(true);
@@ -95,6 +104,30 @@ describe('the Map', { skip: browserSkip() }, () => {
       await tap(page, '#mMap');
       await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.x === 1 && f.shown; })()`);
       assert.strictEqual(await page.evaluate('document.getElementById("read").hidden'), true);
+    });
+  });
+
+  it('the map\'s "Open note" link opens that note in the Reference Panel; a note the vault lacks gets a notice', async () => {
+    const run = await start(true);
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      await tap(page, '#mMap');
+      await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "gm"; })()`);
+      await clickInFrame(page, '#mapFrame', '[data-ent="Vega"]');
+      await page.waitFor('!!document.querySelector("#mapFrame").contentDocument.querySelector("#open-Vega")');
+      await clickInFrame(page, '#mapFrame', '#open-Vega');
+      // Stage comes back, and the note opens on the right
+      await until(page, '!p.map.on && p.find.open && p.find.open.path === "Locations/The Gate.md" && p.find.open.loaded');
+      assert.strictEqual(await page.evaluate('document.getElementById("grid").hidden'), false);
+      // a note the vault does not have: the small notice, and Map stays
+      await tap(page, '#mMap');
+      await until(page, 'p.map.on');
+      await clickInFrame(page, '#mapFrame', '[data-ent="Nowhere"]');
+      await page.waitFor('!!document.querySelector("#mapFrame").contentDocument.querySelector("#open-Nowhere")');
+      await clickInFrame(page, '#mapFrame', '#open-Nowhere');
+      await until(page, 'p.notes.some((t) => t.includes("Locations/Not A Note") && t.includes("not in this vault"))');
+      assert.strictEqual((await until(page, 'p.map')).map.on, true);
     });
   });
 

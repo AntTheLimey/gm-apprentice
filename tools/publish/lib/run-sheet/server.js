@@ -973,6 +973,23 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     },
     // the Map: whether there is one, its button's name and whether the GM has a copy of his own (never a path)
     { method: 'GET', path: '/api/map', handle: (req, res) => { const m = mapNow(); json(res, 200, { map: m ? { label: m.label, gm: Boolean(m.gm) } : null }); } },
+    // a map's "Open note" link (obsidian://open?...&file=Locations/X, a vault path without .md): the note it names, as the
+    // GM page's notes are keyed ({ path }), or 404 when the vault has no such note (GM only: outside /api/players/)
+    {
+      method: 'GET',
+      path: '/api/note/find',
+      handle: (req, res, u) => {
+        const f = String(u.query.get('file') || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
+        const idx = indexNow();
+        let p = null;
+        if (f) {
+          for (const c of [f, `${f}.md`]) if (!p && idx.has(c)) p = c;
+          if (!p) { try { p = idx.resolve(f.replace(/\.md$/i, '')) || idx.resolve(f.replace(/\.md$/i, '').split('/').pop()) || null; } catch { p = null; } }
+        }
+        if (p && idx.has(p)) json(res, 200, { path: p });
+        else json(res, 404, { error: 'no such note' });
+      },
+    },
     // the GM page's Map mode: outside /players/, so the players' door never passes it
     { method: 'GET', path: '/map/gm', handle: (req, res) => sendMap(res, 'gm') },
     // the GM's map's view, for the players' map to follow while it is up (GM only: outside /api/players/)

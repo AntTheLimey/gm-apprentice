@@ -236,6 +236,15 @@ describe('the players\' map follows the GM\'s', () => {
     s.stop(); late.stop(); later.stop();
   });
 
+  it('a map\'s "Open note" file (a vault path without .md) finds its note; one the vault lacks is a 404', async () => {
+    const run = await start(vaultWith(BOTH));
+    assert.deepStrictEqual((await req(run.port, 'GET', `/api/note/find?file=${encodeURIComponent('Locations/The Gate')}`)).json, { path: 'Locations/The Gate.md' });
+    assert.deepStrictEqual((await req(run.port, 'GET', `/api/note/find?file=${encodeURIComponent('Locations/The Gate.md')}`)).json, { path: 'Locations/The Gate.md' });
+    assert.strictEqual((await req(run.port, 'GET', `/api/note/find?file=${encodeURIComponent('Locations/Not A Note')}`)).status, 404);
+    assert.strictEqual((await req(run.port, 'GET', '/api/note/find?file=')).status, 404);
+    assert.strictEqual(passes('/api/note/find'), false);
+  });
+
   it('the players\' door passes their map and never the GM\'s routes', () => {
     assert.strictEqual(passes('/api/map/view'), false);
     assert.strictEqual(passes('/map/gm'), false);
