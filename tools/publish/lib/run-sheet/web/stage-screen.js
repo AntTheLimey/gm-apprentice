@@ -51,10 +51,13 @@
     const d = f.contentDocument;
     if (d && !d.getElementById('screen')) {
       d.open();
-      d.write(`<!doctype html><html><head><link rel="stylesheet" href="/players/players.css"><style>${CSS}</style></head><body><main id="screen"></main></body></html>`);
+      d.write(`<!doctype html><html><head><link rel="stylesheet" id="pcss" href="/players/players.css"><style>${CSS}</style></head><body><main id="screen"></main></body></html>`);
       d.close();
       UI.drawn = '';
       UI.layer = '';
+      // the panels take their places only once the players' stylesheet is in: the layer is measured again then
+      const css = d.getElementById('pcss');
+      if (css) css.addEventListener('load', () => { UI.layer = ''; paint(); });
     }
     return { box, f, d };
   }
@@ -183,6 +186,10 @@
     const el = box.querySelector('#panels');
     if (!el || !SC()) return;
     UI.waiting = 0;
+    // measured only with the players' stylesheet in (before it, every panel is an unstyled strip at the top: Dead End's
+    // two panels side by side measured as two thin rows); its load draws the layer
+    const css = scr.ownerDocument.getElementById('pcss');
+    if (!css || !css.sheet) { el.innerHTML = ''; UI.layer = ''; return; }
     const ps = [...scr.querySelectorAll('.panel:not(.ordp)')];
     const h = ps.map((p, i) => {
       const key = UI.keys[i];

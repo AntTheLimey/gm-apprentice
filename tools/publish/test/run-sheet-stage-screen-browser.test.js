@@ -5,7 +5,7 @@
 // - a scene picked but not up is drawn dashed beside the live panels, "Building: <scene>. + adds to it." above; ▶ Put it
 //   up on it puts it up; a click on a panel selects its scene and "Details below ↓" follows;
 // - faces are 52 px, a PC round with a green ring, anyone else square; × takes a person out of the scene and a PC off;
-//   ⤢ puts the face over everything and takes it down again;
+//   ⤢ puts the face over everything (the overlay's own Take it down takes it down);
 // - the name renames on a click (Enter saves, Esc cancels);
 // - the package down the right edge: a map the players may see goes over everything, the Keeper's half only reads;
 //   × on hover takes it out of the scene;
@@ -59,6 +59,10 @@ The gate and the wolves.
 **NPCs**
 - **[[Frost Wolf]] (2):** hunting
 - **[[Masked Gilt]] (watching):** from the wall
+
+### Scene 3: The Bell
+**Place:** [[The Bell Tower Room]]
+**Situation:** It rings by itself.
 `;
 
 const made = [];
@@ -101,7 +105,55 @@ const tile = (key) => `#panels .gt[data-panel=${q(key)}]`;
 const pendingTile = (key) => `#panels .gt[data-pending=${q(key)}]`;
 const label = (page) => page.evaluate('document.querySelector("#stageTop .live").textContent');
 
+// Each GM box against its players' panel, in page pixels: the players' panel's rect in the frame, scaled and placed as the
+// frame is; the box's head and its shown faces inside it. Answers the boxes that are off by more than 4 px.
+const MEASURE = `(() => {
+  const box = document.querySelector('#screen .scrbox').getBoundingClientRect();
+  const f = document.querySelector('#screen iframe');
+  const s = box.width / 1600;
+  const ps = [...f.contentDocument.querySelectorAll('.panel:not(.ordp)')];
+  const ts = [...document.querySelectorAll('#panels .gt')];
+  const r4 = (r) => ({ l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+  const off = ps.map((p, i) => {
+    const t = ts[i];
+    if (!t) return { i, missing: true };
+    const r = p.getBoundingClientRect();
+    const want = { left: box.left + 1 + r.left * s, top: box.top + 1 + r.top * s, width: r.width * s, height: r.height * s };
+    const got = t.getBoundingClientRect();
+    const d = Math.max(Math.abs(want.left - got.left), Math.abs(want.top - got.top), Math.abs(want.width - got.width), Math.abs(want.height - got.height));
+    const outside = [...t.querySelectorAll('.head button, .head .nm, .gface')].filter((c) => { const b = c.getBoundingClientRect();
+      return b.width > 0 && !(b.left >= got.left - 1 && b.right <= got.right + 1 && b.top >= got.top - 1 && b.bottom <= got.bottom + 1); }).map((c) => c.className);
+    return d > 4 || outside.length ? { i, d: Math.round(d), want: r4(want), got: r4(got), outside } : null;
+  }).filter(Boolean);
+  return { panels: ps.length, boxes: ts.length, off, heights: ts.map((t) => Math.round(t.getBoundingClientRect().height)) };
+})()`;
+
 describe('the Stage panel: the players\' screen with the GM\'s controls over it', { skip: browserSkip() }, () => {
+  it('each GM box covers its own players\' panel, two and three side by side, from a fresh load', async () => {
+    const run = await start();
+    const bell = run.model.scenes.find((x) => x.name === 'The Bell');
+    assert.ok(bell, 'the third scene');
+    // two panels up before the page opens (the GM's PCs moved there, as another window would)
+    const st = await (await fetch(`${run.base}/api/state`)).json();
+    const put = await fetch(`${run.base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stateId: st.stateId, base: st.rev, clientId: 'setup', actions: [
+      { id: 'mv1', type: 'move', pc: ADA, to: { beat: run.gate.key, spot: null, title: run.gate.name } },
+      { id: 'mv2', type: 'move', pc: BEN, to: { beat: run.wolves.key, spot: null, title: run.wolves.name } }] }) });
+    assert.strictEqual(put.status, 200);
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor(`(() => { const m = ${MEASURE}; return m.panels === 2 && m.boxes === 2 && !m.off.length; })()`).catch(async (e) => { assert.fail(`two panels: ${JSON.stringify(await page.evaluate(MEASURE))}\n${e.message.slice(0, 200)}`); });
+      const two = await page.evaluate(MEASURE);
+      assert.ok(two.heights.every((h) => h > 100), `each box is a whole panel, not a strip: ${JSON.stringify(two)}`);
+      // a third, by ▶ in the list
+      await tap(page, `#scenes [data-go=${q(bell.key)}]`);
+      await page.waitFor(`(() => { const m = ${MEASURE}; return m.panels === 3 && m.boxes === 3 && !m.off.length; })()`).catch(async (e) => { assert.fail(`three panels: ${JSON.stringify(await page.evaluate(MEASURE))}\n${e.message.slice(0, 200)}`); });
+      // the selected one shows its faces: they sit inside it too
+      await selectScene(page, run.gate.key);
+      await page.waitFor(`(() => { const m = ${MEASURE}; return m.boxes === 3 && !m.off.length && !!document.querySelector('#panels .gt.sel .gface'); })()`).catch(async (e) => { assert.fail(`faces: ${JSON.stringify(await page.evaluate(MEASURE))}\n${e.message.slice(0, 200)}`); });
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
   it('builds a scene dashed, puts it up, and every control on its panel works by real clicks', async () => {
     const run = await start();
     const { gate, wolves } = run;
@@ -145,7 +197,8 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
       await tap(page, show);
       await stateUntil(run, (s) => s.overlay && s.overlay.note === GILT, 'Gilt over everything');
       await page.waitFor(`(() => { const b = document.querySelector(${q(show)}); return !!b && b.classList.contains('on'); })()`);
-      await tap(page, show);
+      // while it is up the overlay's own copy covers the Stage panel (stage-overlay.js): its Take it down takes it down
+      await tap(page, '#ovDown');
       await stateUntil(run, (s) => !s.overlay, 'taken down');
 
       // rename on the panel's name: Enter saves, Esc cancels
