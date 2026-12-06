@@ -249,6 +249,14 @@ describe('Show over everything (the overlay)', { skip: browserSkip() }, () => {
       await selectScene(page, run.gate.key);
       const open = (sel) => page.waitFor(`!!document.querySelector(${q(sel)})`);
       const shut = (sel, box) => page.waitFor(`!document.querySelector(${q(sel)}) && document.getElementById(${q(box)}).value === ''`);
+      // the add list's rows carry no ⤢ (their − stands there): Ada's picture in hers is left alone
+      await tap(page, '#addQ');
+      await page.type('ada');
+      await open('#dAddRes .ar img');
+      await page.sleep(100);
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#dAddRes .ovb").length'), 0);
+      await page.key('Escape');
+      await shut('#dAddRes', 'addQ');
       // the add box: a click outside
       await tap(page, '#addQ');
       await page.type('frost');
