@@ -206,7 +206,7 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
     });
   });
 
-  it('Read the whole scene opens Read at this scene and Table returns to it', async () => {
+  it('Read the whole scene opens Read at this scene and Stage returns to it', async () => {
     const run = await start();
     await withPage({}, async (page) => {
       await open(page, run);
