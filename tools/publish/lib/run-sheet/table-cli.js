@@ -221,6 +221,16 @@ function fetchModel(port) {
   });
 }
 
+// The command that prints the vault's open threads when none was handed over (`--threads-cmd`, which `gma table` gives):
+// gma's own `session-context --threads --json`, from the gma.py beside this tool (the plugin's and the repo's layout,
+// tools/publish beside skills/). A copy of the tool on its own has none: null, and the page says the threads could not be
+// read.
+const GMA_BESIDE = path.join(__dirname, '..', '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py');
+function defaultThreadsCmd(vault, { exists = fs.existsSync, platform = process.platform, gma = GMA_BESIDE } = {}) {
+  if (!vault || !exists(gma)) return null;
+  return [platform === 'win32' ? 'python' : 'python3', gma, 'session-context', path.resolve(vault), '--threads', '--json'];
+}
+
 // ---- the command ----
 
 async function runTable({ vault, session, port = DEFAULT_PORT, open = true, party = [], pick = false, json = false, fileLog = null, threadsCmd = null, weaponsFile = null } = {}, deps = {}) {
@@ -350,4 +360,4 @@ async function runTable({ vault, session, port = DEFAULT_PORT, open = true, part
   };
 }
 
-module.exports = { runTable, runFlushCapped, killTree, whoHolds, openBrowser, parseParty, checkPort, FLUSH_CAP_MS, DEFAULT_PORT, STOP_SIGNALS };
+module.exports = { runTable, defaultThreadsCmd, runFlushCapped, killTree, whoHolds, openBrowser, parseParty, checkPort, FLUSH_CAP_MS, DEFAULT_PORT, STOP_SIGNALS };

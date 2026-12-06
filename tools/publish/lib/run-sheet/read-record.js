@@ -44,7 +44,6 @@ const ENTITY_TYPES = (() => {
   }
   return out;
 })();
-const HOP = /^(member_of|located_at|part_of|works_for|owned_by|based_at)$/i;
 // Words that say nothing about which item a Keeper Checklist line is.
 const STOP = new Set('that this with what whether from their they have been were will into which about there where when after before over under while still only also every each some more most other than then them your'.split(' '));
 const wordSet = (t) => new Set((stripMd(t).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}']*/gu) || []).filter((w) => w.length > 3 && !STOP.has(w)));
@@ -85,7 +84,22 @@ const nothingPhrase = (s) => {
   return !MORE.test(t) && (NOTHING_OPEN.test(t) || NO_KIND.test(t));
 };
 // Words by which the text after an all-clear heading turns against it ("**Nothing new.** Except Odalys still wants…").
-const AGAINST = /\b(?:still|except|but|yet|save|unless|besides|apart from|other than|though|however)\b/i;
+const AGAINST = /\b(?:still|except|but|yet|save|unless|besides|beyond|apart from|other than|though|however)\b/i;
+// A line that opens by saying there is nothing (the GM's ruling, 2026-12-06: "None new stated at the table; the session
+// stopped mid-fight." is no thread): None or Nothing, alone or with words that only say what kind of nothing ("None
+// recorded.", "None new stated at the table"), or "No new …". What follows only glosses why, so the line drops, unless it
+// turns against the opening ("None stated beyond the contract. Six's wishlist waits…", a real Dead End line, stays).
+// "Nothing stops the deputy…" and "No one knows…" open with no nothing-phrase, and stay.
+const NOTHING_LEAD = /^(?:(?:none|nothing)(?:\s+(?:new|recorded|stated|noted|said|reported|listed|logged|known|left|open|outstanding|pending|yet|further|else|carried|so far|of note|to report|at all|this session|tonight))*(?=$|[\s.,;:!?—–()-])|no\s+new\b)/i;
+const opensWithNothing = (s) => {
+  const t = stripMd(s).replace(/\s+/g, ' ').trim();
+  const m = NOTHING_LEAD.exec(t);
+  if (!m) return false;
+  const rest = t.slice(m[0].length);
+  // a lead word with more words after it, not a gloss: "Nothing stops…" (the lookahead allows a space)
+  if (/^\s+[\p{L}]/u.test(rest) && !/^\s+(?:at|in|on|for|from|by|during|this|so|beyond|but|except)\b/i.test(rest) && !/^no\s+new\b/i.test(m[0])) return false;
+  return !AGAINST.test(rest);
+};
 // An item whose bold heading says there is nothing stays, heading and all, when the rest turns against the heading
 // (Task 12, F2), named or not: "**No threats.** The Guild still watches", "**Nothing new.** But the bell rings". A rest
 // with no such word glosses why nothing is open and drops, people and all ("**None left open by the story.** The
@@ -93,7 +107,7 @@ const AGAINST = /\b(?:still|except|but|yet|save|unless|besides|apart from|other 
 // pending.** The market reopens" drops). Keeping a finished item costs a glance; dropping a live one loses it.
 const isNothing = (s) => {
   const t = String(s || '').trim();
-  if (nothingPhrase(t)) return true;
+  if (nothingPhrase(t) || opensWithNothing(t)) return true;
   const head = /^\*\*([^*]+)\*\*/.exec(t);
   if (!head || !nothingPhrase(head[1])) return false;
   return !AGAINST.test(stripMd(t.slice(head[0].length)));
@@ -418,93 +432,61 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
     it.places = uniq([...it.md.matchAll(/(\bfrom\s+)?\[\[([^\]|#]+)/gi)].filter((m) => !m[1]).map((m) => index.resolve(m[2].trim())).filter(isPlace));
   }
 
-  // Joins: cards sharing a subject note join, one hop, no chains. A card's subject notes are the notes its items link plus
-  // one hop through each linked note's own relationships. Left out: the lead card's place, the PCs, and the party's area
-  // and everything above it (they would join nearly every card).
-  const broad = new Set(whereNow.place ? chain(RR.areaOf(whereNow.place, loc)) : []);
+  // One card per line (the GM's ruling, 2026-12-06: a card that merged a person's lines and the lines one hop away read as
+  // a wall of text): a card is one bullet, titled by its bold lead, else the first person it names, else its own first
+  // words; its notes, people and places are that line's own, never another line's. Left out of its notes: the lead card's
+  // place and the PCs.
   const pcSet = new Set(pcNotes);
-  const keep = (n) => Boolean(n) && ENTITY_TYPES.has(typeOf(n)) && n !== (lead && lead.place) && !pcSet.has(n) && !broad.has(n);
-  const subjectsOf = (list) => {
-    const out = new Map();
-    for (const it of list) for (const n of it.links) {
-      if (!keep(n)) continue;
-      out.set(n, true);
-      for (const r of Array.isArray(fmOf(n).relationships) ? fmOf(n).relationships : []) {
-        if (!r || !HOP.test(String(r.type || '').trim())) continue;
-        const t = index.resolve(pt.links(String(r.target || ''))[0] || String(r.target || '').trim());
-        if (keep(t)) out.set(t, true);
-      }
-    }
-    return out;
-  };
-  const groups = new Map();
-  items.forEach((it, i) => { const k = it.people[0] || `item:${i}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); });
-  let pool = [...groups.entries()].map(([k, g]) => ({ person: k.startsWith('item:') ? null : k, items: g, subj: subjectsOf(g), joinedOn: null }));
-  for (;;) {
-    const by = new Map();
-    pool.forEach((c, i) => { for (const n of c.subj.keys()) { if (!by.has(n)) by.set(n, []); by.get(n).push(i); } });
-    const cands = [...by.entries()].filter(([, ix]) => ix.length >= 2);
-    if (!cands.length) break;
-    // the note shared by the most cards first (ties: the pair sharing the most notes, then the note's path)
-    const score = ([, ix]) => ix.length * 1000 + Math.max(...ix.flatMap((i) => ix.filter((j) => j !== i).map((j) => [...pool[i].subj.keys()].filter((n) => pool[j].subj.has(n)).length)));
-    cands.sort((x, y) => score(y) - score(x) || (x[0] < y[0] ? -1 : 1));
-    const [note, ix] = cands[0];
-    const parts = ix.map((i) => pool[i]);
-    const subj = new Map(parts.flatMap((c) => [...c.subj]));
-    // a joined card does not join again: its subject notes are kept for the card, not for another join
-    pool = [...pool.filter((_, i) => !ix.includes(i)), { person: null, items: parts.flatMap((c) => c.items), subj: new Map(), frozen: subj, joinedOn: note }];
-  }
+  const keep = (n) => Boolean(n) && ENTITY_TYPES.has(typeOf(n)) && n !== (lead && lead.place) && !pcSet.has(n);
   // a link in the first words reads as its words: its alias, else the note's display name (never a raw stem, F11)
   const linkWords = (md) => nl(md).replace(/\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (m, t, a) => {
     if (a) return a;
     const n = index.resolve(t.trim());
     return n ? nameOf(n) : t;
   });
-  // A card with no person or note to name it is titled by its own words (cold drive: "Watchers on the crew: two" read as a
-  // cut-off title): a bold lead the line gives itself ("**Watchers on the crew:** two figures..."), else its first clause,
-  // a long one cut at eight words with "…", so a title never ends mid-thought without saying so.
+  // A line's bold lead ("**Watchers on the crew:** two figures…", "**The duel stands:** pistols…", "**[[Kaunitz]] is a
+  // vacant shell,** led about…", "**Ledger page**: …"), its closing stop, colon or comma gone, a long one cut at ten words with "…" (it names
+  // the scene "+ Make it a scene" makes); null without one.
+  // A bold run that is only the sentence's subject ("**The crew** have taken the long run…") is no lead: the line's
+  // first clause titles it (cold drive), so a lead ends in its own stop, colon or comma, or a colon after it.
+  const opensBold = (md) => /^\s*\*\*[^*]+?\*\*/.test(nl(md));
+  const boldLead = (md) => {
+    const m = /^\s*\*\*([^*]+?[.,;:!?—–])\*\*|^\s*\*\*([^*]+?)\*\*:/.exec(nl(md));
+    if (m) m[1] = m[1] || m[2];
+    const words = m ? stripMd(linkWords(m[1])).replace(/[\s.,;:—–-]+$/, '').trim().split(/\s+/).filter(Boolean) : [];
+    if (!words.length) return null;
+    return words.length <= 12 ? words.join(' ') : `${words.slice(0, 10).join(' ')}…`;
+  };
+  // A line with no bold lead and no person is titled by its first clause, a long one cut at eight words with "…", so a
+  // title never ends mid-thought without saying so (cold drive: "Watchers on the crew: two" read as a cut-off title).
   const ownTitle = (md) => {
-    const lead = /^\s*\*\*([^*]+?):\s*\*\*/.exec(nl(md)) || /^\s*\*\*([^*]+?)\*\*:/.exec(nl(md));
-    if (lead && stripMd(linkWords(lead[1])).trim()) return stripMd(linkWords(lead[1])).trim();
     const words = stripMd(linkWords(md)).split(/[,;:!?](?=\s|$)|\.(?=\s+[A-Z]|$)|\s[—–]\s/)[0].split(/\s+/).filter(Boolean);
     return words.length <= 10 ? words.join(' ') : `${words.slice(0, 8).join(' ')}…`;
   };
-  // A card's id is its items' words; two cards with the same words (one line in two sections) take their sections too, and
-  // a repeat within one section its place among them, so every id is its own and the same on every read (CodeRabbit #895).
+  // A card's id is its line's words; one line in two sections takes its section too, and a repeat within one section its
+  // place among them, so every id is its own and the same on every read (CodeRabbit #895).
   const used = new Set();
-  const idOf = (grp) => {
+  const idOf = (it) => {
     const hash = (v) => crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 12);
-    let id = hash(grp.items.map((it) => it.md).sort());
-    const withSource = grp.items.map((it) => [it.source, it.md]).sort();
-    if (used.has(id)) id = hash(withSource);
-    for (let n = 2; used.has(id); n++) id = hash([withSource, n]);
+    let id = hash([it.md]);
+    if (used.has(id)) id = hash([[it.source, it.md]]);
+    for (let n = 2; used.has(id); n++) id = hash([[[it.source, it.md]], n]);
     used.add(id);
     return id;
   };
-  const cards = pool.map((grp) => {
-    const subj = grp.frozen || grp.subj;
-    let title;
-    if (grp.person) title = nameOf(grp.person);
-    else if (grp.joinedOn) {
-      // A title comes only from notes the items link or name (Task 11b, F11): a note one hop away joins cards, never
-      // titles them. Most items linking or naming it wins; a tie goes to the note the cards joined on, else the note first
-      // seen in the record, in item order (the sort is stable and the map is filled in that order). With none, the note
-      // the cards joined on.
-      const count = new Map();
-      for (const it of grp.items) for (const n of uniq([...it.links, ...it.people])) if (keep(n)) count.set(n, (count.get(n) || 0) + 1);
-      const sorted = [...count.entries()].sort((x, y) => y[1] - x[1]);
-      // on a tie, the note the cards joined on (Task 12): a card joined on a place is not titled by a person it ties
-      const top = sorted.length ? sorted.filter((x) => x[1] === sorted[0][1]) : [];
-      const best = top.find((x) => x[0] === grp.joinedOn) || top[0];
-      title = nameOf(best ? best[0] : grp.joinedOn);
-    } else title = ownTitle(grp.items[0].md);
+  const cards = items.map((it) => {
+    const bold = boldLead(it.md);
     return {
-      id: idOf(grp),
-      title,
-      items: grp.items.map((it) => ({ md: it.md, source: it.source })),
-      notes: [...subj.keys()],
-      people: uniq([...grp.items.flatMap((it) => it.people), ...[...subj.keys()].filter((n) => PEOPLE_TYPES.has(typeOf(n)))]),
-      places: uniq([...grp.items.flatMap((it) => it.places), ...[...subj.keys()].filter(isPlace)]),
+      id: idOf(it),
+      title: bold || (it.people[0] ? nameOf(it.people[0]) : ownTitle(it.md)),
+      // `led`: the line opens in bold, so the page shows the line alone (its bold reads as its title), never two titles
+      led: opensBold(it.md),
+      items: [{ md: it.md, source: it.source }],
+      notes: it.links.filter(keep),
+      people: it.people,
+      places: it.places,
+      // the people the line names in plain words, with no link of their own: the only names the card adds under its line
+      named: it.people.filter((p) => !it.links.includes(p)),
     };
   });
 
@@ -556,4 +538,4 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   return model;
 }
 
-module.exports = { readRecord, ENTITY_TYPES };
+module.exports = { readRecord, ENTITY_TYPES, isNothing };

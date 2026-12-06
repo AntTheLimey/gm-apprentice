@@ -1,10 +1,11 @@
 // The campaign's threads on the run sheet (one run sheet spec 5.5; a first pass, judged in use), a part of stage-main.js.
 // It draws the left column's #threads section and gives the scene details their "Threads here" (`StageThreads.hereHtml`).
 //
-// - A session played from the record: the section is open and leads the column. The record's cards come first (the last
-//   wrap-up's Unresolved Threads, NPCs Needing Follow-Up and Player-Stated Intentions, grouped), ranked by nearness to
-//   where the crew stands now (record-rank.js, live positions: they re-rank as the PCs move), each with "+ Make it a
-//   scene". The vault's thread lists follow, less any thread a card already shows.
+// - A session played from the record: the section is open and leads the column, in two named parts. "From last
+//   session's wrap-up": the record's cards, one per line of its Unresolved Threads, NPCs Needing Follow-Up and
+//   Player-Stated Intentions (read-record.js: never merged, a line saying there is nothing never a card), ranked by
+//   nearness to where the crew stands now (record-rank.js, live positions: they re-rank as the PCs move), each with
+//   "+ Make it a scene". "Open threads in the vault": the vault's thread lists, less any thread a card already shows.
 // - A Plan session: the section is one line ("Threads · 14 · 3 quiet") that opens to the Plan's Active Threads, then the
 //   shared list, each PC's, dormant folded.
 // - Close / Park / Wake on each thread (never on a card): one click, never required; the thread moves to its new group
@@ -158,15 +159,22 @@
     const mk = make && !it.moved ? `<button type="button" class="thb mk" data-thmake="${esc(it.id)}" title="A scene made at the table for this thread, with its place and people">+ Make it a scene</button>` : '';
     return `<li class="thr${it.moved ? ' moved' : ''}" data-thread="${esc(it.id)}"><span class="tht">${textHtml(it.text, byStem, it.html)}</span>${marks}<span class="thbs">${btns}${mk}</span></li>`;
   }
+  // A card is one wrap-up line: the line itself (its own bold lead is its title; a title above it only when it has none),
+  // the wrap-up section it came from as a small tag, and a person it names in plain words with no link, as a link. Never
+  // the links its words already hold.
   function cardRow({ c, near }) {
-    const who = [...(c.places || []), ...(c.people || [])].map((p) => `<a class="lk" data-note="${esc(p)}">${esc(P.nameOf(p))}</a>`).join(' · ');
-    return `<div class="thcard" data-card="${esc(c.id)}" data-near="${near}"><b>${esc(c.title)}</b><ul>${(c.items || []).map((i) => `<li>${i.mdHtml || esc(i.md)} <span class="thm">${esc(i.source)}</span></li>`).join('')}</ul>${who ? `<p class="thwho">${who}</p>` : ''}<button type="button" class="thb mk" data-thcard="${esc(c.id)}" title="A scene made at the table for this card, with its place and people">+ Make it a scene</button></div>`;
+    const it = (c.items || [])[0] || { md: '', source: '' };
+    const named = (c.named || []).map((p) => `<a class="lk" data-note="${esc(p)}">${esc(P.nameOf(p))}</a>`).join(' · ');
+    return `<div class="thcard" data-card="${esc(c.id)}" data-near="${near}">${c.led ? '' : `<b class="thct">${esc(c.title)}</b> `}<span class="thline">${it.mdHtml || esc(it.md)}</span>${named ? `<p class="thwho">${named}</p>` : ''}<div class="thcf"><span class="thm">${esc(it.source)}</span><button type="button" class="thb mk" data-thcard="${esc(c.id)}" title="A scene made at the table for this line, with its place and people">+ Make it a scene</button></div></div>`;
   }
+  // Why the vault's thread lists could not be read, in a few words (`why` is the server's: no reader beside the tool, a
+  // read that took too long, the reader's own error line).
+  const whyWords = (why) => (why === 'no-cmd' ? 'this copy of the run sheet has no thread reader beside it' : why || 'no answer');
   function listsHtml(cards) {
     const t = threads();
-    if (UI.data === undefined) return '<p class="none">Reading the open threads…</p>';
+    if (UI.data === undefined) return '<p class="none">Reading the vault\'s open threads…</p>';
     const again = '<button type="button" class="thb" id="threadsFresh" title="Read the threads again">↻</button>';
-    if (!t) return `<p class="none">${UI.data && UI.data.why === 'no-cmd' ? 'Start the sheet with <code>gma table</code> to list the vault\'s open threads.' : `The threads could not be read (${esc((UI.data && UI.data.why) || 'no answer')}). ${again}`}</p>`;
+    if (!t) return `<p class="none thwhy">The vault's open threads couldn't be read: ${esc(whyWords(UI.data && UI.data.why))}. ${UI.data && UI.data.why === 'no-cmd' ? '' : again}</p>`;
     const byStem = notesByStem();
     const g = TH.threadGroups(t, S().threadMoves || {});
     const keep = (list) => (cards ? TH.cardsFirst(cards, list) : list);
@@ -196,11 +204,11 @@
   function sectionHtml() {
     if (REC()) {
       const cards = rankedCards();
-      const head = cards.length ? `<p class="thlab">From the last wrap-up, nearest the crew first</p>${cards.map(cardRow).join('')}` : '';
-      return `${head}${cards.length ? '<p class="thlab thsep">The vault\'s open threads</p>' : ''}${listsHtml(cards.map((x) => x.c))}`;
+      const head = cards.length ? `<h3 class="thpart" data-thpart="wrapup">From last session's wrap-up</h3>${cards.map(cardRow).join('')}` : '';
+      return `${head}<h3 class="thpart${cards.length ? ' thsep' : ''}" data-thpart="vault">Open threads in the vault</h3>${listsHtml(cards.map((x) => x.c))}`;
     }
-    const plan = M().threadsHtml ? `<p class="thlab">The Plan's Active Threads</p><div class="thplan">${M().threadsHtml}</div>` : '';
-    return plan + listsHtml(null);
+    const plan = M().threadsHtml ? `<h3 class="thpart" data-thpart="plan">The Plan's Active Threads</h3><div class="thplan">${M().threadsHtml}</div>` : '';
+    return `${plan}<h3 class="thpart${plan ? ' thsep' : ''}" data-thpart="vault">Open threads in the vault</h3>${listsHtml(null)}`;
   }
 
   // Threads here, for the scene details (stage-details.js draws it as its #dThreads block, under Points to land): the scene's people, place and
@@ -267,7 +275,8 @@
   const css = document.createElement('style');
   css.textContent = `
 #threads .thlab { color: var(--muted); font: 600 12px var(--body); margin: 8px 2px 2px; }
-#threads .thsep { border-top: 1px solid var(--line); padding-top: 8px; }
+#threads .thpart { color: var(--ink); font: 600 12px var(--body); text-transform: uppercase; letter-spacing: .04em; margin: 8px 2px 4px; }
+#threads .thsep { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 10px; }
 #threads .thplan { font-size: 13px; line-height: 1.4; }
 .thl { list-style: none; margin: 2px 0; padding: 0; }
 .thr { font-size: 13px; line-height: 1.35; padding: 4px 2px; border-bottom: 1px dashed var(--line); }
@@ -279,9 +288,11 @@
 .thb { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 1px 6px; font-size: 12px; cursor: pointer; }
 .thb.mk { color: var(--lamp); border-color: var(--lamp); }
 #threads .thcard { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); padding: 6px 8px; margin: 6px 0; font-size: 13px; line-height: 1.4; }
-#threads .thcard ul { margin: 4px 0; padding-left: 16px; }
+#threads .thcard .thline { overflow-wrap: anywhere; }
 #threads .thcard[data-near="elsewhere"] { opacity: .75; }
-#threads .thwho { margin: 2px 0 6px; font-size: 12px; }
+#threads .thwho { margin: 2px 0 4px; font-size: 12px; }
+#threads .thcf { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
+#threads .thcf .thb { flex: none; white-space: nowrap; }
 .thfold > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 2px; }
 .thfoot { margin: 6px 0 0; }
 #threads .none { color: var(--muted); font-size: 13px; margin: 4px; }
@@ -315,6 +326,7 @@ a.lk[data-note] { color: var(--lamp); cursor: pointer; }
           line: ($('#threadsSum') || {}).textContent || '',
           left: Array.from(document.querySelectorAll('#left > details.sec[data-sec]'), (d) => d.dataset.sec),
           cards: el ? Array.from(el.querySelectorAll('[data-card]'), (c) => c.dataset.card) : [],
+          parts: el ? Array.from(el.querySelectorAll('[data-thpart]'), (h) => h.textContent) : [],
           rows: el ? Array.from(el.querySelectorAll('[data-thread]'), (r) => r.dataset.thread) : [],
           here: Array.from(document.querySelectorAll('#dThreads [data-here]'), (r) => r.dataset.here),
           where: crewPlace(),
