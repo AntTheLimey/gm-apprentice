@@ -10,6 +10,8 @@
 //   and a link in one opens its note; the clock card leads Tonight and makes its scene at its place.
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
@@ -23,7 +25,9 @@ const q = (v) => JSON.stringify(v);
 const ODALYS = 'Characters/NPCs/Odalys Venn.md';
 const PELL = 'Characters/PCs/Pell Rowan.md';
 const FESTIVAL = 'Locations/Harbour Festival Grounds.md';
-const CARD_ODALYS = '014ce43b9b45';
+// one card per line (2026-12-06): Odalys's follow-up, and her other line, Who paid the guild
+const CARD_ODALYS = '1a112659a93b';
+const CARD_PAID = 'bfae9866e043';
 const CARD_HARL = '210a7921373a';
 const ODALYS_TEXT = 'What does [[Odalys Venn]] owe the guild?';
 const IMRY = 'Characters/NPCs/Sister Imry.md';
@@ -60,12 +64,42 @@ after(async () => {
   for (const d of made) removeFixture(d);
 });
 
-async function start(which) {
+// Canticle's Session 17 carry-forward, its own words, in place of the record fixture's (its people as NPC notes; Ashworth,
+// Hale and Kaunitz tied to Surlish, as the old joins merged them).
+const SURLISH = 'Characters/NPCs/Hawthorne_Surlish.md';
+const CANTICLE_CARRY = [
+  '#### Unresolved Threads', '',
+  "- **The ambush at the hunt is half-exposed.** [[The_Shikarri]] confessed to Pratap that [[Hawthorne_Surlish|Surlish's]] servant paid to put Freddy at the west station and drive the tiger at him; [[Pishi]] told Katherine the [[Yellow_Sashed_Gun_Bearer|yellow-sashed man]] was put on the west side because a sahib paid. The gun-bearer fired twice at Freddy and is running for the trees, still in sight.",
+  '- **[[Otto_von_Kaunitz|Kaunitz]] is a vacant shell at [[Charles_Ashworth|Ashworth\'s]] hunt,** led about by servants, eating petals, snorting gunpowder, and saying he has "achieved Samapti". Freddy asked Surlish about him openly and got hostility.',
+  "- **The duel stands:** pistols, Sunday evening 16 October after the drive, [[Hugh_Cavendish|Hugh]] seconding Freddy. Freddy is now wounded in the left arm, and Surlish has just saved Adrien's life in front of the whole hunt.",
+  "- **[[The_Shikarri]] has taken money from both sides** and has Pratap's promise of silence.", '',
+  '#### Resolved Threads', '', '#### Player-Stated Intentions', '', '- None new stated at the table; the session stopped mid-fight.', '',
+  '#### Pending Consequences', '', '#### NPCs Needing Follow-Up', '',
+  '- **[[Hawthorne_Surlish]]:** killed the tiger and saved Adrien; his gun-bearer failed. How he plays the evening duel now.',
+  "- **[[Yellow_Sashed_Gun_Bearer]]:** escape, capture or death in Session 18's opening round.",
+  '- **[[Charles_Ashworth]]:** a shot fired from the grass at one of his guests, on his hunt; his response.',
+  "- **[[Marcus_Hale]]:** his interest in Katherine; he is also Surlish's second at the duel (Plan).",
+  '- **[[Otto_von_Kaunitz]]:** what he does or says next.', '', '',
+].join('\n');
+function canticleCarry(vault) {
+  for (const n of ['Hawthorne_Surlish', 'Charles_Ashworth', 'Marcus_Hale', 'Otto_von_Kaunitz', 'The_Shikarri', 'Yellow_Sashed_Gun_Bearer', 'Hugh_Cavendish', 'Pishi']) {
+    const tie = ['Charles_Ashworth', 'Marcus_Hale', 'Otto_von_Kaunitz'].includes(n) ? 'relationships:\n  - target: "[[Hawthorne_Surlish]]"\n    type: works_for\n' : '';
+    fs.writeFileSync(path.join(vault, 'Characters', 'NPCs', `${n}.md`), `---\ntype: npc\n${tie}---\n`);
+  }
+  const w = path.join(vault, 'Chapters', 'Chapter 3', 'Sessions', 'Session 14', 'Session 14 - Ledger - Wrap-Up.md');
+  const t = fs.readFileSync(w, 'utf8');
+  const out = t.replace(/#### Unresolved Threads[\s\S]*?(?=### World State)/, CANTICLE_CARRY);
+  assert.notStrictEqual(out, t);
+  fs.writeFileSync(w, out);
+}
+
+async function start(which, { carry = false, reader = true } = {}) {
   let t;
-  const threadsCmd = ['gma', 'session-context', '--threads', '--json'];
+  const threadsCmd = reader ? ['gma', 'session-context', '--threads', '--json'] : null;
   if (which === 'record') {
     const vault = copyRecordFixture();
     made.push(vault);
+    if (carry) canticleCarry(vault);
     const session = pickSession(listSessions(vault), null, vault).session;
     const { file, stateId } = stateFileFor(vault, session);
     t = createTableServer({ vaultPath: vault, session, stateFile: file, stateId, threadsCmd,
@@ -120,9 +154,9 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
       assert.deepStrictEqual(p.errors, []);
       assert.deepStrictEqual(p.threads.left, ['find', 'pins', 'threads', 'scenes', 'handouts', 'crew']);
       assert.strictEqual(p.threads.open, true);
-      // the record has the crew at the Salt Inn: Odalys (there) and Harl (Dock Row, the same district) are here
+      // the record has the crew at the Salt Inn: Odalys's two lines (she is there) and Harl's (Dock Row, the same district) are here
       assert.strictEqual(p.threads.where, 'Locations/The Salt Inn.md');
-      assert.deepStrictEqual(p.threads.cards.slice(0, 2).sort(), [CARD_ODALYS, CARD_HARL].sort());
+      assert.deepStrictEqual(p.threads.cards.slice(0, 3).sort(), [CARD_PAID, CARD_ODALYS, CARD_HARL].sort());
       // the cards come before any thread, and the thread a card shows is not listed again
       const firstThread = await page.evaluate('(() => { const all = Array.from(document.querySelectorAll("#threads [data-card], #threads [data-thread]")); return all.findIndex((e) => e.dataset.thread); })()');
       assert.strictEqual(firstThread, p.threads.cards.length);
@@ -137,8 +171,8 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
       await tap(page, '#dUp');
       await page.waitFor(`${TP}.where === "Locations/Marrow Market.md"`);
       const after = (await page.evaluate(PROBE)).threads.cards;
-      assert.notDeepStrictEqual(after.slice(0, 2).sort(), [CARD_ODALYS, CARD_HARL].sort(), `re-ranked: ${q(after)}`);
-      assert.deepStrictEqual(after.slice(-2).sort(), [CARD_ODALYS, CARD_HARL].sort(), 'Odalys and Harl are elsewhere now');
+      assert.notDeepStrictEqual(after.slice(0, 3).sort(), [CARD_PAID, CARD_ODALYS, CARD_HARL].sort(), `re-ranked: ${q(after)}`);
+      assert.deepStrictEqual(after.slice(-3).sort(), [CARD_PAID, CARD_ODALYS, CARD_HARL].sort(), 'Odalys and Harl are elsewhere now');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
@@ -249,6 +283,55 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
       assert.deepStrictEqual(sc.people.sort(), ['Characters/NPCs/Harl Brannock.md', ODALYS].sort());
       assert.strictEqual(sc.from.kind, 'clock');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  // The GM's ruling (2026-12-06), on Canticle's Session 17 carry-forward, its own words: one Threads section in two named
+  // parts; one card per wrap-up line, never a merged card or a run of links; the intention that says nothing is no card.
+  it('Canticle\'s carry-forward: two named parts, one card per line, no placeholder card, a scene with only its line\'s people', async () => {
+    const run = await start('record', { carry: true });
+    await withPage({}, async (page) => {
+      const p = await open(page, run);
+      assert.deepStrictEqual(p.errors, []);
+      assert.deepStrictEqual(p.threads.parts, ["From last session's wrap-up", 'Open threads in the vault']);
+      // nine lines, nine cards, each holding one line and no list of links
+      assert.strictEqual(p.threads.cards.length, 9);
+      const shape = await page.evaluate(`Array.from(document.querySelectorAll('#threads [data-card]'), (c) => ({ lines: c.querySelectorAll('.thline').length, lists: c.querySelectorAll('ul, li').length, who: (c.querySelector('.thwho') || {}).textContent || '', text: c.textContent }))`);
+      assert.ok(shape.every((c) => c.lines === 1 && c.lists === 0), q(shape));
+      const text = await page.evaluate('document.getElementById("threads").textContent');
+      assert.doesNotMatch(text, /None new stated/);
+      assert.doesNotMatch(text, /gma table|Start the sheet/);
+      const surlish = shape.find((c) => /^Hawthorne Surlish: killed the tiger/.test(c.text));
+      assert.ok(surlish, q(shape.map((c) => c.text)));
+      assert.doesNotMatch(surlish.text, /Charles Ashworth|Marcus Hale|Kaunitz/, 'only its own line');
+      // Hale's line says "Surlish" in plain words: the one name added under it
+      assert.strictEqual(shape.find((c) => /^Marcus Hale:/.test(c.text)).who, 'Hawthorne Surlish');
+      // the wrap-up's cards, then the vault's lists, each under its heading
+      const order = await page.evaluate(`Array.from(document.querySelectorAll('#threads [data-thpart], #threads [data-card], #threads [data-thread]'), (e) => e.dataset.thpart || (e.dataset.card ? 'card' : 'thread'))`);
+      assert.strictEqual(order[0], 'wrapup');
+      assert.strictEqual(order.indexOf('vault'), order.lastIndexOf('card') + 1);
+      assert.ok(order.indexOf('thread') > order.indexOf('vault'));
+      // + Make it a scene on Surlish's card: a scene with Surlish alone, never the people of the lines once merged with his
+      const id = await page.evaluate(`Array.from(document.querySelectorAll('#threads [data-card]')).find((c) => /^Hawthorne Surlish: killed/.test(c.textContent)).dataset.card`);
+      await tap(page, `#threads [data-card="${id}"] [data-thcard]`);
+      await page.waitFor(`(${PROBE}).scenes.sel === ${q(`tm-${id}`)}`);
+      await settled(page);
+      const sc = (await state(run)).scenes[`tm-${id}`];
+      assert.deepStrictEqual([sc.name, sc.people], ['Hawthorne Surlish', [SURLISH]]);
+    });
+  });
+
+  it('with no thread reader, the vault part says the threads could not be read and why, never a command to run', async () => {
+    const run = await start('record', { reader: false });
+    await withPage({}, async (page) => {
+      // no thread lists to load: `open` would wait for them
+      await page.goto(`${run.base}/?probe=1`);
+      await page.waitFor('!!document.querySelector("#threads .thwhy")');
+      const p = await page.evaluate(PROBE);
+      assert.deepStrictEqual(p.threads.parts, ["From last session's wrap-up", 'Open threads in the vault']);
+      const why = await page.evaluate('document.querySelector("#threads .thwhy").textContent');
+      assert.strictEqual(why.trim(), "The vault's open threads couldn't be read: this copy of the run sheet has no thread reader beside it.");
+      assert.doesNotMatch(await page.evaluate('document.getElementById("threads").textContent'), /gma table|Start the sheet/);
     });
   });
 });
