@@ -1006,4 +1006,22 @@ describe('the GM\'s panel list (groupKeys)', () => {
     assert.deepEqual(gm[0].people, [VENN], 'the GM\'s layer draws no NPC face for Ben');
     assert.deepEqual(gm[0].pcs, []);
   });
+  it('names the note behind each face the players see, in their drawing order (the Stage puts its × and ⤢ on them)', () => {
+    const m = readRunSheet(FIXTURE, PLAN, { party: [ADA] });
+    const sc = m.scenes.find((x) => x.place);
+    let s = fresh();
+    // Ben (an absent player's PC) is skipped by the players' loop; a person typed at the table is drawn by name
+    s = act(s, { type: 'sceneSeed', key: sc.key, made: 'prep', people: [BEN, VENN, 'new:Old Tom'], hidden: [], things: [], backdrop: null, place: sc.place });
+    s = act(s, { type: 'sceneUp', key: sc.key, made: 'prep', companions: [], place: sc.place });
+    s = act(s, { type: 'move', pc: ADA, to: { beat: sc.key, spot: null, title: sc.name } });
+    let gm = null;
+    const v = forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId, groupKeys: (k, g) => { gm = g; } });
+    const i = v.panels.findIndex((p) => p.people.length);
+    assert.ok(i >= 0, JSON.stringify(v.panels));
+    assert.deepEqual(v.panels[i].people.map((p) => p.name), ['Brother Venn', 'Old Tom']);
+    assert.deepEqual(gm[i].tiles.people, [VENN, 'new:Old Tom'], 'one note per drawn face, Ben (never drawn) left out');
+    assert.equal(gm[i].tiles.pcs.length, v.panels[i].pcs.length, 'one per PC face');
+    assert.equal(gm[i].tiles.party.length, (v.panels[i].party || []).length);
+    assert.ok(!('tiles' in v.panels[i]) && !JSON.stringify(v).includes('.md'), 'the notes stay out of the view');
+  });
 });

@@ -306,6 +306,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // changes for it, so ↩ gives the screen back as it was. Only ever fewer panels and fewer faces.
   const aloneKey = aloneKeyOf(st, all.map((g) => g.key));
   const groups = aloneKey ? all.filter((g) => g.key === aloneKey) : all;
+  const drawn = [];
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};
     // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place typed
@@ -316,9 +317,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     // the party's companions standing here (#982), beside the PCs, each as a fight names a person (partyPerson): its
     // unseen word with no picture until the players have seen it, never as a PC is named
     const party = [];
+    const partyNotes = [];
     for (const note of Array.isArray(g.companions) ? g.companions : []) {
       const p = companionNotes.has(note) ? partyPerson(note) : null;
-      if (p) party.push({ name: p.name, pic: p.pic });
+      if (p) { party.push({ name: p.name, pic: p.pic }); partyNotes.push(note); }
     }
     // a companion reaches the players only by being placed (#982): never as one of a panel's people (a Show kept from
     // before it was placed, or from before it died), so the PCs switch, the party's, takes it off whatever was Shown
@@ -333,7 +335,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       // someone made up at the table (`new:Name`) and shown: their typed name, plain; no portrait, no link, no lookup
       if (typeof note === 'string' && note.startsWith('new:')) {
         const name = note.slice(4).replace(/\s+/g, ' ').trim().slice(0, 80);
-        if (name) people.push({ name, pic: null });
+        if (name) people.push({ name, pic: null, typed: note });
         continue;
       }
       const p = person(note);
@@ -380,6 +382,14 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         if (n > 1) x.name = `${x.name} \u00d7${Math.min(n, 20)}`;
       }
     }
+    // the note behind each face the panel draws, in its drawing order (GM only, for the Stage's controls on the faces; a
+    // fight's tile drawn by name alone has none)
+    const off = aloneKey || asked.pcsOff === true;
+    drawn[i] = {
+      pcs: off ? [] : g.pcs.slice(),
+      party: off || !party.length ? [] : partyNotes,
+      people: aloneKey || asked.npcsOff === true ? [] : people.map((x) => x.note || x.typed || null),
+    };
     return {
       id: `p${i + 1}`,
       // the GM's PCs or NPCs switch off on this panel (panelPart): those faces leave it, the place stays. The PCs switch is
@@ -414,6 +424,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         place: placeOf(g),
         pictured: Boolean(panels[i].backdrop),
         fight: Boolean(panels[i].order),
+        tiles: drawn[i],
       };
     }));
   }

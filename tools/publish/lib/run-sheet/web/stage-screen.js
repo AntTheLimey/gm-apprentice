@@ -11,8 +11,9 @@
 // - Fight (the scene's fight, stage-fight.js), or "In the fight" on a panel the running fight shows on; Take down on
 //   every live one (mid-fight too: off means off), ▶ Put it up on the dashed one;
 // - the panel's name: a click renames it (Enter saves, Esc cancels);
-// - the faces standing there (on the selected panel, and on another under the pointer), 52 px (PCs round with a green ring, everyone else square), each with × (off the scene) and
-//   ⤢ (over everything, stage-overlay.js's decision: disabled when the players' view refuses it);
+// - on each face the players' screen draws (on the selected panel, and on another under the pointer), two small buttons
+//   placed over that face: × (off the scene) and ⤢ (over everything, stage-overlay.js's decision: disabled when the
+//   players' view refuses it). The layer draws no face of its own: the players' faces are the faces;
 // - the scene's package down the right edge: a click shows a picture over everything, or reads a paper; × on hover takes
 //   it out of the scene;
 // - on the selected panel, "+ Planned for this beat (n)": the beat's planned people not in the scene yet, one pick each;
@@ -138,12 +139,33 @@
         : ok ? 'Show over everything on the players\' screen' : `Not shown to the players: ${d.why}`;
     return `<button type="button" class="${cls}${up ? ' on' : ''}" data-gmshow="${esc(pic)}"${note ? ` data-note="${esc(note)}"` : ''} aria-pressed="${up}"${ok ? '' : ' disabled'} title="${esc(title)}" aria-label="${esc(title)}">⤢</button>`;
   }
-  function face(key, n, kind) {
+  // The GM's two buttons on one of the players' own faces (the frame draws the face; the layer draws no face of its own):
+  // × at its top right takes the person out of the scene, ⤢ at its top left shows their picture over everything. `r`: the
+  // face's box on the layer, in page pixels.
+  function face(key, n, kind, r) {
     const i = info(n);
-    const pic = (kind === 'pc' || kind === 'party') ? (info(n).portrait || null) : i.portrait;
+    const pic = i.portrait || null;
     const name = String(i.name || P.nameOf(n));
-    return `<div class="gface${kind === 'pc' ? ' pc' : ''}" data-face="${esc(n)}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : '<span class="ph"></span>'}<span class="fn">${esc(name)}</span>`
+    const st = `left:${Math.round(r.left)}px;top:${Math.round(r.top)}px;width:${Math.round(r.width)}px;height:${Math.round(r.height)}px`;
+    return `<div class="gface${kind === 'pc' ? ' pc' : ''}" data-face="${esc(n)}" style="${st}">`
       + `<button type="button" class="x" data-gmoff="${esc(n)}" data-key="${esc(key)}" data-kind="${kind}" title="Take ${esc(name)} off the scene" aria-label="Take ${esc(name)} off">×</button>${showBtn(pic, n, 'sh')}</div>`;
+  }
+  // Each face the players' panel draws, with the note behind it (the server's `tiles`, in the panel's drawing order: its PCs,
+  // then the party's companions, then its people) and its picture's box on the layer. A face with no note (a fight's tile
+  // by name alone) gets no buttons.
+  function facesOn(p, g, scale) {
+    const t = g.tiles || { pcs: [], party: [], people: [] };
+    const pr = p.getBoundingClientRect();
+    const box = (el) => {
+      const f = el.querySelector('.face') || el;
+      const r = f.getBoundingClientRect();
+      return { left: (r.left - pr.left) * scale, top: (r.top - pr.top) * scale, width: r.width * scale, height: r.height * scale };
+    };
+    const out = [];
+    const crew = [...t.pcs.map((n) => [n, 'pc']), ...t.party.map((n) => [n, 'party'])];
+    [...p.querySelectorAll('.pcs > .tile')].forEach((el, k) => { if (crew[k]) out.push({ n: crew[k][0], kind: crew[k][1], r: box(el) }); });
+    [...p.querySelectorAll('.ppl > .tile')].forEach((el, k) => { const n = t.people[k]; if (n) out.push({ n, kind: 'person', r: box(el) }); });
+    return out;
   }
   function pack(key) {
     const items = sceneOf(key).things.map((n) => {
@@ -161,8 +183,8 @@
     return items ? `<div class="pack">${items}</div>` : '';
   }
   // `cap`: the players' own place-name strip at the panel's foot, its height in page pixels (0: none, a withheld or
-  // unnamed place has no caption on their screen); the GM's faces sit above it, never over it
-  function tile(i, key, g, rect, scale, cap) {
+  // unnamed place has no caption on their screen)
+  function tile(i, key, g, rect, scale, cap, fs) {
     const captioned = cap > 0;
     const sel = i === UI.at;
     const pending = sel && UI.pending;
@@ -180,13 +202,13 @@
         : `<button type="button" class="pill" data-down="${esc(key)}" title="Take it off the players' screen">Take down</button>`);
     const badges = `${sel ? '<span class="badge det">Details below ↓</span>' : ''}${pending ? '<span class="badge pend">Not on their screen yet</span>' : ''}`;
     const place = g.place ? P.nameOf(g.place) : name;
-    const faces = g.pcs.map((x) => face(key, x, 'pc')).concat(g.party.map((x) => face(key, x, 'party')), g.people.map((x) => face(key, x, 'person'))).join('');
+    const faces = fs.map((x) => face(key, x.n, x.kind, x.r)).join('');
     const miss = sel ? plannedMissing(key) : [];
     const planned = miss.length ? `<select class="planned" data-planned="${esc(key)}" aria-label="Add someone the beat plans"><option value="">+ Planned for this beat (${miss.length})</option>${miss.map((x) => `<option value="${esc(x)}">${esc(info(x).name)}</option>`).join('')}</select>` : '';
     const st = `left:${Math.round(rect.left * scale)}px;top:${Math.round(rect.top * scale)}px;width:${Math.round(rect.width * scale)}px;height:${Math.round(rect.height * scale)}px`;
     return `<div class="gt${sel ? ' sel' : ''}${pending ? ' pending' : ''}" ${pending ? 'data-pending' : 'data-panel'}="${esc(key)}" style="${st}">`
       + `${g.pictured ? '' : `<div class="noplace">${esc(place)}${captioned ? '' : '<small>Their screen shows no name here</small>'}</div>`}<div class="head">${nm}${pts}${acts}${badges || planned ? `<span class="brow">${badges}${planned}</span>` : ''}</div>`
-      + `<div class="faces"${cap ? ` style="bottom:${Math.round(cap)}px"` : ''}>${faces}</div>${pack(key)}</div>`;
+      + `<div class="faces">${faces}</div>${pack(key)}</div>`;
   }
   // the players' caption strip's height from the panel's foot, scaled, with a little air (0 when there is none)
   function capHeight(p, scale) {
@@ -207,7 +229,7 @@
     const h = ps.map((p, i) => {
       const key = UI.keys[i];
       const g = UI.gm[i];
-      return key && g ? tile(i, key, g, p.getBoundingClientRect(), scale, capHeight(p, scale)) : '';
+      return key && g ? tile(i, key, g, p.getBoundingClientRect(), scale, capHeight(p, scale), facesOn(p, g, scale)) : '';
     }).join('');
     // drawn again only when it changed, and never while the GM is picking from a panel's list (its choice would be lost),
     // so the rename box and the list are not swapped under the GM's hand

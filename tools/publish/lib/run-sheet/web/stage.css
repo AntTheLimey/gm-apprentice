@@ -271,15 +271,14 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 /* the faces' controls over the players' own faces: on the selected panel, and on any other while the pointer is on it,
    so a panel left alone shows exactly what the players see */
 .gml .noplace small { display: block; font: 500 12px var(--body); color: var(--muted); text-shadow: none; margin-top: 4px; }
-.gml .faces { position: absolute; left: 0; right: 0; bottom: 0; display: none; flex-wrap: wrap; gap: 8px; max-height: calc(100% - 60px); overflow: auto; padding: 10px 56px 8px 8px; background: linear-gradient(#0000, #000c 30%); z-index: 1; }
-.gml .gt.sel .faces, .gml .gt:hover .faces, .gml .gt:focus-within .faces { display: flex; }
+.gml .faces { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 3; }
+.gml .gt.sel .faces, .gml .gt:hover .faces, .gml .gt:focus-within .faces { display: block; }
 .gml .faces:empty { display: none !important; }
-.gml .gface { position: relative; width: 52px; flex: none; }
-.gml .gface img, .gml .gface .ph { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; border: 2px solid #fff3; display: block; background: #2a303b; }
-.gml .gface.pc img, .gml .gface.pc .ph { border-radius: 50%; border-color: var(--good, #6cc08f); }
-.gml .gface .fn { display: block; font-size: 11px; text-align: center; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gml .gface .x { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--bad, #a63a32); color: #fff; font-size: 12px; line-height: 20px; padding: 0; cursor: pointer; }
-.gml .gface .sh { position: absolute; top: -6px; left: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #000b; color: #fff; font-size: 11px; line-height: 20px; padding: 0; cursor: pointer; }
+/* the GM's buttons on one of the players' own faces: the box is the face as the frame draws it, scaled; no picture here */
+.gml .gface { position: absolute; }
+.gml .gface .x, .gml .gface .sh { position: absolute; top: -3px; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #0006; color: #fff; font-size: 11px; line-height: 16px; padding: 0; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 3px #000a; }
+.gml .gface .x { right: -3px; background: var(--bad, #a63a32); }
+.gml .gface .sh { left: -3px; background: #000b; }
 .gml .gface .sh.on { background: var(--live); }
 .gml .gface .sh:disabled { opacity: .35; cursor: not-allowed; }
 .gml .pack { position: absolute; top: 56px; right: 8px; bottom: 8px; width: 46px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; z-index: 2; }

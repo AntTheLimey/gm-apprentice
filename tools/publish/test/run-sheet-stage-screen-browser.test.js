@@ -4,8 +4,8 @@
 // and mouse moves, never dispatchEvent or .click()). What is checked:
 // - a scene picked but not up is drawn dashed beside the live panels, "Building: <scene>. + adds to it." above; ▶ Put it
 //   up on it puts it up; a click on a panel selects its scene and "Details below ↓" follows;
-// - faces are 52 px, a PC round with a green ring, anyone else square; × takes a person out of the scene and a PC off;
-//   ⤢ puts the face over everything (the overlay's own Take it down takes it down);
+// - the GM's × and ⤢ sit on the players' own faces in the frame (the layer draws no face of its own); × takes a person
+//   out of the scene and a PC off; ⤢ puts the face over everything (the overlay's own Take it down takes it down);
 // - the name renames on a click (Enter saves, Esc cancels);
 // - the package down the right edge: a map the players may see goes over everything, the Keeper's half only reads;
 //   × on hover takes it out of the scene;
@@ -128,6 +128,31 @@ const MEASURE = `(() => {
   return { panels: ps.length, boxes: ts.length, off, heights: ts.map((t) => Math.round(t.getBoundingClientRect().height)) };
 })()`;
 
+// The GM's face buttons against the players' own faces: every .gface box on the layer lies over a face (.tile .face) the
+// frame draws on the same panel, within 3 px (`astray` lists any that do not), and the layer holds no face picture of its
+// own (`pictures`: any img or .ph in #panels outside the package strip).
+const FACES = `(() => {
+  const box = document.querySelector('#screen .scrbox').getBoundingClientRect();
+  const f = document.querySelector('#screen iframe');
+  const s = box.width / 1600;
+  const ps = [...f.contentDocument.querySelectorAll('.panel:not(.ordp)')];
+  const ts = [...document.querySelectorAll('#panels .gt')];
+  const astray = [];
+  let gm = 0;
+  ts.forEach((t, i) => {
+    const faces = ps[i] ? [...ps[i].querySelectorAll('.tile .face')].map((e) => e.getBoundingClientRect()) : [];
+    for (const g of t.querySelectorAll('.gface')) {
+      const r = g.getBoundingClientRect();
+      if (!r.width) continue;
+      gm += 1;
+      const hit = faces.some((x) => Math.abs(box.left + 1 + x.left * s - r.left) <= 3 && Math.abs(box.top + 1 + x.top * s - r.top) <= 3 && Math.abs(x.width * s - r.width) <= 3);
+      if (!hit) astray.push(g.dataset.face);
+    }
+  });
+  const pictures = [...document.querySelectorAll('#panels img, #panels .ph')].filter((e) => !e.closest('.pack')).length;
+  return { gm, astray, pictures };
+})()`;
+
 describe('the Stage panel: the players\' screen with the GM\'s controls over it', { skip: browserSkip() }, () => {
   it('each GM box covers its own players\' panel, two and three side by side, from a fresh load', async () => {
     const run = await start();
@@ -144,22 +169,14 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
       await page.waitFor(`(() => { const m = ${MEASURE}; return m.panels === 2 && m.boxes === 2 && !m.off.length; })()`).catch(async (e) => { assert.fail(`two panels: ${JSON.stringify(await page.evaluate(MEASURE))}\n${e.message.slice(0, 200)}`); });
       const two = await page.evaluate(MEASURE);
       assert.ok(two.heights.every((h) => h > 100), `each box is a whole panel, not a strip: ${JSON.stringify(two)}`);
-      // the selected one: its name keeps its room beside the badge (the badge has a line of its own), and its faces sit
-      // above the players' own place-name strip, never over it
+      // the selected one: its name keeps its room beside the badge (the badge has a line of its own), and the GM's buttons
+      // sit on the players' own faces, each over a face the frame draws, with no face drawn by the layer
       await selectScene(page, run.gate.key);
       await page.waitFor(`!!document.querySelector('#panels .gt.sel .gface') && !!document.querySelector('#panels .gt.sel .badge.det')`);
-      await page.waitFor(`(() => { const m = ${MEASURE}; return m.boxes === 2 && !m.off.length; })()`);
-      const sel = await page.evaluate(`(() => {
-        const t = document.querySelector('#panels .gt.sel'); const nm = t.querySelector('.nm');
-        const i = [...document.querySelectorAll('#panels .gt')].indexOf(t);
-        const f = document.querySelector('#screen iframe'); const box = document.querySelector('#screen .scrbox').getBoundingClientRect(); const s = box.width / 1600;
-        const cap = f.contentDocument.querySelectorAll('.panel:not(.ordp)')[i].querySelector('.cap');
-        const capTop = cap ? box.top + 1 + cap.getBoundingClientRect().top * s : null;
-        const faces = [...t.querySelectorAll('.gface')].map((g) => g.getBoundingClientRect().bottom);
-        return { clipped: nm.scrollWidth > nm.clientWidth + 1, nameW: Math.round(nm.getBoundingClientRect().width), capTop, lowest: Math.max(...faces) };
-      })()`);
-      assert.ok(!sel.clipped, `the selected panel's name is not cut short: ${JSON.stringify(sel)}`);
-      assert.ok(sel.capTop !== null && sel.lowest <= sel.capTop, `the faces sit above the players' caption: ${JSON.stringify(sel)}`);
+      await page.waitFor(`(() => { const m = ${MEASURE}; const f = ${FACES}; return m.boxes === 2 && !m.off.length && f.gm > 0 && !f.astray.length; })()`).catch(async (e) => { assert.fail(`faces: ${JSON.stringify(await page.evaluate(FACES))}\n${e.message.slice(0, 200)}`); });
+      const nm = await page.evaluate(`(() => { const nm = document.querySelector('#panels .gt.sel .nm'); return { clipped: nm.scrollWidth > nm.clientWidth + 1, nameW: Math.round(nm.getBoundingClientRect().width) }; })()`);
+      assert.ok(!nm.clipped, `the selected panel's name is not cut short: ${JSON.stringify(nm)}`);
+      assert.strictEqual((await page.evaluate(FACES)).pictures, 0, 'the layer draws no face picture of its own');
       const shots = path.join(__dirname, '..', '..', '..', '.superpowers', 'rework-shots');
       if (fs.existsSync(shots)) await page.screenshot(path.join(shots, '04-two-panels-selected.png'));
       // a third, by ▶ in the list
@@ -167,7 +184,7 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
       await page.waitFor(`(() => { const m = ${MEASURE}; return m.panels === 3 && m.boxes === 3 && !m.off.length; })()`).catch(async (e) => { assert.fail(`three panels: ${JSON.stringify(await page.evaluate(MEASURE))}\n${e.message.slice(0, 200)}`); });
       // the selected one shows its faces: they sit inside it too
       await selectScene(page, run.gate.key);
-      await page.waitFor(`(() => { const m = ${MEASURE}; return m.boxes === 3 && !m.off.length && !!document.querySelector('#panels .gt.sel .gface'); })()`).catch(async (e) => { assert.fail(`faces: ${JSON.stringify(await page.evaluate(MEASURE))}\n${e.message.slice(0, 200)}`); });
+      await page.waitFor(`(() => { const m = ${MEASURE}; const f = ${FACES}; return m.boxes === 3 && !m.off.length && f.gm > 0 && !f.astray.length; })()`).catch(async (e) => { assert.fail(`faces: ${JSON.stringify(await page.evaluate(MEASURE))} ${JSON.stringify(await page.evaluate(FACES))}\n${e.message.slice(0, 200)}`); });
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
@@ -226,19 +243,14 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
       await stateUntil(run, (s) => s.panels && s.panels[gate.key] && s.panels[gate.key].open === true, 'the Gate is up');
       await page.waitFor(`(document.querySelector("#stageTop .live").textContent || '').includes('Live: what the players see')`);
 
-      // a PC onto it (the details' crew row), then the faces: 52 px, a PC round with a green ring, anyone else square
+      // a PC onto it (the details' crew row), then the GM's buttons on the players' own faces: one on Ada's (a PC's) and
+      // one on Gilt's, each over the face the frame draws, and no face picture drawn by the layer (the doubled faces)
       await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
       await settled(page);
       await page.waitFor(`!!document.querySelector('${tile(gate.key)} .gface.pc[data-face=${q(ADA)}]') && !!document.querySelector('${tile(gate.key)} .gface[data-face=${q(GILT)}]')`);
-      const looks = await page.evaluate(`(() => { const f = (n) => { const e = document.querySelector('${tile(gate.key)} .gface[data-face="' + n + '"]'); const i = e.querySelector('img, .ph'); const c = getComputedStyle(i);
-        return { w: Math.round(i.getBoundingClientRect().width), radius: c.borderTopLeftRadius, colour: c.borderTopColor, pc: e.classList.contains('pc') }; };
-        return { ada: f(${q(ADA)}), gilt: f(${q(GILT)}) }; })()`);
-      assert.strictEqual(looks.ada.w, 52, JSON.stringify(looks));
-      assert.strictEqual(looks.gilt.w, 52, JSON.stringify(looks));
-      assert.strictEqual(looks.ada.radius, '50%', 'a PC is round');
-      assert.notStrictEqual(looks.gilt.radius, '50%', 'anyone else square');
-      assert.ok(looks.ada.pc && !looks.gilt.pc);
-      assert.match(looks.ada.colour, /rgb\(108, 192, 143\)/, 'the PC\'s green ring');
+      await page.waitFor(`(() => { const f = ${FACES}; return f.gm >= 2 && !f.astray.length; })()`).catch(async (e) => { assert.fail(`faces: ${JSON.stringify(await page.evaluate(FACES))}\n${e.message.slice(0, 200)}`); });
+      assert.strictEqual((await page.evaluate(FACES)).pictures, 0, 'the layer draws no face picture of its own');
+      assert.ok(!(await page.evaluate(`document.querySelector('${tile(gate.key)} .gface[data-face=${q(GILT)}]').classList.contains('pc')`)), 'Gilt is not a PC');
 
       // ⤢ on a face: over everything, and again takes it down
       const show = `${tile(gate.key)} .gface[data-face=${q(GILT)}] .sh`;
@@ -286,10 +298,15 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
       await tap(page, `${tile(gate.key)} [data-gmpkx=${q(GM_MAP)}]`);
       await stateUntil(run, (s) => !s.scenes[gate.key].things.includes(GM_MAP), 'the Keeper\'s map out of the scene');
 
-      // × on a person takes them out of the scene; on a PC, off it
-      await tap(page, `${tile(gate.key)} .gface[data-face=${q(GILT)}] .x`);
+      // × on a person, on their face on the real screen, takes them out of the scene (the frame's tile goes too); on a PC, off it
+      const giltX = `${tile(gate.key)} .gface[data-face=${q(GILT)}] .x`;
+      await page.waitFor(`(() => { const f = ${FACES}; return !!document.querySelector(${q(giltX)}) && !f.astray.length; })()`);
+      const frameTiles = () => page.evaluate(`document.querySelector('#screen iframe').contentDocument.querySelectorAll('.ppl > .tile').length`);
+      const before = await frameTiles();
+      await tap(page, giltX);
       await stateUntil(run, (s) => !s.scenes[gate.key].people.includes(GILT), 'Gilt out of the scene');
       await page.waitFor(`!document.querySelector('${tile(gate.key)} .gface[data-face=${q(GILT)}]')`);
+      await page.waitFor(`document.querySelector('#screen iframe').contentDocument.querySelectorAll('.ppl > .tile').length === ${before - 1}`);
 
       // the Wolves: a place with no picture has its name across the panel; Planned for this beat adds Gilt back in
       await selectScene(page, wolves.key);
