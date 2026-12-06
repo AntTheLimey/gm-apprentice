@@ -198,6 +198,50 @@ describe('Show over everything (the overlay)', { skip: browserSkip() }, () => {
     });
   });
 
+  it('the GM\'s overlay is what the players\' screen shows: the mask and its name while masked, the true face and name once unmasked', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      const players = await page.newTab(`${run.base}/players?probe=1`);
+      await selectScene(page, run.gate.key);
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.getElementById("dDown")');
+      await settled(page);
+      // the middle's overlay: its picture's file and its caption, as drawn
+      const gmOv = () => page.evaluate('(() => { const o = document.querySelector("#ov .overlay"); if (!o) return null; const i = o.querySelector("img"); const c = o.querySelector(".cap"); return { pic: i ? decodeURIComponent(i.getAttribute("src")).split("/").pop() : null, cap: c ? c.textContent : null }; })()');
+      const theirs = async (cap) => {
+        await players.waitFor(`(() => { const p = JSON.parse(document.body.dataset.probe || "null"); return p && p.overlay && p.overlay.caption === ${q(cap)}; })()`);
+        return (await playersView(run)).overlay;
+      };
+      const waitGm = (pic, cap) => page.waitFor(`(() => { const o = document.querySelector("#ov .overlay"); const i = o && o.querySelector("img"); const c = o && o.querySelector(".cap"); return !!i && decodeURIComponent(i.getAttribute("src")).endsWith(${q(`/${pic}`)}) && !!c && c.textContent === ${q(cap)}; })()`);
+      const giltIcon = `#detail [data-in=${q(GILT)}] .ovb[data-ovnote=${q(GILT)}]`;
+
+      // masked: the players get the mask and the name they know; so does the GM's copy
+      await waitIcon(page, giltIcon, '!b.disabled');
+      await tap(page, giltIcon);
+      await waitOverlay(run, { pic: '_attachments/gilt-face.png', note: GILT });
+      await theirs('Masked Gilt');
+      await waitGm('gilt-face.png', 'Masked Gilt');
+      assert.deepStrictEqual(await gmOv(), { pic: 'gilt-face.png', cap: 'Masked Gilt' });
+      await page.key('Escape');
+      await waitOverlay(run, null);
+
+      // Unmask (asks, then ✓): the same ⤢ now puts up the true face and name, on both screens
+      await tap(page, `#dWho [data-unmask=${q(GILT)}]`);
+      await tap(page, '#dWho [data-unmask-yes]');
+      await settled(page);
+      assert.strictEqual((await serverState(run)).unmask[GILT].on, true);
+      await waitIcon(page, giltIcon, '!b.disabled');
+      await tap(page, giltIcon);
+      await waitOverlay(run, { pic: '_attachments/gilt-face.png', note: GILT });
+      await theirs('Lucan Truename');
+      await waitGm('truename-face.png', 'Lucan Truename');
+      const drawn = await gmOv();
+      assert.deepStrictEqual(drawn, { pic: 'truename-face.png', cap: 'Lucan Truename' }, 'never the mask the GM\'s own note has');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
   it('⤢ Show the place alone puts the place\'s picture over everything, drawn ■ Take it down; the scene\'s panel is untouched', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 900 }, async (page) => {
