@@ -75,13 +75,15 @@ describe('a person with no name of its own goes up by its file\'s name (cold dri
     assert.deepStrictEqual(duel.people.map((p) => p.note).sort(), [VARGA, FREDDY, HUGH].sort());
   });
 
-  it('▶ on The Duel: Freddy (a PC in its people) and Hugh go up by name; the disguised count stays the withheld word', () => {
+  // Freddy's half changed on purpose (rework lane LAN, job 3): Freddy is a PC (here not in tonight's party, as on the Plan's
+  // roster), and a PC is never drawn as one of a scene's people, an NPC tile; he goes up only by being placed, as his PC tile
+  it('▶ on The Duel: Hugh goes up by name, Freddy (a PC in its people) never as an NPC tile; the disguised count stays the withheld word', () => {
     let s = RS.emptyState({ stateId: 's', session: 'x', plan: PLAN });
     // as the page sends it (stage-scenes.js seed, then ▶)
     s = act(s, { type: 'sceneSeed', key: duel.key, made: 'prep', name: duel.name, people: duel.people.map((p) => p.note), hidden: [], things: [], backdrop: null, savedTo: DUEL });
     s = act(s, { type: 'sceneUp', key: duel.key, made: 'prep', companions: [] });
     const people = view(s).panels.flatMap((p) => p.people.map((x) => x.name));
-    assert.ok(people.includes('Freddy Cavendish'), JSON.stringify(people));
+    assert.ok(!people.some((x) => /Freddy|Frederick/.test(x)), JSON.stringify(people));
     assert.ok(people.includes('Hugh Cavendish'), JSON.stringify(people));
     assert.ok(people.includes(model.withheldWords.person), 'the disguise keeps its file\'s name back');
     assert.ok(!JSON.stringify(view(s)).includes('Varga'), 'never the disguised file\'s name');
