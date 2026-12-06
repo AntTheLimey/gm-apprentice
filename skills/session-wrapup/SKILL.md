@@ -62,7 +62,10 @@ had, clues dropped, where everyone is, what each PC is in the middle
 of; a cliffhanger: who was there. It goes in a block
 `=== scene-paused --scene "<scene>" --session "<session index>"`
 with the snapshot as its body; `--new` only for a scene with no note
-(it files one in the session's chapter). Others born at the table
+(it files one in the session's chapter) that the Table Log's `not
+saved` list below doesn't hold: one it holds and the GM saves is made
+there by `scene-new`, so its `scene-paused` block comes after that,
+without `--new`. Others born at the table
 that finished get no file. One the GM says won't be finished:
 `=== scene-played --scene "<scene>" --dropped`. Unplayed ones go
 under Skipped Prep.
