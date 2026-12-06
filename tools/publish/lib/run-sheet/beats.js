@@ -663,7 +663,8 @@ function readBeats(planBody, index) {
     };
     lines.forEach((line, i) => {
       if (fenced[i]) return;
-      const m = line.match(/^\*\*Points to land:?\*\*[ \t]*\(([^)]*)\)[ \t]*$/i);
+      // The outer parentheses: a place's own name may hold some (`Quay (Upper)`).
+      const m = line.match(/^\*\*Points to land:?\*\*[ \t]*\((.*)\)[ \t]*$/i);
       if (!m) return;
       const head = headOf(m[1]);
       if (!head.note && !head.words.length) return;

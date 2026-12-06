@@ -306,6 +306,14 @@ describe('run sheet beats', () => {
         const linked = hubWith("- **[[St. Mary's Chapel]]:** candles.", `**Points to land** (at [[St. Mary's Chapel.md]])${list}`, { "Locations/St. Mary's Chapel.md": loc() });
         assert.deepStrictEqual(pointsOf(linked, 0), ['A point here.']);
       });
+      it('a place whose name holds parentheses, as words or a link', () => {
+        const words = hubWith('- **Quay (Upper):** the steps.', `**Points to land** (at Quay (Upper))${list}`);
+        assert.deepStrictEqual(pointsOf(words, 0), ['A point here.']);
+        assert.strictEqual(words.extra, '');
+        const notes = { 'Locations/Quay (Upper).md': loc() };
+        const linked = hubWith('- **[[Quay (Upper)]]:** the steps.', `**Points to land** (at [[Quay (Upper)]])${list}`, notes);
+        assert.deepStrictEqual(pointsOf(linked, 0), ['A point here.']);
+      });
     });
 
     it('a Plan without per-place lists reads byte-identically: no `points` field on any place', () => {
