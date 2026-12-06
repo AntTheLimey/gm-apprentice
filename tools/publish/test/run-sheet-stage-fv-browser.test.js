@@ -61,8 +61,9 @@ const settled = (page) => until(page, 'p.saved === "Saved" && p.pending === 0');
 const serverState = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
 const view = async (run) => (await (await fetch(`${run.base}/api/players/view`)).json());
 async function tap(page, sel, opts) {
-  // a hand waits for a box still settling to stop moving
-  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // a hand waits for a box still settling to stop moving, and for the players' preview's picture: it loads at its own
+  // shape and pushes everything under it down (on CI's Mac a tap on All here landed on the picture)
+  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; const pic = document.querySelector('#dPrev img.pbg'); if (pic && !pic.complete) return false; e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const b = e.getBoundingClientRect(); const was = window.__tapAt; window.__tapAt = b.top + ',' + b.left;
     const y = b.top + b.height / 2; return was === window.__tapAt && y < innerHeight && y >= 0; })()`);
   const r = await page.click(sel, opts);
