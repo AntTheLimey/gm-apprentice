@@ -597,7 +597,7 @@
   HANDLERS.fightJoin = (s, a0, at) => {
     // "+ the planned foes" on a fight from a scene: the beat's planned foes the players are kept from seeing there join
     // unseen, as at the start (Sol FE review, Critical 2)
-    const off = a0 && a0.planned && s.fight && s.fight.id === a0.fight && typeof s.fight.scene === 'string' && Array.isArray(a0.rows) ? Stage.keptOff(s, s.fight.scene) : null;
+    const off = a0 && a0.planned && s.fight && s.fight.id === a0.fight && typeof s.fight.scene === 'string' && Array.isArray(a0.rows) ? Stage.keptOff(s, s.fight.scene, a0.sceneHidden) : null;
     const a = off && off.size ? { ...a0, rows: a0.rows.map((r) => (unseenIn(off, r) ? { ...r, seen: false } : r)) } : a0;
     // a scene's join, onto the fight it was sent for: refused whole when who can be seen there has changed since the start
     // (the start's own panel counts as part of the start: reduce records the print after it, `f.scenePrint`)

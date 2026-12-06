@@ -57,7 +57,7 @@ function searchVault(index, pictures, q, { limit = 24, keeper = null } = {}) {
   const pictureHit = (pic, name, from) => {
     const by = byPic.get(pic) || [];
     // listed as the Stage sends it back (`./plate.png` for a root file), so its Show puts up this file
-    return { path: listedPath(pic), name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by) || Boolean(keeper && keeper.has(pic)), map: by.some((e) => e.map), from };
+    return { path: listedPath(pic), name, type: '', kind: 'Pictures', portrait: pic, keeper: keeperPicture(by) || Boolean(keeper && (keeper.has(pic) || (typeof keeper.truth === 'function' && keeper.truth(pic)))), map: by.some((e) => e.map), from };
   };
   const notes = [];
   const shown = new Set();

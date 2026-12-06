@@ -208,6 +208,20 @@ function buildIndex(vaultPath, { deps } = {}) {
   }
   // Letter case aside, as a link is followed everywhere on the site (scanner.js buildLinkMap; #790).
   const lookup = nfcLookupTable(table, { foldCase: true });
+  // The keys, case folded, that name several notes: an ambiguous stem, or keys differing only by case that name
+  // different notes (the folded lookup above answers neither).
+  let foldedAmbiguousSet = null;
+  const foldedAmbiguous = () => {
+    if (foldedAmbiguousSet) return foldedAmbiguousSet;
+    foldedAmbiguousSet = new Set([...ambiguous].map((k) => k.toLowerCase()));
+    const seen = new Map();
+    for (const k of Object.keys(table)) {
+      const f = k.toLowerCase();
+      if (seen.has(f) && seen.get(f) !== table[k]) foldedAmbiguousSet.add(f);
+      else if (!seen.has(f)) seen.set(f, table[k]);
+    }
+    return foldedAmbiguousSet;
+  };
   const byFileLookup = nfcLookupTable(fileKeys, { foldCase: true });
 
   // Notes in dot folders (`.trash`): the scan never walks them, so they are listed only when a link
@@ -317,9 +331,13 @@ function buildIndex(vaultPath, { deps } = {}) {
       return byFileLookup[keyOf(target)] === true;
     },
     // True when the target names several notes and so resolves to none.
+    // Letter case aside, as `resolve` follows a link: `[[quay]]` is as ambiguous as `[[Quay]]`, and so is a name
+    // two notes share only once case is folded.
     isAmbiguous(target) {
       if (target === null || target === undefined || self.resolve(target) !== null) return false;
-      return ambiguous.has(keyOf(target));
+      const key = keyOf(target);
+      if (ambiguous.has(key)) return true;
+      return foldedAmbiguous().has(key.toLowerCase());
     },
     // Why `target` resolves to no note, as a warning's kind and text: it names several notes, it is a
     // note in a folder the reader skips, or it matches none. Null when it resolves.

@@ -36,11 +36,11 @@ const view = (s) => forPlayers(model, s, { withheldWords: model.withheldWords, c
 
 // A Stage page in a sandbox, on `state`: its dispatch is the page's own (reduce here; a refusal is a notice and changes
 // nothing), and every action it sent is kept, to be sent to the "server" after.
-function stagePage(state) {
+function stagePage(state, mdl = model) {
   const page = { state, sent: [], notes: [] };
   let seq = 0;
   const SP = {
-    model: () => model, state: () => page.state, derived: () => RS.derive(model, page.state), nextId: () => `stale-${++seq}`,
+    model: () => mdl, state: () => page.state, derived: () => RS.derive(mdl, page.state), nextId: () => `stale-${++seq}`,
     nameOf: (note) => path.basename(note, '.md'), esc: (s) => String(s), parts: [],
     note: (text, opts) => page.notes.push({ text, ...(opts || {}) }),
     dispatch: (a) => {
@@ -54,6 +54,7 @@ function stagePage(state) {
   const document = { addEventListener() {} };
   vm.runInNewContext(SRC, { window, document });
   page.start = (key) => window.StageFight.start(key);
+  page.addPlanned = () => window.StageFight.addPlanned();
   page.dispatch = SP.dispatch;
   return page;
 }
@@ -468,6 +469,28 @@ describe('a Fight from a scene never names someone the players are kept from see
     state = act(state, { type: 'fightJoin', fight: state.fight.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: 'the planned foes', planned: true });
     assert.equal(state.fight.rows.find((r) => r.note === WYRM).seen, false);
     assert.ok(!wyrmNamed(state));
+  });
+});
+
+// CodeRabbit: "+ the planned foes" on a Stage fight from a scene the table never touched: the scene's package hides the
+// Wyrm, and a foe seen in an earlier session (`seenFrom`) was built seen; the reducer had no scene entry to hold it
+describe('"+ the planned foes" from an untouched scene keeps a foe its package hides unseen', () => {
+  const ASH = model.beats[0];
+  const WYRM = 'Creatures/Glacier Wyrm.md';
+  const hid = { ...model, seenFrom: { [WYRM]: 'Session 02' }, scenes: model.scenes.map((x) => (x.key === ASH.key ? { ...x, hidden: [WYRM] } : x)) };
+  it('the Wyrm joins unseen and the order never names it', () => {
+    const s0 = act(fresh(), { type: 'move', pc: ADA, to: { beat: ASH.key, spot: null, title: ASH.title } });
+    const tab = stagePage(s0, hid);
+    assert.ok(tab.start(ASH.key), JSON.stringify(tab.notes));
+    assert.equal(tab.state.scenes && tab.state.scenes[ASH.key], undefined, 'a scene the table never touched');
+    const started = tab.sent.length;
+    tab.addPlanned();
+    const { state } = serve(s0, tab.sent);
+    assert.ok(tab.sent.length > started, 'the planned foes were sent');
+    const row = state.fight.rows.find((r) => r.note === WYRM);
+    assert.ok(row, 'the Wyrm joined');
+    assert.equal(row.seen, false);
+    assert.ok(!orderNames(forPlayers(hid, state, { withheldWords: hid.withheldWords, campaign: hid.campaign, picId: (p) => p })).some((x) => /Wyrm/.test(x)));
   });
 });
 

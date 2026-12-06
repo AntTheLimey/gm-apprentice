@@ -5767,9 +5767,13 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     ident = note_identity(batch, links)
     was_hidden = _items(have.get("hidden"))
     # who an unhide takes off the top-level `hidden` (none: it is not
-    # touched, so a hand-written shape there still saves)
-    unhid = [x for x in was_hidden if x not in
-             _without_links(was_hidden, unhide, ident)]
+    # touched, so a hand-written shape there still saves): the links asked
+    # for, one each, never a hidden item whole, so an item naming two
+    # people shown at a place for one lifts the other's hold nowhere
+    held: set[str] = set()
+    for x in was_hidden:
+        held |= _targets(x, ident)
+    unhid = [x for x in unhide if _targets(x, ident) & held]
     # the top-level fields this writes; with --place, the lists go in the
     # place's block, and the top-level `hidden` (every place's) is kept
     touched = ([f for f in PACKAGE_LISTS if new[f]

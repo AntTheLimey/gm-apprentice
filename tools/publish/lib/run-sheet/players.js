@@ -64,7 +64,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     const asked = raw.includes('/') && !norm.includes('/') ? `./${norm}` : norm;
     return typeof picture === 'function' ? (picture(asked) || null) : norm;
   };
-  const isKeeper = (p) => Boolean(keeper && typeof keeper.has === 'function' && keeper.has(p));
+  // a Keeper plate, or a disguise's true face (shown only by its Unmask, `person` below), is never put up as a picture
+  const isKeeper = (p) => Boolean(keeper && typeof keeper.has === 'function' && (keeper.has(p) || (typeof keeper.truth === 'function' && keeper.truth(p))));
   const st = state || {};
   const words = withheldWords || model.withheldWords || {};
   const personWord = String(words.person || '');
@@ -140,7 +141,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     // them, Fight here, Show), and that act is the reveal (Ant, Task 7 fix round 1); wrap-up then offers to publish it
     const info = backdropInfo(model, note);
     if (!info) return null;
-    return { backdrop: picOf(info.portrait), caption: info.withheld || !info.named ? null : info.name };
+    // its picture by the same check a picked one passes (the route refuses the rest): a portrait a GM map holds is no
+    // picture here, so the panel falls back as for a note with none, never reports a picture the players cannot load
+    const face = typeof info.portrait === 'string' && info.portrait && !isKeeper(info.portrait) && pickable(info.portrait) ? info.portrait : null;
+    return { backdrop: picOf(face), caption: info.withheld || !info.named ? null : info.name };
   }
 
   // What a panel draws behind it, the one decision (the panels below and the record's judge both ask it): the backdrop note

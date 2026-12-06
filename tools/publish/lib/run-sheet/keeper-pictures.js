@@ -16,6 +16,8 @@
 //   shown: the map notes the players may be shown: the model's `showableMaps` (published, never a GM half), as an
 //          array or Set. A map outside it is the Keeper's; with none given, every map's plate is.
 //   has(pic): true when the vault-relative picture path is a Keeper plate. why(pic): the map notes behind it, or [].
+//   truth(pic): true when it is a disguise's `unmasked_portrait` and nothing the players may see uses it: only the
+//          Unmask shows it (players.js), never a picture Show, an offer or Find.
 //   pictures: the Set of those paths.
 
 const { playerSafeMarkdown, stubCut, publishMode, publishedFrontmatter, isWithheld } = require('../processor');
@@ -30,7 +32,8 @@ const lc = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
 const MD_IMAGE = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
-const HTML_IMAGE = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+// `src` as a whole attribute name (never the tail of `data-src`), its value quoted or bare
+const HTML_IMAGE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 // The picture names a text embeds, in every syntax a note is read in: `![[wikilink]]`, `![alt](path)` and `<img src>`.
 // A web address is no vault picture.
 // The files an embed in note `from` names, as the index's identities (notes.js `picturesFor`: by vault path, by path
@@ -52,7 +55,7 @@ function pictureRefs(text) {
     out.push(r);
   };
   for (const m of src.matchAll(MD_IMAGE)) local(m[1]);
-  for (const m of src.matchAll(HTML_IMAGE)) local(m[1] || m[2]);
+  for (const m of src.matchAll(HTML_IMAGE)) local(m[1] || m[2] || m[3]);
   return out.filter((n) => PICTURE.test(n));
 }
 
@@ -83,9 +86,14 @@ function embedsOf(index) {
     const info = { note: p, keeper: keeperNote(fm, p), map: isMap(fm || {}), paper: GM_PAPERS.test(lc((fm || {}).type)) };
     const pics = new Set();
     const faces = new Set(); // a withheld place's own `portrait`: the GM's act of putting the place up reveals it
+    const truths = new Set(); // a disguise's `unmasked_portrait`: shown only by the GM's Unmask, never as a picture
     for (const field of ['portrait', 'unmasked_portrait']) {
       const pic = index.portrait(p, field);
-      if (pic) { pics.add(pic); if (field === 'portrait' && isWithheld(fm || {}) && lc((fm || {}).type) === 'location') faces.add(pic); }
+      if (pic) {
+        if (field === 'unmasked_portrait' && !pics.has(pic)) truths.add(pic); else truths.delete(pic);
+        pics.add(pic);
+        if (field === 'portrait' && isWithheld(fm || {}) && lc((fm || {}).type) === 'location') faces.add(pic);
+      }
     }
     const parts = splitGm(body);
     const fenced = new Set();
@@ -94,6 +102,7 @@ function embedsOf(index) {
         for (const pic of refPictures(index, name, p)) {
           pics.add(pic);
           faces.delete(pic);
+          truths.delete(pic);
           if (gm) fenced.add(pic);
         }
       }
@@ -101,7 +110,7 @@ function embedsOf(index) {
     byNote.set(p, [...pics]);
     for (const pic of pics) {
       if (!byPic.has(pic)) byPic.set(pic, []);
-      byPic.get(pic).push({ ...(fenced.has(pic) && !info.keeper ? { ...info, keeper: true } : info), ...(faces.has(pic) ? { face: true } : {}) });
+      byPic.get(pic).push({ ...(fenced.has(pic) && !info.keeper ? { ...info, keeper: true } : info), ...(faces.has(pic) ? { face: true } : {}), ...(truths.has(pic) ? { truth: true } : {}) });
     }
   }
   const got = { byPic, byNote };
@@ -173,7 +182,18 @@ function keeperPictures({ notes, shown, config, offered } = {}) {
   // so a copied note's portrait line cannot free a Keeper plate
   for (const pic of openEmbeds) plates.delete(pic);
   for (const pic of openFaces) if (!hard.has(pic)) plates.delete(pic);
-  return { has: (pic) => plates.has(pic), why: (pic) => (plates.get(pic) || []).slice(), pictures: new Set(plates.keys()) };
+  // a disguise's true face no players' note uses otherwise: the Unmask's alone (players.js `person`), never put up as a
+  // picture, offered or listed as free (Find marks it), so a generic Show cannot reveal it before the Unmask
+  const truths = new Set();
+  if (notes) {
+    for (const [pic, by] of embedsOf(notes).byPic) {
+      if (!plates.has(pic) && by.some((e) => e.truth) && by.every((e) => e.truth || e.keeper)) truths.add(pic);
+    }
+  }
+  return {
+    has: (pic) => plates.has(pic), why: (pic) => (plates.get(pic) || []).slice(), pictures: new Set(plates.keys()),
+    truth: (pic) => truths.has(pic),
+  };
 }
 
 // A picture's identity as the Stage lists it and sends it back: a root-level file as `./plate.png`, so it names that

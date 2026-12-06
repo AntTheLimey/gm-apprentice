@@ -228,7 +228,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // The model as the pages get it: its offered pictures less the Keeper's (Codex C1, PRENTICE I1), so neither `/` nor
   // the Stage offers a Show the players' screen would refuse. No Keeper set: nothing is offered (fail closed).
   function offerable(m, keeper) {
-    const free = keeper ? (m.showablePics || []).filter((p) => !keeper.has(p)) : [];
+    const free = keeper ? (m.showablePics || []).filter((p) => !keeper.has(p) && !keeper.truth(p)) : [];
     for (const h of m.handouts || []) { if (h.pic && !free.includes(h.pic)) delete h.pic; else if (h.pic) h.pic = listedPath(h.pic); }
     // as the Stage sends them back: a root-level picture as `./x.png`, so a Show puts up that file, never the attachment
     m.showablePics = free.map(listedPath);

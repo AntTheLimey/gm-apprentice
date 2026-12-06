@@ -5,8 +5,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildIndex } = require('../lib/run-sheet/notes');
-const { keeperPictures } = require('../lib/run-sheet/keeper-pictures');
+const { keeperPictures, pictureRefs } = require('../lib/run-sheet/keeper-pictures');
 const { makePng } = require('./helpers/make-png');
+const { forPlayers } = require('../lib/run-sheet/players');
+const { searchVault } = require('../lib/run-sheet/search');
 
 const made = [];
 after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
@@ -35,10 +37,11 @@ Object.assign(NOTES, {
   'Maps/Md_Map (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![k](_attachments/map-md.png)\n',
   'Maps/Disguised (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[innocent.png]]\n',
   'Plans/Plan.md': '---\ntype: plan\n---\n\n![[plan-only.png]]\n',
+  'NPCs/Masked.md': '---\ntype: npc\nunmasked_name: The Count\nportrait: mask-face.png\nunmasked_portrait: mask-true.png\n---\n\nA guest.\n',
 });
 const CONFIG = { exclude_sections: ['Secrets'], exclude_callouts: ['gm'] };
 const SHOWN = ['Maps/Vault_Map_Players.md', 'Maps/Cave.md', 'Maps/Stub.md', 'Maps/Sections.md', 'Maps/Copy.md'];
-const PICS = ['innocent', 'npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero'];
+const PICS = ['innocent', 'npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero', 'mask-face', 'mask-true'];
 function vault() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-'));
   made.push(dir);
@@ -84,6 +87,20 @@ describe('keeperPictures', () => {
   });
   it('reads markdown images and img tags as embeds, in notes and maps alike', () => {
     for (const n of ['md-img', 'html-img', 'map-md']) assert.ok(k.has(pic(n)), n);
+  });
+  it('an img tag is read by its own src, never a data-src before it, quoted or not', () => {
+    assert.deepEqual(pictureRefs('<img data-src="thumb.png" src="north-map.png">'), ['north-map.png']);
+    assert.deepEqual(pictureRefs("<img alt='x' src='a.png'> <img src=b.png width=4>"), ['a.png', 'b.png']);
+  });
+  it('a disguise\'s true face is the Unmask\'s alone: never put up as a picture, and Find marks it', () => {
+    assert.ok(k.truth(pic('mask-true')) && !k.truth(pic('mask-face')) && !k.has(pic('mask-face')));
+    let view = null;
+    forPlayers({ notes: {}, beats: [] }, {}, { keeper: k, picture: (p) => p, picId: (p) => p, expose: (v) => { view = v; } });
+    assert.equal(view.backdrop(pic('mask-true')), null);
+    assert.ok(view.backdrop(pic('mask-face')));
+    const hits = searchVault(buildIndex(vault()), null, 'masked', { keeper: k });
+    assert.equal(hits.find((h) => h.portrait === pic('mask-true')).keeper, true);
+    assert.equal(hits.find((h) => h.portrait === pic('mask-face')).keeper, false);
   });
   it('an offered picture is freed from the GM-paper hold only, never from a Keeper map\'s', () => {
     const idx = buildIndex(vault());

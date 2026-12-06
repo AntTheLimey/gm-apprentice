@@ -385,6 +385,19 @@ class ScenePackage(unittest.TestCase):
         quay = self.text().split('"[[Quay]]":')[1]
         self.assertNotIn("shown", quay)
 
+    def test_unhide_at_a_place_shows_only_the_one_asked_for(self):
+        # CodeRabbit: a hidden item naming two people ("[[Alice]], [[Bob]]")
+        # shown at the Mill for Alice lifts Bob's hold nowhere
+        self.vault.joinpath(SCENE).write_text(HEAD.replace(
+            "entities: []", 'entities: []\nhidden:\n  - "[[Alice]], [[Bob]]"'),
+            encoding="utf-8")
+        code, out = self.run_cmd({"unhide": ["Alice"]}, "--place", "Mill",
+                                 "--write")
+        self.assertEqual(code, 0, out)
+        shown = self.text().split("shown:")[1].split("backdrop")[0]
+        self.assertIn("[[Alice]]", shown)
+        self.assertNotIn("[[Bob]]", shown)
+
     def test_unhide_matches_by_note_identity(self):
         # Codex M2: [[Characters/Alice]] goes with [[Alice]], both Alice's
         note = self.vault / "Characters" / "Alice.md"
