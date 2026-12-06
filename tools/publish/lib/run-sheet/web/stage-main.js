@@ -101,6 +101,8 @@
     const failing = (m.notices || []).find((n) => n.kind === 'record-failing');
     if (failing) note(window.RunSheetPageCommon.recordFailedText(failing.error), { kind: 'bad', id: `rf:${failing.error}` });
     else recordOk();
+    const pf = (m.notices || []).find((n) => n.kind === 'players-failing');
+    if (pf) playersFailed(pf.text); else playersOk();
     takeSettings({ sideColours: G.model.sideColours, rowDamageBox: G.model.rowDamageBox, countsAfterSeconds: G.model.countsAfterSeconds });
     for (const p of parts) if (p.onModel) safely(p, () => p.onModel(G.model));
   }
@@ -109,6 +111,19 @@
   function recordOk() {
     const before = G.notes.length;
     G.notes = G.notes.filter((n) => !String(n.id).startsWith('rf:'));
+    if (G.notes.length !== before) { renderNotes(); probe(); }
+  }
+  // The players' screen could not be rebuilt (server.js refreshPlayers): it keeps showing what it showed, so the GM is told
+  // until it updates again (CodeRabbit, PR #1014: the save word said Saved while the players saw the old scene).
+  const PF = 'players-failing';
+  function playersFailed(text) {
+    if (G.notes.some((n) => n.id === PF && n.text === text)) return;
+    G.notes = G.notes.filter((n) => n.id !== PF);
+    note(String(text || "The players' screen could not be updated."), { kind: 'bad', id: PF });
+  }
+  function playersOk() {
+    const before = G.notes.length;
+    G.notes = G.notes.filter((n) => n.id !== PF);
     if (G.notes.length !== before) { renderNotes(); probe(); }
   }
   // The vault's run sheet settings as last heard: only the ones given, so a hello without one changes nothing.
@@ -281,7 +296,7 @@
   }
 
   // The events a part may want as they come (onEvent(name, data)); the page's own handling comes first.
-  const PASSED = ['hello', 'saved', 'state', 'players-ok', 'row-damage-box', 'door', 'record-kept', 'save-failed', 'record-failed', 'record-ok'];
+  const PASSED = ['hello', 'saved', 'state', 'players-ok', 'row-damage-box', 'door', 'record-kept', 'save-failed', 'record-failed', 'record-ok', 'players-failed'];
   function listen() {
     let es;
     try { es = new EventSource('/api/events'); } catch (e) { return; }
@@ -295,6 +310,8 @@
           G.saveFailed = d.status.saving === 'failing';
           if (d.status.record === 'failing') note(window.RunSheetPageCommon.recordFailedText(d.status.recordError), { kind: 'bad', id: `rf:${d.status.recordError}` });
           else recordOk();
+          if (d.status.players === 'failing') playersFailed(`The players' screen could not be updated: ${d.status.playersError}`);
+          else playersOk();
         }
         // every hello carries the vault's settings: a change made while this page was cut off sent its event to nobody.
         // Each part applies them as it would the matching event (stage-fight-host.js).
@@ -309,6 +326,8 @@
       'row-damage-box': (d) => { if (typeof d.on === 'boolean') takeSettings({ rowDamageBox: d.on }); },
       'record-failed': (d) => { recordOk(); note(window.RunSheetPageCommon.recordFailedText(d.error), { kind: 'bad', id: `rf:${d.error}` }); },
       'record-ok': () => recordOk(),
+      'players-failed': (d) => playersFailed(d.text),
+      'players-ok': () => playersOk(),
       'record-kept': (d) => { if (d.path) note(window.RunSheetPageCommon.keptText(d.path), { id: `kept:${d.path}` }); },
       state: (d) => {
         if (d.clientId === G.clientId) return;
