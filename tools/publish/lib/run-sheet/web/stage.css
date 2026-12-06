@@ -2,13 +2,11 @@
    live panels over the selected scene's details in the middle; Tonight on the right. Either side column folds to
    nothing (a small floating tab opens it) and widens by its inner edge. System fonts only: the page makes no outside
    request. */
-/* The shared tokens (--bg --panel --ink --muted --line --lamp --lamp-soft --ice --bad --ok, the fonts, the statuses'
-   kinds) are page-base.css's, linked first; the Stage adds its own three. */
-:root { --live: #c73a35; --toph: 48px; --top: 52vh; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --live: #e5605a; }
-}
-:root[data-theme="dark"] { --live: #e5605a; }
+/* The shared tokens (--bg --panel --raise --stage --ink --muted --line --lamp --lamp-soft --ice --bad --ok, the fonts,
+   the statuses' kinds), dark by default and light under data-theme="light", are page-base.css's, linked first; the
+   Stage adds its own three. Colour with the tokens only, so both looks hold. */
+:root { --live: #e5605a; --toph: 48px; --top: 52vh; }
+:root[data-theme="light"] { --live: #c73a35; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--body); }
@@ -87,7 +85,7 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .right .vgrip { left: 0; }
 .vgrip:hover, .vgrip.on { background: color-mix(in srgb, var(--lamp) 30%, transparent); }
 
-/* ⟨ Wide: the right column spreads over the middle while it is read; the middle keeps its size under it */
+/* ⟨ Wide: the Reference Panel spreads over the middle while it is read; the middle keeps its size under it */
 .grid3.rwide .right .vgrip { display: none; }
 .grid3.rwide .right { position: absolute; right: 0; top: 0; bottom: 0; width: min(70vw, 980px); z-index: 20; box-shadow: -20px 0 40px #0005; }
 
@@ -112,7 +110,7 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
   .middle { min-height: 70vh; }
 }
 
-/* Table | Read, and Preview (Task 14) */
+/* the mode switch, Stage | Read, and Preview (Task 14) */
 .mode { display: inline-flex; }
 .mode .pill { border-radius: 0; }
 .mode .pill:first-child { border-radius: 6px 0 0 6px; }
@@ -193,7 +191,6 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .ptn { font: 600 10px var(--mono); color: var(--lamp); border: 1px solid var(--lamp); border-radius: 999px; padding: 0 5px; margin-left: 6px; white-space: nowrap; flex: none; }
 
 /* ---- the fight in the Stage (stage-fight-host.js; the fight's own look is fight.css, its controls' skin page-base.css) ---- */
-.notes-bar .nmore { border: 0; background: none; color: var(--muted); padding: 0 2px; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .notes-bar .ndis { border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 12px; }
 /* the fight's mounts are drawn against the run sheet's body font, as fight.css's rem and em sizes expect */
 :where(#fightHost, #fightPane, #fightTop, #tohitDlg) { font: 15px/1.5 var(--body); }
@@ -216,7 +213,7 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 #fightTop { flex: none; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
 #fightTop .pstrip { position: static; margin: 0; }
 #fightTop .after { margin: 0; }
-/* the right column: the fight's name in its header, the Tonight toggle, the cut or the whole beat */
+/* the Reference Panel: the fight's name in its header, the Tonight toggle, the cut or the whole beat */
 /* the fight's name wraps, never cut short (fix wave FV, C5: "⚔ Saturday Befo…") */
 .colhead .lab.fightlab { font: 650 14px/1.3 var(--display); letter-spacing: 0; text-transform: none; color: var(--bad); min-width: 0; flex: 1 1 auto; white-space: normal; overflow-wrap: anywhere; }
 #fightPane .rbar { position: sticky; top: -12px; z-index: 3; display: flex; gap: 8px; align-items: center; background: var(--panel); padding: 6px 0; border-bottom: 1px solid var(--line); margin: 0 0 10px; }
@@ -251,3 +248,17 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 /* SKETCH (mid/opt): the players' screen, small, by their own page's renderer */
 .scrbox { position: relative; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); background: #0d1117; flex: none; }
 .scrbox iframe { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; border: 0; transform-origin: 0 0; }
+
+/* == look == (the rework's look lane: the prototype's dark stage palette, the light/dark toggle) */
+.middle { background: var(--stage); }
+.pill, .fold { background: var(--raise); }
+.top .theme { min-width: 30px; padding: 4px 8px; }
+/* the fight's start notice names everyone in it (P2): a long list wraps, and the bar holds at most a fifth of the window
+   (it scrolls past that); stage-main.js measures it into --noteh and the columns and Read shrink by it */
+.notes-bar { max-height: 20vh; overflow: auto; }
+.notes-bar p { overflow-wrap: anywhere; }
+@media (min-width: 761px) {
+  .grid3 { height: calc(100vh - var(--toph) - var(--noteh, 0px)); }
+  .read { height: calc(100vh - var(--toph) - var(--noteh, 0px)); }
+  .toc { max-height: calc(100vh - var(--toph) - var(--noteh, 0px)); }
+}

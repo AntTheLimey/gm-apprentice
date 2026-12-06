@@ -20,9 +20,9 @@ function tokens(open) {
   const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
   return Object.fromEntries([...body.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2].toLowerCase()]));
 }
-const light = tokens(':root {');
-const dark = tokens(':root:not([data-theme="light"]) {');
-const darkForced = tokens(':root[data-theme="dark"] {');
+// dark by default (the prototype's palette), light when the GM picks it
+const dark = tokens(':root {');
+const light = tokens(':root[data-theme="light"] {');
 
 const lum = (hex) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
@@ -42,7 +42,6 @@ describe('the side colour table', () => {
   });
 
   it('every preset colour reaches 4.5:1 as text on the page and current-row backgrounds, both modes', () => {
-    assert.deepStrictEqual(dark, darkForced, 'the two dark blocks hold the same tokens');
     const rows = [];
     for (const [preset, p] of Object.entries(SIDE_PRESETS)) {
       for (const [mode, bg] of [['light', light], ['dark', dark]]) {
@@ -63,13 +62,15 @@ describe('the side colour table', () => {
       const swatch = swatches({ preset, own: {} }, mode);
       assert.deepStrictEqual(swatch, SIDE_PRESETS[preset][mode]);
       const applied = sideCss({ preset, own: {} });
-      const block = mode === 'light' ? applied.split('@media')[0] : applied.slice(applied.indexOf('@media'));
+      const at = applied.indexOf(':root[data-theme="light"]');
+      assert.ok(at > 0, 'the light set under data-theme="light"');
+      const block = mode === 'light' ? applied.slice(at) : applied.slice(0, at);
       const vars = NAMES.map((n) => new RegExp(`--${n}:(#[0-9a-f]{6})`, 'i').exec(block)[1]);
       assert.deepStrictEqual(vars, swatch, `${preset} ${mode}`);
     }
     const own = { pc: '#010203', ally: '#040506', foe: '#070809', neutral: '#0a0b0c' };
     assert.deepStrictEqual(swatches({ preset: 'own', own }, 'dark'), ['#010203', '#040506', '#070809', '#0a0b0c']);
-    assert.doesNotMatch(sideCss({ preset: 'own', own }), /@media/, 'my own colours are one set for both modes');
+    assert.doesNotMatch(sideCss({ preset: 'own', own }), /data-theme/, 'my own colours are one set for both modes');
   });
 
   it('the vault setting\'s own-colour defaults are the Pens light set, so the two cannot drift', () => {

@@ -167,7 +167,7 @@ describe('Show over everything (the overlay)', { skip: browserSkip() }, () => {
       const v = await playersView(run);
       assert.deepStrictEqual(Object.keys(v.overlay).sort(), ['caption', 'pic']);
       assert.ok(!JSON.stringify(v).includes('gate-map'), 'no file name reaches the players');
-      await tap(page, '#mTable');
+      await tap(page, '#mStage');
       await tap(page, '#ovDown');
       await waitOverlay(run, null);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);

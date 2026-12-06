@@ -25,12 +25,12 @@
     return (SIDE_PRESETS[c.preset] || SIDE_PRESETS.pens)[mode === 'dark' ? 'dark' : 'light'].slice();
   }
   const sideVars = (colours) => colours.map((c, i) => `--${SIDE_NAMES[i]}:${c}`).join(';');
-  // The light set on :root, the dark set under the dark media query (and the forced-dark theme).
+  // The RunSheet is dark unless the GM picks light (page-base.css, stage-theme.js): the dark set on :root, the light set
+  // under data-theme="light".
   function sideCss(choice) {
     const own = Boolean(choice) && choice.preset === 'own';
     if (own) return `:root{${sideVars(swatches(choice, 'light'))}}`;
-    const dark = sideVars(swatches(choice, 'dark'));
-    return `:root{${sideVars(swatches(choice, 'light'))}}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${dark}}}:root[data-theme="dark"]{${dark}}`;
+    return `:root{${sideVars(swatches(choice, 'dark'))}}:root[data-theme="light"]{${sideVars(swatches(choice, 'light'))}}`;
   }
   // A choice as the model or a kept copy carries it, checked: a known preset (or own) and only six-digit colours.
   function readChoice(raw) {

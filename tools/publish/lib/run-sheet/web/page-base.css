@@ -4,28 +4,26 @@
    #fightTop, the to-hit dialog), so the Stage's own controls keep their own look. The Stage adds its own --toph, --top
    and --live. */
 :root {
-  --bg: #eceff2; --panel: #fbfcfd; --ink: #1b232d; --muted: #5b6777; --line: #d2d9e1;
+  /* The RunSheet is dark by default: the approved prototype's stage palette (P1 stage.css at 4b748760). The light look is
+     the GM's choice (stage-theme.js, the top bar's toggle, kept in localStorage) and sets data-theme="light" below. These
+     tokens are the single source: every RunSheet stylesheet colours with them, never a hex of its own. --bg the page,
+     --panel the side columns, --raise a pill, a card or a chip on them, --stage the middle (darker still in the dark). */
+  --bg: #12151b; --panel: #12151b; --raise: #1b2029; --stage: #0d0f13; --ink: #e7e3da; --muted: #9097a3; --line: #2b313c;
+  --lamp: #e08a4a; --lamp-soft: #2e2116; --ice: #8cb8d6; --ice-soft: #1a2633; --bad: #e0796f; --bad-soft: #3a1f1d; --ok: #6cc08f;
+  /* the statuses' kinds (#922), dark; light below */
+  --k-injury: #e0796f; --k-mind: #c9a7ef; --k-body: #8cb8d6; --k-strain: #e7a65a; --k-support: #6cc08f; --k-prompt: #bdc9d5;
+  --good: var(--ok);
+  /* the prototype's faces; none is downloaded (the page makes no outside request), so each falls back to the system's */
+  --display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #eceff2; --panel: #fbfcfd; --raise: #eceff2; --stage: #eceff2; --ink: #1b232d; --muted: #5b6777; --line: #d2d9e1;
   --lamp: #a35f12; --lamp-soft: #f6ead9; --ice: #2c5a7a; --ice-soft: #e2ecf3; --bad: #a3302a; --bad-soft: #f6e1df; --ok: #2f6b3a;
-  --display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  /* the statuses' kinds (#922), light; dark below */
   --k-injury: #a3302a; --k-mind: #715093; --k-body: #2c5a7a; --k-strain: #8a4d0e; --k-support: #2f6b3a; --k-prompt: #465362;
   color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #11161c; --panel: #18202a; --ink: #e2e8ee; --muted: #9aa6b4; --line: #2b3542;
-    --lamp: #e7a65a; --lamp-soft: #2c2318; --ice: #8cb8d6; --ice-soft: #1c2a36; --bad: #e0796f; --bad-soft: #3a1f1d; --ok: #7cc48a;
-    --k-injury: #e0796f; --k-mind: #c9a7ef; --k-body: #8cb8d6; --k-strain: #e7a65a; --k-support: #7cc48a; --k-prompt: #bdc9d5;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #11161c; --panel: #18202a; --ink: #e2e8ee; --muted: #9aa6b4; --line: #2b3542;
-  --lamp: #e7a65a; --lamp-soft: #2c2318; --ice: #8cb8d6; --ice-soft: #1c2a36; --bad: #e0796f; --bad-soft: #3a1f1d; --ok: #7cc48a;
-  --k-injury: #e0796f; --k-mind: #c9a7ef; --k-body: #8cb8d6; --k-strain: #e7a65a; --k-support: #7cc48a; --k-prompt: #bdc9d5;
-  color-scheme: dark;
 }
 :where(.rsbase) button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 9px; }
 :where(.rsbase) button:disabled { opacity: .45; cursor: default; }

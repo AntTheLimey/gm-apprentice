@@ -1,4 +1,4 @@
-// Tonight, the right column's own page (the Stage plan, Task 12), a part of stage-main.js: drawn into #cards (a note opened
+// Tonight, the Reference Panel's own page (the Stage plan, Task 12), a part of stage-main.js: drawn into #cards (a note opened
 // from anywhere hides it, stage-find.js, and ← Tonight brings it back). With a Plan: the brief, then each beat as a
 // card of its Points still to land, tickable (a hub's places first, then "Anywhere here"); a click on a beat's title or a
 // place's name selects that scene on the left (nothing is shown to the players).
@@ -104,17 +104,25 @@
 
   const css = document.createElement('style');
   css.textContent = `
-#cards .tcard { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; background: var(--bg); }
+#cards .tcard { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; background: var(--raise); }
 #cards .tcard > summary { cursor: pointer; padding: 6px 10px; font-weight: 600; }
 #cards .tbody { padding: 0 10px 8px; font-size: 13px; line-height: 1.45; }
 #cards .tbody img { max-width: 100%; max-height: 200px; object-fit: contain; }
-#cards .tbeat { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); margin: 6px 0; padding: 4px 6px 6px; font-size: 13px; }
+#cards .tbeat { border: 1px solid var(--line); border-radius: 8px; background: var(--raise); margin: 6px 0; padding: 4px 6px 6px; font-size: 13px; }
 #cards .tbeat.quiet { padding-bottom: 4px; opacity: .8; }
 #cards .tbh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; text-align: left; border: 0; background: none; color: var(--ink); font: inherit; padding: 2px 4px; cursor: pointer; }
 #cards .tbh:disabled { cursor: default; }
 #cards .tbeat.if .tbh b { font-style: italic; }
 #cards .tcount { color: var(--muted); font-size: 12px; white-space: nowrap; }
-#cards .tspot { display: block; border: 0; background: none; color: var(--muted); font: 600 12px/1.4 var(--mono); padding: 6px 4px 0; cursor: pointer; text-align: left; }
+#cards .tspot { display: block; border: 0; background: none; color: var(--muted); font: 600 12px/1.4 var(--body); padding: 6px 4px 0; cursor: pointer; text-align: left; }
+/* the rows compact, as the prototype's (P2 stage-tonight.js at 1cd7c945): a 22 px box, a hairline between rows */
+#cards ul.pts { list-style: none; margin: 2px 0 0; padding: 0; }
+#cards ul.pts li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 6px; align-items: start; padding: 4px 2px; border-top: 1px solid var(--line); line-height: 1.4; }
+#cards ul.pts li > span { padding-top: 0; }
+#cards .ptb { min-width: 22px; width: 22px; height: 22px; border: 1.5px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); cursor: pointer; padding: 0; font-size: 13px; line-height: 1; }
+#cards .ptb.missed { border-color: var(--bad); color: var(--bad); }
+#cards ul.pts .ptalt { padding-top: 0; }
+#cards ul.pts .ptalt .mini { border-radius: 4px; font-size: 12px; }
 #cards .tspot:hover, #cards .tbh:hover b { text-decoration: underline; }
 #cards .none { color: var(--muted); font-size: 13px; }
 #cards .tlead { border-color: var(--lamp); }

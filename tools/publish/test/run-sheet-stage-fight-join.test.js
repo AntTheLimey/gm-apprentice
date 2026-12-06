@@ -212,8 +212,10 @@ describe('a Stage Fight from a stale tab never joins a person hidden meanwhile (
   });
 });
 
-describe('the Stage start\'s notice counts every copy (Sol final review, Minor)', () => {
-  it('Lucan x2, no portrait: "3 in" with Ada, both copies named on demand', () => {
+// the notice names everyone in the fight (B1, back to the prototype: P2 stage-fight.js:116), each copy by its own name
+const inNotice = (text) => { const m = /: ([^:]*) in\.$/.exec(text); return m ? m[1].split(', ') : []; };
+describe('the Stage start\'s notice names every copy (Sol final review, Minor)', () => {
+  it('Lucan x2, no portrait: Ada and both copies named', () => {
     let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
     s = act(s, { type: 'sceneAdd', key: SPOT, note: LUCAN, kind: 'person' });
     s = act(s, { type: 'sceneCount', key: SPOT, note: LUCAN, n: 2 });
@@ -221,14 +223,13 @@ describe('the Stage start\'s notice counts every copy (Sol final review, Minor)'
     const tab = stagePage(s);
     tab.start(SPOT);
     const start = tab.notes.find((x) => String(x.id || '').startsWith('stage-fight:'));
-    assert.match(start.text, /: 3 in\./, start.text);
     assert.equal(tab.state.fight.rows.filter((r) => r.note === LUCAN).length, 2);
-    assert.equal(start.more.split(', ').length, 3, start.more);
+    assert.equal(inNotice(start.text).length, 3, start.text);
     // Sol FS review (Minor): each copy by the name the fight screen gives it, never the same unnumbered name twice
-    assert.deepEqual(start.more.split(', ').slice(1), ['Lucan Grey 1', 'Lucan Grey 2'], start.more);
+    assert.deepEqual(inNotice(start.text).slice(1), ['Lucan Grey 1', 'Lucan Grey 2'], start.text);
   });
 
-  it('a creature with lair actions and no PCs: "1 in", named alone; the Lair action row is no one', () => {
+  it('a creature with lair actions and no PCs: named alone; the Lair action row is no one', () => {
     const WOLF = 'Creatures/Frost Wolf.md';
     let s = act(fresh(), { type: 'sceneAdd', key: SPOT, note: WOLF, kind: 'person' });
     s = act(s, { type: 'sceneUp', key: SPOT });
@@ -236,8 +237,7 @@ describe('the Stage start\'s notice counts every copy (Sol final review, Minor)'
     tab.start(SPOT);
     assert.ok(tab.state.fight.rows.some((r) => r.kind === 'lair'), 'the fight has its Lair row');
     const start = tab.notes.find((x) => String(x.id || '').startsWith('stage-fight:'));
-    assert.match(start.text, /: 1 in\./, start.text);
-    assert.equal(start.more, 'Frost Wolf');
+    assert.deepEqual(inNotice(start.text), ['Frost Wolf'], start.text);
   });
 });
 

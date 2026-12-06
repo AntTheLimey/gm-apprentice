@@ -1,7 +1,9 @@
 // Read mode (Task 14): the Plan, or the record when a campaign has no Plan (Dead End), as a page to read, one section
-// at a time: the Brief, then each beat; a hub beat's places are sub-sections of it. A sidebar jumps to any section or
-// place; ← Previous / Next → step through them. Every field of a beat shows (When, Who, If they…, …). The top bar's
-// Table | Read switch hides the Stage's three columns while reading; nothing here changes the play state.
+// at a time: the Brief, then each beat; a hub beat's places are sub-sections of it. A sidebar lists every heading as a
+// jump, as the prototype's did (P1 stage.js:750-765): each section, and under it each of its sub-heads (the Brief's The
+// world, Stops and each prep part; the record's Handoff, The world, Last time; a hub's places). ← Previous / Next → step
+// through the sections. Every field of a beat shows (When, Who, If they…, …). The top bar's Stage | Read switch hides
+// the Stage's columns while reading; nothing here changes the play state.
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
@@ -9,8 +11,8 @@
   const esc = (s) => P().esc(s);
   const html = (h, md) => h || esc(md || '');
   const nameOf = (note) => P().nameOf(note);
-  let read; let mode = 'table'; let sec = 0; let secs = [];
-  let backTo = null; // the scene "Read the whole scene →" came from: Table selects it again
+  let read; let mode = 'stage'; let sec = 0; let secs = [];
+  let backTo = null; // the scene "Read the whole scene →" came from: Stage selects it again
 
   function beatBody(b) {
     const part = (t, x) => (x ? `<p class="lab">${t}</p>${x}` : '');
@@ -24,7 +26,7 @@
       + part('Then', b.thenHtml) + (b.extraHtml || '');
   }
 
-  // [{ title, html, subs: [{ title, html }] }]: the page's sections in order
+  // [{ title, html, subs: [{ title, key? }] }]: the page's sections in order, each sub one of its <h3>s (headed)
   function sections(m) {
     const out = [];
     const head = `<p class="lab">${esc(m.campaign)} · ${esc((m.session && m.session.title) || '')} · ${m.plan ? 'from the Plan' : 'from the record'}</p>`;
@@ -51,7 +53,7 @@
       out.push({ title: r.header || 'Tonight', html: h, subs: [] });
       for (const c of r.cards || []) out.push({ title: c.title, html: (c.items || []).map((i) => `<p>${html(i.mdHtml, i.md)}</p>`).join(''), subs: [] });
       runLong(m, out);
-      return out;
+      return headed(out);
     }
     if (m.brief) {
       let h = `${head}${html(m.brief.overviewHtml, m.brief.overview)}<h3>The world</h3>${html(m.brief.worldHtml, m.brief.world)}${m.brief.stopsHtml ? `<h3>Stops</h3>${m.brief.stopsHtml}` : ''}`;
@@ -59,21 +61,37 @@
       out.push({ title: 'The Brief', html: h, subs: [] });
     }
     for (const b of m.beats || []) {
-      const subs = [];
       let h = head && !out.length ? head : '';
       h += beatBody(b);
       if ((b.spots || []).length > 1) {
         for (const sp of b.spots) {
           const t = sp.note ? nameOf(sp.note) : String(sp.name || '').replace(/_/g, ' ');
-          subs.push({ title: t, key: sp.key });
-          h += `<h3 id="rd-${out.length}-${subs.length - 1}">${esc(t)}</h3>${sp.mdHtml || (sp.md ? `<p>${esc(sp.md)}</p>` : '')}`;
+          h += `<h3 data-place="${esc(sp.key)}">${esc(t)}</h3>${sp.mdHtml || (sp.md ? `<p>${esc(sp.md)}</p>` : '')}`;
         }
       }
       h += b.gmNotesHtml || '';
-      out.push({ title: b.title, html: h, subs, contingency: !!b.contingency, beat: b.key });
+      out.push({ title: b.title, html: h, subs: [], contingency: !!b.contingency, beat: b.key });
     }
     if (!out.length) out.push({ title: 'Nothing to read', html: `${head}<p>Nothing to read yet for this session.</p>`, subs: [] });
     else runLong(m, out);
+    return headed(out);
+  }
+
+  // Every <h3> in a section is a sub-head with a jump (L15): each gets the id `rd-<section>-<n>` for its sidebar button
+  // to scroll to, and a hub's place keeps its scene key (data-place) so "Read the whole scene →" finds it.
+  const text = (h) => { const t = document.createElement('template'); t.innerHTML = h; return t.content.textContent.trim(); };
+  function headed(out) {
+    out.forEach((s, i) => {
+      s.subs = [];
+      s.html = s.html.replace(/<h3\b([^>]*)>([\s\S]*?)<\/h3>/g, (all, attrs, inner) => {
+        const title = text(inner);
+        if (!title) return all;
+        const place = /data-place="([^"]*)"/.exec(attrs);
+        const id = `${i}-${s.subs.length}`;
+        s.subs.push({ title, key: place ? text(place[1]) : undefined });
+        return `<h3 id="rd-${id}"${attrs.replace(/\sid="[^"]*"/, '')}>${inner}</h3>`;
+      });
+    });
     return out;
   }
 
@@ -124,7 +142,7 @@
     const on = next === 'read';
     read.hidden = !on;
     $('#grid').hidden = on;
-    for (const [id, val] of [['#mTable', !on], ['#mRead', on]]) { $(id).classList.toggle('on', val); $(id).setAttribute('aria-pressed', String(val)); }
+    for (const [id, val] of [['#mStage', !on], ['#mRead', on]]) { $(id).classList.toggle('on', val); $(id).setAttribute('aria-pressed', String(val)); }
     if (on) draw();
     else if (backTo) {
       const key = backTo;
@@ -148,7 +166,7 @@
     const j = sc.hub ? all[i].subs.findIndex((x) => x.key === key) : -1;
     return { i, sub: j >= 0 ? `${i}-${j}` : undefined };
   }
-  // "Read the whole scene →" (2.8): Read at this scene's own section; the Table toggle brings the GM back to it
+  // "Read the whole scene →" (2.8): Read at this scene's own section; the Stage toggle brings the GM back to it
   function openAt(key) {
     const at = sectionOf(key);
     if (!at || !read) return false;
@@ -175,7 +193,7 @@
     read.id = 'read';
     read.hidden = true;
     $('#grid').after(read);
-    $('#mTable').addEventListener('click', () => setMode('table'));
+    $('#mStage').addEventListener('click', () => setMode('stage'));
     $('#mRead').addEventListener('click', () => setMode('read'));
     read.addEventListener('click', (e) => {
       const b = e.target.closest('.toc button');

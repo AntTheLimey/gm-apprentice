@@ -450,8 +450,8 @@ describe('the right column\'s fight header wraps (fix wave FV, C5)', { skip: bro
   });
 });
 
-describe('the fight\'s notice is short (fix wave FV, C9)', { skip: browserSkip() }, () => {
-  it('"Fight at The Road: 2 in." on one line; who is in opens on demand', async () => {
+describe('the fight\'s notice names everyone in it, and a long one never pushes the page (B1, P2; FV C9)', { skip: browserSkip() }, () => {
+  it('"Fight at The Road: Ada Moss, Ben Hart in."; forty names wrap in the bar and the columns still fit the window', async () => {
     const run = await pointsRun();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await openStage(page, run);
@@ -463,14 +463,21 @@ describe('the fight\'s notice is short (fix wave FV, C9)', { skip: browserSkip()
       await until(page, 'p.fight');
       await page.waitFor('!!document.querySelector("#notices p")');
       const n = await page.evaluate(`(() => { const p = Array.from(document.querySelectorAll('#notices p')).find((x) => /^Fight at/.test(x.textContent));
-        return { text: p.firstChild.textContent, h: p.getBoundingClientRect().height, who: p.querySelector('[data-nmore]') ? p.querySelector('[data-nmore]').getAttribute('aria-expanded') : null, shown: p.textContent }; })()`);
-      assert.strictEqual(n.text.trim(), 'Fight at The Road: 2 in.');
-      assert.ok(n.h < 30, `one line: ${q(n)}`);
-      assert.strictEqual(n.who, 'false', `the names folded: ${q(n)}`);
-      assert.ok(!/Ada Moss/.test(n.shown), 'no names until asked');
-      await tap(page, '#notices [data-nmore]');
-      await page.waitFor('!!document.querySelector("#notices .nwho")');
-      assert.match(await page.evaluate('document.querySelector("#notices .nwho").textContent'), /^Ada Moss, Ben Hart$/);
+        return { text: p.firstChild.textContent, who: !!p.querySelector('[data-nmore]') }; })()`);
+      assert.strictEqual(n.text.trim(), 'Fight at The Road: Ada Moss, Ben Hart in.');
+      assert.strictEqual(n.who, false, 'no "who?": the names are in the notice');
+      // a long list (sixteen names ran onto two lines and pushed the page): it wraps inside the bar, and the bar is measured
+      // into the columns' height, so nothing goes past the window and nothing scrolls sideways
+      const names = Array.from({ length: 40 }, (_, i) => `Cultist of the Long Name ${i + 1}`).join(', ');
+      await page.evaluate(`window.StagePage.note(${q(`Fight at The Long Road: ${names} in.`)}, { id: 'long-test' })`);
+      await page.waitFor(`(() => { const g = document.getElementById('grid').getBoundingClientRect(); return Math.abs(g.bottom - window.innerHeight) <= 2; })()`);
+      const fit = await page.evaluate(`(() => { const g = document.getElementById('grid').getBoundingClientRect(); const b = document.getElementById('notices').getBoundingClientRect();
+        return { gridBottom: g.bottom, inner: window.innerHeight, bar: b.height, wide: document.documentElement.scrollWidth, w: window.innerWidth, scroll: document.documentElement.scrollHeight }; })()`);
+      assert.ok(fit.bar > 40, `the long notice wraps: ${q(fit)}`);
+      assert.ok(fit.bar <= 762 * 0.2 + 1, `the bar holds at most a fifth of the window: ${q(fit)}`);
+      assert.ok(fit.gridBottom <= fit.inner + 2, `the columns end in the window: ${q(fit)}`);
+      assert.ok(fit.scroll <= fit.inner + 2, `the page does not scroll: ${q(fit)}`);
+      assert.ok(fit.wide <= fit.w, `no sideways scroll: ${q(fit)}`);
     });
   });
 });

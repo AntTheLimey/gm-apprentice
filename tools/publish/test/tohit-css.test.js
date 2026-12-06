@@ -91,9 +91,9 @@ test('every variable css/tohit.css reads is defined on the GM page, light and da
   const used = new Set(Array.from(tohitCss().matchAll(/var\(\s*(--[\w-]+)/g), (m) => m[1]));
   assert.ok(used.size >= 9, [...used].join(' '));
   const gm = gmCss();
-  const light = definedUnder(gm, ':root', null);
-  const darkOs = definedUnder(gm, ':root:not([data-theme="light"])', 'prefers-color-scheme: dark');
-  const darkSet = definedUnder(gm, ':root[data-theme="dark"]', null);
+  // dark by default (:root), light when the GM picks it (data-theme="light")
+  const dark = definedUnder(gm, ':root', null);
+  const light = definedUnder(gm, ':root[data-theme="light"]', null);
   // the box's mapping: one rule on the dialog's .tohit, each variable another of the page's
   const map = {};
   for (const r of rules(fightCss())) {
@@ -103,7 +103,7 @@ test('every variable css/tohit.css reads is defined on the GM page, light and da
   assert.deepStrictEqual(Object.keys(map).sort(), ['--accent', '--accent-dim', '--bg-card', '--border', '--danger', '--success', '--text', '--text-muted']);
   for (const v of used) {
     const token = map[v] || v;
-    for (const [mode, set] of [['light', light], ['dark (the machine\'s)', darkOs], ['dark (chosen)', darkSet]]) {
+    for (const [mode, set] of [['dark', dark], ['light', light]]) {
       assert.ok(set.has(token), `${v}${map[v] ? ` (mapped to ${token})` : ''} is not defined in the GM page's ${mode} tokens`);
     }
   }

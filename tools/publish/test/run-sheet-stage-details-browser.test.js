@@ -215,8 +215,8 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
       await until(page, 'p.read && p.read.mode === "read"');
       assert.strictEqual(await text(page, '#read .readbody section:not([hidden]) > h2'), run.peal.title);
       // a hub's place opens its beat's section, at the place
-      await tap(page, '#mTable');
-      await until(page, 'p.read && p.read.mode === "table"');
+      await tap(page, '#mStage');
+      await until(page, 'p.read && p.read.mode === "stage"');
       assert.strictEqual(await page.evaluate('window.StageScenes.selected()'), run.peal.key);
       assert.strictEqual(await text(page, '#detail .dhead h2'), await page.evaluate(`window.StageScenes.name(${q(run.peal.key)})`));
       await select(page, run.house.key);
@@ -224,8 +224,8 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
       await until(page, 'p.read && p.read.mode === "read"');
       assert.strictEqual(await text(page, '#read .readbody section:not([hidden]) > h2'), run.hub.title);
       assert.strictEqual(await text(page, '#read .toc button.h3.on'), 'The Gate House');
-      await tap(page, '#mTable');
-      await until(page, 'p.read && p.read.mode === "table"');
+      await tap(page, '#mStage');
+      await until(page, 'p.read && p.read.mode === "stage"');
       assert.strictEqual(await page.evaluate('window.StageScenes.selected()'), run.house.key);
       assert.ok(await has(page, '#detail .dhead'));
     });

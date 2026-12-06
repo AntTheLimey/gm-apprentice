@@ -306,7 +306,7 @@
   // ------------------------------------------------------------------ the note on the right
   function openNote(p) {
     if (!p) return;
-    if ($('#read') && !$('#read').hidden && $('#mTable')) $('#mTable').click();
+    if ($('#read') && !$('#read').hidden && $('#mStage')) $('#mStage').click();
     if ($('#grid') && $('#grid').classList.contains('rfold') && $('#runfold')) $('#runfold').click();
     const ticket = ++UI.openTicket;
     const info = infoOf(p);

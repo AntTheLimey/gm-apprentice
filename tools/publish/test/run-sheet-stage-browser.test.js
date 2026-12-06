@@ -4,8 +4,9 @@
 // Snowbound's (D&D 5e with a Plan: run-sheet-app). Real input only (helpers/cdp.js: held clicks and mouse drags),
 // never dispatchEvent or .click(). What is checked: the page loads and draws its columns and mount points on all three;
 // the left column folds to nothing and a floating tab opens it; the divider between the panels and the details drags
-// and is remembered; the right column widens by its edge and spreads over the middle with ⟨ Wide; a folded section
-// stays folded after a reload; Pinned sits under Find. The browser keeps only layout (one localStorage key).
+// and is remembered; the Reference Panel widens by its edge and spreads over the middle with ⟨ Wide; a folded section
+// stays folded after a reload; Pinned sits under Find. The browser keeps layout (one localStorage key) and, once the GM
+// picks one, the look (dark by default; light from the top bar's toggle, `stage:theme`).
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -149,7 +150,7 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
     });
   });
 
-  it('the right column widens and spreads Wide', async () => {
+  it('the Reference Panel widens and spreads Wide', async () => {
     const run = await start('deadEnd');
     await withPage({}, async (page) => {
       await open(page, run);
@@ -225,6 +226,39 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
 
 const post = async (run, url, body) => (await fetch(`${run.base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: run.base }, body: JSON.stringify(body) })).json();
 const getState = async (run) => (await fetch(`${run.base}/api/state`)).json();
+
+describe('the look: dark by default, a light/dark toggle kept in this browser', { skip: browserSkip() }, () => {
+  const look = (page) => page.evaluate(`(() => { const r = getComputedStyle(document.documentElement); const b = getComputedStyle(document.body);
+    const m = getComputedStyle(document.querySelector('#middle'));
+    return { theme: document.documentElement.getAttribute('data-theme'), bg: b.backgroundColor, middle: m.backgroundColor, lamp: r.getPropertyValue('--lamp').trim(),
+      scheme: r.colorScheme, pressed: document.querySelector('#themeBtn').getAttribute('aria-pressed') }; })()`);
+  it('opens dark in the prototype\'s palette; the toggle turns it light and back, and a reload keeps the choice', async () => {
+    const run = await start('canticle');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const dark = await look(page);
+      assert.strictEqual(dark.theme, null, 'no theme chosen: dark');
+      assert.strictEqual(dark.bg, 'rgb(18, 21, 27)', 'the page is the prototype\'s screen, #12151b');
+      assert.strictEqual(dark.middle, 'rgb(13, 15, 19)', 'the middle darker still, #0d0f13');
+      assert.strictEqual(dark.lamp, '#e08a4a', 'the amber accent');
+      assert.strictEqual(dark.pressed, 'false');
+      assert.ok(!(await stored(page)).includes('stage:theme'), 'nothing kept until the GM picks');
+      await tap(page, '#themeBtn');
+      const light = await look(page);
+      assert.strictEqual(light.theme, 'light');
+      assert.strictEqual(light.bg, 'rgb(236, 239, 242)', 'today\'s light page');
+      assert.strictEqual(light.pressed, 'true');
+      assert.strictEqual(await page.evaluate('localStorage.getItem("stage:theme")'), 'light');
+      await page.goto(`${run.base}/stage?probe=1`);
+      await ready(page);
+      assert.strictEqual((await look(page)).theme, 'light', 'a reload keeps light');
+      await tap(page, '#themeBtn');
+      assert.strictEqual((await look(page)).theme, null, 'back to dark');
+      assert.strictEqual(await page.evaluate('localStorage.getItem("stage:theme")'), 'dark');
+      assert.deepStrictEqual((await ready(page)).errors, []);
+    });
+  });
+});
 
 describe('Preview, the mirror of the players\' screen', { skip: browserSkip() }, () => {
   it('Preview is closed until pressed, floats, drags by its bar, resizes, remembers', async () => {
@@ -313,7 +347,8 @@ describe('Read mode', { skip: browserSkip() }, () => {
     const run = await start('snowbound');
     await withPage({}, async (page) => {
       await open(page, run);
-      assert.strictEqual(await visible(page, '#read'), false, 'Table mode first');
+      assert.strictEqual(await visible(page, '#read'), false, 'Stage mode first');
+      assert.deepStrictEqual(await page.evaluate('Array.from(document.querySelectorAll(".top .mode button"), (b) => b.textContent)'), ['Stage', 'Read'], 'the switch: Stage | Read');
       await tap(page, '#mRead');
       await page.waitFor('document.getElementById("read") && !document.getElementById("read").hidden');
       assert.strictEqual(await visible(page, '#grid'), false, 'the columns step aside');
@@ -323,11 +358,25 @@ describe('Read mode', { skip: browserSkip() }, () => {
       assert.strictEqual(await headed(page), 'The Brief');
       const hub = run.model.beats.find((b) => (b.spots || []).length > 1);
       assert.ok(hub, 'the fixture has a hub');
-      // the sidebar lists every beat; the hub's places hang under it
-      const toc = await page.evaluate('Array.from(document.querySelectorAll("#read .toc button"), (b) => [b.className, b.textContent])');
+      // the sidebar lists every heading (L15, P1 stage.js:750-765): every beat; under the Brief its own sub-heads (The
+      // world, each prep part); under the hub its places
+      const toc = await page.evaluate('Array.from(document.querySelectorAll("#read .toc button"), (b) => [b.className, b.textContent, b.dataset.sec])');
       for (const b of run.model.beats) assert.ok(toc.some(([c, t]) => c === 'h2' && t === b.title), `${b.title} in the sidebar`);
+      const briefSubs = toc.filter(([c, , i]) => c === 'h3' && i === '0').map(([, t]) => t);
+      assert.ok(briefSubs.includes('The world'), `the Brief's The world in the sidebar: ${q(briefSubs)}`);
+      for (const pp of run.model.prep || []) assert.ok(briefSubs.includes(pp.title), `the prep part ${pp.title} in the sidebar`);
       const hubAt = toc.findIndex(([c, t]) => c === 'h2' && t === hub.title);
-      assert.strictEqual(toc.slice(hubAt + 1, hubAt + 1 + hub.spots.length).filter(([c]) => c === 'h3').length, hub.spots.length, 'its places are sub-sections');
+      const hubSubs = toc.filter(([c, , i]) => c === 'h3' && i === toc[hubAt][2]).map(([, t]) => t);
+      for (const sp of hub.spots) assert.ok(hubSubs.includes(sp.note ? (await page.evaluate(`window.StagePage.nameOf(${q(sp.note)})`)) : String(sp.name || '').replace(/_/g, ' ')), `the place ${sp.key} under its hub`);
+      // every jump lands on its own heading
+      const ids = await page.evaluate('Array.from(document.querySelectorAll("#read .toc button.h3"), (b) => b.dataset.sub).filter((s) => !document.getElementById(`rd-${s}`))');
+      assert.deepStrictEqual(ids, [], 'every sub-head has its heading');
+      // the Brief's The world jumps within the Brief
+      const world = await page.evaluate('Array.from(document.querySelectorAll("#read .toc button.h3")).find((b) => b.textContent === "The world").dataset.sub');
+      await tap(page, '#rdNext');
+      await tap(page, `#read .toc button[data-sub="${world}"]`);
+      assert.strictEqual(await headed(page), 'The Brief');
+      assert.ok(await visible(page, `#rd-${world}`), 'The world in view');
       // Next and Previous
       assert.strictEqual(await page.evaluate('document.getElementById("rdPrev").disabled'), true);
       await tap(page, '#rdNext');
@@ -335,7 +384,7 @@ describe('Read mode', { skip: browserSkip() }, () => {
       await tap(page, '#rdPrev');
       assert.strictEqual(await headed(page), 'The Brief');
       // the sidebar jumps; a place opens its beat and scrolls to the place
-      const place = await page.evaluate(`(() => { const b = Array.from(document.querySelectorAll("#read .toc button.h3"))[0]; return b.dataset.sub; })()`);
+      const place = await page.evaluate(`(() => { const b = Array.from(document.querySelectorAll("#read .toc button.h3")).find((x) => x.dataset.sec === ${q(toc[hubAt][2])}); return b.dataset.sub; })()`);
       await tap(page, `#read .toc button[data-sub="${place}"]`);
       assert.strictEqual(await headed(page), hub.title);
       assert.strictEqual((await shown(page)).filter(Boolean).length, 1);
@@ -343,8 +392,8 @@ describe('Read mode', { skip: browserSkip() }, () => {
       // the last section: Next is off
       await tap(page, `#read .toc button.h2:last-of-type`);
       assert.strictEqual(await page.evaluate('document.getElementById("rdNext").disabled'), true);
-      // back to the Table
-      await tap(page, '#mTable');
+      // back to the Stage
+      await tap(page, '#mStage');
       assert.ok(await visible(page, '#grid'));
       assert.strictEqual(await visible(page, '#read'), false);
       assert.deepStrictEqual((await ready(page)).errors, []);
@@ -369,6 +418,14 @@ describe('Read mode', { skip: browserSkip() }, () => {
       assert.ok(p.read.sections >= 1);
       assert.strictEqual(p.read.shown, 1);
       assert.strictEqual(await page.evaluate('document.querySelector("#read .lab").textContent.includes("from the record")'), true);
+      // the record's own heads are jumps too (L15): Handoff, The world, Last time, as the record has them
+      const subs = await page.evaluate('Array.from(document.querySelectorAll("#read .toc button.h3[data-sec=\\"0\\"]"), (b) => b.textContent)');
+      const r = dead.model.record;
+      if (r.comingUp && (r.comingUp.handoff || r.comingUp.handoffHtml)) assert.ok(subs.includes('Handoff'), q(subs));
+      if (r.lastTime && (r.lastTime.recap || r.lastTime.recapHtml)) assert.ok(subs.includes('Last time'), q(subs));
+      assert.ok(subs.length >= 1, `the record's heads in the sidebar: ${q(subs)}`);
+      // each of the record's cards is a section of its own in the sidebar
+      for (const c of r.cards || []) assert.ok(await page.evaluate(`Array.from(document.querySelectorAll("#read .toc button.h2"), (b) => b.textContent).includes(${q(c.title)})`), `${c.title} in the sidebar`);
       assert.deepStrictEqual(p.errors, []);
     });
   });
@@ -1744,7 +1801,7 @@ describe('the players\' door switch on the Stage page', { skip: browserSkip() },
         const b = await box(page, sel);
         assert.ok(b.left >= 0 && b.top >= 0 && b.right <= 480 && b.bottom <= 800, `${sel} inside the window: ${q(b)}`);
       };
-      for (const sel of ['#mTable', '#mRead', '#previewBtn', '.top a.pill', '#stage-door-switch', '#saved']) await inWindow(sel);
+      for (const sel of ['#mStage', '#mRead', '#previewBtn', '.top a.pill', '#themeBtn', '#stage-door-switch', '#saved']) await inWindow(sel);
       assert.ok(await page.evaluate('document.documentElement.scrollWidth <= 480'), 'the page does not scroll sideways');
       await tap(page, '#stage-door-switch');
       await page.waitFor('document.querySelector("#stage-door-switch").checked && !document.querySelector("#stage-door-pop").hidden');

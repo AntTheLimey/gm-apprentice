@@ -163,12 +163,11 @@
     const ids = new Set(joined);
     const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name)
       .concat(g.rows.filter((r) => ids.has(r.id) && r.kind !== 'lair' && r.in).map(nameIn));
-    // short (fix wave FV, C9: sixteen names ran to two lines over the page): how many, the names on demand; who was left
-    // out is said in full, as that asks something of the GM
-    const n = names.length;
-    SP.note(`Fight at ${title}: ${n ? `${n} in` : 'nobody yet in'}.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}${hiddenNow.length ? ` Hidden or taken off the scene meanwhile, left out: ${hiddenNow.join(', ')}.` : ''}${benched.length ? ` ${benched.join(', ')} ${benched.length > 1 ? 'wait' : 'waits'} on the bench: their cue hasn't come.` : ''}`,
+    // everyone in the fight, by name, as the prototype said it (P2 stage-fight.js:116); a long list wraps inside the
+    // notices bar, which the page measures (stage-main.js), so it never pushes the columns off the screen (FV C9)
+    SP.note(`Fight at ${title}: ${names.join(', ') || 'nobody yet'} in.${skipped.length ? ` Not in the cast or not added, left out: ${skipped.join(', ')}.` : ''}${hiddenNow.length ? ` Hidden or taken off the scene meanwhile, left out: ${hiddenNow.join(', ')}.` : ''}${benched.length ? ` ${benched.join(', ')} ${benched.length > 1 ? 'wait' : 'waits'} on the bench: their cue hasn't come.` : ''}`,
       // `of`: the start's own action, so a start the server refuses takes this notice away (PRENTICE FE review, M2)
-      { id: `stage-fight:${id}`, more: n ? names.join(', ') : '', of: begin.id });
+      { id: `stage-fight:${id}`, of: begin.id });
     // the fight view takes it from here (gm-fight.js): the two-window race note, the cut at its top, focus on the first
     // blank row's panel box, else Start; never left on the hidden Fight button
     if (window.RunSheetFightView) window.RunSheetFightView.started(f.id);

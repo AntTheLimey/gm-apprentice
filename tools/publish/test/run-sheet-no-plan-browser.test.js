@@ -296,7 +296,7 @@ describe('a night played from the record, on the run sheet', { skip: browserSkip
         await SP.tap(page, '#mRead');
         await page.sleep(300);
         await look();
-        await SP.tap(page, '#mTable');
+        await SP.tap(page, '#mStage');
         await page.sleep(200);
         // a fight at the festival and back, then the crew put up at the Salt Inn
         const fest = await newScene(page, 'Harbour Festival Grounds');

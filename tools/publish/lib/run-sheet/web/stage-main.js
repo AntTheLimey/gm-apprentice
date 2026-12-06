@@ -58,12 +58,11 @@
     return body;
   }
 
-  // `more`: words shown only on demand, behind a small "who?" (fix wave FV, C9: the fight's notice named everyone in it)
   // `of`: the id of the action the notice tells of; when the server (or a rebase) refuses that action, the notice goes with
   // it (PRENTICE FE review, M2: a refused Fight first said "Fight at X: 3 in.", then that it did not start)
-  function note(text, { kind = '', id = null, more = '', of = null } = {}) {
+  function note(text, { kind = '', id = null, of = null } = {}) {
     if (id && G.notes.some((n) => n.id === id)) return;
-    G.notes.push({ text, kind, more: String(more || ''), id: id || `n${G.notes.length}-${Date.now()}`, ...(of != null ? { of } : {}) });
+    G.notes.push({ text, kind, id: id || `n${G.notes.length}-${Date.now()}`, ...(of != null ? { of } : {}) });
     renderNotes();
     probe();
   }
@@ -71,15 +70,9 @@
   // Each notice has a ✕ (a fight posts many, and they piled up): gone from this page only.
   function renderNotes() {
     const el = $('#notices');
-    if (el) el.innerHTML = G.notes.map((n) => `<p class="${esc(n.kind)}">${esc(n.text)}${n.more ? ` <button type="button" class="nmore" data-nmore="${esc(n.id)}" aria-expanded="${!!n.open}" title="${n.open ? 'Hide who' : 'Show who'}">${n.open ? 'hide' : 'who?'}</button>${n.open ? ` <span class="nwho">${esc(n.more)}</span>` : ''}` : ''} <button type="button" class="ndis" data-ndismiss="${esc(n.id)}" title="Dismiss" aria-label="Dismiss this notice">✕</button></p>`).join('');
+    if (el) el.innerHTML = G.notes.map((n) => `<p class="${esc(n.kind)}">${esc(n.text)} <button type="button" class="ndis" data-ndismiss="${esc(n.id)}" title="Dismiss" aria-label="Dismiss this notice">✕</button></p>`).join('');
   }
   document.addEventListener('click', (ev) => {
-    const w = ev.target.closest && ev.target.closest('[data-nmore]');
-    if (w) {
-      const n = G.notes.find((x) => x.id === w.dataset.nmore);
-      if (n) { n.open = !n.open; renderNotes(); const b = document.querySelector(`[data-nmore="${CSS.escape(n.id)}"]`); if (b) b.focus(); }
-      return;
-    }
     const t = ev.target.closest && ev.target.closest('[data-ndismiss]');
     if (!t) return;
     G.notes = G.notes.filter((n) => n.id !== t.dataset.ndismiss);
@@ -459,12 +452,17 @@
     barHeight();
   }
   // The bar grows with its content on a narrow window (a door error adds a row); the page below follows it through --toph.
+  // The notices bar under it is measured too (--noteh): a long notice (a fight naming everyone in it) wraps there and
+  // the columns shrink to fit, never pushed off the screen.
   function barHeight() {
-    const bar = document.getElementById('top');
-    if (!bar || typeof ResizeObserver === 'undefined') return;
-    const set = () => document.documentElement.style.setProperty('--toph', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
-    new ResizeObserver(set).observe(bar);
-    set();
+    if (typeof ResizeObserver === 'undefined') return;
+    for (const [id, prop] of [['top', '--toph'], ['notices', '--noteh']]) {
+      const bar = document.getElementById(id);
+      if (!bar) continue;
+      const set = () => document.documentElement.style.setProperty(prop, `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+      new ResizeObserver(set).observe(bar);
+      set();
+    }
   }
   // parts load after this file and push themselves in; the start waits for them
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

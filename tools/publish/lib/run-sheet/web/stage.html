@@ -9,14 +9,17 @@
 <link rel="stylesheet" href="/web/stage.css">
 <link rel="stylesheet" href="/web/fight.css">
 <link rel="stylesheet" href="/tohit/tohit.css">
+<!-- the look, dark unless the GM chose light: before the page paints -->
+<script src="/web/stage-theme.js"></script>
 </head>
 <body>
 <header class="top" id="top">
   <h1 class="t" id="ttl">Run sheet</h1>
   <span class="sp"></span>
-  <span class="tools" id="topTools"><span class="mode" role="group" aria-label="Mode"><button type="button" class="pill on" id="mTable" aria-pressed="true">Table</button><button type="button" class="pill" id="mRead" aria-pressed="false">Read</button></span><button type="button" class="pill" id="previewBtn" aria-pressed="false" title="A live copy of the players' screen, floating over the page">Preview</button></span>
+  <span class="tools" id="topTools"><span class="mode" role="group" aria-label="Mode"><button type="button" class="pill on" id="mStage" aria-pressed="true">Stage</button><button type="button" class="pill" id="mRead" aria-pressed="false">Read</button></span><button type="button" class="pill" id="previewBtn" aria-pressed="false" title="A live copy of the players' screen, floating over the page">Preview</button></span>
   <span class="mount" id="endTop"></span>
   <a class="pill" href="/players" target="_blank" rel="noopener">Players' screen ↗</a>
+  <button type="button" class="pill theme" id="themeBtn" aria-pressed="false" title="Light look" aria-label="Switch to the light look">☀</button>
   <div id="stage-door"></div>
   <span class="saved" id="saved" role="status" aria-live="polite">Saved</span>
 </header>
@@ -48,14 +51,14 @@
     <div class="fhost app part-side rsbase" id="fightHost" hidden><div class="mount" id="fightOffer"></div><aside class="side part" id="side" aria-label="The fight"></aside></div>
     <div class="notebar mount" id="noteBar"></div>
   </main>
-  <aside class="col right" id="right" aria-label="Tonight">
-    <div class="vgrip" id="rgrip" data-side="r" role="separator" aria-orientation="vertical" aria-label="Drag to widen the right column" title="Drag to widen"></div>
-    <div class="colhead"><span class="lab" id="rlab">Tonight</span><button type="button" class="pill sm" id="rTonight" hidden aria-pressed="false">Tonight</button><span class="sp"></span><button type="button" class="pill sm" id="rwide" title="Spread over the middle while you read">⟨ Wide</button><button type="button" class="fold" id="rfold" title="Fold this column" aria-label="Fold the right column">⟩</button></div>
+  <aside class="col right" id="right" aria-label="Reference Panel">
+    <div class="vgrip" id="rgrip" data-side="r" role="separator" aria-orientation="vertical" aria-label="Drag to widen the Reference Panel" title="Drag to widen"></div>
+    <div class="colhead"><span class="lab" id="rlab">Tonight</span><button type="button" class="pill sm" id="rTonight" hidden aria-pressed="false">Tonight</button><span class="sp"></span><button type="button" class="pill sm" id="rwide" title="Spread over the middle while you read">⟨ Wide</button><button type="button" class="fold" id="rfold" title="Fold this column" aria-label="Fold the Reference Panel">⟩</button></div>
     <div class="mount rsbase" id="fightPane" hidden></div>
     <div class="mount" id="cards"></div>
   </aside>
   <button type="button" class="unfold l" id="lunfold" title="Open the left column" aria-label="Open the left column">⟩</button>
-  <button type="button" class="unfold r" id="runfold" title="Open the right column" aria-label="Open the right column">⟨</button>
+  <button type="button" class="unfold r" id="runfold" title="Open the Reference Panel" aria-label="Open the Reference Panel">⟨</button>
 </div>
 <dialog class="thdlg rsbase" id="tohitDlg" aria-label="To-hit calculator"></dialog>
 <script src="/web/coc-math.js"></script>
