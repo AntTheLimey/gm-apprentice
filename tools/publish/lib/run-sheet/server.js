@@ -53,6 +53,8 @@ const RS = require('./web/state');
 const SHOW = require('./web/show');
 const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
+const { readSettings } = require('../settings/read');
+const { readMapSetting, mapFileOf, CSP_MAP } = require('./map-file');
 const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
 const { SITE_TOOL_FROM } = require('./side-colours');
 const os = require('node:os');
@@ -784,6 +786,24 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     res.end(data);
   }
   const vaultFiles = serve.handler(vaultRoot, { notFound: NO_PAGE });
+  // The Map (vault.run_sheet.map, map-file.js), read each time it is asked for, so a setting added mid-session works on
+  // a reload. `which`: 'gm' (the GM page's Map mode: the GM's copy, else the players') or 'players' (only ever theirs).
+  function mapNow() {
+    try { return readMapSetting(readSettings({ vaultPath: vaultRoot, deps: vaultDeps }).values || {}); } catch { return null; }
+  }
+  function sendMap(res, which) {
+    const m = mapNow();
+    const rel = m ? (which === 'gm' ? m.gm || m.players : m.players) : null;
+    const real = rel ? mapFileOf(vaultRoot, rel, fs) : null;
+    if (!real) {
+      if (rel) log(`run sheet: the map ${rel} was not served (not an .html file inside the vault).`);
+      plain(res, 404, 'Not found');
+      return;
+    }
+    const data = fs.readFileSync(real);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length, 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP_MAP });
+    res.end(data);
+  }
   const sessionInfo = (idx) => ({ label, index: session.index, plan: session.plan, title: session.title, number: session.number, fromRecord: Boolean(session.fromRecord), filed: isFiled(idx), openTitle: opened.title });
 
   function readBody(req, done) {
@@ -924,6 +944,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         json(res, 200, { weapons: got.weapons, levels, ...(got.why ? { why: got.why } : {}) });
       },
     },
+    // the Map: whether there is one, its button's name and whether the GM has a copy of his own (never a path)
+    { method: 'GET', path: '/api/map', handle: (req, res) => { const m = mapNow(); json(res, 200, { map: m ? { label: m.label, gm: Boolean(m.gm) } : null }); } },
+    // the GM page's Map mode: outside /players/, so the players' door never passes it
+    { method: 'GET', path: '/map/gm', handle: (req, res) => sendMap(res, 'gm') },
     { method: 'GET', path: '/api/hello', handle: (req, res) => json(res, 200, { app: 'run-sheet', session: label, serverId, pid: process.pid }) },
     {
       method: 'GET',

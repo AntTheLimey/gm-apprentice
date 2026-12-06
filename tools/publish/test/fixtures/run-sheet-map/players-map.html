@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Players map</title>
+<style>html,body{margin:0;height:100%;background:#012;color:#9cf;font:14px monospace}#pan{position:absolute;inset:0;width:100%;height:100%;background:none;border:0;color:inherit;cursor:pointer}</style>
+</head>
+<body data-map="players">
+<!-- a tiny stand-in for the star map's window.__map: a camera, OrbitControls-like controls, sector and system modes -->
+<button id="pan" type="button">Players map</button>
+<script>
+(function () {
+  const SYS = new Set(["Sol","Vega"]);
+  const v3 = (x, y, z) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } });
+  const camera = { position: v3(0, 12, 18) };
+  const controls = { target: v3(0, 0, 0), updates: 0, update() { this.updates++; } };
+  let mode = 'sector';
+  let current = null;
+  const show = () => { document.getElementById('pan').textContent = 'Players map ' + mode + ' ' + (current || '-') + ' ' + camera.position.x; };
+  async function enterSystem(name) { if (!SYS.has(name)) return; mode = 'system'; current = name; show(); }
+  async function toSector() { mode = 'sector'; current = null; show(); }
+  window.__map = { camera, controls, mode: () => mode, current: () => current, enterSystem, toSector };
+  // a click pans the camera one step along x, as a drag would (the tests' real input)
+  document.getElementById('pan').addEventListener('click', () => { camera.position.x += 1; controls.target.x += 1; controls.update(); show(); });
+  show();
+}());
+</script>
+</body>
+</html>
