@@ -1,7 +1,7 @@
 // The Stage's Scenes list (the Stage plan, Task 10), a part of stage-main.js. It draws #scenes (the Plan's scenes in
-// order, a hub beat's places folding under it with "n up", contingencies in italics, then Made at the table), the live
-// panels in #panels (each tagged "Details below ↓" when its details are open) and the line in #detnote when the details
-// are for a scene not up. Clicking a scene's name only selects it: nothing is sent, the players see nothing. ▶ puts it
+// order, a hub beat's places folding under it with "n up", contingencies in italics, then Made at the table). The live
+// panels are the players' own screen above the details (stage-screen.js). Clicking a scene's name only selects it:
+// nothing is sent, the players see nothing. ▶ puts it
 // up (sceneUp, its prep package seeded into the table state first), ■ takes it down (sceneDown keeps who was on it).
 // ✎ renames (Enter or leaving the box saves, Esc cancels). The box at the foot takes a place (its suggestions are the
 // vault's places) or any typed name ("+ New scene: <typed>"); Enter or + makes a scene made at the table there: at a known
@@ -66,7 +66,8 @@
   // it first. A planned person with no note stays out: a name is not a path.
   const notes = (m) => (m.people || []).map((p) => p.note).filter(Boolean);
   function seed(key) { for (const a of seedActions(key)) P.dispatch(a); }
-  // SKETCH (mid/opt): the actions ▶ would send, for the players' view as it would be (StageScreen)
+  // The actions ▶ sends for a scene (its seed, then the put-up), as `putUp` sends them: stage-screen.js asks the server
+  // what the players would see after them (/api/stage/asif)
   function asIf(key) {
     const place = placeOf(key);
     return seedActions(key).concat({ type: 'sceneUp', key, made: madeOf(key), companions: (M().companions || []).map((c) => c.note), ...(place ? { place } : {}) });
@@ -239,16 +240,6 @@
     const box = $('#renameIn');
     if (box && document.activeElement !== box) { box.focus(); box.select(); }
   }
-  function renderPanels() {
-    const el = $('#panels');
-    if (!el) return;
-    const ps = visibleGroups();
-    el.innerHTML = ps.length
-      ? `<div class="spanels">${ps.map((g) => `<div class="spanel" data-panel="${esc(g.key)}">${UI.sel === g.key ? '<span class="det">Details below ↓</span>' : ''}<button type="button" class="nm" data-sel="${esc(g.key)}" title="Open its details">${esc(nameOf(g.key))}${ptCount(g.key)}</button><button type="button" class="go on" data-down="${esc(g.key)}" title="Take it off the players' screen">■ Take it down</button></div>`).join('')}</div>`
-      : '<p class="none">Nothing on the players\' screen yet. ▶ beside a scene puts it up.</p>';
-    const note = $('#detnote');
-    if (note) note.innerHTML = UI.sel && !isUp(UI.sel) ? `Details below are for <b>${esc(nameOf(UI.sel))}</b>, not shown yet: none of these panels.` : '';
-  }
   // Until the details pane (Task 11) is there, the details say at least which scene they are for.
   function renderDetail() {
     if (window.StageDetails) return;
@@ -269,7 +260,7 @@
   // ------------------------------------------------------------------ input
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-sel],[data-go],[data-down],[data-hub],[data-rename]');
-    if (!t || !t.closest('#scenes, #panels')) return;
+    if (!t || !t.closest('#scenes')) return;
     const d = t.dataset;
     if (d.sel != null) select(d.sel);
     else if (d.go != null) putUp(d.go);
@@ -307,7 +298,6 @@
         document.dispatchEvent(new CustomEvent('stage:select', { detail: { key: null } }));
       }
       renderList();
-      renderPanels();
       renderDetail();
     },
     probe() {

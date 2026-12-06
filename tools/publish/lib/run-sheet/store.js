@@ -84,6 +84,23 @@ function inCloudOnly(file, { fs = nodeFs, platform = process.platform, flagsOf =
 // A file-name-safe UTC stamp: 2026-11-20T21-05-03Z.
 const stampOf = (d) => d.toISOString().replace(/\.\d+Z$/, 'Z').replace(/:/g, '-');
 
+// Each action reduced on its own, on the newest state, stamped `at` (its own valid time not in the future, else now) and
+// with the time it reached the server; one that throws is skipped and named in `rejected`. `apply` and `preview` share it.
+function reduceAll(start, actions, reduce, clock) {
+  let s = start;
+  const rejected = [];
+  for (const action of actions) {
+    const mine = action && typeof action === 'object' ? action.at : null;
+    const ms = typeof mine === 'string' && /^\d{4}-\d\d-\d\dT/.test(mine) ? Date.parse(mine) : NaN;
+    const t = clock();
+    const at = Number.isFinite(ms) && ms <= t.getTime() ? new Date(ms).toISOString() : t.toISOString();
+    try { s = reduce(s, action, at, t.toISOString()); } catch (err) {
+      rejected.push({ id: action && action.id != null ? action.id : null, type: action && action.type != null ? action.type : null, error: String((err && err.message) || err).split('\n')[0], ...(err && typeof err.say === 'string' && err.say ? { say: err.say } : {}) });
+    }
+  }
+  return { s, rejected };
+}
+
 function createStore({
   file, stateId, delayMs = 1000, retryMs = [1000, 2000, 5000], fs = nodeFs,
   onSaved = () => {}, onFailed = () => {}, onWrite = () => {}, fresh = () => ({}), now = () => new Date(),
@@ -256,22 +273,23 @@ function createStore({
       if (!Array.isArray(actions)) throw new TypeError('actions must be an array');
       if (typeof reduce !== 'function') throw new TypeError('apply needs a reduce');
       const start = up(cur, fr());
-      let s = start;
-      const rejected = [];
-      for (const action of actions) {
-        const own = action && typeof action === 'object' ? action.at : null;
-        const ms = typeof own === 'string' && /^\d{4}-\d\d-\d\dT/.test(own) ? Date.parse(own) : NaN;
-        const t = clock();
-        const at = Number.isFinite(ms) && ms <= t.getTime() ? new Date(ms).toISOString() : t.toISOString();
-        try { s = reduce(s, action, at, t.toISOString()); } catch (err) {
-          rejected.push({ id: action && action.id != null ? action.id : null, type: action && action.type != null ? action.type : null, error: String((err && err.message) || err).split('\n')[0], ...(err && typeof err.say === 'string' && err.say ? { say: err.say } : {}) });
-        }
-      }
+      const { s, rejected } = reduceAll(start, actions, reduce, clock);
       if (s === start) return { rev, state: cur, rejected };
       rev++;
       cur = own(s, rev, cur.recordHash);
       changed();
       return { rev, state: cur, rejected };
+    },
+    // What `apply` would make of these actions, by the same steps, kept nowhere: the state is not changed, nothing is
+    // written and `rev` stays. The Stage's preview of a scene before ▶ (/api/stage/asif) asks it.
+    preview({ stateId: theirs, actions, reduce, upgrade: up = upgrade, fresh: fr = fresh, now: clock = now } = {}) {
+      ensure();
+      if (theirs !== stateId) return { conflict: 'session', rev };
+      if (!Array.isArray(actions)) throw new TypeError('actions must be an array');
+      if (typeof reduce !== 'function') throw new TypeError('preview needs a reduce');
+      const start = up(cur, fr());
+      const { s, rejected } = reduceAll(start, actions, reduce, clock);
+      return { rev, state: s === start ? cur : own(s, rev, cur.recordHash), rejected };
     },
     // Server-owned keys only (`recordHash`, `filed`); no rev bump, but a write is scheduled so a kill before the
     // next click cannot leave a stale recordHash on disk.

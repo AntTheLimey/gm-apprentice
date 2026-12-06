@@ -7,7 +7,7 @@
 //
 // The page draws nothing of its own beyond the title and the save word: each part (stage-scenes.js, stage-details.js,
 // stage-find.js, ...) plugs in through `window.StagePage.parts.push({ render, probe?, onEvent?, onModel? })` and draws
-// into its mount (see stage.html: #find #pins #scenes #handouts #crew, #detnote #panels, #detail, #noteBar, #cards,
+// into its mount (see stage.html: #find #pins #scenes #handouts #crew, #screen, #detail, #noteBar, #cards,
 // #topTools). A part that throws is reported and skipped; the others still draw. Layout is stage-layout.js's.
 (function () {
   'use strict';

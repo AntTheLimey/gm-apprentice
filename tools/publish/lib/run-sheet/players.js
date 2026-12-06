@@ -52,7 +52,7 @@ const { pickable } = require('./keeper-pictures');
 // forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
 // `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
 // Keeper's plate and is never put up, picked or offered. Without it nothing is held back on that count.
-function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture } = {}) {
+function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture, groupKeys } = {}) {
   // A picture path as one vault-relative identity, or null: `./` and `..` folded, an escape or a backslash refused, and
   // with `picture` (the index's resolver) the file found there, else null.
   const canonicalPicture = (raw) => {
@@ -219,6 +219,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // changes for it, so ↩ gives the screen back as it was. Only ever fewer panels and fewer faces.
   const aloneKey = aloneKeyOf(st, all.map((g) => g.key));
   const groups = aloneKey ? all.filter((g) => g.key === aloneKey) : all;
+  // the scene behind each panel, in the panels' order, for the GM's own copy of the screen (the Stage, /api/stage/asif): never sent
+  if (typeof groupKeys === 'function') groupKeys(groups.map((g) => g.key));
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};
     // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place typed
@@ -238,7 +240,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     const seenPeople = new Set();
     const people = [];
     for (const note of Array.isArray(asked.people) ? asked.people : []) {
-      if (seenPeople.has(note) || companionNotes.has(note)) continue;
+      // a party PC stands on a panel by being placed (its PC tile), never as one of its people too: a scene that lists a PC
+      // among its people (a Plan's NPCs line, a scene note's entities) drew them twice, once as a stranger's tile
+      if (seenPeople.has(note) || companionNotes.has(note) || pcs.has(note)) continue;
       seenPeople.add(note);
       // someone made up at the table (`new:Name`) and shown: their typed name, plain; no portrait, no link, no lookup
       if (typeof note === 'string' && note.startsWith('new:')) {

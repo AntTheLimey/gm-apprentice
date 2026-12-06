@@ -270,10 +270,13 @@
       const pic = showable(n) ? i.portrait : null;
       // a companion reaches the players only by being placed (#982), with the party: never by a Show here, so its chip says
       // where it stands and points at the PCs row, never "shown" (cold drive D5: Lucan read "shown" and never went up)
-      const comp = (M().companions || []).some((x) => x.note === n);
+      // A party PC listed among a scene's people (a Plan's NPCs line, a scene note's entities) is the same: it stands by
+      // being placed, never as one of the people (players.js draws it only as its PC tile)
+      const pcHere = (M().pcs || []).some((x) => x.note === n);
+      const comp = pcHere || (M().companions || []).some((x) => x.note === n);
       const compHere = comp && isHere(v, n);
       const toggle = comp
-        ? `<span class="cr ${compHere ? 'on' : 'hid'} comp" title="${compHere ? 'Here with the party: the players see them' : 'A companion goes up with the party: put them here in the PCs row above'}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${compHere ? 'here, with the party' : 'not placed'}</small></span></span>`
+        ? `<span class="cr ${compHere ? 'on' : 'hid'} comp" title="${compHere ? 'Here with the party: the players see them' : `${pcHere ? 'A PC' : 'A companion'} goes up with the party: put them here in the PCs row above`}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${compHere ? 'here, with the party' : 'not placed'}</small></span></span>`
         : i.keeper
         ? `<span class="cr hid keeper" title="${i.sure ? 'From a Keeper note: never shown to the players' : 'Checking whether the players may see this…'}"><span>${esc(i.name)}<small>${i.sure ? 'KEEPER · hidden' : 'hidden'}</small></span></span>`
         : `<button type="button" class="cr ${on ? 'on' : 'hid'}" data-showp="${esc(n)}" aria-pressed="${on}" title="${on ? 'Shown: click to hide from the players (stays in the scene)' : 'Hidden: click to show to the players'}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${on ? 'shown' : 'hidden'}</small></span></button>`;

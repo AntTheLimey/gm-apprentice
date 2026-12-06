@@ -95,6 +95,9 @@ const alreadyFiledOf = (why) => {
 const MAX_BODY = 2 * 1024 * 1024;
 const MAX_ROLLS = 64;
 const MAX_ACTIONS = 200;
+// /api/stage/asif: the actions ▶ sends for one scene (its seed, a count per face, the put-up), and no other kind
+const ASIF_TYPES = new Set(['sceneSeed', 'sceneCount', 'sceneUp']);
+const ASIF_MAX = 60;
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i; // the same list as present.js
 // A miss in a served folder is a plain 404, never a 404.html page the folder happens to hold.
 const NO_PAGE = '.run-sheet-no-404-page';
@@ -1070,6 +1073,41 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         });
       },
     },
+    {
+      // The players' screen as it would be once a scene goes up (the Stage draws it in its middle, the scene outlined, before
+      // ▶): the page's own ▶ actions for that scene, run by the store's own steps on a copy of the state (store.preview:
+      // nothing kept, nothing written, `rev` unchanged), then the players' own view (players.js forPlayers) with every guard
+      // it has. GM only: outside /api/players/, so the players' door never passes it. `keys` names each panel's scene,
+      // `at` the panel of `key` (-1: none), `pics` the vault picture behind each picture id the view names (the GM page
+      // shows them from /vault/; the players' route never serves these ids).
+      method: 'POST',
+      path: '/api/stage/asif',
+      handle: (req, res) => {
+        withJson(req, res, (msg) => {
+          const key = msg && typeof msg.key === 'string' ? msg.key : '';
+          const actions = msg && Array.isArray(msg.actions) ? msg.actions : null;
+          // only what ▶ sends, and only for the scene asked about: this is a preview of ▶, never a second way to change things
+          if (!actions || actions.length > ASIF_MAX || actions.some((a) => !a || typeof a !== 'object' || !ASIF_TYPES.has(a.type) || a.key !== key)) {
+            json(res, 400, { error: `the body needs { key, actions }: at most ${ASIF_MAX} of ${[...ASIF_TYPES].join(', ')}, each for that key` });
+            return;
+          }
+          let out;
+          try {
+            const r = store.preview({ stateId, actions: actions.map((a, i) => ({ ...a, id: `asif-${i}` })), reduce });
+            const model = lastModel || loadModel().model;
+            const pics = {};
+            const picId = (p) => { const id = crypto.createHash('sha256').update(`asif\n${serverId}\n${p}`).digest('hex').slice(0, 20); pics[id] = p; return id; };
+            let keys = [];
+            const view = buildPlayers(model, r.state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf, groupKeys: (k) => { keys = k; } });
+            out = { view, pics, keys, at: key ? keys.indexOf(key) : -1, rejected: r.rejected.map((x) => x.type) };
+          } catch (err) {
+            json(res, 500, { error: String((err && err.message) || err).split('\n')[0] });
+            return;
+          }
+          json(res, 200, out);
+        });
+      },
+    },
     // the players' door's switch: the GM's page turns it on or off; the door itself is GET-only and players-only (players-door.js)
     { method: 'GET', path: '/api/settings/players-door', handle: (req, res) => json(res, 200, doorState()) },
     {
@@ -1127,28 +1165,6 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         if (!players.view) refreshPlayers();
         if (!players.view) { json(res, 503, UNAVAILABLE); return; }
         json(res, 200, players.view);
-      },
-    },
-    {
-      // SKETCH (mid/opt): the players' view as it would be after the GM page's own actions (its ▶), worked out on a copy
-      // of the state by the one reducer and the one players' view, never saved. `at` is the panel of `key` in it (-1: none),
-      // `keys` every panel's scene, `pics` the pictures by the ids the view names them with (the GM page shows them).
-      method: 'GET',
-      path: '/api/players/asif',
-      handle: (req, res, u) => {
-        let actions;
-        try { actions = JSON.parse(u.query.get('a') || '[]'); } catch { json(res, 400, { error: 'bad actions' }); return; }
-        if (!Array.isArray(actions)) { json(res, 400, { error: 'bad actions' }); return; }
-        const key = u.query.get('key') || '';
-        const pics = {};
-        const model = lastModel || loadModel().model;
-        const at = new Date().toISOString();
-        let s = store.get().state;
-        actions.forEach((a, i) => { s = reduce(s, { ...a, id: `asif-${i}-${Date.now()}` }, at, at); });
-        const picId = (p) => { const id = crypto.createHash('sha256').update(`asif\n${p}`).digest('hex').slice(0, 20); pics[id] = p; return id; };
-        const view = buildPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf });
-        const keys = SHOW.visibleGroups(model, s, { fightGroupKeys: require('./web/fight-math').fightGroupKeys }).groups.map((g) => g.key);
-        json(res, 200, { view, pics, keys, at: keys.indexOf(key) });
       },
     },
     {
