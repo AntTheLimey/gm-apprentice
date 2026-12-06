@@ -198,6 +198,9 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .middle.fighting #gmNew { display: none; }
 #fightHost { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
 #fightHost > #side { flex: 1 1 auto; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+/* a short middle (notices in the bar take from it, --noteh) never runs the order's last rows under the acting panel's
+   divider, where a click on them met the divider: the order keeps its toolbar and its rows' least height */
+#fightHost .fview .fo { min-height: min-content; }
 #fightHost > #fightOffer:empty { display: none; }
 #fightHost > #fightOffer { margin: 0 0 6px; }
 .fightoffer { display: flex; gap: 8px; align-items: center; font-size: 13px; }
