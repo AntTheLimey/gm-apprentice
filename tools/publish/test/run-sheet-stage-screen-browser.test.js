@@ -1,0 +1,231 @@
+'use strict';
+// The Stage panel (the top of the middle): the players' real screen, scaled, with the GM's controls over each panel (the
+// Stage prototype's tiles), in a real browser against the real server, by real input only (helpers/cdp.js clicks, keys
+// and mouse moves, never dispatchEvent or .click()). What is checked:
+// - a scene picked but not up is drawn dashed beside the live panels, "Building: <scene>. + adds to it." above; ▶ Put it
+//   up on it puts it up; a click on a panel selects its scene and "Details below ↓" follows;
+// - faces are 52 px, a PC round with a green ring, anyone else square; × takes a person out of the scene and a PC off;
+//   ⤢ puts the face over everything and takes it down again;
+// - the name renames on a click (Enter saves, Esc cancels);
+// - the package down the right edge: a map the players may see goes over everything, the Keeper's half only reads;
+//   × on hover takes it out of the scene;
+// - "+ Planned for this beat (n)" adds a planned person; "+ New panel: find a place" opens Find while fewer than four
+//   are up; a place with no picture has its name across the panel; Fight starts the scene's fight and the panel then says
+//   "In the fight"; Take down takes it down.
+// The vault is the players fixture, Session 02, with its Plan swapped for one built for these.
+const { describe, it, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+const { browserSkip } = require('./helpers/browser');
+const { withPage } = require('./helpers/cdp');
+const { PROBE, q, settled, openRunSheet, tap, selectScene, choose } = require('./helpers/stage-page');
+
+const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
+const S2 = 'Chapters/Chapter 1/Sessions/Session 02/';
+const PLAN = `${S2}Session 02 - The Test - Plan.md`;
+const ADA = 'Characters/PCs/Ada Moss.md';
+const BEN = 'Characters/PCs/Ben Hart.md';
+const GILT = 'Characters/NPCs/Masked Gilt.md';
+const MAP = 'Documents/Map of the Gate.md';
+const GM_MAP = 'Documents/Map of the Gate (GM).md';
+const PLAN_TEXT = `---
+type: session-plan
+session: "[[Session 02 - The Test]]"
+chapter: "[[Chapter 1]]"
+---
+
+## Session Intent
+
+The gate and the wolves.
+
+## Planned Scenes
+
+### Scene 1: The Gate
+**Type:** social
+**Place:** [[The Gate]]
+**Situation:** A courier waits in the frost.
+
+**NPCs**
+- **[[Masked Gilt]] (the courier):** hands over a letter
+
+### Scene 2: The Wolves
+**Place:** [[The Chapel Yard]]
+**Situation:** The pack comes over the wall.
+
+**NPCs**
+- **[[Frost Wolf]] (2):** hunting
+- **[[Masked Gilt]] (watching):** from the wall
+`;
+
+const made = [];
+const servers = [];
+after(async () => {
+  for (const t of servers) { try { await t.close(); } catch { /* closed already */ } }
+  for (const d of made) fs.rmSync(d, { recursive: true, force: true });
+});
+
+async function start() {
+  const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-screen-'));
+  made.push(vault);
+  fs.cpSync(FIXTURE, vault, { recursive: true });
+  fs.writeFileSync(path.join(vault, PLAN), PLAN_TEXT);
+  const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+  assert.ok(picked.session, picked.error);
+  const t = createTableServer({ vaultPath: vault, session: picked.session, party: [ADA, BEN], deps: { delayMs: 20, log: () => {} } });
+  const port = await listenLocal(t.server, 0);
+  servers.push(t);
+  const base = `http://127.0.0.1:${port}`;
+  const model = (await (await fetch(`${base}/api/model`)).json()).model;
+  const gate = model.scenes.find((s) => s.name === 'The Gate');
+  const wolves = model.scenes.find((s) => s.name === 'The Wolves');
+  assert.ok(gate && wolves, `the Plan reads: ${model.scenes.map((s) => s.name)}`);
+  return { ...t, base, model, vault, gate, wolves };
+}
+
+const serverState = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
+async function stateUntil(run, test, what) {
+  let s = null;
+  for (let i = 0; i < 100; i++) {
+    s = await serverState(run);
+    if (test(s)) return s;
+    await new Promise((r) => { setTimeout(r, 50); });
+  }
+  assert.fail(`${what}: ${JSON.stringify(s).slice(0, 600)}`);
+  return null;
+}
+const tile = (key) => `#panels .gt[data-panel=${q(key)}]`;
+const pendingTile = (key) => `#panels .gt[data-pending=${q(key)}]`;
+const label = (page) => page.evaluate('document.querySelector("#stageTop .live").textContent');
+
+describe('the Stage panel: the players\' screen with the GM\'s controls over it', { skip: browserSkip() }, () => {
+  it('builds a scene dashed, puts it up, and every control on its panel works by real clicks', async () => {
+    const run = await start();
+    const { gate, wolves } = run;
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+
+      // nothing up: "+ New panel" is there and opens Find
+      await tap(page, '#gmNew [data-gmnew]');
+      await page.waitFor('document.activeElement && document.activeElement.id === "findIn"');
+
+      // picked, not up: dashed, beside the live panels, and the label says it is being built
+      await selectScene(page, gate.key);
+      await page.waitFor(`!!document.querySelector(${q(pendingTile(gate.key))})`);
+      assert.ok((await label(page)).includes(`Building: ${gate.name}. + adds to it.`), await label(page));
+      assert.match(await page.evaluate(`document.querySelector(${q(pendingTile(gate.key))}).textContent`), /Details below ↓[\s\S]*Not on their screen yet/);
+      assert.strictEqual((await serverState(run)).panels && (await serverState(run)).panels[gate.key], undefined, 'nothing sent by picking it');
+
+      // ▶ Put it up, on the panel itself
+      await tap(page, `${pendingTile(gate.key)} [data-gmgo]`);
+      await page.waitFor(`!!document.querySelector(${q(tile(gate.key))})`);
+      await stateUntil(run, (s) => s.panels && s.panels[gate.key] && s.panels[gate.key].open === true, 'the Gate is up');
+      await page.waitFor(`(document.querySelector("#stageTop .live").textContent || '').includes('Live: what the players see')`);
+
+      // a PC onto it (the details' crew row), then the faces: 52 px, a PC round with a green ring, anyone else square
+      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await settled(page);
+      await page.waitFor(`!!document.querySelector('${tile(gate.key)} .gface.pc[data-face=${q(ADA)}]') && !!document.querySelector('${tile(gate.key)} .gface[data-face=${q(GILT)}]')`);
+      const looks = await page.evaluate(`(() => { const f = (n) => { const e = document.querySelector('${tile(gate.key)} .gface[data-face="' + n + '"]'); const i = e.querySelector('img, .ph'); const c = getComputedStyle(i);
+        return { w: Math.round(i.getBoundingClientRect().width), radius: c.borderTopLeftRadius, colour: c.borderTopColor, pc: e.classList.contains('pc') }; };
+        return { ada: f(${q(ADA)}), gilt: f(${q(GILT)}) }; })()`);
+      assert.strictEqual(looks.ada.w, 52, JSON.stringify(looks));
+      assert.strictEqual(looks.gilt.w, 52, JSON.stringify(looks));
+      assert.strictEqual(looks.ada.radius, '50%', 'a PC is round');
+      assert.notStrictEqual(looks.gilt.radius, '50%', 'anyone else square');
+      assert.ok(looks.ada.pc && !looks.gilt.pc);
+      assert.match(looks.ada.colour, /rgb\(108, 192, 143\)/, 'the PC\'s green ring');
+
+      // ⤢ on a face: over everything, and again takes it down
+      const show = `${tile(gate.key)} .gface[data-face=${q(GILT)}] .sh`;
+      await page.waitFor(`(() => { const b = document.querySelector(${q(show)}); return !!b && !b.disabled; })()`);
+      await tap(page, show);
+      await stateUntil(run, (s) => s.overlay && s.overlay.note === GILT, 'Gilt over everything');
+      await page.waitFor(`(() => { const b = document.querySelector(${q(show)}); return !!b && b.classList.contains('on'); })()`);
+      await tap(page, show);
+      await stateUntil(run, (s) => !s.overlay, 'taken down');
+
+      // rename on the panel's name: Enter saves, Esc cancels
+      await tap(page, `${tile(gate.key)} [data-gmrename]`);
+      await page.waitFor('document.activeElement && document.activeElement.id === "gmRenameIn"');
+      await page.type('Gate at dusk');
+      await page.key('Enter');
+      await stateUntil(run, (s) => s.scenes[gate.key] && s.scenes[gate.key].name === 'Gate at dusk', 'renamed');
+      await page.waitFor(`(document.querySelector('${tile(gate.key)} .nm') || {}).textContent === 'Gate at dusk'`);
+      await tap(page, `${tile(gate.key)} [data-gmrename]`);
+      await page.waitFor('document.activeElement && document.activeElement.id === "gmRenameIn"');
+      await page.type('Wrong');
+      await page.key('Escape');
+      await page.waitFor('!document.getElementById("gmRenameIn")');
+      await settled(page);
+      assert.strictEqual((await serverState(run)).scenes[gate.key].name, 'Gate at dusk', 'Esc kept the name');
+
+      // the package: the players' map shows over everything, the Keeper's half only reads; × on hover takes one out
+      const st0 = await (await fetch(`${run.base}/api/state`)).json();
+      await fetch(`${run.base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stateId: st0.stateId, base: st0.rev, clientId: 'setup', actions: [
+        { id: 'pk1', type: 'sceneAdd', key: gate.key, note: MAP, kind: 'thing', made: 'prep' }, { id: 'pk2', type: 'sceneAdd', key: gate.key, note: GM_MAP, kind: 'thing', made: 'prep' }] }) });
+      await page.waitFor(`!!document.querySelector('${tile(gate.key)} .pack button.pkb[data-note=${q(MAP)}]') && !!document.querySelector('${tile(gate.key)} .pack a.pkb[data-note=${q(GM_MAP)}]')`, 20000);
+      await tap(page, `${tile(gate.key)} .pack button.pkb[data-note=${q(MAP)}]`);
+      await stateUntil(run, (s) => s.overlay && s.overlay.note === MAP, 'the map over everything');
+      await page.evaluate('window.StageOverlay.takeDown()');
+      await stateUntil(run, (s) => !s.overlay, 'taken down');
+      await tap(page, `${tile(gate.key)} .pack a.pkb[data-note=${q(GM_MAP)}]`);
+      await page.waitFor(`(() => { const o = window.StageFind.open(); return !!o && o.path === ${q(GM_MAP)}; })()`);
+      assert.ok(!(await serverState(run)).overlay, 'the Keeper\'s map is read, never shown');
+      // a click on the label above (nothing there) moves the pointer and the focus off the package
+      await tap(page, '#stageTop .live');
+      const pk = await page.box(`${tile(gate.key)} .pack a.pkb[data-note=${q(GM_MAP)}]`);
+      assert.strictEqual(await page.evaluate(`getComputedStyle(document.querySelector('${tile(gate.key)} [data-gmpkx=${q(GM_MAP)}]')).display`), 'none', '× hidden until hovered');
+      await page.mouse('mouseMoved', pk.left + pk.width / 2, pk.top + pk.height / 2);
+      await page.waitFor(`getComputedStyle(document.querySelector('${tile(gate.key)} [data-gmpkx=${q(GM_MAP)}]')).display !== 'none'`);
+      await tap(page, `${tile(gate.key)} [data-gmpkx=${q(GM_MAP)}]`);
+      await stateUntil(run, (s) => !s.scenes[gate.key].things.includes(GM_MAP), 'the Keeper\'s map out of the scene');
+
+      // × on a person takes them out of the scene; on a PC, off it
+      await tap(page, `${tile(gate.key)} .gface[data-face=${q(GILT)}] .x`);
+      await stateUntil(run, (s) => !s.scenes[gate.key].people.includes(GILT), 'Gilt out of the scene');
+      await page.waitFor(`!document.querySelector('${tile(gate.key)} .gface[data-face=${q(GILT)}]')`);
+
+      // the Wolves: a place with no picture has its name across the panel; Planned for this beat adds Gilt back in
+      await selectScene(page, wolves.key);
+      await page.waitFor(`!!document.querySelector(${q(pendingTile(wolves.key))})`);
+      await tap(page, `${pendingTile(wolves.key)} [data-gmgo]`);
+      await page.waitFor(`!!document.querySelector(${q(tile(wolves.key))})`);
+      const noplace = await page.evaluate(`(document.querySelector('${tile(wolves.key)} .noplace') || {}).textContent || null`);
+      assert.match(noplace, /^The Chapel Yard/, 'the place\'s name across the panel');
+      // Gilt is planned here: taken out first, then the beat offers them again
+      await page.waitFor(`!!document.querySelector('${tile(wolves.key)} .gface[data-face=${q(GILT)}] .x')`);
+      await tap(page, `${tile(wolves.key)} .gface[data-face=${q(GILT)}] .x`);
+      await page.waitFor(`!!document.querySelector('${tile(wolves.key)} select[data-planned]')`);
+      assert.match(await page.evaluate(`document.querySelector('${tile(wolves.key)} select[data-planned] option').textContent`), /\+ Planned for this beat \(1\)/);
+      await choose(page, `${tile(wolves.key)} select[data-planned]`, 'Masked Gilt');
+      await stateUntil(run, (s) => s.scenes[wolves.key].people.includes(GILT), 'Gilt back in the Wolves');
+
+      // a click on a panel selects its scene; the badge follows
+      await page.waitFor(`!!document.querySelector('${tile(gate.key)} .noplace') || !!document.querySelector(${q(tile(gate.key))})`);
+      const g = await page.box(tile(gate.key));
+      await page.clickAt(g.left + g.width / 2, g.top + g.height / 2 - 20);
+      await page.waitFor(`window.StageScenes.selected() === ${q(gate.key)} && !!document.querySelector('${tile(gate.key)} .badge.det') && !document.querySelector('${tile(wolves.key)} .badge.det')`);
+
+      // the PC × moves Ada off
+      await tap(page, `${tile(gate.key)} .gface[data-face=${q(ADA)}] .x`);
+      await page.waitFor(`!document.querySelector('${tile(gate.key)} .gface[data-face=${q(ADA)}]')`);
+
+      // Fight on the Wolves: the panel then says "In the fight"
+      await tap(page, `${tile(wolves.key)} [data-gmfight]`);
+      await page.waitFor('!!window.StagePage.state().fight');
+      await settled(page);
+      await page.waitFor(`!!document.querySelector('${tile(wolves.key)} .badge.fgt') && !document.querySelector('${tile(wolves.key)} [data-gmfight]')`);
+
+      // Take down on the Gate
+      await tap(page, `${tile(gate.key)} [data-down]`);
+      await page.waitFor(`!document.querySelector(${q(tile(gate.key))}) && !!document.querySelector(${q(pendingTile(gate.key))})`);
+      assert.ok(!(await page.evaluate(`window.StageScenes.isUp(${q(gate.key)})`)), 'down: the Gate is back to being built, dashed');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+});
+

@@ -165,8 +165,10 @@ async function pointsRun(more) {
   return { ...run, road };
 }
 
-describe('the live area takes only the room it needs (fix wave FV, C1)', { skip: browserSkip() }, () => {
-  it('at 1449x762 with one panel up, the first Point to land is in view without scrolling; the saved divider is a maximum, kept', async () => {
+// The Stage panel's height is the divider's (B5, back to the prototype: fix wave FV's content-high live area is undone; the
+// players' screen is fitted inside the room)
+describe('the Stage panel has the height the divider sets (B5)', { skip: browserSkip() }, () => {
+  it('at 1449x762 with one panel up, the saved divider is the Stage panel\'s height, kept', async () => {
     const run = await pointsRun();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.goto(`${run.base}/stage?probe=1`);
@@ -182,14 +184,15 @@ describe('the live area takes only the room it needs (fix wave FV, C1)', { skip:
         const top = document.querySelector('#stageTop').getBoundingClientRect(); const b = li.getBoundingClientRect(); const db = d.getBoundingClientRect();
         return { scrolled: d.scrollTop, li: [Math.round(b.top), Math.round(b.bottom)], detail: [Math.round(db.top), Math.round(db.bottom)], top: Math.round(top.height), vh: innerHeight }; })()`);
       assert.strictEqual(at.scrolled, 0);
-      assert.ok(at.li[1] <= at.detail[1] && at.li[1] <= at.vh, `the first point is in view: ${q(at)}`);
-      assert.ok(at.top < 300, `the live area is its content's height, under the saved 300: ${q(at)}`);
+      assert.strictEqual(at.top, 300, `the Stage panel is the saved divider's 300: ${q(at)}`);
       assert.strictEqual(JSON.parse(await page.evaluate('localStorage.getItem("stage:layout")')).split, 300, 'the saved divider is never rewritten by this');
-      // many panels: the live area grows to the saved divider and no further
+      // many panels: the players' screen fits inside it; the height holds
       for (const b of run.model.beats.filter((x) => x.key !== run.road.key && !(x.spots || []).length)) await page.evaluate(`window.StageScenes.putUp(${q(b.key)})`);
       for (const sp of run.model.beats[0].spots) await page.evaluate(`window.StageScenes.putUp(${q(sp.key)})`);
       await settled(page);
-      await page.waitFor('document.querySelectorAll("#panels .spanel").length >= 12');
+      await page.waitFor('document.querySelectorAll("#panels .gt").length >= 9');
+      const fits = await page.evaluate('(() => { const t = document.querySelector("#stageTop").getBoundingClientRect(); const b = document.querySelector("#screen .scrbox").getBoundingClientRect(); return b.bottom <= t.bottom + 1; })()');
+      assert.ok(fits, 'the screen fits inside the Stage panel');
       const h = await page.evaluate('Math.round(document.querySelector("#stageTop").getBoundingClientRect().height)');
       assert.strictEqual(h, 300, 'many panels: the saved divider height holds');
       assert.strictEqual(JSON.parse(await page.evaluate('localStorage.getItem("stage:layout")')).split, 300);
@@ -197,7 +200,7 @@ describe('the live area takes only the room it needs (fix wave FV, C1)', { skip:
     });
   });
 
-  it('a drag of the divider below the content keeps where it was let go as the maximum, not the content\'s height', async () => {
+  it('a drag of the divider sets the Stage panel\'s height where it was let go', async () => {
     const run = await pointsRun();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.goto(`${run.base}/stage?probe=1`);
@@ -205,7 +208,7 @@ describe('the live area takes only the room it needs (fix wave FV, C1)', { skip:
       await openStage(page, run);
       await page.evaluate(`window.StageScenes.putUp(${q(run.road.key)})`);
       await settled(page);
-      await page.waitFor('document.querySelectorAll("#panels .spanel").length === 1');
+      await page.waitFor('document.querySelectorAll("#panels .gt").length === 1');
       const s = await page.box('#split');
       const x = s.left + s.width / 2;
       const y = s.top + s.height / 2;
@@ -213,7 +216,7 @@ describe('the live area takes only the room it needs (fix wave FV, C1)', { skip:
       await page.waitFor('!!JSON.parse(localStorage.getItem("stage:layout") || "{}").split');
       const kept = JSON.parse(await page.evaluate('localStorage.getItem("stage:layout")')).split;
       const top = await page.evaluate('Math.round(document.querySelector("#stageTop").getBoundingClientRect().height)');
-      assert.ok(kept > top + 150, `kept ${kept}, the live area ${top}`);
+      assert.ok(Math.abs(kept - top) <= 2, `kept ${kept}, the Stage panel ${top}`);
     });
   });
 });
@@ -357,7 +360,7 @@ describe('a place goes by the name the players\' caption uses (fix wave FV, S1)'
       await settled(page);
       const v = await viewUntil(run, (x) => x.panels.length === 1, 'one panel');
       assert.strictEqual(v.panels[0].caption, 'Paulie\'s Bar');
-      assert.match(await page.evaluate(`document.querySelector('#panels [data-panel=${q(key)}]').textContent`), /Paulie's Bar/);
+      await page.waitFor(`/Paulie's Bar/.test((document.querySelector('#panels [data-panel=${q(key)}]') || {}).textContent || '')`);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
