@@ -155,6 +155,15 @@ describe('Show the players: the players\' route and the mapUp action', () => {
     // a vault whose players' path climbs out serves nothing
     const run2 = await start(vaultWith({ players: '../../etc/passwd.html', gm: `${DIR}/gm-map.html` }));
     assert.strictEqual((await req(run2.port, 'GET', '/players/map')).status, 404);
+    // a players' path that is the GM's very file (the same path, or a link to it): refused, never the GM's copy
+    const run4 = await start(vaultWith({ players: `${DIR}/gm-map.html`, gm: `${DIR}/gm-map.html` }));
+    assert.strictEqual((await req(run4.port, 'GET', '/players/map')).status, 404);
+    const v5 = vaultWith({ players: `${DIR}/link.html`, gm: `${DIR}/gm-map.html` });
+    fs.symlinkSync(path.join(v5, DIR, 'gm-map.html'), path.join(v5, DIR, 'link.html'));
+    const run5 = await start(v5);
+    const r5 = await req(run5.port, 'GET', '/players/map');
+    assert.strictEqual(r5.status, 404);
+    assert.doesNotMatch(r5.text, /Secret Base/);
     // ... nor does one that names the vault settings file
     const run3 = await start(vaultWith({ players: '_meta/vault-config.yaml' }));
     assert.strictEqual((await req(run3.port, 'GET', '/players/map')).status, 404);
@@ -243,6 +252,41 @@ describe('the players\' map follows the GM\'s', () => {
     assert.strictEqual((await req(run.port, 'GET', `/api/note/find?file=${encodeURIComponent('Locations/Not A Note')}`)).status, 404);
     assert.strictEqual((await req(run.port, 'GET', '/api/note/find?file=')).status, 404);
     assert.strictEqual(passes('/api/note/find'), false);
+  });
+
+  it('a pick is a ref (type and name), the crew button a count, the fov a number; nothing of the panel\'s words', () => {
+    const v = cleanView({ ...view(), fov: 50, crew: 2, follow: true, pick: { type: 'ent', name: 'Vega', html: '<p>Keeper</p>', keeper: 'x' } });
+    assert.deepStrictEqual(v, view({ fov: 50, crew: 2, follow: true, pick: { type: 'ent', name: 'Vega' } }));
+    assert.deepStrictEqual(cleanView({ ...view(), pick: { type: 'voyage', name: 'x' } }).pick, { type: 'voyage' });
+    assert.strictEqual(cleanView({ ...view(), pick: { type: 'keeper', name: 'x' } }).pick, null);
+    assert.strictEqual(cleanView({ ...view(), pick: { type: 'ent' } }).pick, null);
+    assert.strictEqual(cleanView({ ...view(), fov: 'wide', crew: -1, follow: 'yes' }).fov, undefined);
+  });
+
+  it('a name passes only when the players\' copy names it whole ("Kess" is not "Kessler")', async () => {
+    const { namesWhole } = require('../lib/run-sheet/map-file');
+    assert.strictEqual(namesWhole('{"systems": ["Kessler"]}', 'Kess'), false);
+    assert.strictEqual(namesWhole('{"systems": ["Kess"]}', 'Kess'), true);
+    assert.strictEqual(namesWhole('{"name": "Ca\\u00f1on"}', 'Cañon'), true);
+    const vault = vaultWith(BOTH);
+    const pf = path.join(vault, DIR, 'players-map.html');
+    fs.writeFileSync(pf, fs.readFileSync(pf, 'utf8').replace('"systems": ["Sol", "Vega"]', '"systems": ["Sol", "Vega", "Kessler"]'));
+    const run = await start(vault);
+    const s = listen(run.port);
+    await wait(100);
+    await send(run, [{ type: 'mapUp', up: true }]);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view({ mode: 'system', current: 'Kess' }) } })).json.sent, false);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view({ mode: 'system', current: 'Kessler' }) } })).json.sent, true);
+    // the same rule for a pick: a GM-only one holds the whole view back (its name and the camera on it)
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view({ pick: { type: 'ent', name: 'Kess' }, pos: { x: 9, y: 9, z: 9 } }) } })).json.sent, false);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view({ pick: { type: 'ent', name: 'Secret Base' } }) } })).json.sent, false);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view({ pick: { type: 'ship', name: 'Ghost Ship' } }) } })).json.sent, false);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view({ pick: { type: 'ship', name: 'The Albatross' }, crew: 1, follow: true }) } })).json.sent, true);
+    await wait(100);
+    const said = JSON.stringify(s.got);
+    for (const secret of ['"Kess"', 'Secret Base', 'Ghost Ship', '9']) assert.ok(!said.includes(secret), `${secret} reached the players`);
+    assert.deepStrictEqual(s.got.map((v) => v.pick ? v.pick.name : v.current), ['Kessler', 'The Albatross']);
+    s.stop();
   });
 
   it('the players\' door passes their map and never the GM\'s routes', () => {

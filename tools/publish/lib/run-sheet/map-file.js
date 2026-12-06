@@ -47,10 +47,21 @@ const CSP_MAP = [
   "form-action 'none'",
 ].join('; ');
 
-// The view the GM's map sends the players' map while it is up (stage-map.js): the map's mode, the system it is in, and
-// the camera's place and aim, each three finite numbers. Anything else is dropped; null when it is not one.
+// The view the GM's map sends the players' map while it is up (stage-map.js): the map's mode, the system it is in, the
+// camera's place and aim (each three finite numbers) and field of view, what the GM has picked on it (a ref: its type and
+// name, never its panel's words), and the crew's ship's button (how many presses, and whether the view is following the
+// ship). Anything else is dropped; null when it is not one.
 const xyz = (p) => (p && typeof p === 'object' && ['x', 'y', 'z'].every((k) => typeof p[k] === 'number' && Number.isFinite(p[k]) && Math.abs(p[k]) < 1e7)
   ? { x: p.x, y: p.y, z: p.z } : null);
+const PICKS = new Set(['ent', 'route', 'ship', 'voyage', 'none']);
+const NAMED = new Set(['ent', 'route', 'ship']);
+const aName = (n) => (typeof n === 'string' && n.trim() && n.length <= 200 ? n : null);
+function cleanPick(p) {
+  if (!p || typeof p !== 'object' || !PICKS.has(p.type)) return null;
+  if (!NAMED.has(p.type)) return { type: p.type };
+  const name = aName(p.name);
+  return name ? { type: p.type, name } : null;
+}
 function cleanView(v) {
   if (!v || typeof v !== 'object') return null;
   const mode = v.mode === 'system' || v.mode === 'sector' ? v.mode : null;
@@ -58,7 +69,21 @@ function cleanView(v) {
   const pos = xyz(v.pos);
   const target = xyz(v.target);
   if (!pos || !target) return null;
-  return { mode, current, pos, target };
+  const out = { mode, current, pos, target };
+  if (typeof v.fov === 'number' && Number.isFinite(v.fov) && v.fov >= 5 && v.fov <= 150) out.fov = v.fov;
+  if (v.pick !== undefined) out.pick = cleanPick(v.pick);
+  if (Number.isInteger(v.crew) && v.crew >= 0 && v.crew < 1e6) out.crew = v.crew;
+  if (v.follow === true) out.follow = true;
+  return out;
 }
 
-module.exports = { readMapSetting, mapFileOf, cleanView, CSP_MAP };
+// Whether the players' copy (its text) names `name` whole, as its map data writes a name: a JSON string, quotes and all
+// ("Kess" is not named by "Kessler"). Non-ASCII may be written either as it is or \u-escaped (Python's json.dumps).
+function namesWhole(text, name) {
+  if (typeof text !== 'string' || typeof name !== 'string' || !name) return false;
+  const plain = JSON.stringify(name);
+  const ascii = plain.replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return text.includes(plain) || text.includes(ascii);
+}
+
+module.exports = { readMapSetting, mapFileOf, cleanView, namesWhole, CSP_MAP };
