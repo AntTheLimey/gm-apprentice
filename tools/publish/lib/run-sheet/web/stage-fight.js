@@ -78,9 +78,11 @@
     if (j.refused || (!j.rows.length && !j.tick.length && !j.groups.length)) return false;
     if (benched) for (const r of j.rows) if (r.note === benched) r.in = false;
     const scene = from ? { scene: from.scene, person: from.person, personName: from.name, seenUp: from.seenUp === true } : {};
+    // the planned foes: the scene's package hidden list goes too, held by the reducer when the table never touched the scene
+    const sceneHidden = add.beat ? list((sceneOf(f.scene) || {}).hidden).filter((x) => typeof x === 'string') : [];
     const was = SP.state();
     const had = new Set(f.rows.map((r) => r.id));
-    SP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carriedOf(d), planned: Boolean(add.beat), ...scene });
+    SP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carriedOf(d), planned: Boolean(add.beat), ...(sceneHidden.length ? { sceneHidden } : {}), ...scene });
     // refused by this page's own reducer (the page said why): its state is left as it was, nothing joined
     if (SP.state() === was) return false;
     // the rows it brought, by the names the fight gives them (a face x2 is two: Sol final review)

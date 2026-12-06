@@ -418,11 +418,13 @@
   // beat's planned foes, and a creature the GM had Shown once and then hidden started seen, named in the players' order):
   // the scene's hidden list, and while its panel is up, anyone on the scene's roster the players do not see on it (hidden
   // there by a Hide, or the place shown alone). A Fight from the scene starts them unseen (state.js fightStart).
-  function keptOff(s, key) {
+  // `seed`: the hidden list of the model's scene package, as the page sends it (the reducer has no model): a scene the
+  // table never touched holds those, so a planned foe its package hides joins unseen. It only ever adds to who is held.
+  function keptOff(s, key, seed) {
     const c = isObj(s && s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
     const p = isObj(s && s.panels) && isObj(s.panels[key]) ? s.panels[key] : null;
     const l = (v) => (Array.isArray(v) ? v.filter(str) : []);
-    const out = new Set(c ? l(c.hidden) : []);
+    const out = new Set(c ? l(c.hidden) : l(seed));
     if (c && p && p.open === true) {
       const on = new Set(Show.panelPeople(p));
       for (const n of l(c.people)) if (!on.has(n)) out.add(n);
