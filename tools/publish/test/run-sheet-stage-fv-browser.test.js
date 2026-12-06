@@ -61,9 +61,8 @@ const settled = (page) => until(page, 'p.saved === "Saved" && p.pending === 0');
 const serverState = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state;
 const view = async (run) => (await (await fetch(`${run.base}/api/players/view`)).json());
 async function tap(page, sel, opts) {
-  // a hand waits for a box still settling to stop moving, and for the players' preview's picture: it loads at its own
-  // shape and pushes everything under it down (on CI's Mac a tap on All here landed on the picture)
-  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; const pic = document.querySelector('#dPrev img.pbg'); if (pic && !pic.complete) return false; e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // a hand waits for a box still settling to stop moving
+  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const b = e.getBoundingClientRect(); const was = window.__tapAt; window.__tapAt = b.top + ',' + b.left;
     const y = b.top + b.height / 2; return was === window.__tapAt && y < innerHeight && y >= 0; })()`);
   const r = await page.click(sel, opts);
@@ -100,7 +99,7 @@ async function sceneAt(page, run, place, label) {
 }
 
 describe('a scene made at the table finds its place\'s own picture (fix wave FV, D2/S3)', { skip: browserSkip() }, () => {
-  it('the details offer it as the picture behind and "What they\'ll see" shows it, as the players then get it', async () => {
+  it('the details offer it as the picture behind, as the players then get it', async () => {
     const run = await serve({ write: morePlaces });
     assert.ok(!run.model.notes[MILL], 'the Plan does not touch the place: only placeNotes holds it');
     assert.ok(run.model.placeNotes[MILL] && run.model.placeNotes[MILL].portrait, 'it has a picture');
@@ -109,9 +108,9 @@ describe('a scene made at the table finds its place\'s own picture (fix wave FV,
       const key = await sceneAt(page, run, MILL, 'The Mill');
       await page.waitFor(`!!document.querySelector('#dOwn [data-back=${q(MILL)}]')`);
       assert.strictEqual(await page.evaluate('!!document.querySelector("#dOwn .none")'), false, 'never "No pictures of its own"');
-      await page.waitFor('!!document.querySelector("#dPrev img.pbg")');
-      const pv = await page.evaluate('document.querySelector("#dPrev").dataset.pic');
-      assert.strictEqual(pv, run.model.placeNotes[MILL].portrait);
+      // it is behind the scene, outlined (Focus Detail has no preview of its own: the Stage panel is it, C1)
+      await page.waitFor(`!!document.querySelector('#dOwn [data-back=${q(MILL)}].on')`);
+      assert.strictEqual((await page.evaluate(PROBE)).details.behind, MILL);
       // put it up: the players get that place's picture
       await tap(page, '#dUp');
       await settled(page);

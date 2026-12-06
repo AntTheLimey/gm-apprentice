@@ -139,9 +139,6 @@ const text = (page, sel) => page.evaluate(`(() => { const e = document.querySele
 async function select(page, key) {
   await page.evaluate(`window.StageScenes.select(${q(key)})`);
   await page.waitFor(`!!document.querySelector("#detail .dhead") && window.StageScenes.selected() === ${q(key)}`);
-  // the players' preview sits full size above the points (Task 5): its picture loading pushes them down, so a click
-  // waits for it as a hand waits to see the page
-  await page.waitFor('(() => { const i = document.querySelector("#dPrev img.pbg"); return !i || i.complete; })()');
 }
 const rowOf = (key) => `#scenes [data-row=${q(key)}]`;
 const chip = (page, key) => text(page, `${rowOf(key)} .ptn`);

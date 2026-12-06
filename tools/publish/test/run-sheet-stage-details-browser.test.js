@@ -2,9 +2,12 @@
 // A scene's details on the run sheet (One run sheet, Task 5; spec 5.2, 5.4 Unmask, 5.10; decisions 2.2, 2.6, 2.8, 3.6,
 // 3.7, 3.16), in a real browser against the real server, by real input only (helpers/cdp.js clicks and keys), never
 // dispatchEvent or .click():
-// - the blocks in the spec's order: the players' preview (only while not up), the header (with Read the whole scene →, no
-//   Save), the picture behind, Who's here (PCs, then people with known-as and prep note, + Add at the foot), Points to
-//   land, Threads here, the prep text (open), Treasure (read-only), GM notes (a closed fold), Notes (n) (a closed fold);
+// - the blocks in order: the header (with Read the whole scene →, no Save), Who's here (PCs, then people with known-as
+//   and prep note, + Add at the foot) and Points to land straight under it, the picture behind, Threads here, the prep
+//   text (open), Treasure (read-only), GM notes (a closed fold), Notes (n) (a closed fold); no players' preview (C1);
+// - + Add, the prototype's: tonight's cast first, the vault after, "+ <typed>" someone new last; a pick or Esc clears it;
+// - a thing opens on the right; the crew's colours, the kind column, the × badge and the thumbnails' size (the rework);
+// - hidden labels use the system's word (GM here, a D&D campaign); a PC listed among a scene's people shows as the PC;
 // - Unmask asks, then the players' screen shows the true name; undo masks again;
 // - a note goes under the running fight's scene, else the selected scene (a hub place: beat and place), else Tonight's
 //   "Not under a scene"; ✕ twice removes it.
@@ -94,12 +97,12 @@ after(async () => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 });
 
-async function start() {
+async function start({ plan = PLAN_TEXT } = {}) {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-details-'));
   made.push(vault);
   fs.cpSync(FIXTURE, vault, { recursive: true });
   fs.writeFileSync(path.join(vault, CLERK), CLERK_NOTE);
-  fs.writeFileSync(path.join(vault, PLAN), PLAN_TEXT);
+  fs.writeFileSync(path.join(vault, PLAN), plan);
   fs.writeFileSync(path.join(vault, UNPLAYED), UNPLAYED_NOTE);
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   assert.ok(picked.session, picked.error);
@@ -179,17 +182,18 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
       await select(page, run.peal.key);
       await jot(page, 'Fen looked at the rope.');
       await page.waitFor('!!document.getElementById("dNotes")');
-      const ids = ['dHead', 'dPrev', 'dBehind', 'dWho', 'dPoints', 'dThreads', 'dPrep', 'dTreasure', 'dGm', 'dNotes'];
+      const ids = ['dHead', 'dWho', 'dPoints', 'dBehind', 'dThreads', 'dPrep', 'dTreasure', 'dGm', 'dNotes'];
       const order = await page.evaluate(`(() => { const all = ${q(ids)}.map((id) => document.getElementById(id)); if (all.some((e) => !e)) return ${q(ids)}.filter((id, i) => !all[i]).map((id) => 'missing ' + id); return all.slice(1).every((e, i) => all[i].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING); })()`);
       assert.strictEqual(order, true, `in order: ${q(order)}`);
       // the prep text is never in a fold
       assert.strictEqual(await page.evaluate('!!document.getElementById("dPrep").closest("details")'), false);
-      // the players' preview is full size: the details' whole width, the picture at its own shape
+      // Who's here is the header's next sibling, Points to land the one after (C1)
+      assert.strictEqual(await page.evaluate('document.getElementById("dHead").nextElementSibling.id'), 'dWho');
+      assert.strictEqual(await page.evaluate('document.getElementById("dWho").nextElementSibling.id'), 'dPoints');
+      // no players' preview in Focus Detail, up or not (the Stage panel above is the check before ▶)
       await select(page, run.gate.key);
-      await page.waitFor('(() => { const i = document.querySelector("#dPrev img.pbg"); return !!(i && i.complete && i.naturalWidth > 0); })()');
-      const size = await page.evaluate('(() => { const d = document.getElementById("detail"); const p = document.getElementById("dPrev"); const i = p.querySelector("img.pbg"); const cs = getComputedStyle(d); const inner = d.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return { inner, w: p.getBoundingClientRect().width, iw: i.getBoundingClientRect().width, ih: i.getBoundingClientRect().height, ratio: i.naturalHeight / i.naturalWidth }; })()');
-      assert.ok(Math.abs(size.w - size.inner) <= 2 && Math.abs(size.iw - size.w) <= 4, `full width: ${q(size)}`);
-      assert.ok(Math.abs(size.ih - size.iw * size.ratio) <= 2, `at the picture's own shape: ${q(size)}`);
+      assert.strictEqual(await has(page, '#dPrev'), false);
+      assert.doesNotMatch(await text(page, '#detail'), /What they.ll see/);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
@@ -441,16 +445,176 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
     });
   });
 
-  it('the preview shows only while not up', async () => {
+  it('no preview while up either', async () => {
     const run = await start();
     await withPage({}, async (page) => {
       await open(page, run);
       await select(page, run.gate.key);
-      assert.ok(await has(page, '#dPrev'));
       await tap(page, '#dUp');
-      await page.waitFor('!!document.getElementById("dDown") && !document.getElementById("dPrev")');
+      await page.waitFor('!!document.getElementById("dDown")');
+      assert.strictEqual(await has(page, '#dPrev'), false);
       await tap(page, '#dDown');
-      await page.waitFor('!!document.getElementById("dUp") && !!document.getElementById("dPrev")');
+      await page.waitFor('!!document.getElementById("dUp")');
+      assert.strictEqual(await has(page, '#dPrev'), false);
+    });
+  });
+});
+
+describe('Focus Detail as the prototype has it (the rework: L3-L6, L9, L11, L12, K1)', { skip: browserSkip() }, () => {
+  const FEN = 'Characters/NPCs/Sister Fen.md';
+  const MAP = 'Documents/Map of the Gate.md';
+  const ABBOT = 'Characters/NPCs/Hidden Abbot.md';
+  const rows = (page) => page.evaluate('Array.from(document.querySelectorAll("#dAddRes .ar"), (b) => ({ add: b.dataset.add || null, unadd: b.dataset.unadd || null, addnew: b.dataset.addnew || null, text: b.textContent.replace(/\\s+/g, " ").trim(), pic: !!b.querySelector("img, .ph") }))');
+
+  it('+ Add: tonight\'s cast first, a floating list with pictures, someone new last; a pick and Esc clear it', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await open(page, run);
+      await select(page, run.gate.key);
+      await tap(page, '#addQ');
+      await page.type('fen');
+      await page.waitFor(`!!document.querySelector('#dAddRes [data-add=${q(FEN)}]') && !!document.querySelector('#dAddRes [data-addnew]')`);
+      let got = await rows(page);
+      assert.strictEqual(got[0].add, FEN, `tonight's cast first: ${q(got)}`);
+      assert.match(got[0].text, /Sister Fen\s*People\s*\+$/);
+      assert.ok(got.slice(0, -1).every((x) => x.pic), 'each row has its picture (or its blank)');
+      const last = got[got.length - 1];
+      assert.strictEqual(last.addnew, 'fen');
+      assert.match(last.text, /^\+ fen\s*someone new, with no note yet$/);
+      assert.ok(got.length <= 15, 'at most 14 found, then someone new');
+      const look = await page.evaluate('(() => { const r = document.getElementById("dAddRes"); const cs = getComputedStyle(r); const i = r.querySelector(".ar img, .ar .ph").getBoundingClientRect(); return { pos: cs.position, w: r.getBoundingClientRect().width, pic: [Math.round(i.width), Math.round(i.height)] }; })()');
+      assert.deepStrictEqual(look, { pos: 'absolute', w: 340, pic: [30, 30] });
+      // Esc clears the box and closes the list
+      await page.key('Escape');
+      await page.waitFor('!document.getElementById("dAddRes") && document.getElementById("addQ").value === ""');
+      // someone new: in the scene by name, the box cleared
+      await tap(page, '#addQ');
+      await page.type('Old Tom');
+      await page.waitFor('!!document.querySelector("#dAddRes [data-addnew]")');
+      await tap(page, '#dAddRes [data-addnew]');
+      await page.waitFor('!document.getElementById("dAddRes") && document.getElementById("addQ").value === "" && !!document.querySelector(\'#dIn [data-in="new:Old Tom"]\')');
+      await settled(page);
+      assert.ok((await serverState(run)).scenes[run.gate.key].people.includes('new:Old Tom'));
+      // a pick from tonight's cast clears it too; the row then reads − (in the scene)
+      await tap(page, '#addQ');
+      await page.type('fen');
+      await page.waitFor(`!!document.querySelector('#dAddRes [data-add=${q(FEN)}]')`);
+      await tap(page, `#dAddRes [data-add=${q(FEN)}]`);
+      await page.waitFor(`!document.getElementById("dAddRes") && document.getElementById("addQ").value === "" && !!document.querySelector('#dIn [data-in=${q(FEN)}]')`);
+      await tap(page, '#addQ');
+      await page.type('fen');
+      await page.waitFor(`!!document.querySelector('#dAddRes [data-unadd=${q(FEN)}]')`);
+      got = await rows(page);
+      assert.match(got[0].text, /−$/);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('a thing in the scene opens on the right to read; the × is a corner badge shown on hover', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await open(page, run);
+      await select(page, run.gate.key);
+      await tap(page, '#addQ');
+      await page.type('map of the gate');
+      await page.waitFor(`!!document.querySelector('#dAddRes [data-add=${q(MAP)}]')`);
+      await tap(page, `#dAddRes [data-add=${q(MAP)}]`);
+      const peek = `#dIn [data-in=${q(MAP)}] button[data-peek=${q(MAP)}]`;
+      await page.waitFor(`!!document.querySelector(${q(peek)})`);
+      await settled(page);
+      await tap(page, peek);
+      await until(page, `p.find && p.find.open && p.find.open.path === ${q(MAP)} && p.find.open.loaded`);
+      assert.strictEqual(await page.evaluate('!document.getElementById("noteView").hidden'), true, 'it reads on the right');
+      assert.match(await text(page, '#noteView .nvname'), /Map of the Gate/);
+      // the ×: hidden until the pointer is over the chip, then a small red round badge at its corner
+      const x = `#dIn [data-in=${q(MAP)}] [data-rm]`;
+      const xs = (sel) => page.evaluate(`(() => { const b = document.querySelector(${q(sel)}); const cs = getComputedStyle(b); return { op: cs.opacity, pos: cs.position, w: Math.round(b.getBoundingClientRect().width), r: cs.borderTopLeftRadius }; })()`);
+      await page.mouse('mouseMoved', 2, 2);
+      await page.waitFor(`getComputedStyle(document.querySelector(${q(x)})).opacity === '0'`);
+      assert.strictEqual((await xs(x)).pos, 'absolute');
+      const b = await page.box(`#dIn [data-in=${q(MAP)}]`);
+      await page.mouse('mouseMoved', b.left + b.width / 2, b.top + b.height / 2);
+      await page.waitFor(`getComputedStyle(document.querySelector(${q(x)})).opacity === '1'`);
+      assert.strictEqual((await xs(x)).w, 18);
+      // a click on it takes the thing out
+      await tap(page, x);
+      await page.waitFor(`!document.querySelector('#dIn [data-in=${q(MAP)}]')`);
+    });
+  });
+
+  it('crew colours, the kind column and the picture-behind thumbnails', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await open(page, run);
+      // Ben planned for the Wolves; Ada here at the Gate
+      await select(page, run.wolves.key);
+      await tap(page, `#dCrew [data-crew=${q(BEN)}]`);
+      await settled(page);
+      await select(page, run.gate.key);
+      await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
+      await settled(page);
+      await page.waitFor(`document.querySelector('#dCrew [data-crew=${q(ADA)}]').classList.contains('on') && document.querySelector('#dCrew [data-crew=${q(BEN)}]').classList.contains('else')`);
+      // the page's own colours, read through a probe element
+      const want = await page.evaluate('(() => { const e = document.createElement("i"); document.body.append(e); const c = (v) => { e.style.color = v; return getComputedStyle(e).color; }; const r = { ok: c("var(--ok)"), bad: c("var(--bad)") }; e.remove(); return r; })()');
+      const crew = (note) => page.evaluate(`(() => { const cs = getComputedStyle(document.querySelector(${q(`#dCrew [data-crew=${q(note)}]`)})); return { style: cs.borderTopStyle, color: cs.borderTopColor, bg: cs.backgroundColor }; })()`);
+      const ada = await crew(ADA);
+      assert.deepStrictEqual([ada.style, ada.color], ['solid', want.ok], `here is green: ${q(ada)}`);
+      assert.notStrictEqual(ada.bg, 'rgba(0, 0, 0, 0)', 'with a fill');
+      const ben = await crew(BEN);
+      assert.strictEqual(ben.style, 'solid');
+      assert.notStrictEqual(ben.color, want.ok, 'another scene is not green');
+      // Ben taken off his plan: on no scene, red dashed
+      await select(page, run.wolves.key);
+      await tap(page, `#dCrew [data-crew=${q(BEN)}]`);
+      await settled(page);
+      await select(page, run.gate.key);
+      await page.waitFor(`document.querySelector('#dCrew [data-crew=${q(BEN)}]').classList.contains('loose')`);
+      const loose = await crew(BEN);
+      assert.deepStrictEqual([loose.style, loose.color], ['dashed', want.bad]);
+      // each kind a row: its label a 150 px column on the left, a hairline above
+      const kg = await page.evaluate('(() => { const g = document.querySelector("#dIn .kgrp"); const l = g.querySelector(".kl").getBoundingClientRect(); const c = g.querySelector(".kchips").getBoundingClientRect(); const cs = getComputedStyle(g); return { flex: cs.display, line: cs.borderTopStyle, lw: Math.round(l.width), beside: c.left >= l.right && Math.abs(c.top - l.top) < 12 }; })()');
+      assert.deepStrictEqual(kg, { flex: 'flex', line: 'solid', lw: 150, beside: true });
+      // the picture behind: 120 x 68 with its name in a strip below
+      await page.waitFor('(() => { const i = document.querySelector("#dOwn .bth img"); return !!i && i.complete; })()');
+      const th = await page.evaluate('(() => { const b = document.querySelector("#dOwn .bth"); const i = b.querySelector("img").getBoundingClientRect(); const n = b.querySelector("span").getBoundingClientRect(); return { w: Math.round(b.getBoundingClientRect().width), iw: Math.round(i.width), ih: Math.round(i.height), below: n.top >= i.bottom - 1 }; })()');
+      assert.deepStrictEqual(th, { w: 120, iw: 116, ih: 68, below: true });
+    });
+  });
+
+  it('hidden labels use the system\'s word: GM in a D&D campaign, never KEEPER', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await open(page, run);
+      await select(page, run.gate.key);
+      await tap(page, '#addQ');
+      await page.type('hidden abbot');
+      await page.waitFor(`!!document.querySelector('#dAddRes [data-add=${q(ABBOT)}]')`);
+      assert.match(await text(page, `#dAddRes [data-add=${q(ABBOT)}]`), /GM · People/);
+      await tap(page, `#dAddRes [data-add=${q(ABBOT)}]`);
+      await page.waitFor(`!!document.querySelector('#dIn [data-in=${q(ABBOT)}] .keeper')`);
+      assert.match(await text(page, `#dIn [data-in=${q(ABBOT)}] .keeper small`), /^GM · hidden$/);
+      assert.match(await page.evaluate(`document.querySelector('#dIn [data-in=${q(ABBOT)}] .keeper').title`), /^From a GM note/);
+      assert.strictEqual(await has(page, `[data-showp=${q(ABBOT)}]`), false, 'never a Show');
+      assert.doesNotMatch(await text(page, '#detail'), /KEEPER|Keeper/);
+      await settled(page);
+      const st = await serverState(run);
+      assert.ok(st.scenes[run.gate.key].hidden.includes(ABBOT), 'it went in hidden');
+    });
+  });
+
+  it('a PC listed among a scene\'s people shows once, as the PC, never as a person to show', async () => {
+    const run = await start({ plan: PLAN_TEXT.replace('- **[[Half Clerk]]:** counts the coins', '- **[[Half Clerk]]:** counts the coins\n- **[[Ada Moss]]:** waits by the gate') });
+    assert.ok(run.model.scenes.find((x) => x.key === run.gate.key).people.some((x) => x.note === ADA), 'the Plan lists Ada among the Gate\'s people');
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await open(page, run);
+      await select(page, run.gate.key);
+      assert.strictEqual(await page.evaluate(`document.querySelectorAll('#dIn [data-in=${q(ADA)}]').length`), 1, 'once among the people');
+      assert.strictEqual(await has(page, `[data-showp=${q(ADA)}]`), false, 'no shown/hidden toggle');
+      const chip = await page.evaluate(`(() => { const c = document.querySelector('#dIn [data-in=${q(ADA)}] .cr'); return { tag: c.tagName, comp: c.classList.contains('comp'), title: c.title, kind: c.closest('.kgrp').dataset.kind }; })()`);
+      assert.deepStrictEqual([chip.tag, chip.comp, chip.kind], ['SPAN', true, 'People']);
+      assert.match(chip.title, /A PC goes up with the party/);
+      assert.strictEqual(await page.evaluate(`document.querySelectorAll('#dCrew [data-crew=${q(ADA)}]').length`), 1, 'and once in the PCs row');
+      assert.doesNotMatch(await text(page, `#dIn [data-in=${q(ADA)}]`), /\bshown\b|\bhidden\b/);
     });
   });
 });

@@ -209,13 +209,13 @@ describe('Show over everything (the overlay)', { skip: browserSkip() }, () => {
       // the add box: a click outside
       await tap(page, '#addQ');
       await page.type('frost');
-      await open('#dAddRes .hit');
+      await open('#dAddRes .ar');
       await tap(page, '#detail .dhead h2');
       await shut('#dAddRes', 'addQ');
       // Escape
       await tap(page, '#addQ');
       await page.type('frost');
-      await open('#dAddRes .hit');
+      await open('#dAddRes .ar');
       await page.key('Escape');
       await shut('#dAddRes', 'addQ');
       // picking a result

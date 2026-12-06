@@ -6,7 +6,7 @@
 // Read mode's too (the page goes back to Table). Every control shows the
 // state it is in and what a click does: + Add to scene / − Remove, ⤢ Show over everything / ■ Take it down (the note's
 // picture over every panel, stage-overlay.js), ☆ Pin for tonight / ★ Pinned · Unpin; a Maps and handouts hit's In scene puts
-// it behind the scene chosen. A Keeper-only result is marked KEEPER and never offers Show (the server holds it back as well).
+// it behind the scene chosen. A Keeper-only result is marked with the system's word (Keeper in CoC, GM elsewhere) and never offers Show (the server holds it back as well).
 // Find's typed results close on a click outside Find and the note it opened, on Escape, and on opening a hit.
 // The scene acted on is the selected one (`StagePage.selected()`); a prep scene's package is seeded first. "+ name (new)"
 // adds someone made up at the table, `new:Name`. A place's + makes a scene there (`StageScenes.makeAt`).
@@ -153,7 +153,9 @@
   const togglePin = (p) => P.dispatch({ type: 'pin', note: p, on: !pins().includes(p) });
 
   // ------------------------------------------------------------------ the chip
-  const kindLabel = (it) => `${it.keeper ? 'KEEPER · ' : ''}${it.kind}`;
+  // the system's word (K1): Keeper in Call of Cthulhu, GM in every other system
+  const gmWord = () => (M().rules && M().rules.family === 'coc' ? 'Keeper' : 'GM');
+  const kindLabel = (it) => `${it.keeper ? `${gmWord()} · ` : ''}${it.kind}`;
   function addBtn(it, big = false) {
     const p = esc(it.path);
     const where = sel() ? SC().name(sel()) : 'scene';
@@ -358,7 +360,7 @@
     el.hidden = !o;
     if (!o) { el.innerHTML = ''; el.dataset.drawn = ''; right(); return; }
     const it = infoOf(o.path);
-    const head = `<div class="nvhead"><button type="button" class="pill" id="nvBack">← Tonight</button><span class="fk">${esc(it.keeper || o.withheld ? 'KEEPER · ' : '')}${esc(o.type || it.kind)}${o.withheld ? ' · withheld from players' : ''}</span></div>`;
+    const head = `<div class="nvhead"><button type="button" class="pill" id="nvBack">← Tonight</button><span class="fk">${esc(it.keeper || o.withheld ? `${gmWord()} · ` : '')}${esc(o.type || it.kind)}${o.withheld ? ' · withheld from players' : ''}</span></div>`;
     const key = `${o.path}|${o.loaded}|${o.failed || ''}`;
     if (el.dataset.drawn !== key) {
       el.dataset.drawn = key;
@@ -538,7 +540,8 @@
   }
   mount();
 
-  window.StageFind = { open: () => UI.open };
+  // openNote: Focus Detail's things open here too (stage-details.js data-peek)
+  window.StageFind = { open: () => UI.open, openNote };
   P.parts.push({
     name: 'find',
     onModel() { eligible.clear(); },
