@@ -122,10 +122,17 @@
     return `<div class="remind" role="note">${head ? `<p class="rh">${esc(head)}</p>` : ''}${items ? `<ul>${items}</ul>` : ''}</div>`;
   }
 
+  // Show over everything (the overlay, as the Stage prototype draws it): one picture over every panel at its own shape, its
+  // caption at the foot; the panels (and a fight's order) stay drawn beneath it
+  function overlay(o) {
+    const pic = picOf(o && o.pic);
+    if (!pic) return '';
+    return `<div class="ovl"><img src="${pic}" alt=""><span class="ovc">${esc(o.caption || '')}</span></div>`;
+  }
   function renderPlayers(view) {
     const v = view && typeof view === 'object' ? view : {};
     const card = reminder(v.reminder);
-    return card ? `${screenOf(v)}${card}` : screenOf(v);
+    return `${screenOf(v)}${card}${overlay(v.overlay)}`;
   }
   function screenOf(v) {
     const layout = LAYOUTS.includes(v.layout) ? v.layout : 'none';

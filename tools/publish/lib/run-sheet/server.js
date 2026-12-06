@@ -184,7 +184,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf });
+      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model) });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -225,9 +225,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     try { config = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps: vaultDeps }); } catch { config = null; }
     const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config,
       offered: model ? (model.showablePics || []).concat(Object.values(model.docNotes || {}).map((d) => d && d.portrait).filter(Boolean)) : [] });
-    keeperCache.set(idx, { model, keeper });
+    // the GM's never-show words (player_site.never_show), read with the same settings: the overlay refuses by them
+    keeperCache.set(idx, { model, keeper, neverShow: config && Array.isArray(config.never_show) ? config.never_show : [] });
     return keeper;
   }
+  const neverShowOf = (idx, model) => { if (!idx) return []; keeperOf(idx, model); const hit = keeperCache.get(idx); return (hit && hit.neverShow) || []; };
   // The model as the pages get it: its offered pictures less the Keeper's (Codex C1, PRENTICE I1), so neither `/` nor
   // the Stage offers a Show the players' screen would refuse. No Keeper set: nothing is offered (fail closed).
   function offerable(m, keeper) {
@@ -478,7 +480,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   function logOpts(idx, model, state) {
     // a judge that cannot be built never stops the write: without one, derive counts no backdrop (it errs safe)
     let backdropSeen;
-    try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf }); } catch { backdropSeen = undefined; }
+    try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model) }); } catch { backdropSeen = undefined; }
     // the campaign's threads as `/api/threads` last read them (spec 5.5: Threads in play tonight); none read yet, none passed
     const read = threads && threads.threads ? threads.threads : null;
     return { linkFor: linkFor(idx), resolve: (t) => idx.resolve(t), now: now().toISOString(), graceMs: graceMsNow(), backdropSeen, threads: read, ...(read ? {} : { threadsKept: threadsKeptOf(idx) }) };
@@ -968,10 +970,27 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         let seen = null;
         try {
           const model = lastModel || loadModel().model;
-          buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'x', keeper: keeperOf(lastIndex, model), picture: pictureOf, expose: (x) => { seen = x; } });
+          buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'x', keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model), expose: (x) => { seen = x; } });
         } catch (err) { json(res, 200, { ok: false, why: 'the players\' view could not be worked out' }); return; }
         const ok = Boolean(seen && p && (seen.person(p) || seen.backdrop(p)));
         json(res, 200, ok ? { ok: true, why: '' } : { ok: false, why: 'the players\' screen would not show this' });
+      },
+    },
+    {
+      // Whether Show over everything would put this picture up (the overlay, `pic` and/or `note`), and why not: players.js's
+      // own overlayOf, so a ⤢ is never offered for a picture the players' screen would refuse.
+      method: 'GET',
+      path: '/api/overlayable',
+      handle: (req, res, u) => {
+        const o = { pic: u.query.get('pic') || null, note: u.query.get('note') || null };
+        let seen = null;
+        try {
+          const model = lastModel || loadModel().model;
+          buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'x', keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model), expose: (x) => { seen = x; } });
+        } catch (err) { json(res, 200, { ok: false, why: 'the players\' view could not be worked out' }); return; }
+        let r = { ok: false, why: 'the players\' view could not be worked out' };
+        try { if (seen && typeof seen.overlay === 'function') r = seen.overlay(o); } catch { /* refused */ }
+        json(res, 200, r.ok ? { ok: true, why: '' } : { ok: false, why: String(r.why || '') });
       },
     },
     {

@@ -245,8 +245,16 @@ const keys = (o) => Object.keys(o).sort();
 
 function checkShape(view, where) {
   // Task 9 added `reminder` on purpose (spec 5.7): only while the GM has an End of night reminder up, its text alone
-  assert.deepEqual(keys(view), 'reminder' in view ? [...VIEW_KEYS, 'reminder'].sort() : VIEW_KEYS, `${where}: view keys`);
+  // the overlay (Show over everything) added `overlay` on purpose: only while the GM has a picture up over everything, its
+  // public picture id and caption alone
+  const extra = ['reminder', 'overlay'].filter((k) => k in view);
+  assert.deepEqual(keys(view), [...VIEW_KEYS, ...extra].sort(), `${where}: view keys`);
   if ('reminder' in view) assert.ok(keys(view.reminder).join() === 'text' && typeof view.reminder.text === 'string' && view.reminder.text, `${where}: reminder ${JSON.stringify(view.reminder)}`);
+  if ('overlay' in view) {
+    assert.deepEqual(keys(view.overlay), ['caption', 'pic'], `${where}: overlay keys`);
+    assert.ok(PIC.test(view.overlay.pic), `${where}: overlay pic ${view.overlay.pic}`);
+    assert.ok(view.overlay.caption === null || typeof view.overlay.caption === 'string', `${where}: overlay caption`);
+  }
   assert.ok(['none', 'n1', 'n2', 'n4', 'n6', 'n8', 'n9'].includes(view.layout), `${where}: layout`);
   for (const p of view.panels) {
     assert.deepEqual(keys(p), 'party' in p ? PARTY_PANEL_KEYS : PANEL_KEYS, `${where}: panel keys`);
@@ -2070,12 +2078,14 @@ describe('the no-Plan run sheet leaks no Wrap-Up GM Notes to the players (Task 1
           await SP.until(page, `p.find.open && p.find.open.path === ${JSON.stringify(n)} && p.find.open.loaded`);
         };
         await openNote(MOTT, 'Mott');
-        await page.sleep(500);
-        assert.strictEqual(await page.evaluate('!!document.querySelector("#nvShow")'), false, 'no Show for a withheld NPC');
+        // Show over everything is refused for a withheld NPC: disabled, saying why
+        await page.waitFor('(() => { const b = document.querySelector("#nvShow"); return !!b && b.disabled && /Not shown/.test(b.title); })()');
         await look(); clean('Mott opened');
+        // Ewart into the scene by + Add, then shown by his chip in the details (the note's Show is the overlay now)
         await openNote(EWART, 'Ewart');
-        await page.waitFor('!!document.querySelector("#nvShow")');
-        await SP.tap(page, '#nvShow');
+        await SP.tap(page, '#nvAdd');
+        await page.waitFor(`!!document.querySelector(${JSON.stringify(`#detail [data-showp="${EWART}"]`)})`);
+        await SP.tap(page, `#detail [data-showp=${JSON.stringify(EWART)}]`);
         await waitFor(async () => Object.values((await req(port, 'GET', '/api/state')).json.state.panels || {}).some((x) => (x.people || []).includes(EWART)), 'Ewart shown');
         await look(); clean('Show Ewart');
         const shown = JSON.parse(views[views.length - 1]).panels.flatMap((p) => p.people.map((w) => w.name));

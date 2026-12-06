@@ -4,8 +4,10 @@
 // hit is one chip: a picture, its name and kind, ☆/★ (pin for tonight) and +/− (in the scene or not). The name opens
 // the note in the right column, over Tonight, with ← Tonight to go back; any `a[data-note]` link anywhere does the same,
 // Read mode's too (the page goes back to Table). Every control shows the
-// state it is in and what a click does: + Add to scene / − Remove, Show to table / ■ Take it down, ☆ Pin for tonight /
-// ★ Pinned · Unpin. A Keeper-only result is marked KEEPER and never offers Show (the server holds it back as well).
+// state it is in and what a click does: + Add to scene / − Remove, ⤢ Show over everything / ■ Take it down (the note's
+// picture over every panel, stage-overlay.js), ☆ Pin for tonight / ★ Pinned · Unpin; a Maps and handouts hit's In scene puts
+// it behind the scene chosen. A Keeper-only result is marked KEEPER and never offers Show (the server holds it back as well).
+// Find's typed results close on a click outside Find and the note it opened, on Escape, and on opening a hit.
 // The scene acted on is the selected one (`StagePage.selected()`); a prep scene's package is seeded first. "+ name (new)"
 // adds someone made up at the table, `new:Name`. A place's + makes a scene there (`StageScenes.makeAt`).
 (function () {
@@ -168,11 +170,12 @@
     const p = esc(it.path);
     return `<button type="button" ${big ? 'id="nvPin" ' : ''}class="pinb${on ? ' on' : ''}" data-pin="${p}" aria-pressed="${on}" title="${on ? 'Pinned for tonight. Click to unpin' : 'Not pinned. Click to pin for tonight'}" aria-label="${on ? 'Unpin' : 'Pin'} ${esc(it.name)}">${big ? (on ? '★ Pinned · Unpin' : '☆ Pin for tonight') : (on ? '★' : '☆')}</button>`;
   }
-  function showBtn(it, big = false, withheld = false) {
-    if (!showable(it, withheld)) return '';
+  // Maps and handouts' In scene: the picture behind the scene chosen (⤢ on its picture shows it over everything instead)
+  function showBtn(it) {
+    if (!showable(it, false)) return '';
     const on = shownNow(it.path);
     const p = esc(it.path);
-    return `<button type="button" ${big ? 'id="nvShow" ' : ''}class="showb${on ? ' on' : ''}" data-show="${p}" aria-pressed="${on}" title="${on ? 'On the players\' screen. Click to take it down' : 'Show it on the players\' screen, in the scene chosen'}">${on ? '■ Take it down' : (big ? 'Show to table' : '⤢')}</button>`;
+    return `<button type="button" class="showb${on ? ' on' : ''}" data-show="${p}" aria-pressed="${on}" title="${on ? 'Behind the scene chosen. Click to take it down' : 'Put it up behind the scene chosen, on the players\' screen'}">${on ? '■ Take it down' : 'In scene'}</button>`;
   }
   function chip(it, { show = false, hl = false } = {}) {
     const pic = it.portrait ? `<img class="pic" src="${esc(picUrl(it.portrait))}" alt="">` : '<span class="pic"></span>';
@@ -360,13 +363,15 @@
     if (el.dataset.drawn !== key) {
       el.dataset.drawn = key;
       el.innerHTML = `${head}<h3 class="nvname">${esc(o.name || it.name)}</h3><div class="nvbtns" id="nvBtns"></div>`
-        + (!o.loaded ? '<p class="none">Opening…</p>' : o.failed ? `<p class="bad">That note could not be opened (${esc(o.failed)}).</p>` : `${lastAt(o.location)}${o.pic ? `<img class="nvpic" src="${esc(picUrl(o.pic))}" alt="">` : ''}<div class="nvbody">${o.html || ''}</div>${connectionsHTML(o.connections)}`);
+        + (!o.loaded ? '<p class="none">Opening…</p>' : o.failed ? `<p class="bad">That note could not be opened (${esc(o.failed)}).</p>` : `${lastAt(o.location)}${o.pic ? `<img class="nvpic" data-ovnote="${esc(PICFILE.test(o.path) ? '' : o.path)}" src="${esc(picUrl(o.pic))}" alt="">` : ''}<div class="nvbody">${o.html || ''}</div>${connectionsHTML(o.connections)}`);
       el.scrollTop = 0;
     }
     const b = $('#nvBtns');
     if (b) {
-      const html = `${addBtn(it, true)}${showBtn(it, true, o.withheld)}${pinBtn(it, true)}`;
+      // + Add to the scene, and the note's own picture over everything (stage-overlay.js fills #nvShowSlot): two plain acts
+      const html = `${addBtn(it, true)}<span id="nvShowSlot"></span>${pinBtn(it, true)}`;
       if (b.dataset.drawn !== html) { b.innerHTML = html; b.dataset.drawn = html; }
+      if (window.StageOverlay) window.StageOverlay.refresh();
     }
     right();
   }
@@ -398,6 +403,20 @@
     search();
   });
   document.addEventListener('focusin', (e) => { if (e.target.id === 'findIn') e.target.select(); });
+  // Find's typed results are a dropdown: they close (the box cleared, tonight's people back) on a click outside Find and the
+  // note it opened, on Escape (below) and on opening a hit
+  function closeFind() {
+    if (!UI.q) return;
+    UI.q = '';
+    UI.hl = -1;
+    const box = input();
+    if (box) box.value = '';
+    search();
+  }
+  document.addEventListener('click', (e) => {
+    if (!UI.q || (e.target.closest && e.target.closest('#find, #noteView'))) return;
+    closeFind();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.target.id === 'findIn' && e.key === 'Escape' && !e.isComposing) { e.target.value = ''; UI.q = ''; UI.hl = -1; e.target.blur(); search(); return; }
     // Find's keys (spec 5.10): the arrows move a highlight through the hits, Enter opens the highlighted note, or with none
@@ -406,7 +425,7 @@
     if (e.target.id === 'findIn' && e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       const p = UI.hl < 0 ? enterPick() : hitPaths()[UI.hl];
-      if (p) openNote(p);
+      if (p) { openNote(p); closeFind(); }
       else if (UI.q.trim() && hitPaths().length) P.note('Pick one from the list (arrows, then Enter).', { id: 'find-enter' });
       return;
     }
@@ -443,7 +462,7 @@
     const t = e.target.closest('#find button, #pins button, #handouts button, #noteView button');
     if (!t) return;
     const d = t.dataset;
-    if (d.open != null) openNote(d.open);
+    if (d.open != null) { openNote(d.open); if (t.closest('#find')) closeFind(); }
     else if (d.pin != null) togglePin(d.pin);
     else if (d.add != null) addTo(d.add);
     else if (d.unadd != null) removeFrom(d.unadd);
@@ -519,6 +538,7 @@
   }
   mount();
 
+  window.StageFind = { open: () => UI.open };
   P.parts.push({
     name: 'find',
     onModel() { eligible.clear(); },

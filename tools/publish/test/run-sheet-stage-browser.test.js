@@ -872,16 +872,21 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         await page.type(typed);
         await page.waitFor(`!!document.querySelector('#dAddRes [data-add=${q(note)}]')`);
         await tap(page, `#dAddRes [data-add=${q(note)}]`);
-        await page.waitFor(`!!document.querySelector('#dAddRes [data-unadd=${q(note)}]')`);
+        // picking a result closes the box
+        await page.waitFor(`!document.querySelector('#dAddRes [data-add=${q(note)}]') && !document.getElementById('addQ').value`);
+        await page.waitFor(`(${D}.groups[${q(kind)}] || []).includes(${q(note)})`);
         assert.deepStrictEqual(await inKind(page, kind), [note], `${note} under ${kind}`);
       }
       await settled(page);
       const st = await server(run);
       assert.deepStrictEqual(st.scenes[sc.key].people, ['Characters/NPCs/Wächter.md']);
       assert.deepStrictEqual(st.scenes[sc.key].things.sort(), ['Factions/The Silent Order.md', 'Items/The Brass Compass.md']);
-      // − takes it back out
+      // − takes it back out (search again: the box closed on the pick)
+      await tap(page, '#addQ');
+      await page.type('order');
+      await page.waitFor('!!document.querySelector(\'#dAddRes [data-unadd="Factions/The Silent Order.md"]\')');
       await tap(page, `#dAddRes [data-unadd="Factions/The Silent Order.md"]`);
-      await page.waitFor('!!document.querySelector(\'#dAddRes [data-add="Factions/The Silent Order.md"]\')');
+      await page.waitFor(`!document.querySelector('#dAddRes [data-unadd]') && !(${D}.groups.Organisations || []).length`);
       assert.deepStrictEqual(await inKind(page, 'Organisations'), []);
       // a reload keeps every group (the page asks the search what each is)
       await page.reload();
@@ -1081,6 +1086,10 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
     put(COVE_MAP, '---\ntype: document\ndoc_type: map\nname: Cove Chart\n---\n\n# Cove Chart\n\n![[cove.png]]\n');
     fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
     fs.writeFileSync(path.join(vault, COVE_PNG), makePng(8, 8));
+    // Edda gets a face, so the note's Show over everything has a picture to put up
+    const edda = path.join(vault, 'Characters', 'NPCs', 'Edda Voss.md');
+    fs.writeFileSync(edda, fs.readFileSync(edda, 'utf8').replace('type: npc\n', 'type: npc\nportrait: edda.png\n'));
+    fs.writeFileSync(path.join(vault, '_attachments', 'edda.png'), makePng(8, 8));
   };
   const scene = (run) => run.model.scenes.find((x) => x.people.length >= 2);
   const row = (path_) => `#find [data-hit=${q(path_)}]`;
@@ -1135,7 +1144,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
     });
   });
 
-  it('a note opens on the right with Add/Remove, Show/Take it down and Pin/Unpin, each flipping', async () => {
+  it('a note opens on the right with Add/Remove, Show over everything/Take it down and Pin/Unpin, each flipping', async () => {
     const run = await start('canticle', { edit: extras });
     const sc = scene(run);
     const person = 'Characters/NPCs/Edda Voss.md';
@@ -1153,16 +1162,17 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await page.waitFor(`document.getElementById("nvAdd").textContent === ${q(`− Remove from ${scName}`)}`);
       await tap(page, '#nvAdd');
       await page.waitFor(`document.getElementById("nvAdd").textContent === ${q(`+ Add to ${scName}`)}`);
-      // Show / Take it down
-      assert.strictEqual(await nv(page, 'nvShow'), 'Show to table');
+      // Show over everything / Take it down (the overlay: her picture over every panel, never into the scene)
+      assert.strictEqual(await nv(page, 'nvShow'), '⤢ Show over everything');
       await tap(page, '#nvShow');
       await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
       await settled(page);
-      assert.ok(((await server(run)).panels[sc.key] || {}).people.includes(person), 'on the players\' panel');
+      assert.strictEqual(((await server(run)).overlay || {}).note, person, 'over everything on the players\' screen');
+      assert.ok(!((await server(run)).panels[sc.key] || { people: [] }).people.includes(person), 'not put into the scene');
       await tap(page, '#nvShow');
-      await page.waitFor('document.getElementById("nvShow").textContent === "Show to table"');
+      await page.waitFor('document.getElementById("nvShow").textContent === "⤢ Show over everything"');
       await settled(page);
-      assert.ok(!((await server(run)).panels[sc.key] || { people: [] }).people.includes(person));
+      assert.strictEqual((await server(run)).overlay, null);
       // Pin / Unpin, and the Pinned list follows
       assert.strictEqual(await nv(page, 'nvPin'), '☆ Pin for tonight');
       await tap(page, '#nvPin');
@@ -1212,7 +1222,8 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await tap(page, `${row(LEDGER)} [data-open]`);
       await page.waitFor(`${F}.open && ${F}.open.path === ${q(LEDGER)} && ${F}.open.loaded`);
       assert.ok(await page.evaluate('!!document.getElementById("nvAdd")'), 'Add to scene is still there');
-      assert.ok(await page.evaluate('!document.getElementById("nvShow")'), 'no Show');
+      // Show over everything is there, refused, saying why (stage-overlay.js): never an active one
+      await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && b.disabled && /Not shown/.test(b.title); })()');
       assert.ok(await page.evaluate(`!document.querySelector(${q(`${row(LEDGER)} [data-show]`)})`), 'no Show on the row');
     });
   });
@@ -1229,12 +1240,13 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await ready(page);
       await tap(page, `#pins [data-hit=${q(LEDGER)}] [data-open]`);
       await page.waitFor(`${F}.open && ${F}.open.loaded`);
-      assert.ok(await page.evaluate('!document.getElementById("nvShow")'), 'no Show');
+      // Show over everything is there, refused, saying why (stage-overlay.js): never an active one
+      await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && b.disabled && /Not shown/.test(b.title); })()');
       assert.match(await page.evaluate('document.getElementById("noteView").textContent'), /KEEPER/);
     });
   });
 
-  it('+ on a live scene adds hidden; Show reveals them alone; a scene not up gets only that person', async () => {
+  it('+ on a live scene adds hidden; their chip in the details shows them', async () => {
     const run = await start('canticle', { edit: extras });
     const sc = scene(run);
     const person = 'Characters/NPCs/Edda Voss.md';
@@ -1249,22 +1261,13 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       let st = await server(run);
       assert.ok(st.scenes[sc.key].people.includes(person) && st.scenes[sc.key].hidden.includes(person), 'in the scene, hidden');
       assert.ok(!st.panels[sc.key].people.includes(person), 'not on the players\' panel');
-      await tap(page, `${row(person)} [data-open]`);
-      await page.waitFor(`${F}.open && ${F}.open.loaded`);
-      await tap(page, '#nvShow');
-      await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
+      // the GM's decision (the overlay round): the note's Show puts its picture over everything; a person added to a scene
+      // goes up there by their chip in the details, shown or hidden with a click
+      await tap(page, `#detail [data-showp=${q(person)}]`);
+      await page.waitFor(`document.querySelector(${q(`#detail [data-showp="${person}"]`)}).getAttribute('aria-pressed') === 'true'`);
       await settled(page);
       st = await server(run);
       assert.ok(st.panels[sc.key].people.includes(person) && !st.scenes[sc.key].hidden.includes(person));
-      // a scene that is not up: Show brings up that one person only
-      const other = run.model.scenes.find((x) => x.key !== sc.key && x.people.length >= 2);
-      await tap(page, `[data-sel=${q(other.key)}]`);
-      await page.waitFor(`document.getElementById("nvShow").textContent === "Show to table"`);
-      await tap(page, '#nvShow');
-      await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
-      await settled(page);
-      st = await server(run);
-      assert.deepStrictEqual(st.panels[other.key].people, [person], 'only that person');
     });
   });
 

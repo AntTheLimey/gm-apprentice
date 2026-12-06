@@ -48,11 +48,26 @@ function layoutOf(n) {
 }
 
 const { pickable } = require('./keeper-pictures');
+const { nameMatcher, hasName, foldQuotes } = require('../note-faults');
+
+// Why the overlay (Show over everything) refuses a picture, in the GM's words: the disabled ⤢'s title says it.
+const OVER_WHY = {
+  nothing: 'Nothing to show',
+  noPicture: 'No picture to show',
+  notAPicture: 'Not a picture in the vault',
+  keeper: "A Keeper picture: never shown to the players",
+  noKeeper: "The Keeper's pictures are not worked out yet",
+  truth: "A disguise's true face: only Unmask shows it",
+  withheld: "Withheld: the players never see this person",
+  meta: 'A picture of the vault\'s own settings',
+  neverShow: 'Its file name holds a word the vault never shows (player_site.never_show)',
+  notShown: "Not something the players' screen shows",
+};
 
 // forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
 // `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
 // Keeper's plate and is never put up, picked or offered. Without it nothing is held back on that count.
-function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture, groupKeys } = {}) {
+function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture, groupKeys, neverShow = [] } = {}) {
   // A picture path as one vault-relative identity, or null: `./` and `..` folded, an escape or a backslash refused, and
   // with `picture` (the index's resolver) the file found there, else null.
   const canonicalPicture = (raw) => {
@@ -167,8 +182,79 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     return { outcome: shown.backdrop ? 'itself' : 'caption', back: shown };
   }
 
-  // The GM side asks the same decisions (`GET /api/showable`): what this view would put up, never a second rule.
-  if (typeof expose === 'function') expose({ person, backdrop, panelBackdrop });
+  // The GM's never-show words (player_site.never_show), as the leak gate looks for them: whole words, any capitals
+  const neverRes = (Array.isArray(neverShow) ? neverShow : []).filter((w) => typeof w === 'string' && w.trim()).map((w) => nameMatcher(w));
+  const holdsNever = (text) => neverRes.some((re) => hasName(re, foldQuotes(String(text || ''))));
+
+  // Show over everything (the overlay): one picture over every panel, `{ pic, note }` as the state keeps it. One decision
+  // for the players' view, the GM page's ⤢ (`GET /api/overlayable`) and the record's judge: { ok: true, pic, caption }
+  // with the picture's one vault identity, or { ok: false, why }. Show is the reveal, by the same rules as a person or a
+  // place shown, and the picture passes the guards a picked picture passes:
+  // - a person (or a PC) by `person`'s rules: withheld, refused outright; its caption the name the players may know
+  //   ("someone" when unnamed); a disguise's true face only once Unmask is on, as the face `person` gives;
+  // - a place, a showable map or a published handout by `backdrop`'s rules (backdropInfo): the caption its name, none
+  //   when withheld or unnamed; a GM map half or an unpublished paper is no such note: only a picture asked for goes up,
+  //   with no caption;
+  // - the picture: one canonical identity (canonicalPicture), never a Keeper plate, never a disguise's true face (but the
+  //   person's own unmasked face above), never a `_meta` picture, never one whose file name holds a never-show word, and
+  //   none at all with no Keeper set (fail closed);
+  // - a caption holding a never-show word is dropped.
+  function overlayOf(o) {
+    const no = (why) => ({ ok: false, why: OVER_WHY[why] });
+    if (!o || typeof o !== 'object') return no('nothing');
+    const note = typeof o.note === 'string' && o.note && !o.note.startsWith('new:') ? o.note : null;
+    let asked = typeof o.pic === 'string' && o.pic ? o.pic : null;
+    if (!note && !asked) return no('nothing');
+    let caption = null;
+    let own = null; // the note's own picture as the players may see it (a raw vault path)
+    let face = null; // a person's own face, which may be a disguise's true face once unmasked
+    if (note) {
+      const info = infoOf(note);
+      const pc = pcs.get(note);
+      const isPerson = Boolean(pc) || Boolean(info && PERSON.has(String(info.type || '').toLowerCase()));
+      if (isPerson) {
+        if (info && info.withheld && !unmasked(note, info)) return no('withheld');
+        if (info && !person(note)) return no('notShown');
+        const shown = pcShown(note, pc ? pc.name : '');
+        caption = pc ? shown.name : person(note).name;
+        if (info && unmasked(note, info)) face = info.unmask.portrait || null;
+        else face = (info && info.portrait) || (pc && pc.portrait) || null;
+        own = face;
+        // the person's own picture asked for as the page has it (the note's portrait: a disguise's mask) is the face the
+        // players may see now, the true one once unmasked, as the panels draw them
+        const mine = [info && info.portrait, pc && pc.portrait].filter((x) => typeof x === 'string' && x).map(canonicalPicture);
+        if (asked && mine.includes(canonicalPicture(asked))) asked = null;
+      } else {
+        const b = backdropInfo(model, note);
+        if (b) {
+          caption = b.withheld || !b.named ? null : b.name;
+          own = typeof b.portrait === 'string' && b.portrait ? b.portrait : null;
+        } else if (!asked) return no('notShown');
+      }
+    }
+    const raw = asked || own;
+    if (!raw) return no('noPicture');
+    if (!PICTURE.test(raw)) return no('notAPicture');
+    const canon = canonicalPicture(raw);
+    if (!canon) return no('notAPicture');
+    if (!keeper) return no('noKeeper');
+    const ownFace = face ? canonicalPicture(face) === canon : false;
+    if (typeof keeper.has === 'function' && keeper.has(canon)) return no('keeper');
+    if (typeof keeper.truth === 'function' && keeper.truth(canon) && !ownFace) return no('truth');
+    // a disguised person's true face, asked for by any spelling while the mask is on (whoever else uses the file)
+    if (note) {
+      const info = infoOf(note);
+      const truth = info && info.unmask && !unmasked(note, info) && typeof info.unmask.portrait === 'string' ? canonicalPicture(info.unmask.portrait) : null;
+      if (truth && truth === canon) return no('truth');
+    }
+    if (!pickable(canon)) return no('meta');
+    if (holdsNever(canon.split('/').pop().replace(/\.[^.]+$/, ''))) return no('neverShow');
+    return { ok: true, pic: canon, caption: caption && !holdsNever(caption) ? String(caption) : null };
+  }
+
+  // The GM side asks the same decisions (`GET /api/showable`, `GET /api/overlayable`): what this view would put up, never
+  // a second rule.
+  if (typeof expose === 'function') expose({ person, backdrop, panelBackdrop, overlay: overlayOf });
 
   // A PC as the players may see it (final review, Critical 2): by `person`'s guard, the one rule, so a withheld PC is the
   // withheld word with no picture and a disguised one (its name kept back) the word with its face, never the party's
@@ -314,7 +400,13 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // fixed paraphrase, or the House Rules' public Luck line), never the state's text, and nothing else of End of night
   const rem = st.reminder && typeof st.reminder === 'object' && typeof st.reminder.id === 'string'
     ? ((model.endOfNight && Array.isArray(model.endOfNight.reminders) ? model.endOfNight.reminders : []).find((r) => r && r.id === st.reminder.id) || null) : null;
-  return { campaign: String(campaign || model.campaign || ''), layout: layoutOf(panels.length), panels, ...(rem && typeof rem.text === 'string' && rem.text ? { reminder: { text: rem.text } } : {}) };
+  // Show over everything (the overlay): the one picture over every panel, its public picture id and caption only
+  const over = st.overlay ? overlayOf(st.overlay) : null;
+  return {
+    campaign: String(campaign || model.campaign || ''), layout: layoutOf(panels.length), panels,
+    ...(rem && typeof rem.text === 'string' && rem.text ? { reminder: { text: rem.text } } : {}),
+    ...(over && over.ok ? { overlay: { pic: picOf(over.pic), caption: over.caption } } : {}),
+  };
 
   // The running fight's order as the players know it (decision 7): ticked rows only, in the GM's order.
   function orderOf() {
@@ -508,9 +600,11 @@ function backdropJudge(model, state, opts = {}) {
   let seen = null;
   try { forPlayers(model, state, { ...opts, picId: () => 'x', expose: (x) => { seen = x; } }); } catch { seen = null; }
   const fb = state && state.fight && state.fight.backdrop;
-  return (note, { panel = null, place = null } = {}) => {
+  return (note, { panel = null, place = null, overlay = null } = {}) => {
     try {
       if (!seen) return 'none';
+      // the overlay over everything: drawn as itself, or refused
+      if (overlay) return seen.overlay(overlay).ok ? 'itself' : 'none';
       const fightAt = fb && panel !== null && fb.group === panel ? fb.place : null;
       return seen.panelBackdrop(note, () => (typeof place === 'string' && place ? seen.backdrop(place) : null), fightAt).outcome;
     } catch { return 'none'; }

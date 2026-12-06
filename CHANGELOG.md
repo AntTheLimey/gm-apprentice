@@ -30,6 +30,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - Filing a scene never rewrites a note it cannot keep whole: a hand-written shape it would lose is refused, nothing written, and you are told which field to tidy.
 - A new setting, `vault.run_sheet.counts_after_seconds` (default 5): something flashed on the players' screen for less than that never counts as shown, so it is never offered for publishing.
 - The run sheet tells you when it cannot write the Table Log, and `gma table` prints the reader's warnings before play.
+- Show over everything: every picture on the run sheet (a scene's details, the note on the right, Read, the pictures behind a scene, Find) has a small ⤢ that puts it over everything on the players' screen until you take it down from the live strip; a note's own "⤢ Show over everything" does the same. A picture the players may not see (a Keeper picture, a withheld person, a disguise's true face) gets a greyed ⤢ that says why. Shown past the grace time, it counts as a handout handed over, a person seen or a place shown.
 
 ### Changed
 
@@ -41,6 +42,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Fixed
 
+- A search's results on the run sheet (Find, a scene's + Add box, Find another picture…) now close on a click outside, on Escape and when you pick one.
 - Someone you hid while a scene showed only its place no longer comes back when the scene goes up again.
 - Fight on a panel you had switched off no longer switches it back on.
 - A Keeper picture, or a picture that only lives in a Keeper note, is refused on the players' screen.

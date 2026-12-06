@@ -86,7 +86,38 @@
     s.panels[group] = { people: [], backdrop: null, placeOff: false, ...(as || {}), downs };
   }
 
+  // The overlay (the Stage's Show over everything, spec "The players' screen"): one picture over every panel until the GM
+  // takes it down; another replaces it, and a fight keeps running underneath. `s.overlay = { pic, note }` (either may be
+  // null, not both) or null. Whether it may go up, and under which caption, is players.js's decision (overlayOf), never
+  // the reducer's. A note shown over everything is shown (the reveal, as a panel's Show): `shownEver` marks it at once; the
+  // record counts it only once it stayed up the grace time (its `upTimes` token, OVER below).
+  const PIC_PATH = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  function overlayOf(s) {
+    const o = s && isObj(s.overlay) ? s.overlay : null;
+    if (!o) return null;
+    const pic = typeof o.pic === 'string' && o.pic && PIC_PATH.test(o.pic) ? o.pic : null;
+    const note = typeof o.note === 'string' && o.note && !o.note.startsWith('new:') ? o.note : null;
+    return pic || note ? { pic, note } : null;
+  }
+  // The overlay's clock key in `upTimes`: `#over|["<pic>","<note>"]`, which no note path, panel key or `#place` token
+  // clashes with. overlayKeyOf reads one back (null for any other key).
+  const OVER = '#over|';
+  const overlayKey = (o) => OVER + JSON.stringify([o.pic || null, o.note || null]);
+  function overlayKeyOf(k) {
+    if (typeof k !== 'string' || !k.startsWith(OVER)) return null;
+    try {
+      const [pic, note] = JSON.parse(k.slice(OVER.length));
+      return overlayOf({ overlay: { pic, note } });
+    } catch { return null; }
+  }
+
   const SHOW_HANDLERS = {
+    // Show over everything (the overlay): `pic` and/or `note`; neither takes it down
+    overlay(s, a, at) {
+      const o = overlayOf({ overlay: { pic: a.pic, note: a.note } });
+      s.overlay = o;
+      if (o && o.note) markShown(s, o.note, at);
+    },
     // Show who (#982): the players now know a placed companion by name. Only that: no panel is made, opened or changed, so
     // nothing the GM switched off comes back; its tile is on whichever panel it stands with
     seeCompanion(s, a, at) {
@@ -332,11 +363,14 @@
     const keys = new Set(Object.keys(panels));
     for (const [, p] of placed) if (!p.companion && typeof at(p) === 'string') keys.add(at(p));
     const out = new Set();
+    // the overlay over everything, by its own token: derive counts it by players.js's decision (overlayOf), never as a note
+    const over = overlayOf(s);
+    if (over) out.add(overlayKey(over));
     // Show the place alone (spec 2.8, 3.14): the players see that one panel, its place with no faces, and nothing else.
     // Two at once: players.js shows the first in the players' order, which needs the model; none is counted (the record
     // never lists what the screen may not have drawn).
     const alone = [...keys].filter((k) => panelUpNow(s, k) && aloneKeyOf(s, [k]));
-    if (alone.length > 1) return [];
+    if (alone.length > 1) return [...out];
     for (const key of keys) {
       if (!panelUpNow(s, key) || (alone.length && key !== alone[0])) continue;
       out.add(key);
@@ -483,5 +517,5 @@
     return JSON.stringify(s.upTimes) !== before;
   }
 
-  return { aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, fightPlayed, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
+  return { overlayOf, overlayKey, overlayKeyOf, OVER, aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, fightPlayed, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));
