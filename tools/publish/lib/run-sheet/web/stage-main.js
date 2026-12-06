@@ -418,6 +418,8 @@
     settings: () => ({ ...G.settings }),
     state: () => G.state,
     session: () => G.session,
+    // the session this page sends its actions for (End of night binds its draft to it)
+    stateId: () => G.stateId,
     derived: () => RS.derive(G.model, G.state),
     // the focus-keeping redraw (redraw.js): what every part calls after a change
     render,

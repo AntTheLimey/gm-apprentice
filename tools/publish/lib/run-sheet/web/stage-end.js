@@ -13,6 +13,10 @@
   let box = null;
   let btn = null;
   let perPc = false;
+  // the session the open draft was typed for (CodeRabbit, PR #1014): the page moved to another session (a run sheet
+  // restarted for it at the same address) closes the draft unsaved, so its words never go in as the new session's
+  let draftFor = null;
+  const sessionNow = () => (P.stateId ? P.stateId() : null);
 
   const m = () => P.model() || {};
   const eon = () => m().endOfNight || { award: null, reminders: [] };
@@ -85,6 +89,7 @@
       // the per-PC boxes open by themselves when a PC's own amount was saved
       const aw = ((P.state() || {}).end || {}).award;
       perPc = Boolean(aw && aw.byPc && Object.keys(aw.byPc).length);
+      draftFor = sessionNow();
       fill();
     }
     box.hidden = !on;
@@ -93,7 +98,16 @@
     P.probe();
   }
 
+  // the draft is for another session than the page shows now: closed, nothing sent, and the GM told
+  function stale() {
+    if (!box || box.hidden || draftFor === sessionNow()) return false;
+    open(false);
+    P.note('End of night closed unsaved: this page now shows another session. Open it again for this one.', { id: `end-stale:${sessionNow()}` });
+    return true;
+  }
+
   function save() {
+    if (stale()) return;
     const where = {};
     const notes = {};
     for (const el of box.querySelectorAll('[data-ewhere]')) {
@@ -192,7 +206,7 @@
     name: 'end',
     // only the reminders follow the state while it is open: the boxes keep what the GM is typing
     render() {
-      if (!box || box.hidden) return;
+      if (!box || box.hidden || stale()) return;
       const sec = box.querySelector('#eRemind');
       if (!sec) return;
       const h = remindHtml();
