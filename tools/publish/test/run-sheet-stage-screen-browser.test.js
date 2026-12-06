@@ -195,7 +195,7 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
       await tap(page, `${pendingTile(wolves.key)} [data-gmgo]`);
       await page.waitFor(`!!document.querySelector(${q(tile(wolves.key))})`);
       const noplace = await page.evaluate(`(document.querySelector('${tile(wolves.key)} .noplace') || {}).textContent || null`);
-      assert.strictEqual(noplace, 'The Chapel Yard', 'the place\'s name across the panel');
+      assert.match(noplace, /^The Chapel Yard/, 'the place\'s name across the panel');
       // Gilt is planned here: taken out first, then the beat offers them again
       await page.waitFor(`!!document.querySelector('${tile(wolves.key)} .gface[data-face=${q(GILT)}] .x')`);
       await tap(page, `${tile(wolves.key)} .gface[data-face=${q(GILT)}] .x`);

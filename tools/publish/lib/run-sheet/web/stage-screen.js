@@ -153,7 +153,8 @@
     }).join('');
     return items ? `<div class="pack">${items}</div>` : '';
   }
-  function tile(i, key, g, rect, scale) {
+  // `captioned`: the players' own panel names its place (a withheld or unnamed place has no caption on their screen)
+  function tile(i, key, g, rect, scale, captioned) {
     const sel = i === UI.at;
     const pending = sel && UI.pending;
     const name = SC().name(key);
@@ -175,7 +176,7 @@
     const planned = miss.length ? `<select class="planned" data-planned="${esc(key)}" aria-label="Add someone the beat plans"><option value="">+ Planned for this beat (${miss.length})</option>${miss.map((x) => `<option value="${esc(x)}">${esc(info(x).name)}</option>`).join('')}</select>` : '';
     const st = `left:${Math.round(rect.left * scale)}px;top:${Math.round(rect.top * scale)}px;width:${Math.round(rect.width * scale)}px;height:${Math.round(rect.height * scale)}px`;
     return `<div class="gt${sel ? ' sel' : ''}${pending ? ' pending' : ''}" ${pending ? 'data-pending' : 'data-panel'}="${esc(key)}" style="${st}">`
-      + `${g.pictured ? '' : `<div class="noplace">${esc(place)}</div>`}<div class="head">${badges}${nm}${pts}${acts}${planned}</div>`
+      + `${g.pictured ? '' : `<div class="noplace">${esc(place)}${captioned ? '' : '<small>Their screen shows no name here</small>'}</div>`}<div class="head">${badges}${nm}${pts}${acts}${planned}</div>`
       + `<div class="faces">${faces}</div>${pack(key)}</div>`;
   }
   function layer(box, scr, scale) {
@@ -186,7 +187,7 @@
     const h = ps.map((p, i) => {
       const key = UI.keys[i];
       const g = UI.gm[i];
-      return key && g ? tile(i, key, g, p.getBoundingClientRect(), scale) : '';
+      return key && g ? tile(i, key, g, p.getBoundingClientRect(), scale, Boolean(p.querySelector('.cap'))) : '';
     }).join('');
     // drawn again only when it changed, and never while the GM is picking from a panel's list (its choice would be lost),
     // so the rename box and the list are not swapped under the GM's hand
