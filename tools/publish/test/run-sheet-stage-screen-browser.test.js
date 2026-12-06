@@ -339,9 +339,10 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
       await settled(page);
       await page.waitFor(`!!document.querySelector('${tile(wolves.key)} .badge.fgt') && !document.querySelector('${tile(wolves.key)} [data-gmfight]')`);
 
-      // Take down on the Gate
-      await tap(page, `${tile(gate.key)} [data-down]`);
-      await page.waitFor(`!document.querySelector(${q(tile(gate.key))}) && !!document.querySelector(${q(pendingTile(gate.key))})`);
+      // the Stage panel is hidden in a fight (the floating Preview stands in for it): the Gate comes down by its ■ in the
+      // Scenes wing
+      await tap(page, `#scenes [data-down=${q(gate.key)}]`);
+      await page.waitFor(`!window.StageScenes.isUp(${q(gate.key)})`);
       assert.ok(!(await page.evaluate(`window.StageScenes.isUp(${q(gate.key)})`)), 'down: the Gate is back to being built, dashed');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
