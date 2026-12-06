@@ -68,7 +68,28 @@
   }
   const dropNotesOf = (actionId) => { G.notes = G.notes.filter((n) => n.of === undefined || n.of !== actionId); };
   // Each notice has a ✕ (a fight posts many, and they piled up): gone from this page only.
+  // A notice changes the bar's height, and the whole middle moves with it: one landing between a press and its release
+  // moved the box under the GM's hand (a GURPS hit-point box lost its click to the one beside it). So the bar waits while
+  // a press is held, and catches up just after the release's click (or after 2 s, or when the window loses focus).
+  let notesHeld = false;
+  let notesOwed = false;
+  let notesCap = null;
+  const releaseNotes = () => {
+    if (!notesHeld) return;
+    notesHeld = false;
+    clearTimeout(notesCap);
+    if (notesOwed) setTimeout(() => { if (!notesHeld && notesOwed) renderNotes(); }, 0);
+  };
+  document.addEventListener('pointerdown', () => {
+    notesHeld = true;
+    clearTimeout(notesCap);
+    notesCap = setTimeout(releaseNotes, 2000);
+  }, true);
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, releaseNotes, true);
+  window.addEventListener('blur', releaseNotes);
   function renderNotes() {
+    if (notesHeld) { notesOwed = true; return; }
+    notesOwed = false;
     const el = $('#notices');
     if (el) el.innerHTML = G.notes.map((n) => `<p class="${esc(n.kind)}">${esc(n.text)} <button type="button" class="ndis" data-ndismiss="${esc(n.id)}" title="Dismiss" aria-label="Dismiss this notice">✕</button></p>`).join('');
   }
