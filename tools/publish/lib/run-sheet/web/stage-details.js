@@ -480,6 +480,18 @@
     if (keepId) { const n = document.getElementById(keepId); if (n) { n.focus(); try { n.setSelectionRange(caret, caret); } catch (e) { /* not a text box */ } } }
     if (keepCrew) { const n = el.querySelector(`[data-crew="${CSS.escape(keepCrew)}"]`); if (n) n.focus(); }
     if (UI.renaming && !keepId) { const n = $('#dRename'); if (n) { n.focus(); n.select(); } }
+    flipAdd(el);
+  }
+  // + Add's list floats under its box, or over it when the pane has more room above (the box sits low in a short pane)
+  function flipAdd(el) {
+    const res = el.querySelector('#dAddRes');
+    const box = el.querySelector('#addQ');
+    if (!res || !box) return;
+    const pane = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const need = Math.min(res.scrollHeight, 320) + 8;
+    const below = pane.bottom - b.bottom;
+    res.classList.toggle('up', below < need && b.top - pane.top > below);
   }
 
   // ------------------------------------------------------------------ input
@@ -654,7 +666,9 @@
 #detail .np:hover .npx.x, #detail .np:focus-within .npx.x { opacity: 1; }
 #detail .ishead { display: flex; gap: 8px; align-items: center; }
 #detail .ishead .q { flex: 1; }
-#detail .addnpc { position: relative; flex: 1; display: flex; }
+#detail .addnpc { position: relative; display: inline-flex; }
+#detail .addnpc input { width: 240px; max-width: 100%; background: var(--bg); color: var(--ink); border: 1px dashed var(--line); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; }
+#detail .addres.up { top: auto; bottom: calc(100% + 4px); }
 #detail .addres { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; width: 340px; max-width: calc(100vw - 32px); max-height: 320px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 30px #000a; padding: 4px; }
 #detail .ar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 6px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; border-radius: 6px; }
 #detail .ar:hover, #detail .ar:focus-visible { background: color-mix(in srgb, var(--ink) 8%, transparent); }

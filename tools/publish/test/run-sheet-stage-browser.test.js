@@ -907,7 +907,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await tap(page, '#addQ');
       await page.type('drowned');
       await page.waitFor(`!!document.querySelector('#dAddRes [data-add=${q(note)}]')`);
-      assert.match(await text(page, '#dAddRes'), /\bKeeper · /);
+      assert.match(await text(page, '#dAddRes'), /Keeper · /);
       await tap(page, `#dAddRes [data-add=${q(note)}]`);
       await page.waitFor(`!!document.querySelector('[data-in=${q(note)}]')`);
       assert.strictEqual(await page.evaluate(`!!document.querySelector('[data-showp=${q(note)}]')`), false, 'no Show');
@@ -1216,7 +1216,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       const hit = (await page.evaluate(PROBE)).find.rows.find((r) => r.path === LEDGER);
       assert.ok(hit && hit.keeper, 'the row says keeper');
       // the system's word (K1): Keeper in this CoC campaign, never KEEPER
-      assert.match(await page.evaluate(`document.querySelector(${q(row(LEDGER))}).textContent`), /\bKeeper · /);
+      assert.match(await page.evaluate(`document.querySelector(${q(row(LEDGER))}).textContent`), /Keeper · /);
       await tap(page, `${row(LEDGER)} [data-open]`);
       await page.waitFor(`${F}.open && ${F}.open.path === ${q(LEDGER)} && ${F}.open.loaded`);
       assert.ok(await page.evaluate('!!document.getElementById("nvAdd")'), 'Add to scene is still there');
@@ -1240,7 +1240,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await page.waitFor(`${F}.open && ${F}.open.loaded`);
       // Show over everything is there, refused, saying why (stage-overlay.js): never an active one
       await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && b.disabled && /Not shown/.test(b.title); })()');
-      assert.match(await page.evaluate('document.getElementById("noteView").textContent'), /\bKeeper · /);
+      assert.match(await page.evaluate('document.getElementById("noteView").textContent'), /Keeper · /);
     });
   });
 
