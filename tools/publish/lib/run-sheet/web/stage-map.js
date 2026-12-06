@@ -3,7 +3,7 @@
 // the GM's own copy of the map (`/map/gm`, the players' copy when there is no GM copy), in a frame that is loaded once and
 // kept, so the GM's place on the map survives a trip to Stage or Read. A part of stage-main.js.
 //
-// Show the players (one toggle on the map, top right): the players' copy goes up over everything on the players' screen
+// Show the players (one toggle in the top bar while in Map): the players' copy goes up over everything on the players' screen
 // (the `mapUp` action; /players/map only ever serves their copy). Leaving Map mode leaves it up: the toggle, or the Stage
 // panel's "Map up · Take down", takes it down.
 //
@@ -42,6 +42,7 @@
     const read = $('#read');
     if (read) read.hidden = true;
     view.hidden = false;
+    $('#mapBar').hidden = false;
     pills(true);
     P.probe();
   }
@@ -50,6 +51,7 @@
     if (!on) return;
     on = false;
     view.hidden = true;
+    $('#mapBar').hidden = true;
     pills(false);
     P.probe();
   }
@@ -67,11 +69,17 @@
     b.title = info.gm ? 'Your own copy of the map, full screen' : "The players' map, full screen";
     b.textContent = info.label;
     group.append(b);
+    // the toggle sits in the top bar beside the switch, in Map mode only: the map's own panels keep its corners
+    const bar = document.createElement('span');
+    bar.className = 'mapbar';
+    bar.id = 'mapBar';
+    bar.hidden = true;
+    group.after(bar);
     view = document.createElement('div');
     view.className = 'mapview';
     view.id = 'mapView';
     view.hidden = true;
-    view.innerHTML = `<iframe id="mapFrame" title="${P.esc(info.label)}"></iframe><div class="mapbar" id="mapBar"></div>`;
+    view.innerHTML = `<iframe id="mapFrame" title="${P.esc(info.label)}"></iframe>`;
     ($('#read') || $('#grid')).after(view);
     b.addEventListener('click', enter);
     // the Stage panel's line while the map is up, beside "Live: what the players see"
