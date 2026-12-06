@@ -409,7 +409,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         key: g.key,
         pcs: pcsOn ? g.pcs.slice() : [],
         party: pcsOn && Array.isArray(g.companions) ? g.companions.filter((n) => companionNotes.has(n)) : [],
-        people: [...new Set(people.filter((n) => typeof n === 'string' && !pcs.has(n) && !companionNotes.has(n)))],
+        // no PC is ever a person here, the party's or another's (an absent player's), as the players' people loop has it
+        people: [...new Set(people.filter((n) => typeof n === 'string' && !pcs.has(n) && !isPcNote(n) && !companionNotes.has(n)))],
         place: placeOf(g),
         pictured: Boolean(panels[i].backdrop),
         fight: Boolean(panels[i].order),

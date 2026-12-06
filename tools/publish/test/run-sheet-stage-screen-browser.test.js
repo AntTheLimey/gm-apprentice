@@ -172,6 +172,37 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
     });
   });
 
+  it('a press held on the layer holds its redraws, but not for ever: a release that never comes ends it', async () => {
+    const run = await start();
+    const st = await (await fetch(`${run.base}/api/state`)).json();
+    const put = await fetch(`${run.base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stateId: st.stateId, base: st.rev, clientId: 'setup', actions: [
+      { id: 'mv1', type: 'move', pc: ADA, to: { beat: run.gate.key, spot: null, title: run.gate.name } }] }) });
+    assert.strictEqual(put.status, 200);
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      const ben = `${tile(run.gate.key)} .gface[data-face=${q(BEN)}]`;
+      await page.waitFor(`!!document.querySelector('${tile(run.gate.key)} .gface[data-face=${q(ADA)}]')`);
+      await settled(page);
+      // pressed on the panel (real input), and the release never sent: another window moves Ben there meanwhile
+      const b = await page.box(tile(run.gate.key));
+      const x = b.left + b.width / 2;
+      const y = b.top + b.height / 2;
+      await page.mouse('mouseMoved', x, y);
+      await page.mouse('mousePressed', x, y, { buttons: 1 });
+      const st1 = await (await fetch(`${run.base}/api/state`)).json();
+      const moved = await fetch(`${run.base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stateId: st1.stateId, base: st1.rev, clientId: 'setup', actions: [
+        { id: 'mv2', type: 'move', pc: BEN, to: { beat: run.gate.key, spot: null, title: run.gate.name } }] }) });
+      assert.strictEqual(moved.status, 200, 'Ben moved');
+      // held: the layer is not drawn again under the press (#852: that would eat the click)
+      await new Promise((r) => { setTimeout(r, 700); });
+      assert.strictEqual(await page.evaluate(`!!document.querySelector(${q(ben)})`), false, 'no redraw while the press is held');
+      // no release ever comes: the layer catches up by itself within the press's limit
+      await page.waitFor(`!!document.querySelector(${q(ben)})`, 5000);
+      await page.mouse('mouseReleased', x, y);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
   it('builds a scene dashed, puts it up, and every control on its panel works by real clicks', async () => {
     const run = await start();
     const { gate, wolves } = run;

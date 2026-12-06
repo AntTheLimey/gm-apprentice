@@ -173,6 +173,18 @@
   }
 
   // ------------------------------------------------------------------ over the middle column (the prototype's #ov)
+  // the unmasks as on or off by note, the part of the state the overlay's face and caption turn on (each side's own clock
+  // stamps them, so `at` is left out)
+  const unmasksOf = (u) => JSON.stringify(Object.keys(u || {}).sort().map((k) => [k, Boolean(u[k] && u[k].on)]));
+  // the players' resolved overlay for `o`, or null while the last answer was built on another overlay or other unmasks
+  function theirs(o) {
+    const scr = window.StageScreen && typeof window.StageScreen.overlay === 'function' ? window.StageScreen.overlay() : null;
+    if (!scr || !scr.basis) return null;
+    const b = window.RunSheetShow.overlayOf({ overlay: scr.basis.overlay });
+    if (!b || b.pic !== o.pic || b.note !== o.note) return null;
+    if (unmasksOf(scr.basis.unmask) !== unmasksOf(S().unmask)) return null;
+    return scr;
+  }
   function drawOv() {
     let el = $('#ov');
     const mid = $('#middle');
@@ -183,14 +195,31 @@
     }
     if (!el) return;
     const o = current();
-    let h = '';
-    if (o) {
-      const cap = o.note ? P.nameOf(o.note) : '';
-      const d = decision(o.pic, o.note);
-      const refused = d && d.state === 'no' ? `<span class="ovbad">The players' screen refuses it: ${esc(d.why)}</span>` : '';
-      h = `<div class="overlay" id="ovUp" title="Click to take it down">${o.pic ? `<img src="${esc(PC.picUrl(o.pic))}" alt="">` : ''}${cap ? `<div class="cap">${esc(cap)}</div>` : ''}<div class="bar"><span class="live"><span class="dot"></span>Over everything on the players' screen</span>${refused}<button type="button" class="pill primary" id="ovDown" title="Take the picture down: the players see the panels again">Take it down (Esc)</button></div></div>`;
+    if (!o) {
+      if (el.dataset.drawn) { el.innerHTML = ''; el.dataset.drawn = ''; }
+      el.hidden = true;
+      return;
     }
-    if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; el.hidden = !h; }
+    // what the players' screen shows, never the GM's own picture and name for the note: a disguise's mask and alias while
+    // masked, the true face and name once unmasked, no caption where theirs has none. Taken from the players' own view
+    // (stage-screen.js's last answer) only while that was built on this overlay and these unmasks; until then the bar alone.
+    const got = theirs(o);
+    const pic = got && got.shown ? got.shown.pic : null;
+    const cap = got && got.shown ? got.shown.caption : null;
+    const d = decision(o.pic, o.note);
+    const refused = (got && !got.shown) || (d && d.state === 'no') ? `<span class="ovbad">The players' screen refuses it${d && d.state === 'no' ? `: ${esc(d.why)}` : ''}</span>` : '';
+    // the shell (the overlay and its bar, Take it down) is drawn once and kept while a picture is up; only the picture,
+    // caption and refusal inside it change, so the answer arriving between a press and its release never eats the click
+    if (!el.querySelector('#ovUp')) {
+      el.innerHTML = `<div class="overlay" id="ovUp" title="Click to take it down"><span class="ovpic" style="display:contents"></span><div class="bar"><span class="live"><span class="dot"></span>Over everything on the players' screen</span><span class="ovwhy" style="display:contents"></span><button type="button" class="pill primary" id="ovDown" title="Take the picture down: the players see the panels again">Take it down (Esc)</button></div></div>`;
+      el.dataset.drawn = '1';
+    }
+    el.hidden = false;
+    const up = el.querySelector('#ovUp');
+    if (got) delete up.dataset.waiting; else up.dataset.waiting = '1';
+    const slot = (sel, h) => { const x = el.querySelector(sel); if (x && x.dataset.h !== h) { x.innerHTML = h; x.dataset.h = h; } };
+    slot('.ovpic', `${pic ? `<img src="${esc(PC.picUrl(pic))}" alt="">` : ''}${cap ? `<div class="cap">${esc(cap)}</div>` : ''}`);
+    slot('.ovwhy', refused);
   }
 
   // ------------------------------------------------------------------ input

@@ -7,6 +7,7 @@
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
+const path = require('node:path');
 const http = require('node:http');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
@@ -146,6 +147,52 @@ describe('POST /api/stage/asif', () => {
     assert.doesNotMatch(JSON.stringify(h.json.view), /Gate House/, 'a withheld place\'s name never reaches the view');
     // the GM-only list stays out of the view itself
     for (const v of [r.json.view, h.json.view]) assert.doesNotMatch(JSON.stringify(v), /\.md\b|Characters\/|Locations\//, 'no vault path in the view');
+  });
+
+  it('takes the never-show words as the real players\' view does: a caption and a picture holding one stay out of both', async () => {
+    // the players fixture, with player_site.never_show set: one word in a person's name, one in a picture's file name
+    const vault = copyFixture('run-sheet-players');
+    made.push(vault);
+    const cfg = path.join(vault, '_meta', 'vault-config.yaml');
+    const listed = fs.readFileSync(cfg, 'utf8').replace(/player_site:(\r?\n)/, '$&  never_show: [Quiet Dead, gatehouse]$1');
+    assert.match(listed, /never_show: \[Quiet Dead, gatehouse\]/);
+    fs.writeFileSync(cfg, listed);
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    assert.ok(picked.session, picked.error);
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: PARTY, threadsCmd: null, deps: { delayMs: 20, retryMs: [20], log: () => {}, playersDoorPort: 0 } });
+    const port = await listenLocal(t.server, 0);
+    closers.push(() => t.close());
+    const put = async (o) => {
+      const st = (await req(port, 'GET', '/api/state')).json;
+      const r = await req(port, 'POST', '/api/actions', { stateId: st.stateId, base: st.rev, clientId: 'test', actions: [{ id: `nv-${st.rev}`, type: 'overlay', ...o }] });
+      assert.equal(r.status, 200, r.text);
+    };
+    const realAfter = async (test) => {
+      let real = null;
+      for (let i = 0; i < 100; i++) {
+        real = (await req(port, 'GET', '/api/players/view')).json;
+        if (real && test(real)) return real;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      return real;
+    };
+    // Quiet Dead's own face goes up, but the caption naming him is dropped, on the players' screen and in the GM's copy
+    await put({ note: 'Characters/NPCs/Quiet Dead.md' });
+    const real = await realAfter((v) => Boolean(v.overlay));
+    assert.ok(real.overlay && real.overlay.pic, 'his face is up (so the caption check means something)');
+    assert.equal(real.overlay.caption, null, 'the players\' screen drops the never-show caption');
+    const asif = await req(port, 'POST', '/api/stage/asif', { key: '', actions: [] });
+    assert.equal(asif.status, 200, asif.text);
+    assert.deepEqual(noPics(asif.json.view), noPics(real), 'the GM\'s copy is the players\' view');
+    assert.doesNotMatch(JSON.stringify(asif.json.view), /Quiet Dead/);
+    assert.deepEqual(asif.json.basis.overlay, { pic: null, note: 'Characters/NPCs/Quiet Dead.md' }, 'the GM is told which overlay it was built on');
+    // a picture whose file name holds a never-show word never goes up, in either
+    await put({ pic: '_attachments/gatehouse-room.png' });
+    const real2 = await realAfter((v) => !v.overlay);
+    assert.equal(real2.overlay, undefined, 'the players\' screen refuses it');
+    const asif2 = await req(port, 'POST', '/api/stage/asif', { key: '', actions: [] });
+    assert.deepEqual(noPics(asif2.json.view), noPics(real2));
+    assert.equal(asif2.json.view.overlay, undefined, 'nor does the GM\'s copy show it');
   });
 
   it('names what the GM\'s controls act on, panel by panel, outside the view', async () => {

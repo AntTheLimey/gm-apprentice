@@ -31,7 +31,7 @@
   // the outlines, inside the frame (its own document): sized for the players' 1600 x 900, shrunk with it
   const CSS = '.panel.pending{outline:8px dashed #e7a65a;outline-offset:-8px}'
     + '.panel.sel{outline:8px solid #e7a65a;outline-offset:-8px}';
-  const UI = { keys: [], gm: [], at: -1, pending: false, last: null, drawn: '', layer: '', ticket: 0, timer: 0, renaming: null, waiting: 0, pressed: false };
+  const UI = { keys: [], gm: [], at: -1, pending: false, last: null, drawn: '', layer: '', ticket: 0, timer: 0, renaming: null, waiting: 0, pressed: false, pressT: 0 };
   const $ = (s) => document.querySelector(s);
   const M = () => P.model() || {};
   const S = () => P.state() || {};
@@ -279,10 +279,25 @@
   });
   // the list left: the panel is drawn again (its list one shorter)
   document.addEventListener('focusout', (e) => { if (e.target.matches && e.target.matches('#panels select')) setTimeout(paint, 0); });
-  document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('#panels')) UI.pressed = true; }, true);
-  const release = () => { if (!UI.pressed) return; UI.pressed = false; setTimeout(paint, 0); };
-  document.addEventListener('pointerup', release, true);
-  document.addEventListener('pointercancel', release, true);
+  // A press held on the layer holds its redraws (a redraw between press and release would eat the click, #852). It ends on
+  // release, and also whenever the release may never come here: the pointer let go off the window or captured elsewhere,
+  // the window losing focus or hidden, or past PRESS_MAX at the latest. The redraw owed meanwhile follows at once.
+  const PRESS_MAX = 2000;
+  document.addEventListener('pointerdown', (e) => {
+    if (!(e.target.closest && e.target.closest('#panels'))) return;
+    UI.pressed = true;
+    clearTimeout(UI.pressT);
+    UI.pressT = setTimeout(release, PRESS_MAX);
+  }, true);
+  function release() {
+    clearTimeout(UI.pressT);
+    if (!UI.pressed) return;
+    UI.pressed = false;
+    setTimeout(paint, 0);
+  }
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(t, release, true);
+  window.addEventListener('blur', release);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
   document.addEventListener('keydown', (e) => {
     if (e.target.id === 'gmRenameIn') {
       if (e.key === 'Enter') { e.preventDefault(); rename(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rename(false); }
@@ -306,9 +321,11 @@
       UI.gm = r.gm || [];
       UI.at = typeof r.at === 'number' ? r.at : -1;
       UI.pending = Boolean(key && !up);
-      UI.last = { view: r.view, pics: r.pics };
+      UI.last = { view: r.view, pics: r.pics, basis: r.basis || null };
       label();
       paint();
+      // the GM's overlay over the middle is drawn from this answer (stage-overlay.js): draw it again with it
+      if (OV() && typeof OV().refresh === 'function') OV().refresh();
       P.probe();
     } catch (e) { /* keeps what it showed; the next redraw asks again */ }
   }
@@ -337,5 +354,14 @@
       return { screen: { keys: UI.keys.slice(), at: UI.at, pending: UI.pending, renaming: UI.renaming } };
     },
   });
-  window.StageScreen = { refresh: () => load() };
+  // The overlay as the players' screen has it in the last answer (its picture as the vault's file, its caption) and the
+  // overlay and unmasks that answer was built on (`basis`), for stage-overlay.js; null before the first answer.
+  function overlay() {
+    if (!UI.last || !UI.last.basis) return null;
+    const o = UI.last.view && UI.last.view.overlay;
+    const id = o && typeof o.pic === 'string' ? (/^\/players\/pic\/([0-9a-f]{20})$/.exec(o.pic) || [])[1] : null;
+    const pic = id && UI.last.pics ? UI.last.pics[id] || null : null;
+    return { basis: UI.last.basis, shown: o ? { pic, caption: typeof o.caption === 'string' && o.caption ? o.caption : null } : null };
+  }
+  window.StageScreen = { refresh: () => load(), overlay };
 }());
