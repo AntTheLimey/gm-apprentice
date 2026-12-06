@@ -243,7 +243,7 @@
   // ------------------------------------------------------------------ the layout (spec 5.1)
   const ORDER = {
     plan: ['find', 'pins', 'scenes', 'handouts', 'crew', 'threads'],
-    record: ['find', 'pins', 'threads', 'scenes', 'handouts', 'crew'],
+    record: ['find', 'pins', 'scenes', 'threads', 'handouts', 'crew'],
   };
   function arrange() {
     const layout = REC() ? 'record' : 'plan';

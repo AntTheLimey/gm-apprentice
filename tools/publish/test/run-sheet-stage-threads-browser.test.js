@@ -147,12 +147,12 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
     });
   });
 
-  it('a record session leads the Wings with Threads, cards first, ranked by the crew\'s place', async () => {
+  it('a record session puts Threads right under Scenes (the GM\'s call, 2026-12-06: the box the first screen names stays in view), cards first, ranked by the crew\'s place', async () => {
     const run = await start('record');
     await withPage({}, async (page) => {
       const p = await open(page, run);
       assert.deepStrictEqual(p.errors, []);
-      assert.deepStrictEqual(p.threads.left, ['find', 'pins', 'threads', 'scenes', 'handouts', 'crew']);
+      assert.deepStrictEqual(p.threads.left, ['find', 'pins', 'scenes', 'threads', 'handouts', 'crew']);
       assert.strictEqual(p.threads.open, true);
       // the record has the crew at the Salt Inn: Odalys's two lines (she is there) and Harl's (Dock Row, the same district) are here
       assert.strictEqual(p.threads.where, 'Locations/The Salt Inn.md');
