@@ -196,6 +196,14 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
    height took 200 px from the fight at 762 and its panel covered the order's rows. No + New panel while it runs (Find still adds one) */
 .middle.fighting > .stagetop { height: auto; max-height: 30%; min-height: 0; gap: 6px; margin: 0 0 8px; }
 .middle.fighting #gmNew { display: none; }
+/* in a fight the players' screen is a 160 px thumbnail: its tiles keep only the one control that matters (Take down, or
+   ▶ Put it up), sized to fit; the name, faces, packages and the other pills would wrap under it and take its click */
+.middle.fighting .gml .pack, .middle.fighting .gml .faces, .middle.fighting .gml .nm, .middle.fighting .gml .nmin,
+.middle.fighting .gml .badge, .middle.fighting .gml .ptn, .middle.fighting .gml .head .pill:not([data-down]):not([data-gmgo]) { display: none !important; }
+.middle.fighting .gml .head { padding: 2px; background: none; justify-content: flex-end; }
+.middle.fighting .gml .head .pill { padding: 0 5px; font-size: 0; line-height: 1; min-width: 20px; min-height: 18px; }
+.middle.fighting .gml .head .pill[data-down]::before { content: "■"; font-size: 11px; color: var(--bad); }
+.middle.fighting .gml .head .pill[data-gmgo]::before { content: "▶"; font-size: 11px; }
 #fightHost { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
 #fightHost > #side { flex: 1 1 auto; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 #fightHost > #fightOffer:empty { display: none; }
