@@ -1354,7 +1354,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
     });
   });
 
-  it('a note link in Read opens the note on the right, back on Table', async () => {
+  it('a note link in Read opens the note on the right, back on Stage', async () => {
     const run = await start('canticle', { edit: extras });
     await withPage({}, async (page) => {
       await open(page, run);
@@ -1366,7 +1366,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       const note = await page.evaluate(`(() => { const a = document.querySelector('.readbody section:not([hidden]) a[data-note]'); a.id = 'rdlink'; return a.dataset.note; })()`);
       await tap(page, '#rdlink');
       await page.waitFor(`${F}.open && ${F}.open.path === ${q(note)} && ${F}.open.loaded`);
-      assert.strictEqual((await page.evaluate(PROBE)).read.mode, 'table');
+      assert.strictEqual((await page.evaluate(PROBE)).read.mode, 'stage');
       assert.ok(await visible(page, '#noteView'));
       await tap(page, '#nvBack');
       await page.waitFor(`${PROBE}.tonight.shown && ${PROBE}.tonight.beats > 0`);
