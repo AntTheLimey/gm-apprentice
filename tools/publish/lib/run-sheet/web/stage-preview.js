@@ -10,6 +10,10 @@
   const $ = (s) => document.querySelector(s);
   let box; let view; let frame; let btn; let place = null;
   let openedFor = null; // the fight it last opened itself for: closed by the GM in that fight, it stays closed
+  // tests only: a test page (`?probe=1`) opens it with a fight only when it asks (`&autopreview=1`), so the floating box
+  // never lands on a control the other tests click (stage-main.js's `stateId` is the same kind of switch)
+  const params = new URLSearchParams(window.location.search);
+  const AUTO = params.get('probe') !== '1' || params.get('autopreview') === '1';
 
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   function kept() {
@@ -103,7 +107,7 @@
       // so the players' screen comes up here instead, once per fight
       render() {
         const f = window.StagePage.state().fight;
-        if (!f || !$('#middle.fighting') || openedFor === f.id) return;
+        if (!AUTO || !f || !$('#middle.fighting') || openedFor === f.id) return;
         openedFor = f.id;
         if (!box.hidden) return;
         open(true);
