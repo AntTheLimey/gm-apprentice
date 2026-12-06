@@ -3,6 +3,7 @@
 // - the switch reads Stage | Read | Star Map; Map shows the GM's copy full screen (no Wings, no Reference Panel);
 // - Show the players puts the players' copy up over everything on /players; leaving Map leaves it up, and the Stage panel's
 //   "Map up · Take down" takes it down;
+// - while it is up, the GM's moves on his map reach the players' map;
 // - a vault with no Map has no Map button.
 // The maps are a tiny fixture pair (fixtures/run-sheet-map) with a stand-in window.__map; never the real star map.
 const { describe, it, after } = require('node:test');
@@ -51,7 +52,7 @@ const frameOf = (sel) => `(() => { const f = document.querySelector(${q(sel)}); 
 const playersProbe = (players, test) => players.waitFor(`(() => { const p = JSON.parse(document.body.dataset.probe || "null"); return !!p && (${test}); })()`);
 
 describe('the Map', { skip: browserSkip() }, () => {
-  it('Map shows the GM\'s copy full screen; Show the players puts theirs up; Take down', async () => {
+  it('Map shows the GM\'s copy full screen; Show the players puts theirs up; the GM\'s moves reach it; Take down', async () => {
     const run = await start(true);
     await withPage({ width: 1449, height: 900 }, async (page) => {
       await openRunSheet(page, run);
@@ -73,9 +74,10 @@ describe('the Map', { skip: browserSkip() }, () => {
       await playersProbe(players, 'p.map === true');
       await players.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "players" && f.shown; })()`);
 
-      // the GM pans his map (a real click on it)
+      // the GM pans his map (a real click on it): the players' map follows
       await page.click('#mapFrame');
       await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return f.x === 1; })()`);
+      await players.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.x === 1 && f.tx === 1; })()`);
 
       // back to the Stage: the map stays up, and the Stage panel says so
       await tap(page, '#mStage');

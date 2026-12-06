@@ -54,7 +54,7 @@ const SHOW = require('./web/show');
 const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
 const { readSettings } = require('../settings/read');
-const { readMapSetting, mapFileOf, CSP_MAP } = require('./map-file');
+const { readMapSetting, mapFileOf, cleanView, CSP_MAP } = require('./map-file');
 const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
 const { SITE_TOOL_FROM } = require('./side-colours');
 const os = require('node:os');
@@ -160,6 +160,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // view and the one before it (a picture asked for just as the view changed still serves).
   const playersClients = new Set();
   const players = { view: null, json: null, pics: new Map(), before: new Map() };
+  // the Map's sync (takeMapView): the GM's map's last view sent, and the players' copy's text it is checked against
+  const mapSync = { view: null, json: null, file: null, mtime: 0, text: '' };
   const notices = [];
   let lastModel = null;
   let lastIndex = null;
@@ -218,6 +220,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       log("run sheet: the players' screen is updated again.");
       broadcast('players-ok', {});
     }
+    // the map taken down: its last view is forgotten, so the next Show the players sends the GM's view afresh
+    if (store.get().state.mapUp !== true) mapSync.json = null;
     const text = JSON.stringify(view);
     if (text === players.json) return;
     players.before = players.pics;
@@ -791,6 +795,29 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   function mapNow() {
     try { return readMapSetting(readSettings({ vaultPath: vaultRoot, deps: vaultDeps }).values || {}); } catch { return null; }
   }
+  // The GM's map's view while the players' map is up (stage-map.js sends it as it moves): kept in memory, never in the
+  // state or the log, and sent to the players' stream as `map`. A view inside a system the players' copy never names (one
+  // on the GM's copy alone) is not sent at all: the players' map stays where it was, and the name never reaches them.
+  function playersNames(m, name) {
+    const real = m ? mapFileOf(vaultRoot, m.players, fs) : null;
+    if (!real) return false;
+    const mtime = fs.statSync(real).mtimeMs;
+    if (mapSync.file !== real || mapSync.mtime !== mtime) Object.assign(mapSync, { file: real, mtime, text: fs.readFileSync(real, 'utf8') });
+    return mapSync.text.includes(name);
+  }
+  function takeMapView(v) {
+    const m = mapNow();
+    if (!m || store.get().state.mapUp !== true) return false;
+    const view = cleanView(v);
+    if (!view || (view.mode === 'system' && !view.current)) return false;
+    if (view.current && !playersNames(m, view.current)) return false;
+    const text = JSON.stringify(view);
+    if (text === mapSync.json) return true;
+    mapSync.view = view;
+    mapSync.json = text;
+    for (const r of playersClients) r.write(`event: map\ndata: ${text}\n\n`);
+    return true;
+  }
   function sendMap(res, which) {
     const m = mapNow();
     const rel = m ? (which === 'gm' ? m.gm || m.players : m.players) : null;
@@ -948,6 +975,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     { method: 'GET', path: '/api/map', handle: (req, res) => { const m = mapNow(); json(res, 200, { map: m ? { label: m.label, gm: Boolean(m.gm) } : null }); } },
     // the GM page's Map mode: outside /players/, so the players' door never passes it
     { method: 'GET', path: '/map/gm', handle: (req, res) => sendMap(res, 'gm') },
+    // the GM's map's view, for the players' map to follow while it is up (GM only: outside /api/players/)
+    { method: 'POST', path: '/api/map/view', handle: (req, res) => withJson(req, res, (msg) => json(res, 200, { sent: takeMapView(msg && msg.view) })) },
     { method: 'GET', path: '/api/hello', handle: (req, res) => json(res, 200, { app: 'run-sheet', session: label, serverId, pid: process.pid }) },
     {
       method: 'GET',
@@ -1250,6 +1279,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         // the first build reaches this client through the set; an existing view is sent to it alone
         if (!players.view) refreshPlayers();
         else res.write(`event: view\ndata: ${players.json}\n\n`);
+        // the map's last view, so a screen that joins while it is up opens where the GM is looking
+        if (mapSync.json && store.get().state.mapUp === true) res.write(`event: map\ndata: ${mapSync.json}\n\n`);
       },
     },
   ];

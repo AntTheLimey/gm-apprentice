@@ -6,6 +6,10 @@
 // Show the players (one toggle on the map, top right): the players' copy goes up over everything on the players' screen
 // (the `mapUp` action; /players/map only ever serves their copy). Leaving Map mode leaves it up: the toggle, or the Stage
 // panel's "Map up · Take down", takes it down.
+//
+// While it is up, the players' map follows the GM's (`POST /api/map/view`, about five times a second while it moves, and
+// once when it goes up): the map's own window.__map (the star map's: mode(), current(), camera, controls) is read through
+// the frame (same origin) and its mode, system and camera are sent. A map without __map is shown, never followed.
 (function () {
   'use strict';
   const P = window.StagePage;
@@ -79,8 +83,36 @@
       if (t) setUp(t.id === 'mapShow' ? !isUp() : false);
     });
     draw();
+    setInterval(sync, SYNC_MS);
     for (const id of ['#mStage', '#mRead']) { const x = $(id); if (x) x.addEventListener('click', leave); }
     P.probe();
+  }
+
+  // ------------------------------------------------------------------ the players' map follows the GM's
+  const SYNC_MS = 200;
+  let lastSent = '';
+  let wasUp = false;
+  const r3 = (p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, z: Math.round(p.z * 1000) / 1000 });
+  function viewNow() {
+    const f = view && view.querySelector('#mapFrame');
+    let m = null;
+    try { m = f && f.contentWindow ? f.contentWindow.__map : null; } catch (e) { m = null; }
+    if (!m || !m.camera || !m.controls || typeof m.mode !== 'function') return null;
+    try {
+      return { mode: m.mode(), current: typeof m.current === 'function' ? m.current() : null, pos: r3(m.camera.position), target: r3(m.controls.target) };
+    } catch (e) { return null; }
+  }
+  function sync() {
+    const up = isUp();
+    if (up && !wasUp) lastSent = ''; // once on show, whether or not it moved
+    wasUp = up;
+    if (!up) return;
+    const v = viewNow();
+    if (!v) return;
+    const text = JSON.stringify(v);
+    if (text === lastSent) return;
+    lastSent = text;
+    fetch('/api/map/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ view: v }) }).catch(() => { lastSent = ''; });
   }
 
   // the toggle on the map, and the Stage panel's line: drawn only when they change, so a press is never eaten by a redraw

@@ -47,4 +47,18 @@ const CSP_MAP = [
   "form-action 'none'",
 ].join('; ');
 
-module.exports = { readMapSetting, mapFileOf, CSP_MAP };
+// The view the GM's map sends the players' map while it is up (stage-map.js): the map's mode, the system it is in, and
+// the camera's place and aim, each three finite numbers. Anything else is dropped; null when it is not one.
+const xyz = (p) => (p && typeof p === 'object' && ['x', 'y', 'z'].every((k) => typeof p[k] === 'number' && Number.isFinite(p[k]) && Math.abs(p[k]) < 1e7)
+  ? { x: p.x, y: p.y, z: p.z } : null);
+function cleanView(v) {
+  if (!v || typeof v !== 'object') return null;
+  const mode = v.mode === 'system' || v.mode === 'sector' ? v.mode : null;
+  const current = typeof v.current === 'string' && v.current.length <= 200 ? v.current : null;
+  const pos = xyz(v.pos);
+  const target = xyz(v.target);
+  if (!pos || !target) return null;
+  return { mode, current, pos, target };
+}
+
+module.exports = { readMapSetting, mapFileOf, cleanView, CSP_MAP };

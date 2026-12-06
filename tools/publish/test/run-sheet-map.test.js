@@ -173,3 +173,72 @@ describe('Show the players: the players\' route and the mapUp action', () => {
     assert.strictEqual((await req(bare.port, 'GET', '/api/players/view')).json.map, undefined);
   });
 });
+
+describe('the players\' map follows the GM\'s', () => {
+  const { cleanView } = require('../lib/run-sheet/map-file');
+  const { passes } = require('../lib/run-sheet/players-door');
+  const send = async (run, actions) => {
+    const st = (await req(run.port, 'GET', '/api/state')).json;
+    const r = await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: actions.map((a, i) => ({ id: `v-${Date.now()}-${i}`, ...a })) } });
+    assert.strictEqual(r.status, 200, r.text);
+  };
+  const view = (over = {}) => ({ mode: 'sector', current: null, pos: { x: 1, y: 2, z: 3 }, target: { x: 0, y: 0, z: 0 }, ...over });
+  // the players' stream, collecting its `map` events
+  function listen(port) {
+    const got = [];
+    const r = http.get({ host: '127.0.0.1', port, path: '/api/players/events', headers: { Host: `127.0.0.1:${port}` } }, (res) => {
+      let buf = '';
+      res.on('data', (c) => {
+        buf += c;
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const chunk = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          const ev = /^event: (.+)$/m.exec(chunk);
+          const data = /^data: (.+)$/m.exec(chunk);
+          if (ev && ev[1] === 'map' && data) got.push(JSON.parse(data[1]));
+        }
+      });
+    });
+    r.on('error', () => {});
+    return { got, stop: () => r.destroy() };
+  }
+  const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+  it('a view is the camera\'s numbers, the mode and the system; nothing else', () => {
+    assert.deepStrictEqual(cleanView({ ...view(), secret: 'x', current: 'Sol', mode: 'system' }), view({ current: 'Sol', mode: 'system' }));
+    assert.strictEqual(cleanView(view({ pos: { x: 'a', y: 0, z: 0 } })), null);
+    assert.strictEqual(cleanView(view({ target: { x: Infinity, y: 0, z: 0 } })), null);
+    assert.strictEqual(cleanView(null), null);
+  });
+
+  it('only while it is up; a system only the GM\'s copy has is never sent; a screen that joins gets the last view', async () => {
+    const run = await start(vaultWith(BOTH));
+    const s = listen(run.port);
+    await wait(100);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view() } })).json.sent, false, 'not up: nothing is sent');
+    await send(run, [{ type: 'mapUp', up: true }]);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view() } })).json.sent, true);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view({ mode: 'system', current: 'Vega' }) } })).json.sent, true);
+    // Secret Base is on the GM's copy alone: not sent, and its name never reaches the players' stream
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view({ mode: 'system', current: 'Secret Base' }) } })).json.sent, false);
+    await wait(100);
+    assert.deepStrictEqual(s.got, [view(), view({ mode: 'system', current: 'Vega' })]);
+    const late = listen(run.port);
+    await wait(150);
+    assert.deepStrictEqual(late.got, [view({ mode: 'system', current: 'Vega' })]);
+    // taken down: a view is refused, and a screen joining gets none
+    await send(run, [{ type: 'mapUp', up: false }]);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view() } })).json.sent, false);
+    const later = listen(run.port);
+    await wait(150);
+    assert.deepStrictEqual(later.got, []);
+    s.stop(); late.stop(); later.stop();
+  });
+
+  it('the players\' door passes their map and never the GM\'s routes', () => {
+    assert.strictEqual(passes('/api/map/view'), false);
+    assert.strictEqual(passes('/map/gm'), false);
+    assert.strictEqual(passes('/players/map'), true);
+  });
+});
