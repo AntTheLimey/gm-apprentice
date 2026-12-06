@@ -119,6 +119,25 @@ describe('model.scenes', () => {
     assert.ok(!bell.handouts.some((h) => /Ash's Note/.test(h)));
   });
 
+  it("a handouts row's scene cell is split only outside links, and a whole title with `and` matches", () => {
+    const dir = copy();
+    write(dir, `${SCENES}/Research and Rescue.md`, '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\n---\n\nResearch.\n');
+    editPlan(dir, (t) => t
+      .replace('### Scene 4: The Gate', '### [[Research and Rescue]]')
+      .replace('### Scene 5: On the Road (routing)', '### The Crown and Anchor')
+      .replace("| [[Ash's Note]] | Scene 1 |", `| [[Ash's Note]] | Scene 1 | to build | |\n| Rescue map | [[${SCENES}/Research and Rescue]] | to build | |\n| Pub menu | The Crown and Anchor |`));
+    const m = sheet(dir);
+    const research = m.scenes.find((s) => s.sceneNote === `${SCENES}/Research and Rescue.md`);
+    assert.ok(research.handouts.includes('Rescue map'), JSON.stringify(research.handouts));
+    const pub = m.scenes.find((s) => s.name === 'The Crown and Anchor');
+    assert.ok(pub.handouts.includes('Pub menu'), JSON.stringify(pub.handouts));
+    // a list still splits: Scene 1 and the pub both get a row naming them
+    editPlan(dir, (t) => t.replace('| Pub menu | The Crown and Anchor |', '| Pub menu | Scene 1, The Crown and Anchor |'));
+    const two = sheet(dir);
+    assert.ok(entry(two, two.beats[0].key).handouts.includes('Pub menu'));
+    assert.ok(two.scenes.find((s) => s.name === 'The Crown and Anchor').handouts.includes('Pub menu'));
+  });
+
   it('carry-over lists an unplayed chapter scene', () => {
     const m = sheet(copy());
     const un = m.scenes.find((s) => s.sceneNote === `${SCENES}/Unplayed.md`);

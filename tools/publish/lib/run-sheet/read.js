@@ -925,7 +925,16 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const b = beats.find((x) => !taken.has(x.key) && ((h.link && x.sceneNote && index.resolve(h.link) === x.sceneNote) || norm(h.text) === norm(x.title)));
       if (b) { taken.add(b.key); numbers.set(b.key, h.n); }
     }
-    const rowsFor = (b) => handoutsRead.handouts.filter((h) => String(h.scene || '').split(/[,;&]|\band\b/i).some((tok) => {
+    // A Scene cell: the whole cell, each `,`/`;` part whole (`The Crown and Anchor`), then those split at `&` and
+    // `and`, always outside links (`[[Scenes/Research and Rescue]]` stays one).
+    const cellParts = (cell) => {
+      const kept = [];
+      const masked = cell.replace(/\[\[[^\]]*\]\]/g, (m) => `\u0000${kept.push(m) - 1}\u0000`);
+      const parts = masked.split(/[,;]/);
+      return [masked, ...parts, ...parts.flatMap((p) => p.split(/&|\band\b/i))]
+        .map((tok) => tok.replace(/\u0000(\d+)\u0000/g, (_m, n) => kept[Number(n)]));
+    };
+    const rowsFor = (b) => handoutsRead.handouts.filter((h) => cellParts(String(h.scene || '')).some((tok) => {
       const t = tok.trim();
       if (!t) return false;
       const link = pt.links(t)[0];
