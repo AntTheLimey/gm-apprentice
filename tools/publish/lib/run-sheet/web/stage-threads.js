@@ -166,7 +166,8 @@
     const t = threads();
     if (UI.data === undefined) return '<p class="none">Reading the open threads…</p>';
     const again = '<button type="button" class="thb" id="threadsFresh" title="Read the threads again">↻</button>';
-    if (!t) return `<p class="none">${UI.data && UI.data.why === 'no-cmd' ? 'Start the sheet with <code>gma table</code> to list the vault\'s open threads.' : `The threads could not be read (${esc((UI.data && UI.data.why) || 'no answer')}). ${again}`}</p>`;
+    // never a command to run (the sheet is always started by gma table or the skill): a sheet given no thread reader says so
+    if (!t) return `<p class="none thwhy">${UI.data && UI.data.why === 'no-cmd' ? 'The threads could not be read (this run sheet was started without a thread reader).' : `The threads could not be read (${esc((UI.data && UI.data.why) || 'no answer')}). ${again}`}</p>`;
     const byStem = notesByStem();
     const g = TH.threadGroups(t, S().threadMoves || {});
     const keep = (list) => (cards ? TH.cardsFirst(cards, list) : list);

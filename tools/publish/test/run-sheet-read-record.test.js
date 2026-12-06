@@ -799,7 +799,7 @@ describe('real-vault shapes (Task 11b)', () => {
     it(`F6: a nothing-phrase with a further clause says something, and stays${tag}`, () => {
       const keep = ['None new; the old one still ticks: the deputy rides at dawn.', 'Nothing new, but the bell rings at dusk.',
         'None pending — except the toll, due Friday.', 'No threats remain but the Guild', 'No clocks tick except the tide',
-        'None. The deputy rides at dawn.', 'No threats near the Guild'];
+        'No threats near the Guild', 'Nothing stops the deputy from reading the page aloud.'];
       const dir = open({ crlf });
       edit(dir, W14, (t) => t.replace('- **Unsigned notes:** someone keeps slipping the crew notes with no name on them.\n',
         `${keep.map((k) => `- ${k}`).join('\n')}\n`)
@@ -808,6 +808,24 @@ describe('real-vault shapes (Task 11b)', () => {
       const all = r.cards.flatMap((c) => c.items.map((i) => i.md));
       for (const k of keep) assert.ok(all.includes(k), `${k} stays: ${all.join(' | ')}`);
       assert.deepStrictEqual(r.world.clocks, ['Nothing new, but the bell rings at dusk.']);
+    });
+
+    // A line that opens by saying there is nothing is no card, whatever gloss follows, unless the rest turns against it
+    // (2026-12-06: Canticle's "None new stated at the table; …" was a card, its "; …" clause keeping it). Changed on
+    // purpose: "None. The deputy rides at dawn." stayed (fix round 1); it now drops, as "**Nothing pending.** The Marrow
+    // Market reopens at dawn." already did. The lines are the real Wrap-Ups' own (scanned: 60 Wrap-Ups, 4,260 bullets).
+    it(`a line that opens by saying there is nothing is no card; one that turns against it is${tag}`, () => {
+      const drop = ['None new stated at the table; the session stopped mid-fight.', // Canticle, Session 17
+        '**None recorded.** The export ends with the party back at the [[The Salt Inn]] and states no plans for Thursday.', // Canticle, Session 13
+        'None. The deputy rides at dawn.', 'Nothing new.', 'No new intentions this session.'];
+      const keep = ["**None stated beyond the contract.** The crew are on the guild's security detail. [[Corvin Tash]]'s wishlist waits on money.", // Dead End, Session 13
+        "No stated plans beyond the group's intention to travel toward the coast.", // Canticle, Session 1
+        'No one knows who rang the bell.'];
+      const dir = open({ crlf });
+      edit(dir, W14, (t) => t.replace('- **Guildhall visit:**', `${[...drop, ...keep].map((k) => `- ${k}`).join('\n')}\n- **Guildhall visit:**`));
+      const all = readRecord(dir, session()).record.cards.flatMap((c) => c.items.map((i) => i.md));
+      for (const k of keep) assert.ok(all.includes(k), `${k} stays: ${all.join(' | ')}`);
+      for (const d of drop) assert.ok(!all.includes(d), `${d} drops`);
     });
 
     // Task 12, F2: a bold nothing-heading keeps its item, heading and all, whenever the rest turns against it (still,

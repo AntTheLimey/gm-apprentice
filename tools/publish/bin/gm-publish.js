@@ -586,7 +586,9 @@ first (stopped after 20 s); a flush that fails does not stop the sheet.
                      something in it. For a session not filed yet, {"cmd":
                      [...], "takesTitle": true}: it files the session too
   --threads-cmd <json>  The command that prints the vault's open threads as
-                     JSON (gma table passes it), for the Threads section
+                     JSON (gma table passes it), for the Threads section.
+                     Default: gma's own, beside the skills, when the tool
+                     sits in the plugin
   --weapons <file>   The GURPS weapon list the fight's weapon search reads
                      (gma table passes the skills' own copy). Default: the one
                      beside the skills, when the tool sits in the plugin
@@ -1135,6 +1137,9 @@ if (command === 'table') {
       console.error('Error: --threads-cmd needs a JSON array of strings (the command that prints the threads as JSON)');
       process.exit(1);
     }
+  } else if (!parsed.flags.pick) {
+    // started without gma (`node bin/gm-publish.js table <vault>`): the threads are still read, by the gma.py beside the tool
+    threadsCmd = require('../lib/run-sheet/table-cli.js').defaultThreadsCmd(vault);
   }
   if (given.error || Number.isNaN(port) || port > 65535) {
     console.error(`Error: ${given.error || '--port needs a whole number from 0 to 65535'}`);

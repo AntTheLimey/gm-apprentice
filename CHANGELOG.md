@@ -60,6 +60,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - A scene only typed or flashed, or a fight set up and never started, is not recorded as played; a handout shown stays recorded even if its Plan row goes.
 - A restart mid-night finds the night's state after a session from the record was filed into another chapter (#1012).
 - Escape closes End of night; a run sheet with no scenes says how to make one.
+- Threads on a night from the record: one short card per line of last session's wrap-up, never one person's lines merged into a wall of text; a line that says there is nothing ("None new stated…") is no card; the section is in two named parts, and the vault's open threads are read even when the sheet was started without `gma table`.
 
 ## [1.12.205] - 2026-12-03
 

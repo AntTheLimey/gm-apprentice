@@ -85,7 +85,22 @@ const nothingPhrase = (s) => {
   return !MORE.test(t) && (NOTHING_OPEN.test(t) || NO_KIND.test(t));
 };
 // Words by which the text after an all-clear heading turns against it ("**Nothing new.** Except Odalys still wants…").
-const AGAINST = /\b(?:still|except|but|yet|save|unless|besides|apart from|other than|though|however)\b/i;
+const AGAINST = /\b(?:still|except|but|yet|save|unless|besides|beyond|apart from|other than|though|however)\b/i;
+// A line that opens by saying there is nothing (the GM's ruling, 2026-12-06: "None new stated at the table; the session
+// stopped mid-fight." is no thread): None or Nothing, alone or with words that only say what kind of nothing ("None
+// recorded.", "None new stated at the table"), or "No new …". What follows only glosses why, so the line drops, unless it
+// turns against the opening ("None stated beyond the contract. Six's wishlist waits…", a real Dead End line, stays).
+// "Nothing stops the deputy…" and "No one knows…" open with no nothing-phrase, and stay.
+const NOTHING_LEAD = /^(?:(?:none|nothing)(?:\s+(?:new|recorded|stated|noted|said|reported|listed|logged|known|left|open|outstanding|pending|yet|further|else|carried|so far|of note|to report|at all|this session|tonight))*(?=$|[\s.,;:!?—–()-])|no\s+new\b)/i;
+const opensWithNothing = (s) => {
+  const t = stripMd(s).replace(/\s+/g, ' ').trim();
+  const m = NOTHING_LEAD.exec(t);
+  if (!m) return false;
+  const rest = t.slice(m[0].length);
+  // a lead word with more words after it, not a gloss: "Nothing stops…" (the lookahead allows a space)
+  if (/^\s+[\p{L}]/u.test(rest) && !/^\s+(?:at|in|on|for|from|by|during|this|so|beyond|but|except)\b/i.test(rest) && !/^no\s+new\b/i.test(m[0])) return false;
+  return !AGAINST.test(rest);
+};
 // An item whose bold heading says there is nothing stays, heading and all, when the rest turns against the heading
 // (Task 12, F2), named or not: "**No threats.** The Guild still watches", "**Nothing new.** But the bell rings". A rest
 // with no such word glosses why nothing is open and drops, people and all ("**None left open by the story.** The
@@ -93,7 +108,7 @@ const AGAINST = /\b(?:still|except|but|yet|save|unless|besides|apart from|other 
 // pending.** The market reopens" drops). Keeping a finished item costs a glance; dropping a live one loses it.
 const isNothing = (s) => {
   const t = String(s || '').trim();
-  if (nothingPhrase(t)) return true;
+  if (nothingPhrase(t) || opensWithNothing(t)) return true;
   const head = /^\*\*([^*]+)\*\*/.exec(t);
   if (!head || !nothingPhrase(head[1])) return false;
   return !AGAINST.test(stripMd(t.slice(head[0].length)));
@@ -556,4 +571,4 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   return model;
 }
 
-module.exports = { readRecord, ENTITY_TYPES };
+module.exports = { readRecord, ENTITY_TYPES, isNothing };

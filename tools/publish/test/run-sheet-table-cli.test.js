@@ -678,3 +678,20 @@ describe('the table command line', () => {
     assert.match(r.stderr, /--bogus/);
   });
 });
+
+// Started without gma (`node bin/gm-publish.js table <vault>`, no --threads-cmd), the sheet still reads the vault's open
+// threads: by the gma.py beside the tool, as gma table would have handed it over. A tool on its own has none.
+describe('gm-publish table: the threads command by default', () => {
+  const { defaultThreadsCmd } = require('../lib/run-sheet/table-cli');
+  it('is gma session-context --threads --json, from the gma.py beside the tool', () => {
+    const cmd = defaultThreadsCmd('some/vault');
+    assert.deepStrictEqual(cmd.slice(2), ['session-context', path.resolve('some/vault'), '--threads', '--json']);
+    assert.strictEqual(cmd[1], path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py'));
+    assert.ok(fs.existsSync(cmd[1]), 'the repo has it there');
+    assert.strictEqual(cmd[0], process.platform === 'win32' ? 'python' : 'python3');
+    assert.strictEqual(defaultThreadsCmd('v', { platform: 'win32' })[0], 'python');
+  });
+  it('is none when no gma.py sits beside the tool', () => {
+    assert.strictEqual(defaultThreadsCmd('v', { exists: () => false }), null);
+  });
+});
