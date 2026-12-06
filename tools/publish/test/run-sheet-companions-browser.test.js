@@ -122,7 +122,7 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       // Find's Show is on the note it opens (#nvShow, his picture over everything), not on the hit's chip
       await page.waitFor(`!!document.querySelector(${q(`#find [data-hit="${LUCAN}"] [data-open]`)})`);
       await tap(page, `#find [data-hit=${q(LUCAN)}] [data-open]`);
-      await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && !b.disabled && b.textContent === "⤢ Show over everything"; })()');
+      await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && !b.disabled && b.textContent === "⤢ Show to table"; })()');
       await tap(page, '#nvShow');
       await players.waitFor('[...document.querySelectorAll(".tile.comp .nm")].some((e) => e.textContent === "Lucan Grey")');
       await settled(page);

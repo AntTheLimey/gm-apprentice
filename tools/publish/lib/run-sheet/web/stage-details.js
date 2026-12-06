@@ -2,7 +2,7 @@
 // the Scenes list (`StagePage.selected()`), and reads the scene through `window.StageScenes` (stage-scenes.js).
 //
 // From the top, in the spec's order (One run sheet 5.2): the header (#dHead: the name with ✎, On their screen / Not shown
-// yet, ▶ / ■, ⤢ Show the place alone, ⚔ Fight here, ⋯ with Delete on a scene made at the table, Read the whole scene →;
+// yet, ▶ / ■, ⤢ Show the place alone (its picture over everything, stage-overlay.js), ⚔ Fight here, ⋯ with Delete on a scene made at the table, Read the whole scene →;
 // no Save: saving is the apprentice's job); the players' preview, full size (#dPrev, a scene not up only, the check
 // before ▶: the picture behind at its own shape across the pane, the faces, the name); the picture behind (#dBehind: the scene's own pictures first, "Find another
 // picture…" over the whole vault, the current one outlined, Back to the place); Who's here (#dWho: the crew, every PC and
@@ -215,8 +215,11 @@
       ? `<button type="button" class="pill on" id="dDown" title="Take it off the players' screen (it keeps everything)">■ Take it off their screen</button>`
       : `<button type="button" class="pill primary" id="dUp" title="Put it up for the players now">▶ Put it up for the players</button>`;
     const here = v.pictureOff ? null : v.backdrop || v.place || null;
-    const canAlone = v.alone || (here && pickable(here));
-    const alone = !canAlone ? '' : `<button type="button" class="pill" id="dAlone" aria-pressed="${v.alone}" title="${v.alone ? 'Show the people on the players\' screen again' : 'Show only the place\'s picture, over everything (the people stay in the scene)'}">${v.alone ? '↩ Show the people again' : '⤢ Show the place alone'}</button>`;
+    // ⤢ Show the place alone: the place's picture over everything (stage-overlay.js paints it and takes the click, as the
+    // prototype did); ↩ only for a panel left bare by an older build's place-alone
+    const herePic = here && pickable(here) ? pictureOf(here) : null;
+    const alone = v.alone ? '<button type="button" class="pill" id="dAlone" aria-pressed="true" title="Show the people on the players\' screen again">↩ Show the people again</button>'
+      : !herePic ? '' : `<button type="button" class="pill" id="dAlone" data-ovpic="${esc(herePic)}"${/\.md$/i.test(here) ? ` data-ovnote="${esc(here)}"` : ''} title="Just the picture, over everything, till you take it down">⤢ Show the place alone</button>`;
     // a system with no fight rows (rules.fights false, as gm-fight.js's allowed() reads it) has no Fight at all
     const fight = !(M().rules && M().rules.fights) ? '' : `<button type="button" class="pill" id="dFight" ${S().fight ? 'disabled' : ''} title="${S().fight ? 'A fight is running' : 'Start a fight with the PCs here and the people shown: the beat\'s planned foes are offered, not added'}">\u2694 Fight here</button>`;
     // ⋯ holds Delete, on a scene made at the table, once StageScenes.remove is there (One run sheet, Task 7)
@@ -522,12 +525,9 @@
     else if (t.id === 'dPen') { UI.renaming = true; P.render(); }
     else if (t.id === 'dBackPlace') { send(v.pictureOff ? { type: 'scenePictureOff', key, off: false } : { type: 'sceneBackdrop', key, note: null }); }
     else if (t.id === 'dNoPic') { send({ type: 'scenePictureOff', key, off: true }); }
-    else if (t.id === 'dAlone') {
-      // one action: a scene not up comes up already bare (the reducer does it in one step), so the people never show;
-      // coming up, it spends the PC plan as ▶ does, and says the same of a PC the fight keeps
-      if (!v.up && !v.alone && window.StageCrew) window.StageCrew.sayKept(key);
-      send({ type: 'scenePlaceAlone', key, on: !v.alone, ...(v.place ? { place: v.place } : {}), companions: (M().companions || []).map((c) => c.note) });
-    } else if (d.back != null) {
+    // ↩ on a panel left bare; "⤢ Show the place alone" itself is stage-overlay.js's (the overlay)
+    else if (t.id === 'dAlone' && v.alone) send({ type: 'scenePlaceAlone', key, on: false, ...(v.place ? { place: v.place } : {}), companions: (M().companions || []).map((c) => c.note) });
+    else if (d.back != null) {
       if (paperUp(d.back)) { send({ type: 'sceneBackdrop', key, note: v.backdrop === d.back ? null : d.back }); return; }
       if (!pickable(d.back)) return;
       // a picture picked from the search's results closes it
