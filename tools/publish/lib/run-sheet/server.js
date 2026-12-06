@@ -241,14 +241,17 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config,
       offered: model ? (model.showablePics || []).concat(Object.values(model.docNotes || {}).map((d) => d && d.portrait).filter(Boolean)) : [] });
     // the GM's never-show words (player_site.never_show), read with the same settings: the overlay refuses by them
-    keeperCache.set(idx, { model, keeper, neverShow: config && Array.isArray(config.never_show) ? config.never_show : [] });
+    // and the campaign's picture (player_site.theme.campaign_image), for the players' screen with nothing up
+    const cover = config && config.theme && typeof config.theme.campaign_image === 'string' ? config.theme.campaign_image : null;
+    keeperCache.set(idx, { model, keeper, neverShow: config && Array.isArray(config.never_show) ? config.never_show : [], cover });
     return keeper;
   }
   const neverShowOf = (idx, model) => { if (!idx) return []; keeperOf(idx, model); const hit = keeperCache.get(idx); return (hit && hit.neverShow) || []; };
+  const coverOf = (idx, model) => { if (!idx) return null; keeperOf(idx, model); const hit = keeperCache.get(idx); return (hit && hit.cover) || null; };
   // Every guard the players' view takes, in one place: the live screen, the Stage's preview (/api/stage/asif), the ⤢'s
   // question (/api/overlayable, /api/showable) and the record's judge all build from these, so none can miss one (the
   // preview once went without neverShow, and the GM's copy drew a caption the players' screen refused).
-  const guardsOf = (model) => ({ withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model) });
+  const guardsOf = (model) => ({ withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model), cover: coverOf(lastIndex, model) });
   // The model as the pages get it: its offered pictures less the Keeper's (Codex C1, PRENTICE I1), so neither `/` nor
   // the Stage offers a Show the players' screen would refuse. No Keeper set: nothing is offered (fail closed).
   function offerable(m, keeper) {

@@ -137,7 +137,12 @@
   function screenOf(v) {
     const layout = LAYOUTS.includes(v.layout) ? v.layout : 'none';
     const panels = Array.isArray(v.panels) ? v.panels : [];
-    if (!panels.length) return `<div class="mon none"><div class="empty">${esc(v.campaign)}</div></div>`;
+    if (!panels.length) {
+      // nothing up: the campaign's picture full-bleed with its name over it, else its name alone
+      const cover = picOf(v.cover);
+      if (cover) return `<div class="mon none cover"><img class="cov" src="${cover}" alt=""><div class="empty">${esc(v.campaign)}</div></div>`;
+      return `<div class="mon none"><div class="empty">${esc(v.campaign)}</div></div>`;
+    }
     // one turn order for the fight, however many panels carry it: a panel of its own after the places
     const fight = panels.find((p) => p && p.order);
     if (!fight) return `<div class="mon ${layout}">${panels.map(panel).join('')}</div>`;

@@ -1006,4 +1006,99 @@ describe('the GM\'s panel list (groupKeys)', () => {
     assert.deepEqual(gm[0].people, [VENN], 'the GM\'s layer draws no NPC face for Ben');
     assert.deepEqual(gm[0].pcs, []);
   });
+  it('names the note behind each face the players see, in their drawing order (the Stage puts its × and ⤢ on them)', () => {
+    const m = readRunSheet(FIXTURE, PLAN, { party: [ADA] });
+    const sc = m.scenes.find((x) => x.place);
+    let s = fresh();
+    // Ben (an absent player's PC) is skipped by the players' loop; a person typed at the table is drawn by name
+    s = act(s, { type: 'sceneSeed', key: sc.key, made: 'prep', people: [BEN, VENN, 'new:Old Tom'], hidden: [], things: [], backdrop: null, place: sc.place });
+    s = act(s, { type: 'sceneUp', key: sc.key, made: 'prep', companions: [], place: sc.place });
+    s = act(s, { type: 'move', pc: ADA, to: { beat: sc.key, spot: null, title: sc.name } });
+    let gm = null;
+    const v = forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId, groupKeys: (k, g) => { gm = g; } });
+    const i = v.panels.findIndex((p) => p.people.length);
+    assert.ok(i >= 0, JSON.stringify(v.panels));
+    assert.deepEqual(v.panels[i].people.map((p) => p.name), ['Brother Venn', 'Old Tom']);
+    assert.deepEqual(gm[i].tiles.people, [VENN, 'new:Old Tom'], 'one note per drawn face, Ben (never drawn) left out');
+    assert.equal(gm[i].tiles.pcs.length, v.panels[i].pcs.length, 'one per PC face');
+    assert.equal(gm[i].tiles.party.length, (v.panels[i].party || []).length);
+    assert.ok(!('tiles' in v.panels[i]) && !JSON.stringify(v).includes('.md'), 'the notes stay out of the view');
+  });
+});
+
+describe('nothing up: the campaign\'s picture behind its name (player_site.theme.campaign_image)', () => {
+  const R = require('../lib/run-sheet/web/players/render');
+  const COVER = '_attachments/campaign-header.jpg';
+  const opts = (more) => ({ withheldWords: model.withheldWords, campaign: 'The Test', picId, keeper: { has: () => false }, picture: (p) => p, ...more });
+  it('is the picture by its players\' id, drawn full-bleed with the name over it', () => {
+    const v = forPlayers(model, fresh(), opts({ cover: COVER }));
+    assert.equal(v.panels.length, 0);
+    assert.equal(v.cover, `/players/pic/${picId(COVER)}`);
+    assert.ok(!JSON.stringify(v).includes('campaign-header'), 'never the file\'s path');
+    const html = R.renderPlayers(v);
+    assert.match(html, /<div class="mon none cover"><img class="cov" src="\/players\/pic\/[0-9a-f]{20}" alt=""><div class="empty">The Test<\/div>/);
+  });
+  it('none set, or refused: the plain card as before', () => {
+    const plain = (v) => { assert.ok(!('cover' in v), JSON.stringify(v)); assert.equal(R.renderPlayers(v), '<div class="mon none"><div class="empty">The Test</div></div>'); };
+    plain(forPlayers(model, fresh(), opts({})));
+    // a never-show word in its file name
+    plain(forPlayers(model, fresh(), opts({ cover: '_attachments/campaign-secret-header.jpg', neverShow: ['secret'] })));
+    // a `_meta` picture, a Keeper plate, no Keeper set at all (fail closed), not a picture, outside the vault
+    plain(forPlayers(model, fresh(), opts({ cover: '_meta/campaign-header.jpg' })));
+    plain(forPlayers(model, fresh(), opts({ cover: COVER, keeper: { has: (p) => p === COVER } })));
+    plain(forPlayers(model, fresh(), opts({ cover: COVER, keeper: null })));
+    plain(forPlayers(model, fresh(), opts({ cover: 'Documents/Notes.md' })));
+    plain(forPlayers(model, fresh(), opts({ cover: '../outside.jpg' })));
+    // the file not there (the index's resolver finds nothing)
+    plain(forPlayers(model, fresh(), opts({ cover: COVER, picture: () => null })));
+  });
+  it('a panel up: no cover in the view', () => {
+    const sc = model.scenes.find((x) => x.place);
+    let s = fresh();
+    s = act(s, { type: 'sceneSeed', key: sc.key, made: 'prep', people: [], hidden: [], things: [], backdrop: null, place: sc.place });
+    s = act(s, { type: 'sceneUp', key: sc.key, made: 'prep', companions: [], place: sc.place });
+    const v = forPlayers(model, s, opts({ cover: COVER }));
+    assert.ok(v.panels.length > 0);
+    assert.ok(!('cover' in v));
+  });
+});
+
+describe('the campaign\'s picture through the real server and the players\' picture route', () => {
+  const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+  const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+  const dirs = [];
+  const open = [];
+  after(async () => { for (const t of open) await t.close(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+  // a copy of the fixture with the campaign's picture set (and the file there, unless `missing`), `extra` lines under player_site
+  async function serve({ image = '_attachments/campaign-header.png', missing = false, extra = '' } = {}) {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-cover-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    if (!missing) fs.copyFileSync(path.join(vault, '_attachments', 'gate-place.png'), path.join(vault, ...image.split('/')));
+    const cfg = path.join(vault, '_meta', 'vault-config.yaml');
+    fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/player_site:(\r?\n)/, `$&  theme:$1    campaign_image: ${image}$1${extra}`));
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    assert.ok(picked.session, picked.error);
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: [], threadsCmd: null, deps: { delayMs: 20, retryMs: [20], log: () => {} } });
+    const port = await listenLocal(t.server, 0);
+    open.push(t);
+    const base = `http://127.0.0.1:${port}`;
+    await fetch(`${base}/api/model`);
+    return { base, view: async () => (await fetch(`${base}/api/players/view`)).json() };
+  }
+  it('set and there: the view carries it by id, and the route serves the file', async () => {
+    const s = await serve();
+    const v = await s.view();
+    assert.match(String(v.cover), /^\/players\/pic\/[0-9a-f]{20}$/, JSON.stringify(v));
+    assert.ok(!JSON.stringify(v).includes('campaign-header'));
+    const pic = await fetch(`${s.base}${v.cover}`);
+    assert.equal(pic.status, 200);
+    assert.equal(pic.headers.get('content-type'), 'image/png');
+  });
+  it('missing file, a never-show word in its name, or kept in _meta: no picture, the plain card', async () => {
+    for (const o of [{ missing: true }, { image: '_attachments/campaign-secret.png', extra: '  never_show: [secret]\n' }, { image: '_meta/campaign-header.png' }]) {
+      const v = await (await serve(o)).view();
+      assert.ok(!('cover' in v), `${JSON.stringify(o)}: ${JSON.stringify(v)}`);
+    }
+  });
 });
