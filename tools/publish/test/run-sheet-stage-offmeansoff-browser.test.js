@@ -132,7 +132,8 @@ describe('off means off mid-fight (decision 2)', { skip: browserSkip() }, () => 
         await viewUntil(run, (v) => v.panels.length === 0, `${sel}: the players see no panel`);
         const st = await serverState(run);
         assert.ok(st.fight && st.fight.id === fid, `${sel}: the fight keeps running`);
-        assert.ok(!(await page.evaluate(`!!document.querySelector('#panels [data-panel=${q(key)}]')`)), `${sel}: no chip for it`);
+        // its panel leaves the players' screen (picked still, it is drawn dashed: being built, not live)
+        await page.waitFor(`!document.querySelector('#panels [data-panel=${q(key)}]')`);
         // ▶ brings it back, with the order
         await putUp(page, key);
         await viewUntil(run, (v) => v.panels.length === 1 && v.panels[0].order, `${sel}: back up with the order`);

@@ -123,8 +123,7 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
     });
   });
 
-  // fix wave FV, C1 changed this on purpose: the live area is only as tall as its content, the divider a maximum. A drag
-  // down past the content keeps where it was let go (the room more panels get later) and moves nothing now
+  // B5 (back to the prototype): the Stage panel is the divider's height, whatever is up; a drag moves the details with it
   it('the divider drags', async () => {
     const run = await start('snowbound');
     await withPage({}, async (page) => {
@@ -137,11 +136,12 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
       const k1 = await kept();
       assert.ok(Math.abs(k1 - t0 - 120) <= 4, `kept where it was let go: ${k1} from ${t0}`);
       const d1 = (await box(page, '#detail')).top;
-      assert.ok(Math.abs(d1 - d0) <= 2, `nothing up: the details stay right under the live area (${d1} vs ${d0})`);
+      assert.ok(Math.abs(d1 - d0 - 120) <= 4, `the details move down with it (${d1} vs ${d0})`);
+      assert.ok(Math.abs((await box(page, '#stageTop')).height - k1) <= 1, 'the Stage panel is the divider\'s height');
       await page.reload();
       await ready(page);
       assert.strictEqual(await kept(), k1, 'the divider kept its place');
-      assert.strictEqual(await page.evaluate('getComputedStyle(document.getElementById("stageTop")).maxHeight'), `${k1}px`, 'as the live area\'s most');
+      assert.ok(Math.abs((await box(page, '#stageTop')).height - k1) <= 1, 'the Stage panel\'s height after a reload');
       // dragged far up, it stops short of squashing the panels to nothing
       const s2 = await box(page, '#split');
       await page.drag(s2.x + s2.width / 2, s2.y + s2.height / 2, s2.x + s2.width / 2, 5);

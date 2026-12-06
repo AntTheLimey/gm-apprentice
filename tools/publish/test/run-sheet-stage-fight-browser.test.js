@@ -235,7 +235,7 @@ describe('the Stage\'s layout in a fight (Task 9)', { skip: browserSkip() }, () 
       await page.drag(s.left + s.width / 2, s.top + s.height / 2, s.left + s.width / 2, s.top + s.height / 2 + 70);
       // fix wave FV, C1 changed this on purpose: the live area is its content's height, up to the divider kept
       // (the divider's place is the live area's most; the area itself is never taller)
-      const topH = () => page.evaluate('(() => { const e = document.querySelector("#stageTop"); const most = Math.round(parseFloat(getComputedStyle(e).maxHeight)); return e.getBoundingClientRect().height <= most + 1 ? most : -1; })()');
+      const topH = () => page.evaluate('(() => { const e = document.querySelector("#stageTop"); return Math.round(e.getBoundingClientRect().height); })()'); // B5: the divider's height itself
       const kept = (await layoutKept(page)).split;
       assert.strictEqual(typeof kept, 'number', 'the divider is kept');
       assert.strictEqual(await topH(), kept);

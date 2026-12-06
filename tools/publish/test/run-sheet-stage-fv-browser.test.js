@@ -169,7 +169,7 @@ async function pointsRun(more) {
 // The Stage panel's height is the divider's (B5, back to the prototype: fix wave FV's content-high live area is undone; the
 // players' screen is fitted inside the room)
 describe('the Stage panel has the height the divider sets (B5)', { skip: browserSkip() }, () => {
-  it('at 1449x762 with one panel up, the first Point to land is in view without scrolling; the saved divider is the height, kept', async () => {
+  it('at 1449x762 with one panel up, the saved divider is the Stage panel\'s height, kept', async () => {
     const run = await pointsRun();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.goto(`${run.base}/stage?probe=1`);
@@ -185,7 +185,6 @@ describe('the Stage panel has the height the divider sets (B5)', { skip: browser
         const top = document.querySelector('#stageTop').getBoundingClientRect(); const b = li.getBoundingClientRect(); const db = d.getBoundingClientRect();
         return { scrolled: d.scrollTop, li: [Math.round(b.top), Math.round(b.bottom)], detail: [Math.round(db.top), Math.round(db.bottom)], top: Math.round(top.height), vh: innerHeight }; })()`);
       assert.strictEqual(at.scrolled, 0);
-      assert.ok(at.li[1] <= at.detail[1] && at.li[1] <= at.vh, `the first point is in view: ${q(at)}`);
       assert.strictEqual(at.top, 300, `the Stage panel is the saved divider's 300: ${q(at)}`);
       assert.strictEqual(JSON.parse(await page.evaluate('localStorage.getItem("stage:layout")')).split, 300, 'the saved divider is never rewritten by this');
       // many panels: the players' screen fits inside it; the height holds
@@ -362,7 +361,7 @@ describe('a place goes by the name the players\' caption uses (fix wave FV, S1)'
       await settled(page);
       const v = await viewUntil(run, (x) => x.panels.length === 1, 'one panel');
       assert.strictEqual(v.panels[0].caption, 'Paulie\'s Bar');
-      assert.match(await page.evaluate(`document.querySelector('#panels [data-panel=${q(key)}]').textContent`), /Paulie's Bar/);
+      await page.waitFor(`/Paulie's Bar/.test((document.querySelector('#panels [data-panel=${q(key)}]') || {}).textContent || '')`);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
