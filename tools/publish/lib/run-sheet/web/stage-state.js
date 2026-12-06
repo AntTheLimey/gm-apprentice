@@ -320,29 +320,41 @@
       const c = sceneOf(s, key, { made: 'table' });
       if (!c.name) c.name = s.improvised.find((i) => i.key === key).title;
     },
-    // Delete a scene made at the table (spec 5.3, two clicks on the page): refused, with words for the GM, while a PC stands
-    // there, a fight runs there or it is on the players' screen. PCs only planned for it go with it (they stand nowhere
-    // yet); a companion left there alone goes too (#982, as unplace). The scene, its beat (improvised entry, a typed place's
-    // `pn-` entry included) and what hangs on it go; a fight's lines stay. Never a prep scene.
+    // Delete a scene made at the table (spec 5.3, two clicks on the page). The GM is never stopped: while a PC stands
+    // there, a fight runs there, it is on the players' screen or the party has been there tonight, a delete without
+    // `a.confirmed` is refused with every reason in words (`err.confirm`, the page offers "Delete anyway"), and a confirmed
+    // one does it: the PCs there go to no scene, the fight ends (its lines stay), the panel comes down and the scene leaves
+    // the record. PCs only planned for it go with it; a companion left there alone goes too (#982, as unplace). The scene,
+    // its beat (improvised entry, a typed place's `pn-` entry included) and what hangs on it go. Never a prep scene.
     sceneDelete(s, a, at) {
       if (!str(a.key)) return;
       const key = a.key;
       const c = isObj(s.scenes) && isObj(s.scenes[key]) ? s.scenes[key] : null;
-      const no = (say) => { const err = new Error(`sceneDelete: ${key}: ${say}`); err.say = say; throw err; };
+      const no = (say, confirm) => { const err = new Error(`sceneDelete: ${key}: ${say}`); err.say = say; if (confirm) err.confirm = true; throw err; };
       if (!c || c.made !== 'table') no('Only a scene made at the table can be deleted.');
+      const standing = (p) => isObj(p) && !p.off && !p.companion && (p.beat === key || p.spot === key);
       const pos = isObj(s.positions) ? Object.values(s.positions) : [];
-      if (pos.some((p) => isObj(p) && !p.off && !p.companion && (p.beat === key || p.spot === key))) no('Not deleted: a PC stands there. Move them first.');
       const f = isObj(s.fight) ? s.fight : null;
-      if (f && (f.beat === key || f.scene === key || (Array.isArray(f.groups) && f.groups.includes(key))
+      const fightThere = Boolean(f && (f.beat === key || f.scene === key || (Array.isArray(f.groups) && f.groups.includes(key))
         || (isObj(f.backdrop) && (f.backdrop.place === key || f.backdrop.group === key))
-        || (Array.isArray(f.rows) && f.rows.some((r) => isObj(r) && r.group === key)))) no('Not deleted: a fight is running there. End it first.');
+        || (Array.isArray(f.rows) && f.rows.some((r) => isObj(r) && r.group === key))));
       // up as the players see it (show.js panelUpNow, visibleGroups' rule): a panel All off or hidden is not up
-      if (Show.panelUpNow(s, key)) no('Not deleted: it is on the players\' screen. Take it down first.');
-      // played tonight (a PC stood there, a fight ran there, or it stayed up past the grace time, derive's rule): the
-      // record keeps it. `a.graceMs` is the vault's grace time as the page knows it; an older page's action, the default.
-      // the setting's range, 0 to 60 s (the server sets it from the vault on every delete it applies)
+      const up = Show.panelUpNow(s, key);
+      // played tonight (a PC stood there, a fight ran there, or it stayed up past the grace time, derive's rule).
+      // `a.graceMs` is the vault's grace time (the server sets it from the vault on every delete it applies), 0 to 60 s
       const graceMs = Number.isFinite(a.graceMs) ? Math.min(60000, Math.max(0, a.graceMs)) : Show.GRACE_MS;
-      if ((isObj(s.visited) && s.visited[key]) || Show.sceneRan(s, key, at, graceMs)) no('Not deleted: the party has been there tonight; it stays in the record.');
+      const been = (isObj(s.visited) && s.visited[key]) || Show.sceneRan(s, key, at, graceMs);
+      const why = [];
+      if (pos.some(standing)) why.push('A PC stands there: they will be on no scene.');
+      if (fightThere) why.push('A fight is running there: it ends.');
+      if (up) why.push('It is on the players\' screen: it comes down.');
+      if (been) why.push('The party has been there tonight: it comes out of the record.');
+      if (why.length && a.confirmed !== true) no(why.join(' '), true);
+      if (fightThere && H && H.fightEnd) H.fightEnd(s, { fight: f.id }, at);
+      if (isObj(s.fight) && s.fight === f) s.fight = null;
+      if (up) STAGE_HANDLERS.sceneDown(s, { key }, at);
+      if (isObj(s.positions)) for (const [pc, p] of Object.entries(s.positions)) if (isObj(p) && (p.beat === key || p.spot === key)) delete s.positions[pc];
+      if (isObj(s.upTimes)) for (const k of Object.keys(s.upTimes)) if (k === key || k.startsWith(`${key}.`)) delete s.upTimes[k];
       // the GM's notes filed under it are not lost with it (review fix): re-filed under no scene, the scene's name kept as
       // their title so the Log still says where they were typed
       const named = str(c.name) ? c.name : ((Array.isArray(s.improvised) ? s.improvised.find((i) => isObj(i) && i.key === key) : null) || {}).title;

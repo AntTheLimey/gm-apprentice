@@ -137,18 +137,18 @@
     if (had && stateScene(had)) select(had);
     return had || null;
   }
-  // Delete a scene made at the table. The reducer's own rule is asked first, on the state as it is (it refuses while a PC
-  // stands there, a fight runs there, it is up, or the party has been there tonight), so the caller hears why: `{ ok, say? }`.
-  // It shows nothing itself: the caller (the details' ⋯ Delete) says it in place. `graceMs` is the vault's grace time.
-  // A scene the model reads from the vault (a carried-over `sn-` note) is a note already: deleting its table entry would
-  // only bring it back from the model, so it is refused here too.
-  function remove(key) {
-    const no = (say) => ({ ok: false, say });
+  // Delete a scene made at the table. The reducer's own rule is asked first, on the state as it is, so the caller hears
+  // why: `{ ok, say?, confirm? }`. `confirm` means the GM may go ahead (a PC there, a fight there, it is up, the party has
+  // been there tonight): the caller offers "Delete anyway", which calls again with `{ confirmed: true }`. It shows
+  // nothing itself: the caller (the details' ⋯ Delete) says it in place. A scene the model reads from the vault (a
+  // carried-over `sn-` note) is a note already: deleting its table entry would only bring it back from the model.
+  function remove(key, opts) {
+    const no = (say, confirm) => ({ ok: false, say, ...(confirm ? { confirm: true } : {}) });
     if (modelScene(key)) return no('Not deleted: this scene is a note in the vault already.');
     const secs = P.settings().countsAfterSeconds;
-    const a = { type: 'sceneDelete', key, ...(Number.isFinite(secs) ? { graceMs: secs * 1000 } : {}) };
+    const a = { type: 'sceneDelete', key, ...(opts && opts.confirmed ? { confirmed: true } : {}), ...(Number.isFinite(secs) ? { graceMs: secs * 1000 } : {}) };
     try { window.RunSheetState.reduce(S(), { ...a }, new Date().toISOString()); } catch (e) {
-      return no(e && e.say ? String(e.say) : 'That scene could not be deleted.');
+      return no(e && e.say ? String(e.say) : 'That scene could not be deleted.', Boolean(e && e.confirm));
     }
     P.dispatch(a);
     return { ok: true };

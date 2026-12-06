@@ -512,6 +512,13 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     assert.ok(e && typeof e.say === 'string' && e.say, `refused with words for the GM: ${e && e.message}`);
     return e.say;
   };
+  // the GM is never stopped (Ant, 2026-12-06): a delete refused with `confirm` goes through once confirmed
+  const asks = (fn) => {
+    let e = null;
+    try { fn(); } catch (x) { e = x; }
+    assert.ok(e && e.confirm === true, `asks the GM to confirm: ${e && e.message}`);
+    return e.say;
+  };
   const made = () => RS.reduce(fresh(), { id: 'c1-7', type: 'sceneNew', name: '  The   Old Mill ' }, now());
   const KEY = 'pn-c1-7';
 
@@ -543,8 +550,12 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     s = act(s, { type: 'sceneUp', key: KEY });
     s = act(s, { type: 'sceneDown', key: KEY });
     assert.strictEqual(s.positions[ADA].beat, KEY, 'Ada stands there');
-    const say = refused(() => act(s, { type: 'sceneDelete', key: KEY }));
-    assert.match(say, /PC/);
+    const say = asks(() => act(s, { type: 'sceneDelete', key: KEY }));
+    assert.match(say, /PC stands there/);
+    const t = act(s, { type: 'sceneDelete', key: KEY, confirmed: true });
+    assert.strictEqual(t.scenes[KEY], undefined, 'confirmed: deleted');
+    assert.strictEqual(t.positions[ADA], undefined, 'Ada is on no scene');
+    assert.ok(!t.visited[KEY], 'and it is out of the record');
   });
 
   it('sceneDelete refuses a fight there', () => {
@@ -552,8 +563,11 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     s = RS.reduce(s, { id: 'f1', type: 'fightStart', beat: null, scene: KEY, scenePrint: Stage.seenPrint(s, KEY), title: 'Mill', groups: [KEY], rows: [], thresholds: [] }, now());
     assert.ok(s.fight, 'a fight runs');
     assert.notStrictEqual(s.panels[KEY] && s.panels[KEY].open, true, 'not up: the fight is the guard here');
-    const say = refused(() => act(s, { type: 'sceneDelete', key: KEY }));
+    const say = asks(() => act(s, { type: 'sceneDelete', key: KEY }));
     assert.match(say, /fight/);
+    const t = act(s, { type: 'sceneDelete', key: KEY, confirmed: true });
+    assert.strictEqual(t.scenes[KEY], undefined, 'confirmed: deleted');
+    assert.strictEqual(t.fight, null, 'the fight ended');
   });
 
   // one clock for a flick: up and down inside the grace time
@@ -563,8 +577,12 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
 
   it('sceneDelete refuses a scene up', () => {
     const s = atT(made(), { type: 'sceneUp', key: KEY }, 0);
-    const say = refused(() => atT(s, { type: 'sceneDelete', key: KEY }, 1));
+    const say = asks(() => atT(s, { type: 'sceneDelete', key: KEY }, 1));
     assert.match(say, /players' screen/);
+    const gone = atT(s, { type: 'sceneDelete', key: KEY, confirmed: true }, 1);
+    assert.strictEqual(gone.scenes[KEY], undefined, 'confirmed: deleted');
+    assert.ok(!(gone.panels[KEY] && gone.panels[KEY].open), 'and it is down');
+    assert.ok(!(gone.upTimes && gone.upTimes[KEY]), 'nor counted as up');
     // taken down inside the grace time (a flick), it goes
     const t = atT(atT(s, { type: 'sceneDown', key: KEY }, 2), { type: 'sceneDelete', key: KEY }, 3);
     assert.strictEqual(t.scenes[KEY], undefined);
@@ -582,12 +600,12 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     h = atT(h, { type: 'hideBeat', group: KEY }, 1);
     assert.strictEqual(atT(h, { type: 'sceneDelete', key: KEY }, 2).scenes[KEY], undefined, 'hidden: deleted');
     const v = atT(made(), { type: 'sceneUp', key: KEY }, 0);
-    assert.match(refused(() => atT(v, { type: 'sceneDelete', key: KEY }, 1)), /players' screen/, 'visible: refused');
+    assert.match(asks(() => atT(v, { type: 'sceneDelete', key: KEY }, 1)), /players' screen/, 'visible: asks');
   });
 
   // a scene played tonight stays in the record (review I1)
   it('sceneDelete refuses a scene the party has been at tonight', () => {
-    const been = /the party has been there tonight; it stays in the record/;
+    const been = /The party has been there tonight: it comes out of the record/;
     // up past the grace time, then down
     let s = atT(made(), { type: 'sceneUp', key: KEY }, 0);
     s = atT(s, { type: 'sceneDown', key: KEY }, 10);
@@ -610,13 +628,19 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     let f = made();
     f.fights = [{ id: 'old', scene: KEY, beat: null, rows: [] }];
     assert.match(refused(() => atT(f, { type: 'sceneDelete', key: KEY }, 2)), been);
+    // every one of them asks, and goes once confirmed: the visit leaves the record
+    for (const x of [s, c, v, f]) assert.ok(asks(() => atT(x, { type: 'sceneDelete', key: KEY }, 80)));
+    const vv = atT(v, { type: 'sceneDelete', key: KEY, confirmed: true }, 2);
+    assert.strictEqual(vv.scenes[KEY], undefined);
+    assert.ok(!vv.visited[KEY], 'visit gone from the record');
+    assert.strictEqual(atT(s, { type: 'sceneDelete', key: KEY, confirmed: true }, 11).scenes[KEY], undefined);
   });
 
   it('sceneDelete refuses a fight with the scene behind a panel or a row in its group', () => {
     for (const fight of [{ backdrop: { place: KEY } }, { backdrop: { group: KEY } }, { rows: [{ group: KEY, note: GILT }] }]) {
       const s = made();
       s.fight = { id: 'f', beat: 'b-else', scene: 'b-else', groups: ['b-else'], rows: [], ...fight };
-      assert.match(refused(() => act(s, { type: 'sceneDelete', key: KEY })), /fight/, JSON.stringify(fight));
+      assert.match(asks(() => act(s, { type: 'sceneDelete', key: KEY })), /fight/, JSON.stringify(fight));
     }
   });
 
@@ -645,6 +669,7 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     const s = act(fresh(), { type: 'sceneSeed', key: SPOT1, made: 'prep', people: [GILT] });
     const say = refused(() => act(s, { type: 'sceneDelete', key: SPOT1 }));
     assert.match(say, /made at the table/);
+    assert.throws(() => act(s, { type: 'sceneDelete', key: SPOT1, confirmed: true }), 'a prep scene is never deleted, confirmed or not');
     // a key with no scene at all is refused too, and a refused delete changes nothing
     refused(() => act(fresh(), { type: 'sceneDelete', key: 'pn-none' }));
   });

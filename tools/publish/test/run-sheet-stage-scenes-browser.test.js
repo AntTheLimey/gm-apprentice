@@ -227,7 +227,7 @@ describe('making and removing scenes (Task 7)', { skip: browserSkip() }, () => {
     });
   });
 
-  it('⋯ Delete on a scene that is up, or was played tonight, says why in place and keeps it', async () => {
+  it('⋯ Delete on a scene that is up, or was played tonight, says why in place, keeps it, and Delete anyway deletes it', async () => {
     const run = await start({ grace: 0 });
     await withPage({}, async (page) => {
       await open(page, run);
@@ -248,10 +248,15 @@ describe('making and removing scenes (Task 7)', { skip: browserSkip() }, () => {
       assert.match(await twice(), /players' screen/);
       await tap(page, '#dDown');
       await page.waitFor(`${S}.rows.some((r) => r.key === ${q(key)} && !r.up)`);
-      assert.match(await twice(), /the party has been there tonight; it stays in the record/);
+      assert.match(await twice(), /party has been there tonight: it comes out of the record/);
       await settled(page);
       assert.ok((await server(run)).scenes[key], 'kept');
-      assert.deepStrictEqual((await page.evaluate(PROBE)).notes.filter((n) => /Not deleted/.test(n)), [], 'said in place, not as a page note');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).notes.filter((n) => /party has been there/.test(n)), [], 'said in place, not as a page note');
+      // the GM is never stopped (Ant, 2026-12-06): Delete anyway goes ahead
+      await tap(page, '#dDeleteAnyway');
+      await settled(page);
+      assert.strictEqual((await server(run)).scenes[key], undefined, 'deleted');
+      assert.ok(!((await server(run)).visited || {})[key], 'and out of the record');
     });
   });
 

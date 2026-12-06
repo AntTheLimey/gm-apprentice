@@ -222,7 +222,7 @@
     // ⋯ holds Delete, on a scene made at the table, once StageScenes.remove is there (One run sheet, Task 7)
     const canDelete = SC().made(v.key) === 'table' && typeof SC().remove === 'function';
     const del = UI.arm === `del:${v.key}`;
-    const more = !canDelete ? '' : `<button type="button" class="pill sm" id="dMore" aria-expanded="${UI.more}" title="More for this scene" aria-label="More for this scene">⋯</button>${UI.more ? `<button type="button" class="pill sm${del ? ' arm' : ''}" id="dDelete" title="${del ? 'Click again to delete this scene' : 'Delete this scene made at the table (two clicks)'}">${del ? 'Delete? Click again' : 'Delete'}</button>` : ''}${UI.delSay && UI.delSay.key === v.key ? `<span class="dsay" id="dDeleteSay" role="status">${esc(UI.delSay.say)}</span>` : ''}`;
+    const more = !canDelete ? '' : `<button type="button" class="pill sm" id="dMore" aria-expanded="${UI.more}" title="More for this scene" aria-label="More for this scene">⋯</button>${UI.more ? `<button type="button" class="pill sm${del ? ' arm' : ''}" id="dDelete" title="${del ? 'Click again to delete this scene' : 'Delete this scene made at the table (two clicks)'}">${del ? 'Delete? Click again' : 'Delete'}</button>` : ''}${UI.delSay && UI.delSay.key === v.key ? `<span class="dsay" id="dDeleteSay" role="status">${esc(UI.delSay.say)}</span>${UI.delSay.confirm ? '<button type="button" class="pill sm arm" id="dDeleteAnyway" title="Delete this scene all the same">Delete anyway</button>' : ''}` : ''}`;
     const read = window.StageRead && window.StageRead.has && window.StageRead.has(v.key)
       ? '<button type="button" class="pill sm" id="dReadAll" title="Read this scene\'s own section in Read; Table brings you back here">Read the whole scene →</button>' : '';
     return `<div class="dhead" id="dHead">${nm}<span class="state ${v.onScreen ? 'live' : 'draft'}">${v.onScreen ? 'On their screen' : v.up ? 'Not on their screen now: a place is shown alone' : 'Not shown yet'}</span>${go}${alone}${fight}${more}${read}</div>`;
@@ -606,7 +606,13 @@
       UI.more = false;
       const r = SC().remove ? SC().remove(key) : null;
       // refused: why, in place beside ⋯ (StageScenes.remove only answers; it shows nothing itself)
+      UI.delSay = r && !r.ok && r.say ? { key, say: r.say, confirm: Boolean(r.confirm) } : null;
+      P.render();
+    } else if (t.id === 'dDeleteAnyway') {
+      // the GM is never stopped (Ant, 2026-12-06): the reasons were said, this click goes ahead
+      const r = SC().remove ? SC().remove(key, { confirmed: true }) : null;
       UI.delSay = r && !r.ok && r.say ? { key, say: r.say } : null;
+      UI.more = false;
       P.render();
     }
   });

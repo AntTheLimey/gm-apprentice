@@ -2791,14 +2791,22 @@ describe('sceneDelete is judged by the vault\'s grace time', () => {
   it('a page that sends a grace of 1e12 ms cannot delete a scene up past the vault\'s grace', async () => {
     const { key, r } = await upThenDelete(5, 10, { graceMs: 1e12 });
     assert.strictEqual(r.json.rejected.length, 1);
-    assert.match(r.json.rejected[0].say, /the party has been there tonight/);
+    assert.match(r.json.rejected[0].say, /party has been there tonight/);
     assert.ok(r.json.state.scenes[key], 'kept');
+  });
+
+  // the GM is never stopped (Ant, 2026-12-06): the same delete, confirmed, goes, the scene out of the record
+  it('the same delete, confirmed, goes', async () => {
+    const { key, r } = await upThenDelete(5, 10, { confirmed: true });
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.strictEqual(r.json.state.scenes[key], undefined);
+    assert.ok(!(r.json.state.upTimes || {})[key], 'not counted as shown');
   });
 
   it('a page that sends no grace, on a 1 s vault, cannot delete a scene up 3 s', async () => {
     const { key, r } = await upThenDelete(1, 3, {});
     assert.strictEqual(r.json.rejected.length, 1);
-    assert.match(r.json.rejected[0].say, /the party has been there tonight/);
+    assert.match(r.json.rejected[0].say, /party has been there tonight/);
     assert.ok(r.json.state.scenes[key], 'kept');
   });
 
