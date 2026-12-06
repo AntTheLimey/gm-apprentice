@@ -972,3 +972,21 @@ describe('a face\'s count is over each row\'s public identity (final review, Cri
     assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Amber Wolf ×2']);
   });
 });
+
+// CodeRabbit: a place whose portrait a GM map holds: the players' picture route refuses it, so the panel must not say it
+// drew the place's picture; the place goes up by its name instead (or the panel's own place)
+describe('a place whose portrait is a Keeper plate', () => {
+  const QUAY = 'Locations/Quay.md';
+  const HELD = '_attachments/quay-map.png';
+  const model = { notes: { [QUAY]: { type: 'location', name: 'Quay', named: true, portrait: HELD } }, beats: [] };
+  const keeper = { has: (p) => p === HELD, truth: () => false };
+  let view = null;
+  forPlayers(model, {}, { keeper, picId: (p) => p, picture: (p) => p, expose: (v) => { view = v; } });
+  it('draws no picture for it: the caption, else the panel\'s own place', () => {
+    assert.equal(view.backdrop(QUAY).backdrop, null);
+    assert.equal(view.backdrop(QUAY).caption, 'Quay');
+    const own = { backdrop: '/players/pic/own', caption: 'Mill' };
+    assert.deepEqual(view.panelBackdrop(QUAY, () => own, null), { outcome: 'own', back: own });
+    assert.notEqual(view.panelBackdrop(QUAY, () => null, null).outcome, 'itself');
+  });
+});
