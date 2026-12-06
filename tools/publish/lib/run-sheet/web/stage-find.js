@@ -111,8 +111,15 @@
     P.note('Choose a scene first, then +.', { id: 'find-no-scene' });
     return true;
   }
+  // + on a person with no scene chosen (the prototype's rule): a scene at their last known place from the record
+  // (`record.peopleAt`), made at the table and chosen, so the + lands there; with no known place, the notice
+  function atLastPlace(p) {
+    if (sel() || !isPerson(infoOf(p))) return false;
+    const last = ((M().record || {}).peopleAt || {})[p];
+    return typeof last === 'string' && last ? Boolean(SC().makeAt(last)) : false;
+  }
   function addTo(p) {
-    if (needScene()) return;
+    if (!atLastPlace(p) && needScene()) return;
     const it = infoOf(p);
     const key = sel();
     const made = SC().made(key);
@@ -179,7 +186,7 @@
   }
   function chip(it, { show = false, hl = false } = {}) {
     const pic = it.portrait ? `<img class="pic" src="${esc(picUrl(it.portrait))}" alt="">` : '<span class="pic"></span>';
-    return `<div class="fchip${it.keeper ? ' keeper' : ''}${hl ? ' hl' : ''}" data-hit="${esc(it.path)}">${pic}<button type="button" class="fn" data-open="${esc(it.path)}" title="Read the note here">${esc(it.name)}<br><span class="fk">${esc(kindLabel(it))}</span></button>${pinBtn(it)}${show ? showBtn(it) : ''}${addBtn(it)}</div>`;
+    return `<div class="fchip${isPerson(it) ? ' person' : ''}${it.keeper ? ' keeper' : ''}${hl ? ' hl' : ''}" data-hit="${esc(it.path)}">${pic}<button type="button" class="fn" data-open="${esc(it.path)}" title="Read the note here">${esc(it.name)}<br><span class="fk">${esc(kindLabel(it))}</span></button>${pinBtn(it)}${show ? showBtn(it) : ''}${addBtn(it)}</div>`;
   }
 
   // ------------------------------------------------------------------ Find
@@ -448,7 +455,7 @@
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '/' && input()) {
       e.preventDefault();
-      // a folded left column (the GM's fold, or the page's in a fight) opens first, as its own tab does, so the box is on
+      // folded Wings (the GM's fold, or the page's in a fight) opens first, as its own tab does, so the box is on
       // screen to type in
       const tab = $('#lunfold');
       if (!input().getClientRects().length && tab && tab.getClientRects().length) tab.click();
@@ -488,7 +495,8 @@
 #findIn, #noteIn { width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
 .flab { color: var(--muted); font: 600 12px var(--body); padding: 8px 2px 2px; }
 .fchip { display: flex; align-items: center; gap: 4px; padding: 3px 0; }
-.fchip .pic { width: 30px; height: 30px; flex: none; border-radius: 5px; object-fit: cover; background: var(--line); }
+.fchip .pic { width: 30px; height: 30px; flex: none; border-radius: 6px; object-fit: cover; background: var(--line); }
+.fchip.person .pic { border-radius: 50%; }
 .fchip .fn { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: var(--ink); font: inherit; font-size: 13px; line-height: 1.25; padding: 2px 4px; cursor: pointer; overflow-wrap: anywhere; }
 .fk { color: var(--muted); font: 500 11px var(--mono); }
 .fchip.keeper .fk { color: var(--bad); }
@@ -521,12 +529,21 @@
 `;
   document.head.appendChild(css);
 
+  // the note bar: the last note filed, beside the box (the prototype's "Last: <text>")
+  function drawLastNote() {
+    const el = $('#lastNote');
+    if (!el) return;
+    const last = (S().jots || []).slice(-1)[0];
+    const w = last && last.text ? `Last: ${last.text}` : '';
+    if (el.textContent !== w) { el.textContent = w; el.title = w; }
+  }
+
   // ------------------------------------------------------------------ mount, once
   function mount() {
     const f = $('#find');
     if (f && !$('#findIn')) f.innerHTML = '<input id="findIn" type="search" placeholder="Find anyone or anything (/)" aria-label="Find anyone or anything" autocomplete="off"><div id="findRows"></div>';
     const n = $('#noteBar');
-    if (n && !$('#noteIn')) n.innerHTML = '<input id="noteIn" type="text" placeholder="Note for wrap-up (N)" aria-label="A note for wrap-up" autocomplete="off">';
+    if (n && !$('#noteIn')) n.innerHTML = '<input id="noteIn" type="text" placeholder="Note for wrap-up (N)" aria-label="A note for wrap-up" autocomplete="off"><span class="last" id="lastNote"></span>';
     const c = $('#cards');
     if (c && !$('#noteView')) {
       const v = document.createElement('div');
@@ -548,6 +565,7 @@
       drawPins();
       drawHandouts();
       drawNote();
+      drawLastNote();
     },
     probe() {
       const { tonight: a, vault: b } = findRows();

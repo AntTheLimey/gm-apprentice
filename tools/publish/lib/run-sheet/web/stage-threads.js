@@ -1,5 +1,5 @@
 // The campaign's threads on the run sheet (one run sheet spec 5.5; a first pass, judged in use), a part of stage-main.js.
-// It draws the left column's #threads section and gives the scene details their "Threads here" (`StageThreads.hereHtml`).
+// It draws the Wings's #threads section and gives the scene details their "Threads here" (`StageThreads.hereHtml`).
 //
 // - A session played from the record: the section is open and leads the column, in two named parts. "From last
 //   session's wrap-up": the record's cards, one per line of its Unresolved Threads, NPCs Needing Follow-Up and
@@ -174,7 +174,7 @@
     const t = threads();
     if (UI.data === undefined) return '<p class="none">Reading the vault\'s open threads…</p>';
     const again = '<button type="button" class="thb" id="threadsFresh" title="Read the threads again">↻</button>';
-    if (!t) return `<p class="none thwhy">The vault's open threads couldn't be read: ${esc(whyWords(UI.data && UI.data.why))}. ${UI.data && UI.data.why === 'no-cmd' ? '' : again}</p>`;
+    if (!t) return `<p class="none thwhy" data-thwhy="vault">The vault's open threads couldn't be read: ${esc(whyWords(UI.data && UI.data.why))}. ${UI.data && UI.data.why === 'no-cmd' ? '' : again}</p>`;
     const byStem = notesByStem();
     const g = TH.threadGroups(t, S().threadMoves || {});
     const keep = (list) => (cards ? TH.cardsFirst(cards, list) : list);
@@ -203,7 +203,11 @@
   }
   function sectionHtml() {
     if (REC()) {
-      const cards = rankedCards();
+      // the wrap-up's cards, ranked here: a failure says so in its own part, and the vault's part still draws
+      let cards = [];
+      let why = '';
+      try { cards = rankedCards(); } catch (e) { why = (e && e.message) || 'no answer'; }
+      if (why) return `<h3 class="thpart" data-thpart="wrapup">From last session's wrap-up</h3><p class="none thwhy" data-thwhy="wrapup">Last session's wrap-up threads couldn't be read: ${esc(why)}.</p><h3 class="thpart thsep" data-thpart="vault">Open threads in the vault</h3>${listsHtml(null)}`;
       const head = cards.length ? `<h3 class="thpart" data-thpart="wrapup">From last session's wrap-up</h3>${cards.map(cardRow).join('')}` : '';
       return `${head}<h3 class="thpart${cards.length ? ' thsep' : ''}" data-thpart="vault">Open threads in the vault</h3>${listsHtml(cards.map((x) => x.c))}`;
     }

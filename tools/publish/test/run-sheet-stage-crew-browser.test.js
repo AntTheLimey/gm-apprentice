@@ -1,5 +1,5 @@
 'use strict';
-// The run sheet's left column and the small things kept (one run sheet spec 5.1, 5.4, 5.10; Group 1 #3 #4; Appendix A
+// The run sheet's Wings (the left column) and the small things kept (one run sheet spec 5.1, 5.4, 5.10; Group 1 #3 #4; Appendix A
 // 3.11, 3.12, 3.22, 3.25, 3.29), in a real browser against the real server, by real input only (helpers/cdp.js clicks
 // and keys), never dispatchEvent or .click():
 // - the crew box: each PC and companion, where they stand (a scene's name, or "on no scene"); a click selects that scene

@@ -3,7 +3,7 @@
 // (helpers/cdp.js held clicks), never dispatchEvent or .click(). The threads command's answer is a fixed one naming the
 // record fixture's people and places (and a thread the record's cards already show), as `gma table --threads-cmd` gives it.
 // - a Plan session: Threads is the last section, folded to one line with its counts;
-// - a session from the record: Threads leads the left column, open, the record's cards first, ranked by where the crew
+// - a session from the record: Threads leads the Wings, open, the record's cards first, ranked by where the crew
 //   stands now (they re-rank as a PC moves), the thread lists after without any thread a card shows;
 // - Park moves a thread to dormant, marked, with Undo; a card has + Make it a scene and never Close / Park / Wake;
 // - + Make it a scene makes and selects a scene with the card's place and people; Threads here lists the scene's threads
@@ -147,7 +147,7 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
     });
   });
 
-  it('a record session leads the left column with Threads, cards first, ranked by the crew\'s place', async () => {
+  it('a record session leads the Wings with Threads, cards first, ranked by the crew\'s place', async () => {
     const run = await start('record');
     await withPage({}, async (page) => {
       const p = await open(page, run);
@@ -306,6 +306,13 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
       assert.doesNotMatch(surlish.text, /Charles Ashworth|Marcus Hale|Kaunitz/, 'only its own line');
       // Hale's line says "Surlish" in plain words: the one name added under it
       assert.strictEqual(shape.find((c) => /^Marcus Hale:/.test(c.text)).who, 'Hawthorne Surlish');
+      // T4: the source tag and + Make it a scene share one row; a line that opens in bold has no title above it
+      const rowsOf = await page.evaluate(`Array.from(document.querySelectorAll('#threads [data-card]'), (c) => { const f = c.querySelector('.thcf'); const t = f && f.querySelector('.thm'); const b = f && f.querySelector('[data-thcard]');
+        return { title: (c.querySelector('.thct') || {}).textContent || null, line: c.querySelector('.thline').textContent, oneRow: Boolean(t && b && Math.abs(t.getBoundingClientRect().top - b.getBoundingClientRect().top) < b.getBoundingClientRect().height) }; })`);
+      assert.ok(rowsOf.every((c) => c.oneRow), q(rowsOf));
+      const kaunitz = rowsOf.find((c) => /^Kaunitz is a vacant shell/.test(c.line));
+      assert.ok(kaunitz && kaunitz.title === null, q(kaunitz));
+      assert.ok(rowsOf.every((c) => c.title === null || !c.line.startsWith(c.title)), 'no title said twice');
       // the wrap-up's cards, then the vault's lists, each under its heading
       const order = await page.evaluate(`Array.from(document.querySelectorAll('#threads [data-thpart], #threads [data-card], #threads [data-thread]'), (e) => e.dataset.thpart || (e.dataset.card ? 'card' : 'thread'))`);
       assert.strictEqual(order[0], 'wrapup');
@@ -318,6 +325,21 @@ describe('threads on the run sheet', { skip: browserSkip() }, () => {
       await settled(page);
       const sc = (await state(run)).scenes[`tm-${id}`];
       assert.deepStrictEqual([sc.name, sc.people], ['Hawthorne Surlish', [SURLISH]]);
+    });
+  });
+
+  it('wrap-up cards that cannot be read say so in their own part; the vault part still draws', async () => {
+    const run = await start('record');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      // the cards' ranking fails in the page (the one step between the record and the cards)
+      await page.evaluate('window.RunSheetRecordRank.rankCards = () => { throw new Error("no ranking"); }; window.StagePage.render()');
+      await page.waitFor('!!document.querySelector(\'#threads [data-thwhy="wrapup"]\')');
+      assert.strictEqual((await page.evaluate('document.querySelector(\'#threads [data-thwhy="wrapup"]\').textContent')).trim(), "Last session's wrap-up threads couldn't be read: no ranking.");
+      const p = await page.evaluate(PROBE);
+      assert.deepStrictEqual(p.threads.parts, ["From last session's wrap-up", 'Open threads in the vault']);
+      assert.deepStrictEqual(p.threads.cards, []);
+      assert.ok(p.threads.rows.length > 0, 'the vault\'s threads still listed');
     });
   });
 
