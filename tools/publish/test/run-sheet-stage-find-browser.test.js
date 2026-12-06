@@ -246,3 +246,70 @@ describe('a session from the record says what it runs on (global constraint: nev
     }
   });
 });
+
+// The Wings' Find and the note bar, back to the prototype (rework L2, L8, L14)
+describe('Find\'s + with no scene chosen, its chips, and the note bar\'s last note', { skip: browserSkip() }, () => {
+  const HARL = 'Characters/NPCs/Harl Brannock.md';
+  const CORVIN = 'Characters/NPCs/Corvin Tash.md';
+  const DOCK = 'Locations/Dock Row.md';
+  const F = `(${PROBE}).find`;
+  async function typeInFind(page, words) {
+    await tap(page, '#findIn');
+    await page.type(words);
+    await page.waitFor(`${F}.q === ${q(words)} && ${F}.busy === false`);
+  }
+  const settled = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.pending === 0 && p.saved === "Saved"; })()`);
+
+  it('+ on a person with no scene chosen opens a scene at their last known place with them in it; no known place, the notice', async () => {
+    const run = await startAt({ record: true });
+    assert.strictEqual(run.model.record.peopleAt[HARL], DOCK, 'the record leaves Harl at Dock Row');
+    assert.ok(!run.model.record.peopleAt[CORVIN], 'and Corvin nowhere');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      assert.strictEqual((await page.evaluate(PROBE)).scenes.sel, null);
+      await typeInFind(page, 'Corvin');
+      await tap(page, `#find [data-hit=${q(CORVIN)}] [data-add]`);
+      await page.waitFor('(document.getElementById("notices").textContent || "").includes("Choose a scene")');
+      assert.strictEqual((await page.evaluate(PROBE)).scenes.sel, null, 'no scene made for him');
+      await page.key('Escape');
+      await typeInFind(page, 'Harl');
+      await tap(page, `#find [data-hit=${q(HARL)}] [data-add]`);
+      await page.waitFor(`!!(${PROBE}).scenes.sel`);
+      await settled(page);
+      const key = (await page.evaluate(PROBE)).scenes.sel;
+      const st = (await getState(run)).state;
+      assert.strictEqual(st.scenes[key].place, DOCK);
+      assert.strictEqual(st.scenes[key].made, 'table');
+      assert.ok(st.scenes[key].people.includes(HARL), q(st.scenes[key]));
+      assert.ok(!st.panels[key], 'nothing put up for the players');
+    });
+  });
+
+  it('a person\'s picture is round and a place\'s square', async () => {
+    const run = await startAt({ record: true });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await typeInFind(page, 'Harl');
+      const r = (p) => page.evaluate(`getComputedStyle(document.querySelector('#find [data-hit=${q(p)}] .pic')).borderRadius`);
+      assert.strictEqual(await r(HARL), '50%');
+      await page.key('Escape');
+      await typeInFind(page, 'Dock');
+      assert.strictEqual(await r(DOCK), '6px');
+    });
+  });
+
+  it('the note bar shows the last note filed beside the box', async () => {
+    const run = await startAt({ record: true });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      assert.strictEqual(await text(page, '#lastNote'), '');
+      await tap(page, '#noteIn');
+      await page.type('The bell rings twice.');
+      await page.key('Enter');
+      await page.waitFor('document.getElementById("lastNote").textContent === "Last: The bell rings twice."');
+      const [boxR, lastR] = [await page.box('#noteIn'), await page.box('#lastNote')];
+      assert.ok(lastR.x >= boxR.x + boxR.width && Math.abs(lastR.y - boxR.y) < boxR.height, `beside the box: ${q([boxR, lastR])}`);
+      assert.strictEqual(await page.evaluate('document.getElementById("noteIn").value'), '', 'the box is ready for the next');
+    });
+  });
+});

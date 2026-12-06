@@ -61,7 +61,7 @@ a { color: var(--lamp); }
 .lab { font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; }
 .fold { min-width: 28px; min-height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-size: 15px; padding: 0; }
 
-/* the left column's tree of folding sections */
+/* the Wings (the left column): its tree of folding sections */
 details.sec { border-top: 1px solid var(--line); padding: 2px 0 6px; }
 details.sec > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; padding: 6px 0; margin: 0; }
 details.sec > summary::-webkit-details-marker { display: none; }
@@ -272,3 +272,8 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 #ov .overlay .ovbad { color: var(--bad); font-size: 12px; }
 #ov .overlay .live { color: #ddd; }
 #ov .overlay .pill.primary { background: var(--lamp); border-color: var(--lamp); color: #1a1208; font-weight: 600; }
+/* == wings == */
+/* the note bar: the box, and beside it the last note filed (the prototype's "Last: <text>") */
+#noteBar { display: flex; align-items: center; gap: 10px; }
+#noteBar #noteIn { flex: 0 1 360px; width: auto; min-width: 160px; }
+#noteBar .last { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

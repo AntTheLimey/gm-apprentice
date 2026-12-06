@@ -612,6 +612,27 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
     });
   });
 
+  // L13 (the prototype's rule): a hub's fold is kept in this browser, with the layout (`stage:layout`), so a reload keeps it
+  it('a hub folded stays folded after a reload, and opens again for good', async () => {
+    const run = await start('snowbound');
+    const hub = run.model.scenes.find((x) => x.hub).hub;
+    const exp = `document.querySelector('[data-hub=${q(hub)}]').getAttribute('aria-expanded')`;
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, `[data-hub=${q(hub)}]`);
+      await page.waitFor(`${exp} === 'false'`);
+      assert.deepStrictEqual(JSON.parse(await page.evaluate('localStorage.getItem("stage:layout")')).hubs, { [hub]: true });
+      assert.deepStrictEqual(await stored(page), ['stage:layout'], 'one key, layout only');
+      await open(page, run);
+      assert.strictEqual(await page.evaluate(exp), 'false', 'still folded after the reload');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).scenes.shut, [hub]);
+      await tap(page, `[data-hub=${q(hub)}]`);
+      await page.waitFor(`${exp} === 'true'`);
+      await open(page, run);
+      assert.strictEqual(await page.evaluate(exp), 'true', 'open after the reload');
+    });
+  });
+
   it('+ on a place makes a scene made at the table, selected', async () => {
     const run = await start('canticle');
     const place = Object.keys(run.model.placeKeys)[0];

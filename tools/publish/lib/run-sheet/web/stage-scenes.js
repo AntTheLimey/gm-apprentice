@@ -20,7 +20,15 @@
   const SH = window.RunSheetShow;
   const esc = P.esc;
   const $ = (s) => document.querySelector(s);
-  const UI = { sel: null, renaming: null, shut: {} };
+  // `shut`: the hubs the GM folded, kept in this browser with the rest of the layout (stage-layout.js's one key,
+  // `stage:layout`, its `hubs` part), so a reload keeps them folded (the prototype's L13, which kept them as `stage:ui:shut`)
+  const LY = () => window.StageLayout;
+  const UI = { sel: null, renaming: null, shut: { ...((LY() && LY().getPart && LY().getPart('hubs')) || {}) } };
+  function toggleHub(hub) {
+    if (UI.shut[hub]) delete UI.shut[hub]; else UI.shut[hub] = true;
+    if (LY() && LY().setPart) LY().setPart('hubs', Object.keys(UI.shut).length ? { ...UI.shut } : null);
+    P.render();
+  }
 
   const M = () => P.model() || {};
   const S = () => P.state() || {};
@@ -266,7 +274,7 @@
     else if (d.go != null) putUp(d.go);
     else if (d.down != null) takeDown(d.down);
     else if (d.rename != null) startRename(d.rename);
-    else if (d.hub != null) { UI.shut[d.hub] = !UI.shut[d.hub]; P.render(); }
+    else if (d.hub != null) toggleHub(d.hub);
   });
   document.addEventListener('click', (e) => {
     if (e.target.closest('#sceneNewGo')) makeFromBox();
@@ -301,7 +309,7 @@
       renderDetail();
     },
     probe() {
-      return { scenes: { sel: UI.sel, renaming: UI.renaming, rows: rows().map((r) => ({ key: r.key, name: nameOf(r.key), made: r.made, up: isUp(r.key), hub: r.hub || null })) } };
+      return { scenes: { sel: UI.sel, renaming: UI.renaming, shut: Object.keys(UI.shut), rows: rows().map((r) => ({ key: r.key, name: nameOf(r.key), made: r.made, up: isUp(r.key), hub: r.hub || null })) } };
     },
   });
   P.selected = () => UI.sel;
