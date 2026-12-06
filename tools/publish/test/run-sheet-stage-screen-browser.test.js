@@ -323,6 +323,18 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
       await choose(page, `${tile(wolves.key)} select[data-planned]`, 'Masked Gilt');
       await stateUntil(run, (s) => s.scenes[wolves.key].people.includes(GILT), 'Gilt back in the Wolves');
 
+      // a scene typed at the table at a new place: its name across the panel being built, never its key (pn-…)
+      await tap(page, '#sceneNew');
+      await page.type('Back alley noodle stand');
+      await tap(page, '#sceneNewGo');
+      const typed = (await stateUntil(run, (s) => (s.improvised || []).some((i) => i.newPlace && i.title === 'Back alley noodle stand'), 'the typed scene'))
+        .improvised.find((i) => i.title === 'Back alley noodle stand');
+      const typedSel = `#panels .gt[data-pending=${q(typed.key)}] .noplace`;
+      await page.waitFor(`!!document.querySelector(${q(typedSel)})`);
+      const typedName = await page.evaluate(`document.querySelector(${q(typedSel)}).textContent`);
+      assert.match(typedName, /^Back alley noodle stand/, 'the typed place\'s name across the panel');
+      assert.ok(!typedName.includes(typed.key), 'never the scene\'s key');
+
       // a click on a panel selects its scene; the badge follows
       await page.waitFor(`!!document.querySelector('${tile(gate.key)} .noplace') || !!document.querySelector(${q(tile(gate.key))})`);
       const g = await page.box(tile(gate.key));

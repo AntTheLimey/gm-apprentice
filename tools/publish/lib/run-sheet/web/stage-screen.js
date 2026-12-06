@@ -199,7 +199,9 @@
       + (pending ? `<button type="button" class="pill" data-gmgo="${esc(key)}" title="Put it up for the players now">▶ Put it up</button>`
         : `<button type="button" class="pill" data-down="${esc(key)}" title="Take it off the players' screen">Take down</button>`);
     const badges = `${sel ? '<span class="badge det">Details below ↓</span>' : ''}${pending ? '<span class="badge pend">Not on their screen yet</span>' : ''}`;
-    const place = g.place ? P.nameOf(g.place) : name;
+    // a place typed tonight is known by its scene key, never by a note: its title, not the key (pn-…)
+    const typed = g.place ? (S().improvised || []).find((x) => x && x.newPlace && x.key === g.place) : null;
+    const place = typed ? typed.title : g.place ? P.nameOf(g.place) : name;
     const faces = fs.map((x) => face(key, x.n, x.kind, x.r)).join('');
     const miss = sel ? plannedMissing(key) : [];
     const planned = miss.length ? `<select class="planned" data-planned="${esc(key)}" aria-label="Add someone the beat plans"><option value="">+ Planned for this beat (${miss.length})</option>${miss.map((x) => `<option value="${esc(x)}">${esc(info(x).name)}</option>`).join('')}</select>` : '';
