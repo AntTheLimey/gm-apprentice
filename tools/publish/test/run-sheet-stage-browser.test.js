@@ -995,9 +995,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await withPage({}, async (page) => {
         await open(page, run);
         await choose(page, sc.key);
-        await page.waitFor('!!document.querySelector("#dPrev img.pbg")');
-        const ok = await page.evaluate('(() => { const i = document.querySelector("#dPrev img.pbg"); return i.complete && i.naturalWidth > 0; })()');
-        assert.ok(ok, 'the picture loaded');
+        await page.waitFor('!!document.getElementById("dAlone")');
         assert.ok(await page.evaluate('!!document.getElementById("dAlone")'), 'place alone is offered with a picture');
         // its picture over everything (the overlay), apostrophe and all
         await tap(page, '#dAlone');

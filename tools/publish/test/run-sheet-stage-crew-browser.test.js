@@ -205,9 +205,8 @@ describe('the crew box (spec 5.1, Group 1 #4)', { skip: browserSkip() }, () => {
       await page.waitFor('!!document.querySelector("#fightStrip")');
       await tap(page, `#scenes [data-sel=${q(tower.key)}]`);
       await page.waitFor(`window.StageScenes.selected() === ${q(tower.key)} && !!document.querySelector("#dCrew")`);
-      // the Bell Tower's picture fills the preview at its own shape once it loads, and the crew row drops ~840px with it:
-      // a click aimed before that landed on whatever moved under it (1 run in 15). Aim once the picture is in.
-      await page.waitFor('(() => { const i = document.querySelector("#dPrev img.pbg"); return !!(i && i.complete && i.naturalWidth > 0); })()');
+      // the Bell Tower's pictures can move the crew row as they load: aim once every picture in the details is in
+      await page.waitFor('Array.from(document.querySelectorAll("#detail img")).every((i) => i.complete)');
       // a scene down: the crew row plans them for it, Ada in the fight and Ben out of it
       await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
       await settled(page);
