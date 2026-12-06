@@ -59,7 +59,7 @@ If the last session stopped part-way through a scene, play opens on that scene a
 
 ## The run sheet
 
-`gma table <vault>` opens the run sheet on your computer, at the address it prints (for example `http://127.0.0.1:PORT/`). There is one run sheet page, with or without a Plan.
+`gma table <vault>` opens the run sheet on your computer, at the address it prints (for example `http://127.0.0.1:PORT/`). There is one run sheet page, with or without a Plan. With `gma table <vault> --lan`, another computer on your home network (a co-GM's laptop) opens the same page at the network address it also prints.
 
 On the run sheet a scene is a package: a place, the people, the things and the pictures you gather for it. You choose a scene before the players see it, press ▶ to show it and ■ to take it down. Find searches the whole vault, Preview shows a scene as the players will see it, Read goes through a prepared scene beat by beat, and a fight starts from a scene with exactly the people on it. Type a name to make a new scene on the spot. Keeper pictures are never offered to the players' screen, and something flashed up for a moment doesn't count as shown.
 

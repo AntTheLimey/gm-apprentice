@@ -105,4 +105,4 @@ function createPlayersDoor({ innerPort, port = 0, host = '0.0.0.0', addresses = 
   };
 }
 
-module.exports = { createPlayersDoor, passes };
+module.exports = { createPlayersDoor, passes, lanAddresses };

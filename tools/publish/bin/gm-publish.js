@@ -33,7 +33,7 @@ Usage:
   gm-apprentice-publish init [target-dir]    Scaffold a new site
   gm-apprentice-publish build [options]      Build the site (--site player|gm)
   gm-apprentice-publish serve [options]      Serve a built site to the home network (--site gm|player)
-  gm-apprentice-publish table <vault> [options]  Run tonight's session from the run sheet (this computer only)
+  gm-apprentice-publish table <vault> [options]  Run tonight's session from the run sheet (this computer, or --lan)
   gm-apprentice-publish inbox <cmd> [args]   Change-request queue (used by the loop)
   gm-apprentice-publish flush [options]      Write players' current KV live-state back into the vault sheets
   gm-apprentice-publish sheet show [options] Print one PC's sheet (--player-safe shows only what players see)
@@ -559,11 +559,11 @@ One server per site: starting another reports the one already running.
   --help, -h         Show this help
 `,
   table: `
-gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--party <pc>]... [--file-log <json>] [--threads-cmd <json>] [--weapons <file>] [--no-open]
+gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--lan] [--party <pc>]... [--file-log <json>] [--threads-cmd <json>] [--weapons <file>] [--no-open]
 gm-apprentice-publish table <vault> --pick [--json] [--session <name>] [--port <n>]
 
 Runs tonight's session from the run sheet: a live page on this computer only
-(127.0.0.1), with the session's Plan, a record of play kept in
+(127.0.0.1, or the home network with --lan), with the session's Plan, a record of play kept in
 _meta/table/<session>.json, and the Table Log written as play happens. It runs
 until you stop it (Ctrl+C), which saves the state first. A session with no Table
 Log note gets one on the first thing that happens at the table, through the
@@ -579,6 +579,10 @@ first (stopped after 20 s); a flush that fails does not stop the sheet.
                      first one open for play, in story order
   --port <n>         The port on 127.0.0.1 (default 4322). A busy port is an error
                      that names what holds it
+  --lan              Also serve the run sheet to the home network, so another
+                     computer there opens it at the address printed at start
+                     (http://<this machine's address>:<port>/). Anyone on the
+                     network can open it: use it on a network you trust
   --party <pc>       A PC note's vault path; repeat it for each PC. A JSON array
                      of paths, or a .json file holding one, also works
   --file-log <json>  The command that files the session's Table Log, as a JSON
@@ -1100,7 +1104,7 @@ if (command === 'table') {
   }
   const parsed = parseSubcommandArgs(
     args.slice(2),
-    { '--no-open': 'noOpen', '--pick': 'pick', '--json': 'json' },
+    { '--no-open': 'noOpen', '--pick': 'pick', '--json': 'json', '--lan': 'lan' },
     { '--session': 'session', '--port': 'port', '--file-log': 'fileLog', '--threads-cmd': 'threadsCmd', '--weapons': 'weapons' },
     { '--party': 'party' },
   );
@@ -1154,6 +1158,7 @@ if (command === 'table') {
     party: given.party,
     pick: !!parsed.flags.pick,
     json: !!parsed.flags.json,
+    lan: !!parsed.flags.lan,
     fileLog,
     threadsCmd,
     ...(parsed.flags.weapons ? { weaponsFile: parsed.flags.weapons } : {}),
