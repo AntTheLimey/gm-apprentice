@@ -67,7 +67,7 @@ const OVER_WHY = {
 // forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
 // `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
 // Keeper's plate and is never put up, picked or offered. Without it nothing is held back on that count.
-function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture, groupKeys, neverShow = [], cover = null } = {}) {
+function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture, groupKeys, neverShow = [], cover = null, map = false } = {}) {
   // A picture path as one vault-relative identity, or null: `./` and `..` folded, an escape or a backslash refused, and
   // with `picture` (the index's resolver) the file found there, else null.
   const canonicalPicture = (raw) => {
@@ -444,6 +444,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     ...(coverPic && coverPic.ok ? { cover: picOf(coverPic.pic) } : {}),
     ...(rem && typeof rem.text === 'string' && rem.text ? { reminder: { text: rem.text } } : {}),
     ...(over && over.ok ? { overlay: { pic: picOf(over.pic), caption: over.caption } } : {}),
+    // the Map over everything (vault.run_sheet.map): only a flag; the page asks /players/map, which serves only their copy
+    ...(map === true && st.mapUp === true ? { map: true } : {}),
   };
 
   // The running fight's order as the players know it (decision 7): ticked rows only, in the GM's order.
