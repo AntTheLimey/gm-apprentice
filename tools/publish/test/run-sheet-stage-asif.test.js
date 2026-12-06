@@ -203,7 +203,13 @@ describe('POST /api/stage/asif', () => {
     assert.equal(g.key, GATE);
     assert.equal(g.place, 'Locations/The Gate.md');
     assert.ok(g.people.includes('Characters/NPCs/Brother Ash.md'), JSON.stringify(g));
-    assert.deepEqual(Object.keys(g).sort(), ['fight', 'key', 'party', 'pcs', 'people', 'pictured', 'place']);
+    assert.deepEqual(Object.keys(g).sort(), ['fight', 'key', 'party', 'pcs', 'people', 'pictured', 'place', 'tiles']);
+    // the note behind each face the players' panel draws, one for one with the view's faces (the Stage's × and ⤢ go on them)
+    const p = r.json.view.panels[r.json.at];
+    assert.equal(g.tiles.pcs.length, p.pcs.length);
+    assert.equal(g.tiles.party.length, (p.party || []).length);
+    assert.equal(g.tiles.people.length, p.people.length);
+    assert.ok(g.tiles.people.includes('Characters/NPCs/Brother Ash.md'), JSON.stringify(g.tiles));
     assert.ok(!('gm' in r.json.view));
   });
 
