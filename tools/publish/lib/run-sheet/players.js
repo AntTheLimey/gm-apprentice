@@ -64,7 +64,8 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     const asked = raw.includes('/') && !norm.includes('/') ? `./${norm}` : norm;
     return typeof picture === 'function' ? (picture(asked) || null) : norm;
   };
-  const isKeeper = (p) => Boolean(keeper && typeof keeper.has === 'function' && keeper.has(p));
+  // a Keeper plate, or a disguise's true face (shown only by its Unmask, `person` below), is never put up as a picture
+  const isKeeper = (p) => Boolean(keeper && typeof keeper.has === 'function' && (keeper.has(p) || (typeof keeper.truth === 'function' && keeper.truth(p))));
   const st = state || {};
   const words = withheldWords || model.withheldWords || {};
   const personWord = String(words.person || '');
