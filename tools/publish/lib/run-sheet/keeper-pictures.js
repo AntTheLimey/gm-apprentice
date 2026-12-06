@@ -30,7 +30,8 @@ const lc = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
 const MD_IMAGE = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
-const HTML_IMAGE = /<img\b[^>]*?\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+// `src` as a whole attribute name (never the tail of `data-src`), its value quoted or bare
+const HTML_IMAGE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 // The picture names a text embeds, in every syntax a note is read in: `![[wikilink]]`, `![alt](path)` and `<img src>`.
 // A web address is no vault picture.
 // The files an embed in note `from` names, as the index's identities (notes.js `picturesFor`: by vault path, by path
@@ -52,7 +53,7 @@ function pictureRefs(text) {
     out.push(r);
   };
   for (const m of src.matchAll(MD_IMAGE)) local(m[1]);
-  for (const m of src.matchAll(HTML_IMAGE)) local(m[1] || m[2]);
+  for (const m of src.matchAll(HTML_IMAGE)) local(m[1] || m[2] || m[3]);
   return out.filter((n) => PICTURE.test(n));
 }
 

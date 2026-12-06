@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildIndex } = require('../lib/run-sheet/notes');
-const { keeperPictures } = require('../lib/run-sheet/keeper-pictures');
+const { keeperPictures, pictureRefs } = require('../lib/run-sheet/keeper-pictures');
 const { makePng } = require('./helpers/make-png');
 
 const made = [];
@@ -84,6 +84,10 @@ describe('keeperPictures', () => {
   });
   it('reads markdown images and img tags as embeds, in notes and maps alike', () => {
     for (const n of ['md-img', 'html-img', 'map-md']) assert.ok(k.has(pic(n)), n);
+  });
+  it('an img tag is read by its own src, never a data-src before it, quoted or not', () => {
+    assert.deepEqual(pictureRefs('<img data-src="thumb.png" src="north-map.png">'), ['north-map.png']);
+    assert.deepEqual(pictureRefs("<img alt='x' src='a.png'> <img src=b.png width=4>"), ['a.png', 'b.png']);
   });
   it('an offered picture is freed from the GM-paper hold only, never from a Keeper map\'s', () => {
     const idx = buildIndex(vault());
