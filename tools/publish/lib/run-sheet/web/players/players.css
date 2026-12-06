@@ -19,6 +19,11 @@ body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflo
   --face: 88px; --name: 20px; }
 .mon.none { display: flex; align-items: center; justify-content: center; }
 .empty { font: 600 48px var(--display); color: var(--soft); text-align: center; }
+/* nothing up, with the campaign's picture: the picture full-bleed, the name over a dark foot so it reads on any picture */
+.mon.none.cover { position: relative; margin: -12px; height: calc(100% + 24px); overflow: hidden; align-items: flex-end; justify-content: flex-start; }
+.mon.none.cover .cov { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mon.none.cover::after { content: ""; position: absolute; inset: 45% 0 0; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .85)); }
+.mon.none.cover .empty { position: relative; z-index: 1; padding: 0 64px 56px; font-size: 72px; color: #fff; text-align: left; text-shadow: 0 2px 12px rgba(0, 0, 0, .8); }
 .mon.n1 { --face: 200px; --name: 36px; grid-template-columns: minmax(0, 1fr); }
 .mon.n2 { --face: 170px; --name: 30px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mon.n4 { --face: 132px; --name: 25px; grid-template-columns: repeat(2, minmax(0, 1fr)); }

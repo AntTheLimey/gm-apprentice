@@ -67,7 +67,7 @@ const OVER_WHY = {
 // forPlayers(model, state, { withheldWords, campaign, picId, keeper }) -> PlayersView
 // `keeper`: `keeperPictures(...)` (keeper-pictures.js), built once per index by the server; a picture it holds is the
 // Keeper's plate and is never put up, picked or offered. Without it nothing is held back on that count.
-function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture, groupKeys, neverShow = [] } = {}) {
+function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture, groupKeys, neverShow = [], cover = null } = {}) {
   // A picture path as one vault-relative identity, or null: `./` and `..` folded, an escape or a backslash refused, and
   // with `picture` (the index's resolver) the file found there, else null.
   const canonicalPicture = (raw) => {
@@ -435,8 +435,13 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     ? ((model.endOfNight && Array.isArray(model.endOfNight.reminders) ? model.endOfNight.reminders : []).find((r) => r && r.id === st.reminder.id) || null) : null;
   // Show over everything (the overlay): the one picture over every panel, its public picture id and caption only
   const over = st.overlay ? overlayOf(st.overlay) : null;
+  // The campaign's picture (player_site.theme.campaign_image) behind the campaign's name while nothing is up: by the
+  // overlay's picture guards, as a picture asked for with no note (no Keeper plate, no disguise's true face, no `_meta`
+  // picture, no never-show word in its file name, none with no Keeper set); refused, the plain card as before
+  const coverPic = !panels.length && typeof cover === 'string' && cover ? overlayOf({ pic: cover }) : null;
   return {
     campaign: String(campaign || model.campaign || ''), layout: layoutOf(panels.length), panels,
+    ...(coverPic && coverPic.ok ? { cover: picOf(coverPic.pic) } : {}),
     ...(rem && typeof rem.text === 'string' && rem.text ? { reminder: { text: rem.text } } : {}),
     ...(over && over.ok ? { overlay: { pic: picOf(over.pic), caption: over.caption } } : {}),
   };
