@@ -801,6 +801,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   function playersNames(m, name) {
     const real = m ? mapFileOf(vaultRoot, m.players, fs) : null;
     if (!real) return false;
+    // the players' copy set to the GM's own file: nothing is the players' to see, so nothing syncs (review r4)
+    if (m.gm && mapFileOf(vaultRoot, m.gm, fs) === real) return false;
     const mtime = fs.statSync(real).mtimeMs;
     if (mapSync.file !== real || mapSync.mtime !== mtime) Object.assign(mapSync, { file: real, mtime, text: fs.readFileSync(real, 'utf8') });
     return namesWhole(mapSync.text, name);

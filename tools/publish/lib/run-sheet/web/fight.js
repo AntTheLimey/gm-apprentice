@@ -90,6 +90,8 @@
     const of = new Set(lair.of || []);
     for (const r of f.rows) if (r.lair && r.kind !== 'lair') of.add(r.id);
     lair.of = [...of];
+    // Out only for want of an owner (its last one removed on its turn): a new owner brings it back (review r4)
+    if (lair.ownerless && lair.of.length) { lair.out = false; delete lair.ownerless; }
   }
 
   // Thresholds lit by this row (decision 20): logged once per threshold and row.
@@ -1379,7 +1381,7 @@
         if (!f.rows.some((x) => x.lair && x.kind !== 'lair')) {
           // holding the turn it stays (the turn must stand on a row) but is Out, so Next never comes back to it (review r3)
           if (f.turn !== lair.id) f.rows = f.rows.filter((x) => x !== lair);
-          else lair.out = true;
+          else { lair.out = true; lair.ownerless = true; }
         }
       }
       say(s, f, at, `${label} is taken out of the fight: added by mistake.`);

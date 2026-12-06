@@ -203,7 +203,10 @@
     if (!m || !m.camera || !m.controls || typeof m.mode !== 'function') return null;
     try {
       const flying = m.controls.enabled === false;
-      const cam = flying && held ? held : { pos: r3(m.camera.position), target: r3(m.controls.target) };
+      // mid-flight with nothing sent yet (Show the players pressed during a flight): send nothing until it lands, so the
+      // first view never traces a flight toward a GM-only system (review r4)
+      if (flying && !held) return null;
+      const cam = flying ? held : { pos: r3(m.camera.position), target: r3(m.controls.target) };
       const v = { mode: m.mode(), current: typeof m.current === 'function' ? m.current() : null, pos: cam.pos, target: cam.target, pick: pickNow, crew: crewN };
       if (typeof m.camera.fov === 'number') v.fov = Math.round(m.camera.fov * 100) / 100;
       if (follow) v.follow = true;

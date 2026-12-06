@@ -702,6 +702,11 @@ describe('the fight in the state', () => {
       s = next(s);
       assert.notEqual(s.fight.turn, lair.id, 'Next never comes back to an ownerless Lair');
     }
+    // review r4: a new owner joining brings the Lair back
+    s = join(s, { cast: WOLF });
+    const back = s.fight.rows.find((r) => r.kind === 'lair');
+    assert.ok(back.of.length > 0, 'the new wolf owns it');
+    assert.equal(back.out, false, 'and it is back in');
   });
 
   // The GM's fight (2026-12-06): a row added by mistake had only Out. The × takes a foe or ally out whole.
