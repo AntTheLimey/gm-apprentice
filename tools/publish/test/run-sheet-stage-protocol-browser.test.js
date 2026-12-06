@@ -195,7 +195,7 @@ describe('the Stage: protocol probe, record notice, hello settings', { skip: bro
   it('a hello carrying side colours restyles the order', async () => {
     const run = await startCoc();
     await withPage({}, async (page) => {
-      await page.colorScheme('light');
+      // the RunSheet is dark by default (the prototype's palette), whatever the machine's setting: the dark sets apply
       await open(page, run);
       await tap(page, `#scenes [data-sel=${q(run.key)}]`);
       await page.waitFor('!!document.querySelector("#detail .dhead")');
@@ -207,12 +207,15 @@ describe('the Stage: protocol probe, record notice, hello settings', { skip: bro
       const p = await until(page, 'p.stageFight && p.stageFight.fighting && p.fight');
       const row = p.fight.rows.find((r) => r.side === 'pc');
       const bar = () => page.evaluate(`getComputedStyle(document.querySelector('[data-frow="${row.id}"]')).borderLeftColor`);
-      assert.strictEqual(await bar(), 'rgb(44, 119, 57)', 'Pens: the party is green');
+      assert.strictEqual(await bar(), 'rgb(111, 207, 127)', 'Pens, dark: the party is green (#6fcf7f)');
       // the event stream is cut; the vault's setting changes while it is down (no event is sent to anyone); it comes back
       run.server.closeAllConnections();
       applyChanges(run.vault, [{ op: 'set', name: 'vault.run_sheet.side_colours', value: 'colour_blind' }]);
-      await page.waitFor(`getComputedStyle(document.querySelector('[data-frow="${row.id}"]')).borderLeftColor === 'rgb(0, 108, 169)'`, 20000);
+      await page.waitFor(`getComputedStyle(document.querySelector('[data-frow="${row.id}"]')).borderLeftColor === 'rgb(86, 180, 233)'`, 20000);
       assert.deepStrictEqual(await page.evaluate('window.StagePage.settings().sideColours.preset'), 'colour_blind');
+      // the light look takes the same choice's light set (Colour-blind safe's PC, #006ca9)
+      await page.evaluate('document.documentElement.setAttribute("data-theme", "light")');
+      await page.waitFor(`getComputedStyle(document.querySelector('[data-frow="${row.id}"]')).borderLeftColor === 'rgb(0, 108, 169)'`);
       assert.deepStrictEqual((await until(page, 'true')).errors, []);
     });
   });
