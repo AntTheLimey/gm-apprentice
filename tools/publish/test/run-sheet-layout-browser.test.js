@@ -647,7 +647,9 @@ const chipsOf = (page, id) => page.evaluate(`(() => { const o = document.querySe
   const sel = '#side ol.to > li[data-frow="${id}"] .chip, [data-row2="${id}"] .chip';
   return Array.from(document.querySelectorAll(sel), (c) => { const r = c.getBoundingClientRect();
     return { t: c.textContent, seen: r.width > 0 && r.left >= o.left - 0.5 && r.right <= o.right + 0.5 }; }); })()`);
-const chipSel = (id) => `#side ol.to > li[data-frow="${id}"] .chip[data-fun], [data-row2="${id}"] .chip[data-fun]`;
+// the first chip the GM can see: where the statuses do not fit on the row (a wider font: Linux at 1449), the row's own
+// chips are hidden and the second line names them all
+const chipSel = (id) => `#side ol.to > li[data-frow="${id}"] .chip[data-fun]:not([hidden]), [data-row2="${id}"] .chip[data-fun]:not([hidden])`;
 
 describe('10, fix round 1', { skip: browserSkip() }, () => {
   // changed on purpose by the final review (for the GM's eye): statuses that do not fit go on the row's second line
