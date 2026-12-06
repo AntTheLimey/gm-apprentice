@@ -261,6 +261,11 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .gml .head { position: absolute; inset: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px; background: linear-gradient(#000c, #0000); z-index: 2; }
 .gml .nm { flex: 1; min-width: 0; font: 700 15px var(--display); text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
 .gml .nmin { flex: 1; min-width: 80px; font: 700 15px var(--display); background: #000a; color: #fff; border: 1px solid var(--lamp); border-radius: 4px; padding: 1px 4px; }
+/* the players' screen already prints each panel's name along its bottom, and its PC faces sit top left: the GM's head
+   keeps to the top right (its name, small and still a click to rename, then badges and pills), clear of the faces */
+.gml .head { justify-content: flex-end; background: none; }
+.gml .head .nm { flex: 0 1 auto; max-width: 40%; font-size: 13px; background: #000a; border-radius: 4px; padding: 1px 6px; }
+.gml .head .badge, .gml .head .pill { box-shadow: 0 1px 4px #000a; }
 .gml .badge { font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .06em; background: var(--lamp); color: #1a1208; border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
 .gml .badge.fgt { background: var(--live); color: #fff; }
 .gml .ptn { font: 600 11px var(--mono); color: #1a1208; background: #e9b27f; border-radius: 4px; padding: 1px 5px; }
