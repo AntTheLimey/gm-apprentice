@@ -201,7 +201,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { ...guardsOf(model), picId });
+      view = buildPlayers(model, store.get().state, { ...guardsOf(model), picId, map: Boolean(mapNow()) });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -1224,6 +1224,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     // --- the players' half: their page, their view, their stream, their pictures. Nothing else. ---
     { method: 'GET', path: '/players', handle: (req, res) => playersFiles({ method: 'GET', url: '/players.html' }, res) },
     // listed before `/players/`, which would take it otherwise
+    // the players' copy of the Map, and nothing else: the one path the vault names, never one the request names
+    { method: 'GET', path: '/players/map', handle: (req, res) => sendMap(res, 'players') },
     { method: 'GET', prefix: '/players/pic/', handle: (req, res, u) => playersPicture(res, u.raw.slice('/players/pic/'.length)) },
     { method: 'GET', prefix: '/players/', handle: (req, res, u) => playersFiles({ method: 'GET', url: u.raw.slice('/players'.length) }, res) },
     {

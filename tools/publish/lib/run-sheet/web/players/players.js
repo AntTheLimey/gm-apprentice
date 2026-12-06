@@ -1,6 +1,7 @@
 'use strict';
 // The players' page (plan 5b Task 7). It GETs the players' view, keeps an event stream open for the next
-// one, and draws each with render.js. It holds no GM data and no dice, and asks for no other route.
+// one, and draws each with render.js. It holds no GM data and no dice, and asks for no other route (but the Map's
+// own frame, /players/map, while the GM has it up).
 // `?probe=1` writes what it measured to `document.body.dataset.probe` (the tests read it).
 (function () {
   const R = window.RunSheetPlayersRender;
@@ -33,6 +34,8 @@
       orderMinPx: orderMinPx == null ? null : Math.round(orderMinPx * 10) / 10,
       // the picture over everything (Show over everything), and its caption
       overlay: document.querySelector('.ovl') ? { caption: (document.querySelector('.ovl .ovc') || {}).textContent || null } : null,
+      // the Map over everything
+      map: Boolean(mapBox && !mapBox.hidden),
       errors,
     });
   }
@@ -49,9 +52,25 @@
     }
   }
 
+  // The Map over everything (view.map, the GM's Show the players): their copy of it (/players/map) in a frame of its own
+  // beside the screen, so a redraw of the panels never reloads it; loaded the first time it goes up and kept, hidden, after.
+  let mapBox = null;
+  function drawMap(v) {
+    const up = Boolean(v && v.map === true);
+    if (up && !mapBox) {
+      mapBox = document.createElement('div');
+      mapBox.className = 'mapup';
+      mapBox.id = 'mapUp';
+      mapBox.innerHTML = '<iframe id="mapFrame" title="Map" src="/players/map"></iframe>';
+      document.body.append(mapBox);
+    }
+    if (mapBox) mapBox.hidden = !up;
+  }
+
   function draw(next) {
     view = next;
     screen.innerHTML = R.renderPlayers(view);
+    drawMap(view);
     fit();
     if (view && view.campaign) document.title = `${view.campaign} - players' screen`;
     if (probing) measure();

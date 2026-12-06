@@ -120,3 +120,56 @@ describe('the Map routes', () => {
     assert.match(r.text, /data-map="players"/);
   });
 });
+
+describe('Show the players: the players\' route and the mapUp action', () => {
+  const RS = require('../lib/run-sheet/web/state.js');
+  const send = async (run, actions) => {
+    const st = (await req(run.port, 'GET', '/api/state')).json;
+    const r = await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: actions.map((a, i) => ({ id: `t-${Date.now()}-${i}`, ...a })) } });
+    assert.strictEqual(r.status, 200, r.text);
+  };
+
+  it('mapUp puts it up and takes it down; an older state reads as down', () => {
+    let s = RS.emptyState({});
+    assert.strictEqual(s.mapUp, false);
+    s = RS.reduce(s, { type: 'mapUp', up: true }, '2026-12-06T12:00:00Z');
+    assert.strictEqual(s.mapUp, true);
+    s = RS.reduce(s, { type: 'mapUp', up: 'yes' }, '2026-12-06T12:00:01Z');
+    assert.strictEqual(s.mapUp, false, 'only true puts it up');
+    const old = RS.emptyState({});
+    delete old.mapUp;
+    assert.strictEqual(RS.upgrade(old, RS.emptyState({})).mapUp, false);
+  });
+
+  it('the players\' route serves their copy only, never the GM\'s, and no path a request names', async () => {
+    const run = await start(vaultWith(BOTH));
+    const r = await req(run.port, 'GET', '/players/map');
+    assert.strictEqual(r.status, 200);
+    assert.match(r.text, /data-map="players"/);
+    assert.doesNotMatch(r.text, /Secret Base/);
+    for (const url of ['/players/map?f=gm-map.html', '/players/map/../../map/gm', '/players/map/%2e%2e/gm', `/players/${DIR}/gm-map.html`, '/players/../map/gm',
+      '/players/%2e%2e/_meta/tooling/map/gm-map.html', '/players/map/gm', '/players/gm-map.html']) {
+      const x = await req(run.port, 'GET', url);
+      assert.doesNotMatch(x.text, /data-map="gm"|Secret Base/, `${url} gave the GM's map`);
+    }
+    // a vault whose players' path climbs out serves nothing
+    const run2 = await start(vaultWith({ players: '../../etc/passwd.html', gm: `${DIR}/gm-map.html` }));
+    assert.strictEqual((await req(run2.port, 'GET', '/players/map')).status, 404);
+    // ... nor does one that names the vault settings file
+    const run3 = await start(vaultWith({ players: '_meta/vault-config.yaml' }));
+    assert.strictEqual((await req(run3.port, 'GET', '/players/map')).status, 404);
+  });
+
+  it('the players\' view says map only while it is up and the vault names one', async () => {
+    const run = await start(vaultWith(BOTH));
+    assert.strictEqual((await req(run.port, 'GET', '/api/players/view')).json.map, undefined);
+    await send(run, [{ type: 'mapUp', up: true }]);
+    assert.strictEqual((await req(run.port, 'GET', '/api/players/view')).json.map, true);
+    await send(run, [{ type: 'mapUp', up: false }]);
+    assert.strictEqual((await req(run.port, 'GET', '/api/players/view')).json.map, undefined);
+    // up in the state, but no Map in the vault: nothing goes up
+    const bare = await start(vaultWith(null));
+    await send(bare, [{ type: 'mapUp', up: true }]);
+    assert.strictEqual((await req(bare.port, 'GET', '/api/players/view')).json.map, undefined);
+  });
+});

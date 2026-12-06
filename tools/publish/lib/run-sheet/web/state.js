@@ -39,6 +39,8 @@
       pins: [],
       // the one picture over everything on the players' screen ({ pic, note }, show.js overlay), or null
       overlay: null,
+      // the Map (vault.run_sheet.map) up over everything on the players' screen: their copy of it, until the GM takes it down
+      mapUp: false,
       // the notes whose rows the players saw by name in a fight that has ended (final review, ledger 86): a foe
       // starts seen from it, never an inferred ally (re-review)
       seenEver: {},
@@ -552,6 +554,9 @@
     },
   };
   Object.assign(HANDLERS, Fight.FIGHT_HANDLERS, Show.SHOW_HANDLERS, Stage.STAGE_HANDLERS);
+  // Show the players the Map, or take it down (stage-map.js): only ever their copy, which players.js lets up only while the
+  // vault names one. Leaving the GM's Map mode leaves it up.
+  HANDLERS.mapUp = (s, a) => { s.mapUp = a.up === true; };
   // Fight where nobody stands (`panel: { group, place }`): the place goes up as its own panel in the same step as the start,
   // and only when the start is accepted (a losing start or a stale tab's puts nothing up) and the panel is neither up nor
   // switched off as it stands now (show.js fightMayOpen: off means off)

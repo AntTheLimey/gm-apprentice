@@ -334,3 +334,11 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .mapview { height: calc(100vh - var(--toph) - var(--noteh, 0px)); position: relative; background: #000; }
 .mapview[hidden] { display: none; }
 .mapview iframe { display: block; width: 100%; height: 100%; border: 0; }
+.mapview .mapbar { position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; align-items: center; padding: 4px 6px 4px 10px; border-radius: 8px; background: #000b; }
+.mapview .mapbar .live { color: #ddd; }
+.mapview .mapbar .pill.primary { background: var(--lamp); border-color: var(--lamp); color: #1a1208; font-weight: 600; }
+.mapview .mapbar .pill.on { border-color: var(--live); color: var(--live); }
+.stagetop { position: relative; }
+.stagetop > .maplive { position: absolute; top: 0; right: 0; z-index: 2; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--live); }
+.stagetop > .maplive[hidden] { display: none; }
+.stagetop > .maplive .lk { background: none; border: 0; padding: 0; font: inherit; color: var(--lamp); cursor: pointer; text-decoration: underline; }
