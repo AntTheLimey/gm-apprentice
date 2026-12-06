@@ -689,6 +689,21 @@ describe('the fight in the state', () => {
     assert.doesNotMatch(require('../lib/run-sheet/record').tableLogBody(model, s, { linkFor: (p) => `[[${p}]]` }), /Bouncer/);
   });
 
+  // review r3: the Lair's last owner removed on the Lair's own turn left a Lair that took a turn every round
+  it('fightRemove of the Lair\'s last owner on the Lair\'s turn leaves no ghost Lair turn', () => {
+    let s = gateFight();
+    s = F(s, { type: 'fightRemove', row: row(s, WOLF, 3).id });
+    s = F(s, { type: 'fightRemove', row: row(s, WOLF, 2).id });
+    s = next(s);
+    const lair = s.fight.rows.find((r) => r.kind === 'lair');
+    assert.equal(s.fight.turn, lair.id, 'the Lair row on 20 goes first');
+    s = F(s, { type: 'fightRemove', row: row(s, WOLF, 1).id });
+    for (let i = 0; i < 6; i++) {
+      s = next(s);
+      assert.notEqual(s.fight.turn, lair.id, 'Next never comes back to an ownerless Lair');
+    }
+  });
+
   // The GM's fight (2026-12-06): a row added by mistake had only Out. The × takes a foe or ally out whole.
   it('fightRemove takes a foe added by mistake out of the fight whole; never a PC, never the row whose turn it is', () => {
     let s = gateFight();

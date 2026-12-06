@@ -1376,7 +1376,11 @@
       if (lair) {
         lair.of = (lair.of || []).filter((id) => id !== r.id);
         // its last owner gone, the Lair row goes too (never while it holds the turn)
-        if (!f.rows.some((x) => x.lair && x.kind !== 'lair') && f.turn !== lair.id) f.rows = f.rows.filter((x) => x !== lair);
+        if (!f.rows.some((x) => x.lair && x.kind !== 'lair')) {
+          // holding the turn it stays (the turn must stand on a row) but is Out, so Next never comes back to it (review r3)
+          if (f.turn !== lair.id) f.rows = f.rows.filter((x) => x !== lair);
+          else lair.out = true;
+        }
       }
       say(s, f, at, `${label} is taken out of the fight: added by mistake.`);
     }),

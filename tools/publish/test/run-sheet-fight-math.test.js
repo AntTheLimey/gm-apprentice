@@ -324,6 +324,23 @@ test('a named NPC starts where the last fight left him; a creature starts fresh'
   assert.deepEqual(w.conds, []);
 });
 
+// review r3: "+1" on a named NPC made a full-HP copy that kept the note's last fight (Out, Prone, exhaustion)
+test('a +1 copy of a named NPC is a fresh body: none of the note\'s last fight', () => {
+  const old = { id: 'f1', ended: true, rows: [{ note: 'NPCs/Gilt.md', kind: 'foe', copy: 1, hp: 0, max: 50, conds: ['Prone'], exhaustion: 2 }] };
+  const state = { ...here, fights: [old] };
+  const r = M.rowsForFight({ model, derived: derivedOf(), state, beatKey: 'b1', idBase: 'a' });
+  const g = r.rows.find((x) => x.note === 'NPCs/Gilt.md');
+  assert.deepEqual(g.conds, ['Prone'], 'the original carries his last fight, as before');
+  const fight = { id: 'f2', rows: r.rows };
+  const j = M.joinRows({ model, derived: derivedOf(), state: { ...state, fights: [old, fight] }, fight, add: { more: 'NPCs/Gilt.md', from: g.id }, idBase: 'c' });
+  assert.equal(j.rows.length, 1);
+  const c = j.rows[0];
+  assert.equal(c.copy, 2);
+  assert.deepEqual(c.conds, []);
+  assert.equal(c.exhaustion, 0);
+  assert.equal(c.out, false);
+});
+
 test('shownEver starts a row seen', () => {
   const r = M.rowsForFight({ model, derived: derivedOf(), state: { ...here, shownEver: { 'Creatures/Wyrm.md': '2026-11-20T20:00:00Z' } }, beatKey: 'b1', idBase: 'a' });
   assert.equal(r.rows.find((x) => x.note === 'Creatures/Wyrm.md').seen, true);

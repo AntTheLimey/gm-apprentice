@@ -745,7 +745,8 @@
         // a carried MP, SAN or FP (the reader's `mpNow`, `sanNow`, `fpNow`)
         startPools(sys, { mp: foe.mpNow, san: foe.sanNow, fp: foe.fpNow });
       }
-    } else if (type === 'npc') {
+    } else if (type === 'npc' && !(over && over.copy > 1)) {
+      // a numbered copy ("+1") is a fresh body with the clicked row's figures: never the note's last fight (review r3)
       const last = ctx.lastFightRow(foe.note);
       if (last) {
         hp = num(last.hp);
