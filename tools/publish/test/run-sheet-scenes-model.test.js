@@ -167,6 +167,30 @@ describe('model.scenes', () => {
     assert.strictEqual(m.scenes[m.scenes.length - 1], un);
   });
 
+  it("a carried-over scene's people include its own NPCs list, with counts, beside its entities and hidden", () => {
+    const dir = copy();
+    write(dir, `${SCENES}/Unplayed.md`, `---
+type: scene
+chapter: "[[Chapter 1]]"
+status: planned
+entities: ["[[Brother Ash]]"]
+hidden: ["[[Brother Ash]]"]
+---
+
+**Situation:** A scene nobody has used yet.
+
+## NPCs
+- **[[Frost Wolf]] (2):** guarding the door
+- **[[Brother Ash]]:** asleep
+`);
+    const un = sheet(dir).scenes.find((s) => s.sceneNote === `${SCENES}/Unplayed.md`);
+    const wolf = un.people.find((p) => /Frost Wolf/.test(p.note || ''));
+    assert.ok(wolf, JSON.stringify(un.people));
+    assert.strictEqual(wolf.count, 2);
+    assert.strictEqual(un.people.filter((p) => /Brother Ash/.test(p.note || '')).length, 1);
+    assert.ok(un.hidden.some((h) => /Brother Ash/.test(h)));
+  });
+
   it('a played scene note is not carried over', () => {
     const dir = copy();
     const p = path.join(dir, SCENES, 'Unplayed.md');

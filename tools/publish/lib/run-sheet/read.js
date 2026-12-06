@@ -1023,7 +1023,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
           made: low(nfm.made_at) === 'table' ? 'table' : 'prep',
           hub: null,
           contingency: false,
-          people: pk.people,
+          // the note's own NPCs list read as a beat's who (with its counts) first, then its package's people
+          people: uniqBy([...((nb && nb.beat.who) || []).map((w) => personOf(w.note, w.name, w.count || 1)), ...pk.people], (p) => p.note || p.name),
           hidden: pk.hidden,
           things: pk.things,
           maps: pk.maps,
