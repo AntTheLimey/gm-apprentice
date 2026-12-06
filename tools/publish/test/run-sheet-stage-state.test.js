@@ -686,3 +686,27 @@ describe('putting a scene up never moves a PC the fight holds', () => {
     });
   }
 });
+
+// CodeRabbit (PR #1014): a plan is for a scene that is down. A tab that missed the scene going up (a page cut off, its
+// actions queued) has its plan refused with words for the GM, and the PC never sits in a spent plan.
+describe('a PC plan for a scene already up', () => {
+  it('is refused with words; taking a PC off still works', () => {
+    let s = act(fresh(), { type: 'scenePc', key: SPOT2, pc: BEN, on: true });
+    s = act(s, { type: 'sceneUp', key: SPOT2 });
+    assert.throws(() => act(s, { type: 'scenePc', key: SPOT2, pc: ADA, on: true }), (e) => /crew/.test(e.say));
+    s = act(s, { type: 'scenePc', key: SPOT2, pc: ADA, on: false });
+    assert.deepEqual(s.scenes[SPOT2].pcs, []);
+  });
+});
+
+// CodeRabbit (PR #1014): one pending scene per PC. Two tabs planning one PC for two scenes that are down leave the PC
+// planned for the later one only, so putting both up never moves them twice.
+describe('a PC is planned for one scene at a time', () => {
+  it('a new plan takes the PC off the other pending plans', () => {
+    let s = act(fresh(), { type: 'scenePc', key: SPOT1, pc: ADA, on: true });
+    s = act(s, { type: 'scenePc', key: SPOT1, pc: BEN, on: true });
+    s = act(s, { type: 'scenePc', key: SPOT2, pc: ADA, on: true });
+    assert.deepEqual(s.scenes[SPOT1].pcs, [BEN]);
+    assert.deepEqual(s.scenes[SPOT2].pcs, [ADA]);
+  });
+});

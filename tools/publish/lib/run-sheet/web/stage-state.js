@@ -185,10 +185,18 @@
       // there and ▶ never brings them back (open question 2 of the fight build); ↩ from alone puts back only the unhidden
       else if (isUp(s, a.key) && c.alone && a.hidden) SH.show(s, { group: a.key, note: a.note, on: false }, at);
     },
-    // PCs planned for a scene that is not up.
+    // PCs planned for a scene that is not up. Up, its plan is spent already (sceneUp): a plan from a tab that missed it
+    // going up is refused with words, never left to move the PC at the next put-up (CodeRabbit, PR #1014).
     scenePc(s, a) {
       if (!str(a.key) || !str(a.pc)) return;
+      if (a.on && isUp(s, a.key)) {
+        const err = new Error(`scenePc: ${a.key} is up`);
+        err.say = 'Not planned: that scene is already up. Move them there with its crew row instead.';
+        throw err;
+      }
       const c = sceneOf(s, a.key, a);
+      // one pending scene per PC, whichever tab planned the other: a new plan takes them off every other one
+      if (a.on) for (const k of Object.keys(s.scenes)) if (k !== a.key && isObj(s.scenes[k]) && Array.isArray(s.scenes[k].pcs)) s.scenes[k].pcs = drop(s.scenes[k].pcs, a.pc);
       if (a.on) add(c.pcs, a.pc); else c.pcs = drop(c.pcs, a.pc);
     },
     // A prep scene's package, written whole the first time a tab acts on it (Task 10 review): only when the scene has no

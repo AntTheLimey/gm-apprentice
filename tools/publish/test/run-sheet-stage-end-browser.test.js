@@ -4,7 +4,7 @@
 // - the top bar's End of night opens a panel listing each PC with where the run sheet last placed them, prefilled;
 // - a note per PC, and a where the GM typed, are saved by Save as one endSet, and the Table Log marks them his word;
 // - on a CoC campaign a reminder goes up on the players' screen with one click and comes down with another;
-// - closing it unsaved changes nothing;
+// - closing it unsaved changes nothing; a draft for another session closes unsaved when the page moves sessions;
 // - nothing in the panel asks for HP, Sanity or Luck (no box whose label names them), on CoC and on D&D (the award box).
 // The vault is the players fixture, Session 02, with its system set per test.
 const { describe, it, after } = require('node:test');
@@ -173,6 +173,31 @@ describe('End of night (spec 5.7)', { skip: browserSkip() }, () => {
       await tap(page, '#endBtn');
       await page.waitFor(`(() => { const p = ${PROBE}; return p && p.endOfNight.open && p; })()`);
       assert.strictEqual(await value(page, noteBox(ADA)), '');
+    });
+  });
+
+  // CodeRabbit (PR #1014): a draft typed for one session never goes in as another's. `stateId=x` is a page for another
+  // session (tests only); its first act is answered 409 and the page reloads onto the server's, closing the draft unsaved
+  it('a draft for another session is closed unsaved when the page moves to this one', async () => {
+    const run = await start('coc-7e');
+    await placeAda(run);
+    await withPage({}, async (page) => {
+      await page.goto(`${run.base}/?probe=1&stateId=x`);
+      await ready(page);
+      await tap(page, '#endBtn');
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.endOfNight && p.endOfNight.open && p; })()`);
+      await tap(page, noteBox(ADA));
+      await page.type('from the other session');
+      await tap(page, '#endPanel [data-erem-up]'); // the page's first act: answered 409 session
+      const p = await page.waitFor(`(() => { const p = ${PROBE}; return p && p.notes.some((n) => n.startsWith('End of night closed unsaved')) && p; })()`);
+      assert.strictEqual(p.endOfNight.open, false);
+      await settled(page);
+      const st = await serverState(run);
+      assert.deepStrictEqual(st.end.notes || {}, {}, 'nothing of the draft was saved');
+      await tap(page, '#endBtn');
+      await page.waitFor(`(() => { const p = ${PROBE}; return p && p.endOfNight.open && p; })()`);
+      assert.strictEqual(await value(page, noteBox(ADA)), '', 'opened again: a fresh draft');
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
 

@@ -4,6 +4,7 @@
 // - the probe says how many requests went to each route, the newest rev another tab wrote, and what was answered but not saved
 // - `?probe=1&stateId=x` is a page for another session: its first act is answered 409 and the page reloads onto the server's
 // - `record-failed` shows a notice, `record-ok` clears it; a page loaded while the record fails says so at once
+// - `players-failed` the same, with `players-ok`
 // - a hello carries the vault's settings: a colour changed while the page's event stream was cut restyles the order on reconnect
 const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
@@ -153,6 +154,39 @@ describe('the Stage: protocol probe, record notice, hello settings', { skip: bro
       p = await until(page, 'p.ready && p.notes.length');
       assert.deepStrictEqual(p.notes, [words]);
       logStuck = false;
+      p = await until(page, 'p.notes.length === 0');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  // CodeRabbit (PR #1014): the players' screen keeping an old view is said on the Stage, not only in the terminal
+  it('players-failed shows a notice and players-ok clears it; a page loaded while it fails says so', async () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    let broken = false;
+    const run = await startApp({ forPlayers: (...a) => { if (broken) throw new Error('boom\nmore'); return forPlayers(...a); } });
+    const words = "The players' screen could not be updated: boom";
+    const write = async (id) => {
+      const { state, rev } = await api(run, 'GET', '/api/state');
+      const next = RS.reduce(state, { type: 'jot', id, text: id, beat: null }, new Date().toISOString());
+      await api(run, 'PUT', '/api/state', { stateId: run.stateId, base: rev, state: next, clientId: 'another-tab' });
+    };
+    await withPage({}, async (page) => {
+      await open(page, run);
+      broken = true;
+      await write('x-1');
+      let p = await until(page, 'p.notes.length');
+      assert.deepStrictEqual(p.notes, [words]);
+      broken = false;
+      await write('x-2');
+      p = await until(page, 'p.notes.length === 0');
+      broken = true;
+      await write('x-3');
+      for (let i = 0; i < 100 && !(await api(run, 'GET', '/api/model')).notices.some((n) => n.kind === 'players-failing'); i++) await new Promise((r) => { setTimeout(r, 20); });
+      await page.reload();
+      p = await until(page, 'p.ready && p.notes.length');
+      assert.deepStrictEqual(p.notes, [words]);
+      broken = false;
+      await write('x-4');
       p = await until(page, 'p.notes.length === 0');
       assert.deepStrictEqual(p.errors, []);
     });
