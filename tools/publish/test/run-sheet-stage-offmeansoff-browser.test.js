@@ -107,8 +107,9 @@ async function viewUntil(run, test, what) {
 
 describe('off means off mid-fight (decision 2)', { skip: browserSkip() }, () => {
   // Decision 1 (the fight runs in the Stage) hides the details while the fight runs: the details' ■ is taken down while the
-  // fight is paused, which brings the details back; the live panel chip and the scene row ■ stay in reach mid-fight.
-  it('on the Stage, the panel chip and the scene row ■ mid-fight, and the details paused, each take the fight\'s panel down; the fight runs on', async () => {
+  // fight is paused, which brings the details back; the scene row ■ stays in reach mid-fight. The Stage panel itself is
+  // hidden in a fight (the floating Preview stands in for it), so its chip is not offered.
+  it('on the Stage, the scene row ■ mid-fight, and the details paused, each take the fight\'s panel down; the fight runs on', async () => {
     const run = await startPlayers();
     await withPage({}, async (page) => {
       const key = await setUp(page, run);
@@ -118,7 +119,8 @@ describe('off means off mid-fight (decision 2)', { skip: browserSkip() }, () => 
       const up = await viewUntil(run, (v) => v.panels.length === 1 && v.panels[0].order, 'the fight\'s panel with the order');
       assert.ok(up.panels[0].order.rows.length >= 3);
       assert.strictEqual(await page.evaluate('document.querySelector("#dDown").offsetParent'), null, 'the details (and their ■) give way to the running fight');
-      for (const sel of [`#panels [data-panel=${q(key)}] [data-down]`, `#scenes [data-down=${q(key)}]`, '#dDown']) {
+      assert.strictEqual(await page.evaluate('document.querySelector("#stageTop").offsetParent'), null, 'the Stage panel gives way to the Preview');
+      for (const sel of [`#scenes [data-down=${q(key)}]`, '#dDown']) {
         if (sel === '#dDown') {
           await tap(page, '#fPause');
           await page.waitFor('!!document.querySelector("#fResume")');
@@ -132,8 +134,6 @@ describe('off means off mid-fight (decision 2)', { skip: browserSkip() }, () => 
         await viewUntil(run, (v) => v.panels.length === 0, `${sel}: the players see no panel`);
         const st = await serverState(run);
         assert.ok(st.fight && st.fight.id === fid, `${sel}: the fight keeps running`);
-        // its panel leaves the players' screen (picked still, it is drawn dashed: being built, not live)
-        await page.waitFor(`!document.querySelector('#panels [data-panel=${q(key)}]')`);
         // ▶ brings it back, with the order
         await putUp(page, key);
         await viewUntil(run, (v) => v.panels.length === 1 && v.panels[0].order, `${sel}: back up with the order`);

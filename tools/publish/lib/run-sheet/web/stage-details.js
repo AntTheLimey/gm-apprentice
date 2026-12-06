@@ -233,13 +233,8 @@
   }
   function behindRow(v, current) {
     const own = uniq([v.place].concat(v.things, v.backdrop ? [v.backdrop] : [])).filter(pickable);
-    let h = `<div class="backrow" id="dBehind"><span class="lab">Picture behind</span><div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
-    const placePic = v.place && pickable(v.place);
-    if (placePic) {
-      if (v.backdrop || v.pictureOff) h += `<button type="button" class="pill sm" id="dBackPlace">Back to the place</button>`;
-      if (!v.pictureOff) h += `<button type="button" class="pill sm" id="dNoPic" title="No picture behind the scene (it keeps its place)">No picture</button>`;
-    } else if (v.backdrop) h += `<button type="button" class="pill sm" id="dBackPlace">No picture</button>`;
-    h += `<input id="backQ" class="q" placeholder="Find another picture…" value="${esc(UI.backQ)}" autocomplete="off" aria-label="Find another picture"></div>`;
+    // the search box first, so it stays put as pictures come and go (the GM, 2026-12-06); what it finds right under it
+    let h = `<div class="backrow" id="dBehind"><span class="lab">Picture behind</span><input id="backQ" class="q" placeholder="Find another picture…" value="${esc(UI.backQ)}" autocomplete="off" aria-label="Find another picture">`;
     if (UI.backQ.trim() && UI.backHits) {
       // a picture its note already offers (the note's portrait, here or among the hits) is not offered again as a bare file
       const offered = UI.backHits.filter((x) => !x.keeper && x.portrait && !own.includes(x.path) && okToShow(x.path));
@@ -248,6 +243,13 @@
       const found = offered.filter((x) => !(x.path === x.portrait && viaNote.has(x.path))).map((x) => x.path);
       h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || '<span class="none">No picture by that name.</span>'}</div>`;
     }
+    h += `<div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
+    const placePic = v.place && pickable(v.place);
+    if (placePic) {
+      if (v.backdrop || v.pictureOff) h += `<button type="button" class="pill sm" id="dBackPlace">Back to the place</button>`;
+      if (!v.pictureOff) h += `<button type="button" class="pill sm" id="dNoPic" title="No picture behind the scene (it keeps its place)">No picture</button>`;
+    } else if (v.backdrop) h += `<button type="button" class="pill sm" id="dBackPlace">No picture</button>`;
+    h += '</div>';
     return `${h}</div>`;
   }
   function crewRow(v) {
@@ -314,8 +316,9 @@
     }
     const results = addResults(v, new Set(v.people.concat(v.things)));
     const kinds = KINDS.filter((k) => groups[k]);
-    return `<div class="inscene" id="dIn">${kinds.map((k) => `<div class="kgrp" data-kind="${esc(k)}"><span class="kl">${esc(k)}</span><div class="kchips">${groups[k].join('')}</div></div>`).join('') || '<p class="none">Nobody else here yet.</p>'}`
-      + `<div class="ishead"><span class="addnpc"><input id="addQ" class="q" placeholder="+ Add anyone or anything…" value="${esc(UI.addQ)}" autocomplete="off" aria-label="Add anyone or anything to this scene">${results}</span></div></div>`;
+    // + Add sits first, so it stays put as the scene fills up (the GM, 2026-12-06)
+    return `<div class="inscene" id="dIn"><div class="ishead"><span class="addnpc"><input id="addQ" class="q" placeholder="+ Add anyone or anything…" value="${esc(UI.addQ)}" autocomplete="off" aria-label="Add anyone or anything to this scene">${results}</span></div>`
+      + `${kinds.map((k) => `<div class="kgrp" data-kind="${esc(k)}"><span class="kl">${esc(k)}</span><div class="kchips">${groups[k].join('')}</div></div>`).join('') || '<p class="none">Nobody else here yet.</p>'}</div>`;
   }
   // + Add's rows (L3, L4, the prototype's): tonight's cast and the PCs at once (the local castSearch), then the vault's
   // hits as the search answers, 14 at most; then "+ <typed>", someone made up at the table (`new:Name`, as Find adds one)
@@ -498,7 +501,11 @@
     const b = box.getBoundingClientRect();
     const need = Math.min(res.scrollHeight, 320) + 8;
     const below = pane.bottom - b.bottom;
-    res.classList.toggle('up', below < need && b.top - pane.top > below);
+    const above = b.top - pane.top;
+    const up = below < need && above > below;
+    res.classList.toggle('up', up);
+    // never taller than the room it has, so every row can be reached in a short pane
+    res.style.maxHeight = `${Math.max(96, Math.min(320, (up ? above : below) - 8))}px`;
   }
 
   // ------------------------------------------------------------------ input
@@ -649,7 +656,8 @@
 #detail .bth img { width: 100%; height: 68px; object-fit: cover; display: block; }
 #detail .bth span { display: block; padding: 3px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 #detail .q { font: inherit; padding: 3px 6px; min-width: 0; max-width: 100%; }
-#detail .bths.found { margin-top: 6px; }
+#detail .backrow #backQ { width: 240px; margin-bottom: 6px; }
+#detail .bths.found { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
 #detail .crewrow, #detail .kchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #detail .crewrow .sp { flex: 1; }
 #detail .cr { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 16px; padding: 2px 8px; background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
@@ -689,7 +697,7 @@
 #detail .prep { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
 #detail .who { margin-top: 6px; }
 #detail .who > .lab { margin-top: 4px; }
-#detail .inscene .ishead { margin-top: 6px; }
+#detail .inscene .ishead { margin: 2px 0 8px; }
 #detail .np.wide { flex-wrap: wrap; }
 #detail .aka { color: var(--muted); font-size: 12px; margin: 0 2px; }
 #detail .pnote { flex-basis: 100%; color: var(--muted); font-size: 12px; padding: 0 8px; }
