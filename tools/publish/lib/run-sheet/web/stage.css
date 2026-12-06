@@ -1,7 +1,7 @@
-/* The Stage (Task 9): the run sheet rebuilt around scenes. Three columns: Find, scenes and the crew on the left; the
-   live panels over the selected scene's details in the middle; Tonight on the right. Either side column folds to
-   nothing (a small floating tab opens it) and widens by its inner edge. System fonts only: the page makes no outside
-   request. */
+/* The RunSheet (Task 9), built around scenes. Three columns: the Wings on the left; the Stage panel over the Focus
+   Detail in the middle; the Reference Panel (Tonight, or what was opened to read) on the right. Either side column folds
+   to nothing (a small floating tab opens it) and widens by its inner edge. No web fonts are downloaded: the page makes
+   no outside request (page-base.css names the prototype's faces, each with system fallbacks). */
 /* The shared tokens (--bg --panel --raise --stage --ink --muted --line --lamp --lamp-soft --ice --bad --ok, the fonts,
    the statuses' kinds), dark by default and light under data-theme="light", are page-base.css's, linked first; the
    Stage adds its own three. Colour with the tokens only, so both looks hold. */
