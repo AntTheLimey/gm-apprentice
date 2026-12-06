@@ -90,10 +90,13 @@ ol.to > li.side-neutral .nm { color: var(--neutral); }
 ol.to > li > * { flex-shrink: 0; }
 /* +1 on a named foe row (Stage Task 13): out of the row's flow, so no row grows; a small tab on its top edge, shown while
    the pointer is on the row or the button has focus */
-ol.to > li:has(> .fmore) { position: relative; }
-ol.to > li > .fmore { position: absolute; top: -1px; right: 2px; padding: 0 5px; font-size: .62rem; line-height: 1.2; opacity: 0; }
-ol.to > li:hover > .fmore, ol.to > li:focus-within > .fmore, ol.to > li > .fmore:focus-visible { opacity: 1; }
-@media (hover: none) { ol.to > li > .fmore { opacity: 1; } }
+/* × beside it (a foe or ally added by mistake, two clicks) the same: +1 steps left of it; armed, it stays shown */
+ol.to > li:has(> .fmore), ol.to > li:has(> .frm) { position: relative; }
+ol.to > li > :is(.fmore, .frm) { position: absolute; top: -1px; right: 2px; padding: 0 5px; font-size: .62rem; line-height: 1.2; opacity: 0; }
+ol.to > li:has(> .frm) > .fmore { right: 24px; }
+ol.to > li:hover > :is(.fmore, .frm), ol.to > li:focus-within > :is(.fmore, .frm), ol.to > li > :is(.fmore, .frm):focus-visible, ol.to > li > .frm.arm { opacity: 1; }
+ol.to > li > .frm.arm { z-index: 1; }
+@media (hover: none) { ol.to > li > :is(.fmore, .frm) { opacity: 1; } }
 /* the name gives way last: chips shrink first, so a wider font (Linux, Windows) cuts a chip before a name */
 ol.to > li > .nm { flex: 1 0.01 auto; min-width: 6rem; }
 /* the name is a button (#947) that looks as the plain name did */

@@ -689,6 +689,42 @@ describe('the fight in the state', () => {
     assert.doesNotMatch(require('../lib/run-sheet/record').tableLogBody(model, s, { linkFor: (p) => `[[${p}]]` }), /Bouncer/);
   });
 
+  // The GM's fight (2026-12-06): a row added by mistake had only Out. The × takes a foe or ally out whole.
+  it('fightRemove takes a foe added by mistake out of the fight whole; never a PC, never the row whose turn it is', () => {
+    let s = gateFight();
+    const wolves = () => rows(s, WOLF).map((r) => r.copy);
+    assert.deepEqual(wolves(), [1, 2, 3]);
+    const order = playersOrder(s).length;
+    const w3 = row(s, WOLF, 3);
+    s = F(s, { type: 'fightRemove', row: w3.id });
+    assert.deepEqual(wolves(), [1, 2], 'Wolf 3 is gone');
+    assert.ok(!s.fight.rows.some((r) => r.id === w3.id));
+    assert.equal(playersOrder(s).length, order - 1, 'and from the players\' order');
+    assert.match(texts(s).at(-1), /^Frost Wolf 3 is taken out of the fight: added by mistake\.$/);
+    // a later +1 numbers on from the copies left: 3 again
+    s = join(s, { more: WOLF });
+    assert.deepEqual(wolves(), [1, 2, 3]);
+    // a PC is ticked out, never removed
+    const pcs = s.fight.rows.length;
+    s = F(s, { type: 'fightRemove', row: row(s, ADA).id });
+    assert.equal(s.fight.rows.length, pcs);
+    // an ally may go
+    s = F(s, { type: 'fightRemove', row: row(s, LUCAN).id });
+    assert.equal(rows(s, LUCAN).length, 0);
+    // after Start the row whose turn it is stays (Next first); another goes and the turn stays where it was
+    s = next(s);
+    const acting = s.fight.turn;
+    const before = JSON.stringify(s.fight);
+    s = F(s, { type: 'fightRemove', row: acting });
+    assert.equal(JSON.stringify(s.fight), before, 'refused: nothing changed');
+    const other = s.fight.rows.find((r) => r.kind === 'foe' && r.id !== acting);
+    s = F(s, { type: 'fightRemove', row: other.id });
+    assert.equal(s.fight.turn, acting);
+    assert.ok(!s.fight.rows.some((r) => r.id === other.id));
+    s = next(s);
+    assert.ok(s.fight.rows.some((r) => r.id === s.fight.turn), 'Next goes on to a row in the fight');
+  });
+
   it('Roll after Start places each filled row, in the order rolled, and keeps the turn', () => {
     let s = gateFight();
     const set = (note, ini, copy) => { s = F(s, { type: 'setInit', row: row(s, note, copy).id, ini }); };

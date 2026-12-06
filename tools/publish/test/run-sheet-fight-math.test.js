@@ -1915,6 +1915,37 @@ test('a copy keeps the beat figures its first row had', () => {
   assert.equal(r.rows[0].hp, imp1.hp);
 });
 
+// The GM's fight (2026-12-06): Operative 2 made by +1, figures typed into 1 and Same for all, then +1 on 2 made a 3
+// with none. A copy takes the figures the clicked row holds now; never its damage, statuses or turn.
+test('+1 copies the figures the clicked row holds now, typed ones included, and nothing that happened to it', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
+  const gilt1 = start.rows.find((x) => x.note === 'NPCs/Gilt.md');
+  // typed at the table, then hurt, Prone, acted, two death saves
+  Object.assign(gilt1, { max: 40, hp: 12, ac: 17, mod: 3, typedKeys: { max: true, ac: true, ini: true }, typed: true, conds: ['Prone'], exhaustion: 2,
+    conc: true, turned: true, ini: 19, ds: { s: 1, f: 1 }, temp: 5, seen: true });
+  const fight = (rows) => ({ groups: start.groups, rows, thresholds: [] });
+  const two = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(start.rows), add: { more: 'NPCs/Gilt.md', from: gilt1.id }, idBase: 'j' }).rows[0];
+  assert.deepEqual([two.max, two.hp, two.ac, two.mod], [40, 40, 17, 3], 'the typed figures, HP full');
+  assert.deepEqual(two.typedKeys, { max: true, ac: true }, 'typed stays typed; a rolled initiative is not a figure');
+  assert.deepEqual([two.conds, two.exhaustion, two.conc, two.temp, two.ds, two.out], [[], 0, false, 0, { s: 0, f: 0 }, false], 'nothing that happened to it');
+  assert.ok(!two.turned && !two.typed && two.ini === null, 'no turn, no initiative');
+  assert.deepEqual([two.start.hp, two.start.max], [40, 40]);
+  // +1 on the copy (hurt itself): the third has the same figures
+  two.hp = 3;
+  const rows2 = start.rows.concat(two);
+  const three = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(rows2), add: { more: 'NPCs/Gilt.md', from: two.id }, idBase: 'k' }).rows[0];
+  assert.deepEqual([three.copy, three.max, three.hp, three.ac, three.mod], [3, 40, 40, 17, 3]);
+  // a figure the clicked row lacks comes from the line its first row came from
+  const blank = { ...two, ac: null };
+  const four = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(start.rows.concat(blank)), add: { more: 'NPCs/Gilt.md', from: blank.id }, idBase: 'l' }).rows[0];
+  const fromLine = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' }).rows), add: { more: 'NPCs/Gilt.md' }, idBase: 'm' }).rows[0];
+  assert.equal(four.ac, fromLine.ac);
+  assert.equal(four.max, 40);
+  // with no row named, the note's first row is copied (a face x2 on a panel)
+  const any = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(rows2), add: { more: 'NPCs/Gilt.md' }, idBase: 'n' }).rows[0];
+  assert.deepEqual([any.max, any.ac], [40, 17]);
+});
+
 test('the planned foes of a beat join alone: no PCs, no groups', () => {
   const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'nope', at: 'b1', idBase: 'a' });
   assert.equal(start.rows.filter((x) => x.kind === 'foe').length, 0);
