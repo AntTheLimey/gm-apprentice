@@ -129,6 +129,9 @@ def _table_parser() -> argparse.ArgumentParser:
                     "progress, else the next open one")
     ap.add_argument("--port", type=int, help="the port on this computer "
                     "(default 4322)")
+    ap.add_argument("--lan", action="store_true",
+                    help="also serve it to the home network, so another "
+                    "computer there opens it at the address printed at start")
     ap.add_argument("--no-open", action="store_true", dest="no_open",
                     help="do not open the page in the browser")
     return ap
@@ -528,6 +531,8 @@ def _table(args: list[str]) -> int:
         print("gma table: " + MISSING_TOOL, file=sys.stderr)
         return 1
     port = ["--port", str(opts.port)] if opts.port is not None else []
+    if opts.lan:   # the port is checked, and served, on every address
+        port.append("--lan")
     asked = ["--session", opts.session] if opts.session else []
     picked = _table_pick(tool, opts.vault, [*asked, *port])
     if picked is None:

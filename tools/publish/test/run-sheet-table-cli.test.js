@@ -3,6 +3,7 @@ const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const net = require('node:net');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
@@ -267,6 +268,30 @@ describe('gm-publish table: serving', () => {
     const h = await runTable({ vault, port, open: true }, q.deps);
     handles.push(h);
     assert.strictEqual(q.deps.opened, 1);
+  });
+
+  it('--lan listens on every address, prints the LAN address and lets it in; without it nothing changes', async () => {
+    const ask = (port, host) => new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port, path: '/api/model', headers: { Host: host } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject);
+    });
+    const lanDeps = { lanAddresses: () => ['192.168.1.50'] };
+    const plain = await start({ vault: vaultCopy() }, { ...lanDeps, server: lanDeps });
+    assert.strictEqual(plain.h.app.server.address().address, '127.0.0.1');
+    assert.ok(!plain.lines.join('\n').includes('192.168.1.50'), plain.lines.join('\n'));
+    assert.deepStrictEqual(plain.h.lanUrls, []);
+    assert.strictEqual(await ask(plain.port, `192.168.1.50:${plain.port}`), 403);
+    await plain.h.close();
+
+    const lan = await start({ vault: vaultCopy(), lan: true }, { ...lanDeps, server: lanDeps });
+    assert.strictEqual(lan.h.app.server.address().address, '0.0.0.0');
+    const text = lan.lines.join('\n');
+    assert.ok(text.includes(`Run sheet for Session 02 - The Test: http://127.0.0.1:${lan.port}/`), text);
+    assert.ok(text.includes(`On another computer on this network: http://192.168.1.50:${lan.port}/`), text);
+    assert.deepStrictEqual(lan.h.lanUrls, [`http://192.168.1.50:${lan.port}/`]);
+    assert.strictEqual(await ask(lan.port, `192.168.1.50:${lan.port}`), 200);
+    assert.strictEqual(await ask(lan.port, `127.0.0.1:${lan.port}`), 200);
+    assert.strictEqual(await ask(lan.port, `evil.example:${lan.port}`), 403);
+    await lan.h.close();
   });
 
   // spec §5.6: the apprentice reads the reader's warnings at the start, so they are printed, one line each
@@ -651,6 +676,7 @@ describe('the table command line', () => {
     assert.match(r.stdout, /gm-apprentice-publish table <vault>/);
     assert.match(r.stdout, /--no-open/);
     assert.match(r.stdout, /--pick/);
+    assert.match(r.stdout, /--lan/);
   });
   it('--pick --json works end to end and serves nothing', () => {
     const r = spawnSync(process.execPath, [BIN, 'table', FIXTURE, '--pick', '--json', '--port', '0'], { encoding: 'utf8', timeout: 30000 });

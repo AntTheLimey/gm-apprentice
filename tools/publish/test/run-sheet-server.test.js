@@ -172,6 +172,48 @@ describe('run sheet server', () => {
     assert.strictEqual(ok.status, 200);
   });
 
+  it('without lan a LAN address or the machine name is a foreign Host; with lan they are let in (page, stream, writes)', async () => {
+    const lanDeps = { lanAddresses: () => ['192.168.1.50'], hostname: () => 'Ants-MacBook.local' };
+    const shut = await start(copyOf(), undefined, { deps: lanDeps });
+    for (const host of [`192.168.1.50:${shut.port}`, `ants-macbook.local:${shut.port}`]) {
+      assert.strictEqual((await req(shut.port, 'GET', '/api/model', { headers: { Host: host } })).status, 403, host);
+    }
+    const put = (run, origin, host) => req(run.port, 'PUT', '/api/state', {
+      headers: { Host: host, Origin: origin }, body: { stateId: run.stateId, base: 0, state: { points: {} } },
+    });
+    assert.strictEqual((await put(shut, `http://192.168.1.50:${shut.port}`, `127.0.0.1:${shut.port}`)).status, 403, 'a LAN Origin without lan');
+
+    const vault = copyOf();
+    const p2 = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    assert.ok(p2.session, p2.error);
+    const t = createTableServer({ vaultPath: vault, session: p2.session, lan: true, deps: { delayMs: 20, retryMs: [20], ...lanDeps } });
+    const port = await listenLocal(t.server, 0, { lan: true });
+    const run = { ...t, port, stateId: stateIdOf(p2.session) };
+    servers.push(run);
+    assert.strictEqual(t.server.address().address, '0.0.0.0', 'listens on every address');
+    for (const host of [`192.168.1.50:${port}`, `ants-macbook.local:${port}`, `ANTS-MACBOOK:${port}`, `127.0.0.1:${port}`, `localhost:${port}`]) {
+      assert.strictEqual((await req(port, 'GET', '/api/model', { headers: { Host: host } })).status, 200, host);
+      assert.strictEqual((await req(port, 'GET', '/', { headers: { Host: host } })).status, 200, `page ${host}`);
+      assert.strictEqual((await req(port, 'GET', '/api/players/view', { headers: { Host: host } })).status, 200, `players ${host}`);
+    }
+    for (const host of ['evil.example', `evil.example:${port}`, `192.168.1.50:1`, `192.168.1.51:${port}`, '192.168.1.50']) {
+      assert.strictEqual((await req(port, 'GET', '/api/model', { headers: { Host: host } })).status, 403, host);
+    }
+    assert.strictEqual((await put(run, 'http://evil.example', `192.168.1.50:${port}`)).status, 403, 'a foreign Origin with lan');
+    assert.strictEqual((await put(run, `https://192.168.1.50:${port}`, `192.168.1.50:${port}`)).status, 403, 'another scheme');
+    assert.strictEqual((await put(run, `http://192.168.1.50:${port}`, `192.168.1.50:${port}`)).status, 200, 'a write from the LAN page');
+    // the event stream answers over the LAN address
+    const first = await new Promise((resolve, reject) => {
+      const r = http.get({ host: '127.0.0.1', port, path: '/api/events', headers: { Host: `192.168.1.50:${port}` } }, (res) => {
+        res.setEncoding('utf8');
+        res.once('data', (c) => { resolve({ status: res.statusCode, text: c }); r.destroy(); });
+      });
+      r.on('error', reject);
+    });
+    assert.strictEqual(first.status, 200);
+    assert.match(first.text, /event: hello/);
+  });
+
   it('a PUT that is not JSON, or too big, is refused', async () => {
     const run = await start(copyOf());
     const text = await req(run.port, 'PUT', '/api/state', { headers: { 'Content-Type': 'text/plain' }, body: '{}' });

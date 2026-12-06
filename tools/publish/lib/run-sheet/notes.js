@@ -15,6 +15,7 @@ const { readSettings } = require('../settings/read');
 const { readerFrom } = require('../vault-reader');
 const { HEADING_LINE } = require('./plan-text');
 const { WORKSPACE_FOLDERS } = require('../shared-lists');
+const FM = require('./web/fight-math');
 
 // The folders the reader never indexes, matched in any case: housekeeping, and the plugin's workspace
 // folders as every tool lists them (the ontology's workspace_folders, `_inbox` among them).
@@ -67,9 +68,22 @@ function ownName(fm, body) {
 // does not either (Freddy's gm-only notes, Six's comment). Only ever a refusal.
 const RAW_H1 = /(^|[^#\w])#(?!#)[ \t]+\S/;
 const rawHasTitle = (body) => RAW_H1.test(String(body || ''));
+// A heading that drops a rank or title the file's name carries (`Captain Marcus Hale.md` headed `# Marcus Hale`) is the
+// same person: the full name, the file's, is the one shown. Only leading title words (fight-math's list, the one rule
+// FM.shortName skips) may differ, so a file named for a secret is never let through; a `name:` is the note's own word.
+function fullerName(own, rel, fm) {
+  if (fm && typeof fm.name === 'string' && fm.name.trim()) return own;
+  const words = (s) => String(s).split(/\s+/).filter(Boolean);
+  const o = words(own);
+  const f = words(stemName(rel));
+  const extra = f.length - o.length;
+  if (extra < 1) return own;
+  const same = o.every((w, i) => w.toLowerCase() === f[extra + i].toLowerCase());
+  return same && f.slice(0, extra).every((w) => FM.isTitleWord(w)) ? f.join(' ') : own;
+}
 function shownName(fm, body, rel) {
   const own = ownName(fm, body);
-  if (own) return { name: own, named: true };
+  if (own) return { name: fullerName(own, rel, fm), named: true };
   const f = fm || {};
   const disguised = noteSecretNames(f).length > 0 || unmaskedNameUnread(f) !== null || nameList(f.unmasked_portrait).length > 0
     || rawHasTitle(body);
@@ -398,7 +412,8 @@ function buildIndex(vaultPath, { deps } = {}) {
       if (page.shownName === undefined) {
         const title = typeof page.fm.title === 'string' ? page.fm.title.trim() : '';
         const named = typeof page.fm.name === 'string' && page.fm.name.trim();
-        page.shownName = named || !title ? ownName(page.fm, page.body) : title;
+        const own = named || !title ? ownName(page.fm, page.body) : title;
+        page.shownName = own && !title ? fullerName(own, p, page.fm) : own;
       }
       return page.shownName;
     },

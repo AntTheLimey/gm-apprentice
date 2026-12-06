@@ -1,7 +1,8 @@
 'use strict';
 // The run sheet's local server (spec §5, §6.7): the GM page, the model (re-read on every load), note
 // text for the drawer, vault pictures, the play state and an event stream. Node built-ins only; bound
-// to 127.0.0.1. The page holds every secret, so every answer is local-only: a foreign Host is refused
+// to 127.0.0.1 (with `lan`, every address, for a second GM's computer on the home network: see `hostsFor`). The page
+// holds every secret, so every answer is local-only: a foreign Host is refused
 // (DNS rebinding), a write from a foreign Origin is refused, no CORS header is ever sent and OPTIONS
 // gets 405. Every answer carries a CSP that lets nothing load from outside (plan decisions 10, 11).
 //
@@ -54,7 +55,8 @@ const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
 const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
 const { SITE_TOOL_FROM } = require('./side-colours');
-const { createPlayersDoor } = require('./players-door');
+const os = require('node:os');
+const { createPlayersDoor, lanAddresses } = require('./players-door');
 const { systemFor } = require('./systems');
 const { pcTohit, typedTohit, servedCss } = require('./tohit');
 const { weaponsFileOf, weaponSource, levelsIn } = require('./weapons');
@@ -110,7 +112,20 @@ function indexesOf(listed, vaultPath, deps) {
   try { return new Set(listed(vaultPath, { deps }).map((x) => x.index).filter(Boolean)); } catch { return null; }
 }
 
-function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, threadsCmd = null, weaponsFile = null, deps = {} } = {}) {
+// The host:port names a request may carry: 127.0.0.1 and localhost always; with `lan`, this machine's network addresses
+// and its own name (bare and .local) too, read on each request so a changed address still works. Origins are these
+// with http:// in front.
+function hostsFor(port, { lan = false, addresses = lanAddresses, hostname = () => os.hostname() } = {}) {
+  const names = ['127.0.0.1', 'localhost'];
+  if (lan) {
+    names.push(...addresses());
+    const h = String(hostname() || '').toLowerCase().replace(/\.$/, '');
+    if (h) { const bare = h.replace(/\.local$/, ''); names.push(bare, `${bare}.local`); }
+  }
+  return new Set(names.map((n) => `${String(n).toLowerCase()}:${port}`));
+}
+
+function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, threadsCmd = null, weaponsFile = null, lan = false, deps = {} } = {}) {
   const fs = deps.fs || nodeFs;
   const now = deps.now || (() => new Date());
   const log = deps.log || ((line) => console.error(line));
@@ -1216,7 +1231,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     try {
       const addr = server.address();
       const port = addr && typeof addr === 'object' ? addr.port : null;
-      const local = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+      const local = hostsFor(port, { lan, ...(deps.lanAddresses ? { addresses: deps.lanAddresses } : {}), ...(deps.hostname ? { hostname: deps.hostname } : {}) });
       if (!local.has(String(req.headers.host || '').toLowerCase())) { plain(res, 403, 'Forbidden'); return; }
       if (req.method === 'OPTIONS') { req.resume(); plain(res, 405, 'Method not allowed'); return; }
 
@@ -1241,7 +1256,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
 
       if (req.method !== 'GET') {
         const origin = req.headers.origin;
-        if (origin !== undefined && !new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]).has(String(origin).toLowerCase())) {
+        const o = String(origin).toLowerCase();
+        if (origin !== undefined && !(o.startsWith('http://') && local.has(o.slice('http://'.length)))) {
           req.resume();
           plain(res, 403, 'Forbidden');
           return;
@@ -1313,12 +1329,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   return { server, store, close, stateId, serverId, routes: ROUTES };
 }
 
-// Listens on 127.0.0.1 only; resolves to the port. A busy port rejects with err.code 'EADDRINUSE'.
-function listenLocal(server, port) {
+// Listens on 127.0.0.1 (with `lan`, on every address); resolves to the port. A busy port rejects with err.code 'EADDRINUSE'.
+function listenLocal(server, port, { lan = false } = {}) {
   return new Promise((resolve, reject) => {
     const onError = (err) => reject(err);
     server.once('error', onError);
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => {
       server.removeListener('error', onError);
       server.on('error', (err) => console.error(`run sheet: ${err.message}`));
       resolve(server.address().port);
@@ -1326,4 +1342,4 @@ function listenLocal(server, port) {
   });
 }
 
-module.exports = { createTableServer, listenLocal, CSP };
+module.exports = { createTableServer, listenLocal, hostsFor, CSP };
