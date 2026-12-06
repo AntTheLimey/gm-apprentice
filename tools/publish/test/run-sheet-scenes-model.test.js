@@ -138,6 +138,21 @@ describe('model.scenes', () => {
     assert.ok(two.scenes.find((s) => s.name === 'The Crown and Anchor').handouts.includes('Pub menu'));
   });
 
+  it("a root picture is held as `./name`, so the players' view never opens a same-named one in the pictures folder", () => {
+    const dir = hubVault();
+    write(dir, 'dawn.png', 'root');
+    write(dir, '_attachments/dawn.png', 'attached');
+    write(dir, 'Maps/gatehouse.png', 'qualified');
+    const scene = `${SCENES}/Dawn Camp.md`;
+    fs.writeFileSync(path.join(dir, scene), readText(path.join(dir, scene))
+      .replace('backdrop: "[[dawn.png]]"', 'backdrop: "[[./dawn.png]]"')
+      .replace('backdrop: "[[gatehouse.png]]"', 'backdrop: "[[Maps/gatehouse.png]]"'));
+    const m = sheet(dir);
+    const hub = m.beats.find((b) => b.title.startsWith('Dawn Camp'));
+    assert.strictEqual(m.scenes.find((s) => s.hub === hub.key && s.place === CHAPEL).backdrop, './dawn.png');
+    assert.strictEqual(m.scenes.find((s) => s.hub === hub.key && s.place === GATE_HOUSE).backdrop, 'Maps/gatehouse.png');
+  });
+
   it('carry-over lists an unplayed chapter scene', () => {
     const m = sheet(copy());
     const un = m.scenes.find((s) => s.sceneNote === `${SCENES}/Unplayed.md`);

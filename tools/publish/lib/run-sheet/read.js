@@ -20,6 +20,7 @@ const { sessionParty } = require('./session-party');
 const { readPeople, TITLE: PEOPLE_TITLE } = require('./people');
 const { readHandouts, TITLE: HANDOUTS_TITLE } = require('./handouts');
 const { showablePictures, handoutPicture, KEEPERS } = require('./pictures');
+const { listedPath } = require('./keeper-pictures');
 const { foesFor } = require('./foes');
 const { systemFor } = require('./systems');
 const { readTableLog, VITALS } = require('./table-log');
@@ -879,10 +880,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       return ls.length ? ls : (t.trim() ? [t.trim()] : []);
     });
     // a link as the package holds it: the note's path, else the picture file it finds (by its vault path, or by name in
-    // the pictures folder), else the target as written
+    // the pictures folder; one at the root as `./name`, as the Stage lists pictures, so it is never read again as a
+    // same-named one in the pictures folder), else the target as written
     const refOf = (t) => {
       const bare = String(t).replace(/^!?\[\[|\]\]$/g, '').split('|')[0].trim();
-      return index.resolve(t) || (typeof index.picture === 'function' && index.picture(bare)) || bare;
+      const note = index.resolve(t);
+      if (note) return note;
+      const pic = typeof index.picture === 'function' && index.picture(bare);
+      return pic ? listedPath(pic) : bare;
     };
     const refs = (v) => targets(v).map(refOf).filter(Boolean);
     const personOf = (note, name, count = 1) => ({ note, name: name || (note ? stemOf(note) : ''), count });
