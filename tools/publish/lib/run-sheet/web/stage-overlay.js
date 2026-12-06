@@ -27,6 +27,8 @@
   const SCOPE = '#detail, #noteView, #read, #find, #pins, #handouts, #crew, #cards';
   // a picture drawn small (a chip's face, a Find hit): the ⤢ stands beside it, not on it
   const SMALL = '.cr, .fchip .pic, .cbf';
+  // pictures that never get one: a fight's face, and the Focus Detail's "+ Add anyone or anything…" rows (their − is there)
+  const NEVER = '.pfi, #dAddRes';
   // every button that puts a given picture up: the ⤢ icons and the Focus Detail's "⤢ Show the place alone"
   const BTNS = '.ovb[data-ovpic], #dAlone[data-ovpic]';
   const asked = new Map(); // `${pic}\n${note}` -> { state: 'asking' | 'ok' | 'no', why }
@@ -90,7 +92,7 @@
     if (scope.matches && scope.matches('img')) imgs.push(scope);
     for (const img of scope.querySelectorAll ? scope.querySelectorAll('img') : []) imgs.push(img);
     for (const img of imgs) {
-      if (img.dataset.ov || !img.closest(SCOPE) || img.closest('.pfi')) continue;
+      if (img.dataset.ov || !img.closest(SCOPE) || img.closest(NEVER)) continue;
       const pic = vaultPath(img.getAttribute('src'));
       if (!pic) continue;
       img.dataset.ov = '1';
