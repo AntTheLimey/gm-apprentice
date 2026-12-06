@@ -824,8 +824,11 @@ describe('sides by colour', { skip: browserSkip() }, () => {
     await page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' })`);
     assert.ok((await page.click(sel)).hit, `the click lands on ${sel}`);
   };
-  // headless Chrome here follows the machine's scheme (dark): the tests set the media feature, as the OS would
-  const light = (page) => page.colorScheme('light');
+  // the RunSheet is dark by default (L16); the top bar's toggle (#themeBtn) gives the light look, pressed as the GM would
+  const look = async (page, want) => {
+    if ((await page.evaluate('document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"')) !== want) await press(page, '#themeBtn');
+  };
+  const light = (page) => look(page, 'light');
   // A vault with a site whose pinned tool is older than the one that knows the setting, so the real route answers 409
   const OLD_SITE = { ok: true, ours: false, spec: 'gm-apprentice-publish@1.70.40', installedBefore: '1.70.40' };
   const oldSite = {
@@ -849,6 +852,7 @@ describe('sides by colour', { skip: browserSkip() }, () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       let { p } = await fightOn(page, run);
+      assert.strictEqual(await bar(page, rowOf(p, ADA).id), rgb('#6fcf7f'), 'dark by default: the dark set');
       await light(page);
       const foe = foeRow(p);
       await press(page, `[data-fpeek="${foe.id}"]`);
@@ -860,7 +864,7 @@ describe('sides by colour', { skip: browserSkip() }, () => {
         assert.strictEqual(await nameColour(page, id), rgb(PENS[side]), `${side} name`);
         assert.ok(await page.evaluate(`document.querySelector('[data-frow="${id}"]').classList.contains('side-${side}')`));
       }
-      await page.colorScheme('dark');
+      await look(page, 'dark');
       await page.waitFor(`getComputedStyle(document.querySelector('[data-frow="${rowOf(p, ADA).id}"]')).borderLeftColor === ${q(rgb('#6fcf7f'))}`);
       assert.strictEqual(await bar(page, rowOf(p, ADA).id), rgb('#6fcf7f'), 'dark mode takes the dark set');
       await light(page);

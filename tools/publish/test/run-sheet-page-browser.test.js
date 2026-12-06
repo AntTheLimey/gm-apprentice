@@ -494,10 +494,11 @@ describe('Find by the keyboard (A 3.11)', { skip: browserSkip() }, () => {
       // the Stage's first ArrowDown lights the first hit (nothing is lit before), the second the next
       await page.key('ArrowDown');
       await page.key('ArrowDown');
-      await until(page, 'p.find.hl === 1');
+      // the hit is read before Enter: opening a hit closes Find's typed results (the focus lane's dropdown rule)
+      const second = (await until(page, 'p.find.hl === 1')).find.rows[1].path;
       await page.key('Enter');
       let p = await until(page, 'p.find.open && p.find.open.loaded');
-      assert.strictEqual(p.find.open.path, p.find.rows[1].path, 'the second hit, picked by the arrow');
+      assert.strictEqual(p.find.open.path, second, 'the second hit, picked by the arrow');
       await page.key('Escape');
       await tap(page, '#findIn');
       await page.evaluate('document.activeElement.select()');
