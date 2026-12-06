@@ -205,7 +205,7 @@
     const faces = v.planned.concat(v.people.filter((n) => !v.hidden.includes(n)));
     const pic = behind && pickable(behind) ? pictureOf(behind) : null;
     // an <img>, not a CSS url('…'): a file name with an apostrophe would end the quotes
-    return `<div class="prev" id="dPrev"${pic ? ` data-pic="${esc(pic)}"` : ''}>${pic ? `<img class="pbg" src="${esc(picUrl(pic))}" alt="">` : ''}<span class="pl">What they'll see</span><div class="pf">${faces.slice(0, 14).map(face).join('')}${faces.length > 14 ? `<span class="pfi more">+${faces.length - 14}</span>` : ''}</div><span class="pn">${esc(v.name)}</span></div>`;
+    return `<div class="prev" id="dPrev"${pic ? ` data-pic="${esc(pic)}" data-ovnote="${esc(/\.md$/i.test(behind) ? behind : '')}"` : ''}>${pic ? `<img class="pbg" src="${esc(picUrl(pic))}" alt="">` : ''}<span class="pl">What they'll see</span><div class="pf">${faces.slice(0, 14).map(face).join('')}${faces.length > 14 ? `<span class="pfi more">+${faces.length - 14}</span>` : ''}</div><span class="pn">${esc(v.name)}</span></div>`;
   }
   function header(v) {
     const nm = UI.renaming
@@ -471,6 +471,27 @@
     if (e.target.id === 'backQ') { UI.backQ = e.target.value; search('back', UI.backQ); }
     else if (e.target.id === 'addQ') { UI.addQ = e.target.value; search('add', UI.addQ); }
   });
+  // The add box's and the picture search's results are dropdowns: each closes (its box cleared) on a click outside the box
+  // and its results, on Escape in the box, and on picking a result
+  const BOXES = { add: '#addQ, #dAddRes', back: '#backQ, #dFound' };
+  function closeBox(which) {
+    if (!UI[`${which}Q`] && !UI[`${which}Hits`]) return false;
+    clearTimeout(UI.timers[which]);
+    UI[`${which}Q`] = '';
+    UI[`${which}Hits`] = null;
+    return true;
+  }
+  document.addEventListener('click', (e) => {
+    let closed = false;
+    for (const which of Object.keys(BOXES)) if (UI[`${which}Q`] && !(e.target.closest && e.target.closest(BOXES[which]))) closed = closeBox(which) || closed;
+    if (closed) P.render();
+  });
+  document.addEventListener('keydown', (e) => {
+    const which = e.target.id === 'addQ' ? 'add' : e.target.id === 'backQ' ? 'back' : null;
+    if (!which || e.key !== 'Escape' || e.isComposing) return;
+    e.preventDefault();
+    if (closeBox(which)) { e.target.value = ''; P.render(); }
+  });
   function add(v, path) {
     const hit = UI.known[path] || {};
     if (hit.kind === 'People' || hit.kind === 'Creatures') {
@@ -505,14 +526,16 @@
     } else if (d.back != null) {
       if (paperUp(d.back)) { send({ type: 'sceneBackdrop', key, note: v.backdrop === d.back ? null : d.back }); return; }
       if (!pickable(d.back)) return;
+      // a picture picked from the search's results closes it
+      if (t.closest('#dFound')) closeBox('back');
       send({ type: 'sceneBackdrop', key, note: d.back === v.place ? null : d.back });
     } else if (who) crewOn(v, who, !isHere(v, who.note));
     else if (t.id === 'dAll' || t.id === 'dNone') crewAll(v, t.id === 'dAll');
     else if (d.showp != null) {
       if (info(d.showp).keeper) return;
       send({ type: 'sceneHide', key, note: d.showp, hidden: shownNow(v, d.showp) });
-    } else if (d.rm != null || d.unadd != null) { send({ type: 'sceneRemove', key, note: d.rm != null ? d.rm : d.unadd }); }
-    else if (d.add != null) add(v, d.add);
+    } else if (d.rm != null || d.unadd != null) { if (d.unadd != null) closeBox('add'); send({ type: 'sceneRemove', key, note: d.rm != null ? d.rm : d.unadd }); }
+    else if (d.add != null) { closeBox('add'); add(v, d.add); }
     else if (d.unmask != null) {
       if (unmaskedNow(d.unmask)) unmask(v, d.unmask, false);
       else { UI.unmaskAsk = d.unmask; P.render(); }

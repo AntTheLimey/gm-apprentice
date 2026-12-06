@@ -113,8 +113,15 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
       assert.strictEqual(await page.evaluate('document.activeElement.id'), 'findIn', 'the caret stays in the box');
       await page.key('Enter');
       await page.waitFor(`(() => { const p = ${PROBE}; return p.find.open && p.find.open.path === ${q(hits[1])} && p.find.open.loaded; })()`);
+      // opening a hit closes the results: the box empties back to tonight's people
+      await page.waitFor(`(() => { const p = ${PROBE}; return p.find.q === "" && !document.getElementById("findIn").value && !document.querySelector("#findRows .fchip.hl"); })()`);
       // ArrowUp goes back
       await tap(page, '#findIn');
+      await page.type('Brother');
+      await page.waitFor(`(() => { const p = ${PROBE}; return p.find.q === "Brother" && !p.find.busy && p.find.rows.length >= 2; })()`);
+      await page.key('ArrowDown');
+      await page.key('ArrowDown');
+      await page.waitFor(`document.querySelector("#findRows .fchip.hl [data-open]") && document.querySelector("#findRows .fchip.hl [data-open]").dataset.open === ${q(hits[1])}`);
       await page.key('ArrowUp');
       await page.waitFor(`document.querySelector("#findRows .fchip.hl [data-open]").dataset.open === ${q(hits[0])}`);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);

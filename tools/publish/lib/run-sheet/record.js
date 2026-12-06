@@ -244,6 +244,8 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   for (const b of d.beats) for (const n of [b.place, ...(b.spots || []).map((sp) => sp && sp.note)]) if (typeof n === 'string' && n) candidates.add(n);
   for (const sc of scenesOf(state)) if (sc && typeof sc.place === 'string' && sc.place) candidates.add(sc.place);
   for (const i of d.improvised) if (i && typeof i.place === 'string' && i.place) candidates.add(i.place);
+  // and every note shown over everything past grace (the overlay keeps its own clock token, never the note's)
+  for (const n of d.overlayNotes || []) candidates.add(n);
   sec[THREADS_IN_PLAY] = bullets(TH.inPlay(threads, state, {
     upPastGrace: d.upPastGrace,
     sceneUp: (k) => SHOW.stayedUp(state, k, now, grace),

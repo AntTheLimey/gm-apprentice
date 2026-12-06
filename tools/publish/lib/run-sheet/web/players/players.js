@@ -31,6 +31,8 @@
       faceMinPx: faceMinPx == null ? null : Math.round(faceMinPx * 10) / 10,
       nameMinPx: nameMinPx == null ? null : Math.round(nameMinPx * 10) / 10,
       orderMinPx: orderMinPx == null ? null : Math.round(orderMinPx * 10) / 10,
+      // the picture over everything (Show over everything), and its caption
+      overlay: document.querySelector('.ovl') ? { caption: (document.querySelector('.ovl .ovc') || {}).textContent || null } : null,
       errors,
     });
   }

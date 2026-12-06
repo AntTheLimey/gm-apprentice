@@ -134,3 +134,10 @@ body.offline .conn { display: block; }
 .remind .rh { margin: 0 0 12px; font: 600 44px/1.2 var(--display); color: var(--lamp); }
 .remind ul { margin: 0; padding-left: 1.2em; font-size: 30px; line-height: 1.35; }
 .remind li + li { margin-top: 8px; }
+
+/* Show over everything (the overlay, as the Stage prototype draws it): one picture over every panel until the GM takes it
+   down, at its own shape, its caption at the foot. Over the reminder too. */
+.ovl { position: fixed; inset: 0; z-index: 50; background: #000e; display: grid; place-items: center; animation: ovin .25s ease-out; }
+.ovl img { max-width: 92vw; max-height: 86vh; border-radius: 12px; box-shadow: 0 20px 80px #000; }
+.ovl .ovc { position: absolute; bottom: 2vh; left: 0; right: 0; text-align: center; font-size: 28px; color: #fff; text-shadow: 0 2px 6px #000; }
+@keyframes ovin { from { opacity: 0; } to { opacity: 1; } }

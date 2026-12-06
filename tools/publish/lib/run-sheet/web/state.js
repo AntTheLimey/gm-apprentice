@@ -37,6 +37,8 @@
       upTimes: {},
       // the notes the GM pinned to the rail tonight (#925), in the order pinned
       pins: [],
+      // the one picture over everything on the players' screen ({ pic, note }, show.js overlay), or null
+      overlay: null,
       // the notes whose rows the players saw by name in a fight that has ended (final review, ledger 86): a foe
       // starts seen from it, never an inferred ally (re-review)
       seenEver: {},
@@ -1286,8 +1288,15 @@
       const o = outcomeOf(note);
       return o === 'itself' || (o === 'caption' && (model.showableDocs || []).includes(note));
     };
+    // Shown over everything (the overlay): its token counts for its note (a person, a place, a map, a handout), or for its
+    // picture when it has no note, once it stayed up past grace and the players' view drew it (the judge's `overlay`
+    // decision; none given, never)
+    const overlaysUp = Object.keys(upTimes).map((k) => ({ k, o: Show.overlayKeyOf(k) }))
+      .filter((x) => x.o && Show.stayedUp(state, x.k, now, graceMs) && outcomeOf(null, { overlay: x.o }) === 'itself').map((x) => x.o);
+    const overlayUp = (note) => overlaysUp.some((o) => (o.note || o.pic) === note);
     const upPastGrace = (note) => (asItself(note) && Show.stayedUp(state, note, now, graceMs))
-      || Object.keys(upTimes).some((k) => placeShownBy(k) === note && Show.stayedUp(state, k, now, graceMs));
+      || Object.keys(upTimes).some((k) => placeShownBy(k) === note && Show.stayedUp(state, k, now, graceMs))
+      || overlayUp(note);
 
     // Contingencies that fired: the explicit Fire (older states), one whose scene stayed up past grace, or one fought in
     // (at once). A scene is the beat's panel or one of its places'.
@@ -1326,6 +1335,13 @@
       listed.add(note);
       handedOver.push({ key: note, text: '', name: stem(note).replace(/\.[^./]+$/, ''), note });
     }
+    // a picture shown over everything by itself (no note), from Find, Read or a note's text: handed over as one shown behind
+    // a panel is
+    for (const o of overlaysUp) {
+      if (o.note || listed.has(o.pic)) continue;
+      listed.add(o.pic);
+      handedOver.push({ key: o.pic, text: '', name: stem(o.pic).replace(/\.[^./]+$/, ''), note: o.pic });
+    }
     // and every one the record has listed as seen before (the server's `handedEver`): the players saw it, whatever the
     // Plan offers now
     for (const h of Array.isArray(state.handedEver) ? state.handedEver : []) {
@@ -1342,6 +1358,8 @@
       improvised: improvisedOf(model, state),
       handedOver,
       upPastGrace,
+      // the notes shown over everything past grace (the overlay), for the record's Threads in play
+      overlayNotes: [...new Set(overlaysUp.map((o) => o.note).filter(Boolean))],
       unmaskedNow, maskedAgain,
       // the sides the GM set this session, one per note, for the Table Log's Sides set
       sidesSet: Object.entries(state.sides && typeof state.sides === 'object' ? state.sides : {})

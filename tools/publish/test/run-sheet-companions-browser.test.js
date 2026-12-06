@@ -103,7 +103,11 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
   // Group 1 #12 / A 3.15: the old page's "Show who" for a companion is dropped if Find → Show on one reveals it (marks it
   // seen, names it on the players' screen); Task 11 proves or fixes that path
   it('Find → Show on a placed companion reveals him: his name goes up with the party, once, never the gm alias', async () => {
-    const run = await start();
+    // Show over everything puts up a picture: Lucan gets a face in this copy (the fixture's has none)
+    const run = await start((vault) => {
+      const f = path.join(vault, LUCAN);
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('type: npc\n', 'type: npc\nportrait: ada.png\n'));
+    });
     const beat = run.model.beats.find((b) => b.title === 'Ashfall Reckoning');
     await withPage({ width: 1449, height: 900 }, async (page) => {
       await openRunSheet(page, run);
@@ -115,10 +119,10 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       await players.waitFor('Boolean(document.querySelector(".tile.comp"))');
       await tap(page, '#findIn');
       await page.type('Lucan');
-      // Find's Show is on the note it opens (#nvShow), not on the hit's chip
+      // Find's Show is on the note it opens (#nvShow, his picture over everything), not on the hit's chip
       await page.waitFor(`!!document.querySelector(${q(`#find [data-hit="${LUCAN}"] [data-open]`)})`);
       await tap(page, `#find [data-hit=${q(LUCAN)}] [data-open]`);
-      await page.waitFor('!!document.getElementById("nvShow") && document.getElementById("nvShow").textContent === "Show to table"');
+      await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && !b.disabled && b.textContent === "⤢ Show over everything"; })()');
       await tap(page, '#nvShow');
       await players.waitFor('[...document.querySelectorAll(".tile.comp .nm")].some((e) => e.textContent === "Lucan Grey")');
       await settled(page);

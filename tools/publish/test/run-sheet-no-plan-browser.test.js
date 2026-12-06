@@ -414,12 +414,11 @@ describe('more than one place on the players\' screen (#914)', { skip: browserSk
       assert.ok(VENN, 'Find has Odalys Venn');
       await SP.tap(page, `#find [data-hit=${q(VENN)}] [data-add]`);
       await settled(page);
-      await SP.tap(page, `#find [data-hit=${q(VENN)}] [data-open]`);
-      await page.waitFor('document.getElementById("nvShow") && document.getElementById("nvShow").textContent === "Show to table"');
-      await SP.tap(page, '#nvShow');
-      await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
+      // added to a scene that is up, she comes in hidden; her chip in the details shows her (the note's Show puts her
+      // picture over everything instead)
+      await SP.tap(page, `#detail [data-showp=${q(VENN)}]`);
+      await page.waitFor(`document.querySelector(${q(`#detail [data-showp="${VENN}"]`)}).getAttribute('aria-pressed') === 'true'`);
       await settled(page);
-      await SP.tap(page, '#nvBack');
       v = await view(run);
       assert.deepStrictEqual(v.panels.find((pn) => !pn.pcs.length).people.map((x) => x.name), ['Odalys Venn']);
       assert.deepStrictEqual(crewPanel(v).people, [], 'not on the crew\'s');

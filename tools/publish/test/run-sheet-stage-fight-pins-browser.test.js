@@ -35,7 +35,7 @@ after(async () => {
   for (const d of made) { try { d(); } catch { /* gone */ } }
 });
 
-async function serve({ fixture = null, session = 'Session 03 - Next', party = PARTY, beat = 0 } = {}) {
+async function serve({ fixture = null, session = 'Session 03 - Next', party = PARTY, beat = 0, edit = null } = {}) {
   let vault;
   if (fixture) {
     vault = copyFixture(fixture);
@@ -45,6 +45,7 @@ async function serve({ fixture = null, session = 'Session 03 - Next', party = PA
     fs.cpSync(PLAYERS, vault, { recursive: true });
     made.push(() => fs.rmSync(vault, { recursive: true, force: true }));
   }
+  if (edit) edit(vault);
   const picked = pickSession(listSessions(vault), session, vault);
   assert.ok(picked.session, picked.error);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party, deps: { delayMs: 20, log: () => {} } });
@@ -180,9 +181,16 @@ describe('the second tiger on the Stage (Session 17)', { skip: browserSkip() }, 
   });
 });
 
+// a face for the companion, in a copy only (the players fixture's Lucan has none)
+function lucanFace(vault) {
+  const f = path.join(vault, 'Characters', 'NPCs', 'Lucan Grey.md');
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('type: npc\n', 'type: npc\nportrait: ada.png\n'));
+}
+
 describe('Find -> Show on a companion', { skip: browserSkip() }, () => {
   it('Find -> Show on a companion reveals it and marks it seen', async () => {
-    const run = await serve();
+    // Show over everything puts up a picture: Lucan gets a face in this copy
+    const run = await serve({ edit: lucanFace });
     await withPage({}, async (page) => {
       await open(page, run);
       const key = run.key;
@@ -206,8 +214,8 @@ describe('Find -> Show on a companion', { skip: browserSkip() }, () => {
       await page.waitFor(`(${PROBE}).find.q === "lucan" && (${PROBE}).find.busy === false`);
       await tap(page, `#find [data-hit=${q(LUCAN)}] [data-open]`);
       await page.waitFor(`(${PROBE}).find.open && (${PROBE}).find.open.path === ${q(LUCAN)} && (${PROBE}).find.open.loaded`);
-      await page.waitFor('!!document.getElementById("nvShow")');
-      assert.strictEqual(await page.evaluate('document.getElementById("nvShow").textContent'), 'Show to table');
+      await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && !b.disabled; })()');
+      assert.strictEqual(await page.evaluate('document.getElementById("nvShow").textContent'), '⤢ Show over everything');
       await tap(page, '#nvShow');
       await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
       await settled(page);
