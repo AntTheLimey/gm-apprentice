@@ -1,17 +1,19 @@
 // The Stage's details pane (the Stage plan, Task 11), a part of stage-main.js. It draws #detail for the scene chosen in
 // the Scenes list (`StagePage.selected()`), and reads the scene through `window.StageScenes` (stage-scenes.js).
 //
-// From the top, in the spec's order (One run sheet 5.2): the header (#dHead: the name with ✎, On their screen / Not shown
+// From the top (One run sheet 5.2, the rework's C1): the header (#dHead: the name with ✎, On their screen / Not shown
 // yet, ▶ / ■, ⤢ Show the place alone (its picture over everything, stage-overlay.js), ⚔ Fight here, ⋯ with Delete on a scene made at the table, Read the whole scene →;
-// no Save: saving is the apprentice's job); the players' preview, full size (#dPrev, a scene not up only, the check
-// before ▶: the picture behind at its own shape across the pane, the faces, the name); the picture behind (#dBehind: the scene's own pictures first, "Find another
-// picture…" over the whole vault, the current one outlined, Back to the place); Who's here (#dWho: the crew, every PC and
-// companion here, at another scene or on no scene, a click moves, All here / None; then the people and things grouped
-// by kind, people show or hide with a click and stay in the scene, a person's known-as name and a foe's prep note
-// read-only, Unmask on a disguised person, anything leaves with ×; + Add anyone or anything… at the foot); Points to
-// land (#dPoints); Threads here (#dThreads); the prep text, all open (#dPrep: the place's own, then the beat's When, Who,
-// If they…, ...); Treasure (#dTreasure, read-only); GM notes (#dGm, a closed fold); Notes (n) (#dNotes, a closed fold of
-// tonight's notes under this scene, each with ✕, two clicks).
+// no Save: saving is the apprentice's job); Who's here (#dWho: the crew, every PC and companion here (green), at another
+// scene (amber) or on no scene (red, dashed), a click moves, All here / None; then the people and things, one row per
+// kind with its label in a left column, people show or hide with a click and stay in the scene, a thing opens on the
+// right (the Reference Panel) to read or look at, a person's known-as name and a foe's prep note read-only, Unmask on a
+// disguised person, anything leaves with × (a corner badge on hover); + Add anyone or anything… at the foot, a floating
+// list: tonight's cast and PCs at once, the vault's hits after, then "+ <typed>", someone new); Points to land
+// (#dPoints); the picture behind (#dBehind: the scene's own pictures first, "Find another picture…" over the whole
+// vault, the current one outlined, Back to the place); Threads here (#dThreads); the prep text, all open (#dPrep: the
+// place's own, then the beat's When, Who, If they…, ...); Treasure (#dTreasure, read-only); GM notes (#dGm, a closed
+// fold); Notes (n) (#dNotes, a closed fold of tonight's notes under this scene, each with ✕, two clicks). The players'
+// preview is not here: the Stage panel above draws the scene as it will go up.
 //
 // Safety: a note or picture the search marks Keeper, a withheld note, and a picture nobody has vouched for yet are never
 // offered as Show or as a picture behind. A Keeper person added from the add box goes in hidden.
@@ -47,6 +49,8 @@
   const picUrl = (p) => `/vault/${encodePath(p)}`;
   const html = (h, plain) => h || (plain ? esc(plain) : '');
   const uniq = (xs) => [...new Set(xs.filter(Boolean))];
+  // the system's word for the one behind the screen (K1): Keeper in Call of Cthulhu, GM in every other system
+  const gmWord = () => (M().rules && M().rules.family === 'coc' ? 'Keeper' : 'GM');
 
   // ------------------------------------------------------------------ what the page knows of a note or picture
   // { name, kind, portrait, keeper, sure }: `sure` is false until something vouched for it (the model or the search), and
@@ -70,7 +74,7 @@
     const map = (m.mapNotes || {})[p];
     const place = Boolean((m.placeKeys || {})[p]);
     // a place the Plan never touched (a scene made at the table there) has its entry only in placeNotes, its picture
-    // with it: the players' view finds it there too (players.js backdrop), so the GM's preview matches (fix wave FV, D2)
+    // with it: the players' view finds it there too (players.js backdrop), so the GM's picture behind matches (fix wave FV, D2)
     const doc = map || (m.docNotes || {})[p] || (m.notes || {})[p] || (place ? (m.placeNotes || {})[p] : null);
     if (doc || place) {
       const d = doc || {};
@@ -200,13 +204,6 @@
   }
 
   // ------------------------------------------------------------------ drawing
-  const face = (n) => { const pic = showable(n) ? pictureOf(n) : null; return `<span class="pfi" title="${esc(info(n).name)}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : esc(info(n).name.slice(0, 2))}</span>`; };
-  function preview(v, behind) {
-    const faces = v.planned.concat(v.people.filter((n) => !v.hidden.includes(n)));
-    const pic = behind && pickable(behind) ? pictureOf(behind) : null;
-    // an <img>, not a CSS url('…'): a file name with an apostrophe would end the quotes
-    return `<div class="prev" id="dPrev"${pic ? ` data-pic="${esc(pic)}" data-ovnote="${esc(/\.md$/i.test(behind) ? behind : '')}"` : ''}>${pic ? `<img class="pbg" src="${esc(picUrl(pic))}" alt="">` : ''}<span class="pl">What they'll see</span><div class="pf">${faces.slice(0, 14).map(face).join('')}${faces.length > 14 ? `<span class="pfi more">+${faces.length - 14}</span>` : ''}</div><span class="pn">${esc(v.name)}</span></div>`;
-  }
   function header(v) {
     const nm = UI.renaming
       ? `<input class="rename" id="dRename" value="${esc(v.name)}" aria-label="The scene's name" autocomplete="off">`
@@ -264,6 +261,10 @@
     return `<div class="crewrow" id="dCrew"><span class="lab">PCs</span>${crew.map(btn).join('')}<span class="sp"></span><button type="button" class="pill sm" id="dAll">All here</button><button type="button" class="pill sm" id="dNone">None</button></div>`
       + `<p class="placed ${loose.length ? 'miss' : 'ok'}" id="dLoose">${loose.length ? `On no scene: <b>${loose.map((p) => esc(window.RunSheetFightMath.shortName(p.name))).join(', ')}</b>` : 'Every PC is on a scene.'}</p>`;
   }
+  // A PC note: tonight's party, or any note the model or the search calls a PC (an absent player's, one not on the roster)
+  const lc = (t) => String(t || '').toLowerCase();
+  const isPcNote = (n) => (M().pcs || []).some((x) => x.note === n) || (M().cast || []).some((c) => c.note === n && lc(c.type) === 'pc')
+    || lc(((M().notes || {})[n] || {}).type) === 'pc' || lc((UI.known[n] || {}).type) === 'pc';
   function inScene(v) {
     const groups = {};
     const put = (n, chip) => { const k = info(n).kind; (groups[k] = groups[k] || []).push(chip); };
@@ -275,25 +276,28 @@
       // where it stands and points at the PCs row, never "shown" (cold drive D5: Lucan read "shown" and never went up)
       // A party PC listed among a scene's people (a Plan's NPCs line, a scene note's entities) is the same: it stands by
       // being placed, never as one of the people (players.js draws it only as its PC tile)
-      const pcHere = (M().pcs || []).some((x) => x.note === n);
+      // any PC (#LAN: players.js leaves every PC out of a scene's people, tonight's party or not): never a person to show
+      const pcHere = isPcNote(n);
       const comp = pcHere || (M().companions || []).some((x) => x.note === n);
-      const compHere = comp && isHere(v, n);
+      // a PC outside tonight's party has no chip in the PCs row: the players' screen leaves them out altogether
+      const away = pcHere && !(M().pcs || []).some((x) => x.note === n);
+      const compHere = comp && !away && isHere(v, n);
       const toggle = comp
-        ? `<span class="cr ${compHere ? 'on' : 'hid'} comp" title="${compHere ? 'Here with the party: the players see them' : `${pcHere ? 'A PC' : 'A companion'} goes up with the party: put them here in the PCs row above`}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${compHere ? 'here, with the party' : 'not placed'}</small></span></span>`
+        ? `<span class="cr ${compHere ? 'on' : 'hid'} comp" title="${compHere ? 'Here with the party: the players see them' : away ? 'A PC not in tonight\'s party: never on the players\' screen' : `${pcHere ? 'A PC' : 'A companion'} goes up with the party: put them here in the PCs row above`}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${compHere ? 'here, with the party' : away ? 'PC, not tonight' : 'not placed'}</small></span></span>`
         : i.keeper
-        ? `<span class="cr hid keeper" title="${i.sure ? 'From a Keeper note: never shown to the players' : 'Checking whether the players may see this…'}"><span>${esc(i.name)}<small>${i.sure ? 'KEEPER · hidden' : 'hidden'}</small></span></span>`
+        ? `<span class="cr hid keeper" title="${i.sure ? `From a ${gmWord()} note: never shown to the players` : 'Checking whether the players may see this…'}"><span>${esc(i.name)}<small>${i.sure ? `${gmWord()} · hidden` : 'hidden'}</small></span></span>`
         : `<button type="button" class="cr ${on ? 'on' : 'hid'}" data-showp="${esc(n)}" aria-pressed="${on}" title="${on ? 'Shown: click to hide from the players (stays in the scene)' : 'Hidden: click to show to the players'}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${on ? 'shown' : 'hidden'}</small></span></button>`;
       // how many of this note a fight started here brings in (decision 9; the GM: "what are all those x1"): a PC or a
       // companion is always one, so none; at one a quiet +; above one - xN + (cap 20), - at 2 back to the quiet +
       const cnt = Math.max(1, Math.min(COUNT_CAP, v.counts[n] || 1));
-      const party = (M().pcs || []).some((x) => x.note === n) || (M().companions || []).some((x) => x.note === n);
+      const party = isPcNote(n) || (M().companions || []).some((x) => x.note === n);
       const times = i.keeper || party ? '' : cnt > 1
         ? `<span class="npc2"><button type="button" class="npx" data-cntd="${esc(n)}" title="One fewer in a fight started here" aria-label="${esc(`${i.name}: one fewer`)}">\u2212</button><b title="A fight started here brings in ${cnt}" aria-label="${esc(`${i.name}: ${cnt} in a fight`)}">\u00d7${cnt}</b><button type="button" class="npx" data-cnt="${esc(n)}"${cnt >= COUNT_CAP ? ' disabled' : ''} title="${cnt >= COUNT_CAP ? `${COUNT_CAP} at most` : 'One more in a fight started here'}" aria-label="${esc(`${i.name}: one more`)}">+</button></span>`
         : `<button type="button" class="npx npn quiet" data-cnt="${esc(n)}" title="More than one of these? A fight started here brings in this many" aria-label="${esc(`${i.name}: more than one in a fight`)}">+</button>`;
       const own = modelPerson(v, n);
       const aka = own && own.knownAs ? `<i class="aka" title="What the Plan calls them here">known as ${esc(own.knownAs)}</i>` : '';
       const pnote = own && own.prepNote ? `<span class="pnote" title="From prep">${esc(own.prepNote)}</span>` : '';
-      put(n, `<span class="np${pnote ? ' wide' : ''}" data-in="${esc(n)}">${toggle}${aka}${times}${unmaskBtn(v, n)}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene altogether" aria-label="Take ${esc(i.name)} out of the scene">×</button>${pnote}</span>`);
+      put(n, `<span class="np${pnote ? ' wide' : ''}" data-in="${esc(n)}">${toggle}${aka}${times}${unmaskBtn(v, n)}<button type="button" class="npx x" data-rm="${esc(n)}" title="Out of this scene altogether" aria-label="Take ${esc(i.name)} out of the scene">×</button>${pnote}</span>`);
     }
     for (const n of v.things) {
       const i = info(n);
@@ -301,21 +305,43 @@
       const behind = v.backdrop === n && !v.pictureOff;
       const paper = paperUp(n)
         ? `<button type="button" class="npx paper${behind ? ' on' : ''}" data-back="${esc(n)}" aria-pressed="${behind}" title="${behind ? 'Behind the scene now, as its name: click to take it off' : 'Put it up behind the scene: the players see its name (it has no picture)'}">${behind ? 'Up' : 'Show'}</button>` : '';
-      put(n, `<span class="np thing" data-in="${esc(n)}"><span class="cr th">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name.replace(/_/g, ' '))}${i.keeper && i.sure ? '<small>KEEPER</small>' : ''}</span></span>${paper}<button type="button" class="npx" data-rm="${esc(n)}" title="Out of this scene" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
+      // a thing is a button (L6): a click opens it on the right, in the Reference Panel, to read or look at
+      put(n, `<span class="np thing" data-in="${esc(n)}"><button type="button" class="cr th" data-peek="${esc(n)}" title="Read or look at it, on the right">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : '<span class="doc" aria-hidden="true">📄</span>'}<span>${esc(i.name.replace(/_/g, ' '))}${i.keeper && i.sure ? `<small>${gmWord()}</small>` : ''}</span></button>${paper}<button type="button" class="npx x" data-rm="${esc(n)}" title="Out of this scene" aria-label="Take ${esc(i.name)} out of the scene">×</button></span>`);
     }
-    const inIt = new Set(v.people.concat(v.things));
-    let results = '';
-    if (UI.addQ.trim() && UI.addHits) {
-      results = `<div class="addres" id="dAddRes">${UI.addHits.slice(0, 10).map((x) => {
-        const has = inIt.has(x.path);
-        return `<div class="hit"><span class="hn">${esc(x.name)}<small>${x.keeper ? 'KEEPER · ' : ''}${esc(x.kind)}</small></span>${has
-          ? `<button type="button" class="add on" data-unadd="${esc(x.path)}" title="Take it out of ${esc(v.name)}" aria-label="Remove ${esc(x.name)} from the scene">− Remove</button>`
-          : `<button type="button" class="add" data-add="${esc(x.path)}" title="Add it to ${esc(v.name)}" aria-label="Add ${esc(x.name)} to the scene">+ Add</button>`}</div>`;
-      }).join('') || '<span class="none">Nothing by that name.</span>'}</div>`;
-    }
+    const results = addResults(v, new Set(v.people.concat(v.things)));
     const kinds = KINDS.filter((k) => groups[k]);
     return `<div class="inscene" id="dIn">${kinds.map((k) => `<div class="kgrp" data-kind="${esc(k)}"><span class="kl">${esc(k)}</span><div class="kchips">${groups[k].join('')}</div></div>`).join('') || '<p class="none">Nobody else here yet.</p>'}`
-      + `<div class="ishead"><input id="addQ" class="q" placeholder="+ Add anyone or anything…" value="${esc(UI.addQ)}" autocomplete="off" aria-label="Add anyone or anything to this scene"></div>${results}</div>`;
+      + `<div class="ishead"><span class="addnpc"><input id="addQ" class="q" placeholder="+ Add anyone or anything…" value="${esc(UI.addQ)}" autocomplete="off" aria-label="Add anyone or anything to this scene">${results}</span></div></div>`;
+  }
+  // + Add's rows (L3, L4, the prototype's): tonight's cast and the PCs at once (the local castSearch), then the vault's
+  // hits as the search answers, 14 at most; then "+ <typed>", someone made up at the table (`new:Name`, as Find adds one)
+  const ADD_MAX = 14;
+  function addPaths() {
+    const q = UI.addQ.trim();
+    if (!q) return [];
+    const RS = window.RunSheetState;
+    const all = (M().cast || []).filter((c) => c.type !== 'pc' && c.note).concat((M().pcs || []).map((p) => ({ note: p.note, name: p.name })));
+    const mine = RS && RS.castSearch ? RS.castSearch(all, q, 6).map((c) => c.note) : [];
+    const vault = (UI.addHits || []).map((h) => h.path).filter((p) => p && !mine.includes(p));
+    return uniq(mine.concat(vault)).slice(0, ADD_MAX);
+  }
+  function addResults(v, inIt) {
+    const q = UI.addQ.trim();
+    if (!q) return '';
+    const row = (p) => {
+      const i = info(p);
+      const has = inIt.has(p);
+      const pic = i.portrait ? `<img src="${esc(picUrl(i.portrait))}" alt="">` : '<span class="ph"></span>';
+      const kind = `${i.keeper && i.sure ? `${gmWord()} · ` : ''}${i.kind}`;
+      return has
+        ? `<button type="button" class="ar in" data-unadd="${esc(p)}" title="Already in ${esc(v.name)}: click to take it out" aria-label="Remove ${esc(i.name)} from the scene">${pic}<span class="an">${esc(i.name.replace(/_/g, ' '))}<small>${esc(kind)}</small></span><b>−</b></button>`
+        : `<button type="button" class="ar" data-add="${esc(p)}" title="Add it to ${esc(v.name)}" aria-label="Add ${esc(i.name)} to the scene">${pic}<span class="an">${esc(i.name.replace(/_/g, ' '))}<small>${esc(kind)}</small></span><b>+</b></button>`;
+    };
+    const np = `new:${q}`;
+    const fresh = inIt.has(np)
+      ? `<button type="button" class="ar new in" data-unadd="${esc(np)}" title="Take them out of ${esc(v.name)}" aria-label="Remove ${esc(q)} from the scene"><span class="an">${esc(q)}<small>someone new, in this scene</small></span><b>−</b></button>`
+      : `<button type="button" class="ar new" data-addnew="${esc(q)}" title="Someone made up at the table: in the scene by name; wrap-up can make the note" aria-label="Add ${esc(q)}, someone new, to the scene"><span class="an">+ ${esc(q)}<small>someone new, with no note yet</small></span></button>`;
+    return `<div class="addres" id="dAddRes">${addPaths().map(row).join('')}${fresh}</div>`;
   }
   // Who's here (2.8): the crew row and In this scene, merged: PCs first, then people and things, + Add at the foot
   const whosHere = (v) => `<div class="who" id="dWho"><p class="lab">Who's here</p>${crewRow(v)}${inScene(v)}</div>`;
@@ -442,8 +468,8 @@
     else {
       const v = view(key);
       const current = v.pictureOff ? null : v.backdrop || v.place || null;
-      // SKETCH (mid/opt A): the middle-top draws the scene as it will go up, so no second preview here
-      h = header(v) + behindRow(v, current) + whosHere(v) + pointsHtml(v) + threadsHtml(v) + prepText(v)
+      // Who's here and Points to land straight under the header (C1); the Stage panel above is the players' preview
+      h = header(v) + whosHere(v) + pointsHtml(v) + behindRow(v, current) + threadsHtml(v) + prepText(v)
         + treasureBlock(v) + gmNotesBlock(v) + notesBlock(v);
     }
     if (el.dataset.drawn === h) return;
@@ -457,6 +483,18 @@
     if (keepId) { const n = document.getElementById(keepId); if (n) { n.focus(); try { n.setSelectionRange(caret, caret); } catch (e) { /* not a text box */ } } }
     if (keepCrew) { const n = el.querySelector(`[data-crew="${CSS.escape(keepCrew)}"]`); if (n) n.focus(); }
     if (UI.renaming && !keepId) { const n = $('#dRename'); if (n) { n.focus(); n.select(); } }
+    flipAdd(el);
+  }
+  // + Add's list floats under its box, or over it when the pane has more room above (the box sits low in a short pane)
+  function flipAdd(el) {
+    const res = el.querySelector('#dAddRes');
+    const box = el.querySelector('#addQ');
+    if (!res || !box) return;
+    const pane = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const need = Math.min(res.scrollHeight, 320) + 8;
+    const below = pane.bottom - b.bottom;
+    res.classList.toggle('up', below < need && b.top - pane.top > below);
   }
 
   // ------------------------------------------------------------------ input
@@ -476,7 +514,8 @@
   }
   document.addEventListener('input', (e) => {
     if (e.target.id === 'backQ') { UI.backQ = e.target.value; search('back', UI.backQ); }
-    else if (e.target.id === 'addQ') { UI.addQ = e.target.value; search('add', UI.addQ); }
+    // + Add: tonight's cast and the PCs show at once (addPaths), the vault's hits join when the search answers
+    else if (e.target.id === 'addQ') { UI.addQ = e.target.value; search('add', UI.addQ); P.render(); }
   });
   // The add box's and the picture search's results are dropdowns: each closes (its box cleared) on a click outside the box
   // and its results, on Escape in the box, and on picking a result
@@ -500,7 +539,8 @@
     if (closeBox(which)) { e.target.value = ''; P.render(); }
   });
   function add(v, path) {
-    const hit = UI.known[path] || {};
+    // what the search said, else what the model knows (tonight's cast and the PCs come from the local list)
+    const hit = info(path);
     if (hit.kind === 'People' || hit.kind === 'Creatures') {
       // a Keeper person goes in hidden: hidden first, so they never reach the panel
       if (hit.keeper) send({ type: 'sceneHide', key: v.key, note: path, hidden: true });
@@ -540,6 +580,8 @@
       send({ type: 'sceneHide', key, note: d.showp, hidden: shownNow(v, d.showp) });
     } else if (d.rm != null || d.unadd != null) { if (d.unadd != null) closeBox('add'); send({ type: 'sceneRemove', key, note: d.rm != null ? d.rm : d.unadd }); }
     else if (d.add != null) { closeBox('add'); add(v, d.add); }
+    else if (d.addnew != null) { closeBox('add'); if (d.addnew.trim()) send({ type: 'sceneAdd', key, note: `new:${d.addnew.trim()}`, kind: 'person' }); }
+    else if (d.peek != null) { if (window.StageFind && typeof window.StageFind.openNote === 'function') window.StageFind.openNote(d.peek); }
     else if (d.unmask != null) {
       if (unmaskedNow(d.unmask)) unmask(v, d.unmask, false);
       else { UI.unmaskAsk = d.unmask; P.render(); }
@@ -584,13 +626,6 @@
   // ------------------------------------------------------------------ looks (kept here so the part is one file)
   const css = document.createElement('style');
   css.textContent = `
-#detail .prev { position: relative; min-height: 120px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); margin-bottom: 8px; overflow: hidden; }
-#detail .prev .pbg { display: block; width: 100%; height: auto; }
-#detail .prev .pl { position: absolute; top: 4px; left: 6px; font: 600 11px var(--mono); color: var(--muted); background: var(--panel); padding: 0 4px; border-radius: 3px; }
-#detail .prev .pf { position: absolute; bottom: 24px; left: 6px; right: 6px; display: flex; flex-wrap: wrap; gap: 3px; }
-#detail .prev .pfi { width: 26px; height: 26px; border-radius: 50%; background: var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; overflow: hidden; color: var(--ink); }
-#detail .prev .pfi img { width: 100%; height: 100%; object-fit: cover; }
-#detail .prev .pn { position: absolute; bottom: 4px; left: 6px; font-weight: 600; color: var(--ink); background: var(--panel); padding: 0 4px; border-radius: 3px; }
 #detail .dhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 #detail .dhead h2 { margin: 0; }
 #detail .dhead .dsay { color: var(--bad); font-size: 12px; flex-basis: 100%; }
@@ -605,10 +640,10 @@
 #detail .pen, #detail .npx { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 1px 6px; cursor: pointer; }
 #detail .lab { color: var(--muted); font: 600 12px var(--body); margin: 8px 0 4px; display: block; }
 #detail .backrow .bths { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-#detail .bth { width: 84px; border: 2px solid transparent; border-radius: 6px; background: var(--panel); padding: 2px; cursor: pointer; color: var(--ink); font-size: 11px; }
+#detail .bth { display: flex; flex-direction: column; width: 120px; padding: 0; border: 2px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--bg) 60%, transparent); color: var(--ink); cursor: pointer; overflow: hidden; font: inherit; font-size: 11px; }
 #detail .bth.on { border-color: var(--lamp); }
-#detail .bth img { width: 100%; height: 50px; object-fit: cover; display: block; border-radius: 4px; }
-#detail .bth span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#detail .bth img { width: 100%; height: 68px; object-fit: cover; display: block; }
+#detail .bth span { display: block; padding: 3px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 #detail .q { font: inherit; padding: 3px 6px; min-width: 0; max-width: 100%; }
 #detail .bths.found { margin-top: 6px; }
 #detail .crewrow, #detail .kchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -616,24 +651,36 @@
 #detail .cr { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 16px; padding: 2px 8px; background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 #detail .cr img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
 #detail .cr small { display: block; font-size: 10px; color: var(--muted); }
-#detail .cr.on { border-color: var(--live); background: var(--lamp-soft); }
-#detail .cr.else { border-color: var(--lamp); }
+#detail .cr.on { border: 1px solid var(--ok); background: color-mix(in srgb, var(--ok) 22%, var(--panel)); }
+#detail .cr.else { border: 1px solid color-mix(in srgb, var(--lamp) 55%, transparent); }
 #detail .cr.loose { border: 1px dashed var(--bad, #b33); }
+#detail .cr.loose small { color: var(--bad, #b33); }
 #detail .cr.hid { opacity: .7; border-style: dashed; }
-#detail .cr.keeper, #detail .cr.th { cursor: default; }
+#detail .cr.keeper { cursor: default; }
+#detail .cr.th { border: 1px solid color-mix(in srgb, var(--lamp) 40%, transparent); }
+#detail .cr.th .doc { font-size: 16px; width: 22px; text-align: center; }
 #detail .placed { font-size: 13px; margin: 4px 0; }
 #detail .placed.miss { color: var(--bad, #b33); }
-#detail .np { display: inline-flex; align-items: center; gap: 2px; }
+#detail .np { position: relative; display: inline-flex; align-items: center; gap: 2px; }
+#detail .np .npx.x { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: #c33; color: #fff; font-size: 12px; line-height: 18px; padding: 0; opacity: 0; z-index: 1; }
+#detail .np:hover .npx.x, #detail .np:focus-within .npx.x { opacity: 1; }
 #detail .ishead { display: flex; gap: 8px; align-items: center; }
 #detail .ishead .q { flex: 1; }
-#detail .addres { border: 1px solid var(--line); border-radius: 6px; padding: 4px; margin: 4px 0; }
-#detail .addres .hit { display: flex; align-items: center; gap: 6px; padding: 2px; }
-#detail .addres .hn { flex: 1; }
-#detail .addres small { margin-left: 6px; color: var(--muted); font-size: 11px; }
-#detail .add { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 1px 7px; cursor: pointer; }
-#detail .add.on { color: var(--live); border-color: var(--live); }
-#detail .kgrp { margin: 4px 0; }
-#detail .kl { font: 600 11px var(--mono); color: var(--muted); display: block; margin-bottom: 2px; }
+#detail .addnpc { position: relative; display: inline-flex; }
+#detail .addnpc input { width: 240px; max-width: 100%; background: var(--bg); color: var(--ink); border: 1px dashed var(--line); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; }
+#detail .addres.up { top: auto; bottom: calc(100% + 4px); }
+#detail .addres { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; width: 340px; max-width: calc(100vw - 32px); max-height: 320px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 30px #000a; padding: 4px; }
+#detail .ar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 6px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; border-radius: 6px; }
+#detail .ar:hover, #detail .ar:focus-visible { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+#detail .ar img, #detail .ar .ph { width: 30px; height: 30px; border-radius: 5px; object-fit: cover; background: var(--line); flex: none; }
+#detail .ar .an { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#detail .ar .an small { color: var(--muted); font-size: 11px; }
+#detail .ar b { color: var(--lamp); font-size: 16px; }
+#detail .ar.in b { color: var(--bad, #b33); }
+#detail .ar.new .an { color: var(--lamp); }
+#detail .kgrp { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+#detail .kl { flex: none; width: 150px; font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-top: 8px; }
+#detail .kchips { flex: 1; min-width: 0; padding-top: 4px; }
 #detail .none { color: var(--muted); font-size: 13px; }
 #detail .prep { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
 #detail .who { margin-top: 6px; }

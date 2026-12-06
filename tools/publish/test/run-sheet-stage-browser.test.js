@@ -738,7 +738,6 @@ describe('the Stage details', { skip: browserSkip() }, () => {
   const write = (vault, rel, text) => { fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true }); fs.writeFileSync(path.join(vault, rel), text); };
   const text = (page, sel) => page.evaluate(`(document.querySelector(${q(sel)}) || {}).textContent || ''`);
   const choose = async (page, key) => { await tap(page, `[data-sel=${q(key)}]`); await page.waitFor(`${D}.key === ${q(key)}`); };
-  const faces = (page) => page.evaluate('document.querySelectorAll("#dPrev .pfi").length');
   const inKind = (page, kind) => page.evaluate(`Array.from(document.querySelectorAll('#dIn .kgrp[data-kind=${q(kind)}] [data-in]'), (e) => e.dataset.in)`);
   // pictures: the Landing has one, a loose picture to find, and a plate only a Keeper note shows
   const pictures = (vault) => {
@@ -747,38 +746,36 @@ describe('the Stage details', { skip: browserSkip() }, () => {
     write(vault, 'Reference/Keeper Secrets.md', '---\ntype: reference\n---\n\n# Keeper Secrets\n\n![[fog-plan.png]]\n');
   };
 
-  it('a scene not up draws its preview and it follows each change', async () => {
+  // C1: Focus Detail has no players' preview (the Stage panel above draws the scene as it will go up); a scene not up
+  // takes each change and nothing goes up
+  it('a scene not up takes each change, with no preview in Focus Detail', async () => {
     const run = await start('canticle');
     const sc = run.model.scenes.find((x) => x.people.length >= 2 && !x.hub);
     await withPage({}, async (page) => {
       await open(page, run);
       await choose(page, sc.key);
-      await page.waitFor('!!document.getElementById("dPrev")');
-      assert.match(await text(page, '#dPrev'), new RegExp(sc.name));
-      const n0 = await faces(page);
-      assert.strictEqual(n0, sc.people.length, 'every person in the package has a face');
+      assert.strictEqual(await page.evaluate('!!document.getElementById("dPrev")'), false, 'no preview');
+      assert.doesNotMatch(await text(page, '#detail'), /What they.ll see/);
       const who = sc.people[0].note;
       await tap(page, `[data-showp=${q(who)}]`);
-      await page.waitFor(`document.querySelectorAll("#dPrev .pfi").length === ${n0 - 1}`);
+      await page.waitFor(`document.querySelector('[data-showp=${q(who)}]').getAttribute('aria-pressed') === 'false'`);
       const pc = run.model.pcs[0].note;
       await tap(page, `[data-crew=${q(pc)}]`);
-      await page.waitFor(`document.querySelectorAll("#dPrev .pfi").length === ${n0}`);
+      await page.waitFor(`document.querySelector('[data-crew=${q(pc)}]').getAttribute('aria-pressed') === 'true'`);
       await tap(page, '#dPen');
       await page.waitFor('document.activeElement && document.activeElement.id === "dRename"');
       await page.type('Lantern on the quay');
       await page.key('Enter');
-      await page.waitFor('document.getElementById("dPrev").textContent.includes("Lantern on the quay")');
+      await page.waitFor('document.querySelector("#detail .dhead h2") && document.querySelector("#detail .dhead h2").textContent.includes("Lantern on the quay")');
       assert.match(await text(page, `[data-row=${q(sc.key)}]`), /Lantern on the quay/);
       await settled(page);
       const st = await server(run);
       assert.ok(!(st.panels && st.panels[sc.key] && st.panels[sc.key].open), 'nothing went up');
       assert.ok(st.scenes[sc.key].hidden.includes(who));
-      // up, the preview gives way to the panel itself
       await tap(page, '#dUp');
-      await page.waitFor('!!document.getElementById("dDown") && !document.getElementById("dPrev")');
+      await page.waitFor('!!document.getElementById("dDown")');
       assert.match(await text(page, '#detail .state'), /On their screen/);
-      await tap(page, '#dDown');
-      await page.waitFor('!!document.getElementById("dUp") && !!document.getElementById("dPrev")');
+      assert.strictEqual(await page.evaluate('!!document.getElementById("dPrev")'), false, 'no preview up either');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
@@ -792,7 +789,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       const landing = '#dOwn [data-back="Locations/The Landing.md"]';
       await page.waitFor(`!!document.querySelector(${q(landing)})`);
       assert.ok(await page.evaluate(`document.querySelector(${q(landing)}).classList.contains('on')`), 'the place is behind by default, outlined');
-      assert.match(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), /landing\.png/);
+      assert.strictEqual((await page.evaluate(PROBE)).details.behind, 'Locations/The Landing.md');
       await tap(page, '#backQ');
       await page.type('fog');
       await page.waitFor('!!document.getElementById("dFound")');
@@ -804,7 +801,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await tap(page, `#dFound [data-back=${q(stair)}]`);
       await page.waitFor(`!!document.querySelector('#dOwn [data-back=${q(stair)}].on')`);
       assert.ok(!(await page.evaluate(`document.querySelector(${q(landing)}).classList.contains('on')`)), 'one outlined');
-      assert.match(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), /fog-stair\.png/);
+      assert.strictEqual((await page.evaluate(PROBE)).details.behind, stair);
       await settled(page);
       assert.strictEqual((await server(run)).scenes[sc.key].backdrop, stair);
       await tap(page, '#dBackPlace');
@@ -988,7 +985,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await tap(page, '#addQ');
       await page.type('drowned');
       await page.waitFor(`!!document.querySelector('#dAddRes [data-add=${q(note)}]')`);
-      assert.match(await text(page, '#dAddRes'), /KEEPER/);
+      assert.match(await text(page, '#dAddRes'), /Keeper · /);
       await tap(page, `#dAddRes [data-add=${q(note)}]`);
       await page.waitFor(`!!document.querySelector('[data-in=${q(note)}]')`);
       assert.strictEqual(await page.evaluate(`!!document.querySelector('[data-showp=${q(note)}]')`), false, 'no Show');
@@ -1073,6 +1070,10 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await withPage({}, async (page) => {
         await open(page, run);
         await choose(page, sc.key);
+        // the picture behind's thumbnail loads (Focus Detail has no preview of its own, C1)
+        await page.waitFor('(() => { const i = document.querySelector(\'#dOwn [data-back="Locations/The Lamp Room.md"] img\'); return !!i && i.complete; })()');
+        const ok = await page.evaluate('(() => { const i = document.querySelector(\'#dOwn [data-back="Locations/The Lamp Room.md"] img\'); return i.complete && i.naturalWidth > 0; })()');
+        assert.ok(ok, 'the picture loaded');
         await page.waitFor('!!document.getElementById("dAlone")');
         assert.ok(await page.evaluate('!!document.getElementById("dAlone")'), 'place alone is offered with a picture');
         // its picture over everything (the overlay), apostrophe and all
@@ -1129,10 +1130,9 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         await open(page, run);
         await choose(page, sc.key);
         await page.waitFor('!!document.getElementById("dNoPic")');
-        assert.match(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), /landing\.png/);
+        assert.strictEqual((await page.evaluate(PROBE)).details.behind, 'Locations/The Landing.md');
         await tap(page, '#dNoPic');
         await page.waitFor('!document.getElementById("dNoPic") && !!document.getElementById("dBackPlace")');
-        assert.strictEqual(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), '');
         assert.strictEqual((await page.evaluate(PROBE)).details.behind, null);
         await settled(page);
         const st = await server(run);
@@ -1141,7 +1141,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         assert.strictEqual(sc.place, 'Locations/The Landing.md', 'the place stays');
         await tap(page, '#dBackPlace');
         await page.waitFor('!!document.getElementById("dNoPic") && !document.getElementById("dBackPlace")');
-        assert.match(await page.evaluate('document.getElementById("dPrev").dataset.pic || ""'), /landing\.png/);
+        assert.strictEqual((await page.evaluate(PROBE)).details.behind, 'Locations/The Landing.md');
         assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
       });
     });
@@ -1296,7 +1296,8 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await typeInFind(page, 'ledger');
       const hit = (await page.evaluate(PROBE)).find.rows.find((r) => r.path === LEDGER);
       assert.ok(hit && hit.keeper, 'the row says keeper');
-      assert.match(await page.evaluate(`document.querySelector(${q(row(LEDGER))}).textContent`), /KEEPER/);
+      // the system's word (K1): Keeper in this CoC campaign, never KEEPER
+      assert.match(await page.evaluate(`document.querySelector(${q(row(LEDGER))}).textContent`), /Keeper · /);
       await tap(page, `${row(LEDGER)} [data-open]`);
       await page.waitFor(`${F}.open && ${F}.open.path === ${q(LEDGER)} && ${F}.open.loaded`);
       assert.ok(await page.evaluate('!!document.getElementById("nvAdd")'), 'Add to scene is still there');
@@ -1320,7 +1321,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await page.waitFor(`${F}.open && ${F}.open.loaded`);
       // Show over everything is there, refused, saying why (stage-overlay.js): never an active one
       await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && b.disabled && /Not shown/.test(b.title); })()');
-      assert.match(await page.evaluate('document.getElementById("noteView").textContent'), /KEEPER/);
+      assert.match(await page.evaluate('document.getElementById("noteView").textContent'), /Keeper · /);
     });
   });
 
