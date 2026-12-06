@@ -260,7 +260,11 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .gml .head .pill.primary { background: var(--lamp); border-color: var(--lamp); color: #1a1208; font-weight: 600; }
 .gml .head .pill:disabled { opacity: .45; cursor: not-allowed; }
 .gml .noplace { position: absolute; inset: 0; display: grid; place-items: center; padding: 40px 12px; text-align: center; color: #e7e3da; font: 600 clamp(16px, 4vw, 34px) var(--display); text-shadow: 0 2px 6px #000; pointer-events: none; }
-.gml .faces { position: absolute; left: 8px; right: 56px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 8px; max-height: calc(100% - 60px); overflow: auto; padding-top: 6px; z-index: 1; }
+/* the faces' controls over the players' own faces: on the selected panel, and on any other while the pointer is on it,
+   so a panel left alone shows exactly what the players see */
+.gml .faces { position: absolute; left: 0; right: 0; bottom: 0; display: none; flex-wrap: wrap; gap: 8px; max-height: calc(100% - 60px); overflow: auto; padding: 10px 56px 8px 8px; background: linear-gradient(#0000, #000c 30%); z-index: 1; }
+.gml .gt.sel .faces, .gml .gt:hover .faces, .gml .gt:focus-within .faces { display: flex; }
+.gml .faces:empty { display: none !important; }
 .gml .gface { position: relative; width: 52px; flex: none; }
 .gml .gface img, .gml .gface .ph { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; border: 2px solid #fff3; display: block; background: #2a303b; }
 .gml .gface.pc img, .gml .gface.pc .ph { border-radius: 50%; border-color: var(--good, #6cc08f); }
@@ -276,7 +280,7 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .gml .pkb .doc { font-size: 20px; }
 .gml .pkx { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: #c33; color: #fff; font-size: 12px; line-height: 18px; padding: 0; cursor: pointer; display: none; }
 .gml .pk:hover .pkx, .gml .pk:focus-within .pkx { display: block; }
-.gml .planned { position: absolute; left: 8px; top: 40px; z-index: 3; max-width: calc(100% - 70px); font: inherit; font-size: 12px; background: #000c; color: #fff; border: 1px solid var(--lamp); border-radius: 6px; padding: 2px 4px; }
+.gml .planned { order: 9; max-width: 100%; font: inherit; font-size: 12px; background: #000c; color: #fff; border: 1px solid var(--lamp); border-radius: 6px; padding: 2px 4px; }
 .gmnew[hidden] { display: none; }
 .gmnew .gnew { width: 100%; padding: 6px; background: var(--panel); border: 2px dashed var(--line); border-radius: 8px; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .gmnew .gnew:hover { color: var(--ink); border-color: var(--lamp); }

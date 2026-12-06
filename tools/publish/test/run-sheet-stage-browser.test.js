@@ -88,7 +88,7 @@ describe('the Stage page and its layout', { skip: browserSkip() }, () => {
         assert.strictEqual(p.stateId, (await (await fetch(`${run.base}/api/state`)).json()).stateId);
         const title = await page.evaluate('document.getElementById("ttl").textContent');
         assert.ok(title.includes(run.model.campaign), `title ${title}`);
-        for (const sel of ['#left', '#find', '#pins', '#scenes', '#handouts', '#crew', '#stageTop', '#panels', '#split', '#detail', '#right', '#cards', '#noteBar']) {
+        for (const sel of ['#left', '#find', '#pins', '#scenes', '#handouts', '#crew', '#stageTop', '#screen', '#split', '#detail', '#right', '#cards', '#noteBar']) {
           assert.ok(await page.evaluate(`!!document.querySelector(${q(sel)})`), `${sel} is there`);
         }
         for (const sel of ['#left', '#stageTop', '#right']) assert.ok(await visible(page, sel), `${sel} shows`);
@@ -408,7 +408,9 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
       assert.deepStrictEqual(p.errors, []);
       const st = await server(run);
       assert.ok(!upOn(st, first.key), 'not up');
-      assert.match(await page.evaluate('document.getElementById("detnote").textContent'), /not shown yet/);
+      // the Stage panel draws it dashed, beside the live panels, and says it is being built
+      await page.waitFor(`!!document.querySelector('#panels [data-pending=${q(first.key)}]')`);
+      assert.ok((await page.evaluate('document.querySelector("#stageTop .live").textContent')).includes(`Building: ${first.name}. + adds to it.`));
       assert.ok(await page.evaluate(`document.querySelector('[data-row=${q(first.key)}]').classList.contains('sel')`));
       assert.ok(await page.evaluate(`document.getElementById("detail").textContent.includes(${q(first.name)})`), 'its details open');
     });
@@ -512,7 +514,7 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
       await page.waitFor(`!!document.querySelector('#scenes [data-down=${q(sc.key)}]') && !!document.querySelector('#panels [data-panel=${q(sc.key)}]')`);
       await send([{ id: 'ao-1', type: 'panelPart', group: sc.key, part: 'all', on: false }]);
       await page.waitFor(`!!document.querySelector('#scenes [data-go=${q(sc.key)}]') && !document.querySelector('#panels [data-panel=${q(sc.key)}]')`);
-      assert.match(await page.evaluate('document.getElementById("panels").textContent'), /Nothing on the players' screen/);
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#panels .gt").length'), 0, 'no panel left on the players\' screen');
     });
   });
 
@@ -609,7 +611,7 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
     });
   });
 
-  it("the open scene's panel is tagged; a scene not up says so above the panels", async () => {
+  it("the open scene's panel is tagged; a scene not up is drawn dashed and the label says it is being built", async () => {
     const run = await start('canticle');
     const [a, b] = run.model.scenes;
     await withPage({}, async (page) => {
@@ -617,11 +619,12 @@ describe('the Stage scenes list', { skip: browserSkip() }, () => {
       await tap(page, `[data-go=${q(a.key)}]`);
       await tap(page, `[data-sel=${q(a.key)}]`);
       await page.waitFor(`!!document.querySelector('#panels [data-panel=${q(a.key)}] .det')`);
-      assert.strictEqual(await page.evaluate('document.getElementById("detnote").textContent'), '');
+      assert.match(await page.evaluate('document.querySelector("#stageTop .live").textContent'), /Live: what the players see/);
       await tap(page, `[data-sel=${q(b.key)}]`);
-      await page.waitFor(`!document.querySelector('#panels .det')`);
-      const line = await page.evaluate('document.getElementById("detnote").textContent');
-      assert.ok(line.includes(b.name) && /not shown yet/.test(line), line);
+      await page.waitFor(`!document.querySelector('#panels [data-panel=${q(a.key)}] .det') && !!document.querySelector('#panels [data-pending=${q(b.key)}] .det')`);
+      assert.match(await page.evaluate(`document.querySelector('#panels [data-pending=${q(b.key)}]').textContent`), /Not on their screen yet/);
+      const line = await page.evaluate('document.querySelector("#stageTop .live").textContent');
+      assert.ok(line.includes(`Building: ${b.name}.`), line);
     });
   });
 

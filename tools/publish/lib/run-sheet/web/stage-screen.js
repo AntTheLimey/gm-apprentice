@@ -8,10 +8,10 @@
 // Over each panel lies the GM's own layer (#panels, never part of what the players are sent), the Stage prototype's tile
 // controls on the real panel:
 // - a click on the panel selects its scene; the selected one carries "Details below ↓";
-// - Fight (the scene's fight, stage-fight.js), or "In the fight" on a panel the running fight shows on; Take down (▶ Put
-//   it up on the dashed one);
+// - Fight (the scene's fight, stage-fight.js), or "In the fight" on a panel the running fight shows on; Take down on
+//   every live one (mid-fight too: off means off), ▶ Put it up on the dashed one;
 // - the panel's name: a click renames it (Enter saves, Esc cancels);
-// - the faces standing there, 52 px (PCs round with a green ring, everyone else square), each with × (off the scene) and
+// - the faces standing there (on the selected panel, and on another under the pointer), 52 px (PCs round with a green ring, everyone else square), each with × (off the scene) and
 //   ⤢ (over everything, stage-overlay.js's decision: disabled when the players' view refuses it);
 // - the scene's package down the right edge: a click shows a picture over everything, or reads a paper; × on hover takes
 //   it out of the scene;
@@ -31,7 +31,7 @@
   // the outlines, inside the frame (its own document): sized for the players' 1600 x 900, shrunk with it
   const CSS = '.panel.pending{outline:8px dashed #e7a65a;outline-offset:-8px}'
     + '.panel.sel{outline:8px solid #e7a65a;outline-offset:-8px}';
-  const UI = { keys: [], gm: [], at: -1, pending: false, last: null, drawn: '', layer: '', ticket: 0, timer: 0, renaming: null, waiting: 0 };
+  const UI = { keys: [], gm: [], at: -1, pending: false, last: null, drawn: '', layer: '', ticket: 0, timer: 0, renaming: null, waiting: 0, pressed: false };
   const $ = (s) => document.querySelector(s);
   const M = () => P.model() || {};
   const S = () => P.state() || {};
@@ -163,10 +163,11 @@
       : `<span class="nm" data-gmrename="${esc(key)}" title="Click to rename" role="button" tabindex="0">${esc(name)}</span>`;
     const n = SC().openPoints ? SC().openPoints(key) : 0;
     const pts = n ? `<span class="ptn" title="${n} point${n === 1 ? '' : 's'} to land still open">${n} point${n === 1 ? '' : 's'}</span>` : '';
-    const acts = g.fight ? '<span class="badge fgt">In the fight</span>'
-      : `${fights ? `<button type="button" class="pill primary" data-gmfight="${esc(key)}"${S().fight ? ' disabled title="A fight is running"' : ' title="Start a fight here"'}>Fight</button>` : ''}`
-        + (pending ? `<button type="button" class="pill" data-gmgo="${esc(key)}" title="Put it up for the players now">▶ Put it up</button>`
-          : `<button type="button" class="pill" data-down="${esc(key)}" title="Take it off the players' screen">Take down</button>`);
+    // a panel the running fight shows on says so in place of Fight, and keeps Take down (off means off, mid-fight too)
+    const acts = (g.fight ? '<span class="badge fgt">In the fight</span>'
+      : fights ? `<button type="button" class="pill primary" data-gmfight="${esc(key)}"${S().fight ? ' disabled title="A fight is running"' : ' title="Start a fight here"'}>Fight</button>` : '')
+      + (pending ? `<button type="button" class="pill" data-gmgo="${esc(key)}" title="Put it up for the players now">▶ Put it up</button>`
+        : `<button type="button" class="pill" data-down="${esc(key)}" title="Take it off the players' screen">Take down</button>`);
     const badges = `${sel ? '<span class="badge det">Details below ↓</span>' : ''}${pending ? '<span class="badge pend">Not on their screen yet</span>' : ''}`;
     const place = g.place ? P.nameOf(g.place) : name;
     const faces = g.pcs.map((x) => face(key, x, 'pc')).concat(g.party.map((x) => face(key, x, 'party')), g.people.map((x) => face(key, x, 'person'))).join('');
@@ -174,8 +175,8 @@
     const planned = miss.length ? `<select class="planned" data-planned="${esc(key)}" aria-label="Add someone the beat plans"><option value="">+ Planned for this beat (${miss.length})</option>${miss.map((x) => `<option value="${esc(x)}">${esc(info(x).name)}</option>`).join('')}</select>` : '';
     const st = `left:${Math.round(rect.left * scale)}px;top:${Math.round(rect.top * scale)}px;width:${Math.round(rect.width * scale)}px;height:${Math.round(rect.height * scale)}px`;
     return `<div class="gt${sel ? ' sel' : ''}${pending ? ' pending' : ''}" ${pending ? 'data-pending' : 'data-panel'}="${esc(key)}" style="${st}">`
-      + `${g.pictured ? '' : `<div class="noplace">${esc(place)}</div>`}<div class="head">${badges}${nm}${pts}${acts}</div>`
-      + `<div class="faces">${faces}</div>${pack(key)}${planned}</div>`;
+      + `${g.pictured ? '' : `<div class="noplace">${esc(place)}</div>`}<div class="head">${badges}${nm}${pts}${acts}${planned}</div>`
+      + `<div class="faces">${faces}</div>${pack(key)}</div>`;
   }
   function layer(box, scr, scale) {
     const el = box.querySelector('#panels');
@@ -187,8 +188,11 @@
       const g = UI.gm[i];
       return key && g ? tile(i, key, g, p.getBoundingClientRect(), scale) : '';
     }).join('');
-    // drawn again only when it changed, so the rename box is not swapped under the GM's hand
-    if (h !== UI.layer) {
+    // drawn again only when it changed, and never while the GM is picking from a panel's list (its choice would be lost),
+    // so the rename box and the list are not swapped under the GM's hand
+    // nor while a press is held on it: a redraw between press and release would eat the click
+    const picking = document.activeElement && document.activeElement.matches && document.activeElement.matches('#panels select');
+    if (h !== UI.layer && !picking && !UI.pressed) {
       UI.layer = h;
       el.innerHTML = h;
     }
@@ -252,6 +256,12 @@
     if (!t.matches || !t.matches('#panels select[data-planned]') || !t.value) return;
     addPlanned(t.dataset.planned, t.value);
   });
+  // the list left: the panel is drawn again (its list one shorter)
+  document.addEventListener('focusout', (e) => { if (e.target.matches && e.target.matches('#panels select')) setTimeout(paint, 0); });
+  document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('#panels')) UI.pressed = true; }, true);
+  const release = () => { if (!UI.pressed) return; UI.pressed = false; setTimeout(paint, 0); };
+  document.addEventListener('pointerup', release, true);
+  document.addEventListener('pointercancel', release, true);
   document.addEventListener('keydown', (e) => {
     if (e.target.id === 'gmRenameIn') {
       if (e.key === 'Enter') { e.preventDefault(); rename(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rename(false); }
