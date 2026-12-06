@@ -145,9 +145,9 @@ describe('the cold drive\'s small defects on a night from the record (D3, D9)', 
       await page.waitFor(`!!document.querySelector(${q(`${row} [data-crewback]`)})`);
       assert.match(await text(page, `${row} .cbback small`), /^left at The Salt Inn$/);
       assert.strictEqual(await text(page, `${row} [data-crewback]`), 'Put Pell back there');
-      // one line at 1280, never a sliver
-      const h = await page.evaluate(`document.querySelector(${q(`${row} .cbback small`)}).getBoundingClientRect().height`);
-      assert.ok(h < 20, `"left at" is one line: ${h}px`);
+      // one line at 1280, never a sliver: a wider font (Linux, Windows) puts the button under it, never the place on two lines
+      const [h, lh] = await page.evaluate(`(() => { const e = document.querySelector(${q(`${row} .cbback small`)}); return [e.getBoundingClientRect().height, parseFloat(getComputedStyle(e).lineHeight)]; })()`);
+      assert.ok(lh > 0 && h < lh * 1.5, `"left at" is one line: ${h}px at a ${lh}px line`);
       // D9: Escape closes End of night, the button keeps the focus
       await tap(page, '#endBtn');
       await page.waitFor('!document.getElementById("endPanel").hidden');

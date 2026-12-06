@@ -125,7 +125,7 @@
 #crew .cbn i { color: var(--muted); font-style: normal; font-size: 11px; }
 #crew .cbat { margin-left: auto; font-size: 12px; color: var(--muted); }
 #crew button.cbat { background: none; border: 0; padding: 2px 4px; cursor: pointer; color: var(--lamp); font: inherit; font-size: 12px; text-align: right; }
-#crew .cbback { flex-basis: 100%; display: flex; align-items: center; gap: 6px; padding-left: 34px; font-size: 12px; color: var(--muted); }
+#crew .cbback { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding-left: 34px; font-size: 12px; color: var(--muted); }
 #crew .cbback small { flex: 1 1 auto; min-width: 6em; }
 #crew .cbback button { flex: none; margin-left: auto; }
 #crew .none { color: var(--muted); font-size: 13px; margin: 4px; }
