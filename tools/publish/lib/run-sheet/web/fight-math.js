@@ -1280,7 +1280,7 @@
   }
 
   return {
-    DND_STATUSES, EXHAUSTION_MAX, shortName, DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
+    DND_STATUSES, EXHAUSTION_MAX, shortName, isTitleWord: (w) => SHORT_TITLE.test(String(w || '')), DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
     parseEntry, hitWords, hitText, cannotTarget, panelEntry, panelParts, entryPreview, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, isDown, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
     combatOf, initOf, marksOf, tiredOf,
     thresholdOf, isLit, sortRows, takesTurn, nextLive, actingRow,

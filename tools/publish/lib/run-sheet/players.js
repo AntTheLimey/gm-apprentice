@@ -261,6 +261,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // name (its file's); a known name by its first word. The party's own name and picture only for a note the model does
   // not hold (the reader holds every party note).
   const pcs = new Map((model.pcs || []).map((p) => [p.note, p]));
+  const isPcNote = (note) => { const i = infoOf(note); return Boolean(i && String(i.type || '').toLowerCase() === 'pc'); };
   function pcShown(note, fallback) {
     const p = pcs.get(note);
     const info = infoOf(note);
@@ -327,8 +328,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     const people = [];
     for (const note of Array.isArray(asked.people) ? asked.people : []) {
       // a party PC stands on a panel by being placed (its PC tile), never as one of its people too: a scene that lists a PC
-      // among its people (a Plan's NPCs line, a scene note's entities) drew them twice, once as a stranger's tile
-      if (seenPeople.has(note) || companionNotes.has(note) || pcs.has(note)) continue;
+      // among its people (a Plan's NPCs line, a scene note's entities) drew them twice, once as a stranger's tile. A PC not
+      // in tonight's party (an absent player's) is never one of the people either: a PC is never drawn as an NPC
+      if (seenPeople.has(note) || companionNotes.has(note) || pcs.has(note) || isPcNote(note)) continue;
       seenPeople.add(note);
       // someone made up at the table (`new:Name`) and shown: their typed name, plain; no portrait, no link, no lookup
       if (typeof note === 'string' && note.startsWith('new:')) {
