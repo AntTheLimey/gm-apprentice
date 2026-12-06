@@ -213,6 +213,60 @@ describe('CoC and GURPS fights on the run sheet, by real input', { skip: browser
     }
   });
 
+  // The GM's fight (2026-12-06): figures typed into Operative 1, +1, then +1 on Operative 2 made a 3 with no stats; and a
+  // row added by mistake could only go Out. A copy takes the clicked row's figures now; the × takes a row out whole.
+  it('GURPS: +1 copies the figures typed on the row, +1 on the copy too; × (two clicks) removes a row and its number is free again', async () => {
+    const run = await start('gurps');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 1);
+      const name = 'Ned Pike';
+      await tap(page, '#fAddName');
+      await page.type(name);
+      await page.waitFor('document.querySelector("[data-faddpick]")');
+      await tap(page, '[data-faddpick]');
+      p = await until(page, `p.fight.rows.some((r) => r.name === ${q(name)} && r.note) && p.saved === "Saved" && p.pending === 0`);
+      const note = named(p, name).note;
+      p = await peek(page, p, name);
+      p = await typeInto(page, box(p, name, 'st'), 13);
+      p = await typeInto(page, box(p, name, 'dodge'), 9);
+      p = await typeInto(page, box(p, name, 'parry'), 11);
+      const figs = (r) => [r.st, r.max, r.hp, r.dodge, r.parry];
+      assert.deepStrictEqual(figs(named(p, name)), [13, 13, 13, 9, 11]);
+      // hurt, then +1: the copy has the figures, at full HP
+      p = await typeInto(page, `[data-fhp="${named(p, name).id}"]`, '-5');
+      const ned = () => p.fight.rows.filter((r) => r.note === note);
+      const plus = async (r, n) => {
+        await tap(page, `[data-fmore="${r.id}"]`);
+        p = await until(page, `p.fight.rows.filter((r) => r.note === ${q(note)}).length === ${n} && p.saved === "Saved" && p.pending === 0`);
+      };
+      await plus(ned()[0], 2);
+      const two = ned().find((r) => r.copy === 2);
+      assert.deepStrictEqual(figs(two), [13, 13, 13, 9, 11], `the copy's figures: ${q(two)}`);
+      assert.deepStrictEqual(two.conds, []);
+      // +1 on the copy: the third has them too
+      await plus(two, 3);
+      const three = ned().find((r) => r.copy === 3);
+      assert.deepStrictEqual(figs(three), [13, 13, 13, 9, 11], `the third's figures: ${q(three)}`);
+      // × on the third: armed by the first click, gone on the second; one line in the log
+      const rm = `[data-fremove="${three.id}"]`;
+      await tap(page, rm);
+      await page.waitFor(`document.querySelector(${q(rm)}).classList.contains('arm')`);
+      assert.ok(ned().some((r) => r.id === three.id), 'one click removes nothing');
+      await tap(page, rm);
+      p = await until(page, `!p.fight.rows.some((r) => r.id === ${q(three.id)}) && p.saved === "Saved" && p.pending === 0`);
+      assert.deepStrictEqual(ned().map((r) => r.copy).sort(), [1, 2]);
+      assert.strictEqual(await page.evaluate(`Boolean(document.querySelector('li[data-frow=${q(three.id)}]'))`), false, 'its row is gone');
+      const st = await (await fetch(`${run.base}/api/state`)).json();
+      assert.ok(st.state.events.some((e) => e.fight && /^Ned Pike 3 is taken out of the fight: added by mistake\.$/.test(e.text)), 'the log line');
+      // no × on a PC
+      assert.strictEqual(await page.evaluate(`Boolean(document.querySelector('[data-fremove=${q(named(p, 'Corin Ash').id)}]'))`), false);
+      // a later +1 makes a 3 again
+      await plus(ned().find((r) => r.copy === 2), 3);
+      assert.deepStrictEqual(ned().map((r) => r.copy).sort(), [1, 2, 3]);
+      assert.deepStrictEqual((await until(page, 'true')).errors, []);
+    });
+  });
+
   it('CoC: gun toggle re-places the row', async () => {
     const run = await start('coc');
     await withPage({ width: 1449, height: 762 }, async (page) => {

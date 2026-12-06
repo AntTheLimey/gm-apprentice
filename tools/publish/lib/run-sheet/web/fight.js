@@ -1360,6 +1360,26 @@
       touch(r, at);
       say(s, f, at, on ? `${nameOf(s, f, r)} is out of the fight.` : `${nameOf(s, f, r)} is back in the fight.`);
     }),
+    // A foe or ally added by mistake taken out of the fight whole (the GM's ×, two clicks): gone from the order, the
+    // players' screen, the counts and every target list, with one line. Never a PC (a PC is ticked out), and never the
+    // row whose turn it is once the fight has started (Next first), so the turn always stands on a row. The lines
+    // already written stay as they were. A copy's number is free again: "+1" numbers on from the copies left.
+    fightRemove: onRow((s, f, r, a, at) => {
+      if ((r.kind !== 'foe' && r.kind !== 'ally') || (f.started && f.turn === r.id)) return;
+      const label = nameOf(s, f, r, true);
+      f.rows = f.rows.filter((x) => x !== r);
+      if (f.lastFoe === r.id) f.lastFoe = null;
+      if (f.melee && (f.melee.by === r.id || f.melee.on === r.id)) f.melee = null;
+      if (f.joins) for (const j of Object.values(f.joins)) if (j && Array.isArray(j.ticked)) j.ticked = j.ticked.filter((id) => id !== r.id);
+      for (const k of Object.keys(f.lit || {})) if (k.slice(k.lastIndexOf('|') + 1) === r.id) delete f.lit[k];
+      const lair = f.rows.find((x) => x.kind === 'lair');
+      if (lair) {
+        lair.of = (lair.of || []).filter((id) => id !== r.id);
+        // its last owner gone, the Lair row goes too (never while it holds the turn)
+        if (!f.rows.some((x) => x.lair && x.kind !== 'lair') && f.turn !== lair.id) f.rows = f.rows.filter((x) => x !== lair);
+      }
+      say(s, f, at, `${label} is taken out of the fight: added by mistake.`);
+    }),
     counter: onRow((s, f, r, a, at) => {
       if (a.kind !== 'lr' && a.kind !== 'la') return;
       const n = int(a.value);

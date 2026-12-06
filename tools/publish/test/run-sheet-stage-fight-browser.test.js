@@ -136,7 +136,8 @@ describe('the fight in the Stage (Task 8): the order and the panel in the middle
       assert.ok(await shown(page, '#acting'), 'the acting panel');
       assert.ok(await inside(page, '#fightCut', '#right') && await shown(page, '#fightCut'), 'the cut in the right column');
       assert.ok(!(await shown(page, '#detail')) && !(await shown(page, '#split')), 'the details and their divider give way');
-      assert.ok(await shown(page, '#panels'), 'the live panels stay');
+      // the GM's fight (2026-12-06): no thumbnail of the players' screen in the middle (the Preview opens instead: its own test)
+      assert.ok(!(await shown(page, '#stageTop')), 'the Stage panel gives the fight the middle');
       assert.ok(!(await shown(page, '#cards')), 'Tonight gives way to the cut');
       assert.match(p.stageFight.label, /^⚔ /, 'the column header names the fight');
       assert.strictEqual(await where(page), '#fNext', 'focus on Start, not the hidden Fight button');
@@ -224,6 +225,52 @@ describe('the Stage\'s layout in a fight (Task 9)', { skip: browserSkip() }, () 
       });
     });
   }
+
+  // The GM's fight (2026-12-06): the Stage panel's 160 px thumbnail of the players' screen duplicated the floating
+  // Preview. In a fight the Stage panel goes, and the Preview opens: once a fight, never again after the GM closes it in
+  // that fight; a reload into the fight opens it again; the next fight opens it again.
+  it('a fight opens the floating Preview once, at the foot of the Wings; closed by the GM it stays closed for that fight', async () => {
+    const run = await start('gurps');
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await page.goto(`${run.base}/?probe=1&autopreview=1`);
+      await until(page, 'p.ready && p.saved === "Saved"');
+      assert.strictEqual((await until(page, 'p.preview')).preview.open, false, 'closed before a fight');
+      await fightFromScene(page, run);
+      let p = await until(page, 'p.preview.open');
+      assert.ok(!(await shown(page, '#stageTop')), 'no thumbnail in the middle');
+      const at = await page.evaluate('(() => { const b = document.querySelector("#preview").getBoundingClientRect(); const l = document.querySelector("#left").getBoundingClientRect(); return { inWings: b.left >= l.left && b.right <= l.right + 1, foot: innerHeight - b.bottom }; })()');
+      assert.ok(at.inWings && at.foot <= 8, `at the foot of the Wings: ${q(at)}`);
+      // the GM closes it: Start and Next redraw, and it stays closed
+      await tap(page, '#pvclose');
+      await until(page, '!p.preview.open');
+      await tap(page, '#fNext');
+      p = await until(page, 'p.fight.started && p.saved === "Saved" && p.pending === 0');
+      await tap(page, '#fNext');
+      p = await settled(page);
+      assert.strictEqual(p.preview.open, false, 'not reopened in the same fight');
+      // a reload into the running fight opens it
+      await page.reload();
+      p = await until(page, 'p.ready && p.stageFight && p.stageFight.fighting && p.preview.open');
+      // Pause: the Stage panel is back; Resume does not reopen a closed one
+      await tap(page, '#pvclose');
+      await until(page, '!p.preview.open');
+      await tap(page, '#fPause');
+      await until(page, 'p.fight.paused && !p.stageFight.fighting');
+      assert.ok(await shown(page, '#stageTop'), 'the Stage panel is back on Pause');
+      await tap(page, '#fResume');
+      p = await until(page, '!p.fight.paused && p.stageFight.fighting');
+      assert.strictEqual(p.preview.open, false);
+      // End, and the next fight opens it again
+      await tap(page, '#fEnd');
+      await tap(page, '#fEnd');
+      await until(page, '!p.fight && !p.stageFight.fighting && p.saved === "Saved" && p.pending === 0');
+      await tap(page, `#scenes [data-sel=${q(run.key)}]`);
+      await page.waitFor('!!document.querySelector("#dFight")');
+      await tap(page, '#dFight');
+      p = await until(page, 'p.stageFight && p.stageFight.fighting && p.preview.open');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
 
   it('the Stage\'s divider is where the GM left it after Pause, End and a reload; the fight\'s own split drags and is kept', async () => {
     const run = await start('gurps');
@@ -392,8 +439,8 @@ describe('PCs in the fight on no panel the players can see (decision 6)', { skip
         await fromOther(run, [{ type: 'move', pc: ADA, to: { beat: hub.key, spot, title: hub.title } }]);
         await viewUntil(run, (v) => v.panels.length === 2, 'two panels: the fight\'s and Ada\'s spot');
         const note = '#fightTop #strandNote';
-        // the GM takes her spot down by its live panel chip mid-fight
-        const down = `#panels [data-panel=${q(spot)}] [data-down]`;
+        // the GM takes her spot down mid-fight by its ■ in the Scenes wing (the Stage panel is hidden in a fight)
+        const down = `#scenes [data-down=${q(spot)}]`;
         await page.waitFor(`!!document.querySelector(${q(down)})`);
         assert.ok(!(await page.evaluate('!!document.querySelector("#strandNote")')), 'nobody stranded while her spot is up');
         await tap(page, down);

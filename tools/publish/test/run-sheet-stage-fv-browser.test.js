@@ -320,10 +320,10 @@ describe('the stranded note puts the fight\'s scene back up (fix wave FV, C2/D4)
       await page.evaluate(`window.StagePage.dispatch(${q({ type: 'move', pc: ADA, to: { beat: hub.key, spot, title: hub.title } })})`);
       await settled(page);
       await viewUntil(run, (v) => v.panels.length === 2, 'two panels');
-      // both down, by their live panel chips
-      await tap(page, `#panels [data-panel=${q(spot)}] [data-down]`);
+      // both down, by their ■ in the Scenes wing (the Stage panel is hidden in a fight)
+      await tap(page, `#scenes [data-down=${q(spot)}]`);
       await settled(page);
-      await tap(page, `#panels [data-panel=${q(run.road.key)}] [data-down]`);
+      await tap(page, `#scenes [data-down=${q(run.road.key)}]`);
       await settled(page);
       await viewUntil(run, (v) => v.panels.length === 0, 'nothing on the players\' screen');
       await page.waitFor('!!document.querySelector("#fightTop #strandNote #strandUp")');

@@ -1,5 +1,5 @@
 // Preview (Task 14): a floating mirror of the players' screen, their real page (/players) in an iframe, live (the page
-// follows the server's own events), shrunk to fit. Closed until the top bar's Preview is pressed; drag it by its bar,
+// follows the server's own events), shrunk to fit. Closed until the top bar's Preview is pressed or a fight starts; drag it by its bar,
 // resize it from its corner (it keeps the screen's 16:9 shape); where it sits and how big it is are remembered with the
 // rest of the layout, under `stage:layout` (stage-layout.js). The frame takes no input: it is a picture. The server lets
 // the sheet frame /players and nothing else.
@@ -9,6 +9,11 @@
   const BAR = 30; // the bar's height, for keeping it on screen
   const $ = (s) => document.querySelector(s);
   let box; let view; let frame; let btn; let place = null;
+  let openedFor = null; // the fight it last opened itself for: closed by the GM in that fight, it stays closed
+  // tests only: a test page (`?probe=1`) opens it with a fight only when it asks (`&autopreview=1`), so the floating box
+  // never lands on a control the other tests click (stage-main.js's `stateId` is the same kind of switch)
+  const params = new URLSearchParams(window.location.search);
+  const AUTO = params.get('probe') !== '1' || params.get('autopreview') === '1';
 
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   function kept() {
@@ -98,7 +103,22 @@
     build();
     window.StagePage.parts.push({
       name: 'preview',
-      render() {},
+      // a fight on this page (set up or running, a reload into one too) takes the Stage panel's place in the middle,
+      // so the players' screen comes up here instead, once per fight
+      render() {
+        const f = window.StagePage.state().fight;
+        if (!AUTO || !f || !$('#middle.fighting') || openedFor === f.id) return;
+        openedFor = f.id;
+        if (!box.hidden) return;
+        open(true);
+        // never placed by the GM: at the foot of the Wings, as wide as they are, off the fight's order and panel in the
+        // middle and the cut on the right (the Wings folded: where the top bar's Preview puts it)
+        const wings = $('#left') ? $('#left').getBoundingClientRect() : null;
+        if (!kept() && wings && wings.width >= MIN_W + 8) {
+          const w = wings.width - 8;
+          put({ x: wings.left + 4, y: window.innerHeight - Math.round((w * 9) / 16) - BAR - 4, w });
+        }
+      },
       probe() {
         const r = box.hidden ? null : box.getBoundingClientRect();
         return { preview: { open: !box.hidden, x: r && Math.round(r.left), y: r && Math.round(r.top), w: r && Math.round(r.width) } };

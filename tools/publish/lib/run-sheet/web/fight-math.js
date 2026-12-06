@@ -777,6 +777,28 @@
     })));
   }
 
+  // The figures a row holds that a copy of it takes ("+1", joinRows `more`): its stats, defences and attacks, each pool's
+  // max with the pool full, what a worked-out figure came from and which figures the GM typed. Never what happened to
+  // it: no damage, statuses, turn, Out, side, seen, initiative rolled or log. A figure the row lacks is left out, so the
+  // copy keeps its own source's.
+  const COPY_FIGURES = ['max', 'ac', 'mod', 'fpMax', 'mpMax', 'sanMax', 'erMax', 'st', 'ht', 'dx', 'dex', 'speed', 'skill',
+    'dodge', 'parry', 'block', 'dr', 'faceOpen', 'drByLocation', 'parryLines', 'con', 'int', 'armour', 'fighting', 'firearms',
+    'db', 'build', 'attacks', 'guns', 'caster', 'lrMax', 'laMax'];
+  const COPY_POOLS = { max: 'hp', fpMax: 'fp', mpMax: 'mp', sanMax: 'san', erMax: 'er', lrMax: 'lr', laMax: 'la' };
+  function copyFigures(src) {
+    const out = {};
+    for (const k of COPY_FIGURES) {
+      const v = src[k];
+      if (v === null || v === undefined) continue;
+      out[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v;
+      if (COPY_POOLS[k] && isNum(v)) out[COPY_POOLS[k]] = v;
+    }
+    if (src.from && typeof src.from === 'object') out.from = { ...src.from };
+    const typed = src.typedKeys && typeof src.typedKeys === 'object' ? Object.keys(src.typedKeys).filter((k) => COPY_FIGURES.includes(k) && src.typedKeys[k]) : [];
+    if (typed.length) out.typedKeys = Object.fromEntries(typed.map((k) => [k, true]));
+    return out;
+  }
+
   // { side, why, byGm } for a foe object: why is "you set it" for a side the GM set, else the reader's
   // allyFrom (null for a plain foe). A stored value that is no side is passed over.
   function startingSide(ctx, foe) {
@@ -1006,12 +1028,16 @@
       return out;
     }
 
-    // More of a named note already in the fight (Stage Task 13): `count` numbered copies (default one), each with the
-    // figures its first row came from (the beat's foe line, a group's stat line, the cast's), never refused for being
-    // a named NPC: "+1" on a row, and a face x2 on a panel (the Orion Energy Operatives: one note, two men).
+    // More of a named note already in the fight (Stage Task 13): `count` numbered copies (default one), never refused
+    // for being a named NPC: "+1" on a row, and a face x2 on a panel (the Orion Energy Operatives: one note, two men).
+    // Each copy takes the figures the row it copies holds now (`from`, the row "+1" was pressed on, else the note's
+    // first), typed at the table included (copyFigures), and the figures its first row came from (the beat's foe line, a
+    // group's stat line, the cast's) for anything that row lacks. Figures only, never what happened to it.
     if (add && add.more) {
       const mine = have.filter((x) => x.note === add.more && x.kind !== 'pc' && x.kind !== 'lair');
       if (!mine.length) { out.refused = 'Nobody by that note is in this fight to copy.'; return out; }
+      const src = (add.from != null && mine.find((x) => x.id === add.from)) || mine[0];
+      const figs = copyFigures(src);
       const keyed = (k) => {
         if (!k) return null;
         for (const b of ctx.beats) { const f = (b.foes || []).find((x) => x.key === k); if (f) return f; }
@@ -1023,7 +1049,7 @@
       const foe = keyed(first.foeKey) || (c && c.foe) || { key: first.foeKey || `cast.${add.more}`, note: add.more, name: (c && c.name) || first.name, ally: first.kind === 'ally', ac: null, hp: null, init: null };
       const n = Math.max(1, Math.min(20, Math.floor(add.count) || 1));
       const top = mine.reduce((m, x) => Math.max(m, x.copy || 1), 0);
-      for (let i = 1; i <= n; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { copy: top + i, in: true }), id: id() });
+      for (let i = 1; i <= n; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { ...figs, copy: top + i, in: true }), id: id() });
       return out;
     }
 

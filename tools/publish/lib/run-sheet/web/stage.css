@@ -189,21 +189,10 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .notes-bar .ndis { border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 12px; }
 /* the fight's mounts are drawn against the run sheet's body font, as fight.css's rem and em sizes expect */
 :where(#fightHost, #fightPane, #fightTop, #tohitDlg) { font: 15px/1.5 var(--body); }
-/* while it runs the fight takes the middle: the details and their divider go (both kept as they were, back on Pause or
-   End); the live panels stay, compact, so a panel can still be taken down (decision 2, off means off) */
-.middle.fighting > .split, .middle.fighting > .detail, .middle.fighting #panels .badge.det { display: none; }
-/* the Stage panel keeps only the live line and the players' screen at its smallest (stage-screen.js fit): the B5 fixed
-   height took 200 px from the fight at 762 and its panel covered the order's rows. No + New panel while it runs (Find still adds one) */
-.middle.fighting > .stagetop { height: auto; max-height: 30%; min-height: 0; gap: 6px; margin: 0 0 8px; }
-.middle.fighting #gmNew { display: none; }
-/* in a fight the players' screen is a 160 px thumbnail: its tiles keep only the one control that matters (Take down, or
-   ▶ Put it up), sized to fit; the name, faces, packages and the other pills would wrap under it and take its click */
-.middle.fighting .gml .pack, .middle.fighting .gml .faces, .middle.fighting .gml .nm, .middle.fighting .gml .nmin,
-.middle.fighting .gml .badge, .middle.fighting .gml .ptn, .middle.fighting .gml .head .pill:not([data-down]):not([data-gmgo]) { display: none !important; }
-.middle.fighting .gml .head { padding: 2px; background: none; justify-content: flex-end; }
-.middle.fighting .gml .head .pill { padding: 0 5px; font-size: 0; line-height: 1; min-width: 20px; min-height: 18px; }
-.middle.fighting .gml .head .pill[data-down]::before { content: "■"; font-size: 11px; color: var(--bad); }
-.middle.fighting .gml .head .pill[data-gmgo]::before { content: "▶"; font-size: 11px; }
+/* while it runs the fight takes the middle: the Stage panel, the details and their divider go (all kept as they were,
+   back on Pause or End). The floating Preview (stage-preview.js, opened when a fight starts) shows the players' screen,
+   and the Scenes wing's ■ still takes a panel down (decision 2, off means off) */
+.middle.fighting > .stagetop, .middle.fighting > .split, .middle.fighting > .detail { display: none; }
 #fightHost { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
 #fightHost > #side { flex: 1 1 auto; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 #fightHost > #fightOffer:empty { display: none; }
