@@ -58,10 +58,12 @@
   }
   function paint() {
     const host = $('#screen');
-    if (!host || !UI.last) return;
+    if (!host) return;
+    // the frame stands at its full size from the first redraw, before the server's first answer: drawn only once that
+    // came, it pushed Focus Detail down under a click already on its way (a Point to land ticked just as its scene was chosen)
     const d = frame(host);
     const scr = d && d.getElementById('screen');
-    if (!scr) return;
+    if (!scr || !UI.last) return;
     const { view, pics } = UI.last;
     // the view names its pictures by id; on the GM's own page they are the vault's files (the players' route never serves these)
     const html = R.renderPlayers(view).replace(/\/players\/pic\/([0-9a-f]{20})/g, (m, id) => (pics && pics[id] ? `/vault/${encodePath(pics[id])}` : m));

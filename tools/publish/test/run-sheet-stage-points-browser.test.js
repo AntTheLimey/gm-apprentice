@@ -3,7 +3,7 @@
 // (helpers/cdp.js held clicks), never dispatchEvent or .click():
 // - decision 3: the details panel's Points to land sit right below the controls that build the scene and above every
 //   other content; the box, the words and the two small buttons mark them (landed / tried / overtaken) with the same
-//   `mark` from the details and Tonight, the Table Log says so; each placed PC's Touchpoint sits under them; a scene row and a panel chip count
+//   `mark` from the details and Tonight, the Table Log says so; each placed PC's Touchpoint sits under them; a scene row counts
 //   the points still open (none at 0).
 // - decision 4: a hub place shows its own points first, then the beat's as "Anywhere here".
 // - decision 8: Tonight is each beat's open points; a tick drops the point off the card; tried stays; the header says
@@ -203,7 +203,7 @@ describe('Points to land on the details panel (decision 3)', { skip: browserSkip
     });
   });
 
-  it('a scene with every point landed shows no count, a scene with no points none; the panel chip counts too', async () => {
+  it('a scene with every point landed shows no count, a scene with no points none; up or not', async () => {
     const run = await start();
     await withPage({}, async (page) => {
       await open(page, run);
@@ -211,13 +211,14 @@ describe('Points to land on the details panel (decision 3)', { skip: browserSkip
       assert.strictEqual(await page.evaluate('!!document.querySelector("#dPoints")'), false, 'no points, no block');
       assert.strictEqual(await chip(page, run.quiet.key), null);
       await select(page, run.road.key);
+      // put up (the Stage panel is the players' own screen now, Option A: no count chips there), the row still counts
       await tap(page, '#dUp');
-      await page.waitFor(`!!document.querySelector('#panels [data-panel=${q(run.road.key)}] .ptn')`);
-      assert.strictEqual(await text(page, `#panels [data-panel=${q(run.road.key)}] .ptn`), '2 points', 'the panel chip counts');
+      await page.waitFor(`window.StageScenes.isUp(${q(run.road.key)})`);
+      await settled(page);
+      assert.strictEqual(await chip(page, run.road.key), '2 points');
       for (const p of run.road.points) await tap(page, `#dPoints [data-pt=${q(p.key)}]`);
       await settled(page);
       assert.strictEqual(await chip(page, run.road.key), null, 'none at 0');
-      assert.strictEqual(await page.evaluate(`!!document.querySelector('#panels [data-panel=${q(run.road.key)}] .ptn')`), false);
     });
   });
 
