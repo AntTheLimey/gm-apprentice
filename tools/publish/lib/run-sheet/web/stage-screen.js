@@ -70,9 +70,7 @@
     if (nw && !nw.hidden) used += nw.getBoundingClientRect().height + 6;
     const room = top ? top.clientHeight : NaN;
     const wide = host.getBoundingClientRect().width || W / 4;
-    // in a fight the Stage panel is as small as it goes, so the fight keeps the middle (stage.css .middle.fighting)
-    const fighting = Boolean(top && top.closest('.middle.fighting'));
-    const w = fighting ? 160 : Number.isFinite(room) && room > 0 ? Math.max(160, Math.min(wide, ((room - used) * W) / H)) : wide;
+    const w = Number.isFinite(room) && room > 0 ? Math.max(160, Math.min(wide, ((room - used) * W) / H)) : wide;
     box.style.width = `${Math.round(w)}px`;
     box.style.height = `${Math.round((w * H) / W)}px`;
     f.style.transform = `scale(${w / W})`;

@@ -136,7 +136,9 @@ describe('the fight in the Stage (Task 8): the order and the panel in the middle
       assert.ok(await shown(page, '#acting'), 'the acting panel');
       assert.ok(await inside(page, '#fightCut', '#right') && await shown(page, '#fightCut'), 'the cut in the right column');
       assert.ok(!(await shown(page, '#detail')) && !(await shown(page, '#split')), 'the details and their divider give way');
-      assert.ok(await shown(page, '#panels'), 'the live panels stay');
+      // the GM's fight (2026-12-06): no thumbnail of the players' screen in the middle; the floating Preview opens instead
+      assert.ok(!(await shown(page, '#stageTop')), 'the Stage panel gives the fight the middle');
+      assert.ok((await until(page, 'p.preview && p.preview.open')).preview.open, 'the Preview window opens with the fight');
       assert.ok(!(await shown(page, '#cards')), 'Tonight gives way to the cut');
       assert.match(p.stageFight.label, /^⚔ /, 'the column header names the fight');
       assert.strictEqual(await where(page), '#fNext', 'focus on Start, not the hidden Fight button');
@@ -392,8 +394,8 @@ describe('PCs in the fight on no panel the players can see (decision 6)', { skip
         await fromOther(run, [{ type: 'move', pc: ADA, to: { beat: hub.key, spot, title: hub.title } }]);
         await viewUntil(run, (v) => v.panels.length === 2, 'two panels: the fight\'s and Ada\'s spot');
         const note = '#fightTop #strandNote';
-        // the GM takes her spot down by its live panel chip mid-fight
-        const down = `#panels [data-panel=${q(spot)}] [data-down]`;
+        // the GM takes her spot down mid-fight by its ■ in the Scenes wing (the Stage panel is hidden in a fight)
+        const down = `#scenes [data-down=${q(spot)}]`;
         await page.waitFor(`!!document.querySelector(${q(down)})`);
         assert.ok(!(await page.evaluate('!!document.querySelector("#strandNote")')), 'nobody stranded while her spot is up');
         await tap(page, down);
