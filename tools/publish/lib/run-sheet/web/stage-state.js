@@ -195,6 +195,8 @@
         throw err;
       }
       const c = sceneOf(s, a.key, a);
+      // one pending scene per PC, whichever tab planned the other: a new plan takes them off every other one
+      if (a.on) for (const k of Object.keys(s.scenes)) if (k !== a.key && isObj(s.scenes[k]) && Array.isArray(s.scenes[k].pcs)) s.scenes[k].pcs = drop(s.scenes[k].pcs, a.pc);
       if (a.on) add(c.pcs, a.pc); else c.pcs = drop(c.pcs, a.pc);
     },
     // A prep scene's package, written whole the first time a tab acts on it (Task 10 review): only when the scene has no

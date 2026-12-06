@@ -698,3 +698,15 @@ describe('a PC plan for a scene already up', () => {
     assert.deepEqual(s.scenes[SPOT2].pcs, []);
   });
 });
+
+// CodeRabbit (PR #1014): one pending scene per PC. Two tabs planning one PC for two scenes that are down leave the PC
+// planned for the later one only, so putting both up never moves them twice.
+describe('a PC is planned for one scene at a time', () => {
+  it('a new plan takes the PC off the other pending plans', () => {
+    let s = act(fresh(), { type: 'scenePc', key: SPOT1, pc: ADA, on: true });
+    s = act(s, { type: 'scenePc', key: SPOT1, pc: BEN, on: true });
+    s = act(s, { type: 'scenePc', key: SPOT2, pc: ADA, on: true });
+    assert.deepEqual(s.scenes[SPOT1].pcs, [BEN]);
+    assert.deepEqual(s.scenes[SPOT2].pcs, [ADA]);
+  });
+});
