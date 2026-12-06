@@ -131,6 +131,51 @@ describe('the Map', { skip: browserSkip() }, () => {
     });
   });
 
+  it('the GM\'s pick, his ship\'s button and his camera reach the players\' map; nothing GM-only does, not even a flight to it', async () => {
+    const run = await start(true);
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      const players = await page.newTab(`${run.base}/players?probe=1`);
+      await tap(page, '#mMap');
+      await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "gm"; })()`);
+      await tap(page, '#mapShow');
+      await players.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "players" && f.shown; })()`);
+      const pm = (expr) => players.evaluate(`(() => { const w = document.querySelector('#mapFrame').contentWindow; const m = w.__map; const d = w.document; return ${expr}; })()`);
+      const pmWait = (expr) => players.waitFor(`(() => { const w = document.querySelector('#mapFrame').contentWindow; const m = w && w.__map; const d = w && w.document; return !!m && (${expr}); })()`);
+
+      // a place the players' copy has: their own map shows it (their panel, by their own onPick)
+      await clickInFrame(page, '#mapFrame', '[data-ent="Vega"]');
+      await pmWait('d.querySelector("#panel h2").textContent === "Vega"');
+      assert.deepStrictEqual(await pm('m.picks.at(-1)'), { type: 'ent', name: 'Vega' });
+      assert.strictEqual(await pm('d.querySelectorAll("#panel a").length'), 0, 'the players\' copy draws its own panel');
+      // GM-only picks (a place, a name it lacks, a ship): their panel stays on Vega, and the name never reaches them
+      for (const sel of ['[data-ent="Secret Base"]', '[data-ent="Nowhere"]', '[data-ship="Ghost Ship"]']) await clickInFrame(page, '#mapFrame', sel);
+      await page.waitFor('document.querySelector("#mapFrame").contentDocument.querySelector("#panel h2").textContent === "Ghost Ship"');
+      await new Promise((r) => { setTimeout(r, 400); });
+      assert.strictEqual(await pm('d.querySelector("#panel h2").textContent'), 'Vega');
+      assert.strictEqual(await pm('m.picks.length'), 1);
+
+      // the ship's button: theirs is pressed too, so their own ship is the one shown (their copy numbers it 3, his 7)
+      await clickInFrame(page, '#mapFrame', '#findcrew');
+      await pmWait('m.crewGo() === 1 && m.current() === "Vega" && d.querySelector("#panel h2").textContent === "The Albatross"');
+      assert.deepStrictEqual(await pm('m.picks.at(-1)'), { type: 'ship', id: 3 });
+
+      // the GM pans: the players' camera eases there (their own mouse off meanwhile)
+      await page.click('#mapFrame', { offsetX: 300 });
+      const gx = await page.evaluate('document.querySelector("#mapFrame").contentWindow.__map.camera.position.x');
+      await pmWait(`m.camera.position.x === ${gx} && m.controls.target.x === ${gx} && m.controls.enabled === false`);
+
+      // a flight to a system only the GM's copy has: the players' camera never follows it, nor goes in
+      await players.evaluate(`(() => { const m = document.querySelector('#mapFrame').contentWindow.__map; window.__maxX = -1e9; (function look() { window.__maxX = Math.max(window.__maxX, m.camera.position.x); requestAnimationFrame(look); }()); })()`);
+      await clickInFrame(page, '#mapFrame', '[data-fly="Secret Base"]');
+      await page.waitFor('(() => { const m = document.querySelector("#mapFrame").contentWindow.__map; return m.current() === "Secret Base" && m.controls.enabled; })()');
+      await new Promise((r) => { setTimeout(r, 500); });
+      assert.ok(await players.evaluate('window.__maxX') < 100, 'the players\' camera traced the GM\'s flight');
+      assert.strictEqual(await pm('m.current()'), 'Vega');
+    });
+  });
+
   it('no Map in the vault: no Map button', async () => {
     const run = await start(false);
     await withPage({ width: 1449, height: 900 }, async (page) => {
