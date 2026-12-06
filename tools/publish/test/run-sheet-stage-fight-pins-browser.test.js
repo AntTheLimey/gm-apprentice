@@ -215,7 +215,7 @@ describe('Find -> Show on a companion', { skip: browserSkip() }, () => {
       await tap(page, `#find [data-hit=${q(LUCAN)}] [data-open]`);
       await page.waitFor(`(${PROBE}).find.open && (${PROBE}).find.open.path === ${q(LUCAN)} && (${PROBE}).find.open.loaded`);
       await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && !b.disabled; })()');
-      assert.strictEqual(await page.evaluate('document.getElementById("nvShow").textContent'), '⤢ Show over everything');
+      assert.strictEqual(await page.evaluate('document.getElementById("nvShow").textContent'), '⤢ Show to table');
       await tap(page, '#nvShow');
       await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
       await settled(page);

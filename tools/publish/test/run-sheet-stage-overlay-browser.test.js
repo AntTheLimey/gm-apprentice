@@ -2,9 +2,11 @@
 // Show over everything (the Stage design, "The players' screen"), in a real browser against the real server, by real
 // input only (helpers/cdp.js clicks and keys, never dispatchEvent or .click()):
 // - every picture on the GM page carries ⤢: the scene's preview and its people, Read, the note on the right; a click puts
-//   that picture over everything on the players' screen, another replaces it, its own ⤢ takes it down;
-// - the note's "⤢ Show over everything" (beside "+ Add to <scene>", a different act) puts its picture up;
-// - the live strip names what is up, with ■ Take it down; Escape leaves it up;
+//   that picture over everything on the players' screen, another replaces it, its own ⤢ (drawn ■ while up) takes it down;
+// - the note's "⤢ Show to table" (beside "+ Add to <scene>", a different act) puts its picture up, "■ Take it down" after;
+// - as in the prototype, the GM page draws it over the middle column (#ov) with its caption and "Take it down (Esc)": a
+//   click anywhere on it takes it down, and so does Escape, once an open list (Find) has closed on the first press;
+// - the Focus Detail's "⤢ Show the place alone" puts the place's picture up the same way;
 // - a picture the players' view refuses (a withheld person, a Keeper plate) has a disabled ⤢ whose title says why;
 // - the add box, the picture search and Find close on a click outside, on Escape and on picking a result.
 // The vault is the players fixture, Session 02, with its Plan swapped for one built for these.
@@ -100,59 +102,79 @@ async function waitOverlay(run, want) {
 }
 
 describe('Show over everything (the overlay)', { skip: browserSkip() }, () => {
-  it('⤢ on the scene\'s pictures, the note\'s Show over everything, Read, the live strip\'s Take it down; Escape leaves it up', async () => {
+  it('⤢ on the scene\'s pictures, the note\'s Show to table, Read; the middle\'s overlay, a click on it and Escape take it down', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 900 }, async (page) => {
       await openRunSheet(page, run);
       const players = await page.newTab(`${run.base}/players?probe=1`);
       await selectScene(page, run.gate.key);
+      const ovCap = (cap) => page.waitFor(`(() => { const o = document.querySelector("#ov .overlay"); return !!o && !!o.querySelector("img") && o.querySelector(".cap").textContent === ${q(cap)} && o.textContent.includes("Over everything on the players' screen") && document.getElementById("ovDown").textContent === "Take it down (Esc)"; })()`);
+      const ovGone = () => page.waitFor('!document.querySelector("#ov .overlay")');
 
-      // the preview's picture (the place behind the scene): ⤢ in its corner, active
-      const prev = icon('#dPrev', 'gate-place.png');
+      // the place's picture behind the scene, in Focus Detail: ⤢ on it, active
+      const prev = icon('#detail', 'gate-place.png');
       let st = await waitIcon(page, prev, '!b.disabled');
       assert.strictEqual(st.note, GATE, 'the place stands for its picture');
+      assert.strictEqual(await page.evaluate(`document.querySelector(${q(prev)}).textContent`), '⤢');
       await tap(page, prev);
       await waitOverlay(run, { pic: '_attachments/gate-place.png', note: GATE });
       await players.waitFor('(() => { const p = JSON.parse(document.body.dataset.probe || "null"); return p && p.overlay && p.overlay.caption === "The Gate"; })()');
-      await page.waitFor('!!document.querySelector("#overNow #ovDown") && document.getElementById("overNow").textContent.includes("The Gate")');
-      st = await waitIcon(page, prev, 'b.classList.contains("on")');
+      // over the GM's middle column too, as the players see it
+      await ovCap('The Gate');
+      st = await waitIcon(page, prev, 'b.classList.contains("on") && b.textContent === "■"');
       assert.match(st.title, /take it down/);
+      // a click anywhere on it takes it down (its caption, not its button)
+      await tap(page, '#ov .overlay .cap');
+      await waitOverlay(run, null);
+      await players.waitFor('(() => { const p = JSON.parse(document.body.dataset.probe || "null"); return p && p.overlay === null; })()');
+      await ovGone();
+      await waitIcon(page, prev, '!b.classList.contains("on") && b.textContent === "⤢"');
 
-      // the courier's chip in Who's here: another picture replaces it
+      // the courier's chip in Who's here; Escape takes it down
       const giltIcon = `#detail [data-in=${q(GILT)}] .ovb[data-ovnote=${q(GILT)}]`;
       await waitIcon(page, giltIcon, '!b.disabled');
       await tap(page, giltIcon);
       await waitOverlay(run, { pic: '_attachments/gilt-face.png', note: GILT });
-      await players.waitFor('(() => { const p = JSON.parse(document.body.dataset.probe || "null"); return p && p.overlay && p.overlay.caption === "Masked Gilt"; })()');
-      // its own ⤢ again: down
-      await waitIcon(page, giltIcon, 'b.classList.contains("on")');
-      await tap(page, giltIcon);
+      await ovCap('Masked Gilt');
+      await page.key('Escape');
       await waitOverlay(run, null);
-      await players.waitFor('(() => { const p = JSON.parse(document.body.dataset.probe || "null"); return p && p.overlay === null; })()');
-      await page.waitFor('document.getElementById("overNow").hidden');
+      await ovGone();
 
-      // the note on the right: + Add to the scene and ⤢ Show over everything, two plain acts
+      // the note on the right: + Add to the scene and ⤢ Show to table, two plain acts
       await tap(page, '#findIn');
       await page.type('Gilt');
       await tap(page, `#find [data-hit=${q(GILT)}] [data-open]`);
       await until(page, `p.find.open && p.find.open.path === ${q(GILT)} && p.find.open.loaded`);
       await page.waitFor('(() => { const b = document.getElementById("nvShow"); return !!b && !b.disabled; })()');
-      assert.strictEqual(await page.evaluate('document.getElementById("nvShow").textContent'), '⤢ Show over everything');
+      assert.strictEqual(await page.evaluate('document.getElementById("nvShow").textContent'), '⤢ Show to table');
       assert.match(await page.evaluate('document.getElementById("nvAdd").textContent'), /^(\+ Add to|− Remove from) /);
+      // the Gate's picture up first: the note's Show to table replaces it
+      await tap(page, '#dAlone');
+      await waitOverlay(run, { pic: '_attachments/gate-place.png', note: GATE });
       await tap(page, '#nvShow');
       await waitOverlay(run, { pic: '_attachments/gilt-face.png', note: GILT });
       await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
-      // the note's portrait has its ⤢ too, lit as the picture up
-      await waitIcon(page, icon('#noteView', 'gilt-face.png'), 'b.classList.contains("on")');
-      // Escape is too easy to hit: it leaves the picture up
-      await tap(page, '#detail .dhead h2');
-      await page.key('Escape');
-      await page.sleep(300);
-      assert.deepStrictEqual(await overlayUp(run), { pic: '_attachments/gilt-face.png', note: GILT }, 'Escape left it up');
-      // the live strip's ■ Take it down
-      await tap(page, '#ovDown');
+      await ovCap('Masked Gilt');
+      // the note's portrait has its ⤢ too, lit and drawn ■ as the picture up: one click takes it down
+      const nvIcon = icon('#noteView', 'gilt-face.png');
+      await waitIcon(page, nvIcon, 'b.classList.contains("on") && b.textContent === "■"');
+      await tap(page, nvIcon);
       await waitOverlay(run, null);
-      await page.waitFor('document.getElementById("nvShow").textContent === "⤢ Show over everything"');
+      await page.waitFor('document.getElementById("nvShow").textContent === "⤢ Show to table"');
+      await tap(page, '#nvShow');
+      await waitOverlay(run, { pic: '_attachments/gilt-face.png', note: GILT });
+      // Escape with Find's list open closes the list first; the next Escape takes the picture down
+      await tap(page, '#findIn');
+      await page.type('Gilt');
+      await until(page, 'p.find.q === "Gilt" && p.find.rows.length > 0');
+      await page.key('Escape');
+      await until(page, 'p.find.q === ""');
+      await page.sleep(200);
+      assert.deepStrictEqual(await overlayUp(run), { pic: '_attachments/gilt-face.png', note: GILT }, 'the first Escape only closed Find');
+      await page.key('Escape');
+      await waitOverlay(run, null);
+      await ovGone();
+      await page.waitFor('document.getElementById("nvShow").textContent === "⤢ Show to table"');
 
       // Read: a picture in the Plan's text goes up by itself, with no caption
       await tap(page, '#mRead');
@@ -168,8 +190,29 @@ describe('Show over everything (the overlay)', { skip: browserSkip() }, () => {
       assert.deepStrictEqual(Object.keys(v.overlay).sort(), ['caption', 'pic']);
       assert.ok(!JSON.stringify(v).includes('gate-map'), 'no file name reaches the players');
       await tap(page, '#mStage');
+      // no caption on the GM's overlay either
+      await page.waitFor('!!document.querySelector("#ov .overlay img") && !document.querySelector("#ov .overlay .cap")');
       await tap(page, '#ovDown');
       await waitOverlay(run, null);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('⤢ Show the place alone puts the place\'s picture over everything, drawn ■ Take it down; the scene\'s panel is untouched', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await selectScene(page, run.gate.key);
+      await page.waitFor('(() => { const b = document.getElementById("dAlone"); return !!b && !b.disabled && b.textContent === "⤢ Show the place alone"; })()');
+      const before = (await serverState(run)).panels || {};
+      await tap(page, '#dAlone');
+      await waitOverlay(run, { pic: '_attachments/gate-place.png', note: GATE });
+      await page.waitFor('(() => { const b = document.getElementById("dAlone"); return b.textContent === "■ Take it down" && b.classList.contains("on"); })()');
+      await page.waitFor('document.querySelector("#ov .overlay .cap").textContent === "The Gate"');
+      assert.deepStrictEqual((await serverState(run)).panels || {}, before, 'no panel went up or went bare');
+      await page.key('Escape');
+      await waitOverlay(run, null);
+      await page.waitFor('document.getElementById("dAlone").textContent === "⤢ Show the place alone"');
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });

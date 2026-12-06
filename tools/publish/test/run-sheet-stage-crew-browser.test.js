@@ -176,9 +176,10 @@ describe('the crew box (spec 5.1, Group 1 #4)', { skip: browserSkip() }, () => {
     });
   });
 
-  // ⤢ on a scene that is down puts it up and spends its PC plan as ▶ does (stage-crew.js sayKept): a PC planned there who
-  // is in the fight is named in the crew box's notice and stays where they stand; one planned there out of the fight moves
-  it('⤢ on a scene down with a fighter planned there says they are in the fight and leaves them', async () => {
+  // ▶ on a scene that is down puts it up and spends its PC plan (stage-crew.js sayKept): a PC planned there who is in the
+  // fight is named in the crew box's notice and stays where they stand; one planned there out of the fight moves. (⤢ Show
+  // the place alone used to do this too; it now puts only the place's picture over everything, the prototype's way.)
+  it('▶ on a scene down with a fighter planned there says they are in the fight and leaves them', async () => {
     const run = await start({ edit: (vault) => {
       fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
       fs.writeFileSync(path.join(vault, '_attachments', 'bell-tower.png'), makePng(8, 8));
@@ -204,9 +205,8 @@ describe('the crew box (spec 5.1, Group 1 #4)', { skip: browserSkip() }, () => {
       await page.waitFor('!!document.querySelector("#fightStrip")');
       await tap(page, `#scenes [data-sel=${q(tower.key)}]`);
       await page.waitFor(`window.StageScenes.selected() === ${q(tower.key)} && !!document.querySelector("#dCrew")`);
-      // the Bell Tower's picture fills the preview at its own shape once it loads, and the crew row drops ~840px with it:
-      // a click aimed before that landed on whatever moved under it (1 run in 15). Aim once the picture is in.
-      await page.waitFor('(() => { const i = document.querySelector("#dPrev img.pbg"); return !!(i && i.complete && i.naturalWidth > 0); })()');
+      // the Bell Tower's pictures can move the crew row as they load: aim once every picture in the details is in
+      await page.waitFor('Array.from(document.querySelectorAll("#detail img")).every((i) => i.complete)');
       // a scene down: the crew row plans them for it, Ada in the fight and Ben out of it
       await tap(page, `#dCrew [data-crew=${q(ADA)}]`);
       await settled(page);
@@ -215,10 +215,10 @@ describe('the crew box (spec 5.1, Group 1 #4)', { skip: browserSkip() }, () => {
       let st = (await getState(run)).state;
       assert.deepStrictEqual([...st.scenes[tower.key].pcs].sort(), [ADA, BEN].sort(), 'both planned for the Bell Tower');
       assert.strictEqual(await page.evaluate(`(${PROBE}).notes.some((n) => /in the fight/.test(n))`), false, 'planning says nothing');
-      await page.waitFor('!!document.getElementById("dAlone")');
-      await tap(page, '#dAlone');
+      await page.waitFor('!!document.getElementById("dUp")');
+      await tap(page, '#dUp');
       await page.waitFor(notice);
-      await page.waitFor('document.getElementById("dAlone").textContent.includes("people again")');
+      await page.waitFor('!!document.getElementById("dDown")');
       await settled(page);
       st = (await getState(run)).state;
       assert.deepStrictEqual(st.positions[ADA], adaAt, 'Ada stays where she stands');

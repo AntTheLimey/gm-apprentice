@@ -1052,16 +1052,16 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await withPage({}, async (page) => {
         await open(page, run);
         await choose(page, sc.key);
-        await page.waitFor('!!document.querySelector("#dPrev img.pbg")');
-        const ok = await page.evaluate('(() => { const i = document.querySelector("#dPrev img.pbg"); return i.complete && i.naturalWidth > 0; })()');
-        assert.ok(ok, 'the picture loaded');
+        await page.waitFor('!!document.getElementById("dAlone")');
         assert.ok(await page.evaluate('!!document.getElementById("dAlone")'), 'place alone is offered with a picture');
+        // its picture over everything (the overlay), apostrophe and all
         await tap(page, '#dAlone');
-        await page.waitFor('document.getElementById("dAlone").textContent.includes("people again")');
+        await page.waitFor('document.getElementById("dAlone").textContent === "■ Take it down"');
         await settled(page);
         const st = await server(run);
-        assert.ok(st.panels[sc.key].open);
-        assert.deepStrictEqual(st.panels[sc.key].people, [], 'the cast never went up');
+        assert.deepStrictEqual(st.overlay, { pic: "_attachments/the lamp's room.png", note: 'Locations/The Lamp Room.md' });
+        assert.ok(!(st.panels || {})[sc.key], 'no panel went up');
+        await page.waitFor('(() => { const i = document.querySelector("#ov .overlay img"); return !!i && i.complete && i.naturalWidth > 0; })()');
         assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
       });
     });
@@ -1077,7 +1077,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       });
     });
 
-    it('⤢ Show the place alone puts the place up with no people; ↩ brings them back; they stay in the scene', async () => {
+    it('⤢ Show the place alone puts the place\'s picture over everything; Escape takes it down; the scene is untouched', async () => {
       const run = await start('canticle', { edit: pictures });
       const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
       await withPage({}, async (page) => {
@@ -1085,18 +1085,18 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         await choose(page, sc.key);
         await page.waitFor('!!document.getElementById("dAlone")');
         await tap(page, '#dAlone');
-        await page.waitFor('document.getElementById("dAlone").textContent.includes("Show the people again")');
+        await page.waitFor('document.getElementById("dAlone").textContent === "■ Take it down"');
         await settled(page);
         let st = await server(run);
-        assert.ok(st.panels[sc.key].open, 'it is up');
-        assert.strictEqual(st.panels[sc.key].npcsOff, true);
-        assert.strictEqual(st.panels[sc.key].pcsOff, true);
-        assert.strictEqual(st.scenes[sc.key].people.length, sc.people.length, 'everyone stays in the scene');
-        await tap(page, '#dAlone');
-        await page.waitFor('document.getElementById("dAlone").textContent.includes("Show the place alone")');
+        assert.strictEqual(st.overlay && st.overlay.note, 'Locations/The Landing.md', 'the place is over everything');
+        assert.ok(st.overlay.pic, 'by its picture');
+        assert.ok(!(st.panels || {})[sc.key], 'the scene did not go up');
+        assert.strictEqual(((st.scenes || {})[sc.key] || { people: sc.people }).people.length, sc.people.length, 'everyone stays in the scene');
+        await page.key('Escape');
+        await page.waitFor('document.getElementById("dAlone").textContent === "⤢ Show the place alone"');
         await settled(page);
         st = await server(run);
-        assert.ok(!st.panels[sc.key].npcsOff && !st.panels[sc.key].pcsOff);
+        assert.strictEqual(st.overlay || null, null);
         assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
       });
     });
@@ -1201,7 +1201,7 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
     });
   });
 
-  it('a note opens on the right with Add/Remove, Show over everything/Take it down and Pin/Unpin, each flipping', async () => {
+  it('a note opens on the right with Add/Remove, Show to table/Take it down and Pin/Unpin, each flipping', async () => {
     const run = await start('canticle', { edit: extras });
     const sc = scene(run);
     const person = 'Characters/NPCs/Edda Voss.md';
@@ -1219,15 +1219,15 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await page.waitFor(`document.getElementById("nvAdd").textContent === ${q(`− Remove from ${scName}`)}`);
       await tap(page, '#nvAdd');
       await page.waitFor(`document.getElementById("nvAdd").textContent === ${q(`+ Add to ${scName}`)}`);
-      // Show over everything / Take it down (the overlay: her picture over every panel, never into the scene)
-      assert.strictEqual(await nv(page, 'nvShow'), '⤢ Show over everything');
+      // Show to table / Take it down (the overlay: her picture over every panel, never into the scene)
+      assert.strictEqual(await nv(page, 'nvShow'), '⤢ Show to table');
       await tap(page, '#nvShow');
       await page.waitFor('document.getElementById("nvShow").textContent === "■ Take it down"');
       await settled(page);
       assert.strictEqual(((await server(run)).overlay || {}).note, person, 'over everything on the players\' screen');
       assert.ok(!((await server(run)).panels[sc.key] || { people: [] }).people.includes(person), 'not put into the scene');
       await tap(page, '#nvShow');
-      await page.waitFor('document.getElementById("nvShow").textContent === "⤢ Show over everything"');
+      await page.waitFor('document.getElementById("nvShow").textContent === "⤢ Show to table"');
       await settled(page);
       assert.strictEqual((await server(run)).overlay, null);
       // Pin / Unpin, and the Pinned list follows
