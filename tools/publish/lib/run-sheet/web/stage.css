@@ -278,7 +278,8 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .gml .pkb .doc { font-size: 20px; }
 .gml .pkx { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: #c33; color: #fff; font-size: 12px; line-height: 18px; padding: 0; cursor: pointer; display: none; }
 .gml .pk:hover .pkx, .gml .pk:focus-within .pkx { display: block; }
-.gml .planned { order: 9; max-width: 100%; font: inherit; font-size: 12px; background: #000c; color: #fff; border: 1px solid var(--lamp); border-radius: 6px; padding: 2px 4px; }
+.gml .brow { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gml .planned { max-width: 100%; font: inherit; font-size: 12px; background: #000c; color: #fff; border: 1px solid var(--lamp); border-radius: 6px; padding: 2px 4px; }
 .gmnew[hidden] { display: none; }
 .gmnew .gnew { width: 100%; padding: 6px; background: var(--panel); border: 2px dashed var(--line); border-radius: 8px; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .gmnew .gnew:hover { color: var(--ink); border-color: var(--lamp); }

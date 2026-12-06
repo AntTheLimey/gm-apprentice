@@ -144,6 +144,24 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
       await page.waitFor(`(() => { const m = ${MEASURE}; return m.panels === 2 && m.boxes === 2 && !m.off.length; })()`).catch(async (e) => { assert.fail(`two panels: ${JSON.stringify(await page.evaluate(MEASURE))}\n${e.message.slice(0, 200)}`); });
       const two = await page.evaluate(MEASURE);
       assert.ok(two.heights.every((h) => h > 100), `each box is a whole panel, not a strip: ${JSON.stringify(two)}`);
+      // the selected one: its name keeps its room beside the badge (the badge has a line of its own), and its faces sit
+      // above the players' own place-name strip, never over it
+      await selectScene(page, run.gate.key);
+      await page.waitFor(`!!document.querySelector('#panels .gt.sel .gface') && !!document.querySelector('#panels .gt.sel .badge.det')`);
+      await page.waitFor(`(() => { const m = ${MEASURE}; return m.boxes === 2 && !m.off.length; })()`);
+      const sel = await page.evaluate(`(() => {
+        const t = document.querySelector('#panels .gt.sel'); const nm = t.querySelector('.nm');
+        const i = [...document.querySelectorAll('#panels .gt')].indexOf(t);
+        const f = document.querySelector('#screen iframe'); const box = document.querySelector('#screen .scrbox').getBoundingClientRect(); const s = box.width / 1600;
+        const cap = f.contentDocument.querySelectorAll('.panel:not(.ordp)')[i].querySelector('.cap');
+        const capTop = cap ? box.top + 1 + cap.getBoundingClientRect().top * s : null;
+        const faces = [...t.querySelectorAll('.gface')].map((g) => g.getBoundingClientRect().bottom);
+        return { clipped: nm.scrollWidth > nm.clientWidth + 1, nameW: Math.round(nm.getBoundingClientRect().width), capTop, lowest: Math.max(...faces) };
+      })()`);
+      assert.ok(!sel.clipped, `the selected panel's name is not cut short: ${JSON.stringify(sel)}`);
+      assert.ok(sel.capTop !== null && sel.lowest <= sel.capTop, `the faces sit above the players' caption: ${JSON.stringify(sel)}`);
+      const shots = path.join(__dirname, '..', '..', '..', '.superpowers', 'rework-shots');
+      if (fs.existsSync(shots)) await page.screenshot(path.join(shots, '04-two-panels-selected.png'));
       // a third, by ▶ in the list
       await tap(page, `#scenes [data-go=${q(bell.key)}]`);
       await page.waitFor(`(() => { const m = ${MEASURE}; return m.panels === 3 && m.boxes === 3 && !m.off.length; })()`).catch(async (e) => { assert.fail(`three panels: ${JSON.stringify(await page.evaluate(MEASURE))}\n${e.message.slice(0, 200)}`); });

@@ -156,8 +156,10 @@
     }).join('');
     return items ? `<div class="pack">${items}</div>` : '';
   }
-  // `captioned`: the players' own panel names its place (a withheld or unnamed place has no caption on their screen)
-  function tile(i, key, g, rect, scale, captioned) {
+  // `cap`: the players' own place-name strip at the panel's foot, its height in page pixels (0: none, a withheld or
+  // unnamed place has no caption on their screen); the GM's faces sit above it, never over it
+  function tile(i, key, g, rect, scale, cap) {
+    const captioned = cap > 0;
     const sel = i === UI.at;
     const pending = sel && UI.pending;
     const name = SC().name(key);
@@ -179,8 +181,15 @@
     const planned = miss.length ? `<select class="planned" data-planned="${esc(key)}" aria-label="Add someone the beat plans"><option value="">+ Planned for this beat (${miss.length})</option>${miss.map((x) => `<option value="${esc(x)}">${esc(info(x).name)}</option>`).join('')}</select>` : '';
     const st = `left:${Math.round(rect.left * scale)}px;top:${Math.round(rect.top * scale)}px;width:${Math.round(rect.width * scale)}px;height:${Math.round(rect.height * scale)}px`;
     return `<div class="gt${sel ? ' sel' : ''}${pending ? ' pending' : ''}" ${pending ? 'data-pending' : 'data-panel'}="${esc(key)}" style="${st}">`
-      + `${g.pictured ? '' : `<div class="noplace">${esc(place)}${captioned ? '' : '<small>Their screen shows no name here</small>'}</div>`}<div class="head">${badges}${nm}${pts}${acts}${planned}</div>`
-      + `<div class="faces">${faces}</div>${pack(key)}</div>`;
+      + `${g.pictured ? '' : `<div class="noplace">${esc(place)}${captioned ? '' : '<small>Their screen shows no name here</small>'}</div>`}<div class="head">${nm}${pts}${acts}${badges || planned ? `<span class="brow">${badges}${planned}</span>` : ''}</div>`
+      + `<div class="faces"${cap ? ` style="bottom:${Math.round(cap)}px"` : ''}>${faces}</div>${pack(key)}</div>`;
+  }
+  // the players' caption strip's height from the panel's foot, scaled, with a little air (0 when there is none)
+  function capHeight(p, scale) {
+    const c = p.querySelector('.cap');
+    if (!c) return 0;
+    const r = c.getBoundingClientRect();
+    return r.height > 0 ? (p.getBoundingClientRect().bottom - r.top) * scale + 4 : 0;
   }
   function layer(box, scr, scale) {
     const el = box.querySelector('#panels');
@@ -194,7 +203,7 @@
     const h = ps.map((p, i) => {
       const key = UI.keys[i];
       const g = UI.gm[i];
-      return key && g ? tile(i, key, g, p.getBoundingClientRect(), scale, Boolean(p.querySelector('.cap'))) : '';
+      return key && g ? tile(i, key, g, p.getBoundingClientRect(), scale, capHeight(p, scale)) : '';
     }).join('');
     // drawn again only when it changed, and never while the GM is picking from a panel's list (its choice would be lost),
     // so the rename box and the list are not swapped under the GM's hand
