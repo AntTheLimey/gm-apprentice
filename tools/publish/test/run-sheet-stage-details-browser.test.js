@@ -97,12 +97,13 @@ after(async () => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 });
 
-async function start({ plan = PLAN_TEXT } = {}) {
+async function start({ plan = PLAN_TEXT, files = {} } = {}) {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-details-'));
   made.push(vault);
   fs.cpSync(FIXTURE, vault, { recursive: true });
   fs.writeFileSync(path.join(vault, CLERK), CLERK_NOTE);
   fs.writeFileSync(path.join(vault, PLAN), plan);
+  for (const [rel, body] of Object.entries(files)) fs.writeFileSync(path.join(vault, rel), body);
   fs.writeFileSync(path.join(vault, UNPLAYED), UNPLAYED_NOTE);
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   assert.ok(picked.session, picked.error);
@@ -529,12 +530,22 @@ describe('Focus Detail as the prototype has it (the rework: L3-L6, L9, L11, L12,
       // the ×: hidden until the pointer is over the chip, then a small red round badge at its corner
       const x = `#dIn [data-in=${q(MAP)}] [data-rm]`;
       const xs = (sel) => page.evaluate(`(() => { const b = document.querySelector(${q(sel)}); const cs = getComputedStyle(b); return { op: cs.opacity, pos: cs.position, w: Math.round(b.getBoundingClientRect().width), r: cs.borderTopLeftRadius }; })()`);
+      // (the thing's button has focus from the click, and a chip with focus shows its × too: a click elsewhere first)
+      await tap(page, '#detail .dhead h2');
       await page.mouse('mouseMoved', 2, 2);
       await page.waitFor(`getComputedStyle(document.querySelector(${q(x)})).opacity === '0'`);
       assert.strictEqual((await xs(x)).pos, 'absolute');
-      const b = await page.box(`#dIn [data-in=${q(MAP)}]`);
-      await page.mouse('mouseMoved', b.left + b.width / 2, b.top + b.height / 2);
-      await page.waitFor(`getComputedStyle(document.querySelector(${q(x)})).opacity === '1'`);
+      // a redraw replaces the chip under a still pointer (it is :hover again only at the next move), so a hand's small moves
+      await page.evaluate(`document.querySelector('#dIn [data-in=${q(MAP)}]').scrollIntoView({ block: 'center' })`);
+      let shown = false;
+      for (let i = 0; i < 30 && !shown; i++) {
+        const b = await page.box(`#dIn [data-in=${q(MAP)}]`);
+        await page.mouse('mouseMoved', b.left + b.width / 2 + (i % 2), b.top + b.height / 2);
+        await page.sleep(100);
+        shown = await page.evaluate(`getComputedStyle(document.querySelector(${q(x)})).opacity === '1'`);
+      }
+      const diag = shown ? null : await page.evaluate(`(() => { const n = document.querySelector('#dIn [data-in=${q(MAP)}]'); const r = n.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { hov: n.matches(':hover'), top: top && top.outerHTML.slice(0, 120), hovered: Array.from(document.querySelectorAll(':hover')).map((e) => e.tagName + '.' + e.className).join(' > ') }; })()`);
+      assert.ok(shown, `the × shows with the pointer over the chip: ${q(diag)}`);
       assert.strictEqual((await xs(x)).w, 18);
       // a click on it takes the thing out
       await tap(page, x);
@@ -615,6 +626,25 @@ describe('Focus Detail as the prototype has it (the rework: L3-L6, L9, L11, L12,
       assert.match(chip.title, /A PC goes up with the party/);
       assert.strictEqual(await page.evaluate(`document.querySelectorAll('#dCrew [data-crew=${q(ADA)}]').length`), 1, 'and once in the PCs row');
       assert.doesNotMatch(await text(page, `#dIn [data-in=${q(ADA)}]`), /\bshown\b|\bhidden\b/);
+    });
+  });
+
+  it('a PC not in tonight\'s party listed among a scene\'s people is no toggle either (the players\' screen leaves every PC out)', async () => {
+    const CAL = 'Characters/PCs/Cal Absent.md';
+    const run = await start({
+      files: { [CAL]: '---\ntype: pc\nname: Cal Absent\nstatus: alive\n---\n\n# Cal Absent\n' },
+      plan: PLAN_TEXT.replace('- **[[Half Clerk]]:** counts the coins', '- **[[Half Clerk]]:** counts the coins\n- **[[Cal Absent]]:** off sick'),
+    });
+    assert.ok(run.model.scenes.find((x) => x.key === run.gate.key).people.some((x) => x.note === CAL), 'the Plan lists Cal among the Gate\'s people');
+    assert.ok(!run.model.pcs.some((x) => x.note === CAL), 'not in tonight\'s party');
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await open(page, run);
+      await select(page, run.gate.key);
+      await page.waitFor(`!!document.querySelector('#dIn [data-in=${q(CAL)}]')`);
+      assert.strictEqual(await has(page, `[data-showp=${q(CAL)}]`), false, 'no shown/hidden toggle');
+      assert.strictEqual(await page.evaluate(`document.querySelector('#dIn [data-in=${q(CAL)}] .cr').tagName`), 'SPAN');
+      assert.match(await text(page, `#dIn [data-in=${q(CAL)}] .cr small`), /^PC, not tonight$/);
+      assert.strictEqual(await has(page, `#dCrew [data-crew=${q(CAL)}]`), false, 'not in the PCs row');
     });
   });
 });

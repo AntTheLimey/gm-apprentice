@@ -258,6 +258,10 @@
     return `<div class="crewrow" id="dCrew"><span class="lab">PCs</span>${crew.map(btn).join('')}<span class="sp"></span><button type="button" class="pill sm" id="dAll">All here</button><button type="button" class="pill sm" id="dNone">None</button></div>`
       + `<p class="placed ${loose.length ? 'miss' : 'ok'}" id="dLoose">${loose.length ? `On no scene: <b>${loose.map((p) => esc(window.RunSheetFightMath.shortName(p.name))).join(', ')}</b>` : 'Every PC is on a scene.'}</p>`;
   }
+  // A PC note: tonight's party, or any note the model or the search calls a PC (an absent player's, one not on the roster)
+  const lc = (t) => String(t || '').toLowerCase();
+  const isPcNote = (n) => (M().pcs || []).some((x) => x.note === n) || (M().cast || []).some((c) => c.note === n && lc(c.type) === 'pc')
+    || lc(((M().notes || {})[n] || {}).type) === 'pc' || lc((UI.known[n] || {}).type) === 'pc';
   function inScene(v) {
     const groups = {};
     const put = (n, chip) => { const k = info(n).kind; (groups[k] = groups[k] || []).push(chip); };
@@ -269,18 +273,21 @@
       // where it stands and points at the PCs row, never "shown" (cold drive D5: Lucan read "shown" and never went up)
       // A party PC listed among a scene's people (a Plan's NPCs line, a scene note's entities) is the same: it stands by
       // being placed, never as one of the people (players.js draws it only as its PC tile)
-      const pcHere = (M().pcs || []).some((x) => x.note === n);
+      // any PC (#LAN: players.js leaves every PC out of a scene's people, tonight's party or not): never a person to show
+      const pcHere = isPcNote(n);
       const comp = pcHere || (M().companions || []).some((x) => x.note === n);
-      const compHere = comp && isHere(v, n);
+      // a PC outside tonight's party has no chip in the PCs row: the players' screen leaves them out altogether
+      const away = pcHere && !(M().pcs || []).some((x) => x.note === n);
+      const compHere = comp && !away && isHere(v, n);
       const toggle = comp
-        ? `<span class="cr ${compHere ? 'on' : 'hid'} comp" title="${compHere ? 'Here with the party: the players see them' : `${pcHere ? 'A PC' : 'A companion'} goes up with the party: put them here in the PCs row above`}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${compHere ? 'here, with the party' : 'not placed'}</small></span></span>`
+        ? `<span class="cr ${compHere ? 'on' : 'hid'} comp" title="${compHere ? 'Here with the party: the players see them' : away ? 'A PC not in tonight\'s party: never on the players\' screen' : `${pcHere ? 'A PC' : 'A companion'} goes up with the party: put them here in the PCs row above`}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${compHere ? 'here, with the party' : away ? 'PC, not tonight' : 'not placed'}</small></span></span>`
         : i.keeper
         ? `<span class="cr hid keeper" title="${i.sure ? `From a ${gmWord()} note: never shown to the players` : 'Checking whether the players may see this…'}"><span>${esc(i.name)}<small>${i.sure ? `${gmWord()} · hidden` : 'hidden'}</small></span></span>`
         : `<button type="button" class="cr ${on ? 'on' : 'hid'}" data-showp="${esc(n)}" aria-pressed="${on}" title="${on ? 'Shown: click to hide from the players (stays in the scene)' : 'Hidden: click to show to the players'}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : ''}<span>${esc(i.name)}<small>${on ? 'shown' : 'hidden'}</small></span></button>`;
       // how many of this note a fight started here brings in (decision 9; the GM: "what are all those x1"): a PC or a
       // companion is always one, so none; at one a quiet +; above one - xN + (cap 20), - at 2 back to the quiet +
       const cnt = Math.max(1, Math.min(COUNT_CAP, v.counts[n] || 1));
-      const party = (M().pcs || []).some((x) => x.note === n) || (M().companions || []).some((x) => x.note === n);
+      const party = isPcNote(n) || (M().companions || []).some((x) => x.note === n);
       const times = i.keeper || party ? '' : cnt > 1
         ? `<span class="npc2"><button type="button" class="npx" data-cntd="${esc(n)}" title="One fewer in a fight started here" aria-label="${esc(`${i.name}: one fewer`)}">\u2212</button><b title="A fight started here brings in ${cnt}" aria-label="${esc(`${i.name}: ${cnt} in a fight`)}">\u00d7${cnt}</b><button type="button" class="npx" data-cnt="${esc(n)}"${cnt >= COUNT_CAP ? ' disabled' : ''} title="${cnt >= COUNT_CAP ? `${COUNT_CAP} at most` : 'One more in a fight started here'}" aria-label="${esc(`${i.name}: one more`)}">+</button></span>`
         : `<button type="button" class="npx npn quiet" data-cnt="${esc(n)}" title="More than one of these? A fight started here brings in this many" aria-label="${esc(`${i.name}: more than one in a fight`)}">+</button>`;
