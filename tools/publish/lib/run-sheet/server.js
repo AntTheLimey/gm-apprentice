@@ -199,7 +199,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model) });
+      view = buildPlayers(model, store.get().state, { ...guardsOf(model), picId });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -245,6 +245,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     return keeper;
   }
   const neverShowOf = (idx, model) => { if (!idx) return []; keeperOf(idx, model); const hit = keeperCache.get(idx); return (hit && hit.neverShow) || []; };
+  // Every guard the players' view takes, in one place: the live screen, the Stage's preview (/api/stage/asif), the ⤢'s
+  // question (/api/overlayable, /api/showable) and the record's judge all build from these, so none can miss one (the
+  // preview once went without neverShow, and the GM's copy drew a caption the players' screen refused).
+  const guardsOf = (model) => ({ withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model) });
   // The model as the pages get it: its offered pictures less the Keeper's (Codex C1, PRENTICE I1), so neither `/` nor
   // the Stage offers a Show the players' screen would refuse. No Keeper set: nothing is offered (fail closed).
   function offerable(m, keeper) {
@@ -495,7 +499,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   function logOpts(idx, model, state) {
     // a judge that cannot be built never stops the write: without one, derive counts no backdrop (it errs safe)
     let backdropSeen;
-    try { backdropSeen = backdropJudge(model, state, { withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model) }); } catch { backdropSeen = undefined; }
+    try { backdropSeen = backdropJudge(model, state, guardsOf(model)); } catch { backdropSeen = undefined; }
     // the campaign's threads as `/api/threads` last read them (spec 5.5: Threads in play tonight); none read yet, none passed
     const read = threads && threads.threads ? threads.threads : null;
     return { linkFor: linkFor(idx), resolve: (t) => idx.resolve(t), now: now().toISOString(), graceMs: graceMsNow(), backdropSeen, threads: read, ...(read ? {} : { threadsKept: threadsKeptOf(idx) }) };
@@ -985,7 +989,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         let seen = null;
         try {
           const model = lastModel || loadModel().model;
-          buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'x', keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model), expose: (x) => { seen = x; } });
+          buildPlayers(model, store.get().state, { ...guardsOf(model), picId: () => 'x', expose: (x) => { seen = x; } });
         } catch (err) { json(res, 200, { ok: false, why: 'the players\' view could not be worked out' }); return; }
         const ok = Boolean(seen && p && (seen.person(p) || seen.backdrop(p)));
         json(res, 200, ok ? { ok: true, why: '' } : { ok: false, why: 'the players\' screen would not show this' });
@@ -1001,7 +1005,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         let seen = null;
         try {
           const model = lastModel || loadModel().model;
-          buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId: () => 'x', keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model), expose: (x) => { seen = x; } });
+          buildPlayers(model, store.get().state, { ...guardsOf(model), picId: () => 'x', expose: (x) => { seen = x; } });
         } catch (err) { json(res, 200, { ok: false, why: 'the players\' view could not be worked out' }); return; }
         let r = { ok: false, why: 'the players\' view could not be worked out' };
         try { if (seen && typeof seen.overlay === 'function') r = seen.overlay(o); } catch { /* refused */ }
@@ -1133,8 +1137,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             const picId = (p) => { const id = crypto.createHash('sha256').update(`asif\n${serverId}\n${p}`).digest('hex').slice(0, 20); pics[id] = p; return id; };
             let keys = [];
             let gm = [];
-            const view = buildPlayers(model, r.state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf, groupKeys: (k, g) => { keys = k; gm = g; } });
-            out = { view, pics, keys, gm, at: key ? keys.indexOf(key) : -1, rejected: r.rejected.map((x) => x.type) };
+            const view = buildPlayers(model, r.state, { ...guardsOf(model), picId, groupKeys: (k, g) => { keys = k; gm = g; } });
+            // `basis`: the overlay and unmasks this view was built on, so the GM's copy of the overlay (stage-overlay.js) is drawn
+            // from the players' own answer only while it is still the overlay up (GM only, like `gm`)
+            out = { view, pics, keys, gm, at: key ? keys.indexOf(key) : -1, rejected: r.rejected.map((x) => x.type), basis: { overlay: r.state.overlay || null, unmask: r.state.unmask || {} } };
           } catch (err) {
             json(res, 500, { error: String((err && err.message) || err).split('\n')[0] });
             return;

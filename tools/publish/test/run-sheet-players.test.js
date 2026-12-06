@@ -990,3 +990,20 @@ describe('a place whose portrait is a Keeper plate', () => {
     assert.notEqual(view.panelBackdrop(QUAY, () => null, null).outcome, 'itself');
   });
 });
+
+describe('the GM\'s panel list (groupKeys)', () => {
+  it('never lists a PC as a person standing there, an absent player\'s PC included', () => {
+    // Ben is a PC note but not in tonight's party; a scene's people name him beside Brother Venn
+    const m = readRunSheet(FIXTURE, PLAN, { party: [ADA] });
+    assert.deepEqual(m.pcs.map((p) => p.note), [ADA], 'Ben is not in the party tonight');
+    const sc = m.scenes.find((x) => x.place);
+    let s = fresh();
+    s = act(s, { type: 'sceneSeed', key: sc.key, made: 'prep', people: [BEN, VENN], hidden: [], things: [], backdrop: null, place: sc.place });
+    s = act(s, { type: 'sceneUp', key: sc.key, made: 'prep', companions: [], place: sc.place });
+    let gm = null;
+    const v = forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId, groupKeys: (k, g) => { gm = g; } });
+    assert.deepEqual(v.panels[0].people.map((p) => p.name), ['Brother Venn'], 'the players see Venn alone');
+    assert.deepEqual(gm[0].people, [VENN], 'the GM\'s layer draws no NPC face for Ben');
+    assert.deepEqual(gm[0].pcs, []);
+  });
+});
