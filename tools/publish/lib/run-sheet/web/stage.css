@@ -192,7 +192,10 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 /* while it runs the fight takes the middle: the details and their divider go (both kept as they were, back on Pause or
    End); the live panels stay, compact, so a panel can still be taken down (decision 2, off means off) */
 .middle.fighting > .split, .middle.fighting > .detail, .middle.fighting #panels .badge.det { display: none; }
-.middle.fighting > .stagetop { height: 30%; min-height: 0; gap: 6px; margin: 0 0 8px; }
+/* the Stage panel keeps only the live line and the players' screen at its smallest (stage-screen.js fit): the B5 fixed
+   height took 200 px from the fight at 762 and its panel covered the order's rows. No + New panel while it runs (Find still adds one) */
+.middle.fighting > .stagetop { height: auto; max-height: 30%; min-height: 0; gap: 6px; margin: 0 0 8px; }
+.middle.fighting #gmNew { display: none; }
 #fightHost { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
 #fightHost > #side { flex: 1 1 auto; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 #fightHost > #fightOffer:empty { display: none; }
