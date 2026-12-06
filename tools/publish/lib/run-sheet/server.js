@@ -1097,7 +1097,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       // ▶): the page's own ▶ actions for that scene, run by the store's own steps on a copy of the state (store.preview:
       // nothing kept, nothing written, `rev` unchanged), then the players' own view (players.js forPlayers) with every guard
       // it has. GM only: outside /api/players/, so the players' door never passes it. `keys` names each panel's scene,
-      // `at` the panel of `key` (-1: none), `pics` the vault picture behind each picture id the view names (the GM page
+      // `at` the panel of `key` (-1: none), `gm` what the GM's controls over each panel act on (players.js groupKeys), `pics` the vault picture behind each picture id the view names (the GM page
       // shows them from /vault/; the players' route never serves these ids).
       method: 'POST',
       path: '/api/stage/asif',
@@ -1117,8 +1117,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             const pics = {};
             const picId = (p) => { const id = crypto.createHash('sha256').update(`asif\n${serverId}\n${p}`).digest('hex').slice(0, 20); pics[id] = p; return id; };
             let keys = [];
-            const view = buildPlayers(model, r.state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf, groupKeys: (k) => { keys = k; } });
-            out = { view, pics, keys, at: key ? keys.indexOf(key) : -1, rejected: r.rejected.map((x) => x.type) };
+            let gm = [];
+            const view = buildPlayers(model, r.state, { withheldWords: model.withheldWords, campaign: model.campaign, picId, keeper: keeperOf(lastIndex, model), picture: pictureOf, groupKeys: (k, g) => { keys = k; gm = g; } });
+            out = { view, pics, keys, gm, at: key ? keys.indexOf(key) : -1, rejected: r.rejected.map((x) => x.type) };
           } catch (err) {
             json(res, 500, { error: String((err && err.message) || err).split('\n')[0] });
             return;

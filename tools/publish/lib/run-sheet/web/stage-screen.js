@@ -1,30 +1,50 @@
-// The players' screen in the Stage's middle, a part of stage-main.js (#screen). It is their screen, not a likeness: the
-// players' own renderer (players/render.js) and stylesheet (players/players.css) in a frame of their 1600 x 900, scaled
-// to fit the room the divider leaves. Live, it is what they see now. With a scene chosen that is not up, it is the screen
-// as it will be once ▶ puts it up: the server runs the page's own ▶ actions on a copy of the state and builds the players'
-// view from it (POST /api/stage/asif, nothing kept), and that scene's panel is outlined dashed, "Not on their screen yet".
-// The chosen scene's panel, up, is outlined solid. A click on a panel chooses its scene; its details open below.
+// The players' screen in the Stage panel (the top of the middle), a part of stage-main.js (#screen). It is their screen,
+// not a likeness: the players' own renderer (players/render.js) and stylesheet (players/players.css) in a frame of their
+// 1600 x 900, scaled to fit the room the divider leaves. Live, it is what they see now. With a scene chosen that is not
+// up, it is the screen as it will be once ▶ puts it up: the server runs the page's own ▶ actions on a copy of the state and
+// builds the players' view from it (POST /api/stage/asif, nothing kept), and that scene's panel is drawn dashed beside the
+// live ones, "Not on their screen yet". The label above says "Building: <scene>. + adds to it." meanwhile.
+//
+// Over each panel lies the GM's own layer (#panels, never part of what the players are sent), the Stage prototype's tile
+// controls on the real panel:
+// - a click on the panel selects its scene; the selected one carries "Details below ↓";
+// - Fight (the scene's fight, stage-fight.js), or "In the fight" on a panel the running fight shows on; Take down (▶ Put
+//   it up on the dashed one);
+// - the panel's name: a click renames it (Enter saves, Esc cancels);
+// - the faces standing there, 52 px (PCs round with a green ring, everyone else square), each with × (off the scene) and
+//   ⤢ (over everything, stage-overlay.js's decision: disabled when the players' view refuses it);
+// - the scene's package down the right edge: a click shows a picture over everything, or reads a paper; × on hover takes
+//   it out of the scene;
+// - on the selected panel, "+ Planned for this beat (n)": the beat's planned people not in the scene yet, one pick each;
+// - no picture behind it: the place's name in large type across it.
+// Under the screen, while fewer than four panels are up, a dashed "+ New panel: find a place" opens Find.
 (function () {
   'use strict';
   const P = window.StagePage;
   const R = window.RunSheetPlayersRender;
   const W = 1600;
   const H = 900;
+  const MAX_PANELS = 4;
+  const esc = P.esc;
   const encodePath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
+  const picUrl = (p) => `/vault/${encodePath(p)}`;
   // the outlines, inside the frame (its own document): sized for the players' 1600 x 900, shrunk with it
-  const CSS = 'html,body{cursor:pointer}'
-    + '.panel.pending{outline:8px dashed #e7a65a;outline-offset:-8px}'
-    + '.panel.pending::after{content:"Not on their screen yet";position:absolute;top:16px;right:16px;font:700 30px system-ui,sans-serif;background:#e7a65a;color:#1a1306;padding:6px 16px;border-radius:8px}'
+  const CSS = '.panel.pending{outline:8px dashed #e7a65a;outline-offset:-8px}'
     + '.panel.sel{outline:8px solid #e7a65a;outline-offset:-8px}';
-  const UI = { keys: [], at: -1, pending: false, last: null, drawn: '', ticket: 0, timer: 0, asked: '' };
+  const UI = { keys: [], gm: [], at: -1, pending: false, last: null, drawn: '', layer: '', ticket: 0, timer: 0, renaming: null, waiting: 0 };
   const $ = (s) => document.querySelector(s);
+  const M = () => P.model() || {};
+  const S = () => P.state() || {};
+  const SC = () => window.StageScenes;
+  const OV = () => window.StageOverlay;
+  const info = (n) => (window.StageDetails ? window.StageDetails.info(n) : { name: P.nameOf(n), portrait: null, keeper: true, sure: false });
 
-  // The frame, written once (and again if the browser gave it a fresh document): the players' stylesheet, the outlines,
-  // and a click that chooses the panel's scene.
+  // The frame, written once (and again if the browser gave it a fresh document): the players' stylesheet and the outlines.
+  // The GM's layer lies over it in the page's own document, so a click never reaches the frame.
   function frame(host) {
     let box = host.querySelector('.scrbox');
     if (!box) {
-      host.innerHTML = '<div class="scrbox"><iframe class="scr" title="The players\' screen" tabindex="-1"></iframe></div>';
+      host.innerHTML = '<div class="scrbox"><iframe class="scr" title="The players\' screen" tabindex="-1"></iframe><div class="gml" id="panels"></div></div><div class="gmnew" id="gmNew"></div>';
       box = host.querySelector('.scrbox');
     }
     const f = box.querySelector('iframe');
@@ -33,33 +53,32 @@
       d.open();
       d.write(`<!doctype html><html><head><link rel="stylesheet" href="/players/players.css"><style>${CSS}</style></head><body><main id="screen"></main></body></html>`);
       d.close();
-      d.addEventListener('click', (e) => {
-        const pnl = e.target.closest && e.target.closest('.panel:not(.ordp)');
-        if (!pnl) return;
-        const i = [...d.querySelectorAll('.panel:not(.ordp)')].indexOf(pnl);
-        if (UI.keys[i] && window.StageScenes) window.StageScenes.select(UI.keys[i]);
-      });
       UI.drawn = '';
+      UI.layer = '';
     }
-    fit(host, box, f);
-    return d;
+    return { box, f, d };
   }
-  // As wide as the middle, and no taller than the room above the divider leaves it (the label above it counted)
+  // As wide as the middle, and no taller than the Stage panel's room (the divider sets it) less the lines above and below
   function fit(host, box, f) {
     const top = $('#stageTop');
-    const label = top ? top.querySelector('.live') : null;
-    const room = top ? parseFloat(getComputedStyle(top).maxHeight) : NaN;
-    const used = label ? label.getBoundingClientRect().height + 10 : 0;
+    let used = 0;
+    if (top) for (const el of top.children) if (el !== host && !el.hidden) used += el.getBoundingClientRect().height + 10;
+    const nw = $('#gmNew');
+    if (nw && !nw.hidden) used += nw.getBoundingClientRect().height + 6;
+    const room = top ? top.clientHeight : NaN;
     const wide = host.getBoundingClientRect().width || W / 4;
     const w = Number.isFinite(room) && room > 0 ? Math.max(160, Math.min(wide, ((room - used) * W) / H)) : wide;
     box.style.width = `${Math.round(w)}px`;
     box.style.height = `${Math.round((w * H) / W)}px`;
     f.style.transform = `scale(${w / W})`;
+    return w / W;
   }
   function paint() {
     const host = $('#screen');
     if (!host || !UI.last) return;
-    const d = frame(host);
+    const { box, f, d } = frame(host);
+    newPanel();
+    const scale = fit(host, box, f);
     const scr = d && d.getElementById('screen');
     if (!scr) return;
     const { view, pics } = UI.last;
@@ -70,39 +89,205 @@
       UI.drawn = sig;
       scr.innerHTML = html;
       const ps = scr.querySelectorAll('.panel:not(.ordp)');
-      ps.forEach((p, i) => { p.dataset.scene = UI.keys[i] || ''; });
       if (UI.at >= 0 && ps[UI.at]) ps[UI.at].classList.add(UI.pending ? 'pending' : 'sel');
       host.dataset.pending = UI.pending && UI.at >= 0 ? UI.keys[UI.at] : '';
     }
     R.fitPanels(scr);
+    layer(box, scr, scale);
   }
+
+  // ------------------------------------------------------------------ the GM's layer
+  const isPc = (n) => (M().pcs || []).some((x) => x.note === n);
+  const isComp = (n) => (M().companions || []).some((x) => x.note === n);
+  // the scene's own lists as the table has them, else as prep planned them (as the details read them)
+  function sceneOf(key) {
+    const c = SC().scene(key);
+    const m = SC().model(key);
+    const uniq = (xs) => [...new Set(xs.filter((x) => typeof x === 'string' && x))];
+    return {
+      people: c ? (c.people || []).slice() : uniq(((m && m.people) || []).map((x) => x.note)),
+      things: c ? (c.things || []).slice() : uniq([].concat((m && m.things) || [], (m && m.maps) || [], (m && m.handouts) || [])),
+      m,
+    };
+  }
+  // The beat's planned people not in the scene yet (prototype: plannedMissing): a hub's place shares its beat's list
+  function plannedMissing(key) {
+    const sc = sceneOf(key);
+    const beat = sc.m && sc.m.beat ? (M().beats || []).find((b) => b.key === sc.m.beat) : null;
+    if (!beat) return [];
+    const on = new Set(sc.people);
+    return [...new Set((beat.who || []).map((w) => w.note).filter((n) => n && !on.has(n) && !isPc(n) && !isComp(n)))];
+  }
+  // ⤢ as the players' view decides it: up now (a click takes it down), allowed, waiting, or refused with why
+  function showBtn(pic, note, cls) {
+    const O = OV();
+    if (!O || !pic) return '';
+    const up = O.isUp(pic, note);
+    const d = up ? { state: 'ok' } : O.decision(pic, note);
+    if (!d) UI.waiting += 1;
+    const ok = Boolean(d && d.state === 'ok');
+    const title = up ? 'Over everything on the players\' screen now: click to take it down'
+      : !d ? 'Checking whether the players may see this…'
+        : ok ? 'Show over everything on the players\' screen' : `Not shown to the players: ${d.why}`;
+    return `<button type="button" class="${cls}${up ? ' on' : ''}" data-gmshow="${esc(pic)}"${note ? ` data-note="${esc(note)}"` : ''} aria-pressed="${up}"${ok ? '' : ' disabled'} title="${esc(title)}" aria-label="${esc(title)}">⤢</button>`;
+  }
+  function face(key, n, kind) {
+    const i = info(n);
+    const pic = (kind === 'pc' || kind === 'party') ? (info(n).portrait || null) : i.portrait;
+    const name = String(i.name || P.nameOf(n));
+    return `<div class="gface${kind === 'pc' ? ' pc' : ''}" data-face="${esc(n)}">${pic ? `<img src="${esc(picUrl(pic))}" alt="">` : '<span class="ph"></span>'}<span class="fn">${esc(name)}</span>`
+      + `<button type="button" class="x" data-gmoff="${esc(n)}" data-key="${esc(key)}" data-kind="${kind}" title="Take ${esc(name)} off the scene" aria-label="Take ${esc(name)} off">×</button>${showBtn(pic, n, 'sh')}</div>`;
+  }
+  function pack(key) {
+    const items = sceneOf(key).things.map((n) => {
+      const i = info(n);
+      const pic = i.portrait || (/\.(jpe?g|png|webp|gif|svg|avif)$/i.test(n) ? n : null);
+      const name = String(i.name || '').replace(/_/g, ' ');
+      const d = pic && OV() ? (OV().isUp(pic, n) ? { state: 'ok' } : OV().decision(pic, n)) : null;
+      const show = Boolean(d && d.state === 'ok');
+      const inner = pic ? `<img src="${esc(picUrl(pic))}" alt="">` : '<span class="doc">📄</span>';
+      const btn = show
+        ? `<button type="button" class="pkb" data-gmshow="${esc(pic)}" data-note="${esc(n)}" title="${esc(name)}: show over everything" aria-label="Show ${esc(name)} over everything">${inner}</button>`
+        : `<a href="#" class="pkb" data-note="${esc(n)}" title="${esc(name)}: read it" aria-label="Read ${esc(name)}">${inner}</a>`;
+      return `<div class="pk">${btn}<button type="button" class="pkx" data-gmpkx="${esc(n)}" data-key="${esc(key)}" title="Take ${esc(name)} out of the scene" aria-label="Take ${esc(name)} out of the scene">×</button></div>`;
+    }).join('');
+    return items ? `<div class="pack">${items}</div>` : '';
+  }
+  function tile(i, key, g, rect, scale) {
+    const sel = i === UI.at;
+    const pending = sel && UI.pending;
+    const name = SC().name(key);
+    const fights = Boolean(M().rules && M().rules.fights);
+    const nm = UI.renaming === key
+      ? `<input class="nmin" id="gmRenameIn" data-key="${esc(key)}" value="${esc(name)}" aria-label="The panel's name" autocomplete="off">`
+      : `<span class="nm" data-gmrename="${esc(key)}" title="Click to rename" role="button" tabindex="0">${esc(name)}</span>`;
+    const n = SC().openPoints ? SC().openPoints(key) : 0;
+    const pts = n ? `<span class="ptn" title="${n} point${n === 1 ? '' : 's'} to land still open">${n} point${n === 1 ? '' : 's'}</span>` : '';
+    const acts = g.fight ? '<span class="badge fgt">In the fight</span>'
+      : `${fights ? `<button type="button" class="pill primary" data-gmfight="${esc(key)}"${S().fight ? ' disabled title="A fight is running"' : ' title="Start a fight here"'}>Fight</button>` : ''}`
+        + (pending ? `<button type="button" class="pill" data-gmgo="${esc(key)}" title="Put it up for the players now">▶ Put it up</button>`
+          : `<button type="button" class="pill" data-down="${esc(key)}" title="Take it off the players' screen">Take down</button>`);
+    const badges = `${sel ? '<span class="badge det">Details below ↓</span>' : ''}${pending ? '<span class="badge pend">Not on their screen yet</span>' : ''}`;
+    const place = g.place ? P.nameOf(g.place) : name;
+    const faces = g.pcs.map((x) => face(key, x, 'pc')).concat(g.party.map((x) => face(key, x, 'party')), g.people.map((x) => face(key, x, 'person'))).join('');
+    const miss = sel ? plannedMissing(key) : [];
+    const planned = miss.length ? `<select class="planned" data-planned="${esc(key)}" aria-label="Add someone the beat plans"><option value="">+ Planned for this beat (${miss.length})</option>${miss.map((x) => `<option value="${esc(x)}">${esc(info(x).name)}</option>`).join('')}</select>` : '';
+    const st = `left:${Math.round(rect.left * scale)}px;top:${Math.round(rect.top * scale)}px;width:${Math.round(rect.width * scale)}px;height:${Math.round(rect.height * scale)}px`;
+    return `<div class="gt${sel ? ' sel' : ''}${pending ? ' pending' : ''}" ${pending ? 'data-pending' : 'data-panel'}="${esc(key)}" style="${st}">`
+      + `${g.pictured ? '' : `<div class="noplace">${esc(place)}</div>`}<div class="head">${badges}${nm}${pts}${acts}</div>`
+      + `<div class="faces">${faces}</div>${pack(key)}${planned}</div>`;
+  }
+  function layer(box, scr, scale) {
+    const el = box.querySelector('#panels');
+    if (!el || !SC()) return;
+    UI.waiting = 0;
+    const ps = [...scr.querySelectorAll('.panel:not(.ordp)')];
+    const h = ps.map((p, i) => {
+      const key = UI.keys[i];
+      const g = UI.gm[i];
+      return key && g ? tile(i, key, g, p.getBoundingClientRect(), scale) : '';
+    }).join('');
+    // drawn again only when it changed, so the rename box is not swapped under the GM's hand
+    if (h !== UI.layer) {
+      UI.layer = h;
+      el.innerHTML = h;
+    }
+    const box2 = $('#gmRenameIn');
+    if (box2 && document.activeElement !== box2) { box2.focus(); box2.select(); }
+    // a ⤢ still waiting for the players' view's answer: look again shortly (the answer itself redraws nothing here)
+    clearTimeout(UI.waitT);
+    if (UI.waiting) UI.waitT = setTimeout(paint, 400);
+  }
+  function newPanel() {
+    const el = $('#gmNew');
+    if (!el) return;
+    const up = UI.keys.length - (UI.pending && UI.at >= 0 ? 1 : 0);
+    const h = up < MAX_PANELS ? '<button type="button" class="gnew" data-gmnew="1" title="Find a place, then + on it">+ New panel: find a place</button>' : '';
+    if (el.innerHTML !== h) el.innerHTML = h;
+    el.hidden = !h;
+  }
+
+  // ------------------------------------------------------------------ input
+  const act = (a) => SC().act({ made: SC().made(a.key), ...a });
+  function takeOff(key, n, kind) {
+    if (kind === 'pc' || kind === 'party') {
+      if (kind === 'pc' && window.StageCrew && window.StageCrew.inFight(n)) { window.StageCrew.refuse([{ note: n }]); return; }
+      P.dispatch({ type: 'move', pc: n, to: 'off', ...(kind === 'party' ? { companion: true } : {}) });
+      return;
+    }
+    act({ type: 'sceneRemove', key, note: n });
+  }
+  function addPlanned(key, n) {
+    if (info(n).keeper) act({ type: 'sceneHide', key, note: n, hidden: true });
+    act({ type: 'sceneAdd', key, note: n, kind: 'person' });
+  }
+  function rename(save) {
+    const key = UI.renaming;
+    const box = $('#gmRenameIn');
+    UI.renaming = null;
+    if (save && key && box) SC().rename(key, box.value);
+    UI.layer = '';
+    P.render();
+  }
+  document.addEventListener('click', (e) => {
+    const lay = e.target.closest && e.target.closest('#panels, #gmNew');
+    if (!lay) return;
+    const t = e.target.closest('button, a, select, input, [data-gmrename]');
+    if (t && t.matches('[data-gmnew]')) { const f = $('#findIn'); if (f) { f.focus(); f.select(); } return; }
+    const d = t ? t.dataset : {};
+    if (t && t.tagName === 'A') return; // a paper: stage-find.js reads it (a[data-note])
+    if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
+    if (d.gmshow != null) { if (OV()) OV().show(d.gmshow, d.note || null); return; }
+    if (d.gmoff != null) { takeOff(d.key, d.gmoff, d.kind); return; }
+    if (d.gmpkx != null) { act({ type: 'sceneRemove', key: d.key, note: d.gmpkx }); return; }
+    if (d.gmfight != null) { if (window.StageFight) window.StageFight.start(d.gmfight); return; }
+    if (d.gmgo != null) { SC().putUp(d.gmgo); return; }
+    if (d.down != null) { SC().takeDown(d.down); return; }
+    if (d.gmrename != null) { SC().select(d.gmrename); UI.renaming = d.gmrename; UI.layer = ''; P.render(); return; }
+    const tl = e.target.closest('.gt');
+    if (tl) SC().select(tl.dataset.panel || tl.dataset.pending);
+  });
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (!t.matches || !t.matches('#panels select[data-planned]') || !t.value) return;
+    addPlanned(t.dataset.planned, t.value);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.id === 'gmRenameIn') {
+      if (e.key === 'Enter') { e.preventDefault(); rename(true); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rename(false); }
+      return;
+    }
+    if (e.target.matches && e.target.matches('#panels [data-gmrename]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); }
+  }, true);
+  document.addEventListener('focusout', (e) => { if (e.target.id === 'gmRenameIn' && UI.renaming) rename(true); });
+
   async function load() {
     const mine = ++UI.ticket;
-    const SC = window.StageScenes;
     const key = P.selected ? P.selected() : null;
-    const up = Boolean(key && SC && SC.isUp(key));
-    const actions = key && SC && !up ? SC.asIf(key) : [];
+    const up = Boolean(key && SC() && SC().isUp(key));
+    const actions = key && SC() && !up ? SC().asIf(key) : [];
     try {
       const res = await fetch('/api/stage/asif', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key || '', actions }), signal: AbortSignal.timeout(10000) });
       if (!res.ok) throw new Error(String(res.status));
       const r = await res.json();
       if (mine !== UI.ticket) return;
       UI.keys = r.keys || [];
+      UI.gm = r.gm || [];
       UI.at = typeof r.at === 'number' ? r.at : -1;
       UI.pending = Boolean(key && !up);
       UI.last = { view: r.view, pics: r.pics };
-      paint();
       label();
+      paint();
+      P.probe();
     } catch (e) { /* keeps what it showed; the next redraw asks again */ }
   }
-  // The words above it: live, or the screen once the chosen scene goes up
+  // The words above it: live, or the scene being built (picked, not up yet: the prototype's line)
   function label() {
     const live = $('#stageTop > .live');
     if (!live) return;
-    const SC = window.StageScenes;
     const key = P.selected ? P.selected() : null;
-    const name = UI.pending && key && SC ? SC.name(key) : null;
-    const h = name ? `<span class="dot"></span>Their screen once <b>${P.esc(name)}</b> goes up · dashed: not up yet` : '<span class="dot"></span>Live: what the players see';
+    const name = UI.pending && key && SC() ? SC().name(key) : null;
+    const h = name ? `<span class="dot"></span>Building: <b>${esc(name)}</b>. + adds to it.` : '<span class="dot"></span>Live: what the players see';
     if (live.innerHTML !== h) live.innerHTML = h;
   }
   window.addEventListener('resize', () => paint());
@@ -118,7 +303,7 @@
       UI.timer = setTimeout(load, 60);
     },
     probe() {
-      return { screen: { keys: UI.keys.slice(), at: UI.at, pending: UI.pending } };
+      return { screen: { keys: UI.keys.slice(), at: UI.at, pending: UI.pending, renaming: UI.renaming } };
     },
   });
   window.StageScreen = { refresh: () => load() };

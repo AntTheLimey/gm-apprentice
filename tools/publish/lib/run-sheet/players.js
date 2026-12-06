@@ -305,8 +305,6 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // changes for it, so ↩ gives the screen back as it was. Only ever fewer panels and fewer faces.
   const aloneKey = aloneKeyOf(st, all.map((g) => g.key));
   const groups = aloneKey ? all.filter((g) => g.key === aloneKey) : all;
-  // the scene behind each panel, in the panels' order, for the GM's own copy of the screen (the Stage, /api/stage/asif): never sent
-  if (typeof groupKeys === 'function') groupKeys(groups.map((g) => g.key));
   const panels = groups.map((g, i) => {
     const asked = (st.panels && st.panels[g.key]) || {};
     // a Shown place with no picture keeps the group's own place behind the panel, captioned as its own; a place typed
@@ -395,6 +393,27 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         ...(r.wound ? { wound: { ...r.wound } } : {}), ...(r.flags ? { flags: r.flags.map((x) => ({ ...x })) } : {}), ...(r.cols ? { cols: r.cols.map((c) => ({ ...c })) } : {}) })) } : null,
     };
   });
+
+  // The scene behind each panel, in the panels' order, for the GM's own copy of the screen (the Stage, /api/stage/asif), and
+  // what the GM's controls over each panel act on: the notes standing there as the panel draws them (PCs and the party's
+  // companions unless switched off, the people the GM put up), its place, whether a picture is behind it and whether the
+  // fight's order shows there. GM only: never part of the view.
+  if (typeof groupKeys === 'function') {
+    groupKeys(groups.map((g) => g.key), groups.map((g, i) => {
+      const asked = (st.panels && st.panels[g.key]) || {};
+      const pcsOn = !aloneKey && asked.pcsOff !== true;
+      const people = !aloneKey && asked.npcsOff !== true && Array.isArray(asked.people) ? asked.people : [];
+      return {
+        key: g.key,
+        pcs: pcsOn ? g.pcs.slice() : [],
+        party: pcsOn && Array.isArray(g.companions) ? g.companions.filter((n) => companionNotes.has(n)) : [],
+        people: [...new Set(people.filter((n) => typeof n === 'string' && !pcs.has(n) && !companionNotes.has(n)))],
+        place: placeOf(g),
+        pictured: Boolean(panels[i].backdrop),
+        fight: Boolean(panels[i].order),
+      };
+    }));
+  }
 
   // End of night's reminder (spec 5.7), only while the GM has one up: the model's own words for the id he pressed (a
   // fixed paraphrase, or the House Rules' public Luck line), never the state's text, and nothing else of End of night
