@@ -241,7 +241,11 @@
     } else if (v.backdrop) h += `<button type="button" class="pill sm" id="dBackPlace">No picture</button>`;
     h += `<input id="backQ" class="q" placeholder="Find another picture…" value="${esc(UI.backQ)}" autocomplete="off" aria-label="Find another picture"></div>`;
     if (UI.backQ.trim() && UI.backHits) {
-      const found = UI.backHits.filter((x) => !x.keeper && x.portrait && !own.includes(x.path) && okToShow(x.path)).map((x) => x.path);
+      // a picture its note already offers (the note's portrait, here or among the hits) is not offered again as a bare file
+      const offered = UI.backHits.filter((x) => !x.keeper && x.portrait && !own.includes(x.path) && okToShow(x.path));
+      const viaNote = new Set(offered.concat(own.map((p) => ({ path: p, portrait: pictureOf(p) })))
+        .filter((x) => x.portrait && x.portrait !== x.path).map((x) => x.portrait));
+      const found = offered.filter((x) => !(x.path === x.portrait && viaNote.has(x.path))).map((x) => x.path);
       h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || '<span class="none">No picture by that name.</span>'}</div>`;
     }
     return `${h}</div>`;

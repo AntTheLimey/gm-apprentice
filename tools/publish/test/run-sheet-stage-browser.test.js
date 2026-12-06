@@ -744,7 +744,8 @@ describe('the Stage details', { skip: browserSkip() }, () => {
   const inKind = (page, kind) => page.evaluate(`Array.from(document.querySelectorAll('#dIn .kgrp[data-kind=${q(kind)}] [data-in]'), (e) => e.dataset.in)`);
   // pictures: the Landing has one, a loose picture to find, and a plate only a Keeper note shows
   const pictures = (vault) => {
-    for (const f of ['landing.png', 'fog-stair.png', 'fog-plan.png']) write(vault, `_attachments/${f}`, makePng(8, 8));
+    for (const f of ['landing.png', 'fog-stair.png', 'fog-plan.png', 'lamp-room.png']) write(vault, `_attachments/${f}`, makePng(8, 8));
+    write(vault, 'Locations/The Lamp Room.md', '---\ntype: location\nname: The Lamp Room\nportrait: lamp-room.png\n---\n\n## Overview\n\nA glass room at the top of the light.\n');
     write(vault, 'Locations/The Landing.md', '---\ntype: location\nname: The Landing\nportrait: landing.png\n---\n\n## Overview\n\nA slick stone quay below the light.\n');
     write(vault, 'Reference/Keeper Secrets.md', '---\ntype: reference\n---\n\n# Keeper Secrets\n\n![[fog-plan.png]]\n');
   };
@@ -812,6 +813,23 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       assert.strictEqual(await page.evaluate('!!document.getElementById("dBackPlace")'), false);
       await settled(page);
       assert.strictEqual((await server(run)).scenes[sc.key].backdrop, null);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
+  it('picture behind: a picture its note offers is not offered again as a bare file', async () => {
+    const run = await start('canticle', { edit: pictures });
+    const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await page.waitFor('!!document.getElementById("backQ")');
+      await tap(page, '#backQ');
+      await page.type('lamp');
+      await page.waitFor(`!!document.querySelector('#dFound [data-back="Locations/The Lamp Room.md"]')`);
+      await settled(page);
+      const found = await page.evaluate('Array.from(document.querySelectorAll("#dFound [data-back]"), (b) => b.dataset.back)');
+      assert.deepStrictEqual(found, ['Locations/The Lamp Room.md'], `once, by its note: ${found}`);
       assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
