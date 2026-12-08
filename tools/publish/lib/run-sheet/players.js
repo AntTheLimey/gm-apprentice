@@ -223,7 +223,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         // the person's own picture asked for as the page has it (the note's portrait: a disguise's mask) is the face the
         // players may see now, the true one once unmasked, as the panels draw them
         const mine = [info && info.portrait, pc && pc.portrait].filter((x) => typeof x === 'string' && x).map(canonicalPicture);
-        if (asked && mine.includes(canonicalPicture(asked))) asked = null;
+        // only a pick that resolves to the same file: two paths that resolve to nothing (null) are not the same picture
+        const askedCanon = asked ? canonicalPicture(asked) : null;
+        if (askedCanon && mine.includes(askedCanon)) asked = null;
       } else {
         const b = backdropInfo(model, note);
         if (b) {

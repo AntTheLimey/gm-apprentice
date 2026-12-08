@@ -133,6 +133,15 @@ describe('the overlay on the players\' screen', () => {
     assert.deepEqual(view(chip).overlay, { pic: pic(A('truename-face.png')), caption: 'Lucan Truename' });
   });
 
+  it('a pick that resolves to no file is refused, never swapped for the person\'s current face (two missing paths are not the same picture)', () => {
+    const unmasked = play([[0, { type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt', beat: FIGHT.key, title: FIGHT.title }]]);
+    // the mask's old file is gone from the vault, and so is the pick
+    const gone = (p) => (p === A('gilt-face.png') || p === A('nowhere.png') ? null : idx.picture(p));
+    const refused = decide({ note: GILT, pic: A('nowhere.png') }, unmasked, { picture: gone });
+    assert.equal(refused.ok, false, JSON.stringify(refused));
+    assert.equal(decide({ note: GILT }, unmasked, { picture: gone }).ok, true, 'no pick: the current face, as before');
+  });
+
   it('a Keeper plate and a GM map are refused; the GM map\'s note gives no picture', () => {
     for (const o of [{ pic: A('gate-gm-secret.png') }, { note: GM_MAP }, { note: GM_MAP, pic: A('gate-gm-secret.png') }]) {
       const v = view(play([[0, over(o)]]));
