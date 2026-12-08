@@ -148,6 +148,10 @@
 
   // a server this page has moved on from is never taken back (a read it answered late is stale)
   const retired = (id) => Boolean(id) && G.retired.has(id);
+  // A read from a server the page has not been introduced to: only the event stream's hello moves the page to a new
+  // server (it always comes from the one running now), so such a read waits and goes again. A read can be old: one held
+  // across two quick restarts would otherwise take a dead server for the live one (Codex review, round 2)
+  const unheard = (id) => Boolean(id) && Boolean(G.serverId) && id !== G.serverId;
   function serverIs(id) {
     if (retired(id)) return;
     if (G.serverId && id && id !== G.serverId) {
@@ -244,9 +248,8 @@
         const st = await getJson('/api/state');
         // an edit sent and answered while this read was out is newer than it: an older snapshot never goes over it. Revisions
         // compare only on one server: a restarted one counts from its own (PRENTICE review)
-        if (st.stateId === G.stateId && !retired(st.serverId)) {
-          if (st.serverId && st.serverId !== G.serverId) { serverIs(st.serverId); rebase(st.state, st.rev); } else if (st.rev >= G.rev) rebase(st.state, st.rev);
-        }
+        if (unheard(st.serverId)) { lost(); return; }
+        if (st.stateId === G.stateId && st.rev >= G.rev) rebase(st.state, st.rev);
       } catch (e) { lost(); return; }
       render();
       pump();
@@ -281,11 +284,12 @@
     }
     try {
       const st = await getJson('/api/state');
-      if (retired(st.serverId)) { lost(); return; }
-      serverIs(st.serverId);
-      rebase(st.state, st.rev);
+      // refused as stale: the page waits for the new server's hello (resync then catches it up)
+      if (unheard(st.serverId) || body.reason === 'stale') { lost(); return; }
+      // two refusals at once run two of these: a read older than an edit answered meanwhile never goes over it
+      if (st.rev >= G.rev) rebase(st.state, st.rev);
+      note('Another window changed the sheet; reloaded.', { id: `stale:${G.rev}` });
     } catch (e) { lost(); return; }
-    note('Another window changed the sheet; reloaded.', { id: `stale:${G.rev}` });
     render();
     pump();
   }
@@ -299,7 +303,7 @@
     G.resyncTimer = null;
     let st;
     try { st = await getJson('/api/state'); } catch (e) { lost(); return; }
-    if (retired(st.serverId)) { lost(); return; }
+    if (unheard(st.serverId)) { lost(); return; }
     if (st.stateId !== G.stateId) { await conflict({ reason: 'session', label: st.label || '' }); G.down = false; indicator(); return; }
     if (st.serverId && st.serverId === G.serverId && st.rev < G.rev) { G.down = false; indicator(); pump(); return; }
     serverIs(st.serverId);
@@ -314,8 +318,7 @@
     if (G.inflight || G.pending.length) return;
     try {
       const st = await getJson('/api/state');
-      if (G.inflight || G.pending.length || st.stateId !== G.stateId || retired(st.serverId)) return;
-      if (st.serverId && st.serverId !== G.serverId) { serverIs(st.serverId); rebase(st.state, st.rev); render(); pump(); return; }
+      if (G.inflight || G.pending.length || st.stateId !== G.stateId || unheard(st.serverId)) return;
       if (st.rev <= G.rev) return;
       G.state = st.state;
       G.rev = st.rev;

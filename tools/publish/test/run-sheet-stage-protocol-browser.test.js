@@ -142,6 +142,24 @@ describe('the Stage: protocol probe, record notice, hello settings', { skip: bro
     });
   });
 
+  it('a save refused as stale (the server restarted) stays queued and lands once the page has caught up', async () => {
+    const run = await startApp();
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await page.evaluate(`(() => { const real = window.fetch; let once = false;
+        window.fetch = async (url, opt) => {
+          if (!once && url === '/api/actions') { once = true; window.__stale = true; return new Response(JSON.stringify({ reason: 'stale', stateId: ${q(run.stateId)}, rev: 0, label: 'Session 2', serverId: ${q(run.serverId)} }), { status: 409, headers: { 'Content-Type': 'application/json' } }); }
+          return real(url, opt);
+        }; })()`);
+      await jot(page, 'Refused as stale');
+      await page.waitFor('window.__stale === true');
+      const p = await until(page, 'p.saved === "Saved" && p.pending === 0 && p.requests["POST /api/actions"] >= 1', 15000);
+      const st = await api(run, 'GET', '/api/state');
+      assert.deepStrictEqual(st.state.jots.map((j) => j.text), ['Refused as stale'], 'it landed, once');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
   it('heardRev follows another tab\'s write', async () => {
     const run = await startApp();
     await withPage({}, async (page) => {
