@@ -26,7 +26,7 @@ Publish tool 1.71.3.
 
 - Setting up before play no longer counts as play: a scene enters the record only once a PC has stayed there for the grace time, so rehearsing leaves no Table Log or Last placed line and a scene you placed people in and moved on from deletes without asking. Time with the run sheet stopped doesn't count toward a visit, and End of night counts where the PCs stand, whatever the grace time (#1024).
 - "No picture" on a saved table scene reaches its note: wrap-up empties the old picture with `scene-package --clear-backdrop`, even if the scene was taken down first (#1003).
-- The run sheet names a PC by its note's own name (its `name:`, else its heading), not its file name, and never by a sheet's own title ("GURPS 4e Character Sheet"); old saved fights still find their PCs (#986).
+- The run sheet names a PC by its note's own name (its `name:`, else its heading), not its file name, and never by a sheet's own title ("GURPS 4e Character Sheet"), on your page or the players' screen; old saved fights still find their PCs (#986).
 - A person you Show and leave up past the grace time is filed in the Table Log as `Shown: [[Name]]`, including someone brought in from Find, and wrap-up offers them as candidates you confirm (#989).
 - A scene's place reads by the place's own name, and a plain-words Place that names the scene note's place uses that place, matched by its name or heading (#979, #997).
 - "Put them where they were left" also works from the last Table Log when a PC note has no Location line; a place named in your note on that line never moves a PC (#1011).
