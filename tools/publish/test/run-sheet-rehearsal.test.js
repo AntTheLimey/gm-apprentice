@@ -80,4 +80,70 @@ describe('rehearsing before play (#1024)', () => {
     const out = RS.reduce(s, { id: 'd', type: 'sceneDelete', key, graceMs: 5000 }, sec(10));
     assert.strictEqual(out.scenes[key], undefined, 'deleted unasked');
   });
+
+  it('a placing not yet past the grace time is not "Last placed at the table" and files nothing', () => {
+    const s = play([[0, put(ADA)]]);
+    const placed = (at) => (readTableLog(body(s, at)).sections.get('Last placed at the table') || '').trim();
+    assert.strictEqual(placed(1), '', 'a rehearsal at 1 s');
+    assert.ok(!R.worthFiling(body(s, 1)), 'files no Table Log');
+    assert.match(placed(6), /\[\[Ada Moss\]\]: \[\[The Gate\]\]/);
+    assert.ok(R.worthFiling(body(s, 6)));
+    // the GM's own words at End of night are his word whenever
+    const typed = RS.reduce(s, { id: 'w', type: 'endSet', where: { [ADA]: 'asleep' } }, sec(1));
+    assert.match(readTableLog(body(typed, 1)).sections.get('Last placed at the table') || '', /asleep/);
+  });
+
+  it('time with the server stopped never counts toward a visit', () => {
+    const s = play([[0, put(ADA)]]);
+    SHOW.pauseUp(s, sec(2)); // a clean stop 2 s in
+    const day = 86400;
+    assert.ok(!SHOW.visitCounted(s, GATE.key, sec(day), 5000), 'a day down is not a stay');
+    SHOW.resumeUp(s, sec(day), null); // the server is back
+    assert.ok(!SHOW.visitCounted(s, GATE.key, sec(day + 2), 5000), '2 s + 2 s');
+    assert.ok(SHOW.visitCounted(s, GATE.key, sec(day + 3), 5000), '2 s + 3 s reaches 5 s');
+    assert.strictEqual(SHOW.nextGraceMs(s, sec(day + 1), 5000), 2000);
+    // a crash: the stay ended at the old server's last stamp
+    const c = play([[0, put(ADA)]]);
+    SHOW.resumeUp(c, sec(day), sec(2));
+    assert.ok(!SHOW.visitCounted(c, GATE.key, sec(day), 5000));
+    assert.ok(SHOW.visitCounted(c, GATE.key, sec(day + 3), 5000));
+  });
+
+  it('reattaching a hub place keeps its stay, and a new destination hub gets stay data', () => {
+    const hub = 'b-hub1';
+    const [old, now2] = [`${hub}.spot.old`, `${hub}.spot.new`];
+    const go = (s, a, t) => RS.reduce(s, { id: `at-${++n}`, ...a }, sec(t));
+    let s = RS.emptyState({ stateId: 'x', session: model.session.index, plan: PLAN });
+    s = go(s, { type: 'move', pc: ADA, to: { beat: hub, spot: old, title: 'Hub' } }, 0);
+    s = go(s, { type: 'move', pc: ADA, to: 'off' }, 10); // stayed 10 s, left
+    assert.ok(SHOW.visitCounted(s, hub, sec(60), 5000, old));
+    s = go(s, { type: 'attach', from: old, to: now2 }, 20);
+    assert.ok(SHOW.visitCounted(s, hub, sec(60), 5000, now2), 'the ended stay followed the place');
+    // across hubs, a PC standing there goes on counting at the new hub
+    const tower = 'b-tower1';
+    const chapel = `${tower}.spot.chapel`;
+    let t = go(RS.emptyState({ stateId: 'x', session: model.session.index, plan: PLAN }), { type: 'move', pc: ADA, to: { beat: hub, spot: old, title: 'Hub' } }, 0);
+    t = go(t, { type: 'attach', from: old, to: chapel, title: 'Tower' }, 2);
+    assert.ok(SHOW.visitCounted(t, tower, sec(2), 5000) === false, 'the new visit is not counted at once');
+    assert.ok(isObj(t.visited[tower].stood) && isObj(t.visited[tower].now), 'it has stay data');
+    assert.ok(SHOW.visitCounted(t, tower, sec(6), 5000), 'and counts once she has stayed 5 s in all');
+    // a rehearsal moved across hubs stays a rehearsal
+    let u = go(RS.emptyState({ stateId: 'x', session: model.session.index, plan: PLAN }), { type: 'move', pc: ADA, to: { beat: hub, spot: old, title: 'Hub' } }, 0);
+    u = go(u, { type: 'attach', from: old, to: chapel, title: 'Tower' }, 1);
+    u = go(u, { type: 'move', pc: ADA, to: 'off' }, 2);
+    assert.ok(!SHOW.visitCounted(u, tower, sec(60), 5000), 'placed and moved on inside the grace time leaves no record');
+  });
+
+  it('End of night counts the stays of PCs still standing, whatever the grace time', () => {
+    const s = play([[0, put(ADA)], [1, put(BEN)]]);
+    assert.ok(!SHOW.visitCounted(s, GATE.key, sec(2), 30000));
+    const done = RS.reduce(s, { id: 'eon', type: 'endSet', where: {} }, sec(2));
+    assert.ok(SHOW.visitCounted(done, GATE.key, sec(2), 30000), 'play ended there');
+    assert.match(readTableLog(body(done, 2)).sections.get(R.PLACES_WENT) || '', /The Gate/, 'and is in the record at once');
+    // leaving afterwards keeps it counted
+    const left = RS.reduce(done, { id: 'l', type: 'move', pc: ADA, to: 'off' }, sec(3));
+    assert.ok(SHOW.visitCounted(left, GATE.key, sec(60), 30000));
+    assert.ok(JSON.parse(JSON.stringify(left)).visited[GATE.key].stood[GATE.key] > 30000, 'and it survives a save');
+  });
 });
+const isObj = (v) => Boolean(v) && typeof v === 'object';

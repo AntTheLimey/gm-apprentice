@@ -211,7 +211,8 @@
     if (!isObj(v) || !isObj(v.now) || !isObj(v.now[pc])) return;
     const e = v.now[pc];
     delete v.now[pc];
-    const ms = msAt(at) - msAt(e.since);
+    // a stay End of night closed counts for good (Infinity does not keep in a saved state)
+    const ms = Math.min(Show.stayFor(e, at), Number.MAX_SAFE_INTEGER);
     if (!isObj(v.stood)) v.stood = {};
     if (Number.isFinite(ms) && ms > (v.stood[e.k] || 0)) v.stood[e.k] = ms;
   }
@@ -435,6 +436,16 @@
         for (const [k, t] of Object.entries(v.spots)) { const nk = re(k); out[nk] = has(out, nk) && String(out[nk]) < String(t) ? out[nk] : t; }
         v.spots = out;
       }
+      // and its stays (#1024): the longest stay per place key, and who stands there now, follow the place's new key
+      for (const v of Object.values(s.visited)) {
+        if (!isObj(v)) continue;
+        if (isObj(v.stood)) {
+          const out = {};
+          for (const [k, ms] of Object.entries(v.stood)) { const nk = re(k); out[nk] = Math.max(out[nk] || 0, ms); }
+          v.stood = out;
+        }
+        if (isObj(v.now)) for (const e of Object.values(v.now)) if (isObj(e)) e.k = re(e.k);
+      }
       for (const v of Object.values(s.points)) v.beat = re(v.beat);
       for (const v of Object.values(s.loot)) v.beat = re(v.beat);
       for (const p of Object.values(s.positions)) { if (p.beat) { p.beat = re(p.beat); p.spot = re(p.spot); } }
@@ -457,8 +468,17 @@
           const fromHere = old.at != null && String(old.at) === String(t);
           const rest = Object.values(old.spots).map(String).sort();
           if (fromHere && rest.length) old.at = rest[0];
-          if (!s.visited[toBeat] || typeof s.visited[toBeat] !== 'object') s.visited[toBeat] = { title: String(a.title || ''), at: t };
+          // a new destination visit keeps stays as the old one did (grace data), a visit saved before them counts as it did
+          if (!s.visited[toBeat] || typeof s.visited[toBeat] !== 'object') s.visited[toBeat] = { title: String(a.title || ''), at: t, ...(isObj(old.stood) ? { stood: {}, now: {} } : {}) };
           const v = s.visited[toBeat];
+          // the place's stays go with it: the longest ended one, and who stands there still
+          if (isObj(old.stood) && isObj(v.stood) && old.stood[a.to] !== undefined) {
+            v.stood[a.to] = Math.max(v.stood[a.to] || 0, old.stood[a.to]);
+            delete old.stood[a.to];
+          }
+          if (isObj(old.now) && isObj(v.now)) {
+            for (const [pc, e] of Object.entries(old.now)) if (isObj(e) && e.k === a.to) { v.now[pc] = e; delete old.now[pc]; }
+          }
           if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
           if (!has(v.spots, a.to) || String(t) < String(v.spots[a.to])) v.spots[a.to] = t;
           // the old hub's visit emptied (Sol FS review, PRENTICE FS M1): it goes, so the old hub is "not reached" unless
@@ -514,6 +534,11 @@
     },
     // Each field set here is stamped with when, so a later fight or long rest can be told from it (decision 17).
     endSet(s, a, at) {
+      // End of night: the PCs still standing where they stand are where play ended, so those stays count whatever the grace
+      // time (#1024: the night's last move would never reach a long grace)
+      for (const v of Object.values(s.visited)) {
+        if (isObj(v) && isObj(v.now)) for (const e of Object.values(v.now)) if (isObj(e)) e.ended = true;
+      }
       for (const [id, v] of Object.entries(a.vitals || {})) {
         const old = s.end.vitals[id] || {};
         // each field keeps its own time: a conditions edit must not make an older HP look newer than a fight
@@ -1169,13 +1194,15 @@
       const text = state.end.where[pc.note] || '';
       // End of night's one-line note (spec 5.7); an older state has no `notes`
       const note = (state.end.notes && typeof state.end.notes === 'object' && state.end.notes[pc.note]) || '';
-      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text, note };
+      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text, note, counted: true };
       if (!pos) return r;
       const beat = byKey.get(pos.beat);
       if (!beat) return { ...r, status: 'gone', title: '(gone from the Plan)' };
       const spot = pos.spot && (beat.spots || []).length > 1 ? (beat.spots.find((x) => x.key === pos.spot) || null) : null;
       if (pos.spot && !spot && (beat.spots || []).length > 1) return { ...r, status: 'gone', beat, title: '(gone from the Plan)' };
-      return { ...r, status: spot ? 'spot' : 'beat', beat, spot,
+      // placed, and stayed the grace time (or its visit saved before stays): until then the placing is setting up, not record (#1024)
+      const counted = !isObj(state.visited[pos.beat]) || Show.visitCounted(state, pos.beat, now, graceMs, pos.spot || null);
+      return { ...r, counted, status: spot ? 'spot' : 'beat', beat, spot,
         place: (spot && spot.note) || beat.place || null,
         spotName: spot && !spot.note ? spot.name : null,
         title: spot ? `${beat.title} · ${spot.name}` : beat.title };

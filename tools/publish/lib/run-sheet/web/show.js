@@ -476,7 +476,29 @@
     const ours = (k) => !spotKey || k === spotKey;
     if (Object.entries(v.stood).some(([k, ms]) => ours(k) && ms >= graceMs)) return true;
     const t = msOf(now === undefined || now === null ? Date.now() : now);
-    return Object.values(isObj(v.now) ? v.now : {}).some((e) => isObj(e) && ours(e.k) && t - msOf(e.since) >= graceMs);
+    return Object.values(isObj(v.now) ? v.now : {}).some((e) => isObj(e) && ours(e.k) && stayFor(e, t) >= graceMs);
+  }
+  // How long a PC's stay has run (ms) at `t`: what a server stop or restart banked (`ms`) and the open span since `since`.
+  // A stay End of night closed while the PC stood there (`ended`) is play: it counts whatever the grace time (#1024).
+  function stayFor(e, t) {
+    if (e.ended === true) return Infinity;
+    const open = e.since ? msOf(t) - msOf(e.since) : 0;
+    return (Number.isFinite(e.ms) ? e.ms : 0) + (Number.isFinite(open) && open > 0 ? open : 0);
+  }
+  // The visit clocks as the screen clocks are (pauseUp, resumeUp): a stay's open span is banked when the server stops or
+  // is found dead, and starts again when it is back, so time with the server down never counts toward a visit (#1024).
+  function bankStays(s, end) {
+    let any = false;
+    for (const v of Object.values(s && isObj(s.visited) ? s.visited : {})) {
+      for (const e of Object.values(isObj(v) && isObj(v.now) ? v.now : {})) {
+        if (!isObj(e) || !e.since) continue;
+        const span = end === null ? 0 : end - msOf(e.since);
+        e.ms = (Number.isFinite(e.ms) ? e.ms : 0) + (Number.isFinite(span) && span > 0 ? span : 0);
+        e.since = null;
+        any = true;
+      }
+    }
+    return any;
   }
 
   // How long until the first thing on the players' screen now, not yet past grace, passes it (ms, at least 0), or null when
@@ -492,7 +514,7 @@
     const t = msOf(now === undefined || now === null ? Date.now() : now);
     for (const v of Object.values(s && isObj(s.visited) ? s.visited : {})) {
       for (const e of Object.values(isObj(v) && isObj(v.now) ? v.now : {})) {
-        const left = isObj(e) && e.since ? graceMs - (t - msOf(e.since)) : 0;
+        const left = isObj(e) && e.since ? graceMs - stayFor(e, t) : 0;
         if (left > 0 && (next === null || left < next)) next = left;
       }
     }
@@ -519,8 +541,9 @@
   // A server stopping: every open span ends at `at`, its time kept (nothing is shown while no server runs). True when any
   // span was open.
   function pauseUp(s, at) {
-    if (!s || !isObj(s.upTimes) || !at || !Number.isFinite(msOf(at))) return false;
-    let any = false;
+    if (!s || !at || !Number.isFinite(msOf(at))) return false;
+    let any = bankStays(s, msOf(at));
+    if (!isObj(s.upTimes)) return any;
     for (const [note, e] of Object.entries(s.upTimes)) {
       if (!isObj(e) || !e.since) continue;
       const span = msOf(at) - msOf(e.since);
@@ -535,9 +558,17 @@
   // downtime never counts (spec 5.8); with no `lastAlive` it adds nothing. What is up starts again at `at`. True when
   // anything changed.
   function resumeUp(s, at, lastAlive = null, cover) {
-    if (!s || !isObj(s.upTimes) || !at || !Number.isFinite(msOf(at))) return false;
-    const before = JSON.stringify(s.upTimes);
+    if (!s || !at || !Number.isFinite(msOf(at))) return false;
     const end = lastAlive !== null && lastAlive !== undefined && Number.isFinite(msOf(lastAlive)) ? Math.min(msOf(lastAlive), msOf(at)) : null;
+    // the visit clocks: a span left open ends at `end`; every stay of a PC still placed starts again at `at`
+    let stays = bankStays(s, end);
+    for (const v of Object.values(isObj(s.visited) ? s.visited : {})) {
+      for (const e of Object.values(isObj(v) && isObj(v.now) ? v.now : {})) {
+        if (isObj(e) && !e.since) { e.since = at; stays = true; }
+      }
+    }
+    if (!isObj(s.upTimes)) return stays;
+    const before = JSON.stringify(s.upTimes);
     for (const e of Object.values(s.upTimes)) {
       if (!isObj(e) || !e.since) continue;
       const span = end === null ? 0 : end - msOf(e.since);
@@ -545,8 +576,8 @@
       e.since = null;
     }
     trackUp(s, at, cover);
-    return JSON.stringify(s.upTimes) !== before;
+    return stays || JSON.stringify(s.upTimes) !== before;
   }
 
-  return { overlayOf, overlayKey, overlayKeyOf, OVER, aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, visitCounted, fightPlayed, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
+  return { overlayOf, overlayKey, overlayKeyOf, OVER, aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, visitCounted, stayFor, fightPlayed, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));

@@ -2842,9 +2842,11 @@ describe('the record catches up with the grace time', () => {
     ] } });
     assert.strictEqual(r.status, 200);
     const handed = () => /## Handouts handed over\n\n- \[\[/.test(logLf(vault));
-    await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)));
-    assert.ok(!handed(), 'written at once: the handout is not past grace yet');
+    // a placing not yet past the grace time is setting up (#1024): nothing is filed at once, and the re-write at the grace
+    // time files the log with the placing and the handout together
+    assert.ok(!handed(), 'not past grace yet');
     await waitFor(handed, 4000);
+    assert.match(logLf(vault), /## Last placed at the table\n\n- \[\[Ada Moss\]\]/);
     assert.match(logLf(vault), /## Handouts handed over\n\n- \[\[[^\]]*Ash's Note\]\]\n/);
   });
 });
@@ -2870,11 +2872,14 @@ describe('the record\'s catch-up counts only what is still up', () => {
     const send = (base, actions) => req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base, clientId: 'g1', actions } });
     let r = await send(0, [
       { type: 'move', id: 'g1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
-      { type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE },
     ]);
     assert.strictEqual(r.status, 200);
-    await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)));
-    // the first save has landed (the record was written): take the handout down, which the next save will hold
+    // her placing counts after the grace time (#1024), and that files the log: the record is written and saved
+    await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)), 4000);
+    // the handout goes up now, and the take-down below is still unsaved when the catch-up fires
+    r = await send(run.store.get().rev, [{ type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE }]);
+    assert.strictEqual(r.status, 200);
+    await wait(300);
     r = await send(run.store.get().rev, [{ type: 'backdrop', id: 'g1-3', group: gate.key, note: null }]);
     assert.strictEqual(r.status, 200);
     await wait(1800);
