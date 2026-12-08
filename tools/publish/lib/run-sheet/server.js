@@ -992,7 +992,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         // one PC's block, by its note: only a PC of tonight's party
         if (pc !== null) {
           const p = (m.pcs || []).find((x) => x.note === pc);
-          const data = p ? pcTohit(idx, p.note, { campaignId: slugify(m.campaign || 'campaign'), pcSlug: pcLiveKey(idx.read(p.note).fm, p.name) }) : null;
+          const data = p ? pcTohit(idx, p.note, { campaignId: slugify(m.campaign || 'campaign'), pcSlug: pcLiveKey(idx.read(p.note).fm, stemName(p.note)) }) : null;
           if (!data) { json(res, 404, { error: 'no attack on that sheet' }); return; }
           json(res, 200, { data });
           return;

@@ -512,6 +512,23 @@ describe('the players\' view', () => {
     assert.equal(view(s, m).panels[0].pcs[0].name, 'Adelaide');
   });
 
+  it('#986: a PC whose file name has underscores shows its own name on the players\' screen, never the file\'s words', () => {
+    const NEW = 'Characters/PCs/Montferrand_Adrien.md';
+    reread(ADA, (t) => t);
+    const dir = made[made.length - 1];
+    fs.writeFileSync(path.join(dir, ...NEW.split('/')), '---\ntype: pc\nname: Viscount Adrien de Montferrand\nplayer_name: Sam\n---\nA viscount.\n');
+    const m2 = readRunSheet(dir, PLAN, { party: [NEW, BEN] });
+    const s = move(fresh(), NEW, FIGHT);
+    const v = JSON.stringify(view(s, m2));
+    assert.equal(view(s, m2).panels[0].pcs[0].name, 'Adrien');
+    // a PC the model holds no note entry for goes by the party's name for it
+    const bare = clone(m2);
+    delete bare.notes[NEW];
+    bare.cast = (bare.cast || []).filter((c) => c.note !== NEW);
+    assert.equal(view(s, bare).panels[0].pcs[0].name, 'Adrien');
+    assert.ok(!/Montferrand_|Montferrand Adrien/.test(v), 'no file name, in any form');
+  });
+
   // Cold drive D1 changed this on purpose: a note with no name of its own goes up by its file's name as words, as the
   // player site titles it (Freddy's and Six's PC notes have no `name:` and no heading). Only a disguise keeps it back.
   it('a name with none of its own falls back to the file\'s name as words; a disguise\'s never does', () => {

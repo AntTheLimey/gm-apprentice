@@ -117,6 +117,19 @@ describe('the to-hit calculator\'s data on the run sheet', () => {
     assert.match((await bad.json()).error, /whole number from 1 to 99/);
   });
 
+  it('#986: a PC whose name: differs from its file keeps its file-stem live key; live_key: still wins', async () => {
+    const run = await start('run-sheet-gurps', 'Session 01 - Crates');
+    const file = path.join(run.vault, ...SELA.split('/'));
+    const text = fs.readFileSync(file, 'utf8');
+    const slugOf = async () => (await (await fetch(`${run.base}/api/tohit?pc=${encodeURIComponent(SELA)}`)).json()).data.pc;
+    fs.writeFileSync(file, text.replace('type: pc', 'type: pc\nname: Lady Sela of the Quay'));
+    await new Promise((r) => { setTimeout(r, 200); });
+    assert.strictEqual(await slugOf(), 'sela-drake');
+    fs.writeFileSync(file, text.replace('type: pc', 'type: pc\nname: Lady Sela of the Quay\nlive_key: pinned-sela'));
+    await new Promise((r) => { setTimeout(r, 200); });
+    assert.strictEqual(await slugOf(), 'pinned-sela');
+  });
+
   it('the server lists the PCs with weapons, gives one PC\'s block, and serves the calculator\'s script and styles', async () => {
     const run = await start('run-sheet-gurps', 'Session 01 - Crates');
     const list = await (await fetch(`${run.base}/api/tohit`)).json();

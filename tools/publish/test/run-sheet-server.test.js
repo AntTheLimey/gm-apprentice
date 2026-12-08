@@ -472,6 +472,22 @@ describe('run sheet server', () => {
     assert.strictEqual(html('[[No_Such_Note]]'), '<span class="lk missing">No Such Note</span>');
   });
 
+  it('#986: the Brief\'s links show the notes\' own names, not their file names', () => {
+    const { present } = require('../lib/run-sheet/present');
+    const { buildIndex } = require('../lib/run-sheet/notes');
+    const vault = tmp();
+    fs.mkdirSync(path.join(vault, 'Places'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Places', 'Cavendish_Compound.md'), '---\ntype: location\nname: The Cavendish Compound\n---\nx\n');
+    fs.writeFileSync(path.join(vault, 'Places', 'Garden_Reach.md'), '---\ntype: location\n---\n# The Garden Reach\n');
+    fs.writeFileSync(path.join(vault, 'Places', 'Laya_Sampradaya.md'), '---\ntype: faction\n---\nNo name.\n');
+    const brief = { overview: 'At [[Cavendish_Compound]], [[Garden_Reach]] and [[Laya_Sampradaya]].', world: '', stops: '' };
+    const out = present({ brief }, { index: buildIndex(vault) }).brief.overviewHtml;
+    assert.match(out, />The Cavendish Compound<\/a>/);
+    assert.match(out, />The Garden Reach<\/a>/);
+    assert.match(out, />Laya Sampradaya<\/a>/);
+    assert.ok(!out.replace(/data-note="[^"]*"/g, '').includes('_'), out);
+  });
+
   it('foes carry statsHtml and lairActionsHtml; their text is unchanged', async () => {
     const vault = copyOf();
     const wyrm = path.join(vault, 'Creatures', 'Glacier Wyrm.md');

@@ -6,7 +6,7 @@
 
 const crypto = require('node:crypto');
 const pt = require('./plan-text');
-const { buildIndex, stemOf, stemName } = require('./notes');
+const { buildIndex, stemOf, stemName, ownName } = require('./notes');
 const { readSheet } = require('./read');
 const { listSessions, tableLogOf } = require('./sessions');
 const { canonicalNfc } = require('../unicode');
@@ -195,7 +195,12 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   // A note's display name (Task 11b, F11): its `name`, else its `title`, else its stem with `_` as spaces; never a raw stem.
   const nameOf = (p) => {
     const fm = fmOf(p);
-    for (const v of [fm.name, fm.title]) if (typeof v === 'string' && v.trim()) return v.trim();
+    // `name:`, `title:` (as before), else the one rule party.js reads a PC's name by (#986): the first heading
+    const named = ownName(fm, '');
+    if (named) return named;
+    if (typeof fm.title === 'string' && fm.title.trim()) return fm.title.trim();
+    const own = ownName(fm, index.has(p) ? index.read(p).body : '');
+    if (own) return own;
     return stemName(p);
   };
   const parentOf = (p) => { const l = pt.links(String(fmOf(p).parent_location || ''))[0]; return l ? index.resolve(l) : null; };

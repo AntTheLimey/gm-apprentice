@@ -830,7 +830,10 @@
     const pcs = model.pcs || [];
     // a row saved before #950 holds the PC's underscored file name; the model's is spaced now (Codex)
     const nm = (x) => lower(x).replace(/_/g, ' ');
-    const p = pcs.find((x) => x.note === row.note) || pcs.find((x) => nm(x.name) && nm(x.name) === nm(row.name));
+    // and one saved before #986 holds the file's words, not the note's own name: they come first
+    const file = (x) => nm(String(x.note || '').split('/').pop().replace(/\.md$/i, ''));
+    const p = pcs.find((x) => x.note === row.note) || pcs.find((x) => nm(row.name) && file(x) === nm(row.name))
+      || pcs.find((x) => nm(x.name) && nm(x.name) === nm(row.name));
     return p ? p.note : null;
   }
   const condText = (r) => Fight.statusesOf(r).join(', ');

@@ -76,6 +76,19 @@ describe('readRecord', () => {
       assert.deepStrictEqual(readRecord(dir, session({ index: S15, title: 'Session 15 - Next' })).seenFrom, want);
     });
   }
+  it('#986: a PC\'s name on a no-Plan night is the one rule: name:, title:, the heading, then the file\'s words', () => {
+    const dir = open();
+    const J = 'Characters/PCs/Joss Harker.md';
+    const jfile = path.join(dir, J);
+    const base = fs.readFileSync(jfile, 'utf8').replace(/\r\n/g, '\n');
+    const nameWith = (text) => { fs.writeFileSync(jfile, text); const m = readRecord(dir, session()); return [m.record.names[J], m.pcs.find((p) => p.note === J).name]; };
+    // `title:` is the rail's alone, as before: the PCs pane keeps the PC's name or file words
+    // the heading names a PC with no name:, on the rail and in the PCs pane alike
+    assert.deepStrictEqual(nameWith(`${base}\n# Joss of the Harbour\n`), ['Joss of the Harbour', 'Joss of the Harbour']);
+    assert.deepStrictEqual(nameWith(base.replace('type: pc', 'type: pc\ntitle: Titled Joss')), ['Titled Joss', 'Joss Harker']);
+    assert.deepStrictEqual(nameWith(base), ['Joss Harker', 'Joss Harker']);
+  });
+
   it('the header and the no-Plan line', () => {
     const dir = open();
     const m = readRecord(dir, session({ planVault: true }));
