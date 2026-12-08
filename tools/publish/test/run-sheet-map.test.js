@@ -279,7 +279,14 @@ describe('the players\' map follows the GM\'s', () => {
     const after = listen(run.port);
     await wait(150);
     assert.deepStrictEqual(after.got, [], 'the system the file lost is not replayed');
-    before.stop(); after.stop();
+    // the file put back: the view was kept, so the next screen gets it again
+    fs.writeFileSync(pf, fs.readFileSync(pf, 'utf8').replaceAll('Lyra', 'Vega'));
+    const later2 = new Date(Date.now() + 10000);
+    fs.utimesSync(pf, later2, later2);
+    const back = listen(run.port);
+    await wait(150);
+    assert.deepStrictEqual(back.got, [view({ mode: 'system', current: 'Vega' })], 'replayed again once the file names Vega');
+    before.stop(); after.stop(); back.stop();
   });
 
   it('a map\'s "Open note" file (a vault path without .md) finds its note; one the vault lacks is a 404', async () => {

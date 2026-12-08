@@ -848,7 +848,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const m = mapNow();
     let ok = false;
     try { ok = Boolean(m) && viewPasses(m, mapSync.view); } catch { ok = false; }
-    if (!ok) { mapSync.view = null; mapSync.json = null; return null; }
+    // a view the players' copy no longer passes is not sent, but kept: the file put back, the next screen gets it again
+    // (CodeRabbit round 3)
+    if (!ok) return null;
     return mapSync.json;
   }
   function takeMapView(v) {
