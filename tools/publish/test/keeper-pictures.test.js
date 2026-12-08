@@ -224,4 +224,22 @@ describe('playerMapOf', () => {
     assert.deepEqual(keeperPictures({ notes: [keeperHalf, twin], shown: () => false }).pictures, ['vault-plate.svg']);
     assert.deepEqual(keeperPictures({ notes: [keeperHalf, twin], shown: shownOnly('Maps/Map_Vault.md') }).pictures, []);
   });
+
+  it('a player_version that is there but names nothing still holds the map, published or not', () => {
+    for (const blank of [[''], '', []].slice(0, 1).concat([[''], ['', '']])) {
+      const crypt = note('Maps/Map_Crypt.md', MAP({ player_version: blank, portrait: 'crypt.png' }), '');
+      assert.equal(keeperPictures({ notes: [crypt], shown: () => true }).has('crypt.png'), true, JSON.stringify(blank));
+    }
+    const plain = note('Maps/Map_Crypt.md', MAP({ player_version: '', portrait: 'crypt.png' }), '');
+    assert.equal(keeperPictures({ notes: [plain], shown: () => true }).has('crypt.png'), false);
+  });
+
+  it('a decomposed file name is passed back as written, never composed', () => {
+    const rel = 'Maps/Cafe\u0301.md';
+    const gm = note(rel, MAP({ player_version: '[[nothing]]', portrait: 'cafe.png' }), '');
+    const seen = [];
+    const k = keeperPictures({ notes: [gm], shown: () => true, identity: { body: () => [], portrait: (r) => { seen.push(r); return ['cafe.png']; } } });
+    assert.ok(seen.length && seen.every((r) => r === rel), JSON.stringify(seen));
+    assert.deepEqual(k.why('cafe.png').note, rel);
+  });
 });

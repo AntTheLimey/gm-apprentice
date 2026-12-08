@@ -24,6 +24,7 @@ const { labelsForLinks, linkText, refTarget } = require('../wikilink');
 const { isWrapUp } = require('../session-hub');
 const { parseNote } = require('../frontmatter');
 const { canonicalNfc } = require('../unicode');
+const { entry: registryEntry } = require('../settings/registry');
 const {
   playerSafeMarkdown, stubMarked, stubCut, hiddenFieldsOf, publishedFrontmatter, pcHeadingsUnstable, publishMode, isWithheld, stripLeadingH1, gmAliasRewriter,
   resolveImageEmbeds, resolveWikiLinks, extractSections, portraitBasename,
@@ -43,7 +44,7 @@ const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThre
 const { sitePathOf } = require('../templates/four-oh-four');
 const { keeperPictures } = require('../keeper-pictures');
 const { addressKey: addressKeyOf } = require('../props/address');
-const { normalizeEntry, resolveBanner } = require('../banners');
+const { normalizeEntry, resolveBanner, bannerAttachment, oneBanner } = require('../banners');
 const { DIR_LABELS } = require('../templates/base');
 
 const sha1 = (bytes) => crypto.createHash('sha1').update(bytes).digest('hex');
@@ -153,7 +154,9 @@ function collectHidden({ configPath, outputDir = null }) {
   // build prints the label. So such a link is read both ways, by the note it names and by the label, in hidden text
   // and in what players may already read. The plan is the one explain reads (published-view.js playerFoldPlan).
   // The player site's attachments, as its build scans them: for the fold plan and a PC sheet's pictures.
-  const playerImages = scanAttachments(scanConfigFor(Object.assign({}, config, { vaultPath }), playerConfig));
+  const playerScan = scanConfigFor(Object.assign({}, config, { vaultPath }), playerConfig);
+  const playerImages = scanAttachments(playerScan);
+  const attachmentsFolder = String(playerScan.attachmentsDir || registryEntry('vault.attachments').default).replace(/\\/g, '/').replace(/^\.\/|\/+$/g, '');
   const foldPlanned = playerFoldPlan(published, hubs, playerConfig, playerImages, vaultPath);
   const foldLabels = foldLabelsOf(foldPlanned, linkMap);
   const relabel = (md) => (foldLabels.size ? labelFoldedLinks(md, linkMap, { labels: foldLabels }) : md);
@@ -529,16 +532,38 @@ function collectHidden({ configPath, outputDir = null }) {
   // { page, setting, name }: the page whose `banner:` names the picture, or the setting that does, and the picture's
   // file name, which keeperPictureFindings (index.js) looks up.
   const bannerUses = [];
+  // A setting's banner file as the build finds it (build.js bannerFile): a path that leads to a file in the vault, or a
+  // bare name that is no file at the vault's top, the attachment of that name. A path that leads nowhere is shown as
+  // nothing, so it names no picture here.
+  const vaultRoot = path.resolve(vaultPath);
+  const settingFile = (value) => {
+    const v = String(value);
+    if (!v.includes('/') && !fs.existsSync(path.resolve(vaultRoot, v)) && playerImages[canonicalNfc(v)]) return path.basename(v);
+    const full = path.resolve(vaultRoot, v);
+    return full.startsWith(vaultRoot + path.sep) && fs.existsSync(full) && fs.statSync(full).isFile() ? path.basename(v) : null;
+  };
   const bannerNames = (raw) => {
     let v = raw;
     while (Array.isArray(v) && v.length === 1) v = v[0];
     if (Array.isArray(v) && v.length === 0) return [];
     const entry = normalizeEntry(Array.isArray(v) ? null : v);
-    return entry ? [entry.image, entry.link].filter(Boolean).map((x) => path.posix.basename(String(x).replace(/\\/g, '/'))) : [];
+    return entry ? [entry.image, entry.link].filter(Boolean).map((x) => settingFile(String(x).replace(/\\/g, '/'))).filter(Boolean) : [];
+  };
+  // A page's own `banner:`, as the build shows it (build.js pageBannerHtml): its picture must be an attachment, a
+  // name with a folder must lead to that attachment; else the page shows the site's banner (above) or none. Its link is
+  // a picture only when the banner is one.
+  const pageBannerNames = (raw) => {
+    const entry = normalizeEntry(oneBanner(raw));
+    const found = entry && bannerAttachment(entry.image, playerImages, attachmentsFolder);
+    if (!found || found.why) return [];
+    const out = [found.name];
+    const linkFound = entry.link && bannerAttachment(entry.link, playerImages, attachmentsFolder);
+    if (linkFound && !linkFound.why) out.push(linkFound.name);
+    return out;
   };
   for (const page of published) {
     const fm = publishedFrontmatter(page.sourceFrontmatter || page.frontmatter || {}, excludeFields, fieldOverrides[relOf(page)] || {});
-    if (page.outputPath && fm.banner) for (const name of bannerNames(fm.banner)) bannerUses.push({ page: page.outputPath, setting: null, name });
+    if (page.outputPath && fm.banner) for (const name of pageBannerNames(fm.banner)) bannerUses.push({ page: page.outputPath, setting: null, name });
   }
   for (const name of bannerNames(playerConfig.page_banner)) bannerUses.push({ page: null, setting: 'player_site.theme.page_banner', name });
   for (const dir of Object.keys(DIR_LABELS)) {
@@ -551,7 +576,11 @@ function collectHidden({ configPath, outputDir = null }) {
   // The Dead End props page's cover (player_site.props.cover): a picture, copied under images/banners/props/ (a
   // [[wikilink]] names a prop, no picture).
   const propsCover = ((playerConfig.props || {}).cover || '').toString().trim();
-  if (propsCover && !/^\[\[/.test(propsCover)) bannerUses.push({ page: null, setting: 'player_site.props.cover', what: 'props cover', name: path.posix.basename(propsCover.replace(/\\/g, '/')) });
+  // the build finds it by its vault path alone (build.js resolveVaultAsset), no attachment of that name
+  const coverFull = propsCover && !/^\[\[/.test(propsCover) ? path.resolve(vaultRoot, propsCover) : null;
+  if (coverFull && coverFull.startsWith(vaultRoot + path.sep) && fs.existsSync(coverFull) && fs.statSync(coverFull).isFile()) {
+    bannerUses.push({ page: null, setting: 'player_site.props.cover', what: 'props cover', name: path.basename(coverFull) });
+  }
   const landing = ((playerConfig.landing || {}).banner || {}).image;
   if (landing) for (const name of bannerNames(landing)) bannerUses.push({ page: null, setting: 'player_site.landing.banner.image', name });
 

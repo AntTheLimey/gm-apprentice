@@ -452,7 +452,8 @@ function pairStoryFiles(pages, vaultPath, deps) {
 // GM-only folder the site never scans is the likeliest home for a secret.
 const HOUSEKEEPING_TYPE_LINE = /^type[ \t]*:\s*["']?(meta|template)["']?\s*$/m;
 // A map (`doc_type: map`): its fields and body are read, for the leak check's Keeper pictures (keeper-pictures.js).
-const MAP_DOC_LINE = /^["']?doc_type["']?[ \t]*:\s*["']?map["']?\s*$/im;
+// (a trailing YAML comment, `doc_type: map # Keeper layout`, is still a map)
+const MAP_DOC_LINE = /^["']?doc_type["']?[ \t]*:\s*(?:"map"|'map'|map)[ \t]*(?:#.*)?$/im;
 const SESSION_TYPE_LINE = new RegExp(`^type[ \\t]*:\\s*["']?(session|${[...WRAP_UP_TYPES].join('|')})["']?\\s*$`, 'm');
 // A scene and a session Plan: the Story page reads which session a scene was played in, and a scene's picture.
 const PREP_TYPE_LINE = /^type[ \t]*:\s*["']?(scene|session-plan)["']?\s*$/m;

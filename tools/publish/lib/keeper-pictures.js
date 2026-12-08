@@ -151,15 +151,18 @@ function picturesOf(frontmatter, markdown, identity = null, rel = '') {
 function keeperPictures({ notes, shown, rules = null, identity = null }) {
   const strip = { excludeSections: entry('player_site.hide.sections').default, excludeCallouts: false, excludeFields: [], fieldOverrides: {}, ...(rules || {}) };
   // In path order, as the run sheet reads them: a name two notes share resolves the same way in both.
-  const all = (notes || []).map((n) => ({ ...n, rel: canonicalNfc(String(n.rel).replace(/\\/g, '/')), frontmatter: n.frontmatter || {} }))
-    .sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
-  const byRel = new Map(all.map((n) => [n.rel, n]));
-  const stemOf = (n) => n.rel.split('/').pop().replace(/\.md$/i, '');
+  // `rel` stays as the caller wrote it (the caller's index is keyed by it: a macOS file name may be decomposed); `key` is
+  // its composed form, which the link table and the order use.
+  const all = (notes || []).map((n) => { const rel = String(n.rel).replace(/\\/g, '/'); return { ...n, rel, key: canonicalNfc(rel), frontmatter: n.frontmatter || {} }; })
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const byRel = new Map(all.map((n) => [n.key, n]));
+  const stemOf = (n) => n.key.split('/').pop().replace(/\.md$/i, '');
   // The run sheet's link table, over the notes it reads.
-  const { resolve: resolvePath } = noteResolver(all.filter((n) => !isLeftOut(n.rel)).map((n) => ({ path: n.rel, stem: stemOf(n), fm: n.frontmatter })));
+  const { resolve: resolvePath } = noteResolver(all.filter((n) => !isLeftOut(n.key)).map((n) => ({ path: n.key, stem: stemOf(n), fm: n.frontmatter })));
   const resolve = (target) => byRel.get(resolvePath(target)) || null;
   const isMap = (n) => Boolean(n) && low(n.frontmatter.doc_type) === 'map';
   const versionTarget = (n) => linkTarget(n.frontmatter.player_version);
+  const hasVersion = (n) => Boolean(n.frontmatter.player_version);
   const maps = all.filter(isMap);
   // What a map shows players, as the build makes its page: its portrait unless a hidden field takes it (the site's
   // exclude_fields, the note's publish_exclude_fields), and its body cut to a stub's included sections (publish: stub)
@@ -187,7 +190,8 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   for (const m of maps) {
     const named = playerMapOf(m, { versionTarget, resolve, isMap, stemOf });
     const twin = isMap(named) && named !== m ? named : null;
-    if (twin || versionTarget(m) || GM_SUFFIX.test(stemOf(m))) gmHalf.set(m, twin);
+    // a `player_version` that is there but names nothing (`[""]`) still marks a GM half: a hold fails closed
+    if (twin || hasVersion(m) || GM_SUFFIX.test(stemOf(m))) gmHalf.set(m, twin);
   }
   const WHAT = { portrait: "the Keeper map's plate (its portrait)", body: 'a picture the Keeper map shows' };
   const keep = (m, kind, twin) => {
