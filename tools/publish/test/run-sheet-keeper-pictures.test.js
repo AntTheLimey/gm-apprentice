@@ -94,6 +94,9 @@ describe('keeperPictures', () => {
     // CodeRabbit round 2 (T2): a `src=` written inside another attribute's value is no attribute
     assert.deepEqual(pictureRefs('<img alt="src=sample.png" src="map.png">'), ['map.png']);
     assert.deepEqual(pictureRefs("<img title='a > b src=sample.png' src=map.png>"), ['map.png']);
+    // a stray quote throws the attribute reading off: the plainer reading still finds the src, so the hold fails closed
+    assert.ok(pictureRefs(`<img alt=don't src="k.png">`).includes('k.png'));
+    assert.ok(pictureRefs('<img title=5" src="k.png">').includes('k.png'));
   });
   it('a disguise\'s true face is the Unmask\'s alone: never put up as a picture, and Find marks it', () => {
     assert.ok(k.truth(pic('mask-true')) && !k.truth(pic('mask-face')) && !k.has(pic('mask-face')));

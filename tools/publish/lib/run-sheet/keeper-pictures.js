@@ -36,12 +36,18 @@ const MD_IMAGE = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s
 // attribute of its own: never from inside another attribute's quoted value (`alt="src=x.png"`) nor as the tail of `data-src`.
 const IMG_TAG = /<img\b((?:[^>"']|"[^"]*"|'[^']*')*)(?:>|$)/gi;
 const ATTR = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
-function* imgSrcs(text) {
+// The plainer reading too, a `src` anywhere in the tag: a stray quote (`alt=don't`) throws the attribute reading off, and
+// a hold must fail closed, so every picture either reading finds is held (PRENTICE review)
+const HTML_IMAGE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+function imgSrcs(text) {
+  const out = new Set();
   for (const tag of text.matchAll(IMG_TAG)) {
     for (const a of tag[1].matchAll(ATTR)) {
-      if (a[1].toLowerCase() === 'src') yield a[2] ?? a[3] ?? a[4];
+      if (a[1].toLowerCase() === 'src') out.add(a[2] ?? a[3] ?? a[4]);
     }
   }
+  for (const m of text.matchAll(HTML_IMAGE)) out.add(m[1] ?? m[2] ?? m[3]);
+  return out;
 }
 // The picture names a text embeds, in every syntax a note is read in: `![[wikilink]]`, `![alt](path)` and `<img src>`.
 // A web address is no vault picture.
