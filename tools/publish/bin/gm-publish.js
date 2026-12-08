@@ -573,8 +573,8 @@ the session already links is still written as play happens.
 
 With the site's live stats or inbox deployed it flushes the PCs' live sheets
 first (stopped after 20 s); a flush that fails does not stop the sheet. It flushes only
-when the site's vault.config.json names this very vault, so a copy never reaches the live
-site or writes the real vault.
+when the site's vault.config.json names this very vault, so a copy never writes the real
+vault (a copy that carries its own site folder flushes into itself).
 
   --session <name>   A session's index note, its Plan, or its name ("Session 04").
                      Default: the open session already in progress, else the

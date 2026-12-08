@@ -100,7 +100,8 @@
     }
     // The GM's chip row has a row of its own at the top of each panel (#1033): a transparent border, which the players'
     // fitPanels leaves out of the room it fits the faces into, so no chip lies over a portrait. Its height is what the
-    // chips measured last time (layer, below); it depends on the panel's width alone, so it settles after one more draw.
+    // chips measured last time (layer, below); it depends on the panel's width alone, so it settles after one more draw. A trade, on purpose: the GM's preview fits
+    // its faces into less room than the players' screen has, so its faces can be a little smaller there.
     [...scr.querySelectorAll('.panel:not(.ordp)')].forEach((p, i) => { p.style.borderTop = UI.rows[i] ? `${Math.round(UI.rows[i] / scale)}px solid transparent` : ''; });
     R.fitPanels(scr);
     layer(box, scr, scale);

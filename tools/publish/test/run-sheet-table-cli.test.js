@@ -362,6 +362,23 @@ describe('gm-publish table: serving', () => {
     assert.strictEqual((await fetch(`http://127.0.0.1:${a.port}/api/hello`)).status, 200);
   });
 
+  it('the same vault named by an absolute vaultPath, or reached through a link, still flushes (#1038)', async () => {
+    const vault = vaultCopy();
+    addSite(vault);
+    fs.writeFileSync(path.join(vault, 'Site', 'vault.config.json'), JSON.stringify({ vaultPath: fs.realpathSync(vault) }));
+    let flushed = 0;
+    const flush = async () => { flushed += 1; return { ok: true, why: null }; };
+    const first = await start({ vault }, { runFlushCapped: flush });
+    assert.strictEqual(flushed, 1, 'an absolute vaultPath naming this vault flushes');
+    await first.h.close(); // one sheet per session: the second opening would be refused
+    // opened through a link while the config names the vault's real path: only the realpath makes them one
+    const link = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'vault-link-')), 'v');
+    made.push(path.dirname(link));
+    fs.symlinkSync(vault, link, 'junction');
+    await start({ vault: link }, { runFlushCapped: flush });
+    assert.strictEqual(flushed, 2, 'a vault opened through a link flushes');
+  });
+
   it('a site config with no readable vaultPath never flushes', async () => {
     const vault = vaultCopy();
     addSite(vault);
