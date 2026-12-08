@@ -479,6 +479,30 @@ describe('the run sheet writes actions', { skip: browserSkip() }, () => {
       try { await first.close(); } catch { /* killed */ }
     }
   });
+  it('a restart under a page whose event stream went quiet (no error, so no new hello) still catches up and saves', async () => {
+    const first = await startPlayers();
+    let second = null;
+    try {
+      await withPage({ width: 1449, height: 762 }, async (page) => {
+        await SP.openRunSheet(page, first);
+        // the old server stops taking connections, but the page's open event stream stays on it, silent: the half-open
+        // socket of a laptop asleep through a restart. Its idle connections go, so a save reaches the new server.
+        // (close's callback waits for every connection, the held stream included, so it is not waited for)
+        first.server.close();
+        first.server.closeIdleConnections();
+        second = await startPlayers({}, { vault: first.vault, port: first.port });
+        await jot(page, 'After the quiet restart');
+        const p = await until(page, `p.serverId === ${JSON.stringify(second.serverId)} && p.saved === 'Saved' && p.pending === 0`, 20000);
+        const st = (await api(second, 'GET', '/api/state')).state;
+        assert.ok(st.jots.some((j) => j.text === 'After the quiet restart'), 'the new server has it');
+        assert.deepStrictEqual(p.errors, []);
+      });
+    } finally {
+      first.server.closeAllConnections();
+      try { await first.close(); } catch { /* closed */ }
+    }
+  });
+
   it('a save answered by the old server after a restart is never taken as saved: the edit goes again to the new one', async () => {
     const box = { dead: false };
     const deadFs = new Proxy(fs, { get: (o, k) => (['writeFileSync', 'renameSync', 'rmSync', 'mkdirSync', 'appendFileSync', 'fsyncSync', 'openSync', 'closeSync', 'writeSync'].includes(k)

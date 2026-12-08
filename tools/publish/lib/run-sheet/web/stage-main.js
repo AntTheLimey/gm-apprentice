@@ -284,8 +284,9 @@
     }
     try {
       const st = await getJson('/api/state');
-      // refused as stale: the page waits for the new server's hello (resync then catches it up)
-      if (unheard(st.serverId) || body.reason === 'stale') { lost(); return; }
+      // refused by a server the page has not heard from yet: it waits for that server's hello (resync then catches it
+      // up). Refused by the one it has heard (the hello came first): this read catches it up now
+      if (unheard(st.serverId) || (body.reason === 'stale' && body.serverId !== G.serverId)) { lost(); return; }
       // two refusals at once run two of these: a read older than an edit answered meanwhile never goes over it
       if (st.rev >= G.rev) rebase(st.state, st.rev);
       note('Another window changed the sheet; reloaded.', { id: `stale:${G.rev}` });
@@ -294,6 +295,11 @@
     pump();
   }
 
+  function rehello() {
+    if (G.es) { try { G.es.close(); } catch (e) { /* closed */ } }
+    G.es = null;
+    listen();
+  }
   function lost() {
     G.down = true;
     indicator();
@@ -303,7 +309,9 @@
     G.resyncTimer = null;
     let st;
     try { st = await getJson('/api/state'); } catch (e) { lost(); return; }
-    if (unheard(st.serverId)) { lost(); return; }
+    // a server answering whose hello never came (a stream gone quiet without an error, a laptop asleep through the
+    // restart): the stream is opened again, so its hello comes (PRENTICE review, round 3)
+    if (unheard(st.serverId)) { rehello(); lost(); return; }
     if (st.stateId !== G.stateId) { await conflict({ reason: 'session', label: st.label || '' }); G.down = false; indicator(); return; }
     if (st.serverId && st.serverId === G.serverId && st.rev < G.rev) { G.down = false; indicator(); pump(); return; }
     serverIs(st.serverId);
@@ -331,6 +339,7 @@
   function listen() {
     let es;
     try { es = new EventSource('/api/events'); } catch (e) { return; }
+    G.es = es;
     const data = (ev) => { try { return JSON.parse(ev.data); } catch (e) { return {}; } };
     const own = {
       hello: (d) => {
