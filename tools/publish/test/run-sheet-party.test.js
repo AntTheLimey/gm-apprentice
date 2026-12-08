@@ -112,9 +112,10 @@ describe('run sheet handouts, party and people', () => {
     fs.writeFileSync(path.join(pcs, 'Sela_Drake.md'), `---\ntype: pc\nplayer_name: Jo\n---\n${sheet}`);
     fs.writeFileSync(path.join(pcs, 'Named_Sheet.md'), `---\ntype: pc\nname: Nan Pell\nplayer_name: Al\n---\n${sheet}`);
     fs.writeFileSync(path.join(pcs, 'Dnd_Pc.md'), '---\ntype: pc\nplayer_name: Bo\n---\n# D&D 5e Character Sheet\n');
-    fs.writeFileSync(path.join(pcs, 'Cthulhu_Pc.md'), '---\ntype: pc\nplayer_name: Cy\n---\n# Call of Cthulhu Investigator Sheet\n');
-    const r = readPcs('', buildIndex(dir), ['Sela_Drake', 'Named_Sheet', 'Dnd_Pc', 'Cthulhu_Pc'].map((f) => `Characters/PCs/${f}.md`));
-    assert.deepStrictEqual(r.pcs.map((p) => p.name).sort(), ['Cthulhu Pc', 'Dnd Pc', 'Nan Pell', 'Sela Drake']);
+    fs.writeFileSync(path.join(pcs, 'Cthulhu_Pc.md'), '---\ntype: pc\nplayer_name: Cy\n---\n# Call of Cthulhu 7e Character Sheet\n');
+    fs.writeFileSync(path.join(pcs, 'Pf_Jane.md'), '---\ntype: pc\nplayer_name: Di\n---\n# Pathfinder Jane\n');
+    const r = readPcs('', buildIndex(dir), ['Sela_Drake', 'Named_Sheet', 'Dnd_Pc', 'Cthulhu_Pc', 'Pf_Jane'].map((f) => `Characters/PCs/${f}.md`));
+    assert.deepStrictEqual(r.pcs.map((p) => p.name).sort(), ['Cthulhu Pc', 'Dnd Pc', 'Nan Pell', 'Pathfinder Jane', 'Sela Drake']);
   });
 
   it('pcs come from the party, not the Plan', () => {

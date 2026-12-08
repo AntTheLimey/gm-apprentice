@@ -6,7 +6,7 @@
 const { canonicalNfc } = require('../unicode');
 const { replaceWikilinks, parseWikilink } = require('../wikilink');
 const { sections, tableRowsWithHead, tableRanges, bullets, unclaimed, labels, cleanText, links, LABEL } = require('./plan-text');
-const { stemOf, stemName, pcName } = require('./notes');
+const { stemOf, stemName, ownName } = require('./notes');
 const { systemFor } = require('./systems');
 const { shortName: firstWord } = require('./web/fight-math');
 
@@ -109,7 +109,7 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
     pcs.push({
       note,
       // the note's own name (`name:`, else its heading), else its file's name as words (#950, #986)
-      name: pcName(fm, body) || stemName(note),
+      name: ownName(fm, body) || stemName(note),
       player: String(fm.player_name || ''),
       portrait,
       role: '', moment: '', touch: '', arc: '',
