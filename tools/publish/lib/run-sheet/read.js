@@ -930,16 +930,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const b = beats.find((x) => !taken.has(x.key) && ((h.link && x.sceneNote && index.resolve(h.link) === x.sceneNote) || norm(h.text) === norm(x.title)));
       if (b) { taken.add(b.key); numbers.set(b.key, h.n); }
     }
-    // A Scene cell: the whole cell, each `,`/`;` part whole (`The Crown and Anchor`), then those split at `&` and
-    // `and`, always outside links (`[[Scenes/Research and Rescue]]` stays one).
-    const cellParts = (cell) => {
-      const kept = [];
-      const masked = cell.replace(/\[\[[^\]]*\]\]/g, (m) => `\u0000${kept.push(m) - 1}\u0000`);
-      const parts = masked.split(/[,;]/);
-      return [masked, ...parts, ...parts.flatMap((p) => p.split(/&|\band\b/i))]
-        .map((tok) => tok.replace(/\u0000(\d+)\u0000/g, (_m, n) => kept[Number(n)]));
-    };
-    const rowsFor = (b) => handoutsRead.handouts.filter((h) => cellParts(String(h.scene || '')).some((tok) => {
+    // A Scene cell: the whole cell, each `,`/`;` part whole (`The Crown and Anchor`), and a part that names no scene
+    // whole split at `&` and `and` (`Research and Rescue` is one scene when the Plan has one by that name, two when it
+    // has Research and Rescue apart), always outside links (`[[Scenes/Research and Rescue]]` stays one).
+    const hits = (tok, b) => {
       const t = tok.trim();
       if (!t) return false;
       const link = pt.links(t)[0];
@@ -947,7 +941,21 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const num = /^scene\s*(\d+)\s*$/i.exec(t);
       if (num) return numbers.get(b.key) === Number(num[1]);
       return norm(t) === norm(b.title);
-    })).map((h) => h.note || h.name).filter(Boolean);
+    };
+    const cellParts = (cell) => {
+      const kept = [];
+      const masked = cell.replace(/\[\[[^\]]*\]\]/g, (m) => `\u0000${kept.push(m) - 1}\u0000`);
+      const unmask = (tok) => tok.replace(/\u0000(\d+)\u0000/g, (_m, n) => kept[Number(n)]);
+      const toks = [unmask(masked)];
+      for (const part of masked.split(/[,;]/)) {
+        const whole = unmask(part);
+        toks.push(whole);
+        if (!beats.some((x) => hits(whole, x))) toks.push(...part.split(/&|\band\b/i).map(unmask));
+      }
+      return toks;
+    };
+    const rowsFor = (b) => handoutsRead.handouts.filter((h) => cellParts(String(h.scene || '')).some((tok) => hits(tok, b)))
+      .map((h) => h.note || h.name).filter(Boolean);
 
     const out = [];
     try {
