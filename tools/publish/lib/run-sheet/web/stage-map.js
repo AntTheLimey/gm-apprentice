@@ -249,11 +249,14 @@
     held = { pos: v.pos, target: v.target };
     posting = true;
     const miss = () => { lastSent = ''; };
-    fetch('/api/map/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ view: v }) })
+    // a send that stalls (a connection gone quiet) is given up after 5 s, so the next view can go (Codex review)
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const stall = ctl ? setTimeout(() => ctl.abort(), 5000) : null;
+    fetch('/api/map/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ view: v }), ...(ctl ? { signal: ctl.signal } : {}) })
       .then((r) => (r.ok ? r.json() : null))
       .then((b) => { if (!b || b.sent !== true) { refused = { text, at: Date.now() }; miss(); } })
       .catch(miss)
-      .finally(() => { posting = false; });
+      .finally(() => { if (stall) clearTimeout(stall); posting = false; });
   }
 
   // the toggle on the map, and the Stage panel's line: drawn only when they change, so a press is never eaten by a redraw

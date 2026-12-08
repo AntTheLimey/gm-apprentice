@@ -235,6 +235,32 @@ describe('the Map', { skip: browserSkip() }, () => {
     });
   });
 
+  it('a view whose send stalls is given up after 5 s, so the GM\'s next views still go (Codex review)', async () => {
+    const run = await start(true);
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      await tap(page, '#mMap');
+      await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "gm"; })()`);
+      // the first post never answers (a connection gone quiet); it ends only if the page gives it up
+      await page.evaluate(`(() => {
+        const real = window.fetch.bind(window);
+        window.__posts = { n: 0, aborted: false };
+        window.fetch = (url, opts) => {
+          if (url !== '/api/map/view') return real(url, opts);
+          if (++window.__posts.n > 1) return real(url, opts);
+          return new Promise((_ok, no) => { if (opts.signal) opts.signal.addEventListener('abort', () => { window.__posts.aborted = true; no(new Error('aborted')); }); });
+        };
+      })()`);
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === true');
+      await page.waitFor('window.__posts.n === 1');
+      await page.waitFor('window.__posts.aborted === true', 9000);
+      await page.evaluate(`(() => { const m = document.querySelector('#mapFrame').contentWindow.__map; m.camera.position.x += 0.5; })()`);
+      await page.waitFor('window.__posts.n >= 2', 5000);
+    });
+  });
+
   it('a server that starts again is sent the GM\'s view afresh, so a screen that joins it opens where the GM looks', async () => {
     const run = await start(true);
     await withPage({ width: 1449, height: 900 }, async (page) => {
