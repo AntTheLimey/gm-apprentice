@@ -59,6 +59,11 @@ describe('a name with a rank keeps it', () => {
     assert.strictEqual(shownName({}, '# Marcus Hale\n', 'Characters/NPCs/Captain_Marcus_Hale.md').name, 'Captain Marcus Hale');
     assert.strictEqual(shownName({}, '# Captain Marcus Hale\n', 'Characters/NPCs/Marcus_Hale.md').name, 'Captain Marcus Hale');
     assert.strictEqual(shownName({}, '', HALE).name, 'Captain Marcus Hale');
+    // CodeRabbit round 2 (T3): the file's full name is a private alias, so the public heading stays and is no promotion of it
+    const secret = shownName({ gm_aliases: ['Captain Marcus Hale'] }, '# Marcus Hale\n', HALE);
+    assert.strictEqual(secret.name, 'Marcus Hale');
+    assert.strictEqual(shownName({ unmasked_name: 'Captain Marcus Hale' }, '# Marcus Hale\n', HALE).name, 'Marcus Hale');
+    assert.strictEqual(shownName({ gm_aliases: ['Someone Else'] }, '# Marcus Hale\n', HALE).name, 'Captain Marcus Hale');
   });
   it('a name: is the note\'s own word, and a file\'s other words are never let through', () => {
     assert.strictEqual(shownName({ name: 'Marcus Hale' }, '', HALE).name, 'Marcus Hale');
