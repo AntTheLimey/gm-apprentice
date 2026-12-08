@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { scanAllNotes, scanAttachments } = require('../scanner');
 const { parseNote } = require('../frontmatter');
-const { nameList, gmAliasList, portraitBasename, strippedLines, noteSecretNames, unmaskedNameUnread } = require('../processor');
+const { nameList, gmAliasList, portraitBasename, strippedLines, noteSecretNames, unmaskedNameUnread, gmAliasKey } = require('../processor');
 const { canonicalNfc, nfcLookupTable } = require('../unicode');
 const { readSettings } = require('../settings/read');
 const { readerFrom } = require('../vault-reader');
@@ -81,8 +81,9 @@ function fullerName(own, rel, fm) {
   const same = o.every((w, i) => w.toLowerCase() === f[extra + i].toLowerCase());
   if (!same || !f.slice(0, extra).every((w) => FM.isTitleWord(w))) return own;
   // a full name the note marks private (`gm_aliases`, `unmasked_name`) is the name behind the disguise: the public heading stays
-  const full = f.join(' ').toLowerCase();
-  return noteSecretNames(fm || {}).some((n) => String(n).trim().toLowerCase() === full) ? own : f.join(' ');
+  // (compared as the publisher compares them, gmAliasKey: `Captain_Marcus_Hale` is `Captain Marcus Hale`)
+  const full = gmAliasKey(f.join(' '));
+  return noteSecretNames(fm || {}).some((n) => gmAliasKey(n) === full) ? own : f.join(' ');
 }
 function shownName(fm, body, rel) {
   const own = ownName(fm, body);

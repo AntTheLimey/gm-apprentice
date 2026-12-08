@@ -64,6 +64,9 @@ describe('a name with a rank keeps it', () => {
     assert.strictEqual(secret.name, 'Marcus Hale');
     assert.strictEqual(shownName({ unmasked_name: 'Captain Marcus Hale' }, '# Marcus Hale\n', HALE).name, 'Marcus Hale');
     assert.strictEqual(shownName({ gm_aliases: ['Someone Else'] }, '# Marcus Hale\n', HALE).name, 'Captain Marcus Hale');
+    // the alias written as the file's own spelling (underscores, other case) is the same private name
+    assert.strictEqual(shownName({ gm_aliases: ['Captain_Marcus_Hale'] }, '# Marcus Hale\n', 'Characters/NPCs/Captain_Marcus_Hale.md').name, 'Marcus Hale');
+    assert.strictEqual(shownName({ gm_aliases: ['captain  marcus hale'] }, '# Marcus Hale\n', HALE).name, 'Marcus Hale');
   });
   it('a name: is the note\'s own word, and a file\'s other words are never let through', () => {
     assert.strictEqual(shownName({ name: 'Marcus Hale' }, '', HALE).name, 'Marcus Hale');
