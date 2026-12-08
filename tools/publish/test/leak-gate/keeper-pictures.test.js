@@ -215,4 +215,12 @@ describe('leak gate: Keeper pictures (#996)', () => {
   it('a props cover that is no file in the vault is no finding', () => within((s) => {
     assert.deepEqual(gate(s).findings, []);
   }, vault(PLACE('Just words.')), { player: { props: { cover: 'old-folder/compound-plan.svg' } } }));
+
+  it("a page's banner with its folder that is a Keeper picture is a finding, optimising on or off", () => {
+    for (const player of [{}, { images: { optimize: true, format: 'webp' } }]) {
+      within((s) => {
+        assert.deepEqual(gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE').map((f) => f.page).filter((p) => p === 'locations/compound.html'), ['locations/compound.html'], JSON.stringify(player));
+      }, vault(PLACE('Just words.').replace('type: location\n', 'type: location\nbanner: "_attachments/locations/compound-plan.svg"\n')), { player });
+    }
+  });
 });

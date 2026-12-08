@@ -140,7 +140,9 @@ const isAddress = (raw) => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(linkTarget(raw))
 // when it names none. A bare name is looked up as a portrait's is; a name with a folder must lead to that attachment,
 // from the vault or from the attachments folder, so a same-named picture elsewhere is never shown in its place. One
 // rule for the build (a page's banner) and the leak check (which pictures a page's banner shows).
-function bannerAttachment(raw, imageMap, attachmentsFolder) {
+// `scannedRel`: each attachment's path under the attachments folder as the scan found it (key -> path). Image optimisation
+// later renames the entries' own `relPath`, so the original is kept apart and a banner written with a folder still leads here.
+function bannerAttachment(raw, imageMap, attachmentsFolder, scannedRel) {
   if (isAddress(raw)) return { why: 'is a web address; a banner is a picture in the attachments folder' };
   const ref = attachmentRef(raw);
   if (!ref) return null;
@@ -148,7 +150,7 @@ function bannerAttachment(raw, imageMap, attachmentsFolder) {
   const found = imageMap[key];
   if (!found) return null;
   if (ref.path) {
-    const scanned = canonicalNfc(found.relPath || '');
+    const scanned = canonicalNfc((scannedRel && scannedRel.get(key)) || found.relPath || '');
     const written = canonicalNfc(ref.path);
     if (written !== scanned && written !== canonicalNfc(`${attachmentsFolder}/${scanned}`)) return null;
   }
