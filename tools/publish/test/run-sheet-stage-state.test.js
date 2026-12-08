@@ -358,12 +358,15 @@ describe('the place alone, and no picture', () => {
     assert.equal(s.panels[SPOT1].backdrop, 'Maps/Quay.png');
   });
 
-  it('the place alone and no picture end when the panel closes by any route', () => {
+  it('the place alone ends when the panel closes by any route; no picture stays', () => {
     let s = act(up(), { type: 'scenePlaceAlone', key: SPOT1, on: true });
     s = act(s, { type: 'scenePictureOff', key: SPOT1, off: true });
     s = act(s, { type: 'closePanel', group: SPOT1 });
     assert.equal(s.scenes[SPOT1].alone, false);
-    assert.equal(s.scenes[SPOT1].pictureOff, false);
+    // "No picture" is about the scene's note, so a take-down keeps it (#1003), and ▶ puts the scene up without the picture
+    assert.equal(s.scenes[SPOT1].pictureOff, true);
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    assert.equal(s.panels[SPOT1].placeOff, true);
     // set on a scene not up it holds until the scene goes up
     const t = act(fresh(), { type: 'scenePlaceAlone', key: SPOT1, on: true });
     assert.equal(t.scenes[SPOT1].alone, true);

@@ -386,16 +386,16 @@
   };
 
   // After any action: a scene whose panel was open and no longer is (▶ off, a panel's ✕, Hide, whatever route) is no longer
-  // shown as the place alone nor without its picture. `prev` is the state before the action.
+  // shown as the place alone. "No picture" is the GM's choice for the scene's note (#1003), not for whether it is up: it stays
+  // through a take-down, and ▶ puts the scene up without its picture again. `prev` is the state before the action.
   function settle(prev, s) {
     if (!isObj(s.scenes) || !isObj(prev && prev.panels)) return;
     for (const [key, c] of Object.entries(s.scenes)) {
-      if (!isObj(c) || !(c.alone || c.pictureOff)) continue;
+      if (!isObj(c) || !c.alone) continue;
       if (!isObj(prev.panels[key]) || prev.panels[key].open !== true) continue;
       if (isObj(s.panels) && isObj(s.panels[key]) && s.panels[key].open === true) continue;
       if (c.alone && isObj(s.panels) && isObj(s.panels[key])) { delete s.panels[key].pcsOff; delete s.panels[key].npcsOff; }
       c.alone = false;
-      c.pictureOff = false;
     }
   }
 

@@ -118,11 +118,13 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
 
   // Everyone left unplaced is "not placed", but only when someone was placed: a GM who touched
   // nothing gets a bare section, never a made-up "everyone at beat 1".
-  const anyPlaced = d.whereEnded.some((w) => w.status !== 'unplaced' || w.text || w.note);
+  // A placing that has not stayed the grace time yet is setting up (#1024): it is "not placed" here, and alone it files nothing.
+  const placedNow = (w) => w.status !== 'unplaced' && w.counted !== false;
+  const anyPlaced = d.whereEnded.some((w) => placedNow(w) || w.text || w.note);
   sec['Last placed at the table'] = bullets(d.whereEnded.filter((w) => anyPlaced).map((w) => {
     let at;
     if (w.text) at = one(w.text);
-    else if (w.status === 'unplaced') at = 'not placed';
+    else if (!placedNow(w)) at = 'not placed';
     else if (w.status === 'gone') at = one(w.title);
     else if (w.place) at = `${placeLink(w.place)}${w.spotName ? ` (${one(w.spotName)})` : ''}`;
     else at = one(w.title);
