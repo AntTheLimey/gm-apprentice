@@ -700,6 +700,21 @@ describe('the players\' GURPS turn-order table (#897 b)', () => {
     assert.deepStrictEqual([h.hidden, h.pic], [true, null]);
     assert.match(h.name, /^Someone/i);
   });
+  // #1026: a manoeuvre is declared openly at the table; a PC's shows on the row, Aim's turns and an All-Out choice too;
+  // a foe's follows its name's seen rule (an unseen foe's never reaches the players)
+  it('a PC\'s manoeuvre shows on its row with Aim\'s count and All-Out Defence\'s choice; a foe\'s only once seen', () => {
+    const [a, b] = rowsOf(st([pcRow({ manoeuvre: 'aim', aim: 2 }), foe({ manoeuvre: 'all-out defence', aodDefence: 'dodge' })]));
+    assert.strictEqual(a.manoeuvre, 'Aim 2');
+    assert.strictEqual(b.manoeuvre, 'All-Out Defence (dodge)');
+    const [c, d] = rowsOf(st([pcRow({ manoeuvre: 'attack' }), foe({ seen: false, manoeuvre: 'all-out attack' })]));
+    assert.strictEqual(c.manoeuvre, 'Attack');
+    assert.ok(!('manoeuvre' in d), 'an unseen foe shows none');
+    const [e] = rowsOf(st([pcRow()]));
+    assert.ok(!('manoeuvre' in e), 'none chosen, none sent');
+    const { renderPlayers } = require('../lib/run-sheet/web/players/render');
+    const v = forPlayers({ ...m, beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] }, st([pcRow({ manoeuvre: 'aim', aim: 2 })]), { picId: () => 'a'.repeat(20) });
+    assert.match(renderPlayers(v), /class="man"[^>]*>Aim 2</);
+  });
 });
 
 // PRENTICE review 1: every PC and seen-ally row carries the system's whole column list, a cell it lacks empty (an ally
