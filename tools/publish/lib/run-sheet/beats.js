@@ -677,12 +677,12 @@ function readBeats(planBody, index) {
       let j = i + 1;
       while (j < lines.length && isBlank(lines[j])) j++;
       for (; j < lines.length && !fenced[j]; j++) {
-        if (/^[-*+]\s/.test(lines[j]) || (/^\s+\S/.test(lines[j]) && end > i)) { end = j; continue; }
+        if (pt.BULLET.test(lines[j]) || (/^\s+\S/.test(lines[j]) && end > i)) { end = j; continue; }
         // A blank line between two bullets keeps the list going; before anything else it ends it.
         if (!isBlank(lines[j]) || end === i) break;
         let k = j;
         while (k < lines.length && isBlank(lines[k])) k++;
-        if (k >= lines.length || fenced[k] || !/^[-*+]\s/.test(lines[k])) break;
+        if (k >= lines.length || fenced[k] || !pt.BULLET.test(lines[k])) break;
         j = k - 1;
       }
       if (end === i) return;

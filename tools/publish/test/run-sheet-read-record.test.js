@@ -731,6 +731,14 @@ describe('real-vault shapes (Task 11b)', () => {
       assert.deepStrictEqual([w.place, w.from, w.text], [null, null, '']);
     });
 
+    // CodeRabbit round 2 (T5): only the "from" mention is dropped, not every mention of that place.
+    it(`F8: a World State Location that places the crew at a place and later says they left from it keeps the first mention${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, W14, (t) => t.replace('- **Location:** [[The Salt Inn]]\n', '- **Location:** Back at [[The Salt Inn]]. We left from [[The Salt Inn]] at dawn.\n'));
+      const m = readRecord(dir, session());
+      assert.strictEqual(m.record.world.location, loc('The Salt Inn'));
+    });
+
     // Fix round 1: an item is empty only when the nothing-phrase is the whole item (or the bold heading of one, as
     // "**None left open by the quay.**" heads its gloss); any further clause keeps it.
     it(`F6: a nothing-phrase with a further clause says something, and stays${tag}`, () => {
@@ -756,7 +764,8 @@ describe('real-vault shapes (Task 11b)', () => {
         'None. The deputy rides at dawn.', 'Nothing new.', 'No new intentions this session.'];
       const keep = ["**None stated beyond the contract.** The crew are on the guild's security detail. [[Corvin Tash]]'s wishlist waits on money.", // Dead End, Session 13
         'No stated plans beyond the group\'s intention to travel toward the coast.', // Canticle, Session 1
-        'No one knows who rang the bell.'];
+        'No one knows who rang the bell.',
+        'No new guards will arrive; [[Corvin Tash]] plans to break out at dawn.']; // CodeRabbit round 2 (S1)
       const dir = open({ crlf });
       edit(dir, W14, (t) => t.replace('- **Guildhall visit:**', `${[...drop, ...keep].map((k) => `- ${k}`).join('\n')}\n- **Guildhall visit:**`));
       const all = readRecord(dir, session()).record.cards.map((c) => c.items[0].md);

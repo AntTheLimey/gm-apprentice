@@ -138,6 +138,24 @@ describe('model.scenes', () => {
     assert.ok(two.scenes.find((s) => s.name === 'The Crown and Anchor').handouts.includes('Pub menu'));
   });
 
+  it("a scene cell that is a whole scene title is not also split at `and` into the scenes it names", () => {
+    const dir = copy();
+    editPlan(dir, (t) => t
+      .replace('### Scene 1: The Gate', '### Scene 1: Rescue')
+      .replace('### Scene 4: The Gate', '### Scene 4: Research and Rescue')
+      .replace('### Scene 5: On the Road (routing)', '### Scene 5: Research')
+      .replace("| [[Ash's Note]] | Scene 1 |", "| [[Ash's Note]] | Scene 1 | to build | |\n| Dig notes | Research and Rescue | to build | |\n| Split notes | Research and Rescue, Scene 5 |"));
+    const m = sheet(dir);
+    const has = (name, row) => (m.scenes.find((s) => s.name === name) || { handouts: ['MISSING'] }).handouts.includes(row);
+    assert.ok(has('Research and Rescue', 'Dig notes'), JSON.stringify(m.scenes.map((s) => [s.name, s.handouts])));
+    assert.ok(!has('Research', 'Dig notes'));
+    assert.ok(!has('Rescue', 'Dig notes'));
+    // a part that names no scene whole still splits
+    editPlan(dir, (t) => t.replace('| Dig notes | Research and Rescue |', '| Dig notes | Research & Rescue |'));
+    const split = sheet(dir);
+    assert.ok(split.scenes.find((s) => s.name === 'Rescue').handouts.includes('Dig notes'));
+  });
+
   it("a root picture is held as `./name`, so the players' view never opens a same-named one in the pictures folder", () => {
     const dir = hubVault();
     write(dir, 'dawn.png', 'root');

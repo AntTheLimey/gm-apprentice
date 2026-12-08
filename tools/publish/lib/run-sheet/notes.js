@@ -79,7 +79,10 @@ function fullerName(own, rel, fm) {
   const extra = f.length - o.length;
   if (extra < 1) return own;
   const same = o.every((w, i) => w.toLowerCase() === f[extra + i].toLowerCase());
-  return same && f.slice(0, extra).every((w) => FM.isTitleWord(w)) ? f.join(' ') : own;
+  if (!same || !f.slice(0, extra).every((w) => FM.isTitleWord(w))) return own;
+  // a full name the note marks private (`gm_aliases`, `unmasked_name`) is the name behind the disguise: the public heading stays
+  const full = f.join(' ').toLowerCase();
+  return noteSecretNames(fm || {}).some((n) => String(n).trim().toLowerCase() === full) ? own : f.join(' ');
 }
 function shownName(fm, body, rel) {
   const own = ownName(fm, body);

@@ -98,6 +98,9 @@ const opensWithNothing = (s) => {
   const rest = t.slice(m[0].length);
   // a lead word with more words after it, not a gloss: "Nothing stops…" (the lookahead allows a space)
   if (/^\s+[\p{L}]/u.test(rest) && !/^\s+(?:at|in|on|for|from|by|during|this|so|beyond|but|except)\b/i.test(rest) && !/^no\s+new\b/i.test(m[0])) return false;
+  // "No new …" is an all-clear only when nothing live follows it: a link or a `;` clause is a separate follow-up
+  // ("No new guards will arrive; [[Pip]] plans to break out at dawn.") and stays
+  if (/^no\s+new\b/i.test(m[0]) && (/\[\[/.test(rest) || /;\s*\S/.test(rest))) return false;
   return !AGAINST.test(rest);
 };
 // An item whose bold heading says there is nothing stays, heading and all, when the rest turns against the heading
@@ -216,10 +219,11 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
       break;
     }
     const linked = (s) => [...s.matchAll(/(\bfrom\s+(?:the\s+)?)?\[\[([^\]|#]+)[^\]]*\]\]/gi)];
-    // a place they came "from", anywhere in the line, is never where they are: no fallback brings it back (final review,
-    // Important 4: "On the road from [[The Salt Inn]]" put the crew back at the inn)
+    // a place they came "from" is never where they are: no fallback brings it back (final review, Important 4: "On the
+    // road from [[The Salt Inn]]" put the crew back at the inn). Only that mention is dropped: "Back at [[Quay]]. We left
+    // from [[Quay]]" still has them at Quay by its first mention.
     const left = new Set(linked(t).filter((m) => m[1]).map((m) => index.resolve(m[2].trim())).filter(Boolean));
-    const at = (s) => uniq(linked(s).filter((m) => !m[1]).map((m) => index.resolve(m[2].trim())).filter((p) => isPlace(p) && !left.has(p)));
+    const at = (s) => uniq(linked(s).filter((m) => !m[1]).map((m) => index.resolve(m[2].trim())).filter((p) => isPlace(p)));
     let places = at(firstSentence);
     if (!places.length) places = at(t);
     if (!places.length) places = placesIn(t).filter((p) => !left.has(p));

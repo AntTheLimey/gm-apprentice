@@ -162,7 +162,8 @@ function label(text, name) {
 // True for a line that ends a block: a label line, a bare bold heading line (a parenthesis after it
 // allowed: `**Open to the party** (any order)`), a quote or a heading. A label whose name is a link
 // (`- **[[Ash]]:** wants X`) is an entry in the block, not a new label.
-const HEAD_PAREN = /^\*\*[^*\n]+?\*\*[ \t]*\([^)]*\)[ \t]*$/;
+// (the parenthesis runs to the line's last `)`, so a place's own parentheses sit inside it: `(at Quay (Upper))`)
+const HEAD_PAREN = /^\*\*[^*\n]+?\*\*[ \t]*\(.*\)[ \t]*$/;
 function endsBlock(line) {
   const l = String(line == null ? '' : line);
   const lb = l.match(LABEL);
@@ -337,4 +338,4 @@ function unclaimed(text, claimed) {
   return linesOf(text).filter((_, i) => !taken.has(i)).join('\n').replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '').trim();
 }
 
-module.exports = { FIELD_NAMES, LABEL, fenceMask, HEADING_LINE, isBlank, nameKey, blockKey, isSeparatorRow, cleanText, sections, labels, label, endsBlock, blocks, block, tableRows, tableRowsWithHead, tableRanges, bullets, links, readAloud, readAloudRanges, unclaimed };
+module.exports = { BULLET, FIELD_NAMES, LABEL, fenceMask, HEADING_LINE, isBlank, nameKey, blockKey, isSeparatorRow, cleanText, sections, labels, label, endsBlock, blocks, block, tableRows, tableRowsWithHead, tableRanges, bullets, links, readAloud, readAloudRanges, unclaimed };
