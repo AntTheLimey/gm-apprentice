@@ -272,8 +272,13 @@ def collect_entities(vault, *, chapter="", kind="", only="", limit=0,
             # note living beside its `pc`). Its `type` won't match the folder's kind,
             # and it isn't a world element — skip it so it never becomes a bogus
             # "… Story" push. Untyped legacy notes (no `type`) are still collected.
+            # `organization` is the plugin's own template word for a faction (#1021).
             ntype = map_cmd._scalar(fm, "type")
+            if ntype == "organization":
+                ntype = "faction"
             if ntype and ntype != vkind:
+                print(f"  SKIPPED {os.path.relpath(p, vault)}: type is {ntype!r}, not "
+                      f"{vkind!r} (not a {vkind} note)", file=sys.stderr)
                 continue
             prov = map_cmd._scalar(fm, "provenance")
             if only_provenance and prov not in only_provenance:
