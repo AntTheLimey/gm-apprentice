@@ -533,7 +533,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (closed || !state) return;
     const wait = SHOW.nextGraceMs(state, now(), graceMs);
     if (wait === null) return;
-    regrace = setTimeout(() => { regrace = null; writeRecord(lastWritten || store.get().state); }, Math.ceil(wait) + 20);
+    regrace = setTimeout(() => {
+      regrace = null;
+      if (closed) return;
+      // The newest state is saved first: a picture the GM took down since the last save is still open in the saved one, and
+      // would be credited time it was not up. A save that fails waits: its retry writes the record when it lands.
+      if (store.flushNow() === 'failed') return;
+      writeRecord(lastWritten || store.get().state);
+    }, Math.ceil(wait) + 20);
     if (regrace.unref) regrace.unref();
   }
 
