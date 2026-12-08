@@ -470,7 +470,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // would offer to publish a GM map. Done here, after the maps above are read, so the Plan's own map links still count.
   const notAPlace = (p) => Boolean(p) && (isMap(p) || gmHalves.has(p));
   for (const b of beats) {
-    if (notAPlace(b.place)) { if (!b.placeText) b.placeText = stemOf(b.place); b.place = null; }
+    if (notAPlace(b.place)) { if (!b.placeText) b.placeText = stemOf(b.place); b.place = null; b.placeFrom = null; }
     for (const sp of b.spots || []) if (notAPlace(sp.note)) sp.note = null;
   }
 

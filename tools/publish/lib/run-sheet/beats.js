@@ -12,6 +12,7 @@ const pt = require('./plan-text');
 const fate = require('../fate');
 const { stemOf } = require('./notes');
 const { nameList, gmAliasList } = require('../processor');
+const { placeTitle } = require('./place-name');
 const { beatKeys, itemKeys } = require('./keys');
 const { playAsOf } = require('./people-from-notes');
 const { parseWikilink } = require('../wikilink');
@@ -253,6 +254,18 @@ function readBeats(planBody, index) {
   // `sections[i]` is the `##` title beat i was read under.
   return { beats: ordered, sections: heads.map((h) => h.section), claimed, preamble, warnings };
 
+  // Does `words` name the place: its name, title, an alias or its file's stem as words, whole words, any case?
+  function namesPlace(words, p) {
+    const fm = (index.has(p) && index.read(p).fm) || {};
+    const names = [placeTitle(p, fm), fm.name, ...(Array.isArray(fm.aliases) ? fm.aliases : [fm.aliases]), stemOf(p).replace(/_/g, ' ')]
+      .filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim());
+    return names.some((n) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(words));
+  }
+  function isMapNote(p) { const fm = (index.has(p) && index.read(p).fm) || {}; return String(fm.doc_type || '').toLowerCase() === 'map'; }
+
+  // A place's name by the one rule (place-name.js): its own name, else its file's as words
+  function placeName(p) { const r = index.has(p) ? index.read(p) : null; return placeTitle(p, (r && r.fm) || {}); }
+
   // A file's name as words: underscores spaced, a scene note's Scene_ prefix gone.
   function tidyStem(n) { return String(n || '').replace(/^Scene[_\s]+/i, '').replace(/_/g, ' ').trim(); }
 
@@ -359,8 +372,27 @@ function readBeats(planBody, index) {
         placeFrom = 'place';
         placeText = lm[2].replace(/^[\s,;:.—–-]+/, '').trim();
       } else {
-        place = null;
-        placeFrom = null;
+        // words alone give no place of their own, but (#997, first half) a Plan pointer may still point at one: a link
+        // on any of the Plan's own Place lines wins, else the scene note's place (its Place line's link, then its
+        // `locations:`) when the Plan's words name it. A scene note's own words are never a pointer; a map is never chosen.
+        const planLines = allPlace.filter((l) => l.start >= planStart);
+        const words = placeLines.map((l) => l.value).join('\n\n');
+        const isLoc = (p) => p && typeOf(p) === 'location' && !isMapNote(p);
+        let found = null;
+        let from = null;
+        if (planLines.length) {
+          // a line must start with its link, as plan-check reads it: a link mid-sentence is words
+          found = planLines.map((l) => l.value.match(PLACE_LINK_FIRST)).map((m) => (m ? resolve(linkParts(m[1]).target) : null)).find(isLoc) || null;
+          if (found) from = 'place';
+          else {
+            const cands = allPlace.filter((l) => l.start < planStart).map((l) => l.value.match(PLACE_LINK_FIRST))
+              .map((m) => (m ? resolve(linkParts(m[1]).target) : null)).concat(noteFm ? fmPaths(noteFm.locations) : []);
+            found = cands.find((p) => isLoc(p) && namesPlace(words, p)) || null;
+            if (found) from = 'scene-note';
+          }
+        }
+        place = found;
+        placeFrom = from;
         placeText = placeLines.map((l) => l.value).join('\n\n');
       }
     }
@@ -617,7 +649,7 @@ function readBeats(planBody, index) {
       });
       spots = found.sort((a, b) => a.i - b.i).map((x) => ({ name: x.name, note: x.note, md: x.md || '', people: x.people || [] }));
     } else if (place) {
-      spots = [{ name: stemOf(place), note: place, md: '', people: [] }];
+      spots = [{ name: placeName(place), note: place, md: '', people: [] }];
     }
 
     // Lists and tables.
