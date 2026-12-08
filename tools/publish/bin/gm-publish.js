@@ -33,11 +33,11 @@ Usage:
   gm-apprentice-publish init [target-dir]    Scaffold a new site
   gm-apprentice-publish build [options]      Build the site (--site player|gm)
   gm-apprentice-publish serve [options]      Serve a built site to the home network (--site gm|player)
-  gm-apprentice-publish table <vault> [options]  Run tonight's session from the run sheet (this computer only)
+  gm-apprentice-publish table <vault> [options]  Run tonight's session from the run sheet (this computer, or --lan)
   gm-apprentice-publish inbox <cmd> [args]   Change-request queue (used by the loop)
   gm-apprentice-publish flush [options]      Write players' current KV live-state back into the vault sheets
   gm-apprentice-publish sheet show [options] Print one PC's sheet (--player-safe shows only what players see)
-  gm-apprentice-publish sheet set [options]  Write named vitals (hp=41 hit-dice=1/5) into one PC's sheet
+  gm-apprentice-publish sheet set [options]  Write named vitals (hp=41 hit-dice=1/5) or an award (xp=+300) into one PC's sheet
   gm-apprentice-publish update-pin [options] Repoint this site at the newest installed build tool
   gm-apprentice-publish manifest <cmd>       Compare the publish manifest with the vault, or update it
   gm-apprentice-publish leaks <cmd>          Check the built player site for hidden text (list, check, accept, prune, settle)
@@ -204,13 +204,15 @@ value of the wrong shape, writes nothing. Keys by system:
   D&D 5e     hp, temp, exhaustion (0-6), conditions (comma list, or none),
              inspiration (yes/no), hit-dice (spent or spent/max; a sheet
              with two Hit Dice rows names them hit-dice-d10, hit-dice-d6),
-             death-saves (made/failed)
+             death-saves (made/failed), xp (a number, or +N to add an award)
+  PF2e       xp only (the Stat Sheet's XP row; no live sheet)
   CoC 7e     hp, mp, luck, san, and yes/no: temporary-insanity,
              indefinite-insanity, major-wound, unconscious, dying
   Regency    the CoC keys and rep (Current Reputation)
-  GURPS      hp, fp (the **HP:**/**FP:** lines in Current Status)
+  GURPS      hp, fp (the **HP:**/**FP:** lines in Current Status), cp (the
+             Points Summary's Unspent row, a number or +N to add an award)
 
-Pathfinder and Forged in the Dark have no live sheet to write.
+Forged in the Dark has no live sheet to write, and its XP tracks are the players'.
 
   --dry-run, -n      Print the same lines, write nothing
   --vault <dir>      With --file and --stdin: the note's text comes on stdin and
@@ -557,11 +559,11 @@ One server per site: starting another reports the one already running.
   --help, -h         Show this help
 `,
   table: `
-gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--party <pc>]... [--file-log <json>] [--threads-cmd <json>] [--weapons <file>] [--no-open]
+gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--lan] [--party <pc>]... [--file-log <json>] [--threads-cmd <json>] [--weapons <file>] [--no-open]
 gm-apprentice-publish table <vault> --pick [--json] [--session <name>] [--port <n>]
 
 Runs tonight's session from the run sheet: a live page on this computer only
-(127.0.0.1), with the session's Plan, a record of play kept in
+(127.0.0.1, or the home network with --lan), with the session's Plan, a record of play kept in
 _meta/table/<session>.json, and the Table Log written as play happens. It runs
 until you stop it (Ctrl+C), which saves the state first. A session with no Table
 Log note gets one on the first thing that happens at the table, through the
@@ -577,6 +579,10 @@ first (stopped after 20 s); a flush that fails does not stop the sheet.
                      first one open for play, in story order
   --port <n>         The port on 127.0.0.1 (default 4322). A busy port is an error
                      that names what holds it
+  --lan              Also serve the run sheet to the home network, so another
+                     computer there opens it at the address printed at start
+                     (http://<this machine's address>:<port>/). Anyone on the
+                     network can open it: use it on a network you trust
   --party <pc>       A PC note's vault path; repeat it for each PC. A JSON array
                      of paths, or a .json file holding one, also works
   --file-log <json>  The command that files the session's Table Log, as a JSON
@@ -584,7 +590,9 @@ first (stopped after 20 s); a flush that fails does not stop the sheet.
                      something in it. For a session not filed yet, {"cmd":
                      [...], "takesTitle": true}: it files the session too
   --threads-cmd <json>  The command that prints the vault's open threads as
-                     JSON (gma table passes it), for the Threads section
+                     JSON (gma table passes it), for the Threads section.
+                     Default: gma's own, beside the skills, when the tool
+                     sits in the plugin
   --weapons <file>   The GURPS weapon list the fight's weapon search reads
                      (gma table passes the skills' own copy). Default: the one
                      beside the skills, when the tool sits in the plugin
@@ -1096,7 +1104,7 @@ if (command === 'table') {
   }
   const parsed = parseSubcommandArgs(
     args.slice(2),
-    { '--no-open': 'noOpen', '--pick': 'pick', '--json': 'json' },
+    { '--no-open': 'noOpen', '--pick': 'pick', '--json': 'json', '--lan': 'lan' },
     { '--session': 'session', '--port': 'port', '--file-log': 'fileLog', '--threads-cmd': 'threadsCmd', '--weapons': 'weapons' },
     { '--party': 'party' },
   );
@@ -1133,6 +1141,9 @@ if (command === 'table') {
       console.error('Error: --threads-cmd needs a JSON array of strings (the command that prints the threads as JSON)');
       process.exit(1);
     }
+  } else if (!parsed.flags.pick) {
+    // started without gma (`node bin/gm-publish.js table <vault>`): the threads are still read, by the gma.py beside the tool
+    threadsCmd = require('../lib/run-sheet/table-cli.js').defaultThreadsCmd(vault);
   }
   if (given.error || Number.isNaN(port) || port > 65535) {
     console.error(`Error: ${given.error || '--port needs a whole number from 0 to 65535'}`);
@@ -1147,6 +1158,7 @@ if (command === 'table') {
     party: given.party,
     pick: !!parsed.flags.pick,
     json: !!parsed.flags.json,
+    lan: !!parsed.flags.lan,
     fileLog,
     threadsCmd,
     ...(parsed.flags.weapons ? { weaponsFile: parsed.flags.weapons } : {}),

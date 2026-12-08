@@ -9,6 +9,7 @@ const path = require('node:path');
 const { spawn: nodeSpawn, spawnSync: nodeSpawnSync, execFile } = require('node:child_process');
 const { listSessions, pickSession, stateFileFor, noPlanIdOf } = require('./sessions');
 const { createTableServer, listenLocal } = require('./server');
+const { lanAddresses } = require('./players-door');
 const { lockHolder, inCloudOnly } = require('./store');
 const { siteFileNamedBy } = require('../settings/site-tool');
 const { detectStatusBar, detectInbox } = require('../backend-flags');
@@ -182,12 +183,12 @@ function openBrowser(url, { platform = process.platform, spawn = nodeSpawn } = {
 
 // ---- the port ----
 
-// Binds 127.0.0.1:<port> and lets go at once. Resolves null when free, else the error.
-function checkPort(port) {
+// Binds 127.0.0.1:<port> (with `lan`, every address) and lets go at once. Resolves null when free, else the error.
+function checkPort(port, { lan = false } = {}) {
   return new Promise((resolve) => {
     const s = net.createServer();
     s.once('error', (err) => resolve(err));
-    s.listen(port, '127.0.0.1', () => s.close(() => resolve(null)));
+    s.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => s.close(() => resolve(null)));
   });
 }
 
@@ -221,9 +222,19 @@ function fetchModel(port) {
   });
 }
 
+// The command that prints the vault's open threads when none was handed over (`--threads-cmd`, which `gma table` gives):
+// gma's own `session-context --threads --json`, from the gma.py beside this tool (the plugin's and the repo's layout,
+// tools/publish beside skills/). A copy of the tool on its own has none: null, and the page says the threads could not be
+// read.
+const GMA_BESIDE = path.join(__dirname, '..', '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py');
+function defaultThreadsCmd(vault, { exists = fs.existsSync, platform = process.platform, gma = GMA_BESIDE } = {}) {
+  if (!vault || !exists(gma)) return null;
+  return [platform === 'win32' ? 'python' : 'python3', gma, 'session-context', path.resolve(vault), '--threads', '--json'];
+}
+
 // ---- the command ----
 
-async function runTable({ vault, session, port = DEFAULT_PORT, open = true, party = [], pick = false, json = false, fileLog = null, threadsCmd = null, weaponsFile = null } = {}, deps = {}) {
+async function runTable({ vault, session, port = DEFAULT_PORT, open = true, party = [], pick = false, json = false, fileLog = null, threadsCmd = null, weaponsFile = null, lan = false } = {}, deps = {}) {
   const out = deps.out || ((l) => console.log(l));
   const err = deps.err || ((l) => console.error(l));
   const refuse = (message) => {
@@ -240,7 +251,7 @@ async function runTable({ vault, session, port = DEFAULT_PORT, open = true, part
   const chosen = picked.session;
 
   // The port is checked before anything else is done, so a busy one is refused before `gma table` files a thing.
-  const busy = await checkPort(port);
+  const busy = await (deps.checkPort || checkPort)(port, { lan });
   if (busy) return refuse(await busyMessage(port, busy, deps));
   // One server per session: another one (on another port) would write the same state and Table Log.
   const { file: stateFile, stateId } = stateFileFor(vaultPath, chosen);
@@ -301,13 +312,13 @@ async function runTable({ vault, session, port = DEFAULT_PORT, open = true, part
   if (late) return refuse(lockedMessage(chosen.label, late));
 
   let app;
-  try { app = (deps.createTableServer || createTableServer)({ vaultPath, session: chosen, party, stateFile, stateId, fileLog, threadsCmd, weaponsFile, deps: deps.server }); } catch (e) {
+  try { app = (deps.createTableServer || createTableServer)({ vaultPath, session: chosen, party, stateFile, stateId, fileLog, threadsCmd, weaponsFile, lan, deps: deps.server }); } catch (e) {
     if (e.code === 'LOCKED') return refuse(lockedMessage(chosen.label, e));
     if (e.code === 'IN_CLOUD') return refuse(inCloudMessage(chosen.label, vaultPath, e.file));
     throw e;
   }
   let bound;
-  try { bound = await listenLocal(app.server, port); } catch (e) {
+  try { bound = await listenLocal(app.server, port, { lan }); } catch (e) {
     await app.close();
     return refuse(e.code ? await busyMessage(port, e, deps) : `The run sheet could not start: ${e.message}`);
   }
@@ -321,9 +332,15 @@ async function runTable({ vault, session, port = DEFAULT_PORT, open = true, part
   }
 
   out(`Run sheet for ${chosen.title}: ${url}`);
+  // --lan: the addresses another computer on the home network opens the same page at
+  const lanUrls = lan ? (deps.lanAddresses || lanAddresses)().map((a) => `http://${a}:${bound}/`) : [];
+  if (lan) out(lanUrls.length ? `On another computer on this network: ${lanUrls.join('  ')}` : 'No network address was found on this machine: the sheet opens here only.');
   out('Ctrl+C to stop.');
-  const n = ((model.body.model && model.body.model.warnings) || []).length;
-  if (n > 0) out(`${n} prep note${n === 1 ? '' : 's'} on the page`);
+  // the reader's warnings, one line each, for the apprentice to read and fix before play (spec §5.6)
+  for (const w of (model.body.model && model.body.model.warnings) || []) {
+    const stem = w && w.note ? String(w.note).split(/[\\/]/).pop().replace(/\.md$/i, '') : '';
+    out(`  ⚠ ${stem ? `${stem}: ` : ''}${w && w.text ? w.text : ''}`);
+  }
   if (open) (deps.openBrowser || openBrowser)(url);
 
   const proc = deps.proc || process;
@@ -339,6 +356,7 @@ async function runTable({ vault, session, port = DEFAULT_PORT, open = true, part
   return {
     port: bound,
     url,
+    lanUrls,
     app,
     async close() {
       for (const sig of STOP_SIGNALS) proc.removeListener(sig, onSignal);
@@ -347,4 +365,4 @@ async function runTable({ vault, session, port = DEFAULT_PORT, open = true, part
   };
 }
 
-module.exports = { runTable, runFlushCapped, killTree, whoHolds, openBrowser, parseParty, checkPort, FLUSH_CAP_MS, DEFAULT_PORT, STOP_SIGNALS };
+module.exports = { runTable, defaultThreadsCmd, runFlushCapped, killTree, whoHolds, openBrowser, parseParty, checkPort, FLUSH_CAP_MS, DEFAULT_PORT, STOP_SIGNALS };

@@ -135,6 +135,13 @@ const REGISTRY = [
     left_out: '`#646870`',
   },
 
+  // Flicking isn't an event (one run sheet spec 5.8): the players' screen stays instant, the session record counts what
+  // stayed up this long.
+  {
+    name: 'vault.run_sheet.counts_after_seconds', type: 'number', integer: true, min: 0, max: 60, default: 5, group: 'vault',
+    does: "How long something must stay on the players' screen before the record counts it as shown",
+    left_out: '`5`',
+  },
   // How the run sheet's fight takes damage: the acting panel's Damage / healing controls always; the old type-in box
   // on every row only when this is on (#916).
   {
@@ -142,12 +149,29 @@ const REGISTRY = [
     does: 'Whether each fight row on the run sheet keeps the type-in damage box (`-12`, `9 cut skull`, `f-3`) beside its HP. Off, damage and healing go in the acting panel\'s Damage / healing controls',
     left_out: 'Off',
   },
-  // How the run sheet's middle reads: one long scroll of every section, or only the section picked in the left
-  // rail (#918).
+  // A map the run sheet can show (its Map mode, and over everything on the players' screen): two HTML files in the vault,
+  // the GM's and the players' (map-file.js). Only `players` is needed; without it there is no Map button.
+  { name: 'vault.run_sheet.map', type: 'map', container: true },
   {
-    name: 'vault.run_sheet.one_section', type: 'switch', default: true, group: 'vault',
-    does: 'Whether the run sheet\'s middle shows one section at a time, the one picked in the left rail. Off, it is one long scroll of every section, and the rail jumps within it',
-    left_out: 'On',
+    name: 'vault.run_sheet.map.players', type: 'text', shape: 'a path in the vault, like `_meta/tooling/star-map/star-map-player.html`', group: 'vault',
+    does: "The players' copy of a map the run sheet can show, an HTML file in the vault. Set, the run sheet has a Map button, and the GM can put this file up on the players' screen. It is the only file the players' screen is ever given",
+    left_out: 'No Map button',
+  },
+  {
+    name: 'vault.run_sheet.map.gm', type: 'text', shape: 'a path in the vault, like `_meta/tooling/star-map/star-map.html`', group: 'vault',
+    does: "The GM's own copy of that map (it may hold secrets), shown in the run sheet's Map mode. Never sent to the players' screen",
+    left_out: "The players' copy",
+  },
+  {
+    name: 'vault.run_sheet.map.label', type: 'text', default: 'Map', group: 'vault',
+    does: "The Map button's name on the run sheet, like `Star Map`",
+    left_out: '`Map`',
+  },
+  // Retired with the old run sheet page (one run sheet): the Stage has no sections to show one at a time. The update
+  // takes it out of a vault that still writes it (run-sheet-one-section-retired).
+  {
+    name: 'vault.run_sheet.one_section', type: 'any', retired: true, group: 'vault',
+    retiredSays: 'is no longer used: the run sheet is one page; the update removes it',
   },
 
   // Numbers the vault scripts (not the site build) read

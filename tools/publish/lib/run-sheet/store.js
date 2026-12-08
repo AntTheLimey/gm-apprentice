@@ -21,7 +21,10 @@ const { runCommand } = require('../run-command');
 
 // `filed` ({ index, at }) is set by the server once it has filed a no-Plan session (Task 7): a page's PUT never changes
 // it, and once it is set the PUT never changes the session's `title` either (renaming a filed note is wrap-up's).
-const SERVER_KEYS = ['recordHash', 'filed'];
+// `aliveAt` is the server's own stamp of its last state write (every Table Log rewrite is followed by one, with its
+// recordHash): after a crash the grace clocks' open spans end there (show.js resumeUp), never at a file's time.
+// `handedEver`: the handouts the record has listed as seen past grace (final review, Important 3), kept as they were seen.
+const SERVER_KEYS = ['recordHash', 'filed', 'aliveAt', 'handedEver'];
 const REV_GAP = 1000;
 const LOCK_FRESH_MS = 60 * 1000;
 const SF_DATALESS = 0x40000000;
@@ -81,6 +84,23 @@ function inCloudOnly(file, { fs = nodeFs, platform = process.platform, flagsOf =
 // A file-name-safe UTC stamp: 2026-11-20T21-05-03Z.
 const stampOf = (d) => d.toISOString().replace(/\.\d+Z$/, 'Z').replace(/:/g, '-');
 
+// Each action reduced on its own, on the newest state, stamped `at` (its own valid time not in the future, else now) and
+// with the time it reached the server; one that throws is skipped and named in `rejected`. `apply` and `preview` share it.
+function reduceAll(start, actions, reduce, clock) {
+  let s = start;
+  const rejected = [];
+  for (const action of actions) {
+    const mine = action && typeof action === 'object' ? action.at : null;
+    const ms = typeof mine === 'string' && /^\d{4}-\d\d-\d\dT/.test(mine) ? Date.parse(mine) : NaN;
+    const t = clock();
+    const at = Number.isFinite(ms) && ms <= t.getTime() ? new Date(ms).toISOString() : t.toISOString();
+    try { s = reduce(s, action, at, t.toISOString()); } catch (err) {
+      rejected.push({ id: action && action.id != null ? action.id : null, type: action && action.type != null ? action.type : null, error: String((err && err.message) || err).split('\n')[0], ...(err && typeof err.say === 'string' && err.say ? { say: err.say } : {}) });
+    }
+  }
+  return { s, rejected };
+}
+
 function createStore({
   file, stateId, delayMs = 1000, retryMs = [1000, 2000, 5000], fs = nodeFs,
   onSaved = () => {}, onFailed = () => {}, onWrite = () => {}, fresh = () => ({}), now = () => new Date(),
@@ -115,6 +135,8 @@ function createStore({
   // state again (the server's recordHash), 'failed' when the write did not land (a retry is scheduled).
   function writeNow() {
     if (!dirty) return 'clean';
+    // the server is alive as it writes: stamped on the state itself, never a change of its own (no rev, no new write)
+    cur = { ...cur, aliveAt: now().toISOString() };
     const snapshot = cur;
     const text = `${JSON.stringify(snapshot, null, 1)}\n`;
     try {
@@ -234,12 +256,15 @@ function createStore({
       rev++;
       cur = own(whole, rev, prev.recordHash);
       if (Object.prototype.hasOwnProperty.call(prev, 'filed')) cur.filed = prev.filed; else delete cur.filed;
+      if (Object.prototype.hasOwnProperty.call(prev, 'aliveAt')) cur.aliveAt = prev.aliveAt; else delete cur.aliveAt;
+      if (Object.prototype.hasOwnProperty.call(prev, 'handedEver')) cur.handedEver = prev.handedEver;
       if (prev.filed && Object.prototype.hasOwnProperty.call(prev, 'title')) cur.title = prev.title;
       changed();
       return { rev };
     },
     // Reduces each action on its own, on the newest state, stamping `at` (the action's own valid time not
-    // in the future, else `now`). One that throws is skipped and named in `rejected`. `rev` bumps once
+    // in the future, else `now`); `now` goes too, as the time it reached the server (the grace time's clock: the players
+    // see what the server holds, never a page's clicks in between). One that throws is skipped and named in `rejected`. `rev` bumps once
     // when anything changed. `base` is not asked for: actions land on whatever the store holds, and an
     // action id already applied changes nothing (5b decision 25).
     apply({ stateId: theirs, actions, reduce, upgrade: up = upgrade, fresh: fr = fresh, now: clock = now } = {}) {
@@ -248,22 +273,23 @@ function createStore({
       if (!Array.isArray(actions)) throw new TypeError('actions must be an array');
       if (typeof reduce !== 'function') throw new TypeError('apply needs a reduce');
       const start = up(cur, fr());
-      let s = start;
-      const rejected = [];
-      for (const action of actions) {
-        const own = action && typeof action === 'object' ? action.at : null;
-        const ms = typeof own === 'string' && /^\d{4}-\d\d-\d\dT/.test(own) ? Date.parse(own) : NaN;
-        const t = clock();
-        const at = Number.isFinite(ms) && ms <= t.getTime() ? new Date(ms).toISOString() : t.toISOString();
-        try { s = reduce(s, action, at); } catch (err) {
-          rejected.push({ id: action && action.id != null ? action.id : null, type: action && action.type != null ? action.type : null, error: String((err && err.message) || err).split('\n')[0] });
-        }
-      }
+      const { s, rejected } = reduceAll(start, actions, reduce, clock);
       if (s === start) return { rev, state: cur, rejected };
       rev++;
       cur = own(s, rev, cur.recordHash);
       changed();
       return { rev, state: cur, rejected };
+    },
+    // What `apply` would make of these actions, by the same steps, kept nowhere: the state is not changed, nothing is
+    // written and `rev` stays. The Stage's preview of a scene before ▶ (/api/stage/asif) asks it.
+    preview({ stateId: theirs, actions, reduce, upgrade: up = upgrade, fresh: fr = fresh, now: clock = now } = {}) {
+      ensure();
+      if (theirs !== stateId) return { conflict: 'session', rev };
+      if (!Array.isArray(actions)) throw new TypeError('actions must be an array');
+      if (typeof reduce !== 'function') throw new TypeError('preview needs a reduce');
+      const start = up(cur, fr());
+      const { s, rejected } = reduceAll(start, actions, reduce, clock);
+      return { rev, state: s === start ? cur : own(s, rev, cur.recordHash), rejected };
     },
     // Server-owned keys only (`recordHash`, `filed`); no rev bump, but a write is scheduled so a kill before the
     // next click cannot leave a stale recordHash on disk.

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>GM map</title>
+<style>html,body{margin:0;height:100%;background:#012;color:#9cf;font:14px monospace}#pan{position:absolute;left:0;top:0;width:60%;height:100%;background:none;border:0;color:inherit;cursor:pointer}#side{position:absolute;right:0;top:0;width:40%;height:100%}#side button,#side a{display:block;margin:6px;color:#9cf}</style>
+</head>
+<body data-map="gm">
+<!-- a tiny stand-in for the star map's window.__map: a camera, OrbitControls-like controls, sector and system modes, a
+     right-hand panel drawn by onPick (kicker + h2, as the star map's), the crew's ship and its "◆" button (goCrew) -->
+<button id="pan" type="button">GM map</button>
+<div id="side">
+  <div id="picks"><button id="findcrew" type="button">◆ Albatross</button><button type="button" data-ent="Vega">Vega</button><button type="button" data-ent="Secret Base">Secret Base</button><button type="button" data-ent="Nowhere">Nowhere</button><button type="button" data-ship="Ghost Ship">Ghost Ship</button><button type="button" data-fly="Secret Base">Fly to Secret Base</button></div>
+  <div id="panel"></div>
+  <div id="help">Drag to orbit</div>
+  <div id="controls"><select id="skin"><option value="holo">Holo</option><option value="chart">Chart</option></select><input id="fogOn" type="checkbox" checked><input id="speed" type="range" min="-2" max="3" step="1" value="0"><button id="lock" type="button">Keeper</button></div>
+</div>
+<script>
+(function () {
+  const D = {"player": false, "systems": ["Sol", "Vega", "Secret Base"], "ships": [{"id": 7, "name": "The Albatross", "f": "crew", "sys": "Vega"}, {"id": 9, "name": "Ghost Ship", "f": "pirate", "sys": "Secret Base"}], "files": {"Vega": "Locations/The Gate", "Nowhere": "Locations/Not A Note"}};
+  const SYS = new Set(D.systems);
+  const v3 = (x, y, z) => ({ x, y, z, set(a, b, c) { this.x = a; this.y = b; this.z = c; return this; } });
+  const camera = { position: v3(0, 12, 18), fov: 50, updateProjectionMatrix() {} };
+  const controls = { target: v3(0, 0, 0), updates: 0, enabled: true, update() { this.updates++; } };
+  const ships = D.ships.map((s) => ({ ...s, pos: v3(0, 0, 0) }));
+  let mode = 'sector';
+  let current = null;
+  const picks = [];
+  let crewGo = 0;
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const show = () => { document.getElementById('pan').textContent = 'GM map ' + mode + ' ' + (current || '-') + ' ' + camera.position.x; };
+  function panel(ref) {
+    const P = document.getElementById('panel');
+    if (!ref) { P.innerHTML = '<div class="kicker">Sector · Test Worlds</div><h2>Test Sector</h2>'; return; }
+    if (ref.type === 'ship') { const s = ships.find((x) => x.id === ref.id); P.innerHTML = `<div class="kicker">${esc(s.f)}</div><h2>${esc(s.name)}</h2>`; return; }
+    if (ref.type === 'route') { P.innerHTML = `<div class="kicker">Hyperspace lane</div><h2>${esc(ref.name)}</h2>`; return; }
+    const file = D.files[ref.name];
+    P.innerHTML = `<div class="kicker">Place</div><h2>${esc(ref.name)}</h2>` + (file && !D.player ? `<a class="btn" id="open-${esc(ref.name.replace(/\W/g, ''))}" href="obsidian://open?vault=test&file=${encodeURIComponent(file)}">Open note ↗</a>` : '');
+  }
+  function onPick(ref) { picks.push(ref); panel(ref); }
+  async function enterSystem(name) { if (!SYS.has(name)) return; mode = 'system'; current = name; panel({ type: 'ent', name }); show(); }
+  async function toSector() { mode = 'sector'; current = null; panel(null); show(); }
+  async function goCrew() { crewGo++; const s = ships.find((x) => x.f === 'crew'); await enterSystem(s.sys); onPick({ type: 'ship', id: s.id }); }
+  // a flight the GM cannot steer (the star map's flyTo): controls off, the camera on its way, then into the system
+  async function flyInto(name) {
+    controls.enabled = false;
+    for (let i = 1; i <= 5; i++) { camera.position.x = 100 + i; await new Promise((r) => setTimeout(r, 120)); }
+    await enterSystem(name);
+    camera.position.x = 200;
+    await new Promise((r) => setTimeout(r, 300));
+    controls.enabled = true;
+  }
+  // the display settings, as the star map keeps them (each control's own event), and the timeline's step
+  const looks = [];
+  document.getElementById('skin').addEventListener('change', (e) => looks.push('skin:' + e.target.value));
+  document.getElementById('fogOn').addEventListener('change', (e) => looks.push('fog:' + e.target.checked));
+  document.getElementById('speed').addEventListener('input', (e) => looks.push('speed:' + e.target.value));
+  let HZ = Infinity;
+  const setHorizon = (n) => { HZ = n == null ? Infinity : n; looks.push('hz:' + n); };
+  document.getElementById('controls').addEventListener('dblclick', () => setHorizon(HZ === Infinity ? 3 : null));
+  window.__map = { looks, setHorizon, horizon: () => HZ, camera, controls, ships, onPick, mode: () => mode, current: () => current, enterSystem, toSector, picks, crewGo: () => crewGo };
+  // a click pans the camera one step along x, as a drag would (the tests' real input)
+  document.getElementById('pan').addEventListener('click', () => { camera.position.x += 1; controls.target.x += 1; controls.update(); show(); });
+  document.getElementById('picks').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'findcrew') goCrew();
+    else if (b.dataset.fly) flyInto(b.dataset.fly);
+    else if (b.dataset.ship) onPick({ type: 'ship', id: ships.find((x) => x.name === b.dataset.ship).id });
+    else if (b.dataset.ent) onPick({ type: 'ent', name: b.dataset.ent });
+  });
+  panel(null);
+  show();
+}());
+</script>
+</body>
+</html>

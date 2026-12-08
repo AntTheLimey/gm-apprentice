@@ -127,6 +127,15 @@ class TableTests(_Fakes):
         self.assertEqual(self.calls[0][1][-2:], ["--session", "Session 04"])
         self.assertEqual(self.calls[1][1][2:4], ["--session", INDEX])
 
+    def test_lan_goes_to_the_pick_and_the_serve(self):
+        # the port is checked on every address, and the sheet served there, so a co-GM's computer opens it
+        self.run_gma(["table", "V", "--lan"])
+        self.assertIn("--lan", self.calls[0][1])
+        self.assertIn("--lan", self.calls[1][1])
+        self.calls.clear()
+        self.run_gma(["table", "V"])
+        self.assertNotIn("--lan", self.calls[0][1] + self.calls[1][1])
+
     def test_table_with_a_table_log_passes_no_filing_command(self):
         self.pick = _done({**PICK_OK, "tableLog": "Chapter 1/Session 04 - Table Log.md"})
         code, out, _ = self.run_gma(["table", "V"])

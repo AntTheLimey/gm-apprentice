@@ -121,11 +121,14 @@ describe('showing things to the players', () => {
 
   // Session 17 changed this on purpose: a panel PCs stand at comes off the players' screen too, emptied (Ant: "If the
   // panel is removed, everything on it is removed too")
-  it('closePanel takes a panel off, with PCs there too and everything on it; never while the fight shows on it', () => {
+  // decision 2 (the GM, 2026-12-04, off means off) reversed "never while the fight shows on it": the fight's panel comes
+  // off too, and the fight runs on
+  it('closePanel takes a panel off, with PCs there too and everything on it; the fight\'s panel too (off means off)', () => {
     let s = act(move(fresh(), ADA, HUB, SPOT2), { type: 'openPanel', group: FIGHT.key });
     s = act(s, { type: 'show', group: FIGHT.key, note: GILT, on: true });
     let t = act(s, { type: 'closePanel', group: FIGHT.key });
-    assert.equal(t.panels[FIGHT.key], undefined, 'gone with its people');
+    // fix wave FQ (Sol review C1): the entry is kept, down and bare, counting its take-down, never deleted
+    assert.deepEqual(t.panels[FIGHT.key], { people: [], backdrop: null, placeOff: false, downs: 1 }, 'down with its people gone');
     assert.equal(Show.groupsOf(model, t, { open: true }).length, 1);
     t = act(move(s, BEN, FIGHT), { type: 'closePanel', group: FIGHT.key });
     assert.equal(t.panels[FIGHT.key].hidden, true, 'Ben stands there: the panel comes off all the same');
@@ -133,7 +136,9 @@ describe('showing things to the players', () => {
     t = fightAt(s, FIGHT);
     const f = RS.reduce(t, { id: `a${++n}`, type: 'fightJoin', fight: t.fight.id, rows: [], tick: [], groups: [FIGHT.key] }, now());
     const u = act(f, { type: 'closePanel', group: FIGHT.key });
-    assert.equal(u.panels[FIGHT.key].open, true, 'the fight shows on it: it stays');
+    assert.equal(u.panels[FIGHT.key].open, undefined, 'the fight shows on it: it comes off all the same');
+    assert.ok(!Show.visibleGroups(model, u, { fightGroupKeys: M.fightGroupKeys }).groups.some((g) => g.key === FIGHT.key), 'and the players do not see it');
+    assert.ok(u.fight && u.fight.id === f.fight.id, 'the fight keeps running');
   });
 
   it('panelPart (Ant, 2026-12-02): PCs, NPCs or All off on a panel hide that part from the players and keep it; on puts it back', () => {
@@ -335,24 +340,28 @@ describe('showing things to the players', () => {
     assert.equal((s.shownEver || {})['_attachments/camp.jpg'], undefined);
   });
 
-  it('Hide takes a beat off: nobody there, the panel goes; PCs there keep theirs, bare; never while the fight shows on it', () => {
+  // decision 2 (off means off) reversed "never while the fight shows on it"
+  it('Hide takes a beat off: nobody there, the panel goes; PCs there keep theirs, bare; the fight\'s too (off means off)', () => {
     const up = (s) => Show.groupsOf(model, s, { open: true }).map((g) => g.key);
     let s = act(fresh(), { type: 'showBeat', group: FIGHT.key, people: [GILT], place: GATE });
     s = act(s, { type: 'hideBeat', group: FIGHT.key });
     assert.deepEqual(up(s), []);
-    assert.equal(s.panels[FIGHT.key], undefined);
+    // fix wave FQ (Sol review C1): kept, down and bare, its take-down counted
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: false, downs: 1 });
     s = move(fresh(), BEN, FIGHT);
     s = act(s, { type: 'showBeat', group: FIGHT.key, people: [GILT], place: GATE });
     s = act(s, { type: 'hideBeat', group: FIGHT.key });
     // Ant, Session 17: with PCs there, Hide takes the panel off too; it is listed (hidden) to bring back
     assert.deepEqual(up(s), [FIGHT.key]);
     assert.deepEqual(Show.groupsOf(model, s, { open: true }).map((g) => g.hidden), [true]);
-    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true, hidden: true });
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true, hidden: true, downs: 1 });
     // a PC moving in brings it back
     s = move(s, ADA, FIGHT);
     assert.equal(s.panels[FIGHT.key].hidden, undefined);
     const f = fightAt(act(move(fresh(), BEN, FIGHT), { type: 'show', group: FIGHT.key, note: GILT, on: true }), FIGHT);
-    assert.deepEqual(act(f, { type: 'hideBeat', group: FIGHT.key }).panels[FIGHT.key].people, [GILT]);
+    const h = act(f, { type: 'hideBeat', group: FIGHT.key });
+    assert.deepEqual(h.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true, hidden: true, downs: 1 }, 'the fight\'s panel comes off, bare (its take-down counted, fix wave FQ)');
+    assert.ok(h.fight && h.fight.id === f.fight.id, 'the fight keeps running');
   });
 
   // Ant, Session 17: the panel list's ✕ took nothing off while PCs stood there
@@ -390,20 +399,25 @@ describe('showing things to the players', () => {
     assert.deepEqual(t.panels[FIGHT.key].people, []);
   });
 
-  it('✕ leaves a panel a ticked PC of the running fight stands at', () => {
+  // decision 2 (off means off) reversed "✕ leaves a panel a ticked PC of the running fight stands at"
+  it('✕ takes off a panel a ticked PC of the running fight stands at (off means off)', () => {
     let f = fightAt(move(fresh(), BEN, FIGHT), FIGHT);
     f = move(f, BEN, HUB, SPOT1);
     f = act(f, { type: 'show', group: SPOT1, note: GILT, on: true });
-    assert.deepEqual(act(f, { type: 'closePanel', group: SPOT1 }).panels[SPOT1].people, [GILT]);
+    const t = act(f, { type: 'closePanel', group: SPOT1 });
+    assert.deepEqual(t.panels[SPOT1], { people: [], backdrop: null, placeOff: true, open: false, hidden: true, downs: 1 });
+    assert.ok(!Show.visibleGroups(model, t, { fightGroupKeys: M.fightGroupKeys }).groups.some((g) => g.key === SPOT1), 'the players see it no more');
+    assert.ok(t.fight, 'the fight keeps running');
   });
 
   // Codex's review: a beat whose place showed by default had no panel saved, so Hide did nothing; a PC in the fight
   // who moved on carries the order to the new panel, which Hide must leave alone
-  it('Hide with PCs there and no panel saved yet takes the place off; Hide leaves a panel a fighting PC stands at', () => {
+  // its second half (Hide leaves a panel a fighting PC stands at) reversed by decision 2, off means off
+  it('Hide with PCs there and no panel saved yet takes the place off; Hide takes off a panel a fighting PC stands at too', () => {
     let s = move(fresh(), BEN, FIGHT);
     assert.equal((s.panels || {})[FIGHT.key], undefined);
     s = act(s, { type: 'hideBeat', group: FIGHT.key });
-    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true, hidden: true });
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: true, hidden: true, downs: 1 });
     // Show brings the place back whatever Hide left
     s = act(s, { type: 'showBeat', group: FIGHT.key, people: [] });
     assert.equal(s.panels[FIGHT.key].placeOff, false);
@@ -411,6 +425,319 @@ describe('showing things to the players', () => {
     let f = fightAt(move(fresh(), BEN, FIGHT), FIGHT);
     f = move(f, BEN, HUB, SPOT1);
     f = act(f, { type: 'show', group: SPOT1, note: GILT, on: true });
-    assert.deepEqual(act(f, { type: 'hideBeat', group: SPOT1 }).panels[SPOT1].people, [GILT]);
+    const h = act(f, { type: 'hideBeat', group: SPOT1 });
+    assert.deepEqual(h.panels[SPOT1], { people: [], backdrop: null, placeOff: true, hidden: true, downs: 1 });
+    assert.ok(h.fight, 'the fight keeps running');
+  });
+});
+
+describe('panelPeople', () => {
+  const { panelPeople } = require('../lib/run-sheet/web/show');
+  it('is who the players see: none off the screen or with NPCs off', () => {
+    assert.deepEqual(panelPeople({ people: ['a', 'b'] }), ['a', 'b']);
+    assert.deepEqual(panelPeople({ people: ['a'], npcsOff: true }), []);
+    assert.deepEqual(panelPeople({ people: ['a'], allOff: true }), []);
+    assert.deepEqual(panelPeople({ people: ['a'], hidden: true }), []);
+    assert.deepEqual(panelPeople(null), []);
+  });
+});
+
+describe('panelShows', () => {
+  const { panelShows } = require('../lib/run-sheet/web/show');
+  it('says what the players see of a panel, as players.js applies it', () => {
+    assert.deepEqual(panelShows({}), { pcs: true, npcs: true });
+    assert.deepEqual(panelShows({ pcsOff: true }), { pcs: false, npcs: true });
+    assert.deepEqual(panelShows({ npcsOff: true }), { pcs: true, npcs: false });
+    assert.deepEqual(panelShows({ allOff: true }), { pcs: false, npcs: false });
+    assert.deepEqual(panelShows({ hidden: true }), { pcs: false, npcs: false });
+    assert.deepEqual(panelShows(null), { pcs: false, npcs: false });
+  });
+});
+
+// Off means off (the GM, 2026-12-04, decision 2): a running fight never puts up, keeps up or un-hides a panel the GM
+// switched off; the players' view (forPlayers, /api/players/view) leaves it out, and the fight runs on, GM side.
+describe('off means off: a running fight and the panels the GM took down', () => {
+  const { forPlayers } = require('../lib/run-sheet/players');
+  const fgk = { fightGroupKeys: M.fightGroupKeys };
+  const tick = (s, note) => RS.reduce(s, { id: `a${++n}`, type: 'fightJoin', fight: s.fight.id, rows: [], tick: s.fight.rows.filter((r) => r.note === note).map((r) => r.id), groups: [] }, now());
+
+  it('the fight\'s panel taken down mid-fight: the players\' view shows no panel for it; ▶ again brings it back with the order', () => {
+    let s = fightAt(move(move(fresh(), BEN, FIGHT), ADA, FIGHT), FIGHT);
+    assert.equal(forPlayers(model, s, {}).panels.length, 1);
+    assert.ok(forPlayers(model, s, {}).panels[0].order, 'the order is up');
+    for (const down of [{ type: 'closePanel', group: FIGHT.key }, { type: 'hideBeat', group: FIGHT.key }, { type: 'panelPart', group: FIGHT.key, part: 'all', on: false }]) {
+      const t = act(s, down);
+      assert.deepEqual(forPlayers(model, t, {}).panels, [], `${down.type}: no panel for it`);
+      assert.ok(t.fight && t.fight.id === s.fight.id, `${down.type}: the fight keeps running`);
+    }
+    s = act(s, { type: 'closePanel', group: FIGHT.key });
+    s = act(s, { type: 'openPanel', group: FIGHT.key });
+    const v = forPlayers(model, s, {});
+    assert.equal(v.panels.length, 1);
+    assert.ok(v.panels[0].order, 'back up, the order rides on it again');
+  });
+
+  // the reverse case (Session 17: the old override un-hid the PCs' stale Saturday-night spots)
+  it('a PC on a panel the GM hid never reaches the players\' view through a fight, ticked in or not', () => {
+    let s = move(move(fresh(), BEN, FIGHT), ADA, HUB, SPOT1);
+    s = act(s, { type: 'hideBeat', group: SPOT1 });
+    s = fightAt(s, FIGHT);
+    s = tick(s, ADA);
+    assert.equal(s.fight.rows.find((r) => r.note === ADA).in, true, 'Ada is ticked into the fight');
+    assert.ok(M.fightGroupKeys(s.fight, Show.groupsOf(model, s, { open: true })).includes(SPOT1), 'her spot is one of the fight\'s groups');
+    const v = forPlayers(model, s, {});
+    assert.deepEqual(v.panels.length, 1, 'only the fight\'s panel that is up');
+    assert.ok(v.panels.every((p) => !p.pcs.some((x) => /Ada/.test(JSON.stringify(x)))), 'no panel shows Ada\'s face');
+    assert.equal(s.panels[SPOT1].hidden, true, 'her spot stays hidden');
+    assert.ok(!Show.visibleGroups(model, s, fgk).groups.some((g) => g.key === SPOT1));
+    assert.ok(!Show.visibleGroups(model, s, fgk).fightGroups.includes(SPOT1), 'the order never rides on it');
+    // All off the same
+    let t = move(move(fresh(), BEN, FIGHT), ADA, HUB, SPOT1);
+    t = act(t, { type: 'panelPart', group: SPOT1, part: 'all', on: false });
+    t = tick(fightAt(t, FIGHT), ADA);
+    assert.equal(forPlayers(model, t, {}).panels.length, 1);
+    assert.equal(t.panels[SPOT1].allOff, true, 'All off is kept');
+  });
+});
+
+// Stranded PCs (decision 6): ticked into the running fight, standing on no panel the players can see.
+describe('strandedPcs', () => {
+  const { forPlayers } = require('../lib/run-sheet/players');
+  const fgk = { fightGroupKeys: M.fightGroupKeys };
+  const tick = (s, note) => RS.reduce(s, { id: `a${++n}`, type: 'fightJoin', fight: s.fight.id, rows: [], tick: s.fight.rows.filter((r) => r.note === note).map((r) => r.id), groups: [] }, now());
+  // both PCs fight at FIGHT, whose panel the GM keeps open; then both walk to SPOT1, which he hides
+  function bothAway() {
+    let s = fightAt(move(move(fresh(), BEN, FIGHT), ADA, FIGHT), FIGHT);
+    s = act(s, { type: 'openPanel', group: FIGHT.key });
+    s = move(move(s, ADA, HUB, SPOT1), BEN, HUB, SPOT1);
+    return act(s, { type: 'hideBeat', group: SPOT1 });
+  }
+
+  it('no fight, or every ticked PC on a panel that is up: nobody', () => {
+    assert.deepEqual(Show.strandedPcs(model, move(fresh(), BEN, FIGHT), fgk).pcs, []);
+    const s = fightAt(move(move(fresh(), BEN, FIGHT), ADA, FIGHT), FIGHT);
+    const r = Show.strandedPcs(model, s, fgk);
+    assert.deepEqual([r.pcs, r.target, r.move('x')], [[], null, null]);
+  });
+
+  it('a ticked PC at a taken-down spot is stranded, with where she stands; the fight\'s panel that is up is the target', () => {
+    let s = move(move(fresh(), BEN, FIGHT), ADA, HUB, SPOT1);
+    s = act(s, { type: 'hideBeat', group: SPOT1 });
+    s = tick(fightAt(s, FIGHT), ADA);
+    const r = Show.strandedPcs(model, s, fgk);
+    assert.deepEqual(r.pcs, [{ note: ADA, at: SPOT1 }], 'Ada, not Ben');
+    assert.deepEqual(r.target, { key: FIGHT.key, beat: FIGHT.key, spot: null });
+    // a PC benched (not ticked) is no one's business
+    const benched = RS.reduce(s, { id: `a${++n}`, type: 'fightTick', fight: s.fight.id, row: s.fight.rows.find((x) => x.note === ADA).id, in: false }, now());
+    assert.equal(benched.fight.rows.find((x) => x.note === ADA).in, false);
+    assert.deepEqual(Show.strandedPcs(model, benched, fgk).pcs, []);
+  });
+
+  it('every one of the fight\'s groups down: the PCs are listed, with no target and no move', () => {
+    const s = act(bothAway(), { type: 'closePanel', group: FIGHT.key });
+    const r = Show.strandedPcs(model, s, fgk);
+    assert.deepEqual(r.pcs.map((x) => x.note).sort(), [ADA, BEN].sort());
+    assert.ok(r.pcs.every((x) => x.at === SPOT1));
+    assert.equal(r.target, null);
+    assert.equal(r.move('The fight'), null);
+  });
+
+  it('the move is moveAll to the fight\'s panel: the players then see one panel, every PC and the order', () => {
+    const s = bothAway();
+    const before = forPlayers(model, s, {});
+    assert.equal(before.panels.length, 1, 'the fight\'s panel alone');
+    assert.deepEqual(before.panels[0].pcs, [], 'and nobody on it');
+    const r = Show.strandedPcs(model, s, fgk);
+    assert.deepEqual(r.pcs.map((x) => x.note).sort(), [ADA, BEN].sort());
+    const a = r.move(FIGHT.title);
+    // `ifUp` (Sol review, Critical 2): the reducer moves them only while that panel is still up
+    assert.deepEqual(a, { type: 'moveAll', pcs: r.pcs.map((x) => x.note), companions: [], to: { beat: FIGHT.key, spot: null, title: FIGHT.title }, ifUp: FIGHT.key, ifUpSpots: (FIGHT.spots || []).map((x) => x.key) });
+    const t = act(s, a);
+    const v = forPlayers(model, t, {});
+    assert.equal(v.panels.length, 1, 'one panel');
+    assert.equal(v.panels[0].pcs.length, 2, 'all PCs on it');
+    assert.ok(v.panels[0].order, 'with the order');
+    assert.deepEqual(Show.strandedPcs(model, t, fgk).pcs, [], 'nobody stranded now');
+  });
+
+  // fix wave FQ (Sol review I2): a hub cut down to one place keeps Ada's old spot key; the players' screen has her on the
+  // beat's panel, and the Move to it is allowed by the same rule (show.js standsAt)
+  it('a beat of one place: a PC standing there by an old spot key holds its panel up for the Move', () => {
+    const one = JSON.parse(JSON.stringify(model));
+    const hub = one.beats.find((b) => b.key === HUB.key);
+    hub.spots = [hub.spots[0]];
+    let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT1, title: HUB.title } });
+    const id = `f${++n}`;
+    const b = M.rowsForFight({ model: one, derived: RS.derive(one, s), state: s, beatKey: HUB.key, idBase: id });
+    s = RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: HUB.key, scenePrint: require('../lib/run-sheet/web/stage-state').seenPrint(s, HUB.key), title: 'Chapel', groups: [HUB.key], rows: b.rows, thresholds: [] }, now());
+    s = tick(s, BEN);
+    assert.deepEqual(forPlayers(one, s, {}).panels.map((p) => p.pcs.length), [1], 'the players see Ada on the beat\'s panel');
+    const r = Show.strandedPcs(one, s, fgk);
+    assert.deepEqual(r.pcs.map((x) => x.note), [BEN]);
+    assert.equal(r.target.key, HUB.key);
+    const a = r.move('Chapel');
+    assert.deepEqual(a.ifUpSpots, [SPOT1]);
+    const t = act(s, a);
+    assert.equal(t.positions[BEN].beat, HUB.key, 'Ben moves there');
+    // and taken down, it is refused all the same
+    assert.throws(() => act(act(s, { type: 'closePanel', group: HUB.key }), a), (err) => /taken down/.test(err.say));
+  });
+
+  // Sol review, Critical 2: the Move drawn in one tab, the fight's panel taken down in another, then the Move clicked
+  it('a Move whose panel was taken down since is refused with a reason: nobody moves, nothing comes back up', () => {
+    const s = bothAway();
+    const a = Show.strandedPcs(model, s, fgk).move(FIGHT.title);
+    for (const down of [{ type: 'closePanel', group: FIGHT.key }, { type: 'hideBeat', group: FIGHT.key }, { type: 'panelPart', group: FIGHT.key, part: 'all', on: false }]) {
+      const t = act(s, down);
+      assert.throws(() => act(t, a), (err) => /taken down/.test(err.say), `${down.type}: refused, with words for the GM`);
+      assert.deepEqual(forPlayers(model, t, {}).panels.length, 0, `${down.type}: the players see no panel`);
+    }
+    // still up: the move lands
+    assert.equal(act(s, a).positions[ADA].beat, FIGHT.key);
+  });
+});
+
+// Sol review, Critical 1: Fight where nobody stands puts the scene's place up in the same step as the start, never after.
+describe('a fight\'s own panel is part of its start', () => {
+  const start = (s, extra) => {
+    const id = `f${++n}`;
+    const b = M.rowsForFight({ model, derived: RS.derive(model, s), state: s, beatKey: null, at: SPOT1, idBase: id });
+    for (const r of b.rows) r.in = false;
+    // `scenePrint`: who could be seen at the scene the page built its fight from, as both pages send it (fix wave FG)
+    const scenePrint = require('../lib/run-sheet/web/stage-state').seenPrint(s, SPOT1);
+    return RS.reduce(s, { id, type: 'fightStart', beat: HUB.key, scene: SPOT1, scenePrint, title: 'Fire', groups: [SPOT1], rows: b.rows, thresholds: [], panel: { group: SPOT1, place: GATE }, ...extra }, now());
+  };
+
+  it('an accepted start puts the place up as its own panel', () => {
+    const s = start(fresh());
+    assert.ok(s.fight);
+    assert.equal(s.panels[SPOT1].open, true);
+    assert.ok(s.shownEver[GATE], 'the place is seen');
+  });
+
+  it('a start that loses the race (a fight runs already) puts nothing up', () => {
+    const s = fightAt(move(fresh(), BEN, FIGHT), FIGHT);
+    const t = start(s);
+    assert.equal(t.fight.id, s.fight.id, 'the first fight stays');
+    assert.equal(t.panels[SPOT1], undefined, 'no panel from the losing start');
+  });
+
+  it('a panel switched off (hidden, All off) stays off; one up already is left as it is', () => {
+    let s = act(fresh(), { type: 'openPanel', group: SPOT1 });
+    s = act(s, { type: 'panelPart', group: SPOT1, part: 'all', on: false });
+    let t = start(s);
+    assert.ok(t.fight);
+    assert.equal(t.panels[SPOT1].allOff, true, 'All off is kept');
+    s = move(fresh(), ADA, HUB, SPOT1);
+    s = act(s, { type: 'hideBeat', group: SPOT1 });
+    t = start(s);
+    assert.equal(t.panels[SPOT1].hidden, true, 'hidden is kept');
+    s = act(act(fresh(), { type: 'openPanel', group: SPOT1 }), { type: 'placeOff', group: SPOT1, on: true });
+    t = start(s);
+    assert.equal(t.panels[SPOT1].placeOff, true, 'a panel up already keeps its switches');
+  });
+
+  // fix wave FQ (Sol review C1): a stale tab (it never saw the panel) starts a fight there after another tab put it up and
+  // took it down: the take-down left a trace, so the start puts nothing up; a page that saw the take-down still can
+  it('a panel taken down since the page last saw it stays down; one the page saw down comes up', () => {
+    const { forPlayers } = require('../lib/run-sheet/players');
+    for (const down of ['closePanel', 'hideBeat']) {
+      const s = act(act(fresh(), { type: 'openPanel', group: SPOT1 }), { type: down, group: SPOT1 });
+      assert.equal(Show.downsOf(s.panels[SPOT1]), 1, `${down}: the take-down is counted`);
+      // every reader still reads it as down
+      assert.equal(Show.groupsOf(model, s, { open: true }).length, 0, `${down}: no group`);
+      assert.equal(forPlayers(model, s, {}).panels.length, 0, `${down}: the players see nothing`);
+      assert.equal(Show.panelUpNow(s, SPOT1), false);
+      let t = start(s, { panel: { group: SPOT1, place: GATE, downs: 0 } });
+      assert.ok(t.fight, `${down}: the fight starts`);
+      assert.notEqual(t.panels[SPOT1].open, true, `${down}: the stale tab's start puts nothing up`);
+      assert.equal(forPlayers(model, t, {}).panels.length, 0);
+      t = start(s, { panel: { group: SPOT1, place: GATE } });
+      assert.notEqual(t.panels[SPOT1].open, true, `${down}: an older page that says nothing has seen none: fail closed`);
+      t = start(s, { panel: { group: SPOT1, place: GATE, downs: 1 } });
+      assert.equal(t.panels[SPOT1].open, true, `${down}: a page that saw it down puts it up`);
+      // ▶ by the GM still puts it back up
+      assert.equal(act(s, { type: 'sceneUp', key: SPOT1 }).panels[SPOT1].open, true, `${down}: ▶ reopens it`);
+      assert.equal(act(s, { type: 'openPanel', group: SPOT1 }).panels[SPOT1].open, true);
+    }
+    // never opened, taken down: nothing is written, as before
+    assert.equal(act(fresh(), { type: 'closePanel', group: SPOT1 }).panels[SPOT1], undefined);
+    // up and down twice: a page that saw only the first take-down is stale too
+    let s = act(act(fresh(), { type: 'openPanel', group: SPOT1 }), { type: 'closePanel', group: SPOT1 });
+    s = act(act(s, { type: 'openPanel', group: SPOT1 }), { type: 'closePanel', group: SPOT1 });
+    assert.notEqual(start(s, { panel: { group: SPOT1, place: GATE, downs: 1 } }).panels[SPOT1].open, true);
+    assert.equal(start(s, { panel: { group: SPOT1, place: GATE, downs: 2 } }).panels[SPOT1].open, true);
+  });
+
+  it('one rule for both pages: fightMayOpen', () => {
+    assert.equal(Show.fightMayOpen(undefined), true);
+    assert.equal(Show.fightMayOpen({ people: [] }), true);
+    assert.equal(Show.fightMayOpen({ open: true }), false);
+    assert.equal(Show.fightMayOpen({ hidden: true }), false);
+    assert.equal(Show.fightMayOpen({ allOff: true }), false);
+    // the reducer's second asking: the take-downs the page saw against the panel's own count
+    assert.equal(Show.fightMayOpen({ downs: 2 }, 2), true);
+    assert.equal(Show.fightMayOpen({ downs: 2 }, 1), false);
+    assert.equal(Show.fightMayOpen(undefined, 0), true);
+  });
+});
+
+// Show the place alone (spec 2.8, 3.14) hides every other panel from the players for a moment: the grace clocks and the
+// GM's "On their screen" follow what the players see (players.js forPlayers draws the one panel, no faces)
+describe('Show the place alone: the clocks and the GM\'s status follow the players\' screen', () => {
+  const { forPlayers } = require('../lib/run-sheet/players');
+  const LUCAN = 'Characters/NPCs/Lucan Grey.md';
+  const at = (sec) => new Date(T0 + sec * 1000).toISOString();
+  const step = (s, sec, a) => RS.reduce(s, { id: `al${++n}`, ...a }, at(sec));
+  const setUp = () => {
+    let s = step(fresh(), 0, { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT1, title: HUB.title } });
+    s = step(s, 0, { type: 'move', pc: BEN, to: { beat: HUB.key, spot: SPOT2, title: HUB.title } });
+    s = step(s, 0, { type: 'sceneAdd', key: SPOT1, note: LUCAN, kind: 'person' });
+    s = step(s, 0, { type: 'sceneUp', key: SPOT1 });
+    s = step(s, 0, { type: 'sceneUp', key: SPOT2 });
+    return s;
+  };
+
+  it('no up time accrues for a panel, or a face, the place alone hides', () => {
+    let s = setUp();
+    s = step(s, 10, { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    const shown = forPlayers(model, s, { withheldWords: model.withheldWords, campaign: model.campaign });
+    assert.equal(shown.panels.length, 1, 'positive control: the players see one panel');
+    const hidden = new Set([SPOT2, ADA, BEN, LUCAN]);
+    assert.deepEqual(Show.visibleNotes(s).filter((k) => hidden.has(k)), [], 'nothing hidden is counted as up');
+    assert.ok(Show.visibleNotes(s).includes(SPOT1), 'the place alone is up');
+    s = step(s, 70, { type: 'scenePlaceAlone', key: SPOT1, on: false });
+    // ten seconds before, a minute hidden: the clocks hold 10 s for the hidden ones, 70 s for the place shown alone
+    s = step(s, 71, { type: 'jot', text: 'x' });
+    assert.equal(Show.stayedUp(s, SPOT2, at(71), 11000), true, '10 s + 1 s after');
+    assert.equal(Show.stayedUp(s, SPOT2, at(71), 12000), false, 'the minute alone never counted');
+    assert.equal(Show.stayedUp(s, LUCAN, at(71), 12000), false, 'nor the face the place alone hid');
+    assert.equal(Show.stayedUp(s, SPOT1, at(71), 71000), true, 'the place shown alone ran on');
+  });
+
+  it('the GM\'s status: a panel the place alone hides is not on their screen for that moment', () => {
+    let s = setUp();
+    assert.equal(Show.hiddenByAlone(model, s, SPOT2), false);
+    s = step(s, 10, { type: 'scenePlaceAlone', key: SPOT1, on: true });
+    assert.equal(Show.hiddenByAlone(model, s, SPOT2), true);
+    assert.equal(Show.hiddenByAlone(model, s, SPOT1), false, 'the place alone is on their screen');
+    s = step(s, 20, { type: 'scenePlaceAlone', key: SPOT1, on: false });
+    assert.equal(Show.hiddenByAlone(model, s, SPOT2), false, '↩: on their screen again');
+  });
+});
+
+describe('resumeUp after a crash', () => {
+  it('an open span ends at the server\'s own stamp, capped at the start; with none (an older state) nothing is added', () => {
+    const mk = () => ({ panels: {}, positions: {}, upTimes: { 'Pictures/A.png': { since: '2026-12-05T20:00:00.000Z', ms: 1000 } } });
+    const start = '2026-12-06T20:00:00.000Z';
+    const a = mk();
+    Show.resumeUp(a, start, '2026-12-05T20:00:04.000Z');
+    assert.deepEqual(a.upTimes['Pictures/A.png'], { since: null, ms: 5000 });
+    const b = mk();
+    Show.resumeUp(b, start, null);
+    assert.deepEqual(b.upTimes['Pictures/A.png'], { since: null, ms: 1000 });
+    const c = mk();
+    Show.resumeUp(c, '2026-12-05T20:00:02.000Z', '2026-12-05T20:00:09.000Z');
+    assert.deepEqual(c.upTimes['Pictures/A.png'], { since: null, ms: 3000 }, 'never past the start');
   });
 });

@@ -268,6 +268,7 @@ stdin closes.
 | `{"op":"published","text":…,"excludeSections":[…],"publish":"all"}` | `{"text":…}`: the body the site renders. `publish` is `all`, `stub` (with `include`, the page's `publish_include_sections`) or `none`. |
 | `{"op":"sections","text":…,"excludeSections":[…]}` | `{"withheldBy":[…]}`: for each line of `text`, the excluded section withholding it, or `null`. |
 | `{"op":"stub","text":…,"include":[…]}` | `{"kept":[…]}`: for each line of `text`, whether a stub page keeps it. |
+| `{"op":"frontmatter","text":…}` | `{"ok":true,"data":{…}}`, or `{"ok":false,"why":…}`: a whole note's frontmatter as the build and the run sheet read it (a duplicate key is refused). `vault-write scene-package` reads the note it would write with this first. |
 | `{"op":"site","vault":…}` | `{"publishes":…,"site":…,"siteDir":…}`: whether the vault's settings file has a site section, whether its site is on (`player_site.publish`; unset, a `player_site.folder` says on), and the absolute path that folder names (`null` when the site is off or no folder is named). |
 
 A request that cannot be answered gets `{"error":…}` and the process

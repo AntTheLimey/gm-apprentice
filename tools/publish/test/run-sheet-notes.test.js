@@ -81,6 +81,19 @@ describe('run sheet note index', () => {
     for (const d of ['A', 'B', 'Old']) assert.strictEqual(idx.resolve(`Dup/${d}/Twin`), `Dup/${d}/Twin.md`);
   });
 
+  it('a shared name is ambiguous in any letter case, as a link is followed', () => {
+    const dir = copy();
+    for (const d of ['Dup/A', 'Dup/B']) {
+      fs.mkdirSync(path.join(dir, d), { recursive: true });
+      fs.writeFileSync(path.join(dir, d, 'Quay.md'), '---\ntype: location\n---\n');
+    }
+    const idx = buildIndex(dir);
+    assert.strictEqual(idx.resolve('quay'), null);
+    assert.strictEqual(idx.isAmbiguous('quay'), true);
+    assert.strictEqual(idx.isAmbiguous('QUAY'), true);
+    assert.strictEqual(idx.linkProblem('quay').kind, 'ambiguous-link');
+  });
+
   it('left-out folders are skipped', () => {
     const dir = copy();
     for (const d of ['_archive', '_Templates', '_midwife', '_meta', '_QA', 'node_modules']) {
@@ -271,5 +284,44 @@ describe('run sheet note index', () => {
     assert.strictEqual(idx.linkProblem('Gone Inn').kind, 'missing-note');
     assert.strictEqual(idx.warnings.length, before);
     assert.ok(!idx.warnings.some((w) => w.kind === 'unreadable-folder'));
+  });
+});
+
+// Final review (Critical 1): a title the strip chain hides is the note's real name. The file's name may be that same
+// name (`Secret_Regent.md` headed `# Secret Regent` inside a gm-only block), so it is never a fallback then.
+describe('the file-name fallback never stands in for a hidden title (final review, Critical 1)', () => {
+  const { shownName } = require('../lib/run-sheet/notes');
+  const REGENT = 'Characters/NPCs/Secret_Regent.md';
+  it('a heading fenced as GM-only keeps the file\'s name back', () => {
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '<!-- gm-only -->\n# Secret Regent\n<!-- /gm-only -->\n\nA quiet man.\n', REGENT).named, false);
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '<!-- spoiler -->\n# Secret Regent\n<!-- /spoiler -->\n', REGENT).named, false);
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '%%\n# Secret Regent\n%%\n', REGENT).named, false);
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '> [!gm]\n> # Secret Regent\n', REGENT).named, false);
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '<!--# Secret Regent -->\n\nA quiet man.\n', REGENT).named, false);
+  });
+  // round 2: a title on the same line as inline GM-only markers (Codex reproduced the file name falling back)
+  it('a heading on one line with inline hidden markers keeps the file\'s name back', () => {
+    for (const b of ['<!-- gm-only --># Secret Regent<!-- /gm-only -->\n', '<div><!-- gm-only --># Secret Regent<!-- /gm-only --></div>\n',
+      '%%# Secret Regent%%\n', '<!-- gm-only --> # Secret Regent <!-- /gm-only -->\n', '<!-- spoiler -->#\tSecret Regent<!-- /spoiler -->\n']) {
+      assert.strictEqual(shownName({ type: 'npc' }, b, REGENT).named, false, JSON.stringify(b));
+    }
+  });
+  // round 3, the structural rule: any H1-like text anywhere in the raw note holds the file's name back
+  it('any H1-like text anywhere keeps the file\'s name back; a ## section or a marker with no H1 does not', () => {
+    const hidden = [
+      '<!--\ngm-only\n--># Secret Regent\n<!-- /gm-only -->\n', // Codex: after a multi-line marker's closing -->
+      '<!-- # Secret Regent -->\n', // Codex: a one-line comment
+      '%%\n# Secret Regent\n%%\n', '%% # Secret Regent %%\n', // %% comments
+      '```md\n# Secret Regent\n```\n', // a code fence
+      '<!-- spoiler -->\n# Secret Regent\n<!-- /spoiler -->\n',
+    ];
+    for (const b of hidden) assert.strictEqual(shownName({ type: 'npc' }, b, REGENT).named, false, JSON.stringify(b));
+    const plain = ['## Background\n\nA quiet man.\n', '### Notes\n', '<!-- gm-only -->\nHe lies.\n<!-- /gm-only -->\n## Background\n',
+      '<!-- UNVERIFIED: a pistol -->\n> [!info] Keeper Only\n> stats\n', 'Room #3 and issue#4.\n'];
+    for (const b of plain) assert.deepStrictEqual(shownName({ type: 'pc' }, b, 'Characters/PCs/Six.md'), { name: 'Six', named: true }, JSON.stringify(b));
+  });
+  it('a note with no heading at all still goes up by its file\'s name; a public heading wins', () => {
+    assert.deepStrictEqual(shownName({ type: 'pc' }, '## Current Status\n\nWell.\n', 'Characters/PCs/Six.md'), { name: 'Six', named: true });
+    assert.deepStrictEqual(shownName({ type: 'npc' }, '# The Ferryman\n<!-- gm-only -->\n# Secret Regent\n<!-- /gm-only -->\n', REGENT), { name: 'The Ferryman', named: true });
   });
 });

@@ -1,0 +1,135 @@
+/* The run sheet's base (Stage fight plan): the tokens, the controls' skin and the generic rules a beat, the fight's cut
+   and the fight view draw with. Linked before stage.css. Every rule but the tokens applies only inside an element
+   marked `rsbase`, through :where(), which adds no specificity: the fight's mounts only (#fightHost, #fightPane,
+   #fightTop, the to-hit dialog), so the Stage's own controls keep their own look. The Stage adds its own --toph, --top
+   and --live. */
+:root {
+  /* The RunSheet is dark by default: the approved prototype's stage palette (P1 stage.css at 4b748760). The light look is
+     the GM's choice (stage-theme.js, the top bar's toggle, kept in localStorage) and sets data-theme="light" below. These
+     tokens are the single source: every RunSheet stylesheet colours with them, never a hex of its own. --bg the page,
+     --panel the side columns, --raise a pill, a card or a chip on them, --stage the middle (darker still in the dark). */
+  --bg: #12151b; --panel: #12151b; --raise: #1b2029; --stage: #0d0f13; --ink: #e7e3da; --muted: #9097a3; --line: #2b313c;
+  --lamp: #e08a4a; --lamp-soft: #2e2116; --ice: #8cb8d6; --ice-soft: #1a2633; --bad: #e0796f; --bad-soft: #3a1f1d; --ok: #6cc08f;
+  /* the statuses' kinds (#922), dark; light below */
+  --k-injury: #e0796f; --k-mind: #c9a7ef; --k-body: #8cb8d6; --k-strain: #e7a65a; --k-support: #6cc08f; --k-prompt: #bdc9d5;
+  --good: var(--ok);
+  /* the prototype's faces; none is downloaded (the page makes no outside request), so each falls back to the system's */
+  --display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #eceff2; --panel: #fbfcfd; --raise: #eceff2; --stage: #eceff2; --ink: #1b232d; --muted: #5b6777; --line: #d2d9e1;
+  --lamp: #a35f12; --lamp-soft: #f6ead9; --ice: #2c5a7a; --ice-soft: #e2ecf3; --bad: #a3302a; --bad-soft: #f6e1df; --ok: #2f6b3a;
+  --k-injury: #a3302a; --k-mind: #715093; --k-body: #2c5a7a; --k-strain: #8a4d0e; --k-support: #2f6b3a; --k-prompt: #465362;
+  color-scheme: light;
+}
+:where(.rsbase) button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 9px; }
+:where(.rsbase) button:disabled { opacity: .45; cursor: default; }
+:where(.rsbase) button:focus-visible, :where(.rsbase) a:focus-visible, :where(.rsbase) input:focus-visible, :where(.rsbase) select:focus-visible, :where(.rsbase) textarea:focus-visible, :where(.rsbase) summary:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
+:where(.rsbase) button.on { background: var(--lamp-soft); border-color: var(--lamp); color: var(--lamp); }
+:where(.rsbase) button.arm { background: var(--bad); color: var(--panel); border-color: var(--bad); }
+:where(.rsbase) button.primary { background: var(--ice); border-color: var(--ice); color: var(--panel); }
+:where(.rsbase) input, :where(.rsbase) select, :where(.rsbase) textarea { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; }
+:where(.rsbase) img { max-width: 100%; }
+:where(.rsbase) h3, :where(.rsbase) h4, :where(.rsbase) h5 { margin: 10px 0 4px; font-size: .95rem; }
+:where(.rsbase) h4.lab { font: 600 .72rem var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 12px 0 4px; }
+:where(.rsbase) .ptplace { margin: 6px 0 2px; font-weight: 600; color: var(--ink); }
+:where(.rsbase) p { margin: 4px 0; }
+:where(.rsbase) ul { margin: 4px 0; padding-left: 1.2em; }
+:where(.rsbase) blockquote, :where(.rsbase) .ra { margin: 6px 0; padding: 8px 12px; border-left: 3px solid var(--lamp); background: var(--lamp-soft); font-family: var(--display); font-style: italic; }
+:where(.rsbase) .tw { overflow-x: auto; }
+:where(.rsbase) table { border-collapse: collapse; width: 100%; font-size: .9rem; margin: 4px 0; }
+:where(.rsbase) th, :where(.rsbase) td { text-align: left; vertical-align: top; padding: 5px 8px; border-top: 1px solid var(--line); }
+:where(.rsbase) th { font: 500 .7rem var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-top: none; }
+:where(.rsbase) .lk { color: var(--ice); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; cursor: pointer; }
+:where(.rsbase) .lk.missing { color: var(--bad); text-decoration-style: dashed; cursor: default; }
+:where(.rsbase) .muted { color: var(--muted); }
+:where(.rsbase) .warn { color: var(--bad); font-size: .85rem; }
+:where(.rsbase) .note { color: var(--muted); font-size: .85rem; }
+:where(.rsbase) details.fold > summary { cursor: pointer; color: var(--muted); font-weight: 600; margin: 8px 0 2px; }
+:where(.rsbase) details.fold[open] > summary { color: var(--ink); }
+:where(.rsbase) .kv { display: grid; grid-template-columns: 9rem 1fr; gap: 2px 10px; margin: 6px 0; }
+:where(.rsbase) .kv > b { font-weight: 600; color: var(--muted); font-size: .85rem; }
+:where(.rsbase) .face { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--ice-soft); display: inline-flex; align-items: center; justify-content: center; font: 600 .65rem var(--body); color: var(--ice); flex: none; overflow: hidden; }
+:where(.rsbase) .av { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--ice-soft); display: inline-flex; align-items: center; justify-content: center; font: 600 1rem var(--display); color: var(--ice); }
+
+/* a beat */
+:where(.rsbase) .beat { border-top: 1px solid var(--line); padding: 14px 0 12px; }
+:where(.rsbase) .beat:first-of-type { border-top: none; }
+:where(.rsbase) .beat.here { box-shadow: inset 4px 0 0 var(--lamp); padding-left: 14px; margin-left: -16px; }
+:where(.rsbase) .bh { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+:where(.rsbase) .bh .lbl { font: 500 .72rem var(--mono); color: var(--ice); text-transform: uppercase; letter-spacing: .06em; }
+:where(.rsbase) .bh h3 { margin: 0; font: 650 1.1rem var(--display); }
+:where(.rsbase) .bbtns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+:where(.rsbase) .bbtns button { font-size: .85rem; }
+:where(.rsbase) button.fired { background: var(--lamp); border-color: var(--lamp); color: var(--panel); }
+:where(.rsbase) .here-strip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 2px; font-size: .82rem; color: var(--muted); }
+:where(.rsbase) .here-strip .sl { min-width: 8rem; font-weight: 600; color: var(--ink); }
+:where(.rsbase) .pcb { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 2px; border-radius: 999px; font-size: .82rem; opacity: .55; }
+:where(.rsbase) .pcb.on { opacity: 1; background: var(--lamp-soft); border-color: var(--lamp); color: var(--ink); }
+/* the party's companions (#982): placed as a PC is, drawn apart: a dashed edge and a square face */
+:where(.rsbase) .compsep { align-self: stretch; width: 1px; margin: 2px 2px; background: var(--line); }
+:where(.rsbase) .pcb.comp { border-style: dashed; border-radius: 8px; }
+:where(.rsbase) .pcb.comp .face { border-radius: 5px; }
+:where(.rsbase) .party-here { margin: 2px 0 6px; padding: 2px 10px 4px; border-left: 3px solid var(--ice); background: var(--ice-soft); border-radius: 0 6px 6px 0; }
+:where(.rsbase) .party-here .plead { font: 600 .72rem var(--mono); color: var(--ice); text-transform: uppercase; letter-spacing: .06em; padding-top: 4px; }
+:where(.rsbase) .party-here .who { border-top: none; padding: 4px 0; }
+:where(.rsbase) .party-here .av { background: var(--panel); }
+:where(.rsbase) .ptag { font: 600 .72rem var(--mono); color: var(--ice); border: 1px solid var(--ice); border-radius: 4px; padding: 0 5px; }
+:where(.rsbase) .cue { margin: 6px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 6px; font-size: .92rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+:where(.rsbase) .cue b { color: var(--lamp); }
+
+/* points to land: four-state tick buttons, 30x30 */
+:where(.rsbase) ul.pts { list-style: none; padding: 0; margin: 4px 0; }
+:where(.rsbase) ul.pts li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
+:where(.rsbase) .ptb { min-width: 30px; width: 30px; height: 30px; padding: 0; font: 700 1rem/1 var(--mono); text-align: center; flex: none; }
+:where(.rsbase) .ptb.landed { background: var(--lamp-soft); border-color: var(--lamp); color: var(--lamp); }
+:where(.rsbase) .ptb.missed { border-color: var(--bad); color: var(--bad); }
+:where(.rsbase) .ptb.overtaken { color: var(--muted); border-style: dashed; }
+:where(.rsbase) ul.pts li > span { padding-top: 4px; }
+/* audit S7: the words take the click as the box does; missed and overtaken are a small button each, at the line's end */
+:where(.rsbase) ul.pts .pt-t { cursor: pointer; flex: 1 1 auto; }
+:where(.rsbase) ul.pts .ptalt { display: inline-flex; gap: 2px; flex: none; padding-top: 2px; }
+:where(.rsbase) ul.pts .ptalt .mini { min-width: 24px; font-family: var(--mono); color: var(--muted); }
+:where(.rsbase) ul.pts .ptalt .mini.on { color: var(--ink); border-color: var(--ink); }
+:where(.rsbase) ul.pts li.landed .pt-t { color: var(--muted); text-decoration: line-through; }
+:where(.rsbase) ul.pts li.missed .pt-t::after { content: " · tried, missed: still out there"; color: var(--bad); font-size: .8rem; }
+:where(.rsbase) ul.pts li.overtaken .pt-t { color: var(--muted); }
+:where(.rsbase) ul.pts li.overtaken .pt-t::after { content: " · overtaken"; font-size: .8rem; }
+
+/* who's here: play-as and wants at full size */
+:where(.rsbase) .who { display: grid; grid-template-columns: 44px 1fr; gap: 4px 10px; padding: 8px 0; border-top: 1px dashed var(--line); }
+:where(.rsbase) .who:first-child { border-top: none; }
+:where(.rsbase) .who .wn { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+:where(.rsbase) .who .wn b { font-size: 1rem; }
+:where(.rsbase) .who .pa, :where(.rsbase) .who .wa { font-size: 1rem; line-height: 1.45; }
+:where(.rsbase) .who .pa::before { content: "Play as: "; font-weight: 600; color: var(--muted); }
+:where(.rsbase) .who .wa::before { content: "Wants: "; font-weight: 600; color: var(--muted); }
+:where(.rsbase) .who .dead { font: 600 .75rem var(--mono); color: var(--bad); }
+:where(.rsbase) .bring { position: relative; margin: 6px 0; max-width: 26rem; }
+:where(.rsbase) .bring input { width: 100%; }
+:where(.rsbase) .bring .hits { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; }
+:where(.rsbase) .bring .hits:empty { display: none; }
+:where(.rsbase) .bring .hits button { text-align: left; font-size: .88rem; }
+:where(.rsbase) .bring .hits .t { color: var(--muted); font-size: .78rem; margin-left: 6px; }
+:where(.rsbase) .ifs td:first-child { width: 32%; font-weight: 600; }
+:where(.rsbase) .jot { display: flex; gap: 6px; margin-top: 10px; }
+:where(.rsbase) .jot input { flex: 1; min-width: 0; }
+:where(.rsbase) .jot .noted { align-self: center; }
+:where(.rsbase) ul.jots { list-style: none; padding: 0; margin: 6px 0 0; font-size: .9rem; }
+:where(.rsbase) ul.jots li { display: flex; gap: 6px; align-items: baseline; }
+:where(.rsbase) ul.jots .tm { font: 500 .72rem var(--mono); color: var(--muted); }
+:where(.rsbase) button.mini { padding: 0 5px; font-size: .72rem; line-height: 1.4; }
+:where(.rsbase) .addbeat { display: flex; gap: 6px; align-items: center; margin-top: 12px; }
+:where(.rsbase) .addbeat input { width: 22rem; max-width: 100%; }
+
+:where(.rsbase) .places { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+:where(.rsbase) .place { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+:where(.rsbase) .place .im { aspect-ratio: 16/10; background: var(--ice-soft); display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .8rem; }
+:where(.rsbase) .place .im img { width: 100%; height: 100%; object-fit: cover; }
+:where(.rsbase) .place .cap { padding: 6px 8px; }
+/* PCs in the fight on no panel the players can see (decision 6) */
+:where(.rsbase) .strand { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--bad); background: var(--bad-soft); border-radius: 8px; font-size: 14px; }
+:where(.rsbase) .strand button { margin-left: 8px; }

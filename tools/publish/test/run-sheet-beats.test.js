@@ -178,6 +178,179 @@ describe('run sheet beats', () => {
     assert.ok(!warnings.some((w) => w.kind === 'no-npcs-block'));
   });
 
+  describe('a hub place carries its own Points to land (decision 4)', () => {
+    const planOf = () => readText(path.join(__dirname, 'fixtures', 'run-sheet-hub-points-plan.md'));
+    const hubOf = (plan) => readBeats(plan, buildIndex(copy())).beats[0];
+
+    it('the list under `**Points to land** (at <place>)` goes on that place, keyed under the place', () => {
+      const b = hubOf(planOf());
+      const by = (n) => b.spots.find((s) => s.name === n);
+      assert.deepStrictEqual(by('The guest wing').points.map((p) => [p.text, p.box]), [
+        ['Brother Ash offers to carry a letter to the coast.', true], ['The fire is the only warm room in the abbey.', true],
+      ]);
+      assert.deepStrictEqual(by('The chapel').points.map((p) => p.text), ["The knife is Sister Fen's own, and she is not sorry."]);
+      assert.strictEqual(by('The walls').points, undefined);
+      // the hub itself has none, and each point's key sits under its place's key
+      assert.deepStrictEqual(b.points, []);
+      for (const s of b.spots) for (const p of s.points || []) assert.ok(p.key.startsWith(s.key), p.key);
+      const keys = b.spots.flatMap((s) => (s.points || []).map((p) => p.key));
+      assert.strictEqual(new Set(keys).size, 3);
+      // the If table after them is still read, and nothing is left in extra
+      assert.deepStrictEqual(b.ifs.map((x) => x.do), ['Ask Sister Fen about the knife']);
+      assert.strictEqual(b.extra, '');
+    });
+
+    it('keys do not move when a place gains another point after them', () => {
+      const first = hubOf(planOf()).spots.find((s) => s.name === 'The guest wing').points.map((p) => p.key);
+      const more = hubOf(planOf().replace('- [ ] The fire is the only', '- [ ] A new one.\n- [ ] The fire is the only'));
+      const now = more.spots.find((s) => s.name === 'The guest wing').points;
+      assert.strictEqual(now.find((p) => /^Brother Ash/.test(p.text)).key, first[0]);
+      assert.strictEqual(now.find((p) => /^The fire/.test(p.text)).key, first[1]);
+    });
+
+    it('a heading that names no place of the scene is not mis-assigned or dropped: it stays in extra', () => {
+      for (const name of ['the cellar', 'chapel yard', 'guest', 'The wing']) {
+        const b = hubOf(planOf().replace('(at the guest wing)', `(at ${name})`));
+        // a near name (a prefix, a part) never lands on a place
+        const guest = b.spots.find((s) => s.name === 'The guest wing');
+        assert.strictEqual(guest.points, undefined, name);
+        assert.strictEqual(b.spots.find((s) => s.name === 'The chapel').points.length, 1, name);
+        assert.match(b.extra, new RegExp(`\\*\\*Points to land\\*\\* \\(at ${name}\\)`), name);
+        assert.match(b.extra, /Brother Ash offers to carry a letter/, name);
+        assert.deepStrictEqual(b.points, [], name);
+      }
+    });
+
+    it('a place named twice is ambiguous: the list stays in extra rather than going on a guess', () => {
+      const b = hubOf(planOf().replace('- **The walls:**', '- **The Chapel:** a second one.\n- **The walls:**'));
+      assert.strictEqual(b.spots.find((s) => s.name === 'The chapel').points, undefined);
+      assert.match(b.extra, /The knife is Sister Fen's own/);
+    });
+
+    it('a heading with no bullets under it changes nothing', () => {
+      const b = hubOf(planOf().replace(/\*\*Points to land\*\* \(at The chapel\)\n- .*\n/, '**Points to land** (at The chapel)\n'));
+      assert.strictEqual(b.spots.find((s) => s.name === 'The chapel').points, undefined);
+      assert.match(b.extra, /\(at The chapel\)/);
+    });
+
+    it('a plain `**Points to land**` still goes on the beat, beside the places lists', () => {
+      const b = hubOf(planOf().replace('**If the players...**', '**Points to land**\n- [ ] Whole-scene point.\n\n**If the players...**'));
+      assert.deepStrictEqual(b.points.map((p) => p.text), ['Whole-scene point.']);
+      assert.strictEqual(b.spots.find((s) => s.name === 'The guest wing').points.length, 2);
+    });
+
+    // PRENTICE review I1: the reader's own way of naming a place (a link, an underscored note, the note's own name or alias)
+    describe('a place is named the way its bullet names it', () => {
+      const hubWith = (spotLines, headings, notes = {}) => {
+        const dir = copy();
+        for (const [rel, body] of Object.entries(notes)) { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), body); }
+        const plan = `## Planned Scenes\n\n### Scene 1: The Abbey (hub)\n**Where they can go**\n${spotLines}\n- **The walls:** the lamp carvings.\n\n${headings}\n`;
+        return readBeats(plan, buildIndex(dir)).beats[0];
+      };
+      const loc = (extra = '') => `---\ntype: location\n${extra}---\n# Place\n`;
+      const list = '\n- [ ] A point here.\n';
+      const pointsOf = (b, i) => (b.spots[i].points || []).map((p) => p.text);
+
+      it('a link in the heading and a link in the bullet', () => {
+        const b = hubWith('- **[[The Gate House]]:** the lodge.', `**Points to land** (at [[The Gate House]])${list}`);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+        assert.strictEqual(b.extra, '');
+      });
+      it('a link with an alias in the heading, plain words in the bullet', () => {
+        const b = hubWith('- **The Gate House:** the lodge.', `**Points to land** (at [[The Gate House|the lodge]])${list}`);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+      });
+      it('a bullet link shown by an alias, the heading by the note name', () => {
+        const b = hubWith('- **[[The Gate House|Lodge]]:** the lodge.', `**Points to land** (at The Gate House)${list}`);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+      });
+      it('an underscored note name against the words with spaces, both ways', () => {
+        const notes = { 'Locations/The_Old_Mill.md': loc() };
+        const a = hubWith('- **[[The_Old_Mill]]:** wheel.', `**Points to land** (at The Old Mill)${list}`, notes);
+        assert.deepStrictEqual(pointsOf(a, 0), ['A point here.']);
+        const c = hubWith('- **[[The_Old_Mill]]:** wheel.', `**Points to land** (at [[The_Old_Mill]])${list}`, notes);
+        assert.deepStrictEqual(pointsOf(c, 0), ['A point here.']);
+        const d = hubWith('- **The Old Mill:** wheel.', `**Points to land** (at [[The_Old_Mill]])${list}`, notes);
+        assert.deepStrictEqual(pointsOf(d, 0), ['A point here.']);
+      });
+      it("the place's note's own alias or name", () => {
+        const notes = { 'Locations/Mill.md': loc('aliases: [The Wheelhouse]\nname: Grinding Hall\n') };
+        for (const head of ['The Wheelhouse', 'Grinding Hall', '[[Mill]]']) {
+          const b = hubWith('- **[[Mill]]:** wheel.', `**Points to land** (at ${head})${list}`, notes);
+          assert.deepStrictEqual(pointsOf(b, 0), ['A point here.'], head);
+          assert.strictEqual(b.extra, '', head);
+        }
+      });
+      it('still exact: a near name, or a name two places answer to, stays in extra', () => {
+        const notes = { 'Locations/Mill.md': loc('aliases: [Wheelhouse]\n') };
+        const near = hubWith('- **[[Mill]]:** wheel.', `**Points to land** (at Wheelhouse yard)${list}`, notes);
+        assert.strictEqual(near.spots[0].points, undefined);
+        assert.match(near.extra, /Wheelhouse yard/);
+        const two = hubWith('- **[[Mill]]:** wheel.\n- **Wheelhouse:** a second one.', `**Points to land** (at Wheelhouse)${list}`, notes);
+        assert.ok(two.spots.every((s) => s.points === undefined));
+        assert.match(two.extra, /A point here/);
+      });
+      // fix wave FQ (Sol review I3): a full stop inside a name is the name's, never a file extension
+      it("St. Mary's Chapel and St. John's Chapel stay apart; an exact heading attaches", () => {
+        const john = hubWith("- **St. Mary's Chapel:** candles.", `**Points to land** (at St. John's Chapel)${list}`);
+        assert.strictEqual(john.spots[0].points, undefined, "St. John's is not St. Mary's");
+        assert.match(john.extra, /St\. John's Chapel/);
+        const both = "- **St. Mary's Chapel:** candles.\n- **St. John's Chapel:** bells.";
+        const mary = hubWith(both, `**Points to land** (at St. Mary's Chapel)${list}`);
+        assert.deepStrictEqual(pointsOf(mary, 0), ['A point here.']);
+        assert.strictEqual(mary.spots[1].points, undefined);
+        assert.strictEqual(mary.extra, '');
+        const jn = hubWith(both, `**Points to land** (at st. john's chapel)${list}`);
+        assert.deepStrictEqual(pointsOf(jn, 1), ['A point here.']);
+        // a linked note's `.md` is still its file's
+        const linked = hubWith("- **[[St. Mary's Chapel]]:** candles.", `**Points to land** (at [[St. Mary's Chapel.md]])${list}`, { "Locations/St. Mary's Chapel.md": loc() });
+        assert.deepStrictEqual(pointsOf(linked, 0), ['A point here.']);
+      });
+      it('a place whose name holds parentheses, as words or a link', () => {
+        const words = hubWith('- **Quay (Upper):** the steps.', `**Points to land** (at Quay (Upper))${list}`);
+        assert.deepStrictEqual(pointsOf(words, 0), ['A point here.']);
+        assert.strictEqual(words.extra, '');
+        const notes = { 'Locations/Quay (Upper).md': loc() };
+        const linked = hubWith('- **[[Quay (Upper)]]:** the steps.', `**Points to land** (at [[Quay (Upper)]])${list}`, notes);
+        assert.deepStrictEqual(pointsOf(linked, 0), ['A point here.']);
+      });
+      // CodeRabbit round 2 (S3): the place's heading ends the scene-wide list, even when the place's name holds parentheses
+      it('a place heading with parentheses in its name ends the scene-wide list before it', () => {
+        const b = hubWith('- **Quay (Upper):** the steps.', `**Points to land**\n- [ ] Whole-scene point.\n\n**Points to land** (at Quay (Upper))${list}`);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+        assert.deepStrictEqual(b.points.map((p) => p.text), ['Whole-scene point.']);
+      });
+      // CodeRabbit round 2 (S5): a numbered list is a list, as the scene-wide parser reads it
+      it('a numbered list under a place heading goes on the place, blank lines between its items included', () => {
+        const b = hubWith('- **The Gate House:** the lodge.', '**Points to land** (at The Gate House)\n1. Ring the bell.\n\n2) Open the gate.\n');
+        assert.deepStrictEqual(pointsOf(b, 0), ['Ring the bell.', 'Open the gate.']);
+        assert.strictEqual(b.extra, '');
+      });
+      it('a heading linking one of two same-named notes goes on that note, not on the name', () => {
+        const notes = { 'Locations/East/Quay.md': loc(), 'Locations/West/Quay.md': loc() };
+        const b = hubWith('- **[[Locations/East/Quay|East quay]]:** fish.\n- **[[Locations/West/Quay|West quay]]:** salt.', `**Points to land** (at [[Locations/East/Quay]])${list}`, notes);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+        assert.strictEqual(b.spots[1].points, undefined);
+        assert.strictEqual(b.extra, '');
+      });
+      it('an indented table row after a place\'s points ends the list and stays in the scene\'s own text', () => {
+        const b = hubWith('- **The Gate House:** the lodge.', '**Points to land** (at The Gate House)\n- [ ] One.\n  | Roll | Then |\n  |---|---|\n  | 6 | The bell |\n');
+        assert.deepStrictEqual(pointsOf(b, 0), ['One.']);
+        assert.match(b.extra, /\| 6 \| The bell \|/);
+      });
+      it('a blank line between two of its bullets keeps both', () => {
+        const b = hubWith('- **The Gate House:** the lodge.', '**Points to land** (at The Gate House)\n- [ ] One.\n\n- [ ] Two.\n');
+        assert.deepStrictEqual(pointsOf(b, 0), ['One.', 'Two.']);
+        assert.strictEqual(b.extra, '');
+      });
+    });
+
+    it('a Plan without per-place lists reads byte-identically: no `points` field on any place', () => {
+      const b = readBeats(readText(path.join(__dirname, 'fixtures', 'run-sheet-hub-plan.md')), buildIndex(copy())).beats[0];
+      for (const s of b.spots) assert.ok(!('points' in s), s.name);
+    });
+  });
+
   it('real hub: pointer bullets are no spots, a bare location link is', () => {
     const index = buildIndex(copy());
     const plan = readText(path.join(__dirname, 'fixtures', 'run-sheet-hub-plan.md'));

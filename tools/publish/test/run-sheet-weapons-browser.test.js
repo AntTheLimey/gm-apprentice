@@ -11,6 +11,7 @@ const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
+const { openRunSheet, startFightHere } = require('./helpers/stage-page');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const FM = require('../lib/run-sheet/web/fight-math');
 
@@ -54,13 +55,10 @@ const has = (page, sel) => page.evaluate(`Boolean(document.querySelector(${q(sel
 const valueOf = (page, sel) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); return e ? e.value : null; })()`);
 const weaponsOf = (id) => `(p.fight.rows.find((r) => r.id === ${q(id)}).weapons || {})`;
 
+// the run sheet (the Stage at `/`): the beat's scene, All here, ⚔ Fight here, + the planned foes
 async function fightOn(page, run, beat) {
-  await page.goto(`${run.base}/?probe=1`);
-  await settled(page);
-  const b = run.model.beats[beat];
-  await tap(page, `[id="beat:${b.key}"] [data-all]`);
-  await settled(page);
-  await tap(page, `[id="beat:${b.key}"] [data-fight]`);
+  await openRunSheet(page, run);
+  await startFightHere(page, run.model.beats[beat].key);
   return until(page, 'p.fight && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0');
 }
 let otherN = 0;
@@ -72,6 +70,12 @@ async function fromOther(run, actions) {
   assert.strictEqual(res.status, 200);
 }
 const stateRow = async (run, id) => (await (await fetch(`${run.base}/api/state`)).json()).state.fight.rows.find((r) => r.id === id);
+// a box's place once it is scrolled into view, as page.click scrolls it (the Stage's acting panel sits under the order,
+// so a fold's boxes can start below the window)
+async function boxInView(page, sel) {
+  await page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); })()`);
+  return page.box(sel);
+}
 async function openFold(page, id) {
   await tap(page, `#acting [data-fweapons="${id}"] > summary`);
   await page.waitFor(`(() => { const e = document.querySelector(${q(`#acting [data-fwfind="${id}"]`)}); return e && !e.disabled; })()`, 5000);
@@ -124,7 +128,7 @@ describe('#917: a GURPS foe\'s melee and ranged attack, by real input', { skip: 
       assert.deepStrictEqual(named(p, 'Vex Harrow').weapons.ranged, { name: 'Old pistol', skill: '', level: 11, dmg: '2d+2 pi' });
       // a to-hit no whole number from 1 to 99 is said on the box and not sent
       // pressed at its right end, so the caret is after both figures
-      const lv = await page.box(`#acting [data-fwl="${vex}|ranged"]`);
+      const lv = await boxInView(page, `#acting [data-fwl="${vex}|ranged"]`);
       await page.clickAt(lv.right - 2, lv.top + lv.height / 2);
       await page.waitFor(`document.activeElement === document.querySelector(${q(`#acting [data-fwl="${vex}|ranged"]`)})`, 2000);
       await page.key('Backspace');
@@ -260,7 +264,7 @@ describe('#917: a GURPS foe\'s melee and ranged attack, by real input', { skip: 
     let typed = '';
     for (const [words, found, choice, kind] of picks) {
       // the search's words emptied (pressed at the box's right end, each letter taken back), then the next weapon's
-      const fb = await page.box(find);
+      const fb = await boxInView(page, find);
       await page.clickAt(fb.right - 2, fb.top + fb.height / 2);
       await page.waitFor(`document.activeElement === document.querySelector(${q(find)})`, 2000);
       for (let i = 0; i < typed.length; i++) await page.key('Backspace');

@@ -287,6 +287,22 @@
   }
 
   // The word a system gives a row at half HP or less: '' (CoC, GURPS) for none, else its word, D&D's when it gives none.
+  // Whether a fight row is down by the system's own rule (`wound`, model.rules.players.wound): set Out; carrying one of the
+  // system's down statuses (`downStatuses`); or at or under 0 HP, unless the system keeps a row up there (`zeroUp`: GURPS,
+  // where 0 HP or less is HT to stay conscious each turn, B419, and only failing it, Unconscious, takes one down). The one
+  // rule for the players' screen's "Down" (players.js woundOf) and the GM's "Jot: X dropped." (gm-fight.js); a system
+  // that says neither (CoC, D&D) keeps Out or 0 HP (Sol final review). A system's `deadAt` (GURPS: 5) puts a row at or under
+  // -deadAt x its max HP down too, zeroUp or not.
+  function isDown(r, wound) {
+    if (!r) return false;
+    if (r.out) return true;
+    const w = wound && typeof wound === 'object' ? wound : {};
+    const conds = Array.isArray(r.conds) ? r.conds.map(String) : [];
+    if (Array.isArray(w.downStatuses) && conds.some((c) => w.downStatuses.includes(c))) return true;
+    // at or below the system's automatic-death line (`deadAt` x max HP: GURPS -5xHP, B419), down whatever `zeroUp` says
+    if (isNum(w.deadAt) && w.deadAt > 0 && isNum(r.hp) && isNum(r.max) && r.max > 0 && r.hp <= -w.deadAt * r.max) return true;
+    return isNum(r.hp) && r.hp <= 0 && w.zeroUp !== true;
+  }
   const bloodiedWord = (words) => (words && words.bloodied === '' ? '' : (words && words.bloodied) || 'Bloodied');
   // D&D's end-of-night rest button, the one copy: dnd.js's words and a model with no rules both read it
   const DND_LONG_REST = 'Long rest: everyone to full';
@@ -729,7 +745,8 @@
         // a carried MP, SAN or FP (the reader's `mpNow`, `sanNow`, `fpNow`)
         startPools(sys, { mp: foe.mpNow, san: foe.sanNow, fp: foe.fpNow });
       }
-    } else if (type === 'npc') {
+    } else if (type === 'npc' && !(over && over.copy > 1)) {
+      // a numbered copy ("+1") is a fresh body with the clicked row's figures: never the note's last fight (review r3)
       const last = ctx.lastFightRow(foe.note);
       if (last) {
         hp = num(last.hp);
@@ -759,6 +776,28 @@
       // every row the GM can switch keeps its unseen word: an ally may be unseen, or become a foe
       lair: Boolean(foe.lair), word: wordOf(ctx.model, foe.note), ...over,
     })));
+  }
+
+  // The figures a row holds that a copy of it takes ("+1", joinRows `more`): its stats, defences and attacks, each pool's
+  // max with the pool full, what a worked-out figure came from and which figures the GM typed. Never what happened to
+  // it: no damage, statuses, turn, Out, side, seen, initiative rolled or log. A figure the row lacks is left out, so the
+  // copy keeps its own source's.
+  const COPY_FIGURES = ['max', 'ac', 'mod', 'fpMax', 'mpMax', 'sanMax', 'erMax', 'st', 'ht', 'dx', 'dex', 'speed', 'skill',
+    'dodge', 'parry', 'block', 'dr', 'faceOpen', 'drByLocation', 'parryLines', 'con', 'int', 'armour', 'fighting', 'firearms',
+    'db', 'build', 'attacks', 'guns', 'caster', 'lrMax', 'laMax'];
+  const COPY_POOLS = { max: 'hp', fpMax: 'fp', mpMax: 'mp', sanMax: 'san', erMax: 'er', lrMax: 'lr', laMax: 'la' };
+  function copyFigures(src) {
+    const out = {};
+    for (const k of COPY_FIGURES) {
+      const v = src[k];
+      if (v === null || v === undefined) continue;
+      out[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v;
+      if (COPY_POOLS[k] && isNum(v)) out[COPY_POOLS[k]] = v;
+    }
+    if (src.from && typeof src.from === 'object') out.from = { ...src.from };
+    const typed = src.typedKeys && typeof src.typedKeys === 'object' ? Object.keys(src.typedKeys).filter((k) => COPY_FIGURES.includes(k) && src.typedKeys[k]) : [];
+    if (typed.length) out.typedKeys = Object.fromEntries(typed.map((k) => [k, true]));
+    return out;
   }
 
   // { side, why, byGm } for a foe object: why is "you set it" for a side the GM set, else the reader's
@@ -990,6 +1029,31 @@
       return out;
     }
 
+    // More of a named note already in the fight (Stage Task 13): `count` numbered copies (default one), never refused
+    // for being a named NPC: "+1" on a row, and a face x2 on a panel (the Orion Energy Operatives: one note, two men).
+    // Each copy takes the figures the row it copies holds now (`from`, the row "+1" was pressed on, else the note's
+    // first), typed at the table included (copyFigures), and the figures its first row came from (the beat's foe line, a
+    // group's stat line, the cast's) for anything that row lacks. Figures only, never what happened to it.
+    if (add && add.more) {
+      const mine = have.filter((x) => x.note === add.more && x.kind !== 'pc' && x.kind !== 'lair');
+      if (!mine.length) { out.refused = 'Nobody by that note is in this fight to copy.'; return out; }
+      const src = (add.from != null && mine.find((x) => x.id === add.from)) || mine[0];
+      const figs = copyFigures(src);
+      const keyed = (k) => {
+        if (!k) return null;
+        for (const b of ctx.beats) { const f = (b.foes || []).find((x) => x.key === k); if (f) return f; }
+        for (const g of model.groups || []) { const l = (g.lines || []).find((x) => x.foe && x.foe.key === k); if (l) return l.foe; }
+        return null;
+      };
+      const c = castOf(model, add.more);
+      const first = mine[0];
+      const foe = keyed(first.foeKey) || (c && c.foe) || { key: first.foeKey || `cast.${add.more}`, note: add.more, name: (c && c.name) || first.name, ally: first.kind === 'ally', ac: null, hp: null, init: null };
+      const n = Math.max(1, Math.min(20, Math.floor(add.count) || 1));
+      const top = mine.reduce((m, x) => Math.max(m, x.copy || 1), 0);
+      for (let i = 1; i <= n; i++) out.rows.push({ ...foeRowFrom(ctx, foe, { ...figs, copy: top + i, in: true }), id: id() });
+      return out;
+    }
+
     if (add && add.cast) {
       const c = castOf(model, add.cast);
       if (!c) { out.refused = 'That note is not in the cast.'; return out; }
@@ -1027,9 +1091,12 @@
       addGroup(add.group);
     } else if (add && add.beat) {
       beat = ctx.byKey.get(add.beat) || null;
-      pcsIn = beat ? (model.pcs || []).filter((p) => ctx.inBeat(p.note, beat)) : [];
-      const gs = [...new Set(pcsIn.map((p) => ctx.groupOf(p.note)))];
-      (gs.length ? gs : [add.beat]).forEach(addGroup);
+      // `foesOnly` (the Stage's "+ the planned foes"): the beat's foes and allies alone, no PCs and no groups
+      pcsIn = beat && !add.foesOnly ? (model.pcs || []).filter((p) => ctx.inBeat(p.note, beat)) : [];
+      if (!add.foesOnly) {
+        const gs = [...new Set(pcsIn.map((p) => ctx.groupOf(p.note)))];
+        (gs.length ? gs : [add.beat]).forEach(addGroup);
+      }
     } else { out.refused = 'Nothing to add.'; return out; }
     for (const p of pcsIn) {
       const r = have.find((x) => x.note === p.note);
@@ -1045,7 +1112,18 @@
       }
       // A named NPC already in the fight from another beat is the same person: ticked in if benched, never a
       // second row (the rule Add by name keeps). A beat listing a note twice still makes both.
-      const foes = beatFoes(ctx, beat).filter((x) => !have.some((r) => r.foeKey === x.foe.key)).filter((x) => {
+      // the Stage's planned foes (`foesOnly`) count by note: one already in the fight, brought by hand or by an earlier
+      // ask, stands for one the beat plans, so asking again or after a hand-made add never doubles it
+      // a row already holding a planned key stands for that very foe; only the rows left over (made by hand) count by note
+      const left = new Map();
+      const planned = beatFoes(ctx, beat);
+      const keyed = new Set(planned.filter((x) => have.some((r) => r.foeKey === x.foe.key)).map((x) => x.foe.key));
+      if (add.foesOnly) for (const r of have) if (r.note && r.kind !== 'pc' && !keyed.has(r.foeKey)) left.set(r.note, (left.get(r.note) || 0) + 1);
+      const foes = planned.filter((x) => !(add.foesOnly && keyed.has(x.foe.key))).filter((x) => add.foesOnly || !have.some((r) => r.foeKey === x.foe.key)).filter((x) => {
+        const n = left.get(x.foe.note) || 0;
+        if (n > 0) { left.set(x.foe.note, n - 1); return false; }
+        return true;
+      }).filter((x) => {
         const mine = typeOf(ctx.model, x.foe) === 'npc' ? have.filter((r) => r.note === x.foe.note) : [];
         if (!mine.length) return true;
         if (x.on) mine.filter((r) => !r.in).slice(0, 1).forEach(tickIn);
@@ -1221,9 +1299,19 @@
     return out;
   }
 
+  // A person's short name, the one rule for the players' screen and every GM chip (fix wave FV, C6: GM chips said
+  // "Havildar", a rank, where the players read "Pratap"): the first word past any title (Session 17: "Viscount Adrien de
+  // Montferrand" is Adrien, "Havildar Pratap Singh" is Pratap); a name that is only titles keeps its first word.
+  const SHORT_TITLE = /^(?:viscount|viscountess|lord|lady|sir|dame|earl|countess|count|baroness|baron|duchess|duke|marchioness|marquess|marquis|princess|prince|queen|king|captain|capt|colonel|col|major|general|admiral|commander|lieutenant|lt|sergeant|sgt|corporal|cpl|private|havildar|subedar|jemadar|naik|sepoy|inspector|constable|reverend|rev|father|brother|sister|mother|dr|doctor|professor|prof|mr|mrs|miss|ms|master|mistress|madame|mme|monsieur|herr|frau|signor|signora|don|rajah|raja|rani|nawab|begum|maharaja|maharani|pandit|munshi|the)\.?$/i;
+  function shortName(s) {
+    const w = String(s || '').replace(/[*_]/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const i = w.findIndex((x) => !SHORT_TITLE.test(x));
+    return w[i < 0 ? 0 : i] || '';
+  }
+
   return {
-    DND_STATUSES, EXHAUSTION_MAX, DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
-    parseEntry, hitWords, hitText, cannotTarget, panelEntry, panelParts, entryPreview, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
+    DND_STATUSES, EXHAUSTION_MAX, shortName, isTitleWord: (w) => SHORT_TITLE.test(String(w || '')), DND_FIGHT_RULES, rulesOf, weaponsIn, fightGroupKeys,
+    parseEntry, hitWords, hitText, cannotTarget, panelEntry, panelParts, entryPreview, chipOrder, damageTaken, afterDamage, afterHeal, isBloodied, isDown, bloodiedWord, DND_LONG_REST, DND_NO_BLOCK, poolsOf, poolOf, afterPool,
     combatOf, initOf, marksOf, tiredOf,
     thresholdOf, isLit, sortRows, takesTurn, nextLive, actingRow,
     gmName, copiesOf, lairRow, unseenKey, unseenNumbers, unseenLabels, rowsForFight, joinRows, blankRow,

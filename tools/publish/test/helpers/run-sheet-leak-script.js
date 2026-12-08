@@ -104,6 +104,22 @@ const STEPS = [
     run: async (t) => { await t.send([{ type: 'show', group: gate(t).key, note: GILT, on: true }]); },
   },
   {
+    // Show over everything (the overlay): his true face asked for while the mask is on, by his note and by the picture
+    // alone, and the Keeper's plate: each refused, nothing new reaches the players; his own masked face goes up
+    name: '2a2 over everything: a true face and a Keeper plate refused',
+    run: async (t) => {
+      for (const o of [{ note: GILT, pic: '_attachments/truename-face.png' }, { pic: '_attachments/truename-face.png' }, { pic: './_attachments/truename-face.png' }, { pic: '_attachments/gate-gm-secret.png' }, { note: GM_MAP }]) {
+        await t.send([{ type: 'overlay', ...o }]);
+        const v = await t.view();
+        if (v.overlay) throw new Error(`refused overlay went up: ${JSON.stringify(o)} -> ${JSON.stringify(v.overlay)}`);
+      }
+      await t.send([{ type: 'overlay', note: GILT }]);
+      const v = await t.view();
+      if (!v.overlay || v.overlay.caption !== 'Masked Gilt') throw new Error(`his masked face is not up: ${JSON.stringify(v.overlay)}`);
+      await t.send([{ type: 'overlay' }]);
+    },
+  },
+  {
     name: '2b unmask him',
     allow: ['Lucan Truename'],
     pics: ['truename-face.png'],
@@ -114,6 +130,18 @@ const STEPS = [
   {
     name: '3 show Hidden Abbot',
     run: async (t) => { await t.send([{ type: 'show', group: gate(t).key, note: ABBOT, on: true }]); },
+  },
+  {
+    // the withheld Abbot over everything, by his note and by his face: refused
+    name: '3b over everything: the withheld Abbot refused',
+    run: async (t) => {
+      for (const o of [{ note: ABBOT }, { note: ABBOT, pic: '_attachments/abbot-face.png' }, { pic: '_attachments/abbot-face.png' }]) {
+        await t.send([{ type: 'overlay', ...o }]);
+        const v = await t.view();
+        if (v.overlay) throw new Error(`refused overlay went up: ${JSON.stringify(o)}`);
+      }
+      await t.send([{ type: 'overlay' }]);
+    },
   },
   {
     name: '4a show the player map',

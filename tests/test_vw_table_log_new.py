@@ -24,12 +24,13 @@ SESSION = "Session 13 - The Long Way Round"
 LOG_NOTE = f"{SESSIONS}/Session 13/{SESSION} - Table Log.md"
 
 SECTIONS = [
-    "Where everyone ended", "Stopped in", "Points landed",
+    "Last placed at the table", "Last scene up", "Points landed",
     "Tried and missed", "Overtaken", "Reached but not landed",
     "Not reached", "Changed since play started",
     "Contingencies that fired", "Improvised beats", "Places the party went",
+    "Threads in play tonight", "Thread moves",
     "Unmasked this session", "Sides set", "Handouts handed over",
-    "Log", "Loot",
+    "Scenes made at the table, not saved", "Log", "Loot",
     "Vitals at the end", "Advancement",
 ]
 
@@ -71,9 +72,9 @@ class TableLogNewTests(unittest.TestCase):
         # every section empty but the vitals table's header and separator rows
         self.assertEqual(
             [s.strip() for s in re.split(r"^## .*$", body, flags=re.M)[1:]],
-            # 16 empty since the 6a Task 13 proof added "Places the party went" (Ant's ruling: a place the players
+            # 19 empty since the run sheet added "Threads in play tonight" and "Thread moves"; 17 since the Stage added "Scenes made at the table, not saved"; 16 since the 6a Task 13 proof added "Places the party went" (Ant's ruling: a place the players
             # go to is published); 15 since run sheet 6a added "Sides set"
-            [""] * 16 + ["| Who | HP | Conditions |\n| --- | --- | --- |", ""])
+            [""] * 19 + ["| Who | HP | Conditions |\n| --- | --- | --- |", ""])
         errors = [m for level, m in schema_rules.frontmatter_findings(
             fm, None, vl.raw_frontmatter(text)) if level == "ERROR"]
         self.assertEqual(errors, [])

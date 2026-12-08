@@ -1,0 +1,414 @@
+/* The fight view's styles (gm-fight.js, gm-tohit.js): everything drawn for a fight, without the page layout. The run
+   sheet (stage.html) links it after stage.css.
+   What the page supplies (page-base.css and stage.css): the :root tokens (--bg --panel --ink --muted --line --lamp
+   --lamp-soft --ice --ice-soft --bad --bad-soft --ok --display --body --mono, and --k-injury --k-mind --k-body --k-strain
+   --k-support --k-prompt); --pc --ally --foe --neutral (side-colours.js); --ordw --acth (the fight frame); --toph; the
+   base rules for button (.on .arm .primary :disabled), input, select, textarea and :focus-visible; the 15px/1.5 body
+   font; and the generic rules the cut and the order draw with: .lk .muted .warn .note .face details.fold h3 h4.lab p
+   th td table .tw .kv .bbtns ul.pts .ptb .who .cue .ifs button.mini. */
+/* the middle column of a fight: the turn order with the acting creature's panel under it (the grid is the page's) */
+.app.part-side .side { order: 1; border-left: none; border-right: 1px solid var(--line); padding: 0; overflow: hidden; font-size: .86rem; display: flex; flex-direction: column; }
+.fview { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
+/* the order: its toolbar stays put, its rows scroll in their own box (F8) */
+.fview .fo { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 6px; }
+.fview .fotop { flex: none; }
+.fview ol.to { flex: 0 1 auto; min-height: 68px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+.fview .act { flex: 1 0 160px; min-height: 160px; overflow: auto; margin: 0; border-width: 2px 0 0; border-radius: 0; }
+/* the divider is the panel's own 2 px top line, so the order loses no room to it; its grab area reaches 5 px each side */
+.fsplit { flex: none; height: 2px; cursor: row-resize; background: var(--lamp); touch-action: none; position: relative; z-index: 2; }
+.fsplit::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
+.fsplit:hover, .fsplit:focus-visible, body.rowdrag .fsplit { background: var(--ice); outline: none; }
+.fsplit::after { content: ""; position: absolute; left: 50%; top: -3px; width: 36px; height: 8px; margin-left: -18px; border-radius: 4px; background: inherit; }
+.fview .fsplit + .act { border-top-width: 0; }
+body.rowdrag, body.rowdrag * { cursor: row-resize !important; }
+/* the GM's split (Session 17): the panel takes the height he gave it, the order the rest */
+.app.actset:not(.beside) .fview .fo { flex: 1 1 auto; }
+.app.actset:not(.beside) .fview ol.to { flex: 1 1 auto; }
+/* the split may shrink (a height kept from a taller window): the order keeps 120 px whatever was saved (both reviews) */
+.app.actset:not(.beside) .fview .act { flex: 0 1 var(--acth); min-height: 80px; border-top-width: 0; }
+.app.actset:not(.beside) .fview .fo { min-height: 120px; }
+/* one column: no divider, and no saved split either (CodeRabbit: the saved height outranked the narrow rule) */
+@media (max-width: 1000px) { .fview .fsplit { display: none; } .app.actset:not(.beside) .fview .act { flex: 1 0 160px; } .app.actset:not(.beside) .fview .fo { flex: 0 1 auto; } }
+.app.part-side.beside .fview .fsplit { display: none; }
+.app.part-side.beside .fview { display: grid; grid-template-columns: var(--ordw) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.app.part-side.beside .fview .fo { height: 100%; }
+.app.part-side.beside .fview .act { height: 100%; border-width: 0 0 0 2px; }
+/* the order measured at its narrowest (the page's orderMin): each row as tight as its items allow */
+ol.to.measure > li { width: 1px; }
+.fh { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin: 0 0 6px; }
+.fh b { font: 650 .8rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--bad); margin-right: 4px; }
+.fh .sp { flex: 1; }
+.fh button { font-size: .82rem; padding: 2px 8px; }
+.fask { background: var(--lamp-soft); border: 1px solid var(--lamp); border-radius: 8px; padding: 5px 8px; margin: 0 0 6px; }
+.fin, .fadd { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin: 0 0 5px; font-size: .8rem; }
+.fin .gchip { border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; background: var(--bg); }
+.fadd button { font-size: .78rem; padding: 1px 7px; }
+/* the Add list is a row of the Add line itself, never over the order: while the GM types the order moves down by
+   its height, and back when it closes (final review P-A1) */
+.fadd .addname { display: contents; }
+.fadd #fAddName { width: 11rem; font-size: .8rem; }
+.fadd #fAddCount { width: 3.2rem; font-size: .8rem; }
+/* the Add button says what it adds (#897 c); a long name ends in … (its title is the whole) */
+.fadd #fAddGo { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fadd #fAddSay:empty { display: none; }
+/* a group note's stat lines on offer (#880): one row of ticks under the Add line */
+.foffer { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; margin: 0 0 5px; padding: 4px 6px; font-size: .8rem; border: 1px dashed var(--line); border-radius: 6px; }
+.foffer .oline { display: inline-flex; gap: 4px; align-items: center; }
+.foffer input[type=number] { width: 3.2rem; font-size: .8rem; }
+.foffer button { font-size: .78rem; padding: 1px 7px; }
+/* new foes' quick figures, all at once (#897 e): the prototype's strip */
+.fquick { margin: 0 0 6px; padding: 6px 8px; border: 1.5px solid var(--ice); border-radius: 8px; background: var(--ice-soft); font-size: .8rem; }
+.fquick .q { margin: 0 0 4px; font-weight: 650; }
+.fquick .q .muted { font-weight: 400; }
+.fquick .fqf { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: flex-end; }
+.fquick .fql { display: flex; flex-direction: column; gap: 1px; font: 600 .66rem var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.fquick .fql input { width: 3.6rem; font: 500 .85rem var(--mono); text-align: center; }
+.fquick button { font-size: .78rem; padding: 1px 8px; }
+.fquick .note { margin: 4px 0 0; }
+.fadd .fhits { order: 99; flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 3px; }
+.fadd .fhits:empty { display: none; }
+.fadd .fhits button { text-align: left; }
+.fadd .fhits .t { color: var(--muted); font-size: .72rem; margin-left: 6px; }
+.fadd .fhits .new { font-style: italic; }
+.fjoins { display: flex; gap: 5px 12px; flex-wrap: wrap; margin: 0 0 5px; font-size: .78rem; color: var(--muted); }
+.fjoins button { font-size: .75rem; padding: 0 6px; }
+.areabar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; background: var(--bad-soft); border: 1px solid var(--bad); border-radius: 8px; padding: 4px 8px; margin: 0 0 6px; font-size: .82rem; }
+.areabar input#fAreaDmg { width: 4.5rem; }
+.areabar .spend { display: inline-flex; gap: 3px; align-items: center; }
+ol.to { list-style: none; margin: 0; padding: 0; }
+/* one line a row, however busy: chips and counters give way (ellipsis, the full word in the title) before the row wraps */
+ol.to > li { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; min-height: 32px; padding: 2px 4px; border-top: 1px solid var(--line); border-left: 4px solid transparent; border-radius: 4px; }
+/* a row's side: the bar and the name take its colour (--pc, --ally, --foe, --neutral come from the side colours setting, side-colours.js) */
+ol.to > li.side-pc { border-left-color: var(--pc); }
+ol.to > li.side-ally { border-left-color: var(--ally); }
+ol.to > li.side-foe { border-left-color: var(--foe); }
+ol.to > li.side-neutral { border-left-color: var(--neutral); }
+ol.to > li.side-pc .nm { color: var(--pc); }
+ol.to > li.side-ally .nm { color: var(--ally); }
+ol.to > li.side-foe .nm { color: var(--foe); }
+ol.to > li.side-neutral .nm { color: var(--neutral); }
+ol.to > li > * { flex-shrink: 0; }
+/* +1 on a named foe row (Stage Task 13): out of the row's flow, so no row grows; a small tab on its top edge, shown while
+   the pointer is on the row or the button has focus */
+/* × beside it (a foe or ally added by mistake, two clicks) the same: +1 steps left of it; armed, it stays shown */
+ol.to > li:has(> .fmore), ol.to > li:has(> .frm) { position: relative; }
+ol.to > li > :is(.fmore, .frm) { position: absolute; top: -1px; right: 2px; padding: 0 5px; font-size: .62rem; line-height: 1.2; opacity: 0; }
+ol.to > li:has(> .frm) > .fmore { right: 24px; }
+ol.to > li:hover > :is(.fmore, .frm), ol.to > li:focus-within > :is(.fmore, .frm), ol.to > li > :is(.fmore, .frm):focus-visible, ol.to > li > .frm.arm { opacity: 1; }
+ol.to > li > .frm.arm { z-index: 1; }
+@media (hover: none) { ol.to > li > :is(.fmore, .frm) { opacity: 1; } }
+/* the name gives way last: chips shrink first, so a wider font (Linux, Windows) cuts a chip before a name */
+ol.to > li > .nm { flex: 1 0.01 auto; min-width: 6rem; }
+/* the name is a button (#947) that looks as the plain name did */
+ol.to > li > button.nm { font-family: inherit; font-size: inherit; line-height: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; margin: 0; text-align: left; cursor: pointer; }
+ol.to > li > button.nm:focus-visible { outline: 2px solid var(--ice); outline-offset: 1px; }
+ol.to > li > .cnt[data-frch] { flex-shrink: 1; min-width: 2.4rem; overflow: hidden; text-overflow: ellipsis; }
+/* the statuses' strip: the row's leftover width, clipped, "+N" for the rest (gm-fight.js fitChips) */
+ol.to > li > .chips { display: flex; gap: 2px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+ol.to .chips > .chip { flex: none; }
+ol.to .chips > [hidden] { display: none; }
+ol.to > li.cur { background: var(--lamp-soft); box-shadow: inset 4px 0 0 var(--lamp); }
+ol.to > li.out { opacity: .55; }
+ol.to > li.out .nm { text-decoration: line-through; }
+ol.to > li.bench { opacity: .6; }
+ol.to > li.sel { outline: 2px solid var(--bad); outline-offset: -2px; }
+ol.to .tk { width: 16px; display: inline-flex; }
+ol.to input { font: 500 .8rem var(--mono); padding: 1px 3px; text-align: center; }
+ol.to input.ini { width: 2.6rem; font-weight: 650; }
+ol.to .ini.fixed { width: 2.6rem; text-align: center; font: 650 .8rem var(--mono); }
+ol.to .nm { flex: 1 1 4.5rem; min-width: 3.5rem; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a numbered name is cut before its number, so group mates stay apart (gm-fight.js nameParts); measured whole */
+ol.to .nm:has(> .nmn) { display: flex; }
+ol.to .nm > .nmh { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+ol.to .nm > .nmn { flex: none; white-space: pre; }
+ol.to.measure .nm > .nmh { flex-shrink: 0; }
+ol.to .tag { font: 500 .68rem var(--mono); color: var(--muted); white-space: nowrap; }
+ol.to input.hpin { width: 4.2rem; text-align: left; }
+/* the focus ring (2px, 2px out) clears what sits beside the box, by the row's 2px gap and this margin: CoC's and
+   GURPS's HP figure (Task 37 fix round), and D&D's ½ and Res, moved 3px for it (fix round 3, a named D&D change) */
+ol.to input.hpin { margin-right: 3px; }
+ol.to .hpv, ol.to .acv { font: 650 .8rem var(--mono); white-space: nowrap; }
+ol.to .hpv input { width: 2.6rem; }
+ol.to .acv input { width: 2.3rem; margin-left: 2px; }
+/* CoC and GURPS rows (step 6b Task 7): FP now/[max], MP · SAN (the entry box takes its placeholder's width) */
+ol.to .fpv input { width: 2.3rem; }
+ol.to .fpv .er { color: var(--muted); }
+ol.to .pools { font: 600 .74rem var(--mono); color: var(--muted); white-space: nowrap; }
+ol.to input[aria-invalid="true"], ol.to input.pending { outline: 2px solid var(--bad); outline-offset: 1px; }
+/* a row's second line (gm-fight.js syncLine2): a box's words and the statuses the row has no room for; it wraps, and
+   the order's least width never counts it */
+ol.to > li.row2 { flex-wrap: wrap; min-height: 0; gap: 2px 6px; padding: 0 4px 3px 22px; border-top: 0; }
+ol.to > li.row2 .l2st { display: flex; flex-wrap: wrap; gap: 2px; }
+ol.to .upnote { font: 600 .7rem var(--mono); color: var(--muted); white-space: nowrap; }
+ol.to .badnum, ol.to .pendnum { color: var(--bad); font: 600 .7rem var(--mono); white-space: nowrap; }
+ol.to input.other { width: 9rem; text-align: left; }
+ol.to select { font-size: .72rem; padding: 0 1px; max-width: 4.2rem; }
+ol.to .cnt { max-width: 6rem; overflow: hidden; text-overflow: ellipsis; }
+ol.to button { font-size: .72rem; padding: 0 4px; line-height: 1.5; }
+.tg { font: 600 .7rem var(--mono); }
+.tg.on { background: var(--ice); color: var(--panel); border-color: var(--ice); }
+/* a foe off the players' screen altogether (#920): dashed, so the GM sees at a glance it is hidden */
+/* the pick sits where the seen toggle sat, at its width (51 px), in its face and with no menu arrow: the native
+   select's arrow and font made every foe row 16 px wider, and the order's least width with it, past what 1449 px
+   holds on Linux (#933). "undetected" is cut at this width: its dashed border and the title say it whole. */
+ol.to select.vis { appearance: none; -webkit-appearance: none; font: 600 .68rem var(--mono); padding: 0 3px; max-width: 3.2rem; }
+select.vis.vis-undetected { border-style: dashed; color: var(--muted); }
+.chip { font: 500 .68rem var(--mono); padding: 0 4px; border: 1px solid var(--bad); color: var(--bad); border-radius: 4px; background: transparent; white-space: nowrap; }
+.chip.auto { border-color: var(--lamp); color: var(--lamp); }
+.chip.auto.mark { border-color: var(--bad); color: var(--bad); font-weight: 650; }
+.cnt { font: 500 .7rem var(--mono); white-space: nowrap; }
+.cnt.spent { opacity: .55; text-decoration: line-through; }
+ol.to .ds { font: 500 .7rem var(--mono); white-space: nowrap; }
+.act { border-top: 2px solid var(--lamp); background: var(--panel); padding: 8px 12px; }
+.act .ah { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.act .ah h3 { margin: 0; font: 650 1.05rem var(--display); }
+.act .ah .why { font: 500 .68rem var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.act .nums { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0; font: 600 .82rem var(--mono); align-items: center; }
+.act .nums > span { border: 1px solid var(--line); border-radius: 5px; padding: 0 6px; background: var(--bg); }
+.act .nums .bl { color: var(--lamp); border-color: var(--lamp); }
+.act .nums .mk { color: var(--bad); border-color: var(--bad); }
+/* the panel's boxes (rules.panelBoxes) and GURPS's mark track */
+.act .pboxes { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0; }
+.act .pb { display: inline-flex; align-items: center; gap: 3px; font: 500 .72rem var(--mono); }
+.act .pb .lab { color: var(--muted); }
+.act .pb input { width: 3rem; font: 600 .8rem var(--mono); padding: 1px 3px; text-align: center; }
+.act .pb input[data-fs-db], .act .pb input[data-fs-dr] { width: 4.6rem; }
+.act .pb input[aria-invalid="true"] { outline: 2px solid var(--bad); outline-offset: 1px; }
+.act .pb .from { color: var(--muted); font-size: .66rem; }
+/* GURPS's hit chips (Task 12): the damage types, then the places; a tapped one is pressed while its word is in the box */
+.act .pboxes .tg.faceopen { white-space: nowrap; }
+.act .hitchips { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 6px; }
+.act .hitchips .hrow { display: flex; flex-wrap: wrap; gap: 3px; }
+.act .hchip { font: 600 .7rem var(--mono); padding: 1px 6px; border-radius: 10px; }
+.act .hchip[aria-pressed="true"] { background: var(--ice); color: var(--panel); border-color: var(--ice); }
+.act .hitchips .hloc { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.act .hitchips .hloc .lab { font-size: .7rem; color: var(--muted); white-space: nowrap; }
+.act .hitchips .hloc select { font: 600 .72rem var(--mono); min-width: 0; max-width: 100%; }
+/* the panel's Damage / healing controls (#916): an amount, its pool, GURPS's type and place, ½ and Res, the buttons, and
+   a line saying what Apply will do; the setting that puts the type-in box back on every row under them */
+/* a foe's melee and ranged attack (GURPS, #917): folded, its summary saying what is set */
+.act .pweap { margin: 4px 0; font: 500 .72rem var(--mono); }
+.act .pweap > summary { margin: 2px 0; }
+.act .pweap .wsum { color: var(--ink); font-weight: 500; }
+.act .pweap .wline, .act .pweap .wfind { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 3px 0; min-width: 0; }
+.act .pweap .lab { color: var(--muted); white-space: nowrap; }
+.act .pweap .wline > .lab { width: 3.6rem; }
+.act .pweap .psel { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.act .pweap input { font: 600 .78rem var(--mono); padding: 1px 4px; min-width: 0; }
+.act .pweap .wname { width: 9rem; }
+.act .pweap .wlvl { width: 2.4rem; text-align: center; }
+.act .pweap .wdmg { width: 6.5rem; }
+.act .pweap .wdice { color: var(--muted); }
+.act .pweap .wfind input { width: 9rem; }
+.act .pweap select { font: 600 .72rem var(--mono); min-width: 0; max-width: 100%; }
+.act .pdmg .wfrom .wfill { font: 600 .72rem var(--mono); }
+.act .pdmg { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: 500 .72rem var(--mono); }
+.act .pdmg.pset { border: 0; padding: 0; }
+.act .pdmg .prow { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; }
+.act .pdmg .lab { color: var(--muted); white-space: nowrap; }
+.act .pdmg .pamt { width: 7rem; font: 600 .8rem var(--mono); padding: 1px 4px; }
+.act .pdmg .psel { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.act .pdmg select { font: 600 .72rem var(--mono); min-width: 0; max-width: 100%; }
+.act .pdmg .tg { padding: 1px 6px; }
+.act .pdmg .dmgbox { display: flex; flex-wrap: wrap; gap: 2px 4px; align-items: center; }
+.act .pdmg .dmgbox .offer { font: 650 .72rem var(--mono); padding: 0 8px; border-color: var(--bad); color: var(--bad); background: var(--bg); }
+.act .pdmg .ppre { margin: 0; overflow-wrap: anywhere; }
+.act .pdmg .ppre.bad { color: var(--bad); }
+.act .pdmg .ppre.muted { color: var(--muted); }
+.act .pdmg [hidden] { display: none; }
+.act .pdmg .rowbox { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: .68rem; }
+/* GURPS's defences (Task 14): each as it stands this turn, a tap rolls it; moved by a cause it is underlined, its
+   causes in the title; a used Block is struck through, and asks once before a second */
+ol.to .defs { display: inline-flex; gap: 2px; }
+/* a foe's main combat skill (Task 36): a plain figure, read, never tapped */
+ol.to .defs .skill { font: 600 .7rem var(--mono); white-space: nowrap; padding: 0 3px; align-self: center; }
+.def { font: 600 .7rem var(--mono); white-space: nowrap; }
+.def.moved { text-decoration: underline dotted; text-underline-offset: 2px; }
+.def.used { opacity: .6; text-decoration: line-through; }
+.def.ask { opacity: 1; text-decoration: none; border-color: var(--bad); color: var(--bad); }
+.act .pdefs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 6px 0; font: 500 .72rem var(--mono); }
+.act .pdefs .lab { color: var(--muted); }
+.act .pdefs .def, .act .pdefs .tg.retreat { padding: 1px 6px; }
+.act .pdefs .sheetdef, .act .pdefs .pcdef { border: 1px solid var(--line); border-radius: 5px; padding: 0 6px; font-weight: 600; }
+/* the last hit's working on the row's second line: one line, clipped, its full text in the title */
+ol.to .hitline { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 .7rem var(--mono); color: var(--muted); }
+/* a foe's last defence roll (Task 30): on the right of the second line, under its readout; one line, the words saying
+   made or failed and the colour as well */
+ol.to .defres { flex: 0 1 auto; margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 .72rem var(--mono); border-left: 3px solid; padding-left: 5px; }
+ol.to .defres.made { color: var(--ok); }
+ol.to .defres.failed { color: var(--bad); }
+.act .mtrack { list-style: none; display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0 6px; padding: 0; font: 600 .72rem var(--mono); }
+.act .mtrack li { border: 1px dashed var(--line); border-radius: 4px; padding: 0 5px; color: var(--muted); }
+.act .mtrack li.lit { border-style: solid; border-color: var(--bad); color: var(--bad); }
+.act .mtrack li.deep { background: var(--bad); color: var(--panel); }
+/* GURPS's cards (Task 13): what a hit and a turn owe, at the top of the panel, each naming its row */
+.chip.auto.owe { border-color: var(--ice); color: var(--ice); }
+.act .fcards { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
+.act .fcard { border: 1px solid var(--bad); border-left-width: 4px; border-radius: 6px; background: var(--bad-soft); padding: 4px 8px 6px; }
+.act .fcard .fch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.act .fcard .fch .nm { font: 650 .9rem var(--display); background: none; border: 0; padding: 0; color: inherit; text-decoration: underline dotted; cursor: pointer; }
+.act .fcard .fch .what { font: 500 .7rem var(--mono); color: var(--muted); }
+.act .fcard .fch .sp { flex: 1; }
+.act .fcard .fch button.tg, .act .fcard .fch .x { font-size: .72rem; padding: 0 6px; }
+.act .fcard .cht { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 0; font: 500 .72rem var(--mono); }
+.act .fcard .cht input { width: 3rem; font: 600 .8rem var(--mono); padding: 1px 3px; text-align: center; }
+.act .fcard .cht .note { color: var(--muted); }
+.act .fcard .clines { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.act .fcard .clines li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font: 600 .78rem var(--mono); color: var(--muted); }
+.act .fcard .clines li.next { color: var(--ink); }
+.act .fcard .clines li.next .lt::before { content: '\25B8 '; color: var(--bad); }
+.act .fcard .clines li.rolled { color: inherit; }
+.act .fcard .clines .res { font-weight: 500; }
+.act .fcard .clines .offer { font: 650 .74rem var(--mono); padding: 1px 8px; border-color: var(--bad); color: var(--bad); background: var(--bg); }
+.act .fcard .clines .took { color: var(--bad); }
+.act .fcard .clines .decline { font-size: .7rem; padding: 0 5px; }
+.act .fcard .roll { font-size: .8rem; padding: 2px 14px; }
+/* a waiting card folded to one line (PRENTICE review M1): its name, what is due, ✕ */
+.act .fcard.fold { padding: 2px 8px; }
+.act .fcard.fold .fch { flex-wrap: nowrap; min-width: 0; }
+.act .fcard.fold .due { font: 500 .72rem var(--mono); background: none; border: 0; padding: 0 2px; color: var(--muted); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* CoC (Task 18): a PC's line is the player's roll, Passed or Failed tapped; the bout tables' page; Stabilised standing */
+.act .fcard .taps { display: inline-flex; gap: 6px; }
+.act .fcard .taps button { font-size: .8rem; padding: 2px 12px; }
+.act .fcard .fch .cite { font: 500 .7rem var(--mono); color: var(--muted); font-style: italic; }
+.act .nums .shock.on { color: var(--ice); border-color: var(--ice); background: none; }
+.act .nums .shockset { display: inline-flex; gap: 2px; border: 0; padding: 0; background: none; }
+.act .nums .shockset button { font-size: .72rem; padding: 0 6px; }
+.act .nums .st { color: var(--bad); border: 1px solid var(--bad); border-radius: 5px; padding: 0 6px; background: var(--bg); font: inherit; }
+.act .nums.ctr button { font-size: .75rem; padding: 1px 6px; }
+.act .stats { font-size: .9rem; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
+.act .stats table { font-size: .8rem; }
+/* the beats column in a fight: the beat cut, the paused strip, the after-the-fight box */
+.cut { border: 1px solid var(--bad); border-radius: 10px; background: var(--panel); padding: 10px 16px; margin: 0 0 14px; }
+.cut > h2 { font: 650 1rem var(--display); margin: 0 0 4px; color: var(--bad); }
+.cut > h2 .lk { font: 500 .8rem var(--body); margin-left: 6px; }
+.cut .cwho > div { padding: 2px 0; }
+.cut .now, .pts .now { font: 700 .72rem var(--mono); color: var(--panel); background: var(--bad); border-radius: 4px; padding: 0 5px; }
+.cut tr.lit td { background: var(--bad-soft); }
+.pstrip { position: sticky; top: var(--toph); z-index: 4; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--lamp-soft); border: 1px solid var(--lamp); border-radius: 8px; padding: 5px 10px; margin: 0 0 12px; font-size: .82rem; }
+.pstrip ol { list-style: none; display: flex; flex-wrap: wrap; gap: 3px 10px; margin: 0; padding: 0; flex: 1; }
+.pstrip li.cur { font-weight: 700; color: var(--lamp); }
+.pstrip li.out { text-decoration: line-through; opacity: .6; }
+.pstrip .h { font: 600 .75rem var(--mono); color: var(--muted); }
+.after { border: 1px solid var(--lamp); background: var(--lamp-soft); border-radius: 10px; padding: 8px 14px; margin: 10px 0; }
+.after .ah { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.after .ah button { margin-left: auto; }
+.after ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.after li { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 2px 0; }
+@media (max-width: 1000px) {
+  .app.part-side .side { overflow: visible; }
+  .fview ol.to { overflow: visible; }
+}
+
+/* the acting panel's side control */
+.act .sideSw { display: inline-flex; gap: 2px; align-items: center; }
+.act .sideSw .lab { font: 500 .68rem var(--mono); color: var(--muted); margin-right: 4px; }
+.act .sideSw button[aria-pressed="true"] { background: var(--ice); color: var(--panel); border-color: var(--ice); }
+.act .nums > span.sideSw { border: 0; background: none; padding: 0; }
+/* GURPS's manoeuvre chip (Task 15): a small word on the row, a row of buttons in the panel */
+ol.to .tg.man { padding: 0 5px; white-space: nowrap; }
+ol.to .tg.man:not(.on) { color: var(--muted); }
+.act .pman { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 6px 0; font: 500 .72rem var(--mono); }
+.act .pman .lab { color: var(--muted); }
+.act .pman .tg { padding: 1px 6px; }
+/* CoC's melee on the target's row (Task 16): Fight Back and Dodge (an NPC's usual one first, its edge solid), the
+   dice on the attack between − and +; the second line holds the exchange, the outnumbered and Prone notes */
+ol.to .melee { display: inline-flex; gap: 2px; align-items: center; }
+ol.to .tg.mel { padding: 0 4px; white-space: nowrap; }
+ol.to .tg.mel:not(.dflt):not(.on) { color: var(--muted); border-style: dashed; }
+ol.to .mdice { display: inline-flex; align-items: center; gap: 1px; }
+ol.to .mdice button { padding: 0 3px; min-width: 1.2rem; }
+ol.to .mdn { font: 650 .72rem var(--mono); min-width: 1.4rem; text-align: center; color: var(--muted); }
+ol.to .mdn.some { color: var(--ink); }
+/* the dice button (Task 38): one fixed width whatever it shows (± or a net such as −2), so the row never moves */
+ol.to .mdopen { width: 1.9rem; padding: 0 3px; font: 650 .72rem var(--mono); color: var(--muted); }
+ol.to .mdopen.some { color: var(--ink); }
+ol.to .mdopen.on { border-color: var(--ice); }
+ol.to > li.row2 .mdice .mnote { margin-right: 3px; }
+ol.to > li.row2 > .mx { display: flex; flex: 1 1 100%; min-width: 0; flex-wrap: wrap; gap: 2px 4px; align-items: center; font: 500 .72rem var(--mono); }
+ol.to > li.row2 .mlv { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+ol.to > li.row2 .mres { font-weight: 650; }
+ol.to > li.row2 .mhint, ol.to > li.row2 .mnote { font: 500 .7rem var(--mono); color: var(--muted); white-space: nowrap; }
+/* CoC's damage box (Task 17): on the hit row's second line, who deals it, the DB setting, and on an Extreme hit the
+   impaling toggle and the maximum's one tap */
+ol.to > li.row2 > .dmgbox { display: flex; flex: 1 1 100%; min-width: 0; flex-wrap: wrap; gap: 2px 4px; align-items: center; font: 500 .72rem var(--mono); }
+ol.to > li.row2 .dmgbox .tg { padding: 0 5px; }
+ol.to > li.row2 .dmgbox .offer { font: 650 .72rem var(--mono); padding: 0 8px; border-color: var(--bad); color: var(--bad); background: var(--bg); }
+ol.to input.hpin.dmg { border-color: var(--bad); }
+/* a resisted row (#842): its box's border in the toggles' on colour, with no width of its own */
+ol.to input.hpin.res { border-color: var(--ice); box-shadow: inset 0 0 0 1px var(--ice); }
+/* CoC's Shoot strip (Task 19): on the target's second line, the range and the chips (each a condition's name), the
+   dive, the malfunction number, the difficulty and dice, then Roll or the PC's level; the marks a dive and a slow
+   weapon leave on a row */
+ol.to > li.row2 > .sx { display: flex; flex: 1 1 100%; min-width: 0; flex-wrap: wrap; gap: 2px 4px; align-items: center; font: 500 .72rem var(--mono); }
+ol.to > li.row2 .sx .tg { padding: 0 5px; white-space: nowrap; }
+ol.to > li.row2 .sx .tg:not(.on) { color: var(--muted); }
+ol.to > li.row2 .sx .offer { font: 650 .72rem var(--mono); padding: 0 8px; }
+ol.to > li.row2 .sx .mlab { color: var(--muted); white-space: nowrap; }
+ol.to > li.row2 .sx .sxg { display: inline-flex; flex-wrap: nowrap; gap: 2px; align-items: center; }
+ol.to > li.row2 .sx .sxh { color: var(--muted); }
+ol.to > li.row2 .sx input.malf { width: 3.2ch; font: 500 .72rem var(--mono); padding: 0 2px; }
+ol.to > li.row2 .mnote.lost.now { color: var(--bad); font-weight: 650; }
+/* Same for all with nothing to copy yet: disabled, its reason written beside it (Task 23, D3) */
+.act .nums > span.samebox { border: 0; background: none; padding: 0; display: inline-flex; align-items: center; gap: 6px; }
+.act .samewhy { color: var(--muted); font-size: .8rem; }
+/* The GURPS to-hit calculator (Task 24): the player site's own calculator (/tohit/tohit.css, its narrow layout on
+   the th-narrow class) in a dialog at the note drawer's 560 px. Its box reads eight variables the site defines; here
+   they are the page's own tokens, so light and dark follow the page. The dialog gives the card: border, padding and
+   the heading row. */
+.thdlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 12px 36px rgba(0, 0, 0, .25); overflow: hidden; }
+.thdlg[open] { display: flex; flex-direction: column; }
+.thdlg::backdrop { background: rgba(0, 0, 0, .35); }
+.thdlg .thd-top { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 10px 14px 8px; border-bottom: 1px solid var(--line); }
+.thdlg .thd-top .sp { flex: 1; }
+.thdlg .thd-top select { min-width: 0; max-width: 100%; }
+.thdlg .thd-lab { font-size: .85rem; color: var(--muted); }
+.thdlg .thd-typed { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 14px 0; }
+.thdlg .thd-typed[hidden] { display: none; }
+.thdlg .thd-typed label { display: inline-flex; gap: 5px; align-items: center; font-size: .85rem; color: var(--muted); }
+.thdlg .thd-typed #thLevel { width: 5ch; }
+.thdlg .thd-typed #thName { width: 12rem; max-width: 100%; }
+.thdlg .thd-err { color: var(--bad); font-size: .85rem; }
+.thdlg .thd-enc { margin: 6px 14px 0; }
+.thdlg .thd-body { overflow: auto; overscroll-behavior: contain; padding: 8px 14px 14px; min-height: 0; flex: 1 1 auto; }
+.thdlg .thd-empty { margin: 8px 0 0; }
+.thdlg .tohit {
+  --accent: var(--ice); --accent-dim: var(--ice-soft); --bg-card: var(--panel); --border: var(--line);
+  --danger: var(--bad); --success: var(--ok); --text: var(--ink); --text-muted: var(--muted);
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+}
+.thdlg .tohit:empty { display: none; }
+.thdlg .tohit h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); font: 650 .95rem var(--display); }
+/* the answer line sticks to the top of the dialog's own scroll, not under the site's header */
+.thdlg .tohit.th-narrow .th-stick { top: 0; }
+/* A roll made at the table (Task 37): one small "rolled" box beside each Roll (a card's line, a defence, a melee
+   side, a shot, a dive, the bout's die); Enter takes it */
+input.typed { width: calc(6ch + 8px); font: 500 .72rem var(--mono); padding: 0 2px; text-align: center; }
+input.typed::placeholder { color: var(--muted); }
+input.typed[aria-invalid="true"] { outline: 2px solid var(--bad); outline-offset: 1px; }
+.act .fcard input.typed { font-size: .78rem; padding: 1px 3px; margin-left: 6px; }
+.act .fcard .clines .decline.skip { opacity: .7; }
+input.typed.sm { width: calc(4ch + 8px); }
+/* a GURPS row's defence box says "rolled", as the panel's does (PRENTICE review I1) */
+ol.to .defs input.typed.sm { width: calc(6ch + 8px); }
+
+/* Statuses as icons (#922): the drawing in its kind's colour, a figure it carries after it, the name in the title
+   and for a screen reader; a status with no drawing stays a word chip */
+.k-injury { --k: var(--k-injury); }
+.k-mind { --k: var(--k-mind); }
+.k-body { --k: var(--k-body); }
+.k-strain { --k: var(--k-strain); }
+.k-support { --k: var(--k-support); }
+.k-prompt { --k: var(--k-prompt); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.chip.ic:is(.ic, .auto.mark) { display: inline-flex; align-items: center; gap: 1px; padding: 0 1px; border: 0; color: var(--k); background: transparent; font: 700 .7rem/1 var(--mono); cursor: default; }
+button.chip.ic { cursor: pointer; }
+/* the rule above outranks the strip's [hidden] (:is() takes its weightiest part): a chip fitChips moved to the second
+   line must still leave the strip (#922 review) */
+ol.to .chips > .chip.ic[hidden] { display: none; }
+.chip.ic svg { width: 16px; height: 16px; display: block; flex: none; }
+/* the figure is drawn, never read again: the chip's hidden name already says it ("/ ''" is its empty spoken text; a browser
+   that cannot read that keeps the line before) */
+.chip.ic[data-v]::after { content: attr(data-v); content: attr(data-v) / ""; }
+.sti { display: inline-block; vertical-align: -3px; margin-right: 3px; color: var(--k); }
+.sti svg { width: 15px; height: 15px; display: block; }

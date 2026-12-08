@@ -270,13 +270,28 @@ class ExistingSceneTests(PausedBase):
         self.assertTrue(any("line 5" in w and "fence" in w
                             for w in warnings))
 
-    def test_unknown_scene_without_new_refused(self):
+    def test_unknown_scene_without_new_is_skipped(self):
+        # a scene whose note the GM declined: its snapshot is not written,
+        # and the rest of the batch still is
         before = snapshot(self.vault)
         code, out = paused(self, "--write", scene="Nowhere")
-        self.assertEqual(code, 1, out)
-        self.assertIn("no scene note named 'Nowhere'", out)
-        self.assertIn("--new", out)
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"SKIP\t\t§Paused\tno scene note named 'Nowhere'")
         self.assertEqual(snapshot(self.vault), before)
+
+    def test_declined_scene_does_not_stop_the_batch(self):
+        # the GM declined a paused scene's note: its block is skipped and
+        # the next block in the same batch still writes
+        from test_vw_batch import batch
+        code, out = batch(
+            self.vault,
+            f'=== scene-paused --scene "Never Filed" --session "{S5}"\n'
+            "Held the door.\n"
+            f'=== scene-paused --scene "The Docks" --session "{S5}"\n'
+            "Mara holds the door.\n", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("SKIP", out)
+        self.assertIn("Mara holds the door.", self.text())
 
     def test_empty_stdin_refused(self):
         before = snapshot(self.vault)

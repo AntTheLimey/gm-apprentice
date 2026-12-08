@@ -3,6 +3,7 @@ const { describe, it, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const net = require('node:net');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
@@ -269,13 +270,54 @@ describe('gm-publish table: serving', () => {
     assert.strictEqual(q.deps.opened, 1);
   });
 
-  it('no --party serves with the no-party warning counted', async () => {
+  it('--lan listens on every address, prints the LAN address and lets it in; without it nothing changes', async () => {
+    const ask = (port, host) => new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port, path: '/api/model', headers: { Host: host } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject);
+    });
+    const lanDeps = { lanAddresses: () => ['192.168.1.50'] };
+    const plain = await start({ vault: vaultCopy() }, { ...lanDeps, server: lanDeps });
+    assert.strictEqual(plain.h.app.server.address().address, '127.0.0.1');
+    assert.ok(!plain.lines.join('\n').includes('192.168.1.50'), plain.lines.join('\n'));
+    assert.deepStrictEqual(plain.h.lanUrls, []);
+    assert.strictEqual(await ask(plain.port, `192.168.1.50:${plain.port}`), 403);
+    await plain.h.close();
+
+    const lan = await start({ vault: vaultCopy(), lan: true }, { ...lanDeps, server: lanDeps });
+    assert.strictEqual(lan.h.app.server.address().address, '0.0.0.0');
+    const text = lan.lines.join('\n');
+    assert.ok(text.includes(`Run sheet for Session 02 - The Test: http://127.0.0.1:${lan.port}/`), text);
+    assert.ok(text.includes(`On another computer on this network: http://192.168.1.50:${lan.port}/`), text);
+    assert.deepStrictEqual(lan.h.lanUrls, [`http://192.168.1.50:${lan.port}/`]);
+    assert.strictEqual(await ask(lan.port, `192.168.1.50:${lan.port}`), 200);
+    assert.strictEqual(await ask(lan.port, `127.0.0.1:${lan.port}`), 200);
+    assert.strictEqual(await ask(lan.port, `evil.example:${lan.port}`), 403);
+    await lan.h.close();
+  });
+
+  // spec §5.6: the apprentice reads the reader's warnings at the start, so they are printed, one line each
+  it('prints each warning, not a count', async () => {
+    const { readRunSheet } = require('../lib/run-sheet/read');
+    const two = [
+      { kind: 'scene-unread', note: 'Chapters/Chapter 1/Sessions/Session 02/Scenes/The Gate.md', text: 'its frontmatter could not be read, so the scene shows no prep text' },
+      { kind: 'no-party', note: null, text: 'no party was given: the sheet shows no PCs' },
+    ];
+    const a = await start({ vault: vaultCopy() }, { server: { readRunSheet: (...args) => ({ ...readRunSheet(...args), warnings: two }) } });
+    const text = a.lines.join('\n');
+    assert.ok(a.lines.includes('  ⚠ The Gate: its frontmatter could not be read, so the scene shows no prep text'), text);
+    assert.ok(a.lines.includes('  ⚠ no party was given: the sheet shows no PCs'), text);
+    assert.doesNotMatch(text, /prep note/);
+    // none: nothing is said of them
+    const b = await start({ vault: vaultCopy() }, { server: { readRunSheet: (...args) => ({ ...readRunSheet(...args), warnings: [] }) } });
+    assert.ok(!b.lines.some((l) => l.includes('⚠')), b.lines.join('\n'));
+  });
+
+  it('no --party serves with the no-party warning printed', async () => {
     // a Plan with no roster, and no --party: the sheet has no one to put on it
     const vault = vaultCopy();
     const planFile = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Plan.md');
     fs.writeFileSync(planFile, fs.readFileSync(planFile, 'utf8').replace(/^- \*\*\[\[(Ada Moss|Ben Hart)\]\]\*\*.*\r?\n/gm, ''));
     const a = await start({ vault });
-    assert.match(a.lines.join('\n'), /\d+ prep notes? on the page/);
+    assert.ok(a.lines.includes('  ⚠ no party was given: the sheet shows no PCs'), a.lines.join('\n'));
     const res = await fetch(`http://127.0.0.1:${a.port}/api/model`);
     const body = await res.json();
     assert.ok(body.model.warnings.some((w) => w.kind === 'no-party'));
@@ -634,6 +676,7 @@ describe('the table command line', () => {
     assert.match(r.stdout, /gm-apprentice-publish table <vault>/);
     assert.match(r.stdout, /--no-open/);
     assert.match(r.stdout, /--pick/);
+    assert.match(r.stdout, /--lan/);
   });
   it('--pick --json works end to end and serves nothing', () => {
     const r = spawnSync(process.execPath, [BIN, 'table', FIXTURE, '--pick', '--json', '--port', '0'], { encoding: 'utf8', timeout: 30000 });
@@ -659,5 +702,22 @@ describe('the table command line', () => {
     const r = spawnSync(process.execPath, [BIN, 'table', FIXTURE, '--bogus'], { encoding: 'utf8' });
     assert.strictEqual(r.status, 1);
     assert.match(r.stderr, /--bogus/);
+  });
+});
+
+// Started without gma (`node bin/gm-publish.js table <vault>`, no --threads-cmd), the sheet still reads the vault's open
+// threads: by the gma.py beside the tool, as gma table would have handed it over. A tool on its own has none.
+describe('gm-publish table: the threads command by default', () => {
+  const { defaultThreadsCmd } = require('../lib/run-sheet/table-cli');
+  it('is gma session-context --threads --json, from the gma.py beside the tool', () => {
+    const cmd = defaultThreadsCmd('some/vault');
+    assert.deepStrictEqual(cmd.slice(2), ['session-context', path.resolve('some/vault'), '--threads', '--json']);
+    assert.strictEqual(cmd[1], path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'scripts', 'gma.py'));
+    assert.ok(fs.existsSync(cmd[1]), 'the repo has it there');
+    assert.strictEqual(cmd[0], process.platform === 'win32' ? 'python' : 'python3');
+    assert.strictEqual(defaultThreadsCmd('v', { platform: 'win32' })[0], 'python');
+  });
+  it('is none when no gma.py sits beside the tool', () => {
+    assert.strictEqual(defaultThreadsCmd('v', { exists: () => false }), null);
   });
 });

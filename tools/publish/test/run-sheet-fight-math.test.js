@@ -324,6 +324,23 @@ test('a named NPC starts where the last fight left him; a creature starts fresh'
   assert.deepEqual(w.conds, []);
 });
 
+// review r3: "+1" on a named NPC made a full-HP copy that kept the note's last fight (Out, Prone, exhaustion)
+test('a +1 copy of a named NPC is a fresh body: none of the note\'s last fight', () => {
+  const old = { id: 'f1', ended: true, rows: [{ note: 'NPCs/Gilt.md', kind: 'foe', copy: 1, hp: 0, max: 50, conds: ['Prone'], exhaustion: 2 }] };
+  const state = { ...here, fights: [old] };
+  const r = M.rowsForFight({ model, derived: derivedOf(), state, beatKey: 'b1', idBase: 'a' });
+  const g = r.rows.find((x) => x.note === 'NPCs/Gilt.md');
+  assert.deepEqual(g.conds, ['Prone'], 'the original carries his last fight, as before');
+  const fight = { id: 'f2', rows: r.rows };
+  const j = M.joinRows({ model, derived: derivedOf(), state: { ...state, fights: [old, fight] }, fight, add: { more: 'NPCs/Gilt.md', from: g.id }, idBase: 'c' });
+  assert.equal(j.rows.length, 1);
+  const c = j.rows[0];
+  assert.equal(c.copy, 2);
+  assert.deepEqual(c.conds, []);
+  assert.equal(c.exhaustion, 0);
+  assert.equal(c.out, false);
+});
+
 test('shownEver starts a row seen', () => {
   const r = M.rowsForFight({ model, derived: derivedOf(), state: { ...here, shownEver: { 'Creatures/Wyrm.md': '2026-11-20T20:00:00Z' } }, beatKey: 'b1', idBase: 'a' });
   assert.equal(r.rows.find((x) => x.note === 'Creatures/Wyrm.md').seen, true);
@@ -1882,4 +1899,125 @@ test('entryPreview says what the entry did, from the row before and after the re
   assert.equal(M.entryPreview({ hp: 11 }, { hp: -37, hit }, { pool: 'hp', kind: 'damage', n: 12, hit: { type: 'cut', location: 'skull' } }, GURPS),
     'Skull: 12 cut \u2212 DR 0 = 12 \u00d7 4 = 48. HP 11 \u2192 \u221237');
   assert.equal(M.entryPreview(null, { hp: 1 }, { pool: 'hp', kind: 'damage', n: 1 }, GURPS), '');
+});
+
+// Task 13 (the Stage): one note, several foes.
+test('more adds a numbered copy of a named note with its figures', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
+  const gilt1 = start.rows.find((x) => x.note === 'NPCs/Gilt.md');
+  // a named NPC refuses a second by name, but More makes the numbered copy
+  assert.ok(M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows, thresholds: [] }, add: { cast: 'NPCs/Gilt.md' }, idBase: 'j' }).refused);
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows, thresholds: [] }, add: { more: 'NPCs/Gilt.md' }, idBase: 'j' });
+  assert.equal(r.refused, null);
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.rows[0].note, 'NPCs/Gilt.md');
+  assert.equal(r.rows[0].copy, (gilt1.copy || 1) + 1);
+  assert.equal(r.rows[0].ac, gilt1.ac);
+  assert.equal(r.rows[0].hp, gilt1.hp);
+  assert.equal(r.rows[0].in, true);
+  // a count makes that many, numbered on
+  const three = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows.concat(r.rows), thresholds: [] }, add: { more: 'NPCs/Gilt.md', count: 2 }, idBase: 'k' });
+  assert.deepEqual(three.rows.map((x) => x.copy), [3, 4]);
+  // nobody to copy, or a PC: refused, nothing made
+  const none = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: [], thresholds: [] }, add: { more: 'NPCs/Gilt.md' }, idBase: 'j' });
+  assert.ok(none.refused);
+  assert.ok(M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows, thresholds: [] }, add: { more: kael }, idBase: 'j' }).refused);
+});
+
+test('a copy keeps the beat figures its first row had', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
+  const imp1 = start.rows.find((x) => x.note === 'Creatures/Imp.md');
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: start.groups, rows: start.rows, thresholds: [] }, add: { more: 'Creatures/Imp.md' }, idBase: 'j' });
+  assert.equal(r.rows[0].foeKey, imp1.foeKey);
+  assert.equal(r.rows[0].hp, imp1.hp);
+});
+
+// The GM's fight (2026-12-06): Operative 2 made by +1, figures typed into 1 and Same for all, then +1 on 2 made a 3
+// with none. A copy takes the figures the clicked row holds now; never its damage, statuses or turn.
+test('+1 copies the figures the clicked row holds now, typed ones included, and nothing that happened to it', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
+  const gilt1 = start.rows.find((x) => x.note === 'NPCs/Gilt.md');
+  // typed at the table, then hurt, Prone, acted, two death saves
+  Object.assign(gilt1, { max: 40, hp: 12, ac: 17, mod: 3, typedKeys: { max: true, ac: true, ini: true }, typed: true, conds: ['Prone'], exhaustion: 2,
+    conc: true, turned: true, ini: 19, ds: { s: 1, f: 1 }, temp: 5, seen: true });
+  const fight = (rows) => ({ groups: start.groups, rows, thresholds: [] });
+  const two = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(start.rows), add: { more: 'NPCs/Gilt.md', from: gilt1.id }, idBase: 'j' }).rows[0];
+  assert.deepEqual([two.max, two.hp, two.ac, two.mod], [40, 40, 17, 3], 'the typed figures, HP full');
+  assert.deepEqual(two.typedKeys, { max: true, ac: true }, 'typed stays typed; a rolled initiative is not a figure');
+  assert.deepEqual([two.conds, two.exhaustion, two.conc, two.temp, two.ds, two.out], [[], 0, false, 0, { s: 0, f: 0 }, false], 'nothing that happened to it');
+  assert.ok(!two.turned && !two.typed && two.ini === null, 'no turn, no initiative');
+  assert.deepEqual([two.start.hp, two.start.max], [40, 40]);
+  // +1 on the copy (hurt itself): the third has the same figures
+  two.hp = 3;
+  const rows2 = start.rows.concat(two);
+  const three = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(rows2), add: { more: 'NPCs/Gilt.md', from: two.id }, idBase: 'k' }).rows[0];
+  assert.deepEqual([three.copy, three.max, three.hp, three.ac, three.mod], [3, 40, 40, 17, 3]);
+  // a figure the clicked row lacks comes from the line its first row came from
+  const blank = { ...two, ac: null };
+  const four = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(start.rows.concat(blank)), add: { more: 'NPCs/Gilt.md', from: blank.id }, idBase: 'l' }).rows[0];
+  const fromLine = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' }).rows), add: { more: 'NPCs/Gilt.md' }, idBase: 'm' }).rows[0];
+  assert.equal(four.ac, fromLine.ac);
+  assert.equal(four.max, 40);
+  // with no row named, the note's first row is copied (a face x2 on a panel)
+  const any = M.joinRows({ model, derived: derivedOf(), state: here, fight: fight(rows2), add: { more: 'NPCs/Gilt.md' }, idBase: 'n' }).rows[0];
+  assert.deepEqual([any.max, any.ac], [40, 17]);
+});
+
+test('the planned foes of a beat join alone: no PCs, no groups', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'nope', at: 'b1', idBase: 'a' });
+  assert.equal(start.rows.filter((x) => x.kind === 'foe').length, 0);
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: start.rows, thresholds: [] }, add: { beat: 'b1', foesOnly: true }, idBase: 'p' });
+  assert.ok(r.rows.some((x) => x.note === 'Creatures/Wyrm.md'));
+  assert.ok(r.rows.every((x) => x.kind !== 'pc'));
+  assert.deepEqual(r.tick, []);
+  assert.deepEqual(r.groups, []);
+});
+
+test('the planned foes skip a note the fight already holds, once for each', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'nope', at: 'b1', idBase: 'a' });
+  const imp = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: start.rows, thresholds: [] }, add: { cast: 'Creatures/Imp.md' }, idBase: 'i' });
+  const meph = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: start.rows.concat(imp.rows), thresholds: [] }, add: { cast: 'Creatures/Mephit.md' }, idBase: 'm' });
+  const have = start.rows.concat(imp.rows, meph.rows);
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: have, thresholds: [] }, add: { beat: 'b1', foesOnly: true }, idBase: 'p' });
+  assert.equal(r.rows.filter((x) => x.note === 'Creatures/Imp.md').length, 0);
+  assert.equal(r.rows.filter((x) => x.note === 'Creatures/Mephit.md').length, 1, 'the beat plans two; one is there');
+  assert.ok(r.rows.some((x) => x.note === 'Creatures/Wyrm.md'));
+  const again = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows: have.concat(r.rows), thresholds: [] }, add: { beat: 'b1', foesOnly: true }, idBase: 'q' });
+  assert.equal(again.rows.length, 0, 'nothing left to offer');
+});
+
+test('the planned foes: a removed planned copy comes back as its own key, and the kept one is not counted twice', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
+  const meph = start.rows.filter((x) => x.note === 'Creatures/Mephit.md');
+  assert.equal(meph.length, 2, 'the beat plans two');
+  assert.notEqual(meph[0].foeKey, meph[1].foeKey);
+  const rows = start.rows.filter((x) => x.id !== meph[0].id);
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows, thresholds: [] }, add: { beat: 'b1', foesOnly: true }, idBase: 'p' });
+  const back = r.rows.filter((x) => x.note === 'Creatures/Mephit.md');
+  assert.equal(back.length, 1);
+  assert.equal(back[0].foeKey, meph[0].foeKey, 'the removed one, not a second of the kept key');
+});
+
+// Sol final review: one down rule for the players' "Down" and the GM's "dropped" jot, the system's own
+test('isDown: GURPS keeps a row up at 0 HP until Unconscious or Out; CoC and D&D keep Out or 0 HP', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const woundOf = (id) => systemFor(id).describe().players.wound;
+  const g = woundOf('gurps-4e');
+  assert.equal(M.isDown({ hp: 0, max: 10, conds: [] }, g), false, 'HT to stay conscious passed');
+  assert.equal(M.isDown({ hp: -4, max: 10, conds: ['Stunned'] }, g), false);
+  assert.equal(M.isDown({ hp: 0, max: 10, conds: ['Unconscious'] }, g), true);
+  assert.equal(M.isDown({ hp: 3, max: 10, conds: ['Mortal wound'] }, g), true);
+  assert.equal(M.isDown({ hp: 5, max: 10, out: true }, g), true);
+  // PRENTICE FS review, M2: -5xHP is automatic death (B419), down with no status or Out yet
+  assert.equal(M.isDown({ hp: -50, max: 10, conds: [] }, g), true, 'at -5xHP');
+  assert.equal(M.isDown({ hp: -61, max: 10, conds: [] }, g), true, 'below it');
+  assert.equal(M.isDown({ hp: -49, max: 10, conds: [] }, g), false, 'just above it: still HT rolls');
+  assert.equal(M.isDown({ hp: -50, conds: [] }, g), false, 'no max: no line to judge by');
+  for (const id of ['coc-7e', 'dnd-5e-2024']) {
+    const w = woundOf(id);
+    assert.equal(M.isDown({ hp: 0, max: 10, conds: [] }, w), true, id);
+    assert.equal(M.isDown({ hp: 1, max: 10, conds: ['Unconscious'] }, w), false, `${id}: the players' rule as before`);
+    assert.equal(M.isDown({ hp: 4, max: 10, out: true }, w), true, id);
+  }
+  assert.equal(M.isDown(null, g), false);
 });

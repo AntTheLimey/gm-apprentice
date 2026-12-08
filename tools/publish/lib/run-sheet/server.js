@@ -1,7 +1,8 @@
 'use strict';
 // The run sheet's local server (spec §5, §6.7): the GM page, the model (re-read on every load), note
 // text for the drawer, vault pictures, the play state and an event stream. Node built-ins only; bound
-// to 127.0.0.1. The page holds every secret, so every answer is local-only: a foreign Host is refused
+// to 127.0.0.1 (with `lan`, every address, for a second GM's computer on the home network: see `hostsFor`). The page
+// holds every secret, so every answer is local-only: a foreign Host is refused
 // (DNS rebinding), a write from a foreign Origin is refused, no CORS header is ever sent and OPTIONS
 // gets 405. Every answer carries a CSP that lets nothing load from outside (plan decisions 10, 11).
 //
@@ -38,18 +39,26 @@ const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
+const { searchVault, pictureFiles, keeperNote } = require('./search');
+const { keeperPictures, pickable, listedPath } = require('./keeper-pictures');
+const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
+const { readTableLog } = require('./table-log');
 const { createStore, stampOf } = require('./store');
 const { present, toHtml } = require('./present');
-const { forPlayers } = require('./players');
-const { tableLogBody, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, linkFor } = require('./record');
+const { forPlayers, backdropJudge } = require('./players');
+const { tableLogBody, handedEverNext, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor, THREADS_IN_PLAY } = require('./record');
 const { isWithheld } = require('../processor');
 const RS = require('./web/state');
+const SHOW = require('./web/show');
 const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
-const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
-const { SIDES, HEX, PRESETS, SITE_TOOL_FROM, readSideColours } = require('./side-colours');
 const { readSettings } = require('../settings/read');
+const { readMapSetting, mapFileOf, cleanView, namesWhole, CSP_MAP } = require('./map-file');
+const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
+const { SITE_TOOL_FROM } = require('./side-colours');
+const os = require('node:os');
+const { createPlayersDoor, lanAddresses } = require('./players-door');
 const { systemFor } = require('./systems');
 const { pcTohit, typedTohit, servedCss } = require('./tohit');
 const { weaponsFileOf, weaponSource, levelsIn } = require('./weapons');
@@ -64,6 +73,8 @@ const PICTURE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'ima
 // What every players' route answers on any error: never the error's own words.
 const UNAVAILABLE = { error: 'unavailable' };
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+// the players' page alone: the same, but the sheet's own page may frame it (the Stage's Preview mirror)
+const CSP_PLAYERS = CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
 const RECORD_RETRY_MS = [2000, 5000, 10000, 30000];
 const FILE_LOG_TIMEOUT_MS = 60000;
 // After the timeout's SIGINT (POSIX), the child's time to roll its batch back before SIGTERM; then as long again before SIGKILL.
@@ -88,6 +99,10 @@ const alreadyFiledOf = (why) => {
 const MAX_BODY = 2 * 1024 * 1024;
 const MAX_ROLLS = 64;
 const MAX_ACTIONS = 200;
+// /api/stage/asif: the actions ▶ sends for one scene (its seed, a count per face, the put-up), and no other kind
+const ASIF_TYPES = new Set(['sceneSeed', 'sceneCount', 'sceneUp']);
+// the same budget as /api/actions: 59 counted faces send 61 actions (a seed, a count each, the put-up), and the live endpoint takes them
+const ASIF_MAX = MAX_ACTIONS;
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i; // the same list as present.js
 // A miss in a served folder is a plain 404, never a 404.html page the folder happens to hold.
 const NO_PAGE = '.run-sheet-no-404-page';
@@ -100,7 +115,20 @@ function indexesOf(listed, vaultPath, deps) {
   try { return new Set(listed(vaultPath, { deps }).map((x) => x.index).filter(Boolean)); } catch { return null; }
 }
 
-function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, threadsCmd = null, weaponsFile = null, deps = {} } = {}) {
+// The host:port names a request may carry: 127.0.0.1 and localhost always; with `lan`, this machine's network addresses
+// and its own name (bare and .local) too, read on each request so a changed address still works. Origins are these
+// with http:// in front.
+function hostsFor(port, { lan = false, addresses = lanAddresses, hostname = () => os.hostname() } = {}) {
+  const names = ['127.0.0.1', 'localhost'];
+  if (lan) {
+    names.push(...addresses());
+    const h = String(hostname() || '').toLowerCase().replace(/\.$/, '');
+    if (h) { const bare = h.replace(/\.local$/, ''); names.push(bare, `${bare}.local`); }
+  }
+  return new Set(names.map((n) => `${String(n).toLowerCase()}:${port}`));
+}
+
+function createTableServer({ vaultPath, session, party = [], stateFile, stateId: givenId, fileLog = null, threadsCmd = null, weaponsFile = null, lan = false, deps = {} } = {}) {
   const fs = deps.fs || nodeFs;
   const now = deps.now || (() => new Date());
   const log = deps.log || ((line) => console.error(line));
@@ -133,6 +161,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // view and the one before it (a picture asked for just as the view changed still serves).
   const playersClients = new Set();
   const players = { view: null, json: null, pics: new Map(), before: new Map() };
+  // the Map's sync (takeMapView): the GM's map's last view sent, and the players' copy's text it is checked against
+  const mapSync = { view: null, json: null, file: null, mtime: 0, text: '' };
   const notices = [];
   let lastModel = null;
   let lastIndex = null;
@@ -174,7 +204,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { withheldWords: model.withheldWords, campaign: model.campaign, picId });
+      view = buildPlayers(model, store.get().state, { ...guardsOf(model), picId, map: Boolean(mapNow()) });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -191,6 +221,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       log("run sheet: the players' screen is updated again.");
       broadcast('players-ok', {});
     }
+    // the map taken down: its last view is forgotten, so the next Show the players sends the GM's view afresh
+    if (store.get().state.mapUp !== true) mapSync.json = null;
     const text = JSON.stringify(view);
     if (text === players.json) return;
     players.before = players.pics;
@@ -200,6 +232,42 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     for (const res of playersClients) res.write(`event: view\ndata: ${text}\n\n`);
   }
 
+  // a picture path as the index resolves it (one vault-relative identity), or null: missing, left out, or an escape
+  const pictureOf = (p) => (lastIndex ? lastIndex.picture(p) : null);
+  const searchPics = new WeakMap(); // the vault's picture files, listed once per index
+  // The Keeper's plates (keeper-pictures.js), worked out once per index and model (the maps the players may be shown
+  // come from the model); never per request. No index yet: nothing is held, and no picture is served either way.
+  const keeperCache = new WeakMap();
+  function keeperOf(idx, model) {
+    if (!idx) return null;
+    const hit = keeperCache.get(idx);
+    if (hit && hit.model === model) return hit.keeper;
+    // the site's own settings decide what a players' map shows; unreadable, no map is shown (as read.js has it)
+    let config = null;
+    try { config = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps: vaultDeps }); } catch { config = null; }
+    const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config,
+      offered: model ? (model.showablePics || []).concat(Object.values(model.docNotes || {}).map((d) => d && d.portrait).filter(Boolean)) : [] });
+    // the GM's never-show words (player_site.never_show), read with the same settings: the overlay refuses by them
+    // and the campaign's picture (player_site.theme.campaign_image), for the players' screen with nothing up
+    const cover = config && config.theme && typeof config.theme.campaign_image === 'string' ? config.theme.campaign_image : null;
+    keeperCache.set(idx, { model, keeper, neverShow: config && Array.isArray(config.never_show) ? config.never_show : [], cover });
+    return keeper;
+  }
+  const neverShowOf = (idx, model) => { if (!idx) return []; keeperOf(idx, model); const hit = keeperCache.get(idx); return (hit && hit.neverShow) || []; };
+  const coverOf = (idx, model) => { if (!idx) return null; keeperOf(idx, model); const hit = keeperCache.get(idx); return (hit && hit.cover) || null; };
+  // Every guard the players' view takes, in one place: the live screen, the Stage's preview (/api/stage/asif), the ⤢'s
+  // question (/api/overlayable, /api/showable) and the record's judge all build from these, so none can miss one (the
+  // preview once went without neverShow, and the GM's copy drew a caption the players' screen refused).
+  const guardsOf = (model) => ({ withheldWords: model.withheldWords, campaign: model.campaign, keeper: keeperOf(lastIndex, model), picture: pictureOf, neverShow: neverShowOf(lastIndex, model), cover: coverOf(lastIndex, model) });
+  // The model as the pages get it: its offered pictures less the Keeper's (Codex C1, PRENTICE I1), so neither `/` nor
+  // the Stage offers a Show the players' screen would refuse. No Keeper set: nothing is offered (fail closed).
+  function offerable(m, keeper) {
+    const free = keeper ? (m.showablePics || []).filter((p) => !keeper.has(p) && !keeper.truth(p)) : [];
+    for (const h of m.handouts || []) { if (h.pic && !free.includes(h.pic)) delete h.pic; else if (h.pic) h.pic = listedPath(h.pic); }
+    // as the Stage sends them back: a root-level picture as `./x.png`, so a Show puts up that file, never the attachment
+    m.showablePics = free.map(listedPath);
+    return m;
+  }
   const indexNow = () => {
     if (!lastIndex) lastIndex = index(vaultPath, { deps: vaultDeps });
     return lastIndex;
@@ -285,20 +353,55 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
 
   // The vault's open threads (#919), from `threadsCmd` (gma's session-context --threads --json): asked once a night,
   // again on ?fresh=1; one run at a time. Never blocks the sheet: a failure is said in the section.
+  // The server asks for them itself as it starts (spec 5.5: the Table Log's Threads in play tonight needs them whether or
+  // not a page ever asks); until that first answer lands, the record is not written (`threadsWait`), so a write never
+  // drops the thread lines an earlier run wrote. A failed answer ends the wait too: the record is then written without.
   const runThreads = deps.runThreads || runFileLog;
+  const threadsBoundMs = timeoutMs + 2 * graceMs;
   let threads = null;
   let threadsRun = null;
   const threadsNow = (fresh) => {
     if (!Array.isArray(threadsCmd)) return Promise.resolve({ threads: null, why: 'no-cmd' });
     if (threads && !fresh) return Promise.resolve(threads);
     if (!threadsRun) {
-      threadsRun = Promise.resolve().then(() => runThreads(threadsCmd)).then((r) => {
+      // bounded: the command only reads, so the answer need not wait for a child that outlives its kill (a stuck read on
+      // a synced vault): past the filing's time limit and two graces it is "took too long", and the record goes on
+      let bound = null;
+      const tooLong = new Promise((resolve) => {
+        bound = setTimeout(() => resolve({ ok: false, why: 'took too long' }), threadsBoundMs);
+        if (bound.unref) bound.unref();
+      });
+      threadsRun = Promise.race([Promise.resolve().then(() => runThreads(threadsCmd)), tooLong]).finally(() => clearTimeout(bound)).then((r) => {
         if (!r || !r.ok) return { threads: null, why: (r && r.why) || 'the threads command failed' };
         try { return { threads: JSON.parse(r.out), at: now().toISOString() }; } catch { return { threads: null, why: 'the threads command did not print JSON' }; }
-      }, (err) => ({ threads: null, why: String((err && err.message) || err) })).then((t) => { if (t.threads) threads = t; threadsRun = null; return t; });
+      }, (err) => ({ threads: null, why: String((err && err.message) || err) })).then((t) => {
+        threadsRun = null;
+        if (!t.threads) return t;
+        // a read that lands after one failed, or that changed: the record is rewritten with it, not only on the next action
+        const changed = !threads || JSON.stringify(threads.threads) !== JSON.stringify(t.threads);
+        threads = t;
+        if (changed && !threadsWait && !closed) writeRecord(lastWritten || store.get().state);
+        return t;
+      });
     }
     return threadsRun;
   };
+  let threadsWait = Array.isArray(threadsCmd);
+  // The threads as the page is sent them: each thread's words also as HTML (`html`), by present.js's one inline rendering
+  // (cold drive D4: the page's own pass left a `**` split by a link as raw stars). The answer kept for the record is
+  // never changed: its words stay as the vault has them.
+  const threadsWithHtml = (t) => {
+    if (!t || !t.threads || typeof t.threads !== 'object') return t;
+    let idx;
+    try { idx = indexNow(); } catch { return t; }
+    const one = (x) => (x && typeof x === 'object' && typeof x.text === 'string' ? { ...x, html: toHtml(x.text, idx, { inline: true }) } : x);
+    const list = (v) => (Array.isArray(v) ? v.map(one) : v);
+    const th = t.threads;
+    return { ...t, threads: { ...th, shared: list(th.shared), dormant: list(th.dormant),
+      pcs: Array.isArray(th.pcs) ? th.pcs.map((pc) => (pc && typeof pc === 'object' ? { ...pc, threads: list(pc.threads) } : pc)) : th.pcs } };
+  };
+  let owedWrite = false;
+  let owedReconcile = false;
 
   let filing = null; // the filing running now: one at a time
   // The command for this filing: a session not filed yet takes the title the GM typed, else the open date (D2, D3).
@@ -393,22 +496,78 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     writeRecord(lastWritten || store.get().state);
   }
 
+  // What every Table Log write passes the writer: the links, the time now and the vault's grace time (spec 5.8: what is
+  // put up counts once it has stayed up `vault.run_sheet.counts_after_seconds`). The setting is read each time, so a
+  // change reaches the next write; unreadable settings give its default.
+  // The players' view's own decision for each backdrop goes with it (players.js backdropJudge: a Keeper plate, an unpickable
+  // or missing picture, a note with no picture are never counted as seen, and the own place only when drawn in its stead).
+  function graceMsNow() {
+    let seconds = null;
+    try { seconds = runSheetSettings({ vaultPath: vaultRoot, deps: vaultDeps }).countsAfterSeconds; } catch { seconds = null; }
+    return Number.isInteger(seconds) ? seconds * 1000 : SHOW.GRACE_MS;
+  }
+  function logOpts(idx, model, state) {
+    // a judge that cannot be built never stops the write: without one, derive counts no backdrop (it errs safe)
+    let backdropSeen;
+    try { backdropSeen = backdropJudge(model, state, guardsOf(model)); } catch { backdropSeen = undefined; }
+    // the campaign's threads as `/api/threads` last read them (spec 5.5: Threads in play tonight); none read yet, none passed
+    const read = threads && threads.threads ? threads.threads : null;
+    return { linkFor: linkFor(idx), resolve: (t) => idx.resolve(t), now: now().toISOString(), graceMs: graceMsNow(), backdropSeen, threads: read, ...(read ? {} : { threadsKept: threadsKeptOf(idx) }) };
+  }
+  // The Threads in play tonight lines the Table Log holds, for a write whose threads could not be read (a restart whose
+  // read failed keeps what an earlier read wrote). Only with a threads command: without one there was never a read.
+  function threadsKeptOf(idx) {
+    if (!Array.isArray(threadsCmd)) return null;
+    try {
+      const rel = logOf(idx);
+      if (!rel) return null;
+      return readTableLog(fs.readFileSync(path.join(vaultRoot, ...rel.split('/')), 'utf8')).sections.get(THREADS_IN_PLAY) || null;
+    } catch { return null; }
+  }
+
+  // No timers in the state (spec 5.8): the record is written when something happens. So that the last thing put up in a
+  // night, with nothing after it, still reaches the Table Log, a write that leaves something on the players' screen short
+  // of the grace time sets one re-write for when the first of them passes it. The next write, or the close, replaces it.
+  let regrace = null;
+  function regraceLater(state, graceMs) {
+    if (regrace) { clearTimeout(regrace); regrace = null; }
+    if (closed || !state) return;
+    const wait = SHOW.nextGraceMs(state, now(), graceMs);
+    if (wait === null) return;
+    regrace = setTimeout(() => {
+      regrace = null;
+      if (closed) return;
+      // The newest state is saved first: a picture the GM took down since the last save is still open in the saved one, and
+      // would be credited time it was not up. A save that fails waits: its retry writes the record when it lands.
+      if (store.flushNow() === 'failed') return;
+      writeRecord(lastWritten || store.get().state);
+    }, Math.ceil(wait) + 20);
+    if (regrace.unref) regrace.unref();
+  }
+
   // The Table Log, brought up to date from the state just written.
-  function writeRecord(state) {
+  function writeRecord(given) {
     if (closed) return;
+    if (threadsWait) { owedWrite = true; return; }
+    let state = given;
     try {
       const idx = indexNow();
       const rel = logOf(idx);
       const model = lastModel || loadModel().model;
+      const opts = logOpts(idx, model, state);
+      // a handout seen past grace is kept as seen (final review, Important 3): its Plan row may go later
+      const ever = handedEverNext(model, state, opts);
+      if (ever) { store.setServer({ handedEver: ever }); state = { ...state, handedEver: ever }; }
+      regraceLater(state, opts.graceMs);
       if (!rel) {
         // nothing to write yet, or no way to file one: the state is kept. A filing running now writes it when it ends.
-        if (!fileCmd || isEmptySkeleton(tableLogBody(model, state, { linkFor: linkFor(idx) }))) return;
+        if (!fileCmd || !worthFiling(tableLogBody(model, state, opts))) return;
         startFiling();
         return;
       }
       const logFile = path.join(vaultRoot, ...rel.split('/'));
       const text = fs.readFileSync(logFile, 'utf8');
-      const body = tableLogBody(model, state, { linkFor: linkFor(idx) });
+      const body = tableLogBody(model, state, opts);
       const hash = bodyHash(body);
       const fileBody = recordBodyOf(text);
       if (bodyHash(fileBody) === hash) {
@@ -474,6 +633,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // the state is rewritten (a kill after the state write, before the log's). Anything else waits for
   // the next change, as before.
   function reconcile() {
+    if (threadsWait) { owedReconcile = true; return; }
     const idx = indexNow();
     const rel = logOf(idx);
     // No log yet: a start after a filing that failed, with play already in the state, files it now (#855).
@@ -483,11 +643,36 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const text = fs.readFileSync(path.join(vaultRoot, ...rel.split('/')), 'utf8');
     const fileBody = recordBodyOf(text);
     const fileHash = bodyHash(fileBody);
-    const ourBody = tableLogBody(model, state, { linkFor: linkFor(lastIndex || idx) });
+    const ourBody = tableLogBody(model, state, logOpts(lastIndex || idx, model, state));
     const ours = bodyHash(ourBody);
     // An empty skeleton behind a state with content too: a first log write that failed before a stop.
     const behind = isEmptySkeleton(fileBody) && !isEmptySkeleton(ourBody);
     if (fileHash === ours || (state.recordHash && fileHash === state.recordHash) || behind) writeRecord(state);
+  }
+
+  // What the players' view draws over the panels, for the grace clocks (show.js visibleNotes): the overlay only when
+  // players.js draws it (a withheld person with Unmask off is refused, and draws nothing), the Map only when the vault
+  // has one set. Judged on the state the action just made. Anything that fails leaves the default (drawn): the panels'
+  // clocks wait, the safe side.
+  function coversNow(s) {
+    const out = {};
+    try {
+      if (s && s.overlay) {
+        const model = lastModel || loadModel().model;
+        out.overlay = backdropJudge(model, s, guardsOf(model))(null, { overlay: s.overlay }) === 'itself';
+      }
+    } catch { /* drawn, by default */ }
+    try { if (s && s.mapUp === true) out.map = Boolean(mapNow()); } catch { /* drawn, by default */ }
+    return out;
+  }
+  const reduceHere = (s, a, at, received) => reduce(s, a, at, received, { cover: coversNow });
+
+  // Starts or stops the grace time's clocks on the held state, as one server step (never a page's action).
+  function upClocks(step) {
+    store.apply({ stateId, actions: [{ type: 'upClocks' }], reduce: (s, a, at) => {
+      const t = JSON.parse(JSON.stringify(s));
+      return step(t, at, coversNow(t)) ? t : s;
+    } });
   }
 
   const store = createStore({
@@ -523,6 +708,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   });
   store.load(); // throws code LOCKED for a session another server holds, IN_CLOUD for a state iCloud took off the disk
   savedRev = store.get().rev; // every rev this server hands out is above it
+  // the grace time's clocks run only while a server is up (spec 5.8): what is up restarts its clock now
+  // a crash's open spans end at the old server's own last stamp (`aliveAt`), never a file's time a sync or an edit can move
+  upClocks((s, at, cover) => SHOW.resumeUp(s, at, typeof s.aliveAt === 'string' ? s.aliveAt : null, cover));
   if (store.broken) {
     const rel = path.relative(vaultRoot, store.broken).split(path.sep).join('/');
     notices.push({ kind: 'state-broken', path: rel, text: `The saved state did not read; it is kept at ${rel} and the sheet starts fresh.` });
@@ -562,6 +750,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     log(`run sheet: could not tidy the Table Log's folder (${String(err.message).split('\n')[0]}).`);
   }
   try { reconcile(); } catch { /* the Plan or the log does not read: the first change tries again */ }
+  // the threads, asked once as the night starts; the record waits for them (see threadsWait)
+  const threadsLanded = threadsWait ? threadsNow(false).then(() => {
+    threadsWait = false;
+    if (closed) return;
+    if (owedReconcile) { owedReconcile = false; try { reconcile(); } catch { /* as at start */ } }
+    if (owedWrite) { owedWrite = false; writeRecord(lastWritten || store.get().state); }
+  }) : Promise.resolve();
 
   // --- answers ---------------------------------------------------------------------------------
   const json = (res, status, obj) => {
@@ -599,17 +794,102 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const rel = players.pics.get(id) || players.before.get(id);
     if (!rel) { notFound(null); return; }
     if (!PICTURE.test(rel) || rel.includes('\0') || rel.includes('\\')) { notFound(`${rel} is not a picture`); return; }
+    // a Keeper plate or a `_meta` picture is never served to the players, whatever id it was given
+    // the file by its one identity first, as the index resolves it (./ and .. folded, it must exist)
+    // an id names an identity, so it is opened exactly (`pictureAt`), never by name: a root `plate.png` is that file
+    const canon = lastIndex && typeof lastIndex.pictureAt === 'function' ? lastIndex.pictureAt(rel) : null;
+    const keeper = keeperOf(lastIndex, lastModel);
+    // no index read yet means no Keeper set: refuse every picture until there is one (fail closed, on purpose)
+    if (!canon || !keeper || keeper.has(canon) || !pickable(canon)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
-      const real = fs.realpathSync(path.resolve(vaultRoot, ...rel.split('/')));
-      if (!within(real, fs.realpathSync(vaultRoot))) { notFound(`${rel} leads outside the vault`); return; }
+      // the same identity the index gave (the real path, as the disk spells it), checked again at the moment of serving
+      const root = fs.realpathSync.native(vaultRoot);
+      const real = fs.realpathSync.native(path.resolve(vaultRoot, ...canon.split('/')));
+      if (!within(real, root)) { notFound(`${rel} leads outside the vault`); return; }
+      if (path.relative(root, real).split(path.sep).join('/') !== canon) { notFound(`${rel} is no longer the picture it was`); return; }
       if (!fs.statSync(real).isFile()) { notFound(`${rel} is not a file`); return; }
       data = fs.readFileSync(real);
     } catch (err) { notFound(`${rel}: ${(err && err.code) || String((err && err.message) || err).split('\n')[0]}`); return; }
-    res.writeHead(200, { 'Content-Type': PICTURE_TYPES[path.extname(rel).toLowerCase()] || 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': PICTURE_TYPES[path.extname(canon).toLowerCase()] || 'application/octet-stream', 'Content-Length': data.length, 'Cache-Control': 'no-store' });
     res.end(data);
   }
   const vaultFiles = serve.handler(vaultRoot, { notFound: NO_PAGE });
+  // The Map (vault.run_sheet.map, map-file.js), read each time it is asked for, so a setting added mid-session works on
+  // a reload. `which`: 'gm' (the GM page's Map mode: the GM's copy, else the players') or 'players' (only ever theirs).
+  function mapNow() {
+    try { return readMapSetting(readSettings({ vaultPath: vaultRoot, deps: vaultDeps }).values || {}); } catch { return null; }
+  }
+  // The GM's map's view while the players' map is up (stage-map.js sends it as it moves): kept in memory, never in the
+  // state or the log, and sent to the players' stream as `map`. A view inside a system the players' copy never names (one
+  // on the GM's copy alone) is not sent at all: the players' map stays where it was, and the name never reaches them.
+  function playersNames(m, name) {
+    const real = m ? mapFileOf(vaultRoot, m.players, fs) : null;
+    if (!real) return false;
+    // the players' copy set to the GM's own file: nothing is the players' to see, so nothing syncs (review r4)
+    if (m.gm && mapFileOf(vaultRoot, m.gm, fs) === real) return false;
+    const mtime = fs.statSync(real).mtimeMs;
+    if (mapSync.file !== real || mapSync.mtime !== mtime) Object.assign(mapSync, { file: real, mtime, text: fs.readFileSync(real, 'utf8') });
+    return namesWhole(mapSync.text, name);
+  }
+  // a view the players' copy can show: its system, and a pick's name, are named by their copy
+  function viewPasses(m, view) {
+    if (!view || (view.mode === 'system' && !view.current)) return false;
+    if (view.current && !playersNames(m, view.current)) return false;
+    // a pick the players' copy has no name for (a GM-only place, ship or lane): the whole view waits, so neither its name
+    // nor the camera on it reaches them; their map and panel stay as they were
+    if (view.pick && view.pick.name && !playersNames(m, view.pick.name)) return false;
+    return true;
+  }
+  // the last view kept, if the players' copy still names what it shows (the GM can change the file while it is up); one
+  // it no longer passes is dropped, so a screen that joins is never sent a system or place the file has lost
+  function replayView() {
+    if (!mapSync.json || store.get().state.mapUp !== true) return null;
+    const m = mapNow();
+    let ok = false;
+    try { ok = Boolean(m) && viewPasses(m, mapSync.view); } catch { ok = false; }
+    // a view the players' copy no longer passes is not sent, but kept: the file put back, the next screen gets it again
+    // (CodeRabbit round 3)
+    if (!ok) return null;
+    return mapSync.json;
+  }
+  function takeMapView(v) {
+    const m = mapNow();
+    if (!m || store.get().state.mapUp !== true) return false;
+    const view = cleanView(v);
+    if (!viewPasses(m, view)) return false;
+    const text = JSON.stringify(view);
+    if (text === mapSync.json) return true;
+    mapSync.view = view;
+    mapSync.json = text;
+    for (const r of playersClients) r.write(`event: map\ndata: ${text}\n\n`);
+    return true;
+  }
+  function sendMap(res, which) {
+    const m = mapNow();
+    // the players' copy only while the GM has it up (Show the players): a player at the door can't open it before then
+    if (which === 'players' && store.get().state.mapUp !== true) {
+      plain(res, 404, 'Not found');
+      return;
+    }
+    const rel = m ? (which === 'gm' ? m.gm || m.players : m.players) : null;
+    let real = rel ? mapFileOf(vaultRoot, rel, fs) : null;
+    // the players' copy set to the very file the GM's is (by another name or a link): a misconfig never serves the GM's
+    if (real && which === 'players' && m.gm && mapFileOf(vaultRoot, m.gm, fs) === real) {
+      log(`run sheet: the players' map ${rel} is the GM's map file; it was not served to the players.`);
+      real = null;
+      plain(res, 404, 'Not found');
+      return;
+    }
+    if (!real) {
+      if (rel) log(`run sheet: the map ${rel} was not served (not an .html file inside the vault).`);
+      plain(res, 404, 'Not found');
+      return;
+    }
+    const data = fs.readFileSync(real);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length, 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP_MAP });
+    res.end(data);
+  }
   const sessionInfo = (idx) => ({ label, index: session.index, plan: session.plan, title: session.title, number: session.number, fromRecord: Boolean(session.fromRecord), filed: isFiled(idx), openTitle: opened.title });
 
   function readBody(req, done) {
@@ -685,8 +965,17 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     };
   }
 
+  // The players' door (#994): off at every start, and never kept by a setting, so the sheet is not on the network unless the GM
+  // turned it on this time. 47900 is asked first, so a bookmark on a phone keeps working; a busy port takes a free one.
+  const playersDoor = createPlayersDoor({ innerPort: () => { const a = server.address(); return a && typeof a === 'object' ? a.port : 0; }, port: deps.playersDoorPort === undefined ? 47900 : deps.playersDoorPort });
+  // `rev` counts every door change, so a page can tell a late answer from a newer one and keep the newest.
+  let doorRev = 0;
+  const doorState = () => ({ on: playersDoor.isOn(), port: playersDoor.port(), urls: playersDoor.urls(), serverId, rev: doorRev });
+
   const ROUTES = [
-    { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/gm.html' }, res) },
+    // the run sheet (the Stage); `/stage` stays an alias, so links and tests that open it still do
+    { method: 'GET', path: '/', handle: (req, res) => webFiles({ method: 'GET', url: '/stage.html' }, res) },
+    { method: 'GET', path: '/stage', handle: (req, res) => webFiles({ method: 'GET', url: '/stage.html' }, res) },
     { method: 'GET', prefix: '/web/', handle: (req, res, u) => webFiles({ method: 'GET', url: u.raw.slice('/web'.length) }, res) },
     // The GURPS to-hit calculator (Task 24, D7): the site's own script as it is, its styles with the narrow copy, and
     // the data blocks, a PC's from the sheet or a typed skill's. GURPS vaults only; never sent to the players' screen.
@@ -741,6 +1030,29 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         json(res, 200, { weapons: got.weapons, levels, ...(got.why ? { why: got.why } : {}) });
       },
     },
+    // the Map: whether there is one, its button's name and whether the GM has a copy of his own (never a path)
+    { method: 'GET', path: '/api/map', handle: (req, res) => { const m = mapNow(); json(res, 200, { map: m ? { label: m.label, gm: Boolean(m.gm) } : null }); } },
+    // a map's "Open note" link (obsidian://open?...&file=Locations/X, a vault path without .md): the note it names, as the
+    // GM page's notes are keyed ({ path }), or 404 when the vault has no such note (GM only: outside /api/players/)
+    {
+      method: 'GET',
+      path: '/api/note/find',
+      handle: (req, res, u) => {
+        const f = String(u.query.get('file') || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
+        const idx = indexNow();
+        let p = null;
+        if (f) {
+          for (const c of [f, `${f}.md`]) if (!p && idx.has(c)) p = c;
+          if (!p) { try { p = idx.resolve(f.replace(/\.md$/i, '')) || idx.resolve(f.replace(/\.md$/i, '').split('/').pop()) || null; } catch { p = null; } }
+        }
+        if (p && idx.has(p)) json(res, 200, { path: p });
+        else json(res, 404, { error: 'no such note' });
+      },
+    },
+    // the GM page's Map mode: outside /players/, so the players' door never passes it
+    { method: 'GET', path: '/map/gm', handle: (req, res) => sendMap(res, 'gm') },
+    // the GM's map's view, for the players' map to follow while it is up (GM only: outside /api/players/)
+    { method: 'POST', path: '/api/map/view', handle: (req, res) => withJson(req, res, (msg) => json(res, 200, { sent: takeMapView(msg && msg.view) })) },
     { method: 'GET', path: '/api/hello', handle: (req, res) => json(res, 200, { app: 'run-sheet', session: label, serverId, pid: process.pid }) },
     {
       method: 'GET',
@@ -757,7 +1069,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         }
         justRead = null;
         refreshPlayers();
-        json(res, 200, { model: present(model, { index: idx }), session: sessionInfo(idx), stateId, tableLog: logOf(idx), tableLogOnFirst: !!fileCmd, serverId, notices: [...notices, ...statusNotices()] });
+        json(res, 200, { model: offerable(present(model, { index: idx }), keeperOf(idx, model)), session: sessionInfo(idx), stateId, tableLog: logOf(idx), tableLogOnFirst: !!fileCmd, serverId, notices: [...notices, ...statusNotices()] });
       },
     },
     {
@@ -775,17 +1087,61 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           if (!connCache.has(idx)) connCache.set(idx, connectionsOf(idx));
           connections = connCache.get(idx)(p);
         } catch (err) { log(`run sheet: connections for ${p} could not be worked out (${String(err.message).split('\n')[0]})`); }
-        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), html: toHtml(body, idx), connections });
+        // a person's own `location` field, read-only, as the note says it (it can be stale): "the note says: last at X"
+        let location = null;
+        if (['npc', 'pc', 'person', 'creature'].includes(String(fm.type || '').toLowerCase())) {
+          const raw = Array.isArray(fm.location) ? fm.location[0] : fm.location;
+          const said = raw == null ? '' : String(raw).trim();
+          const target = ((/\[\[([^\]|#]+)/.exec(said) || [])[1] || said).trim();
+          if (target) {
+            let at = null;
+            try { at = idx.resolve(target) || null; } catch { at = null; }
+            location = { path: at, name: at ? (idx.nameOf(at) || stemName(at)) : target };
+          }
+        }
+        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm, p), html: toHtml(body, idx), connections, location });
       },
     },
     {
       method: 'GET',
-      path: '/api/person',
+      path: '/api/search',
       handle: (req, res, u) => {
-        const p = u.query.get('path');
-        const hit = lastModel && (lastModel.cast || []).find((c) => c.note === p);
-        if (!hit) { json(res, 404, { error: 'no such person' }); return; }
-        json(res, 200, { playAs: hit.playAs || '', wants: hit.wants || '' });
+        const idx = indexNow();
+        if (!searchPics.has(idx)) searchPics.set(idx, pictureFiles(vaultPath));
+        json(res, 200, { hits: searchVault(idx, searchPics.get(idx), u.query.get('q') || '', { keeper: keeperOf(idx, lastModel) }) });
+      },
+    },
+    {
+      // Whether the players' view would put this note or picture up (a person, a place, a map, a handout, a picked
+      // picture): players.js's own person() and backdrop(), so a Show button never claims what the players won't see.
+      method: 'GET',
+      path: '/api/showable',
+      handle: (req, res, u) => {
+        const p = u.query.get('path') || '';
+        let seen = null;
+        try {
+          const model = lastModel || loadModel().model;
+          buildPlayers(model, store.get().state, { ...guardsOf(model), picId: () => 'x', expose: (x) => { seen = x; } });
+        } catch (err) { json(res, 200, { ok: false, why: 'the players\' view could not be worked out' }); return; }
+        const ok = Boolean(seen && p && (seen.person(p) || seen.backdrop(p)));
+        json(res, 200, ok ? { ok: true, why: '' } : { ok: false, why: 'the players\' screen would not show this' });
+      },
+    },
+    {
+      // Whether Show over everything would put this picture up (the overlay, `pic` and/or `note`), and why not: players.js's
+      // own overlayOf, so a ⤢ is never offered for a picture the players' screen would refuse.
+      method: 'GET',
+      path: '/api/overlayable',
+      handle: (req, res, u) => {
+        const o = { pic: u.query.get('pic') || null, note: u.query.get('note') || null };
+        let seen = null;
+        try {
+          const model = lastModel || loadModel().model;
+          buildPlayers(model, store.get().state, { ...guardsOf(model), picId: () => 'x', expose: (x) => { seen = x; } });
+        } catch (err) { json(res, 200, { ok: false, why: 'the players\' view could not be worked out' }); return; }
+        let r = { ok: false, why: 'the players\' view could not be worked out' };
+        try { if (seen && typeof seen.overlay === 'function') r = seen.overlay(o); } catch { /* refused */ }
+        json(res, 200, r.ok ? { ok: true, why: '' } : { ok: false, why: String(r.why || '') });
       },
     },
     {
@@ -863,10 +1219,20 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         withJson(req, res, (msg) => {
           if (closing) { json(res, 503, { error: STOPPING }); return; }
           if (!msg || !Array.isArray(msg.actions) || msg.actions.length > MAX_ACTIONS) { json(res, 400, { error: `the body needs { stateId, base, actions }, at most ${MAX_ACTIONS} actions` }); return; }
+          // a page still on the server before a restart: nothing lands until it has caught up with this one, so what the
+          // old server answered but never saved goes again ahead of anything newer, in the order it was made
+          if (typeof msg.serverId === 'string' && msg.serverId !== serverId && msg.stateId === stateId) {
+            json(res, 409, { reason: 'stale', stateId, rev: store.get().rev, label, serverId });
+            return;
+          }
           const before = store.get().rev;
           let r;
           // a throw outside any one action (Review L6): a 400, which the page drops and names, never re-sends
-          try { r = store.apply({ stateId: msg.stateId, actions: msg.actions, reduce }); } catch (err) {
+          // a delete is judged by the vault's grace time, never the page's (a stale page has none, a tampered one any): the
+          // record counts a scene as played by this same setting (Task 7 fix round 2)
+          const graceMs = msg.actions.some((a) => a && a.type === 'sceneDelete') ? graceMsNow() : null;
+          const actions = graceMs === null ? msg.actions : msg.actions.map((a) => (a && a.type === 'sceneDelete' ? { ...a, graceMs } : a));
+          try { r = store.apply({ stateId: msg.stateId, actions, reduce: reduceHere }); } catch (err) {
             const error = String((err && err.message) || err).split('\n')[0];
             log(`run sheet: ${msg.actions.length} action(s) could not be applied (${error}).`);
             json(res, 400, { error });
@@ -874,7 +1240,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           }
           if (r.conflict) { json(res, 409, { reason: r.conflict, stateId, rev: r.rev, label }); return; }
           for (const x of r.rejected) log(`run sheet: an action could not be applied (${x.type}: ${x.error}).`);
-          json(res, 200, { rev: r.rev, state: r.state, rejected: r.rejected });
+          // `serverId`: a page that has moved on to a restarted server knows this answer came from the old one
+          json(res, 200, { rev: r.rev, state: r.state, rejected: r.rejected, serverId });
           if (r.rev !== before) {
             broadcast('state', { rev: r.rev, clientId: typeof msg.clientId === 'string' ? msg.clientId : null });
             refreshPlayers();
@@ -883,60 +1250,71 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         });
       },
     },
-    // the run sheet's on-off settings: the rows' damage box (#916), the middle's one section at a time (#918)
-    switchRoute('/api/settings/row-damage-box', 'vault.run_sheet.row_damage_box', 'row-damage-box', 'rowDamageBox'),
-    switchRoute('/api/settings/one-section', 'vault.run_sheet.one_section', 'one-section', 'oneSection'),
     {
+      // The players' screen as it would be once a scene goes up (the Stage draws it in its middle, the scene outlined, before
+      // ▶): the page's own ▶ actions for that scene, run by the store's own steps on a copy of the state (store.preview:
+      // nothing kept, nothing written, `rev` unchanged), then the players' own view (players.js forPlayers) with every guard
+      // it has. GM only: outside /api/players/, so the players' door never passes it. `keys` names each panel's scene,
+      // `at` the panel of `key` (-1: none), `gm` what the GM's controls over each panel act on (players.js groupKeys), `pics` the vault picture behind each picture id the view names (the GM page
+      // shows them from /vault/; the players' route never serves these ids).
       method: 'POST',
-      path: '/api/settings/side-colours',
+      path: '/api/stage/asif',
       handle: (req, res) => {
         withJson(req, res, (msg) => {
-          const own = msg && msg.own;
-          const ownOk = own === undefined || (own && typeof own === 'object' && !Array.isArray(own) && Object.keys(own).every((k) => SIDES.includes(k) && typeof own[k] === 'string' && HEX.test(own[k].trim())));
-          if (!msg || !PRESETS.includes(msg.preset) || !ownOk) {
-            json(res, 400, { error: `the body needs { preset: ${PRESETS.join(' | ')}, own?: { pc, ally, foe, neutral } } with each colour like #2c7739` });
+          const key = msg && typeof msg.key === 'string' ? msg.key : '';
+          const actions = msg && Array.isArray(msg.actions) ? msg.actions : null;
+          // only what ▶ sends, and only for the scene asked about: this is a preview of ▶, never a second way to change things
+          if (!actions || actions.length > ASIF_MAX || actions.some((a) => !a || typeof a !== 'object' || !ASIF_TYPES.has(a.type) || a.key !== key)) {
+            json(res, 400, { error: `the body needs { key, actions }: at most ${ASIF_MAX} of ${[...ASIF_TYPES].join(', ')}, each for that key` });
             return;
           }
-          if (siteToolStops(res)) return;
-          const changes = [{ op: 'set', name: 'vault.run_sheet.side_colours', value: msg.preset }];
-          for (const k of SIDES) if (own && own[k] !== undefined) changes.push({ op: 'set', name: `vault.run_sheet.own_colours.${k}`, value: own[k].trim().toLowerCase() });
-          try { applyChanges(vaultRoot, changes); } catch (err) {
-            json(res, 400, { error: (err && err.refusals && err.refusals.join('\n')) || String((err && err.message) || err).split('\n')[0] });
+          let out;
+          try {
+            const r = store.preview({ stateId, actions: actions.map((a, i) => ({ ...a, id: `asif-${i}` })), reduce: reduceHere });
+            const model = lastModel || loadModel().model;
+            const pics = {};
+            const picId = (p) => { const id = crypto.createHash('sha256').update(`asif\n${serverId}\n${p}`).digest('hex').slice(0, 20); pics[id] = p; return id; };
+            let keys = [];
+            let gm = [];
+            const view = buildPlayers(model, r.state, { ...guardsOf(model), picId, groupKeys: (k, g) => { keys = k; gm = g; } });
+            // `basis`: the overlay and unmasks this view was built on, so the GM's copy of the overlay (stage-overlay.js) is drawn
+            // from the players' own answer only while it is still the overlay up (GM only, like `gm`)
+            out = { view, pics, keys, gm, at: key ? keys.indexOf(key) : -1, rejected: r.rejected.map((x) => x.type), basis: { overlay: r.state.overlay || null, unmask: r.state.unmask || {} } };
+          } catch (err) {
+            json(res, 500, { error: String((err && err.message) || err).split('\n')[0] });
             return;
           }
-          let model;
-          try { ({ model } = loadModel()); } catch {
-            // This path skips broadcast and refreshPlayers: other open pages update on their next model fetch.
-            let written;
-            try { written = readSideColours(readSettings({ vaultPath: vaultRoot, deps: vaultDeps }).values || {}).sideColours; } catch { written = { preset: msg.preset, own: null }; }
-            json(res, 200, { sideColours: written, note: 'saved, but the sheet could not be re-read' });
-            return;
-          }
-          json(res, 200, { sideColours: model.sideColours });
-          broadcast('side-colours', model.sideColours);
-          refreshPlayers();
+          json(res, 200, out);
         });
       },
     },
+    // the players' door's switch: the GM's page turns it on or off; the door itself is GET-only and players-only (players-door.js)
+    { method: 'GET', path: '/api/settings/players-door', handle: (req, res) => json(res, 200, doorState()) },
+    {
+      method: 'POST',
+      path: '/api/settings/players-door',
+      handle: (req, res) => {
+        withJson(req, res, async (msg) => {
+          if (!msg || typeof msg.on !== 'boolean') { json(res, 400, { error: 'the body needs { on: true | false }' }); return; }
+          if (closing) { json(res, 503, { error: STOPPING }); return; }
+          try { await (msg.on ? playersDoor.start() : playersDoor.stop()); } catch (err) {
+            json(res, 500, { error: `the players' door could not be turned ${msg.on ? 'on' : 'off'}: ${String((err && err.message) || err).split('\n')[0]}` });
+            return;
+          }
+          doorRev += 1;
+          json(res, 200, doorState());
+          broadcast('door', doorState()); // every other Stage tab draws the same switch
+        });
+      },
+    },
+    // the run sheet's on-off setting: the rows' damage box (#916)
+    switchRoute('/api/settings/row-damage-box', 'vault.run_sheet.row_damage_box', 'row-damage-box', 'rowDamageBox'),
     {
       method: 'GET',
       path: '/api/threads',
       handle: (req, res) => {
         const fresh = /[?&]fresh=1\b/.test(req.url || '');
-        threadsNow(fresh).then((t) => json(res, 200, t), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
-      },
-    },
-    {
-      method: 'GET',
-      path: '/api/record',
-      handle: (req, res) => {
-        let model;
-        let idx;
-        try {
-          idx = indexNow();
-          model = lastModel || loadModel().model;
-        } catch (err) { json(res, 500, { error: String(err.message).split('\n')[0] }); return; }
-        json(res, 200, { text: tableLogBody(model, store.get().state, { linkFor: linkFor(lastIndex || idx) }) });
+        threadsNow(fresh).then((t) => json(res, 200, threadsWithHtml(t)), (err) => json(res, 200, { threads: null, why: String(err.message || err) }));
       },
     },
     {
@@ -958,6 +1336,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     // --- the players' half: their page, their view, their stream, their pictures. Nothing else. ---
     { method: 'GET', path: '/players', handle: (req, res) => playersFiles({ method: 'GET', url: '/players.html' }, res) },
     // listed before `/players/`, which would take it otherwise
+    // the players' copy of the Map, and nothing else: the one path the vault names, never one the request names
+    { method: 'GET', path: '/players/map', handle: (req, res) => sendMap(res, 'players') },
     { method: 'GET', prefix: '/players/pic/', handle: (req, res, u) => playersPicture(res, u.raw.slice('/players/pic/'.length)) },
     { method: 'GET', prefix: '/players/', handle: (req, res, u) => playersFiles({ method: 'GET', url: u.raw.slice('/players'.length) }, res) },
     {
@@ -982,6 +1362,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         // the first build reaches this client through the set; an existing view is sent to it alone
         if (!players.view) refreshPlayers();
         else res.write(`event: view\ndata: ${players.json}\n\n`);
+        // the map's last view, so a screen that joins while it is up opens where the GM is looking
+        const last = replayView();
+        if (last) res.write(`event: map\ndata: ${last}\n\n`);
       },
     },
   ];
@@ -990,14 +1373,16 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   if (ping.unref) ping.unref();
 
   const server = http.createServer((req, res) => {
-    res.setHeader('Content-Security-Policy', CSP);
+    // Only the players' own page may be framed, and only by the GM page (the Stage's Preview); every other answer keeps 'none'
+    const framed = /^\/players(?:[/?#]|$)/.test(String(req.url || ''));
+    res.setHeader('Content-Security-Policy', framed ? CSP_PLAYERS : CSP);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     try {
       const addr = server.address();
       const port = addr && typeof addr === 'object' ? addr.port : null;
-      const local = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+      const local = hostsFor(port, { lan, ...(deps.lanAddresses ? { addresses: deps.lanAddresses } : {}), ...(deps.hostname ? { hostname: deps.hostname } : {}) });
       if (!local.has(String(req.headers.host || '').toLowerCase())) { plain(res, 403, 'Forbidden'); return; }
       if (req.method === 'OPTIONS') { req.resume(); plain(res, 405, 'Method not allowed'); return; }
 
@@ -1014,7 +1399,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       // Only a top-level navigation to the page itself is let through, so a link to it still opens.
       const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
       if (site === 'cross-site' || site === 'same-site') {
-        const navigation = req.method === 'GET' && raw === '/'
+        const navigation = req.method === 'GET' && (raw === '/' || raw === '/stage')
           && String(req.headers['sec-fetch-mode'] || '').toLowerCase() === 'navigate'
           && String(req.headers['sec-fetch-dest'] || '').toLowerCase() === 'document';
         if (!navigation) { req.resume(); plain(res, 403, 'Forbidden'); return; }
@@ -1022,7 +1407,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
 
       if (req.method !== 'GET') {
         const origin = req.headers.origin;
-        if (origin !== undefined && !new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`]).has(String(origin).toLowerCase())) {
+        const o = String(origin).toLowerCase();
+        if (origin !== undefined && !(o.startsWith('http://') && local.has(o.slice('http://'.length)))) {
           req.resume();
           plain(res, 403, 'Forbidden');
           return;
@@ -1044,6 +1430,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (closing) return closing;
     closing = (async () => {
       clearInterval(ping);
+      await playersDoor.stop();
+      // the players' screen stops with the server: an open up time ends now, kept for the record (spec 5.8)
+      try { upClocks(SHOW.pauseUp); } catch (err) { log(`run sheet: could not stop the grace clocks (${String((err && err.message) || err).split('\n')[0]}).`); }
       let saveError = null;
       // A filing running now ends first, so the log it files gets the play it was filed for, and no child is left
       // writing the vault after the sheet has stopped.
@@ -1059,6 +1448,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       // reconcile brings the log up to date (it was the server's own last write, or the skeleton).
       if (recordRetry) { clearTimeout(recordRetry); recordRetry = null; if (lastWritten) writeRecord(lastWritten); }
       // The state still due is written now; that write, or the last try, may start a filing. Each such filing ends
+      // the threads first: a record write held for them lands before the close (the command has its own time limit)
+      await threadsLanded;
       // before the store closes, so the `filed` and `recordHash` it saves land in the state file (Task 12).
       for (let i = 0; i < 5; i++) {
         await settle();
@@ -1070,6 +1461,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       await settle(); // a refused filing's next try may start from that last write
       closed = true;
       if (recordRetry) { clearTimeout(recordRetry); recordRetry = null; }
+      if (regrace) { clearTimeout(regrace); regrace = null; }
       for (const res of [...clients, ...playersClients]) res.end();
       clients.clear();
       playersClients.clear();
@@ -1088,12 +1480,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   return { server, store, close, stateId, serverId, routes: ROUTES };
 }
 
-// Listens on 127.0.0.1 only; resolves to the port. A busy port rejects with err.code 'EADDRINUSE'.
-function listenLocal(server, port) {
+// Listens on 127.0.0.1 (with `lan`, on every address); resolves to the port. A busy port rejects with err.code 'EADDRINUSE'.
+function listenLocal(server, port, { lan = false } = {}) {
   return new Promise((resolve, reject) => {
     const onError = (err) => reject(err);
     server.once('error', onError);
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => {
       server.removeListener('error', onError);
       server.on('error', (err) => console.error(`run sheet: ${err.message}`));
       resolve(server.address().port);
@@ -1101,4 +1493,4 @@ function listenLocal(server, port) {
   });
 }
 
-module.exports = { createTableServer, listenLocal, CSP };
+module.exports = { createTableServer, listenLocal, hostsFor, CSP };

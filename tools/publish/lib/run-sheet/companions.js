@@ -5,7 +5,7 @@
 // placed. A dead one (lib/fate.js, the rule the cast and the beats use) is left out, and so is a PC (it is in the
 // party as a PC already) and a note whose frontmatter does not parse (its flag cannot be read). Never throws.
 
-const { stemName, ownName } = require('./notes');
+const { shownName } = require('./notes');
 const { flagIsYes } = require('../processor');
 const fate = require('../fate');
 
@@ -20,7 +20,7 @@ function readCompanions(index) {
     if (!TYPES.has(String(fm.type || '').trim().toLowerCase())) continue;
     if (!flagIsYes(fm.companion)) continue;
     if (fate.isDeadBody(read.body, fm)) continue;
-    out.push({ note: p, name: ownName(fm, read.body) || stemName(p), portrait: index.portrait(p) });
+    out.push({ note: p, name: shownName(fm, read.body, p).name, portrait: index.portrait(p) });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name) || (a.note < b.note ? -1 : a.note > b.note ? 1 : 0));
 }

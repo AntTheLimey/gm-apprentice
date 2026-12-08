@@ -11,6 +11,7 @@ const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
+const { openRunSheet, startFightHere } = require('./helpers/stage-page');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { NEW_FILE, at: settingsAt } = require('../lib/settings/layout');
 
@@ -65,13 +66,10 @@ const has = (page, sel) => page.evaluate(`Boolean(document.querySelector(${q(sel
 const valueOf = (page, sel) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); return e ? e.value : null; })()`);
 const logOf = async (run) => (await (await fetch(`${run.base}/api/state`)).json()).state.events.filter((e) => e.fight).map((e) => e.text);
 
+// the run sheet (the Stage at `/`): the beat's scene, All here, ⚔ Fight here, + the planned foes
 async function fightOn(page, run, beat) {
-  await page.goto(`${run.base}/?probe=1`);
-  await settled(page);
-  const b = run.model.beats[beat];
-  await tap(page, `[id="beat:${b.key}"] [data-all]`);
-  await settled(page);
-  await tap(page, `[id="beat:${b.key}"] [data-fight]`);
+  await openRunSheet(page, run);
+  await startFightHere(page, run.model.beats[beat].key);
   return until(page, 'p.fight && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0');
 }
 async function peek(page, p, name) {
@@ -148,10 +146,9 @@ describe('#916: damage and healing in the fight panel, by real input', { skip: b
   it('the setting changed in another window keeps a jot being typed, its focus and caret (#937 review)', async () => {
     const run = await start('gurps');
     await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      const jot = '#sheet input[data-jot]';
-      assert.ok(await has(page, jot), 'a jot box');
+      await openRunSheet(page, run);
+      const jot = '#noteIn';
+      assert.ok(await has(page, jot), 'the note box');
       await typeIn(page, jot, 'the crates shift');
       // another window turns the row box on: this page hears it and redraws
       const r = await fetch(`${run.base}/api/settings/row-damage-box`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on: true }) });

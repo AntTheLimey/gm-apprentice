@@ -113,11 +113,36 @@
   // the layout by how many panels share the screen, the turn order one of them (#897 b: an equal share)
   const layoutFor = (n) => (n === 0 ? 'none' : n === 1 ? 'n1' : n === 2 ? 'n2' : n <= 4 ? 'n4' : n <= 6 ? 'n6' : n <= 8 ? 'n8' : 'n9');
 
+  // End of night's reminder (spec 5.7): a card over the panels, its lines as the GM's run sheet gives them ("- " a bullet)
+  function reminder(r) {
+    if (!r || typeof r.text !== 'string' || !r.text.trim()) return '';
+    const lines = r.text.split('\n').map((l) => l.trim()).filter(Boolean);
+    const head = lines[0] && !lines[0].startsWith('- ') ? lines.shift() : '';
+    const items = lines.map((l) => `<li>${esc(l.replace(/^- /, ''))}</li>`).join('');
+    return `<div class="remind" role="note">${head ? `<p class="rh">${esc(head)}</p>` : ''}${items ? `<ul>${items}</ul>` : ''}</div>`;
+  }
+
+  // Show over everything (the overlay, as the Stage prototype draws it): one picture over every panel at its own shape, its
+  // caption at the foot; the panels (and a fight's order) stay drawn beneath it
+  function overlay(o) {
+    const pic = picOf(o && o.pic);
+    if (!pic) return '';
+    return `<div class="ovl"><img src="${pic}" alt=""><span class="ovc">${esc(o.caption || '')}</span></div>`;
+  }
   function renderPlayers(view) {
     const v = view && typeof view === 'object' ? view : {};
+    const card = reminder(v.reminder);
+    return `${screenOf(v)}${card}${overlay(v.overlay)}`;
+  }
+  function screenOf(v) {
     const layout = LAYOUTS.includes(v.layout) ? v.layout : 'none';
     const panels = Array.isArray(v.panels) ? v.panels : [];
-    if (!panels.length) return `<div class="mon none"><div class="empty">${esc(v.campaign)}</div></div>`;
+    if (!panels.length) {
+      // nothing up: the campaign's picture full-bleed with its name over it, else its name alone
+      const cover = picOf(v.cover);
+      if (cover) return `<div class="mon none cover"><img class="cov" src="${cover}" alt=""><div class="empty">${esc(v.campaign)}</div></div>`;
+      return `<div class="mon none"><div class="empty">${esc(v.campaign)}</div></div>`;
+    }
     // one turn order for the fight, however many panels carry it: a panel of its own after the places
     const fight = panels.find((p) => p && p.order);
     if (!fight) return `<div class="mon ${layout}">${panels.map(panel).join('')}</div>`;

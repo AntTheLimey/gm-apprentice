@@ -12,11 +12,11 @@ const LOG = [
   '',
   '# Session 01 - The Road - Table Log',
   '',
-  '## Where everyone ended',
+  '## Last placed at the table',
   '',
   '- [[Ada Moss]] at [[The Gate]]',
   '',
-  '## stopped IN',
+  '## last scene UP',
   '',
   '- [[The Gate]]',
   '',
@@ -40,11 +40,11 @@ const LOG = [
 describe('readTableLog', () => {
   it('reads sections in any case', () => {
     const { sections } = readTableLog(LOG);
-    assert.strictEqual(sections.get('Where everyone ended'), '- [[Ada Moss]] at [[The Gate]]');
-    // written `## stopped IN`, asked for as the contract spells it, or any other case
-    assert.strictEqual(sections.get('Stopped in'), '- [[The Gate]]');
-    assert.strictEqual(sections.get('STOPPED IN'), '- [[The Gate]]');
-    assert.strictEqual(sections.has('stopped in'), true);
+    assert.strictEqual(sections.get('Last placed at the table'), '- [[Ada Moss]] at [[The Gate]]');
+    // written `## last scene UP`, asked for as the contract spells it, or any other case
+    assert.strictEqual(sections.get('Last scene up'), '- [[The Gate]]');
+    assert.strictEqual(sections.get('LAST SCENE UP'), '- [[The Gate]]');
+    assert.strictEqual(sections.has('last scene up'), true);
     assert.strictEqual(sections.get('Log'), '- 19:40 The wolves came out of the trees.');
     // a section with nothing under it is there, and empty
     assert.strictEqual(sections.get('Advancement'), '');

@@ -541,7 +541,18 @@ blank line, not a bullet (a bullet is a place wherever it sits).
 - **Plain name:** the same, when no location note fits.
 - [what draws them there] — Scene 3
 - [[Scene note]] — a lead to a scene that has its own Place.
+
+**Points to land** (at Location)
+- [ ] The clue found there, the offer an NPC makes there, the hazard there.
 ```
+
+A thing the GM wants to land at a hub place is that place's own
+**Points to land** (at the place's name or its `[[link]]`, as its bullet gives it; an underscored note name is fine), not an
+If/Then row: the sheet reads it as that place's point, and the Table Log
+counts it. If/Then rows stay for true contingencies,
+where the players do something. The parenthesis goes after the bold,
+never inside it. A heading that names no place of the hub reads as
+plain text, so copy the name.
 
 A contingency scene, `### Title` under Contingency Scenes:
 

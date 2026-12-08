@@ -37,11 +37,12 @@ for (const crlf of [false, true]) {
       });
     });
 
-    it('at The Salt Inn: two cards here, two could come, none elsewhere', () => {
+    // one card per line (2026-12-06): Odalys's two lines are two cards, both here
+    it('at The Salt Inn: three cards here, three could come, none elsewhere', () => {
       const { record } = model(crlf);
       const r = RR.rankCards(record.cards, SALT, record.loc, record.peopleAt);
-      assert.deepStrictEqual(titles(r.here), ['Odalys Venn', 'Harl Brannock']);
-      assert.deepStrictEqual(titles(r.could), ['Unsigned notes: someone keeps slipping', 'Corvin Tash']);
+      assert.deepStrictEqual(titles(r.here), ['Who paid the guild', 'Odalys Venn', 'Harl Brannock']);
+      assert.deepStrictEqual(titles(r.could), ['Unsigned notes', 'Corvin Tash', 'Guildhall visit']);
       assert.deepStrictEqual(titles(r.elsewhere), []);
     });
 
@@ -49,17 +50,17 @@ for (const crlf of [false, true]) {
       const { record } = model(crlf);
       const r = RR.rankCards(record.cards, loc('Marrow Market'), record.loc, record.peopleAt);
       assert.deepStrictEqual(titles(r.here), []);
-      assert.deepStrictEqual(titles(r.could), ['Unsigned notes: someone keeps slipping', 'Corvin Tash']);
-      assert.deepStrictEqual(titles(r.elsewhere), ['Odalys Venn', 'Harl Brannock']);
+      assert.deepStrictEqual(titles(r.could), ['Unsigned notes', 'Corvin Tash', 'Guildhall visit']);
+      assert.deepStrictEqual(titles(r.elsewhere), ['Who paid the guild', 'Odalys Venn', 'Harl Brannock']);
     });
 
     it('a typed place has no area: nothing is Here; no place at all: every card could come', () => {
       const { record } = model(crlf);
       const typed = RR.rankCards(record.cards, 'the old pier', record.loc, record.peopleAt);
       assert.deepStrictEqual(titles(typed.here), []);
-      assert.deepStrictEqual(titles(typed.elsewhere), ['Odalys Venn', 'Harl Brannock']);
+      assert.deepStrictEqual(titles(typed.elsewhere), ['Who paid the guild', 'Odalys Venn', 'Harl Brannock']);
       const none = RR.rankCards(record.cards, null, record.loc, record.peopleAt);
-      assert.deepStrictEqual([none.here.length, none.could.length, none.elsewhere.length], [0, 4, 0]);
+      assert.deepStrictEqual([none.here.length, none.could.length, none.elsewhere.length], [0, 6, 0]);
     });
 
     it('placesFor lists where they are first, then inside it, then the Here cards places', () => {

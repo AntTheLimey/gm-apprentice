@@ -6,16 +6,16 @@
 //
 // State is stored against the reader's keys (beat, spot, point, loot, handout), each with the words
 // it had, so an item whose key the Plan later loses can still be shown (an orphan) and re-attached.
-// `rev`, `stateId`, `recordHash` and `filed` belong to the server: `reduce` never touches them. Keys the page
+// `rev`, `stateId`, `recordHash`, `filed` and `aliveAt` belong to the server: `reduce` never touches them. Keys the page
 // does not know pass through `reduce` and `derive` untouched.
 //
 // The fight (plan 5b) lives here too: fight-math.js holds its pure helpers and fight.js its handlers, which
 // `reduce` takes as its own. In a page both load before this file; under node it requires them. show.js
-// (what the GM shows the players) joins the same way.
+// (what the GM shows the players) and stage-state.js (the Stage's scenes) join the same way.
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./fight-math'), require('./fight'), require('./show'));
-  else root.RunSheetState = factory(root.RunSheetFightMath, root.RunSheetFight, root.RunSheetShow);
-}(typeof self !== 'undefined' ? self : this, function (FM, Fight, Show) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./fight-math'), require('./fight'), require('./show'), require('./stage-state'));
+  else root.RunSheetState = factory(root.RunSheetFightMath, root.RunSheetFight, root.RunSheetShow, root.RunSheetStage);
+}(typeof self !== 'undefined' ? self : this, function (FM, Fight, Show, Stage) {
   const APPLIED_KEEP = 500;
   const POINT_MARKS = ['landed', 'missed', 'overtaken'];
 
@@ -25,11 +25,22 @@
       applied: [], recordHash: null,
       positions: {}, visited: {}, points: {}, fired: {}, stopped: null, improvised: [],
       brought: {}, unmask: {}, handouts: {}, loot: {}, jots: [], events: [],
-      end: { vitals: {}, where: {}, advancement: '' },
+      // End of night (spec 5.7): `where` the GM's own words for where a PC ended, `notes` a one-line note each, `award`
+      // the advancement box ({ unit, party, byPc }); `advancement` is the old typed text, kept for an older state
+      end: { vitals: {}, where: {}, notes: {}, advancement: '', award: null },
+      // the reminder the GM put on the players' screen from End of night ({ id, text }), or null
+      reminder: null,
       attached: {},
       fight: null, fights: [], panels: {}, shownEver: {},
+      // how long each note (and panel) has been on the players' screen (spec 5.8, flicking isn't an event):
+      // { [note]: { since: iso|null, ms } }, kept by `reduce` after every action
+      upTimes: {},
       // the notes the GM pinned to the rail tonight (#925), in the order pinned
       pins: [],
+      // the one picture over everything on the players' screen ({ pic, note }, show.js overlay), or null
+      overlay: null,
+      // the Map (vault.run_sheet.map) up over everything on the players' screen: their copy of it, until the GM takes it down
+      mapUp: false,
       // the notes whose rows the players saw by name in a fight that has ended (final review, ledger 86): a foe
       // starts seen from it, never an inferred ally (re-review)
       seenEver: {},
@@ -39,6 +50,12 @@
       // server sets once it has filed the session. The title is refused from then on: wrap-up renames a filed note.
       title: '',
       filed: null,
+      // the GM's thread clicks (spec 5.5): { [thread id]: { list, text, move: 'close'|'park'|'wake', at } }, for wrap-up to
+      // write to the vault. players.js never reads it.
+      threadMoves: {},
+      // the handouts the players saw past the grace time, kept by the server when the record first lists them (final
+      // review, Important 3): [{ key, text, name, note }]. One shown stays handed over when its Plan row goes. Never a page's.
+      handedEver: [],
     };
   }
 
@@ -119,6 +136,37 @@
     return out;
   }
 
+  // The players' panels rekeyed (Attach): as rekey, a moved panel wins a collision, except a bare one that is not up (a
+  // kept-down entry: no people, no backdrop, not open) never replaces a panel that is up or has contents (Sol final review)
+  const bareDown = (p) => !p || typeof p !== 'object' || (p.open !== true && !(Array.isArray(p.people) && p.people.length) && !p.backdrop);
+  // Whichever entry wins, a switch that takes faces off the players' screen (hidden, All off, PCs off) on either survives
+  // into it (Sol FS review, Critical 2: a PC whose panel the GM took down was shown by an Attach onto a live panel). Off
+  // means off: the merged panel stays down rather than show someone the GM took off.
+  // NPCs off and the place's picture off too (Sol FE review, I: the destination's NPCs off was dropped, and Brother Venn
+  // came back on).
+  const OFF_SWITCHES = ['hidden', 'allOff', 'pcsOff', 'npcsOff', 'placeOff'];
+  function rekeyPanels(obj, re) {
+    const out = {};
+    const moved = [];
+    for (const [k, v] of Object.entries(obj || {})) { if (re(k) === k) out[k] = v; else moved.push([re(k), v]); }
+    for (const [k, v] of moved) {
+      if (!has(out, k)) { out[k] = v; continue; }
+      const destWins = !(!bareDown(v) || bareDown(out[k]));
+      const [win, lose] = destWins ? [out[k], v] : [v, out[k]];
+      let off = OFF_SWITCHES.filter((f) => lose && typeof lose === 'object' && lose[f] === true && !(win && win[f] === true));
+      // the moved place's take-down (with PCs on it) onto a destination the GM has up (PRENTICE FE review, M4): the
+      // destination stays up with its picture, and the PCs stay off it (PCs off), never shown
+      if (destWins && off.includes('hidden') && win && typeof win === 'object' && win.open === true) {
+        off = off.filter((f) => f !== 'hidden');
+        if (win.pcsOff !== true && !off.includes('pcsOff')) off.push('pcsOff');
+      }
+      out[k] = off.length && win && typeof win === 'object' ? { ...win, ...Object.fromEntries(off.map((f) => [f, true])) } : win;
+    }
+    return out;
+  }
+  // The beat a hub place's key hangs on (`<beat>.spot.<hash>`), or null for a key that is no spot's
+  const spotBeat = (k) => (typeof k === 'string' && k.includes('.spot.') ? k.slice(0, k.indexOf('.spot.')) : null);
+
   // A group move's word on one of its notes (#982): companion or not, when the action lists its companions; nothing (keep
   // what the position had) when it does not
   const flagOf = (a, pc) => (Array.isArray(a.companions) ? { companion: a.companions.includes(pc) } : {});
@@ -138,6 +186,22 @@
     if (stays) return;
     delete p.pcsOff; delete p.npcsOff; delete p.allOff;
   }
+  // A place typed tonight (#913), as one entry: its place beat keyed `pn-<action id>` (as Move them keys one), with one Log
+  // line. A name the night already holds as a typed place is that place again, nothing added. Returns the place's key, or
+  // null when nothing was typed (or the key is taken). addPlace and the Stage's sceneNew (Task 7) both make it here.
+  function addPlaceEntry(s, a, at) {
+    const name = String(a.name == null ? '' : a.name).replace(/\s+/g, ' ').trim();
+    if (!name) return null;
+    const had = s.improvised.find((i) => i.newPlace && FM.sameName(i.title, name));
+    if (had) return had.key;
+    // keyed by the action's own id, as Move them keys one (PRENTICE #913 review 5)
+    const key = `pn-${String(a.id != null ? a.id : s.improvised.length + 1).replace(/\./g, '-')}`;
+    if (s.improvised.some((i) => i.key === key)) return null;
+    s.improvised.push({ key, title: name, at, place: null, newPlace: true });
+    log(s, at, key, `${name} (a new place).`, name);
+    return key;
+  }
+
   const HANDLERS = {
     setTitle(s, a) { s.title = cleanTitle(a.title); },
     move(s, a, at) {
@@ -177,7 +241,16 @@
       }
     },
     // `companions` (#982): which of `pcs` are the party's companions, as the page knows it now
-    moveAll(s, a, at) { for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at); },
+    // `ifUp` (the stranded Move, decision 6): only onto a panel that is still up; one taken down since the note was drawn
+    // stays down (off means off), and the page is told why
+    moveAll(s, a, at) {
+      if (typeof a.ifUp === 'string' && a.ifUp && !Show.panelUpNow(s, a.ifUp, Array.isArray(a.ifUpSpots) ? a.ifUpSpots : undefined)) {
+        const err = new Error(`moveAll: ${a.ifUp} is no longer up`);
+        err.say = 'Not moved: the fight\'s panel was taken down meanwhile. Put a panel up, then move them.';
+        throw err;
+      }
+      for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at);
+    },
     mark(s, a, at) {
       if (!a.point) return;
       if (!POINT_MARKS.includes(a.mark)) { delete s.points[a.point]; return; }
@@ -253,15 +326,15 @@
     },
     // A place typed tonight with nobody moved there yet (#913): its place beat, keyed `pn-<action id>` as Move them keys
     // one, or the night's place of that name again. The page opens its panel next (`openPanel`). One Log line.
-    addPlace(s, a, at) {
-      const name = String(a.name == null ? '' : a.name).replace(/\s+/g, ' ').trim();
-      if (!name) return;
-      if (s.improvised.some((i) => i.newPlace && FM.sameName(i.title, name))) return;
-      // keyed by the action's own id, as Move them keys one (PRENTICE #913 review 5)
-      const key = `pn-${String(a.id != null ? a.id : s.improvised.length + 1).replace(/\./g, '-')}`;
-      if (s.improvised.some((i) => i.key === key)) return;
-      s.improvised.push({ key, title: name, at, place: null, newPlace: true });
-      log(s, at, key, `${name} (a new place).`, name);
+    addPlace(s, a, at) { addPlaceEntry(s, a, at); },
+    // Close / Park / Wake on a thread (spec 5.5): one click, recorded for wrap-up; `move: null` is its Undo. The thread's
+    // id rides as `thread` (`id` is the action's own).
+    threadMove(s, a, at) {
+      if (typeof a.thread !== 'string' || !a.thread) return;
+      if (!s.threadMoves || typeof s.threadMoves !== 'object' || Array.isArray(s.threadMoves)) s.threadMoves = {};
+      if (a.move === null) { delete s.threadMoves[a.thread]; return; }
+      if (!['close', 'park', 'wake'].includes(a.move) || typeof a.text !== 'string' || !a.text.trim()) return;
+      s.threadMoves[a.thread] = { list: typeof a.list === 'string' ? a.list : '', text: a.text, move: a.move, at: at || null, ...(a.hidden === true ? { hidden: true } : {}) };
     },
     // A note pinned to the rail, or taken off it (#925): the night's own list, kept with the sheet
     pin(s, a) {
@@ -292,6 +365,8 @@
       for (const m of ['points', 'loot']) for (const k of Object.keys(s[m])) if (under(k)) delete s[m][k];
       for (const [pc, p] of Object.entries(s.positions)) if (p.beat === a.key) delete s.positions[pc];
       s.jots = s.jots.filter((j) => j.beat !== a.key);
+      // its panel's entry too, a taken-down one included (Sol final review): a place gone leaves nothing kept in the save
+      if (s.panels && typeof s.panels === 'object') for (const k of Object.keys(s.panels)) if (under(k)) delete s.panels[k];
       // a fight's lines stay: the fight happened, wherever it was started
       s.events = s.events.filter((e) => e.beat !== a.key || e.fight);
     },
@@ -332,17 +407,69 @@
       if (!a.from || !a.to || a.from === a.to) return;
       const re = rewriter(a.from, a.to);
       for (const k of ['points', 'visited', 'fired', 'brought', 'loot', 'handouts']) s[k] = rekey(s[k], re);
+      // a hub place's first arrival goes with its place (Sol review, I4): a spot reattached keeps its visit; of two, the earlier
+      for (const v of Object.values(s.visited)) {
+        if (!v || typeof v !== 'object' || !v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) continue;
+        const out = {};
+        for (const [k, t] of Object.entries(v.spots)) { const nk = re(k); out[nk] = has(out, nk) && String(out[nk]) < String(t) ? out[nk] : t; }
+        v.spots = out;
+      }
       for (const v of Object.values(s.points)) v.beat = re(v.beat);
       for (const v of Object.values(s.loot)) v.beat = re(v.beat);
       for (const p of Object.values(s.positions)) { if (p.beat) { p.beat = re(p.beat); p.spot = re(p.spot); } }
       if (s.stopped) s.stopped.beat = re(s.stopped.beat);
       for (const j of s.jots) { j.beat = re(j.beat); j.spot = re(j.spot); }
+      // a spot attached to a place in another hub (Sol final review): who stood there, the jots there and the place's first
+      // arrival move to that hub too, so the PC stands at the new place and its points read reached
+      const [fromBeat, toBeat] = [spotBeat(a.from), spotBeat(a.to)];
+      let movedFight = null;
+      if (fromBeat && toBeat && fromBeat !== toBeat) {
+        for (const p of Object.values(s.positions)) if (p && p.beat === fromBeat && p.spot === a.to) p.beat = toBeat;
+        for (const j of s.jots) if (j.beat === fromBeat && j.spot === a.to) j.beat = toBeat;
+        const old = s.visited[fromBeat];
+        const t = old && typeof old === 'object' && old.spots && typeof old.spots === 'object' ? old.spots[a.to] : undefined;
+        if (t !== undefined) {
+          delete old.spots[a.to];
+          // the old hub's first arrival was this place's (no PC stood at the hub itself first): it goes with the place,
+          // and the hub's first arrival is its earliest place left, if any (Sol FE review, Minor: two visited places
+          // moved out left the hub reached by the first one's arrival)
+          const fromHere = old.at != null && String(old.at) === String(t);
+          const rest = Object.values(old.spots).map(String).sort();
+          if (fromHere && rest.length) old.at = rest[0];
+          if (!s.visited[toBeat] || typeof s.visited[toBeat] !== 'object') s.visited[toBeat] = { title: String(a.title || ''), at: t };
+          const v = s.visited[toBeat];
+          if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
+          if (!has(v.spots, a.to) || String(t) < String(v.spots[a.to])) v.spots[a.to] = t;
+          // the old hub's visit emptied (Sol FS review, PRENTICE FS M1): it goes, so the old hub is "not reached" unless
+          // something else reached it. Kept when another of its places was visited, when the hub was reached before this
+          // place (an earlier first arrival: a PC stood at the hub itself), or when a PC stands there now
+          const left = Object.keys(old.spots).length > 0;
+          const earlier = !fromHere && old.at != null && String(old.at) < String(t);
+          const standing = Object.values(s.positions).some((p) => p && !p.off && !p.companion && p.beat === fromBeat);
+          if (!left && !earlier && !standing) delete s.visited[fromBeat];
+        }
+        // the fights at that place go with it (Sol FS review, PRENTICE FS M1): the running one's beat (so "+ the planned
+        // foes" offers the new hub's) and an ended one's (so the record files it under the new hub), with their Log lines
+        const atPlace = (f) => f && f.beat === fromBeat && (f.scene === a.to || (!f.scene && Array.isArray(f.groups) && f.groups.length > 0 && f.groups.every((g) => g === a.to)));
+        // run after the rekeys below (the fights' keys rewritten first); a running fight has no `endedAt`
+        movedFight = (f) => {
+          if (!atPlace(f)) return;
+          f.beat = toBeat;
+          for (const e of s.events) {
+            if (!e || !e.fight || e.beat !== fromBeat || String(e.at) < String(f.startedAt)) continue;
+            if (f.endedAt != null && String(e.at) > String(f.endedAt)) continue;
+            e.beat = toBeat;
+          }
+        };
+      }
       for (const e of s.events) e.beat = re(e.beat);
       // the fight, its thresholds and lit marks, and the ended fights follow the beat (Review M10)
       const rows = (list) => { for (const r of list || []) { r.group = re(r.group); r.foeKey = re(r.foeKey); } };
       if (s.fight) {
         const f = s.fight;
         f.beat = re(f.beat);
+        // the fight's scene goes with its panels (Sol final review): a stale scene key sent the Stage's Clear all to Find
+        if (typeof f.scene === 'string') f.scene = re(f.scene);
         f.groups = (f.groups || []).map(re);
         for (const t of f.thresholds || []) { t.beat = re(t.beat); t.key = re(t.key); }
         // a lit key is `<threshold key>|<row id>`: only the part before the bar names a place
@@ -358,9 +485,10 @@
         }
         if (f.backdrop && typeof f.backdrop === 'object') f.backdrop = { group: re(f.backdrop.group), place: re(f.backdrop.place) };
       }
-      for (const f of s.fights || []) { f.beat = re(f.beat); rows(f.rows); }
+      for (const f of s.fights || []) { f.beat = re(f.beat); if (typeof f.scene === 'string') f.scene = re(f.scene); rows(f.rows); }
+      if (movedFight) { if (s.fight) movedFight(s.fight); for (const f of s.fights || []) movedFight(f); }
       // the players' panels are kept by position, so they move with it (Review M10)
-      if (s.panels && typeof s.panels === 'object') s.panels = rekey(s.panels, re);
+      if (s.panels && typeof s.panels === 'object') s.panels = rekeyPanels(s.panels, re);
       s.attached[a.from] = a.to;
     },
     // Each field set here is stamped with when, so a later fight or long rest can be told from it (decision 17).
@@ -379,6 +507,31 @@
       }
       for (const [pc, text] of Object.entries(a.where || {})) { if (String(text || '').trim()) s.end.where[pc] = String(text); else delete s.end.where[pc]; }
       if (typeof a.advancement === 'string') s.end.advancement = a.advancement;
+      if (a.notes && typeof a.notes === 'object') {
+        if (!s.end.notes || typeof s.end.notes !== 'object') s.end.notes = {};
+        for (const [pc, text] of Object.entries(a.notes)) { if (String(text || '').trim()) s.end.notes[pc] = String(text); else delete s.end.notes[pc]; }
+      }
+      // the award box: a whole number, 0 or more, for the party and per PC; a blank one, a fraction or a negative goes;
+      // nothing left is no award
+      if (a.award === null) s.end.award = null;
+      else if (a.award && typeof a.award === 'object') {
+        const n = (v) => {
+          if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+          const x = Number(v);
+          return Number.isInteger(x) && x >= 0 ? x : null;
+        };
+        const byPc = {};
+        for (const [pc, v] of Object.entries(a.award.byPc && typeof a.award.byPc === 'object' ? a.award.byPc : {})) if (n(v) !== null) byPc[pc] = n(v);
+        const party = n(a.award.party);
+        s.end.award = party === null && !Object.keys(byPc).length ? null
+          : { unit: a.award.unit === 'cp' ? 'cp' : 'xp', party, byPc };
+      }
+    },
+    // End of night's reminder (spec 5.7): `item` { id } goes up on the players' screen, null takes it down. Only the id
+    // is kept: the players' view sends the model's own text for it (players.js). A text an older page sent is ignored.
+    remind(s, a) {
+      const it = a.item;
+      s.reminder = it && typeof it === 'object' && typeof it.id === 'string' && it.id ? { id: it.id } : null;
     },
     // A long rest sets every row to full; `longRest {on: false}` takes it back, with the figures the GM had set.
     longRest(s, a, at) {
@@ -400,7 +553,78 @@
       s.end.longRestAt = at;
     },
   };
-  Object.assign(HANDLERS, Fight.FIGHT_HANDLERS, Show.SHOW_HANDLERS);
+  Object.assign(HANDLERS, Fight.FIGHT_HANDLERS, Show.SHOW_HANDLERS, Stage.STAGE_HANDLERS);
+  // Show the players the Map, or take it down (stage-map.js): only ever their copy, which players.js lets up only while the
+  // vault names one. Leaving the GM's Map mode leaves it up.
+  HANDLERS.mapUp = (s, a) => { s.mapUp = a.up === true; };
+  // Fight where nobody stands (`panel: { group, place }`): the place goes up as its own panel in the same step as the start,
+  // and only when the start is accepted (a losing start or a stale tab's puts nothing up) and the panel is neither up nor
+  // switched off as it stands now (show.js fightMayOpen: off means off)
+  const fightStartOnly = HANDLERS.fightStart;
+  // a row of someone the players are kept from seeing at the scene (stage-state.js keptOff): it goes in unseen
+  const unseenIn = (off, r) => Boolean(r) && typeof r === 'object' && r.kind !== 'pc' && r.kind !== 'lair' && off.has(r.note);
+  HANDLERS.fightStart = (s, a, at) => {
+    const had = s.fight;
+    // A Fight from a scene (`scene`, the Stage's Fight) says who it saw could be seen there when it built
+    // its list (`scenePrint`, stage-state.js seenPrint: the scene, its panel and where the PCs stand, never the picture).
+    // The reducer works it out again from the state it holds and refuses the start whole on any difference, fail closed:
+    // no PC and nobody from the scene goes on the players' order from a view the GM has changed (fix wave FG, replacing
+    // FE's counter, which two different changes could take to the same number).
+    if (!had && typeof a.scene === 'string' && a.scene) {
+      // a page older than the sheet sends none: pressing Fight again there would only be refused again (PRENTICE FE M1)
+      if (typeof a.scenePrint !== 'string') {
+        const err = new Error(`fightStart: ${a.scene} sent no scenePrint (a page older than the server)`);
+        err.say = 'This page is older than the sheet: reload it, then press Fight.';
+        throw err;
+      }
+      if (a.scenePrint !== Stage.seenPrint(s, a.scene)) {
+        const err = new Error(`fightStart: ${a.scene} changed since the page built its fight`);
+        err.say = 'The scene changed in another window: the fight did not start. Check it and press Fight again.';
+        throw err;
+      }
+    }
+    // whoever the players are kept from seeing at the scene starts unseen, so the order never names them, whatever an
+    // earlier Show marked (Sol FE review, Critical 2)
+    const off = !had && typeof a.scene === 'string' && a.scene && Array.isArray(a.rows) ? Stage.keptOff(s, a.scene) : null;
+    fightStartOnly(s, off && off.size ? { ...a, rows: a.rows.map((r) => (unseenIn(off, r) ? { ...r, seen: false } : r)) } : a, at);
+    const p = a.panel;
+    if (had || !s.fight || !p || typeof p !== 'object' || typeof p.group !== 'string' || !p.group) return;
+    // `p.downs`: the take-downs the page had seen of it; one since (another tab's) keeps it down (Sol review, C1)
+    if (!Show.fightMayOpen(s.panels && s.panels[p.group], Number.isInteger(p.downs) ? p.downs : 0)) return;
+    // the scene's beat first, as ▶ registers it: a carried-over scene never up is a panel the players have (Codex review)
+    Stage.beatForFight(s, p.group, a.title, p.place, at);
+    Show.SHOW_HANDLERS.openPanel(s, { group: p.group, place: typeof p.place === 'string' && p.place ? p.place : null }, at);
+    // the scene is up now: its PC plan is spent as ▶ spends it (stage-state.js spendPlan), so the planned crew stands there
+    Stage.spendPlan(s, p.group, p.companions, at);
+  };
+  // A Stage Fight's people join one by one after the start (`scene`, `person`, `seenUp`: stage-fight.js): each is asked
+  // again of the scene as it is when the join is applied, so a person another tab hid meanwhile never joins (Sol final
+  // review, Critical). Refused, the page says who and why.
+  const fightJoinOnly = HANDLERS.fightJoin;
+  HANDLERS.fightJoin = (s, a0, at) => {
+    // "+ the planned foes" on a fight from a scene: the beat's planned foes the players are kept from seeing there join
+    // unseen, as at the start (Sol FE review, Critical 2)
+    const off = a0 && a0.planned && s.fight && s.fight.id === a0.fight && typeof s.fight.scene === 'string' && Array.isArray(a0.rows) ? Stage.keptOff(s, s.fight.scene, a0.sceneHidden) : null;
+    const a = off && off.size ? { ...a0, rows: a0.rows.map((r) => (unseenIn(off, r) ? { ...r, seen: false } : r)) } : a0;
+    // a scene's join, onto the fight it was sent for: refused whole when who can be seen there has changed since the start
+    // (the start's own panel counts as part of the start: reduce records the print after it, `f.scenePrint`)
+    const f = s.fight;
+    // no fight of its own running (its start was refused, or it ended): nothing joins, and nothing more is said
+    if (!a || a.scene === undefined || !f || f.id !== a.fight) { fightJoinOnly(s, a, at); return; }
+    if (f.scene !== a.scene || typeof f.scenePrint !== 'string' || f.scenePrint !== Stage.seenPrint(s, a.scene)) {
+      const err = new Error(`fightJoin: ${String(a.scene)} changed since the fight started`);
+      err.say = 'The scene changed in another window: nobody from it joined. Check it, then add them on the fight screen.';
+      throw err;
+    }
+    if (!Stage.sceneMayJoin(s, a.scene, a.person, a.seenUp)) {
+      const err = new Error(`fightJoin: ${String(a.person)} is not on ${String(a.scene)} for the players now`);
+      const who = String(a.personName || '').trim() || 'Someone';
+      err.say = `Not in the fight: ${who} was hidden or taken off the scene meanwhile, so the fight left them out.`;
+      throw err;
+    }
+    fightJoinOnly(s, a, at);
+  };
+  Stage.link(HANDLERS, { addPlaceEntry });
 
   // Whether the running fight is at a place beat, or has it behind a panel.
   const placeInFight = (s, key) => Boolean(s.fight && (s.fight.beat === key || (s.fight.backdrop && s.fight.backdrop.place === key)));
@@ -463,7 +687,7 @@
 
   // reduce(state, action, at) -> a new state. An action id already in `applied` changes nothing; an
   // unknown action returns the same object.
-  function reduce(state, action, at) {
+  function reduce(state, action, at, received, ctx) {
     if (!action || typeof action !== 'object' || !has(HANDLERS, action.type)) return state;
     if (action.id != null && state.applied && state.applied.includes(action.id)) return state;
     // a title once the session is filed is refused: the state is left as it was
@@ -472,6 +696,13 @@
     // typing a title is not play (D2)
     if (!s.startedAt && action.type !== 'setTitle') s.startedAt = at || null;
     HANDLERS[action.type](s, remapAction(s.attached, action), at || null);
+    Stage.settle(state, s);
+    // a Fight from a scene: who could be seen there after the start itself (its own panel opened), which its joins ask
+    if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.scenePrint = Stage.seenPrint(s, s.fight.scene);
+    // what is on the players' screen now against what was: the clocks the grace time reads (spec 5.8), from the time the
+    // server got the action when it says (a batch from a page back from a cut shows the players only its end), else `at`
+    // `ctx.cover(s)`: what the players' view draws over the panels, which only the server (with the model) can say
+    Show.trackUp(s, received || at || null, ctx && typeof ctx.cover === 'function' ? ctx.cover(s) : undefined);
     if (action.id != null) {
       s.applied = (s.applied || []).concat(action.id).slice(-APPLIED_KEEP);
     }
@@ -480,6 +711,8 @@
     s.stateId = state.stateId;
     s.recordHash = state.recordHash;
     if (has(state, 'filed')) s.filed = state.filed; else delete s.filed;
+    if (has(state, 'aliveAt')) s.aliveAt = state.aliveAt; else delete s.aliveAt;
+    if (has(state, 'handedEver')) s.handedEver = state.handedEver;
     return s;
   }
 
@@ -536,6 +769,18 @@
     return FM.noteSide(state.sides, model.sidesCarried, note, readerAlly).side;
   }
 
+  // An improvised beat's title as the page and the record name it (cold drive D2): a scene's own name (the table's entry, then
+  // the vault's scene note: a carried-over `sn-` scene's name lives in the model, not the state), else the title it was
+  // made with. A typed place keeps the name it was typed as. Never a placeholder while a name exists.
+  function improTitle(model, state, i) {
+    if (!i || i.newPlace) return i ? i.title : '';
+    const c = state.scenes && typeof state.scenes === 'object' ? state.scenes[i.key] : null;
+    const m = (model.scenes || []).find((x) => x && x.key === i.key);
+    const own = [c && c.name, m && m.name].find((v) => typeof v === 'string' && v.trim());
+    return own ? own.trim() : (typeof i.title === 'string' && i.title.trim() ? i.title : 'A scene');
+  }
+  const improvisedOf = (model, state) => state.improvised.map((i) => (i && !i.newPlace ? { ...i, title: improTitle(model, state, i) } : i));
+
   // The beats the page shows: the Plan's, the improvised ones, and each beat's "Who's here" with
   // whoever the GM brought in.
   function beatsOf(model, state) {
@@ -558,7 +803,7 @@
     // A place beat (plan 6a Task 7) is an improvised beat at a place: a known one (`place`, its people from the
     // model's placePeople, v8's placeBeat) or one typed tonight (`newPlace`, nobody yet). No Points, no If-they.
     // Its people's foes are keyed under it; anyone but a creature joins a fight benched.
-    const impro = state.improvised.map((i) => {
+    const impro = improvisedOf(model, state).map((i) => {
       const place = typeof i.place === 'string' && i.place ? i.place : null;
       const people = place ? ((model.placePeople && model.placePeople[place]) || []).filter((n) => typeof n === 'string') : [];
       const who = people.map((note) => {
@@ -820,31 +1065,11 @@
     });
   }
 
-  // Luck has no max on a sheet, but a ceiling of its own: Keeper Rulebook p99 (Recovering Luck points). A click into
-  // a prefilled box once typed 50 into 55 as 5550 (proof finding 3).
-  const LUCK_CEILING = 99;
-  // Why an end-panel figure for a PC cannot be saved, or null when it can (step 6b). `sheet set` takes no figure over
-  // the sheet's maximum, so HP, MP, SAN and FP are held to the maxima the site's readers give the PC (`hpMax`, `mpMax`,
-  // `sanMax`, `fpMax`), and to 0 below, except GURPS's HP and FP, which go below 0. An ally, a blank or a figure
-  // that is not a number (kept as typed, as before), and D&D (as before 6b) are never refused.
-  function endFigureProblem(model, rowId, field, value) {
-    const rules = (model && model.rules) || {};
-    if (!rules.family || rules.family === 'dnd' || typeof value !== 'number' || !Number.isFinite(value)) return null;
-    const pc = ((model && model.pcs) || []).find((p) => p.note === rowId);
-    if (!pc) return null;
-    // the column's max on a PC's sheet: the ontology's `sheet` name with Max (hp: `hpMax`, mp: `mpMax`), where the
-    // vitals row's own max field (`max`, for HP) is another name
-    const col = vitalColumns(model).find((c) => c.field === field);
-    const sheetMax = col && col.max ? (typeof col.sheet === 'string' ? `${col.sheet}Max` : col.max) : null;
-    if (field === 'luck' && value > LUCK_CEILING) return `over Luck's ceiling (${LUCK_CEILING}): not saved`;
-    const max = sheetMax ? pc[sheetMax] : null;
-    if (typeof max === 'number' && value > max) return `over the sheet's max (${max}): not saved`;
-    const below = rules.family === 'gurps' && (field === 'hp' || field === 'fp');
-    if (value < 0 && !below) return 'below 0: not saved';
-    return null;
-  }
-
-  function derive(model, state) {
+  // `now` and `graceMs` (spec 5.8): the record's clock and the vault's grace time; what is put up counts only once it has
+  // stayed up that long. With no `now` the wall clock is used; with no `graceMs`, the setting's default.
+  // `backdropSeen(note, { panel, place })`: the players' view's own decision for a backdrop (players.js backdropJudge; the
+  // server passes it); without it no backdrop note, and no panel's own place, counts.
+  function derive(model, state, { now, graceMs = Show.GRACE_MS, backdropSeen = null } = {}) {
     const beats = beatsOf(model, state);
     const byKey = new Map(beats.map((b) => [b.key, b]));
     const spotKeys = new Set();
@@ -853,16 +1078,38 @@
     for (const b of beats) {
       (b.spots || []).forEach((x) => spotKeys.add(x.key));
       (b.points || []).forEach((x) => pointKeys.add(x.key));
+      (b.spots || []).forEach((sp) => (sp.points || []).forEach((x) => pointKeys.add(x.key)));
       (b.treasure || []).forEach((x) => lootKeys.add(x.key));
     }
+    // a PC's touchpoint is a point of its own key, one per night: `tp:<pc note>` (stage-points.js)
+    const touchOf = new Map((model.pcs || []).filter((p) => p.touch).map((p) => [`tp:${p.note}`, p]));
+    for (const k of touchOf.keys()) pointKeys.add(k);
     const handoutKeys = new Set((model.handouts || []).map((h) => h.key));
 
-    // a beat is reached if it is visited, marked, jotted in, fired or stopped in
+    // A scene was played when its panel stayed up past the grace time (spec 5.8: a flick is not play) or a fight ran there.
+    // One rule for a beat's own panel and a hub place's.
+    const sceneRan = (k) => Show.sceneRan(state, k, now, graceMs);
+
+    // a beat is reached if it is visited, marked, fired or stopped in, or its scene ran (above); a note filed under it is
+    // not play there (One run sheet, Task 5: a note goes under the selected scene, and selecting a scene is not playing it)
     const reached = new Set(Object.keys(state.visited));
     for (const p of Object.values(state.points)) if (p.beat) reached.add(p.beat);
-    for (const j of state.jots) if (j.beat) reached.add(j.beat);
     for (const k of Object.keys(state.fired)) reached.add(k);
     if (state.stopped) reached.add(state.stopped.beat);
+    for (const b of beats) if (sceneRan(b.key)) reached.add(b.key);
+
+    // A hub place is reached (PRENTICE review, I1) when a PC moved there, one of its own points is marked, or its scene
+    // ran (sceneRan: up past the grace time, or a fight at it). Every sign is kept by this beat's spot key: a place's note
+    // Shown is not one, since the same place can be in two beats (PRENTICE final review, I2). A beat of one place is as the beat.
+    const placeReached = (b, sp) => {
+      const visited = state.visited[b.key];
+      return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
+        || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
+        || sceneRan(sp.key);
+    };
+    const isHub = (b) => (b.spots || []).length > 1;
+    // a hub with a place reached is reached itself (Sol final review): never "not reached" beside its place's open points
+    for (const b of beats) if (isHub(b) && b.spots.some((sp) => placeReached(b, sp))) reached.add(b.key);
 
     const pointsBy = { landed: [], missed: [], overtaken: [], open: [] };
     for (const b of beats) {
@@ -873,6 +1120,21 @@
         if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
         else if (reached.has(b.key)) pointsBy.open.push(row);
       }
+      // a hub place's own points: the row says the place, and counts with the beat it hangs on (open only once that place
+      // was reached: a hub's visits are kept by place; a beat of one place is as the beat)
+      for (const sp of b.spots || []) for (const p of sp.points || []) {
+        const mark = state.points[p.key] && state.points[p.key].mark;
+        const row = { key: p.key, beat: b.key, beatTitle: `${b.title} \u00b7 ${sp.name}`, text: p.text };
+        if (POINT_MARKS.includes(mark)) pointsBy[mark].push(row);
+        else if (isHub(b) ? placeReached(b, sp) : reached.has(b.key)) pointsBy.open.push(row);
+      }
+    }
+    // a ticked touchpoint is a landed point whose words are the PC's name and the touch
+    for (const [k, pc] of touchOf) {
+      const m = state.points[k];
+      if (!m || !POINT_MARKS.includes(m.mark)) continue;
+      const b = m.beat && byKey.get(m.beat);
+      pointsBy[m.mark].push({ key: k, beat: m.beat || null, beatTitle: (b && b.title) || m.beatTitle || 'Touchpoint', text: `${pc.name}: ${pc.touch}` });
     }
     const notReached = beats
       .filter((b) => !b.contingency && !b.impro && !reached.has(b.key))
@@ -881,7 +1143,9 @@
     const whereEnded = (model.pcs || []).map((pc) => {
       const pos = state.positions[pc.note];
       const text = state.end.where[pc.note] || '';
-      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text };
+      // End of night's one-line note (spec 5.7); an older state has no `notes`
+      const note = (state.end.notes && typeof state.end.notes === 'object' && state.end.notes[pc.note]) || '';
+      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text, note };
       if (!pos) return r;
       const beat = byKey.get(pos.beat);
       if (!beat) return { ...r, status: 'gone', title: '(gone from the Plan)' };
@@ -920,8 +1184,8 @@
     }
 
     const titleOf = (key, saved) => (byKey.get(key) ? byKey.get(key).title : saved || '');
-    const entries = state.jots.map((j, i) => ({ at: j.at, o: i, beatKey: j.beat, beatTitle: j.beat ? titleOf(j.beat, j.title) : '', text: j.text, id: j.id }))
-      .concat(state.events.map((e, i) => ({ at: e.at, o: 1e6 + i, beatKey: e.beat, beatTitle: e.beat ? titleOf(e.beat, e.title) : '', text: e.text, ...(e.fight ? { fight: true } : {}), ...(e.tookBack ? { tookBack: true } : {}) })));
+    const entries = state.jots.map((j, i) => ({ at: j.at, o: i, beatKey: j.beat, beatTitle: j.beat ? titleOf(j.beat, j.title) : (j.title || ''), text: j.text, id: j.id }))
+      .concat(state.events.map((e, i) => ({ at: e.at, o: 1e6 + i, beatKey: e.beat, beatTitle: e.beat ? titleOf(e.beat, e.title) : '', text: e.text, ...(e.fight ? { fight: true } : {}), ...(e.fid != null ? { fid: e.fid } : {}), ...(e.tookBack ? { tookBack: true } : {}) })));
     // a long rest passes over anyone at 0 HP, and says so at the time of the rest
     for (const v of vitals) {
       if (v.restSkipped) entries.push({ at: state.end.longRestAt, o: 2e6, beatKey: null, beatTitle: '', text: `${v.name} is at 0 HP, so the long rest does nothing for them.` });
@@ -987,18 +1251,127 @@
       orphans.push({ kind: 'vitals', key: id, note: m ? m[1] : id, copy: m ? Number(m[2]) : 1, text: '', beatTitle: '', value: { hp, max, conditions } });
     }
 
+    // Up past grace (spec 5.8): a note or a panel key that stayed on the players' screen the grace time, as players.js drew
+    // it. A panel's own place, which the reducer cannot name, is kept as `<key>#place` while the panel shows it with no
+    // backdrop, and as `<key>#place|<backdrop>` behind a backdrop; either is seen only when the players' view drew it
+    // there (the judge's 'own').
+    // A page's derive has no `now`: it gets the wall clock.
+    // The own places as players.js draws them (placeOf): a beat's panel shows the beat's place; a hub place's panel its
+    // note, else the beat's. A beat of one place has no panel of its own place (groupsOf): a PC whose position kept that
+    // place's key stands on the beat's panel, counted by `<beat>#place~` (show.js visibleNotes), never by the spot's note.
+    const ownPlace = new Map();
+    const hubSpots = new Set();
+    for (const b of beats) {
+      if (b.place) ownPlace.set(b.key + Show.OWN_PLACE, b.place);
+      const hub = (b.spots || []).length > 1;
+      if (!hub && b.place) ownPlace.set(`${b.key}${Show.OWN_PLACE}~`, b.place);
+      if (hub) for (const sp of b.spots) { hubSpots.add(sp.key); if (sp.note || b.place) ownPlace.set(sp.key + Show.OWN_PLACE, sp.note || b.place); }
+    }
+    // What the players' screen drew behind a panel: the caller's judge, the players' view's own decision (players.js
+    // backdropJudge, the server passes it): 'itself', 'caption', 'own' (the panel's own place in its stead) or 'none'. A
+    // judge that fails, or none given (a page's derive), is 'none': neither a backdrop note nor any panel's own place
+    // counts. Under-counting is safe; the record never lists what the screen did not draw.
+    const outcomeOf = (note, behind) => {
+      if (typeof backdropSeen !== 'function') return 'none';
+      try { return backdropSeen(note, behind); } catch { return 'none'; }
+    };
+    const upTimes = state.upTimes && typeof state.upTimes === 'object' ? state.upTimes : {};
+    // a panel's own place counts only when the judge says the panel drew it ('own'): behind a backdrop (`<key>#place|<b>`)
+    // or with none (`<key>#place`, `<beat>#place~`); a blank panel (a withheld or unnamed place with no picture) names none
+    const placeShownBy = (k) => {
+      const at = k.indexOf(Show.OWN_PLACE);
+      if (at < 0) return null;
+      const bar = k.indexOf(`${Show.OWN_PLACE}|`);
+      const place = ownPlace.get(bar < 0 ? k : k.slice(0, bar + Show.OWN_PLACE.length)) || null;
+      if (!place) return null;
+      const behind = bar < 0 ? null : k.slice(bar + Show.OWN_PLACE.length + 1);
+      return outcomeOf(behind, { panel: k.slice(0, at), place }) === 'own' ? place : null;
+    };
+    // a note that is a backdrop kind counts as itself only when the screen drew it so; a person by its own clock
+    // a text paper (a showable doc with no picture) is drawn as its name, 'caption': handed over all the same (cold drive D8)
+    const asItself = (note) => {
+      if (!(Show.backdropInfo(model, note) || Show.PICTURE.test(note))) return true;
+      const o = outcomeOf(note);
+      return o === 'itself' || (o === 'caption' && (model.showableDocs || []).includes(note));
+    };
+    // Shown over everything (the overlay): its token counts for its note (a person, a place, a map, a handout), or for its
+    // picture when it has no note, once it stayed up past grace and the players' view drew it (the judge's `overlay`
+    // decision; none given, never)
+    const overlaysUp = Object.keys(upTimes).map((k) => ({ k, o: Show.overlayKeyOf(k) }))
+      .filter((x) => x.o && Show.stayedUp(state, x.k, now, graceMs) && outcomeOf(null, { overlay: x.o }) === 'itself').map((x) => x.o);
+    const overlayUp = (note) => overlaysUp.some((o) => (o.note || o.pic) === note);
+    const upPastGrace = (note) => (asItself(note) && Show.stayedUp(state, note, now, graceMs))
+      || Object.keys(upTimes).some((k) => placeShownBy(k) === note && Show.stayedUp(state, k, now, graceMs))
+      || overlayUp(note);
+
+    // Contingencies that fired: the explicit Fire (older states), one whose scene stayed up past grace, or one fought in
+    // (at once). A scene is the beat's panel or one of its places'.
+    // a fight set up and never fought (Fight here alone) fires nothing (final review, Important 2)
+    const foughtAt = new Set([...(Array.isArray(state.fights) ? state.fights : []), ...(state.fight ? [state.fight] : [])]
+      .filter((f) => f && typeof f === 'object' && typeof f.scene === 'string' && Show.fightPlayed(f)).map((f) => f.scene));
+    const fired = Object.entries(state.fired).map(([beat, v]) => ({ beat, title: titleOf(beat, v.title) }));
+    for (const b of beats) {
+      if (!b.contingency || has(state.fired, b.key)) continue;
+      // a beat's panel, or a hub place's (a beat of one place has only the beat's panel)
+      const scenes = [b.key, ...(b.spots || []).map((sp) => sp.key).filter((k) => hubSpots.has(k))];
+      if (scenes.some((k) => foughtAt.has(k) || Show.stayedUp(state, k, now, graceMs))) fired.push({ beat: b.key, title: b.title });
+    }
+
+    // Handouts handed over: those handed over by hand, then every Plan handout, map or picture that stayed up past grace,
+    // then any other picture that did (shown from Find), once each
+    const handedOver = Object.entries(state.handouts).map(([key, v]) => ({ key, text: v.text, name: v.name || '', note: v.note }));
+    const listed = new Set(handedOver.map((h) => h.note).filter(Boolean));
+    for (const h of model.handouts || []) {
+      // handed over already (by hand, or its note): its picture is that handout too, never a second line
+      if (has(state.handouts, h.key) || (h.note && listed.has(h.note))) { if (h.note) listed.add(h.note); if (h.pic) listed.add(h.pic); continue; }
+      if (![h.note, h.pic].some((x) => typeof x === 'string' && x && upPastGrace(x))) continue;
+      handedOver.push({ key: h.key, text: h.text || '', name: handoutName(h), note: h.note || null });
+      if (h.note) listed.add(h.note);
+      if (h.pic) listed.add(h.pic);
+    }
+    for (const note of [].concat(model.showableDocs || [], model.showableMaps || [], model.showablePics || [])) {
+      if (typeof note !== 'string' || !note || listed.has(note) || !upPastGrace(note)) continue;
+      listed.add(note);
+      handedOver.push({ key: note, text: '', name: /\.md$/i.test(note) ? stem(note) : stem(note).replace(/\.[^./]+$/, ''), note });
+    }
+    // a picture the screen drew that no list offers (shown from Find): the up times know it; past grace and drawn as itself
+    // (upPastGrace's players' view check), once per picture path
+    for (const note of Object.keys(upTimes)) {
+      if (!Show.PICTURE.test(note) || note.includes(Show.OWN_PLACE) || listed.has(note) || !upPastGrace(note)) continue;
+      listed.add(note);
+      handedOver.push({ key: note, text: '', name: stem(note).replace(/\.[^./]+$/, ''), note });
+    }
+    // a picture shown over everything by itself (no note), from Find, Read or a note's text: handed over as one shown behind
+    // a panel is
+    for (const o of overlaysUp) {
+      if (o.note || listed.has(o.pic)) continue;
+      listed.add(o.pic);
+      handedOver.push({ key: o.pic, text: '', name: stem(o.pic).replace(/\.[^./]+$/, ''), note: o.pic });
+    }
+    // and every one the record has listed as seen before (the server's `handedEver`): the players saw it, whatever the
+    // Plan offers now
+    for (const h of Array.isArray(state.handedEver) ? state.handedEver : []) {
+      if (!h || typeof h !== 'object' || typeof h.note !== 'string' || !h.note || listed.has(h.note)) continue;
+      listed.add(h.note);
+      handedOver.push({ key: String(h.key || h.note), text: String(h.text || ''), name: String(h.name || ''), note: h.note });
+    }
+
     return {
       beats, reached, whereEnded, pointsBy, notReached, orphans, vitals, vitalsRecorded, loot,
       log: logLines,
       stopped: state.stopped ? { beat: state.stopped.beat, title: titleOf(state.stopped.beat, state.stopped.title) } : null,
-      fired: Object.entries(state.fired).map(([beat, v]) => ({ beat, title: titleOf(beat, v.title) })),
-      improvised: state.improvised.slice(),
-      handedOver: Object.entries(state.handouts).map(([key, v]) => ({ key, text: v.text, name: v.name || '', note: v.note })),
+      fired,
+      improvised: improvisedOf(model, state),
+      handedOver,
+      upPastGrace,
+      // the notes shown over everything past grace (the overlay), for the record's Threads in play
+      overlayNotes: [...new Set(overlaysUp.map((o) => o.note).filter(Boolean))],
       unmaskedNow, maskedAgain,
       // the sides the GM set this session, one per note, for the Table Log's Sides set
       sidesSet: Object.entries(state.sides && typeof state.sides === 'object' ? state.sides : {})
         .filter(([, side]) => FM.isSide(side)).map(([note, side]) => ({ note, side })),
       advancement: state.end.advancement || '',
+      award: state.end.award && typeof state.end.award === 'object' ? state.end.award : null,
       fight: fightView(model, state, byKey, unmaskedNow),
       fightLog: logLines.filter((l) => l.fight),
       afterFight: afterFightOf(model, state, unmaskedNow),
@@ -1040,5 +1413,5 @@
     return left.length ? { fight: f.id, title: f.title || '', rows: left } : null;
   }
 
-  return { emptyState, upgrade, cleanTitle, reduce, derive, cyclePoint, armClick, castSearch, handoutName, planTarget, placeInFight, fightFigures, endFigureProblem, vitalColumns, poolWords };
+  return { emptyState, upgrade, reduce, derive, cyclePoint, armClick, castSearch, planTarget, fightFigures, vitalColumns, poolWords };
 }));

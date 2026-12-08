@@ -32,6 +32,7 @@ from vaultlib import (WRAP_UP_TYPES, StateUnreadable, campaign_overview,
                       hidden_sections,
                       parse_version, plugin_version,
                       read_held, read_stamp, settings,
+                      SettingsUnavailable, settings_unset, settings_written,
                       vault_files, vault_layout,
                       wrapup_filename)
 from vaultlib import (ARCHIVE_DIR, LINK_RE, agent_files, inside_spans, is_record_copy,
@@ -957,48 +958,6 @@ def _fm_type(fm: list[str]) -> str:
                        or {})
 
 
-# --- lastUpdated: "null" -------------------------------------------------------
-
-# The quoted string null the old `vw story` wrote from a Wrap-Up still at
-# `play_date: null`. A bare `null` is YAML's own no-value and stays. The key
-# is matched as written (YAML keys are case-sensitive); the value in any case.
-NULL_DATE_RE = re.compile(r"""^lastUpdated:[ \t]*(["'])(?i:null)\1[ \t]*(#.*)?$""")
-
-
-def _null_date(fm: list[str], rel: str) -> bool:
-    """A `lastUpdated: "null"` on a `*_Story.md` companion or an NPC note."""
-    if not (rel.endswith("_Story.md") or _fm_type(fm) == "npc"):
-        return False
-    return any(NULL_DATE_RE.match(line.rstrip("\r\n")) for line in fm)
-
-
-def find_null_last_updated(vault: Path) -> list[Item]:
-    """1.11.2: `vw story` (and the first `npc-story`) wrote the text
-    `"null"` as a date when the Wrap-Up had no play date. The value is
-    cleared to `""`, which every reader takes as no date."""
-    found = _notes_with(vault, _null_date)
-    if not found:
-        return []
-
-    def apply(_value: str | None) -> list[str]:
-        done = []
-        for rel in found:
-            def change(fm: list[str], eol: str, rel: str = rel) -> None:
-                if _null_date(fm, rel):
-                    note = next(m.group(2) for line in fm
-                                if (m := NULL_DATE_RE.match(line.rstrip("\r\n"))))
-                    # Keep a trailing comment: `lastUpdated: ""  # old`.
-                    set_key(fm, "lastUpdated",
-                            '""' + (f"  {note}" if note else ""), eol)
-            edit_frontmatter(vault / rel, change)
-            done.append(f'cleared lastUpdated: "null" in {rel}')
-        return done
-
-    return [Item("null-last-updated", WILL,
-                 [f'clear lastUpdated: "null" in {rel}' for rel in found],
-                 apply)]
-
-
 # --- scaffold notes made before play -------------------------------------------
 
 # 1.12.52 (#717): the-midwife's adventure brief and `_World/` notes were written
@@ -1174,40 +1133,6 @@ def find_scene_type(vault: Path) -> list[Item]:
     return [Item("scene-type", WILL,
                  [f"remove {SCENE_TYPE_KEY} from {rel}" for rel in found],
                  lambda _v: _drop_scene_type(vault))]
-
-
-# --- the `publish` row of the schema table -----------------------------------
-
-# 1.11.3: the stock schema table in `_meta/entity-types.md` once wrote the
-# `publish` row's values as `false` \| `stub`. The table check rejects an
-# escaped pipe in a cell. Only the second cell is matched, so any wording of
-# the rest of the row (and a row the GM changed) is untouched.
-PUBLISH_ROW_RE = re.compile(
-    r"^(\|[ \t]*`publish`[ \t]*\|[ \t]*)`false` \\\| `stub`([ \t]*\|)",
-    re.MULTILINE)
-PUBLISH_ROW_FIXED = r"\1`false` or `stub`\2"
-ENTITY_TYPES_REL = "_meta/entity-types.md"
-
-
-def find_publish_row_pipe(vault: Path) -> list[Item]:
-    """1.11.3: the `publish` row of `_meta/entity-types.md` holding
-    `false` \\| `stub` as its values gets `false` or `stub`. Nothing else in
-    the file changes; line endings are kept."""
-    path = vault / ENTITY_TYPES_REL
-    if not path.is_file() or not PUBLISH_ROW_RE.search(_read(path)):
-        return []
-
-    def apply(_value: str | None) -> list[str]:
-        text = _read(path)
-        new = PUBLISH_ROW_RE.sub(PUBLISH_ROW_FIXED, text)
-        if new == text:
-            return []
-        write_text_atomic(path, new)
-        return [f"{ENTITY_TYPES_REL}: publish row now reads `false` or `stub`"]
-
-    return [Item("publish-row-pipe", WILL,
-                 [f"{ENTITY_TYPES_REL}: write the publish row's values as "
-                  f"`false` or `stub`, so the table check passes"], apply)]
 
 
 # --- play records off a site with no publish list -----------------------------
@@ -2229,6 +2154,38 @@ def find_entity_name(vault: Path) -> list[Item]:
     return items
 
 
+# --- the run sheet's one_section setting, retired -------------------------------
+# The run sheet is one page (the Stage), with no sections to show one at a time,
+# so `vault.run_sheet.one_section` reads nothing. A vault that still writes it
+# has the line taken out, so `gma settings` does not warn of it.
+
+ONE_SECTION = "vault.run_sheet.one_section"
+
+
+def find_run_sheet_one_section_retired(vault: Path) -> list[Item]:
+    """`vault.run_sheet.one_section` written in the vault's settings: remove
+    it; the other run sheet settings stay. Every pass; not written, nothing."""
+    try:
+        value, origin = settings_written(vault, ONE_SECTION)
+    except SettingsUnavailable as e:
+        return [Item("run-sheet-one-section-retired", PERSON,
+                     [f"(vault)\tcould not read {ONE_SECTION}, so the retired "
+                      f"setting was not looked at: {e}"])]
+    if origin != "file" or value is None:
+        return []
+
+    def apply(_value: str | None) -> list[str]:
+        try:
+            settings_unset(vault, [ONE_SECTION])
+        except SettingsUnavailable as e:
+            raise StepFailed(f"nothing was changed: {e}") from e
+        return [f"removed {ONE_SECTION} (the run sheet is one page now)"]
+
+    return [Item("run-sheet-one-section-retired", WILL,
+                 [f"remove {ONE_SECTION} (the run sheet is one page now)"],
+                 apply)]
+
+
 VAULT_CHECKS: list[Check] = [
     Check("skeleton", None, 3, "the vault skeleton", find_skeleton,
           kind="bookkeeping",
@@ -2262,14 +2219,6 @@ VAULT_CHECKS: list[Check] = [
           choices=("wrapup-filenames",),
           kind="bookkeeping",
           plain=("Renamed wrap-up notes to the current naming pattern and updated every link to them.")),
-    Check("null-last-updated", "1.11.2", 3,
-          'lastUpdated: "null" in story and NPC notes', find_null_last_updated,
-          kind="bookkeeping",
-          plain=("Cleared a last-updated date that read \"null\" on character story and NPC notes, left there when a wrap-up had no play date yet.")),
-    Check("publish-row-pipe", "1.11.3", 3,
-          "the publish row of the schema table", find_publish_row_pipe,
-          kind="bookkeeping",
-          plain=("Fixed the publish row of the schema table in _meta/entity-types.md so the table check no longer reports an error there; nothing else in the file was touched.")),
     # A moved thread shows on PC pages only from publish tool 1.70.3, so it
     # waits for the repin: band 4, asks_site.
     Check("shared-threads", "1.12.3", 4, "shared threads", find_shared_threads,
@@ -2307,4 +2256,8 @@ VAULT_CHECKS: list[Check] = [
     Check("entity-name", "1.12.193", 3, "an entity note with no name",
           find_entity_name, kind="bookkeeping",
           plain=("Gave the person, place and other entity notes that had no name (no name: and no # heading) the name the run sheet already showed you for each: a place its first alias, else its folder's name for an index note, else its file's name; anyone or anything else its file's name, underscores as spaces. The run sheet can now show those notes by name to the players, except a note marked withheld, which still shows only its withheld word. A note whose name may be a secret (a disguise, or hidden GM text that may name it) or that could not be changed safely was left alone: name it yourself. Nothing else in the notes changed.")),
+    Check("run-sheet-one-section-retired", None, 2,
+          "the run sheet's retired one-section setting",
+          find_run_sheet_one_section_retired, kind="bookkeeping",
+          plain=("Removed the run sheet's one-section setting (vault.run_sheet.one_section): the run sheet is one page now, so nothing reads it.")),
 ]

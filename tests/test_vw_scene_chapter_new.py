@@ -169,6 +169,27 @@ class SceneNewTests(unittest.TestCase):
                         "--title", "Quay")
         self.assertEqual(code, 0, out)
 
+    def test_step_name_takes_the_first_free_name_by_the_clash_rule(self):
+        # The clash rule is NFC and case-folded: `Strasse` clashes with
+        # `Straße.md`, and `quay - scene` with `Quay - Scene.md`. The
+        # run sheet's Stage asks this preview for the file name.
+        vault = make_vault(self, {
+            **FILES,
+            "Locations/Straße.md": "---\ntype: location\n---\n",
+            "Locations/Quay.md": "---\ntype: location\n---\n",
+            f"{LYON}/Scenes/quay - scene.md": "---\ntype: scene\n---\n"})
+        for title, want in (("Strasse", "Strasse - Scene"),
+                            ("QUAY", "QUAY - Scene 2"),
+                            ("Free", "Free")):
+            code, out = run(vault, "scene-new", "--chapter", "Paris",
+                            "--title", title, "--step-name")
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"Scenes/{want}.md\t", out)
+        code, out = run(vault, "scene-new", "--chapter", "Paris",
+                        "--title", "Strasse")
+        self.assertEqual(code, 1, out)
+        self.assertIn("Locations/Straße.md", out)
+
     def test_existing_scene_and_bad_folder_refused(self):
         run(self.vault, "scene-new", "--chapter", "Lyon", "--title", "A",
             "--write")

@@ -6,7 +6,6 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
-const { SITE_TOOL_FROM } = require('../lib/run-sheet/side-colours');
 const { listSessions, pickSession, stateIdOf } = require('../lib/run-sheet/sessions');
 const RS = require('../lib/run-sheet/web/state');
 const { readRunSheet } = require('../lib/run-sheet/read');
@@ -173,6 +172,48 @@ describe('run sheet server', () => {
     assert.strictEqual(ok.status, 200);
   });
 
+  it('without lan a LAN address or the machine name is a foreign Host; with lan they are let in (page, stream, writes)', async () => {
+    const lanDeps = { lanAddresses: () => ['192.168.1.50'], hostname: () => 'Ants-MacBook.local' };
+    const shut = await start(copyOf(), undefined, { deps: lanDeps });
+    for (const host of [`192.168.1.50:${shut.port}`, `ants-macbook.local:${shut.port}`]) {
+      assert.strictEqual((await req(shut.port, 'GET', '/api/model', { headers: { Host: host } })).status, 403, host);
+    }
+    const put = (run, origin, host) => req(run.port, 'PUT', '/api/state', {
+      headers: { Host: host, Origin: origin }, body: { stateId: run.stateId, base: 0, state: { points: {} } },
+    });
+    assert.strictEqual((await put(shut, `http://192.168.1.50:${shut.port}`, `127.0.0.1:${shut.port}`)).status, 403, 'a LAN Origin without lan');
+
+    const vault = copyOf();
+    const p2 = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    assert.ok(p2.session, p2.error);
+    const t = createTableServer({ vaultPath: vault, session: p2.session, lan: true, deps: { delayMs: 20, retryMs: [20], ...lanDeps } });
+    const port = await listenLocal(t.server, 0, { lan: true });
+    const run = { ...t, port, stateId: stateIdOf(p2.session) };
+    servers.push(run);
+    assert.strictEqual(t.server.address().address, '0.0.0.0', 'listens on every address');
+    for (const host of [`192.168.1.50:${port}`, `ants-macbook.local:${port}`, `ANTS-MACBOOK:${port}`, `127.0.0.1:${port}`, `localhost:${port}`]) {
+      assert.strictEqual((await req(port, 'GET', '/api/model', { headers: { Host: host } })).status, 200, host);
+      assert.strictEqual((await req(port, 'GET', '/', { headers: { Host: host } })).status, 200, `page ${host}`);
+      assert.strictEqual((await req(port, 'GET', '/api/players/view', { headers: { Host: host } })).status, 200, `players ${host}`);
+    }
+    for (const host of ['evil.example', `evil.example:${port}`, `192.168.1.50:1`, `192.168.1.51:${port}`, '192.168.1.50']) {
+      assert.strictEqual((await req(port, 'GET', '/api/model', { headers: { Host: host } })).status, 403, host);
+    }
+    assert.strictEqual((await put(run, 'http://evil.example', `192.168.1.50:${port}`)).status, 403, 'a foreign Origin with lan');
+    assert.strictEqual((await put(run, `https://192.168.1.50:${port}`, `192.168.1.50:${port}`)).status, 403, 'another scheme');
+    assert.strictEqual((await put(run, `http://192.168.1.50:${port}`, `192.168.1.50:${port}`)).status, 200, 'a write from the LAN page');
+    // the event stream answers over the LAN address
+    const first = await new Promise((resolve, reject) => {
+      const r = http.get({ host: '127.0.0.1', port, path: '/api/events', headers: { Host: `192.168.1.50:${port}` } }, (res) => {
+        res.setEncoding('utf8');
+        res.once('data', (c) => { resolve({ status: res.statusCode, text: c }); r.destroy(); });
+      });
+      r.on('error', reject);
+    });
+    assert.strictEqual(first.status, 200);
+    assert.match(first.text, /event: hello/);
+  });
+
   it('a PUT that is not JSON, or too big, is refused', async () => {
     const run = await start(copyOf());
     const text = await req(run.port, 'PUT', '/api/state', { headers: { 'Content-Type': 'text/plain' }, body: '{}' });
@@ -258,6 +299,86 @@ describe('run sheet server', () => {
     assert.strictEqual(answers[0].status, 200);
     assert.match(answers[0].headers['content-type'], /text\/html/);
     assert.strictEqual(answers[6].status, 200);
+  });
+
+  it("only the players' page may be framed (by the sheet itself); every other route keeps frame-ancestors 'none'", async () => {
+    const run = await start(copyOf());
+    const NONE = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    const SELF = NONE.replace("frame-ancestors 'none'", "frame-ancestors 'self'");
+    const players = await req(run.port, 'GET', '/players');
+    assert.strictEqual(players.status, 200);
+    assert.strictEqual(players.headers['content-security-policy'], SELF);
+    assert.strictEqual((await req(run.port, 'GET', '/players/players.js')).headers['content-security-policy'], SELF);
+    for (const route of ['/', '/stage', '/api/model', '/api/state', '/api/players/view', '/web/state.js', '/nope', '/playersx']) {
+      assert.strictEqual((await req(run.port, 'GET', route)).headers['content-security-policy'], NONE, route);
+    }
+  });
+
+  // One run sheet (spec §6 #1): `/` is the Stage, `/stage` its alias; the old page is gone with no back door
+  it('GET / serves the run sheet', async () => {
+    const run = await start(copyOf());
+    const root = await req(run.port, 'GET', '/');
+    assert.strictEqual(root.status, 200);
+    assert.match(root.text, /<title>Run sheet<\/title>/);
+    assert.ok(!root.text.includes('gm.js'), 'not the old page');
+    assert.strictEqual((await req(run.port, 'GET', '/stage')).text, root.text, '/stage is the same page');
+    for (const old of ['/web/gm.js', '/web/gm.html', '/web/gm.css']) assert.strictEqual((await req(run.port, 'GET', old)).status, 404, old);
+  });
+
+  it('GET /api/record is 404', async () => {
+    const run = await start(copyOf());
+    assert.strictEqual((await req(run.port, 'GET', '/api/record')).status, 404);
+    assert.strictEqual((await req(run.port, 'GET', `/api/person?path=${encodeURIComponent(ASH)}`)).status, 404);
+  });
+
+  it('POST /api/settings/one-section is 404', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    const before = fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8');
+    assert.strictEqual((await req(run.port, 'POST', '/api/settings/one-section', { body: { on: true } })).status, 404);
+    assert.strictEqual((await req(run.port, 'POST', '/api/settings/side-colours', { body: { preset: 'colour_blind' } })).status, 404);
+    assert.strictEqual((await req(run.port, 'POST', '/api/scene-save', { body: { key: 'x' } })).status, 404);
+    assert.strictEqual(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'), before);
+  });
+
+  it('a 1.12 state with oneSection in settings loads', async () => {
+    // a vault from before the setting was retired still writes it: the sheet opens, and says nothing of it
+    const YAML = require('yaml');
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), one_section: false, row_damage_box: true } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    const run = await start(vault);
+    const m = await req(run.port, 'GET', '/api/model');
+    assert.strictEqual(m.status, 200, m.text);
+    assert.ok(!('oneSection' in m.json.model), 'the model has no oneSection');
+    assert.strictEqual(m.json.model.rowDamageBox, true, 'the other run sheet settings still read');
+    const l = listen(run.port);
+    for (let i = 0; i < 100 && !l.events.some((e) => e.event === 'hello'); i++) await wait(20);
+    l.close();
+    const hello = (l.events.find((e) => e.event === 'hello') || {}).data;
+    assert.ok(hello && hello.settings, 'hello carries the settings');
+    assert.ok(!('oneSection' in hello.settings), 'and no oneSection in them');
+    assert.strictEqual(hello.settings.rowDamageBox, true);
+  });
+
+  it('/api/search answers { hits } for the Find box', async () => {
+    const run = await start(copyOf());
+    const r = await req(run.port, 'GET', `/api/search?q=${encodeURIComponent('brother ash')}`);
+    assert.strictEqual(r.status, 200);
+    assert.ok(r.json.hits.some((h) => h.path === ASH && h.kind === 'People'));
+    assert.deepStrictEqual((await req(run.port, 'GET', '/api/search')).json, { hits: [] });
+  });
+
+  it('/api/showable answers what the players\' view would put up', async () => {
+    const run = await start(copyOf());
+    const ask = async (x) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(x)}`)).json;
+    assert.strictEqual((await ask(ASH)).ok, true, 'a person the model holds');
+    const no = await ask('Notes/Nothing There.md');
+    assert.strictEqual(no.ok, false);
+    assert.ok(no.why);
+    assert.strictEqual((await ask('')).ok, false);
   });
 
   it("the drawer's note html runs no raw HTML", async () => {
@@ -494,16 +615,6 @@ describe('run sheet server', () => {
       const state = sse.events.find((e) => e.event === 'state');
       assert.deepStrictEqual(state.data, { rev: 1, clientId: 'c1' });
     } finally { sse.close(); }
-  });
-
-  it('the record route gives the body the state renders now', async () => {
-    const run = await start(copyOf());
-    await markFirst(run);
-    const r = await req(run.port, 'GET', '/api/record');
-    assert.strictEqual(r.status, 200);
-    // 18 since the Task 13 proof added Places the party went (Ant's ruling: a place the players go to is published); 17 since Task 5 added Sides set
-    assert.strictEqual((r.json.text.match(/^## /gm) || []).length, 18);
-    assert.match(r.json.text, /## Points landed\n\n- The Gate: the tracks/);
   });
 
   it('the Table Log is rewritten after a point is marked, and not after a no-op PUT', async () => {
@@ -772,7 +883,6 @@ describe('run sheet server', () => {
     const b = await start(vault);
     await req(b.port, 'GET', '/api/model');
     await req(b.port, 'GET', '/api/state');
-    await req(b.port, 'GET', '/api/record');
     await wait(150);
     await b.close();
     assert.deepStrictEqual([fs.statSync(path.join(vault, LOG)).mtimeMs, fs.statSync(stateFile).mtimeMs], t);
@@ -829,7 +939,7 @@ describe('run sheet server', () => {
 
   it('no outside address in web/', () => {
     const files = fs.readdirSync(WEB, { recursive: true }).map(String).filter((n) => fs.statSync(path.join(WEB, n)).isFile());
-    assert.ok(files.includes('gm.html'));
+    assert.ok(files.includes('stage.html'));
     for (const n of files) {
       assert.doesNotMatch(fs.readFileSync(path.join(WEB, n), 'utf8'), /https?:\/\//i, n);
     }
@@ -1093,7 +1203,6 @@ describe('run sheet server: the third review', () => {
         assert.strictEqual((await req(run.port, 'GET', '/api/model')).status, 200);
         const st = (await req(run.port, 'GET', '/api/state')).json.state;
         for (const k of Object.keys(RS.emptyState({}))) assert.ok(k in st, k);
-        assert.strictEqual((await req(run.port, 'GET', '/api/record')).status, 200);
         assert.strictEqual((await markFirst(run)).status, 200);
         await waitFor(() => /## Points landed\n\n- The Gate: the tracks/.test(logLf(vault)));
         assert.strictEqual(run.store.broken, null);
@@ -1130,10 +1239,12 @@ describe('run sheet server: the third review', () => {
       ['/api/model', sf('same-site', 'cors', 'empty')],
       ['/api/state', sf('cross-site', 'navigate', 'document')],
       ['/vault/Pictures/rook.png', sf('cross-site', 'no-cors', 'image')],
-      ['/web/gm.js', sf('same-site', 'no-cors', 'script')],
+      ['/web/stage-main.js', sf('same-site', 'no-cors', 'script')],
     ];
     for (const [u, h] of refused) assert.strictEqual((await req(run.port, 'GET', u, { headers: h })).status, 403, `${u} ${JSON.stringify(h)}`);
     assert.strictEqual((await req(run.port, 'GET', '/', { headers: sf('cross-site', 'navigate', 'document') })).status, 200, 'a link to the page');
+    assert.strictEqual((await req(run.port, 'GET', '/stage', { headers: sf('same-site', 'navigate', 'document') })).status, 200, 'a link to the Stage');
+    assert.strictEqual((await req(run.port, 'GET', '/stage', { headers: sf('cross-site', 'cors', 'empty') })).status, 403, 'a fetch of the Stage');
     assert.strictEqual((await req(run.port, 'GET', '/', { headers: sf('none', 'navigate', 'document') })).status, 200, 'typed in');
     assert.strictEqual((await req(run.port, 'GET', '/api/model', { headers: sf('same-origin', 'cors', 'empty') })).status, 200);
     const pic = await req(run.port, 'GET', '/vault/Pictures/rook.png', { headers: sf('same-origin', 'no-cors', 'image') });
@@ -1244,6 +1355,19 @@ describe('run sheet server: rolls and actions', () => {
     const s = (await stateOf(run)).state;
     assert.strictEqual(s.jots.filter((j) => j.text === 'Once.').length, 1);
     assert.strictEqual(b.json.rev, a.json.rev, 'nothing changed, no new rev');
+  });
+
+  it('actions from a page on another server (one before a restart) get 409 stale and change nothing; on this one they land', async () => {
+    const run = await start(copyOf());
+    const old = await post(run, '/api/actions', { stateId: run.stateId, serverId: 'the-run-before', base: 0, actions: [jot('r-1', 'Too soon.')] });
+    assert.strictEqual(old.status, 409);
+    assert.strictEqual(old.json.reason, 'stale');
+    assert.strictEqual(old.json.serverId, run.serverId);
+    assert.strictEqual((await stateOf(run)).state.jots.length, 0);
+    const ok = await post(run, '/api/actions', { stateId: run.stateId, serverId: run.serverId, base: 0, actions: [jot('r-1', 'Too soon.')] });
+    assert.strictEqual(ok.status, 200);
+    assert.strictEqual(ok.json.serverId, run.serverId);
+    assert.deepStrictEqual((await stateOf(run)).state.jots.map((j) => j.text), ['Too soon.']);
   });
 
   it('actions from another session get 409', async () => {
@@ -1473,6 +1597,169 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/%2e%2e%2f_attachments%2fquiet-face.png')).status, 404);
   });
 
+  it('a Keeper plate never serves, though its id was issued; a never-issued id is 404 too', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Quiet Plate (GM).md'), '---\nname: Quiet Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[quiet-face.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: QUIET, on: true }]);
+    const quiet = (await view(run)).panels[0].people[0].pic;
+    assert.match(quiet, /^\/players\/pic\/[0-9a-f]{20}$/, 'the id was issued');
+    assert.strictEqual((await req(run.port, 'GET', quiet)).status, 404, 'a Keeper plate');
+    assert.strictEqual((await req(run.port, 'GET', '/players/pic/ffffffffffffffffffff')).status, 404, 'never issued');
+  });
+
+  // A same-named copy (Codex C2, PRENTICE I1): a Keeper map embeds ![[quiet-face.png]] with a copy beside it (or at the
+  // root) and the attachment the Stage puts up by that name. Every copy is refused: /api/showable, backdrop, route.
+  for (const [layout, copy] of [['beside the map', 'Documents/quiet-face.png'], ['at the root', 'quiet-face.png']]) {
+    it(`a Keeper map's bare embed with a same-named copy ${layout}: the attachment and the copy are both refused`, async () => {
+      const vault = copyOf(PLAYERS);
+      fs.copyFileSync(path.join(vault, '_attachments', 'gate-map.png'), path.join(vault, ...copy.split('/')));
+      fs.writeFileSync(path.join(vault, 'Documents', 'Quiet Plate (GM).md'), '---\nname: Quiet Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[quiet-face.png]]\n');
+      const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+      await req(run.port, 'GET', '/api/model');
+      const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+      for (const p of ['_attachments/quiet-face.png', 'quiet-face.png', copy]) assert.strictEqual(await ask(p), false, p);
+      assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture still says yes');
+      for (const p of ['_attachments/quiet-face.png', 'quiet-face.png', copy]) assert.strictEqual(await backdropOf(run, p), null, `${p} never behind the panel`);
+      const beat = beatOf(run);
+      await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: QUIET, on: true }]);
+      const face = (await view(run)).panels[0].people[0].pic;
+      assert.match(face, /^\/players\/pic\/[0-9a-f]{20}$/, 'the id was issued');
+      assert.strictEqual((await req(run.port, 'GET', face)).status, 404, 'the attachment never serves');
+    });
+  }
+
+  // A partial path (Obsidian): a Keeper map's ![[Maps/plate.png]] with no Maps/plate.png opens _attachments/World/Maps/
+  // plate.png, so that file is held: /api/showable, backdrop, the picture route, and Find marks it the Keeper's.
+  it('a Keeper map\'s partial-path embed holds the file it opens, everywhere', async () => {
+    const vault = copyOf(PLAYERS);
+    const plate = '_attachments/World/Maps/plate.png';
+    fs.mkdirSync(path.join(vault, '_attachments', 'World', 'Maps'), { recursive: true });
+    fs.copyFileSync(path.join(vault, '_attachments', 'gate-map.png'), path.join(vault, ...plate.split('/')));
+    const quiet = path.join(vault, ...QUIET.split('/'));
+    fs.writeFileSync(quiet, fs.readFileSync(quiet, 'utf8').replace('portrait: quiet-face.png', 'portrait: plate.png'));
+    fs.writeFileSync(path.join(vault, 'Documents', 'Plate (GM).md'), '---\nname: Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[Maps/plate.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    await req(run.port, 'GET', '/api/model');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask(plate), false);
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture still says yes');
+    assert.strictEqual(await backdropOf(run, plate), null, 'never behind the panel');
+    const hit = (await req(run.port, 'GET', '/api/search?q=plate')).json.hits.find((h) => h.path === plate);
+    assert.ok(hit && hit.keeper === true, 'Find marks it the Keeper\'s');
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: QUIET, on: true }]);
+    const face = (await view(run)).panels[0].people[0].pic;
+    assert.match(face, /^\/players\/pic\/[0-9a-f]{20}$/, 'the id was issued');
+    assert.strictEqual((await req(run.port, 'GET', face)).status, 404, 'never served');
+  });
+
+  // The Stage never lies about a picture: root plate.png and _attachments/plate.png both exist; Show from Find puts up
+  // the very file Find listed, and the Keeper check is on that exact file (a Keeper map holds the attachment only).
+  it('Show from Find puts up the file Find listed: the root plate.png, then the attachment', async () => {
+    const vault = copyOf(PLAYERS);
+    const att = path.join(vault, '_attachments');
+    fs.copyFileSync(path.join(att, 'gate-map.png'), path.join(vault, 'plate.png'));
+    fs.copyFileSync(path.join(att, 'quiet-face.png'), path.join(att, 'plate.png'));
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    await req(run.port, 'GET', '/api/model');
+    const listed = (await req(run.port, 'GET', '/api/search?q=plate')).json.hits.filter((h) => h.kind === 'Pictures').map((h) => h.path).sort();
+    assert.deepStrictEqual(listed, ['./plate.png', '_attachments/plate.png'], 'Find lists both, each by its own path');
+    const served = async (p) => {
+      const pic = await backdropOf(run, p);
+      assert.match(String(pic), /^\/players\/pic\/[0-9a-f]{20}$/, `${p} goes up`);
+      const r = await new Promise((resolve, reject) => http.get({ host: '127.0.0.1', port: run.port, path: pic }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
+      }).on('error', reject));
+      assert.strictEqual(r.status, 200);
+      return r.body;
+    };
+    assert.ok((await served('./plate.png')).equals(fs.readFileSync(path.join(vault, 'plate.png'))), 'the root file, as Find listed it');
+    assert.ok((await served('_attachments/plate.png')).equals(fs.readFileSync(path.join(att, 'plate.png'))), 'the attachment');
+    assert.ok((await served('plate.png')).equals(fs.readFileSync(path.join(att, 'plate.png'))), 'a bare name: the site\'s copy');
+  });
+  it('the Keeper check is on the exact file: a Keeper map holding the attachment leaves the root plate.png free', async () => {
+    const vault = copyOf(PLAYERS);
+    const att = path.join(vault, '_attachments');
+    fs.copyFileSync(path.join(att, 'gate-map.png'), path.join(vault, 'plate.png'));
+    fs.copyFileSync(path.join(att, 'quiet-face.png'), path.join(att, 'plate.png'));
+    fs.writeFileSync(path.join(vault, 'Documents', 'Plate (GM).md'), '---\nname: Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[_attachments/plate.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    await req(run.port, 'GET', '/api/model');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask('./plate.png'), true, 'the root file is free');
+    assert.strictEqual(await ask('_attachments/plate.png'), false, 'the attachment is the Keeper\'s');
+    assert.strictEqual(await ask('plate.png'), false, 'a bare name opens the attachment, so it is refused');
+    const hits = (await req(run.port, 'GET', '/api/search?q=plate')).json.hits;
+    assert.strictEqual(hits.find((h) => h.path === './plate.png').keeper, false);
+    assert.strictEqual(hits.find((h) => h.path === '_attachments/plate.png').keeper, true);
+    assert.match(String(await backdropOf(run, './plate.png')), /^\/players\/pic\/[0-9a-f]{20}$/);
+    assert.strictEqual(await backdropOf(run, '_attachments/plate.png'), null);
+  });
+
+  it('/api/showable: one identity per picture; a ./ spelling of a Keeper plate, a ../ escape and a missing file all say no', async () => {
+    const run = await playersRun();
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture');
+    assert.strictEqual(await ask('./_attachments/gate-map.png'), true, 'the same picture, ./ spelling');
+    assert.strictEqual(await ask('_attachments/gate-gm-secret.png'), false, 'the Keeper plate');
+    assert.strictEqual(await ask('./_attachments/gate-gm-secret.png'), false, 'the Keeper plate, ./ spelling');
+    assert.strictEqual(await ask('_attachments/../_attachments/gate-gm-secret.png'), false);
+    assert.strictEqual(await ask('../outside.png'), false, 'an escape');
+    assert.strictEqual(await ask('_attachments/nope.png'), false, 'a missing file');
+  });
+
+  // One identity per picture (Codex C2, PRENTICE M1): the Keeper index, /api/showable, the view and the picture route
+  // all name the file by its real path, so neither a ./ embed outside the pictures folder nor a case slip frees a plate.
+  const backdropOf = async (run, pic) => {
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'backdrop', group: beat.key, note: pic }]);
+    return (await view(run)).panels[0].backdrop;
+  };
+  it('a Keeper map\'s ./Pictures/plate.png embed is refused as a backdrop, by any spelling', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.mkdirSync(path.join(vault, 'Pictures'), { recursive: true });
+    fs.copyFileSync(path.join(vault, '_attachments', 'gate-map.png'), path.join(vault, 'Pictures', 'plate.png'));
+    fs.writeFileSync(path.join(vault, 'Documents', 'Cellar (GM).md'), '---\nname: Cellar (GM)\ntype: document\ndoc_type: map\n---\n\n![[./Pictures/plate.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    await req(run.port, 'GET', '/api/model');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    for (const p of ['Pictures/plate.png', './Pictures/plate.png', 'Documents/../Pictures/plate.png']) assert.strictEqual(await ask(p), false, p);
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'a free picture still says yes');
+    assert.strictEqual(await backdropOf(run, 'Pictures/plate.png'), null, 'never behind the panel');
+    assert.match(String(await backdropOf(run, '_attachments/gate-map.png')), /^\/players\/pic\/[0-9a-f]{20}$/, 'a free picture goes up');
+  });
+
+  const caseBlind = (() => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-case-'));
+    fs.writeFileSync(path.join(d, 'a.png'), 'x');
+    const blind = fs.existsSync(path.join(d, 'A.PNG'));
+    fs.rmSync(d, { recursive: true, force: true });
+    return blind;
+  })();
+  it('_attachments/GATE-GM-SECRET.png is the Keeper plate gate-gm-secret.png on a disk that ignores case', { skip: !caseBlind && 'this disk tells case apart' }, async () => {
+    const run = await playersRun();
+    await req(run.port, 'GET', '/api/model');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask('_attachments/GATE-GM-SECRET.png'), false);
+    assert.strictEqual(await ask('_Attachments/gate-gm-secret.PNG'), false);
+    assert.strictEqual(await backdropOf(run, '_attachments/GATE-GM-SECRET.png'), null);
+  });
+
+  it('/api/model offers no picture a Keeper map holds, so / shows no Show for it (Codex C1, PRENTICE I1)', async () => {
+    const before = (await req((await playersRun()).port, 'GET', '/api/model')).json.model;
+    assert.deepStrictEqual(before.showablePics, ['_attachments/gatehouse-room.png'], 'the Plan\'s picture is offered');
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Room Plate (GM).md'), '---\nname: Room Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[gatehouse-room.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY });
+    const m = (await req(run.port, 'GET', '/api/model')).json.model;
+    assert.deepStrictEqual(m.showablePics, [], 'held by a Keeper map: not offered');
+    assert.ok(!(m.handouts || []).some((h) => h.pic === '_attachments/gatehouse-room.png'), 'no handout carries it either');
+  });
+
   it('a missing picture answers the fixed body', async () => {
     const lines = [];
     const run = await playersRun({ log: (l) => lines.push(l) });
@@ -1563,6 +1850,36 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'POST', '/api/players/view', { body: {} })).status, 405);
     assert.strictEqual((await req(run.port, 'GET', '/players/nothing-here.js')).text, 'Not found');
   });
+
+  // Ported from the old page's browser tests (retired with the old look, PRENTICE review 6): what the Stage's Show asks
+  // (/api/showable) and what the players' view puts up (players.js) refuse a Plan picture that is a Keeper map's plate and
+  // a GM map; the player map still goes up.
+  it('a Plan picture that is a Keeper map\'s plate: not offered, not showable, never behind a panel', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Room Plate (GM).md'), '---\nname: Room Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[gatehouse-room.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const { model } = (await req(run.port, 'GET', '/api/model')).json;
+    assert.deepStrictEqual(model.showablePics, [], 'the Plan offers it nowhere');
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    for (const p of ['_attachments/gatehouse-room.png', 'gatehouse-room.png']) {
+      assert.strictEqual(await ask(p), false, p);
+      assert.strictEqual(await backdropOf(run, p), null, `${p} never behind the panel`);
+    }
+    assert.strictEqual(await ask('_attachments/gate-map.png'), true, 'positive control: a free picture says yes');
+    // and without the plate's map the same picture is the players' to see
+    const plain = await playersRun();
+    assert.strictEqual((await req(plain.port, 'GET', `/api/showable?path=${encodeURIComponent('_attachments/gatehouse-room.png')}`)).json.ok, true, 'positive control');
+  });
+
+  it('a GM map: not showable and never behind a panel; the player map goes up', async () => {
+    const run = await playersRun();
+    const ask = async (p) => (await req(run.port, 'GET', `/api/showable?path=${encodeURIComponent(p)}`)).json.ok;
+    assert.strictEqual(await ask('Documents/Map of the Gate (GM).md'), false, 'the GM map');
+    assert.strictEqual(await backdropOf(run, 'Documents/Map of the Gate (GM).md'), null, 'never behind the panel');
+    assert.strictEqual(await ask('Documents/Map of the Gate.md'), true, 'the player map');
+    assert.match(String(await backdropOf(run, 'Documents/Map of the Gate.md')), /^\/players\/pic\/[0-9a-f]{20}$/, 'the player map goes up');
+    assert.strictEqual((await view(run)).panels[0].caption, 'Map of the Gate');
+  });
 });
 
 // #916: POST /api/settings/row-damage-box, the fight rows' type-in box, written as the colours are
@@ -1622,168 +1939,6 @@ describe('the rows\' damage box setting', () => {
     assert.strictEqual(r.status, 409);
     assert.match(r.json.error, /gma update/);
     assert.strictEqual(fs.readFileSync(cfgFile(vault), 'utf8'), before);
-  });
-});
-
-// #918: POST /api/settings/one-section, the middle's one section at a time, written as the rows' damage box is
-describe('the one-section setting', () => {
-  const YAML = require('yaml');
-  const OLD_POLL = { ok: true, ours: false, spec: 'gm-apprentice-publish@1.70.40', installedBefore: '1.70.40' };
-  const cfgFile = (vault) => path.join(vault, '_meta', 'vault-config.yaml');
-  const settingsOf = (vault) => YAML.parse(fs.readFileSync(cfgFile(vault), 'utf8'));
-  const post = (run, body) => req(run.port, 'POST', '/api/settings/one-section', { body });
-
-  it('POST writes the vault setting, the model carries it, and an open page hears of it', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    // on by default since #952; the vault's word below is what changes it
-    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.oneSection, true);
-    const events = listen(run.port);
-    await wait(50);
-    const r = await post(run, { on: true });
-    assert.strictEqual(r.status, 200, r.text);
-    assert.deepStrictEqual(r.json, { on: true });
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.one_section, true);
-    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.oneSection, true);
-    await waitFor(() => events.events.some((e) => e.event === 'one-section' && e.data && e.data.on === true));
-    events.close();
-    assert.strictEqual((await post(run, { on: false })).status, 200);
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.one_section, false);
-    assert.strictEqual((await req(run.port, 'GET', '/api/model')).json.model.oneSection, false);
-  });
-  it('saved but the sheet cannot be read again: still 200, and the open pages still hear the saved value', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    const events = listen(run.port);
-    await wait(50);
-    fs.rmSync(path.join(vault, 'Chapters'), { recursive: true, force: true });
-    const r = await post(run, { on: true });
-    assert.strictEqual(r.status, 200, r.text);
-    assert.deepStrictEqual(r.json, { on: true, note: 'saved, but the sheet could not be re-read' });
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.one_section, true);
-    await waitFor(() => events.events.some((e) => e.event === 'one-section' && e.data && e.data.on === true));
-    events.close();
-  });
-  it('POST with no on, or not true or false, is 400 and writes nothing', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    const before = fs.readFileSync(cfgFile(vault), 'utf8');
-    for (const body of [{}, { on: 'yes' }, { on: 1 }, { on: null }]) assert.strictEqual((await post(run, body)).status, 400, JSON.stringify(body));
-    assert.strictEqual(fs.readFileSync(cfgFile(vault), 'utf8'), before);
-  });
-  it('POST on a site pinned to an older tool is 409 and writes nothing', async () => {
-    const vault = copyOf();
-    const cfg = settingsOf(vault);
-    cfg.player_site = { ...cfg.player_site, folder: 'site' };
-    fs.writeFileSync(cfgFile(vault), YAML.stringify(cfg));
-    fs.mkdirSync(path.join(vault, 'site'));
-    const before = fs.readFileSync(cfgFile(vault), 'utf8');
-    const run = await start(vault, 'Session 02 - The Test', { deps: { pinCheck: () => OLD_POLL } });
-    const r = await post(run, { on: true });
-    assert.strictEqual(r.status, 409);
-    assert.match(r.json.error, /gma update/);
-    assert.strictEqual(fs.readFileSync(cfgFile(vault), 'utf8'), before);
-  });
-});
-
-// plan 6a Task 8: POST /api/settings/side-colours
-describe('the side-colours setting', () => {
-  const YAML = require('yaml');
-  const OLD_POLL = { ok: true, ours: false, spec: 'gm-apprentice-publish@1.70.40', installedBefore: '1.70.40' };
-  const settingsOf = (vault) => YAML.parse(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'));
-  const withSite = (vault) => {
-    const cfg = settingsOf(vault);
-    cfg.player_site = { ...cfg.player_site, folder: 'site' };
-    fs.writeFileSync(path.join(vault, '_meta', 'vault-config.yaml'), YAML.stringify(cfg));
-    fs.mkdirSync(path.join(vault, 'site'));
-  };
-  const post = (run, body) => req(run.port, 'POST', '/api/settings/side-colours', { body });
-
-  it('POST writes the vault setting', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    const own = { pc: '#112233', ally: '#223344', foe: '#334455', neutral: '#445566' };
-    const r = await post(run, { preset: 'own', own });
-    assert.strictEqual(r.status, 200, r.text);
-    const cfg = settingsOf(vault);
-    assert.strictEqual(cfg.vault.run_sheet.side_colours, 'own');
-    assert.strictEqual(cfg.vault.run_sheet.own_colours.foe, '#334455');
-    const m = await req(run.port, 'GET', '/api/model');
-    assert.deepStrictEqual(m.json.model.sideColours, { preset: 'own', own });
-    const back = await post(run, { preset: 'colour_blind' });
-    assert.strictEqual(back.status, 200, back.text);
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.side_colours, 'colour_blind');
-    assert.strictEqual(settingsOf(vault).vault.run_sheet.own_colours.pc, '#112233', 'own colours are kept');
-  });
-  it('a write is announced to an open page, which re-reads the model', async () => {
-    const run = await start(copyOf());
-    const events = listen(run.port);
-    await wait(50);
-    const r = await post(run, { preset: 'colour_blind' });
-    assert.strictEqual(r.status, 200, r.text);
-    await waitFor(() => events.events.some((e) => e.event === 'side-colours'));
-    events.close();
-  });
-  it('POST with an unknown preset is 400', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    const before = fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8');
-    assert.strictEqual((await post(run, { preset: 'neon' })).status, 400);
-    assert.strictEqual((await post(run, { preset: 'own', own: { pc: 'red' } })).status, 400);
-    assert.strictEqual((await post(run, {})).status, 400);
-    assert.strictEqual(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'), before);
-  });
-  it('POST on a site pinned to an older tool is 409 and writes nothing', async () => {
-    const vault = copyOf();
-    withSite(vault);
-    const before = fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8');
-    const run = await start(vault, 'Session 02 - The Test', { deps: { pinCheck: () => OLD_POLL } });
-    const r = await post(run, { preset: 'colour_blind' });
-    assert.strictEqual(r.status, 409);
-    assert.match(r.json.error, /gma update/);
-    assert.strictEqual(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'), before);
-  });
-  it('POST when the site tool cannot be checked is 409 and writes nothing', async () => {
-    const vault = copyOf();
-    withSite(vault);
-    const before = fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8');
-    const run = await start(vault, 'Session 02 - The Test', { deps: { pinCheck: () => { throw new Error('no network\nmore'); } } });
-    const r = await post(run, { preset: 'colour_blind' });
-    assert.strictEqual(r.status, 409);
-    assert.match(r.json.error, /could not be checked \(no network\).*nothing was written/);
-    assert.strictEqual(fs.readFileSync(path.join(vault, '_meta', 'vault-config.yaml'), 'utf8'), before);
-  });
-  it('a partial own, and own colours under another preset, write what was given', async () => {
-    const vault = copyOf();
-    const run = await start(vault);
-    assert.strictEqual((await post(run, { preset: 'own', own: { foe: '#AA0000' } })).status, 200);
-    let c = settingsOf(vault).vault.run_sheet;
-    assert.strictEqual(c.own_colours.foe, '#aa0000');
-    assert.strictEqual(c.own_colours.pc, undefined, 'only the given colour is written');
-    assert.strictEqual((await post(run, { preset: 'pens', own: { pc: '#010203' } })).status, 200);
-    c = settingsOf(vault).vault.run_sheet;
-    assert.strictEqual(c.side_colours, 'pens');
-    assert.strictEqual(c.own_colours.pc, '#010203');
-    assert.strictEqual(c.own_colours.foe, '#aa0000');
-  });
-  it('POST when the model cannot be re-read after the write answers 200 with what the file now holds', async () => {
-    const vault = copyOf();
-    let broken = false;
-    const run = await start(vault, 'Session 02 - The Test', { deps: { readRunSheet: (...a) => { if (broken) throw new Error('boom'); return readRunSheet(...a); } } });
-    broken = true;
-    const r = await post(run, { preset: 'own', own: { foe: ' #AA0000 ' } });
-    assert.strictEqual(r.status, 200, r.text);
-    assert.strictEqual(r.json.note, 'saved, but the sheet could not be re-read');
-    assert.deepStrictEqual(r.json.sideColours, { preset: 'own', own: { pc: '#2c7739', ally: '#7a3fb0', foe: '#aa0000', neutral: '#646870' } });
-  });
-  it('POST on a site with a current tool, or on a vault with no site, writes', async () => {
-    const vault = copyOf();
-    withSite(vault);
-    const run = await start(vault, 'Session 02 - The Test', { deps: { pinCheck: () => ({ ok: true, ours: false, spec: `gm-apprentice-publish@${SITE_TOOL_FROM}`, installedBefore: SITE_TOOL_FROM }) } });
-    assert.strictEqual((await post(run, { preset: 'colour_blind' })).status, 200);
-    // no site: the gate is not asked, so an old answer changes nothing
-    const bare = await start(copyOf(), 'Session 02 - The Test', { deps: { pinCheck: () => OLD_POLL } });
-    assert.strictEqual((await post(bare, { preset: 'colour_blind' })).status, 200);
   });
 });
 
@@ -1928,9 +2083,9 @@ describe('run sheet server: a session from the record (Task 7)', () => {
     assert.match(fs.readFileSync(run.stateFile, 'utf8'), /The crew lands at Dock Row\./);
   });
 
-  // CodeRabbit #895: the filing's own read is the page's next model only while nothing newer was read: colours set after
-  // the filing and before that fetch are not undone by it.
-  it('F3: a model read after the filing (new side colours) is what the next model gives', async () => {
+  // CodeRabbit #895: the filing's own read is the page's next model only while nothing newer was read: a setting written
+  // after the filing and before that fetch is not undone by it.
+  it('F3: a model read after the filing (a new setting) is what the next model gives', async () => {
     const vault = recVault();
     const f = tableFiler(vault);
     const run = await startRec(vault, { runFileLog: f.runFileLog });
@@ -1938,10 +2093,10 @@ describe('run sheet server: a session from the record (Task 7)', () => {
     try {
       await jot(run, 'The crew lands at Dock Row.');
       await waitFor(() => sse.events.find((e) => e.event === 'record-filed'));
-      const r = await req(run.port, 'POST', '/api/settings/side-colours', { body: { preset: 'colour_blind' } });
+      const r = await req(run.port, 'POST', '/api/settings/row-damage-box', { body: { on: true } });
       assert.strictEqual(r.status, 200, r.text);
       const m = (await req(run.port, 'GET', '/api/model')).json;
-      assert.strictEqual(m.model.sideColours.preset, 'colour_blind');
+      assert.strictEqual(m.model.rowDamageBox, true);
     } finally { sse.close(); }
   });
 
@@ -2579,6 +2734,244 @@ describe('a note\'s connections (#915)', () => {
   });
 });
 
+// Flicking isn't an event (one run sheet spec 5.8): the last thing put up in a night, with nothing after it, still reaches
+// the Table Log once it has stayed up the grace time: the server re-writes the record then.
+describe('the record catches up with the grace time', () => {
+  const YAML = require('yaml');
+  const NOTE = "Chapters/Chapter 1/Props/Ash's Note.md";
+
+  it('a handout left up with no later action is handed over once the grace time passes', async () => {
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: 1 } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    // a handout with a picture: one without is never seen behind a panel (players.js puts the place there instead)
+    const notePath = path.join(vault, ...NOTE.split('/'));
+    fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/prop_kind: document(\r?\n)/, 'prop_kind: document$1portrait: "ash-note.png"$1'));
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, '_attachments', 'ash-note.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    const run = await start(vault);
+    const { model } = (await req(run.port, 'GET', '/api/model')).json;
+    assert.ok((model.showableDocs || []).includes(NOTE), 'the fixture offers the handout to Show');
+    assert.ok(model.docNotes[NOTE].portrait, 'the handout has a picture');
+    const gate = model.beats[0];
+    const r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: 0, clientId: 'g1', actions: [
+      { type: 'move', id: 'g1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
+      { type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE },
+    ] } });
+    assert.strictEqual(r.status, 200);
+    const handed = () => /## Handouts handed over\n\n- \[\[/.test(logLf(vault));
+    await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)));
+    assert.ok(!handed(), 'written at once: the handout is not past grace yet');
+    await waitFor(handed, 4000);
+    assert.match(logLf(vault), /## Handouts handed over\n\n- \[\[[^\]]*Ash's Note\]\]\n/);
+  });
+});
+
+describe('the record\'s catch-up counts only what is still up', () => {
+  const YAML = require('yaml');
+  const NOTE = "Chapters/Chapter 1/Props/Ash's Note.md";
+
+  it('a handout taken down before the grace time, with that not saved yet, is not credited by the catch-up', async () => {
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: 1 } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    const notePath = path.join(vault, ...NOTE.split('/'));
+    fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/prop_kind: document(\r?\n)/, 'prop_kind: document$1portrait: "ash-note.png"$1'));
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, '_attachments', 'ash-note.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    // a slow save: the take-down below is still unsaved when the catch-up fires, a second after the handout went up
+    const run = await start(vault, 'Session 02 - The Test', { deps: { delayMs: 600 } });
+    const { model } = (await req(run.port, 'GET', '/api/model')).json;
+    const gate = model.beats[0];
+    const send = (base, actions) => req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base, clientId: 'g1', actions } });
+    let r = await send(0, [
+      { type: 'move', id: 'g1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
+      { type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE },
+    ]);
+    assert.strictEqual(r.status, 200);
+    await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)));
+    // the first save has landed (the record was written): take the handout down, which the next save will hold
+    r = await send(run.store.get().rev, [{ type: 'backdrop', id: 'g1-3', group: gate.key, note: null }]);
+    assert.strictEqual(r.status, 200);
+    await wait(1800);
+    assert.ok(!/## Handouts handed over\n\n- \[\[/.test(logLf(vault)), logLf(vault));
+  });
+});
+
+// A scene made at the table is deleted only if it was not played tonight, judged by the vault's grace time, never the page's
+// (Task 7 fix round 2): a stale page sends none, a tampered one any number.
+describe('sceneDelete is judged by the vault\'s grace time', () => {
+  const YAML = require('yaml');
+  const graceOf = (vault, seconds) => {
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: seconds } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+  };
+  // a scene from a typed name, up `upFor` seconds by the server's clock (its own requests: the up time counts what the
+  // players saw, from the server's receipt), then down; then the delete the page sends
+  async function upThenDelete(seconds, upFor, del) {
+    const vault = copyOf();
+    graceOf(vault, seconds);
+    let clock = Date.now();
+    const run = await start(vault, undefined, { deps: { now: () => new Date(clock) } });
+    const key = 'pn-d1-1';
+    let r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: 0, clientId: 'd1', actions: [
+      { type: 'sceneNew', id: 'd1-1', name: 'The Old Mill' },
+      { type: 'sceneUp', id: 'd1-2', key },
+    ] } });
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual(r.json.rejected, []);
+    clock += upFor * 1000;
+    r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: r.json.rev, clientId: 'd1', actions: [{ type: 'sceneDown', id: 'd1-3', key }] } });
+    assert.deepStrictEqual(r.json.rejected, []);
+    r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: r.json.rev, clientId: 'd1', actions: [{ type: 'sceneDelete', id: 'd1-4', key, ...del }] } });
+    assert.strictEqual(r.status, 200);
+    return { key, r };
+  }
+
+  it('a page that sends a grace of 1e12 ms cannot delete a scene up past the vault\'s grace', async () => {
+    const { key, r } = await upThenDelete(5, 10, { graceMs: 1e12 });
+    assert.strictEqual(r.json.rejected.length, 1);
+    assert.match(r.json.rejected[0].say, /party has been there tonight/);
+    assert.ok(r.json.state.scenes[key], 'kept');
+  });
+
+  // the GM is never stopped (Ant, 2026-12-06): the same delete, confirmed, goes, the scene out of the record
+  it('the same delete, confirmed, goes', async () => {
+    const { key, r } = await upThenDelete(5, 10, { confirmed: true });
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.strictEqual(r.json.state.scenes[key], undefined);
+    assert.ok(!(r.json.state.upTimes || {})[key], 'not counted as shown');
+  });
+
+  it('a page that sends no grace, on a 1 s vault, cannot delete a scene up 3 s', async () => {
+    const { key, r } = await upThenDelete(1, 3, {});
+    assert.strictEqual(r.json.rejected.length, 1);
+    assert.match(r.json.rejected[0].say, /party has been there tonight/);
+    assert.ok(r.json.state.scenes[key], 'kept');
+  });
+
+  it('a flick under the vault\'s grace is deleted, whatever grace the page sends', async () => {
+    const { key, r } = await upThenDelete(60, 3, { graceMs: 0 });
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.strictEqual(r.json.state.scenes[key], undefined);
+  });
+});
+
+// The grace time counts what the players saw (review fix): the up time runs from the server's receipt, so a show and a
+// hide that reach it in one batch (a page back from a cut) count about 0 s whatever their click times; and time with the
+// server stopped never counts (spec 5.8).
+describe('the grace time counts what the players saw', () => {
+  const SHOW = require('../lib/run-sheet/web/show');
+  const key = 'pn-u1-1';
+  const post = (run, base, actions) => req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base, clientId: 'u1', actions } });
+
+  it('a show and a hide in one batch, six seconds apart by the page\'s clock, count nothing', async () => {
+    const vault = copyOf();
+    const clock = Date.now();
+    const run = await start(vault, undefined, { deps: { now: () => new Date(clock) } });
+    const ago = (sec) => new Date(clock - sec * 1000).toISOString();
+    const r = await post(run, 0, [
+      { type: 'sceneNew', id: 'u1-1', name: 'The Old Mill', at: ago(60) },
+      { type: 'sceneUp', id: 'u1-2', key, at: ago(30) },
+      { type: 'sceneDown', id: 'u1-3', key, at: ago(24) },
+    ]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.ok(!SHOW.stayedUp(r.json.state, key, new Date(clock).toISOString()), JSON.stringify(r.json.state.upTimes));
+    // the log keeps the click times
+    assert.ok(r.json.state.scenes[key], 'made');
+  });
+
+  it('a scene left up across a stop and a start counts only the time a server was up', async () => {
+    const vault = copyOf();
+    let clock = Date.now();
+    const deps = { now: () => new Date(clock) };
+    let run = await start(vault, undefined, { deps });
+    let r = await post(run, 0, [{ type: 'sceneNew', id: 'u1-1', name: 'The Old Mill' }, { type: 'sceneUp', id: 'u1-2', key }]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    clock += 1000;
+    await run.close();
+    clock += 3600 * 1000; // the night after
+    run = await start(vault, undefined, { deps });
+    const got = (await req(run.port, 'GET', '/api/state')).json;
+    const iso = () => new Date(clock).toISOString();
+    assert.ok(!SHOW.stayedUp(got.state, key, iso()), JSON.stringify(got.state.upTimes));
+    clock += 1000;
+    r = await post(run, got.rev, [{ type: 'sceneDown', id: 'u1-3', key }]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    assert.ok(!SHOW.stayedUp(r.json.state, key, iso()), JSON.stringify(r.json.state.upTimes));
+    assert.strictEqual(r.json.state.upTimes[key].ms, 2000, 'a second before the stop and one after the start');
+    r = await post(run, r.json.rev, [{ type: 'sceneDelete', id: 'u1-4', key }]);
+    assert.deepStrictEqual(r.json.rejected, [], 'a flick, never played');
+  });
+
+  it('an action that arrives once close has begun is refused: no span reopens after the pause', async () => {
+    const vault = copyOf();
+    const run = await start(vault);
+    let r = await post(run, 0, [{ type: 'sceneNew', id: 'u2-1', name: 'The Old Mill' }]);
+    const closed = run.close();
+    // sent while the close runs (it waits on the players' door, the threads and any filing before the store closes)
+    r = await post(run, r.json.rev, [{ type: 'sceneUp', id: 'u2-2', key: 'pn-u2-1' }]).catch(() => ({ status: 'refused' }));
+    assert.ok(r.status === 503 || r.status === 'refused', `refused: ${r.status}`);
+    await closed;
+    const saved = JSON.parse(fs.readFileSync(path.join(tableDir(vault), `${run.stateId}.json`), 'utf8'));
+    assert.ok(!Object.values(saved.upTimes || {}).some((e) => e && e.since), JSON.stringify(saved.upTimes));
+  });
+
+  it('a crash keeps the up time to the last write: what the record listed stays listed after the restart', async () => {
+    const YAML = require('yaml');
+    const NOTE = "Chapters/Chapter 1/Props/Ash's Note.md";
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: 1 } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    const notePath = path.join(vault, ...NOTE.split('/'));
+    fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/prop_kind: document(\r?\n)/, 'prop_kind: document$1portrait: "ash-note.png"$1'));
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, '_attachments', 'ash-note.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    let offset = 0;
+    const deps = { now: () => new Date(Date.now() + offset) };
+    const a = await start(vault, undefined, { deps });
+    const { model } = (await req(a.port, 'GET', '/api/model')).json;
+    const gate = model.beats[0];
+    let r = await post(a, 0, [
+      { type: 'move', id: 'c1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
+      { type: 'backdrop', id: 'c1-2', group: gate.key, note: NOTE },
+    ]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    const handed = () => /## Handouts handed over\n\n- \[\[/.test(logLf(vault));
+    await waitFor(handed, 4000);
+    await wait(100);
+    // the files as a power cut leaves them: copied now, put back after a close (which would end the span itself)
+    const stateFile = path.join(tableDir(vault), `${a.stateId}.json`);
+    const logFile = path.join(vault, 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Table Log.md');
+    const saved = [stateFile, logFile].map((f) => ({ f, text: fs.readFileSync(f), st: fs.statSync(f) }));
+    assert.ok(saved[0].text.includes('"since"'), 'the span is open in the saved state');
+    await a.close();
+    // put back as the crash left them, then touched in the night (a hand edit, a git pull, a sync tool's download time):
+    // the files' times say nothing about when the server last ran; its own stamp does
+    const touched = new Date(Date.now() + 3600 * 1000 - 2000);
+    for (const x of saved) { fs.writeFileSync(x.f, x.text); fs.utimesSync(x.f, touched, touched); }
+    assert.ok(JSON.parse(saved[0].text).aliveAt, 'the server stamped its last write');
+    fs.writeFileSync(path.join(tableDir(vault), `${a.stateId}.lock`), JSON.stringify({ pid: 999999, port: 1 }));
+    offset = 3600 * 1000; // the next night
+    const b = await start(vault, undefined, { deps });
+    const got = (await req(b.port, 'GET', '/api/state')).json;
+    r = await post(b, got.rev, [{ type: 'jot', id: 'c1-3', text: 'the bell rang' }]);
+    assert.deepStrictEqual(r.json.rejected, []);
+    await waitFor(() => logLf(vault).includes('the bell rang'));
+    assert.ok(handed(), `kept:\n${logLf(vault)}`);
+    const ms = r.json.state.upTimes[NOTE].ms;
+    assert.ok(ms >= 1000 && ms < 60000, `up to the last write, never the night between: ${ms}`);
+  });
+});
+
 // The events stream's hello carries the vault's run sheet settings as they are when the page connects, so a page that
 // missed a change (cut off, or connected in the middle of one) draws the vault's values (release run 1.70.96: a slow
 // first hello missed a change made while the server was down)
@@ -2596,13 +2989,12 @@ describe('hello carries the run sheet settings', () => {
     const vault = copyOf();
     const run = await start(vault);
     const first = await helloOf(run);
-    // one section is on by default since #952
-    assert.deepStrictEqual([first.settings.oneSection, first.settings.rowDamageBox, first.settings.sideColours.preset], [true, false, 'pens']);
+    assert.deepStrictEqual([first.settings.rowDamageBox, first.settings.sideColours.preset], [false, 'pens']);
     const cfg = YAML.parse(fs.readFileSync(cfgPath(vault), 'utf8'));
-    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), one_section: false, row_damage_box: true, side_colours: 'colour_blind' } };
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), row_damage_box: true, side_colours: 'colour_blind' } };
     fs.writeFileSync(cfgPath(vault), YAML.stringify(cfg));
     const next = await helloOf(run);
-    assert.deepStrictEqual([next.settings.oneSection, next.settings.rowDamageBox, next.settings.sideColours.preset], [false, true, 'colour_blind']);
+    assert.deepStrictEqual([next.settings.rowDamageBox, next.settings.sideColours.preset], [true, 'colour_blind']);
   });
 
   it('a vault whose settings cannot be read still says hello, with no settings', async () => {
@@ -2613,5 +3005,46 @@ describe('hello carries the run sheet settings', () => {
     assert.ok(h && h.serverId, 'hello came');
     // no defaults in their place: the page keeps what it shows
     assert.strictEqual(h.settings, undefined);
+  });
+});
+
+// Final review (Important 3): a handout the players saw past grace stays handed over when its Plan row goes, the model is
+// read again and the record is written after: the reveal is kept when it happens.
+describe('a handout shown past grace stays in the record after its Plan row goes (final review, Important 3)', () => {
+  const YAML = require('yaml');
+  const NOTE = "Chapters/Chapter 1/Props/Ash's Note.md";
+  const PLAN_FILE = 'Chapters/Chapter 1/Sessions/Session 02/Session 02 - The Test - Plan.md';
+  it('shown, past grace, Plan row removed, model read again, a jot: still handed over', async () => {
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: 1 } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    const notePath = path.join(vault, ...NOTE.split('/'));
+    // unpublished: only its Plan row offers it (the player site never has it)
+    fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/prop_kind: document(\r?\n)/, 'prop_kind: document$1portrait: "ash-note.png"$1publish: none$1'));
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, '_attachments', 'ash-note.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    const run = await start(vault);
+    const { model } = (await req(run.port, 'GET', '/api/model')).json;
+    const gate = model.beats[0];
+    const r = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: 0, clientId: 'g1', actions: [
+      { type: 'move', id: 'g1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
+      { type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE },
+    ] } });
+    assert.strictEqual(r.status, 200);
+    const handed = () => /## Handouts handed over\n\n- \[\[[^\]]*Ash's Note\]\]\n/.test(logLf(vault));
+    await waitFor(handed, 4000);
+    // the Plan's handout row and its scene line go; the model is read again
+    const planPath = path.join(vault, ...PLAN_FILE.split('/'));
+    fs.writeFileSync(planPath, fs.readFileSync(planPath, 'utf8').replace(/\*\*Handouts:\*\* \[\[Ash's Note\]\]\r?\n/, '').replace(/\| \[\[Ash's Note\]\] \|[^\n]*\n/, ''));
+    const again = (await req(run.port, 'GET', '/api/model')).json.model;
+    assert.ok(!(again.handouts || []).some((h) => h.note === NOTE) && !(again.showableDocs || []).includes(NOTE), 'no longer offered');
+    const r2 = await req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base: r.json.rev, clientId: 'g1', actions: [
+      { type: 'jot', id: 'g1-3', beat: gate.key, text: 'Ada pockets the note', title: gate.title },
+    ] } });
+    assert.strictEqual(r2.status, 200, JSON.stringify(r2.json));
+    await waitFor(() => /Ada pockets the note/.test(logLf(vault)), 4000);
+    assert.ok(handed(), logLf(vault));
   });
 });

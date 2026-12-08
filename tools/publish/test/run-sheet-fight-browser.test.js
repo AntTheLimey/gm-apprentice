@@ -1,5 +1,5 @@
 'use strict';
-// The GM page's fight view (plan 5b Task 10) in a real browser, against the real server in this process, on
+// The run sheet's fight view (plan 5b Task 10; one run sheet, Task 4: the Stage at `/` hosts it) in a real browser, against the real server in this process, on
 // a copy of the players' fixture (Task 3): Session 03, beat 1 "Ashfall Reckoning" holds two PCs' worth of
 // foes (the Glacier Wyrm with Cold Breath and lair actions, a Rime Imp, two Ice Mephits, Brother Venn as an
 // ally, Masked Gilt, the withheld Hidden Abbot, a Frost Wolf with lair actions). The test clicks and types
@@ -18,6 +18,7 @@ const { rowBoxOn } = require('./helpers/row-damage-box');
 const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
+const SP = require('./helpers/stage-page');
 
 const WEB = path.join(__dirname, '..', 'lib', 'run-sheet', 'web');
 const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
@@ -32,14 +33,15 @@ const SHOTS = process.env.RS_SHOTS || '';
 // Windows CI checks fixtures out with CRLF line ends: read and write them through these.
 const lf = (s) => s.replace(/\r\n/g, '\n');
 
-it('gm-fight.js parses, holds no dice, and gm.html loads it after gm.js', () => {
+it('gm-fight.js parses, holds no dice, and stage.html loads it after the Stage\'s host', () => {
   const source = fs.readFileSync(path.join(WEB, 'gm-fight.js'), 'utf8');
   assert.doesNotThrow(() => new vm.Script(source, { filename: 'gm-fight.js' }));
   assert.doesNotMatch(source, /Math\.random|getRandomValues|randomInt/);
-  const html = fs.readFileSync(path.join(WEB, 'gm.html'), 'utf8');
-  const gm = html.indexOf('src="/web/gm.js"');
+  const html = fs.readFileSync(path.join(WEB, 'stage.html'), 'utf8');
+  const main = html.indexOf('src="/web/stage-main.js"');
+  const host = html.indexOf('src="/web/stage-fight-host.js"');
   const fight = html.indexOf('src="/web/gm-fight.js"');
-  assert.ok(gm > 0 && fight > gm, 'gm-fight.js comes after gm.js');
+  assert.ok(main > 0 && host > main && fight > host, 'gm-fight.js comes after stage-main.js and stage-fight-host.js');
 });
 
 const made = [];
@@ -69,11 +71,34 @@ const getState = async (run) => (await (await fetch(`${run.base}/api/state`)).js
 
 // The page's own controls, as the GM uses them.
 const q = (sel) => JSON.stringify(sel);
-const click = (page, sel) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); if (!e) throw new Error('nothing matches ' + ${q(sel)}); e.click(); return true; })()`);
-// Focus a box and put words in it, as typing does (an input event, no change yet).
-const fill = (page, sel, text) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); if (!e) throw new Error('nothing matches ' + ${q(sel)}); e.focus(); e.value = ${q(text)};
-  e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
-const choose = (page, sel, value) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); e.value = ${q(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+// Real input only (one run sheet, Task 4: these were e.click() and dispatchEvent): a held click, a box's words replaced by
+// typing (no Enter: the box's change comes when it is left or on the Enter the test presses).
+const click = (page, sel) => SP.tap(page, sel);
+const fill = (page, sel, text) => SP.fill(page, sel, text);
+// A status list takes no real key input on macOS headless (letters are blocked on it by design, and ArrowDown opens the
+// native menu: the fight-systems tests say so), so a status is added as another window adds it, by the action its list
+// sends (gm-fight.js pickStatus): Exhaustion N, Concentrating, or the status. "other…" opens its typed box by the same
+// list, so it is the one choice still made on the list itself, by real keys where the browser takes them.
+async function choose(page, sel, value) {
+  const row = /data-fstatus="([^"]+)"/.exec(sel)[1];
+  if (value === 'other') { await page.choose(sel, 'other'); return true; }
+  const p = await probe(page);
+  const m = /^Exhaustion (\d)$/.exec(value);
+  const a = m ? { type: 'exhaustion', fight: p.fight.id, row, level: Number(m[1]) }
+    : value === 'Concentrating' ? { type: 'concentrating', fight: p.fight.id, row, on: true } : { type: 'status', fight: p.fight.id, row, add: value };
+  await sendOther(page, a);
+  return true;
+}
+// one action as another window sends it, straight to the server; this page hears it
+async function sendOther(page, a) {
+  const base = await page.evaluate('location.origin');
+  const { stateId } = await (await fetch(`${base}/api/state`)).json();
+  const res = await fetch(`${base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ stateId, clientId: 'other-window', actions: [{ id: `other-${Date.now()}-${Math.random()}`, at: new Date().toISOString(), ...a }] }) });
+  assert.strictEqual(res.status, 200, await res.text());
+  await page.sleep(150);
+  return settled(page);
+}
 const probe = (page) => page.evaluate(PROBE);
 const until = (page, test, ms) => page.waitFor(`(() => { const p = ${PROBE}; return p && (${test}) && p; })()`, ms);
 const settled = (page) => until(page, 'p.saved === "Saved" && p.pending === 0');
@@ -84,15 +109,11 @@ async function shot(page, name) {
 }
 
 // Both PCs to beat 1, then Fight on it: the order is up, nothing rolled.
+// the run sheet (the Stage at `/`): beat 1's scene, All here, ⚔ Fight here, + the planned foes
 async function fightOn(page, run) {
-  await page.goto(`${run.base}/?probe=1`);
-  await settled(page);
+  await SP.openRunSheet(page, run);
   const b = run.model.beats[0];
-  await click(page, `[id="beat:${b.key}"] [data-all]`);
-  await settled(page);
-  // both PCs placed before Fight: under load the second placement could land after it (Ben had no row)
-  await page.waitFor(`document.querySelectorAll('[id="beat:${b.key}"] .pcb.on').length === 2`);
-  await click(page, `[id="beat:${b.key}"] [data-fight]`);
+  await SP.startFightHere(page, b.key);
   // both PCs in the order: under load the fight could start before the second placement landed (Ben had no row)
   const p = await until(page, `p.fight && p.fight.rows.some((r) => r.note === ${JSON.stringify(ADA)}) && p.fight.rows.some((r) => r.note === ${JSON.stringify(BEN)})`);
   return { b, p };
@@ -116,7 +137,7 @@ async function started(page, run) {
 }
 const inView = (y, h) => typeof y === 'number' && y >= 0 && y < h;
 
-describe('the GM page runs a fight', { skip: browserSkip() }, () => {
+describe('the run sheet runs a fight', { skip: browserSkip() }, () => {
   it('1449x762: the whole order and the acting panel without scrolling', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
@@ -133,23 +154,6 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
       assert.strictEqual(p.layout.wide, false, 'nothing wider than the window');
       assert.ok(p.fight.actingName, 'someone is acting');
       await shot(page, 'fight-1449');
-    });
-  });
-
-  // plan 6a Task 10 (review F10): the acting panel goes beside the order by the middle's width (1,200 px), not
-  // the window's 1600: at 1920 with the rail and the pane open the middle is 1,088 px, so the pane is folded here.
-  it('1920x1080: the acting panel has its own column once the middle is wide', async () => {
-    const run = await start();
-    await withPage({ width: 1920, height: 1080 }, async (page) => {
-      await started(page, run);
-      await click(page, '#paneFold');
-      const p = await until(page, 'p.layout.folded && p.layout.beside');
-      assert.ok(p.layout.actingLeft >= p.layout.orderRight, `acting at ${p.layout.actingLeft}, order ends at ${p.layout.orderRight}`);
-      assert.strictEqual(p.layout.wide, false);
-      await shot(page, 'fight-1920');
-      await click(page, '#paneOpen');
-      const open = await until(page, '!p.layout.folded');
-      assert.ok(inView(open.layout.cutTop, 1080), 'the beat cut is in view beside them');
     });
   });
 
@@ -217,7 +221,8 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
       await click(page, '#fEnd');
       await click(page, '#fEnd');
       await until(page, '!p.fight');
-      await click(page, `[id="beat:${run.model.beats[0].key}"] [data-fight]`);
+      await SP.selectScene(page, run.model.beats[0].key);
+      await click(page, '#dFight');
       await until(page, 'p.fight && p.fight.round === 0');
       await click(page, '#fNext');
       await until(page, 'p.fight.ask');
@@ -246,23 +251,30 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
   it('two groups, one order', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
+      await SP.openRunSheet(page, run);
       const [b1, hub] = run.model.beats;
-      await click(page, `[id="beat:${b1.key}"] [data-move="${ADA}"]`);
-      await settled(page);
-      await click(page, `[id="beat:${hub.key}"] [data-move="${BEN}"]`);
-      await settled(page);
-      await click(page, `[id="beat:${b1.key}"] [data-fight]`);
-      let p = await until(page, 'p.fight');
+      // Ada at beat 1's scene, Ben at the hub's first place, each up, by the crew row
+      for (const [key, pc] of [[b1.key, ADA], [hub.spots[0].key, BEN]]) {
+        await SP.selectScene(page, key);
+        await click(page, '#dUp');
+        await page.waitFor('!!document.querySelector("#dDown")');
+        await click(page, `#dCrew [data-crew=${q(pc)}]`);
+        await settled(page);
+      }
+      let p = await SP.startFightHere(page, b1.key, { all: false });
       assert.strictEqual(rowOf(p, ADA).in, true);
       assert.strictEqual(rowOf(p, BEN).in, false, 'a PC elsewhere is listed unticked');
       assert.strictEqual(p.fight.groups.length, 1);
       await click(page, '[data-faddgroup]');
       p = await until(page, 'p.fight.groups.length === 2');
       assert.strictEqual(rowOf(p, BEN).in, true, 'the group joins');
-      const view = await until(page, 'p.view && p.view.panels.length === 2 && p.view.panels.every((x) => x.order)');
-      const names = view.view.panels.map((x) => x.order.rows.map((r) => r.name).join(','));
+      let view = null;
+      for (let i = 0; i < 100 && !(view && view.panels.length === 2 && view.panels.every((x) => x.order)); i++) {
+        view = await (await fetch(`${run.base}/api/players/view`)).json();
+        await page.sleep(60);
+      }
+      assert.ok(view.panels.length === 2 && view.panels.every((x) => x.order), JSON.stringify(view.panels));
+      const names = view.panels.map((x) => x.order.rows.map((r) => r.name).join(','));
       assert.strictEqual(names[0], names[1], 'both panels show the one order');
       assert.doesNotMatch(await page.evaluate('document.querySelector(".fadd").textContent'), /Ben/, 'no group left to add');
       // anyone by name, with a count; a named NPC already in is refused
@@ -279,6 +291,19 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
     });
   });
 
+  // A 3.6: a note goes under the running fight's scene (the old page's J jot went to the fight's beat)
+  it('a note written during a fight goes under the fight\'s scene', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      const { b } = await started(page, run);
+      await fill(page, '#noteIn', 'The bell rings.');
+      await page.key('Enter');
+      await settled(page);
+      const st = await getState(run);
+      assert.ok(st.jots.some((j) => j.beat === b.key && j.text === 'The bell rings.'), `the note is the fight beat's: ${JSON.stringify(st.jots)}`);
+    });
+  });
+
   it('reload mid-fight: the same turn, round, HP and paused state', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
@@ -291,16 +316,13 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
       assert.strictEqual(await page.evaluate(`document.querySelector('[data-fhp="${wyrm.id}"]').value`), '', 'the box empties');
       await click(page, '#fNext');
       await until(page, `p.fight.turn !== ${q(was.fight.turn)}`);
-      // J jots to the fight's beat during a fight
-      await page.evaluate('document.activeElement.blur()');
-      await page.key('j');
-      assert.strictEqual(await focused(page), 'hjot');
-      await fill(page, '#hjot', 'The bell rings.');
+      // a note during the fight, in the run sheet's Note box (once the old page's J jot)
+      await fill(page, '#noteIn', 'The bell rings.');
       await page.key('Enter');
       await click(page, '#fPause');
       const before = await until(page, 'p.fight.paused && p.pending === 0 && p.saved === "Saved"');
       const st = await getState(run);
-      assert.ok(st.jots.some((j) => j.beat === b.key && j.text === 'The bell rings.'), 'the jot is the fight beat\'s');
+      assert.ok(st.jots.some((j) => j.text === 'The bell rings.'), 'the note is kept');
       await shot(page, 'paused-1449');
       // a mark on the old document, so the wait below can only pass in the reloaded one
       await page.evaluate('window.__beforeReload = true');
@@ -406,31 +428,7 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
     });
   });
 
-  it('Start and Resume scroll the right column to the beat; Pause opens the beat under an order strip', async () => {
-    const run = await start();
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      const { b, p } = await fightOn(page, run);
-      await typeInit(page, p, { [ADA]: 15, [BEN]: 12 });
-      await page.evaluate('window.scrollTo(0, document.body.scrollHeight)');
-      await click(page, '#fNext');
-      let now = await until(page, 'p.fight.round === 1');
-      assert.ok(inView(now.layout.cutTop, 762), `Start: the cut at ${now.layout.cutTop}`);
-      await click(page, '#fPause');
-      now = await until(page, 'p.fight.paused');
-      const strip = await page.evaluate('(() => { const s = document.querySelector(".pstrip"); return s && { top: s.getBoundingClientRect().top, text: s.textContent }; })()');
-      assert.ok(strip && inView(strip.top, 762), 'the order strip is at the top');
-      assert.match(strip.text, /Glacier Wyrm/);
-      const beatTop = await page.evaluate(`document.querySelector('[id="beat:${b.key}"]').getBoundingClientRect().top`);
-      assert.ok(inView(beatTop, 762), `Pause opens the beat (at ${beatTop})`);
-      assert.ok(await page.evaluate('Boolean(document.querySelector("#side #pv"))'), 'the players\' preview is back');
-      await page.evaluate('window.scrollTo(0, document.body.scrollHeight)');
-      await click(page, '#fResume');
-      now = await until(page, '!p.fight.paused');
-      assert.ok(inView(now.layout.cutTop, 762), `Resume: the cut at ${now.layout.cutTop}`);
-      assert.deepStrictEqual(now.errors, []);
-    });
-  });
-
+  // every fight the run sheet starts has a scene: one whose Plan beat left the Plan still says so (a bug found porting this)
   it('a fight whose beat left the Plan still runs', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
@@ -460,11 +458,9 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
       await choose(page, `[data-fstatus="${ada}"]`, 'Prone');
       await choose(page, `[data-fstatus="${ada}"]`, 'Concentrating');
       await choose(page, `[data-fstatus="${ben}"]`, 'Exhaustion 2');
-      // a typed status: other… opens a box
-      await choose(page, `[data-fstatus="${ben}"]`, 'other');
-      await page.waitFor(`document.querySelector('[data-fother="${ben}"]')`);
-      await fill(page, `[data-fother="${ben}"]`, 'Hexed');
-      await page.key('Enter');
+      // a typed status (other… opens a box on the list: a closed list takes no real key input on macOS headless, so the
+      // typed words arrive as another window sends them)
+      await choose(page, `[data-fstatus="${ben}"]`, 'Hexed');
       let now = await until(page, `p.fight.rows.find((r) => r.id === ${q(ben)}).conds.includes('Hexed') && p.fight.rows.find((r) => r.id === ${q(ada)}).conc`);
       assert.deepStrictEqual(rowOf(now, ADA).conds, ['Prone']);
       assert.strictEqual(rowOf(now, BEN).exhaustion, 2);
@@ -517,6 +513,7 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
   });
 
   // Changed on purpose in step 6b Task 7: this used CoC, which now fights; PF2e has no fight rows yet.
+  // the scene details draw no ⚔ Fight here on a system with no fight rows (a bug found porting this)
   it('a system with no fight rows yet has no Fight button; no script errors', async () => {
     const run = await start({ edit: (v) => {
       const f = path.join(v, '_meta', 'vault-config.yaml');
@@ -524,12 +521,89 @@ describe('the GM page runs a fight', { skip: browserSkip() }, () => {
     } });
     assert.strictEqual(run.model.system, 'pf2e');
     await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      await click(page, `[id="beat:${run.model.beats[0].key}"] [data-all]`);
+      await SP.openRunSheet(page, run);
+      await SP.selectScene(page, run.model.beats[0].key);
+      await click(page, '#dAll');
       const p = await settled(page);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("[data-fight]").length'), 0, 'absent, not disabled');
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#dFight").length'), 0, 'absent, not disabled');
+      // nor does the Stage's own start (no button calls it; another part could): refused, and said
+      assert.strictEqual(await page.evaluate(`window.StageFight.start(${q(run.model.beats[0].key)})`), false);
+      const after = await settled(page);
+      assert.ok(!after.fight, 'no fight');
+      assert.ok(after.notes.includes('This game system has no fight rows yet.'), after.notes.join(' | '));
+      assert.deepStrictEqual(after.errors, []);
+    });
+  });
+
+  // a contingency's "+ If:" brings its people, never PCs only planned for its scene (planned is not there: only the crew's
+  // own "+ … planned for" join counts a plan)
+  it('"+ If:" takes no PC planned for the contingency\'s scene; the crew\'s own offer says "planned for"', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await SP.openRunSheet(page, run);
+      const alarm = run.model.beats.find((b) => b.contingency);
+      assert.ok(alarm, 'the fixture has a contingency');
+      await SP.selectScene(page, alarm.key);
+      await click(page, '#dAll');
+      await until(page, 'p.details && p.details.crew.filter((c) => !c.comp).every((c) => c.here)');
+      let p = await SP.startFightHere(page, run.model.beats[0].key, { all: false, planned: false });
+      assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [false, false], 'nobody stands at the fight');
+      const offers = await page.evaluate('Array.from(document.querySelectorAll("#side [data-faddgroup]"), (b) => b.textContent)');
+      assert.strictEqual(offers.length, 1, offers.join(' | '));
+      assert.match(offers[0], /planned for Tallow Alarm/);
+      await click(page, '#side [data-faddbeat]');
+      p = await until(page, 'p.fight.rows.some((r) => r.note === "Creatures/Rime Imp.md")');
+      assert.deepStrictEqual(p.fight.rows.filter((r) => r.kind === 'pc').map((r) => r.in), [false, false], 'the If brought no PC');
       assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  // a scene taken down with Ada still standing there, and Ben planned for it: the crew's offer and chip name both (the
+  // join brings both), Ben marked planned, never as standing there
+  it('a crew offer names a PC planned for a scene another PC stands at, marked planned', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await SP.openRunSheet(page, run);
+      const alarm = run.model.beats.find((b) => b.contingency);
+      await SP.selectScene(page, alarm.key);
+      await click(page, `#detail [data-crew=${q(ADA)}]`);
+      await until(page, `p.details.crew.find((c) => c.note === ${q(ADA)}).here`);
+      await click(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await click(page, '#dDown');
+      await page.waitFor('!!document.querySelector("#dUp")');
+      await settled(page);
+      await click(page, `#detail [data-crew=${q(BEN)}]`);
+      await until(page, `p.details.crew.find((c) => c.note === ${q(BEN)}).here`);
+      let p = await SP.startFightHere(page, run.model.beats[0].key, { all: false, planned: false });
+      const offers = await page.evaluate('Array.from(document.querySelectorAll("#side [data-faddgroup]"), (b) => b.textContent)');
+      assert.deepStrictEqual(offers, ['+ Ada, Ben (planned) at Tallow Alarm'], offers.join(' | '));
+      await click(page, '#side [data-faddgroup]');
+      p = await until(page, 'p.fight.rows.filter((r) => r.kind === "pc" && r.in).length === 2');
+      const chips = await page.evaluate('Array.from(document.querySelectorAll("#side .fin .gchip"), (c) => c.textContent)');
+      assert.ok(chips.includes('Ada, Ben (planned) · Tallow Alarm'), chips.join(' | '));
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+});
+
+describe('+1 on a named foe row (Stage Task 13)', { skip: browserSkip() }, () => {
+  it('+1 on a fight row makes Name 1 and Name 2', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      const { p } = await fightOn(page, run);
+      const wyrm = rowOf(p, WYRM);
+      const btn = `[data-fmore="${wyrm.id}"]`;
+      const r = await page.click(btn);
+      assert.ok(r.inView && r.hit, `the +1 button is a real click target: ${JSON.stringify(r)}`);
+      const now = await until(page, `p.fight.rows.filter((r) => r.note === ${q(WYRM)}).length === 2`);
+      const copies = now.fight.rows.filter((r) => r.note === WYRM);
+      assert.deepStrictEqual(copies.map((x) => x.copy), [1, 2]);
+      assert.strictEqual(copies[1].hp, copies[0].hp, 'the same figures');
+      assert.strictEqual(copies[1].in, true);
+      const names = await page.evaluate('[...document.querySelectorAll("[data-fpeek]")].map((e) => e.textContent)');
+      assert.ok(names.includes('Glacier Wyrm 1') && names.includes('Glacier Wyrm 2'), names.join('|'));
+      assert.deepStrictEqual(now.errors, []);
     });
   });
 });
@@ -545,11 +619,14 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
       '- **[[Frost Wolf]]:** arrives in round three\n- **Arriving, start of round 3:** [[Frost Wolf]] from the ridge\n'));
   };
 
+  // A 2.3 dropped Arrivals in the details because the fight benches a cue's people for Add to the fight: on the Stage
+  // they are also the scene's people, and Fight here benches them as the planned foes do (a bug found porting this)
   it('proof M1: a cue\'s people join benched, and the cue adds them', async () => {
     const run = await start({ edit: withCue });
     await withPage({ width: 1449, height: 762 }, async (page) => {
       const { p } = await fightOn(page, run);
       assert.strictEqual(rowOf(p, WOLF).in, false, 'benched');
+      assert.ok(p.notes.some((n) => n.includes("Frost Wolf waits on the bench: their cue hasn't come.")), p.notes.join(' | '));
       assert.ok(!p.view || !JSON.stringify(p.view).includes('Stranger 5'), 'no extra unseen row');
       const btn = '#fightCut [data-faddcast]';
       assert.match(await page.evaluate(`document.querySelector(${q(btn)}).textContent`), /Add Frost Wolf to the fight/);
@@ -561,19 +638,24 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
     });
   });
 
-  it('proof M2: Fight where no PC stands: every PC\'s group is in, the panel shows the order, Add offers none of them', async () => {
-    const run = await start();
+  // CodeRabbit round 2 (S11, S12): a benched arrival is removed without ticking it in, and the keyboard keeps its place
+  it('a benched arrival has the ×, and a keyboard removal leaves focus on a live control', async () => {
+    const run = await start({ edit: withCue });
     await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      const [b1, hub] = run.model.beats;
-      await click(page, `[id="beat:${hub.key}"] [data-all]`);
-      await settled(page);
-      await click(page, `[id="beat:${b1.key}"] [data-fight]`);
-      const p = await until(page, 'p.fight && p.view && p.view.panels.length && p.view.panels[0].order');
-      assert.ok(rowOf(p, ADA).in && rowOf(p, BEN).in);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("[data-faddgroup]").length'), 0, 'no group left to add');
-      assert.deepStrictEqual(p.errors, []);
+      const { p } = await fightOn(page, run);
+      const wolf = rowOf(p, WOLF);
+      assert.strictEqual(wolf.in, false, 'benched');
+      const rm = `[data-fremove="${wolf.id}"]`;
+      assert.strictEqual(await page.evaluate(`Boolean(document.querySelector(${q(rm)}))`), true, 'the × is on the benched row');
+      await page.evaluate(`document.querySelector(${q(rm)}).focus()`);
+      await page.key('Enter');
+      await page.waitFor(`document.querySelector(${q(rm)}).classList.contains('arm')`);
+      await page.evaluate(`document.querySelector(${q(rm)}).focus()`);
+      await page.key('Enter');
+      const now = await until(page, `!p.fight.rows.some((r) => r.id === ${q(wolf.id)}) && p.saved === "Saved" && p.pending === 0`);
+      const on = await page.evaluate('(() => { const a = document.activeElement; return a && a !== document.body ? a.tagName : null; })()');
+      assert.ok(on, 'focus is on a control, not the page');
+      assert.deepStrictEqual(now.errors, []);
     });
   });
 
@@ -597,11 +679,12 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
       await fightOn(page, run);
       const cut = () => page.evaluate('document.querySelector("#fightCut .cwho").textContent');
       assert.match(await cut(), /Masked Gilt loud, self-important/);
-      // plan 6a Task 10: the pane holds only the cut; Unmask is on the whole beat ("full beat ↓")
-      await click(page, '#fightCut [data-pane="beat"]');
-      await click(page, `[data-unmask="${GILT}"]`);
+      // the run sheet's Unmask is in the scene details' Who's here (Task 5, A 2.6: press, then confirm), with the fight paused
+      await click(page, '#fPause');
+      await click(page, `#detail [data-unmask="${GILT}"]`);
+      await click(page, `#detail [data-unmask-yes="${GILT}"]`);
       await settled(page);
-      await click(page, '#paneCut');
+      await click(page, '#fResume');
       const text = await cut();
       assert.match(text, /Lucan Truename quiet and exact/);
       assert.doesNotMatch(text, /Masked Gilt|self-important/);
@@ -678,8 +761,8 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
   }
 });
 
-// Task 7 fix round 1 (a Task 6 leftover): a group joined into the fight brings its place's foes, but is no plain
-// add, so no Undo is offered for it; an add by name is. Real input only.
+// Task 7 fix round 1 (a Task 6 leftover): a group joined into the fight brings its place's foes; it and an add by name
+// each offer an Undo (#841). Real input only.
 describe('Undo for an add by name and for a group join (#841)', { skip: browserSkip() }, () => {
   it('a group join and an add by name each show Undo, and each takes its own rows back', async () => {
     const run = await start({ edit: (vault) => {
@@ -692,33 +775,48 @@ describe('Undo for an add by name and for a group join (#841)', { skip: browserS
       assert.ok((await page.click(sel)).hit, `the click lands on ${sel}`);
     };
     await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
+      await SP.openRunSheet(page, run);
+      const [b1] = run.model.beats;
+      // Ada at beat 1's scene, up; Ben at a scene made with + at the Rat Cellar, up (once Move them on the hub's Here line)
+      await SP.selectScene(page, b1.key);
+      await click(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await click(page, `#dCrew [data-crew=${q(ADA)}]`);
       await settled(page);
-      const [b1, hub] = run.model.beats;
-      await press(page, `[id="beat:${b1.key}"] [data-move="${ADA}"]`);
+      // the scene list's box takes a typed place (a box with a list, no longer a select)
+      // the place's whole name, as its list offers it
+      const ratCellar = (await page.evaluate(`(() => { const w = ${JSON.stringify('Rat Cellar'.toLowerCase())}; const o = Array.from(document.querySelectorAll('#sceneNewList option')).find((x) => x.value.toLowerCase().startsWith(w)); return o ? o.value : null; })()`));
+      assert.ok(ratCellar, 'the list offers the Rat Cellar');
+      await click(page, '#sceneNew');
+      await page.type(ratCellar);
+      await click(page, '#sceneNewGo');
+      await page.waitFor(`!!document.querySelector("#detail .dhead") && window.StageScenes.selected() !== ${q(b1.key)}`);
+      await click(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      await click(page, `#dCrew [data-crew=${q(BEN)}]`);
       await settled(page);
-      await press(page, `[id="beat:${hub.key}"] [data-move="${BEN}"]`);
-      await settled(page);
-      // Ben's group to the Rat Cellar, by Move them on the hub's Here line
-      await press(page, `[id="beat:${hub.key}"] input[data-moveg]`);
-      await page.type('rat cellar');
-      await page.waitFor(`document.querySelector('[id="beat:${hub.key}"] [data-movepick]')`);
-      await page.key('Enter');
-      await settled(page);
-      await press(page, `[id="beat:${b1.key}"] [data-fight]`);
-      let p = await until(page, 'p.fight');
+      // the planned foes are not asked for: their join would bring an Undo of its own
+      let p = await SP.startFightHere(page, b1.key, { all: false, planned: false });
       assert.ok(!p.fight.rows.some((r) => r.note === 'Creatures/Cellar Rat.md'));
       await press(page, '[data-faddgroup]');
       p = await until(page, 'p.fight.groups.length === 2');
       await settled(page);
       assert.ok(p.fight.rows.some((r) => r.note === 'Creatures/Cellar Rat.md' && r.in), 'the group brings its place\'s rat');
       assert.strictEqual(rowOf(p, BEN).in, true);
-      await page.waitFor('document.querySelectorAll("[data-fundo]").length === 1');
+      // on the one page, ⚔ Fight brings the scene's shown people in one join each, each with its own Undo (the newest
+      // three show): the group join's Undo is the newest, so first (one run sheet, Task 4)
+      const joinOf = async (re) => (await getState(run)).events.filter((e) => e.join && re.test(e.text)).map((e) => e.join).pop();
+      const group = await joinOf(/^Ben at Rat Cellar join/);
+      assert.ok(group, 'the group join has its line');
+      const undos = () => page.evaluate('Array.from(document.querySelectorAll("[data-fundo]"), (b) => b.dataset.fundo)');
+      await page.waitFor(`(document.querySelector("[data-fundo]") || {}).dataset?.fundo === ${q(group)}`);
       await press(page, '#fAddName');
       await page.type('Ice Drake');
       await press(page, '#fAddGo');
       p = await until(page, 'p.fight.rows.some((r) => r.note === "Creatures/Ice Drake.md")');
-      await page.waitFor('document.querySelectorAll("[data-fundo]").length === 2');
+      await settled(page);
+      const drake = await joinOf(/Ice Drake/);
+      await page.waitFor(`(() => { const u = Array.from(document.querySelectorAll("[data-fundo]"), (b) => b.dataset.fundo); return u[0] === ${q(drake)} && u[1] === ${q(group)}; })()`);
       const n = p.fight.rows.length;
       // the newest add's Undo comes first
       await press(page, '[data-fundo]');
@@ -730,7 +828,7 @@ describe('Undo for an add by name and for a group join (#841)', { skip: browserS
       await press(page, '[data-fundo]');
       p = await until(page, 'p.fight.groups.length === 1 && !p.fight.rows.some((r) => r.note === "Creatures/Cellar Rat.md")');
       assert.ok(!(rowOf(p, BEN) && rowOf(p, BEN).in), 'Ben is out of the fight again');
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("[data-fundo]").length'), 0, 'nothing left to undo');
+      assert.ok(!(await undos()).some((j) => j === group || j === drake), `neither add is left to undo: ${await undos()}`);
       assert.deepStrictEqual(p.errors, []);
     });
   });
@@ -747,8 +845,11 @@ describe('sides by colour', { skip: browserSkip() }, () => {
     await page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' })`);
     assert.ok((await page.click(sel)).hit, `the click lands on ${sel}`);
   };
-  // headless Chrome here follows the machine's scheme (dark): the tests set the media feature, as the OS would
-  const light = (page) => page.colorScheme('light');
+  // the RunSheet is dark by default (L16); the top bar's toggle (#themeBtn) gives the light look, pressed as the GM would
+  const look = async (page, want) => {
+    if ((await page.evaluate('document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"')) !== want) await press(page, '#themeBtn');
+  };
+  const light = (page) => look(page, 'light');
   // A vault with a site whose pinned tool is older than the one that knows the setting, so the real route answers 409
   const OLD_SITE = { ok: true, ours: false, spec: 'gm-apprentice-publish@1.70.40', installedBefore: '1.70.40' };
   const oldSite = {
@@ -772,6 +873,7 @@ describe('sides by colour', { skip: browserSkip() }, () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       let { p } = await fightOn(page, run);
+      assert.strictEqual(await bar(page, rowOf(p, ADA).id), rgb('#6fcf7f'), 'dark by default: the dark set');
       await light(page);
       const foe = foeRow(p);
       await press(page, `[data-fpeek="${foe.id}"]`);
@@ -783,7 +885,7 @@ describe('sides by colour', { skip: browserSkip() }, () => {
         assert.strictEqual(await nameColour(page, id), rgb(PENS[side]), `${side} name`);
         assert.ok(await page.evaluate(`document.querySelector('[data-frow="${id}"]').classList.contains('side-${side}')`));
       }
-      await page.colorScheme('dark');
+      await look(page, 'dark');
       await page.waitFor(`getComputedStyle(document.querySelector('[data-frow="${rowOf(p, ADA).id}"]')).borderLeftColor === ${q(rgb('#6fcf7f'))}`);
       assert.strictEqual(await bar(page, rowOf(p, ADA).id), rgb('#6fcf7f'), 'dark mode takes the dark set');
       await light(page);
@@ -847,190 +949,6 @@ describe('sides by colour', { skip: browserSkip() }, () => {
       p = await probe(page);
       assert.strictEqual(sideOf(p, foe.id), 'foe');
       assert.deepStrictEqual(p.errors, []);
-    });
-  });
-
-  it('choosing Colour-blind safe writes the vault setting and repaints, in both windows', async () => {
-    const run = await start();
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      const { p } = await fightOn(page, run);
-      await light(page);
-      const first = foeRow(p);
-      await press(page, `[data-fpeek="${first.id}"]`);
-      await press(page, `[data-fside="neutral"][data-fsiderow="${first.id}"]`);
-      await until(page, `p.fight.rows.find((r) => r.id === ${q(first.id)}).side === "neutral"`);
-      const tab = await page.newTab(`${run.base}/?probe=1`);
-      await tab.waitFor('document.querySelector("[data-frow]")');
-      await light(tab);
-      await press(page, '#coloursBtn');
-      assert.strictEqual(await page.evaluate('document.getElementById("coloursMenu").hidden'), false);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("#coloursMenu input[name=scp]").length'), 3);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("#coloursMenu input[type=color]").length'), 4);
-      await press(page, '#coloursMenu input[name="scp"][value="colour_blind"]');
-      await page.waitFor(`getComputedStyle(document.querySelector('[data-frow="${rowOf(p, ADA).id}"]')).borderLeftColor === ${q(rgb(CB.pc))}`);
-      const model = (await (await fetch(`${run.base}/api/model`)).json()).model;
-      assert.strictEqual(model.sideColours.preset, 'colour_blind');
-      const kept = ['_meta/vault-config.yaml', '_meta/vault-config.md'].map((f) => path.join(run.vault, f)).filter((f) => fs.existsSync(f));
-      assert.ok(kept.some((f) => /side_colours:\s*colour_blind/.test(lf(fs.readFileSync(f, 'utf8')))), 'the vault settings file holds colour_blind');
-      await tab.waitFor(`getComputedStyle(document.querySelector('[data-frow="${rowOf(p, ADA).id}"]')).borderLeftColor === ${q(rgb(CB.pc))}`);
-      assert.strictEqual(await page.evaluate('Object.keys(localStorage).filter((k) => k.startsWith("rs:sideColours")).map((k) => localStorage.getItem(k))[0] || null'), null, 'a saved choice keeps nothing on the browser');
-      await press(page, '#coloursBtn');
-      await shot(page, 'sides-colour-blind');
-    });
-  });
-
-  it('my own colours post once, on change, never on each picker input', async () => {
-    const run = await start();
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      const { p } = await fightOn(page, run);
-      await light(page);
-      await page.evaluate(`window.__posts = []; const f = window.fetch; window.fetch = (u, o) => { if (String(u).includes('side-colours')) window.__posts.push(JSON.parse(o.body)); return f(u, o); };`);
-      await press(page, '#coloursBtn');
-      // a native picker cannot be opened headless: this one control is set by script, with its input events and one change
-      await page.evaluate(`(() => { const e = document.querySelector('#coloursMenu input[data-scown="foe"]'); e.value = '#112233'; e.dispatchEvent(new Event('input', { bubbles: true })); e.value = '#123456'; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-      assert.strictEqual(await page.evaluate('window.__posts.length'), 0, 'input posts nothing');
-      await page.evaluate(`document.querySelector('#coloursMenu input[data-scown="foe"]').dispatchEvent(new Event('change', { bubbles: true }))`);
-      await page.waitFor('window.__posts.length === 1');
-      const sent = await page.evaluate('window.__posts[0]');
-      assert.strictEqual(sent.preset, 'own');
-      assert.strictEqual(sent.own.foe, '#123456');
-      assert.strictEqual(sent.own.pc, '#2c7739', 'the others start from the vault\'s own colours');
-      const foe = foeRow(p);
-      await page.waitFor(`getComputedStyle(document.querySelector('[data-frow="${foe.id}"]')).borderLeftColor === ${q(rgb('#123456'))}`);
-      assert.strictEqual((await (await fetch(`${run.base}/api/model`)).json()).model.sideColours.own.foe, '#123456');
-    });
-  });
-
-  it('the menu closes on Esc and on an outside click that still lands (a damage box, then -4 Enter applies)', async () => {
-    const run = await start();
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      const { p } = await started(page, run);
-      await light(page);
-      const open = () => page.evaluate('!document.getElementById("coloursMenu").hidden');
-      await press(page, '#coloursBtn');
-      assert.strictEqual(await open(), true);
-      await page.key('Escape');
-      assert.strictEqual(await open(), false, 'Esc closes it');
-      await press(page, '#coloursBtn');
-      assert.strictEqual(await open(), true);
-      const foe = p.fight.rows.find((r) => r.kind === 'foe' && r.in && Number.isFinite(r.hp));
-      const box = `[data-fhp="${foe.id}"]`;
-      const hpBefore = rowOf(await probe(page), foe.note, foe.copy).hp;
-      await press(page, box);
-      assert.strictEqual(await open(), false, 'a click outside closes it');
-      assert.strictEqual(await page.evaluate(`document.activeElement === document.querySelector(${q(box)})`), true, 'and the click still focused the damage box');
-      await page.type('-4');
-      await page.key('Enter');
-      const after = await until(page, `p.fight.rows.find((r) => r.id === ${q(foe.id)}).hp === ${hpBefore - 4}`);
-      assert.deepStrictEqual(after.errors, []);
-    });
-  });
-
-  it('a failed save (a real 409) still repaints and says why; a network failure says so too', async () => {
-    const run = await start(oldSite);
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      const { p } = await fightOn(page, run);
-      await light(page);
-      const ada = `getComputedStyle(document.querySelector('[data-frow="${rowOf(p, ADA).id}"]')).borderLeftColor`;
-      await press(page, '#coloursBtn');
-      await press(page, '#coloursMenu input[name="scp"][value="colour_blind"]');
-      await page.waitFor(`${ada} === ${q(rgb(CB.pc))}`);
-      await page.waitFor('document.querySelector("#hnotes").textContent.includes("update the site first")');
-      assert.deepStrictEqual(JSON.parse(await page.evaluate('Object.keys(localStorage).filter((k) => k.startsWith("rs:sideColours")).map((k) => localStorage.getItem(k))[0] || null')).choice.preset, 'colour_blind');
-      assert.strictEqual((await (await fetch(`${run.base}/api/model`)).json()).model.sideColours.preset, 'pens', 'the vault still says Pens');
-      assert.match(await page.evaluate('document.getElementById("coloursBtn").title'), /^Showing your choice, not the vault's \(not saved: .*update the site first/);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("#coloursBtn .keptmark").length'), 1, 'the marker shows');
-      // a network failure (the only stub here: a real one cannot be made on a live local server)
-      await page.evaluate(`window.fetch = (u, o) => { throw new TypeError('offline'); }`);
-      await press(page, '#coloursMenu input[name="scp"][value="pens"]');
-      await page.waitFor(`${ada} === ${q(rgb(PENS.pc))}`);
-      await page.waitFor('document.querySelector("#hnotes").textContent.includes("did not answer")');
-    });
-  });
-
-  it('a kept choice survives a reload while the vault is unchanged, and yields once the vault changes', async () => {
-    const run = await start(oldSite);
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      const { p } = await fightOn(page, run);
-      await light(page);
-      const ada = `getComputedStyle(document.querySelector('[data-frow="${rowOf(p, ADA).id}"]')).borderLeftColor`;
-      await press(page, '#coloursBtn');
-      await press(page, '#coloursMenu input[name="scp"][value="colour_blind"]');
-      await page.waitFor(`document.querySelectorAll('#coloursBtn .keptmark').length === 1`);
-      await page.goto(`${run.base}/?probe=1`);
-      await page.waitFor('document.querySelector("[data-frow]")');
-      await page.waitFor(`${ada} === ${q(rgb(CB.pc))}`);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("#coloursBtn .keptmark").length'), 1, 'kept over a reload');
-      // the vault changes under it (another tool wrote the setting): the vault's answer wins
-      const file = path.join(run.vault, '_meta', 'vault-config.yaml');
-      const cfg = YAML.parse(fs.readFileSync(file, 'utf8'));
-      cfg.vault = { ...cfg.vault, run_sheet: { ...(cfg.vault && cfg.vault.run_sheet), side_colours: 'own', own_colours: { pc: '#123456' } } };
-      fs.writeFileSync(file, YAML.stringify(cfg));
-      await page.goto(`${run.base}/?probe=1`);
-      await page.waitFor('document.querySelector("[data-frow]")');
-      await page.waitFor(`${ada} === ${q(rgb('#123456'))}`);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("#coloursBtn .keptmark").length'), 0, 'no marker');
-      assert.strictEqual(await page.evaluate('Object.keys(localStorage).filter((k) => k.startsWith("rs:sideColours")).map((k) => localStorage.getItem(k))[0] || null'), null, 'the override is gone from the browser');
-    });
-  });
-
-  // final review O10: a kept choice is this vault's and this session's, never another's on the same port
-  it('a kept choice is keyed by the vault\'s campaign and the session; another vault\'s, or an unkeyed one, is not read', async () => {
-    const run = await start(oldSite);
-    const { stateId } = await getState(run).then(() => fetch(`${run.base}/api/state`)).then((r) => r.json());
-    const base = JSON.stringify(run.model.sideColours || null);
-    const kept = JSON.stringify({ choice: { preset: 'colour_blind', own: {} }, base, why: 'test' });
-    const mine = `rs:sideColours:${run.model.campaign || ''}:${stateId}`;
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      await page.goto(`${run.base}/?probe=1`);
-      await page.waitFor('document.querySelector("#coloursBtn")');
-      // another vault's choice, and one kept under the old key with no vault in it
-      await page.evaluate(`localStorage.setItem("rs:sideColours:Another Campaign:${stateId}", ${JSON.stringify(kept)}); localStorage.setItem("rs:sideColours", ${JSON.stringify(kept)}); true`);
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("#coloursBtn .keptmark").length'), 0, 'neither is this vault\'s');
-      // this vault's own: read
-      await page.evaluate(`localStorage.setItem(${JSON.stringify(mine)}, ${JSON.stringify(kept)}); true`);
-      await page.goto(`${run.base}/?probe=1`);
-      await settled(page);
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("#coloursBtn .keptmark").length'), 1, 'this vault\'s kept choice');
-    });
-  });
-
-  it('two quick changes: only the latest answer counts, even when the earlier one fails late', async () => {
-    const run = await start();
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      const { p } = await fightOn(page, run);
-      await light(page);
-      const ada = `getComputedStyle(document.querySelector('[data-frow="${rowOf(p, ADA).id}"]')).borderLeftColor`;
-      // the first save is held back, then fails; the second goes through for real (answer order is the thing under test)
-      await page.evaluate(`(() => { const f = window.fetch; let first = true; window.fetch = (u, o) => {
-        if (String(u).includes('side-colours') && first) { first = false; return new Promise((r) => setTimeout(() => r(new Response(JSON.stringify({ error: 'late failure' }), { status: 409, headers: { 'content-type': 'application/json' } })), 700)); }
-        return f(u, o); }; })()`);
-      await press(page, '#coloursBtn');
-      await press(page, '#coloursMenu input[name="scp"][value="colour_blind"]');
-      await press(page, '#coloursMenu input[name="scp"][value="pens"]');
-      await page.waitFor(`${ada} === ${q(rgb(PENS.pc))}`);
-      await page.sleep(1200);
-      assert.strictEqual(await page.evaluate('Object.keys(localStorage).filter((k) => k.startsWith("rs:sideColours")).map((k) => localStorage.getItem(k))[0] || null'), null, 'the late failure kept nothing');
-      assert.strictEqual(await page.evaluate('document.querySelectorAll("#coloursBtn .keptmark").length'), 0);
-      assert.strictEqual(await page.evaluate(ada), rgb(PENS.pc), 'and repainted nothing');
-      assert.strictEqual((await (await fetch(`${run.base}/api/model`)).json()).model.sideColours.preset, 'pens');
-    });
-  });
-
-  it('the swatches follow the machine\'s light or dark scheme while the menu is open', async () => {
-    const run = await start();
-    await withPage({ width: 1449, height: 762 }, async (page) => {
-      await fightOn(page, run);
-      await light(page);
-      await press(page, '#coloursBtn');
-      const first = () => page.evaluate('getComputedStyle(document.querySelector("#coloursMenu .copt .sws i")).backgroundColor');
-      assert.strictEqual(await first(), rgb(PENS.pc));
-      await page.colorScheme('dark');
-      await page.waitFor(`getComputedStyle(document.querySelector("#coloursMenu .copt .sws i")).backgroundColor === ${q(rgb('#6fcf7f'))}`);
-      await page.colorScheme('light');
-      await page.waitFor(`getComputedStyle(document.querySelector("#coloursMenu .copt .sws i")).backgroundColor === ${q(rgb(PENS.pc))}`);
     });
   });
 

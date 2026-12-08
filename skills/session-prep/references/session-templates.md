@@ -32,4 +32,6 @@ regenerate it.
 Its shape is the skill's **Plan shape**; the GM-facing blank is
 `shared/templates/session-plan.md` (provisioned as
 `_Templates/_Template_Session_Plan.md`). Archived after play, never
-deleted.
+deleted. A hub place's own point is written
+`**Points to land** (at <place>)` under the hub's places, never as an
+arrival-triggered If/Then row (Plan shape holds the rule).

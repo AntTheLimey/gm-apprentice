@@ -210,11 +210,14 @@ describe('the party\'s companions and the panel switches (#984)', () => {
     // a companion placed alone records no visit
     let s = placedC(fresh(), FIGHT);
     assert.deepEqual(s.visited, {});
-    // with only a companion there, Hide and ✕ take the panel away outright (no PC keeps it, hidden)
+    // with only a companion there, Hide and ✕ take the panel away outright (no PC keeps it, hidden); fix wave FQ
+    // (Sol review C1): the entry is kept, down and bare, counting its take-downs, and the players see no panel
     s = act(act(s, { type: 'openPanel', group: FIGHT.key }), { type: 'hideBeat', group: FIGHT.key });
-    assert.ok(!s.panels[FIGHT.key], JSON.stringify(s.panels));
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: false, downs: 1 }, JSON.stringify(s.panels));
+    assert.equal(view(s).panels.length, 0);
     s = act(act(s, { type: 'openPanel', group: FIGHT.key }), { type: 'closePanel', group: FIGHT.key });
-    assert.ok(!s.panels[FIGHT.key], JSON.stringify(s.panels));
+    assert.deepEqual(s.panels[FIGHT.key], { people: [], backdrop: null, placeOff: false, downs: 2 }, JSON.stringify(s.panels));
+    assert.equal(view(s).panels.length, 0);
     // a place typed tonight with only a companion left there can be taken off, and the companion with it
     s = act(move(fresh(), BEN, FIGHT), { type: 'improvise', key: 'pn-x', title: 'The Shed', newPlace: true });
     s.improvised[0].newPlace = true;

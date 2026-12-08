@@ -1,6 +1,6 @@
 'use strict';
 
-// `sheet set` command: write named vitals (hp=41 hit-dice=1/5) into one PC's note, by
+// `sheet set` command: write named vitals (hp=41 hit-dice=1/5), and an award (xp=+300), into one PC's note, by
 // the same per-system writers `flush` uses. The values come from the command line
 // instead of the live store, put in the record shape the writer already reads, so the
 // row labels and the rule that a missing cell is never added stay in the writers.
@@ -20,7 +20,9 @@ const { readSwitch } = require('./settings/types');
 const { systemId } = require('./shared-lists');
 const { resolveSystem, summarize, WRITERS } = require('./flush-cli');
 const { findPc, displayNameOf } = require('./sheet-cli');
-const { liveSheet } = require('./flush/dnd-writeback');
+const { liveSheet, readNote, attributeRows, firstOfEach, readNumber, plain } = require('./flush/dnd-writeback');
+const { splitTableRow } = require('./wikilink');
+const { normalizeTitle } = require('./templates/gurps/tables');
 const { fitConditions } = require('../js/dnd-live');
 const { parseNote } = require('./frontmatter');
 const { extractSections } = require('./processor');
@@ -179,17 +181,82 @@ function dndKeys(markdown) {
   return { keys, hitDice: rows.map(r => hitDiceName(r.key)) };
 }
 
+// An award (End of night's box, wrap-up), written where the system keeps it, the row found as the build finds it:
+// D&D and PF2e the Stat Sheet's Core `| XP | n |` row (`xp`); GURPS the Points Summary's Unspent row (`cp`), which the
+// site's parser already reads (the plugin's template has none: a sheet without one gets the WARNING). `xp=1200` sets the
+// row; `xp=+300` adds the award to what it holds. A cell that is not a plain whole number (words) is never guessed at:
+// nothing is written. CoC has no award, and FitD's XP is a track the players mark: neither takes a key.
+const plainLabel = raw => plain(raw).replace(/[*_]/g, '').trim();
+function awardRow(markdown, where) {
+  const lines = String(markdown).split('\n');
+  const sections = readNote(lines);
+  if (where === 'xp') {
+    const stat = sections.find(s => s.norm === normalizeTitle('stat sheet'));
+    if (!stat) return null;
+    const r = attributeRows({ subs: firstOfEach(stat.subs) }, 'core', true).find(x => /^xp$/i.test(x.label));
+    return r ? { lines, row: r.row, cell: 1, raw: r.raw } : null;
+  }
+  // GURPS: the first Points Summary section's first table, its last column (as the site's parser reads it)
+  const sec = sections.find(s => s.norm === normalizeTitle('points summary')) || sections.find(s => s.norm === normalizeTitle('points'));
+  const table = sec && sec.tables[0];
+  if (!table) return null;
+  const row = table.rows.find(r => /unspent/i.test(plainLabel(r.cells[0] || '')));
+  if (!row) return null;
+  const cell = Math.max(1, table.header.length - 1);
+  return { lines, row, cell, raw: row.cells[cell] || '' };
+}
+function awardValue(key, v) {
+  const m = /^(\+)?(\d+)$/.exec(v);
+  if (!m) throw new SheetSetError(`${key}=${v}: want a whole number, or +N to add an award`);
+  const n = Number(m[2]);
+  if (!Number.isSafeInteger(n)) throw new SheetSetError(`${key}=${v}: too large`);
+  return { add: Boolean(m[1]), n };
+}
+const awardKey = (key, row, label) => ({
+  row,
+  record: v => awardValue(key, v),
+  // the note's text with the cell set; null when the sheet has no such row it can write
+  apply(markdown, { add, n }) {
+    const found = awardRow(markdown, key === 'xp' ? 'xp' : 'cp');
+    if (!found) return null;
+    // only an empty cell or a dash counts as 0; a word (N/A, None, No) is words: left alone, as any other
+    const now = readNumber(found.raw, false);
+    if (now.other) return null;
+    // only a plain number (bold or not) with an optional note after it is written (final review round 2): a link, a tag or
+    // words before the number leave the cell alone, as `[[Level 2|6500]]` had xp=5 written into the link's target
+    if (!now.blank && !/^\s*(\*\*|__)?\d+(\*\*|__)?(\s+[^[\]<>]*)?\s*$/.test(String(found.raw))) return null;
+    const from = now.blank ? 0 : now.value;
+    const to = add ? from + n : n;
+    if (!Number.isSafeInteger(to)) throw new SheetSetError(`${key}: ${from} + ${n} is too large`);
+    if (!now.blank && to === from) return { markdown, changes: [] };
+    const segs = splitTableRow(found.lines[found.row.i]);
+    const at = found.cell + 1;
+    if (at >= segs.length - (found.row.trailing ? 1 : 0)) return null;   // a short row: a cell is never added
+    const inner = segs[at].trim();
+    // the cell's whole number, never the first run of digits that spells `from` (`0000` set to 5 was 5000: final review)
+    segs[at] = now.blank ? ` ${to} ` : segs[at].replace(/\d+/, String(to));
+    found.lines[found.row.i] = segs.join('|');
+    return { markdown: found.lines.join('\n'), changes: [{ field: label, from: inner === '' ? null : inner, to: String(to) }] };
+  },
+});
+const XP_KEY = awardKey('xp', 'XP', 'XP');
+const CP_KEY = awardKey('cp', 'Points Summary Unspent', 'Unspent points');
+
 // Which writer a note takes, and its keys. Flush reads any system it does not know as CoC
 // (old CoC sites carry none); here a system must be named to be written.
 function writerFor(frontmatter, campaignSystem, markdown) {
   const named = String((frontmatter && frontmatter.system) || campaignSystem || '').trim();
   const writer = resolveSystem(frontmatter, campaignSystem);
   const id = systemId(named);
+  if (id === 'pf2e') {
+    // no live sheet, but an XP row an award can go into (none: the key's warning, and the batch goes on)
+    return { writer: null, keys: { xp: XP_KEY }, hitDice: [], why: `no live-sheet writer for ${named}: only xp` };
+  }
   if (!writer || (writer === 'coc' && !/^coc-7e/.test(id || ''))) {
     throw new SheetSetError(`no live-sheet writer for ${named || 'a campaign with no system set'}`);
   }
-  if (writer === 'dnd') return { writer, ...dndKeys(markdown) };
-  if (writer === 'gurps') return { writer, keys: gurpsKeys(markdown, frontmatter), hitDice: [] };
+  if (writer === 'dnd') { const d = dndKeys(markdown); return { writer, ...d, keys: { ...d.keys, xp: XP_KEY } }; }
+  if (writer === 'gurps') return { writer, keys: { ...gurpsKeys(markdown, frontmatter), cp: CP_KEY }, hitDice: [] };
   const regency = id === 'coc-7e-regency' || /regency/i.test(named);
   return { writer, keys: cocKeys(regency, cocMaxima(markdown, frontmatter, id || named)), hitDice: [] };
 }
@@ -229,6 +296,7 @@ function plan(sys, pairs) {
         }
         return { key, value, missing: key === 'hit-dice' ? 'Hit Dice' : `Hit Dice ${key.slice('hit-dice-'.length)}` };
       }
+      if (sys.why) throw new SheetSetError(`${key}: ${sys.why}`);
       throw new SheetSetError(`unknown key "${key}". Keys for this sheet: ${validKeys(sys)}`);
     }
     return { key, value, def, record: def.record(value) };
@@ -245,6 +313,12 @@ function setVitals(markdown, page, sys, planned, out) {
   const missing = [];
   for (const p of planned) {
     if (p.missing) { missing.push(`no writable ${p.missing} row on this sheet: ${p.key} left alone`); continue; }
+    if (p.def.apply) {
+      const r = p.def.apply(text, p.record);
+      if (!r) missing.push(`no writable ${p.def.row} row on this sheet: ${p.key} left alone`);
+      else if (r.changes.length) { text = r.markdown; changes.push(...r.changes); } else same.push(p.key);
+      continue;
+    }
     const res = write(text, p.record);
     if (res === null) return null;          // the writer refused the note and said why
     if (res.changes.length) {

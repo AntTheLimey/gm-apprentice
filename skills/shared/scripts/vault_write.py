@@ -32,6 +32,8 @@
                                [--write]                                < snapshot
     vault_write.py VAULT scene-played --scene T (--session S | --dropped)
                                [--write]
+    vault_write.py VAULT scene-package --scene T [--place P]
+                               [--replace-backdrop] [--write]           < JSON
     vault_write.py VAULT prop-new --chapter C --title T [--kind K]
                                [--style S | --file F]
                                [--hand ID [--hand-font FAMILY]
@@ -73,6 +75,7 @@ import argparse
 import calendar
 import difflib
 import json
+import posixpath
 import re
 import sys
 import unicodedata
@@ -3975,12 +3978,13 @@ PLAY_RECORDS = {
 
 # The Table Log's body sections, in order (session-document-chain.md §3c).
 TABLE_LOG_SECTIONS: tuple[str, ...] = (
-    "Where everyone ended", "Stopped in", "Points landed",
+    "Last placed at the table", "Last scene up", "Points landed",
     "Tried and missed", "Overtaken", "Reached but not landed",
     "Not reached", "Changed since play started",
     "Contingencies that fired", "Improvised beats", "Places the party went",
+    "Threads in play tonight", "Thread moves",
     "Unmasked this session", "Sides set", "Handouts handed over",
-    "Log", "Loot",
+    "Scenes made at the table, not saved", "Log", "Loot",
     "Vitals at the end", "Advancement",
 )
 # D&D's vitals header, and a vault's with no system or none of its own: the
@@ -4998,14 +5002,25 @@ def cmd_scene_new(batch: Batch, args: argparse.Namespace,
     _chapter_rel, chapter_dir, chapter_name = found
     folder = chapter_subfolder(args.folder)
     base = f"{chapter_dir}{folder}/Scenes"
-    rel = (f"{base}/{title}/{title}.md" if args.set_piece
-           else f"{base}/{title}.md")
     # `[[Title]]` must name one note, or the Plan's pointer and
-    # scene-played cannot tell which.
+    # scene-played cannot tell which. --step-name takes the first free
+    # "<title> - Scene", "<title> - Scene 2"... instead of refusing (a
+    # scene made at Quay beside the place note Quay); the run sheet's
+    # Stage asks this preview for the name rather than keep a copy of
+    # the rule.
     clash = live_stem_clash(batch, title)
+    if clash and getattr(args, "step_name", False):
+        typed = title
+        for n in range(1, 100):
+            title = f"{typed} - Scene" + (f" {n}" if n > 1 else "")
+            if not live_stem_clash(batch, title):
+                clash = []
+                break
     if clash:
         raise WriteError(f"a note named {title!r} already exists: "
                          + ", ".join(clash) + "; choose another title")
+    rel = (f"{base}/{title}/{title}.md" if args.set_piece
+           else f"{base}/{title}.md")
     template = template_text(batch.vault, SCENE_TEMPLATES, "scene.md")
     fm = template_frontmatter(template)
     set_block(fm, "chapter", f'"[[{chapter_name}]]"')
@@ -5021,6 +5036,12 @@ def scene_matches(batch: Batch, name: str) -> list[str]:
     """The scene notes `name` means: its name, or its vault-relative path."""
     raw = bare_link(name)
     scene_notes = [rel for rel, _t in notes_of_type(batch.vault, "scene")]
+    # A scene an earlier block of this batch made is not on disk yet.
+    scene_notes += [rel for rel, before in batch.originals.items()
+                    if before is None and rel in batch.texts
+                    and rel not in scene_notes
+                    and vl.entity_type(vl.extract_frontmatter(
+                        batch.texts[rel])) == "scene"]
     if "/" in raw:
         # A vault-relative path names one of several scenes of a name.
         want = nfc(raw.removesuffix(".md")).casefold()
@@ -5125,6 +5146,756 @@ def cmd_scene_played(batch: Batch, args: argparse.Namespace,
                  f"[[{session}]]"))
 
 
+# --- scene-package ------------------------------------------------------------
+
+# The picture file types; the run sheet's server.js PICTURE_TYPES is the
+# same list (a test compares them).
+PICTURE_EXTS = ("jpg", "jpeg", "png", "webp", "gif", "svg", "avif")
+PACKAGE_LISTS = ("entities", "hidden", "locations", "maps", "handouts")
+PLACE_LISTS = ("entities", "hidden", "maps", "handouts")
+MADE_AT = ("prep", "table")
+PLACE_KEY_RE = re.compile(r'^  ("(?:[^"\\]|\\.)*"):\s*$')
+PLACE_FIELD_RE = re.compile(
+    r"^    (entities|hidden|maps|handouts|shown|backdrop):(.*)$")
+PLACE_ITEM_RE = re.compile(r'^      - ("(?:[^"\\]|\\.)*")\s*$')
+
+
+def attachments_folder(vault: Path) -> str:
+    """The vault's pictures folder, as the site reads it (`vault.attachments`,
+    else the default). Unreadable settings give the default."""
+    try:
+        named = vl.settings(vault).get("vault.attachments")
+    except Exception:  # noqa: BLE001 - any failure: the default folder
+        named = None
+    if not isinstance(named, str) or not named.strip():
+        named = vl.settings_default("vault.attachments")
+    return str(named).strip().replace("\\", "/").strip("/")
+
+
+def root_picture_link(name: str, batch: Batch) -> None:
+    """Refuses a picture at the vault's root whose bare name would open a
+    different file: a link `[[plate.png]]` is read the site's way, the
+    pictures folder first, so a same-named picture anywhere in that folder
+    takes it. Fail closed, never a guess."""
+    here = batch.vault / name
+    if not here.is_file():
+        raise WriteError(f"scene-package: {name} is not a picture at the "
+                         "vault's root")
+    folder = batch.vault / attachments_folder(batch.vault)
+    want = nfc(name).lower()
+    if folder.is_dir():
+        for found in folder.rglob("*"):
+            if found.is_file() and nfc(found.name).lower() == want:
+                raise WriteError(
+                    f"scene-package: {name} at the vault's root shares its "
+                    f"name with {found.relative_to(batch.vault).as_posix()}"
+                    f"; a link to {name} opens that one, so it is not "
+                    "saved")
+
+
+def package_link(raw: Any, batch: Batch | None = None) -> str:
+    """`[[Stem]]` for a name, a `[[link]]` or a vault path; a picture or
+    any file with an extension other than .md keeps its file name. A path
+    to a note whose stem two notes share keeps its folders
+    (`[[Folder/Stem]]`), or the link would name the other one."""
+    if not isinstance(raw, str):
+        raise WriteError(f"scene-package: {raw!r} is not a name")
+    full = re.split(r"[|#^]", bare_link(raw), maxsplit=1)[0].strip()
+    full = full.replace("\\", "/").rstrip("/")
+    is_picture = Path(full).suffix.lstrip(".").lower() in PICTURE_EXTS
+    if is_picture and "/" in full:
+        # `./plate.png` (the Stage's name for a root picture), `/plate.png`
+        # or `Maps/../plate.png` is a vault path: never written with `./`,
+        # which Obsidian reads from the note's own folder and the site not
+        # at all
+        folded = posixpath.normpath(full.lstrip("/"))
+        if "/" not in folded and folded not in (".", ".."):
+            if batch is not None:
+                root_picture_link(folded, batch)
+            return f"[[{folded}]]"
+        full = folded
+    name = full.rsplit("/", 1)[-1].strip()
+    if name.lower().endswith(".md"):
+        name = name[:-3]
+    if not name:
+        raise WriteError(f"scene-package: {raw!r} names nothing")
+    if batch is not None and "/" in full and not full.lower().endswith(".md") \
+            and Path(full).suffix.lstrip(".").lower() in PICTURE_EXTS:
+        # a picture in a folder keeps its vault path: a bare file name is
+        # not looked for under every folder by every reader. One that is not
+        # there is refused, never guessed as a same-named picture elsewhere
+        here = (batch.vault / full).resolve()
+        if here.is_file() and here.is_relative_to(batch.vault.resolve()):
+            return f"[[{full}]]"
+        raise WriteError(f"scene-package: {full} is no picture file in the "
+                         "vault; it is not linked by its bare name")
+    if batch is not None and "/" in full:
+        path = full if full.lower().endswith(".md") else full + ".md"
+        same = batch.with_stem(name)
+        if len(same) > 1 and path in same:
+            return f"[[{path[:-3]}]]"
+    return f"[[{name}]]"
+
+
+ANCHOR_RE = re.compile(r"(?:^|[\s\[{,:-])[&*][^\s,\]}]+")
+QUOTED_RE = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'')
+
+
+def field_lines(fm: list[str], field: str) -> list[str]:
+    """The frontmatter lines of one top-level field: its key line and the
+    indented or blank lines below."""
+    start = next((i for i, ln in enumerate(fm)
+                  if ln.startswith(field + ":")), None)
+    if start is None:
+        return []
+    out = [fm[start]]
+    for ln in fm[start + 1:]:
+        if ln.strip() and not ln[:1].isspace() and not ln.startswith("-"):
+            break
+        out.append(ln)
+    return out
+
+
+FLOW_LIST_RE = re.compile(r"^\[.*\]$")
+BLOCK_ITEM_RE = re.compile(r"^\s+- ")
+
+
+def _uncommented(line: str) -> str:
+    return line.split(" #", 1)[0].strip()
+
+
+def refuse_odd_shapes(fm: list[str], lists: Iterable[str],
+                      scalars: Iterable[str], rel: str) -> None:
+    """A list field round-trips only as an empty value, a flow list on one
+    line, or indented `- ` items; a scalar field only as one line. Any
+    other shape (a `>-` or `|` text, a single value, a flow list over
+    several lines, items at the key's own indent) would be rewritten
+    wrong and lose what it holds: refuse before anything is written."""
+    def refuse(field: str, shape: str) -> None:
+        raise WriteError(f"{rel}: its {field} is not {shape} scene-package "
+                         f"can rewrite; edit it by hand first")
+
+    for field in lists:
+        lines = field_lines(fm, field)
+        if not lines:
+            continue
+        value = _uncommented(lines[0][len(field) + 1:])
+        rest = [ln for ln in lines[1:] if _uncommented(ln)]
+        if value:
+            ok = bool(FLOW_LIST_RE.match(value)) and not rest
+        else:
+            ok = all(BLOCK_ITEM_RE.match(ln) for ln in rest)
+        if not ok:
+            refuse(field, "a list (a one-line [..] list or indented `- ` "
+                   "items)")
+    for field in scalars:
+        lines = field_lines(fm, field)
+        if not lines:
+            continue
+        value = _uncommented(lines[0][len(field) + 1:])
+        if value[:1] in (">", "|") or any(_uncommented(ln)
+                                          for ln in lines[1:]):
+            refuse(field, "a one-line value")
+
+
+def _items(value: Any) -> list[str]:
+    return [str(x) for x in (value if isinstance(value, list) else [value])
+            if x not in (None, "")]
+
+
+def text_identity(target: str) -> str:
+    """A link target as text: NFC and case-folded."""
+    return nfc(target).casefold()
+
+
+def _raw_targets(fm: list[str], field: str) -> list[str]:
+    """The link targets written anywhere in a field's lines, whatever
+    shape the frontmatter reader makes of them."""
+    text = " ".join(field_lines(fm, field))
+    if "[[" not in text:
+        return []
+    return vl.link_targets(text)
+
+
+def _reader_targets(value: Any) -> set[str] | None:
+    """A list field's items as the Stage's reader gives them, by link
+    target (NFC, case-folded): a link written unquoted (`- [[A]]`), which
+    YAML reads as a list in a list, counts as `[[A]]`. None: an item no
+    list of names holds (a map, a deeper list), which a rewrite would
+    flatten to text."""
+    if value is None:
+        return set()
+    out: set[str] = set()
+    for item in value if isinstance(value, list) else [value]:
+        if isinstance(item, list) and len(item) == 1 \
+                and isinstance(item[0], list) and len(item[0]) == 1 \
+                and isinstance(item[0][0], str):
+            item = f"[[{item[0][0]}]]"
+        if isinstance(item, bool) or not isinstance(item, (str, int, float)):
+            return None
+        out |= {text_identity(t) for t in vl.link_targets(str(item))}
+    return out
+
+
+def refuse_reader_loss(before: str, after: str, touched: list[str],
+                       unhidden: set[str], ident: Callable[[str], str],
+                       rel: str) -> None:
+    """Read the note now and as it would be written with the Stage's own
+    reader (the publish tool's), and refuse unless both read and the
+    result keeps every value: a field the package does not write is
+    unchanged, a list it adds to keeps every item (but the people `unhidden`
+    names, by `ident`, off a `hidden`), and every place of `places` keeps
+    its own. A duplicate key (a quoted `"entities":` beside the one
+    written) or any YAML the reader refuses is caught here."""
+    def read(text: str, which: str) -> dict[str, Any]:
+        try:
+            got = vl.reader_frontmatter(text)
+        except vl.PublishToolUnavailable as e:
+            raise WriteError(f"{rel}: the publish tool could not be asked "
+                             f"how the Stage reads the note ({e}); nothing "
+                             f"written") from e
+        if isinstance(got, str):
+            raise WriteError(f"{rel}: the Stage could not read {which} "
+                             f"({got}); edit its frontmatter by hand "
+                             f"first; nothing written")
+        return got
+
+    was = read(before, "the note's frontmatter")
+    now = read(after, "the note as it would be written")
+    lost: list[str] = []
+
+    def keeps(field: str, old: Any, new: Any, hidden: bool) -> None:
+        a, b = _reader_targets(old), _reader_targets(new)
+        if a is None or b is None:
+            lost.append(f"{field} (an item that is not a name)")
+            return
+        gone = {t for t in a - b
+                if not (hidden and ident(t) in unhidden)}
+        if gone:
+            lost.append(f"{field} ({', '.join(sorted(gone))})")
+
+    for key, old in was.items():
+        new = now.get(key)
+        if key == "places" and key in touched:
+            old_places = old or {}
+            if not isinstance(old_places, dict) or not isinstance(new, dict):
+                lost.append("places")
+                continue
+            for place, block in old_places.items():
+                block = block or {}
+                got = new.get(place)
+                if not isinstance(block, dict) or not isinstance(got, dict):
+                    lost.append(f"places {place}")
+                    continue
+                for f, v in block.items():
+                    if f in (*PLACE_LISTS, "shown"):
+                        keeps(f"places {place} {f}", v, got.get(f),
+                              f == "hidden")
+                    elif f != "backdrop" and got.get(f) != v:
+                        lost.append(f"places {place} {f}")
+        elif key in touched and key in PACKAGE_LISTS:
+            keeps(key, old, new, key == "hidden")
+        elif key not in touched and new != old:
+            lost.append(key)
+    if lost:
+        raise WriteError(f"{rel}: as the Stage reads it, writing the "
+                         f"package would lose {'; '.join(lost)}; nothing "
+                         f"written")
+
+
+def refuse_lost_values(have: dict[str, Any], after: dict[str, Any],
+                       touched: list[str], unhide: list[str],
+                       rel: str, fm_before: list[str] | None = None,
+                       fm_after: list[str] | None = None,
+                       ident: Callable[[str], str] = text_identity) -> None:
+    """The last guard before a preview reports clean: read back, the
+    proposed note holds every value the note had. A field the package
+    does not write is unchanged; a list it adds to keeps every item and
+    every link its lines held (but the people `unhide` takes off
+    `hidden`, matched by `ident`)."""
+    lost: list[str] = []
+    gone_hidden = {ident(t) for t in vl.link_targets(unhide)}
+    if fm_before is not None and fm_after is not None:
+        for key in touched:
+            if key in PACKAGE_LISTS:
+                kept = {text_identity(t) for t in _raw_targets(fm_after, key)}
+                gone = sorted({t for t in _raw_targets(fm_before, key)
+                               if text_identity(t) not in kept
+                               and not (key == "hidden"
+                                        and ident(t) in gone_hidden)})
+                if gone:
+                    lost.append(f"{key} ({', '.join(gone)})")
+    for key, was in have.items():
+        if key not in touched:
+            if after.get(key) != was:
+                lost.append(key)
+        elif key in PACKAGE_LISTS:
+            missing = [x for x in _items(was)
+                       if x not in _items(after.get(key))
+                       and not (key == "hidden"
+                                and not _without_links([x], unhide, ident))]
+            if missing and not any(x.startswith(f"{key} (") for x in lost):
+                lost.append(f"{key} ({', '.join(missing)})")
+    if lost:
+        raise WriteError(f"{rel}: writing the package would lose "
+                         f"{'; '.join(lost)}; nothing written")
+
+
+def refuse_anchors(fm: list[str], fields: Iterable[str], rel: str) -> None:
+    """A YAML anchor or alias in a field the package rewrites would be
+    lost or left undefined: refuse before anything is written."""
+    for field in fields:
+        for ln in field_lines(fm, field):
+            if ANCHOR_RE.search(QUOTED_RE.sub('""', ln.split(" #", 1)[0])):
+                raise WriteError(
+                    f"{rel}: its {field} uses a YAML anchor or alias, "
+                    f"which scene-package would break; edit that field "
+                    f"by hand or remove the anchor first")
+
+
+def _unquote(token: str) -> str:
+    return re.sub(r'\\(["\\])', r"\1", token[1:-1])
+
+
+def _reader_link_table(batch: Batch) -> tuple[dict[str, str], set[str]]:
+    """(link key (NFC, case-folded) -> the note it opens; the file names
+    several live notes share, which open none), as the Stage's
+    reader builds it (tools/publish/lib/run-sheet/notes.js): only notes
+    outside the folders that reader leaves out (`vl.run_sheet_left_out`:
+    dot folders such as `.trash`, `_archive`, `_Templates`...); a file
+    name first (two live notes of one name: neither; a superseded note
+    redirects to its `superseded_by`), then the vault path, then
+    `aliases` and `gm_aliases`."""
+    notes = sorted(rel for rel in batch._files().values()
+                   if not vl.run_sheet_left_out(rel))
+
+    def front(rel: str) -> dict[str, Any]:
+        try:
+            text = (batch.texts[rel] if rel in batch.texts else
+                    (batch.vault / rel).read_text(encoding="utf-8"))
+            fm = vl.extract_frontmatter(text)
+        except (OSError, UnicodeDecodeError, ValueError):
+            return {}
+        return fm if isinstance(fm, dict) else {}
+    fms = {rel: front(rel) for rel in notes}
+    stems: dict[str, list[str]] = {}
+    for rel in notes:
+        stems.setdefault(text_identity(Path(rel).stem), []).append(rel)
+
+    def superseded(rel: str) -> bool:
+        return str(fms[rel].get("canon_status") or "").upper() == \
+            "SUPERSEDED"
+    table: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    for k, group in stems.items():
+        live = [r for r in group if not superseded(r)]
+        if len(live) > 1:
+            ambiguous.add(k)
+        elif live:
+            table[k] = live[0]
+    for k, group in stems.items():
+        if k in table or k in ambiguous:
+            continue
+        old = next(r for r in group if superseded(r))
+        to = vl.link_targets(str(fms[old].get("superseded_by") or ""))
+        table[k] = (table.get(text_identity(to[0])) if to else None) or old
+    for rel in notes:
+        table.setdefault(text_identity(rel[:-3]), rel)
+    for rel in notes:
+        fm = fms[rel]
+        raw = fm.get("aliases")
+        names: list[Any] = ([raw] if isinstance(raw, str) else
+                            raw if isinstance(raw, list) else [])
+        for name in [*names, *vl.link_aliases({"gm_aliases":
+                                                fm.get("gm_aliases")})]:
+            k = text_identity(str(name).strip())
+            if k and k not in table and k not in ambiguous:
+                table[k] = rel
+    return table, ambiguous
+
+
+def note_identity(batch: Batch, links: tuple[dict[str, str], set[str]]
+                  | None = None) -> Callable[[str], str]:
+    """A link target as the note it names, as the Stage's reader resolves
+    it (`_reader_link_table`: a copy in `.trash` or `_archive` is no
+    second note, and a note's alias names it). A target that names no
+    one note is compared as text, so two spellings of one note count as
+    one and two notes are never taken for each other."""
+    table: dict[str, str] = dict(links[0]) if links else {}
+
+    def ident(target: str) -> str:
+        t = text_identity(target.replace("\\", "/").strip().strip("/"))
+        if not t or Path(t).suffix.lstrip(".") in PICTURE_EXTS:
+            return t
+        if not table:
+            table.update(_reader_link_table(batch)[0] or {"": ""})
+        hit = table.get(t.removesuffix(".md"))
+        return "note:" + text_identity(hit) if hit else t
+    return ident
+
+
+def _targets(item: str, ident: Callable[[str], str]) -> set[str]:
+    return {ident(t) for t in vl.link_targets(item)}
+
+
+def _add_links(have: list[str], new: list[str],
+               ident: Callable[[str], str] = text_identity) -> list[str]:
+    """`have` verbatim plus the links of `new` whose target it lacks (by
+    `ident`; `|alias`, `#heading` and plain items count by target)."""
+    seen: set[str] = set()
+    for item in have:
+        seen |= _targets(item, ident)
+    out = list(have)
+    for link in new:
+        if not _targets(link, ident) <= seen:
+            seen |= _targets(link, ident)
+            out.append(link)
+    return out
+
+
+def _without_links(have: list[str], drop: list[str],
+                   ident: Callable[[str], str] = text_identity) -> list[str]:
+    """`have` without the items whose link target is one of `drop`'s (by
+    `ident`: with `note_identity`, [[Characters/Alice]] goes with
+    [[Alice]] when both name Alice's note)."""
+    gone: set[str] = set()
+    for link in drop:
+        gone |= _targets(link, ident)
+    return [x for x in have if not (_targets(x, ident) & gone)]
+
+
+def read_places(fm: list[str], rel: str) -> dict[str, dict[str, Any]]:
+    """The `places:` block of the frontmatter lines, in the block shape
+    this command writes. The repo's frontmatter reader cannot hold a
+    nested map, so the lines are read here; any other shape is refused,
+    never rewritten."""
+    start = next((i for i, ln in enumerate(fm) if ln.startswith("places:")),
+                 None)
+    if start is None:
+        return {}
+    value = fm[start][len("places:"):].split(" #", 1)[0].strip()
+    rows = []
+    for ln in fm[start + 1:]:
+        if ln.strip() and not ln[:1].isspace():
+            break
+        if ln.strip():
+            rows.append(ln)
+    if value in ("{}", "") and not rows:
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    cur: dict[str, Any] | None = None
+    field: str | None = None
+    if value:
+        rows = ["?"]
+    for ln in rows:
+        m = PLACE_KEY_RE.match(ln)
+        if m:
+            cur = out.setdefault(_unquote(m.group(1)), {})
+            field = None
+            continue
+        m = PLACE_FIELD_RE.match(ln)
+        if m and cur is not None:
+            field, rest = m.group(1), m.group(2).split(" #", 1)[0].strip()
+            if field == "backdrop":
+                if not (len(rest) >= 2 and rest[0] == rest[-1] == '"'):
+                    break
+                cur[field] = _unquote(rest)
+            elif rest == "[]":
+                cur[field] = []
+            elif rest == "":
+                cur[field] = []
+            else:
+                break
+            continue
+        m = PLACE_ITEM_RE.match(ln)
+        if m and cur is not None and field in (*PLACE_LISTS, "shown"):
+            cur[field].append(_unquote(m.group(1)))
+            continue
+        break
+    else:
+        return out
+    raise WriteError(f"{rel}: the places: block is not in the shape "
+                     f"scene-package writes; edit it by hand or fix its "
+                     f"layout first")
+
+
+def places_block(places: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
+    if not places:
+        return "{}", []
+    out: list[str] = []
+    for place, data in places.items():
+        out.append(f"  {vl.yaml_scalar(place)}:")
+        for field in PLACE_LISTS:
+            items = data.get(field) or []
+            if not items:
+                out.append(f"    {field}: []")
+                continue
+            out.append(f"    {field}:")
+            out += [f"      - {vl.yaml_scalar(x)}" for x in items]
+        if data.get("shown"):
+            # people the scene hides everywhere, shown at this place
+            out.append("    shown:")
+            out += [f"      - {vl.yaml_scalar(x)}" for x in data["shown"]]
+        out.append(f"    backdrop: {vl.yaml_scalar(data.get('backdrop') or '')}")
+    return "", out
+
+
+ALSO_HERE = "Also here, with no note yet:"
+SITUATION_RE = re.compile(r"^ {0,3}\*\*Situation", re.I)
+H1_RE = re.compile(r"^ {0,3}#[ \t]")
+
+
+def _names_end(names: list[str]) -> str:
+    """The names joined by "; ", ended by one ".": a name that ends in one
+    is its own."""
+    text = "; ".join(names)
+    return text if text.endswith(".") else text + "."
+
+
+def also_here_line(body: list[str], names: list[str],
+                   eol: str) -> tuple[list[str], list[str]]:
+    """`body` with the names that have no note yet added to the end of the
+    `**Situation:**` paragraph as "Also here, with no note yet: A; B." (a
+    sentence already there gains only the names it lacks), and the names
+    added. Names are told apart by "; " and the sentence ends at the end of
+    its paragraph, so a name may hold a "." or a ",". No Situation line:
+    one goes after the note's title, or at the top of the body."""
+    start = next((i for i, ln in enumerate(body)
+                  if SITUATION_RE.match(ln)), None)
+    if start is None:
+        first = next((i for i, ln in enumerate(body) if ln.strip()),
+                     len(body))
+        line = f"**Situation:** {ALSO_HERE} {_names_end(names)}{eol}"
+        if first < len(body) and H1_RE.match(body[first]):
+            rest = body[first + 1:]
+            gap = [eol] if rest and rest[0].strip() else []
+            return body[:first + 1] + [eol, line] + gap + rest, list(names)
+        return body[:first] + [line, eol] + body[first:], list(names)
+    stop = start
+    while stop + 1 < len(body) and body[stop + 1].strip():
+        stop += 1
+    para = "".join(body[start:stop + 1])
+    at = para.find(ALSO_HERE)
+    if at >= 0:
+        head = para[:at + len(ALSO_HERE)]
+        tail = para[at + len(ALSO_HERE):]
+        end = tail.rstrip("\r\n")
+        eol_tail = tail[len(end):]
+        have = {nfc(h.strip()).rstrip(".").casefold()
+                for h in end.split(";")}
+        fresh = [n for n in names
+                 if nfc(n).rstrip(".").casefold() not in have]
+        if not fresh:
+            return body, []
+        if end.endswith("."):
+            end = end[:-1]
+        para = head + end + "; " + _names_end(fresh) + eol_tail
+        return body[:start] + [para] + body[stop + 1:], fresh
+    last = body[stop].rstrip("\r\n")
+    tail = body[stop][len(last):] or eol
+    body = (body[:stop] + [f"{last} {ALSO_HERE} {_names_end(names)}{tail}"]
+            + body[stop + 1:])
+    return body, list(names)
+
+
+def cmd_scene_package(batch: Batch, args: argparse.Namespace,
+                      text: str) -> None:
+    try:
+        pkg = json.loads(text) if text.strip() else {}
+    except ValueError as e:
+        raise WriteError(f"scene-package: stdin is not JSON ({e})") from None
+    if not isinstance(pkg, dict):
+        raise WriteError("scene-package: stdin must be a JSON object")
+    unknown = sorted(set(pkg) - {*PACKAGE_LISTS, "backdrop", "made_at",
+                                 "also_here", "name", "unhide"})
+    if unknown:
+        raise WriteError(f"scene-package: unknown field(s) "
+                         f"{', '.join(unknown)}")
+    made_at = pkg.get("made_at")
+    if made_at is not None and made_at not in MADE_AT:
+        raise WriteError(f"scene-package: made_at is prep or table, not "
+                         f"{made_at!r}")
+    new: dict[str, list[str]] = {}
+    for field in PACKAGE_LISTS:
+        items = pkg.get(field) or []
+        if not isinstance(items, list):
+            raise WriteError(f"scene-package: {field} must be a list")
+        new[field] = [package_link(x, batch) for x in items]
+    also = pkg.get("also_here") or []
+    if (not isinstance(also, list)
+            or not all(isinstance(x, str) and x.strip() for x in also)):
+        raise WriteError("scene-package: also_here must be a list of names")
+    also = [x.strip() for x in also]
+    backdrop = pkg.get("backdrop") or ""
+    if not isinstance(backdrop, str):
+        raise WriteError("scene-package: backdrop must be text")
+    backdrop = package_link(backdrop, batch) if backdrop.strip() else ""
+    place = None
+    links = None
+    if args.place:
+        # a place's block is keyed by the place note's vault path
+        # (`[[Locations/Quay]]`), so a second Quay added later never reads
+        # this one's block; a place that is no note keeps its name
+        links = _reader_link_table(batch)
+        target = re.split(r"[|#^]", bare_link(args.place), maxsplit=1)[0]
+        target = target.replace("\\", "/").strip().strip("/")
+        hit = links[0].get(text_identity(target).removesuffix(".md"))
+        if hit:
+            place = f"[[{hit[:-3]}]]"
+        elif text_identity(Path(target).stem) in links[1] and "/" not in target:
+            raise WriteError(f"scene-package: --place {args.place!r} names "
+                             f"several notes; pass its path")
+        else:
+            place = package_link(args.place, batch)
+        if new["locations"] or made_at or also or pkg.get("name"):
+            raise WriteError("scene-package: with --place, locations, "
+                             "made_at, also_here and name belong to the "
+                             "scene, not a place")
+    rel = find_scene(batch, args.scene)
+    note = batch.read(rel)
+    lines = note.splitlines(keepends=True)
+    end, error = vl.frontmatter_span(lines)
+    if error:
+        raise WriteError(f"{rel}: {error}")
+    eol = "\r\n" if lines[0].endswith("\r\n") else "\n"
+    fm = [ln.rstrip("\r\n") for ln in lines[1:end]]
+    have = vl.extract_frontmatter(note) or {}
+    unhide_raw = pkg.get("unhide") or []
+    if not isinstance(unhide_raw, list):
+        raise WriteError("scene-package: unhide must be a list")
+    unhide = [package_link(x, batch) for x in unhide_raw]
+    ident = note_identity(batch, links)
+    was_hidden = _items(have.get("hidden"))
+    # who an unhide takes off the top-level `hidden` (none: it is not
+    # touched, so a hand-written shape there still saves): the links asked
+    # for, one each, never a hidden item whole, so an item naming two
+    # people shown at a place for one lifts the other's hold nowhere
+    held: set[str] = set()
+    for x in was_hidden:
+        held |= _targets(x, ident)
+    unhid = [x for x in unhide if _targets(x, ident) & held]
+    # the top-level fields this writes; with --place, the lists go in the
+    # place's block, and the top-level `hidden` (every place's) is kept
+    touched = ([f for f in PACKAGE_LISTS if new[f]
+                or (f == "hidden" and unhid)] if place is None
+               else ["places"])
+    if backdrop and place is None:
+        touched.append("backdrop")
+    if made_at:
+        touched.append("made_at")
+    if pkg.get("name"):
+        touched.append("name")
+    refuse_anchors(fm, touched, rel)
+    refuse_odd_shapes(fm, [f for f in touched if f in PACKAGE_LISTS],
+                      [f for f in touched
+                       if f in ("backdrop", "made_at", "name")], rel)
+    changes: list[str] = []
+
+    def merge(old: list[str], field: str) -> list[str]:
+        merged = _add_links(old, new[field], ident)
+        if merged[len(old):]:
+            changes.append(f"{field} + {', '.join(merged[len(old):])}")
+        return merged
+
+    if place is None:
+        for field in PACKAGE_LISTS:
+            if field not in touched:
+                continue
+            old = _items(have.get(field))
+            merged = merge(old, field)
+            if field == "hidden" and unhide:
+                kept = _without_links(merged, unhide, ident)
+                if len(kept) < len(merged):
+                    changes.append("hidden - " + ", ".join(
+                        x for x in merged if x not in kept))
+                merged = kept
+            if merged != old:
+                if merged:
+                    set_block(fm, field, "",
+                              [f"  - {vl.yaml_scalar(x)}" for x in merged])
+                else:
+                    set_block(fm, field, "[]")
+        was_bd = str(have.get("backdrop") or "").strip()
+        if backdrop and was_bd != backdrop:
+            if was_bd and not args.replace_backdrop:
+                batch.row("SKIP", rel, "", f"backdrop {was_bd} kept "
+                          f"(--replace-backdrop sets {backdrop})")
+            else:
+                set_block(fm, "backdrop", vl.yaml_scalar(backdrop))
+                changes.append(f"backdrop {was_bd} -> {backdrop}" if was_bd
+                               else f"backdrop {backdrop}")
+        name = str(pkg.get("name") or "").strip()
+        if name and not str(have.get("name") or "").strip():
+            set_block(fm, "name", vl.yaml_scalar(name))
+            changes.append(f"name {name}")
+    else:
+        places = read_places(fm, rel)
+        # the block already there for this place: its key as written, or
+        # an older key by name that still names this one note (a name two
+        # notes share names neither, so its block is left alone)
+        want = {ident(t) for t in vl.link_targets(place)}
+        key = next((k for k in places
+                    if nfc(k).casefold() == nfc(place).casefold()),
+                   next((k for k in places if want and want ==
+                         {ident(t) for t in vl.link_targets(k)}
+                         and all(x.startswith("note:") for x in want)),
+                        place))
+        data = places.setdefault(key, {})
+        for field in PLACE_LISTS:
+            old = data.get(field) or []
+            merged = _add_links(old, new[field], ident)
+            if merged[len(old):]:
+                changes.append(f"places {key} {field} + "
+                               f"{', '.join(merged[len(old):])}")
+            if field == "hidden" and unhide:
+                kept = _without_links(merged, unhide, ident)
+                if len(kept) < len(merged):
+                    changes.append(f"places {key} hidden - " + ", ".join(
+                        x for x in merged if x not in kept))
+                merged = kept
+            data[field] = merged
+        # shown here, a person the scene hides at every place stays hidden
+        # at the others: the place's `shown` lifts the hold here only
+        old_shown = data.get("shown") or []
+        shown = _add_links(old_shown, unhid, ident)
+        if shown[len(old_shown):]:
+            changes.append(f"places {key} shown + "
+                           f"{', '.join(shown[len(old_shown):])}")
+        data["shown"] = shown
+        was_bd = data.get("backdrop") or ""
+        if backdrop and was_bd != backdrop:
+            if was_bd and not args.replace_backdrop:
+                batch.row("SKIP", rel, "", f"places {key} backdrop {was_bd} "
+                          f"kept (--replace-backdrop sets {backdrop})")
+            else:
+                data["backdrop"] = backdrop
+                changes.append(f"places {key} backdrop {was_bd} -> "
+                               f"{backdrop}" if was_bd else
+                               f"places {key} backdrop {backdrop}")
+        if changes:
+            set_block(fm, "places", *places_block(places))
+    if made_at and str(have.get("made_at") or "").strip() != made_at:
+        set_block(fm, "made_at", made_at)
+        changes.append(f"made_at {made_at}")
+    body = lines[end + 1:]
+    if also:
+        body, added = also_here_line(body, also, eol)
+        if added:
+            changes.append(f"situation also here {', '.join(added)}")
+    if not changes:
+        batch.row("SKIP", rel, "", "package already there")
+        return
+    text_out = "---" + eol + eol.join(fm) + eol + "---" + eol + "".join(body)
+    refuse_lost_values(have, vl.extract_frontmatter(text_out) or {},
+                       touched, unhide, rel,
+                       [ln.rstrip("\r\n") for ln in lines[1:end]], fm, ident)
+    refuse_reader_loss(note, text_out, touched,
+                       {ident(t) for t in vl.link_targets(unhide)}, ident, rel)
+    batch.put(rel, text_out)
+    for change in changes:
+        batch.row("WOULD-ADD", rel, "", change)
+
+
 H12_RE = re.compile(r"^ {0,3}#{1,2}(?:[ \t]+(.*))?$")
 AFTER_RE = re.compile(r"^After \[\[(.+?)\]\]\.\s*$")
 
@@ -5225,9 +5996,14 @@ def cmd_scene_paused(batch: Batch, args: argparse.Namespace,
         text = "---\n" + "\n".join(fm) + "\n---\n"
         created = True
     else:
-        rel = find_scene(batch, args.scene, missing=(
-            f"no scene note named {args.scene!r}; for a scene born at the "
-            f"table, add --new"))
+        if not scene_matches(batch, args.scene):
+            # A scene the GM chose not to file as a note has nothing to
+            # pause: skip it, so the rest of the batch still writes.
+            batch.row("SKIP", "", "§Paused",
+                      f"no scene note named {args.scene!r}: no snapshot "
+                      f"written (for a scene born at the table, add --new)")
+            return
+        rel = find_scene(batch, args.scene)
         text = batch.read(rel)
     lines = text.splitlines(keepends=True)
     end, error = vl.frontmatter_span(lines)
@@ -5800,6 +6576,10 @@ def build_parser() -> argparse.ArgumentParser:
     sc.add_argument("--title", required=True, help="the scene's title")
     sc.add_argument("--set-piece", dest="set_piece", action="store_true",
                     help="give the scene a folder of its own")
+    sc.add_argument("--step-name", dest="step_name", action="store_true",
+                    help="a note already has the title's name: use the first "
+                    "free '<title> - Scene', '<title> - Scene 2'... instead "
+                    "of refusing")
     sc.add_argument("--folder", help="a sub-folder of the chapter, e.g. "
                     "Side_Adventures/The Audition")
     sc.add_argument("--write", action="store_true", help="write it (default: preview)")
@@ -5835,6 +6615,37 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dropped", action="store_true",
                     help="the scene will not be played; no session")
     sp.add_argument("--write", action="store_true", help="write it (default: preview)")
+    pk = sub.add_parser(
+        "scene-package", help="add a scene's package to its note",
+        formatter_class=raw, description=(
+            "Reads JSON on stdin: {locations, entities, maps, handouts,\n"
+            "backdrop, made_at, also_here, hidden, unhide, name} (names or\n"
+            "paths; also_here: with no note, added to the Situation line).\n"
+            "Adds the links the scene lacks as [[Stem]] (a picture as\n"
+            "[[file.png]], or [[Folder/file.png]] for one in a folder);\n"
+            "never removes, but unhide takes its people off hidden (with\n"
+            "--place, off the place's; one the scene hides goes in the\n"
+            "place's shown, so it stays hidden at the others). A list is\n"
+            "written in block form (items kept verbatim; a flow list or a\n"
+            "comment on its key is not kept). An existing backdrop is kept\n"
+            "unless --replace-backdrop. A note sharing its name with\n"
+            "another keeps its folder in the link ([[Folder/Name]]).\n"
+            "Refused, nothing written: a field it writes using a YAML\n"
+            "anchor or alias, or in a shape it cannot rewrite (a list as\n"
+            ">- or | text, one value, or over several lines), or a result\n"
+            "the run sheet's own reader (the publish tool's) cannot read or\n"
+            "reads with a value lost. name: the name shown, when it is not\n"
+            "the file name (set once). --place puts entities, hidden,\n"
+            "maps, handouts and backdrop in places[\"[[Place]]\"] instead\n"
+            "of the top level."))
+    pk.add_argument("--scene", required=True,
+                    help="the scene note's name, or its vault-relative path")
+    pk.add_argument("--place", help="a hub scene's place note")
+    pk.add_argument("--replace-backdrop", dest="replace_backdrop",
+                    action="store_true",
+                    help="set the backdrop even when the note has another "
+                    "(default: the one there is kept)")
+    pk.add_argument("--write", action="store_true", help="write it (default: preview)")
     pr = sub.add_parser(
         "prop-new", help="file a new prop in its chapter's Props folder",
         formatter_class=raw, description=(
@@ -5925,7 +6736,8 @@ def build_parser() -> argparse.ArgumentParser:
             "WRAPUP]' (rows 'export spelling<TAB>vault spelling': each is\n"
             "replaced in every other block; --wrapup adds the Name\n"
             "Conflicts table) and 'sheet PC-NOTE KEY=VALUE...' (no body:\n"
-            "the PC's vitals, hp=41 hit-dice=1/5, into the Stat Sheet's own\n"
+            "the PC's vitals, hp=41 hit-dice=1/5, or an award, xp=+300,\n"
+            "into the Stat Sheet's own\n"
             "cells by the publish tool's writers; a key with no row is a\n"
             "WARNING; `gma publish sheet set --help` lists the keys). A body\n"
             "line starting\n"
@@ -5981,6 +6793,7 @@ COMMANDS: dict[str, Command] = {"wrapup-new": cmd_wrapup_new,
                                 "chapter-new": cmd_chapter_new,
                                 "scene-new": cmd_scene_new,
                                 "scene-played": cmd_scene_played,
+                                "scene-package": cmd_scene_package,
                                 "scene-paused": cmd_scene_paused,
                                 "prop-new": cmd_prop_new,
                                 "entity-new": cmd_entity_new,

@@ -1,0 +1,334 @@
+/* The RunSheet (Task 9), built around scenes. Three columns: the Wings on the left; the Stage panel over the Focus
+   Detail in the middle; the Reference Panel (Tonight, or what was opened to read) on the right. Either side column folds
+   to nothing (a small floating tab opens it) and widens by its inner edge. No web fonts are downloaded: the page makes
+   no outside request (page-base.css names the prototype's faces, each with system fallbacks). */
+/* The shared tokens (--bg --panel --raise --stage --ink --muted --line --lamp --lamp-soft --ice --bad --ok, the fonts,
+   the statuses' kinds), dark by default and light under data-theme="light", are page-base.css's, linked first; the
+   Stage adds its own three. Colour with the tokens only, so both looks hold. */
+:root { --live: #e5605a; --toph: 48px; --top: 52vh; }
+:root[data-theme="light"] { --live: #c73a35; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--body); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+a { color: var(--lamp); }
+
+.top { display: flex; align-items: center; gap: 12px; height: auto; min-height: 48px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 30; }
+.top .t { font: 700 17px var(--display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sp { flex: 1; }
+#stage-door { display: inline-flex; align-items: center; gap: 8px; }
+.stage-door-switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.stage-door-switch label { cursor: pointer; }
+.stage-door-switch input { margin: 0; }
+.stage-door-pop { position: absolute; top: calc(100% + 6px); right: 14px; z-index: 40; width: 300px; max-width: calc(100vw - 28px); max-height: calc(100vh - var(--toph) - 20px); overflow: auto; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.stage-door-pop p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.stage-door-qr { display: block; width: 160px; height: 160px; margin: 0 0 8px; image-rendering: pixelated; }
+.stage-door-status { color: var(--bad); font-size: 12px; min-width: 0; }
+.stage-door-status:empty { display: none; }
+.stage-door-note { color: var(--muted); font-size: 12px; }
+/* a narrow window: the bar wraps onto more rows (the bar grows with its content and the page measures it into --toph, so the page below still fits) and the title gives way */
+@media (max-width: 700px) {
+  :root { --toph: 92px; }
+  .top { flex-wrap: wrap; align-content: center; row-gap: 6px; padding-top: 4px; padding-bottom: 4px; }
+  .top .t { flex: 1 1 100%; }
+  .sp { display: none; }
+  .tools { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+}
+.tools { display: inline-flex; gap: 8px; align-items: center; }
+.tools:empty { display: none; }
+.pill { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 4px 10px; text-decoration: none; color: var(--ink); font-size: 13px; white-space: nowrap; }
+.pill.sm { padding: 2px 8px; font-size: 12px; }
+.saved { font-size: 12px; color: var(--ok); white-space: nowrap; }
+.saved.wait { color: var(--muted); }
+.saved.bad { color: var(--bad); }
+.notes-bar:empty { display: none; }
+.notes-bar { padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--lamp-soft); font-size: 13px; }
+.notes-bar p { margin: 2px 0; }
+.notes-bar .bad { color: var(--bad); }
+
+/* the three columns; widths are the layout's (stage-layout.js sets --lw and --rw) */
+.grid3 { --lw: 290px; --rw: 320px; position: relative; display: grid; grid-template-columns: var(--lw) minmax(0, 1fr) var(--rw); height: calc(100vh - var(--toph)); }
+.grid3.lfold { grid-template-columns: 0 minmax(0, 1fr) var(--rw); }
+.grid3.rfold { grid-template-columns: var(--lw) minmax(0, 1fr) 0; }
+.grid3.lfold.rfold { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.col { position: relative; min-width: 0; padding: 12px 14px; overflow: auto; background: var(--panel); }
+.left { border-right: 1px solid var(--line); }
+.right { border-left: 1px solid var(--line); }
+.colhead { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.colhead .lab { margin: 0; }
+.left .colhead .fold { margin-left: auto; }
+.lab { font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; }
+.fold { min-width: 28px; min-height: 28px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-size: 15px; padding: 0; }
+
+/* the Wings (the left column): its tree of folding sections */
+details.sec { border-top: 1px solid var(--line); padding: 2px 0 6px; }
+details.sec > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; padding: 6px 0; margin: 0; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary::before { content: "▸"; font-size: 10px; transition: transform .12s; }
+details.sec[open] > summary::before { transform: rotate(90deg); }
+.mount:empty { min-height: 0; }
+
+/* a folded column takes no room: only a small floating tab at the edge opens it again */
+.grid3.lfold .left, .grid3.rfold .right { padding: 0; border: 0; overflow: hidden; }
+.grid3.lfold .left > *, .grid3.rfold .right > * { display: none; }
+.unfold { display: none; }
+.grid3.lfold #lunfold, .grid3.rfold #runfold { display: grid; place-items: center; position: absolute; top: 12px; z-index: 25; width: 30px; height: 40px; margin: 0; padding: 0; font-size: 18px; border: 1px solid var(--lamp); background: var(--panel); color: var(--lamp); box-shadow: 0 4px 14px #0004; }
+.grid3.lfold #lunfold { left: 0; border-left: 0; border-radius: 0 8px 8px 0; }
+.grid3.rfold #runfold { right: 0; border-right: 0; border-radius: 8px 0 0 8px; }
+.grid3.lfold .middle { padding-left: 40px; }
+.grid3.rfold .middle { padding-right: 40px; }
+
+/* the side columns' inner edges drag */
+.vgrip { position: absolute; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 5; touch-action: none; }
+.left .vgrip { right: 0; }
+.right .vgrip { left: 0; }
+.vgrip:hover, .vgrip.on { background: color-mix(in srgb, var(--lamp) 30%, transparent); }
+
+/* ⟨ Wide: the Reference Panel spreads over the middle while it is read; the middle keeps its size under it */
+.grid3.rwide .right .vgrip { display: none; }
+.grid3.rwide .right { position: absolute; right: 0; top: 0; bottom: 0; width: min(70vw, 980px); z-index: 20; box-shadow: -20px 0 40px #0005; }
+
+/* the middle: the live panels over the selected scene's details, a divider between */
+.middle { min-width: 0; display: flex; flex-direction: column; padding: 12px 14px; overflow: hidden; }
+/* the Stage panel: a fixed height the GM's divider sets (the prototype's), the players' screen fitted inside it */
+.stagetop { flex: none; height: var(--top); min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+.live { font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 25%, transparent); }
+.split { flex: none; height: 12px; margin: 2px 0; cursor: row-resize; position: relative; touch-action: none; }
+.split::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: color-mix(in srgb, var(--lamp) 35%, transparent); }
+.split::after { content: ""; position: absolute; left: 50%; top: 4px; width: 56px; height: 4px; margin-left: -28px; border-radius: 4px; background: var(--lamp); }
+.detail { flex: 1; min-height: 0; overflow: auto; }
+.notebar { flex: none; border-top: 1px solid var(--line); padding-top: 8px; }
+.notebar:empty { display: none; }
+
+@media (max-width: 760px) {
+  .grid3, .grid3.lfold, .grid3.rfold, .grid3.lfold.rfold { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .col { max-height: none; }
+  .vgrip, .fold, #rwide { display: none; }
+  .middle { min-height: 70vh; }
+}
+
+/* the mode switch, Stage | Read, and Preview (Task 14) */
+.mode { display: inline-flex; }
+.mode .pill { border-radius: 0; }
+.mode .pill:first-child { border-radius: 6px 0 0 6px; }
+.mode .pill:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.pill.on { background: var(--lamp-soft); border-color: var(--lamp); }
+.preview { position: fixed; right: 24px; top: 64px; width: 480px; z-index: 50; border: 1px solid var(--live); border-radius: 10px; background: #000; box-shadow: 0 18px 50px #000c; overflow: hidden; }
+.preview[hidden] { display: none; }
+.pvbar { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 10px; background: #1b1f27; color: #ddd; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: move; user-select: none; touch-action: none; }
+.pvbar .sp { flex: 1; }
+.pvbar .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live); }
+.pvbar button { border: 0; background: transparent; color: #ddd; font-size: 16px; line-height: 1; padding: 0 4px; }
+.pvview { position: relative; overflow: hidden; }
+.pvview iframe { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; border: 0; transform-origin: 0 0; pointer-events: none; }
+.pvgrip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, #ddd 50%, #ddd 58%, transparent 58%, transparent 70%, #ddd 70%, #ddd 78%, transparent 78%); }
+.read { display: grid; grid-template-columns: 260px minmax(0, 720px); gap: 40px; justify-content: center; padding: 0 24px; height: calc(100vh - var(--toph)); overflow: auto; font-size: 16px; line-height: 1.6; background: var(--bg); }
+.read[hidden] { display: none; }
+.readbody { padding: 28px 0 80px; min-width: 0; }
+.readbody section[hidden] { display: none; }
+.read h2, .read h3 { font-family: var(--display); }
+.read h2 { font-size: 26px; margin: 8px 0; }
+.read h3 { font-size: 19px; margin: 22px 0 6px; }
+.read .lab { margin-top: 24px; }
+.toc { position: sticky; top: 0; align-self: start; max-height: calc(100vh - var(--toph)); overflow: auto; padding: 28px 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; line-height: 1.3; }
+.toc button { text-align: left; border: 0; border-left: 2px solid transparent; background: transparent; color: var(--muted); padding: 5px 8px; border-radius: 6px; }
+.toc button.h2 { color: var(--ink); font-weight: 600; margin-top: 8px; }
+.toc button.h3 { padding-left: 20px; }
+.toc button.on { border-left-color: var(--lamp); color: var(--ink); }
+.read img { max-width: 100%; max-height: 260px; width: auto; height: auto; object-fit: contain; border-radius: 8px; display: block; margin: 10px 0; }
+.read a[data-note] { color: var(--lamp); text-decoration: none; }
+.secnav { display: flex; margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); }
+.secnav .pill:disabled { opacity: .35; cursor: default; }
+@media (max-width: 900px) { .read { grid-template-columns: 1fr; gap: 0; } .toc { position: static; max-height: none; padding-bottom: 0; } }
+.read .contingency h2 { font-style: italic; }
+.read button.lk { background: none; border: 0; padding: 0; font: inherit; color: var(--lamp); cursor: pointer; }
+
+/* the Scenes list, the live panels and the line above them (stage-scenes.js) */
+#scenes .srow { display: flex; align-items: center; gap: 4px; border-radius: 6px; }
+#scenes .srow.sel { background: var(--lamp-soft); }
+#scenes .srow.sub { padding-left: 14px; }
+#scenes .srow.if .sn { font-style: italic; }
+#scenes .sbtn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left; background: none; border: 0; color: var(--ink); font: inherit; padding: 4px 6px; cursor: pointer; }
+#scenes .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--muted); flex: none; }
+#scenes .srow.up .dot { background: var(--live); border-color: var(--live); }
+#scenes .go { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 2px 7px; cursor: pointer; }
+#scenes .go.on { color: var(--live); border-color: var(--live); }
+#scenes .sbeat { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--muted); font: 600 12px var(--body); padding: 6px 4px 2px; cursor: pointer; }
+#scenes .cnt { color: var(--live); font-weight: 500; }
+#scenes .slab { color: var(--muted); font: 600 12px var(--body); padding: 8px 4px 2px; }
+#scenes .none { color: var(--muted); font-size: 13px; margin: 4px; }
+#scenes .rename { flex: 1; min-width: 0; font: inherit; padding: 3px 6px; }
+#scenes .snew { display: flex; gap: 4px; margin-top: 8px; }
+#sceneNew { flex: 1; min-width: 0; font: inherit; }
+
+/* Points to land (stage-points.js): the details panel's block, Tonight's lists and the open count on rows and panels. The
+   rows: the box, the words, the two small buttons, the three states. */
+.stgpts ul.pts { list-style: none; padding: 0; margin: 0; }
+.stgpts ul.pts li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
+.stgpts .ptb { min-width: 30px; width: 30px; height: 30px; padding: 0; font: 700 1rem/1 var(--mono); text-align: center; flex: none; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.stgpts .ptb.landed { background: var(--lamp-soft); border-color: var(--lamp); color: var(--lamp); }
+.stgpts .ptb.missed { border-color: var(--bad); color: var(--bad); }
+.stgpts .ptb.overtaken { color: var(--muted); border-style: dashed; }
+.stgpts ul.pts li > span { padding-top: 4px; }
+.stgpts ul.pts .pt-t { cursor: pointer; flex: 1 1 auto; }
+.stgpts ul.pts .ptalt { display: inline-flex; gap: 2px; flex: none; padding-top: 2px; }
+.stgpts ul.pts .ptalt .mini { min-width: 24px; padding: 0 5px; font: .72rem/1.4 var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.stgpts ul.pts .ptalt .mini.on { color: var(--ink); border-color: var(--ink); }
+.stgpts ul.pts li.landed .pt-t { color: var(--muted); text-decoration: line-through; }
+.stgpts ul.pts li.missed .pt-t::after { content: " \00b7  tried, missed: still out there"; color: var(--bad); font-size: .8rem; }
+.stgpts ul.pts li.overtaken .pt-t { color: var(--muted); }
+.stgpts ul.pts li.overtaken .pt-t::after { content: " \00b7  overtaken"; font-size: .8rem; }
+#detail .dpts { margin: 10px 0 4px; padding: 8px 10px; border: 1px solid var(--lamp); border-radius: 8px; background: var(--lamp-soft); }
+#detail .dpts .lab { margin: 0 0 4px; }
+#detail .dpts .dpl { margin: 8px 0 2px; font: 600 12px var(--mono); color: var(--muted); }
+.ptn { font: 600 10px var(--mono); color: var(--lamp); border: 1px solid var(--lamp); border-radius: 999px; padding: 0 5px; margin-left: 6px; white-space: nowrap; flex: none; }
+
+/* ---- the fight in the Stage (stage-fight-host.js; the fight's own look is fight.css, its controls' skin page-base.css) ---- */
+.notes-bar .ndis { border: 0; background: none; color: var(--muted); padding: 0 4px; font-size: 12px; }
+/* the fight's mounts are drawn against the run sheet's body font, as fight.css's rem and em sizes expect */
+:where(#fightHost, #fightPane, #fightTop, #tohitDlg) { font: 15px/1.5 var(--body); }
+/* while it runs the fight takes the middle: the Stage panel, the details and their divider go (all kept as they were,
+   back on Pause or End). The floating Preview (stage-preview.js, opened when a fight starts) shows the players' screen,
+   and the Scenes wing's ■ still takes a panel down (decision 2, off means off) */
+.middle.fighting > .stagetop, .middle.fighting > .split, .middle.fighting > .detail { display: none; }
+#fightHost { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
+#fightHost > #side { flex: 1 1 auto; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+#fightHost > #fightOffer:empty { display: none; }
+#fightHost > #fightOffer { margin: 0 0 6px; }
+.fightoffer { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+/* the GM's split holds where he let go: the order takes what is left (a basis of 0), so a long order never squeezes the
+   panel under the height he gave it */
+#fightHost.actset:not(.beside) .fview .fo { flex: 1 1 0; }
+/* one column of fight (1000 px and under): fight.css lets the order grow; here the fight's box scrolls instead */
+@media (max-width: 1000px) { #fightHost > #side { overflow: auto; } }
+/* the top of the middle: the PCs on no screen, the paused strip, the after box */
+#fightTop:empty { display: none; }
+#fightTop { flex: none; margin: 0 0 8px; display: flex; flex-direction: column; gap: 6px; }
+#fightTop .pstrip { position: static; margin: 0; }
+#fightTop .after { margin: 0; }
+/* the Reference Panel: the fight's name in its header, the Tonight toggle, the cut or the whole beat */
+/* the fight's name wraps, never cut short (fix wave FV, C5: "⚔ Saturday Befo…") */
+.colhead .lab.fightlab { font: 650 14px/1.3 var(--display); letter-spacing: 0; text-transform: none; color: var(--bad); min-width: 0; flex: 1 1 auto; white-space: normal; overflow-wrap: anywhere; }
+#fightPane .rbar { position: sticky; top: -12px; z-index: 3; display: flex; gap: 8px; align-items: center; background: var(--panel); padding: 6px 0; border-bottom: 1px solid var(--line); margin: 0 0 10px; }
+#fightPane .rbar .t { font: 650 .95rem var(--display); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--bad); }
+#fightPane .rbar button { font-size: .8rem; padding: 1px 8px; white-space: nowrap; }
+#fightPane .beatfull { font-size: 14px; }
+#fightPane .beatfull .lab { margin: 10px 0 2px; }
+/* the page's own folds while the middle is under the order's least width (lauto, rauto): never saved; the tab opens the
+   column over the middle (lover, rover), as Wide does */
+.grid3.lauto:not(.lover) { grid-template-columns: 0 minmax(0, 1fr) var(--rw); }
+.grid3.rauto:not(.rover) { grid-template-columns: var(--lw) minmax(0, 1fr) 0; }
+.grid3.lauto.rauto:not(.lover):not(.rover), .grid3.lauto.rfold:not(.lover), .grid3.lfold.rauto:not(.rover) { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.grid3.lauto:not(.lover) .left, .grid3.rauto:not(.rover) .right { padding: 0; border: 0; overflow: hidden; }
+.grid3.lauto:not(.lover) .left > *, .grid3.rauto:not(.rover) .right > * { display: none; }
+.grid3.lauto:not(.lover) #lunfold, .grid3.rauto:not(.rover) #runfold { display: grid; place-items: center; position: absolute; top: 12px; z-index: 25; width: 30px; height: 40px; margin: 0; padding: 0; font-size: 18px; border: 1px solid var(--lamp); background: var(--panel); color: var(--lamp); box-shadow: 0 4px 14px #0004; }
+.grid3.lauto:not(.lover) #lunfold { left: 0; border-left: 0; border-radius: 0 8px 8px 0; }
+.grid3.rauto:not(.rover) #runfold { right: 0; border-right: 0; border-radius: 8px 0 0 8px; }
+.grid3.lauto:not(.lover) .middle { padding-left: 40px; }
+.grid3.rauto:not(.rover) .middle { padding-right: 40px; }
+.grid3.lover .left { position: absolute; left: 0; top: 0; bottom: 0; width: var(--lw); z-index: 20; box-shadow: 20px 0 40px #0005; }
+.grid3.rover .right { position: absolute; right: 0; top: 0; bottom: 0; width: var(--rw); z-index: 20; box-shadow: -20px 0 40px #0005; }
+.grid3.lauto.lover { grid-template-columns: 0 minmax(0, 1fr) var(--rw); }
+.grid3.rauto.rover { grid-template-columns: var(--lw) minmax(0, 1fr) 0; }
+.grid3.lauto.lover.rauto, .grid3.lauto.lover.rfold, .grid3.rauto.rover.lfold { grid-template-columns: 0 minmax(0, 1fr) 0; }
+/* a column over the middle leaves the grid's flow: the others keep their own tracks */
+@media (min-width: 761px) {
+  .grid3 > .left { grid-column: 1; grid-row: 1; }
+  .grid3 > .middle { grid-column: 2; grid-row: 1; }
+  .grid3 > .right { grid-column: 3; grid-row: 1; }
+}
+
+/* == screen == the players' real screen, scaled (stage-screen.js), and the GM's controls over each panel (the prototype's
+   tiles: P1 stage.css 44-63, 153-170) */
+.scrbox { position: relative; overflow: hidden; border-radius: 8px; border: 1px solid var(--line); background: #0d1117; flex: none; }
+.scrbox iframe { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; border: 0; transform-origin: 0 0; pointer-events: none; }
+.gml { position: absolute; inset: 0; }
+.gml .gt { position: absolute; overflow: hidden; cursor: pointer; color: #fff; font-size: 13px; }
+.gml .gt:hover { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--lamp) 60%, transparent); }
+.gml .head { position: absolute; inset: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px; background: linear-gradient(#000c, #0000); z-index: 2; }
+.gml .nm { flex: 1; min-width: 0; font: 700 15px var(--display); text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: text; }
+.gml .nmin { flex: 1; min-width: 80px; font: 700 15px var(--display); background: #000a; color: #fff; border: 1px solid var(--lamp); border-radius: 4px; padding: 1px 4px; }
+/* the players' screen already prints each panel's name along its bottom, and its PC faces sit top left: the GM's head
+   keeps to the top right (its name, small and still a click to rename, then badges and pills), clear of the faces */
+.gml .head { justify-content: flex-end; background: none; }
+.gml .head .nm { flex: 0 1 auto; max-width: 40%; font-size: 13px; background: #000a; border-radius: 4px; padding: 1px 6px; }
+.gml .head .badge, .gml .head .pill { box-shadow: 0 1px 4px #000a; }
+.gml .badge { font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .06em; background: var(--lamp); color: #1a1208; border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
+.gml .badge.fgt { background: var(--live); color: #fff; }
+.gml .ptn { font: 600 11px var(--mono); color: #1a1208; background: #e9b27f; border-radius: 4px; padding: 1px 5px; }
+.gml .head .pill { padding: 3px 8px; font-size: 12px; background: #000a; color: #fff; border: 1px solid #fff4; border-radius: 6px; cursor: pointer; }
+.gml .head .pill.primary { background: var(--lamp); border-color: var(--lamp); color: #1a1208; font-weight: 600; }
+.gml .head .pill:disabled { opacity: .45; cursor: not-allowed; }
+.gml .noplace { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 12px; text-align: center; color: #e7e3da; font: 600 clamp(16px, 4vw, 34px) var(--display); text-shadow: 0 2px 6px #000; pointer-events: none; }
+/* the faces' controls over the players' own faces: on the selected panel, and on any other while the pointer is on it,
+   so a panel left alone shows exactly what the players see */
+.gml .noplace small { display: block; font: 500 12px var(--body); color: var(--muted); text-shadow: none; margin-top: 4px; }
+.gml .faces { position: absolute; inset: 0; display: none; pointer-events: none; z-index: 3; }
+.gml .gt.sel .faces, .gml .gt:hover .faces, .gml .gt:focus-within .faces { display: block; }
+.gml .faces:empty { display: none !important; }
+/* the GM's buttons on one of the players' own faces: the box is the face as the frame draws it, scaled; no picture here */
+.gml .gface { position: absolute; }
+.gml .gface .x, .gml .gface .sh { position: absolute; top: -3px; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #0006; color: #fff; font-size: 11px; line-height: 16px; padding: 0; cursor: pointer; pointer-events: auto; box-shadow: 0 1px 3px #000a; }
+.gml .gface .x { right: -3px; background: var(--bad, #a63a32); }
+.gml .gface .sh { left: -3px; background: #000b; }
+.gml .gface .sh.on { background: var(--live); }
+.gml .gface .sh:disabled { opacity: .35; cursor: not-allowed; }
+.gml .pack { position: absolute; top: 56px; right: 8px; bottom: 8px; width: 46px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overflow-x: hidden; z-index: 2; }
+.gml .pk { position: relative; flex: none; }
+.gml .pkb { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 2px; background: #000c; border: 1px solid #fff4; color: #fff; border-radius: 8px; cursor: pointer; text-decoration: none; }
+.gml .pkb img { width: 36px; height: 36px; object-fit: cover; border-radius: 5px; }
+.gml .pkb .doc { font-size: 20px; }
+.gml .pkx { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: #c33; color: #fff; font-size: 12px; line-height: 18px; padding: 0; cursor: pointer; display: none; }
+.gml .pk:hover .pkx, .gml .pk:focus-within .pkx { display: block; }
+.gml .brow { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gml .planned { max-width: 100%; font: inherit; font-size: 12px; background: #000c; color: #fff; border: 1px solid var(--lamp); border-radius: 6px; padding: 2px 4px; }
+.gmnew[hidden] { display: none; }
+.gmnew .gnew { width: 100%; padding: 6px; background: var(--panel); border: 2px dashed var(--line); border-radius: 8px; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.gmnew .gnew:hover { color: var(--ink); border-color: var(--lamp); }
+#screen { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+
+/* == look == (the rework's look lane: the prototype's dark stage palette, the light/dark toggle) */
+.middle { background: var(--stage); }
+.pill, .fold { background: var(--raise); }
+.top .theme { min-width: 30px; padding: 4px 8px; }
+/* the fight's start notice names everyone in it (P2): a long list wraps, and the bar holds at most a fifth of the window
+   (it scrolls past that); stage-main.js measures it into --noteh and the columns and Read shrink by it */
+.notes-bar { max-height: 20vh; overflow: auto; }
+.notes-bar p { overflow-wrap: anywhere; }
+@media (min-width: 761px) {
+  .grid3 { height: calc(100vh - var(--toph) - var(--noteh, 0px)); }
+  .read { height: calc(100vh - var(--toph) - var(--noteh, 0px)); }
+  .toc { max-height: calc(100vh - var(--toph) - var(--noteh, 0px)); }
+}
+/* == overlay == */
+/* the picture up over everything, drawn over the middle column as in the approved prototype (stage-overlay.js #ov) */
+.middle { position: relative; }
+#ov .overlay { position: absolute; inset: 0; background: #000d; display: grid; place-items: center; z-index: 15; cursor: pointer; }
+#ov .overlay img { max-height: 80%; max-width: 88%; border-radius: 10px; }
+#ov .overlay .bar { position: absolute; top: 10px; right: 10px; display: flex; gap: 8px; align-items: center; }
+#ov .overlay .cap { position: absolute; bottom: 14px; font: 700 20px var(--display); color: #fff; }
+#ov .overlay .ovbad { color: var(--bad); font-size: 12px; }
+#ov .overlay .live { color: #ddd; }
+#ov .overlay .pill.primary { background: var(--lamp); border-color: var(--lamp); color: #1a1208; font-weight: 600; }
+/* == wings == */
+/* the note bar: the box, and beside it the last note filed (the prototype's "Last: <text>") */
+#noteBar { display: flex; align-items: center; gap: 10px; }
+#noteBar #noteIn { flex: 0 1 360px; width: auto; min-width: 160px; }
+#noteBar .last { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* == map == */
+/* the Map mode (stage-map.js): the map's frame fills the page under the top bar, as Read does */
+.mode .pill + .pill { border-left: 0; }
+.mapview { height: calc(100vh - var(--toph) - var(--noteh, 0px)); position: relative; background: #000; }
+.mapview[hidden] { display: none; }
+.mapview iframe { display: block; width: 100%; height: 100%; border: 0; }
+.mapbar { display: inline-flex; gap: 8px; align-items: center; margin-left: 8px; }
+.mapbar[hidden] { display: none; }
+.mapbar .live { color: var(--live); }
+.mapbar .pill.primary { background: var(--lamp); border-color: var(--lamp); color: #1a1208; font-weight: 600; }
+.mapbar .pill.on { border-color: var(--live); color: var(--live); }
+.stagetop { position: relative; }
+.stagetop > .maplive { position: absolute; top: 0; right: 0; z-index: 2; font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--live); }
+.stagetop > .maplive[hidden] { display: none; }
+.stagetop > .maplive .lk { background: none; border: 0; padding: 0; font: inherit; color: var(--lamp); cursor: pointer; text-decoration: underline; }

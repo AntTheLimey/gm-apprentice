@@ -112,6 +112,8 @@ OWN_FOLDER_TYPES = {"adventure-brief": "Adventures"}
 CANON_STATUS_VALUES = {"DRAFT", "AUTHORITATIVE", "SUPERSEDED", "STUB"}
 SESSION_STATUS = set(SESSION_NOT_YET_RUN | SESSION_PLAYED)
 SCENE_STATUS = ("planned", "paused", "played", "dropped")
+# Whether a scene was prepared ahead or made during play.
+SCENE_MADE_AT = ("prep", "table")
 CHAPTER_STATUS: tuple[str, ...] = tuple(_ontology()["chapter_status"]["values"])
 NPC_STATUS = {"alive", "dead", "missing", "unknown"}
 PC_STATUS = frozenset(NPC_STATUS | {"retired"})
@@ -142,7 +144,8 @@ PROP_SHOW_SEALED = frozenset({"titles", "none"})
 CHECKED_VALUES: dict[str, dict[str, frozenset[str]]] = {
     "*": {"canon_status": frozenset(CANON_STATUS_VALUES)},
     "session": {"status": frozenset(SESSION_NOT_YET_RUN | SESSION_PLAYED)},
-    "scene": {"status": frozenset(SCENE_STATUS)},
+    "scene": {"status": frozenset(SCENE_STATUS),
+              "made_at": frozenset(SCENE_MADE_AT)},
     "chapter": {"status": frozenset(CHAPTER_STATUS)},
     "npc": {"status": frozenset(NPC_STATUS)},
     "pc": {"status": PC_STATUS},

@@ -98,15 +98,26 @@ const BEAT_BLOCKS = ['situation', 'startsIt', 'readAloud', 'complications', 'gmN
 function present(model, { index }) {
   const m = structuredClone(model);
   addHtml(m.brief, Object.keys(m.brief || {}), index, false);
-  for (const b of m.beats || []) {
+  // a beat, and a carried-over scene's note read as one (One run sheet, Task 5), alike
+  const beatHtml = (b) => {
     addHtml(b, BEAT_BLOCKS, index, false);
-    for (const s of b.spots || []) addHtml(s, ['md'], index, false);
+    for (const s of b.spots || []) {
+      addHtml(s, ['md'], index, false);
+      for (const p of s.points || []) addHtml(p, ['text'], index, true);
+    }
     for (const p of b.points || []) addHtml(p, ['text'], index, true);
     for (const x of b.ifs || []) addHtml(x, ['do', 'then'], index, true);
     for (const t of b.treasure || []) addHtml(t, ['text'], index, true);
     for (const w of b.who || []) addHtml(w, ['wants', 'playAs'], index, true);
     for (const a of b.arrivals || []) addHtml(a, ['text'], index, true);
     for (const f of b.foes || []) addFoeHtml(f, index);
+  };
+  for (const b of m.beats || []) beatHtml(b);
+  for (const sc of m.scenes || []) if (sc.noteBeat) beatHtml(sc.noteBeat);
+  // a scene's treasure (One run sheet, Task 5), links as links on its details
+  for (const sc of m.scenes || []) {
+    for (const t of sc.treasure || []) addHtml(t, ['text'], index, true);
+    for (const h of sc.hoards || []) for (const t of h.items || []) addHtml(t, ['text'], index, true);
   }
   for (const p of m.prep || []) addHtml(p, ['md'], index, false);
   if (typeof m.threads === 'string') m.threadsHtml = toHtml(m.threads, index);
@@ -127,11 +138,14 @@ function present(model, { index }) {
     // the In-game date and the Clocks, as the record wrote them, links as links (Task 11b, F5 and F9)
     if (r.world && typeof r.world.date === 'string' && r.world.date) r.world.dateHtml = r.world.date.split('\n').map((t) => toHtml(t, index, { inline: true })).join('<br>');
     if (r.world && Array.isArray(r.world.clocks)) r.world.clocksHtml = r.world.clocks.map((t) => toHtml(t, index, { inline: true }));
+    // the Active threats too (fix wave FV, S2: the Stage's Tonight showed `[[X|Y]]` and `**` raw)
+    if (r.world && Array.isArray(r.world.threats)) r.world.threatsHtml = r.world.threats.map((t) => toHtml(t, index, { inline: true }));
     const cu = r.comingUp || {};
     addHtml(cu, ['handoff'], index, false);
     if (Array.isArray(cu.intentions)) cu.intentionsHtml = cu.intentions.map((t) => toHtml(t, index, { inline: true }));
     if (cu.lead) {
       addHtml(cu.lead, ['md'], index, false);
+      if (typeof cu.lead.title === 'string') cu.lead.titleHtml = toHtml(cu.lead.title, index, { inline: true });
       if (Array.isArray(cu.lead.schedule)) cu.lead.scheduleHtml = cu.lead.schedule.map((t) => toHtml(t, index, { inline: true }));
     }
     for (const c of r.cards || []) for (const it of c.items || []) addHtml(it, ['md'], index, true);

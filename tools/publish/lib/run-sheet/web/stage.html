@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run sheet</title>
+<!-- page-base.css first (the tokens and the fight's generic rules, scoped to .rsbase), then the Stage's own, then the fight's -->
+<link rel="stylesheet" href="/web/page-base.css">
+<link rel="stylesheet" href="/web/stage.css">
+<link rel="stylesheet" href="/web/fight.css">
+<link rel="stylesheet" href="/tohit/tohit.css">
+<!-- the look, dark unless the GM chose light: before the page paints -->
+<script src="/web/stage-theme.js"></script>
+</head>
+<body>
+<header class="top" id="top">
+  <h1 class="t" id="ttl">Run sheet</h1>
+  <span class="sp"></span>
+  <span class="tools" id="topTools"><span class="mode" role="group" aria-label="Mode"><button type="button" class="pill on" id="mStage" aria-pressed="true">Stage</button><button type="button" class="pill" id="mRead" aria-pressed="false">Read</button></span><button type="button" class="pill" id="previewBtn" aria-pressed="false" title="A live copy of the players' screen, floating over the page">Preview</button></span>
+  <span class="mount" id="endTop"></span>
+  <a class="pill" href="/players" target="_blank" rel="noopener">Players' screen ↗</a>
+  <button type="button" class="pill theme" id="themeBtn" aria-pressed="false" title="Light look" aria-label="Switch to the light look">☀</button>
+  <div id="stage-door"></div>
+  <span class="saved" id="saved" role="status" aria-live="polite">Saved</span>
+</header>
+<div class="notes-bar" id="notices" role="status" aria-live="polite"></div>
+<div class="grid3" id="grid">
+  <aside class="col left" id="left" aria-label="Wings">
+    <div class="colhead"><span class="lab">Wings</span><button type="button" class="fold" id="lfold" title="Fold the Wings" aria-label="Fold the Wings">⟨</button></div>
+    <details class="sec" data-sec="find" open><summary class="lab">Find</summary><div class="mount" id="find"></div></details>
+    <details class="sec" data-sec="pins" open><summary class="lab">Pinned</summary><div class="mount" id="pins"></div></details>
+    <details class="sec" data-sec="scenes" open><summary class="lab">Scenes</summary><div class="mount" id="scenes"></div></details>
+    <details class="sec" data-sec="handouts" open><summary class="lab">Maps and handouts</summary><div class="mount" id="handouts"></div></details>
+    <details class="sec" data-sec="crew" open><summary class="lab">The crew</summary><div class="mount" id="crew"></div></details>
+    <details class="sec" data-sec="threads" open><summary class="lab" id="threadsSum">Threads</summary><div class="mount" id="threads"></div></details>
+    <div class="vgrip" id="lgrip" data-side="l" role="separator" aria-orientation="vertical" aria-label="Drag to widen the Wings" title="Drag to widen"></div>
+  </aside>
+  <main class="middle" id="middle">
+    <!-- the fight's top: the PCs in the fight on no screen, the paused strip, the after-the-fight box (stage-fight-host.js) -->
+    <div class="mount rsbase" id="fightTop"></div>
+    <div class="stagetop" id="stageTop">
+      <div class="live"><span class="dot"></span>Live: what the players see</div>
+      <!-- the players' screen, live or as it will be once the chosen scene goes up (stage-screen.js) -->
+      <div class="mount" id="screen"></div>
+    </div>
+    <div class="split" id="split" role="separator" aria-orientation="horizontal" aria-label="Drag to share the room between the panels and the details" title="Drag to resize"></div>
+    <div class="detail mount" id="detail"></div>
+    <!-- the fight's mount: gm-fight.js draws #side (the order and the acting panel). `app part-side` is a CSS adapter: it
+         lets fight.css keep its selectors (.app.part-side.beside .fview, .app.actset ...). `rsbase` scopes
+         page-base.css's controls' skin to the fight. -->
+    <div class="fhost app part-side rsbase" id="fightHost" hidden><div class="mount" id="fightOffer"></div><aside class="side part" id="side" aria-label="The fight"></aside></div>
+    <div class="notebar mount" id="noteBar"></div>
+  </main>
+  <aside class="col right" id="right" aria-label="Reference Panel">
+    <div class="vgrip" id="rgrip" data-side="r" role="separator" aria-orientation="vertical" aria-label="Drag to widen the Reference Panel" title="Drag to widen"></div>
+    <div class="colhead"><span class="lab" id="rlab">Tonight</span><button type="button" class="pill sm" id="rTonight" hidden aria-pressed="false">Tonight</button><span class="sp"></span><button type="button" class="pill sm" id="rwide" title="Spread over the middle while you read">⟨ Wide</button><button type="button" class="fold" id="rfold" title="Fold this column" aria-label="Fold the Reference Panel">⟩</button></div>
+    <div class="mount rsbase" id="fightPane" hidden></div>
+    <div class="mount" id="cards"></div>
+  </aside>
+  <button type="button" class="unfold l" id="lunfold" title="Open the Wings" aria-label="Open the Wings">⟩</button>
+  <button type="button" class="unfold r" id="runfold" title="Open the Reference Panel" aria-label="Open the Reference Panel">⟨</button>
+</div>
+<dialog class="thdlg rsbase" id="tohitDlg" aria-label="To-hit calculator"></dialog>
+<script src="/web/coc-math.js"></script>
+<script src="/web/fight-math.js"></script>
+<script src="/web/record-rank.js"></script>
+<script src="/web/threads.js"></script>
+<script src="/web/gurps-math.js"></script>
+<script src="/web/fight.js"></script>
+<script src="/web/show.js"></script>
+<script src="/web/stage-state.js"></script>
+<script src="/web/state.js"></script>
+<script src="/web/side-colours.js"></script>
+<script src="/web/page-common.js"></script>
+<script src="/web/redraw.js"></script>
+<script src="/web/fight-frame.js"></script>
+<script src="/web/stage-layout.js"></script>
+<script src="/web/stage-main.js"></script>
+<!-- the fight: the adapter defines window.RunSheetPage before gm-fight.js reads it, once, as it loads -->
+<script src="/players/status-icons.js"></script>
+<script src="/web/stage-fight-host.js"></script>
+<script src="/web/gm-fight.js"></script>
+<script src="/tohit/gurps-tohit.js"></script>
+<script src="/web/gm-tohit.js"></script>
+<script src="/web/stage-points.js"></script>
+<script src="/web/stage-preview.js"></script>
+<script src="/web/stage-read.js"></script>
+<script src="/web/stage-door.js"></script>
+<script src="/web/stage-scenes.js"></script>
+<script src="/web/stage-details.js"></script>
+<script src="/players/render.js"></script>
+<script src="/web/stage-screen.js"></script>
+<script src="/web/stage-crew.js"></script>
+<script src="/web/stage-fight.js"></script>
+<script src="/web/stage-find.js"></script>
+<script src="/web/stage-tonight.js"></script>
+<script src="/web/stage-end.js"></script>
+<script src="/web/stage-threads.js"></script>
+<!-- Show over everything: the ⤢ on every picture and the live strip's line; last, so it paints after the others draw -->
+<script src="/web/stage-overlay.js"></script>
+<!-- the Map: a third mode on the switch, only when the vault names a map -->
+<script src="/web/stage-map.js"></script>
+</body>
+</html>

@@ -13,12 +13,17 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflow: hidden; }
-#screen { height: 100vh; padding: 12px; }
+#screen { height: 100dvh; padding: 12px; }
 
 .mon { height: 100%; display: grid; gap: 10px; grid-auto-rows: minmax(0, 1fr);
   --face: 88px; --name: 20px; }
 .mon.none { display: flex; align-items: center; justify-content: center; }
 .empty { font: 600 48px var(--display); color: var(--soft); text-align: center; }
+/* nothing up, with the campaign's picture: the picture full-bleed, the name over a dark foot so it reads on any picture */
+.mon.none.cover { position: relative; margin: -12px; height: calc(100% + 24px); overflow: hidden; align-items: flex-end; justify-content: flex-start; }
+.mon.none.cover .cov { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mon.none.cover::after { content: ""; position: absolute; inset: 45% 0 0; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, .85)); }
+.mon.none.cover .empty { position: relative; z-index: 1; padding: 0 64px 56px; font-size: 72px; color: #fff; text-align: left; text-shadow: 0 2px 12px rgba(0, 0, 0, .8); }
 .mon.n1 { --face: 200px; --name: 36px; grid-template-columns: minmax(0, 1fr); }
 .mon.n2 { --face: 170px; --name: 30px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mon.n4 { --face: 132px; --name: 25px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -42,7 +47,7 @@ body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflo
 .ph::before { content: ""; position: absolute; left: 33%; top: 16%; width: 34%; height: 34%; border-radius: 50%; background: #55627a; }
 .ph::after { content: ""; position: absolute; left: 17%; top: 54%; width: 66%; height: 60%; border-radius: 50% 50% 0 0; background: #55627a; }
 .nm { display: block; width: 100%; margin-top: 4px; padding: 2px 4px; text-align: center; font: 650 var(--name)/1.15 var(--display);
-  color: #fff; background: rgba(0, 0, 0, .8); border-radius: 6px; overflow-wrap: break-word; }
+  color: #fff; background: rgba(0, 0, 0, .8); border-radius: 6px; overflow-wrap: break-word; hyphens: auto; }
 .cap { padding: 6px 10px; border-radius: 6px; background: rgba(0, 0, 0, .8); color: #fff; font: 650 calc(var(--name) * 1.15)/1.15 var(--display); }
 
 .tile .face.mono { display: grid; place-items: center; font: 700 calc(var(--face) * .34)/1 var(--display); color: #d8e0ea;
@@ -125,3 +130,26 @@ body.offline .conn { display: block; }
 .ord .chip.st.ic { display: inline-flex; align-items: center; gap: .08em; padding: 0; border: 0; color: var(--k); font-size: 1.9em; letter-spacing: 0; }
 .ord .chip.st.ic svg { width: 1em; height: 1em; display: block; flex: none; }
 .ord .chip.st.ic[data-v]::after { content: attr(data-v); content: attr(data-v) / ""; }   /* drawn, not read twice */
+
+/* End of night's reminder (spec 5.7): a card over the panels, readable across the room */
+#screen { position: relative; }
+.remind { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; max-width: min(1100px, 86vw);
+  max-height: 86dvh; overflow: auto; padding: 28px 40px; border-radius: 14px; background: rgba(13, 17, 23, .94);
+  border: 2px solid var(--lamp); box-shadow: 0 12px 48px rgba(0, 0, 0, .6); }
+.remind .rh { margin: 0 0 12px; font: 600 44px/1.2 var(--display); color: var(--lamp); }
+.remind ul { margin: 0; padding-left: 1.2em; font-size: 30px; line-height: 1.35; }
+.remind li + li { margin-top: 8px; }
+
+/* Show over everything (the overlay, as the Stage prototype draws it): one picture over every panel until the GM takes it
+   down, at its own shape, its caption at the foot. Over the reminder too. */
+.ovl { position: fixed; inset: 0; z-index: 50; background: #000e; display: grid; place-items: center; animation: ovin .25s ease-out; }
+.ovl img { max-width: 92vw; max-height: 86vh; border-radius: 12px; box-shadow: 0 20px 80px #000; }
+.ovl .ovc { position: absolute; bottom: 2vh; left: 0; right: 0; text-align: center; font-size: 28px; color: #fff; text-shadow: 0 2px 6px #000; }
+@keyframes ovin { from { opacity: 0; } to { opacity: 1; } }
+/* == map == */
+/* the Map over everything (the GM's Show the players, vault.run_sheet.map): the players' copy, full screen; a picture shown
+   over everything still goes over it, and "Not connected" stays in sight */
+.mapup { position: fixed; inset: 0; z-index: 40; background: #000; }
+.mapup[hidden] { display: none; }
+.mapup iframe { display: block; width: 100%; height: 100%; border: 0; }
+body.offline .conn { z-index: 60; }

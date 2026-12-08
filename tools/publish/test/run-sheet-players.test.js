@@ -11,6 +11,8 @@ const { readRunSheet } = require('../lib/run-sheet/read');
 const RS = require('../lib/run-sheet/web/state');
 const M = require('../lib/run-sheet/web/fight-math');
 const { forPlayers } = require('../lib/run-sheet/players');
+const { keeperPictures } = require('../lib/run-sheet/keeper-pictures');
+const { buildIndex } = require('../lib/run-sheet/notes');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
 const PLAN = 'Chapters/Chapter 1/Sessions/Session 03/Session 03 - Next - Plan.md';
@@ -85,18 +87,123 @@ describe('the players\' view', () => {
   });
 
   // #951: a picture the model offers goes behind a panel with nobody placed, with no caption; one it does not offer, never
-  it('a picture the model offers is a backdrop, uncaptioned; one it does not offer shows nothing', () => {
+  it('a picture the model offers is a backdrop, uncaptioned; a Keeper plate shows nothing', () => {
     const pic = '_attachments/scenes/camp-player.jpg';
     const m = { ...model, showablePics: [pic] };
     const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note: pic }, '2026-11-20T19:00:00.000Z');
     const ids = [];
-    const v = forPlayers(m, s, { picId: (p) => { ids.push(p); return 'id1'; } });
+    const v = forPlayers(m, s, { picId: (p) => { ids.push(p); return 'id1'; }, keeper: { has: () => false } });
     assert.equal(v.panels.length, 1);
     assert.equal(v.panels[0].backdrop, '/players/pic/id1');
     assert.equal(v.panels[0].caption, null);
     assert.ok(ids.includes(pic));
     const keeper = RS.reduce(s, { id: 'p2', type: 'backdrop', group: FIGHT.key, note: '_attachments/scenes/camp-keeper.jpg' }, '2026-11-20T19:01:00.000Z');
-    assert.equal(forPlayers(m, keeper, { picId: () => 'id2' }).panels[0].backdrop, null);
+    assert.equal(forPlayers(m, keeper, { picId: () => 'id2', keeper: { has: (p) => p === '_attachments/scenes/camp-keeper.jpg' } }).panels[0].backdrop, null);
+  });
+
+  // Task 8 (Stage): the GM's hand-picked pictures, the Keeper's plates, the sizes
+  describe('picked pictures and the Keeper', () => {
+    const keeper = keeperPictures({ notes: buildIndex(FIXTURE), shown: model.showableMaps });
+    const back = (note, m = model, k = keeper) => {
+      const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note }, '2026-11-20T19:00:00.000Z');
+      return forPlayers(m, s, { picId, keeper: k }).panels[0];
+    };
+    it('a hand-picked player picture shows as overlay and backdrop', () => {
+      const p = back('_attachments/gate-map.png');
+      assert.deepEqual([p.backdrop, p.caption], [pic('_attachments/gate-map.png'), null]);
+      const q = back('_attachments/ada.png', { ...model, showablePics: [] });
+      assert.equal(q.backdrop, pic('_attachments/ada.png'), 'not on the offered list: still the GM\'s pick');
+      assert.ok(keeper.has('_attachments/gate-gm-secret.png'));
+      assert.ok(!keeper.has('_attachments/gate-map.png'), 'the players\' map shows its plate');
+    });
+    it('a Keeper plate is refused as overlay and as backdrop', () => {
+      const secret = '_attachments/gate-gm-secret.png';
+      for (const m of [model, { ...model, showablePics: [secret] }]) {
+        const p = back(secret, m);
+        assert.equal(p.backdrop, null);
+        assert.ok(!JSON.stringify(p).includes(picId(secret)));
+      }
+    });
+    it('the player half of a map pair shows, the Keeper half does not', () => {
+      assert.equal(back('_attachments/gate-map.png').backdrop, pic('_attachments/gate-map.png'));
+      assert.equal(back('_attachments/gate-gm-secret.png').backdrop, null);
+    });
+    it('with no keeper set at all, no picked picture goes up', () => {
+      const s = RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note: '_attachments/gate-map.png' }, '2026-11-20T19:00:00.000Z');
+      assert.equal(forPlayers(model, s, { picId }).panels[0].backdrop, null);
+    });
+    it('a picture only Keeper notes embed is refused as a backdrop; reverse cases show', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-keeper-'));
+      made.push(dir);
+      fs.mkdirSync(path.join(dir, '_attachments'));
+      const write = (rel, text) => { fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+      for (const n of ['ref-only', 'npc-only', 'both', 'scene-only']) fs.writeFileSync(path.join(dir, '_attachments', `${n}.png`), 'x');
+      write('Notes/Ref.md', '---\ntype: reference\n---\n\n![[ref-only.png]] ![[both.png]]\n');
+      write('NPCs/Villain.md', '---\ntype: npc\nwithheld: true\n---\n\n![[npc-only.png]]\n');
+      write('Locations/Docks.md', '---\ntype: location\n---\n\n![[both.png]]\n');
+      write('Scenes/S.md', '---\ntype: scene\npublished: false\n---\n\n![[scene-only.png]]\n');
+      const k = keeperPictures({ notes: buildIndex(dir), shown: [] });
+      for (const n of ['ref-only', 'npc-only']) {
+        const p = back(`_attachments/${n}.png`, model, k);
+        assert.deepEqual([p.backdrop, p.caption], [null, null], n);
+        assert.ok(!JSON.stringify(p).includes(picId(`_attachments/${n}.png`)), n);
+      }
+      for (const n of ['both', 'scene-only']) assert.equal(back(`_attachments/${n}.png`, model, k).backdrop, pic(`_attachments/${n}.png`), n);
+    });
+    it('a Plan-only picture shows when the model offers it, and is refused when it does not', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-offered-'));
+      made.push(dir);
+      fs.mkdirSync(path.join(dir, '_attachments'));
+      fs.mkdirSync(path.join(dir, 'Plans'));
+      for (const n of ['offered', 'plain']) fs.writeFileSync(path.join(dir, '_attachments', `${n}.png`), 'x');
+      fs.writeFileSync(path.join(dir, 'Plans', 'P.md'), '---\ntype: plan\n---\n\n![[offered.png]] ![[plain.png]]\n');
+      const idx = buildIndex(dir);
+      const k = keeperPictures({ notes: idx, shown: [], offered: ['_attachments/offered.png'] });
+      assert.equal(back('_attachments/offered.png', { ...model, showablePics: ['_attachments/offered.png'] }, k).backdrop, pic('_attachments/offered.png'));
+      assert.equal(back('_attachments/plain.png', model, k).backdrop, null);
+    });
+    it('a withheld NPC\'s portrait named as a backdrop is refused; a withheld place\'s still shows', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-withheld-'));
+      made.push(dir);
+      fs.mkdirSync(path.join(dir, '_attachments'));
+      fs.mkdirSync(path.join(dir, 'NPCs'));
+      fs.mkdirSync(path.join(dir, 'Locations'));
+      for (const n of ['npc', 'place']) fs.writeFileSync(path.join(dir, '_attachments', `${n}.png`), 'x');
+      fs.writeFileSync(path.join(dir, 'NPCs', 'N.md'), '---\ntype: npc\nwithheld: true\nportrait: npc.png\n---\n\nHim.\n');
+      fs.writeFileSync(path.join(dir, 'Locations', 'L.md'), '---\ntype: location\nwithheld: true\nportrait: place.png\n---\n\nIt.\n');
+      const k = keeperPictures({ notes: buildIndex(dir), shown: [] });
+      assert.equal(back('_attachments/npc.png', model, k).backdrop, null);
+      assert.equal(back('_attachments/place.png', model, k).backdrop, pic('_attachments/place.png'));
+    });
+    it('every spelling of a picture path is one identity: ./, .., a missing file', () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-canon-'));
+      made.push(dir);
+      fs.mkdirSync(path.join(dir, 'Pictures'));
+      fs.mkdirSync(path.join(dir, 'Notes'));
+      fs.writeFileSync(path.join(dir, 'Pictures', 'plate.png'), 'x');
+      fs.writeFileSync(path.join(dir, 'Pictures', 'free.png'), 'x');
+      fs.writeFileSync(path.join(dir, 'Notes', 'Ref.md'), '---\ntype: reference\n---\n\n![[Pictures/plate.png]]\n');
+      const idx = buildIndex(dir);
+      const k = keeperPictures({ notes: idx, shown: [] });
+      const s = (note) => RS.reduce(RS.emptyState({ stateId: 's', session: 'x', plan: PLAN }), { id: 'p1', type: 'backdrop', group: FIGHT.key, note }, '2026-11-20T19:00:00.000Z');
+      const got = (note) => forPlayers(model, s(note), { picId, keeper: k, picture: (p) => idx.picture(p) }).panels[0].backdrop;
+      assert.equal(got('Pictures/plate.png'), null);
+      assert.equal(got('./Pictures/plate.png'), null, 'the ./ spelling is the same file');
+      assert.equal(got('Pictures/../Pictures/plate.png'), null);
+      assert.equal(got('../outside.png'), null, 'an escape');
+      assert.equal(got('Pictures/missing.png'), null, 'a missing file');
+      assert.equal(got('./Pictures/free.png'), pic('Pictures/free.png'), 'the free picture shows, as its one identity');
+    });
+    it('_meta pictures are refused', () => {
+      assert.equal(back('_meta/site/banner.png').backdrop, null);
+      assert.equal(back('Notes/_Meta/x.jpg').backdrop, null);
+    });
+    it('a withheld place\'s portrait still shows as a backdrop when the GM puts it up, caption hidden', () => {
+      const m = clone(model);
+      m.notes[GATE].withheld = true;
+      const p = back(GATE, m);
+      assert.deepEqual([p.backdrop, p.caption], [pic(m.notes[GATE].portrait), null]);
+    });
   });
 
   // #897 b: GURPS and CoC roll no initiative; the heading before round 1 is the system's own
@@ -405,14 +512,20 @@ describe('the players\' view', () => {
     assert.equal(view(s, m).panels[0].pcs[0].name, 'Adelaide');
   });
 
-  it('a name never falls back to the file\'s stem', () => {
+  // Cold drive D1 changed this on purpose: a note with no name of its own goes up by its file's name as words, as the
+  // player site titles it (Freddy's and Six's PC notes have no `name:` and no heading). Only a disguise keeps it back.
+  it('a name with none of its own falls back to the file\'s name as words; a disguise\'s never does', () => {
     const m = reread(QUIET, (t) => t.replace(/name: Quiet Dead\r?\n/, ''));
     const m2 = reread(GATE, (t) => t.replace(/name: The Gate\r?\n/, ''));
     let s = move(fresh(), BEN, FIGHT);
     s = act(s, { type: 'show', group: FIGHT.key, note: QUIET, on: true });
-    assert.equal(view(s, m).panels[0].people[0].name, 'a stranger');
-    assert.equal(view(s, m2).panels[0].caption, null);
-    assert.ok(!JSON.stringify(view(s, m)).includes('Quiet'));
+    assert.equal(view(s, m).panels[0].people[0].name, 'Quiet Dead');
+    assert.equal(view(s, m2).panels[0].caption, null, 'a place goes up by a name of its own only, as before');
+    for (const secret of ['gm_aliases: [Quiet Dead]', 'unmasked_name: Lord Quiet', 'unmasked_portrait: quiet-face.png']) {
+      const d = reread(QUIET, (t) => t.replace(/name: Quiet Dead\r?\n/, `${secret}\n`));
+      assert.equal(view(s, d).panels[0].people[0].name, 'a stranger', secret);
+      assert.ok(!JSON.stringify(view(s, d)).includes('Quiet'), secret);
+    }
   });
 
   it('both fighting panels show the order; the third does not', () => {
@@ -570,9 +683,17 @@ describe('the players\' GURPS turn-order table (#897 b)', () => {
     assert.deepStrictEqual(six.flags.map((f) => f.text), ['Reeling', 'Tired']);
     assert.strictEqual(six.cols[3].was, 5, 'Move halved from its encumbered 5');
   });
-  it('a foe: Unhurt, Hurt, Reeling under a third, Down; never a number; hidden goes by its word', () => {
+  // Sol final review: GURPS's own down rule (B419): 0 HP is HT to stay conscious each turn, so a foe there is Reeling
+  // until it fails (Unconscious) or is Out; it was Down at 0 HP before
+  it('a foe: Unhurt, Hurt, Reeling under a third and at 0 HP, Down once Unconscious or Out; never a number; hidden goes by its word', () => {
     const words = [11, 8, 3, 0].map((hp) => rowsOf(st([pcRow(), foe({ hp })]))[1].wound.text);
-    assert.deepStrictEqual(words, ['Unhurt', 'Hurt', 'Reeling', 'Down']);
+    assert.deepStrictEqual(words, ['Unhurt', 'Hurt', 'Reeling', 'Reeling']);
+    assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: 0, conds: ['Unconscious'] })]))[1].wound.text, 'Down');
+    assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: 4, out: true })]))[1].wound.text, 'Down');
+    // PRENTICE FS review, M2: at or below -5xHP (automatic death, B419) the players read Down before the GM clicks Out
+    const max = st([pcRow(), foe({})]).fight.rows[1].max;
+    assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: -5 * max })]))[1].wound.text, 'Down');
+    assert.strictEqual(rowsOf(st([pcRow(), foe({ hp: -5 * max + 1 })]))[1].wound.text, 'Reeling');
     const [, g] = rowsOf(st([pcRow(), foe({ conds: ['Prone'] })]));
     assert.deepStrictEqual([g.name, g.ini, g.hidden, g.pic, g.statuses, 'hp' in g], ['Security Guard 1', null, false, null, ['Prone'], false]);
     const [, h] = rowsOf(st([pcRow(), foe({ seen: false })]));
@@ -632,11 +753,12 @@ describe('the players\' order: Next and Out from the fight\'s turn rule (CodeRab
   const foe = (id, o) => ({ id, kind: 'foe', note: null, foeKey: null, name: id, addedNew: true, seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [], ...o });
   const st = (rows, turn) => ({ positions: { [A]: { beat: 'b', spot: null } }, panels: {}, fight: { id: 'f', groups: ['b'], started: true, round: 1, turn, rows } });
   const pc = { id: 'p', kind: 'pc', note: A, name: 'Ann', in: true, ini: 7, hp: 10, max: 10, conds: [] };
-  it('a foe at 0 HP, still in, is next and not struck; its wound says Down', () => {
+  // Sol final review: in GURPS a foe at 0 HP who has not failed HT to stay conscious is up, so its wound is Reeling (was Down)
+  it('a foe at 0 HP, still in, is next and not struck; its wound says Reeling (GURPS: up until Unconscious)', () => {
     const v = forPlayers(m, st([pc, foe('Thug', { hp: 0 }), foe('Guard')], 'p'), {});
     const rows = v.panels[0].order.rows;
     assert.deepStrictEqual(rows.map((r) => [r.name, r.next, r.out]), [['Ann', false, false], ['Thug', true, false], ['Guard', false, false]]);
-    assert.strictEqual(rows[1].wound.text, 'Down');
+    assert.strictEqual(rows[1].wound.text, 'Reeling');
     const html = renderPlayers(v);
     assert.match(html, /<div class="row[^"]*"[^>]*>.*?Thug.*?<span class="nxt">Next<\/span>/s);
     assert.doesNotMatch(html.split('Thug')[0].split('<div class="row').pop(), /\bout\b/);
@@ -714,5 +836,315 @@ describe('the players\' order: Next and Out from the fight\'s turn rule (CodeRab
     assert.match(renderPlayers(v), /class="grid nocols"/);
     const css = fs.readFileSync(path.join(__dirname, '..', 'lib', 'run-sheet', 'web', 'players', 'players.css'), 'utf8');
     assert.match(css, /\.ord \.grid\.nocols \{ grid-template-columns: 2\.1em minmax\(0, 1fr\) max-content; \}/);
+  });
+});
+
+// Fix wave FV, D1 (the cold drive on Dead End): an NPC added from Find and not yet named to the players, Shown on the panel,
+// then Fight here. The panel's person and the fight's row are one note: the players see it once (the panel's own tile,
+// as the GM showed it), never "someone" with its picture and "Someone" without. Two genuine copies (x2) still show as two.
+describe('one person on the panel and in the fight shows once (fix wave FV, D1)', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const A = 'Characters/PCs/A.md';
+  const CLUB = 'NPCs/Clubber.md';
+  const m = { campaign: 'T', withheldWords: { person: 'someone' }, rules: systemFor('gurps-4e').describe(), cast: [],
+    notes: { [CLUB]: { path: CLUB, name: 'Clubber', named: false, type: 'npc', portrait: 'img/clubber.png' } },
+    pcs: [{ note: A, name: 'Ann' }], beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] };
+  const pc = { id: 'p', kind: 'pc', note: A, name: 'Ann', in: true, ini: 7, hp: 10, max: 10, conds: [] };
+  const club = (id, o) => ({ id, kind: 'foe', note: CLUB, foeKey: null, name: 'Clubber', seen: false, in: true, ini: 5, hp: 10, max: 10, conds: [], ...o });
+  const st = (rows) => ({ positions: { [A]: { beat: 'b', spot: null } }, panels: { b: { open: true, people: [CLUB] } },
+    fight: { id: 'f', groups: ['b'], started: true, round: 1, turn: 'p', rows } });
+  const picId = (p) => p.replace(/\W/g, '');
+  it('unnamed: one tile, the panel\'s own (its word and picture); the order still has its row', () => {
+    const v = forPlayers(m, st([pc, club('c1')]), { picId });
+    assert.deepStrictEqual(v.panels[0].people, [{ name: 'someone', pic: '/players/pic/imgclubberpng' }]);
+    assert.deepStrictEqual(v.panels[0].order.rows.map((r) => r.name), ['Ann', 'Someone']);
+  });
+  it('named and seen: one tile', () => {
+    const named = { ...m, notes: { [CLUB]: { ...m.notes[CLUB], named: true } } };
+    const v = forPlayers(named, st([pc, club('c1', { seen: true })]), { picId });
+    assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Clubber']);
+  });
+  // Cold drive D6 changed these on purpose: the panel's tile stands for every row of its note and says how many are up
+  // ("Frost Wolf ×3"), where it was one count-less tile plus a "×2" tile for the rest. Never a count lost (Sol final review).
+  it('two genuine copies (x2) show as one tile counting both', () => {
+    const v = forPlayers(m, st([pc, club('c1'), club('c2', { copy: 2 })]), { picId });
+    assert.deepStrictEqual(v.panels[0].people, [{ name: 'someone \u00d72', pic: '/players/pic/imgclubberpng' }]);
+    const named = { ...m, notes: { [CLUB]: { ...m.notes[CLUB], named: true } } };
+    const w = forPlayers(named, st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2 })]), { picId });
+    assert.deepStrictEqual(w.panels[0].people.map((x) => x.name), ['Clubber \u00d72']);
+    // one Down: the count is the ones still up
+    const x = forPlayers(named, st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2, hp: 0, out: true })]), { picId });
+    assert.deepStrictEqual(x.panels[0].people.map((y) => y.name), ['Clubber']);
+  });
+  // Sol final review (Minor): the x2 cases above have a portrait; without one the second copy's tile went by the same
+  // name as the panel's and was folded into it, its count lost
+  it('two copies without a portrait, named and unnamed: one tile with the count', () => {
+    const bare = (named) => ({ ...m, notes: { [CLUB]: { ...m.notes[CLUB], portrait: null, named } } });
+    const v = forPlayers(bare(true), st([pc, club('c1', { seen: true, copy: 1 }), club('c2', { seen: true, copy: 2 })]), { picId });
+    assert.deepStrictEqual(v.panels[0].people, [{ name: 'Clubber \u00d72', pic: null }]);
+    assert.deepStrictEqual(v.panels[0].order.rows.map((r) => r.name), ['Ann', 'Clubber 1', 'Clubber 2']);
+    const u = forPlayers(bare(false), st([pc, club('c1'), club('c2', { copy: 2 })]), { picId });
+    assert.deepStrictEqual(u.panels[0].people.map((y) => y.name), ['someone \u00d72']);
+    // one copy only: still one tile
+    assert.strictEqual(forPlayers(bare(true), st([pc, club('c1', { seen: true })]), { picId }).panels[0].people.length, 1);
+  });
+});
+
+// Final review (Critical 2): a PC goes up by the same guard as anyone (players.js person): a withheld PC's tile and
+// order row show the withheld word and no picture; a disguised PC (its name kept back) never falls back to the party's
+// name, its file's.
+describe('a PC on the party panel and the order passes the withheld guard (final review, Critical 2)', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const R = 'Characters/PCs/Secret_Regent.md';
+  const pcNote = (over) => ({ path: R, name: 'Secret Regent', named: true, type: 'pc', withheld: false, portrait: 'img/regent.png', ...over });
+  const mk = (over) => ({ campaign: 'T', withheldWords: { person: 'someone' }, rules: systemFor('gurps-4e').describe(), cast: [],
+    notes: { [R]: pcNote(over) }, pcs: [{ note: R, name: 'Secret Regent', portrait: 'img/regent.png' }],
+    beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] });
+  const st = { positions: { [R]: { beat: 'b', spot: null } }, panels: {},
+    fight: { id: 'f', groups: ['b'], started: true, round: 1, turn: 'p', rows: [{ id: 'p', kind: 'pc', note: R, name: 'Secret Regent', in: true, ini: 7, hp: 10, max: 10, conds: [] }] } };
+  const picId = (p) => p.replace(/\W/g, '');
+  it('withheld: the word, no picture, on the tile and the order', () => {
+    const v = forPlayers(mk({ withheld: true }), st, { picId });
+    assert.deepStrictEqual(v.panels[0].pcs, [{ name: 'someone', pic: null }]);
+    assert.deepStrictEqual([v.panels[0].order.rows[0].name, v.panels[0].order.rows[0].pic], ['someone', null]);
+    assert.ok(!JSON.stringify(v).includes('Secret') && !JSON.stringify(v).includes('regent'), JSON.stringify(v));
+  });
+  it('disguised (named: false): the word, never the party\'s file name', () => {
+    const v = forPlayers(mk({ named: false }), st, { picId });
+    assert.strictEqual(v.panels[0].pcs[0].name, 'someone');
+    assert.strictEqual(v.panels[0].order.rows[0].name, 'someone');
+    assert.ok(!JSON.stringify(v).includes('Secret'), JSON.stringify(v));
+  });
+  // round 2 cross-check: a PC's true self goes up only after the GM's own reveal (tonight's Unmask, or one an earlier
+  // session's Table Log recorded); a true name in its note alone never does
+  it('a disguised PC\'s true name shows only after a reveal, never from its note alone', () => {
+    const u = { name: 'Lady Truename', portrait: 'img/true.png', since: null };
+    const masked = forPlayers(mk({ unmask: u }), st, { picId });
+    assert.ok(!JSON.stringify(masked).includes('Truename') && !JSON.stringify(masked).includes('imgtruepng'), JSON.stringify(masked));
+    const carried = forPlayers(mk({ unmask: { ...u, since: 'S02 - Table Log.md' } }), st, { picId });
+    assert.deepStrictEqual(carried.panels[0].pcs, [{ name: 'Truename', pic: '/players/pic/imgtruepng' }]);
+    const tonight = forPlayers(mk({ unmask: u }), { ...st, unmask: { [R]: { on: true, name: 'Lady Truename' } } }, { picId });
+    assert.strictEqual(tonight.panels[0].pcs[0].name, 'Truename');
+  });
+  it('a plain PC still goes up by the first word of its name, with its picture', () => {
+    const v = forPlayers(mk({}), st, { picId });
+    assert.deepStrictEqual(v.panels[0].pcs, [{ name: 'Secret', pic: '/players/pic/imgregentpng' }]);
+    assert.strictEqual(v.panels[0].order.rows[0].name, 'Secret');
+  });
+});
+
+// Final review (Critical 3): a face's ×N counts only the rows the players know as that face. With one Amber Wolf named
+// and another set to unnamed, the face is "Amber Wolf" and the unnamed one is its own tile by its word: a "×2" would
+// tell the players what the second row is.
+describe('a face\'s count is over each row\'s public identity (final review, Critical 3)', () => {
+  const { systemFor } = require('../lib/run-sheet/systems');
+  const A = 'Characters/PCs/A.md';
+  const W = 'Creatures/Amber Wolf.md';
+  const m = { campaign: 'T', withheldWords: { person: 'someone' }, rules: systemFor('gurps-4e').describe(),
+    cast: [{ note: W, unseenAs: 'Shadow' }],
+    notes: { [W]: { path: W, name: 'Amber Wolf', named: true, type: 'creature', portrait: null, unseenAs: 'Shadow' } },
+    pcs: [{ note: A, name: 'Ann' }], beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] };
+  const pc = { id: 'p', kind: 'pc', note: A, name: 'Ann', in: true, ini: 7, hp: 10, max: 10, conds: [] };
+  const wolf = (id, o) => ({ id, kind: 'foe', note: W, foeKey: null, name: 'Amber Wolf', seen: true, in: true, ini: 5, hp: 10, max: 10, conds: [], ...o });
+  const st = (rows) => ({ positions: { [A]: { beat: 'b', spot: null } }, panels: { b: { open: true, people: [W] } },
+    fight: { id: 'f', groups: ['b'], started: true, round: 1, turn: 'p', rows } });
+  it('one named, one unnamed: "Amber Wolf" and "Shadow", never "Amber Wolf ×2"', () => {
+    const v = forPlayers(m, st([pc, wolf('w1', { copy: 1 }), wolf('w2', { copy: 2, seen: false })]), {});
+    const names = v.panels[0].people.map((x) => x.name).sort();
+    assert.deepStrictEqual(names, ['Amber Wolf', 'Shadow']);
+    assert.ok(!JSON.stringify(v).includes('×2'), JSON.stringify(v.panels[0].people));
+  });
+  it('an undetected copy counts for nothing', () => {
+    const v = forPlayers(m, st([pc, wolf('w1', { copy: 1 }), wolf('w2', { copy: 2, seen: false, undetected: true })]), {});
+    assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Amber Wolf']);
+  });
+  // round 2: the order numbers copies by what the players can see, never by the GM's copy numbers
+  it('the order numbers the named copies the players see, 1 up: never beside an unnamed one, never past an undetected one', () => {
+    const order = (rows) => forPlayers(m, st([pc, ...rows]), {}).panels[0].order.rows.map((r) => r.name).slice(1);
+    assert.deepStrictEqual(order([wolf('w1', { copy: 1, seen: false }), wolf('w2', { copy: 2 })]), ['Shadow', 'Amber Wolf']);
+    assert.deepStrictEqual(order([wolf('w1', { copy: 1, seen: false, undetected: true }), wolf('w2', { copy: 2 }), wolf('w3', { copy: 3 })]), ['Amber Wolf 1', 'Amber Wolf 2']);
+    assert.deepStrictEqual(order([wolf('w1', { copy: 1 }), wolf('w2', { copy: 2 })]), ['Amber Wolf 1', 'Amber Wolf 2']);
+    // the GM's order, not the copy numbers', may put copy 3 first: its number is still by copy among the named
+    assert.deepStrictEqual(order([wolf('w3', { copy: 3 }), wolf('w1', { copy: 1, seen: false }), wolf('w2', { copy: 2 })]), ['Amber Wolf 2', 'Shadow', 'Amber Wolf 1']);
+  });
+  it('two named copies still count as two', () => {
+    const v = forPlayers(m, st([pc, wolf('w1', { copy: 1 }), wolf('w2', { copy: 2 })]), {});
+    assert.deepStrictEqual(v.panels[0].people.map((x) => x.name), ['Amber Wolf ×2']);
+  });
+});
+
+// CodeRabbit: a place whose portrait a GM map holds: the players' picture route refuses it, so the panel must not say it
+// drew the place's picture; the place goes up by its name instead (or the panel's own place)
+describe('a place whose portrait is a Keeper plate', () => {
+  const QUAY = 'Locations/Quay.md';
+  const HELD = '_attachments/quay-map.png';
+  const model = { notes: { [QUAY]: { type: 'location', name: 'Quay', named: true, portrait: HELD } }, beats: [] };
+  const keeper = { has: (p) => p === HELD, truth: () => false };
+  let view = null;
+  forPlayers(model, {}, { keeper, picId: (p) => p, picture: (p) => p, expose: (v) => { view = v; } });
+  it('draws no picture for it: the caption, else the panel\'s own place', () => {
+    assert.equal(view.backdrop(QUAY).backdrop, null);
+    assert.equal(view.backdrop(QUAY).caption, 'Quay');
+    const own = { backdrop: '/players/pic/own', caption: 'Mill' };
+    assert.deepEqual(view.panelBackdrop(QUAY, () => own, null), { outcome: 'own', back: own });
+    assert.notEqual(view.panelBackdrop(QUAY, () => null, null).outcome, 'itself');
+  });
+});
+
+describe('the GM\'s panel list (groupKeys)', () => {
+  it('never lists a PC as a person standing there, an absent player\'s PC included', () => {
+    // Ben is a PC note but not in tonight's party; a scene's people name him beside Brother Venn
+    const m = readRunSheet(FIXTURE, PLAN, { party: [ADA] });
+    assert.deepEqual(m.pcs.map((p) => p.note), [ADA], 'Ben is not in the party tonight');
+    const sc = m.scenes.find((x) => x.place);
+    let s = fresh();
+    s = act(s, { type: 'sceneSeed', key: sc.key, made: 'prep', people: [BEN, VENN], hidden: [], things: [], backdrop: null, place: sc.place });
+    s = act(s, { type: 'sceneUp', key: sc.key, made: 'prep', companions: [], place: sc.place });
+    let gm = null;
+    const v = forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId, groupKeys: (k, g) => { gm = g; } });
+    assert.deepEqual(v.panels[0].people.map((p) => p.name), ['Brother Venn'], 'the players see Venn alone');
+    assert.deepEqual(gm[0].people, [VENN], 'the GM\'s layer draws no NPC face for Ben');
+    assert.deepEqual(gm[0].pcs, []);
+  });
+  it('names the note behind each face the players see, in their drawing order (the Stage puts its × and ⤢ on them)', () => {
+    const m = readRunSheet(FIXTURE, PLAN, { party: [ADA] });
+    const sc = m.scenes.find((x) => x.place);
+    let s = fresh();
+    // Ben (an absent player's PC) is skipped by the players' loop; a person typed at the table is drawn by name
+    s = act(s, { type: 'sceneSeed', key: sc.key, made: 'prep', people: [BEN, VENN, 'new:Old Tom'], hidden: [], things: [], backdrop: null, place: sc.place });
+    s = act(s, { type: 'sceneUp', key: sc.key, made: 'prep', companions: [], place: sc.place });
+    s = act(s, { type: 'move', pc: ADA, to: { beat: sc.key, spot: null, title: sc.name } });
+    let gm = null;
+    const v = forPlayers(m, s, { withheldWords: m.withheldWords, campaign: m.campaign, picId, groupKeys: (k, g) => { gm = g; } });
+    const i = v.panels.findIndex((p) => p.people.length);
+    assert.ok(i >= 0, JSON.stringify(v.panels));
+    assert.deepEqual(v.panels[i].people.map((p) => p.name), ['Brother Venn', 'Old Tom']);
+    assert.deepEqual(gm[i].tiles.people, [VENN, 'new:Old Tom'], 'one note per drawn face, Ben (never drawn) left out');
+    assert.equal(gm[i].tiles.pcs.length, v.panels[i].pcs.length, 'one per PC face');
+    assert.equal(gm[i].tiles.party.length, (v.panels[i].party || []).length);
+    assert.ok(!('tiles' in v.panels[i]) && !JSON.stringify(v).includes('.md'), 'the notes stay out of the view');
+  });
+});
+
+describe('nothing up: the campaign\'s picture behind its name (player_site.theme.campaign_image)', () => {
+  const R = require('../lib/run-sheet/web/players/render');
+  const COVER = '_attachments/campaign-header.jpg';
+  const opts = (more) => ({ withheldWords: model.withheldWords, campaign: 'The Test', picId, keeper: { has: () => false }, picture: (p) => p, ...more });
+  it('is the picture by its players\' id, drawn full-bleed with the name over it', () => {
+    const v = forPlayers(model, fresh(), opts({ cover: COVER }));
+    assert.equal(v.panels.length, 0);
+    assert.equal(v.cover, `/players/pic/${picId(COVER)}`);
+    assert.ok(!JSON.stringify(v).includes('campaign-header'), 'never the file\'s path');
+    const html = R.renderPlayers(v);
+    assert.match(html, /<div class="mon none cover"><img class="cov" src="\/players\/pic\/[0-9a-f]{20}" alt=""><div class="empty">The Test<\/div>/);
+  });
+  it('none set, or refused: the plain card as before', () => {
+    const plain = (v) => { assert.ok(!('cover' in v), JSON.stringify(v)); assert.equal(R.renderPlayers(v), '<div class="mon none"><div class="empty">The Test</div></div>'); };
+    plain(forPlayers(model, fresh(), opts({})));
+    // a never-show word in its file name
+    plain(forPlayers(model, fresh(), opts({ cover: '_attachments/campaign-secret-header.jpg', neverShow: ['secret'] })));
+    // a `_meta` picture, a Keeper plate, no Keeper set at all (fail closed), not a picture, outside the vault
+    plain(forPlayers(model, fresh(), opts({ cover: '_meta/campaign-header.jpg' })));
+    plain(forPlayers(model, fresh(), opts({ cover: COVER, keeper: { has: (p) => p === COVER } })));
+    plain(forPlayers(model, fresh(), opts({ cover: COVER, keeper: null })));
+    plain(forPlayers(model, fresh(), opts({ cover: 'Documents/Notes.md' })));
+    plain(forPlayers(model, fresh(), opts({ cover: '../outside.jpg' })));
+    // the file not there (the index's resolver finds nothing)
+    plain(forPlayers(model, fresh(), opts({ cover: COVER, picture: () => null })));
+  });
+  it('a panel up: no cover in the view', () => {
+    const sc = model.scenes.find((x) => x.place);
+    let s = fresh();
+    s = act(s, { type: 'sceneSeed', key: sc.key, made: 'prep', people: [], hidden: [], things: [], backdrop: null, place: sc.place });
+    s = act(s, { type: 'sceneUp', key: sc.key, made: 'prep', companions: [], place: sc.place });
+    const v = forPlayers(model, s, opts({ cover: COVER }));
+    assert.ok(v.panels.length > 0);
+    assert.ok(!('cover' in v));
+  });
+});
+
+describe('the campaign\'s picture through the real server and the players\' picture route', () => {
+  const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+  const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+  const dirs = [];
+  const open = [];
+  after(async () => { for (const t of open) await t.close(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+  // a copy of the fixture with the campaign's picture set (and the file there, unless `missing`), `extra` lines under player_site
+  async function serve({ image = '_attachments/campaign-header.png', missing = false, extra = '' } = {}) {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-cover-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    if (!missing) fs.copyFileSync(path.join(vault, '_attachments', 'gate-place.png'), path.join(vault, ...image.split('/')));
+    const cfg = path.join(vault, '_meta', 'vault-config.yaml');
+    fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/player_site:(\r?\n)/, `$&  theme:$1    campaign_image: ${image}$1${extra}`));
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    assert.ok(picked.session, picked.error);
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: [], threadsCmd: null, deps: { delayMs: 20, retryMs: [20], log: () => {} } });
+    const port = await listenLocal(t.server, 0);
+    open.push(t);
+    const base = `http://127.0.0.1:${port}`;
+    await fetch(`${base}/api/model`);
+    return { base, view: async () => (await fetch(`${base}/api/players/view`)).json() };
+  }
+  it('set and there: the view carries it by id, and the route serves the file', async () => {
+    const s = await serve();
+    const v = await s.view();
+    assert.match(String(v.cover), /^\/players\/pic\/[0-9a-f]{20}$/, JSON.stringify(v));
+    assert.ok(!JSON.stringify(v).includes('campaign-header'));
+    const pic = await fetch(`${s.base}${v.cover}`);
+    assert.equal(pic.status, 200);
+    assert.equal(pic.headers.get('content-type'), 'image/png');
+  });
+  it('missing file, a never-show word in its name, or kept in _meta: no picture, the plain card', async () => {
+    for (const o of [{ missing: true }, { image: '_attachments/campaign-secret.png', extra: '  never_show: [secret]\n' }, { image: '_meta/campaign-header.png' }]) {
+      const v = await (await serve(o)).view();
+      assert.ok(!('cover' in v), `${JSON.stringify(o)}: ${JSON.stringify(v)}`);
+    }
+  });
+});
+
+// The grace clocks follow what the players' view draws over the panels, decided by the server (it has the model): a drawn
+// overlay holds the panels' clocks, a refused one counts nothing and holds nothing.
+describe('the grace clocks under an overlay, through the real server', () => {
+  const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+  const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+  const dirs = [];
+  const open = [];
+  after(async () => { for (const t of open) await t.close(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+  async function serve() {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-cover-clock-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    assert.ok(picked.session, picked.error);
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: [], threadsCmd: null, deps: { delayMs: 20, retryMs: [20], log: () => {} } });
+    const port = await listenLocal(t.server, 0);
+    open.push(t);
+    const base = `http://127.0.0.1:${port}`;
+    const beat = (await (await fetch(`${base}/api/model`)).json()).model.beats[0];
+    const send = async (actions) => {
+      const { state, rev } = await (await fetch(`${base}/api/state`)).json();
+      const r = await fetch(`${base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stateId: state.stateId, base: rev, clientId: 'g1', actions }) });
+      assert.equal(r.status, 200);
+      return (await (await fetch(`${base}/api/state`)).json()).state;
+    };
+    return { beat, send };
+  }
+  const id = (() => { let k = 0; return () => `cc-${++k}`; })();
+  const put = (beat) => ({ id: id(), type: 'move', pc: ADA, to: { beat: beat.key, spot: null, title: beat.title } });
+
+  it('a drawn overlay holds the panel\'s clock', async () => {
+    const { beat, send } = await serve();
+    await send([put(beat)]);
+    const s = await send([{ id: id(), type: 'overlay', pic: '_attachments/gatehouse-room.png' }]);
+    assert.equal(s.upTimes[beat.key].since, null, JSON.stringify(s.upTimes));
+  });
+
+  it('a refused overlay (a withheld person) counts nothing and the panel keeps running', async () => {
+    const { beat, send } = await serve();
+    await send([put(beat)]);
+    const s = await send([{ id: id(), type: 'overlay', note: 'Characters/NPCs/Hidden Abbot.md' }]);
+    assert.ok(s.upTimes[beat.key].since, JSON.stringify(s.upTimes));
+    assert.ok(!Object.keys(s.upTimes).some((k) => k.startsWith('#over|')), JSON.stringify(s.upTimes));
   });
 });
