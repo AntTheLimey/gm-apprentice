@@ -729,11 +729,16 @@
       // a benched newcomer (a statless NPC, an Entities NPC) sits out until ticked: the line names who is in
       const who = fresh.concat(ticked).filter((r) => r.kind !== 'lair' && r.in !== false);
       const label = String(a.label || '').trim() || who.map((r) => nameOf(s, f, r, true)).join(', ');
+      // a join one ⚔ Fight press made that brought nobody in but benched arrivals (a round-three cue) still gets its line, so
+      // the press's one Undo can take them back too (#1010)
+      const benchedOnly = !who.length && fresh.length > 0 && typeof a.press === 'string' && Boolean(a.press);
+      const benchedLabel = benchedOnly ? String(a.label || '').trim() || fresh.filter((r) => r.kind !== 'lair').map((r) => nameOf(s, f, r, true)).join(', ') : '';
       if (label && who.length) say(s, f, at, `${label} ${who.length > 1 ? 'join' : 'joins'} the fight.`);
+      else if (benchedLabel) say(s, f, at, `${benchedLabel} ${fresh.length > 1 ? 'wait' : 'waits'} on the bench.`);
       // A join can be taken back while nobody it brought in has been touched (#841): its line and its rows carry the
       // join's id, and a group or beat join also records what else it changed (the rows it ticked in, the groups,
       // thresholds and carried names it added) in `f.joins`, so Undo reverses it whole.
-      if (label && who.length && a.id != null) {
+      if (((label && who.length) || benchedLabel) && a.id != null) {
         s.events[s.events.length - 1].join = a.id;
         // the joins one ⚔ Fight press made share its id (#1010), so the page offers one Undo for the press
         if (typeof a.press === 'string' && a.press) s.events[s.events.length - 1].press = a.press.slice(0, 80);
