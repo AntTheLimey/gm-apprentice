@@ -633,32 +633,41 @@ def _portrait(fm: dict[str, Any] | None) -> str:
     return vl.scalar_value(raw) if isinstance(raw, str) else ""
 
 
+def _paragraphs(lines: list[str], start: int, end: int) -> list[tuple[str, int]]:
+    """The paragraphs among `lines[start:end]`, each with the index of its
+    last line. Code fences and headings are not paragraphs."""
+    paras: list[tuple[str, int]] = []
+    cur: list[str] = []
+    fence: str | None = None
+    for i in range(start, end):
+        ln = lines[i]
+        fence, is_fence_line = vl.fence_step(ln, fence)
+        if (is_fence_line or fence is not None
+                or vl.SECTION_HEADING_RE.match(ln) or not ln.strip()):
+            if cur:
+                paras.append((" ".join(cur), i - 1))
+                cur = []
+            continue
+        cur.append(ln.strip())
+    if cur:
+        paras.append((" ".join(cur), end - 1))
+    return paras
+
+
 def recap_spans(text: str) -> list[tuple[str, int]] | None:
     """The paragraphs of the Narrative Recap (or Recap) section, each with
     the index of its last line (text split on "\n"), or None when the note
-    has neither. Code fences and headings are not paragraphs."""
+    has neither. A prep scene note (`type: scene`) has no recap: its whole
+    body is read instead, so a picture can go after its "Show the players"
+    line (#993). Code fences and headings are not paragraphs."""
     lines = text.split("\n")
     for title in ("Narrative Recap", "Recap"):
         found = vl.find_section_lines(lines, [title], first=True)
-        if not isinstance(found, tuple):
-            continue
-        start, end = found
-        paras: list[tuple[str, int]] = []
-        cur: list[str] = []
-        fence: str | None = None
-        for i in range(start + 1, end):
-            ln = lines[i]
-            fence, is_fence_line = vl.fence_step(ln, fence)
-            if (is_fence_line or fence is not None
-                    or vl.SECTION_HEADING_RE.match(ln) or not ln.strip()):
-                if cur:
-                    paras.append((" ".join(cur), i - 1))
-                    cur = []
-                continue
-            cur.append(ln.strip())
-        if cur:
-            paras.append((" ".join(cur), end - 1))
-        return paras
+        if isinstance(found, tuple):
+            return _paragraphs(lines, found[0] + 1, found[1])
+    if vl.entity_type(vl.extract_frontmatter(text)) == "scene":
+        close, err = vl.frontmatter_span([ln + "\n" for ln in lines])
+        return _paragraphs(lines, 0 if err else close + 1, len(lines))
     return None
 
 
