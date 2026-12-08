@@ -101,7 +101,8 @@ const MAX_ROLLS = 64;
 const MAX_ACTIONS = 200;
 // /api/stage/asif: the actions ▶ sends for one scene (its seed, a count per face, the put-up), and no other kind
 const ASIF_TYPES = new Set(['sceneSeed', 'sceneCount', 'sceneUp']);
-const ASIF_MAX = 60;
+// the same budget as /api/actions: 59 counted faces send 61 actions (a seed, a count each, the put-up), and the live endpoint takes them
+const ASIF_MAX = MAX_ACTIONS;
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i; // the same list as present.js
 // A miss in a served folder is a plain 404, never a 404.html page the folder happens to hold.
 const NO_PAGE = '.run-sheet-no-404-page';

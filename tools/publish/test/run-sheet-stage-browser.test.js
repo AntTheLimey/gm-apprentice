@@ -1144,6 +1144,39 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       });
     });
 
+    it('No picture, clicked while the picture search is open, acts on the first click and closes the search', async () => {
+      const run = await start('canticle', { edit: pictures });
+      const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await choose(page, sc.key);
+        await tap(page, '#backQ');
+        await page.type('fog');
+        await page.waitFor('!!document.getElementById("dFound")');
+        await tap(page, '#dNoPic');
+        await page.waitFor('!document.getElementById("dFound") && !!document.getElementById("dBackPlace")');
+        await settled(page);
+        assert.strictEqual((await server(run)).scenes[sc.key].pictureOff, true, 'the first click took the picture off');
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+      });
+    });
+
+    it('a person\'s portrait file is still offered when its note cannot go behind the scene', async () => {
+      const run = await start('canticle', { edit: (vault) => { pictures(vault); write(vault, '_attachments/lamp-keeper.png', makePng(8, 8)); write(vault, 'Characters/NPCs/Lamp Keeper.md', '---\ntype: npc\nname: Lamp Keeper\nportrait: lamp-keeper.png\n---\n\n## Overview\n\nTends the light.\n'); } });
+      const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await choose(page, sc.key);
+        await tap(page, '#backQ');
+        await page.type('lamp keeper');
+        await page.waitFor('!!document.getElementById("dFound")');
+        await settled(page);
+        const found = await page.evaluate('Array.from(document.querySelectorAll("#dFound [data-back]"), (b) => b.dataset.back)');
+        assert.ok(found.some((p) => p.endsWith('lamp-keeper.png')), `the file stays offered: ${found}`);
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+      });
+    });
+
     it('No picture clears the backdrop and keeps the place; Back to the place returns it', async () => {
       const run = await start('canticle', { edit: pictures });
       const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');

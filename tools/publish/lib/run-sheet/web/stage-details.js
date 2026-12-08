@@ -236,9 +236,10 @@
     // the search box first, so it stays put as pictures come and go (the GM, 2026-12-06); what it finds right under it
     let h = `<div class="backrow" id="dBehind"><span class="lab">Picture behind</span><input id="backQ" class="q" placeholder="Find another picture…" value="${esc(UI.backQ)}" autocomplete="off" aria-label="Find another picture">`;
     if (UI.backQ.trim() && UI.backHits) {
-      // a picture its note already offers (the note's portrait, here or among the hits) is not offered again as a bare file
+      // a picture its note already offers (the note's portrait, here or among the hits) is not offered again as a bare file;
+      // only a note that can be picked counts: a person's note cannot go behind the scene, so its portrait file stays offered
       const offered = UI.backHits.filter((x) => !x.keeper && x.portrait && !own.includes(x.path) && okToShow(x.path));
-      const viaNote = new Set(offered.concat(own.map((p) => ({ path: p, portrait: pictureOf(p) })))
+      const viaNote = new Set(offered.filter((x) => pickable(x.path)).concat(own.map((p) => ({ path: p, portrait: pictureOf(p) })))
         .filter((x) => x.portrait && x.portrait !== x.path).map((x) => x.portrait));
       const found = offered.filter((x) => !(x.path === x.portrait && viaNote.has(x.path))).map((x) => x.path);
       h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || '<span class="none">No picture by that name.</span>'}</div>`;
@@ -538,7 +539,9 @@
     UI[`${which}Hits`] = null;
     return true;
   }
-  document.addEventListener('click', (e) => {
+  // on window, after the details' own click handler (on document) has run: the box closing replaces the details markup, and
+  // the handler then no longer finds the clicked control in it, so a first click on a control would only close the search
+  window.addEventListener('click', (e) => {
     let closed = false;
     for (const which of Object.keys(BOXES)) if (UI[`${which}Q`] && !(e.target.closest && e.target.closest(BOXES[which]))) closed = closeBox(which) || closed;
     if (closed) P.render();

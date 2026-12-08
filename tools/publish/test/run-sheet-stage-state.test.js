@@ -731,6 +731,13 @@ describe('a PC plan for a scene already up', () => {
     s = act(s, { type: 'scenePc', key: SPOT2, pc: ADA, on: false });
     assert.deepEqual(s.scenes[SPOT2].pcs, []);
   });
+  it('a panel left open but All off is not up: the plan is taken', () => {
+    let s = act(fresh(), { type: 'sceneUp', key: SPOT2 });
+    s = JSON.parse(JSON.stringify(s));
+    s.panels[SPOT2].allOff = true;
+    s = act(s, { type: 'scenePc', key: SPOT2, pc: ADA, on: true });
+    assert.deepEqual(s.scenes[SPOT2].pcs, [ADA]);
+  });
 });
 
 // CodeRabbit (PR #1014): one pending scene per PC. Two tabs planning one PC for two scenes that are down leave the PC

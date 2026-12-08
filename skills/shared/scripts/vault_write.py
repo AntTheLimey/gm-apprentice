@@ -5996,9 +5996,14 @@ def cmd_scene_paused(batch: Batch, args: argparse.Namespace,
         text = "---\n" + "\n".join(fm) + "\n---\n"
         created = True
     else:
-        rel = find_scene(batch, args.scene, missing=(
-            f"no scene note named {args.scene!r}; for a scene born at the "
-            f"table, add --new"))
+        if not scene_matches(batch, args.scene):
+            # A scene the GM chose not to file as a note has nothing to
+            # pause: skip it, so the rest of the batch still writes.
+            batch.row("SKIP", "", "§Paused",
+                      f"no scene note named {args.scene!r}: no snapshot "
+                      f"written (for a scene born at the table, add --new)")
+            return
+        rel = find_scene(batch, args.scene)
         text = batch.read(rel)
     lines = text.splitlines(keepends=True)
     end, error = vl.frontmatter_span(lines)

@@ -108,14 +108,14 @@ describe('POST /api/stage/asif', () => {
     assert.deepEqual(players.panels, [], 'the players see nothing new');
   });
 
-  it('takes only ▶\'s own actions, for the scene asked, at most 60', async () => {
+  it('takes only ▶\'s own actions, for the scene asked, at most as many as the live endpoint takes', async () => {
     const t = await runSheet();
     const bad = [
       { key: GATE, actions: [{ type: 'move', key: GATE, pc: PARTY[0], to: GATE }] },
       { key: GATE, actions: [{ type: 'overlay', key: GATE, note: LUCAN }] },
       { key: GATE, actions: [{ type: 'sceneUp', key: 'b-5b66cfef25', made: 'prep' }] },
       { key: GATE, actions: [{ type: 'sceneUp', made: 'prep' }] },
-      { key: GATE, actions: Array.from({ length: 61 }, () => ({ type: 'sceneCount', key: GATE, note: LUCAN, n: 2, made: 'prep' })) },
+      { key: GATE, actions: Array.from({ length: 201 }, () => ({ type: 'sceneCount', key: GATE, note: LUCAN, n: 2, made: 'prep' })) },
       { key: GATE, actions: 'sceneUp' },
       { key: GATE },
       { key: GATE, actions: [null] },
@@ -126,6 +126,15 @@ describe('POST /api/stage/asif', () => {
     }
     const st = (await req(t.port, 'GET', '/api/state')).json;
     assert.equal(st.rev, 0, 'nothing refused changed anything');
+  });
+
+  it('takes a seed, 59 counts and a put-up (61 actions), as the live endpoint does', async () => {
+    const t = await runSheet();
+    const actions = [{ type: 'sceneSeed', key: GATE, made: 'prep' }]
+      .concat(Array.from({ length: 59 }, () => ({ type: 'sceneCount', key: GATE, note: LUCAN, n: 2, made: 'prep' })), [{ type: 'sceneUp', key: GATE, made: 'prep' }]);
+    assert.equal(actions.length, 61);
+    const r = await req(t.port, 'POST', '/api/stage/asif', { key: GATE, actions });
+    assert.equal(r.status, 200, r.text);
   });
 
   it('every guard of the players\' view holds: a hidden person and a withheld place stay out', async () => {
