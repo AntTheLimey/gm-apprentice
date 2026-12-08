@@ -677,7 +677,9 @@ function readBeats(planBody, index) {
       let j = i + 1;
       while (j < lines.length && isBlank(lines[j])) j++;
       for (; j < lines.length && !fenced[j]; j++) {
-        if (pt.BULLET.test(lines[j]) || (/^\s+\S/.test(lines[j]) && end > i)) { end = j; continue; }
+        // an indented line carries on the item above it; an indented table row is no part of the list (pt.bullets drops
+        // it), so it ends the list and stays in the scene's own text (CodeRabbit round 3)
+        if (pt.BULLET.test(lines[j]) || (/^\s+[^\s|]/.test(lines[j]) && end > i)) { end = j; continue; }
         // A blank line between two bullets keeps the list going; before anything else it ends it.
         if (!isBlank(lines[j]) || end === i) break;
         let k = j;

@@ -333,6 +333,11 @@ describe('run sheet beats', () => {
         assert.strictEqual(b.spots[1].points, undefined);
         assert.strictEqual(b.extra, '');
       });
+      it('an indented table row after a place\'s points ends the list and stays in the scene\'s own text', () => {
+        const b = hubWith('- **The Gate House:** the lodge.', '**Points to land** (at The Gate House)\n- [ ] One.\n  | Roll | Then |\n  |---|---|\n  | 6 | The bell |\n');
+        assert.deepStrictEqual(pointsOf(b, 0), ['One.']);
+        assert.match(b.extra, /\| 6 \| The bell \|/);
+      });
       it('a blank line between two of its bullets keeps both', () => {
         const b = hubWith('- **The Gate House:** the lodge.', '**Points to land** (at The Gate House)\n- [ ] One.\n\n- [ ] Two.\n');
         assert.deepStrictEqual(pointsOf(b, 0), ['One.', 'Two.']);
