@@ -134,6 +134,33 @@ describe('rehearsing before play (#1024)', () => {
     assert.ok(!SHOW.visitCounted(u, tower, sec(60), 5000), 'placed and moved on inside the grace time leaves no record');
   });
 
+  it('Last placed uses each PC\'s own stay: a PC placed a second ago does not count because another already stayed', () => {
+    const s = play([[0, put(ADA)], [10, put(BEN)]]);
+    const placed = (at) => (readTableLog(body(s, at)).sections.get('Last placed at the table') || '').trim().split('\n');
+    assert.deepStrictEqual(placed(11), ['- [[Ada Moss]]: [[The Gate]]', '- [[Ben Hart]]: not placed'], 'Ben, one second in');
+    assert.deepStrictEqual(placed(16), ['- [[Ada Moss]]: [[The Gate]]', '- [[Ben Hart]]: [[The Gate]]'], 'Ben, after his own 5 s');
+  });
+
+  it('attaching a beat onto an already-visited beat keeps both PCs\' stay clocks', () => {
+    const go = (s, a, t) => RS.reduce(s, { id: `m-${++n}`, ...a }, sec(t));
+    const [A, B] = ['b-aaa', 'b-bbb'];
+    let s = RS.emptyState({ stateId: 'x', session: model.session.index, plan: PLAN });
+    s = go(s, { type: 'move', pc: ADA, to: { beat: A, spot: null, title: 'A' } }, 0); // Ada stands at A since 0
+    s = go(s, { type: 'move', pc: BEN, to: { beat: B, spot: null, title: 'B' } }, 20); // Ben at B since 20
+    s = go(s, { type: 'attach', from: A, to: B }, 21); // A's visit is moved onto B's
+    assert.ok(s.visited[B].now[ADA] && s.visited[B].now[BEN], 'both clocks kept');
+    assert.ok(SHOW.pcStayCounted(s, ADA, B, sec(22), 5000), 'Ada has stayed since 0');
+    assert.ok(!SHOW.pcStayCounted(s, BEN, B, sec(22), 5000), 'Ben has stayed 2 s');
+    assert.ok(SHOW.pcStayCounted(s, BEN, B, sec(26), 5000), 'and 6 s by 26');
+    // a stay Ben had already finished at B is kept too
+    let t = RS.emptyState({ stateId: 'x', session: model.session.index, plan: PLAN });
+    t = go(t, { type: 'move', pc: BEN, to: { beat: B, spot: null, title: 'B' } }, 0);
+    t = go(t, { type: 'move', pc: BEN, to: 'off' }, 9);
+    t = go(t, { type: 'move', pc: ADA, to: { beat: A, spot: null, title: 'A' } }, 10);
+    t = go(t, { type: 'attach', from: A, to: B }, 11);
+    assert.ok(t.visited[B].stood[B] >= 9000, 'the destination\'s ended stay is not overwritten');
+  });
+
   it('End of night counts the stays of PCs still standing, whatever the grace time', () => {
     const s = play([[0, put(ADA)], [1, put(BEN)]]);
     assert.ok(!SHOW.visitCounted(s, GATE.key, sec(2), 30000));
