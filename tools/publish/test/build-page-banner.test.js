@@ -10,7 +10,7 @@ const { build } = require('../lib/build');
 const { writeNewConfig } = require('./helpers/settings-files');
 const { makePng } = require('./helpers/make-png');
 const { detectEncoder } = require('../lib/image-optimize');
-const { attachmentRef, isAddress, renderBanner } = require('../lib/banners');
+const { attachmentRef, isAddress, renderBanner, bannerAttachment } = require('../lib/banners');
 
 const encodes = detectEncoder() !== null;
 const roots = [];
@@ -297,3 +297,22 @@ test('a note banner\'s link file is copied as it is, not encoded, as a section b
   assert.ok(s.exists('images/Big Harbour.png'));
   assert.equal(s.exists('images/Big Harbour.webp'), false);
 });
+
+test('a banner written with its folder resolves against the scanned path, even after optimising renamed the entry', () => {
+  const imageMap = { 'Harbour.png': { relPath: 'locations/Harbour.webp', sourcePath: '/v/_attachments/locations/Harbour.png' } };
+  const scannedRel = new Map([['Harbour.png', 'locations/Harbour.png']]);
+  assert.ok(bannerAttachment('_attachments/locations/Harbour.png', imageMap, '_attachments', scannedRel));
+  assert.ok(bannerAttachment('locations/Harbour.png', imageMap, '_attachments', scannedRel));
+  assert.equal(bannerAttachment('old/Harbour.png', imageMap, '_attachments', scannedRel), null);
+});
+
+for (const optimize of [false, true]) {
+  test(`a note's banner written with its folder shows its picture, optimising ${optimize ? 'on' : 'off'}`, { skip: optimize && !encodes && 'no WebP encoder here' }, () => {
+    const s = site({
+      notes: { 'NPCs/Mara.md': npc('banner: "_attachments/locations/Harbour.png"\n') },
+      pictures: ['_attachments/locations/Harbour.png'],
+      player: optimize ? { images: { optimize: true } } : {},
+    });
+    assert.match(banner(s.read('npcs/mara.html')), optimize ? /src="\.\.\/images\/locations\/Harbour\.webp"/ : /src="\.\.\/images\/locations\/Harbour\.png"/);
+  });
+}

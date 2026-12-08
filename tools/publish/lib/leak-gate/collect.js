@@ -156,6 +156,7 @@ function collectHidden({ configPath, outputDir = null }) {
   // The player site's attachments, as its build scans them: for the fold plan and a PC sheet's pictures.
   const playerScan = scanConfigFor(Object.assign({}, config, { vaultPath }), playerConfig);
   const playerImages = scanAttachments(playerScan);
+  const scannedRel = new Map(Object.entries(playerImages).map(([key, e]) => [key, e.relPath]));
   const attachmentsFolder = String(playerScan.attachmentsDir || registryEntry('vault.attachments').default).replace(/\\/g, '/').replace(/^\.\/|\/+$/g, '');
   const foldPlanned = playerFoldPlan(published, hubs, playerConfig, playerImages, vaultPath);
   const foldLabels = foldLabelsOf(foldPlanned, linkMap);
@@ -554,10 +555,10 @@ function collectHidden({ configPath, outputDir = null }) {
   // a picture only when the banner is one.
   const pageBannerNames = (raw) => {
     const entry = normalizeEntry(oneBanner(raw));
-    const found = entry && bannerAttachment(entry.image, playerImages, attachmentsFolder);
+    const found = entry && bannerAttachment(entry.image, playerImages, attachmentsFolder, scannedRel);
     if (!found || found.why) return [];
     const out = [found.name];
-    const linkFound = entry.link && bannerAttachment(entry.link, playerImages, attachmentsFolder);
+    const linkFound = entry.link && bannerAttachment(entry.link, playerImages, attachmentsFolder, scannedRel);
     if (linkFound && !linkFound.why) out.push(linkFound.name);
     return out;
   };

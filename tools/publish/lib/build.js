@@ -1981,7 +1981,7 @@ function buildSite(options) {
   // The attachment a banner names: { key, name, entry }, or { why } when it names none. A bare name is looked up as a
   // portrait's is; a name with a folder must lead to that attachment, from the vault or from the attachments folder,
   // so a same-named picture elsewhere is never shown in its place. A web address is never looked up.
-  const attachmentOf = (raw) => bannerAttachment(raw, imageMap, attachmentsFolder);
+  const attachmentOf = (raw) => bannerAttachment(raw, imageMap, attachmentsFolder, scannedRel);
   // `at` is the page the banner is printed on: the note's own, or a Story page that shows the note (#837).
   function pageBannerHtml(page, fx, at = page.outputPath) {
     const raw = page.frontmatter.banner;
