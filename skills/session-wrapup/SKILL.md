@@ -578,11 +578,15 @@ note edited by hand after it. On a `# warning: --also` line, fix that path and r
 scan again. On "no publish list", skip this step silently;
 on "could not ask the publish tool", tell the GM the reason and skip.
 From the Play Notes, the Wrap-Up and the recap (and a Table Log's
-`Unmasked this session` and `Handouts handed over`), propose one list of
-what came out: people, places and things met or learned of; secrets
+`Unmasked this session` and `Handouts handed over`, and the people on its
+`Log`'s `Shown:` lines, whom the GM put on the players' screen), propose
+one list of what came out: people, places and things met or learned of; secrets
 now known, by page, from the scan's hidden parts; clues found; props
 handed over or shown; places visited. Never propose from the Plan or
 a scene note (a paused scene's unplayed part stays hidden).
+A `Shown:` name is only a candidate for that list: match it to its note by
+name, and let the GM confirm it before it counts as revealed. Nothing
+shown is marked revealed on its own.
 The GM picks all, some or none; nothing changes until they confirm.
 Then rewrite (a small second batch, or an edit) any Narrative Recap,
 Campaign Log or Timeline line this run wrote that states what they

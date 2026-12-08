@@ -1337,6 +1337,11 @@
       listed.add(note);
       handedOver.push({ key: note, text: '', name: /\.md$/i.test(note) ? stem(note) : stem(note).replace(/\.[^./]+$/, ''), note });
     }
+    // People Shown (#989): a person put on the players' screen and left up past grace, by the time first Shown. A PC is no
+    // one Shown (placing is its own line), a place or a picture is listed above.
+    const shownPeople = Object.entries(state.shownEver && typeof state.shownEver === 'object' ? state.shownEver : {})
+      .filter(([note]) => ['npc', 'creature'].includes(String((model.notes && model.notes[note] && model.notes[note].type) || '').toLowerCase()) && upPastGrace(note))
+      .map(([note, at]) => ({ note, at: typeof at === 'string' ? at : '' }));
     // a picture the screen drew that no list offers (shown from Find): the up times know it; past grace and drawn as itself
     // (upPastGrace's players' view check), once per picture path
     for (const note of Object.keys(upTimes)) {
@@ -1366,6 +1371,7 @@
       fired,
       improvised: improvisedOf(model, state),
       handedOver,
+      shownPeople,
       upPastGrace,
       // the notes shown over everything past grace (the overlay), for the record's Threads in play
       overlayNotes: [...new Set(overlaysUp.map((o) => o.note).filter(Boolean))],

@@ -454,6 +454,12 @@ class TableLogSections(unittest.TestCase):
                                 "NPCs/Vex.md": VEX})
                 self.assertEqual([r.path for r in res.rows], ["NPCs/Vex.md"])
 
+    def test_shown_log_lines_are_never_read_on_their_own(self) -> None:
+        # the Log's `Shown:` lines are a source the GM confirms in wrap-up (#989), never an automatic touch
+        self.assertNotIn("log", rv._READ_KEYS)
+        res = run_scan({**with_log("## Log\n\n- 19:04 Shown: [[Vex]].\n"), "NPCs/Vex.md": VEX})
+        self.assertEqual(res.rows, [])
+
 
 if __name__ == "__main__":
     unittest.main()
