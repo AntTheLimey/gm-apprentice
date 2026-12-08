@@ -950,7 +950,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       for (const part of masked.split(/[,;]/)) {
         const whole = unmask(part);
         toks.push(whole);
-        if (!beats.some((x) => hits(whole, x))) toks.push(...part.split(/&|\band\b/i).map(unmask));
+        // a part names a scene whole only as one link or plain words: `[[Research]] and [[Rescue]]` still splits
+        const oneName = pt.links(whole).length === 0 || /^\s*\[\[[^\]]*\]\]\s*$/.test(whole);
+        if (!(oneName && beats.some((x) => hits(whole, x)))) toks.push(...part.split(/&|\band\b/i).map(unmask));
       }
       return toks;
     };

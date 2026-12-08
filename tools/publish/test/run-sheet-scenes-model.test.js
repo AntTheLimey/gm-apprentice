@@ -156,6 +156,18 @@ describe('model.scenes', () => {
     assert.ok(split.scenes.find((s) => s.name === 'Rescue').handouts.includes('Dig notes'));
   });
 
+  it('a scene cell of two scene links joined by `and` goes to both scenes (Codex review of the fix above)', () => {
+    const dir = copy();
+    write(dir, `${SCENES}/Rescue.md`, '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\n---\n\n**Situation:** The rope party.\n');
+    editPlan(dir, (t) => t
+      .replace('### Scene 5: On the Road (routing)', '### [[Rescue]]')
+      .replace("| [[Ash's Note]] | Scene 1 |", "| [[Ash's Note]] | Scene 1 | to build | |\n| Both notes | [[The Bell Tower]] and [[Rescue]] |"));
+    const m = sheet(dir);
+    const has = (name, row) => (m.scenes.find((s) => s.name === name) || { handouts: ['MISSING'] }).handouts.includes(row);
+    assert.ok(has('The Bell Tower', 'Both notes'), JSON.stringify(m.scenes.map((s) => [s.name, s.handouts])));
+    assert.ok(has('Rescue', 'Both notes'), JSON.stringify(m.scenes.map((s) => [s.name, s.handouts])));
+  });
+
   it("a root picture is held as `./name`, so the players' view never opens a same-named one in the pictures folder", () => {
     const dir = hubVault();
     write(dir, 'dawn.png', 'root');
