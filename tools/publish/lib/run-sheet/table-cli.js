@@ -232,9 +232,22 @@ function defaultThreadsCmd(vault, { exists = fs.existsSync, platform = process.p
   return [platform === 'win32' ? 'python' : 'python3', gma, 'session-context', path.resolve(vault), '--threads', '--json'];
 }
 
+// Whether the site's vault.config.json names this vault (its vaultPath, taken from the site folder, as the build takes
+// it). A config that cannot be read, or names no vault, is not this vault's: nothing is flushed from it.
+function siteIsOfThisVault(configFile, vaultPath) {
+  try {
+    const named = JSON.parse(fs.readFileSync(configFile, 'utf8')).vaultPath;
+    if (typeof named !== 'string' || !named.trim()) return false;
+    const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+    const a = real(path.resolve(path.dirname(configFile), named));
+    const b = real(vaultPath);
+    return process.platform === 'win32' || process.platform === 'darwin' ? a.toLowerCase() === b.toLowerCase() : a === b;
+  } catch { return false; }
+}
+
 // ---- the command ----
 
-async function runTable({ vault, session, port = DEFAULT_PORT, open = true, party = [], pick = false, json = false, fileLog = null, threadsCmd = null, weaponsFile = null, lan = false } = {}, deps = {}) {
+async function runTable({ vault, session, port = DEFAULT_PORT, open = true, party = [], pick = false, json = false, fileLog = null, threadsCmd = null, weaponsFile = null, lan = false, noFlush = false } = {}, deps = {}) {
   const out = deps.out || ((l) => console.log(l));
   const err = deps.err || ((l) => console.error(l));
   const refuse = (message) => {
@@ -289,6 +302,12 @@ async function runTable({ vault, session, port = DEFAULT_PORT, open = true, part
   const site = siteFileNamedBy(vaultPath);
   if (!site || !site.exists) {
     out(`No site folder: nothing to flush; ${TAIL}`);
+  } else if (noFlush) {
+    out(`Flush skipped (--no-flush); ${TAIL}`);
+  } else if (!siteIsOfThisVault(site.file, vaultPath)) {
+    // A copy of a vault names the real site folder, whose config names the real vault: a flush would read the live
+    // site's KV and write the real vault's PC notes. Only the vault the site was published from flushes (#1038).
+    out(`This vault is not the one this site was published from, so its live sheets are not flushed; ${TAIL}`);
   } else if (detectStatusBar(site.dir) || detectInbox(site.dir)) {
     let res;
     try {
