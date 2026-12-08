@@ -9,6 +9,17 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.13.2] - 2026-12-08
+
+Publish tool 1.71.2.
+
+### Fixed
+
+- The leak check stops the build when a published page shows a Keeper map's picture (the GM half of a map pair, or a map the site doesn't publish), including a page banner and the props cover; a player map's own plate still publishes. The run sheet's Keeper-picture hold uses the same map rule (#996).
+- The players' screen, the fight order, captions and the Stage's preview never name someone by a heading the player site hides (a stub page's cut, a hidden section, a gm_aliases label); your own run sheet still shows the true name (#981).
+- A hidden comment, gm-only block or GM callout under a line that only looks like a code fence (four spaces in, a backtick after the marks, inside a comment, or a fence line inside a `%%` comment) is now hidden on the player site. Every fence the publisher, the run sheet and the scripts read now follows the page's own reading (#999).
+- A dataview query holding ``` inside a string no longer swallows the rest of the note: the text after it publishes, and hidden blocks after it stay hidden (#974).
+
 ## [1.13.0] - 2026-12-03
 
 ### Added
