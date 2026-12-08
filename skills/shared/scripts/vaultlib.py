@@ -1687,20 +1687,28 @@ def _notes_h1(lines: list[str]) -> str:
     return ""
 
 
-def first_h1(text: str) -> str:
+def first_h1(text: str, vault: Path | str | None = None,
+             rel: str | None = None) -> str:
     """The name a note's first `# heading` gives it on the run sheet's
-    players' screen (notes.js `ownName`): the whole body as the publish
-    tool's strip chain leaves it (gm-only and spoiler blocks and HTML and
-    `%%` comments cut: `cut_lines`, #969, #975), a code fence skipped; ""
-    when there is none. When the tool cannot be asked, only the uncut text
-    before the first gm-only opener is read: never a hidden heading."""
-    _frontmatter, body = _gray_matter(text)
-    lines = body.replace("\r", "").split("\n")
+    players' screen (notes.js `ownName`, its `name:` aside): the heading
+    the player site publishes, by the publish tool's own reading (the
+    `name` op: a `publish: stub` page's cut, the hidden sections, the strip
+    chain, the gm_aliases rewrite; #969, #975, #981), a code fence
+    skipped; "" when there is none. With `vault`, that vault's settings and
+    the gm_aliases its notes declare; without, the built-in settings and
+    the note's own (`rel`, its vault path, names it). When the tool cannot
+    be asked, "": which heading the site shows is not known, so none is
+    read as a name."""
+    request: dict[str, Any] = {"op": "name", "text": text, "heading": True}
+    if vault is not None:
+        request["vault"] = str(vault)
+    if rel is not None:
+        request["rel"] = rel
     try:
-        cut = cut_lines(lines)
+        name = PUBLISH_LINES.ask(request).get("name")
     except PublishToolUnavailable:
-        return _notes_h1(_before_gm_only(text))
-    return _notes_h1([c for c in cut if c is not None])
+        return ""
+    return name if isinstance(name, str) else ""
 
 
 def has_heading(text: str) -> bool:
@@ -1710,11 +1718,6 @@ def has_heading(text: str) -> bool:
     note is never filled from its file. Read without the publish tool."""
     _frontmatter, body = _gray_matter(text)
     return bool(_notes_h1(body.replace("\r", "").split("\n")))
-
-
-def _before_gm_only(text: str) -> list[str]:
-    _frontmatter, body = _gray_matter(text)
-    return _OPENER_RE.split(body.replace("\r", ""), 1)[0].split("\n")
 
 
 def stem_name(rel: str) -> str:
