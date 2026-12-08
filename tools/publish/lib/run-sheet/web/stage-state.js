@@ -58,7 +58,11 @@
     const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice().sort() : []);
     const o = c && typeof c === 'object' ? c : {};
     // once a scene is saved its note keeps the name it was saved under: renaming it later is not an unsaved change
-    const text = JSON.stringify([o.savedTo ? '' : String(o.name || ''), String(o.place || ''), list(o.people), list(o.hidden), list(o.things), String(o.backdrop || '')]);
+    // "No picture" (#1003) is a change the note must take (its backdrop emptied): in the word only while on, so every
+    // word saved before stays as it was
+    const parts = [o.savedTo ? '' : String(o.name || ''), String(o.place || ''), list(o.people), list(o.hidden), list(o.things), String(o.backdrop || '')];
+    if (o.pictureOff === true) parts.push('no picture');
+    const text = JSON.stringify(parts);
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return h.toString(16);
@@ -345,7 +349,7 @@
       // played tonight (a PC stood there, a fight ran there, or it stayed up past the grace time, derive's rule).
       // `a.graceMs` is the vault's grace time (the server sets it from the vault on every delete it applies), 0 to 60 s
       const graceMs = Number.isFinite(a.graceMs) ? Math.min(60000, Math.max(0, a.graceMs)) : Show.GRACE_MS;
-      const been = (isObj(s.visited) && s.visited[key]) || Show.sceneRan(s, key, at, graceMs);
+      const been = Show.visitCounted(s, key, at, graceMs) || Show.sceneRan(s, key, at, graceMs);
       const why = [];
       if (pos.some(standing)) why.push('A PC stands there: they will be on no scene.');
       if (fightThere) why.push('A fight is running there: it ends.');

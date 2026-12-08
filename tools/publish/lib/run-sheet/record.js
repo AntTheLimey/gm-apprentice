@@ -190,7 +190,9 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // offers to make one. A known place the players were at tonight is its link: a PC was moved there (visited),
   // even if they left, or a fight was fought there (Fight here). reveal_scan reads these links and offers to
   // publish an unpublished place: the players have seen it (Ant, Task 7 fix round 1, review I2).
-  const visited = (state && state.visited) || {};
+  // a visit counts once a PC stayed the grace time (#1024: setting up before play is not play)
+  const grace = graceMs !== undefined ? graceMs : SHOW.GRACE_MS;
+  const visited = Object.fromEntries(Object.entries((state && state.visited) || {}).filter(([k]) => SHOW.visitCounted(state, k, now, grace)));
   // a place put up on the players' screen as its own panel (#914) has been seen too, once it stayed up the grace time
   // (spec 5.8): a flash is never offered for publishing. shownEver itself stays instant (the players' names, fight naming).
   const shownEver = (state && state.shownEver) || {};
@@ -203,7 +205,6 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // a PC stood there, a fight was fought there, or its panel stayed on the players' screen the grace time. Until then it
   // is only under Scenes made at the table, not saved; wrap-up reads this section as what happened. An `i-` beat is the
   // old GM page's own "Improvised beat" line, the GM's word that it happened.
-  const grace = graceMs !== undefined ? graceMs : SHOW.GRACE_MS;
   const played = (i) => String(i.key).startsWith('i-') || Boolean(visited[i.key]) || fought.has(i.key)
     || SHOW.stayedUp(state, i.key, now, grace);
   sec['Improvised beats'] = bullets(d.improvised.filter(played).map((i) => {
@@ -215,14 +216,14 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // stays plain words under Improvised beats (it has no note). One link a place, by the time a PC first stood there.
   const went = [];
   const spotSuffix = (k) => String(k).split('.spot.')[1] || null;
-  for (const [key, v] of Object.entries((state && state.visited) || {})) {
+  for (const [key, v] of Object.entries(visited)) {
     const b = beatByKey.get(key);
     if (!b || !v || typeof v !== 'object' || b.newPlace) continue;
     const spots = b.spots || [];
     if (spots.length > 1) {
       for (const [sk, sat] of Object.entries(v.spots && typeof v.spots === 'object' ? v.spots : {})) {
         const sp = spots.find((x) => x.key === sk || (spotSuffix(x.key) && spotSuffix(x.key) === spotSuffix(sk)));
-        if (sp && sp.note) went.push({ note: sp.note, at: sat });
+        if (sp && sp.note && SHOW.visitCounted(state, key, now, grace, sk)) went.push({ note: sp.note, at: sat });
       }
     } else {
       const note = b.place || (spots[0] && spots[0].note) || null;
@@ -285,6 +286,8 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     if (pkg(sc.pcs).length) parts.push(`PCs: ${pkg(sc.pcs).join(', ')}`);
     if (pkg(sc.things).length) parts.push(`things: ${pkg(sc.things).join(', ')}`);
     if (typeof sc.backdrop === 'string' && sc.backdrop) parts.push(`backdrop: ${one(sc.backdrop)}`);
+    // "No picture" on a scene already a note: wrap-up empties the note's backdrop (vault_write scene-package --clear-backdrop)
+    if (sc.pictureOff === true && typeof sc.savedTo === 'string' && sc.savedTo) parts.push('no picture');
     const name = one(sc.name) || '(unnamed scene)';
     return parts.length ? `${name}; ${parts.join('; ')}` : name;
   }));
