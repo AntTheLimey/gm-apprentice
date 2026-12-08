@@ -570,6 +570,15 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     assert.strictEqual(t.fight, null, 'the fight ended');
   });
 
+  it('sceneDelete leaves a fight running at another scene alone', () => {
+    let s = RS.reduce(made(), { id: 'c1-8', type: 'sceneNew', name: 'The Ferry' }, now());
+    s = RS.reduce(s, { id: 'f1', type: 'fightStart', beat: null, scene: 'pn-c1-8', scenePrint: Stage.seenPrint(s, 'pn-c1-8'), title: 'Ferry', groups: ['pn-c1-8'], rows: [], thresholds: [] }, now());
+    assert.ok(s.fight, 'a fight runs at the ferry');
+    const t = act(s, { type: 'sceneDelete', key: KEY });
+    assert.strictEqual(t.scenes[KEY], undefined, 'the unused mill is gone');
+    assert.ok(t.fight && t.fight.id === s.fight.id, 'the ferry fight still runs');
+  });
+
   // one clock for a flick: up and down inside the grace time
   const at0 = Date.parse('2026-12-04T19:00:00.000Z');
   const sec = (n) => new Date(at0 + n * 1000).toISOString();
