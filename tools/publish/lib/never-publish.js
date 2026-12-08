@@ -13,6 +13,7 @@ const { publishesPage } = require('./publish-decision');
 const { writeAtomic } = require('./settings/write');
 const { publishMode } = require('./processor');
 const { parseNote } = require('./frontmatter');
+const { readSwitch } = require('./settings/types');
 const { vaultSpelling } = require('./vault-reader');
 
 // The frontmatter block at the top of a note: the `---` line, whatever follows up to the closing
@@ -34,7 +35,7 @@ function markNeverPublish(text) {
   const data = read(body);
   if (!data) return { skip: 'its frontmatter cannot be read; fix that first' };
   const has = (k) => Object.prototype.hasOwnProperty.call(data, k);
-  const pinned = data.keep_hidden === true || (typeof data.keep_hidden === 'string' && /^(true|yes)$/i.test(data.keep_hidden.trim()));
+  const pinned = readSwitch(data.keep_hidden) === true;
   // `publish: false` with no pin (prep's own flag) gets the pin the GM is asking for now; a pin with no
   // `publish:` gets the `publish: false` it lacks. Both there is nothing left to do.
   if (has('publish') && publishMode(data) !== 'none') return { skip: 'it has a publish: line already; change it by hand' };

@@ -330,7 +330,7 @@ def keeps_hidden(fm: dict[str, object] | None) -> bool:
     """The GM pinned the note hidden on purpose (`keep_hidden: true`), as
     against a `publish: false` that prep set by default (#1005)."""
     raw = (fm or {}).get("keep_hidden")
-    return isinstance(raw, str) and raw.strip().strip("\"'").lower() in ("true", "yes")
+    return isinstance(raw, str) and raw.strip().strip("\"'").lower() in ("true", "yes", "on")
 
 
 def encountered(vault: Path, session: str) -> set[str]:
