@@ -14,7 +14,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 ### Added
 
 - One run sheet, built around scenes, at the address `gma table` prints. You pick a scene and look it over before the players see it, then press ▶ to show it and ■ to take it down. The page works the same with a Plan or from the record.
-- A scene is a package of place, people, things and pictures. Type any name to make a new scene on the spot; a scene made at the table can be deleted with two clicks.
+- A scene is a package of place, people, things and pictures. Type any name to make a new scene on the spot; a scene made at the table can be deleted; if a PC or a fight is there, it is up, or the party has been there tonight, the run sheet says so and offers Delete anyway.
 - Find searches the whole vault (arrow keys and Enter work), and a note shows its Connections. Preview shows what the players will see. Read goes through a prepared scene beat by beat and ends with what to run if you run long.
 - A scene's details run top to bottom: who's here, Points to land (each PC's Touchpoint folded in, tickable), the threads it touches, the prep text, treasure and GM notes. Tonight lists the points still to land, beat by beat.
 - Threads on the run sheet: in each scene's details and in the left column (leading it when you play from the record). Close, Park and Wake are one click each, with Undo; wrap-up writes them to the thread lists.
@@ -30,6 +30,11 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - Filing a scene never rewrites a note it cannot keep whole: a hand-written shape it would lose is refused, nothing written, and you are told which field to tidy.
 - A new setting, `vault.run_sheet.counts_after_seconds` (default 5): something flashed on the players' screen for less than that never counts as shown, so it is never offered for publishing.
 - The run sheet tells you when it cannot write the Table Log, and `gma table` prints the reader's warnings before play.
+- The run sheet's look: dark by default with a light toggle, the Wings on the left (scenes, threads, the crew), the Stage panel over the scene's details in the middle, and the Reference Panel on the right for any note you open. Stage | Read switches between running and reading.
+- The Stage panel is the players' screen itself, with your controls on each panel: take one down, or show a picture over everything, from what they actually see.
+- With nothing up, the players' screen shows the campaign's picture behind its name.
+- In a fight, the Stage panel shrinks to a small Preview so the order and the acting panel have the middle; +1 copies a foe as they stand now, and a foe or ally added by mistake can be removed.
+- Map mode: a vault that names a map (`vault.run_sheet.map`, the GM's copy and the players' copy) gets a full-screen Map on the switch. Show the players puts their copy over everything on their screen, following your camera, system and pick; a GM-only place never reaches them.
 - Show over everything: every picture on the run sheet (a scene's details, the note on the right, Read, the pictures behind a scene, Find) has a small ⤢ that puts it over everything on the players' screen until you take it down from the live strip; a note's own "⤢ Show over everything" does the same. A picture the players may not see (a Keeper picture, a withheld person, a disguise's true face) gets a greyed ⤢ that says why. Shown past the grace time, it counts as a handout handed over, a person seen or a place shown.
 
 ### Changed
