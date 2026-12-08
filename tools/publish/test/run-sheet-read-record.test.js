@@ -764,7 +764,8 @@ describe('real-vault shapes (Task 11b)', () => {
         'None. The deputy rides at dawn.', 'Nothing new.', 'No new intentions this session.'];
       const keep = ["**None stated beyond the contract.** The crew are on the guild's security detail. [[Corvin Tash]]'s wishlist waits on money.", // Dead End, Session 13
         'No stated plans beyond the group\'s intention to travel toward the coast.', // Canticle, Session 1
-        'No one knows who rang the bell.'];
+        'No one knows who rang the bell.',
+        'No new guards will arrive; [[Corvin Tash]] plans to break out at dawn.']; // CodeRabbit round 2 (S1)
       const dir = open({ crlf });
       edit(dir, W14, (t) => t.replace('- **Guildhall visit:**', `${[...drop, ...keep].map((k) => `- ${k}`).join('\n')}\n- **Guildhall visit:**`));
       const all = readRecord(dir, session()).record.cards.map((c) => c.items[0].md);

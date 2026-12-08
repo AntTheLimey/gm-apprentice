@@ -98,6 +98,9 @@ const opensWithNothing = (s) => {
   const rest = t.slice(m[0].length);
   // a lead word with more words after it, not a gloss: "Nothing stops…" (the lookahead allows a space)
   if (/^\s+[\p{L}]/u.test(rest) && !/^\s+(?:at|in|on|for|from|by|during|this|so|beyond|but|except)\b/i.test(rest) && !/^no\s+new\b/i.test(m[0])) return false;
+  // "No new …" is an all-clear only when nothing live follows it: a link or a `;` clause is a separate follow-up
+  // ("No new guards will arrive; [[Pip]] plans to break out at dawn.") and stays
+  if (/^no\s+new\b/i.test(m[0]) && (/\[\[/.test(rest) || /;\s*\S/.test(rest))) return false;
   return !AGAINST.test(rest);
 };
 // An item whose bold heading says there is nothing stays, heading and all, when the rest turns against the heading
