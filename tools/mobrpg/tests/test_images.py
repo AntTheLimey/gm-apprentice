@@ -657,6 +657,10 @@ _WRONG_MATCHES = {
     "scar line": (_portrait(), _portrait(lambda d: d.line((220, 150, 260, 330), fill=(120, 40, 40), width=3))),
     "moon in another corner": (_portrait(_moon(60, 60), night=True),
                                _portrait(_moon(400, 80), night=True)),
+    "a green mark on an equally bright red area": (
+        _portrait(lambda d: d.rectangle((200, 200, 300, 300), fill=(200, 60, 60))),
+        _portrait(lambda d: (d.rectangle((200, 200, 300, 300), fill=(200, 60, 60)),
+                             d.rectangle((230, 230, 249, 249), fill=(0, 172, 0))))),
     "a new mark on a big map": (_portrait(size=1024),
                                 _portrait(lambda d: d.rectangle((300, 300, 428, 428), fill=(200, 30, 30)),
                                           size=1024)),
