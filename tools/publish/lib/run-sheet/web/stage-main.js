@@ -289,13 +289,18 @@
       if (unheard(st.serverId) || (body.reason === 'stale' && body.serverId !== G.serverId)) { lost(); return; }
       // two refusals at once run two of these: a read older than an edit answered meanwhile never goes over it
       if (st.rev >= G.rev) rebase(st.state, st.rev);
-      note('Another window changed the sheet; reloaded.', { id: `stale:${G.rev}` });
+      // a restart is no other window's change: nothing to say (PRENTICE review, round 4)
+      if (body.reason !== 'stale') note('Another window changed the sheet; reloaded.', { id: `stale:${G.rev}` });
     } catch (e) { lost(); return; }
     render();
     pump();
   }
 
+  // a stream opened lately is given time for its hello: reopening on every 2 s poll could cut each one before it spoke
+  // (Codex review, round 4)
+  const REHELLO_MS = 10000;
   function rehello() {
+    if (G.es && Date.now() - (G.esAt || 0) < REHELLO_MS) return;
     if (G.es) { try { G.es.close(); } catch (e) { /* closed */ } }
     G.es = null;
     listen();
@@ -340,6 +345,7 @@
     let es;
     try { es = new EventSource('/api/events'); } catch (e) { return; }
     G.es = es;
+    G.esAt = Date.now();
     const data = (ev) => { try { return JSON.parse(ev.data); } catch (e) { return {}; } };
     const own = {
       hello: (d) => {

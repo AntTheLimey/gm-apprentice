@@ -492,7 +492,8 @@ describe('the run sheet writes actions', { skip: browserSkip() }, () => {
         first.server.closeIdleConnections();
         second = await startPlayers({}, { vault: first.vault, port: first.port });
         await jot(page, 'After the quiet restart');
-        const p = await until(page, `p.serverId === ${JSON.stringify(second.serverId)} && p.saved === 'Saved' && p.pending === 0`, 20000);
+        // the page gives its stream 10 s for a hello before opening it again
+        const p = await until(page, `p.serverId === ${JSON.stringify(second.serverId)} && p.saved === 'Saved' && p.pending === 0`, 30000);
         const st = (await api(second, 'GET', '/api/state')).state;
         assert.ok(st.jots.some((j) => j.text === 'After the quiet restart'), 'the new server has it');
         assert.deepStrictEqual(p.errors, []);
