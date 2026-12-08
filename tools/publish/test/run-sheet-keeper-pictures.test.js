@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { buildIndex } = require('../lib/run-sheet/notes');
 const { keeperPictures, pictureRefs } = require('../lib/run-sheet/keeper-pictures');
+const shared = require('../lib/keeper-pictures');
 const { makePng } = require('./helpers/make-png');
 const { forPlayers } = require('../lib/run-sheet/players');
 const { searchVault } = require('../lib/run-sheet/search');
@@ -54,6 +55,27 @@ function vault() {
   return dir;
 }
 const pic = (n) => `_attachments/${n}.png`;
+
+describe('keeperPictures: one map rule with the leak check (#996)', () => {
+  const idx = buildIndex(vault());
+  const stage = keeperPictures({ notes: idx, shown: SHOWN, config: CONFIG });
+  const gate = shared.keeperPictures({
+    notes: idx.notes().map((rel) => { const { fm, body } = idx.read(rel); return { rel, frontmatter: fm, markdown: body }; }),
+    shown: (rel) => SHOWN.includes(rel),
+    rules: { excludeSections: CONFIG.exclude_sections, excludeCallouts: CONFIG.exclude_callouts },
+  });
+  it('the Stage holds every plate the leak check holds, for the same notes', () => {
+    assert.ok(gate.pictures.length >= 5, gate.pictures.join());
+    for (const name of gate.pictures) assert.ok(stage.has(pic(name.replace(/\.png$/, ''))), `${name} is a Keeper plate to the leak check, not to the Stage`);
+  });
+  it('the Stage and the leak check name the same Keeper map behind a plate', () => {
+    for (const name of gate.pictures) assert.ok(stage.why(pic(name.replace(/\.png$/, ''))).includes(gate.why(name).note), name);
+  });
+  it('the Stage also holds what only it reads: the GM Notes of a shown map and a picture only Keeper notes embed', () => {
+    for (const n of ['fenced', 'ref-only', 'withheld-body', 'plan-only']) assert.ok(stage.has(pic(n)), n);
+    for (const n of ['fenced', 'ref-only', 'withheld-body']) assert.ok(!gate.has(`${n}.png`), `${n} is the Stage's alone`);
+  });
+});
 
 describe('keeperPictures', () => {
   const k = keeperPictures({ notes: buildIndex(vault()), shown: SHOWN, config: CONFIG });

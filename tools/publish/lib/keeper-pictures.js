@@ -56,7 +56,7 @@
 // (none of the three vaults has one; a face players met before they learned the name is theirs).
 const path = require('path');
 const { canonicalNfc } = require('./unicode');
-const { wikilinkRe, parseWikilink, refTarget } = require('./wikilink');
+const { refTarget } = require('./wikilink');
 const { playerSafeMarkdown, stubCut, publishMode, publishedFrontmatter } = require('./processor');
 const { entry } = require('./settings/registry');
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
@@ -65,7 +65,6 @@ const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 // A map named `X (GM)` is the GM half of the map `X` (the run sheet's map pairs, run-sheet/read.js, read it too).
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
-const MD_IMAGE = /!\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+["'][^)]*["'])?\s*\)/g;
 const IMG_SRC = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
 const keyOf = (picture) => {
@@ -92,24 +91,64 @@ function playerMapOf(gm, { versionTarget, resolve, isMap, stemOf }) {
   return GM_SUFFIX.test(stem) ? resolve(stem.replace(GM_SUFFIX, '')) : null;
 }
 
-// The pictures of a note: each `portrait:` entry, then each picture `markdown` shows. [{ key, from }]
-function picturesOf(frontmatter, markdown) {
+// The picture names a text embeds, in every syntax a note is read in: `![[wikilink]]`, `![alt](path)` and `<img src>`,
+// as written (a wikilink's `|size` and `#` dropped, a Markdown path decoded and cut at `?`/`#`). A web address is no
+// vault picture. The one reader: the Stage (run-sheet/keeper-pictures.js) reads embeds through it too.
+const EMBED = /!\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g;
+const MD_IMAGE_STAGE = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+// An `<img>` tag whole (a quoted value may hold a `>`), then its attributes one by one, so `src` is read only as an
+// attribute of its own: never from inside another attribute's quoted value (`alt="src=x.png"`) nor as the tail of `data-src`.
+const IMG_TAG = /<img\b((?:[^>"']|"[^"]*"|'[^']*')*)(?:>|$)/gi;
+const ATTR = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+function imgSrcs(text) {
+  const out = new Set();
+  for (const tag of text.matchAll(IMG_TAG)) {
+    for (const a of tag[1].matchAll(ATTR)) {
+      if (a[1].toLowerCase() === 'src') out.add(a[2] ?? a[3] ?? a[4]);
+    }
+  }
+  // The plainer reading too, a `src` anywhere in the tag: a stray quote (`alt=don't`) throws the attribute reading off,
+  // and a hold must fail closed, so every picture either reading finds is held
+  for (const m of text.matchAll(IMG_SRC)) out.add(m[1] ?? m[2] ?? m[3]);
+  return out;
+}
+function pictureRefs(text) {
   const out = [];
-  const add = (target, from) => {
-    const t = String(target || '').trim().replace(/^<|>$/g, '');
-    if (!t || EXTERNAL.test(t) || !PICTURE.test(t.replace(/[?#].*$/, ''))) return;
-    out.push({ key: keyOf(t), from });
+  const src = String(text || '');
+  for (const m of src.matchAll(EMBED)) out.push(m[1].trim());
+  const local = (raw) => {
+    let r = String(raw || '').trim().replace(/^<|>$/g, '').split(/[?#]/)[0];
+    if (!r || EXTERNAL.test(r)) return;
+    try { r = decodeURIComponent(r); } catch { /* as written */ }
+    // `../_attachments/x.png` from a note's folder: kept as written, the index finds it from the note's folder too
+    out.push(r);
   };
-  const portrait = (frontmatter || {}).portrait;
-  for (const p of Array.isArray(portrait) ? portrait : [portrait]) if (typeof p === 'string') add(refTarget(p), 'portrait');
-  const md = String(markdown || '');
-  for (const m of md.matchAll(wikilinkRe('g', true))) if (m[0].startsWith('!')) add(parseWikilink(m[1]).raw, 'body');
-  for (const m of md.matchAll(MD_IMAGE)) add(m[1], 'body');
-  for (const m of md.matchAll(IMG_SRC)) add(m[1] ?? m[2] ?? m[3], 'body');
+  for (const m of src.matchAll(MD_IMAGE_STAGE)) local(m[1]);
+  for (const v of imgSrcs(src)) local(v);
+  return out.filter((n) => PICTURE.test(n));
+}
+
+// The pictures of a note: each `portrait:` entry, then each picture `markdown` shows. [{ keys, from }]: `keys` are the
+// picture identities one reference could mean (one, by file name, unless `identity` says more: the Stage's index names a
+// bare embed as every file it could open); more than one makes the reference `ambiguous`.
+//   identity.body(name, rel) -> keys; identity.portrait(rel, frontmatter) -> keys (the Stage's index reads both)
+function picturesOf(frontmatter, markdown, identity = null, rel = '') {
+  const out = [];
+  const push = (keys, from) => { for (const key of keys) out.push({ key, from, ambiguous: keys.length > 1 }); };
+  if (identity && identity.portrait) {
+    push(identity.portrait(rel, frontmatter || {}), 'portrait');
+  } else {
+    const portrait = (frontmatter || {}).portrait;
+    for (const p of Array.isArray(portrait) ? portrait : [portrait]) {
+      const t = typeof p === 'string' ? refTarget(p).trim().replace(/^<|>$/g, '') : '';
+      if (t && !EXTERNAL.test(t) && PICTURE.test(t.replace(/[?#].*$/, ''))) push([keyOf(t)], 'portrait');
+    }
+  }
+  for (const name of pictureRefs(markdown)) push(identity && identity.body ? identity.body(name, rel) : [keyOf(name)], 'body');
   return out;
 }
 
-function keeperPictures({ notes, shown, rules = null }) {
+function keeperPictures({ notes, shown, rules = null, identity = null }) {
   const strip = { excludeSections: entry('player_site.hide.sections').default, excludeCallouts: false, excludeFields: [], fieldOverrides: {}, ...(rules || {}) };
   // In path order, as the run sheet reads them: a name two notes share resolves the same way in both.
   const all = (notes || []).map((n) => ({ ...n, rel: canonicalNfc(String(n.rel).replace(/\\/g, '/')), frontmatter: n.frontmatter || {} }))
@@ -131,11 +170,19 @@ function keeperPictures({ notes, shown, rules = null }) {
     const withhold = { excludeSections: strip.excludeSections, excludeCallouts: strip.excludeCallouts, frontmatter: fm };
     let md = String(n.markdown || '');
     if (publishMode(fm) === 'stub') md = stubCut(md, Array.isArray(fm.publish_include_sections) ? fm.publish_include_sections : [], withhold).text;
-    return picturesOf({ portrait: shownFm.portrait }, playerSafeMarkdown(md, withhold).text);
+    return picturesOf({ portrait: shownFm.portrait }, playerSafeMarkdown(md, withhold).text, identity, n.rel);
   };
 
   const keeper = new Map();
   const players = new Set();
+  // For the Stage (run-sheet/keeper-pictures.js), which holds more than the leak check does: every plate a Keeper map
+  // holds (`hard`: key -> notes), a players' map's own parts the players do not read (`soft`), and what the players'
+  // maps the site publishes show as text (`embeds`) and as a portrait (`faces`); an unpublished twin frees nothing there.
+  const hard = new Map();
+  const soft = new Map();
+  const embeds = new Set();
+  const faces = new Set();
+  const addTo = (map, key, rel) => { if (!map.has(key)) map.set(key, []); map.get(key).push(rel); };
   const gmHalf = new Map();
   for (const m of maps) {
     const named = playerMapOf(m, { versionTarget, resolve, isMap, stemOf });
@@ -151,8 +198,9 @@ function keeperPictures({ notes, shown, rules = null }) {
       held: 'a map the player site does not publish',
     }[kind];
     // The portrait first: a map's plate is its portrait, when it names one.
-    const pics = picturesOf(m.frontmatter, m.markdown).sort((a, b) => (a.from === b.from ? 0 : a.from === 'portrait' ? -1 : 1));
+    const pics = picturesOf(m.frontmatter, m.markdown, identity, m.rel).sort((a, b) => (a.from === b.from ? 0 : a.from === 'portrait' ? -1 : 1));
     for (const { key, from } of pics) {
+      addTo(hard, key, m.rel);
       if (keeper.has(key)) continue;
       const same = samePlate.has(key) && from === 'portrait';
       keeper.set(key, { note: m.rel, kind, from, twin: twin ? twin.rel : null, samePlate: same,
@@ -166,18 +214,22 @@ function keeperPictures({ notes, shown, rules = null }) {
     if (gmHalf.has(m)) {
       const twin = gmHalf.get(m);
       if (twin) {
-        const own = new Set(picturesOf(m.frontmatter, '').map((p) => p.key));
+        const own = new Set(picturesOf(m.frontmatter, '', identity, m.rel).map((p) => p.key));
         // The twin's body pictures exempt what they show; its portrait never exempts the GM half's own portrait.
         for (const p of playersOf(twin)) {
           if (p.from === 'portrait' && own.has(p.key)) samePlate.add(p.key);
-          else players.add(p.key);
+          else if (!p.ambiguous) players.add(p.key);
         }
       }
       keep(m, twin ? 'pair' : GM_SUFFIX.test(stemOf(m)) ? 'gm-name' : 'version', twin);
     } else if (!shown(m.rel)) {
       keep(m, 'held', null);
     } else {
-      for (const p of playersOf(m)) players.add(p.key);
+      const read = playersOf(m);
+      for (const p of read) if (!p.ambiguous) { players.add(p.key); (p.from === 'portrait' ? faces : embeds).add(p.key); }
+      // what the note holds that the players do not read: GM Notes, gm-only blocks, hidden callouts, a dropped portrait
+      const seen = new Set(read.filter((p) => !p.ambiguous).map((p) => p.key));
+      for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel)) if (!seen.has(p.key)) addTo(soft, p.key, m.rel);
     }
   }
   for (const p of players) if (!(keeper.get(p) || {}).samePlate) keeper.delete(p);
@@ -185,7 +237,8 @@ function keeperPictures({ notes, shown, rules = null }) {
     has: (picture) => keeper.has(keyOf(picture)),
     why: (picture) => keeper.get(keyOf(picture)) || null,
     pictures: [...keeper.keys()].sort(),
+    detail: { hard, soft, embeds, faces },
   };
 }
 
-module.exports = { keeperPictures, playerMapOf, GM_SUFFIX };
+module.exports = { keeperPictures, playerMapOf, pictureRefs, GM_SUFFIX };
