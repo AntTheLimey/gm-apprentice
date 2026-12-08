@@ -76,6 +76,15 @@ offer to remove the copy, or the embed or link that ships it, saying
 exactly which file or line goes, and change it on a yes. Or accept it, on
 the GM's word, as above.
 
+A finding with the code `KEEPER_PICTURE` is a Keeper map's picture on a
+public page: `shown` is the picture, `page` the page that shows it (or the
+copied file itself) and `note` the Keeper map it belongs to (a map with a
+`player_version`, or one the site does not publish). Offer to point the
+embed at the player map's picture (the map its `player_version` names), or
+to move the embed into the page's `## GM Notes` or a gm-only block, saying
+exactly which line changes, and change it on a yes. Or accept it, on the
+GM's word, as above.
+
 ## When they are settled
 
 Run `deploy` again. `gma publish leaks check --config <dir>/vault.config.json`

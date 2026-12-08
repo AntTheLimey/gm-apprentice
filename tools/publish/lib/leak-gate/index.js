@@ -18,6 +18,7 @@ const { addressKey } = require('../props/address');
 const { canonicalNfc } = require('../unicode');
 const { decodeEntities } = require('../templates/gurps/tables');
 const { cssRefs } = require('../props/links');
+const { resolveImageConfig, OPTIMIZABLE_EXT } = require('../image-optimize');
 
 const findingId = (page, text) => crypto.createHash('sha1').update(`${page}\n${text}`).digest('hex').slice(0, 6);
 const keyOf = (page, text) => `${page}\n${text}`;
@@ -141,6 +142,52 @@ function propUnrevealed({ outputDir, hidden, files }) {
     }
   }
   for (const [rel, h] of keptHits) if (!onSite.has(h.hash)) add(rel, h);
+  return found;
+}
+
+// A Keeper picture on the player site (#996, keeper-pictures.js): each page, SVG or stylesheet that shows one (an img
+// src, a srcset, a CSS url(), a link) is a finding, named by the page, the picture and the Keeper note it belongs to. A
+// copy of it that no such file links (a data file names it, a hand copy) is a finding of the file itself. The build
+// writes an attachment to images/<its path under the attachments folder>, re-encoded to the image format when it
+// optimizes it (image-optimize.js): both addresses are looked for. A Keeper plate inside a gm-only block is stripped
+// before the page is written, so it is no finding.
+const KEEPER_PICTURE = 'a Keeper picture';
+function keeperPictureFindings({ outputDir, hidden, files, images }) {
+  const found = [];
+  if (!hidden.keeper.pictures.length) return found;
+  const atAddress = new Map();
+  const taken = new Set(Object.values(hidden.playerImages).map((e) => String(e.relPath).toLowerCase()));
+  for (const name of hidden.keeper.pictures) {
+    const entry = hidden.playerImages[name];
+    if (!entry) continue;
+    const why = hidden.keeper.why(name);
+    atAddress.set(addressKey(`images/${entry.relPath}`), { address: `images/${entry.relPath}`, ...why });
+    const encoded = images.optimize && OPTIMIZABLE_EXT.test(entry.relPath) ? entry.relPath.replace(OPTIMIZABLE_EXT, `.${images.format}`) : null;
+    if (encoded && !taken.has(encoded.toLowerCase())) atAddress.set(addressKey(`images/${encoded}`), { address: `images/${encoded}`, ...why });
+  }
+  if (!atAddress.size) return found;
+  const add = (page, k) => found.push({
+    id: findingId(page, k.address), kind: 'picture', code: 'KEEPER_PICTURE', page, text: k.address, shown: k.address, note: k.note,
+    reason: `${KEEPER_PICTURE}: the picture of ${k.reason}`,
+  });
+  const linked = new Set();
+  for (const file of files) {
+    if (!LINKING.has(file.ext)) continue;
+    const seen = new Set();
+    for (const address of linkedAddresses(file.rel, file.raw, hidden.sitePath)) {
+      const key = addressKey(address);
+      const k = atAddress.get(key);
+      if (!k || seen.has(key)) continue;
+      seen.add(key);
+      linked.add(key);
+      add(file.rel, k);
+    }
+  }
+  for (const rel of listFiles(outputDir)) {
+    const key = addressKey(rel);
+    const k = atAddress.get(key);
+    if (k && !linked.has(key)) add(rel, k);
+  }
   return found;
 }
 
@@ -271,6 +318,10 @@ function runLeakGate({ configPath, outputDir }) {
     if (!raw.has(key)) raw.set(key, f);
   }
   for (const f of propUnrevealed({ outputDir, hidden, files })) {
+    const key = keyOf(f.page, f.text);
+    if (!raw.has(key)) raw.set(key, f);
+  }
+  for (const f of keeperPictureFindings({ outputDir, hidden, files, images: resolveImageConfig(hidden.images || {}) })) {
     const key = keyOf(f.page, f.text);
     if (!raw.has(key)) raw.set(key, f);
   }

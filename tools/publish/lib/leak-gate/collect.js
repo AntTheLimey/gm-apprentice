@@ -41,6 +41,7 @@ const { pathProblem } = require('../props/files');
 const { buildConnections } = require('../connections');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads } = require('../shared-threads');
 const { sitePathOf } = require('../templates/four-oh-four');
+const { keeperPictures } = require('../keeper-pictures');
 
 const sha1 = (bytes) => crypto.createHash('sha1').update(bytes).digest('hex');
 const FONT_EXTS = new Set(['.woff2', '.woff', '.ttf', '.otf']);
@@ -117,7 +118,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const keptBy = player.vault.kept_by;
   // The GM's own words that must never reach players (player_site.never_show): looked for on every kind of vault.
   const neverShow = (player.site.never_show || []).filter((w) => typeof w === 'string' && w.trim());
-  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
+  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
   if (keptBy === 'player') return empty;
 
   const quiet = () => {};
@@ -142,6 +143,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const listedSet = new Set(playerPublished.filter((p) => listedOnly(p)));
   const shownSet = new Set([...published, ...listedSet]);
   const linkMap = buildLinkMap(published);
+  const shownRels = new Set([...shownSet].map((p) => canonicalNfc(relOf(p))));
   const notes = scanAllNotes(vaultPath);
   const hubs = pairHubs(corpus, published, { vaultPath, allNotes: notes, withheldWords: playerConfig.withheld_words });
   // A wrap-up the player site folds into a Story page (story-fold.js) is linked, unaliased, by that page's title: the
@@ -498,6 +500,10 @@ function collectHidden({ configPath, outputDir = null }) {
     sealedOn.set(canonicalNfc(address), new Set([...titles.values()].map((title) => wordsOf(title).join(' '))));
   }
 
+  // The Keeper's pictures (keeper-pictures.js), from every scanned note and what the player site shows: a page that
+  // shows one is a finding (index.js keeperPictureFindings).
+  const keeper = keeperPictures({ notes: corpus.map((p) => ({ rel: relOf(p), frontmatter: p.sourceFrontmatter || p.frontmatter, markdown: p.markdown })), shown: (rel) => shownRels.has(rel) });
+
   // A note's outputs: its page, then its prop's files.
   const outOf = (rel) => [outputOf.get(rel), ...(propOuts.get(rel) || [])].filter(Boolean);
   // The GM's own pages (player_site.own_pages, #850): the build moves each to its kept copy and frames it at its
@@ -505,7 +511,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const { ownFileOf } = require('../templates/own-page');
   const ownCopies = new Map((playerConfig.own_pages || []).map((address) => [canonicalNfc(ownFileOf(address)), canonicalNfc(address)]));
   return {
-    vaultPath, siteDir, keptBy, neverShow, ownCopies, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
+    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
     propOwner, propFiles: new Set(propOwner.keys()), madeFiles, stateFiles, heldProps, heldNotePages, heldTitles, plannedTitles, sealedOn,
     keeps: (rel) => taken.keeps(rel),
     // The path the site is served under ('/', or '/campaign/' on a project site): a rooted link is read below it.

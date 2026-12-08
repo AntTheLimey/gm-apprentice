@@ -37,6 +37,7 @@ const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gm
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
+const { playerMapOf, GM_SUFFIX } = require('../keeper-pictures');
 const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
@@ -388,7 +389,6 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // `X (GM)` / `X` name pair; a twin the Plan does not link is found in the index. A map with no
   // partner is not listed, and a broken `player_version` link is no pair (and no throw).
   const isMap = (p) => p !== null && index.has(p) && low(fmOf(p).doc_type) === 'map';
-  const GM_SUFFIX = /\s*\(GM\)\s*$/i;
   const mapPairs = [];
   const pairSeen = new Set();
   const pair = (gm, player) => {
@@ -408,13 +408,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       : ((index.linkProblem(t) || {}).text || `[[${t}]] matches no note in the vault`).replace(`[[${t}]] `, '');
     warnings.push({ kind: 'map-pair', note: gm, text: `its player_version [[${t}]] ${why}; the sheet pairs it by name if it can` });
   };
-  const playerOf = (gm) => {
-    const t = fmTarget(fmOf(gm).player_version);
-    const named = t ? index.resolve(t) : null;
-    if (isMap(named) && named !== gm) return named;
-    const stem = stemOf(gm);
-    return GM_SUFFIX.test(stem) ? index.resolve(stem.replace(GM_SUFFIX, '')) : null;
-  };
+  // The one pairing rule, which the leak check's Keeper pictures use too (keeper-pictures.js).
+  const playerOf = (gm) => playerMapOf(gm, { versionTarget: (g) => fmTarget(fmOf(g).player_version), resolve: (t) => index.resolve(t), isMap, stemOf });
   const playerFor = new Map(allMaps.map((g) => [g, playerOf(g)]));
 
   // The maps the GM may Show the players: every map the player site would publish, bar the GM half of a pair.
