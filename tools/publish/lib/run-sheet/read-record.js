@@ -216,10 +216,11 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
       break;
     }
     const linked = (s) => [...s.matchAll(/(\bfrom\s+(?:the\s+)?)?\[\[([^\]|#]+)[^\]]*\]\]/gi)];
-    // a place they came "from", anywhere in the line, is never where they are: no fallback brings it back (final review,
-    // Important 4: "On the road from [[The Salt Inn]]" put the crew back at the inn)
+    // a place they came "from" is never where they are: no fallback brings it back (final review, Important 4: "On the
+    // road from [[The Salt Inn]]" put the crew back at the inn). Only that mention is dropped: "Back at [[Quay]]. We left
+    // from [[Quay]]" still has them at Quay by its first mention.
     const left = new Set(linked(t).filter((m) => m[1]).map((m) => index.resolve(m[2].trim())).filter(Boolean));
-    const at = (s) => uniq(linked(s).filter((m) => !m[1]).map((m) => index.resolve(m[2].trim())).filter((p) => isPlace(p) && !left.has(p)));
+    const at = (s) => uniq(linked(s).filter((m) => !m[1]).map((m) => index.resolve(m[2].trim())).filter((p) => isPlace(p)));
     let places = at(firstSentence);
     if (!places.length) places = at(t);
     if (!places.length) places = placesIn(t).filter((p) => !left.has(p));
