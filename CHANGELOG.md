@@ -11,14 +11,17 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ## [1.13.1] - 2026-12-08
 
+Publish tool 1.71.1.
+
 ### Changed
 
 - The GURPS character sheet template has an Unspent row in its Points Summary, so End of night's character-point award lands on new sheets. The update adds the row (at 0) to older GURPS PC sheets that lack it (check `gurps-unspent-row`) (#1013).
+- `manifest never-publish` also writes `keep_hidden: true`, so a note you never-publish stays hidden when wrap-up offers reveals (#1005).
 
 ### Fixed
 
 - `export-new` no longer stops with "n must be > 0" when an export name carries a number no note has (for example "Warehouse 47"); the name is filed as new (#1027).
-- `gma image` can draw a picture for a planned scene note and embed it after the line you name (for example `**Show the players:**`), so the run sheet can show it (#993).
+- `gma image` can draw a picture for a planned scene note and embed it after the line you name (for example `**Show the players:**`), so the run sheet can show it; the picture goes after the whole paragraph, even hard-wrapped prose (#993).
 - Wrap-up no longer stays silent about pictures in a vault that uses them but has no picture source saved: it asks who draws (#1006).
 - A place or person the party met in play is no longer kept hidden by a prep-time `publish: false`: the reveal scan marks it as met, and `reveal --publish` clears the flag and publishes it. A `publish: false` note the session never touched stays hidden, and a new optional `keep_hidden: true` pins a note hidden even after the party meets it. Campaign Log rows that link the session count as met (#1005).
 - `mobrpg suggest`, `sync` and `adopt` treat notes made from the Organization template as factions, and report a note skipped for its type instead of dropping it silently (#1021).
