@@ -16,17 +16,17 @@ Publish tool 1.71.1.
 ### Changed
 
 - The GURPS character sheet template has an Unspent row in its Points Summary, so End of night's character-point award lands on new sheets. The update adds the row (at 0) to older GURPS PC sheets that lack it (check `gurps-unspent-row`) (#1013).
-- `manifest never-publish` also writes `keep_hidden: true`, so a note you never-publish stays hidden when wrap-up offers reveals (#1005).
+- `manifest never-publish` also writes `keep_hidden: true`, and adds whichever of `publish: false` and `keep_hidden: true` a note lacks, so a note you never-publish stays hidden when wrap-up offers reveals (#1005).
 
 ### Fixed
 
 - `export-new` no longer stops with "n must be > 0" when an export name carries a number no note has (for example "Warehouse 47"); the name is filed as new (#1027).
 - `gma image` can draw a picture for a planned scene note and embed it after the line you name (for example `**Show the players:**`), so the run sheet can show it; the picture goes after the whole paragraph, even hard-wrapped prose (#993).
 - Wrap-up no longer stays silent about pictures in a vault that uses them but has no picture source saved: it asks who draws (#1006).
-- A place or person the party met in play is no longer kept hidden by a prep-time `publish: false`: the reveal scan marks it as met, and `reveal --publish` clears the flag and publishes it. A `publish: false` note the session never touched stays hidden, and a new optional `keep_hidden: true` pins a note hidden even after the party meets it. Campaign Log rows that link the session count as met (#1005).
+- A place or person the party met in play is no longer kept hidden by a prep-time `publish: false`: the reveal scan marks it as met, and `reveal --publish` clears the flag and publishes it. A `publish: false` note the session never touched stays hidden, and a new optional `keep_hidden: true` pins a note hidden even after the party meets it. Campaign Log rows that link the session count as met; a link inside a comment never does, and a link with a folder (`[[Old/Ida]]`) names the note at that path (#1005).
 - `mobrpg suggest`, `sync` and `adopt` treat notes made from the Organization template as factions, and report a note skipped for its type instead of dropping it silently (#1021).
-- mobrpg relationship stamps follow the GM's decisions: `pull-canon` marks each accepted or dismissed from its suggestion, and a relationship never sent reads `unsent`, not `pending` (#1019).
-- `mobrpg images --push` skips a re-saved copy of a picture already on the element ("same picture, different file") instead of uploading it again; this needs the optional Pillow package (`mobrpg-cli[images]`) (#1020).
+- mobrpg relationship stamps follow the GM's decisions: `pull-canon` marks each accepted or dismissed from its suggestion, and a relationship never sent reads `unsent`, not `pending`; this covers lines on a note still under review, a dismissal later reinstated and accepted, and both halves of a mirrored pair (serves/employs) sent as one event (#1019).
+- `mobrpg images --push` skips a re-saved copy of a picture already on the element ("same picture, different file") instead of uploading it again; a photo stored sideways matches its upright copy, a small edit such as a marker on a map still uploads, and a copy uploaded earlier in the run counts. This needs the optional Pillow package (`mobrpg-cli[images]`) (#1020).
 
 ## [1.13.0] - 2026-12-03
 
