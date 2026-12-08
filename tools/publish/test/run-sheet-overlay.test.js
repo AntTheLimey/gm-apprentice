@@ -234,3 +234,39 @@ describe('the overlay in the record (past the grace time)', () => {
     assert.deepEqual(ever.map((h) => h.note), [A('gatehouse-room.png')]);
   });
 });
+
+// What covers the panels stops their grace clocks, and what the players' view refuses covers nothing (the server's cover
+// decision, as players.js draws it; the reducer has no model).
+describe('the grace clocks under the overlay and the Map', () => {
+  const B0 = model.beats[0];
+  const cover = (s) => (s.overlay ? { overlay: backdropJudge(model, s, { keeper, picture: (p) => idx.picture(p) })(null, { overlay: s.overlay }) === 'itself' } : {});
+  const playC = (steps) => steps.reduce((s, [t, a]) => RS.reduce(s, { id: `c-${++n}`, ...a }, sec(t), sec(t), { cover }), fresh());
+  const put = { type: 'move', pc: ADA, to: { beat: B0.key, spot: null, title: B0.title } };
+
+  it('a panel under a drawn overlay waits: its clock holds from the time the overlay comes up until it goes', () => {
+    const s = playC([[0, put], [1, over({ pic: A('gatehouse-room.png') })], [9, down]]);
+    assert.deepEqual(s.upTimes[B0.key], { since: sec(9), ms: 1000 });
+    assert.deepEqual(s.upTimes[ADA], { since: sec(9), ms: 1000 });
+    // the same with no cover decision at all: a drawn overlay is the default
+    const d = play([[0, put], [1, over({ pic: A('gatehouse-room.png') })], [9, down]]);
+    assert.deepEqual(d.upTimes[B0.key], { since: sec(9), ms: 1000 });
+  });
+
+  it('a panel opened under a drawn overlay does not count while it is covered', () => {
+    const s = playC([[0, over({ pic: A('gatehouse-room.png') })], [1, put], [9, down]]);
+    assert.deepEqual(s.upTimes[B0.key], { since: sec(9), ms: 0 });
+  });
+
+  it('an overlay the players\' view refuses counts nothing and covers nothing: the panel under it keeps running', () => {
+    const s = playC([[0, put], [1, over({ note: ABBOT })], [20, down]]);
+    assert.ok(!Object.keys(s.upTimes).some((k) => SHOW.overlayKeyOf(k)), 'no clock for the refused overlay');
+    assert.deepEqual(s.upTimes[B0.key], { since: sec(0), ms: 0 });
+  });
+
+  it('a drawn Map covers the panels; with no Map set it covers nothing', () => {
+    const steps = [[0, put], [1, { type: 'mapUp', up: true }], [9, { type: 'mapUp', up: false }]];
+    assert.deepEqual(playC(steps).upTimes[B0.key], { since: sec(9), ms: 1000 });
+    const none = steps.reduce((s, [t, a]) => RS.reduce(s, { id: `c-${++n}`, ...a }, sec(t), sec(t), { cover: () => ({ map: false }) }), fresh());
+    assert.deepEqual(none.upTimes[B0.key], { since: sec(0), ms: 0 });
+  });
+});
