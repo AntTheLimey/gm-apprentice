@@ -220,6 +220,31 @@ describe('the Stage panel: the players\' screen with the GM\'s controls over it'
     });
   });
 
+  it('an answer for the scene picked before is not painted once another is picked, whatever name the label reads', async () => {
+    const run = await start();
+    const { gate, wolves } = run;
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      // every question to the server waits until it is let go
+      await page.evaluate(`(() => {
+        const real = window.fetch;
+        window.__held = [];
+        window.fetch = (u, o) => (String(u).includes('/api/stage/asif')
+          ? new Promise((res, rej) => { window.__held.push({ key: JSON.parse(o.body).key, go: () => real(u, o).then(res, rej) }); })
+          : real(u, o));
+      })()`);
+      await selectScene(page, gate.key);
+      await page.waitFor(`window.__held.some((h) => h.key === ${q(gate.key)})`);
+      assert.strictEqual((await page.evaluate(PROBE)).screen.pending, false, 'nothing painted yet');
+      // the pick moves, and in the same breath the gate's answer arrives (before the redraw's own question is asked)
+      await page.evaluate(`(() => { const h = window.__held.find((x) => x.key === ${q(gate.key)}); window.StageScenes.select(${q(wolves.key)}); h.go(); })()`);
+      await page.sleep(40);
+      const s = (await page.evaluate(PROBE)).screen;
+      assert.strictEqual(s.pending, false, `the gate's answer was painted for the wolves: ${JSON.stringify(s)}`);
+      assert.ok(!(await label(page)).includes('Building'), await label(page));
+    });
+  });
+
   it('builds a scene dashed, puts it up, and every control on its panel works by real clicks', async () => {
     const run = await start();
     const { gate, wolves } = run;

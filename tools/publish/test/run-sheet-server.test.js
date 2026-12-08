@@ -2769,6 +2769,39 @@ describe('the record catches up with the grace time', () => {
   });
 });
 
+describe('the record\'s catch-up counts only what is still up', () => {
+  const YAML = require('yaml');
+  const NOTE = "Chapters/Chapter 1/Props/Ash's Note.md";
+
+  it('a handout taken down before the grace time, with that not saved yet, is not credited by the catch-up', async () => {
+    const vault = copyOf();
+    const cfgPath = path.join(vault, '_meta', 'vault-config.yaml');
+    const cfg = YAML.parse(fs.readFileSync(cfgPath, 'utf8'));
+    cfg.vault = { ...(cfg.vault || {}), run_sheet: { ...((cfg.vault || {}).run_sheet || {}), counts_after_seconds: 1 } };
+    fs.writeFileSync(cfgPath, YAML.stringify(cfg));
+    const notePath = path.join(vault, ...NOTE.split('/'));
+    fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/prop_kind: document(\r?\n)/, 'prop_kind: document$1portrait: "ash-note.png"$1'));
+    fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+    fs.writeFileSync(path.join(vault, '_attachments', 'ash-note.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    // a slow save: the take-down below is still unsaved when the catch-up fires, a second after the handout went up
+    const run = await start(vault, 'Session 02 - The Test', { deps: { delayMs: 600 } });
+    const { model } = (await req(run.port, 'GET', '/api/model')).json;
+    const gate = model.beats[0];
+    const send = (base, actions) => req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base, clientId: 'g1', actions } });
+    let r = await send(0, [
+      { type: 'move', id: 'g1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
+      { type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE },
+    ]);
+    assert.strictEqual(r.status, 200);
+    await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)));
+    // the first save has landed (the record was written): take the handout down, which the next save will hold
+    r = await send(run.store.get().rev, [{ type: 'backdrop', id: 'g1-3', group: gate.key, note: null }]);
+    assert.strictEqual(r.status, 200);
+    await wait(1800);
+    assert.ok(!/## Handouts handed over\n\n- \[\[/.test(logLf(vault)), logLf(vault));
+  });
+});
+
 // A scene made at the table is deleted only if it was not played tonight, judged by the vault's grace time, never the page's
 // (Task 7 fix round 2): a stale page sends none, a tampered one any number.
 describe('sceneDelete is judged by the vault\'s grace time', () => {

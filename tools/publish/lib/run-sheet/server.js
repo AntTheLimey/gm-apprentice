@@ -533,7 +533,14 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (closed || !state) return;
     const wait = SHOW.nextGraceMs(state, now(), graceMs);
     if (wait === null) return;
-    regrace = setTimeout(() => { regrace = null; writeRecord(lastWritten || store.get().state); }, Math.ceil(wait) + 20);
+    regrace = setTimeout(() => {
+      regrace = null;
+      if (closed) return;
+      // The newest state is saved first: a picture the GM took down since the last save is still open in the saved one, and
+      // would be credited time it was not up. A save that fails waits: its retry writes the record when it lands.
+      if (store.flushNow() === 'failed') return;
+      writeRecord(lastWritten || store.get().state);
+    }, Math.ceil(wait) + 20);
     if (regrace.unref) regrace.unref();
   }
 
@@ -642,11 +649,28 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (fileHash === ours || (state.recordHash && fileHash === state.recordHash) || behind) writeRecord(state);
   }
 
+  // What the players' view draws over the panels, for the grace clocks (show.js visibleNotes): the overlay only when
+  // players.js draws it (a withheld person with Unmask off is refused, and draws nothing), the Map only when the vault
+  // has one set. Judged on the state the action just made. Anything that fails leaves the default (drawn): the panels'
+  // clocks wait, the safe side.
+  function coversNow(s) {
+    const out = {};
+    try {
+      if (s && s.overlay) {
+        const model = lastModel || loadModel().model;
+        out.overlay = backdropJudge(model, s, guardsOf(model))(null, { overlay: s.overlay }) === 'itself';
+      }
+    } catch { /* drawn, by default */ }
+    try { if (s && s.mapUp === true) out.map = Boolean(mapNow()); } catch { /* drawn, by default */ }
+    return out;
+  }
+  const reduceHere = (s, a, at, received) => reduce(s, a, at, received, { cover: coversNow });
+
   // Starts or stops the grace time's clocks on the held state, as one server step (never a page's action).
   function upClocks(step) {
     store.apply({ stateId, actions: [{ type: 'upClocks' }], reduce: (s, a, at) => {
       const t = JSON.parse(JSON.stringify(s));
-      return step(t, at) ? t : s;
+      return step(t, at, coversNow(t)) ? t : s;
     } });
   }
 
@@ -685,7 +709,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   savedRev = store.get().rev; // every rev this server hands out is above it
   // the grace time's clocks run only while a server is up (spec 5.8): what is up restarts its clock now
   // a crash's open spans end at the old server's own last stamp (`aliveAt`), never a file's time a sync or an edit can move
-  upClocks((s, at) => SHOW.resumeUp(s, at, typeof s.aliveAt === 'string' ? s.aliveAt : null));
+  upClocks((s, at, cover) => SHOW.resumeUp(s, at, typeof s.aliveAt === 'string' ? s.aliveAt : null, cover));
   if (store.broken) {
     const rel = path.relative(vaultRoot, store.broken).split(path.sep).join('/');
     notices.push({ kind: 'state-broken', path: rel, text: `The saved state did not read; it is kept at ${rel} and the sheet starts fresh.` });
@@ -1205,7 +1229,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           // record counts a scene as played by this same setting (Task 7 fix round 2)
           const graceMs = msg.actions.some((a) => a && a.type === 'sceneDelete') ? graceMsNow() : null;
           const actions = graceMs === null ? msg.actions : msg.actions.map((a) => (a && a.type === 'sceneDelete' ? { ...a, graceMs } : a));
-          try { r = store.apply({ stateId: msg.stateId, actions, reduce }); } catch (err) {
+          try { r = store.apply({ stateId: msg.stateId, actions, reduce: reduceHere }); } catch (err) {
             const error = String((err && err.message) || err).split('\n')[0];
             log(`run sheet: ${msg.actions.length} action(s) could not be applied (${error}).`);
             json(res, 400, { error });
@@ -1243,7 +1267,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           }
           let out;
           try {
-            const r = store.preview({ stateId, actions: actions.map((a, i) => ({ ...a, id: `asif-${i}` })), reduce });
+            const r = store.preview({ stateId, actions: actions.map((a, i) => ({ ...a, id: `asif-${i}` })), reduce: reduceHere });
             const model = lastModel || loadModel().model;
             const pics = {};
             const picId = (p) => { const id = crypto.createHash('sha256').update(`asif\n${serverId}\n${p}`).digest('hex').slice(0, 20); pics[id] = p; return id; };

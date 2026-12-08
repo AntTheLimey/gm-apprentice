@@ -339,6 +339,8 @@
       if (!res.ok) throw new Error(String(res.status));
       const r = await res.json();
       if (mine !== UI.ticket) return;
+      // the pick moved while this was in flight: its answer is for the old pick, and the redraw that moved it asks again
+      if ((P.selected ? P.selected() : null) !== key || Boolean(key && SC() && SC().isUp(key)) !== up) return;
       UI.keys = r.keys || [];
       UI.gm = r.gm || [];
       UI.at = typeof r.at === 'number' ? r.at : -1;

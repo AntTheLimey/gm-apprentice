@@ -1102,3 +1102,49 @@ describe('the campaign\'s picture through the real server and the players\' pict
     }
   });
 });
+
+// The grace clocks follow what the players' view draws over the panels, decided by the server (it has the model): a drawn
+// overlay holds the panels' clocks, a refused one counts nothing and holds nothing.
+describe('the grace clocks under an overlay, through the real server', () => {
+  const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
+  const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
+  const dirs = [];
+  const open = [];
+  after(async () => { for (const t of open) await t.close(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+  async function serve() {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-cover-clock-'));
+    dirs.push(vault);
+    fs.cpSync(FIXTURE, vault, { recursive: true });
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    assert.ok(picked.session, picked.error);
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: [], threadsCmd: null, deps: { delayMs: 20, retryMs: [20], log: () => {} } });
+    const port = await listenLocal(t.server, 0);
+    open.push(t);
+    const base = `http://127.0.0.1:${port}`;
+    const beat = (await (await fetch(`${base}/api/model`)).json()).model.beats[0];
+    const send = async (actions) => {
+      const { state, rev } = await (await fetch(`${base}/api/state`)).json();
+      const r = await fetch(`${base}/api/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stateId: state.stateId, base: rev, clientId: 'g1', actions }) });
+      assert.equal(r.status, 200);
+      return (await (await fetch(`${base}/api/state`)).json()).state;
+    };
+    return { beat, send };
+  }
+  const id = (() => { let k = 0; return () => `cc-${++k}`; })();
+  const put = (beat) => ({ id: id(), type: 'move', pc: ADA, to: { beat: beat.key, spot: null, title: beat.title } });
+
+  it('a drawn overlay holds the panel\'s clock', async () => {
+    const { beat, send } = await serve();
+    await send([put(beat)]);
+    const s = await send([{ id: id(), type: 'overlay', pic: '_attachments/gatehouse-room.png' }]);
+    assert.equal(s.upTimes[beat.key].since, null, JSON.stringify(s.upTimes));
+  });
+
+  it('a refused overlay (a withheld person) counts nothing and the panel keeps running', async () => {
+    const { beat, send } = await serve();
+    await send([put(beat)]);
+    const s = await send([{ id: id(), type: 'overlay', note: 'Characters/NPCs/Hidden Abbot.md' }]);
+    assert.ok(s.upTimes[beat.key].since, JSON.stringify(s.upTimes));
+    assert.ok(!Object.keys(s.upTimes).some((k) => k.startsWith('#over|')), JSON.stringify(s.upTimes));
+  });
+});

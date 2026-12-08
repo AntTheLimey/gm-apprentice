@@ -37,7 +37,12 @@
   const vaultPath = (src) => {
     const m = /^\/vault\/(.+)$/.exec(String(src || '').replace(/^https?:\/\/[^/]+/, ''));
     if (!m) return null;
-    try { return m[1].split('/').map(decodeURIComponent).join('/'); } catch (e) { return null; }
+    try {
+      const p = m[1].split('/').map(decodeURIComponent).join('/');
+      // a file at the vault's root keeps its folder mark, as Find gives it: a bare name would be looked up by name, and
+      // could be a same-named file in _attachments instead
+      return p.includes('/') ? p : `./${p}`;
+    } catch (e) { return null; }
   };
   const isNote = (p) => typeof p === 'string' && /\.md$/i.test(p);
   const keyOf = (pic, note) => `${pic || ''}\n${note || ''}`;
@@ -48,13 +53,17 @@
     const k = keyOf(pic, note);
     const got = asked.get(k);
     if (got) return got.state === 'asking' ? null : got;
-    asked.set(k, { state: 'asking', why: '' });
+    // an answer counts only while this request's entry is still the one held: a model reload or an Unmask clears `asked`
+    // and asks again, and the older reply, arriving after, must not put its answer over the newer one
+    const mine = { state: 'asking', why: '' };
+    asked.set(k, mine);
     const q = [pic ? `pic=${encodeURIComponent(pic)}` : '', note ? `note=${encodeURIComponent(note)}` : ''].filter(Boolean).join('&');
     P.getJson(`/api/overlayable?${q}`).then((r) => {
+      if (asked.get(k) !== mine) return;
       asked.set(k, r && r.ok ? { state: 'ok', why: '' } : { state: 'no', why: String((r && r.why) || "The players' screen would not show this") });
       refresh();
       P.probe();
-    }).catch(() => { asked.delete(k); });
+    }).catch(() => { if (asked.get(k) === mine) asked.delete(k); });
     return null;
   }
 

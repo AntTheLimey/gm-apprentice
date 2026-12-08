@@ -286,6 +286,42 @@ describe('Show over everything (the overlay)', { skip: browserSkip() }, () => {
     });
   });
 
+  it('a root-level picture goes to the overlay endpoint as ./name; a folder-qualified one is unchanged', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.evaluate(`(() => { for (const src of ['/vault/plate.png', '/vault/_attachments/plate.png']) { const i = document.createElement('img'); i.src = src; i.className = 'rootpic'; document.querySelector('#detail').appendChild(i); } })()`);
+      await page.waitFor(`document.querySelectorAll('#detail .ovb[data-ovpic$="plate.png"]').length === 2`);
+      const got = await page.evaluate(`Array.from(document.querySelectorAll('#detail .ovb[data-ovpic$="plate.png"]'), (b) => b.dataset.ovpic).sort()`);
+      assert.deepStrictEqual(got, ['./plate.png', '_attachments/plate.png']);
+    });
+  });
+
+  it('an answer from before a model reload does not put its "yes" over the newer refusal', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      const state = await page.evaluate(`(async () => {
+        const P = window.StagePage;
+        const held = [];
+        const real = P.getJson;
+        P.getJson = (u) => (/overlayable/.test(u) ? new Promise((res) => { held.push(res); }) : real(u));
+        const o = window.StageOverlay;
+        const pic = '_attachments/late-plate.png';
+        o.decision(pic, null);                                        // the first ask, left waiting
+        P.parts.find((x) => x.name === 'overlay').onModel();          // a reload: the answers are asked again
+        o.decision(pic, null);                                        // the second ask
+        held[1]({ ok: false, why: 'A Keeper picture' });              // the newer one answers: refused
+        await new Promise((r) => setTimeout(r, 30));
+        held[0]({ ok: true });                                        // the older one, late: yes
+        await new Promise((r) => setTimeout(r, 30));
+        P.getJson = real;
+        return o.decision(pic, null);
+      })()`);
+      assert.strictEqual(state && state.state, 'no', JSON.stringify(state));
+    });
+  });
+
   it('the add box, the picture search and Find close on a click outside, on Escape and on picking a result', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 900 }, async (page) => {

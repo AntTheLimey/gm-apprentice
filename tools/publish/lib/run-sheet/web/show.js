@@ -353,8 +353,14 @@
   // the place a pre-#914 Fight here put behind the panel (`fight.backdrop`, older states only): the judge calls it
   // 'caption', so neither it nor the own place behind it counts, the safe way (a place left out, never one added).
   // Keys are note paths, panel keys (a beat key, or `<beat>.spot.<hash>`) and `#place` tokens, which never clash.
+  // `cover` is the players' view's own decision, which the server alone can make (it has the model): `{ overlay, map }`,
+  // each true (drawn, the default when not said) or false (refused, or not on): a drawn overlay or Map covers every panel
+  // under it, so the panels' clocks wait while it is up; a refused overlay draws nothing, so it counts nothing and the
+  // panels under it keep running. Under a drawn Map nothing is counted (whether the overlay shows over it is the page's
+  // look, the safe side is none).
   const OWN_PLACE = '#place';
-  function visibleNotes(s) {
+  function visibleNotes(s, cover) {
+    const cv = isObj(cover) ? cover : {};
     const panels = s && isObj(s.panels) ? s.panels : {};
     const positions = s && isObj(s.positions) ? s.positions : {};
     const placed = Object.entries(positions).filter(([, p]) => isObj(p) && !p.off);
@@ -365,7 +371,8 @@
     const out = new Set();
     // the overlay over everything, by its own token: derive counts it by players.js's decision (overlayOf), never as a note
     const over = overlayOf(s);
-    if (over) out.add(overlayKey(over));
+    if (s && s.mapUp === true && cv.map !== false) return [];
+    if (over && cv.overlay !== false) return [overlayKey(over)];
     // Show the place alone (spec 2.8, 3.14): the players see that one panel, its place with no faces, and nothing else.
     // Two at once: players.js shows the first in the players' order, which needs the model; none is counted (the record
     // never lists what the screen may not have drawn).
@@ -469,10 +476,10 @@
   }
 
   // The reducer's bookkeeping after every action: what came up starts its clock at `at`, what went down adds its span.
-  function trackUp(s, at) {
+  function trackUp(s, at, cover) {
     if (!at || !Number.isFinite(msOf(at))) return;
     if (!isObj(s.upTimes)) s.upTimes = {};
-    const up = new Set(visibleNotes(s));
+    const up = new Set(visibleNotes(s, cover));
     for (const note of up) {
       const e = s.upTimes[note];
       if (!isObj(e)) s.upTimes[note] = { since: at, ms: 0 };
@@ -503,7 +510,7 @@
   // server is known to have run (its last state or record write), capped at `at`, so what the record listed stays and the
   // downtime never counts (spec 5.8); with no `lastAlive` it adds nothing. What is up starts again at `at`. True when
   // anything changed.
-  function resumeUp(s, at, lastAlive = null) {
+  function resumeUp(s, at, lastAlive = null, cover) {
     if (!s || !isObj(s.upTimes) || !at || !Number.isFinite(msOf(at))) return false;
     const before = JSON.stringify(s.upTimes);
     const end = lastAlive !== null && lastAlive !== undefined && Number.isFinite(msOf(lastAlive)) ? Math.min(msOf(lastAlive), msOf(at)) : null;
@@ -513,7 +520,7 @@
       e.ms = (Number.isFinite(e.ms) ? e.ms : 0) + (Number.isFinite(span) && span > 0 ? span : 0);
       e.since = null;
     }
-    trackUp(s, at);
+    trackUp(s, at, cover);
     return JSON.stringify(s.upTimes) !== before;
   }
 
