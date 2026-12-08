@@ -15,22 +15,22 @@ Publish tool 1.71.3.
 
 ### Added
 
-- A Place line with several linked places gives the beat each one as a place of its own, as a hub does, each with its picture (#1002).
+- A Place line with several linked places gives the beat each one as a place of its own, as a hub does, each with its picture and the beat's people at their counts (#1002).
 - A GURPS weapon picked from the weapon search carries its Acc, RoF, Recoil, Bulk and range into the To-hit calculator, so an aimed, long or rapid shot reads right without retyping (#939).
 
 ### Changed
 
-- Pressing Fight gives one Undo for everyone it brought in, not one per person; later adds keep their own (#1010).
+- Pressing Fight gives one Undo for everyone it brought in, not one per person, benched arrivals included; later adds keep their own (#1010).
 
 ### Fixed
 
-- Setting up before play no longer counts as play: a scene enters the record only once a PC has stayed there for the grace time, so rehearsing leaves no Table Log and a scene you placed people in and moved on from deletes without asking (#1024).
-- "No picture" on a saved table scene reaches its note: wrap-up empties the old picture with `scene-package --clear-backdrop` (#1003).
-- The run sheet names a PC by its note's own name (its `name:`, else its heading), not its file name; old saved fights still find their PCs (#986).
-- A person you Show and leave up past the grace time is filed in the Table Log as `Shown: [[Name]]`, and wrap-up offers them as candidates you confirm (#989).
-- A scene's place reads by the place's own name, and a plain-words Place that names the scene note's place uses that place (#979, #997).
-- "Put them where they were left" also works from the last Table Log when a PC note has no Location line (#1011).
-- After Unmask, a disguised NPC's true portrait loads on the players' screen, even for a withheld NPC (#1016).
+- Setting up before play no longer counts as play: a scene enters the record only once a PC has stayed there for the grace time, so rehearsing leaves no Table Log or Last placed line and a scene you placed people in and moved on from deletes without asking. Time with the run sheet stopped doesn't count toward a visit, and End of night counts where the PCs stand, whatever the grace time (#1024).
+- "No picture" on a saved table scene reaches its note: wrap-up empties the old picture with `scene-package --clear-backdrop`, even if the scene was taken down first (#1003).
+- The run sheet names a PC by its note's own name (its `name:`, else its heading), not its file name, and never by a sheet's own title ("GURPS 4e Character Sheet"); old saved fights still find their PCs (#986).
+- A person you Show and leave up past the grace time is filed in the Table Log as `Shown: [[Name]]`, including someone brought in from Find, and wrap-up offers them as candidates you confirm (#989).
+- A scene's place reads by the place's own name, and a plain-words Place that names the scene note's place uses that place, matched by its name or heading (#979, #997).
+- "Put them where they were left" also works from the last Table Log when a PC note has no Location line; a place named in your note on that line never moves a PC (#1011).
+- After Unmask, a disguised NPC's true portrait loads on the players' screen, and over everything, even for a withheld NPC; it lifts only that NPC's own hold, and masking again refuses it at once (#1016).
 - In GURPS fights a PC's chosen manoeuvre (Aim and its turns, All-Out choices) shows on their row on the players' screen; a foe's only once the players can see its name (#1026).
 
 ## [1.13.0] - 2026-12-03
