@@ -195,4 +195,24 @@ describe('leak gate: Keeper pictures (#996)', () => {
   it('a player-safe props cover is no finding', () => within((s) => {
     assert.deepEqual(gate(s).findings, []);
   }, vault(PLACE('Just words.'), { '_attachments/locations/cover.png': Buffer.from('a cover') }), { player: { props: { cover: '_attachments/locations/cover.png' } } }));
+
+  it('a Keeper map whose doc_type line has a YAML comment, in a folder the site never scans, is still known', () => within((s) => {
+    assert.deepEqual(gate(s).findings.map(pick), [{ ...KEEPER_FINDING, text: 'images/locations/vault-plan.svg', note: '_archive/Maps/Map_Vault.md' }]);
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[vault-plan.svg]]'), {
+    '_attachments/locations/vault-plan.svg': SVG(3),
+    '_archive/Maps/Map_Vault.md': '---\ntype: document\ndoc_type: map # Keeper layout\n---\n\n![[vault-plan.svg]]\n',
+  })));
+
+  it("a page's banner with a stale folder path the build rejects shows nothing: no finding", () => within((s) => {
+    assert.deepEqual(gate(s).findings, []);
+  }, vault(PLACE('Just words.').replace('type: location\n', 'type: location\nbanner: "old-folder/compound-plan.svg"\n'))));
+
+  it("a page's banner that leads to the Keeper attachment is still a finding", () => within((s) => {
+    const found = gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE');
+    assert.deepEqual(found.map((f) => f.page), ['locations/compound.html']);
+  }, vault(PLACE('Just words.').replace('type: location\n', 'type: location\nbanner: "_attachments/locations/compound-plan.svg"\n'))));
+
+  it('a props cover that is no file in the vault is no finding', () => within((s) => {
+    assert.deepEqual(gate(s).findings, []);
+  }, vault(PLACE('Just words.')), { player: { props: { cover: 'old-folder/compound-plan.svg' } } }));
 });
