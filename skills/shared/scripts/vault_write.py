@@ -1589,11 +1589,10 @@ def split_entries(text: str, noun: str = "PC"
     `noun` names what the entries are about in the refusals."""
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     raw: list[tuple[str, list[str]]] = []
-    fence = False
+    fence: str | None = None
     for line in lines:
-        if line.lstrip().startswith(("```", "~~~")):
-            fence = not fence
-        m = None if fence else PC_LINE_RE.match(line)
+        fence, edge = vl.fence_step(line, fence)
+        m = None if fence is not None or edge else PC_LINE_RE.match(line)
         if m:
             raw.append((m.group(1).strip(), []))
         elif raw:
@@ -3303,13 +3302,13 @@ def dated_campaign(batch: Batch, timeline: str) -> bool:
     normal (#697); a campaign that gains a year later counts from then.
     A note this batch has written is read as written; an example in a
     code fence is no entry."""
-    fence = False
+    fence: str | None = None
     for line in timeline.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            fence = not fence
+        fence, edge = vl.fence_step(line, fence)
+        if fence is not None or edge:
             continue
         dated = ENTRY_DATE_RE.match(line)
-        if not fence and dated and _year_date(dated.group(1)):
+        if dated and _year_date(dated.group(1)):
             return True
     texts = dict(vl.vault_files(batch.vault))
     texts.update({rel: t for rel, t in batch.texts.items()
@@ -3679,12 +3678,10 @@ def export_entries(text: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     section: str | None = None
     headed: set[str] = set()
-    fence = False
+    fence: str | None = None
     for line in text.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            fence = not fence
-            continue
-        if fence:
+        fence, edge = vl.fence_step(line, fence)
+        if fence is not None or edge:
             continue
         head = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
         if head:

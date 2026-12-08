@@ -297,12 +297,11 @@ def _drop_settled(text: str) -> str:
     lines = text.splitlines()
     out: list[str] = []
     i, n = 0, len(lines)
-    in_fence = False
+    fence: str | None = None
     while i < n:
         line = lines[i]
-        if line.strip().startswith("```"):
-            in_fence = not in_fence
-        if in_fence or not SETTLED_HEADING_RE.match(line):
+        fence, edge = fence_step(line, fence)
+        if fence is not None or edge or not SETTLED_HEADING_RE.match(line):
             out.append(line)
             i += 1
             continue
@@ -310,14 +309,14 @@ def _drop_settled(text: str) -> str:
         j = i + 1
         block: list[str] = []
         dropped = False
-        fenced = False
+        inner: str | None = None
         while j < n:
             cur = lines[j]
             hm = _ANY_HEADING_RE.match(cur)
-            if not fenced and hm and len(hm.group(1)) <= 3:
+            if inner is None and hm and len(hm.group(1)) <= 3:
                 break
-            if cur.strip().startswith("```"):
-                fenced = not fenced
+            inner, edge = fence_step(cur, inner)
+            fenced = inner is not None or edge
             im = None if fenced else _ITEM_RE.match(cur)
             if im and _is_settled(im.group(2)):
                 dropped = True
@@ -391,16 +390,12 @@ def _stub_provenance(body: str) -> str:
     out: list[str] = []
     i = 0
     n = len(lines)
-    in_fence = False
+    fence: str | None = None
     recon_level = 0
     while i < n:
         line = lines[i]
-        if line.strip().startswith("```"):
-            in_fence = not in_fence
-            out.append(line)
-            i += 1
-            continue
-        if in_fence:
+        fence, edge = fence_step(line, fence)
+        if fence is not None or edge:
             out.append(line)
             i += 1
             continue
@@ -432,16 +427,12 @@ def _stub_provenance(body: str) -> str:
         out.append(line)
         j = i + 1
         collected: list[str] = []
-        inner_fence = False
+        inner_fence: str | None = None
         depth = 0
         crossed = False   # a hidden span ran past the block's own end
         while j < n:
-            if lines[j].strip().startswith("```"):
-                inner_fence = not inner_fence
-                collected.append(lines[j])
-                j += 1
-                continue
-            if inner_fence:
+            inner_fence, edge = fence_step(lines[j], inner_fence)
+            if inner_fence is not None or edge:
                 collected.append(lines[j])
                 j += 1
                 continue
@@ -484,20 +475,18 @@ def outline(body: str) -> str:
     """One line per heading, any level `#` to `######`, in document
     order: `{heading line}  ({N} words)` — N = word count of the text
     between this heading and the next heading of any level. Headings
-    inside fenced code are skipped (toggle on a line starting with ```).
+    inside fenced code are skipped (the shared `fence_step` rule).
 
     Every level is emitted, H4-H6 included: an outline that silently
     dropped the deeper headings hid whole sections (a wrap-up's
     `#### Unresolved Threads`, a plan's per-PC `#### [[Name]]`) from the
     reader deciding whether to open the file."""
     lines = body.splitlines()
-    in_fence = False
+    fence: str | None = None
     heads: list[tuple[int, int, str]] = []
     for i, line in enumerate(lines):
-        if line.strip().startswith("```"):
-            in_fence = not in_fence
-            continue
-        if in_fence:
+        fence, edge = fence_step(line, fence)
+        if fence is not None or edge:
             continue
         m = _OUTLINE_HEADING_RE.match(line)
         if m:

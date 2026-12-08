@@ -370,6 +370,12 @@ BODIES = [
     "<!--\n# Hidden\n-->\n# Shown\n", "# Shown <!-- aside -->\n",
     "> [!gm]\n> # In a callout\n",
     "```dataview\n# no\n```\n# After\n",
+    # #974, #999: a fence written inside a string ends no query; a backtick
+    # in an opener's info, or four spaces of indent, is no fence
+    '```dataviewjs\ndv.paragraph("```js\\nconst x = 1\\n```");\n```\n# The Mask\n',
+    "~~~dataview\n```\n# no\n~~~\n# The Mask\n",
+    "````md\n```\n# Example\n````\n# The Mask\n",
+    "``` a`b\n# The Mask\n", "Para\n\n    ```\n# The Mask\n",
     "<!-- spoiler -->\r\n# Count Varga\r\n<!-- /spoiler -->\r\n# Ferryman\r\n",
     "~~~md\n~~~html\n# Example\n~~~\n# Real\n",
     "```\n<!-- gm-only -->\n```\n# The Mask\n",

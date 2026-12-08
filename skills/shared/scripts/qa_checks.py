@@ -274,11 +274,10 @@ def tally_findings(body: str) -> dict[str, int]:
             count_status(_status_word(text))
         block = None
 
-    fenced = False
+    fence: str | None = None
     for line in body.splitlines():
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
-        if fenced:
+        fence, edge = vaultlib.fence_step(line, fence)
+        if fence is not None or edge:
             continue
         if re.match(r"##\s", line):
             close()
