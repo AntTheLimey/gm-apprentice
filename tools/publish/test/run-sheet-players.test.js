@@ -529,6 +529,17 @@ describe('the players\' view', () => {
     assert.ok(!/Montferrand_|Montferrand Adrien/.test(v), 'no file name, in any form');
   });
 
+  it('#986: a PC whose note opens with the sheet\'s own title shows its file\'s words on the players\' screen, not the title', () => {
+    const NEW = 'Characters/PCs/Sela_Drake.md';
+    reread(ADA, (t) => t);
+    const dir = made[made.length - 1];
+    fs.writeFileSync(path.join(dir, ...NEW.split('/')), '---\ntype: pc\nplayer_name: Sam\n---\n# GURPS 4e Character Sheet\n\n## Identity\n');
+    const m2 = readRunSheet(dir, PLAN, { party: [NEW, BEN] });
+    const s = move(fresh(), NEW, FIGHT);
+    assert.equal(view(s, m2).panels[0].pcs[0].name, 'Sela');
+    assert.ok(!/GURPS/.test(JSON.stringify(view(s, m2))));
+  });
+
   // Cold drive D1 changed this on purpose: a note with no name of its own goes up by its file's name as words, as the
   // player site titles it (Freddy's and Six's PC notes have no `name:` and no heading). Only a disguise keeps it back.
   it('a name with none of its own falls back to the file\'s name as words; a disguise\'s never does', () => {

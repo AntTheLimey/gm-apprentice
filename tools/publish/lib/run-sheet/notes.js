@@ -33,6 +33,9 @@ const stemName = (rel) => stemOf(rel).replace(/_+/g, ' ').replace(/\s+/g, ' ').t
 // gm-only fence is read, as the player site leaves it by the publisher's own strip chain (#969: a `# Count Varga` in a
 // spoiler block or a comment is no name for the players' screen; a `> # heading` in a callout never matches below),
 // and a heading's markup is dropped (`# **Viscount X**`, `# [[A|B]]`).
+// A sheet's own title is no name (#986): the ttrpg-expert sheets start `# GURPS 4e Character Sheet`. Only "character sheet", or
+// "sheet" right after a system name (`D&D 5e Sheet`), so `# Pathfinder Jane` stays a name.
+const SHEET_TITLE = /character sheet|\b(?:gurps|d&d|dnd|call of cthulhu|coc|pathfinder|pf2e)\s+(?:\d\S*\s+)?sheet\b/i;
 function ownName(fm, body) {
   if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
   // the whole body as the strip chain leaves it: a heading after a closed gm-only block is the players' (#975)
@@ -51,7 +54,7 @@ function ownName(fm, body) {
     if (!m) continue;
     // a heading that cleans to nothing (`# %% draft %%`) names nothing: read on
     const name = m[1].replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
-    if (name) return name;
+    if (name && !SHEET_TITLE.test(name)) return name;
   }
   return '';
 }
@@ -66,8 +69,8 @@ function ownName(fm, body) {
 // anywhere in the raw note, inside or outside comments, fences, `%%` or gm-only blocks, at a line start or after
 // whitespace, `>`, `-->` or `%%`, keeps the file's name back. A `## Section` never counts, and a hidden marker with no H1 in it
 // does not either (Freddy's gm-only notes, Six's comment). Only ever a refusal.
-const RAW_H1 = /(^|[^#\w])#(?!#)[ \t]+\S/;
-const rawHasTitle = (body) => RAW_H1.test(String(body || ''));
+const RAW_H1 = /(^|[^#\w])#(?!#)[ \t]+(\S[^\n]*)/g;
+const rawHasTitle = (body) => [...String(body || '').matchAll(RAW_H1)].some((m) => !SHEET_TITLE.test(m[2]));
 // A heading that drops a rank or title the file's name carries (`Captain Marcus Hale.md` headed `# Marcus Hale`) is the
 // same person: the full name, the file's, is the one shown. Only leading title words (fight-math's list, the one rule
 // FM.shortName skips) may differ, so a file named for a secret is never let through; a `name:` is the note's own word.
@@ -511,12 +514,4 @@ function buildIndex(vaultPath, { deps } = {}) {
   });
 }
 
-// A PC's name for the run sheet (#986): `name:`, else its heading unless that is a sheet's own title (the ttrpg-expert sheets
-// start `# GURPS 4e Character Sheet`), else '' (the caller's file name as words).
-const SHEET_TITLE = /character sheet|^(?:gurps|d&d|dnd|call of cthulhu|coc|pathfinder|pf2e|forged in the dark|blades in the dark)\b/i;
-function pcName(fm, body) {
-  const n = ownName(fm, body);
-  return n && !(!(fm && typeof fm.name === 'string' && fm.name.trim()) && SHEET_TITLE.test(n)) ? n : '';
-}
-
-module.exports = { buildIndex, stemOf, stemName, ownName, pcName, shownName };
+module.exports = { buildIndex, stemOf, stemName, ownName, shownName };
