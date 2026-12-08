@@ -1437,6 +1437,36 @@ describe('a place from a scene note locations field', () => {
     }
   });
 
+  it('#1002: every place linked on a Place line is a spot of the beat, as a hub\'s are; the first stays the beat\'s place', () => {
+    const dir = sceneVault('', '- **Place:** [[Harrowford_Green]], [[Named Place]] and [[Third Place]], by dusk\n');
+    write(dir, 'Locations/Third Place.md', '---\ntype: location\n---\n\n# The Third Place\n');
+    write(dir, 'Characters/NPCs/Pointer Npc.md', '---\ntype: npc\nname: Pointer Npc\n---\n');
+    const m = model(dir);
+    const b = m.beats.find((x) => x.sceneNote === 'Scenes/Scene_Dusk.md');
+    const GREEN = 'Locations/Harrowford_Green.md';
+    assert.strictEqual(b.place, GREEN);
+    assert.deepStrictEqual(b.spots.map((x) => x.note), [GREEN, 'Locations/Named Place.md', 'Locations/Third Place.md']);
+    assert.deepStrictEqual(b.spots.map((x) => x.name), ['Harrowford Green', 'The Named Place', 'The Third Place']);
+    assert.strictEqual(new Set(b.spots.map((x) => x.key)).size, 3, 'each spot has its own key');
+    assert.strictEqual(b.placeText, 'by dusk', 'the words after the run stay the GM\'s words');
+    // the Stage lists one scene a place, as it does for a hub, each with its place and picture-bearing note
+    const scenes = m.scenes.filter((x) => x.beat === b.key);
+    assert.deepStrictEqual(scenes.map((x) => x.place), b.spots.map((x) => x.note));
+    // the beat's people are not lost in the split: each place's scene still holds them
+    for (const x of scenes) assert.ok(x.people.some((q) => q.note === 'Characters/NPCs/Brother Ash.md'), `${x.name} holds the beat's people`);
+    for (const x of b.spots) assert.ok(m.notes[x.note], `${x.note} is in the model's notes`);
+  });
+
+  it('#1002: one link, a link then plain words, and a run that meets a non-place stay as they were', () => {
+    const one = beatOf(sceneVault('', '- **Place:** [[Harrowford_Green]], the green at dusk\n'));
+    assert.deepStrictEqual([one.place, one.spots.length, one.placeText], ['Locations/Harrowford_Green.md', 1, 'the green at dusk']);
+    const npc = sceneVault('', '- **Place:** [[Harrowford_Green]], [[Brother Ash]] waits\n');
+    const b = beatOf(npc);
+    assert.deepStrictEqual([b.place, b.spots.length], ['Locations/Harrowford_Green.md', 1]);
+    const same = beatOf(sceneVault('', '- **Place:** [[Harrowford_Green]], [[Harrowford_Green]]\n'));
+    assert.strictEqual(same.spots.length, 1, 'the same place twice is one');
+  });
+
   it('a linked pointer still wins', () => {
     const dir = sceneVault('locations: ["[[Named Place]]"]\n', '- **Place:** [[Harrowford_Green]]\n');
     assert.strictEqual(beatOf(dir).place, 'Locations/Harrowford_Green.md');
