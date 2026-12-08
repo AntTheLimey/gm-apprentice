@@ -351,7 +351,8 @@
       if (been) why.push('The party has been there tonight: it comes out of the record.');
       if (why.length && a.confirmed !== true) no(why.join(' '), true);
       if (fightThere && H && H.fightEnd) H.fightEnd(s, { fight: f.id }, at);
-      if (isObj(s.fight) && s.fight === f) s.fight = null;
+      // only a fight that ran there goes; one running at another scene stays
+      if (fightThere && isObj(s.fight) && s.fight === f) s.fight = null;
       if (up) STAGE_HANDLERS.sceneDown(s, { key }, at);
       if (isObj(s.positions)) for (const [pc, p] of Object.entries(s.positions)) if (isObj(p) && (p.beat === key || p.spot === key)) delete s.positions[pc];
       if (isObj(s.upTimes)) for (const k of Object.keys(s.upTimes)) if (k === key || k.startsWith(`${key}.`)) delete s.upTimes[k];

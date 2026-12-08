@@ -638,6 +638,27 @@ describe('the fight takes the PR review\'s and the proof\'s fixes', { skip: brow
     });
   });
 
+  // CodeRabbit round 2 (S11, S12): a benched arrival is removed without ticking it in, and the keyboard keeps its place
+  it('a benched arrival has the ×, and a keyboard removal leaves focus on a live control', async () => {
+    const run = await start({ edit: withCue });
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      const { p } = await fightOn(page, run);
+      const wolf = rowOf(p, WOLF);
+      assert.strictEqual(wolf.in, false, 'benched');
+      const rm = `[data-fremove="${wolf.id}"]`;
+      assert.strictEqual(await page.evaluate(`Boolean(document.querySelector(${q(rm)}))`), true, 'the × is on the benched row');
+      await page.evaluate(`document.querySelector(${q(rm)}).focus()`);
+      await page.key('Enter');
+      await page.waitFor(`document.querySelector(${q(rm)}).classList.contains('arm')`);
+      await page.evaluate(`document.querySelector(${q(rm)}).focus()`);
+      await page.key('Enter');
+      const now = await until(page, `!p.fight.rows.some((r) => r.id === ${q(wolf.id)}) && p.saved === "Saved" && p.pending === 0`);
+      const on = await page.evaluate('(() => { const a = document.activeElement; return a && a !== document.body ? a.tagName : null; })()');
+      assert.ok(on, 'focus is on a control, not the page');
+      assert.deepStrictEqual(now.errors, []);
+    });
+  });
+
   it('proof Low: the Add box is empty after an Enter add', async () => {
     const run = await start();
     await withPage({ width: 1449, height: 762 }, async (page) => {

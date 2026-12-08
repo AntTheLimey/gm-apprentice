@@ -694,7 +694,13 @@
       const opt = (k) => `<option value="${k}"${k === vis ? ' selected' : ''}>${k}</option>`;
       h += `<select class="vis vis-${vis}" data-fvis="${esc(r.id)}" aria-label="${esc(`What the players know of ${r.gmName}`)}" title="${esc(VIS_TIPS[vis])}">${opt('named')}${opt('unnamed')}${opt('undetected')}</select>`;
     }
-    if (!r.in) return `${h}</li>`;
+    // a foe or ally added by mistake, taken out of the fight whole: two clicks (a PC is ticked out instead). Not on the
+    // row whose turn it is once the fight has started (the reducer refuses it: Next first). A benched arrival has it too:
+    // it need not be ticked in just to be removed
+    const removeBtn = (r.kind === 'foe' || r.kind === 'ally') && !(f.started && f.turn === r.id)
+      ? RP.armBtn(`fightRemove:${r.id}`, '×', `class="tg frm" data-fremove="${esc(r.id)}" aria-label="${esc(`Remove ${r.gmName} from the fight (added by mistake)`)}"`,
+        `Remove ${r.gmName} from the fight, added by mistake: two clicks`) : '';
+    if (!r.in) return `${h}${removeBtn}</li>`;
     if (isNum(r.hp)) {
       const half = ui.area ? !!ui.ahalf[r.id] : r.half;
       // damage typed and left unapplied keeps its words and its mark, "Enter applies" (final review P4.1)
@@ -738,12 +744,7 @@
     if (r.kind === 'foe') h += `<button type="button" class="tg ${r.out ? 'on' : ''}" data-fout="${esc(r.id)}" aria-pressed="${!!r.out}">${r.out ? 'Back in' : 'Out'}</button>`;
     // one more of this note (Stage Task 13): a numbered copy with the same note, portrait and figures
     if (r.kind === 'foe' && r.note) h += `<button type="button" class="tg fmore" data-fmore="${esc(r.id)}" title="${esc(`One more ${r.name}: a numbered copy with the same figures`)}" aria-label="${esc(`One more ${r.name}`)}">+1</button>`;
-    // a foe or ally added by mistake, taken out of the fight whole: two clicks (a PC is ticked out instead). Not on the
-    // row whose turn it is once the fight has started (the reducer refuses it: Next first)
-    if ((r.kind === 'foe' || r.kind === 'ally') && !(f.started && f.turn === r.id)) {
-      h += RP.armBtn(`fightRemove:${r.id}`, '×', `class="tg frm" data-fremove="${esc(r.id)}" aria-label="${esc(`Remove ${r.gmName} from the fight (added by mistake)`)}"`,
-        `Remove ${r.gmName} from the fight, added by mistake: two clicks`);
-    }
+    h += removeBtn;
     if (tg.deathSaves && (r.kind === 'pc' || r.kind === 'ally') && (r.conds || []).includes('Down')) {
       const ds = r.ds || { s: 0, f: 0 };
       h += `<span class="ds">Saves <button type="button" data-fds="${esc(`${r.id}|s`)}" title="Death save successes (click: one more)">✓${ds.s}</button><button type="button" data-fds="${esc(`${r.id}|f`)}" title="Death save failures (click: one more)">✗${ds.f}</button></span>`;
@@ -2947,7 +2948,23 @@
     // and contingencies never show under Not reached (ruling, one run sheet Task 4d)
     if (d.faddbeat) { addTo({ beat: d.faddbeat }); return true; }
     if (d.fmore) { const x = rowById(d.fmore); if (x && x.note) addTo({ more: x.note, from: x.id }); return true; }
-    if (d.fremove) { const id = d.fremove; RP.armed(`fightRemove:${id}`, () => F({ type: 'fightRemove', row: id })); return true; }
+    if (d.fremove) {
+      const id = d.fremove;
+      RP.armed(`fightRemove:${id}`, () => {
+        // the redraw takes the focused × with its row: focus goes to the next row's tick (else the one before, else Next),
+        // so a keyboard GM does not lose their place
+        const li = t.closest('li[data-frow]');
+        let to = null;
+        for (const sib of [li && li.nextElementSibling, li && li.previousElementSibling]) {
+          if (!sib || !sib.matches('li[data-frow]')) continue;
+          const k = ['data-ftick', 'data-fsel', 'data-fini'].find((a) => sib.querySelector(`[${a}]`));
+          if (k) { to = attr(k, sib.querySelector(`[${k}]`).getAttribute(k)); break; }
+        }
+        F({ type: 'fightRemove', row: id });
+        RP.focusTo(to && document.querySelector(to) ? to : '#fNext');
+      });
+      return true;
+    }
     if (d.fafter) { const [row, st] = split(d.fafter); const lf = lastFight(); if (lf) RP.dispatch({ type: 'afterClear', fight: lf.id, row, status: st }); return true; }
     if (t.id === 'fAfterAll') { const lf = lastFight(); if (lf) RP.dispatch({ type: 'afterClearAll', fight: lf.id }); return true; }
     if (!f) return false;

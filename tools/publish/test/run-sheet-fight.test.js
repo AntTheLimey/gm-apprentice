@@ -709,6 +709,27 @@ describe('the fight in the state', () => {
     assert.equal(back.out, false, 'and it is back in');
   });
 
+  // CodeRabbit round 2 (S13): undoing the add that revived an ownerless Lair puts it back ownerless
+  it('undoAdd of the join that revived an ownerless Lair leaves it ownerless', () => {
+    let s = gateFight();
+    s = F(s, { type: 'fightRemove', row: row(s, WOLF, 3).id });
+    s = F(s, { type: 'fightRemove', row: row(s, WOLF, 2).id });
+    s = next(s);
+    const lair = s.fight.rows.find((r) => r.kind === 'lair');
+    assert.equal(s.fight.turn, lair.id);
+    s = F(s, { type: 'fightRemove', row: row(s, WOLF, 1).id });
+    assert.equal(s.fight.rows.find((r) => r.kind === 'lair').ownerless, true);
+    const id = nextId();
+    const j = M.joinRows({ model, derived: RS.derive(model, s), state: s, fight: s.fight, add: { cast: WOLF }, idBase: id });
+    s = RS.reduce(s, { id, type: 'fightJoin', fight: s.fight.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: '' }, now());
+    assert.equal(s.fight.rows.find((r) => r.kind === 'lair').out, false, 'the new owner revived it');
+    s = F(s, { type: 'undoAdd', join: id });
+    const back = s.fight.rows.find((r) => r.kind === 'lair');
+    assert.ok(back.out && back.ownerless, 'Out and ownerless again');
+    assert.ok(!M.takesTurn(back, s.fight.rows), 'it takes no turn');
+    for (let i = 0; i < 6; i++) { s = next(s); assert.notEqual(s.fight.turn, lair.id); }
+  });
+
   // The GM's fight (2026-12-06): a row added by mistake had only Out. The × takes a foe or ally out whole.
   it('fightRemove takes a foe added by mistake out of the fight whole; never a PC, never the row whose turn it is', () => {
     let s = gateFight();

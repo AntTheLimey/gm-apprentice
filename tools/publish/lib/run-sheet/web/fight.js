@@ -1292,6 +1292,13 @@
       const ids = new Set(gone.map((r) => r.id));
       f.rows = f.rows.filter((r) => !ids.has(r.id));
       for (const r of f.rows) if (r.kind === 'lair') r.of = (r.of || []).filter((id) => !ids.has(id));
+      // a Lair this join brought back (its last owner had gone on its turn) goes back as it was: Out, ownerless, so Next
+      // never lands on it; one not holding the turn goes, as fightRemove does
+      const lair = f.rows.find((r) => r.kind === 'lair');
+      if (lair && !f.rows.some((r) => r.lair && r.kind !== 'lair')) {
+        if (f.turn !== lair.id) f.rows = f.rows.filter((r) => r !== lair);
+        else { lair.out = true; lair.ownerless = true; }
+      }
       // a group or beat join: the rows it ticked in go back to the bench, and its groups, thresholds and carried names go
       const rec = f.joins && f.joins[a.join];
       const benched = f.rows.filter((r) => r.joinTick === a.join);
