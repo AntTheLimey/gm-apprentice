@@ -226,6 +226,15 @@ describe('readRecord', () => {
       assert.strictEqual(w.byPc['Characters/PCs/Joss Harker.md'], loc('Marrow Market'));
     });
 
+    // #1011 (Codex): the party-level place is read the same way, from placements only
+    it(`a place linked only in a GM's note is not where the party is${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, whereEnded("- [[Mirren Fell]]: not placed; the GM's note: ask about [[Marrow Market]]"));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.place, loc('The Salt Inn'));
+      assert.strictEqual(w.from, 'world-state');
+    });
+
     it(`an older Table Log's Where everyone ended is read too (decision 5)${tag}`, () => {
       const dir = open({ crlf });
       edit(dir, L14, (t) => t.replace('## Log\n', '## Where everyone ended\n\n- [[Mirren Fell]]: [[Marrow Market]]\n\n## Log\n'));

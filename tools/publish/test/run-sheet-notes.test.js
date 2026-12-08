@@ -27,6 +27,20 @@ function copy() {
 }
 
 describe('run sheet note index', () => {
+  // #1016 (Codex): a true face written with a folder is that file or nothing, `./x.png` the root's x.png, never a same-named picture
+  it('an unmasked_portrait with a folder resolves exactly: a missing one is none, ./x.png is the root file', () => {
+    const dir = copy();
+    fs.mkdirSync(path.join(dir, 'Faces'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'face.png'), makePng(9, 9));
+    fs.writeFileSync(path.join(dir, '_attachments', 'face.png'), makePng(7, 7));
+    fs.writeFileSync(path.join(dir, '_attachments', 'gone.png'), makePng(7, 7));
+    const note = 'Characters/NPCs/Lucan Grey.md';
+    const set = (v) => { const f = path.join(dir, ...note.split('/')); const t = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace(/^unmasked_portrait:.*\n/m, ''); fs.writeFileSync(f, t.replace('---\n', `---\nunmasked_portrait: "${v}"\n`)); };
+    set('Faces/gone.png');
+    assert.strictEqual(buildIndex(dir).portrait(note, 'unmasked_portrait'), null, 'a missing qualified path is no picture, not the attachment of that name');
+    set('./face.png');
+    assert.strictEqual(buildIndex(dir).portrait(note, 'unmasked_portrait'), 'face.png', 'the root file, not _attachments/face.png');
+  });
   it('resolves file name, folder path, alias and gm_alias', () => {
     const idx = buildIndex(copy());
     assert.strictEqual(idx.resolve('Brother Ash'), 'Characters/NPCs/Brother Ash.md');
