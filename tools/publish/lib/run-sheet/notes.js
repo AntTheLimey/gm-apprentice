@@ -14,6 +14,7 @@ const { canonicalNfc, nfcLookupTable } = require('../unicode');
 const { readSettings } = require('../settings/read');
 const { readerFrom } = require('../vault-reader');
 const { HEADING_LINE } = require('./plan-text');
+const { fencedLines } = require('../fences');
 const { WORKSPACE_FOLDERS } = require('../shared-lists');
 const FM = require('./web/fight-math');
 
@@ -37,16 +38,11 @@ function ownName(fm, body) {
   if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
   // the whole body as the strip chain leaves it: a heading after a closed gm-only block is the players' (#975)
   const pub = strippedLines(String(body || '').replace(/\r/g, ''), false).lines;
-  // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name); a fence closes on a bare run
-  // of its own marker at least as long as the one that opened it (`~~~html` inside `~~~md` is code)
-  let fence = null;
-  for (const line of pub) {
-    const f = line.match(/^\s*(`{3,}|~{3,})/);
-    if (fence) {
-      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !line.slice(f[0].length).trim()) fence = null;
-      continue;
-    }
-    if (f) { fence = f[1]; continue; }
+  // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name), fences as the page reads
+  // them (fences.js: `~~~html` inside `~~~md` is code, a 4-space ``` is none)
+  const fenced = fencedLines(pub);
+  for (const [i, line] of pub.entries()) {
+    if (fenced[i]) continue;
     const m = line.match(/^#[ \t]+(.+?)[ \t#]*$/);
     if (!m) continue;
     // a heading that cleans to nothing (`# %% draft %%`) names nothing: read on
@@ -100,14 +96,13 @@ function wikiTarget(value) {
   return String(value || '').split(/[|#]/)[0].trim();
 }
 
-// The heading lines of a body: [{ level, title, start, end }] (start: line of the heading), fences skipped.
+// The heading lines of a body: [{ level, title, start, end }] (start: line of the heading), fenced code skipped as
+// the page reads it (fences.js).
 function headings(lines) {
   const out = [];
-  let fence = null;
+  const fenced = fencedLines(lines);
   lines.forEach((line, i) => {
-    const f = /^\s*(```|~~~)/.exec(line);
-    if (f) { fence = fence === null ? f[1] : (fence === f[1] ? null : fence); return; }
-    if (fence) return;
+    if (fenced[i]) return;
     const m = HEADING_LINE.exec(line);
     if (m) out.push({ level: m[1].length, title: m[2].trim(), at: i });
   });
@@ -501,4 +496,4 @@ function buildIndex(vaultPath, { deps } = {}) {
   });
 }
 
-module.exports = { buildIndex, stemOf, stemName, ownName, shownName };
+module.exports = { buildIndex, stemOf, stemName, ownName, shownName, sectionOf };

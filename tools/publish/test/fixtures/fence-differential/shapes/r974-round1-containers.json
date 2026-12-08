@@ -1,0 +1,6 @@
+[
+ ["dv in callout", "> [!info] Index\n> ```dataview\n> LIST FROM \"npc\"\n> ```\n\nPublic para\n"],
+ ["dv in callout then code block then secrets", "> [!info] Index\n> ```dataview\n> LIST\n> ```\n\nPublic para\n\n```\ncode\n```\n\nMore public\n%% SECRET %%\n> [!gm]\n> SECRET2\n<!-- SECRET3 -->\n"],
+ ["dv in list tab", "- item\n\t```dataview\n\tLIST\n\t```\n\nPublic\n> [!gm]\n> SECRET\n"],
+ ["dv in list 4sp then later fence", "- item\n    ```dataview\n    LIST\n    ```\n\nPublic\n\n```\nx\n```\n<!-- SECRET -->\n> [!gm]\n> SECRET2\n"]
+]
