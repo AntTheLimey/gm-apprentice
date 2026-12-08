@@ -272,6 +272,15 @@ describe('the grace clocks under the overlay and the Map', () => {
     assert.deepEqual(s.upTimes[B0.key], { since: sec(0), ms: 0 });
   });
 
+  it('a picture shown over the Map counts, as it is drawn over it; the panels under both still wait', () => {
+    const s = playC([[0, put], [1, { type: 'mapUp', up: true }], [2, over({ pic: A('gatehouse-room.png') })], [12, down]]);
+    const k = Object.keys(s.upTimes).find((x) => SHOW.overlayKeyOf(x));
+    assert.ok(k, 'the overlay has a clock');
+    assert.strictEqual(s.upTimes[k].ms, 10000);
+    // the picture comes down but the Map is still up: the panel still waits
+    assert.deepEqual(s.upTimes[B0.key], { since: null, ms: 1000 });
+  });
+
   it('a drawn Map covers the panels; with no Map set it covers nothing', () => {
     const steps = [[0, put], [1, { type: 'mapUp', up: true }], [9, { type: 'mapUp', up: false }]];
     assert.deepEqual(playC(steps).upTimes[B0.key], { since: sec(9), ms: 1000 });

@@ -371,8 +371,10 @@
     const out = new Set();
     // the overlay over everything, by its own token: derive counts it by players.js's decision (overlayOf), never as a note
     const over = overlayOf(s);
-    if (s && s.mapUp === true && cv.map !== false) return [];
+    // a drawn overlay goes over the Map too (players.css: .ovl over .mapup), so it counts with the Map up; the Map alone
+    // counts nothing, and covers the panels under it
     if (over && cv.overlay !== false) return [overlayKey(over)];
+    if (s && s.mapUp === true && cv.map !== false) return [];
     // Show the place alone (spec 2.8, 3.14): the players see that one panel, its place with no faces, and nothing else.
     // Two at once: players.js shows the first in the players' order, which needs the model; none is counted (the record
     // never lists what the screen may not have drawn).
