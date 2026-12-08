@@ -413,6 +413,15 @@ test('PF2e (no live sheet): xp lands in the template\'s XP row; any other key is
   assert.match(hp.err, /no live-sheet writer for pf2e: only xp/);
 });
 
+test('GURPS: the plugin\'s own PC template has the Unspent row the award lands on (#1013)', async () => {
+  const tpl = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'skills', 'shared', 'templates', 'pc-gurps-4e.md'), 'utf8');
+  assert.match(tpl, /^\| Unspent \| 0 \|$/m);
+  const r = await run(tpl, ['cp=+2'], { system: 'gurps-4e', name: 'Karl' });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out, '✓ Karl — Unspent points 0→2');
+  assert.match(row(r.text, /Unspent/), /\| Unspent \| 2 \|/);
+});
+
 test('GURPS: cp=+2 adds the award to the Points Summary\'s Unspent row; a sheet with none gets the warning', async () => {
   const withRow = KARL.includes('## Points Summary')
     ? KARL.replace(/(## Points Summary[\s\S]*?\|\s*\*\*Total\*\*[^\n]*\n)/, '$1| **Unspent** | 3 |\n')
