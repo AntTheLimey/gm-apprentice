@@ -211,8 +211,10 @@
     if (!isObj(v) || !isObj(v.now) || !isObj(v.now[pc])) return;
     const e = v.now[pc];
     delete v.now[pc];
-    // a stay End of night closed counts for good (Infinity does not keep in a saved state)
-    const ms = Math.min(Show.stayFor(e, at), Number.MAX_SAFE_INTEGER);
+    // End of night's credit is provisional (a save part-way through the night sets it): a PC who moves on has stayed as long
+    // as the clock says, so the stay ends by its own time
+    delete e.ended;
+    const ms = Show.stayFor(e, at);
     if (!isObj(v.stood)) v.stood = {};
     if (Number.isFinite(ms) && ms > (v.stood[e.k] || 0)) v.stood[e.k] = ms;
   }
@@ -232,6 +234,9 @@
       }
       if (!to || !to.beat) return;
       const was = s.positions[a.pc];
+      // a PC placed again, where she stands or elsewhere, is no longer where play ended (End of night's credit, #1024)
+      const standing = was && !was.off && !was.companion && isObj(s.visited) && isObj(s.visited[was.beat]) && isObj(s.visited[was.beat].now) ? s.visited[was.beat].now[a.pc] : null;
+      if (isObj(standing)) delete standing.ended;
       // a companion's position says so (#982), so the switches' rule can tell it from a PC's without the model. The page
       // says on every move (`companion`, a boolean: the note's own flag now, so a henchman made a PC tonight counts as one
       // from its next move); an action that does not say (an older page's) keeps what the position had
@@ -535,7 +540,8 @@
     // Each field set here is stamped with when, so a later fight or long rest can be told from it (decision 17).
     endSet(s, a, at) {
       // End of night: the PCs still standing where they stand are where play ended, so those stays count whatever the grace
-      // time (#1024: the night's last move would never reach a long grace)
+      // time (#1024: the night's last move would never reach a long grace). Provisional: a later move of that PC clears it,
+      // so a part-way save, or one during setup, credits nothing that does not stay.
       for (const v of Object.values(s.visited)) {
         if (isObj(v) && isObj(v.now)) for (const e of Object.values(v.now)) if (isObj(e)) e.ended = true;
       }

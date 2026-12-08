@@ -140,10 +140,22 @@ describe('rehearsing before play (#1024)', () => {
     const done = RS.reduce(s, { id: 'eon', type: 'endSet', where: {} }, sec(2));
     assert.ok(SHOW.visitCounted(done, GATE.key, sec(2), 30000), 'play ended there');
     assert.match(readTableLog(body(done, 2)).sections.get(R.PLACES_WENT) || '', /The Gate/, 'and is in the record at once');
-    // leaving afterwards keeps it counted
-    const left = RS.reduce(done, { id: 'l', type: 'move', pc: ADA, to: 'off' }, sec(3));
-    assert.ok(SHOW.visitCounted(left, GATE.key, sec(60), 30000));
-    assert.ok(JSON.parse(JSON.stringify(left)).visited[GATE.key].stood[GATE.key] > 30000, 'and it survives a save');
+    // the credit survives a save while they stand there
+    assert.ok(SHOW.visitCounted(JSON.parse(JSON.stringify(done)), GATE.key, sec(60), 30000));
+  });
+
+  it('End of night saved part-way is provisional: a PC who moves on inside the grace time leaves no visit', () => {
+    const during = RS.reduce(play([[0, put(ADA)]]), { id: 'eon2', type: 'endSet', where: {} }, sec(1));
+    assert.ok(SHOW.visitCounted(during, GATE.key, sec(1), 30000), 'counted while she stands there at the save');
+    const left = RS.reduce(during, { id: 'l2', type: 'move', pc: ADA, to: 'off' }, sec(3));
+    assert.ok(!SHOW.visitCounted(left, GATE.key, sec(60), 30000), 'moved on after 3 s: no visit');
+    assert.strictEqual(went(left, 60), '');
+    // placed again where she stands, the credit goes too and the real clock counts
+    const again = RS.reduce(during, { id: 'p2', type: 'move', pc: ADA, to: { beat: GATE.key, spot: null, title: GATE.title } }, sec(2));
+    assert.ok(!SHOW.visitCounted(again, GATE.key, sec(3), 30000));
+    // a stay that really passed the grace time still counts after she leaves
+    const long = RS.reduce(during, { id: 'l3', type: 'move', pc: ADA, to: 'off' }, sec(40));
+    assert.ok(SHOW.visitCounted(long, GATE.key, sec(60), 30000));
   });
 });
 const isObj = (v) => Boolean(v) && typeof v === 'object';
