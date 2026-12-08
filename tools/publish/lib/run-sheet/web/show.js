@@ -478,6 +478,14 @@
     const t = msOf(now === undefined || now === null ? Date.now() : now);
     return Object.values(isObj(v.now) ? v.now : {}).some((e) => isObj(e) && ours(e.k) && stayFor(e, t) >= graceMs);
   }
+  // Whether one PC's placing counts: her own stay at that scene has run the grace time (a standing one by its clock, End of
+  // night's credit at once). A scene with no stay data for her (a visit saved before stays were kept, or no visit) counts.
+  function pcStayCounted(s, pc, beat, now, graceMs = GRACE_MS) {
+    const v = s && isObj(s.visited) ? s.visited[beat] : null;
+    if (!isObj(v) || !isObj(v.stood)) return true;
+    const e = isObj(v.now) ? v.now[pc] : null;
+    return !isObj(e) || stayFor(e, now === undefined || now === null ? Date.now() : now) >= graceMs;
+  }
   // How long a PC's stay has run (ms) at `t`: what a server stop or restart banked (`ms`) and the open span since `since`.
   // A stay End of night closed while the PC stood there (`ended`) is play: it counts whatever the grace time (#1024).
   function stayFor(e, t) {
@@ -579,5 +587,5 @@
     return stays || JSON.stringify(s.upTimes) !== before;
   }
 
-  return { overlayOf, overlayKey, overlayKeyOf, OVER, aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, visitCounted, stayFor, fightPlayed, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
+  return { overlayOf, overlayKey, overlayKeyOf, OVER, aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, visitCounted, pcStayCounted, stayFor, fightPlayed, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));

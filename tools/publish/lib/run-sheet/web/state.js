@@ -136,6 +136,28 @@
     return out;
   }
 
+  // The visits rekeyed (Attach): as rekey, but a moved visit landing on one the destination already has keeps both PCs' stays
+  // (#1024): the longest stay per place and every standing PC's clock. A visit saved before stays were kept has none, and the
+  // merged one then counts as it always did.
+  function rekeyVisited(obj, re) {
+    const out = {};
+    const moved = [];
+    for (const [k, v] of Object.entries(obj || {})) { if (re(k) === k) out[k] = v; else moved.push([re(k), v]); }
+    const isO = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+    for (const [k, v] of moved) {
+      const dest = out[k];
+      if (!isO(dest) || !isO(v)) { out[k] = v; continue; }
+      const merged = { ...v };
+      if (isO(dest.stood) && isO(v.stood)) {
+        merged.stood = { ...dest.stood };
+        for (const [sk, ms] of Object.entries(v.stood)) merged.stood[sk] = Math.max(merged.stood[sk] || 0, ms);
+        merged.now = { ...(isO(dest.now) ? dest.now : {}), ...(isO(v.now) ? v.now : {}) };
+      } else { delete merged.stood; delete merged.now; }
+      out[k] = merged;
+    }
+    return out;
+  }
+
   // The players' panels rekeyed (Attach): as rekey, a moved panel wins a collision, except a bare one that is not up (a
   // kept-down entry: no people, no backdrop, not open) never replaces a panel that is up or has contents (Sol final review)
   const bareDown = (p) => !p || typeof p !== 'object' || (p.open !== true && !(Array.isArray(p.people) && p.people.length) && !p.backdrop);
@@ -433,7 +455,7 @@
     attach(s, a) {
       if (!a.from || !a.to || a.from === a.to) return;
       const re = rewriter(a.from, a.to);
-      for (const k of ['points', 'visited', 'fired', 'brought', 'loot', 'handouts']) s[k] = rekey(s[k], re);
+      for (const k of ['points', 'visited', 'fired', 'brought', 'loot', 'handouts']) s[k] = k === 'visited' ? rekeyVisited(s[k], re) : rekey(s[k], re);
       // a hub place's first arrival goes with its place (Sol review, I4): a spot reattached keeps its visit; of two, the earlier
       for (const v of Object.values(s.visited)) {
         if (!v || typeof v !== 'object' || !v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) continue;
@@ -1204,7 +1226,8 @@
       const spot = pos.spot && (beat.spots || []).length > 1 ? (beat.spots.find((x) => x.key === pos.spot) || null) : null;
       if (pos.spot && !spot && (beat.spots || []).length > 1) return { ...r, status: 'gone', beat, title: '(gone from the Plan)' };
       // placed, and stayed the grace time (or its visit saved before stays): until then the placing is setting up, not record (#1024)
-      const counted = !isObj(state.visited[pos.beat]) || Show.visitCounted(state, pos.beat, now, graceMs, pos.spot || null);
+      // by her own stay, not the scene's: another PC who stayed longer does not make her placing count (#1024)
+      const counted = Show.pcStayCounted(state, pc.note, pos.beat, now, graceMs);
       return { ...r, counted, status: spot ? 'spot' : 'beat', beat, spot,
         place: (spot && spot.note) || beat.place || null,
         spotName: spot && !spot.note ? spot.name : null,
