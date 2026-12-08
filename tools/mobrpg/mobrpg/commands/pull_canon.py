@@ -150,7 +150,8 @@ def reconcile_relationships(vault, live_by_ref, *, execute):
     complete = getattr(live_by_ref, "complete", True)
     structural = map_cmd.RELATION_TYPES
     notes = lines = unsent = 0
-    for path, _txt, nd in iter_linked_notes(vault, map_cmd.MIRROR_FOLDERS):
+    for path, _txt, nd in iter_linked_notes(vault, map_cmd.MIRROR_FOLDERS,
+                                            with_relationships=True):
         ext = nd.get("external_ref")
         if not ext or ":" not in ext:
             continue
@@ -158,12 +159,17 @@ def reconcile_relationships(vault, live_by_ref, *, execute):
         rels, changed = [], False
         for r in nd.get("relationships") or []:
             r2 = dict(r)
-            if r.get("review_state") == "pending" and not r.get("event_id"):
+            reinstated = r.get("review_state") == "dismissed"
+            if reinstated or (r.get("review_state") == "pending" and not r.get("event_id")):
                 row, firm = _line_row(live_by_ref, ext, nd["relationships"], r)
                 state = (row or {}).get("state")
                 if state == "accepted":
                     r2["event_id"] = row.get("element_id") or r.get("event_id")
                     r2["review_state"] = "accepted"
+                    if reinstated:      # the dismissal was undone: its note is obsolete
+                        r2["review_note"] = ""
+                elif reinstated:
+                    pass                # a dismissed line only moves on to accepted
                 elif state == "dismissed":
                     r2["review_state"] = "dismissed"
                     r2["review_note"] = row.get("review_note") or ""

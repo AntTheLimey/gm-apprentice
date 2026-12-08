@@ -45,13 +45,16 @@ def vault_only_sections(vault: str) -> tuple:
     return out
 
 
-def iter_linked_notes(vault: str, folders=None):
+def iter_linked_notes(vault: str, folders=None, *, with_relationships: bool = False):
     """Yield (path, text, node_dict) for every vault note carrying an element_id.
 
     `folders` defaults to the push folders (map_cmd.FOLDERS). A caller that
     only reads or reconciles links passes map_cmd.MIRROR_FOLDERS so heritage
     notes are covered too; sync and suggest must not, since nothing pushes a
-    heritage upstream."""
+    heritage upstream.
+
+    `with_relationships` also yields a note with no element_id yet (submitted, still
+    pending) when its node carries relationship lines."""
     vault = os.path.expanduser(vault)
     warn_subfolder_notes(vault, folders or map_cmd.FOLDERS)
     for folder in (folders or map_cmd.FOLDERS):
@@ -64,7 +67,8 @@ def iter_linked_notes(vault: str, folders=None):
                       file=sys.stderr)
                 continue
             nd = node.read_node(txt)
-            if nd and nd.get("element_id"):
+            if nd and (nd.get("element_id")
+                       or (with_relationships and nd.get("relationships"))):
                 yield path, txt, nd
 
 
