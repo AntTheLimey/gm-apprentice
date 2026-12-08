@@ -370,5 +370,13 @@
  [
   "fuzz residual 192",
   "> PUB157455\n\t```\n<!--\n## GM Notes\n  ```\n## PUB157456\n<!-- /gm-only -->\n\nSECRET157457 --> PUB157458\n    PUB157459\n"
+ ],
+ [
+  "fuzz residual 193",
+  "SECRET74872 %% PUB74873\nSECRET74874 --> PUB74875\n## GM Notes\n`````\n# PUB74876\n%% SECRET74877 %%\n<!-- spoiler -->\nSECRET74878 --> PUB74879\n"
+ ],
+ [
+  "fuzz residual 194",
+  "``` a`b\n\n## GM Notes\n<!--\n```js\n-->\n<!-- SECRET45566 -->\n# PUB45567\n````\n```js"
  ]
 ]

@@ -133,3 +133,26 @@ describe('a withheld heading cut with a comment is put back even when a fence op
     assert.ok(text.includes('Public'), text);
   });
 });
+
+describe('a fence line inside a %% comment is no fence (#999)', () => {
+  it('fenceMap reads past it', () => {
+    assert.deepStrictEqual(fenceMap('%%\n```\n%%\nafter\n').fenced, [false, false, false, false, false]);
+    assert.deepStrictEqual(fenceMap('x %% ```\n%% y\n').fenced, [false, false, false]);
+  });
+  it('a %% in a fence is code, and a comment open before a fence runs through it', () => {
+    assert.deepStrictEqual(fenceMap('```\n%%\n```\nafter\n').fenced, [true, true, true, false, false]);
+  });
+  it('a gm-only block after a comment holding ``` is cut', () => {
+    const text = published('%%\n```\n%%\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n');
+    assert.ok(!text.includes('SECRET'), text);
+    assert.ok(text.includes('Shown'), text);
+  });
+});
+
+describe('a margin heading read only by the put-back fallback ends no withheld section (#999)', () => {
+  it('the text after the comment stays withheld', () => {
+    const md = 'A %% x\nB\n## GM Notes\n`````\n# Pub\n%% SECRET %%\n';
+    const text = playerSafeMarkdown(md, { excludeSections: ['GM Notes'] }).text;
+    assert.ok(!text.includes('SECRET'), text);
+  });
+});

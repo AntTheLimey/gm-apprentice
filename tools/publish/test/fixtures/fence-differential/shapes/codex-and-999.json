@@ -35,5 +35,5 @@
  ["gm callout example in a closed fence", "```\n> [!gm]\n> EXAMPLE\n```\nShown\n"],
  ["gm-only example in a closed fence", "```\n<!-- gm-only -->\nEXAMPLE\n<!-- /gm-only -->\n```\nShown\n"],
  ["dv longer closer, unclosed fence later", "```dataviewjs\nconst s=\"```\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14"],
- ["%% holding a fence then gm-only (known gap)", "%%\n```\n%%\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n"]
+ ["%% holding a fence then gm-only", "%%\n```\n%%\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n"]
 ]

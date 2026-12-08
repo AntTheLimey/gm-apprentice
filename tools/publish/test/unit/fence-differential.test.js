@@ -35,7 +35,7 @@ describe('fence differential: never a word main hid, except where the page reads
     const byName = new Map(CASES.map((c) => [c.name, c]));
     for (const name of ['999 4-space ``` under a paragraph', '999 opener with a backtick in its info', 'gm-only after a comment holding ```',
       'gm callout after backtick-info opener', 'comment after a fence its list item ended', 'dv in string (the #974 fix)',
-      'dv longer closer, unclosed fence later', 'longer closer']) {
+      'dv longer closer, unclosed fence later', 'longer closer', '%% holding a fence then gm-only']) {
       const c = byName.get(name);
       assert.ok(c, name);
       assert.ok(/SECRET/.test(c.main.safe), `main published it: ${name}`);

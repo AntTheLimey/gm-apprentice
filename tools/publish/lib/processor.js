@@ -2092,11 +2092,11 @@ function restoreHiddenHeadings(text, lines, from, notCode, withholds) {
   try { ({ headingAt, settled } = findHeadings(source)); } catch (err) { return []; }
   // A margin `## Title` the parser reads as code only because a fence above it never closes (an opener the strips cut
   // with the block) is a heading too, as the section walk starts one (#999: a comment holding a fence opener and
-  // `## GM Notes`). One in a closed code block stays code.
+  // `## GM Notes`). One in a closed code block stays code, and one read only so cancels no withheld heading.
   source.split('\n').forEach((t, s) => {
     if (headingAt.has(s) || survived.has(s) || settled.has(s)) return;
     const m = marginHeading(t);
-    if (m) headingAt.set(s, { end: s + 1, level: m.level, title: m.title, nested: false, atx: true });
+    if (m) headingAt.set(s, { end: s + 1, level: m.level, title: m.title, nested: false, atx: true, loose: true });
   });
   const groups = new Map();   // the index in `lines` a block's headings go back at -> those headings, in order
   let k = 0;
@@ -2111,7 +2111,7 @@ function restoreHiddenHeadings(text, lines, from, notCode, withholds) {
     while (k < from.length && from[k] <= s) k++;
     if (k >= lines.length) break;   // nothing after the block to withhold
     if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push({ title: h.title, level: h.level, line: s });
+    groups.get(k).push({ title: h.title, level: h.level, line: s, loose: !!h.loose });
   }
   const back = [];
   let shift = 0;
@@ -2119,7 +2119,8 @@ function restoreHiddenHeadings(text, lines, from, notCode, withholds) {
     let active = [];
     for (const h of seen) {
       if (h.title === '') continue;
-      active = active.filter((a) => a.level < h.level);
+      // A margin heading only the fallback reads withholds; it never ends a withheld section (only adds refusals).
+      if (!h.loose) active = active.filter((a) => a.level < h.level);
       if (withholds(h.title, h.level)) active.push(h);
     }
     active.forEach((h, n) => {
