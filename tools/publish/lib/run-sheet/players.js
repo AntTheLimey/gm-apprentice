@@ -86,7 +86,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   const personWord = String(words.person || '');
   const notes = model.notes || {};
   const cast = new Map((model.cast || []).map((c) => [c.note, c]));
-  const picOf = (p) => (typeof p === 'string' && p && typeof picId === 'function' ? `/players/pic/${picId(p)}` : null);
+  // `unmasked` (#1016): the picture is a disguise's true face the GM's Unmask put up, which the route may serve though the
+  // note holds it as the Keeper's
+  const picOf = (p, unmasked = false) => (typeof p === 'string' && p && typeof picId === 'function' ? `/players/pic/${picId(p, unmasked)}` : null);
 
   // A note as the model holds it: its own entry, else the cast's (a person brought in from outside the Plan).
   const infoOf = (note) => (typeof note === 'string' && has(notes, note) ? notes[note] : cast.get(note) || null);
@@ -102,7 +104,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   function person(note) {
     const info = infoOf(note);
     if (!info || !PERSON.has(String(info.type || '').toLowerCase())) return null;
-    if (unmasked(note, info)) return { name: String(info.unmask.name || personWord), pic: picOf(info.unmask.portrait), known: Boolean(info.unmask.name) };
+    if (unmasked(note, info)) return { name: String(info.unmask.name || personWord), pic: picOf(info.unmask.portrait, true), known: Boolean(info.unmask.name) };
     if (info.withheld) return { name: personWord, pic: null, known: false };
     if (!info.named) return { name: personWord, pic: picOf(info.portrait), known: false };
     return { name: info.name, pic: picOf(info.portrait), known: true };
@@ -548,24 +550,39 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         const made = madeUp(r);
         const known = Boolean(made || (p && p.known));
         const name = made || (p && p.known ? withCopy(p.name, r) : (unseen.get(r.id) || personWord));
-        return { name, ...foeBase, lair: false, wound: woundOf(r), statuses: conds, pic: known && p ? p.pic : null, hidden: !known };
+        return { name, ...foeBase, lair: false, wound: woundOf(r), statuses: conds, pic: known && p ? p.pic : null, hidden: !known, ...manoeuvreOf(r, known) };
       }
       let name;
+      let named = true;
       if (r.kind === 'pc') name = pcName(r.note, personWord);
       else {
         const p = person(r.note);
+        named = Boolean(madeUp(r) || (p && p.known));
         name = madeUp(r) || (p && p.known ? withCopy(p.name, r) : personWord);
       }
       const hp = isNum(r.hp) ? `${r.hp}${isNum(r.max) ? `/${r.max}` : ''}${r.temp > 0 ? ` +${r.temp}` : ''}` : null;
       const statuses = statusesOf({ conds: Array.isArray(r.conds) ? r.conds : [], exhaustion: r.exhaustion, conc: r.conc }).map(String)
         .concat(bloodiedWord && FM.isBloodied(r) ? [bloodiedWord] : []);
-      return { name, ...base, lair: false, hp, statuses, ...pcTable(r) };
+      return { name, ...base, lair: false, hp, statuses, ...pcTable(r), ...manoeuvreOf(r, named) };
     });
     // the heading before round 1, a fixed word of the system's description (#897 b); D&D's for a model with none
     const title = String((model.rules && model.rules.words && model.rules.words.orderTitle) || 'Roll initiative');
     // `notes` (#982) is the panel's own: each row's note, so the place panel leaves the party's companions out; the panel
     // copies round, paused, title and rows by name, never this
     return { round: f.started && isNum(f.round) ? f.round : null, paused: Boolean(f.paused), rows, title, notes: ticked.map((r) => r.note) };
+
+    // A row's manoeuvre in the system's words (#1026), declared openly at the table: a PC's always, a foe's or an ally's
+    // by the seen rule its name follows (`shown`); Aim's and Evaluate's turns in a row and All-Out Defence's choice with it.
+    // Nothing for a system with no manoeuvre chips or a row with none chosen.
+    function manoeuvreOf(r, shown) {
+      const D = (model.rules && model.rules.fight && model.rules.fight.defences) || (model.rules && model.rules.defences) || null;
+      const c = shown && D && Array.isArray(D.chips) && typeof r.manoeuvre === 'string' ? D.chips.find((x) => x.key === r.manoeuvre) : null;
+      if (!c) return {};
+      const n = r.manoeuvre === 'aim' ? r.aim : r.manoeuvre === 'evaluate' ? r.evaluate : null;
+      const count = isNum(n) && n > 1 ? ` ${Math.floor(n)}` : '';
+      const defence = r.manoeuvre === 'all-out defence' && typeof r.aodDefence === 'string' && r.aodDefence ? ` (${r.aodDefence})` : '';
+      return { manoeuvre: `${c.name}${count}${defence}` };
+    }
 
     // A foe's wound in the system's words (#897 b): { text, level } (0 unhurt to 3 down) from its HP against its max,
     // never the figures; null with no HP.

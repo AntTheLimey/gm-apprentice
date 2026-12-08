@@ -1613,6 +1613,35 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/%2e%2e%2f_attachments%2fquiet-face.png')).status, 404);
   });
 
+  // #1016: after the GM's Unmask a disguised NPC's true portrait is on the players' screen, so its picture serves, whether
+  // the note is plain or withheld (a withheld note's pictures are all the Keeper's before the Unmask)
+  for (const withheld of [false, true]) {
+    it(`Unmask puts the true portrait on the players' route${withheld ? ' of a withheld NPC' : ''}; masked again it is refused`, async () => {
+      const vault = copyOf(PLAYERS);
+      if (withheld) {
+        const f = path.join(vault, ...GILT.split('/'));
+        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace('type: npc\n', 'type: npc\nwithheld: true\n'));
+      }
+      const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+      const beat = beatOf(run);
+      const un = (on) => ({ type: 'unmask', note: GILT, on, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title });
+      await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: GILT, on: true }]);
+      await send(run, [un(true)]);
+      const people = (await view(run)).panels[0].people;
+      const face = people.find((x) => x.name === 'Lucan Truename');
+      assert.ok(face && face.pic, `the true face is on the screen: ${JSON.stringify(people)}`);
+      const got = await req(run.port, 'GET', face.pic);
+      assert.strictEqual(got.status, 200, 'the true portrait serves after the Unmask');
+      await send(run, [un(false)]);
+      const after = (await view(run)).panels[0].people.find((x) => x.name === 'Lucan Truename');
+      assert.ok(!after, 'masked again, the true name is gone');
+      // another view change later the id is two views old; the Unmask's exception does not keep it
+      await send(run, [{ type: 'show', group: beat.key, note: GILT, on: false }]);
+      await send(run, [{ type: 'show', group: beat.key, note: GILT, on: true }]);
+      assert.strictEqual((await req(run.port, 'GET', face.pic)).status, 404, 'masked again, the true portrait is refused');
+    });
+  }
+
   it('a Keeper plate never serves, though its id was issued; a never-issued id is 404 too', async () => {
     const vault = copyOf(PLAYERS);
     fs.writeFileSync(path.join(vault, 'Documents', 'Quiet Plate (GM).md'), '---\nname: Quiet Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[quiet-face.png]]\n');

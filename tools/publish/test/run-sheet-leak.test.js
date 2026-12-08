@@ -267,7 +267,10 @@ function checkShape(view, where) {
     if (p.order === null) continue;
     assert.deepEqual(keys(p.order), ORDER_KEYS, `${where}: order keys`);
     for (const r of p.order.rows) {
-      const k = keys(r);
+      // #1026 changed this on purpose: a manoeuvre is declared openly, so a row may carry it, as the chip's name (with
+      // Aim's count or All-Out Defence's choice); a foe's only once it is shown (checked in the fight script below)
+      const k = keys(r).filter((x) => x !== 'manoeuvre');
+      if ('manoeuvre' in r) assert.match(r.manoeuvre, /^[A-Z][A-Za-z&-]*(?: [A-Za-z&-]+)*(?: \d)?(?: \((?:dodge|parry|block)\))?$/, `${where}: manoeuvre ${r.manoeuvre}`);
       assert.ok(JSON.stringify(k) === JSON.stringify(FOE_ROW) || JSON.stringify(k) === JSON.stringify(PC_ROW), `${where}: row keys ${k}`);
       if (r.lair) assert.deepEqual(k, FOE_ROW, `${where}: the Lair row's keys`);
       if (r.statuses) assert.ok(r.statuses.every((x) => typeof x === 'string'));
@@ -304,7 +307,7 @@ function checkOrder(view, state, where, model) {
     assert.equal(p.order.rows.length, ticked.length, `${where}: one row per ticked row, no unticked one`);
     ticked.forEach((r, i) => {
       const named = r.kind !== 'lair' && (pcs.has(r.note) || (r.kind === 'ally' && Boolean(r.seen)));
-      assert.deepEqual(keys(p.order.rows[i]), named ? PC_ROW : FOE_ROW, `${where}: ${r.kind} row keys`);
+      assert.deepEqual(keys(p.order.rows[i]).filter((x) => x !== 'manoeuvre'), named ? PC_ROW : FOE_ROW, `${where}: ${r.kind} row keys`);
     });
   }
 }
@@ -1226,7 +1229,7 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
   // #897 b changed this on purpose too: the table's column labels, a foe's wound word and a PC's Reeling or Tired are the
   // system's own fixed words (checked to be exactly those below), left out of the word scan with the statuses
   const withoutStatuses = (view) => ({ ...view, panels: view.panels.map((p) => (p.order ? { ...p, order: { ...p.order, title: '', rows: p.order.rows.map((r) => ({
-    ...r, ...(r.statuses ? { statuses: [] } : {}), ...(r.cols ? { cols: r.cols.map((c) => ({ ...c, label: '', bar: '' })) } : {}), ...(r.flags ? { flags: [] } : {}), ...('wound' in r ? { wound: '' } : {}) })) } } : p)) });
+    ...r, ...(r.statuses ? { statuses: [] } : {}), ...(r.cols ? { cols: r.cols.map((c) => ({ ...c, label: '', bar: '' })) } : {}), ...(r.flags ? { flags: [] } : {}), ...('wound' in r ? { wound: '' } : {}), ...('manoeuvre' in r ? { manoeuvre: '' } : {}) })) } } : p)) });
 
   // One server, one players' stream, one fixture copy with its sentinels. `t` is the script's handle.
   async function start({ fixture, plan, session, party, edits, system }) {
@@ -1481,8 +1484,11 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
       await t.look('Round 1 starts');
       s = await act(t, 'manoeuvre', 'Rafe Kell', { name: 'all-out attack' });
       assert.equal(rowNamed(s, 'Rafe Kell').manoeuvre, 'all-out attack');
-      await t.arm('a manoeuvre', 'all-out attack');
-      await t.look('a manoeuvre picked');
+      // #1026 changed this on purpose: a manoeuvre is declared openly at the table, so its word reaches the players on
+      // the row of a PC or a foe they can see (unit tests: run-sheet-players); a foe not yet seen shows none, as below
+      const picked = await t.look('a manoeuvre picked');
+      const unseen = picked.view.panels[0].order.rows.filter((r) => r.hidden);
+      assert.ok(unseen.length >= 1 && unseen.every((r) => !('manoeuvre' in r)), 'a foe the players have not seen has no manoeuvre on the screen');
 
       // a hit with its working, its place, its shock and its mark; the card's roll and the offer taken
       s = await act(t, 'hp', 'Rafe Kell', { entry: '9 imp vitals' });
