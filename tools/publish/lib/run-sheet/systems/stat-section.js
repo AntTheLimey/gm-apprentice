@@ -5,6 +5,7 @@
 // `statSection(body)` -> { heading, md } | null; `currentOf(md)` -> the HP a foe starts at when the block says so.
 
 const { toNumber } = require('../signed');
+const { fencedLines } = require('../../fences');
 
 const STAT_WORDS = ['stats', 'statistics', 'stat block', 'characteristics', 'combat stats', 'attributes'];
 const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
@@ -12,14 +13,12 @@ const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
 // `*`, `_` and backticks around or inside a title do not count.
 const plain = (title) => String(title).replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
 
-// The heading lines of `lines`, fenced code skipped: [{ level, title, at }].
+// The heading lines of `lines`, fenced code skipped as the page reads it (fences.js): [{ level, title, at }].
 function headingsOf(lines) {
   const out = [];
-  let fence = null;
+  const fenced = fencedLines(lines);
   lines.forEach((line, at) => {
-    const f = /^\s*(```|~~~)/.exec(line);
-    if (f) { fence = fence === null ? f[1] : (fence === f[1] ? null : fence); return; }
-    if (fence) return;
+    if (fenced[at]) return;
     const m = HEADING.exec(line);
     if (m) out.push({ level: m[1].length, title: plain(m[2]), at });
   });

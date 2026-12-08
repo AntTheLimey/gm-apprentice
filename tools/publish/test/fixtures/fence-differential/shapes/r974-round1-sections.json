@@ -1,0 +1,4 @@
+[
+ ["dv in callout, code block, gm callout only", "> [!info] Index\n> ```dataview\n> LIST\n> ```\n\n## Public\n\nPublic para\n\n```\ncode\n```\n\n> [!gm] Twist\n> SECRET the butler did it\n"],
+ ["dv in callout, code block, GM Notes section", "> [!info] Index\n> ```dataview\n> LIST\n> ```\n\nPublic para\n\n```\ncode\n```\n\n## GM Notes\n\nSECRET\n"]
+]

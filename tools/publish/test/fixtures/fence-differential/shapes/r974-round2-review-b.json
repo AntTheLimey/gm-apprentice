@@ -1,0 +1,4 @@
+[["callout dv closed inside, then blank, later bt pair", "> [!info]\n> ```dataview\n> LIST\n> ```\n\nPUB30\n```\ncode\n```\nPUB31"],
+ ["tab after >", ">\t```dataviewjs\n>\tconst s=\"```\";\n>\t```\n## H32\nPUB32\n> [!gm]\n> SECRET32"],
+ ["inline code with single bt dv mention then later fence", "Use `dataview`: ```dataview LIST``` ok\nPUB33\n```js\nx\n```\nPUB34"],
+ ["dv in list item text then gm callout", "- ```dataview\n  LIST\n  ```\n- PUB35\n\n> [!gm]\n> SECRET35"]]

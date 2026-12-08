@@ -1664,18 +1664,15 @@ def field_named(text: str) -> bool:
 def _notes_h1(lines: list[str]) -> str:
     """notes.js `ownName`'s heading loop over `lines`: the first `# `
     heading outside a code fence that leaves a name once cleaned, as the
-    run sheet shows it. A fence closes on a bare run of its own marker at
-    least as long as the opener (`~~~html` inside `~~~md` is code)."""
+    run sheet shows it. Fences by the shared rule (`fence_step`): one
+    closes on a bare run of its own marker at least as long as the opener
+    (`~~~html` inside `~~~md` is code), and four spaces of indent or a
+    backtick in a backtick opener's info is no fence, as the run sheet's
+    parser reads it (#999)."""
     fence: str | None = None
     for line in lines:
-        f = _NOTES_FENCE_RE.match(line)
-        if fence is not None:
-            if (f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence)
-                    and not line[f.end():].strip()):
-                fence = None
-            continue
-        if f:
-            fence = f.group(1)
+        fence, edge = fence_step(line, fence)
+        if fence is not None or edge:
             continue
         m = _NOTES_H1_RE.match(line)
         if m:

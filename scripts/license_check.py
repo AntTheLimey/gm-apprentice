@@ -50,6 +50,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent
+                       / "skills" / "shared" / "scripts"))
+from vaultlib import fence_step  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 SYSTEMS_REL = Path("skills/ttrpg-expert/systems")
 
@@ -269,15 +273,15 @@ def _tables(lines: list[str]) -> list[tuple[int, list[str], list[list[str]]]]:
     are all found.
     """
     found = []
-    in_fence = False
+    fence: str | None = None
     i = 0
     while i < len(lines):
-        if lines[i].lstrip().startswith(("```", "~~~")):
-            in_fence = not in_fence
+        fence, edge = fence_step(lines[i], fence)
+        if edge:
             i += 1
             continue
         if (
-            in_fence
+            fence is not None
             or i + 1 >= len(lines)
             or "|" not in lines[i]
             or not _is_separator(lines[i + 1])

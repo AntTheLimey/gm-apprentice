@@ -9,6 +9,7 @@ const { wikilinkRe, parseWikilink, labelsForLinks, labelsForLinksFully } = requi
 const { WRAP_UP_TYPES } = require('./shared-lists');
 const { headingKey, headingKeys, squashedKeys, titleNamedIn, isMomentsHeading } = require('./heading-key');
 const { dropPlaceholders } = require('./placeholders');
+const { fenceMap, fencedLines } = require('./fences');
 const md = createRenderer();
 
 function renderMarkdown(markdown) {
@@ -728,6 +729,79 @@ function stubCut(markdown, includeSections = [], withhold = {}) {
 
 const DATAVIEW_RE = /```dataview[\s\S]*?```/g;
 
+// The dataview queries of `markdown` as character spans, in order: { start, end, standIn, carry }. Two readings, and
+// the strip cuts what either cuts: every fence the renderer's parser reads as a query (info `dataview…`, any length or
+// mark, in a callout or a list item), from its marks to the end of its last line (one never closed runs on as the
+// parser runs it), and every run of the old pattern, ```dataview to the next ``` (a query written inline). The
+// parser's reading keeps a ``` inside a JavaScript string from ending the block (#974); the pattern's keeps the strip
+// from ever cutting less than it did.
+// The text only the parser's reading cuts was read by the strips after this one before (the pattern ended the block
+// at the string's ```), so a hiding marker in it acted on the note: `carry` holds the openers it leaves open (an HTML
+// comment, gm-only and spoiler blocks), for the strip to leave where the block was, and its %% count counts towards
+// `standIn` (dataviewLines). Each only ever hides more.
+function dataviewSpans(markdown) {
+  const spans = [];
+  // `odd`: the old pattern's query was opened mid-line with an odd count of %% in it (dataviewLines' stand-in)
+  for (const m of markdown.matchAll(DATAVIEW_RE)) {
+    spans.push({ start: m.index, end: m.index + m[0].length, odd: !lineStartBefore(markdown, m.index) && leftOpen(m[0].slice(3, -3)) !== '', rule: true });
+  }
+  if (/(`{3,}|~{3,})[^\n]*dataview/.test(markdown)) {
+    const lines = markdown.split('\n');
+    const at = [];
+    let offset = 0;
+    for (const line of lines) { at.push(offset); offset += line.length + 1; }
+    // An opener inside a %% comment is hidden with the comment (Codex on #974): the parser, blind to %%, would run
+    // it to the end of the note. Such a block is left to the old pattern's reading.
+    let read = null;
+    for (const f of fenceMap(markdown).fences) {
+      if (!/^dataview/.test(f.info)) continue;
+      const col = lines[f.start].indexOf(f.markup);
+      if (markdown.includes('%%')) {
+        if (read === null) read = commentReadings(lines.map((l) => l.replace(/\r$/, '')));
+        if (read.kind[f.start][col] !== 0) continue;
+      }
+      const last = lines[f.end - 1].replace(/\r$/, '');
+      spans.push({ start: at[f.start] + col, end: at[f.end - 1] + last.length, odd: false, rule: false });
+    }
+  }
+  spans.sort((a, b) => a.start - b.start);
+  const joined = [];
+  for (const span of spans) {
+    const prev = joined[joined.length - 1];
+    if (prev && span.start <= prev.end) {
+      prev.end = Math.max(prev.end, span.end);
+      prev.parts.push(span);
+    } else joined.push({ start: span.start, end: span.end, parts: [span] });
+  }
+  return joined.map(({ start, end, parts }) => {
+    // the text the pattern did not cut: the gaps between its runs
+    let only = '';
+    let at = start;
+    for (const p of parts.filter((q) => q.rule)) {
+      if (p.start > at) only += `${markdown.slice(at, p.start)}\n`;
+      at = Math.max(at, p.end);
+    }
+    if (at < end) only += markdown.slice(at, end);
+    const midLine = !lineStartBefore(markdown, start);
+    const standIn = parts.some((p) => p.odd) || (midLine && leftOpen(markdown.slice(start, end)) !== '') || leftOpen(only) !== '';
+    return { start, end, standIn, carry: only === '' ? '' : openersLeft(only) };
+  });
+}
+
+// The hiding openers `text` leaves open, as markers: an HTML comment, then each gm-only and spoiler block.
+function openersLeft(text) {
+  let out = commentOpenAfter(text.replace(markerPattern(), ' '), false) ? '<!--' : '';
+  for (const name of ['gm-only', 'spoiler']) {
+    let depth = 0;
+    for (const m of text.matchAll(markerPattern(name))) depth = m[1] === '' ? depth + 1 : Math.max(0, depth - 1);
+    out += `<!-- ${name} -->`.repeat(depth);
+  }
+  return out;
+}
+
+// Whether `index` of `text` starts its line, after up to three spaces: a query opened anywhere else is no fence.
+const lineStartBefore = (text, index) => /(^|\n) {0,3}$/.test(text.slice(0, index));
+
 // A %% comment and a hidden block can cross: Obsidian reads the %% first, so a %% opened inside a gm-only block runs
 // past its closer, while the build reads the block first. The page hides what either reading hides. A strip that
 // cuts text holding an odd count of %% leaves STAND_IN where the text was: the comment strip reads it as a %% for
@@ -742,7 +816,13 @@ const MARK_TOKEN_RE = /\uE000[0-9a-z]*\uE001|\uE002/g;
 const markTokens = (text) => (String(text).match(MARK_TOKEN_RE) || []).join('');
 
 function stripDataview(markdown) {
-  return markdown.replace(DATAVIEW_RE, '');
+  let out = '';
+  let last = 0;
+  for (const { start, end } of dataviewSpans(markdown)) {
+    out += markdown.slice(last, start);
+    last = end;
+  }
+  return out + markdown.slice(last);
 }
 
 // stripDataview as lines, and `from`: the line of `markdown` each of them starts on (a
@@ -768,12 +848,12 @@ function dataviewLines(markdown) {
       n++;
     }
   };
-  for (const m of markdown.matchAll(DATAVIEW_RE)) {
-    take(markdown.slice(last, m.index));
-    n += m[0].split('\n').length - 1;
-    last = m.index + m[0].length;
-    // A query opened mid-line is no fence: Obsidian reads a %% in it as a comment marker.
-    if (!/(^|\n) {0,3}$/.test(markdown.slice(0, m.index))) take(leftOpen(m[0].slice(3, -3)));
+  for (const { start, end, standIn, carry } of dataviewSpans(markdown)) {
+    take(markdown.slice(last, start));
+    n += markdown.slice(start, end).split('\n').length - 1;
+    last = end;
+    // A query opened mid-line is no fence: Obsidian reads a %% in it as a comment marker (dataviewSpans).
+    take(carry + (standIn ? STAND_IN : ''));
   }
   if (last === 0) {
     const whole = markdown.split('\n');
@@ -886,24 +966,29 @@ function markBlocksKeeping(lines, markerName, mark) {
   const stack = [];
   let orphanClosers = 0;
   let fenceDelim = null;
+  const fenced = fencedLines(lines);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const step = fenceStep(line, fenceDelim);
     fenceDelim = step.fenceDelim;
-    if (fenceDelim !== null || step.isFenceLine || !markerRe.test(line)) { out.push(line); markerRe.lastIndex = 0; continue; }
+    // Code by both readings (markedBlocks): passed through. Code by the line rule alone: openers, and closers of a
+    // block opened on such a line.
+    const legacy = fenceDelim !== null || step.isFenceLine;
+    if ((legacy && fenced[i]) || !markerRe.test(line)) { out.push(line); markerRe.lastIndex = 0; continue; }
     markerRe.lastIndex = 0;
     // The line as text pieces and marker events; a pair that opens and closes here is inline.
     const parts = [];
     let last = 0;
     let m;
     while ((m = markerRe.exec(line)) !== null) {
+      if (legacy && m[1] !== '' && !(stack.length && stack[stack.length - 1].rule)) continue;
       parts.push({ text: line.slice(last, m.index) });
       last = m.index + m[0].length;
       const inline = line.slice(0, m.index).trim() !== '';
       if (m[1] === '') {
         const ev = { open: true };
         parts.push(ev);
-        stack.push({ inline, line: i, ev });
+        stack.push({ inline, line: i, ev, rule: legacy });
       } else if (stack.length === 0) {
         orphanClosers += 1;   // dropped
       } else {
@@ -954,6 +1039,7 @@ function markedBlocks(markdown, markerName, mark) {
   let depth = 0;
   let orphanClosers = 0;
   let cut = '';   // the text the open block cuts, outside code: its %% count decides the stand-in
+  let cutAll = '';   // the same with the lines only the line rule calls code: either count odd leaves a stand-in
   // The open fence's delimiter, or null outside a fence. Tracking the actual
   // delimiter — not a boolean — is what makes ``` inside a ~~~ block (and vice
   // versa) inert, per CommonMark: a fence closes only on the same character,
@@ -967,6 +1053,12 @@ function markedBlocks(markdown, markerName, mark) {
   // fence and an example closer is obeyed; invent one and a real opener is
   // ignored. Hence matching CommonMark rather than loosening the pattern.
   let fenceDelim = null;
+  // Fenced code by the renderer's parser (fences.js): a ``` that is no fence (four spaces of indent, a backtick in
+  // its info, inside an HTML comment) or a fence its callout or list item has ended (#999). A line is passed through
+  // as code only when the line rule above and the parser both call it code. On a line only the rule calls code a
+  // marker opens a block, and closes only a block opened on such a line, so every block the rule alone obeyed runs
+  // at least as far as it did and the strip never hides less than the rule alone (#999).
+  const fenced = fencedLines(lines);
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -974,11 +1066,13 @@ function markedBlocks(markdown, markerName, mark) {
     // up to 3 leading spaces; 4+ would be an indented code block, not a fence
     const step = fenceStep(line, fenceDelim);
     fenceDelim = step.fenceDelim;
+    const legacy = fenceDelim !== null || step.isFenceLine;
 
-    if (fenceDelim !== null || step.isFenceLine) {
+    if (legacy && fenced[i]) {
       if (depth === 0) keep(line, i);
       continue;
     }
+    const cutText = (text) => { cutAll += text; if (!legacy) cut += text; };
 
     // Markers are honoured wherever they sit on the line: inline
     // ("a <!-- gm-only -->X<!-- /gm-only --> b"), inside HTML wrappers, or several
@@ -986,7 +1080,7 @@ function markedBlocks(markdown, markerName, mark) {
     // and blank leftovers collapses (one blank stands in for a whole block).
     if (!markerRe.test(line)) {
       if (depth === 0) keep(line, i);
-      else cut += `${line}\n`;
+      else cutText(`${line}\n`);
       continue;
     }
     markerRe.lastIndex = 0;
@@ -995,14 +1089,17 @@ function markedBlocks(markdown, markerName, mark) {
     let opened = false;
     let m;
     while ((m = markerRe.exec(line)) !== null) {
+      // A closer the line rule reads as code is text, unless it closes a block opened where the rule read code
+      // too (a block the rule never saw).
+      if (legacy && m[1] !== '' && !(stack.length && stack[stack.length - 1].rule)) continue;
       if (depth === 0) kept += line.slice(last, m.index);
-      else cut += line.slice(last, m.index);
+      else cutText(line.slice(last, m.index));
       const was = depth;
       last = m.index + m[0].length;
       const inline = line.slice(0, m.index).trim() !== '';
       if (m[1] === '') {
         if (depth === 0) opened = true;
-        stack.push({ inline, line: i });
+        stack.push({ inline, line: i, rule: legacy });
       } else if (stack.length === 0) {
         // A closer with nothing open. Don't let it drive depth negative — that
         // would make a LATER opener fail to strip. Count it and warn instead.
@@ -1017,10 +1114,10 @@ function markedBlocks(markdown, markerName, mark) {
         if (!inline || top.inline || top.line === i) stack.pop();
       }
       depth = stack.length;
-      if (was > 0 && depth === 0) { kept += leftOpen(cut); cut = ''; }
+      if (was > 0 && depth === 0) { kept += leftOpen(cut) || leftOpen(cutAll); cut = ''; cutAll = ''; }
     }
     if (depth === 0) kept += line.slice(last);
-    else cut += `${line.slice(last)}\n`;
+    else cutText(`${line.slice(last)}\n`);
     markerRe.lastIndex = 0;
     if (kept.trim() !== '') keep(kept, i);
     else if (opened) keep('', i);
@@ -1077,11 +1174,13 @@ function calloutLines(markdown, exclude, mark) {
   const from = [];
   if (!exclude) return { lines, from: lines.map((_, i) => i) };
   let inCodeFence = false;
+  const fenced = fencedLines(lines);
   for (let i = 0; i < lines.length; i++) {
     // A `> [!warning]` written as an example inside a fenced code block is documentation,
-    // not a real callout — copy fenced lines verbatim (matches stripMarkedBlocks).
+    // not a real callout — copy fenced lines verbatim. Fenced only when the line toggle and
+    // the renderer's parser (fences.js) both say so: never cut less than the toggle did (#999).
     if (/^```/.test(lines[i])) inCodeFence = !inCodeFence;
-    if (inCodeFence) { out.push(lines[i]); from.push(i); continue; }
+    if (inCodeFence && fenced[i]) { out.push(lines[i]); from.push(i); continue; }
     const m = lines[i].match(CALLOUT_OPEN);
     if (m && (!types || types.has(m[1].toLowerCase()))) {
       i++;
@@ -1105,10 +1204,11 @@ function calloutLinesMarking(markdown, exclude, mark) {
   const lines = markdown.split('\n');
   const out = [];
   let fenceDelim = null;
+  const fenced = fencedLines(lines);
   for (let i = 0; i < lines.length; i++) {
     const step = fenceStep(lines[i], fenceDelim);
     fenceDelim = step.fenceDelim;
-    if (fenceDelim !== null || step.isFenceLine) { out.push(lines[i]); continue; }
+    if ((fenceDelim !== null || step.isFenceLine) && fenced[i]) { out.push(lines[i]); continue; }
     const m = lines[i].match(CALLOUT_OPEN);
     if (m && (!types || types.has(m[1].toLowerCase()))) {
       blockLines(mark.marks.open('callouts', `${m[1].toLowerCase()} callout`)).forEach((t) => out.push(t));
@@ -1137,6 +1237,17 @@ function stripHtmlComments(markdown) {
   return warnings.length > 0 ? { text, warnings } : text;
 }
 
+// Whether an HTML comment is open after `line`, given whether one was open before it.
+function commentOpenAfter(line, open) {
+  let i = 0;
+  for (;;) {
+    const at = line.indexOf(open ? '-->' : '<!--', i);
+    if (at === -1) return open;
+    i = at + (open ? 3 : 4);
+    open = !open;
+  }
+}
+
 // The strip as lines, and `from`: the line of `markdown` each of them came from.
 // With `mark` ({ marks, show }) and the `comments` kind on, the GM site's version instead (markComments).
 function htmlComments(markdown, mark) {
@@ -1147,19 +1258,27 @@ function htmlComments(markdown, mark) {
   const from = [];
   // Track which marker opened the fence: a ``` line inside a ~~~ block is content, not a
   // close, and must not toggle the fence off and expose the rest of the block to stripping.
+  // That toggle is the strip's old reading, and it walks as it always walked (`ruleIn`: whether the old reading had a
+  // comment open). A line is passed through as code only when the toggle and the renderer's parser (fences.js) both
+  // call it code: a ``` with four spaces of indent or a backtick in its info is no fence, nor is one inside a comment
+  // (#999), and the strip never cuts less than the toggle alone did.
+  const fenced = fencedLines(lines);
   let fenceMarker = null;
+  let ruleIn = false;
   let inComment = false;
   let content = '';   // the open comment's text so far: its %% count decides the stand-in
 
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n];
-    const fence = inComment ? null : /^\s*(```|~~~)/.exec(line);
+    const fence = ruleIn ? null : /^\s*(```|~~~)/.exec(line);
     if (fence) {
       if (fenceMarker === null) fenceMarker = fence[1];
       else if (fenceMarker === fence[1]) fenceMarker = null;
     }
+    const ruleCode = fenceMarker !== null || fence;
+    if (!ruleCode) ruleIn = commentOpenAfter(line, ruleIn);
     // Inside a fence, or on the line that opened or closed one: pass through verbatim.
-    if (fenceMarker !== null || fence) {
+    if (ruleCode && !inComment && fenced[n]) {
       result.push(line);
       from.push(n);
       continue;
@@ -1382,10 +1501,11 @@ function markComments(markdown, mark, scan, skip, unclosedWarning) {
 
 function htmlCommentsMarking(markdown, mark) {
   let fenceDelim = null;
-  const skip = (line) => {
+  const fenced = fencedLines(String(markdown || '').split('\n'));
+  const skip = (line, n) => {
     const step = fenceStep(line, fenceDelim);
     fenceDelim = step.fenceDelim;
-    return fenceDelim !== null || step.isFenceLine;
+    return (fenceDelim !== null || step.isFenceLine) && fenced[n];
   };
   const scan = (line, inComment) => {
     const pieces = [];
@@ -1762,9 +1882,9 @@ function separateBoldLabelLines(markdown) {
   const lines = markdown.split('\n');
   const result = [];
   const boldStart = /^\*\*[^*]+\*\*/;
-  let inFence = false;
+  const fenced = fencedLines(lines);
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim().startsWith('```')) inFence = !inFence;
+    const inFence = fenced[i];
     result.push(lines[i]);
     if (!inFence &&
         boldStart.test(lines[i].trim()) &&
@@ -1968,7 +2088,16 @@ function restoreHiddenHeadings(text, lines, from, notCode, withholds) {
   // The parse is asked only when a line the strips took out could be a heading or a heading's underline.
   if (!source.split('\n').some((t, s) => !survived.has(s) && (!notCode || notCode.has(s)) && /#|^ {0,3}(=+|-+)\s*$/.test(t))) return [];
   let headingAt;
-  try { ({ headingAt } = findHeadings(source)); } catch (err) { return []; }
+  let settled;
+  try { ({ headingAt, settled } = findHeadings(source)); } catch (err) { return []; }
+  // A margin `## Title` the parser reads as code only because a fence above it never closes (an opener the strips cut
+  // with the block) is a heading too, as the section walk starts one (#999: a comment holding a fence opener and
+  // `## GM Notes`). One in a closed code block stays code, and one read only so cancels no withheld heading.
+  source.split('\n').forEach((t, s) => {
+    if (headingAt.has(s) || survived.has(s) || settled.has(s)) return;
+    const m = marginHeading(t);
+    if (m) headingAt.set(s, { end: s + 1, level: m.level, title: m.title, nested: false, atx: true, loose: true });
+  });
   const groups = new Map();   // the index in `lines` a block's headings go back at -> those headings, in order
   let k = 0;
   for (const s of [...headingAt.keys()].sort((a, b) => a - b)) {
@@ -1982,7 +2111,7 @@ function restoreHiddenHeadings(text, lines, from, notCode, withholds) {
     while (k < from.length && from[k] <= s) k++;
     if (k >= lines.length) break;   // nothing after the block to withhold
     if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push({ title: h.title, level: h.level, line: s });
+    groups.get(k).push({ title: h.title, level: h.level, line: s, loose: !!h.loose });
   }
   const back = [];
   let shift = 0;
@@ -1990,7 +2119,8 @@ function restoreHiddenHeadings(text, lines, from, notCode, withholds) {
     let active = [];
     for (const h of seen) {
       if (h.title === '') continue;
-      active = active.filter((a) => a.level < h.level);
+      // A margin heading only the fallback reads withholds; it never ends a withheld section (only adds refusals).
+      if (!h.loose) active = active.filter((a) => a.level < h.level);
       if (withholds(h.title, h.level)) active.push(h);
     }
     active.forEach((h, n) => {
