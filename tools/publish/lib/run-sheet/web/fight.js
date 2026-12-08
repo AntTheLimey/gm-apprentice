@@ -735,6 +735,8 @@
       // thresholds and carried names it added) in `f.joins`, so Undo reverses it whole.
       if (label && who.length && a.id != null) {
         s.events[s.events.length - 1].join = a.id;
+        // the joins one ⚔ Fight press made share its id (#1010), so the page offers one Undo for the press
+        if (typeof a.press === 'string' && a.press) s.events[s.events.length - 1].press = a.press.slice(0, 80);
         for (const r of fresh) r.joinId = a.id;
         // a row an earlier join brought, benched since and ticked in here, is this join's now: undoing the earlier
         // join never takes it out from under this one

@@ -71,6 +71,23 @@ function serve(state, sent) {
 
 const orderNames = (v) => v.panels.flatMap((p) => (p.order ? p.order.rows.map((r) => r.name) : []));
 
+// #1010: the joins one Fight press made name the press, so the page can offer one Undo for it
+describe('a Fight press names its joins (#1010)', () => {
+  it('every join carries the start\'s id and its line says so; a later add by name carries none', () => {
+    let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    s = act(s, { type: 'sceneAdd', key: SPOT, note: LUCAN, kind: 'person' });
+    s = act(s, { type: 'sceneAdd', key: SPOT, note: VENN, kind: 'person' });
+    s = act(s, { type: 'sceneUp', key: SPOT });
+    const tab = stagePage(s);
+    assert.equal(tab.start(SPOT), true);
+    const start = tab.sent.find((x) => x.a.type === 'fightStart').a;
+    const joins = tab.sent.filter((x) => x.a.type === 'fightJoin').map((x) => x.a);
+    assert.ok(joins.length >= 2 && joins.every((a) => a.press === start.id), JSON.stringify(joins.map((a) => a.press)));
+    const lines = tab.state.events.filter((e) => e.fight && e.join);
+    assert.ok(lines.length >= 2 && lines.every((e) => e.press === start.id), 'the lines carry it');
+  });
+});
+
 describe('a Stage Fight from a stale tab never joins a person hidden meanwhile (Sol final review, Critical)', () => {
   // the scene up with Lucan and Venn shown, Ada standing there
   const upScene = () => {

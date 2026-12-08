@@ -834,6 +834,52 @@ describe('Undo for an add by name and for a group join (#841)', { skip: browserS
   });
 });
 
+// #1010: one ⚔ Fight press brings each shown person in by a join of its own; the page offers one Undo for the press, kept
+// beside the Undo of any later add
+describe('one Undo for a whole Fight press (#1010)', { skip: browserSkip() }, () => {
+  it('Fight with several people shown shows one Undo, which takes all of them back; a later add keeps its own', async () => {
+    const run = await start();
+    const press = async (page, sel) => {
+      await page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' })`);
+      assert.ok((await page.click(sel)).hit, `the click lands on ${sel}`);
+    };
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      await SP.openRunSheet(page, run);
+      const [b1] = run.model.beats;
+      await SP.selectScene(page, b1.key);
+      await click(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      // two people shown at the scene, as the GM's Show would leave them
+      for (const note of ['Creatures/Rime Imp.md', 'Creatures/Frost Wolf.md']) await sendOther(page, { type: 'sceneAdd', key: b1.key, note, kind: 'person' });
+      let p = await SP.startFightHere(page, b1.key, { planned: false });
+      const st = await getState(run);
+      const joins = st.events.filter((e) => e.fight && e.join);
+      assert.ok(joins.length >= 2, `Fight made ${joins.length} joins`);
+      assert.ok(joins.every((e) => e.press && e.press === joins[0].press), 'one press names them all');
+      const undos = () => page.evaluate('Array.from(document.querySelectorAll(".fjoins [data-fundo], .fjoins [data-fundopress]"), (b) => b.dataset.fundopress ? "press" : "join")');
+      assert.deepStrictEqual(await undos(), ['press'], 'one Undo for the press');
+      const had = p.fight.rows.length;
+      // a later add keeps its own Undo, newest first
+      await press(page, '#fAddName');
+      await page.type('Ice Drake');
+      await press(page, '#fAddGo');
+      p = await until(page, `p.fight.rows.length > ${had}`);
+      await settled(page);
+      await page.waitFor('JSON.stringify(Array.from(document.querySelectorAll(".fjoins [data-fundo], .fjoins [data-fundopress]"), (b) => b.dataset.fundopress ? "press" : "join")) === \'["join","press"]\'');
+      await press(page, '[data-fundo]');
+      p = await until(page, `p.fight.rows.length === ${had}`);
+      await settled(page);
+      // the press's Undo takes back everyone Fight brought in: the PCs' rows stay
+      await press(page, '[data-fundopress]');
+      p = await until(page, `!p.fight.rows.some((r) => r.note === "Creatures/Rime Imp.md" || r.note === "Creatures/Frost Wolf.md")`);
+      await settled(page);
+      assert.deepStrictEqual(await undos(), [], 'nothing left to undo');
+      assert.ok(p.fight.rows.some((r) => r.kind === 'pc'), 'the PCs are still in');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+});
+
 // Sides by colour (plan 6a Task 9): every control below is driven by real pointer and key input, except one
 // colour picker's value (a native picker cannot be opened headless), which is set by script and followed by a
 // `change`, and the network stubs of the failed-save test.
