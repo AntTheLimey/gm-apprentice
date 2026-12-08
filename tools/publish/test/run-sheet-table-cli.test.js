@@ -349,6 +349,36 @@ describe('gm-publish table: serving', () => {
     assert.ok(a.h.close);
   });
 
+  it('a copy of a vault whose site folder names another vault never flushes (#1038)', async () => {
+    const vault = vaultCopy();
+    addSite(vault);
+    // the site folder is the real campaign's: its config points at a different vault
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'real-vault-'));
+    made.push(other);
+    fs.writeFileSync(path.join(vault, 'Site', 'vault.config.json'), JSON.stringify({ vaultPath: other }));
+    const a = await start({ vault });
+    assert.strictEqual(a.deps.flushed, undefined);
+    assert.match(a.lines.join('\n'), /not the one this site was published from/);
+    assert.strictEqual((await fetch(`http://127.0.0.1:${a.port}/api/hello`)).status, 200);
+  });
+
+  it('a site config with no readable vaultPath never flushes', async () => {
+    const vault = vaultCopy();
+    addSite(vault);
+    fs.writeFileSync(path.join(vault, 'Site', 'vault.config.json'), '{ not json');
+    const a = await start({ vault });
+    assert.strictEqual(a.deps.flushed, undefined);
+    assert.match(a.lines.join('\n'), /not the one this site was published from/);
+  });
+
+  it('--no-flush skips the flush, said once', async () => {
+    const vault = vaultCopy();
+    addSite(vault);
+    const a = await start({ vault, noFlush: true });
+    assert.strictEqual(a.deps.flushed, undefined);
+    assert.strictEqual(a.lines.filter((l) => /--no-flush/.test(l)).length, 1);
+  });
+
   it('a flush that throws warns and serves', async () => {
     const vault = vaultCopy();
     addSite(vault);

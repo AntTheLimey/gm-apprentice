@@ -94,6 +94,11 @@ class _Fakes(unittest.TestCase):
 
 class TableTests(_Fakes):
 
+    def test_no_flush_is_handed_to_the_tool(self):
+        code, _, _ = self.run_gma(["table", "V", "--no-flush", "--no-open"])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.calls[1][1][-2:], ["--no-open", "--no-flush"])
+
     def test_table_picks_passes_the_party_and_the_filing_command_and_files_nothing(self):
         code, out, _ = self.run_gma(["table", "V", "--port", "4400", "--no-open"])
         self.assertEqual(code, 0)
