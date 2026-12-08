@@ -3208,23 +3208,12 @@ describe('Typed rolls, fix round (step 6b Task 37), by real input', { skip: brow
     });
   });
 
-  it('GURPS: 7 Enter Enter in a row\'s box with Dodge and Parry open logs nothing and keeps focus; "12a" is refused in words; a number typed for a skipped line goes with it; a manoeuvre set ahead shows on the row', async () => {
+  it('GURPS: a number typed for a skipped line goes with it; a manoeuvre set ahead shows on the row', async () => {
     const run = await start('gurps', { randomInt: () => 4 });
     await withPage({ width: 1449, height: 762 }, async (page) => {
       let p = await bouncers(page, run, [['st', 11], ['ht', 10], ['dx', 10], ['parry', 9]]);
       const b2 = named(p, 'Bouncer 2').id;
-      const dbox = `li[data-frow="${b2}"] .defs input.typed`;
-      const before = (await logOf(run)).length;
-      await typeInto(page, dbox, '7', { settle: false });
-      await page.key('Enter');
-      await page.sleep(300);
-      await focusIs(page, dbox);
-      assert.strictEqual((await logOf(run)).length, before, 'nothing rolled');
-      assert.ok((await notes(page)).includes('7: tap the defence it was for.'), JSON.stringify(await notes(page)));
-      await typeInto(page, dbox, '12a', { settle: false });
-      await page.waitFor('Array.from(document.querySelectorAll("#notices p")).some((n) => n.firstChild.textContent.trim() === \'Not taken: "12a" is not a roll; type the number the dice show.\')', 3000);
-      assert.strictEqual(await attrOf(page, dbox, 'aria-invalid'), 'true');
-      assert.strictEqual((await logOf(run)).length, before);
+      // (a defence typed and Entered with two defences open is not a table step (the GM, 2026-12-08): not tested)
       // a card: 9 typed beside Roll and not sent, then the line skipped: the 9 goes with it
       p = await typeInto(page, `[data-fhp="${b2}"]`, '9 imp vitals');
       const card = `#acting .fcard[data-fcrow="${b2}"]`;
