@@ -64,6 +64,29 @@ class UnspentRowTests(unittest.TestCase):
                 v = make_vault(self, {PC: sheet(SUMMARY + row)})
                 self.assertEqual(mv.find_gurps_unspent_row(v), [])
 
+    def test_an_unspent_row_elsewhere_in_the_sheet_means_skip(self):
+        ident = ("## Identity\n\n| Field | Value |\n|---|---|\n"
+                 "| Unspent Points | 4 |\n\n")
+        v = make_vault(self, {PC: sheet().replace("## Skills", ident + "## Skills")})
+        self.assertEqual(mv.find_gurps_unspent_row(v), [])
+
+    def test_a_fenced_example_table_is_not_the_table(self):
+        fenced = ("## Points Summary\n\n```\n| Category | Points |\n|---|---|\n"
+                  "| Skills | 8 |\n```\n\n| Category | Points |\n|---|---|\n"
+                  "| Skills | 8 |\n")
+        v = make_vault(self, {PC: sheet(fenced)})
+        (item,) = mv.find_gurps_unspent_row(v)
+        item.apply(None)
+        out = (v / PC).read_bytes().decode("utf-8")
+        self.assertIn("| Skills | 8 |\n| Unspent | 0 |\n", out)
+        self.assertEqual(out.count("| Unspent | 0 |"), 1)
+        self.assertNotIn("```\n| Category | Points |\n|---|---|\n| Skills | 8 |\n| Unspent", out)
+
+    def test_the_word_in_another_cell_does_not_count_as_the_row(self):
+        notes = SUMMARY.replace("| Skills | 8 |", "| Skills | track unspent separately |")
+        v = make_vault(self, {PC: sheet(notes)})
+        self.assertEqual(len(mv.find_gurps_unspent_row(v)), 1)
+
     def test_other_notes_are_left_alone(self):
         npc = sheet(kind="npc")
         template = sheet()
