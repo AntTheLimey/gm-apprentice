@@ -225,6 +225,7 @@ Top 5 multi-step combat sequences for quick reference.
 | Techniques | 0 |
 | Spells | 0 |
 | **Total** | **0** |
+| Unspent | 0 |
 
 ## Equipment
 
