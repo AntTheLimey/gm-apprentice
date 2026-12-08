@@ -27,6 +27,7 @@ from mobrpg.commands import rel_baseline
 from mobrpg.commands import suggest
 from mobrpg.commands import suggestions
 from mobrpg.commands import sync_cmd
+from mobrpg.commands import withdraw
 
 
 def apply_state(existing: dict, live: dict) -> dict:
@@ -90,14 +91,41 @@ def scaffold_note(external_ref, live, namespace):
 
 
 def _rel_ref_stems(ext_ref, rel):
-    """The `<ns>:rel/<note>/<predicate>/<target key>` ref a relationship line was
-    filed under (suggest.relationship_items), plus the `~<target spelling>` variant
-    a second look-alike target on the same predicate gets."""
+    """The `<ns>:rel/<note>/<predicate>/<target key>` ref suggest files a line under,
+    plus the `~<target spelling>` variant a second look-alike target gets."""
     ns, path = ext_ref.split(":", 1)
     base = (f"{ns}:rel/{path}/{rel.get('predicate')}/"
             f"{suggest._key(suggest._target_stem(rel.get('target')))}")
     alt = base + "~" + re.sub(r"[^a-z0-9]", "", suggest._target_stem(rel.get("target")).lower())
     return base, alt
+
+
+def _line_row(live_by_ref, ext, rels, r):
+    """(row, settled): the queue row for relationship line `r`, and whether the
+    answer is firm. A line carries the exact ref it was filed under (`rel_ref`); an
+    older line is matched by the ref suggest would derive, only when no other line
+    of the note shares its predicate and target key (then the bare ref is not its
+    alone and the line is left as it is)."""
+    if r.get("rel_ref"):
+        return live_by_ref.get(r["rel_ref"]), True
+    base, alt = _rel_ref_stems(ext, r)
+    stem = suggest._target_stem(r.get("target"))
+    twins = {suggest._target_stem(o.get("target")) for o in rels
+             if o.get("predicate") == r.get("predicate") and _rel_ref_stems(ext, o)[0] == base}
+    if len(twins) > 1:
+        return None, False
+    return live_by_ref.get(base) or live_by_ref.get(alt), True
+
+
+def _write_keeping_bytes(path, text, st):
+    """Replace `path` whole (a temp file, then rename) with `text`, newlines as given,
+    keeping its mode and times."""
+    tmp = f"{path}.mobrpg-tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    os.chmod(tmp, st.st_mode & 0o7777)
+    os.utime(tmp, (st.st_atime, st.st_mtime))
+    os.replace(tmp, path)
 
 
 def reconcile_relationships(vault, live_by_ref, *, execute):
@@ -106,24 +134,25 @@ def reconcile_relationships(vault, live_by_ref, *, execute):
     Accepted fills `event_id` and sets `accepted`; Dismissed sets `dismissed` with
     the review note; a line whose reified event was never filed in any state reads
     `unsent`, so `pending` always means "in the GM's queue". Structural relations
-    (Parent/Child/Link/Spouse) carry no `rel/` row of their own and are left alone,
-    and nothing is called unsent while a queue list could not be read. File mtimes
-    are kept: this is bookkeeping, not an edit. Returns (notes changed, lines
-    changed, unsent lines)."""
+    (Parent/Child/Link/Spouse) carry no `rel/` row of their own and are left alone.
+    A line is left as it is when it cannot be matched firmly: nothing is called
+    unsent while a queue list could not be read, or while the note has some `rel/`
+    row for that predicate (a renamed target). File times and line endings are kept:
+    this is bookkeeping, not an edit. Returns (notes changed, lines changed, unsent)."""
     vault = os.path.expanduser(vault)
     complete = getattr(live_by_ref, "complete", True)
     structural = map_cmd.RELATION_TYPES
     notes = lines = unsent = 0
-    for path, txt, nd in iter_linked_notes(vault, map_cmd.MIRROR_FOLDERS):
+    for path, _txt, nd in iter_linked_notes(vault, map_cmd.MIRROR_FOLDERS):
         ext = nd.get("external_ref")
         if not ext or ":" not in ext:
             continue
+        ns, notepath = ext.split(":", 1)
         rels, changed = [], False
         for r in nd.get("relationships") or []:
             r2 = dict(r)
             if r.get("review_state") == "pending" and not r.get("event_id"):
-                base, alt = _rel_ref_stems(ext, r)
-                row = live_by_ref.get(base) or live_by_ref.get(alt)
+                row, firm = _line_row(live_by_ref, ext, nd["relationships"], r)
                 state = (row or {}).get("state")
                 if state == "accepted":
                     r2["event_id"] = row.get("element_id") or r.get("event_id")
@@ -131,9 +160,12 @@ def reconcile_relationships(vault, live_by_ref, *, execute):
                 elif state == "dismissed":
                     r2["review_state"] = "dismissed"
                     r2["review_note"] = row.get("review_note") or ""
-                elif row is None and complete and r.get("event_type") not in structural:
-                    r2["review_state"] = "unsent"
-                    unsent += 1
+                elif (row is None and firm and complete and not r.get("rel_ref")
+                      and r.get("event_type") not in structural):
+                    prefix = f"{ns}:rel/{notepath}/{r.get('predicate')}/"
+                    if not any(k.startswith(prefix) for k in live_by_ref):
+                        r2["review_state"] = "unsent"
+                        unsent += 1
             if r2 != r:
                 changed = True
                 lines += 1
@@ -145,9 +177,9 @@ def reconcile_relationships(vault, live_by_ref, *, execute):
         newn["relationships"] = rels
         if execute:
             st = os.stat(path)
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(node.write_node(txt, newn))
-            os.utime(path, (st.st_atime, st.st_mtime))
+            with open(path, encoding="utf-8", newline="") as fh:
+                raw = fh.read()
+            _write_keeping_bytes(path, node.write_node(raw, newn), st)
     return notes, lines, unsent
 
 
@@ -304,13 +336,10 @@ def _fetch_live(world, token, *, verify=True):
     # (re-submitted) Pending row for the same externalRef.
     for state in ("Accepted", "Dismissed", "Pending"):
         try:
-            data = client._request(
-                "GET", f"/world/{world}/suggestion?reviewState={state}", token=token)
-        except (client.ApiError, ValueError):
+            rows = withdraw._list(world, state, token)      # every page, or an error
+        except (client.ApiError, ValueError, withdraw.QueueReadError):
             live.complete = False
             continue
-        rows = data if isinstance(data, list) else (
-            data.get("content", []) if isinstance(data, dict) else [])
         for s in rows:
             ext = s.get("externalRef")
             if not ext or ext in live:
