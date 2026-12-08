@@ -89,6 +89,14 @@ which line or setting changes, and change it on the GM's yes:
 - **It is a page's `portrait:`** (the picture at the top of the page, and on its
   card in a listing). Replace the portrait with the player map's picture, or
   clear it.
+- **Both halves of a pair show the same plate** (the player map's `portrait:`
+  names the Keeper's picture: the Keeper note was copied and its portrait
+  left). Give the player map its own picture.
+- **It is a banner.** `page` is the page whose `banner:` names it, or the
+  banner setting that does (`player_site.theme.page_banner`,
+  `player_site.lists.banners.<section>`, a section's `_banner` file,
+  `player_site.landing.banner.image`). Choose another picture, or remove the
+  banner.
 - **The page is the Keeper map's own.** The Keeper copy is on the publish list:
   take it off (`gma publish explain "<note>" --config <dir>/vault.config.json`
   says what puts it there).

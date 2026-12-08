@@ -146,4 +146,33 @@ describe('leak gate: Keeper pictures (#996)', () => {
     'Documents/Maps/Harbour.md': '---\ntype: document\ndoc_type: map\n---\n\n![[harbour.png]]\n',
     'Documents/Maps/Harbour (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[harbour-marked.png]]\n',
   })));
+
+  it("a stub player map's sections it does not publish do not let the location show the Keeper plate", () => within((s) => {
+    assert.deepEqual(gate(s).findings.map(pick), [KEEPER_FINDING]);
+  }, vault(PLACE('![[compound-plan.svg]]'), {
+    'Documents/Maps/Map_Compound.md': '---\ntype: document\ndoc_type: map\npublish: stub\npublish_include_sections: [Overview]\n---\n\n## Overview\n\n![[compound-plan-player.svg]]\n\n## Reference\n\n![[compound-plan.svg]]\n',
+  })));
+
+  it("a player map whose portrait: names its Keeper half's plate is a finding on its page that says so", () => within((s) => {
+    const found = gate(s).findings.filter((f) => f.page === 'documents/maps/map-compound.html');
+    assert.deepEqual(found.map(pick), [{ ...KEEPER_FINDING, page: 'documents/maps/map-compound.html' }]);
+    assert.match(found[0].reason, /both halves of the map pair .* show the same plate; both halves of the pair show the same plate: give the player map its own picture/);
+  }, vault(PLACE('Just words.'), {
+    'Documents/Maps/Map_Compound.md': PLAYER_MAP.replace('compound-plan-player.svg"', 'compound-plan.svg"'),
+  })));
+
+  it("a page's banner: that is a Keeper SVG (pasted into the page, no file) is a finding on the page", () => within((s) => {
+    const found = gate(s).findings;
+    assert.deepEqual(found.map(pick), [{ ...KEEPER_FINDING, text: 'compound-plan.svg' }]);
+    assert.match(found[0].reason, /it is the page's banner: choose another picture or remove the banner/);
+  }, vault(PLACE('Just words.').replace('type: location\n', 'type: location\nbanner: "[[compound-plan.svg]]"\n'))));
+
+  it('the default page banner set to a Keeper picture is a finding naming the setting, re-encoded or not', () => within((s) => {
+    const found = gate(s).findings.filter((f) => f.page === 'player_site.theme.page_banner');
+    assert.deepEqual(found.map(pick), [{ code: 'KEEPER_PICTURE', page: 'player_site.theme.page_banner', text: 'keeper.png', note: 'Documents/Maps/Map_Compound_Keeper.md' }]);
+    assert.match(found[0].reason, /it is the site's banner setting player_site\.theme\.page_banner: choose another picture/);
+  }, vault(PLACE('Just words.'), {
+    '_attachments/locations/keeper.png': Buffer.from('a keeper plate as png bytes'),
+    'Documents/Maps/Map_Compound_Keeper.md': KEEPER_MAP.replace(/compound-plan\.svg/g, 'keeper.png'),
+  }), { player: { images: { optimize: true, format: 'webp' }, theme: { page_banner: '_attachments/locations/keeper.png' } } }));
 });

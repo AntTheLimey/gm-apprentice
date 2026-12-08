@@ -160,6 +160,7 @@ const KEEPER_PICTURE = 'a Keeper picture';
 function keeperFix({ why, page, pageNote, name, campaignImage, portraitOwners = [] }) {
   if (!page) return 'nothing on the site links this copy: find what puts the file there (player_site.theme.campaign_image, a banner, a kept folder, an after_build step) and stop it';
   if (pageNote && pageNote.rel === why.note) return 'the Keeper map itself is on the publish list: take it off the list';
+  if (why.samePlate && pageNote && pageNote.rel === why.twin) return "both halves of the pair show the same plate: give the player map its own picture (its portrait: names the Keeper's)";
   if (pageNote && pageNote.portraits.includes(name)) return `it is the portrait: of ${pageNote.rel}: replace or clear that portrait`;
   if (!pageNote) {
     // A listing (a folder's index, the landing page) prints a published note's portrait on its card.
@@ -216,6 +217,23 @@ function keeperPictureFindings({ outputDir, hidden, files, images }) {
         if (x.hash === hash) { put(rel, x.name); break; }
       }
     }
+  }
+  // A banner, found at its source (collect.js bannerUses): a page whose `banner:` names a Keeper picture, or a banner
+  // setting that does. Its address can say nothing (an SVG banner is pasted into the page; a picture banner is copied
+  // under images/banners/, re-encoded when the site optimizes pictures).
+  const bannerSaid = new Set();
+  for (const use of hidden.bannerUses || []) {
+    if (!keeper.has(use.name)) continue;
+    const page = use.page || use.setting;
+    if (bannerSaid.has(`${page}\n${use.name}`)) continue;
+    bannerSaid.add(`${page}\n${use.name}`);
+    const why = keeper.why(use.name);
+    const fix = use.page ? "it is the page's banner: choose another picture or remove the banner"
+      : `it is the site's banner setting ${use.setting}: choose another picture`;
+    found.push({
+      id: findingId(page, use.name), kind: 'picture', code: 'KEEPER_PICTURE', page, text: use.name, shown: use.name, note: why.note,
+      reason: `${KEEPER_PICTURE}, ${why.reason}; ${fix}`,
+    });
   }
   if (!atAddress.size) return found;
   const add = (page, k, linked) => {

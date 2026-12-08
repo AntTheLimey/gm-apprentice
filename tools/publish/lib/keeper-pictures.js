@@ -8,10 +8,12 @@
 //           site never maps or always hides (`_archive`, a "Private Maps" folder) belong here too: a Keeper map is
 //           most often one of them. The leak gate passes its scanned pages and reads the rest (leak-gate/collect.js).
 //   shown   (rel) -> true when the player site publishes the note (a page, or a row in a listing).
-//   rules   the player site's strip rules, { excludeSections, excludeCallouts } as the build reads them (config.js
-//           exclude_sections, exclude_callouts); the settings' defaults when left out. What a map shows players is its
-//           body as the build's own strip chain leaves it (processor.js playerSafeMarkdown): its GM Notes, gm-only
-//           blocks and hidden callouts are the Keeper's.
+//   rules   the player site's strip rules, { excludeSections, excludeCallouts, excludeFields, fieldOverrides } as the
+//           build reads them (config.js exclude_sections, exclude_callouts, exclude_fields, overrides.fields); the
+//           settings' defaults when left out. What a map shows players is what the build puts on its page: its
+//           `portrait:` unless a hidden field takes it, and its body cut to a stub's included sections
+//           (processor.js stubCut) and by the strip chain (playerSafeMarkdown): its GM Notes, gm-only blocks and
+//           hidden callouts are the Keeper's.
 //
 //   has(picture)  true when the picture is a Keeper one. `picture` is a file name ("plan.svg"), an attachments-relative
 //                 path ("locations/plan.svg"), a vault-relative one ("_attachments/locations/plan.svg") or a site address
@@ -27,6 +29,7 @@
 //                           names no player map: a broken link, a picture, a note that is no map), or 'held' (an
 //                           unpaired map the player site does not publish)
 //                   from    'portrait' (its `portrait:`, the map's plate) or 'body' (a picture its body shows)
+//                   samePlate  true when its player map's `portrait:` names this same plate (both halves show it)
 //                   reason  the two in words
 //   pictures      every Keeper picture's file name, sorted.
 //
@@ -39,7 +42,8 @@
 // A picture that a map players may see shows them (a published map that is no GM half, or a GM map's own player twin,
 // published or not) is the players' picture, not the Keeper's: read from that map's `portrait:` and from its body as
 // the player site shows it, never from its GM-only parts (a player map's "Keeper copy: ![[plan.svg]]" under GM Notes
-// does not make the Keeper plate the players').
+// does not make the Keeper plate the players'). A twin's portrait never exempts its GM half's own portrait: when both
+// name one file, the GM copied the Keeper note and left its portrait, and the plate stays the Keeper's.
 //
 // A twin is found as the run sheet finds it: playerMapOf below, over the same link table (run-sheet/notes.js
 // noteResolver: file name, path, aliases; the reader's left-out folders skipped).
@@ -53,7 +57,7 @@
 const path = require('path');
 const { canonicalNfc } = require('./unicode');
 const { wikilinkRe, parseWikilink, refTarget } = require('./wikilink');
-const { playerSafeMarkdown } = require('./processor');
+const { playerSafeMarkdown, stubCut, publishMode, publishedFrontmatter } = require('./processor');
 const { entry } = require('./settings/registry');
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 
@@ -106,8 +110,10 @@ function picturesOf(frontmatter, markdown) {
 }
 
 function keeperPictures({ notes, shown, rules = null }) {
-  const strip = rules || { excludeSections: entry('player_site.hide.sections').default, excludeCallouts: false };
-  const all = (notes || []).map((n) => ({ ...n, rel: canonicalNfc(String(n.rel).replace(/\\/g, '/')), frontmatter: n.frontmatter || {} }));
+  const strip = { excludeSections: entry('player_site.hide.sections').default, excludeCallouts: false, excludeFields: [], fieldOverrides: {}, ...(rules || {}) };
+  // In path order, as the run sheet reads them: a name two notes share resolves the same way in both.
+  const all = (notes || []).map((n) => ({ ...n, rel: canonicalNfc(String(n.rel).replace(/\\/g, '/')), frontmatter: n.frontmatter || {} }))
+    .sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
   const byRel = new Map(all.map((n) => [n.rel, n]));
   const stemOf = (n) => n.rel.split('/').pop().replace(/\.md$/i, '');
   // The run sheet's link table, over the notes it reads.
@@ -116,8 +122,17 @@ function keeperPictures({ notes, shown, rules = null }) {
   const isMap = (n) => Boolean(n) && low(n.frontmatter.doc_type) === 'map';
   const versionTarget = (n) => linkTarget(n.frontmatter.player_version);
   const maps = all.filter(isMap);
-  // What a map shows players: its portrait, and its body as the build's strip chain leaves it.
-  const playersOf = (n) => picturesOf(n.frontmatter, playerSafeMarkdown(n.markdown, { ...strip, frontmatter: n.frontmatter }).text).map((p) => p.key);
+  // What a map shows players, as the build makes its page: its portrait unless a hidden field takes it (the site's
+  // exclude_fields, the note's publish_exclude_fields), and its body cut to a stub's included sections (publish: stub)
+  // and then by the strip chain. [{ key, from }]
+  const playersOf = (n) => {
+    const fm = n.frontmatter;
+    const shownFm = publishedFrontmatter(fm, strip.excludeFields, strip.fieldOverrides[n.rel] || {});
+    const withhold = { excludeSections: strip.excludeSections, excludeCallouts: strip.excludeCallouts, frontmatter: fm };
+    let md = String(n.markdown || '');
+    if (publishMode(fm) === 'stub') md = stubCut(md, Array.isArray(fm.publish_include_sections) ? fm.publish_include_sections : [], withhold).text;
+    return picturesOf({ portrait: shownFm.portrait }, playerSafeMarkdown(md, withhold).text);
+  };
 
   const keeper = new Map();
   const players = new Set();
@@ -138,21 +153,34 @@ function keeperPictures({ notes, shown, rules = null }) {
     // The portrait first: a map's plate is its portrait, when it names one.
     const pics = picturesOf(m.frontmatter, m.markdown).sort((a, b) => (a.from === b.from ? 0 : a.from === 'portrait' ? -1 : 1));
     for (const { key, from } of pics) {
-      if (!keeper.has(key)) keeper.set(key, { note: m.rel, kind, from, twin: twin ? twin.rel : null, reason: `${WHAT[from]}: ${why}` });
+      if (keeper.has(key)) continue;
+      const same = samePlate.has(key) && from === 'portrait';
+      keeper.set(key, { note: m.rel, kind, from, twin: twin ? twin.rel : null, samePlate: same,
+        reason: same ? `${WHAT[from]}: both halves of the map pair (its player map is ${twin.rel}) show the same plate` : `${WHAT[from]}: ${why}` });
     }
   };
+  // A player map whose portrait names its GM half's own plate (the Keeper note copied, its portrait left as it was):
+  // that plate stays the Keeper's, and the player map's page showing it is a finding.
+  const samePlate = new Set();
   for (const m of maps) {
     if (gmHalf.has(m)) {
       const twin = gmHalf.get(m);
+      if (twin) {
+        const own = new Set(picturesOf(m.frontmatter, '').map((p) => p.key));
+        // The twin's body pictures exempt what they show; its portrait never exempts the GM half's own portrait.
+        for (const p of playersOf(twin)) {
+          if (p.from === 'portrait' && own.has(p.key)) samePlate.add(p.key);
+          else players.add(p.key);
+        }
+      }
       keep(m, twin ? 'pair' : GM_SUFFIX.test(stemOf(m)) ? 'gm-name' : 'version', twin);
-      if (twin) for (const p of playersOf(twin)) players.add(p);
     } else if (!shown(m.rel)) {
       keep(m, 'held', null);
     } else {
-      for (const p of playersOf(m)) players.add(p);
+      for (const p of playersOf(m)) players.add(p.key);
     }
   }
-  for (const p of players) keeper.delete(p);
+  for (const p of players) if (!(keeper.get(p) || {}).samePlate) keeper.delete(p);
   return {
     has: (picture) => keeper.has(keyOf(picture)),
     why: (picture) => keeper.get(keyOf(picture)) || null,

@@ -20,7 +20,7 @@ describe('keeperPictures', () => {
     assert.equal(k.has('compound.svg'), true);
     assert.equal(k.has('compound-player.svg'), false);
     assert.deepEqual(k.why('compound.svg'), {
-      note: 'Documents/Maps/Map_Compound_Keeper.md', kind: 'pair', from: 'portrait', twin: 'Documents/Maps/Map_Compound.md',
+      note: 'Documents/Maps/Map_Compound_Keeper.md', kind: 'pair', from: 'portrait', twin: 'Documents/Maps/Map_Compound.md', samePlate: false,
       reason: "the Keeper map's plate (its portrait): the Keeper half of a map pair (its player map is Documents/Maps/Map_Compound.md)",
     });
     assert.equal(k.why('compound-player.svg'), null);
@@ -52,7 +52,7 @@ describe('keeperPictures', () => {
     const notes = [note('Documents/Maps/Map_Ship.md', MAP({ portrait: '_attachments/locations/ship.svg', player_version: '' }), '![[ship.svg]]\n')];
     const k = keeperPictures({ notes, shown: () => false });
     assert.deepEqual(k.why('ship.svg'), {
-      note: 'Documents/Maps/Map_Ship.md', kind: 'held', from: 'portrait', twin: null,
+      note: 'Documents/Maps/Map_Ship.md', kind: 'held', from: 'portrait', twin: null, samePlate: false,
       reason: "the Keeper map's plate (its portrait): a map the player site does not publish",
     });
   });
@@ -153,6 +153,43 @@ describe('keeperPictures', () => {
   it('a picture is matched by its exact file name', () => {
     const k = keeperPictures({ notes: PAIR, shown: () => false });
     assert.equal(k.has('Compound.svg'), false);
+  });
+
+  it("a stub player map's sections it does not publish are the Keeper's", () => {
+    const notes = [{ ...PAIR[0], frontmatter: { ...PAIR[0].frontmatter, publish: 'stub', publish_include_sections: ['Overview'] },
+      markdown: '## Overview\n\n![[compound-player.svg]]\n\n## Reference\n\n![[compound.svg]]\n' }, PAIR[1]];
+    assert.deepEqual(keeperPictures({ notes, shown: () => true }).pictures, ['compound.svg']);
+  });
+
+  it("a player map's portrait a hidden field takes is not the players'", () => {
+    const twin = { ...PAIR[0], frontmatter: { ...PAIR[0].frontmatter, portrait: 'shared.svg' }, markdown: '' };
+    const held = note('Documents/Maps/Map_Old.md', MAP({ portrait: 'shared.svg' }), '');
+    const shown = (rel) => rel !== 'Documents/Maps/Map_Old.md';
+    assert.deepEqual(keeperPictures({ notes: [twin, held], shown }).pictures, []);
+    assert.deepEqual(keeperPictures({ notes: [{ ...twin, frontmatter: { ...twin.frontmatter, publish_exclude_fields: ['portrait'] } }, held], shown }).pictures, ['shared.svg']);
+    assert.deepEqual(keeperPictures({ notes: [twin, held], shown, rules: { excludeFields: ['portrait'] } }).pictures, ['shared.svg']);
+  });
+
+  it("a player map whose portrait: names its GM half's plate does not make it the players'", () => {
+    const notes = [{ ...PAIR[0], frontmatter: { ...PAIR[0].frontmatter, portrait: '_attachments/locations/compound.svg' } }, PAIR[1]];
+    const k = keeperPictures({ notes, shown: shownOnly('Documents/Maps/Map_Compound.md') });
+    assert.deepEqual(k.pictures, ['compound.svg']);
+    assert.equal(k.why('compound.svg').samePlate, true);
+    assert.match(k.why('compound.svg').reason, /both halves of the map pair \(its player map is Documents\/Maps\/Map_Compound\.md\) show the same plate/);
+  });
+
+  it("a GM half's body picture its twin also shows stays the players'", () => {
+    const notes = [PAIR[0], { ...PAIR[1], markdown: `${PAIR[1].markdown}\n![[compound-player.svg]]\n` }];
+    assert.deepEqual(keeperPictures({ notes, shown: () => false }).pictures, ['compound.svg']);
+  });
+
+  it('notes are read in path order, whatever order they come in: an alias two notes share picks the same twin', () => {
+    const a = note('A/Map_One.md', MAP({ aliases: ['Harbour'] }), '![[one.png]]\n');
+    const b = note('B/Map_Two.md', MAP({ aliases: ['Harbour'] }), '![[two.png]]\n');
+    const gm = note('C/Map_GM.md', MAP({ player_version: '[[Harbour]]' }), '![[gm.png]]\n');
+    const twinOf = (notes) => keeperPictures({ notes, shown: () => false }).why('gm.png').twin;
+    assert.equal(twinOf([a, b, gm]), twinOf([gm, b, a]));
+    assert.equal(twinOf([a, b, gm]), 'A/Map_One.md');
   });
 
   it('no notes, no Keeper pictures', () => {

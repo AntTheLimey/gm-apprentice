@@ -43,6 +43,8 @@ const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThre
 const { sitePathOf } = require('../templates/four-oh-four');
 const { keeperPictures } = require('../keeper-pictures');
 const { addressKey: addressKeyOf } = require('../props/address');
+const { normalizeEntry, resolveBanner } = require('../banners');
+const { DIR_LABELS } = require('../templates/base');
 
 const sha1 = (bytes) => crypto.createHash('sha1').update(bytes).digest('hex');
 const FONT_EXTS = new Set(['.woff2', '.woff', '.ttf', '.otf']);
@@ -119,7 +121,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const keptBy = player.vault.kept_by;
   // The GM's own words that must never reach players (player_site.never_show): looked for on every kind of vault.
   const neverShow = (player.site.never_show || []).filter((w) => typeof w === 'string' && w.trim());
-  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, allImages: {}, noteOfPage: new Map(), campaignImage: null, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
+  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, allImages: {}, noteOfPage: new Map(), bannerUses: [], campaignImage: null, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
   if (keptBy === 'player') return empty;
 
   const quiet = () => {};
@@ -503,26 +505,52 @@ function collectHidden({ configPath, outputDir = null }) {
 
   // The Keeper's pictures (keeper-pictures.js), from every note of the vault and what the player site shows: a page that
   // shows one is a finding (index.js keeperPictureFindings). A note the page scan leaves out (a folder the site never
-  // maps or always hides) is read here: a Keeper map is most often one of them. Only a map's body is needed, and only a
-  // map's or a named note's fields (the link table reads aliases): the rest count by their path.
-  const keeperNotes = corpus.map((p) => ({ rel: canonicalNfc(relOf(p)), frontmatter: p.sourceFrontmatter || p.frontmatter, markdown: p.markdown }));
+  // maps or always hides) comes from the vault's note scan (scanAllNotes, which keeps a map's fields and body and a
+  // named note's aliases): a Keeper map is most often one of them. Only a map's body is kept; the rest count by their
+  // path and names.
+  const isMapFm = (fm) => String((fm || {}).doc_type || '').trim().toLowerCase() === 'map';
+  const keeperNotes = corpus.map((p) => {
+    const frontmatter = p.sourceFrontmatter || p.frontmatter || {};
+    return { rel: canonicalNfc(relOf(p)), frontmatter, markdown: isMapFm(frontmatter) ? p.markdown : '' };
+  });
   const scannedRels = new Set(keeperNotes.map((n) => n.rel));
   for (const note of notes) {
     const rel = canonicalNfc(String(note.vaultPath).replace(/\\/g, '/') + '.md');
     if (scannedRels.has(rel)) continue;
-    let frontmatter = {};
-    let markdown = '';
-    let raw = '';
-    // A note that cannot be read stops the check, as above: a Keeper map's plate could be anywhere on the site.
-    try { raw = fs.readFileSync(note.sourcePath, 'utf8'); } catch (e) { throw new Error(`Leak check: ${rel} could not be read (${e.message}), so its pictures cannot be checked. Fix the file and deploy again.`); }
-    if (/^["']?(?:doc_type|aliases|gm_aliases|canon_status)["']?[ \t]*:/m.test(raw)) {
-      try { const parsed = parseNote(raw); frontmatter = parsed.data || {}; markdown = parsed.content; } catch (e) { markdown = raw; }
-    }
-    keeperNotes.push({ rel, frontmatter, markdown });
+    const frontmatter = note.frontmatter || {};
+    keeperNotes.push({ rel, frontmatter, markdown: isMapFm(frontmatter) ? String(note.body || '') : '' });
   }
   const keeper = keeperPictures({
-    notes: keeperNotes, shown: (rel) => shownRels.has(rel), rules: { excludeSections, excludeCallouts },
+    notes: keeperNotes, shown: (rel) => shownRels.has(rel), rules: { excludeSections, excludeCallouts, excludeFields, fieldOverrides },
   });
+  // The banners the player site shows, at their source (a banner's picture may be pasted in as SVG, or re-encoded under
+  // images/banners/, so its address says nothing): each published page's `banner:` (and its link), the default page
+  // banner, each section's banner (its setting or its folder's _banner file) and the landing banner. Each is
+  // { page, setting, name }: the page whose `banner:` names the picture, or the setting that does, and the picture's
+  // file name, which keeperPictureFindings (index.js) looks up.
+  const bannerUses = [];
+  const bannerNames = (raw) => {
+    let v = raw;
+    while (Array.isArray(v) && v.length === 1) v = v[0];
+    if (Array.isArray(v) && v.length === 0) return [];
+    const entry = normalizeEntry(Array.isArray(v) ? null : v);
+    return entry ? [entry.image, entry.link].filter(Boolean).map((x) => path.posix.basename(String(x).replace(/\\/g, '/'))) : [];
+  };
+  for (const page of published) {
+    const fm = publishedFrontmatter(page.sourceFrontmatter || page.frontmatter || {}, excludeFields, fieldOverrides[relOf(page)] || {});
+    if (page.outputPath && fm.banner) for (const name of bannerNames(fm.banner)) bannerUses.push({ page: page.outputPath, setting: null, name });
+  }
+  for (const name of bannerNames(playerConfig.page_banner)) bannerUses.push({ page: null, setting: 'player_site.theme.page_banner', name });
+  for (const dir of Object.keys(DIR_LABELS)) {
+    const configured = normalizeEntry((playerConfig.banners || {})[dir]);
+    const entry = resolveBanner(dir, { vaultPath, folderMap: config.folderMap, banners: playerConfig.banners });
+    if (!entry) continue;
+    const setting = configured ? `player_site.lists.banners.${dir}` : `the section banner file ${entry.image}`;
+    for (const name of bannerNames(entry)) bannerUses.push({ page: null, setting, name });
+  }
+  const landing = ((playerConfig.landing || {}).banner || {}).image;
+  if (landing) for (const name of bannerNames(landing)) bannerUses.push({ page: null, setting: 'player_site.landing.banner.image', name });
+
   // Every attachment, the hidden folders' too: a Keeper picture's bytes, found wherever a copy of it lands on the site.
   const allImages = scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }));
   // Each published page's note and the pictures its `portrait:` names, by the page's address: what a finding on it says
@@ -542,7 +570,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const { ownFileOf } = require('../templates/own-page');
   const ownCopies = new Map((playerConfig.own_pages || []).map((address) => [canonicalNfc(ownFileOf(address)), canonicalNfc(address)]));
   return {
-    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, allImages, noteOfPage, campaignImage: (playerConfig.theme || {}).campaign_image || null, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
+    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, allImages, noteOfPage, bannerUses, campaignImage: (playerConfig.theme || {}).campaign_image || null, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
     propOwner, propFiles: new Set(propOwner.keys()), madeFiles, stateFiles, heldProps, heldNotePages, heldTitles, plannedTitles, sealedOn,
     keeps: (rel) => taken.keeps(rel),
     // The path the site is served under ('/', or '/campaign/' on a project site): a rooted link is read below it.
