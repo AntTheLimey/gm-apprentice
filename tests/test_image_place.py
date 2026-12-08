@@ -231,6 +231,22 @@ def test_a_prep_scene_anchor_may_follow_another_label_with_no_blank_line(vault):
             "**Then:**") in text
 
 
+def test_a_prep_scene_anchor_keeps_hard_wrapped_prose_whole(vault):
+    (vault / "Scenes").mkdir()
+    (vault / "Scenes/Scene_The_Ferry.md").write_text(
+        "---\ntype: scene\nstatus: planned\n---\n# The Ferry\n"
+        "**Show the players:** The ferry\nrocks in the fog.\n"
+        "**Then:** they cross.\n", encoding="utf-8")
+    e = entry(1, "Scenes/Scene_The_Ferry.md", "scene",
+              "_attachments/scenes/ferry-fog",
+              after="**Show the players:**", shape="16:9")
+    job = make_job(vault, [e])
+    assert run(vault, job, "--keep", "1", "--write") == 0
+    text = (vault / "Scenes/Scene_The_Ferry.md").read_text(encoding="utf-8")
+    assert ("**Show the players:** The ferry\nrocks in the fog.\n\n"
+            "![[ferry-fog.jpg]]\n\n**Then:**") in text
+
+
 def test_embed_after_unit():
     out = image_place.embed_after(RECAP, "The miller said   nothing", "a b.jpg")
     assert out is not None and "first.\n\n![[a b.jpg]]\n\nThe miller then" in out
