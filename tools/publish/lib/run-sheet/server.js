@@ -807,15 +807,30 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (mapSync.file !== real || mapSync.mtime !== mtime) Object.assign(mapSync, { file: real, mtime, text: fs.readFileSync(real, 'utf8') });
     return namesWhole(mapSync.text, name);
   }
-  function takeMapView(v) {
-    const m = mapNow();
-    if (!m || store.get().state.mapUp !== true) return false;
-    const view = cleanView(v);
+  // a view the players' copy can show: its system, and a pick's name, are named by their copy
+  function viewPasses(m, view) {
     if (!view || (view.mode === 'system' && !view.current)) return false;
     if (view.current && !playersNames(m, view.current)) return false;
     // a pick the players' copy has no name for (a GM-only place, ship or lane): the whole view waits, so neither its name
     // nor the camera on it reaches them; their map and panel stay as they were
     if (view.pick && view.pick.name && !playersNames(m, view.pick.name)) return false;
+    return true;
+  }
+  // the last view kept, if the players' copy still names what it shows (the GM can change the file while it is up); one
+  // it no longer passes is dropped, so a screen that joins is never sent a system or place the file has lost
+  function replayView() {
+    if (!mapSync.json || store.get().state.mapUp !== true) return null;
+    const m = mapNow();
+    let ok = false;
+    try { ok = Boolean(m) && viewPasses(m, mapSync.view); } catch { ok = false; }
+    if (!ok) { mapSync.view = null; mapSync.json = null; return null; }
+    return mapSync.json;
+  }
+  function takeMapView(v) {
+    const m = mapNow();
+    if (!m || store.get().state.mapUp !== true) return false;
+    const view = cleanView(v);
+    if (!viewPasses(m, view)) return false;
     const text = JSON.stringify(view);
     if (text === mapSync.json) return true;
     mapSync.view = view;
@@ -1321,7 +1336,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         if (!players.view) refreshPlayers();
         else res.write(`event: view\ndata: ${players.json}\n\n`);
         // the map's last view, so a screen that joins while it is up opens where the GM is looking
-        if (mapSync.json && store.get().state.mapUp === true) res.write(`event: map\ndata: ${mapSync.json}\n\n`);
+        const last = replayView();
+        if (last) res.write(`event: map\ndata: ${last}\n\n`);
       },
     },
   ];
