@@ -1,6 +1,7 @@
 'use strict';
 
-// `manifest never-publish`: puts `publish: false` in a note's own frontmatter, so a working
+// `manifest never-publish`: puts `publish: false` and `keep_hidden: true` (the GM's pin: a later reveal never clears
+// it, as it clears prep's own `publish: false` on a note the party met) in a note's own frontmatter, so a working
 // note (raw play notes, a plan, an NPC sketch) is marked as never publishing without a
 // `type:` that would make it a publish candidate. The change is a line of text: the rest of
 // the note comes back byte for byte, and a note with no frontmatter gets a block of one line.
@@ -27,7 +28,7 @@ function markNeverPublish(text) {
   const body = text.slice(bom.length);
   const eol = body.includes('\r\n') ? '\r\n' : '\n';
   const block = BLOCK.exec(body);
-  if (!block) return { text: `${bom}---${eol}publish: false${eol}---${eol}${body}` };
+  if (!block) return { text: `${bom}---${eol}publish: false${eol}keep_hidden: true${eol}---${eol}${body}` };
   // The frontmatter is read by the YAML reader the build uses, so a quoted `"publish":` key is the same key.
   const read = (text) => { try { return parseNote(text).data; } catch { return null; } };
   const data = read(body);
@@ -35,12 +36,13 @@ function markNeverPublish(text) {
   if (Object.prototype.hasOwnProperty.call(data, 'publish')) {
     return { skip: publishMode(data) === 'none' ? 'already marked' : 'it has a publish: line already; change it by hand' };
   }
+  if (Object.prototype.hasOwnProperty.call(data, 'keep_hidden')) return { skip: 'it has a keep_hidden: line already; change it by hand' };
   const opener = /^---[ \t]*\r?\n/.exec(body)[0];
-  const made = `${opener}publish: false${eol}${body.slice(opener.length)}`;
+  const made = `${opener}publish: false${eol}keep_hidden: true${eol}${body.slice(opener.length)}`;
   // The note read back must be the note as it was plus `publish: false`. Frontmatter written as one `{ ... }`
   // value, say, does not take a line of its own.
   const back = read(made);
-  const rest = back && Object.fromEntries(Object.entries(back).filter(([k]) => k !== 'publish'));
+  const rest = back && Object.fromEntries(Object.entries(back).filter(([k]) => k !== 'publish' && k !== 'keep_hidden'));
   if (!back || back.publish !== false || JSON.stringify(rest) !== JSON.stringify(data)) {
     return { skip: 'its frontmatter is not written one field to a line, so the line cannot be added safely; add publish: false by hand' };
   }

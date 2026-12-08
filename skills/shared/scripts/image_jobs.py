@@ -665,12 +665,17 @@ def _portrait(fm: dict[str, Any] | None) -> str:
     return vl.scalar_value(raw) if isinstance(raw, str) else ""
 
 
+_LABEL_LINE = re.compile(r"^\s*\*\*[^*\n]+:\*\*")
+
+
 def _paragraphs(lines: list[str], start: int, end: int,
                 per_line: bool = False) -> list[tuple[str, int]]:
     """The paragraphs among `lines[start:end]`, each with the index of its
-    last line (`per_line`: every line its own, as a prep scene's labelled
-    lines run on with no blank line between). Code fences and headings are
-    not paragraphs."""
+    last line. Code fences and headings are not paragraphs. `per_line` (a
+    prep scene, whose labelled lines run on with no blank line between):
+    a line opening with a `**Label:**` is a paragraph of its own, which
+    ends at the next blank line or the next such label, so hard-wrapped
+    prose stays whole."""
     paras: list[tuple[str, int]] = []
     cur: list[str] = []
     fence: str | None = None
@@ -683,10 +688,10 @@ def _paragraphs(lines: list[str], start: int, end: int,
                 paras.append((" ".join(cur), i - 1))
                 cur = []
             continue
-        cur.append(ln.strip())
-        if per_line:
-            paras.append((" ".join(cur), i))
+        if per_line and cur and _LABEL_LINE.match(ln):
+            paras.append((" ".join(cur), i - 1))
             cur = []
+        cur.append(ln.strip())
     if cur:
         paras.append((" ".join(cur), end - 1))
     return paras
