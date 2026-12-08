@@ -548,6 +548,10 @@ function collectHidden({ configPath, outputDir = null }) {
     const setting = configured ? `player_site.lists.banners.${dir}` : `the section banner file ${entry.image}`;
     for (const name of bannerNames(entry)) bannerUses.push({ page: null, setting, name });
   }
+  // The Dead End props page's cover (player_site.props.cover): a picture, copied under images/banners/props/ (a
+  // [[wikilink]] names a prop, no picture).
+  const propsCover = ((playerConfig.props || {}).cover || '').toString().trim();
+  if (propsCover && !/^\[\[/.test(propsCover)) bannerUses.push({ page: null, setting: 'player_site.props.cover', what: 'props cover', name: path.posix.basename(propsCover.replace(/\\/g, '/')) });
   const landing = ((playerConfig.landing || {}).banner || {}).image;
   if (landing) for (const name of bannerNames(landing)) bannerUses.push({ page: null, setting: 'player_site.landing.banner.image', name });
 

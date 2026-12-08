@@ -229,14 +229,18 @@ function keeperPictureFindings({ outputDir, hidden, files, images }) {
     bannerSaid.add(`${page}\n${use.name}`);
     const why = keeper.why(use.name);
     const fix = use.page ? "it is the page's banner: choose another picture or remove the banner"
-      : `it is the site's banner setting ${use.setting}: choose another picture`;
+      : `it is the site's ${use.what || 'banner'} setting ${use.setting}: choose another picture`;
     found.push({
       id: findingId(page, use.name), kind: 'picture', code: 'KEEPER_PICTURE', page, text: use.name, shown: use.name, note: why.note,
       reason: `${KEEPER_PICTURE}, ${why.reason}; ${fix}`,
     });
   }
   if (!atAddress.size) return found;
+  // A banner's copy under images/banners/ (and every page that links it) is the banner finding above, said once
+  const saidAtSource = new Set((hidden.bannerUses || []).filter((u) => keeper.has(u.name)).map((u) => canonicalNfc(u.name).toLowerCase()));
+  const bannerCopy = (k) => /^images\/banners\//i.test(k.address) && saidAtSource.has(canonicalNfc(path.posix.basename(k.address)).toLowerCase());
   const add = (page, k, linked) => {
+    if (bannerCopy(k)) return;
     const why = keeper.why(k.name);
     const pageNote = linked ? hidden.noteOfPage.get(addressKey(page)) : null;
     const fix = keeperFix({ why, page: linked ? page : null, pageNote, name: k.name, campaignImage: hidden.campaignImage, portraitOwners: hidden.noteOfPage.values() });

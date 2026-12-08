@@ -175,4 +175,24 @@ describe('leak gate: Keeper pictures (#996)', () => {
     '_attachments/locations/keeper.png': Buffer.from('a keeper plate as png bytes'),
     'Documents/Maps/Map_Compound_Keeper.md': KEEPER_MAP.replace(/compound-plan\.svg/g, 'keeper.png'),
   }), { player: { images: { optimize: true, format: 'webp' }, theme: { page_banner: '_attachments/locations/keeper.png' } } }));
+
+  const KEEPER_PNG = {
+    '_attachments/locations/keeper.png': Buffer.from('a keeper plate as png bytes'),
+    'Documents/Maps/Map_Compound_Keeper.md': KEEPER_MAP.replace(/compound-plan\.svg/g, 'keeper.png'),
+  };
+  it('the default page banner set to a Keeper picture, optimisation off, is found once', () => within((s) => {
+    const found = gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE');
+    assert.deepEqual(found.map((f) => f.page), ['player_site.theme.page_banner'], JSON.stringify(found.map(pick)));
+  }, vault(PLACE('Just words.'), KEEPER_PNG), { player: { theme: { page_banner: '_attachments/locations/keeper.png' } } }));
+
+  it('the props cover set to a Keeper picture is a finding naming the setting', () => within((s) => {
+    const found = gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE');
+    assert.deepEqual(found.map((f) => f.page), ['player_site.props.cover'], JSON.stringify(found.map(pick)));
+    assert.equal(found[0].note, 'Documents/Maps/Map_Compound_Keeper.md');
+    assert.match(found[0].reason, /it is the site's props cover setting player_site\.props\.cover: choose another picture/);
+  }, vault(PLACE('Just words.'), KEEPER_PNG), { player: { props: { cover: '_attachments/locations/keeper.png' } } }));
+
+  it('a player-safe props cover is no finding', () => within((s) => {
+    assert.deepEqual(gate(s).findings, []);
+  }, vault(PLACE('Just words.'), { '_attachments/locations/cover.png': Buffer.from('a cover') }), { player: { props: { cover: '_attachments/locations/cover.png' } } }));
 });
