@@ -64,7 +64,7 @@ describe('keeperPictures', () => {
 
   it("a Keeper map that also shows its player plate does not make that plate the Keeper's", () => {
     const notes = [PAIR[0], { ...PAIR[1], markdown: `${PAIR[1].markdown}\nAs the players have it:\n\n![[compound-player.svg]]\n` }];
-    const k = keeperPictures({ notes, shown: () => false });
+    const k = keeperPictures({ notes, shown: shownOnly('Documents/Maps/Map_Compound.md') });
     assert.deepEqual(k.pictures, ['compound.svg']);
   });
 
@@ -135,7 +135,7 @@ describe('keeperPictures', () => {
       note('Maps/Map_Compound.md', MAP({ aliases: ['Compound Plan'] }), '![[compound-player.svg]]\n'),
       note('Maps/Map_Compound_Keeper.md', MAP({ player_version: '[[Compound Plan]]' }), '![[compound.svg]]\n\nAs the players have it: ![[compound-player.svg]]\n'),
     ];
-    const k = keeperPictures({ notes, shown: () => false });
+    const k = keeperPictures({ notes, shown: shownOnly('Maps/Map_Compound.md') });
     assert.deepEqual(k.pictures, ['compound.svg']);
     assert.deepEqual({ kind: k.why('compound.svg').kind, twin: k.why('compound.svg').twin }, { kind: 'pair', twin: 'Maps/Map_Compound.md' });
   });
@@ -180,7 +180,7 @@ describe('keeperPictures', () => {
 
   it("a GM half's body picture its twin also shows stays the players'", () => {
     const notes = [PAIR[0], { ...PAIR[1], markdown: `${PAIR[1].markdown}\n![[compound-player.svg]]\n` }];
-    assert.deepEqual(keeperPictures({ notes, shown: () => false }).pictures, ['compound.svg']);
+    assert.deepEqual(keeperPictures({ notes, shown: shownOnly('Documents/Maps/Map_Compound.md') }).pictures, ['compound.svg']);
   });
 
   it('notes are read in path order, whatever order they come in: an alias two notes share picks the same twin', () => {
@@ -216,5 +216,12 @@ describe('playerMapOf', () => {
   it('a player_version naming itself or no map falls back to the name, else none', () => {
     assert.equal(playerMapOf('Map_A (GM)', deps({ 'Map_A (GM)': 'Map_A (GM)' })), 'Map_A');
     assert.equal(playerMapOf('Map_A', deps({ Map_A: 'Plain' })), null);
+  });
+
+  it("an unpublished player twin frees nothing: its pictures stay the Keeper's until the site publishes it", () => {
+    const keeperHalf = note('Maps/Map_Vault_Keeper.md', MAP({ player_version: '[[Map_Vault]]', publish: false }), '![[vault-plate.svg]]\n');
+    const twin = note('Maps/Map_Vault.md', MAP({ player_version: '' }), '![[vault-plate.svg]]\n');
+    assert.deepEqual(keeperPictures({ notes: [keeperHalf, twin], shown: () => false }).pictures, ['vault-plate.svg']);
+    assert.deepEqual(keeperPictures({ notes: [keeperHalf, twin], shown: shownOnly('Maps/Map_Vault.md') }).pictures, []);
   });
 });
