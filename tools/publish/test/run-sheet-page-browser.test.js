@@ -479,6 +479,42 @@ describe('the run sheet writes actions', { skip: browserSkip() }, () => {
       try { await first.close(); } catch { /* killed */ }
     }
   });
+  it('a save answered by the old server after a restart is never taken as saved: the edit goes again to the new one', async () => {
+    const box = { dead: false };
+    const deadFs = new Proxy(fs, { get: (o, k) => (['writeFileSync', 'renameSync', 'rmSync', 'mkdirSync', 'appendFileSync', 'fsyncSync', 'openSync', 'closeSync', 'writeSync'].includes(k)
+      ? (...a) => (box.dead ? undefined : o[k](...a)) : o[k]) });
+    const first = await startPlayers({ delayMs: 600000, fs: deadFs });
+    let second = null;
+    try {
+      await withPage({ width: 1449, height: 762 }, async (page) => {
+        await SP.openRunSheet(page, first);
+        // the next save's answer is read from the old server, then held until the page has heard the new one
+        await page.evaluate(`(() => { const real = window.fetch; let held = false;
+          window.fetch = async (url, opt) => {
+            if (held || url !== '/api/actions') return real(url, opt);
+            held = true;
+            const r = await real(url, opt);
+            const text = await r.text();
+            await new Promise((ok) => { window.__release = ok; });
+            return new Response(text, { status: r.status, headers: { 'Content-Type': 'application/json' } });
+          }; })()`);
+        await jot(page, 'Sent as the server went down');
+        await page.waitFor('typeof window.__release === "function"');
+        box.dead = true;
+        first.server.closeAllConnections();
+        await new Promise((r) => { first.server.close(() => r()); });
+        second = await startPlayers({}, { vault: first.vault, port: first.port });
+        await until(page, `p.serverId === ${JSON.stringify(second.serverId)}`, 20000);
+        await page.evaluate('window.__release()');
+        const p = await until(page, "p.saved === 'Saved' && p.pending === 0 && p.answered.length === 0", 20000);
+        const st = (await api(second, 'GET', '/api/state')).state;
+        assert.deepStrictEqual(st.jots.map((j) => j.text), ['Sent as the server went down'], 'the new server has it, once');
+        assert.deepStrictEqual(p.errors, []);
+      });
+    } finally {
+      try { await first.close(); } catch { /* killed */ }
+    }
+  });
 });
 
 // The old page's find box (the audit's S3) walked its hits by the arrows and opened one by Enter; the Stage's Find gets

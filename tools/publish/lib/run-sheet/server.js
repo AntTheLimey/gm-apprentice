@@ -1192,7 +1192,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           }
           if (r.conflict) { json(res, 409, { reason: r.conflict, stateId, rev: r.rev, label }); return; }
           for (const x of r.rejected) log(`run sheet: an action could not be applied (${x.type}: ${x.error}).`);
-          json(res, 200, { rev: r.rev, state: r.state, rejected: r.rejected });
+          // `serverId`: a page that has moved on to a restarted server knows this answer came from the old one
+          json(res, 200, { rev: r.rev, state: r.state, rejected: r.rejected, serverId });
           if (r.rev !== before) {
             broadcast('state', { rev: r.rev, clientId: typeof msg.clientId === 'string' ? msg.clientId : null });
             refreshPlayers();

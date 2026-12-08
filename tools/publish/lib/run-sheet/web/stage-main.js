@@ -28,7 +28,7 @@
   };
 
   const G = {
-    model: null, session: null, stateId: null, serverId: null, tableLog: null,
+    model: null, session: null, stateId: null, serverId: null, retired: new Set(), tableLog: null,
     state: null, rev: 0, ready: false,
     pending: [], answered: [], inflight: false, clientId: randomId(), seq: 0, switching: false,
     down: false, putFailing: false, saveFailed: false, putRev: 0, savedRev: 0, heardRev: 0,
@@ -148,6 +148,7 @@
 
   function serverIs(id) {
     if (G.serverId && id && id !== G.serverId) {
+      G.retired.add(G.serverId);
       const queued = new Set(G.pending.map((p) => p.a.id));
       G.pending = G.answered.filter((x) => !queued.has(x.a.id)).map(({ a, at }) => ({ a, at })).concat(G.pending);
       G.answered = [];
@@ -207,6 +208,10 @@
     let body = null;
     try { body = await res.json(); } catch (e) { /* not JSON */ }
     G.inflight = false;
+    // an answer from a server this page has moved on from (it restarted while the batch was in flight): the batch is still
+    // owed to the new one, so it stays queued and goes again (the store skips an action id it has already applied)
+    if (res.ok && body && typeof body.serverId === 'string' && G.retired.has(body.serverId)) { pump(); return; }
+    if (res.ok && body && typeof body.serverId === 'string') serverIs(body.serverId);
     if (res.ok && body && typeof body.rev === 'number' && body.state && typeof body.state === 'object') {
       const sent = new Set(batch.map((p) => p.a.id));
       G.pending = G.pending.filter((p) => !sent.has(p.a.id));
@@ -234,7 +239,8 @@
       note(`${what} could not be applied: ${(body && body.error) || 'the server refused them'}.`, { kind: 'bad', id: `refused:${batch[0].a.id}` });
       try {
         const st = await getJson('/api/state');
-        if (st.stateId === G.stateId) rebase(st.state, st.rev);
+        // an edit sent and answered while this read was out is newer than it: an older snapshot never goes over it
+        if (st.stateId === G.stateId && st.rev >= G.rev) rebase(st.state, st.rev);
       } catch (e) { lost(); return; }
       render();
       pump();
@@ -412,7 +418,7 @@
     if (!PROBE || !document.body) return;
     const out = {
       ready: G.ready, saved: ($('#saved') || {}).textContent || '', errors: probeErrors.slice(),
-      notes: G.notes.map((n) => n.text), rev: G.rev, heardRev: G.heardRev, pending: G.pending.length, answered: G.answered.map((x) => ({ rev: x.rev, id: x.a.id })), requests: { ...requests }, stateId: G.stateId, clientId: G.clientId,
+      notes: G.notes.map((n) => n.text), rev: G.rev, heardRev: G.heardRev, pending: G.pending.length, answered: G.answered.map((x) => ({ rev: x.rev, id: x.a.id })), requests: { ...requests }, stateId: G.stateId, serverId: G.serverId, clientId: G.clientId,
       layout: window.StageLayout ? window.StageLayout.probe() : null,
     };
     for (const p of parts) if (p.probe) safely(p, () => Object.assign(out, p.probe()));

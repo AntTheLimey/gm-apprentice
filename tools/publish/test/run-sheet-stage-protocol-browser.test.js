@@ -110,6 +110,38 @@ describe('the Stage: protocol probe, record notice, hello settings', { skip: bro
     });
   });
 
+  it('a recovery read older than an edit answered while it was out never goes over that edit', async () => {
+    const run = await startApp();
+    await withPage({}, async (page) => {
+      await open(page, run);
+      // the next save is refused (400), and the read the page then makes is held until a later edit has been answered
+      await page.evaluate(`(() => { const real = window.fetch; let refused = false; let held = false;
+        window.fetch = async (url, opt) => {
+          if (!refused && url === '/api/actions') { refused = true; return new Response(JSON.stringify({ error: 'refused for the test' }), { status: 400, headers: { 'Content-Type': 'application/json' } }); }
+          if (refused && !held && url === '/api/state') {
+            held = true;
+            const r = await real(url, opt);
+            const text = await r.text();
+            await new Promise((ok) => { window.__release = ok; });
+            window.__landing = true;
+            return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json' } });
+          }
+          return real(url, opt);
+        }; })()`);
+      await jot(page, 'Refused');
+      await page.waitFor('typeof window.__release === "function"');
+      await jot(page, 'Kept');
+      const p0 = await until(page, 'p.pending === 0 && window.StagePage.state().jots.some((j) => j.text === "Kept")');
+      await page.evaluate('window.__release()');
+      await page.waitFor('window.__landing === true');
+      await new Promise((r) => setTimeout(r, 300));
+      const p = await page.evaluate(PROBE);
+      assert.strictEqual(p.rev, p0.rev, 'the page keeps the newer revision');
+      assert.deepStrictEqual(await page.evaluate('window.StagePage.state().jots.map((j) => j.text)'), ['Kept']);
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
   it('heardRev follows another tab\'s write', async () => {
     const run = await startApp();
     await withPage({}, async (page) => {
