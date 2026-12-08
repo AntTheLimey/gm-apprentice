@@ -4,18 +4,9 @@ Context for Claude sessions working in this repository.
 
 ## What this is
 
-A Claude Code plugin marketplace at `AntTheLimey/gm-apprentice` containing
-nine TTRPG Game Master skills:
-
-- `ttrpg-expert` — rules, content generation, session planning
-- `the-midwife` — guided adventure creation through creative conversation
-- `campaign-organizer` — vault structure, knowledge graph metadata
-- `campaign-qa` — canon auditing, graph health checks
-- `session-prep` — between-session preparation and reconciliation
-- `session-play` — at-the-table GM support (speed-optimised)
-- `session-wrapup` — post-session processing, entity creation, recaps
-- `vault-ingest` — ingestion of old campaign materials into the vault
-- `publish-site` — publish campaign vault as a static website
+A Claude Code plugin marketplace at `AntTheLimey/gm-apprentice`: TTRPG
+Game Master skills, one folder each under `skills/` (`shared/` holds
+their common scripts and references).
 
 Supported systems: CoC 7e (+ Regency Cthulhu variant), GURPS 4e, FitD,
 D&D 5e 2024, Pathfinder 2e (Remaster).
@@ -79,18 +70,6 @@ Read it before adding any content derived from a published source.**
 - Adding a new licensed source? Add its license to `ATTRIBUTION.md` first
 
 ---
-
-## Repository structure
-
-- `skills/` — one directory per skill (`SKILL.md` + `references/`)
-- `docs/` — user-facing documentation
-- `tests/` — schema validation, benchmark infrastructure, compaction tests
-- `scripts/` — utility scripts (not user-facing)
-- `tools/` — standalone tools (e.g., future `tools/publish/` npm package)
-- `.claude-plugin/` — plugin metadata (`plugin.json`, `marketplace.json`)
-- `ATTRIBUTION.md` — copyright compliance records (authoritative)
-- `README.md` — installation and overview
-- `ROADMAP.md` — force-ranked backlog (see workflow below)
 
 ## Schema changes
 
@@ -170,26 +149,6 @@ Every non-trivial change follows this sequence:
 **Test requirements:** at minimum, run `python3 scripts/validate_schema.py`
 and verify markdown lint passes. For script or tooling changes, verify the
 scripts work locally. For publish tool changes, run the publish tool test suite.
-
-## Skill edits
-
-- **Use Opus** for writing new skill content, priming prose, or
-  routing design. **Sonnet is fine** for mechanical edits
-  (replacements, references, structural changes) when the exact
-  content is specified in a plan or instructions.
-- **Run `skill-creator` validation** before committing skill changes.
-  **CI does not run this** — schema + markdownlint passing does *not* cover it.
-  Run it manually and never defer it: it has no automated backstop, so a
-  deferred skill-creator check simply never happens. "CI is green" ≠ "validated."
-- `SKILL.md` is the routing layer — keep it concise
-- Detailed content belongs in `skills/*/references/`
-- **Inline vs extract threshold:** Every file read costs ~90 tokens of
-  fixed overhead (tool call + wrapper + line numbers). Don't extract
-  content to a shared file if it's always needed and short (<500 bytes).
-  Do extract if the content is large (>2KB) or conditional (<50% of
-  invocations). Extracting small always-needed content (like version
-  checks) makes things slower and more expensive — proven by Phase 1
-  proof runs.
 
 ## Testing
 
