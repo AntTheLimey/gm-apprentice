@@ -411,6 +411,28 @@ class EncounteredNotes(unittest.TestCase):
         self.assertFalse(row.encountered)
         self.assertEqual(row.hidden, [])
 
+    def test_keep_hidden_pins_a_met_note(self) -> None:
+        pinned = HIDDEN_PLACE.replace("publish: false\n", "publish: false\nkeep_hidden: true\n")
+        body = "## Places the party went\n\n- [[Elephant Lines]]\n"
+        res = run_scan({**with_log(body), "Places/Elephant Lines.md": pinned})
+        (row,) = res.rows
+        self.assertFalse(row.encountered)
+        self.assertEqual(row.hidden, [rv.PINNED_HIDDEN])
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, {**with_log(body), "Places/Elephant Lines.md": pinned})
+            self.assertEqual(rv.encountered(vault, "Session 12 - Mill"), set())
+
+    def test_links_in_a_campaign_log_row_for_the_session_count(self) -> None:
+        npc = ("---\ntype: npc\n---\n\n# Ida\n\n## Campaign Log\n\n"
+               "- **[[Session 12 - Mill]]** met at [[Elephant Lines]].\n"
+               "- **[[Session 11 - Other]]** saw [[Hidden Vale]].\n")
+        files = {**base(), "NPCs/Ida.md": npc, "Places/Elephant Lines.md": HIDDEN_PLACE,
+                 "Places/Hidden Vale.md": HIDDEN_PLACE}
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            got = rv.encountered(vault, "Session 12 - Mill")
+        self.assertEqual(got, {"Places/Elephant Lines.md"})
+
     def test_the_vault_helper_names_the_same_notes(self) -> None:
         body = "## Places the party went\n\n- [[Elephant Lines]]\n"
         with tempfile.TemporaryDirectory() as tmp:

@@ -89,6 +89,7 @@ _READ_KEYS = frozenset(unicodedata.normalize("NFC", t).casefold() for t in TABLE
 ENCOUNTER_LOG = ("Places the party went", "Improvised beats", "Unmasked this session")
 _ENCOUNTER_KEYS = frozenset(unicodedata.normalize("NFC", t).casefold() for t in ENCOUNTER_LOG)
 _RECAP_KEYS = frozenset({"narrative recap", "recap"})
+PINNED_HIDDEN = "pinned hidden (keep_hidden: true: the GM's own mark; not proposed)"
 PUBLISH_FALSE_MET = "publish: false (the play records show the party met it: reveal --publish clears it)"
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 
@@ -260,12 +261,38 @@ def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
             for m in live_wikilinks(ll.line, ll.spans):
                 add(_resolve(m.group(1), by_name, doc.rel),
                     meeting and not ll.in_frontmatter)
+    # Campaign Log rows that link this session: what else they link was met.
+    for holder in notes:
+        if holder is index:
+            continue
+        in_log = False
+        for ll in link_lines(holder.text):
+            if ll.in_code or ll.in_frontmatter:
+                continue
+            heading = _HEADING_RE.match(ll.line.rstrip("\r\n"))
+            if heading and len(heading.group(1)) <= 2:
+                in_log = unicodedata.normalize("NFC", heading.group(2)).casefold() == "campaign log"
+                continue
+            if not in_log:
+                continue
+            linked = [_resolve(m.group(1), by_name, holder.rel)
+                      for m in live_wikilinks(ll.line, ll.spans)]
+            if any(n is index for n in linked):
+                for n in linked:
+                    add(n, True)
     for arg in also:
         found = _note_at(notes, arg)
         if found is None:
             warnings.append(f"--also {normalize_file_arg(arg)}: no such note")
         add(found)
     return candidates, met
+
+
+def keeps_hidden(fm: dict[str, object] | None) -> bool:
+    """The GM pinned the note hidden on purpose (`keep_hidden: true`), as
+    against a `publish: false` that prep set by default (#1005)."""
+    raw = (fm or {}).get("keep_hidden")
+    return isinstance(raw, str) and raw.strip().strip("\"'").lower() in ("true", "yes")
 
 
 def encountered(vault: Path, session: str) -> set[str]:
@@ -279,7 +306,8 @@ def encountered(vault: Path, session: str) -> set[str]:
         return set()
     by_name = _index(notes)
     _, met = _walk(notes, index, _sources(index, notes, by_name), by_name, (), [])
-    return {unicodedata.normalize("NFC", rel) for rel in met}
+    pinned = {n.rel for n in notes if keeps_hidden(n.fm)}
+    return {unicodedata.normalize("NFC", rel) for rel in met - pinned}
 
 
 def scan(vault: Path, session: str, also: tuple[str, ...] | list[str] = ()) -> ScanResult:
@@ -318,8 +346,11 @@ def scan(vault: Path, session: str, also: tuple[str, ...] | list[str] = ()) -> S
         except PublishToolUnavailable as e:
             withheld, warning = None, f"withheld unknown: {e}"
         hidden = _hidden_parts(note, stripped.get(rel, []))
-        met_it = note.rel in met
-        if met_it and not published and publish_mode(note.fm) == "none":
+        pinned = keeps_hidden(note.fm)
+        met_it = note.rel in met and not pinned
+        if pinned:
+            hidden.append(PINNED_HIDDEN)
+        elif met_it and not published and publish_mode(note.fm) == "none":
             hidden.append(PUBLISH_FALSE_MET)
         if published and not hidden and withheld is not True:
             continue

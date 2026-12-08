@@ -584,7 +584,8 @@ now known, by page, from the scan's hidden parts; clues found; props
 handed over or shown; places visited. Never propose from the Plan or
 a scene note (a paused scene's unplayed part stays hidden).
 A row marked `encountered` is one the party met: propose it even when it
-says `publish: false` from prep; `reveal --publish` clears that flag.
+says `publish: false` from prep; `reveal --publish` clears that flag. A row that says `pinned hidden`
+(`keep_hidden: true`, the GM's own pin) is never proposed.
 The GM picks all, some or none; nothing changes until they confirm.
 Then rewrite (a small second batch, or an edit) any Narrative Recap,
 Campaign Log or Timeline line this run wrote that states what they

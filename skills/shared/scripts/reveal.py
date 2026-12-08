@@ -77,12 +77,12 @@ from collections.abc import Callable
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from reveal_scan import NEVER_CANDIDATES, encountered  # noqa: E402
+from reveal_scan import NEVER_CANDIDATES, encountered, keeps_hidden  # noqa: E402
 from vault_check import _site_config, ask_publish_tool  # noqa: E402
 from vault_write import set_block  # noqa: E402
 from vaultlib import (  # noqa: E402
     WITHHELD_KEY_RE, PublishToolUnavailable, entity_type, extract_frontmatter,
-    FLOW_ITEM_RE, delete_key, frontmatter_span, opens_a_block, link_value, normalize_file_arg, note_withheld,
+    FLOW_ITEM_RE, delete_key, frontmatter_span, link_value, normalize_file_arg, note_withheld,
     publish_mode, scalar_value, unmasked_names, value_blank, yaml_scalar)
 
 LOG = "_meta/reveals.json"
@@ -194,6 +194,10 @@ def _refusal(vault: Path, rel: str, met: Callable[[], set[str]] | None = None
         return f"a {kind} note is prep or structure; it never publishes"
     # Decided from the note itself, before any tool call: the tool's verdict
     # for such a note can read MANIFEST_UNLISTED, or fail altogether.
+    if keeps_hidden(fm):
+        return ("not published, nothing changed: the note says keep_hidden: true, "
+                "so the GM pinned it hidden on purpose. Clear it in the note "
+                "first (the GM's own mark), then reveal it")
     if publish_mode(fm) == "none":
         if met is not None and _nfc(rel) in met() and _clearable_publish(vault, rel):
             return None     # met in play: the prep-time flag goes (#1005)
@@ -204,6 +208,12 @@ def _refusal(vault: Path, rel: str, met: Callable[[], set[str]] | None = None
     return None
 
 
+# One plain `publish: false` (or `none`) line: a list, a block or any other
+# value stays the GM's own mark.
+PLAIN_PUBLISH_NO_RE = re.compile(
+    r"""^publish:[ \t]*(["']?)(false|none)\1[ \t]*(#.*)?$""", re.IGNORECASE)
+
+
 def _clearable_publish(vault: Path, rel: str) -> bool:
     """Whether the note's `publish:` is one plain line that can be taken out
     (not a list or a block, which stay the GM's own mark)."""
@@ -212,8 +222,47 @@ def _clearable_publish(vault: Path, rel: str) -> bool:
     if error:
         return False
     fm = [ln.rstrip("\r\n") for ln in lines[1:end]]
-    return (any(re.match(r"publish:", ln) for ln in fm)
-            and not opens_a_block(fm, "publish"))
+    return any(PLAIN_PUBLISH_NO_RE.match(ln) for ln in fm)
+
+
+def _frontmatter_lines(vault: Path, rel: str) -> tuple[list[str], int]:
+    """The note's lines, line ends kept, and the index of the line closing
+    its frontmatter; ValueError when it has none that can be read."""
+    with open(vault / rel, encoding="utf-8", newline="") as f:
+        lines = f.read().splitlines(keepends=True)
+    end, error = frontmatter_span(lines)
+    if error:
+        raise ValueError(f"frontmatter {error}")
+    return lines, end
+
+
+def _drop_publish_line(vault: Path, rel: str) -> tuple[int, str]:
+    """Take the plain `publish: false` line out of the note, whole or not at
+    all (`_replace_file`); returns where it was and the line itself, so the
+    line alone can be put back."""
+    lines, end = _frontmatter_lines(vault, rel)
+    at = next((i for i in range(1, end)
+               if PLAIN_PUBLISH_NO_RE.match(lines[i].rstrip("\r\n"))), None)
+    if at is None:
+        raise ValueError("publish: false is not one plain line")
+    line = lines.pop(at)
+    _replace_file(vault / rel, "".join(lines).encode("utf-8"))
+    return at, line
+
+
+def _put_publish_line_back(vault: Path, rel: str, at: int, line: str) -> str | None:
+    """Put the removed line back where it was, in the note as it is now (an
+    edit made meanwhile stays); nothing is done when the note has a
+    `publish:` line again. Why it could not be put back, else None."""
+    try:
+        lines, end = _frontmatter_lines(vault, rel)
+        if any(re.match(r"publish:", lines[i]) for i in range(1, end)):
+            return None
+        lines.insert(min(at, end), line)
+        _replace_file(vault / rel, "".join(lines).encode("utf-8"))
+    except (OSError, ValueError) as e:
+        return str(e)
+    return None
 
 
 def _revealed_in_set(fm: list[str]) -> bool:
@@ -974,21 +1023,30 @@ def run(vault: Path, session: str, publish: list[str], released: list[tuple[str,
             done = list(fresh)
             # The publish tool reads the note itself: a prep-time `publish: false`
             # goes first, and comes back if the note does not end up publishing.
-            prep_text: dict[str, str] = {}
+            dropped: dict[str, tuple[int, str]] = {}    # rel -> (line index, the removed line)
             if write:
                 for rel in [r for r in fresh if r in flagged]:
-                    new, problem = _frontmatter_edit(vault, rel, clear=False, stamp=None,
-                                                     drop_publish=True)
-                    if new is None:
-                        error(rel, f"not published, nothing changed: {problem}")
-                        fresh.remove(rel)
-                        continue
-                    with open(vault / rel, encoding="utf-8", newline="") as f:
-                        prep_text[rel] = f.read()
-                    (vault / rel).write_text(new, encoding="utf-8", newline="")
+                    try:
+                        dropped[rel] = _drop_publish_line(vault, rel)
+                    except (OSError, ValueError) as e:
+                        # Every flag already taken out goes back before anything else.
+                        for put in list(dropped):
+                            bad = _put_publish_line_back(vault, put, *dropped.pop(put))
+                            if bad:
+                                error(put, f"publish: false could not be put back ({bad}); "
+                                           "the note is hidden by nothing now")
+                        for r in [x for x in fresh if x in flagged]:
+                            error(r, f"not published, nothing changed: {e}")
+                            fresh.remove(r)
+                        break
                 done = list(fresh)
             if write and fresh:
-                done, why = apply_publish(vault, fresh, before)
+                try:
+                    done, why = apply_publish(vault, fresh, before)
+                except BaseException:
+                    for put in dropped:
+                        _put_publish_line_back(vault, put, *dropped[put])
+                    raise
                 if why:
                     for rel in fresh:
                         error(rel, f"publish failed, nothing changed: {why}")
@@ -997,9 +1055,12 @@ def run(vault: Path, session: str, publish: list[str], released: list[tuple[str,
                         if rel not in done:
                             error(rel, "the publish tool does not list it as "
                                        "publishing; withheld kept")
-                for rel, text in prep_text.items():
+                for rel, (at, line) in dropped.items():
                     if rel not in done:
-                        (vault / rel).write_text(text, encoding="utf-8", newline="")
+                        bad = _put_publish_line_back(vault, rel, at, line)
+                        if bad:
+                            error(rel, f"publish: false could not be put back ({bad}); "
+                                       "the note is hidden by nothing now")
             for rel in already:
                 why_not = f"withheld unknown ({unknown[rel]}), so " if rel in unknown else ""
                 row("SKIP", rel, f"already published; {why_not}not logged for this session")
