@@ -350,6 +350,18 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   else if (handoffPlace) Object.assign(whereNow, { place: handoffPlace, from: 'handoff' });
   else if (pcPlaces.length && !locItems.length) Object.assign(whereNow, { place: deepest(pcPlaces), from: 'pc-notes' });
   if (whereNow.place) whereNow.text = nameOf(whereNow.place);
+  // A PC note with no Location of its own takes its place from the last Table Log's Last placed at the table (#1011): the line
+  // that starts with the PC's link, the deepest place the rest of it names. A PC note's own Location stays the word.
+  if (logNote) {
+    const placed = sectionText(nl(index.read(logNote).body), 2, /^(?:last placed at the table|where everyone ended)$/i);
+    for (const line of placed.split('\n')) {
+      const ls = pt.links(line).map((t) => index.resolve(t));
+      const pc = ls[0];
+      if (!pc || !(pc in byPc) || byPc[pc]) continue;
+      const at = uniq(ls.slice(1).filter(isPlace));
+      if (at.length) byPc[pc] = deepest(at);
+    }
+  }
 
   // Coming up
   const carries = sectionText(gm, 3, /^what carries forward$/i);

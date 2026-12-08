@@ -208,6 +208,16 @@ describe('readRecord', () => {
       assert.strictEqual(w.text, 'Marrow Market');
     });
 
+    // #1011: a PC note with no Location of its own falls back to the last Table Log's line for that PC; a note's own wins
+    it(`a PC with no Location line is left where the last Table Log put them${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, whereEnded('- [[Joss Harker]]: [[Marrow Market]]\n- [[Pell Rowan]]: [[Marrow Market]]\n- [[Mirren Fell]]: not placed'));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Joss Harker.md'], loc('Marrow Market'));
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], loc('The Salt Inn'), 'the PC note\'s own Location wins');
+      assert.strictEqual(w.byPc['Characters/PCs/Mirren Fell.md'], null, 'not placed gives nothing');
+    });
+
     it(`an older Table Log's Where everyone ended is read too (decision 5)${tag}`, () => {
       const dir = open({ crlf });
       edit(dir, L14, (t) => t.replace('## Log\n', '## Where everyone ended\n\n- [[Mirren Fell]]: [[Marrow Market]]\n\n## Log\n'));
