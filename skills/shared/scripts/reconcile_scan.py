@@ -114,9 +114,9 @@ def _resolve(target: str, by_name: dict[str, list[Note]], near: str) -> Note | N
         return None
     path = _link_path(target)
     if path:                     # `[[Old/Ida]]` names the note at that path
-        exact = [n for n in hits if _rel_stem(n.rel).endswith(path)]
-        if exact:
-            hits = exact
+        hits = [n for n in hits if _rel_stem(n.rel).endswith(path)]
+        if not hits:             # no note at that path: the link names none, not a namesake
+            return None
     here = [n for n in hits if Path(n.rel).parent == Path(near).parent]
     return (here or hits)[0]
 

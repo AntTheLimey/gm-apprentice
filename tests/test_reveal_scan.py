@@ -471,6 +471,14 @@ class EncounteredNotes(unittest.TestCase):
             got = rv.encountered(vault, "Session 12 - Mill")
         self.assertEqual(got, {"Old/Ida.md"})
 
+    def test_a_folder_qualified_link_to_no_such_note_names_none(self) -> None:
+        wrap = "## Narrative Recap\n\nThey met [[Old/Ida]].\n"
+        files = {**base(wrap=wrap), "New/Ida.md": VEX}
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            got = rv.encountered(vault, "Session 12 - Mill")
+        self.assertEqual(got, set())
+
     def test_the_vault_helper_names_the_same_notes(self) -> None:
         body = "## Places the party went\n\n- [[Elephant Lines]]\n"
         with tempfile.TemporaryDirectory() as tmp:

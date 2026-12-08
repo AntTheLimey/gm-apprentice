@@ -291,7 +291,8 @@ _LOOK_MAX = 0.06       # the largest brightness difference in any one cell
 _LOOK_RATIO = 0.005    # width/height ratio margin
 _COLOUR_SIDE = 32      # the coarser grid colour is judged on: JPEG's edge smear averages out
 _LOOK_COLOUR = 0.2     # the largest colour difference in any one coarse cell
-_FINE_SIDE = 256       # the fine grid a small local edit (a marker on a big map) shows on
+_FINE_SIDE = 512       # the fine grid a small local edit (a marker on a big map) shows on: a 12 px
+                       # mark on a 4096 px map fills over half of some 8 px cell wherever it lies
 _LOOK_FINE = 0.15      # the largest brightness difference in any one fine cell
 
 

@@ -683,11 +683,11 @@ def test_a_jpeg_resave_of_a_large_portrait_is_the_same_picture():
     assert images.same_picture(png, buf.getvalue()) is True
 
 
-def _big_map(marker, size=4096):
+def _big_map(marker, size=4096, at=1000):
     from PIL import Image, ImageDraw
     im = Image.new("RGB", (size, size), "white")
     if marker:
-        ImageDraw.Draw(im).rectangle((1000, 1000, 1011, 1011), fill="black")
+        ImageDraw.Draw(im).rectangle((at, at, at + 11, at + 11), fill="black")
     buf = io.BytesIO()
     im.save(buf, "PNG")
     return buf.getvalue()
@@ -696,6 +696,8 @@ def _big_map(marker, size=4096):
 def test_a_small_marker_on_a_big_white_map_is_not_the_same_picture():
     pytest.importorskip("PIL")
     assert images.same_picture(_big_map(True), _big_map(False)) is False
+    # the same 12 px marker straddling four cells of the fine grid (#1031 review)
+    assert images.same_picture(_big_map(True, at=10), _big_map(False)) is False
 
 
 def test_a_jpeg_resave_of_a_detailed_picture_still_matches_at_the_fine_check():

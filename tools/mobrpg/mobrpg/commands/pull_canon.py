@@ -169,7 +169,9 @@ def reconcile_relationships(vault, live_by_ref, *, execute):
                     if reinstated:      # the dismissal was undone: its note is obsolete
                         r2["review_note"] = ""
                 elif reinstated:
-                    pass                # a dismissed line only moves on to accepted
+                    if state == "pending":      # reinstated, not yet decided again
+                        r2["review_state"] = "pending"
+                        r2["review_note"] = ""
                 elif state == "dismissed":
                     r2["review_state"] = "dismissed"
                     r2["review_note"] = row.get("review_note") or ""

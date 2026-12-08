@@ -1513,3 +1513,10 @@ def test_a_dismissed_line_stays_dismissed_while_its_suggestion_is_dismissed(
     rels, _ = _rels_after(monkeypatch, tmp_path, [line], {
         "ns:rel/Characters/NPCs/Bob/knows/alice": _row("dismissed", None, "no thanks")})
     assert rels[0]["review_state"] == "dismissed" and rels[0]["review_note"] == "no thanks"
+
+
+def test_a_dismissed_line_whose_suggestion_was_reinstated_is_pending_again(monkeypatch, tmp_path):
+    line = dict(_rel("knows", "[[Alice]]", state="dismissed"), review_note="no thanks")
+    rels, _ = _rels_after(monkeypatch, tmp_path, [line], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("pending")})
+    assert rels[0]["review_state"] == "pending" and not rels[0].get("review_note")
