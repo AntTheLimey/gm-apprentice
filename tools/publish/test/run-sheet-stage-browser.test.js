@@ -68,7 +68,13 @@ const q = (v) => JSON.stringify(v);
 const visible = (page, sel) => page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false;
   const r = e.getBoundingClientRect(); return getComputedStyle(e).visibility !== 'hidden' && r.width > 0 && r.height > 0; })()`);
 const width = (page, sel) => page.evaluate(`document.querySelector(${q(sel)}).getBoundingClientRect().width`);
+// a real click once the target is under its own centre and has stopped moving: on a slow machine a redraw or a layout
+// still settling can leave it covered or moving for a moment (macOS CI missed a click so)
 async function tap(page, sel) {
+  await page.evaluate('window.__tapAt = null');
+  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.scrollIntoView({ block: 'nearest' });
+    const r = e.getBoundingClientRect(); const k = ${q(sel)} + '@' + Math.round(r.x) + ',' + Math.round(r.y); const same = window.__tapAt === k; window.__tapAt = k;
+    const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return same && !!t && (t === e || e.contains(t)); })()`);
   const r = await page.click(sel);
   assert.ok(r.inView && r.hit, `click ${sel}: ${q(r)}`);
 }
