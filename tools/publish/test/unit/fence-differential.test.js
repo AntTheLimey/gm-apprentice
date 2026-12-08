@@ -35,11 +35,19 @@ describe('fence differential: never a word main hid, except where the page reads
     const byName = new Map(CASES.map((c) => [c.name, c]));
     for (const name of ['999 4-space ``` under a paragraph', '999 opener with a backtick in its info', 'gm-only after a comment holding ```',
       'gm callout after backtick-info opener', 'comment after a fence its list item ended', 'dv in string (the #974 fix)',
-      'dv longer closer, unclosed fence later', 'longer closer', '%% holding a fence then gm-only']) {
+      'dv longer closer, unclosed fence later', 'longer closer', '%% holding a fence then gm-only',
+      'unclosed fence then gm-only', 'unclosed fence then gm callout', 'unclosed fence then spoiler', 'unclosed fence then comment',
+      'unclosed fence then %% comment']) {
       const c = byName.get(name);
       assert.ok(c, name);
       assert.ok(/SECRET/.test(c.main.safe), `main published it: ${name}`);
       assert.ok(!/SECRET/.test(MODES.safe(c.md)), name);
     }
+  });
+
+  it('the sentence main hid behind a %% in a dataview query stays hidden (Codex)', () => {
+    const c = CASES.find((x) => x.name === 'codex %% in inline code in a dataview query');
+    assert.ok(!/cult/.test(c.main.safe));
+    for (const run of Object.values(MODES)) assert.ok(!/cult/.test(run(c.md)), c.md);
   });
 });

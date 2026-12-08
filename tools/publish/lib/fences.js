@@ -8,8 +8,9 @@
 // Comments are read as Obsidian reads them: a ``` line inside a `<!-- -->` comment (`html: true`) or a `%%` comment
 // is part of the comment, not a fence, since every comment is gone before the page renders.
 //
-// `fenceMap(text)` -> { fenced, fences }: `fenced[n]` is true for line n of `text.split('\n')` when it is in a fenced
-// code block, its fence lines included; `fences` is each block, { start, end (exclusive), info, markup }, by line.
+// `fenceMap(text)` -> { fenced, closedFenced, fences }: `fenced[n]` is true for line n of `text.split('\n')` when it is
+// in a fenced code block, its fence lines included, `closedFenced[n]` when that block closes; `fences` is each block,
+// { start, end (exclusive), info, markup, closed }, by line.
 // Line numbers are `split('\n')`'s whatever the line endings: CRLF reads as LF, a lone CR as a space.
 
 const MarkdownIt = require('markdown-it');
@@ -58,15 +59,28 @@ function fenceMap(text) {
   let tokens = fenceTokens(src);
   // A fence line inside a %% comment is hidden with the comment: it opens and closes nothing (#999).
   if (src.includes('%%')) tokens = fenceTokens(withoutPercentComments(src, tokens));
+  const lines = src.split('\n');
+  const closedFenced = new Array(count).fill(false);
   for (const tok of tokens) {
     const [start, end] = tok.map;
-    fences.push({ start, end, info: tok.info.trim(), markup: tok.markup });
-    for (let n = start; n < end && n < count; n++) fenced[n] = true;
+    // Closed when its last line is a closing fence: the same mark, at least as many, nothing after them. One that runs
+    // to the end of the note, or of its callout or list item, never closed.
+    const prefix = tok.level === 0 ? ' {0,3}' : '[ \\t>]*';
+    const closer = new RegExp(`^${prefix}\\${tok.markup[0]}{${tok.markup.length},}[ \\t]*$`);
+    const closed = end - 1 > start && closer.test(lines[end - 1] || '');
+    fences.push({ start, end, info: tok.info.trim(), markup: tok.markup, closed });
+    for (let n = start; n < end && n < count; n++) {
+      fenced[n] = true;
+      if (closed) closedFenced[n] = true;
+    }
   }
-  return { fenced, fences };
+  return { fenced, closedFenced, fences };
 }
 
 // `fenceMap(lines.join('\n')).fenced`, for a reader that holds the lines.
 const fencedLines = (lines) => fenceMap(lines.join('\n')).fenced;
+// The lines of fences that close, for the strips: below a fence that never closes (a half-deleted code block, an
+// ordinary typo) every hiding marker is obeyed as if the lines were not code, so the strips fail closed (#999).
+const closedFencedLines = (lines) => fenceMap(lines.join('\n')).closedFenced;
 
-module.exports = { fenceMap, fencedLines };
+module.exports = { fenceMap, fencedLines, closedFencedLines };

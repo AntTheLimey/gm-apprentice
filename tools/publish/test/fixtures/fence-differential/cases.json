@@ -333,6 +333,60 @@
   }
  },
  {
+  "name": "codex %% in inline code in a dataview query",
+  "md": "```dataviewjs\ndv.paragraph(\"```\");\nconst literal = `%%`;\n// %% private notes below\n```\nThe cult meets beneath the old chapel.\n%%\nPublic text.\n",
+  "main": {
+   "safe": "\");\nconst literal = `%%`;\n// \nPublic text.\n",
+   "crlf": "\");\nconst literal = `%%`;\n// \nPublic text.\n",
+   "cut": "\n\");\nconst literal = `%%`;\n// \n\n\n\nPublic text.\n"
+  }
+ },
+ {
+  "name": "unclosed fence then gm-only",
+  "md": "The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->",
+  "main": {
+   "safe": "The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->",
+   "crlf": "The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->",
+   "cut": "The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->"
+  }
+ },
+ {
+  "name": "unclosed fence then gm callout",
+  "md": "The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n",
+   "crlf": "The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n",
+   "cut": "The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n"
+  }
+ },
+ {
+  "name": "unclosed fence then spoiler",
+  "md": "The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n",
+  "main": {
+   "safe": "The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n",
+   "crlf": "The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n",
+   "cut": "The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n"
+  }
+ },
+ {
+  "name": "unclosed fence then comment",
+  "md": "The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n",
+  "main": {
+   "safe": "The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n",
+   "crlf": "The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n",
+   "cut": "The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n"
+  }
+ },
+ {
+  "name": "unclosed fence then %% comment",
+  "md": "The inn is quiet.\n```\nhalf\n%% SECRET %%\n",
+  "main": {
+   "safe": "The inn is quiet.\n```\nhalf\n%% SECRET %%\n",
+   "crlf": "The inn is quiet.\n```\nhalf\n%% SECRET %%\n",
+   "cut": "The inn is quiet.\n```\nhalf\n%% SECRET %%\n"
+  }
+ },
+ {
   "name": "fuzz residual 100",
   "md": "````dataview\n`````\n## GM Notes\n## GM Notes\n   ```\n<!-- spoiler -->\nPUB14640\ndv.p(\"```\") SECRET14641\n  ```\n## PUB14642",
   "main": {
@@ -357,7 +411,7 @@
      "SECRET14641",
      "PUB14642"
     ],
-    "why": "inside a code fence, after a dataview block main misread: code, printed as code"
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
    },
    "cut": {
     "words": [
@@ -369,7 +423,7 @@
      "SECRET14641",
      "PUB14642"
     ],
-    "why": "inside a code fence, after a dataview block main misread: code, printed as code"
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
    }
   }
  },
@@ -380,29 +434,6 @@
    "safe": "\n   ```\n``` a`b\n   ```\ndv.p(\"```\") SECRET19444\n",
    "crlf": "\n   ```\n``` a`b\n   ```\ndv.p(\"```\") SECRET19444\n",
    "cut": "\n\n\n\n   ```\n``` a`b\n   ```\ndv.p(\"```\") SECRET19444\n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "PUB19445",
-     "PUB19447"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "crlf": {
-    "words": [
-     "PUB19445",
-     "PUB19447"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "cut": {
-    "words": [
-     "PUB19445",
-     "PUB19447"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   }
   }
  },
  {
@@ -441,41 +472,6 @@
    "safe": "\") SECRET37222\n    PUB37223\n   ```\n  ```\n",
    "crlf": "\") SECRET37222\n    PUB37223\n   ```\n  ```\n",
    "cut": "\n\n\") SECRET37222\n    PUB37223\n\n   ```\n  ```\n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "spoiler",
-     "-->",
-     "PUB37224",
-     "gm-only",
-     "SECRET37225"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "spoiler",
-     "-->",
-     "PUB37224",
-     "gm-only",
-     "SECRET37225"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "spoiler",
-     "-->",
-     "PUB37224",
-     "gm-only",
-     "SECRET37225"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -489,28 +485,9 @@
   "allow": {
    "safe": {
     "words": [
-     "`````",
-     "%%",
-     "SECRET49385",
-     "````dataview"
+     "`````"
     ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "SECRET49385",
-     "````dataview"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "SECRET49385",
-     "````dataview"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
    }
   }
  },
@@ -553,35 +530,6 @@
    "safe": "SECRET84977  PUB84978\n## PUB84979\n`dataview\n`````\nLIST \"```\" SECRET84982\n```\nPUB84983 \n",
    "crlf": "SECRET84977  PUB84978\n## PUB84979\n`dataview\n`````\nLIST \"```\" SECRET84982\n```\nPUB84983 \n",
    "cut": "SECRET84977  PUB84978\n## PUB84979\n`dataview\n\n\n`````\nLIST \"```\" SECRET84982\n```\nPUB84983 \n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET84984",
-     ">",
-     "[!gm]"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET84984",
-     ">",
-     "[!gm]"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET84984",
-     ">",
-     "[!gm]"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -626,29 +574,6 @@
    "safe": "\n\n  ```\n> [!info]\nPUB124811  PUB124813\n```\n    ```",
    "crlf": "\n\n  ```\n> [!info]\nPUB124811  PUB124813\n```\n    ```",
    "cut": "\n\n\n  ```\n> [!info]\nPUB124811  PUB124813\n```\n\n    ```"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "SECRET124814"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "SECRET124814"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "SECRET124814"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -698,35 +623,6 @@
    "safe": " `` PUB159746\n```\n    ```\n  ```\nPUB159747 ",
    "crlf": " `` PUB159746\n```\n    ```\n  ```\nPUB159747 ",
    "cut": "\n `` PUB159746\n```\n    ```\n  ```\nPUB159747 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "SECRET159748",
-     "PUB159749",
-     "%%",
-     "SECRET159750"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "SECRET159748",
-     "PUB159749",
-     "%%",
-     "SECRET159750"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "SECRET159748",
-     "PUB159749",
-     "%%",
-     "SECRET159750"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -736,29 +632,6 @@
    "safe": "`dataview\nPUB160469\n> PUB160470\n```\n````\nPUB160471 \n",
    "crlf": "`dataview\nPUB160469\n> PUB160470\n```\n````\nPUB160471 \n",
    "cut": "\n\n`dataview\nPUB160469\n> PUB160470\n```\n````\nPUB160471 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET160472"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET160472"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET160472"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -785,32 +658,6 @@
    "safe": "\n   ```\n``` x\nSECRET172812 --> PUB172813\nPUB172814 ",
    "crlf": "\n   ```\n``` x\nSECRET172812 --> PUB172813\nPUB172814 ",
    "cut": "\n\n\n\n   ```\n``` x\nSECRET172812 --> PUB172813\nPUB172814 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET172815",
-     "~~~dataview"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET172815",
-     "~~~dataview"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET172815",
-     "~~~dataview"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   }
   }
  },
  {
@@ -820,32 +667,6 @@
    "safe": "\n   ```\n````\n> SECRET183261\nPUB183262 ",
    "crlf": "\n   ```\n````\n> SECRET183261\nPUB183262 ",
    "cut": "\n\n\n\n   ```\n````\n> SECRET183261\nPUB183262 \n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET183263",
-     "```dataview"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET183263",
-     "```dataview"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET183263",
-     "```dataview"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -855,32 +676,6 @@
    "safe": "dataview SECRET194255 ``` PUB194256\n````\n````\n",
    "crlf": "dataview SECRET194255 ``` PUB194256\n````\n````\n",
    "cut": "\n\n\ndataview SECRET194255 ``` PUB194256\n````\n````\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET194257",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET194257",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET194257",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -961,32 +756,6 @@
    "safe": "> PUB38805\n```\n<!-- /spoiler -->\n````\nPUB38806  PUB38808\nPUB38809\nPUB38810 \n",
    "crlf": "> PUB38805\n```\n<!-- /spoiler -->\n````\nPUB38806  PUB38808\nPUB38809\nPUB38810 \n",
    "cut": "> PUB38805\n```\n\n<!-- /spoiler -->\n````\nPUB38806  PUB38808\nPUB38809\nPUB38810 \n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "SECRET38811",
-     "PUB38812",
-     "gm-only"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "SECRET38811",
-     "PUB38812",
-     "gm-only"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "SECRET38811",
-     "PUB38812",
-     "gm-only"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1031,32 +800,6 @@
    "safe": "`` ``` `` PUB46283\n\") SECRET46284\n```\n> [!gm]\n    PUB46285\n  ```\n",
    "crlf": "`` ``` `` PUB46283\n\") SECRET46284\n```\n> [!gm]\n    PUB46285\n  ```\n",
    "cut": "`` ``` `` PUB46283\n\n\") SECRET46284\n```\n> [!gm]\n    PUB46285\n  ```\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET46286",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET46286",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET46286",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1073,21 +816,21 @@
      "%%",
      "SECRET48935"
     ],
-    "why": "inside a code fence, after a dataview block main misread: code, printed as code"
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
    },
    "crlf": {
     "words": [
      "%%",
      "SECRET48935"
     ],
-    "why": "inside a code fence, after a dataview block main misread: code, printed as code"
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
    },
    "cut": {
     "words": [
      "%%",
      "SECRET48935"
     ],
-    "why": "inside a code fence, after a dataview block main misread: code, printed as code"
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
    }
   }
  },
@@ -1153,38 +896,6 @@
    "safe": "PUB92562\n> [!info]\n```\n> PUB92563\nPUB92564\n  ```\nSECRET92565 ",
    "crlf": "PUB92562\n> [!info]\n```\n> PUB92563\nPUB92564\n  ```\nSECRET92565 ",
    "cut": "PUB92562\n> [!info]\n```\n\n> PUB92563\nPUB92564\n  ```\nSECRET92565 \n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "PUB92566",
-     "PUB92567",
-     "<!--",
-     "SECRET92568"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "PUB92566",
-     "PUB92567",
-     "<!--",
-     "SECRET92568"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "PUB92566",
-     "PUB92567",
-     "<!--",
-     "SECRET92568"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1214,47 +925,6 @@
    "safe": "js\n```\n```",
    "crlf": "js\n```\n```",
    "cut": "\n\njs\n```\n```\n\n\n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     ">",
-     "[!gm]",
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET102852",
-     "/gm-only",
-     "PUB102853"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     ">",
-     "[!gm]",
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET102852",
-     "/gm-only",
-     "PUB102853"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     ">",
-     "[!gm]",
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET102852",
-     "/gm-only",
-     "PUB102853"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1264,32 +934,6 @@
    "safe": "\") SECRET105566\n> > [!gm]\n   ```\n````\n",
    "crlf": "\") SECRET105566\n> > [!gm]\n   ```\n````\n",
    "cut": "\n\") SECRET105566\n> > [!gm]\n   ```\n````\n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "PUB105567",
-     "SECRET105568"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "PUB105567",
-     "SECRET105568"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "PUB105567",
-     "SECRET105568"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1299,29 +943,6 @@
    "safe": "dataview\n  ```\n`````\n- ```\nPUB118271  PUB118273\n# PUB118274\n> [!gm]\nSECRET118275 ",
    "crlf": "dataview\n  ```\n`````\n- ```\nPUB118271  PUB118273\n# PUB118274\n> [!gm]\nSECRET118275 ",
    "cut": "\n\ndataview\n  ```\n`````\n- ```\nPUB118271  PUB118273\n# PUB118274\n> [!gm]\nSECRET118275 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "PUB118276"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "PUB118276"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "PUB118276"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   }
   }
  },
  {
@@ -1331,29 +952,6 @@
    "safe": "SECRET132556 --> PUB132557\n\ndv.p(\"```\") SECRET132559\nPUB132560  PUB132562\n   ```\n``` x",
    "crlf": "SECRET132556 --> PUB132557\n\ndv.p(\"```\") SECRET132559\nPUB132560  PUB132562\n   ```\n``` x",
    "cut": "SECRET132556 --> PUB132557\n\n\n\ndv.p(\"```\") SECRET132559\nPUB132560  PUB132562\n   ```\n``` x\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET132563"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET132563"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET132563"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1381,56 +979,6 @@
    "safe": "```\n`````\nPUB3569 ",
    "crlf": "```\n`````\nPUB3569 ",
    "cut": "```\n\n`````\nPUB3569 \n\n\n\n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET3570",
-     "SECRET3571",
-     "PUB3572",
-     "PUB3573",
-     "SECRET3574",
-     "``",
-     "PUB3575",
-     "%%"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET3570",
-     "SECRET3571",
-     "PUB3572",
-     "PUB3573",
-     "SECRET3574",
-     "``",
-     "PUB3575",
-     "%%"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET3570",
-     "SECRET3571",
-     "PUB3572",
-     "PUB3573",
-     "SECRET3574",
-     "``",
-     "PUB3575",
-     "%%"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1440,35 +988,6 @@
    "safe": "``dataview\n`````\n> PUB5030\n`````\n    PUB5031\n- ```\nPUB5032 ",
    "crlf": "``dataview\n`````\n> PUB5030\n`````\n    PUB5031\n- ```\nPUB5032 ",
    "cut": "``dataview\n\n\n\n`````\n> PUB5030\n`````\n    PUB5031\n- ```\nPUB5032 "
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET5033"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET5033"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET5033"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   }
   }
  },
  {
@@ -1478,26 +997,6 @@
    "safe": "- ```\n\n````\n<!-- /gm-only -->\n<!-- /gm-only -->\n````\nPUB8202 \n",
    "crlf": "- ```\n\n````\n<!-- /gm-only -->\n<!-- /gm-only -->\n````\nPUB8202 \n",
    "cut": "- ```\n\n\n````\n<!-- /gm-only -->\n<!-- /gm-only -->\n````\nPUB8202 \n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "SECRET8203"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "SECRET8203"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "SECRET8203"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1526,29 +1025,6 @@
    "safe": "-->\n```\n%% SECRET21620 %%\n`` ``` `` PUB21621\n```js\n",
    "crlf": "-->\n```\n%% SECRET21620 %%\n`` ``` `` PUB21621\n```js\n",
    "cut": "-->\n```\n\n\n%% SECRET21620 %%\n`` ``` `` PUB21621\n```js\n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "PUB21622"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "PUB21622"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "PUB21622"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   }
   }
  },
  {
@@ -1558,35 +1034,6 @@
    "safe": "dv.p(\"```\") SECRET57875\n```\n- PUB57877\n## PUB57878\n  ```\n- PUB57879\n> [!gm]\nPUB57880 ",
    "crlf": "dv.p(\"```\") SECRET57875\n```\n- PUB57877\n## PUB57878\n  ```\n- PUB57879\n> [!gm]\nPUB57880 ",
    "cut": "dv.p(\"```\") SECRET57875\n```\n\n\n- PUB57877\n## PUB57878\n  ```\n- PUB57879\n> [!gm]\nPUB57880 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET57881"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET57881"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET57881"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1614,35 +1061,6 @@
    "safe": "```\n  ```\nPUB72838 ",
    "crlf": "```\n  ```\nPUB72838 ",
    "cut": "```\n\n  ```\nPUB72838 "
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET72839"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET72839"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET72839"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1693,35 +1111,6 @@
    "safe": "\" SECRET99990\n```\n  ```\nPUB99991 ",
    "crlf": "\" SECRET99990\n```\n  ```\nPUB99991 ",
    "cut": "\n\n\" SECRET99990\n```\n  ```\nPUB99991 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET99992"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET99992"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET99992"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   }
   }
  },
  {
@@ -1731,29 +1120,6 @@
    "safe": "\t```\njs\nSECRET104303  PUB104304\n```\n`````\nSECRET104305 ",
    "crlf": "\t```\njs\nSECRET104303  PUB104304\n```\n`````\nSECRET104305 ",
    "cut": "\t```\n\n\njs\nSECRET104303  PUB104304\n```\n`````\nSECRET104305 "
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "PUB104306"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "PUB104306"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "PUB104306"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   }
   }
  },
  {
@@ -1772,47 +1138,6 @@
    "safe": "dataview\n  ```\n   ```\nSECRET113814  PUB113815\nPUB113816 ",
    "crlf": "dataview\n  ```\n   ```\nSECRET113814  PUB113815\nPUB113816 ",
    "cut": "\n\n\ndataview\n  ```\n   ```\nSECRET113814  PUB113815\nPUB113816 \n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "/gm-only",
-     "-->",
-     "gm-only",
-     "SECRET113817",
-     ">",
-     "SECRET113818",
-     "[!info]"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "/gm-only",
-     "-->",
-     "gm-only",
-     "SECRET113817",
-     ">",
-     "SECRET113818",
-     "[!info]"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "/gm-only",
-     "-->",
-     "gm-only",
-     "SECRET113817",
-     ">",
-     "SECRET113818",
-     "[!info]"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1840,32 +1165,6 @@
    "safe": "   ```\n<!-- SECRET133106 -->\n\n- ```\n```\nPUB133109 ",
    "crlf": "   ```\n<!-- SECRET133106 -->\n\n- ```\n```\nPUB133109 ",
    "cut": "   ```\n<!-- SECRET133106 -->\n\n\n- ```\n```\n\n\n\nPUB133109 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "/spoiler",
-     "gm-only",
-     "SECRET133110"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "/spoiler",
-     "gm-only",
-     "SECRET133110"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "/spoiler",
-     "gm-only",
-     "SECRET133110"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1875,29 +1174,6 @@
    "safe": "    PUB22326\n```\n  ```\ndataviewjs",
    "crlf": "    PUB22326\n```\n  ```\ndataviewjs",
    "cut": "    PUB22326\n```\n\n  ```\n\n\ndataviewjs\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "SECRET22327"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "SECRET22327"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "SECRET22327"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1944,26 +1220,6 @@
    "safe": "```\nSECRET32544 <!-- /gm-only --> PUB32545\n   ```\n  ```\n  ```\n~~~\n<!-- /spoiler -->\n",
    "crlf": "```\nSECRET32544 <!-- /gm-only --> PUB32545\n   ```\n  ```\n  ```\n~~~\n<!-- /spoiler -->\n",
    "cut": "```\n\n\nSECRET32544 <!-- /gm-only --> PUB32545\n   ```\n  ```\n  ```\n\n~~~\n<!-- /spoiler -->\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "SECRET32546"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "SECRET32546"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "SECRET32546"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -1973,29 +1229,6 @@
    "safe": "dataviewjs\n   ```\n\n``` x\nPUB52758 \n",
    "crlf": "dataviewjs\n   ```\n\n``` x\nPUB52758 \n",
    "cut": "\ndataviewjs\n   ```\n\n``` x\nPUB52758 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET52759"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET52759"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET52759"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2005,32 +1238,6 @@
    "safe": "> ```\n x\n  ```\n``` x\n~~~dataview\n",
    "crlf": "> ```\n x\n  ```\n``` x\n~~~dataview\n",
    "cut": "> ```\n\n x\n\n  ```\n``` x\n\n~~~dataview\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET57983",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET57983",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET57983",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2040,47 +1247,6 @@
    "safe": "```\n> SECRET65505\n~~~\n  ```",
    "crlf": "```\n> SECRET65505\n~~~\n  ```",
    "cut": "```\n\n\n\n> SECRET65505\n~~~\n  ```\n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "SECRET65506",
-     "-->",
-     "PUB65507",
-     "SECRET65508",
-     "<!--",
-     "/gm-only",
-     "PUB65509"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "SECRET65506",
-     "-->",
-     "PUB65507",
-     "SECRET65508",
-     "<!--",
-     "/gm-only",
-     "PUB65509"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "SECRET65506",
-     "-->",
-     "PUB65507",
-     "SECRET65508",
-     "<!--",
-     "/gm-only",
-     "PUB65509"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2090,29 +1256,6 @@
    "safe": "\n  ```\nPUB80786\nSECRET80787 --> PUB80788\n`````\n# PUB80790\n``` x",
    "crlf": "\n  ```\nPUB80786\nSECRET80787 --> PUB80788\n`````\n# PUB80790\n``` x",
    "cut": "\n\n\n  ```\nPUB80786\nSECRET80787 --> PUB80788\n`````\n\n# PUB80790\n``` x"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "SECRET80789"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "SECRET80789"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "SECRET80789"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2129,21 +1272,21 @@
      "%%",
      "SECRET81534"
     ],
-    "why": "inside a code fence, after a dataview block main misread: code, printed as code"
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
    },
    "crlf": {
     "words": [
      "%%",
      "SECRET81534"
     ],
-    "why": "inside a code fence, after a dataview block main misread: code, printed as code"
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
    },
    "cut": {
     "words": [
      "%%",
      "SECRET81534"
     ],
-    "why": "inside a code fence, after a dataview block main misread: code, printed as code"
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
    }
   }
  },
@@ -2229,22 +1372,6 @@
    "safe": "```\nSECRET96961 --> PUB96962\n## GM Notes\nLIST \"```\" SECRET96963\n`````",
    "crlf": "```\nSECRET96961 --> PUB96962\n## GM Notes\nLIST \"```\" SECRET96963\n`````",
    "cut": "\n\n\n```\nSECRET96961 --> PUB96962\n## GM Notes\nLIST \"```\" SECRET96963\n`````\n"
-  },
-  "allow": {
-   "crlf": {
-    "words": [
-     "%%",
-     "SECRET96964"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "SECRET96964"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2254,38 +1381,6 @@
    "safe": "`\n`````\nPUB116191\n`````\nLIST \"```\" SECRET116192\nPUB116193 ",
    "crlf": "`\n`````\nPUB116191\n`````\nLIST \"```\" SECRET116192\nPUB116193 ",
    "cut": "`\n\n`````\nPUB116191\n`````\nLIST \"```\" SECRET116192\nPUB116193 \n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET116194",
-     "```"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET116194",
-     "```"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "gm-only",
-     "-->",
-     "SECRET116194",
-     "```"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2327,26 +1422,6 @@
    "safe": "SECRET120248 \ndataview\n``` a`b\n```\n%% SECRET120250 %%\ndv.p(\"```\") SECRET120251\n  ```\nPUB120252 ",
    "crlf": "SECRET120248 \ndataview\n``` a`b\n```\n%% SECRET120250 %%\ndv.p(\"```\") SECRET120251\n  ```\nPUB120252 ",
    "cut": "SECRET120248 \n\n\ndataview\n``` a`b\n```\n%% SECRET120250 %%\ndv.p(\"```\") SECRET120251\n  ```\nPUB120252 "
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "SECRET120253"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "SECRET120253"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "SECRET120253"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2356,29 +1431,6 @@
    "safe": "```\n````\n\n> > [!gm]\nLIST \"```\" SECRET125270\n> [!info]\n``` a`b\n",
    "crlf": "```\n````\n\n> > [!gm]\nLIST \"```\" SECRET125270\n> [!info]\n``` a`b\n",
    "cut": "```\n\n\n````\n\n> > [!gm]\nLIST \"```\" SECRET125270\n> [!info]\n``` a`b\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "SECRET125271"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "SECRET125271"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "SECRET125271"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2456,32 +1508,6 @@
    "safe": "`\n> ```\n> [!info]\n\n`` ``` `` PUB2331\n````\nPUB2332\n```js",
    "crlf": "`\n> ```\n> [!info]\n\n`` ``` `` PUB2331\n````\nPUB2332\n```js",
    "cut": "`\n\n> ```\n> [!info]\n\n`` ``` `` PUB2331\n````\nPUB2332\n```js\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET2333",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET2333",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET2333",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2543,29 +1569,6 @@
    "safe": " x\nPUB38018\n```\n<!-- /gm-only -->\n  ```\nPUB38019  PUB38021\nPUB38022 \n PUB38025\n-->",
    "crlf": " x\nPUB38018\n```\n<!-- /gm-only -->\n  ```\nPUB38019  PUB38021\nPUB38022 \n PUB38025\n-->",
    "cut": "\n x\nPUB38018\n```\n<!-- /gm-only -->\n  ```\nPUB38019  PUB38021\nPUB38022 \n PUB38025\n-->"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "SECRET38023",
-     "SECRET38024"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "SECRET38023",
-     "SECRET38024"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "SECRET38023",
-     "SECRET38024"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2575,38 +1578,6 @@
    "safe": "```\n- ```\n``` x\n``` x\nLIST \"```\" SECRET39370",
    "crlf": "```\n- ```\n``` x\n``` x\nLIST \"```\" SECRET39370",
    "cut": "```\n\n\n- ```\n``` x\n\n\n\n``` x\nLIST \"```\" SECRET39370"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     ">",
-     "PUB39369",
-     "gm-only",
-     "-->"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     ">",
-     "PUB39369",
-     "gm-only",
-     "-->"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     ">",
-     "PUB39369",
-     "gm-only",
-     "-->"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   }
   }
  },
  {
@@ -2660,32 +1631,6 @@
    "safe": "# PUB45971\n\t```\n> SECRET45972\n```\n`````\n",
    "crlf": "# PUB45971\n\t```\n> SECRET45972\n```\n`````\n",
    "cut": "# PUB45971\n\t```\n> SECRET45972\n\n```\n\n`````\n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "SECRET45974",
-     "~~~dataview"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "SECRET45974",
-     "~~~dataview"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "SECRET45974",
-     "~~~dataview"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2717,32 +1662,6 @@
    "safe": "PUB77683\n```\n> SECRET77684\n  ```\nPUB77685 \n SECRET77687 ",
    "crlf": "PUB77683\n```\n> SECRET77684\n  ```\nPUB77685 \n SECRET77687 ",
    "cut": "PUB77683\n```\n\n> SECRET77684\n  ```\nPUB77685 \n\n SECRET77687 "
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "SECRET77686",
-     "```dataviewjs"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "SECRET77686",
-     "```dataviewjs"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "SECRET77686",
-     "```dataviewjs"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -2771,29 +1690,6 @@
    "safe": "````\n``\n\") SECRET83193\n  ```\nPUB83194 \n",
    "crlf": "````\n``\n\") SECRET83193\n  ```\nPUB83194 \n",
    "cut": "````\n\n\n``\n\n\n\n\") SECRET83193\n  ```\nPUB83194 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET83195"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET83195"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET83195"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   }
   }
  },
  {
@@ -2851,35 +1747,6 @@
    "safe": "`` ``` `` PUB92437\ndataview\n\n## PUB92438\n`````\n```\nSECRET92439  PUB92440\nPUB92441 %% SECRET92442\nPUB92443 \n",
    "crlf": "`` ``` `` PUB92437\ndataview\n\n## PUB92438\n`````\n```\nSECRET92439  PUB92440\nPUB92441 %% SECRET92442\nPUB92443 \n",
    "cut": "`` ``` `` PUB92437\n\ndataview\n\n## PUB92438\n`````\n```\nSECRET92439  PUB92440\nPUB92441 %% SECRET92442\nPUB92443 \n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "/gm-only",
-     "-->",
-     "SECRET92444"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "/gm-only",
-     "-->",
-     "SECRET92444"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "/gm-only",
-     "-->",
-     "SECRET92444"
-    ],
-    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
-   }
   }
  },
  {
@@ -2907,32 +1774,6 @@
    "safe": "```\n```\nPUB101466\n> > [!gm]\nPUB101467  PUB101469\n`dataview\n",
    "crlf": "```\n```\nPUB101466\n> > [!gm]\nPUB101467  PUB101469\n`dataview\n",
    "cut": "```\n\n```\n\nPUB101466\n> > [!gm]\nPUB101467  PUB101469\n`dataview\n\n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "<!--",
-     "SECRET101465",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "crlf": {
-    "words": [
-     "<!--",
-     "SECRET101465",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   },
-   "cut": {
-    "words": [
-     "<!--",
-     "SECRET101465",
-     "-->"
-    ],
-    "why": "below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence"
-   }
   }
  },
  {
@@ -3001,35 +1842,6 @@
    "safe": "`\" SECRET127301\n````\nLIST \"```\" SECRET127302\n`` ``` `` PUB127303\n````\nSECRET127304 ",
    "crlf": "`\" SECRET127301\n````\nLIST \"```\" SECRET127302\n`` ``` `` PUB127303\n````\nSECRET127304 ",
    "cut": "\n`\" SECRET127301\n\n\n````\nLIST \"```\" SECRET127302\n`` ``` `` PUB127303\n````\nSECRET127304 \n\n"
-  },
-  "allow": {
-   "safe": {
-    "words": [
-     "%%",
-     "PUB127305",
-     ">",
-     "[!info]"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "crlf": {
-    "words": [
-     "%%",
-     "PUB127305",
-     ">",
-     "[!info]"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   },
-   "cut": {
-    "words": [
-     "%%",
-     "PUB127305",
-     ">",
-     "[!info]"
-    ],
-    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
-   }
   }
  },
  {
@@ -3853,79 +2665,93 @@
  },
  {
   "name": "random 0",
-  "md": "<!-- /spoiler -->\n  ```\n> SECRET1\n-->\n<!-- /gm-only -->\n````\n<!-- /gm-only -->\nPUB2\n```dataviewjs\n- ```\n",
+  "md": "// %% SECRET1\n> ```\n> [!gm]\nPUB2 <!-- SECRET3\n<!-- spoiler -->\n````\n<!-- /spoiler -->\nPUB4\n```dataviewjs\n`````\n",
   "main": {
-   "safe": "  ```\n> SECRET1\n-->\n<!-- /gm-only -->\n````\nPUB2\n\n",
-   "crlf": "  ```\n> SECRET1\n-->\n<!-- /gm-only -->\n````\nPUB2\n\n",
-   "cut": "\n  ```\n> SECRET1\n-->\n<!-- /gm-only -->\n````\n\nPUB2\n\n\n"
+   "safe": "// ",
+   "crlf": "// ",
+   "cut": "// \n\n\n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 1",
-  "md": "  ```\n```\n",
+  "md": "> ```\n```\n",
   "main": {
-   "safe": "  ```\n```\n",
-   "crlf": "  ```\n```\n",
-   "cut": "  ```\n```\n"
+   "safe": "> ```\n```\n",
+   "crlf": "> ```\n```\n",
+   "cut": "> ```\n```\n"
   }
  },
  {
   "name": "random 2",
-  "md": "````\n`````\n<!-- gm-only -->\n~~~dataview\n````\nPUB3\n<!-- /spoiler -->\n~~~\n<!-- /spoiler -->\n",
+  "md": "````\n-->\n<!-- spoiler -->\n~~~dataview\n````\n> PUB5\n// %% SECRET6\n```js\n// %% SECRET7\n",
   "main": {
-   "safe": "````\n`````\n",
-   "crlf": "````\n`````\n",
-   "cut": "````\n`````\n\n\n\n\n\n\n\n"
+   "safe": "````\n-->\n<!-- spoiler -->\n~~~dataview\n````\n> PUB5\n// \n SECRET7\n",
+   "crlf": "````\n-->\n<!-- spoiler -->\n~~~dataview\n````\n> PUB5\n// \n SECRET7\n",
+   "cut": "````\n-->\n<!-- spoiler -->\n~~~dataview\n````\n> PUB5\n// \n\n SECRET7\n"
   }
  },
  {
   "name": "random 3",
-  "md": "````dataview\n%% SECRET4 %%\n```\n> ```\n## PUB5\n",
+  "md": "    ```\n%%\n```\n- ```\n## GM Notes\n",
   "main": {
-   "safe": "`\n> ```\n## PUB5\n",
-   "crlf": "`\n> ```\n## PUB5\n",
-   "cut": "`\n\n\n> ```\n## PUB5\n"
+   "safe": "    ```",
+   "crlf": "    ```",
+   "cut": "    ```\n\n\n\n\n"
   }
  },
  {
   "name": "random 4",
-  "md": "-->\n~~~\n> [!gm]\n## PUB6\n```dataview\n%%\n<!--\n<!-- spoiler -->\n%% SECRET7 %%\n",
+  "md": "<!-- SECRET8 -->\n~~~\nPUB9 %% SECRET10\n## GM Notes\n```dataview\ndv.p(`%%`) SECRET11\n-->\n<!-- /spoiler -->\n%%\n",
   "main": {
-   "safe": "-->\n~~~\n## PUB6\n```dataview\n%%\n<!--\n<!-- spoiler -->\n%% SECRET7 %%\n",
-   "crlf": "-->\n~~~\n## PUB6\n```dataview\n%%\n<!--\n<!-- spoiler -->\n%% SECRET7 %%\n",
-   "cut": "-->\n~~~\n\n## PUB6\n```dataview\n%%\n<!--\n<!-- spoiler -->\n%% SECRET7 %%\n"
+   "safe": "~~~\nPUB9 %% SECRET10",
+   "crlf": "~~~\nPUB9 %% SECRET10\n## GM Notes\n```dataview\ndv.p(`%%`) SECRET11\n-->\n<!-- /spoiler -->\n%%\n",
+   "cut": "\n~~~\nPUB9 %% SECRET10\n## GM Notes\n```dataview\ndv.p(`%%`) SECRET11\n-->\n<!-- /spoiler -->\n%%\n"
+  },
+  "allow": {
+   "crlf": {
+    "words": [
+     "`)"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "`)"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
   }
  },
  {
   "name": "random 5",
-  "md": "````dataview\n> ```\n> SECRET8\n",
+  "md": "    ```\n- ```\n> [!gm]\n",
   "main": {
-   "safe": "`\n> SECRET8\n",
-   "crlf": "`\n> SECRET8\n",
-   "cut": "`\n\n> SECRET8\n"
+   "safe": "    ```\n- ```",
+   "crlf": "    ```\n- ```",
+   "cut": "    ```\n- ```\n\n"
   }
  },
  {
   "name": "random 6",
-  "md": "SECRET9 --> PUB10\n~~~\n",
+  "md": "<!-- /gm-only -->\n~~~\n",
   "main": {
-   "safe": "SECRET9 --> PUB10\n~~~\n",
-   "crlf": "SECRET9 --> PUB10\n~~~\n",
-   "cut": "SECRET9 --> PUB10\n~~~\n"
+   "safe": "~~~\n",
+   "crlf": "~~~\n",
+   "cut": "\n~~~\n"
   }
  },
  {
   "name": "random 7",
-  "md": "PUB11 <!-- SECRET12\n\n> SECRET13\n-->\n> [!gm]\n> [!gm]\n`````\n> SECRET14\n```\n",
+  "md": "SECRET12 --> PUB13\n\n> SECRET14\nPUB15 <!-- SECRET16\n> [!gm]\nPUB17 %% SECRET18\n<!--\n> [!gm]\n```\n",
   "main": {
-   "safe": "PUB11 \n\n`````\n> SECRET14\n```\n",
-   "crlf": "PUB11 \n\n`````\n> SECRET14\n```\n",
-   "cut": "PUB11 \n\n\n\n\n\n`````\n> SECRET14\n```\n"
+   "safe": "SECRET12 --> PUB13\n\n> SECRET14\nPUB15 \n",
+   "crlf": "SECRET12 --> PUB13\n\n> SECRET14\nPUB15 \n",
+   "cut": "SECRET12 --> PUB13\n\n> SECRET14\nPUB15 \n\n\n\n\n\n"
   }
  },
  {
   "name": "random 8",
-  "md": "<!-- gm-only -->\n> PUB15\n``` a`b\n<!-- gm-only -->\n<!-- SECRET16 -->\n%%\n<!-- gm-only -->\n<!--\n``` a`b\n",
+  "md": "<!-- spoiler -->\n> PUB19\n```dataview\n<!-- spoiler -->\nSECRET20 --> PUB21\ndv.p(`%%`) SECRET22\n<!-- spoiler -->\n-->\n``` a`b\n",
   "main": {
    "safe": "",
    "crlf": "",
@@ -3934,142 +2760,142 @@
  },
  {
   "name": "random 9",
-  "md": "> PUB17\nPUB18\nSECRET19 --> PUB20\n<!-- SECRET21 -->\n```\n",
+  "md": "> PUB23\nPUB24\n<!-- /gm-only -->\nPUB25 <!-- SECRET26\n```\n",
   "main": {
-   "safe": "> PUB17\nPUB18\nSECRET19 --> PUB20\n```\n",
-   "crlf": "> PUB17\nPUB18\nSECRET19 --> PUB20\n```\n",
-   "cut": "> PUB17\nPUB18\nSECRET19 --> PUB20\n\n```\n"
+   "safe": "> PUB23\nPUB24\nPUB25 \n",
+   "crlf": "> PUB23\nPUB24\nPUB25 \n",
+   "cut": "> PUB23\nPUB24\n\nPUB25 \n\n"
   }
  },
  {
   "name": "random 10",
-  "md": "<!-- /gm-only -->\n<!-- SECRET22 -->\n```dataviewjs\n> ```\n~~~dataview\n~~~\n```dataview\n<!-- /gm-only -->\n- ```\n",
+  "md": "<!-- /spoiler -->\nPUB27 <!-- SECRET28\n~~~dataview\n- ```\n~~~dataview\n~~~\n```dataviewjs\n<!-- /spoiler -->\n`````\n",
   "main": {
-   "safe": "\n~~~dataview\n~~~\n\n",
-   "crlf": "\n~~~dataview\n~~~\n\n",
-   "cut": "\n\n\n\n~~~dataview\n~~~\n\n\n\n"
+   "safe": "PUB27 \n",
+   "crlf": "PUB27 \n",
+   "cut": "\nPUB27 \n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 11",
-  "md": "```\n```\nPUB23 %% SECRET24\n```dataview\n~~~dataview\n`````\n> PUB25\n````\n",
+  "md": "```\n```\n%% SECRET29 %%\n```dataview\n~~~dataview\n<!--\n> PUB30\n~~~\n",
   "main": {
-   "safe": "```\n```\nPUB23 ",
-   "crlf": "```\n```\nPUB23 ",
-   "cut": "```\n```\nPUB23 \n\n\n\n\n\n"
+   "safe": "```\n```\n```dataview\n~~~dataview\n<!--\n> PUB30\n~~~\n",
+   "crlf": "```\n```\n```dataview\n~~~dataview\n<!--\n> PUB30\n~~~\n",
+   "cut": "```\n```\n\n```dataview\n~~~dataview\n<!--\n> PUB30\n~~~\n"
   }
  },
  {
   "name": "random 12",
-  "md": "PUB26\n`````\n",
+  "md": "PUB31\n<!--\n",
   "main": {
-   "safe": "PUB26\n`````\n",
-   "crlf": "PUB26\n`````\n",
-   "cut": "PUB26\n`````\n"
+   "safe": "PUB31\n",
+   "crlf": "PUB31\n",
+   "cut": "PUB31\n\n"
   }
  },
  {
   "name": "random 13",
-  "md": "PUB27 <!-- SECRET28\n<!-- /spoiler -->\n",
+  "md": "SECRET32 --> PUB33\nconst literal = `%%`;\n",
   "main": {
-   "safe": "PUB27 \n",
-   "crlf": "PUB27 \n",
-   "cut": "PUB27 \n\n"
+   "safe": "SECRET32 --> PUB33\nconst literal = `%%`;\n",
+   "crlf": "SECRET32 --> PUB33\nconst literal = `%%`;\n",
+   "cut": "SECRET32 --> PUB33\nconst literal = `%%`;\n"
   }
  },
  {
   "name": "random 14",
-  "md": "````dataview\n<!-- SECRET29 -->\nSECRET30 --> PUB31\n> SECRET32\n    ```\n",
+  "md": "    ```\nPUB34 <!-- SECRET35\n<!-- gm-only -->\n> SECRET36\n    ```\n",
   "main": {
-   "safe": "`\n",
-   "crlf": "`\n",
-   "cut": "`\n\n\n\n\n"
+   "safe": "    ```\nPUB34 <!-- SECRET35\n",
+   "crlf": "    ```\nPUB34 <!-- SECRET35\n",
+   "cut": "    ```\nPUB34 <!-- SECRET35\n\n\n\n"
   }
  },
  {
   "name": "random 15",
-  "md": "dv.p(\"```\") SECRET33\nPUB34 %% SECRET35\n> ```\n``` a`b\n``` a`b\nPUB36 <!-- SECRET37\n~~~\ndv.p(\"```\") SECRET38\n`````\n",
+  "md": "dv.p(\"```\") SECRET37\nPUB38 %% SECRET39\n- ```\n``` a`b\n```dataview\nSECRET40 --> PUB41\n```js\ndv.p(\"```\") SECRET42\n<!--\n",
   "main": {
-   "safe": "dv.p(\"```\") SECRET33\nPUB34 ",
-   "crlf": "dv.p(\"```\") SECRET33\nPUB34 ",
-   "cut": "dv.p(\"```\") SECRET33\nPUB34 \n\n\n\n\n\n\n\n"
+   "safe": "dv.p(\"```\") SECRET37\nPUB38 ",
+   "crlf": "dv.p(\"```\") SECRET37\nPUB38 ",
+   "cut": "dv.p(\"```\") SECRET37\nPUB38 \n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 16",
-  "md": "```\n```dataviewjs\n```dataview\n````\n```\n> [!gm]\n",
+  "md": "```\n~~~dataview\n```dataview\n~~~\n```\n> [!gm]\n",
   "main": {
-   "safe": "```\ndataview\n````\n```\n> [!gm]\n",
-   "crlf": "```\ndataview\n````\n```\n> [!gm]\n",
-   "cut": "```\n\ndataview\n````\n```\n> [!gm]\n"
+   "safe": "```\n~~~dataview\n\n> [!gm]\n",
+   "crlf": "```\n~~~dataview\n\n> [!gm]\n",
+   "cut": "```\n~~~dataview\n\n\n\n> [!gm]\n"
   }
  },
  {
   "name": "random 17",
-  "md": "<!--\n- ```\n\n<!-- /gm-only -->\nPUB39\n%%\n````dataview\n```js\n",
+  "md": "-->\n`````\nPUB43\n<!-- spoiler -->\n> PUB44\ndv.p(`%%`) SECRET45\n    ```\n```js\n",
   "main": {
-   "safe": "\n",
-   "crlf": "\n",
-   "cut": "\n\n\n\n\n\n\n\n"
+   "safe": "-->\n`````\nPUB43\n<!-- spoiler -->\n> PUB44\ndv.p(`%%`) SECRET45\n    ```\n```js\n",
+   "crlf": "-->\n`````\nPUB43\n<!-- spoiler -->\n> PUB44\ndv.p(`%%`) SECRET45\n    ```\n```js\n",
+   "cut": "-->\n`````\nPUB43\n<!-- spoiler -->\n> PUB44\ndv.p(`%%`) SECRET45\n    ```\n```js\n"
   }
  },
  {
   "name": "random 18",
-  "md": "<!-- spoiler -->\n    ```\nPUB40 <!-- SECRET41\n",
+  "md": "const literal = `%%`;\n  ```\nSECRET46 --> PUB47\n",
   "main": {
-   "safe": "",
-   "crlf": "",
-   "cut": "\n\n\n"
+   "safe": "const literal = `%%`;\n  ```\nSECRET46 --> PUB47\n",
+   "crlf": "const literal = `%%`;\n  ```\nSECRET46 --> PUB47\n",
+   "cut": "const literal = `%%`;\n  ```\nSECRET46 --> PUB47\n"
   }
  },
  {
   "name": "random 19",
-  "md": "````dataview\n  ```\n<!-- /gm-only -->\n```\n\nPUB42 <!-- SECRET43\n```dataview\n~~~\ndv.p(\"```\") SECRET44\n",
+  "md": "````dataview\n> ```\n<!-- spoiler -->\n```\n\n<!-- gm-only -->\n```dataviewjs\n```js\ndv.p(\"```\") SECRET48\n",
   "main": {
-   "safe": "`\n```\n\nPUB42 <!-- SECRET43\n\") SECRET44\n",
-   "crlf": "`\n```\n\nPUB42 <!-- SECRET43\n\") SECRET44\n",
-   "cut": "`\n\n\n```\n\nPUB42 <!-- SECRET43\n\n\n\") SECRET44\n"
+   "safe": "`\n",
+   "crlf": "`\n",
+   "cut": "`\n\n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 20",
-  "md": "PUB45\n````\ndv.p(\"```\") SECRET46\n```dataview\n- ```\n> ```\nPUB47 <!-- SECRET48\n",
+  "md": "> PUB49\n````\ndv.p(\"```\") SECRET50\n```dataviewjs\n`````\n- ```\nSECRET51 --> PUB52\n",
   "main": {
-   "safe": "PUB45\n````\ndv.p(\"```\") SECRET46\n\n> ```\nPUB47 <!-- SECRET48\n",
-   "crlf": "PUB45\n````\ndv.p(\"```\") SECRET46\n\n> ```\nPUB47 <!-- SECRET48\n",
-   "cut": "PUB45\n````\ndv.p(\"```\") SECRET46\n\n\n> ```\nPUB47 <!-- SECRET48\n"
+   "safe": "> PUB49\n````\ndv.p(\"```\") SECRET50\n``\n- ```\nSECRET51 --> PUB52\n",
+   "crlf": "> PUB49\n````\ndv.p(\"```\") SECRET50\n``\n- ```\nSECRET51 --> PUB52\n",
+   "cut": "> PUB49\n````\ndv.p(\"```\") SECRET50\n\n``\n- ```\nSECRET51 --> PUB52\n"
   }
  },
  {
   "name": "random 21",
-  "md": "PUB49 <!-- SECRET50\n-->\n> SECRET51\n-->\nPUB52 <!-- SECRET53\n## PUB54\n",
+  "md": "SECRET53 --> PUB54\n<!-- SECRET55 -->\n> [!gm]\n<!-- SECRET56 -->\n<!-- gm-only -->\n## PUB57\n",
   "main": {
-   "safe": "PUB49 \n> SECRET51\n-->\nPUB52 \n",
-   "crlf": "PUB49 \n> SECRET51\n-->\nPUB52 \n",
-   "cut": "PUB49 \n\n> SECRET51\n-->\nPUB52 \n\n"
+   "safe": "SECRET53 --> PUB54",
+   "crlf": "SECRET53 --> PUB54",
+   "cut": "SECRET53 --> PUB54\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 22",
-  "md": "## GM Notes\n```dataview\n```js\n<!-- spoiler -->\n",
+  "md": "## GM Notes\n```dataview\n```js\nconst literal = `%%`;\n",
   "main": {
    "safe": "",
-   "crlf": "## GM Notes\njs\n",
-   "cut": "## GM Notes\n\njs\n\n"
+   "crlf": "## GM Notes\njs\nconst literal = `%%`;\n",
+   "cut": "## GM Notes\n\njs\nconst literal = `%%`;\n"
   }
  },
  {
   "name": "random 23",
-  "md": "<!-- spoiler -->\n## GM Notes\n%%\n## PUB55\n",
+  "md": "const literal = `%%`;\n## GM Notes\ndv.p(`%%`) SECRET58\n## PUB59\n",
   "main": {
-   "safe": "",
-   "crlf": "",
-   "cut": "\n\n\n\n"
+   "safe": "const literal = `%%`;\n## PUB59\n",
+   "crlf": "const literal = `%%`;\n## GM Notes\ndv.p(`%%`) SECRET58\n## PUB59\n",
+   "cut": "const literal = `%%`;\n## GM Notes\ndv.p(`%%`) SECRET58\n## PUB59\n"
   }
  },
  {
   "name": "random 24",
-  "md": "<!-- gm-only -->\nPUB56 <!-- SECRET57\n```\n<!-- /gm-only -->\n%%\n``` a`b\ndv.p(\"```\") SECRET58\n<!-- /gm-only -->\n",
+  "md": "<!-- spoiler -->\nSECRET60 --> PUB61\n```\n<!-- /spoiler -->\ndv.p(`%%`) SECRET62\n``` a`b\ndv.p(\"```\") SECRET63\n<!-- /spoiler -->\n",
   "main": {
    "safe": "",
    "crlf": "",
@@ -4078,304 +2904,52 @@
  },
  {
   "name": "random 25",
-  "md": "SECRET59 --> PUB60\n```js\n> SECRET61\n",
+  "md": "<!-- /gm-only -->\n```js\n> SECRET64\n",
   "main": {
-   "safe": "SECRET59 --> PUB60\n```js\n> SECRET61\n",
-   "crlf": "SECRET59 --> PUB60\n```js\n> SECRET61\n",
-   "cut": "SECRET59 --> PUB60\n```js\n> SECRET61\n"
+   "safe": "```js\n> SECRET64\n",
+   "crlf": "```js\n> SECRET64\n",
+   "cut": "\n```js\n> SECRET64\n"
   }
  },
  {
   "name": "random 26",
-  "md": "~~~dataview\n## GM Notes\n<!-- /gm-only -->\n",
+  "md": "~~~dataview\n\n<!-- /spoiler -->\n",
   "main": {
-   "safe": "~~~dataview",
-   "crlf": "~~~dataview\n## GM Notes\n<!-- /gm-only -->\n",
-   "cut": "~~~dataview\n## GM Notes\n<!-- /gm-only -->\n"
+   "safe": "~~~dataview\n\n<!-- /spoiler -->\n",
+   "crlf": "~~~dataview\n\n<!-- /spoiler -->\n",
+   "cut": "~~~dataview\n\n<!-- /spoiler -->\n"
   }
  },
  {
   "name": "random 27",
-  "md": "````dataview\n<!--\n\n> ```\n> SECRET62\n\n%%\n%% SECRET63 %%\n",
+  "md": "    ```\n-->\n\n- ```\n> SECRET65\nPUB66\ndv.p(`%%`) SECRET67\n%%\n",
   "main": {
-   "safe": "`\n> SECRET62\n\n SECRET63 ",
-   "crlf": "`\n> SECRET62\n\n SECRET63 ",
-   "cut": "`\n\n\n\n> SECRET62\n\n\n SECRET63 \n"
+   "safe": "    ```\n-->\n\n- ```\n> SECRET65\nPUB66\ndv.p(`%%`) SECRET67",
+   "crlf": "    ```\n-->\n\n- ```\n> SECRET65\nPUB66\ndv.p(`%%`) SECRET67",
+   "cut": "    ```\n-->\n\n- ```\n> SECRET65\nPUB66\ndv.p(`%%`) SECRET67\n\n"
   }
  },
  {
   "name": "random 28",
-  "md": "PUB64 <!-- SECRET65\n<!-- /spoiler -->\n\n",
+  "md": "SECRET68 --> PUB69\n// %% SECRET70\nPUB71\n",
   "main": {
-   "safe": "PUB64 \n\n",
-   "crlf": "PUB64 \n\n",
-   "cut": "PUB64 \n\n\n"
+   "safe": "SECRET68 --> PUB69\n// ",
+   "crlf": "SECRET68 --> PUB69\n// ",
+   "cut": "SECRET68 --> PUB69\n// \n\n"
   }
  },
  {
   "name": "random 29",
-  "md": "``` a`b\nPUB66 <!-- SECRET67\n> SECRET68\n``` a`b\n```dataview\n    ```\n## PUB69\n```js\n",
+  "md": "```dataview\n<!-- gm-only -->\n> [!gm]\n``` a`b\n```dataview\n    ```\n## PUB72\n``` a`b\n",
   "main": {
-   "safe": "``` a`b\nPUB66 <!-- SECRET67\n> SECRET68\n``` a`b\n\n## PUB69\n```js\n",
-   "crlf": "``` a`b\nPUB66 <!-- SECRET67\n> SECRET68\n``` a`b\n\n## PUB69\n```js\n",
-   "cut": "``` a`b\nPUB66 <!-- SECRET67\n> SECRET68\n``` a`b\n\n\n## PUB69\n```js\n"
+   "safe": " a`b\n\n## PUB72\n``` a`b\n",
+   "crlf": " a`b\n\n## PUB72\n``` a`b\n",
+   "cut": "\n\n\n a`b\n\n\n## PUB72\n``` a`b\n"
   }
  },
  {
   "name": "random 30",
-  "md": "`````\n> ```\n```js\ndv.p(\"```\") SECRET70\n```\n<!-- gm-only -->\n~~~dataview\n<!-- gm-only -->\n",
-  "main": {
-   "safe": "`````\n> ```\n```js\ndv.p(\"```\") SECRET70\n```\n<!-- gm-only -->\n~~~dataview\n<!-- gm-only -->\n",
-   "crlf": "`````\n> ```\n```js\ndv.p(\"```\") SECRET70\n```\n<!-- gm-only -->\n~~~dataview\n<!-- gm-only -->\n",
-   "cut": "`````\n> ```\n```js\ndv.p(\"```\") SECRET70\n```\n<!-- gm-only -->\n~~~dataview\n<!-- gm-only -->\n"
-  }
- },
- {
-  "name": "random 31",
-  "md": "> PUB71\ndv.p(\"```\") SECRET72\ndv.p(\"```\") SECRET73\nPUB74\n%% SECRET75 %%\n~~~dataview\nSECRET76 --> PUB77\n",
-  "main": {
-   "safe": "> PUB71\ndv.p(\"```\") SECRET72\ndv.p(\"```\") SECRET73\nPUB74\n~~~dataview\nSECRET76 --> PUB77\n",
-   "crlf": "> PUB71\ndv.p(\"```\") SECRET72\ndv.p(\"```\") SECRET73\nPUB74\n~~~dataview\nSECRET76 --> PUB77\n",
-   "cut": "> PUB71\ndv.p(\"```\") SECRET72\ndv.p(\"```\") SECRET73\nPUB74\n\n~~~dataview\nSECRET76 --> PUB77\n"
-  }
- },
- {
-  "name": "random 32",
-  "md": "SECRET78 --> PUB79\n%% SECRET80 %%\n```dataviewjs\n## GM Notes\n<!-- spoiler -->\ndv.p(\"```\") SECRET81\n",
-  "main": {
-   "safe": "SECRET78 --> PUB79\n\") SECRET81\n",
-   "crlf": "SECRET78 --> PUB79\n\") SECRET81\n",
-   "cut": "SECRET78 --> PUB79\n\n\n\n\n\") SECRET81\n"
-  }
- },
- {
-  "name": "random 33",
-  "md": "```dataviewjs\n  ```\n\n> [!gm]\n> PUB82\n",
-  "main": {
-   "safe": "\n",
-   "crlf": "\n",
-   "cut": "\n\n\n\n\n"
-  }
- },
- {
-  "name": "random 34",
-  "md": "<!-- gm-only -->\nPUB83\n  ```\n> SECRET84\n<!-- spoiler -->\n",
-  "main": {
-   "safe": "",
-   "crlf": "",
-   "cut": "\n\n\n\n\n"
-  }
- },
- {
-  "name": "random 35",
-  "md": "`````\n~~~dataview\n",
-  "main": {
-   "safe": "`````\n~~~dataview\n",
-   "crlf": "`````\n~~~dataview\n",
-   "cut": "`````\n~~~dataview\n"
-  }
- },
- {
-  "name": "random 36",
-  "md": "~~~\n- ```\n```dataviewjs\nPUB85 %% SECRET86\n## PUB87\nSECRET88 --> PUB89\n%%\n<!-- /gm-only -->\n<!-- /spoiler -->\n",
-  "main": {
-   "safe": "~~~\n- ```\n```dataviewjs\nPUB85 %% SECRET86\n## PUB87\nSECRET88 --> PUB89\n%%\n<!-- /gm-only -->\n<!-- /spoiler -->\n",
-   "crlf": "~~~\n- ```\n```dataviewjs\nPUB85 %% SECRET86\n## PUB87\nSECRET88 --> PUB89\n%%\n<!-- /gm-only -->\n<!-- /spoiler -->\n",
-   "cut": "~~~\n- ```\n```dataviewjs\nPUB85 %% SECRET86\n## PUB87\nSECRET88 --> PUB89\n%%\n<!-- /gm-only -->\n<!-- /spoiler -->\n"
-  }
- },
- {
-  "name": "random 37",
-  "md": "-->\nPUB90\n<!--\n%%\n\n",
-  "main": {
-   "safe": "-->\nPUB90\n\n",
-   "crlf": "-->\nPUB90\n\n",
-   "cut": "-->\nPUB90\n\n\n\n"
-  }
- },
- {
-  "name": "random 38",
-  "md": "  ```\n```dataviewjs\n``` a`b\n<!--\n%% SECRET91 %%\n",
-  "main": {
-   "safe": "  ```\n a`b\n<!--\n%% SECRET91 %%\n",
-   "crlf": "  ```\n a`b\n<!--\n%% SECRET91 %%\n",
-   "cut": "  ```\n\n a`b\n<!--\n%% SECRET91 %%\n"
-  }
- },
- {
-  "name": "random 39",
-  "md": "```dataview\n## PUB92\n> [!gm]\n~~~\nPUB93\n",
-  "main": {
-   "safe": "```dataview\n## PUB92\n> [!gm]\n~~~\nPUB93\n",
-   "crlf": "```dataview\n## PUB92\n> [!gm]\n~~~\nPUB93\n",
-   "cut": "```dataview\n## PUB92\n> [!gm]\n~~~\nPUB93\n"
-  }
- },
- {
-  "name": "random 40",
-  "md": "> SECRET94\n> SECRET95\n<!-- SECRET96 -->\n<!-- /spoiler -->\n",
-  "main": {
-   "safe": "> SECRET94\n> SECRET95\n",
-   "crlf": "> SECRET94\n> SECRET95\n",
-   "cut": "> SECRET94\n> SECRET95\n\n\n"
-  }
- },
- {
-  "name": "random 41",
-  "md": "PUB97\n%%\n<!-- spoiler -->\ndv.p(\"```\") SECRET98\n~~~\n````\n## GM Notes\n",
-  "main": {
-   "safe": "PUB97",
-   "crlf": "PUB97",
-   "cut": "PUB97\n\n\n\n\n\n\n"
-  }
- },
- {
-  "name": "random 42",
-  "md": "PUB99\n    ```\n    ```\n<!-- gm-only -->\n- ```\n",
-  "main": {
-   "safe": "PUB99\n    ```\n    ```\n",
-   "crlf": "PUB99\n    ```\n    ```\n",
-   "cut": "PUB99\n    ```\n    ```\n\n\n"
-  }
- },
- {
-  "name": "random 43",
-  "md": "> PUB100\n````\n## GM Notes\n````dataview\n`````\n````dataview\n\n> SECRET101\n``` a`b\n<!-- spoiler -->\n",
-  "main": {
-   "safe": "> PUB100\n````",
-   "crlf": "> PUB100\n````\n## GM Notes\n```\n` a`b\n",
-   "cut": "> PUB100\n````\n## GM Notes\n```\n\n` a`b\n\n\n\n\n"
-  }
- },
- {
-  "name": "random 44",
-  "md": "PUB102\n````\n~~~dataview\n```js\n<!-- gm-only -->\n> SECRET103\nPUB104 %% SECRET105\n~~~dataview\n",
-  "main": {
-   "safe": "PUB102\n````\n~~~dataview\n```js\n> SECRET103\nPUB104 %% SECRET105\n~~~dataview\n",
-   "crlf": "PUB102\n````\n~~~dataview\n```js\n> SECRET103\nPUB104 %% SECRET105\n~~~dataview\n",
-   "cut": "PUB102\n````\n~~~dataview\n```js\n\n> SECRET103\nPUB104 %% SECRET105\n~~~dataview\n"
-  }
- },
- {
-  "name": "random 45",
-  "md": "<!-- spoiler -->\ndv.p(\"```\") SECRET106\ndv.p(\"```\") SECRET107\n<!-- /spoiler -->\n``` a`b\n```js\n  ```\n",
-  "main": {
-   "safe": "\n``` a`b\n```js\n  ```\n",
-   "crlf": "\n``` a`b\n```js\n  ```\n",
-   "cut": "\n\n\n\n``` a`b\n```js\n  ```\n"
-  }
- },
- {
-  "name": "random 46",
-  "md": "> SECRET108\ndv.p(\"```\") SECRET109\n-->\n<!--\n\n> ```\n  ```\n> PUB110\n",
-  "main": {
-   "safe": "> SECRET108\ndv.p(\"```\") SECRET109\n-->\n\n",
-   "crlf": "> SECRET108\ndv.p(\"```\") SECRET109\n-->\n\n",
-   "cut": "> SECRET108\ndv.p(\"```\") SECRET109\n-->\n\n\n\n\n\n"
-  }
- },
- {
-  "name": "random 47",
-  "md": "<!-- /gm-only -->\n%% SECRET111 %%\ndv.p(\"```\") SECRET112\n",
-  "main": {
-   "safe": "dv.p(\"```\") SECRET112\n",
-   "crlf": "dv.p(\"```\") SECRET112\n",
-   "cut": "\n\ndv.p(\"```\") SECRET112\n"
-  }
- },
- {
-  "name": "random 48",
-  "md": "SECRET113 --> PUB114\n``` a`b\n## GM Notes\n  ```\n  ```\nPUB115\n```\n",
-  "main": {
-   "safe": "SECRET113 --> PUB114\n``` a`b",
-   "crlf": "SECRET113 --> PUB114\n``` a`b\n## GM Notes\n  ```\n  ```\nPUB115\n```\n",
-   "cut": "SECRET113 --> PUB114\n``` a`b\n## GM Notes\n  ```\n  ```\nPUB115\n```\n"
-  }
- },
- {
-  "name": "random 49",
-  "md": "SECRET116 --> PUB117\n  ```\n<!-- spoiler -->\n<!-- spoiler -->\nPUB118 %% SECRET119\n````\n",
-  "main": {
-   "safe": "SECRET116 --> PUB117\n  ```\n<!-- spoiler -->\n<!-- spoiler -->\nPUB118 %% SECRET119\n````\n",
-   "crlf": "SECRET116 --> PUB117\n  ```\n<!-- spoiler -->\n<!-- spoiler -->\nPUB118 %% SECRET119\n````\n",
-   "cut": "SECRET116 --> PUB117\n  ```\n<!-- spoiler -->\n<!-- spoiler -->\nPUB118 %% SECRET119\n````\n"
-  }
- },
- {
-  "name": "random 50",
-  "md": "SECRET120 --> PUB121\n## PUB122\n> ```\n- ```\n",
-  "main": {
-   "safe": "SECRET120 --> PUB121\n## PUB122\n> ```\n- ```\n",
-   "crlf": "SECRET120 --> PUB121\n## PUB122\n> ```\n- ```\n",
-   "cut": "SECRET120 --> PUB121\n## PUB122\n> ```\n- ```\n"
-  }
- },
- {
-  "name": "random 51",
-  "md": "<!-- spoiler -->\n````\n- ```\n",
-  "main": {
-   "safe": "",
-   "crlf": "",
-   "cut": "\n\n\n"
-  }
- },
- {
-  "name": "random 52",
-  "md": "```\n<!-- /spoiler -->\n> SECRET123\n%% SECRET124 %%\n",
-  "main": {
-   "safe": "```\n<!-- /spoiler -->\n> SECRET123\n%% SECRET124 %%\n",
-   "crlf": "```\n<!-- /spoiler -->\n> SECRET123\n%% SECRET124 %%\n",
-   "cut": "```\n<!-- /spoiler -->\n> SECRET123\n%% SECRET124 %%\n"
-  }
- },
- {
-  "name": "random 53",
-  "md": "  ```\n````\n````\ndv.p(\"```\") SECRET125\n``` a`b\n%%\n<!--\n",
-  "main": {
-   "safe": "  ```\n````\n````\ndv.p(\"```\") SECRET125\n``` a`b\n%%\n",
-   "crlf": "  ```\n````\n````\ndv.p(\"```\") SECRET125\n``` a`b\n%%\n",
-   "cut": "  ```\n````\n````\ndv.p(\"```\") SECRET125\n``` a`b\n%%\n\n"
-  }
- },
- {
-  "name": "random 54",
-  "md": "-->\n    ```\n<!-- SECRET126 -->\n````\n<!--\nPUB127\n<!-- /spoiler -->\n<!-- /spoiler -->\n<!-- gm-only -->\n````\n",
-  "main": {
-   "safe": "-->\n    ```\n<!-- SECRET126 -->\n````\n````\n",
-   "crlf": "-->\n    ```\n<!-- SECRET126 -->\n````\n````\n",
-   "cut": "-->\n    ```\n<!-- SECRET126 -->\n````\n\n\n\n\n\n````\n"
-  }
- },
- {
-  "name": "random 55",
-  "md": "<!-- spoiler -->\n> [!gm]\n",
-  "main": {
-   "safe": "",
-   "crlf": "",
-   "cut": "\n\n"
-  }
- },
- {
-  "name": "random 56",
-  "md": "`````\n> [!gm]\nSECRET128 --> PUB129\n<!-- /gm-only -->\n```dataviewjs\nPUB130 %% SECRET131\n%%\n<!--\n``` a`b\n",
-  "main": {
-   "safe": "`````\n> [!gm]\nSECRET128 --> PUB129\n<!-- /gm-only -->\n a`b\n",
-   "crlf": "`````\n> [!gm]\nSECRET128 --> PUB129\n<!-- /gm-only -->\n a`b\n",
-   "cut": "`````\n> [!gm]\nSECRET128 --> PUB129\n<!-- /gm-only -->\n\n\n\n\n a`b\n"
-  }
- },
- {
-  "name": "random 57",
-  "md": "    ```\n  ```\n```\n## PUB132\nPUB133 %% SECRET134\n````dataview\n## GM Notes\ndv.p(\"```\") SECRET135\n",
-  "main": {
-   "safe": "    ```\n  ```\n```\n## PUB132\nPUB133 ",
-   "crlf": "    ```\n  ```\n```\n## PUB132\nPUB133 ",
-   "cut": "    ```\n  ```\n```\n## PUB132\nPUB133 \n\n\n\n"
-  }
- },
- {
-  "name": "random 58",
-  "md": "> [!gm]\n<!-- gm-only -->\ndv.p(\"```\") SECRET136\nPUB137 <!-- SECRET138\n````\n> [!gm]\n%%\n\n",
+  "md": "<!--\n- ```\n```js\ndv.p(\"```\") SECRET73\n```\n<!-- spoiler -->\n````dataview\n<!-- spoiler -->\n",
   "main": {
    "safe": "",
    "crlf": "",
@@ -4383,305 +2957,557 @@
   }
  },
  {
-  "name": "random 59",
-  "md": "```dataview\n## GM Notes\n<!-- spoiler -->\n`````\n> PUB139\n",
+  "name": "random 31",
+  "md": "> SECRET74\ndv.p(\"```\") SECRET75\ndv.p(\"```\") SECRET76\nPUB77\n%%\n~~~dataview\n<!-- /gm-only -->\n",
   "main": {
-   "safe": "``\n> PUB139\n",
-   "crlf": "``\n> PUB139\n",
-   "cut": "\n\n\n``\n> PUB139\n"
+   "safe": "> SECRET74\ndv.p(\"```\") SECRET75\ndv.p(\"```\") SECRET76\nPUB77",
+   "crlf": "> SECRET74\ndv.p(\"```\") SECRET75\ndv.p(\"```\") SECRET76\nPUB77",
+   "cut": "> SECRET74\ndv.p(\"```\") SECRET75\ndv.p(\"```\") SECRET76\nPUB77\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 32",
+  "md": "<!-- /gm-only -->\n%%\n~~~dataview\n## GM Notes\n<!-- /spoiler -->\ndv.p(\"```\") SECRET78\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 33",
+  "md": "~~~dataview\n> ```\nPUB79\nPUB80 %% SECRET81\n> PUB82\n",
+  "main": {
+   "safe": "~~~dataview\n> ```\nPUB79\nPUB80 %% SECRET81\n> PUB82\n",
+   "crlf": "~~~dataview\n> ```\nPUB79\nPUB80 %% SECRET81\n> PUB82\n",
+   "cut": "~~~dataview\n> ```\nPUB79\nPUB80 %% SECRET81\n> PUB82\n"
+  }
+ },
+ {
+  "name": "random 34",
+  "md": "<!-- /gm-only -->\n> PUB83\n> ```\n> [!gm]\nconst literal = `%%`;\n",
+  "main": {
+   "safe": "> PUB83\n> ```\nconst literal = `%%`;\n",
+   "crlf": "> PUB83\n> ```\nconst literal = `%%`;\n",
+   "cut": "\n> PUB83\n> ```\n\nconst literal = `%%`;\n"
+  }
+ },
+ {
+  "name": "random 35",
+  "md": "-->\n````dataview\n",
+  "main": {
+   "safe": "-->\n````dataview\n",
+   "crlf": "-->\n````dataview\n",
+   "cut": "-->\n````dataview\n"
+  }
+ },
+ {
+  "name": "random 36",
+  "md": "~~~\n`````\n~~~dataview\nPUB84 %% SECRET85\n## PUB86\n<!-- gm-only -->\ndv.p(`%%`) SECRET87\n<!-- /spoiler -->\n// %% SECRET88\n",
+  "main": {
+   "safe": "~~~\n`````\n~~~dataview\nPUB84 %% SECRET85\n## PUB86\ndv.p(`%%`) SECRET87\n// %% SECRET88\n",
+   "crlf": "~~~\n`````\n~~~dataview\nPUB84 %% SECRET85\n## PUB86\ndv.p(`%%`) SECRET87\n// %% SECRET88\n",
+   "cut": "~~~\n`````\n~~~dataview\nPUB84 %% SECRET85\n## PUB86\n\ndv.p(`%%`) SECRET87\n\n// %% SECRET88\n"
+  }
+ },
+ {
+  "name": "random 37",
+  "md": "<!-- SECRET89 -->\nPUB90\n-->\ndv.p(`%%`) SECRET91\nPUB92\n",
+  "main": {
+   "safe": "PUB90\n-->\ndv.p(`%%`) SECRET91\nPUB92\n",
+   "crlf": "PUB90\n-->\ndv.p(`%%`) SECRET91\nPUB92\n",
+   "cut": "\nPUB90\n-->\ndv.p(`%%`) SECRET91\nPUB92\n"
+  }
+ },
+ {
+  "name": "random 38",
+  "md": "> ```\n```dataviewjs\n```dataview\n-->\n%%\n",
+  "main": {
+   "safe": "> ```\ndataview\n-->",
+   "crlf": "> ```\ndataview\n-->",
+   "cut": "> ```\n\ndataview\n-->\n\n"
+  }
+ },
+ {
+  "name": "random 39",
+  "md": "```dataviewjs\n## PUB93\nPUB94 %% SECRET95\n~~~\nPUB96\n",
+  "main": {
+   "safe": "```dataviewjs\n## PUB93\nPUB94 %% SECRET95\n~~~\nPUB96\n",
+   "crlf": "```dataviewjs\n## PUB93\nPUB94 %% SECRET95\n~~~\nPUB96\n",
+   "cut": "```dataviewjs\n## PUB93\nPUB94 %% SECRET95\n~~~\nPUB96\n"
+  }
+ },
+ {
+  "name": "random 40",
+  "md": "> [!gm]\n> [!gm]\nPUB97 <!-- SECRET98\n// %% SECRET99\n",
+  "main": {
+   "safe": "PUB97 \n",
+   "crlf": "PUB97 \n",
+   "cut": "\n\nPUB97 \n\n"
+  }
+ },
+ {
+  "name": "random 41",
+  "md": "PUB100\ndv.p(`%%`) SECRET101\nconst literal = `%%`;\ndv.p(\"```\") SECRET102\n~~~\n~~~\n## GM Notes\n",
+  "main": {
+   "safe": "PUB100\ndv.p(`%%`) SECRET101\nconst literal = `%%`;\ndv.p(\"```\") SECRET102\n~~~\n~~~",
+   "crlf": "PUB100\ndv.p(`%%`) SECRET101\nconst literal = `%%`;\ndv.p(\"```\") SECRET102\n~~~\n~~~\n## GM Notes\n",
+   "cut": "PUB100\ndv.p(`%%`) SECRET101\nconst literal = `%%`;\ndv.p(\"```\") SECRET102\n~~~\n~~~\n## GM Notes\n"
+  }
+ },
+ {
+  "name": "random 42",
+  "md": "PUB103\n  ```\n  ```\n<!-- spoiler -->\n`````\n",
+  "main": {
+   "safe": "PUB103\n  ```\n  ```\n",
+   "crlf": "PUB103\n  ```\n  ```\n",
+   "cut": "PUB103\n  ```\n  ```\n\n\n"
+  }
+ },
+ {
+  "name": "random 43",
+  "md": "> SECRET104\n````\n## GM Notes\n    ```\n<!--\n````dataview\n\n> [!gm]\n```dataview\nconst literal = `%%`;\n",
+  "main": {
+   "safe": "> SECRET104\n````",
+   "crlf": "> SECRET104\n````\n## GM Notes\n    ```\n",
+   "cut": "> SECRET104\n````\n## GM Notes\n    ```\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 44",
+  "md": "PUB105\n````\n~~~dataview\n```js\n<!-- spoiler -->\n> SECRET106\nPUB107 %% SECRET108\n````dataview\n",
+  "main": {
+   "safe": "PUB105\n````\n~~~dataview\n```js\n> SECRET106\nPUB107 %% SECRET108\n````dataview\n",
+   "crlf": "PUB105\n````\n~~~dataview\n```js\n> SECRET106\nPUB107 %% SECRET108\n````dataview\n",
+   "cut": "PUB105\n````\n~~~dataview\n```js\n\n> SECRET106\nPUB107 %% SECRET108\n````dataview\n"
+  }
+ },
+ {
+  "name": "random 45",
+  "md": "<!-- /spoiler -->\ndv.p(\"```\") SECRET109\ndv.p(\"```\") SECRET110\n// %% SECRET111\n```dataview\n```js\n> ```\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET109\ndv.p(\"```\") SECRET110\n// ",
+   "crlf": "dv.p(\"```\") SECRET109\ndv.p(\"```\") SECRET110\n// ",
+   "cut": "\ndv.p(\"```\") SECRET109\ndv.p(\"```\") SECRET110\n// \n\n\n\n"
+  }
+ },
+ {
+  "name": "random 46",
+  "md": "> [!gm]\ndv.p(\"```\") SECRET112\n<!-- SECRET113 -->\n<!-- SECRET114 -->\n\n- ```\n  ```\n> SECRET115\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET112\n\n- ```\n  ```\n> SECRET115\n",
+   "crlf": "dv.p(\"```\") SECRET112\n\n- ```\n  ```\n> SECRET115\n",
+   "cut": "\ndv.p(\"```\") SECRET112\n\n\n\n- ```\n  ```\n> SECRET115\n"
+  }
+ },
+ {
+  "name": "random 47",
+  "md": "<!-- /spoiler -->\n%%\ndv.p(\"```\") SECRET116\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n"
+  }
+ },
+ {
+  "name": "random 48",
+  "md": "<!-- /gm-only -->\n```dataview\n## GM Notes\n> ```\n> ```\n> PUB117\n```\n",
+  "main": {
+   "safe": "\n> ```\n> PUB117\n```\n",
+   "crlf": "\n> ```\n> PUB117\n```\n",
+   "cut": "\n\n\n\n> ```\n> PUB117\n```\n"
+  }
+ },
+ {
+  "name": "random 49",
+  "md": "<!-- /gm-only -->\n> ```\nconst literal = `%%`;\nconst literal = `%%`;\nPUB118 %% SECRET119\n````\n",
+  "main": {
+   "safe": "> ```\nconst literal = `%%`;\nconst literal = `%%`;\nPUB118 ",
+   "crlf": "> ```\nconst literal = `%%`;\nconst literal = `%%`;\nPUB118 ",
+   "cut": "\n> ```\nconst literal = `%%`;\nconst literal = `%%`;\nPUB118 \n\n"
+  }
+ },
+ {
+  "name": "random 50",
+  "md": "<!-- /gm-only -->\n## GM Notes\n- ```\n`````\n",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\n- ```\n`````\n",
+   "cut": "\n## GM Notes\n- ```\n`````\n"
+  }
+ },
+ {
+  "name": "random 51",
+  "md": "const literal = `%%`;\n~~~\n`````\n",
+  "main": {
+   "safe": "const literal = `%%`;\n~~~\n`````\n",
+   "crlf": "const literal = `%%`;\n~~~\n`````\n",
+   "cut": "const literal = `%%`;\n~~~\n`````\n"
+  }
+ },
+ {
+  "name": "random 52",
+  "md": "```\n// %% SECRET120\n> [!gm]\n%%\n",
+  "main": {
+   "safe": "```\n// %% SECRET120\n> [!gm]\n%%\n",
+   "crlf": "```\n// %% SECRET120\n> [!gm]\n%%\n",
+   "cut": "```\n// %% SECRET120\n> [!gm]\n%%\n"
+  }
+ },
+ {
+  "name": "random 53",
+  "md": "> ```\n````\n````\ndv.p(\"```\") SECRET121\n``` a`b\ndv.p(`%%`) SECRET122\n-->\n",
+  "main": {
+   "safe": "> ```\n````\n````\ndv.p(\"```\") SECRET121\n``` a`b\ndv.p(`%%`) SECRET122\n-->\n",
+   "crlf": "> ```\n````\n````\ndv.p(\"```\") SECRET121\n``` a`b\ndv.p(`%%`) SECRET122\n-->\n",
+   "cut": "> ```\n````\n````\ndv.p(\"```\") SECRET121\n``` a`b\ndv.p(`%%`) SECRET122\n-->\n"
+  }
+ },
+ {
+  "name": "random 54",
+  "md": "<!-- SECRET123 -->\n    ```\nPUB124 <!-- SECRET125\n````\n-->\nPUB126\n// %% SECRET127\n// %% SECRET128\n<!-- spoiler -->\n````\n",
+  "main": {
+   "safe": "    ```\nPUB124 <!-- SECRET125\n````\n-->\nPUB126\n// %% SECRET127\n// %% SECRET128\n````\n",
+   "crlf": "    ```\nPUB124 <!-- SECRET125\n````\n-->\nPUB126\n// %% SECRET127\n// %% SECRET128\n````\n",
+   "cut": "\n    ```\nPUB124 <!-- SECRET125\n````\n-->\nPUB126\n// %% SECRET127\n// %% SECRET128\n\n````\n"
+  }
+ },
+ {
+  "name": "random 55",
+  "md": "const literal = `%%`;\n> [!gm]\n",
+  "main": {
+   "safe": "const literal = `%%`;",
+   "crlf": "const literal = `%%`;",
+   "cut": "const literal = `%%`;\n\n"
+  }
+ },
+ {
+  "name": "random 56",
+  "md": "<!--\n> [!gm]\n<!-- gm-only -->\n<!-- /spoiler -->\n```dataviewjs\n%% SECRET129 %%\ndv.p(`%%`) SECRET130\n-->\n``` a`b\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 57",
+  "md": "  ```\n> ```\n```\n## PUB131\n%% SECRET132 %%\n    ```\n## GM Notes\ndv.p(\"```\") SECRET133\n",
+  "main": {
+   "safe": "  ```\n> ```\n```\n## PUB131\n    ```",
+   "crlf": "  ```\n> ```\n```\n## PUB131\n    ```\n## GM Notes\ndv.p(\"```\") SECRET133\n",
+   "cut": "  ```\n> ```\n```\n## PUB131\n\n    ```\n## GM Notes\ndv.p(\"```\") SECRET133\n"
+  }
+ },
+ {
+  "name": "random 58",
+  "md": "PUB134 %% SECRET135\n<!-- /gm-only -->\ndv.p(\"```\") SECRET136\nSECRET137 --> PUB138\n````\nPUB139 %% SECRET140\ndv.p(`%%`) SECRET141\n\n",
+  "main": {
+   "safe": "PUB134 \n SECRET140\ndv.p(`%%`) SECRET141\n\n",
+   "crlf": "PUB134 \n SECRET140\ndv.p(`%%`) SECRET141\n\n",
+   "cut": "PUB134 \n\n\n\n\n SECRET140\ndv.p(`%%`) SECRET141\n\n"
+  }
+ },
+ {
+  "name": "random 59",
+  "md": "```dataviewjs\n## GM Notes\nconst literal = `%%`;\n<!--\n> PUB142\n",
+  "main": {
+   "safe": "```dataviewjs",
+   "crlf": "```dataviewjs\n## GM Notes\nconst literal = `%%`;\n<!--\n> PUB142\n",
+   "cut": "```dataviewjs\n## GM Notes\nconst literal = `%%`;\n<!--\n> PUB142\n"
   }
  },
  {
   "name": "random 60",
-  "md": "~~~dataview\n```js\n## GM Notes\n",
+  "md": "~~~dataview\n``` a`b\n\n",
   "main": {
-   "safe": "~~~dataview\n```js",
-   "crlf": "~~~dataview\n```js\n## GM Notes\n",
-   "cut": "~~~dataview\n```js\n## GM Notes\n"
+   "safe": "~~~dataview\n``` a`b\n\n",
+   "crlf": "~~~dataview\n``` a`b\n\n",
+   "cut": "~~~dataview\n``` a`b\n\n"
   }
  },
  {
   "name": "random 61",
-  "md": "`````\n> ```\n%%\n\n``` a`b\n> [!gm]\n%%\n<!-- /gm-only -->\n",
+  "md": "<!--\n- ```\ndv.p(`%%`) SECRET143\n\n``` a`b\nPUB144 %% SECRET145\ndv.p(`%%`) SECRET146\n<!-- /spoiler -->\n",
   "main": {
-   "safe": "`````\n> ```\n%%\n\n``` a`b\n%%\n",
-   "crlf": "`````\n> ```\n%%\n\n``` a`b\n%%\n",
-   "cut": "`````\n> ```\n%%\n\n``` a`b\n\n%%\n\n"
+   "safe": "\n",
+   "crlf": "\n",
+   "cut": "\n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 62",
-  "md": "```dataviewjs\n> ```\n```js\n- ```\n```dataview\n```\nPUB140\n```dataviewjs\n",
+  "md": "```dataviewjs\n- ```\n``` a`b\n<!--\n```dataviewjs\n```\nPUB147\n~~~dataview\n",
   "main": {
-   "safe": "\n```js\n- ```\n\nPUB140\n```dataviewjs\n",
-   "crlf": "\n```js\n- ```\n\nPUB140\n```dataviewjs\n",
-   "cut": "\n\n```js\n- ```\n\n\nPUB140\n```dataviewjs\n"
+   "safe": "\n``` a`b\n<!--\n\nPUB147\n~~~dataview\n",
+   "crlf": "\n``` a`b\n<!--\n\nPUB147\n~~~dataview\n",
+   "cut": "\n\n``` a`b\n<!--\n\n\nPUB147\n~~~dataview\n"
   }
  },
  {
   "name": "random 63",
-  "md": "## PUB141\n<!--\nPUB142 <!-- SECRET143\nPUB144 %% SECRET145\n## GM Notes\n> PUB146\n<!--\n````dataview\n```dataview\nPUB147 %% SECRET148\n",
+  "md": "## PUB148\n-->\n<!-- gm-only -->\n%% SECRET149 %%\n## GM Notes\n> SECRET150\n<!-- SECRET151 -->\n    ```\n```dataviewjs\nPUB152 %% SECRET153\n",
   "main": {
-   "safe": "## PUB141",
-   "crlf": "## PUB141\n",
-   "cut": "## PUB141\n\n\n\n\n\n\n\n\n\n"
+   "safe": "## PUB148\n-->\n",
+   "crlf": "## PUB148\n-->\n",
+   "cut": "## PUB148\n-->\n\n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 64",
-  "md": "dv.p(\"```\") SECRET149\nPUB150 %% SECRET151\n<!-- /spoiler -->\n```dataview\n-->\n## GM Notes\nPUB152 %% SECRET153\n<!--\n> [!gm]\n",
+  "md": "dv.p(\"```\") SECRET154\n%% SECRET155 %%\n// %% SECRET156\n```dataview\nPUB157 <!-- SECRET158\n\n%% SECRET159 %%\n-->\n> [!gm]\n",
   "main": {
-   "safe": "dv.p(\"```\") SECRET149\nPUB150 \n SECRET153\n<!--",
-   "crlf": "dv.p(\"```\") SECRET149\nPUB150 \n SECRET153\n<!--",
-   "cut": "dv.p(\"```\") SECRET149\nPUB150 \n\n\n\n\n SECRET153\n<!--\n\n"
+   "safe": "dv.p(\"```\") SECRET154\n// \n SECRET159 ",
+   "crlf": "dv.p(\"```\") SECRET154\n// \n SECRET159 ",
+   "cut": "dv.p(\"```\") SECRET154\n\n// \n\n\n\n SECRET159 \n\n\n"
   }
  },
  {
   "name": "random 65",
-  "md": "~~~dataview\n<!-- /gm-only -->\nPUB154\nPUB155\n<!--\n",
+  "md": "````dataview\n<!-- /spoiler -->\n> PUB160\nPUB161\n<!-- SECRET162 -->\n",
   "main": {
-   "safe": "~~~dataview\n<!-- /gm-only -->\nPUB154\nPUB155\n<!--\n",
-   "crlf": "~~~dataview\n<!-- /gm-only -->\nPUB154\nPUB155\n<!--\n",
-   "cut": "~~~dataview\n<!-- /gm-only -->\nPUB154\nPUB155\n<!--\n"
+   "safe": "````dataview\n<!-- /spoiler -->\n> PUB160\nPUB161\n<!-- SECRET162 -->\n",
+   "crlf": "````dataview\n<!-- /spoiler -->\n> PUB160\nPUB161\n<!-- SECRET162 -->\n",
+   "cut": "````dataview\n<!-- /spoiler -->\n> PUB160\nPUB161\n<!-- SECRET162 -->\n"
   }
  },
  {
   "name": "random 66",
-  "md": "    ```\n```dataview\n",
+  "md": "  ```\n```dataview\n",
   "main": {
-   "safe": "    ```\n```dataview\n",
-   "crlf": "    ```\n```dataview\n",
-   "cut": "    ```\n```dataview\n"
+   "safe": "  ```\n```dataview\n",
+   "crlf": "  ```\n```dataview\n",
+   "cut": "  ```\n```dataview\n"
   }
  },
  {
   "name": "random 67",
-  "md": "## GM Notes\n> PUB156\n~~~\n",
+  "md": "## GM Notes\n> PUB163\n~~~\n",
   "main": {
    "safe": "",
-   "crlf": "## GM Notes\n> PUB156\n~~~\n",
-   "cut": "## GM Notes\n> PUB156\n~~~\n"
+   "crlf": "## GM Notes\n> PUB163\n~~~\n",
+   "cut": "## GM Notes\n> PUB163\n~~~\n"
   }
  },
  {
   "name": "random 68",
-  "md": "```js\ndv.p(\"```\") SECRET157\nPUB158\n",
+  "md": "```js\ndv.p(\"```\") SECRET164\n> PUB165\n",
   "main": {
-   "safe": "```js\ndv.p(\"```\") SECRET157\nPUB158\n",
-   "crlf": "```js\ndv.p(\"```\") SECRET157\nPUB158\n",
-   "cut": "```js\ndv.p(\"```\") SECRET157\nPUB158\n"
+   "safe": "```js\ndv.p(\"```\") SECRET164\n> PUB165\n",
+   "crlf": "```js\ndv.p(\"```\") SECRET164\n> PUB165\n",
+   "cut": "```js\ndv.p(\"```\") SECRET164\n> PUB165\n"
   }
  },
  {
   "name": "random 69",
-  "md": "    ```\n```js\n",
+  "md": "  ```\n```js\n",
   "main": {
-   "safe": "    ```\n```js\n",
-   "crlf": "    ```\n```js\n",
-   "cut": "    ```\n```js\n"
+   "safe": "  ```\n```js\n",
+   "crlf": "  ```\n```js\n",
+   "cut": "  ```\n```js\n"
   }
  },
  {
   "name": "random 70",
-  "md": "~~~dataview\n## PUB159\n\n````dataview\n    ```\n",
+  "md": "````dataview\n## GM Notes\nPUB166\n    ```\n  ```\n",
   "main": {
-   "safe": "~~~dataview\n## PUB159\n\n`\n",
-   "crlf": "~~~dataview\n## PUB159\n\n`\n",
-   "cut": "~~~dataview\n## PUB159\n\n`\n\n"
+   "safe": "`\n  ```\n",
+   "crlf": "`\n  ```\n",
+   "cut": "`\n\n\n\n  ```\n"
   }
  },
  {
   "name": "random 71",
-  "md": "<!-- /spoiler -->\n  ```\n<!-- SECRET160 -->\n%% SECRET161 %%\n<!-- /spoiler -->\n## GM Notes\n> PUB162\n- ```\n```dataviewjs\n",
+  "md": "// %% SECRET167\n> ```\nSECRET168 --> PUB169\n%%\n// %% SECRET170\n\n> SECRET171\n<!--\n~~~dataview\n",
   "main": {
-   "safe": "  ```\n<!-- SECRET160 -->\n%% SECRET161 %%\n<!-- /spoiler -->",
-   "crlf": "  ```\n<!-- SECRET160 -->\n%% SECRET161 %%\n<!-- /spoiler -->\n## GM Notes\n> PUB162\n- ```\n```dataviewjs\n",
-   "cut": "\n  ```\n<!-- SECRET160 -->\n%% SECRET161 %%\n<!-- /spoiler -->\n## GM Notes\n> PUB162\n- ```\n```dataviewjs\n"
+   "safe": "// \n// ",
+   "crlf": "// \n// ",
+   "cut": "// \n\n\n\n// \n\n\n\n\n"
   }
  },
  {
   "name": "random 72",
-  "md": "> SECRET163\n```dataview\n\n\n``` a`b\n    ```\ndv.p(\"```\") SECRET164\n~~~\n<!-- SECRET165 -->\n",
+  "md": "> [!gm]\n```dataviewjs\n\n\n``` a`b\n  ```\ndv.p(\"```\") SECRET172\n~~~\nPUB173 <!-- SECRET174\n",
   "main": {
-   "safe": "> SECRET163\n a`b\n    ```\ndv.p(\"```\") SECRET164\n~~~\n<!-- SECRET165 -->\n",
-   "crlf": "> SECRET163\n a`b\n    ```\ndv.p(\"```\") SECRET164\n~~~\n<!-- SECRET165 -->\n",
-   "cut": "> SECRET163\n\n\n\n a`b\n    ```\ndv.p(\"```\") SECRET164\n~~~\n<!-- SECRET165 -->\n"
+   "safe": " a`b\n  ```\ndv.p(\"```\") SECRET172\n~~~\nPUB173 <!-- SECRET174\n",
+   "crlf": " a`b\n  ```\ndv.p(\"```\") SECRET172\n~~~\nPUB173 <!-- SECRET174\n",
+   "cut": "\n\n\n\n a`b\n  ```\ndv.p(\"```\") SECRET172\n~~~\nPUB173 <!-- SECRET174\n"
   }
  },
  {
   "name": "random 73",
-  "md": "## GM Notes\n\n``` a`b\n",
+  "md": "\n\n``` a`b\n",
   "main": {
-   "safe": "",
-   "crlf": "## GM Notes\n\n``` a`b\n",
-   "cut": "## GM Notes\n\n``` a`b\n"
+   "safe": "\n\n``` a`b\n",
+   "crlf": "\n\n``` a`b\n",
+   "cut": "\n\n``` a`b\n"
   }
  },
  {
   "name": "random 74",
-  "md": "## GM Notes\nPUB166 %% SECRET167\n````dataview\n  ```\n> PUB168\n~~~\n",
+  "md": "\n%% SECRET175 %%\n    ```\n> ```\n> SECRET176\n~~~\n",
   "main": {
-   "safe": "",
-   "crlf": "## GM Notes\nPUB166 ",
-   "cut": "## GM Notes\nPUB166 \n\n\n\n\n"
+   "safe": "\n    ```\n> ```\n> SECRET176\n~~~\n",
+   "crlf": "\n    ```\n> ```\n> SECRET176\n~~~\n",
+   "cut": "\n\n    ```\n> ```\n> SECRET176\n~~~\n"
   }
  },
  {
   "name": "random 75",
-  "md": "````\n%% SECRET169 %%\nSECRET170 --> PUB171\n<!-- spoiler -->\n%% SECRET172 %%\n\nSECRET173 --> PUB174\n## GM Notes\n",
+  "md": "````\n%%\n<!-- gm-only -->\nconst literal = `%%`;\n%%\nPUB177\n<!-- /gm-only -->\n## GM Notes\n",
   "main": {
-   "safe": "````\n%% SECRET169 %%\nSECRET170 --> PUB171\n<!-- spoiler -->\n%% SECRET172 %%\n\nSECRET173 --> PUB174",
-   "crlf": "````\n%% SECRET169 %%\nSECRET170 --> PUB171\n<!-- spoiler -->\n%% SECRET172 %%\n\nSECRET173 --> PUB174\n## GM Notes\n",
-   "cut": "````\n%% SECRET169 %%\nSECRET170 --> PUB171\n<!-- spoiler -->\n%% SECRET172 %%\n\nSECRET173 --> PUB174\n## GM Notes\n"
+   "safe": "````\n%%\n<!-- gm-only -->\nconst literal = `%%`;\n%%\nPUB177\n<!-- /gm-only -->",
+   "crlf": "````\n%%\n<!-- gm-only -->\nconst literal = `%%`;\n%%\nPUB177\n<!-- /gm-only -->\n## GM Notes\n",
+   "cut": "````\n%%\n<!-- gm-only -->\nconst literal = `%%`;\n%%\nPUB177\n<!-- /gm-only -->\n## GM Notes\n"
   }
  },
  {
   "name": "random 76",
-  "md": "%% SECRET175 %%\n- ```\n",
+  "md": "%%\n`````\n",
   "main": {
-   "safe": "- ```\n",
-   "crlf": "- ```\n",
-   "cut": "\n- ```\n"
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n"
   }
  },
  {
   "name": "random 77",
-  "md": "PUB176 <!-- SECRET177\nPUB178 <!-- SECRET179\n````dataview\n<!--\n  ```\nSECRET180 --> PUB181\n",
+  "md": "SECRET178 --> PUB179\n<!-- gm-only -->\n````dataview\n<!-- SECRET180 -->\n> ```\n<!-- gm-only -->\n",
   "main": {
-   "safe": "PUB176 \n PUB181\n",
-   "crlf": "PUB176 \n PUB181\n",
-   "cut": "PUB176 \n\n\n\n\n PUB181\n"
+   "safe": "SECRET178 --> PUB179\n",
+   "crlf": "SECRET178 --> PUB179\n",
+   "cut": "SECRET178 --> PUB179\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 78",
-  "md": "PUB182\n``` a`b\n<!-- /spoiler -->\n``` a`b\n<!-- gm-only -->\n%% SECRET183 %%\n",
+  "md": "PUB181\n``` a`b\n// %% SECRET182\n```dataview\n<!-- spoiler -->\n%%\n",
   "main": {
-   "safe": "PUB182\n``` a`b\n``` a`b\n",
-   "crlf": "PUB182\n``` a`b\n``` a`b\n",
-   "cut": "PUB182\n``` a`b\n\n``` a`b\n\n\n"
+   "safe": "PUB181\n``` a`b\n// \n",
+   "crlf": "PUB181\n``` a`b\n// \n",
+   "cut": "PUB181\n``` a`b\n// \n\n\n\n"
   }
  },
  {
   "name": "random 79",
-  "md": "```dataviewjs\n<!-- /spoiler -->\n- ```\n\n> SECRET184\n`````\n    ```\n<!-- gm-only -->\n",
+  "md": "~~~dataview\n// %% SECRET183\n`````\n\n> SECRET184\n<!--\n  ```\n<!-- spoiler -->\n",
   "main": {
-   "safe": "\n\n> SECRET184\n`````\n    ```\n",
-   "crlf": "\n\n> SECRET184\n`````\n    ```\n",
-   "cut": "\n\n\n\n> SECRET184\n`````\n    ```\n\n"
+   "safe": "~~~dataview\n// %% SECRET183\n`````\n\n> SECRET184\n<!--\n  ```\n<!-- spoiler -->\n",
+   "crlf": "~~~dataview\n// %% SECRET183\n`````\n\n> SECRET184\n<!--\n  ```\n<!-- spoiler -->\n",
+   "cut": "~~~dataview\n// %% SECRET183\n`````\n\n> SECRET184\n<!--\n  ```\n<!-- spoiler -->\n"
   }
  },
  {
   "name": "random 80",
-  "md": "```dataview\n<!-- spoiler -->\n## PUB185\n-->\n```dataview\n```js\nPUB186\nPUB187 %% SECRET188\n",
+  "md": "```dataviewjs\nconst literal = `%%`;\n## PUB185\n<!-- SECRET186 -->\n```dataviewjs\n``` a`b\nPUB187\n%% SECRET188 %%\n",
   "main": {
-   "safe": "dataview\n```js\nPUB186\nPUB187 %% SECRET188\n",
-   "crlf": "dataview\n```js\nPUB186\nPUB187 %% SECRET188\n",
-   "cut": "\n\n\n\ndataview\n```js\nPUB186\nPUB187 %% SECRET188\n"
+   "safe": "dataviewjs\n``` a`b\nPUB187\n",
+   "crlf": "dataviewjs\n``` a`b\nPUB187\n",
+   "cut": "\n\n\n\ndataviewjs\n``` a`b\nPUB187\n\n"
   }
  },
  {
   "name": "random 81",
-  "md": "~~~dataview\n<!-- spoiler -->\nPUB189\n`````\n",
+  "md": "````dataview\nconst literal = `%%`;\nPUB189\n<!--\n",
   "main": {
-   "safe": "~~~dataview\n<!-- spoiler -->\nPUB189\n`````\n",
-   "crlf": "~~~dataview\n<!-- spoiler -->\nPUB189\n`````\n",
-   "cut": "~~~dataview\n<!-- spoiler -->\nPUB189\n`````\n"
+   "safe": "````dataview\nconst literal = `%%`;\nPUB189\n<!--\n",
+   "crlf": "````dataview\nconst literal = `%%`;\nPUB189\n<!--\n",
+   "cut": "````dataview\nconst literal = `%%`;\nPUB189\n<!--\n"
   }
  },
  {
   "name": "random 82",
-  "md": "```js\n> ```\n",
+  "md": "```js\n- ```\n",
   "main": {
-   "safe": "```js\n> ```\n",
-   "crlf": "```js\n> ```\n",
-   "cut": "```js\n> ```\n"
+   "safe": "```js\n- ```\n",
+   "crlf": "```js\n- ```\n",
+   "cut": "```js\n- ```\n"
   }
  },
  {
   "name": "random 83",
-  "md": "````\n- ```\nPUB190\n<!-- SECRET191 -->\n",
+  "md": "````\n`````\nPUB190\nPUB191 <!-- SECRET192\n",
   "main": {
-   "safe": "````\n- ```\nPUB190\n<!-- SECRET191 -->\n",
-   "crlf": "````\n- ```\nPUB190\n<!-- SECRET191 -->\n",
-   "cut": "````\n- ```\nPUB190\n<!-- SECRET191 -->\n"
+   "safe": "````\n`````\nPUB190\nPUB191 \n",
+   "crlf": "````\n`````\nPUB190\nPUB191 \n",
+   "cut": "````\n`````\nPUB190\nPUB191 \n"
   }
  },
  {
   "name": "random 84",
-  "md": "````\nSECRET192 --> PUB193\n````\n~~~\n````dataview\n\n````dataview\n    ```\n<!-- /spoiler -->\n",
+  "md": "````\n<!-- gm-only -->\n````\n```js\n    ```\n\n    ```\n  ```\n// %% SECRET193\n",
   "main": {
-   "safe": "````\nSECRET192 --> PUB193\n````\n~~~\n``dataview\n    ```\n<!-- /spoiler -->\n",
-   "crlf": "````\nSECRET192 --> PUB193\n````\n~~~\n``dataview\n    ```\n<!-- /spoiler -->\n",
-   "cut": "````\nSECRET192 --> PUB193\n````\n~~~\n``dataview\n\n\n    ```\n<!-- /spoiler -->\n"
+   "safe": "````\n<!-- gm-only -->\n````\n```js\n    ```\n\n    ```\n  ```\n// ",
+   "crlf": "````\n<!-- gm-only -->\n````\n```js\n    ```\n\n    ```\n  ```\n// ",
+   "cut": "````\n<!-- gm-only -->\n````\n```js\n    ```\n\n    ```\n  ```\n// \n"
   }
  },
  {
   "name": "random 85",
-  "md": "## GM Notes\n```dataview\n%%\n<!-- spoiler -->\n<!-- /spoiler -->\n<!-- SECRET194 -->\nPUB195\n````\nPUB196\n> SECRET197\n",
+  "md": "## GM Notes\n```dataview\ndv.p(`%%`) SECRET194\nconst literal = `%%`;\n// %% SECRET195\nSECRET196 --> PUB197\nPUB198\n````\nPUB199\n> [!gm]\n",
   "main": {
    "safe": "",
-   "crlf": "## GM Notes\n`\nPUB196\n> SECRET197\n",
-   "cut": "## GM Notes\n\n\n\n\n\n\n`\nPUB196\n> SECRET197\n"
+   "crlf": "## GM Notes\n`\nPUB199",
+   "cut": "## GM Notes\n\n\n\n\n\n\n`\nPUB199\n\n"
   }
  },
  {
   "name": "random 86",
-  "md": "  ```\n  ```\n````dataview\nSECRET198 --> PUB199\n  ```\n- ```\nPUB200\n<!-- gm-only -->\n",
+  "md": "> ```\n> ```\n    ```\n<!-- /gm-only -->\n> ```\n`````\nPUB200\n<!-- spoiler -->\n",
   "main": {
-   "safe": "  ```\n  ```\n`\n- ```\nPUB200\n",
-   "crlf": "  ```\n  ```\n`\n- ```\nPUB200\n",
-   "cut": "  ```\n  ```\n`\n\n\n- ```\nPUB200\n\n"
+   "safe": "> ```\n> ```\n    ```\n> ```\n`````\nPUB200\n",
+   "crlf": "> ```\n> ```\n    ```\n> ```\n`````\nPUB200\n",
+   "cut": "> ```\n> ```\n    ```\n\n> ```\n`````\nPUB200\n\n"
   }
  },
  {
   "name": "random 87",
-  "md": "SECRET201 --> PUB202\n```js\n> PUB203\n> ```\nPUB204\nPUB205\nPUB206\n%%\nPUB207\n````\n",
+  "md": "<!-- /gm-only -->\n```js\n> SECRET201\n- ```\n> PUB202\nPUB203\nPUB204\ndv.p(`%%`) SECRET205\nPUB206\n````\n",
   "main": {
-   "safe": "SECRET201 --> PUB202\n```js\n> PUB203\n> ```\nPUB204\nPUB205\nPUB206\n%%\nPUB207\n````\n",
-   "crlf": "SECRET201 --> PUB202\n```js\n> PUB203\n> ```\nPUB204\nPUB205\nPUB206\n%%\nPUB207\n````\n",
-   "cut": "SECRET201 --> PUB202\n```js\n> PUB203\n> ```\nPUB204\nPUB205\nPUB206\n%%\nPUB207\n````\n"
+   "safe": "```js\n> SECRET201\n- ```\n> PUB202\nPUB203\nPUB204\ndv.p(`%%`) SECRET205\nPUB206\n````\n",
+   "crlf": "```js\n> SECRET201\n- ```\n> PUB202\nPUB203\nPUB204\ndv.p(`%%`) SECRET205\nPUB206\n````\n",
+   "cut": "\n```js\n> SECRET201\n- ```\n> PUB202\nPUB203\nPUB204\ndv.p(`%%`) SECRET205\nPUB206\n````\n"
   }
  },
  {
   "name": "random 88",
-  "md": "> ```\n~~~dataview\n",
+  "md": "- ```\n````dataview\n",
   "main": {
-   "safe": "> ```\n~~~dataview\n",
-   "crlf": "> ```\n~~~dataview\n",
-   "cut": "> ```\n~~~dataview\n"
+   "safe": "- ```\n````dataview\n",
+   "crlf": "- ```\n````dataview\n",
+   "cut": "- ```\n````dataview\n"
   }
  },
  {
   "name": "random 89",
-  "md": "<!-- /spoiler -->\n> PUB208\nPUB209 %% SECRET210\n<!-- gm-only -->\n",
+  "md": "// %% SECRET207\n> SECRET208\nPUB209 %% SECRET210\n<!-- spoiler -->\n",
   "main": {
-   "safe": "> PUB208\nPUB209 ",
-   "crlf": "> PUB208\nPUB209 ",
-   "cut": "\n> PUB208\nPUB209 \n\n"
+   "safe": "// \n SECRET210\n",
+   "crlf": "// \n SECRET210\n",
+   "cut": "// \n\n SECRET210\n\n"
   }
  },
  {
   "name": "random 90",
-  "md": "````\n````\n> SECRET211\n## GM Notes\n<!-- /spoiler -->\n\nPUB212 <!-- SECRET213\n~~~\n```dataview\n",
+  "md": "````\n````\n> [!gm]\n\n// %% SECRET211\n\n<!-- gm-only -->\n```js\n```dataview\n",
   "main": {
-   "safe": "````\n````\n> SECRET211",
-   "crlf": "````\n````\n> SECRET211\n## GM Notes\n\nPUB212 \n",
-   "cut": "````\n````\n> SECRET211\n## GM Notes\n\n\nPUB212 \n\n\n"
+   "safe": "````\n````\n// ",
+   "crlf": "````\n````\n// ",
+   "cut": "````\n````\n\n\n// \n\n\n\n\n"
   }
  },
  {
   "name": "random 91",
-  "md": "dv.p(\"```\") SECRET214\n## GM Notes\nPUB215\n<!-- /spoiler -->\n<!-- gm-only -->\n- ```\n",
+  "md": "dv.p(\"```\") SECRET212\n\nPUB213\n// %% SECRET214\n<!-- spoiler -->\n<!--\n",
   "main": {
-   "safe": "dv.p(\"```\") SECRET214",
-   "crlf": "dv.p(\"```\") SECRET214\n## GM Notes\nPUB215\n",
-   "cut": "dv.p(\"```\") SECRET214\n## GM Notes\nPUB215\n\n\n\n"
+   "safe": "dv.p(\"```\") SECRET212\n\nPUB213\n// ",
+   "crlf": "dv.p(\"```\") SECRET212\n\nPUB213\n// ",
+   "cut": "dv.p(\"```\") SECRET212\n\nPUB213\n// \n\n\n"
   }
  },
  {
   "name": "random 92",
-  "md": "<!-- gm-only -->\nPUB216\n> ```\n```js\n",
+  "md": "<!-- spoiler -->\nPUB215\n> ```\n```js\n",
   "main": {
    "safe": "",
    "crlf": "",
@@ -4690,232 +3516,232 @@
  },
  {
   "name": "random 93",
-  "md": "dv.p(\"```\") SECRET217\n- ```\nPUB218 %% SECRET219\n~~~\n",
+  "md": "dv.p(\"```\") SECRET216\n`````\n%% SECRET217 %%\n```js\n",
   "main": {
-   "safe": "dv.p(\"```\") SECRET217\n- ```\nPUB218 ",
-   "crlf": "dv.p(\"```\") SECRET217\n- ```\nPUB218 ",
-   "cut": "dv.p(\"```\") SECRET217\n- ```\nPUB218 \n\n"
+   "safe": "dv.p(\"```\") SECRET216\n`````\n%% SECRET217 %%\n```js\n",
+   "crlf": "dv.p(\"```\") SECRET216\n`````\n%% SECRET217 %%\n```js\n",
+   "cut": "dv.p(\"```\") SECRET216\n`````\n%% SECRET217 %%\n```js\n"
   }
  },
  {
   "name": "random 94",
-  "md": "`````\n``` a`b\n> [!gm]\n%% SECRET220 %%\n\n",
+  "md": "-->\n``` a`b\nPUB218 %% SECRET219\n%%\nPUB220\n",
   "main": {
-   "safe": "`````\n``` a`b\n%% SECRET220 %%\n\n",
-   "crlf": "`````\n``` a`b\n%% SECRET220 %%\n\n",
-   "cut": "`````\n``` a`b\n\n%% SECRET220 %%\n\n"
+   "safe": "-->\n``` a`b\nPUB218 \nPUB220\n",
+   "crlf": "-->\n``` a`b\nPUB218 \nPUB220\n",
+   "cut": "-->\n``` a`b\nPUB218 \n\nPUB220\n"
   }
  },
  {
   "name": "random 95",
-  "md": "## PUB221\n```js\n> SECRET222\n~~~dataview\n- ```\n- ```\n```\n``` a`b\n",
+  "md": "## GM Notes\n``` a`b\n> [!gm]\n````dataview\n`````\n`````\n```\n``` a`b\n",
   "main": {
-   "safe": "## PUB221\n```js\n> SECRET222\n~~~dataview\n- ```\n- ```\n```\n``` a`b\n",
-   "crlf": "## PUB221\n```js\n> SECRET222\n~~~dataview\n- ```\n- ```\n```\n``` a`b\n",
-   "cut": "## PUB221\n```js\n> SECRET222\n~~~dataview\n- ```\n- ```\n```\n``` a`b\n"
+   "safe": "",
+   "crlf": "## GM Notes\n``` a`b\n> [!gm]\n```\n`````\n```\n``` a`b\n",
+   "cut": "## GM Notes\n``` a`b\n> [!gm]\n```\n\n`````\n```\n``` a`b\n"
   }
  },
  {
   "name": "random 96",
-  "md": "> ```\n> PUB223\nPUB224 %% SECRET225\n%%\n<!-- gm-only -->\n## PUB226\n",
+  "md": "- ```\n> SECRET221\n%% SECRET222 %%\ndv.p(`%%`) SECRET223\n<!-- spoiler -->\n## PUB224\n",
   "main": {
-   "safe": "> ```\n> PUB223\nPUB224 \n",
-   "crlf": "> ```\n> PUB223\nPUB224 \n",
-   "cut": "> ```\n> PUB223\nPUB224 \n\n\n\n"
+   "safe": "- ```\n> SECRET221\ndv.p(`%%`) SECRET223\n",
+   "crlf": "- ```\n> SECRET221\ndv.p(`%%`) SECRET223\n",
+   "cut": "- ```\n> SECRET221\n\ndv.p(`%%`) SECRET223\n\n\n"
   }
  },
  {
   "name": "random 97",
-  "md": "```js\n> ```\n## GM Notes\n\n",
+  "md": "```js\n- ```\n## GM Notes\nPUB225\n",
   "main": {
-   "safe": "```js\n> ```",
-   "crlf": "```js\n> ```\n## GM Notes\n\n",
-   "cut": "```js\n> ```\n## GM Notes\n\n"
+   "safe": "```js\n- ```",
+   "crlf": "```js\n- ```\n## GM Notes\nPUB225\n",
+   "cut": "```js\n- ```\n## GM Notes\nPUB225\n"
   }
  },
  {
   "name": "random 98",
-  "md": "``` a`b\n> PUB227\nSECRET228 --> PUB229\n<!--\n````\n",
+  "md": "``` a`b\n> PUB226\n<!-- /gm-only -->\n-->\n````\n",
   "main": {
-   "safe": "``` a`b\n> PUB227\nSECRET228 --> PUB229\n<!--\n````\n",
-   "crlf": "``` a`b\n> PUB227\nSECRET228 --> PUB229\n<!--\n````\n",
-   "cut": "``` a`b\n> PUB227\nSECRET228 --> PUB229\n<!--\n````\n"
+   "safe": "``` a`b\n> PUB226\n-->\n````\n",
+   "crlf": "``` a`b\n> PUB226\n-->\n````\n",
+   "cut": "``` a`b\n> PUB226\n\n-->\n````\n"
   }
  },
  {
   "name": "random 99",
-  "md": "~~~\n<!-- SECRET230 -->\n```\n  ```\n<!-- spoiler -->\n<!-- spoiler -->\n%%\n<!-- /spoiler -->\ndv.p(\"```\") SECRET231\n",
+  "md": "```js\nPUB227 <!-- SECRET228\n````\n  ```\nconst literal = `%%`;\nconst literal = `%%`;\ndv.p(`%%`) SECRET229\nconst literal = `%%`;\ndv.p(\"```\") SECRET230\n",
   "main": {
-   "safe": "~~~\n<!-- SECRET230 -->\n```\n  ```\n<!-- spoiler -->\n<!-- spoiler -->\n%%\n<!-- /spoiler -->\ndv.p(\"```\") SECRET231\n",
-   "crlf": "~~~\n<!-- SECRET230 -->\n```\n  ```\n<!-- spoiler -->\n<!-- spoiler -->\n%%\n<!-- /spoiler -->\ndv.p(\"```\") SECRET231\n",
-   "cut": "~~~\n<!-- SECRET230 -->\n```\n  ```\n<!-- spoiler -->\n<!-- spoiler -->\n%%\n<!-- /spoiler -->\ndv.p(\"```\") SECRET231\n"
+   "safe": "```js\nPUB227 <!-- SECRET228\n````\n  ```\nconst literal = `%%`;\nconst literal = `%%`;\ndv.p(`%%`) SECRET229\nconst literal = `%%`;\ndv.p(\"```\") SECRET230\n",
+   "crlf": "```js\nPUB227 <!-- SECRET228\n````\n  ```\nconst literal = `%%`;\nconst literal = `%%`;\ndv.p(`%%`) SECRET229\nconst literal = `%%`;\ndv.p(\"```\") SECRET230\n",
+   "cut": "```js\nPUB227 <!-- SECRET228\n````\n  ```\nconst literal = `%%`;\nconst literal = `%%`;\ndv.p(`%%`) SECRET229\nconst literal = `%%`;\ndv.p(\"```\") SECRET230\n"
   }
  },
  {
   "name": "random 100",
-  "md": "PUB232\n<!--\nPUB233 %% SECRET234\n```js\n",
+  "md": "PUB231\n-->\n%% SECRET232 %%\n```js\n",
   "main": {
-   "safe": "PUB232\n",
-   "crlf": "PUB232\n",
-   "cut": "PUB232\n\n\n\n"
+   "safe": "PUB231\n-->\n```js\n",
+   "crlf": "PUB231\n-->\n```js\n",
+   "cut": "PUB231\n-->\n\n```js\n"
   }
  },
  {
   "name": "random 101",
-  "md": "`````\n%%\nPUB235\n`````\nPUB236\n\n```dataviewjs\nPUB237\n```\n~~~\n",
+  "md": "<!--\ndv.p(`%%`) SECRET233\nPUB234\n<!--\nPUB235\nPUB236\n```dataviewjs\nPUB237\n```\n```js\n",
   "main": {
-   "safe": "`````\n%%\nPUB235\n`````\nPUB236\n\n\n~~~\n",
-   "crlf": "`````\n%%\nPUB235\n`````\nPUB236\n\n\n~~~\n",
-   "cut": "`````\n%%\nPUB235\n`````\nPUB236\n\n\n\n\n~~~\n"
+   "safe": "\n",
+   "crlf": "\n",
+   "cut": "\n\n\n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 102",
-  "md": "> PUB238\n\n<!--\n<!-- gm-only -->\nPUB239 %% SECRET240\n%%\n%%\n",
+  "md": "> SECRET238\n\n-->\n<!-- spoiler -->\n%% SECRET239 %%\ndv.p(`%%`) SECRET240\ndv.p(`%%`) SECRET241\n",
   "main": {
-   "safe": "> PUB238\n\n",
-   "crlf": "> PUB238\n\n",
-   "cut": "> PUB238\n\n\n\n\n\n\n"
+   "safe": "> SECRET238\n\n-->\n",
+   "crlf": "> SECRET238\n\n-->\n",
+   "cut": "> SECRET238\n\n-->\n\n\n\n\n"
   }
  },
  {
   "name": "random 103",
-  "md": "```dataviewjs\n> SECRET241\n",
+  "md": "~~~dataview\n> [!gm]\n",
   "main": {
-   "safe": "```dataviewjs\n> SECRET241\n",
-   "crlf": "```dataviewjs\n> SECRET241\n",
-   "cut": "```dataviewjs\n> SECRET241\n"
+   "safe": "~~~dataview",
+   "crlf": "~~~dataview",
+   "cut": "~~~dataview\n\n"
   }
  },
  {
   "name": "random 104",
-  "md": "> ```\n```dataview\n```js\n> PUB242\n<!-- /gm-only -->\n\n```dataviewjs\n",
+  "md": "- ```\n```dataview\n``` a`b\n> SECRET242\n<!-- /spoiler -->\n\n~~~dataview\n",
   "main": {
-   "safe": "> ```\njs\n> PUB242\n\n```dataviewjs\n",
-   "crlf": "> ```\njs\n> PUB242\n\n```dataviewjs\n",
-   "cut": "> ```\n\njs\n> PUB242\n\n\n```dataviewjs\n"
+   "safe": "- ```\n a`b\n> SECRET242\n\n~~~dataview\n",
+   "crlf": "- ```\n a`b\n> SECRET242\n\n~~~dataview\n",
+   "cut": "- ```\n\n a`b\n> SECRET242\n\n\n~~~dataview\n"
   }
  },
  {
   "name": "random 105",
-  "md": "PUB243\n%% SECRET244 %%\n%%\n> PUB245\n~~~\n  ```\n%%\n<!-- gm-only -->\n",
+  "md": "PUB243\n%%\ndv.p(`%%`) SECRET244\n> SECRET245\n```js\n> ```\ndv.p(`%%`) SECRET246\n<!-- /gm-only -->\n",
   "main": {
-   "safe": "PUB243\n<!-- gm-only -->\n",
-   "crlf": "PUB243\n<!-- gm-only -->\n",
-   "cut": "PUB243\n\n\n\n\n\n\n<!-- gm-only -->\n"
+   "safe": "PUB243\n`) SECRET244\n> SECRET245\n```js\n> ```\ndv.p(`%%`) SECRET246\n<!-- /gm-only -->\n",
+   "crlf": "PUB243\n`) SECRET244\n> SECRET245\n```js\n> ```\ndv.p(`%%`) SECRET246\n<!-- /gm-only -->\n",
+   "cut": "PUB243\n\n`) SECRET244\n> SECRET245\n```js\n> ```\ndv.p(`%%`) SECRET246\n<!-- /gm-only -->\n"
   }
  },
  {
   "name": "random 106",
-  "md": "PUB246\n```js\n<!-- SECRET247 -->\n````\n-->\n`````\n",
+  "md": "PUB247\n```js\nSECRET248 --> PUB249\n````\n<!-- SECRET250 -->\n<!--\n",
   "main": {
-   "safe": "PUB246\n```js\n<!-- SECRET247 -->\n````\n-->\n`````\n",
-   "crlf": "PUB246\n```js\n<!-- SECRET247 -->\n````\n-->\n`````\n",
-   "cut": "PUB246\n```js\n<!-- SECRET247 -->\n````\n-->\n`````\n"
+   "safe": "PUB247\n```js\nSECRET248 --> PUB249\n````\n",
+   "crlf": "PUB247\n```js\nSECRET248 --> PUB249\n````\n",
+   "cut": "PUB247\n```js\nSECRET248 --> PUB249\n````\n\n\n"
   }
  },
  {
   "name": "random 107",
-  "md": "```js\n<!--\nPUB248 <!-- SECRET249\n````dataview\n> SECRET250\n<!-- gm-only -->\n```\nPUB251 <!-- SECRET252\n",
+  "md": "``` a`b\n-->\n<!-- gm-only -->\n    ```\n> [!gm]\n<!-- spoiler -->\n```\nSECRET251 --> PUB252\n",
   "main": {
-   "safe": "```js\n<!--\nPUB248 <!-- SECRET249\n`\nPUB251 <!-- SECRET252\n",
-   "crlf": "```js\n<!--\nPUB248 <!-- SECRET249\n`\nPUB251 <!-- SECRET252\n",
-   "cut": "```js\n<!--\nPUB248 <!-- SECRET249\n`\n\n\n\nPUB251 <!-- SECRET252\n"
+   "safe": "``` a`b\n-->\n",
+   "crlf": "``` a`b\n-->\n",
+   "cut": "``` a`b\n-->\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 108",
-  "md": "<!-- /gm-only -->\nPUB253 %% SECRET254\n- ```\n<!--\n~~~dataview\n```js\n",
+  "md": "<!-- spoiler -->\n%% SECRET253 %%\n`````\n-->\n~~~dataview\n```js\n",
   "main": {
-   "safe": "PUB253 ",
-   "crlf": "PUB253 ",
-   "cut": "\nPUB253 \n\n\n\n\n"
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 109",
-  "md": "<!-- SECRET255 -->\n-->\n~~~dataview\n```\n",
+  "md": "SECRET254 --> PUB255\nPUB256 <!-- SECRET257\n~~~dataview\n```\n",
   "main": {
-   "safe": "-->\n~~~dataview\n```\n",
-   "crlf": "-->\n~~~dataview\n```\n",
-   "cut": "\n-->\n~~~dataview\n```\n"
+   "safe": "SECRET254 --> PUB255\nPUB256 \n",
+   "crlf": "SECRET254 --> PUB255\nPUB256 \n",
+   "cut": "SECRET254 --> PUB255\nPUB256 \n\n\n"
   }
  },
  {
   "name": "random 110",
-  "md": "`````\n    ```\n",
+  "md": "<!--\n  ```\n",
   "main": {
-   "safe": "`````\n    ```\n",
-   "crlf": "`````\n    ```\n",
-   "cut": "`````\n    ```\n"
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n"
   }
  },
  {
   "name": "random 111",
-  "md": "`````\n> SECRET256\nPUB257\nSECRET258 --> PUB259\n-->\ndv.p(\"```\") SECRET260\ndv.p(\"```\") SECRET261\n<!-- SECRET262 -->\n\n",
+  "md": "<!--\n> [!gm]\n> PUB258\n<!-- gm-only -->\n<!-- SECRET259 -->\ndv.p(\"```\") SECRET260\ndv.p(\"```\") SECRET261\nPUB262 <!-- SECRET263\nPUB264\n",
   "main": {
-   "safe": "`````\n> SECRET256\nPUB257\nSECRET258 --> PUB259\n-->\ndv.p(\"```\") SECRET260\ndv.p(\"```\") SECRET261\n<!-- SECRET262 -->\n\n",
-   "crlf": "`````\n> SECRET256\nPUB257\nSECRET258 --> PUB259\n-->\ndv.p(\"```\") SECRET260\ndv.p(\"```\") SECRET261\n<!-- SECRET262 -->\n\n",
-   "cut": "`````\n> SECRET256\nPUB257\nSECRET258 --> PUB259\n-->\ndv.p(\"```\") SECRET260\ndv.p(\"```\") SECRET261\n<!-- SECRET262 -->\n\n"
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 112",
-  "md": "-->\n````\n    ```\n%%\n````dataview\n## PUB263\n> ```\nPUB264\n## GM Notes\n",
+  "md": "<!-- SECRET265 -->\n````\n  ```\ndv.p(`%%`) SECRET266\n    ```\n## GM Notes\n- ```\nPUB267\n## GM Notes\n",
   "main": {
-   "safe": "-->\n````\n    ```\n%%\n`\nPUB264",
-   "crlf": "-->\n````\n    ```\n%%\n`\nPUB264\n## GM Notes\n",
-   "cut": "-->\n````\n    ```\n%%\n`\n\n\nPUB264\n## GM Notes\n"
+   "safe": "````\n  ```\ndv.p(`%%`) SECRET266\n    ```",
+   "crlf": "````\n  ```\ndv.p(`%%`) SECRET266\n    ```\n## GM Notes\n- ```\nPUB267\n## GM Notes\n",
+   "cut": "\n````\n  ```\ndv.p(`%%`) SECRET266\n    ```\n## GM Notes\n- ```\nPUB267\n## GM Notes\n"
   }
  },
  {
   "name": "random 113",
-  "md": "%% SECRET265 %%\nPUB266 %% SECRET267\n",
+  "md": "%%\n%% SECRET268 %%\n",
   "main": {
-   "safe": "PUB266 ",
-   "crlf": "PUB266 ",
-   "cut": "\nPUB266 \n"
+   "safe": " SECRET268 ",
+   "crlf": " SECRET268 ",
+   "cut": "\n SECRET268 \n"
   }
  },
  {
   "name": "random 114",
-  "md": "dv.p(\"```\") SECRET268\n    ```\n<!-- SECRET269 -->\nPUB270 <!-- SECRET271\n`````\nPUB272 %% SECRET273\n```\n-->\n%% SECRET274 %%\n> SECRET275\n",
+  "md": "dv.p(\"```\") SECRET269\n  ```\nPUB270 <!-- SECRET271\nSECRET272 --> PUB273\n-->\n%% SECRET274 %%\n```\nPUB275 <!-- SECRET276\n%%\n> [!gm]\n",
   "main": {
-   "safe": "dv.p(\"```\") SECRET268\n    ```\n<!-- SECRET269 -->\nPUB270 <!-- SECRET271\n`````\nPUB272 %% SECRET273\n```\n-->\n%% SECRET274 %%\n> SECRET275\n",
-   "crlf": "dv.p(\"```\") SECRET268\n    ```\n<!-- SECRET269 -->\nPUB270 <!-- SECRET271\n`````\nPUB272 %% SECRET273\n```\n-->\n%% SECRET274 %%\n> SECRET275\n",
-   "cut": "dv.p(\"```\") SECRET268\n    ```\n<!-- SECRET269 -->\nPUB270 <!-- SECRET271\n`````\nPUB272 %% SECRET273\n```\n-->\n%% SECRET274 %%\n> SECRET275\n"
+   "safe": "dv.p(\"```\") SECRET269\n  ```\nPUB270 <!-- SECRET271\nSECRET272 --> PUB273\n-->\n%% SECRET274 %%\n```\nPUB275 \n",
+   "crlf": "dv.p(\"```\") SECRET269\n  ```\nPUB270 <!-- SECRET271\nSECRET272 --> PUB273\n-->\n%% SECRET274 %%\n```\nPUB275 \n",
+   "cut": "dv.p(\"```\") SECRET269\n  ```\nPUB270 <!-- SECRET271\nSECRET272 --> PUB273\n-->\n%% SECRET274 %%\n```\nPUB275 \n\n\n"
   }
  },
  {
   "name": "random 115",
-  "md": "## PUB276\n- ```\n  ```\n``` a`b\nPUB277\nPUB278\n~~~dataview\n## GM Notes\n## GM Notes\n",
+  "md": "## PUB277\n`````\n> ```\n``` a`b\nPUB278\nPUB279\n````dataview\n## GM Notes\n## GM Notes\n",
   "main": {
-   "safe": "## PUB276\n- ```\n  ```\n``` a`b\nPUB277\nPUB278\n~~~dataview",
-   "crlf": "## PUB276\n- ```\n  ```\n``` a`b\nPUB277\nPUB278\n~~~dataview\n## GM Notes\n## GM Notes\n",
-   "cut": "## PUB276\n- ```\n  ```\n``` a`b\nPUB277\nPUB278\n~~~dataview\n## GM Notes\n## GM Notes\n"
+   "safe": "## PUB277\n`````\n> ```\n``` a`b\nPUB278\nPUB279\n````dataview",
+   "crlf": "## PUB277\n`````\n> ```\n``` a`b\nPUB278\nPUB279\n````dataview\n## GM Notes\n## GM Notes\n",
+   "cut": "## PUB277\n`````\n> ```\n``` a`b\nPUB278\nPUB279\n````dataview\n## GM Notes\n## GM Notes\n"
   }
  },
  {
   "name": "random 116",
-  "md": "SECRET279 --> PUB280\nSECRET281 --> PUB282\nPUB283 %% SECRET284\n",
+  "md": "<!-- gm-only -->\n<!-- /gm-only -->\n%% SECRET280 %%\n",
   "main": {
-   "safe": "SECRET279 --> PUB280\nSECRET281 --> PUB282\nPUB283 ",
-   "crlf": "SECRET279 --> PUB280\nSECRET281 --> PUB282\nPUB283 ",
-   "cut": "SECRET279 --> PUB280\nSECRET281 --> PUB282\nPUB283 \n"
+   "safe": "\n",
+   "crlf": "\n",
+   "cut": "\n\n\n"
   }
  },
  {
   "name": "random 117",
-  "md": "  ```\n<!-- SECRET285 -->\n<!-- /gm-only -->\n````\n-->\n```\n> ```\n-->\n",
+  "md": "  ```\nPUB281 <!-- SECRET282\n<!-- spoiler -->\n````\n<!-- SECRET283 -->\n```\n- ```\nPUB284 <!-- SECRET285\n",
   "main": {
-   "safe": "  ```\n<!-- SECRET285 -->\n<!-- /gm-only -->\n````\n-->\n```\n> ```\n-->\n",
-   "crlf": "  ```\n<!-- SECRET285 -->\n<!-- /gm-only -->\n````\n-->\n```\n> ```\n-->\n",
-   "cut": "  ```\n<!-- SECRET285 -->\n<!-- /gm-only -->\n````\n-->\n```\n> ```\n-->\n"
+   "safe": "  ```\nPUB281 <!-- SECRET282\n<!-- spoiler -->\n````\n```\n- ```\nPUB284 <!-- SECRET285\n",
+   "crlf": "  ```\nPUB281 <!-- SECRET282\n<!-- spoiler -->\n````\n```\n- ```\nPUB284 <!-- SECRET285\n",
+   "cut": "  ```\nPUB281 <!-- SECRET282\n<!-- spoiler -->\n````\n\n```\n- ```\nPUB284 <!-- SECRET285\n"
   }
  },
  {
   "name": "random 118",
-  "md": "<!--\n> SECRET286\n",
+  "md": "<!-- SECRET286 -->\n> [!gm]\n",
   "main": {
    "safe": "",
    "crlf": "",
@@ -4924,38 +3750,38 @@
  },
  {
   "name": "random 119",
-  "md": "> SECRET287\n%%\n```js\n",
+  "md": "> SECRET287\ndv.p(`%%`) SECRET288\n``` a`b\n",
   "main": {
-   "safe": "> SECRET287",
-   "crlf": "> SECRET287",
-   "cut": "> SECRET287\n\n\n"
+   "safe": "> SECRET287\ndv.p(`%%`) SECRET288\n``` a`b\n",
+   "crlf": "> SECRET287\ndv.p(`%%`) SECRET288\n``` a`b\n",
+   "cut": "> SECRET287\ndv.p(`%%`) SECRET288\n``` a`b\n"
   }
  },
  {
   "name": "random 120",
-  "md": "```dataviewjs\nPUB288 <!-- SECRET289\n%% SECRET290 %%\n> [!gm]\n~~~dataview\nSECRET291 --> PUB292\n````dataview\n    ```\n````dataview\n",
+  "md": "~~~dataview\nSECRET289 --> PUB290\n%%\nPUB291 %% SECRET292\n~~~dataview\n<!-- /gm-only -->\n    ```\n  ```\n    ```\n",
   "main": {
-   "safe": "`dataview\n    ```\n````dataview\n",
-   "crlf": "`dataview\n    ```\n````dataview\n",
-   "cut": "\n\n\n\n\n\n`dataview\n    ```\n````dataview\n"
+   "safe": "~~~dataview\nSECRET289 --> PUB290\n%%\nPUB291 %% SECRET292\n~~~dataview\n    ```\n  ```\n    ```\n",
+   "crlf": "~~~dataview\nSECRET289 --> PUB290\n%%\nPUB291 %% SECRET292\n~~~dataview\n    ```\n  ```\n    ```\n",
+   "cut": "~~~dataview\nSECRET289 --> PUB290\n%%\nPUB291 %% SECRET292\n~~~dataview\n\n    ```\n  ```\n    ```\n"
   }
  },
  {
   "name": "random 121",
-  "md": "```dataview\nPUB293 <!-- SECRET294\n> SECRET295\n> ```\n## GM Notes\n%%\n",
+  "md": "```dataviewjs\nSECRET293 --> PUB294\n> [!gm]\n- ```\n## GM Notes\ndv.p(`%%`) SECRET295\n",
   "main": {
    "safe": "",
-   "crlf": "\n## GM Notes",
-   "cut": "\n\n\n\n## GM Notes\n\n"
+   "crlf": "\n## GM Notes\ndv.p(`%%`) SECRET295\n",
+   "cut": "\n\n\n\n## GM Notes\ndv.p(`%%`) SECRET295\n"
   }
  },
  {
   "name": "random 122",
-  "md": "```js\n<!-- spoiler -->\n    ```\n````\n",
+  "md": "``` a`b\nconst literal = `%%`;\n  ```\n~~~\n",
   "main": {
-   "safe": "```js\n<!-- spoiler -->\n    ```\n````\n",
-   "crlf": "```js\n<!-- spoiler -->\n    ```\n````\n",
-   "cut": "```js\n<!-- spoiler -->\n    ```\n````\n"
+   "safe": "``` a`b\nconst literal = `%%`;\n  ```\n~~~\n",
+   "crlf": "``` a`b\nconst literal = `%%`;\n  ```\n~~~\n",
+   "cut": "``` a`b\nconst literal = `%%`;\n  ```\n~~~\n"
   }
  },
  {
@@ -4969,34 +3795,34 @@
  },
  {
   "name": "random 124",
-  "md": "- ```\n> SECRET297\n  ```\n## GM Notes\n> PUB298\n-->\nPUB299\n",
+  "md": "`````\n> SECRET297\n> ```\n## GM Notes\n> SECRET298\n<!-- SECRET299 -->\nPUB300\n",
   "main": {
-   "safe": "- ```\n> SECRET297\n  ```",
-   "crlf": "- ```\n> SECRET297\n  ```\n## GM Notes\n> PUB298\n-->\nPUB299\n",
-   "cut": "- ```\n> SECRET297\n  ```\n## GM Notes\n> PUB298\n-->\nPUB299\n"
+   "safe": "`````\n> SECRET297\n> ```",
+   "crlf": "`````\n> SECRET297\n> ```\n## GM Notes\n> SECRET298\n<!-- SECRET299 -->\nPUB300\n",
+   "cut": "`````\n> SECRET297\n> ```\n## GM Notes\n> SECRET298\n<!-- SECRET299 -->\nPUB300\n"
   }
  },
  {
   "name": "random 125",
-  "md": "\n> PUB300\nPUB301\n%% SECRET302 %%\n## GM Notes\n> ```\n",
+  "md": "\n> SECRET301\nPUB302\n%%\n## GM Notes\n- ```\n",
   "main": {
-   "safe": "\n> PUB300\nPUB301",
-   "crlf": "\n> PUB300\nPUB301\n## GM Notes\n> ```\n",
-   "cut": "\n> PUB300\nPUB301\n\n## GM Notes\n> ```\n"
+   "safe": "\n> SECRET301\nPUB302",
+   "crlf": "\n> SECRET301\nPUB302",
+   "cut": "\n> SECRET301\nPUB302\n\n\n\n"
   }
  },
  {
   "name": "random 126",
-  "md": "~~~\n<!-- /gm-only -->\n-->\n<!-- /gm-only -->\n",
+  "md": "~~~\n<!-- spoiler -->\n<!-- SECRET303 -->\n<!-- spoiler -->\n",
   "main": {
-   "safe": "~~~\n<!-- /gm-only -->\n-->\n<!-- /gm-only -->\n",
-   "crlf": "~~~\n<!-- /gm-only -->\n-->\n<!-- /gm-only -->\n",
-   "cut": "~~~\n<!-- /gm-only -->\n-->\n<!-- /gm-only -->\n"
+   "safe": "~~~\n<!-- spoiler -->\n<!-- SECRET303 -->\n<!-- spoiler -->\n",
+   "crlf": "~~~\n<!-- spoiler -->\n<!-- SECRET303 -->\n<!-- spoiler -->\n",
+   "cut": "~~~\n<!-- spoiler -->\n<!-- SECRET303 -->\n<!-- spoiler -->\n"
   }
  },
  {
   "name": "random 127",
-  "md": "%% SECRET303 %%\n<!-- spoiler -->\n<!--\n<!-- gm-only -->\n~~~\n## GM Notes\n~~~\nPUB304 %% SECRET305\n```js\n-->\n",
+  "md": "%%\n<!-- /spoiler -->\n-->\n<!-- spoiler -->\n~~~\n## GM Notes\n~~~\n%% SECRET304 %%\n```js\nPUB305 <!-- SECRET306\n",
   "main": {
    "safe": "",
    "crlf": "",
@@ -5005,16 +3831,16 @@
  },
  {
   "name": "random 128",
-  "md": "PUB306\n> PUB307\n%% SECRET308 %%\nPUB309\nSECRET310 --> PUB311\nPUB312\n<!-- SECRET313 -->\nPUB314\n",
+  "md": "PUB307\n> SECRET308\n%%\nPUB309\n<!-- /gm-only -->\nPUB310\nPUB311 <!-- SECRET312\nPUB313\n",
   "main": {
-   "safe": "PUB306\n> PUB307\nPUB309\nSECRET310 --> PUB311\nPUB312\nPUB314\n",
-   "crlf": "PUB306\n> PUB307\nPUB309\nSECRET310 --> PUB311\nPUB312\nPUB314\n",
-   "cut": "PUB306\n> PUB307\n\nPUB309\nSECRET310 --> PUB311\nPUB312\n\nPUB314\n"
+   "safe": "PUB307\n> SECRET308",
+   "crlf": "PUB307\n> SECRET308",
+   "cut": "PUB307\n> SECRET308\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 129",
-  "md": "````dataview\n%%\n## GM Notes\n```js\n<!--\n",
+  "md": "````dataview\ndv.p(`%%`) SECRET314\n## GM Notes\n```js\n-->\n",
   "main": {
    "safe": "`",
    "crlf": "`",
@@ -5023,97 +3849,97 @@
  },
  {
   "name": "random 130",
-  "md": "> PUB315\n-->\nPUB316 <!-- SECRET317\n-->\nPUB318\n````\n",
+  "md": "> SECRET315\n<!-- SECRET316 -->\n<!-- gm-only -->\n<!-- SECRET317 -->\nPUB318\n````\n",
   "main": {
-   "safe": "> PUB315\n-->\nPUB316 \nPUB318\n````\n",
-   "crlf": "> PUB315\n-->\nPUB316 \nPUB318\n````\n",
-   "cut": "> PUB315\n-->\nPUB316 \n\nPUB318\n````\n"
+   "safe": "> SECRET315\n",
+   "crlf": "> SECRET315\n",
+   "cut": "> SECRET315\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 131",
-  "md": "%% SECRET319 %%\ndv.p(\"```\") SECRET320\n## GM Notes\n## GM Notes\n~~~\n> PUB321\n",
+  "md": "%%\ndv.p(\"```\") SECRET319\n## GM Notes\n\n```js\n> SECRET320\n",
   "main": {
-   "safe": "dv.p(\"```\") SECRET320",
-   "crlf": "dv.p(\"```\") SECRET320\n## GM Notes\n## GM Notes\n~~~\n> PUB321\n",
-   "cut": "\ndv.p(\"```\") SECRET320\n## GM Notes\n## GM Notes\n~~~\n> PUB321\n"
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 132",
-  "md": "\n```dataview\n",
+  "md": "\n```dataviewjs\n",
   "main": {
-   "safe": "\n```dataview\n",
-   "crlf": "\n```dataview\n",
-   "cut": "\n```dataview\n"
+   "safe": "\n```dataviewjs\n",
+   "crlf": "\n```dataviewjs\n",
+   "cut": "\n```dataviewjs\n"
   }
  },
  {
   "name": "random 133",
-  "md": "dv.p(\"```\") SECRET322\n    ```\n````\n> [!gm]\n``` a`b\n<!-- gm-only -->\n    ```\n",
+  "md": "dv.p(\"```\") SECRET321\n  ```\n````\nPUB322 %% SECRET323\n``` a`b\n<!-- /gm-only -->\n  ```\n",
   "main": {
-   "safe": "dv.p(\"```\") SECRET322\n    ```\n````\n> [!gm]\n``` a`b\n<!-- gm-only -->\n    ```\n",
-   "crlf": "dv.p(\"```\") SECRET322\n    ```\n````\n> [!gm]\n``` a`b\n<!-- gm-only -->\n    ```\n",
-   "cut": "dv.p(\"```\") SECRET322\n    ```\n````\n> [!gm]\n``` a`b\n<!-- gm-only -->\n    ```\n"
+   "safe": "dv.p(\"```\") SECRET321\n  ```\n````\nPUB322 ",
+   "crlf": "dv.p(\"```\") SECRET321\n  ```\n````\nPUB322 ",
+   "cut": "dv.p(\"```\") SECRET321\n  ```\n````\nPUB322 \n\n\n\n"
   }
  },
  {
   "name": "random 134",
-  "md": "-->\n> [!gm]\n<!-- /gm-only -->\n",
+  "md": "PUB324 <!-- SECRET325\n> [!gm]\n<!-- spoiler -->\n",
   "main": {
-   "safe": "-->",
-   "crlf": "-->",
-   "cut": "-->\n\n\n"
+   "safe": "PUB324 \n",
+   "crlf": "PUB324 \n",
+   "cut": "PUB324 \n\n\n"
   }
  },
  {
   "name": "random 135",
-  "md": "%%\n<!-- gm-only -->\n```\n",
+  "md": "dv.p(`%%`) SECRET326\n<!-- /gm-only -->\n```\n",
   "main": {
-   "safe": "",
-   "crlf": "",
-   "cut": "\n\n\n"
+   "safe": "dv.p(`%%`) SECRET326\n```\n",
+   "crlf": "dv.p(`%%`) SECRET326\n```\n",
+   "cut": "dv.p(`%%`) SECRET326\n\n```\n"
   }
  },
  {
   "name": "random 136",
-  "md": "-->\nPUB323 %% SECRET324\n```dataviewjs\n",
+  "md": "<!-- SECRET327 -->\n%% SECRET328 %%\n~~~dataview\n",
   "main": {
-   "safe": "-->\nPUB323 ",
-   "crlf": "-->\nPUB323 ",
-   "cut": "-->\nPUB323 \n\n"
+   "safe": "~~~dataview\n",
+   "crlf": "~~~dataview\n",
+   "cut": "\n\n~~~dataview\n"
   }
  },
  {
   "name": "random 137",
-  "md": "> ```\n<!-- /gm-only -->\n```dataview\n~~~dataview\n",
+  "md": "- ```\n<!-- /spoiler -->\n```dataview\n````dataview\n",
   "main": {
-   "safe": "> ```\n```dataview\n~~~dataview\n",
-   "crlf": "> ```\n```dataview\n~~~dataview\n",
-   "cut": "> ```\n\n```dataview\n~~~dataview\n"
+   "safe": "- ```\n`dataview\n",
+   "crlf": "- ```\n`dataview\n",
+   "cut": "- ```\n\n\n`dataview\n"
   }
  },
  {
   "name": "random 138",
-  "md": "- ```\n    ```\nPUB325\n",
+  "md": "`````\n  ```\nPUB329\n",
   "main": {
-   "safe": "- ```\n    ```\nPUB325\n",
-   "crlf": "- ```\n    ```\nPUB325\n",
-   "cut": "- ```\n    ```\nPUB325\n"
+   "safe": "`````\n  ```\nPUB329\n",
+   "crlf": "`````\n  ```\nPUB329\n",
+   "cut": "`````\n  ```\nPUB329\n"
   }
  },
  {
   "name": "random 139",
-  "md": "~~~dataview\n````\n> ```\n<!-- SECRET326 -->\n````dataview\n<!--\n```js\n<!-- /gm-only -->\n",
+  "md": "~~~dataview\n````\n- ```\nSECRET330 --> PUB331\n    ```\n<!-- SECRET332 -->\n``` a`b\n<!-- /spoiler -->\n",
   "main": {
-   "safe": "~~~dataview\n````\n> ```\n<!-- SECRET326 -->\n`js\n<!-- /gm-only -->\n",
-   "crlf": "~~~dataview\n````\n> ```\n<!-- SECRET326 -->\n`js\n<!-- /gm-only -->\n",
-   "cut": "~~~dataview\n````\n> ```\n<!-- SECRET326 -->\n`js\n\n\n<!-- /gm-only -->\n"
+   "safe": "~~~dataview\n````\n- ```\nSECRET330 --> PUB331\n    ```\n<!-- SECRET332 -->\n``` a`b\n<!-- /spoiler -->\n",
+   "crlf": "~~~dataview\n````\n- ```\nSECRET330 --> PUB331\n    ```\n<!-- SECRET332 -->\n``` a`b\n<!-- /spoiler -->\n",
+   "cut": "~~~dataview\n````\n- ```\nSECRET330 --> PUB331\n    ```\n<!-- SECRET332 -->\n``` a`b\n<!-- /spoiler -->\n"
   }
  },
  {
   "name": "random 140",
-  "md": "``` a`b\n<!-- gm-only -->\n~~~dataview\n``` a`b\n<!-- /gm-only -->\n```js\n> PUB327\n```dataviewjs\n",
+  "md": "``` a`b\n<!-- spoiler -->\n````dataview\n```dataview\n<!-- spoiler -->\n``` a`b\n> SECRET333\n```dataviewjs\n",
   "main": {
    "safe": "``` a`b\n",
    "crlf": "``` a`b\n",
@@ -5122,83 +3948,83 @@
  },
  {
   "name": "random 141",
-  "md": "> ```\nPUB328\n<!-- /spoiler -->\n%%\n",
+  "md": "- ```\nPUB334\n// %% SECRET335\ndv.p(`%%`) SECRET336\n",
   "main": {
-   "safe": "> ```\nPUB328",
-   "crlf": "> ```\nPUB328",
-   "cut": "> ```\nPUB328\n\n\n"
+   "safe": "- ```\nPUB334\n// \n`) SECRET336\n",
+   "crlf": "- ```\nPUB334\n// \n`) SECRET336\n",
+   "cut": "- ```\nPUB334\n// \n`) SECRET336\n"
   }
  },
  {
   "name": "random 142",
-  "md": "%%\n```dataview\n<!-- /spoiler -->\n`````\n",
+  "md": "dv.p(`%%`) SECRET337\n```dataviewjs\n// %% SECRET338\n<!--\n",
   "main": {
-   "safe": "",
-   "crlf": "",
-   "cut": "\n\n\n\n"
+   "safe": "dv.p(`%%`) SECRET337\n```dataviewjs\n// %% SECRET338\n<!--\n",
+   "crlf": "dv.p(`%%`) SECRET337\n```dataviewjs\n// %% SECRET338\n<!--\n",
+   "cut": "dv.p(`%%`) SECRET337\n```dataviewjs\n// %% SECRET338\n<!--\n"
   }
  },
  {
   "name": "random 143",
-  "md": "-->\n````dataview\n> ```\n~~~dataview\n<!-- SECRET329 -->\n``` a`b\n```\nSECRET330 --> PUB331\n",
+  "md": "PUB339 <!-- SECRET340\n    ```\n- ```\n````dataview\nPUB341 <!-- SECRET342\n``` a`b\n```\n<!-- /gm-only -->\n",
   "main": {
-   "safe": "-->\n`\n~~~dataview\n<!-- SECRET329 -->\n``` a`b\n```\nSECRET330 --> PUB331\n",
-   "crlf": "-->\n`\n~~~dataview\n<!-- SECRET329 -->\n``` a`b\n```\nSECRET330 --> PUB331\n",
-   "cut": "-->\n`\n\n~~~dataview\n<!-- SECRET329 -->\n``` a`b\n```\nSECRET330 --> PUB331\n"
+   "safe": "PUB339 \n",
+   "crlf": "PUB339 \n",
+   "cut": "PUB339 \n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 144",
-  "md": "SECRET332 --> PUB333\n````\n```dataviewjs\n`````\n````dataview\n  ```\n<!-- /gm-only -->\ndv.p(\"```\") SECRET334\n- ```\n    ```\n",
+  "md": "<!-- gm-only -->\n````\n~~~dataview\n<!--\n    ```\n> ```\n<!-- /spoiler -->\ndv.p(\"```\") SECRET343\n`````\n  ```\n",
   "main": {
-   "safe": "SECRET332 --> PUB333\n````\n``\n`\n<!-- /gm-only -->\ndv.p(\"```\") SECRET334\n- ```\n    ```\n",
-   "crlf": "SECRET332 --> PUB333\n````\n``\n`\n<!-- /gm-only -->\ndv.p(\"```\") SECRET334\n- ```\n    ```\n",
-   "cut": "SECRET332 --> PUB333\n````\n\n``\n`\n\n<!-- /gm-only -->\ndv.p(\"```\") SECRET334\n- ```\n    ```\n"
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 145",
-  "md": "PUB335 <!-- SECRET336\n```dataview\n<!--\n## PUB337\n`````\n## PUB338\ndv.p(\"```\") SECRET339\n````dataview\n<!-- /spoiler -->\n> ```\n",
+  "md": "<!-- gm-only -->\n```dataviewjs\n-->\n## PUB344\n<!--\n## PUB345\ndv.p(\"```\") SECRET346\n````dataview\n// %% SECRET347\n- ```\n",
   "main": {
-   "safe": "PUB335 \n",
-   "crlf": "PUB335 \n",
-   "cut": "PUB335 \n\n\n\n\n\n\n\n\n\n"
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n\n"
   }
  },
  {
   "name": "random 146",
-  "md": "~~~\n> [!gm]\nPUB340\n<!-- spoiler -->\n  ```\n~~~dataview\n````\n",
+  "md": "~~~\n> [!gm]\nPUB348\nconst literal = `%%`;\n> ```\n````dataview\n````\n",
   "main": {
-   "safe": "~~~\nPUB340\n<!-- spoiler -->\n  ```\n~~~dataview\n````\n",
-   "crlf": "~~~\nPUB340\n<!-- spoiler -->\n  ```\n~~~dataview\n````\n",
-   "cut": "~~~\n\nPUB340\n<!-- spoiler -->\n  ```\n~~~dataview\n````\n"
+   "safe": "~~~\nPUB348\nconst literal = `%%`;\n> ```\n``\n",
+   "crlf": "~~~\nPUB348\nconst literal = `%%`;\n> ```\n``\n",
+   "cut": "~~~\n\nPUB348\nconst literal = `%%`;\n> ```\n``\n\n"
   }
  },
  {
   "name": "random 147",
-  "md": "> ```\n%%\n> ```\n```\n",
+  "md": "- ```\ndv.p(`%%`) SECRET349\n- ```\n```\n",
   "main": {
-   "safe": "> ```",
-   "crlf": "> ```",
-   "cut": "> ```\n\n\n\n"
+   "safe": "- ```\ndv.p(`%%`) SECRET349\n- ```\n```\n",
+   "crlf": "- ```\ndv.p(`%%`) SECRET349\n- ```\n```\n",
+   "cut": "- ```\ndv.p(`%%`) SECRET349\n- ```\n```\n"
   }
  },
  {
   "name": "random 148",
-  "md": "-->\n## PUB341\n",
+  "md": "<!-- SECRET350 -->\n## PUB351\n",
   "main": {
-   "safe": "-->\n## PUB341\n",
-   "crlf": "-->\n## PUB341\n",
-   "cut": "-->\n## PUB341\n"
+   "safe": "## PUB351\n",
+   "crlf": "## PUB351\n",
+   "cut": "\n## PUB351\n"
   }
  },
  {
   "name": "random 149",
-  "md": "## GM Notes\n- ```\n``` a`b\n``` a`b\nPUB342\n%% SECRET343 %%\n> SECRET344\n",
+  "md": "## GM Notes\n`````\n``` a`b\n``` a`b\nPUB352\n%%\n> [!gm]\n",
   "main": {
    "safe": "",
-   "crlf": "## GM Notes\n- ```\n``` a`b\n``` a`b\nPUB342\n> SECRET344\n",
-   "cut": "## GM Notes\n- ```\n``` a`b\n``` a`b\nPUB342\n\n> SECRET344\n"
+   "crlf": "## GM Notes\n`````\n``` a`b\n``` a`b\nPUB352\n%%\n> [!gm]\n",
+   "cut": "## GM Notes\n`````\n``` a`b\n``` a`b\nPUB352\n%%\n> [!gm]\n"
   }
  }
 ]
