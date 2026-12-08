@@ -33,7 +33,8 @@
     vault_write.py VAULT scene-played --scene T (--session S | --dropped)
                                [--write]
     vault_write.py VAULT scene-package --scene T [--place P]
-                               [--replace-backdrop] [--write]           < JSON
+                               [--replace-backdrop | --clear-backdrop]
+                               [--write]                                < JSON
     vault_write.py VAULT prop-new --chapter C --title T [--kind K]
                                [--style S | --file F]
                                [--hand ID [--hand-font FAMILY]
@@ -5730,6 +5731,11 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     if not isinstance(backdrop, str):
         raise WriteError("scene-package: backdrop must be text")
     backdrop = package_link(backdrop, batch) if backdrop.strip() else ""
+    # the Stage's "No picture": the backdrop the note holds is emptied (its schema's "none")
+    clear = bool(getattr(args, "clear_backdrop", False))
+    if clear and backdrop:
+        raise WriteError("scene-package: --clear-backdrop empties the "
+                         "backdrop, so the package cannot also give one")
     place = None
     links = None
     if args.place:
@@ -5779,7 +5785,7 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     touched = ([f for f in PACKAGE_LISTS if new[f]
                 or (f == "hidden" and unhid)] if place is None
                else ["places"])
-    if backdrop and place is None:
+    if (backdrop or clear) and place is None:
         touched.append("backdrop")
     if made_at:
         touched.append("made_at")
@@ -5824,6 +5830,9 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
                 set_block(fm, "backdrop", vl.yaml_scalar(backdrop))
                 changes.append(f"backdrop {was_bd} -> {backdrop}" if was_bd
                                else f"backdrop {backdrop}")
+        elif clear and was_bd:
+            set_block(fm, "backdrop", vl.yaml_scalar(""))
+            changes.append(f"backdrop {was_bd} -> (none)")
         name = str(pkg.get("name") or "").strip()
         if name and not str(have.get("name") or "").strip():
             set_block(fm, "name", vl.yaml_scalar(name))
@@ -5872,6 +5881,9 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
                 changes.append(f"places {key} backdrop {was_bd} -> "
                                f"{backdrop}" if was_bd else
                                f"places {key} backdrop {backdrop}")
+        elif clear and was_bd:
+            data["backdrop"] = ""
+            changes.append(f"places {key} backdrop {was_bd} -> (none)")
         if changes:
             set_block(fm, "places", *places_block(places))
     if made_at and str(have.get("made_at") or "").strip() != made_at:
@@ -6628,7 +6640,8 @@ def build_parser() -> argparse.ArgumentParser:
             "place's shown, so it stays hidden at the others). A list is\n"
             "written in block form (items kept verbatim; a flow list or a\n"
             "comment on its key is not kept). An existing backdrop is kept\n"
-            "unless --replace-backdrop. A note sharing its name with\n"
+            "unless --replace-backdrop; --clear-backdrop empties it (the\n"
+            "Stage's \"No picture\"; not with a backdrop in the JSON). A note sharing its name with\n"
             "another keeps its folder in the link ([[Folder/Name]]).\n"
             "Refused, nothing written: a field it writes using a YAML\n"
             "anchor or alias, or in a shape it cannot rewrite (a list as\n"
@@ -6645,6 +6658,10 @@ def build_parser() -> argparse.ArgumentParser:
                     action="store_true",
                     help="set the backdrop even when the note has another "
                     "(default: the one there is kept)")
+    pk.add_argument("--clear-backdrop", dest="clear_backdrop",
+                    action="store_true",
+                    help="empty the note's backdrop (the Stage's \"No "
+                    "picture\"); with --place, that place's")
     pk.add_argument("--write", action="store_true", help="write it (default: preview)")
     pr = sub.add_parser(
         "prop-new", help="file a new prop in its chapter's Props folder",

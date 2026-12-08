@@ -286,6 +286,8 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     if (pkg(sc.pcs).length) parts.push(`PCs: ${pkg(sc.pcs).join(', ')}`);
     if (pkg(sc.things).length) parts.push(`things: ${pkg(sc.things).join(', ')}`);
     if (typeof sc.backdrop === 'string' && sc.backdrop) parts.push(`backdrop: ${one(sc.backdrop)}`);
+    // "No picture" on a scene already a note: wrap-up empties the note's backdrop (vault_write scene-package --clear-backdrop)
+    if (sc.pictureOff === true && typeof sc.savedTo === 'string' && sc.savedTo) parts.push('no picture');
     const name = one(sc.name) || '(unnamed scene)';
     return parts.length ? `${name}; ${parts.join('; ')}` : name;
   }));

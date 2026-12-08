@@ -142,6 +142,24 @@ describe('the Table Log writer', () => {
     assert.match(offered(), /already a note, update it: Chapters\/Chapter 1\/Scenes\/The Docks\.md/);
   });
 
+  it('"No picture" on a scene already a note is offered as an update that says so, so wrap-up clears its backdrop (#1003)', () => {
+    const NOTE_PATH = 'Chapters/Chapter 1/Scenes/The Docks.md';
+    const at = '2026-12-03T20:00:00.000Z';
+    const offered = (s) => sectionsOf(body(s)).get('Scenes made at the table, not saved').trim();
+    // the note holds a backdrop; the GM takes the picture off
+    let s = RS.reduce(fresh(), { type: 'sceneSeed', key: 'sn-ab12', made: 'table', people: [], hidden: [], things: [], backdrop: 'Images/old.png', place: 'Locations/The Gate.md', savedTo: NOTE_PATH }, at);
+    assert.strictEqual(offered(s), '', 'as saved');
+    s = RS.reduce(s, { type: 'scenePictureOff', key: 'sn-ab12', off: true }, at);
+    assert.match(offered(s), /already a note, update it: Chapters\/Chapter 1\/Scenes\/The Docks\.md.*; no picture/);
+    // back to the place's picture: nothing to clear any more
+    s = RS.reduce(s, { type: 'scenePictureOff', key: 'sn-ab12', off: false }, at);
+    assert.ok(!/no picture/.test(offered(s)));
+    // a scene saved with no backdrop of its own, then No picture: still offered, it is a change since the save
+    let t = RS.reduce(fresh(), { type: 'sceneSeed', key: 'sn-cd34', made: 'table', people: [], hidden: [], things: [], backdrop: null, place: 'Locations/The Gate.md', savedTo: NOTE_PATH }, at);
+    t = RS.reduce(t, { type: 'scenePictureOff', key: 'sn-cd34', off: true }, at);
+    assert.match(offered(t), /no picture/);
+  });
+
   it('a typed scene gives New place: <name> and is listed under Scenes made at the table, not saved', () => {
     // Task 7 (spec 5.3): one action makes the place entry and the scene; wrap-up offers the two as one entry
     const s = run([{ type: 'sceneNew', name: 'The Old Mill' }]);

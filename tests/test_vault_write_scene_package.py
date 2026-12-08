@@ -241,6 +241,44 @@ class ScenePackage(unittest.TestCase):
         self.run_cmd({"backdrop": "b.png"}, "--replace-backdrop", "--write")
         self.assertIn('backdrop: "[[b.png]]"', self.text())
 
+    def test_clear_backdrop_empties_it_for_no_picture(self):
+        # #1003: the Stage's "No picture" must reach the note; an old backdrop must not survive a save
+        self.run_cmd({"backdrop": "a.png"}, "--write")
+        code, out = self.run_cmd({"entities": ["Roy"]}, "--clear-backdrop", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("backdrop [[a.png]] -> (none)", out)
+        text = self.text()
+        self.assertIn('backdrop: ""', text)
+        self.assertNotIn("a.png", text)
+        self.assertIn('"[[Roy]]"', text, "the rest of the package still goes in")
+        # run again: nothing left to clear
+        code, out = self.run_cmd({}, "--clear-backdrop", "--write")
+        self.assertIn("SKIP", out)
+
+    def test_clear_backdrop_with_no_backdrop_changes_nothing(self):
+        before = self.text()
+        code, out = self.run_cmd({}, "--clear-backdrop", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.text(), before)
+
+    def test_clear_backdrop_and_a_backdrop_together_is_refused(self):
+        self.run_cmd({"backdrop": "a.png"}, "--write")
+        before = self.text()
+        code, out = self.run_cmd({"backdrop": "b.png"}, "--clear-backdrop", "--write")
+        self.assertNotEqual(code, 0)
+        self.assertIn("clear-backdrop", out)
+        self.assertEqual(self.text(), before)
+
+    def test_clear_backdrop_for_a_hub_place_clears_that_place_only(self):
+        self.run_cmd({"backdrop": "a.png"}, "--place", "Mill", "--write")
+        self.run_cmd({"backdrop": "b.png"}, "--place", "Quay", "--write")
+        code, out = self.run_cmd({}, "--place", "Mill", "--clear-backdrop", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("places [[Mill]] backdrop [[a.png]] -> (none)", out)
+        text = self.text()
+        self.assertNotIn("a.png", text)
+        self.assertIn("[[b.png]]", text)
+
     def test_name_is_set_once(self):
         self.run_cmd({"name": 'Margaret "Meg" C'}, "--write")
         self.run_cmd({"name": "Other"}, "--write")

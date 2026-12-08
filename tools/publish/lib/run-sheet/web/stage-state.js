@@ -58,7 +58,11 @@
     const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice().sort() : []);
     const o = c && typeof c === 'object' ? c : {};
     // once a scene is saved its note keeps the name it was saved under: renaming it later is not an unsaved change
-    const text = JSON.stringify([o.savedTo ? '' : String(o.name || ''), String(o.place || ''), list(o.people), list(o.hidden), list(o.things), String(o.backdrop || '')]);
+    // "No picture" (#1003) is a change the note must take (its backdrop emptied): in the word only while on, so every
+    // word saved before stays as it was
+    const parts = [o.savedTo ? '' : String(o.name || ''), String(o.place || ''), list(o.people), list(o.hidden), list(o.things), String(o.backdrop || '')];
+    if (o.pictureOff === true) parts.push('no picture');
+    const text = JSON.stringify(parts);
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return h.toString(16);

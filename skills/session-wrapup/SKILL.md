@@ -85,7 +85,9 @@ by reading each note. A scene listed as "already a note, update it"
 `=== scene-package --scene "<that path>"` with its package (`--place
 "<its place>"` when it says "at its place"), the people
 not marked hidden also in `unhide`, and `--replace-backdrop` when it
-lists a backdrop (the one set at the table wins).
+lists a backdrop (the one set at the table wins), or
+`--clear-backdrop` when it says `no picture` (the GM took the picture
+off: the note's backdrop is emptied).
 A scene there with no `place:` that says `a new place` (or whose name
 a `- New place: <name>` line under `Improvised beats` also gives) is a
 typed new scene: offer
