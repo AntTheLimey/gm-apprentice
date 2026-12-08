@@ -86,7 +86,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   const personWord = String(words.person || '');
   const notes = model.notes || {};
   const cast = new Map((model.cast || []).map((c) => [c.note, c]));
-  const picOf = (p) => (typeof p === 'string' && p && typeof picId === 'function' ? `/players/pic/${picId(p)}` : null);
+  // `unmasked` (#1016): the picture is a disguise's true face the GM's Unmask put up, which the route may serve though the
+  // note holds it as the Keeper's
+  const picOf = (p, unmasked = false) => (typeof p === 'string' && p && typeof picId === 'function' ? `/players/pic/${picId(p, unmasked)}` : null);
 
   // A note as the model holds it: its own entry, else the cast's (a person brought in from outside the Plan).
   const infoOf = (note) => (typeof note === 'string' && has(notes, note) ? notes[note] : cast.get(note) || null);
@@ -102,7 +104,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   function person(note) {
     const info = infoOf(note);
     if (!info || !PERSON.has(String(info.type || '').toLowerCase())) return null;
-    if (unmasked(note, info)) return { name: String(info.unmask.name || personWord), pic: picOf(info.unmask.portrait), known: Boolean(info.unmask.name) };
+    if (unmasked(note, info)) return { name: String(info.unmask.name || personWord), pic: picOf(info.unmask.portrait, true), known: Boolean(info.unmask.name) };
     if (info.withheld) return { name: personWord, pic: null, known: false };
     if (!info.named) return { name: personWord, pic: picOf(info.portrait), known: false };
     return { name: info.name, pic: picOf(info.portrait), known: true };

@@ -160,7 +160,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // The players' half: its own stream clients, the last good view, and the picture ids of the current
   // view and the one before it (a picture asked for just as the view changed still serves).
   const playersClients = new Set();
-  const players = { view: null, json: null, pics: new Map(), before: new Map() };
+  const players = { view: null, json: null, pics: new Map(), before: new Map(), truths: new Set() };
   // the Map's sync (takeMapView): the GM's map's last view sent, and the players' copy's text it is checked against
   const mapSync = { view: null, json: null, file: null, mtime: 0, text: '' };
   const notices = [];
@@ -196,9 +196,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   function refreshPlayers() {
     if (closed) return;
     const pics = new Map();
-    const picId = (p) => {
+    const truths = new Set();
+    const picId = (p, unmasked = false) => {
       const id = crypto.createHash('sha256').update(`${serverId}\n${p}`).digest('hex').slice(0, 20);
       pics.set(id, p);
+      // a disguise's true face the GM's Unmask put on the screen (#1016): the one Keeper picture this view may serve
+      if (unmasked) truths.add(id);
       return id;
     };
     let view;
@@ -227,6 +230,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     if (text === players.json) return;
     players.before = players.pics;
     players.pics = pics;
+    players.truths = truths;
     players.view = view;
     players.json = text;
     for (const res of playersClients) res.write(`event: view\ndata: ${text}\n\n`);
@@ -800,7 +804,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const canon = lastIndex && typeof lastIndex.pictureAt === 'function' ? lastIndex.pictureAt(rel) : null;
     const keeper = keeperOf(lastIndex, lastModel);
     // no index read yet means no Keeper set: refuse every picture until there is one (fail closed, on purpose)
-    if (!canon || !keeper || keeper.has(canon) || !pickable(canon)) { notFound(`${rel} is the Keeper's`); return; }
+    // the one exception (#1016): a disguise's true face the current view shows because the GM unmasked it (only the current
+    // view's: masked again, the picture is refused again)
+    const unmasked = players.truths.has(id);
+    if (!canon || !keeper || (keeper.has(canon) && !unmasked) || !pickable(canon)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
       // the same identity the index gave (the real path, as the disk spells it), checked again at the moment of serving
