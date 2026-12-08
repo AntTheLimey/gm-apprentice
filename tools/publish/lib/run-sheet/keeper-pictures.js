@@ -32,8 +32,17 @@ const lc = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
 const MD_IMAGE = /!\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
-// `src` as a whole attribute name (never the tail of `data-src`), its value quoted or bare
-const HTML_IMAGE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+// An `<img>` tag whole (a quoted value may hold a `>`), then its attributes one by one, so `src` is read only as an
+// attribute of its own: never from inside another attribute's quoted value (`alt="src=x.png"`) nor as the tail of `data-src`.
+const IMG_TAG = /<img\b((?:[^>"']|"[^"]*"|'[^']*')*)(?:>|$)/gi;
+const ATTR = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+function* imgSrcs(text) {
+  for (const tag of text.matchAll(IMG_TAG)) {
+    for (const a of tag[1].matchAll(ATTR)) {
+      if (a[1].toLowerCase() === 'src') yield a[2] ?? a[3] ?? a[4];
+    }
+  }
+}
 // The picture names a text embeds, in every syntax a note is read in: `![[wikilink]]`, `![alt](path)` and `<img src>`.
 // A web address is no vault picture.
 // The files an embed in note `from` names, as the index's identities (notes.js `picturesFor`: by vault path, by path
@@ -55,7 +64,7 @@ function pictureRefs(text) {
     out.push(r);
   };
   for (const m of src.matchAll(MD_IMAGE)) local(m[1]);
-  for (const m of src.matchAll(HTML_IMAGE)) local(m[1] || m[2] || m[3]);
+  for (const v of imgSrcs(src)) local(v);
   return out.filter((n) => PICTURE.test(n));
 }
 

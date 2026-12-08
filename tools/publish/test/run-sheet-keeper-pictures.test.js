@@ -91,6 +91,9 @@ describe('keeperPictures', () => {
   it('an img tag is read by its own src, never a data-src before it, quoted or not', () => {
     assert.deepEqual(pictureRefs('<img data-src="thumb.png" src="north-map.png">'), ['north-map.png']);
     assert.deepEqual(pictureRefs("<img alt='x' src='a.png'> <img src=b.png width=4>"), ['a.png', 'b.png']);
+    // CodeRabbit round 2 (T2): a `src=` written inside another attribute's value is no attribute
+    assert.deepEqual(pictureRefs('<img alt="src=sample.png" src="map.png">'), ['map.png']);
+    assert.deepEqual(pictureRefs("<img title='a > b src=sample.png' src=map.png>"), ['map.png']);
   });
   it('a disguise\'s true face is the Unmask\'s alone: never put up as a picture, and Find marks it', () => {
     assert.ok(k.truth(pic('mask-true')) && !k.truth(pic('mask-face')) && !k.has(pic('mask-face')));
