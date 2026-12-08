@@ -624,3 +624,56 @@ def test_push_says_so_when_it_cannot_compare_by_appearance(tmp_path, monkeypatch
     out = capsys.readouterr().out
     assert rc == 0 and len(puts) == 1
     assert "could not be compared by appearance" in out and "mobrpg-cli[images]" in out
+
+
+def _portrait(extra=None, size=512, night=False):
+    from PIL import Image, ImageDraw, ImageFilter
+    if night:
+        im = Image.new("RGB", (size, size), (8, 10, 22))
+        d = ImageDraw.Draw(im)
+        d.rectangle((0, size * 4 // 5, size, size), fill=(5, 5, 8))
+    else:
+        im = Image.new("RGB", (size, size), (90, 110, 140))
+        d = ImageDraw.Draw(im)
+        for i in range(0, size, 8):
+            d.rectangle((0, i, size, i + 8), fill=(90 + i // 8, 110, 140 - i // 10))
+        d.ellipse((150, 100, 360, 400), fill=(220, 180, 150))
+        d.ellipse((200, 200, 240, 225), fill=(40, 60, 40))
+        d.ellipse((290, 200, 330, 225), fill=(40, 60, 40))
+        im = im.filter(ImageFilter.GaussianBlur(1))
+    if extra:
+        extra(ImageDraw.Draw(im))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _moon(x, y):
+    return lambda d: d.ellipse((x, y, x + 30, y + 30), fill=(240, 240, 200))
+
+
+_WRONG_MATCHES = {
+    "eye patch": (_portrait(), _portrait(lambda d: d.ellipse((285, 195, 335, 230), fill=(10, 10, 10)))),
+    "scar line": (_portrait(), _portrait(lambda d: d.line((220, 150, 260, 330), fill=(120, 40, 40), width=3))),
+    "moon in another corner": (_portrait(_moon(60, 60), night=True),
+                               _portrait(_moon(400, 80), night=True)),
+    "a new mark on a big map": (_portrait(size=1024),
+                                _portrait(lambda d: d.rectangle((300, 300, 428, 428), fill=(200, 30, 30)),
+                                          size=1024)),
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_WRONG_MATCHES))
+def test_a_small_edit_is_not_the_same_picture(shape):
+    pytest.importorskip("PIL")
+    old, new = _WRONG_MATCHES[shape]
+    assert images.same_picture(new, old) is False
+
+
+def test_a_jpeg_resave_of_a_large_portrait_is_the_same_picture():
+    pytest.importorskip("PIL")
+    from PIL import Image
+    png = _portrait()
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(png)).save(buf, "JPEG", quality=70)
+    assert images.same_picture(png, buf.getvalue()) is True

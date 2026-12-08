@@ -313,9 +313,8 @@ class _FakeApi:
         self.element_gets = []
 
     def __call__(self, method, path, *, token=None, **kw):
-        if "/suggestion?reviewState=" in path:
-            state = path.rsplit("=", 1)[1]
-            return list(self.by_state.get(state, []))
+        if path.endswith("/suggestion"):
+            return list(self.by_state.get(kw["query"]["reviewState"], []))
         # element GET: /world/<w>/<ep>/<id>
         rid = path.rsplit("/", 1)[1]
         self.element_gets.append(rid)
@@ -1410,3 +1409,75 @@ def test_relationship_stamps_keep_the_file_mtime_and_a_dry_run_writes_nothing(
     assert node.read_node(p.read_text(encoding="utf-8"))["relationships"][0][
         "review_state"] == "unsent"
     assert os.path.getmtime(p) == 1_600_000_000
+
+
+# --- #1019 review follow-ups -------------------------------------------------
+
+def _rels_after(monkeypatch, tmp_path, rels, live):
+    vault, p = _rel_vault(tmp_path, rels)
+    live = dict({"ns:Characters/NPCs/Bob": _row("accepted", "bob")}, **live)
+    _run_execute(monkeypatch, vault, live)
+    return node.read_node(p.read_text(encoding="utf-8"))["relationships"], p
+
+
+def test_a_line_is_matched_by_the_exact_ref_it_was_filed_under(monkeypatch, tmp_path):
+    # the target was renamed after filing: the derived ref no longer fits
+    line = dict(_rel("knows", "[[Alice Smith]]"), rel_ref="ns:rel/Characters/NPCs/Bob/knows/alice")
+    rels, _ = _rels_after(monkeypatch, tmp_path, [line], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("accepted", "ev-7")})
+    assert rels[0]["review_state"] == "accepted" and rels[0]["event_id"] == "ev-7"
+
+
+def test_an_old_line_that_cannot_be_matched_stays_pending_beside_a_filed_row(
+        monkeypatch, tmp_path):
+    rels, _ = _rels_after(monkeypatch, tmp_path, [_rel("knows", "[[Alice Smith]]")], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("pending")})
+    assert rels[0]["review_state"] == "pending"
+
+
+def test_two_targets_that_share_a_bare_ref_do_not_share_a_verdict(monkeypatch, tmp_path):
+    bare = "ns:rel/Characters/NPCs/Bob/haunts/woodlandghost"
+    old = [_rel("haunts", "[[The Woodland Ghost]]"), _rel("haunts", "[[Woodland Ghost]]")]
+    rels, _ = _rels_after(monkeypatch, tmp_path, old, {bare: _row("accepted", "ev-1")})
+    assert [r["review_state"] for r in rels] == ["pending", "pending"]
+    assert all(not r["event_id"] for r in rels)
+
+
+def test_two_look_alike_targets_each_take_their_own_row(monkeypatch, tmp_path):
+    a = "ns:rel/Characters/NPCs/Bob/haunts/woodlandghost"
+    b = a + "~woodlandghost"
+    old = [dict(_rel("haunts", "[[The Woodland Ghost]]"), rel_ref=a),
+           dict(_rel("haunts", "[[Woodland Ghost]]"), rel_ref=b)]
+    rels, _ = _rels_after(monkeypatch, tmp_path, old, {
+        a: _row("accepted", "ev-1"), b: _row("dismissed", None, "dup")})
+    assert [r["review_state"] for r in rels] == ["accepted", "dismissed"]
+    assert rels[0]["event_id"] == "ev-1"
+
+
+def test_a_stamp_only_write_keeps_crlf_and_leaves_no_temp_file(monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [_rel("knows", "[[Alice]]")])
+    raw = p.read_bytes().replace(b"\n", b"\r\n")
+    p.write_bytes(raw)
+    live = {"ns:Characters/NPCs/Bob": _row("accepted", "bob")}
+    _run_execute(monkeypatch, vault, live)
+    out = p.read_bytes()
+    assert b"unsent" in out and b"\r\n" in out and b"\n" not in out.replace(b"\r\n", b"")
+    assert not list(p.parent.glob("*.mobrpg-tmp"))
+
+
+def test_fetch_live_follows_every_page_and_says_when_one_failed(monkeypatch):
+    def pages(fail_page=None):
+        def fake(method, path, *, token=None, query=None, **kw):
+            assert path.endswith("/suggestion")
+            if query["reviewState"] != "Accepted":
+                return {"content": [], "page": {"totalPages": 1}}
+            if query["page"] == fail_page:
+                raise client.ApiError(500, "boom", path)
+            rows = [[_sug("c:A", "el-a")], [_sug("c:B", "el-b")]][query["page"]]
+            return {"content": rows, "page": {"totalPages": 2}}
+        return fake
+    monkeypatch.setattr(pull_canon.client, "_request", pages())
+    live = pull_canon._fetch_live("w1", "tok", verify=False)
+    assert {"c:A", "c:B"} <= set(live) and live.complete
+    monkeypatch.setattr(pull_canon.client, "_request", pages(fail_page=1))
+    assert pull_canon._fetch_live("w1", "tok", verify=False).complete is False

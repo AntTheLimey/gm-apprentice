@@ -1077,6 +1077,8 @@ def test_write_back_stamps_unsent_on_a_line_the_push_did_not_file(tmp_path, monk
     gary = node.read_node((d / "Characters/NPCs/Gary_Johnson.md").read_text())
     assert {r["target"]: r["review_state"] for r in gary["relationships"]} == {
         "Kate_Broadbeck": "pending", "Nowhere Much": "unsent"}
+    kate = next(r for r in gary["relationships"] if r["target"] == "Kate_Broadbeck")
+    assert kate["rel_ref"] == "canticle:rel/Characters/NPCs/Gary_Johnson/knows/katebroadbeck"
 
 
 def test_dry_run_write_back_changes_no_files(tmp_path, monkeypatch, capsys):
