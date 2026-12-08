@@ -126,6 +126,76 @@ function sectionOf(body, title, level, from = 0, to = Infinity) {
   return { text: lines.slice(heads[i].at + 1, end).join('\n').trim(), start: heads[i].at, end };
 }
 
+// How a link names a note, from the notes as { path, stem, fm }: the table every reader of the index looks a link up in.
+// Resolve order as buildLinkMap: file name stem (non-superseded first, a superseded one redirecting to its
+// superseded_by), vault path, aliases, then gm_aliases. `warn(kind, note, text)` hears of a name several notes share.
+// Returns `lookup` (key -> path), `byFileLookup` (key -> true for a file's own name or path, false for an alias) and
+// `ambiguous` (the keys that name several notes); `resolve(target)` looks a link's target up, null for none. The leak
+// check's Keeper pictures resolve a map's `player_version` with it (keeper-pictures.js), so both agree on a map's twin.
+function noteResolver(pages, warn = () => {}) {
+  const table = Object.create(null);
+  const stems = new Map();
+  for (const p of pages) {
+    const k = canonicalNfc(p.stem);
+    if (!stems.has(k)) stems.set(k, []);
+    stems.get(k).push(p);
+  }
+  const ambiguous = new Set();
+  const superseded = (p) => String(p.fm.canon_status || '').toUpperCase() === 'SUPERSEDED';
+  for (const [k, group] of stems) {
+    const live = group.filter((p) => !superseded(p));
+    if (live.length > 1) {
+      warn('ambiguous-name', null, `${group[0].stem} names ${live.length} notes (${live.map((p) => p.path).join(', ')}); link them by path`);
+      ambiguous.add(k);
+      continue;
+    }
+    if (live.length === 1) table[k] = live[0].path;
+  }
+  for (const [k, group] of stems) {
+    if (k in table || ambiguous.has(k) || !group.some(superseded)) continue;
+    const p = group.find(superseded);
+    const target = p.fm.superseded_by ? canonicalNfc(wikiTarget(p.fm.superseded_by)) : null;
+    table[k] = (target && table[target]) || p.path;
+  }
+  for (const p of pages) {
+    const k = canonicalNfc(p.path.replace(/\.md$/i, ''));
+    if (!(k in table)) table[k] = p.path;
+  }
+  // Which keys a file's own name or path gives (true) and which an alias (false), keyed as `table` is, so the lookup
+  // below picks the same winning key for both: a link by a file's name shows the note's name (#971).
+  const fileKeys = Object.fromEntries(Object.keys(table).map((k) => [k, true]));
+  for (const p of pages) {
+    for (const a of [...nameList(p.fm.aliases), ...gmAliasList(p.fm)]) {
+      const k = canonicalNfc(a);
+      if (!(k in table) && !ambiguous.has(k)) { table[k] = p.path; fileKeys[k] = false; }
+    }
+  }
+  // Letter case aside, as a link is followed everywhere on the site (scanner.js buildLinkMap; #790).
+  const lookup = nfcLookupTable(table, { foldCase: true });
+  const byFileLookup = nfcLookupTable(fileKeys, { foldCase: true });
+  const resolve = (target) => {
+    if (target === null || target === undefined) return null;
+    const key = canonicalNfc(wikiTarget(target)).replace(/\.md$/i, '');
+    const hit = key ? lookup[key] : undefined;
+    return typeof hit === 'string' ? hit : null;
+  };
+  // The keys, case folded, that name several notes: an ambiguous stem, or keys differing only by case that name
+  // different notes (the folded lookup above answers neither).
+  let foldedAmbiguousSet = null;
+  const foldedAmbiguous = () => {
+    if (foldedAmbiguousSet) return foldedAmbiguousSet;
+    foldedAmbiguousSet = new Set([...ambiguous].map((k) => k.toLowerCase()));
+    const seen = new Map();
+    for (const k of Object.keys(table)) {
+      const f = k.toLowerCase();
+      if (seen.has(f) && seen.get(f) !== table[k]) foldedAmbiguousSet.add(f);
+      else if (!seen.has(f)) seen.set(f, table[k]);
+    }
+    return foldedAmbiguousSet;
+  };
+  return { lookup, byFileLookup, ambiguous, foldedAmbiguous, resolve };
+}
+
 function buildIndex(vaultPath, { deps } = {}) {
   const rd = readerFrom(deps);
   const warnings = [];
@@ -185,62 +255,7 @@ function buildIndex(vaultPath, { deps } = {}) {
   pages.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const byPath = new Map(pages.map((p) => [p.path, p]));
 
-  // Resolve order as buildLinkMap: file name stem (non-superseded first, a superseded one redirecting
-  // to its superseded_by), vault path, aliases, then gm_aliases.
-  const table = Object.create(null);
-  const stems = new Map();
-  for (const p of pages) {
-    const k = canonicalNfc(p.stem);
-    if (!stems.has(k)) stems.set(k, []);
-    stems.get(k).push(p);
-  }
-  const ambiguous = new Set();
-  const superseded = (p) => String(p.fm.canon_status || '').toUpperCase() === 'SUPERSEDED';
-  for (const [k, group] of stems) {
-    const live = group.filter((p) => !superseded(p));
-    if (live.length > 1) {
-      warn('ambiguous-name', null, `${group[0].stem} names ${live.length} notes (${live.map((p) => p.path).join(', ')}); link them by path`);
-      ambiguous.add(k);
-      continue;
-    }
-    if (live.length === 1) table[k] = live[0].path;
-  }
-  for (const [k, group] of stems) {
-    if (k in table || ambiguous.has(k) || !group.some(superseded)) continue;
-    const p = group.find(superseded);
-    const target = p.fm.superseded_by ? canonicalNfc(wikiTarget(p.fm.superseded_by)) : null;
-    table[k] = (target && table[target]) || p.path;
-  }
-  for (const p of pages) {
-    const k = canonicalNfc(p.path.replace(/\.md$/i, ''));
-    if (!(k in table)) table[k] = p.path;
-  }
-  // Which keys a file's own name or path gives (true) and which an alias (false), keyed as `table` is, so the lookup
-  // below picks the same winning key for both: a link by a file's name shows the note's name (#971).
-  const fileKeys = Object.fromEntries(Object.keys(table).map((k) => [k, true]));
-  for (const p of pages) {
-    for (const a of [...nameList(p.fm.aliases), ...gmAliasList(p.fm)]) {
-      const k = canonicalNfc(a);
-      if (!(k in table) && !ambiguous.has(k)) { table[k] = p.path; fileKeys[k] = false; }
-    }
-  }
-  // Letter case aside, as a link is followed everywhere on the site (scanner.js buildLinkMap; #790).
-  const lookup = nfcLookupTable(table, { foldCase: true });
-  // The keys, case folded, that name several notes: an ambiguous stem, or keys differing only by case that name
-  // different notes (the folded lookup above answers neither).
-  let foldedAmbiguousSet = null;
-  const foldedAmbiguous = () => {
-    if (foldedAmbiguousSet) return foldedAmbiguousSet;
-    foldedAmbiguousSet = new Set([...ambiguous].map((k) => k.toLowerCase()));
-    const seen = new Map();
-    for (const k of Object.keys(table)) {
-      const f = k.toLowerCase();
-      if (seen.has(f) && seen.get(f) !== table[k]) foldedAmbiguousSet.add(f);
-      else if (!seen.has(f)) seen.set(f, table[k]);
-    }
-    return foldedAmbiguousSet;
-  };
-  const byFileLookup = nfcLookupTable(fileKeys, { foldCase: true });
+  const { byFileLookup, ambiguous, foldedAmbiguous, resolve: resolveTarget } = noteResolver(pages, warn);
 
   // Notes in dot folders (`.trash`): the scan never walks them, so they are listed only when a link
   // fails to resolve, once. `.git` and node_modules hold no notes of the GM's.
@@ -336,13 +351,7 @@ function buildIndex(vaultPath, { deps } = {}) {
   const cleanName = (name) => String(name == null ? '' : name).trim().replace(/\\/g, '/');
 
   const self = {
-    resolve(target) {
-      if (target === null || target === undefined) return null;
-      const key = keyOf(target);
-      if (!key) return null;
-      const hit = lookup[key];
-      return typeof hit === 'string' ? hit : null;
-    },
+    resolve: resolveTarget,
     // True when the target resolves by a file's name or path (a superseded one's redirect too), not by an alias.
     byFile(target) {
       if (self.resolve(target) === null) return false;
@@ -501,4 +510,4 @@ function buildIndex(vaultPath, { deps } = {}) {
   });
 }
 
-module.exports = { buildIndex, stemOf, stemName, ownName, shownName };
+module.exports = { buildIndex, noteResolver, isLeftOut, stemOf, stemName, ownName, shownName };
