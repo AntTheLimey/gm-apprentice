@@ -263,6 +263,25 @@ describe('the players\' map follows the GM\'s', () => {
     s.stop(); late.stop(); later.stop();
   });
 
+  it('a screen that joins is sent the last view only while the players\' copy still names its system', async () => {
+    const vault = vaultWith(BOTH);
+    const run = await start(vault);
+    await send(run, [{ type: 'mapUp', up: true }]);
+    assert.strictEqual((await req(run.port, 'POST', '/api/map/view', { body: { view: view({ mode: 'system', current: 'Vega' }) } })).json.sent, true);
+    const before = listen(run.port);
+    await wait(150);
+    assert.deepStrictEqual(before.got, [view({ mode: 'system', current: 'Vega' })], 'the file still names Vega: replayed');
+    // the GM changes the players' copy while it is up: it no longer has Vega
+    const pf = path.join(vault, DIR, 'players-map.html');
+    fs.writeFileSync(pf, fs.readFileSync(pf, 'utf8').replaceAll('Vega', 'Lyra'));
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(pf, later, later);
+    const after = listen(run.port);
+    await wait(150);
+    assert.deepStrictEqual(after.got, [], 'the system the file lost is not replayed');
+    before.stop(); after.stop();
+  });
+
   it('a map\'s "Open note" file (a vault path without .md) finds its note; one the vault lacks is a 404', async () => {
     const run = await start(vaultWith(BOTH));
     assert.deepStrictEqual((await req(run.port, 'GET', `/api/note/find?file=${encodeURIComponent('Locations/The Gate')}`)).json, { path: 'Locations/The Gate.md' });

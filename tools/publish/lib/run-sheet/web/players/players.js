@@ -65,6 +65,18 @@
       document.body.append(mapBox);
       mapBox.querySelector('iframe').addEventListener('load', displayOnly);
     }
+    if (mapBox && up && mapBox.hidden) {
+      // shown again: a frame that loaded no map (the file was missing the first time: the error page) is made afresh, so
+      // the GM fixing the file and pressing Show the players works; a healthy one is kept (a redraw never gets here)
+      const f = mapBox.querySelector('iframe');
+      let loaded = false;
+      try { loaded = Boolean(f.contentDocument && f.contentDocument.body && f.contentDocument.body.childNodes.length); } catch (e) { loaded = false; }
+      if (loaded && !usable(frameMap())) {
+        const fresh = f.cloneNode(false);
+        fresh.addEventListener('load', displayOnly);
+        f.replaceWith(fresh);
+      }
+    }
     if (mapBox) { if (up && mapBox.hidden) snap = true; mapBox.hidden = !up; }
     if (up) followMap();
   }

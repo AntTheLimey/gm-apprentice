@@ -42,7 +42,7 @@ async function start(withMap) {
   const t = createTableServer({ vaultPath: vault, session: picked.session, deps: { delayMs: 20, log: () => {} } });
   const port = await listenLocal(t.server, 0);
   servers.push(t);
-  return { ...t, base: `http://127.0.0.1:${port}` };
+  return { ...t, vault, base: `http://127.0.0.1:${port}` };
 }
 
 // what a page's map frame holds: which copy, and its stand-in map's view
@@ -200,6 +200,98 @@ describe('the Map', { skip: browserSkip() }, () => {
       // back to now
       await page.evaluate('document.querySelector("#mapFrame").contentWindow.__map.setHorizon(null)');
       await pmWait('m.horizon() === Infinity');
+    });
+  });
+
+  it('a view the server answered but did not take is sent again, and two views are never on their way at once', async () => {
+    const run = await start(true);
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      await tap(page, '#mMap');
+      await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "gm"; })()`);
+      // watch the map's posts: the first is answered "not sent" (the server was not told it is up yet), every one takes 150 ms
+      await page.evaluate(`(() => {
+        const real = window.fetch.bind(window);
+        window.__posts = { bodies: [], answers: [], now: 0, max: 0 };
+        window.fetch = (url, opts) => {
+          if (url !== '/api/map/view') return real(url, opts);
+          const w = window.__posts;
+          w.bodies.push(opts.body);
+          w.now++; w.max = Math.max(w.max, w.now);
+          const first = w.bodies.length === 1;
+          return new Promise((r) => { setTimeout(r, 150); }).then(() => (first ? new Response('{"sent":false}', { status: 200 }) : real(url, opts))).then((res) => { w.now--; w.answers.push(first ? false : null); return res; });
+        };
+      })()`);
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === true');
+      // the same view again after the refusal
+      await page.waitFor('window.__posts.bodies.length >= 2 && window.__posts.bodies[1] === window.__posts.bodies[0]', 8000);
+      // the GM's camera keeps moving: the posts never overlap
+      await page.evaluate(`(() => { const m = document.querySelector('#mapFrame').contentWindow.__map; let n = 0; const t = setInterval(() => { m.camera.position.x += 0.25; if (++n > 30) clearInterval(t); }, 40); })()`);
+      await new Promise((r) => { setTimeout(r, 1500); });
+      assert.ok(await page.evaluate('window.__posts.bodies.length') >= 4, 'the moving camera was sent');
+      assert.strictEqual(await page.evaluate('window.__posts.max'), 1, 'two posts were on their way at once');
+    });
+  });
+
+  it('a server that starts again is sent the GM\'s view afresh, so a screen that joins it opens where the GM looks', async () => {
+    const run = await start(true);
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      await tap(page, '#mMap');
+      await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "gm"; })()`);
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === true');
+      await page.click('#mapFrame');
+      await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return f.x === 1; })()`);
+      const early = await page.newTab(`${run.base}/players?probe=1`);
+      await early.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.x === 1; })()`);
+      // the same vault, a new server run on the same port: it has no view of the map yet
+      const port = Number(new URL(run.base).port);
+      await run.close();
+      const picked = pickSession(listSessions(run.vault), 'Session 02 - The Test', run.vault);
+      const t = createTableServer({ vaultPath: run.vault, session: picked.session, deps: { delayMs: 20, log: () => {} } });
+      await listenLocal(t.server, port);
+      servers.push(t);
+      await until(page, 'p.serverId !== ' + JSON.stringify(await page.evaluate('document.body.dataset.probe ? JSON.parse(document.body.dataset.probe).serverId : null')), 20000);
+      const late = await page.newTab(`${run.base}/players?probe=1`);
+      await late.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.x === 1; })()`, 20000);
+    });
+  });
+
+  it('a players\' map frame that loaded an error page is made afresh the next time the map is shown', async () => {
+    const run = await start(true);
+    const file = path.join(run.vault, DIR, 'players-map.html');
+    const text = fs.readFileSync(file, 'utf8');
+    fs.rmSync(file);
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      await tap(page, '#mMap');
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === true');
+      const players = await page.newTab(`${run.base}/players?probe=1`);
+      await playersProbe(players, 'p.map === true');
+      await players.waitFor('(() => { const f = document.querySelector("#mapFrame"); return !!f && !!f.contentDocument && !!f.contentDocument.body && f.contentDocument.body.textContent.length > 0 && !f.contentWindow.__map; })()');
+      // the GM puts the file right, takes the map down and shows it again
+      fs.writeFileSync(file, text);
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === false');
+      await playersProbe(players, 'p.map === false');
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === true');
+      await players.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "players" && f.shown; })()`);
+      // and a healthy frame is kept across a take-down and show: the same document
+      await players.evaluate('(() => { window.__kept = document.querySelector("#mapFrame").contentWindow; return true; })()');
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === false');
+      await playersProbe(players, 'p.map === false');
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === true');
+      await playersProbe(players, 'p.map === true');
+      assert.strictEqual(await players.evaluate('document.querySelector("#mapFrame").contentWindow === window.__kept'), true);
     });
   });
 

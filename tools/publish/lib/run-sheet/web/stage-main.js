@@ -466,6 +466,8 @@
     session: () => G.session,
     // the session this page sends its actions for (End of night binds its draft to it)
     stateId: () => G.stateId,
+    // the server this page is talking to (it changes when the server starts again)
+    serverId: () => G.serverId,
     derived: () => RS.derive(G.model, G.state),
     // the focus-keeping redraw (redraw.js): what every part calls after a change
     render,

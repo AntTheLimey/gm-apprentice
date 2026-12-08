@@ -195,6 +195,9 @@
   let lastSent = '';
   let wasUp = false;
   let held = null; // the camera last sent: { pos, target }
+  let posting = false; // a view is on its way: the next waits for it, so the server never gets two out of order
+  let seenServer = null; // the server the last view went to: another one has none of it
+  let refused = { text: '', at: 0 }; // a view the server answered but did not take, tried again after a second
   const r3 = (p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, z: Math.round(p.z * 1000) / 1000 });
   function viewNow() {
     const f = view && view.querySelector('#mapFrame');
@@ -234,13 +237,23 @@
     if (up && !wasUp) lastSent = ''; // once on show, whether or not it moved
     wasUp = up;
     if (!up) return;
+    // a server that started again has no view of ours (nor a screen's last one): send afresh
+    const sid = typeof P.serverId === 'function' ? P.serverId() : null;
+    if (sid && sid !== seenServer) { seenServer = sid; lastSent = ''; }
     const v = viewNow();
     if (!v) return;
     const text = JSON.stringify(v);
-    if (text === lastSent) return;
+    if (text === lastSent || posting) return;
+    if (text === refused.text && Date.now() - refused.at < 1000) return;
     lastSent = text;
     held = { pos: v.pos, target: v.target };
-    fetch('/api/map/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ view: v }) }).catch(() => { lastSent = ''; });
+    posting = true;
+    const miss = () => { lastSent = ''; };
+    fetch('/api/map/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ view: v }) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => { if (!b || b.sent !== true) { refused = { text, at: Date.now() }; miss(); } })
+      .catch(miss)
+      .finally(() => { posting = false; });
   }
 
   // the toggle on the map, and the Stage panel's line: drawn only when they change, so a press is never eaten by a redraw
