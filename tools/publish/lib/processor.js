@@ -9,7 +9,7 @@ const { wikilinkRe, parseWikilink, labelsForLinks, labelsForLinksFully } = requi
 const { WRAP_UP_TYPES } = require('./shared-lists');
 const { headingKey, headingKeys, squashedKeys, titleNamedIn, isMomentsHeading } = require('./heading-key');
 const { dropPlaceholders } = require('./placeholders');
-const { fenceMap, fencedLines, closedFencedLines } = require('./fences');
+const { fenceMap, fencedLines, closedFencedLines, closedByMarker } = require('./fences');
 const md = createRenderer();
 
 function renderMarkdown(markdown) {
@@ -302,6 +302,12 @@ function sheetWithheldTitles(markdown, excludeSections = [], frontmatter = null,
 // closed headings, setext, and every fence rule are exactly what will be rendered.
 // `nested` marks a heading inside a blockquote or list, which renders inside its parent
 // section. Throws when the parser does.
+// Whether a fence of findHeadings ends before the note does: closed on a closing line the parser took, or ended by its callout or list
+// item with text after it (fences.js reads them so for the strips, #999). One running to the end never closed.
+function endsBeforeNote(f, lines) {
+  return f.ownCloser || (f.level > 0 && lines.slice(f.end).some((l) => String(l).trim() !== ''));
+}
+
 function findHeadings(text, parse) {
   const tokens = (parse || parseBlocks)(text);
   const headingAt = new Map();   // first line -> { end, level, title, nested, atx }
@@ -320,7 +326,7 @@ function findHeadings(text, parse) {
       const prefix = tok.level === 0 ? ' {0,3}' : '[ \\t>]*';
       const closer = new RegExp(`^${prefix}\\${tok.markup[0]}{${tok.markup.length},}\\s*$`);
       const closed = last !== tok.map[0] && closer.test(source[last] || '');
-      fences.push({ start: tok.map[0], end: tok.map[1], closed });
+      fences.push({ start: tok.map[0], end: tok.map[1], closed, level: tok.level, ownCloser: closedByMarker(tok) });
       if (tok.level === 0 && openFence === null && !closed) openFence = tok.map[0];
     }
     if (tok.type === 'heading_open') {
@@ -782,21 +788,26 @@ function dataviewSpans(markdown) {
       at = Math.max(at, p.end);
     }
     if (at < end) only += markdown.slice(at, end);
+    // A query the old pattern never matched stayed in the note as a fenced block, whose markers nothing read: nothing
+    // is carried for it (PRENTICE: a query in a list item, its %% a word of the query).
+    if (!parts.some((q) => q.rule)) only = '';
     const midLine = !lineStartBefore(markdown, start);
     // The text only the parser cuts was read by the %% strip, which takes a %% in an inline code span as literal
     // (Codex): counted both that way and raw, a stand-in left when either is odd.
-    const standIn = parts.some((p) => p.odd) || (midLine && leftOpen(markdown.slice(start, end)) !== '') || leftOpen(only) !== ''
+    const ruled = parts.some((q) => q.rule);
+    const standIn = parts.some((p) => p.odd) || (ruled && midLine && leftOpen(markdown.slice(start, end)) !== '') || leftOpen(only) !== ''
       || markersOutsideCode(only) % 2 === 1;
     return { start, end, standIn, carry: only === '' ? '' : openersLeft(only) };
   });
 }
 
-// The %% markers of `text` outside inline code spans, line by line, as the %% strip counts them (commentReading).
+// The %% markers of `text` as the %% strip reads them in place (commentReading): outside a comment a %% in an inline
+// code span is literal; inside one, the next %% closes it wherever it sits (Codex).
 function markersOutsideCode(text) {
   let count = 0;
   for (const line of String(text).split('\n')) {
     for (let i = 0; i < line.length;) {
-      if (line[i] === '`') {
+      if (count % 2 === 0 && line[i] === '`') {
         let run = 1;
         while (line[i + run] === '`') run++;
         const close = new RegExp('(?<!`)`{' + run + '}(?!`)').exec(line.slice(i + run));
@@ -1401,7 +1412,7 @@ function commentReadings(lines) {
   let inFence = new Set();
   try {
     const { fences } = findHeadings(lines.join('\n'));
-    for (const f of fences) if (f.closed) for (let l = f.start; l < f.end; l++) inFence.add(l);
+    for (const f of fences) if (endsBeforeNote(f, lines)) for (let l = f.start; l < f.end; l++) inFence.add(l);
   } catch (err) { inFence = new Set(); /* no fence is trusted */ }
   const build = commentReading(lines, inFence, false);
   const obsidian = lines.some((l) => l.includes(STAND_IN)) ? commentReading(lines, inFence, true) : build;
@@ -1611,10 +1622,10 @@ function markersShown(lines, blocksOnly = false, openOnly = false) {
   const openOf = new Map();   // line -> the first line of the unclosed fence it is in
   for (const f of fences) {
     for (let l = f.start; l < f.end; l++) {
-      if (f.closed) closed.add(l); else openOf.set(l, f.start);
+      if (endsBeforeNote(f, lines)) closed.add(l); else openOf.set(l, f.start);
     }
   }
-  const unclosed = fences.filter(f => !f.closed).map(f => f.start);
+  const unclosed = fences.filter(f => !endsBeforeNote(f, lines)).map(f => f.start);
   const out = [];
   for (let i = 0; i < lines.length; i++) {
     if (closed.has(i) || openOf.get(i) === i || (openOnly && !openOf.has(i))) continue;

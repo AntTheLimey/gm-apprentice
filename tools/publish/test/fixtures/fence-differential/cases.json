@@ -387,6 +387,78 @@
   }
  },
  {
+  "name": "list item fence holding a lone marker (must keep)",
+  "md": "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n",
+  "main": {
+   "safe": "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n",
+   "crlf": "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n",
+   "cut": "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n"
+  }
+ },
+ {
+  "name": "list item dataview with %% (must keep)",
+  "md": "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n",
+  "main": {
+   "safe": "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n",
+   "crlf": "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n",
+   "cut": "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n"
+  }
+ },
+ {
+  "name": "list item fence to the end of the note",
+  "md": "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n",
+  "main": {
+   "safe": "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n",
+   "crlf": "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n",
+   "cut": "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n"
+  }
+ },
+ {
+  "name": "literal %% in a list-ended fence, then a comment",
+  "md": "- Example:\n  ```\n  Literal %% token\n- next\n\n%%\nKEEPER SECRET\n%%\nPublic.\n",
+  "main": {
+   "safe": "- Example:\n  ```\n  Literal %% token\n- next\n\nPublic.\n",
+   "crlf": "- Example:\n  ```\n  Literal %% token\n- next\n\nPublic.\n",
+   "cut": "- Example:\n  ```\n  Literal %% token\n- next\n\n\n\n\nPublic.\n"
+  }
+ },
+ {
+  "name": "literal %% in a callout-ended fence, then a comment",
+  "md": "> ```\n> Literal %% token\n\n%%\nKEEPER SECRET\n%%\nPublic.\n",
+  "main": {
+   "safe": "> ```\n> Literal %% token\n\nPublic.\n",
+   "crlf": "> ```\n> Literal %% token\n\nPublic.\n",
+   "cut": "> ```\n> Literal %% token\n\n\n\n\nPublic.\n"
+  }
+ },
+ {
+  "name": "list fence, deep backtick line, note ends",
+  "md": "- ```text\n  %% SECRET %%\n      ```\n",
+  "main": {
+   "safe": "- ```text\n  %% SECRET %%\n      ```\n",
+   "crlf": "- ```text\n  %% SECRET %%\n      ```\n",
+   "cut": "- ```text\n  %% SECRET %%\n      ```\n"
+  }
+ },
+ {
+  "name": "tilde dataviewjs with a %% pair (must keep)",
+  "md": "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n",
+  "main": {
+   "safe": "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n",
+   "crlf": "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n",
+   "cut": "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n"
+  }
+ },
+ {
+  "name": "dataviewjs string fence with a %% pair (must keep)",
+  "md": "```dataviewjs\ndv.p(\"```\");\n// %% example `%%`\n```\nPublic one.\n\nPUBLIC two.\n",
+  "main": {
+   "safe": "\");\n// `\n```\nPublic one.\n\nPUBLIC two.\n",
+   "crlf": "\");\n// `\n```\nPublic one.\n\nPUBLIC two.\n",
+   "cut": "\n\");\n// `\n```\nPublic one.\n\nPUBLIC two.\n"
+  }
+ },
+ {
   "name": "fuzz residual 100",
   "md": "````dataview\n`````\n## GM Notes\n## GM Notes\n   ```\n<!-- spoiler -->\nPUB14640\ndv.p(\"```\") SECRET14641\n  ```\n## PUB14642",
   "main": {

@@ -37,11 +37,28 @@ describe('fence differential: never a word main hid, except where the page reads
       'gm callout after backtick-info opener', 'comment after a fence its list item ended', 'dv in string (the #974 fix)',
       'dv longer closer, unclosed fence later', 'longer closer', '%% holding a fence then gm-only',
       'unclosed fence then gm-only', 'unclosed fence then gm callout', 'unclosed fence then spoiler', 'unclosed fence then comment',
-      'unclosed fence then %% comment']) {
+      'unclosed fence then %% comment', 'list item fence to the end of the note',
+      'list fence, deep backtick line, note ends']) {
       const c = byName.get(name);
       assert.ok(c, name);
       assert.ok(/SECRET/.test(c.main.safe), `main published it: ${name}`);
       assert.ok(!/SECRET/.test(MODES.safe(c.md)), name);
+    }
+  });
+
+  it('a fence its list item ends is closed: the text after the list publishes (PRENTICE)', () => {
+    for (const name of ['list item fence holding a lone marker (must keep)', 'list item dataview with %% (must keep)',
+      'tilde dataviewjs with a %% pair (must keep)', 'dataviewjs string fence with a %% pair (must keep)']) {
+      const c = CASES.find((x) => x.name === name);
+      assert.ok(/PUBLIC/.test(c.main.safe), name);
+      for (const run of Object.values(MODES)) assert.ok(/PUBLIC/.test(run(c.md)), name);
+    }
+  });
+
+  it('a comment after a literal %% in a fence its container ends stays hidden, as on main (Codex)', () => {
+    for (const name of ['literal %% in a list-ended fence, then a comment', 'literal %% in a callout-ended fence, then a comment']) {
+      const c = CASES.find((x) => x.name === name);
+      for (const run of Object.values(MODES)) assert.ok(!/SECRET/.test(run(c.md)), name);
     }
   });
 

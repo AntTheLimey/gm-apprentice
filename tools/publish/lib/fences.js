@@ -51,6 +51,14 @@ function withoutPercentComments(src, fences) {
   }).join('\n');
 }
 
+// Whether markdown-it closed a fence token on a closing line of its own: the token's content then holds every line
+// of its map but the opener and that closer.
+function closedByMarker(tok) {
+  const [start, end] = tok.map;
+  const contentLines = tok.content === '' ? 0 : tok.content.split('\n').length - (tok.content.endsWith('\n') ? 1 : 0);
+  return end - start >= 2 && contentLines === end - start - 2;
+}
+
 function fenceMap(text) {
   const src = String(text == null ? '' : text).replace(/\r\n/g, '\n').replace(/\r/g, ' ').replace(/\0/g, '�');
   const count = src.split('\n').length;
@@ -63,11 +71,11 @@ function fenceMap(text) {
   const closedFenced = new Array(count).fill(false);
   for (const tok of tokens) {
     const [start, end] = tok.map;
-    // Closed when its last line is a closing fence: the same mark, at least as many, nothing after them. One that runs
-    // to the end of the note, or of its callout or list item, never closed.
-    const prefix = tok.level === 0 ? ' {0,3}' : '[ \\t>]*';
-    const closer = new RegExp(`^${prefix}\\${tok.markup[0]}{${tok.markup.length},}[ \\t]*$`);
-    const closed = end - 1 > start && closer.test(lines[end - 1] || '');
+    // Closed when the parser took a closing line for it: its content is every line but the opener and the closer
+    // (a text test took a backtick line indented past a list item's content for a closer, Codex). A fence its callout
+    // or list item ends is closed by it: text follows the block. Only one that runs on to the end of the note never
+    // closed.
+    const closed = closedByMarker(tok) || (tok.level > 0 && lines.slice(end).some((l) => l.trim() !== ''));
     fences.push({ start, end, info: tok.info.trim(), markup: tok.markup, closed });
     for (let n = start; n < end && n < count; n++) {
       fenced[n] = true;
@@ -83,4 +91,4 @@ const fencedLines = (lines) => fenceMap(lines.join('\n')).fenced;
 // ordinary typo) every hiding marker is obeyed as if the lines were not code, so the strips fail closed (#999).
 const closedFencedLines = (lines) => fenceMap(lines.join('\n')).closedFenced;
 
-module.exports = { fenceMap, fencedLines, closedFencedLines };
+module.exports = { fenceMap, fencedLines, closedFencedLines, closedByMarker };
