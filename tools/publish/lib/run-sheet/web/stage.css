@@ -284,6 +284,9 @@ details.sec[open] > summary::before { transform: rotate(90deg); }
 .gml .pk:hover .pkx, .gml .pk:focus-within .pkx { display: block; }
 .gml .brow { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .gml .planned { max-width: 100%; font: inherit; font-size: 12px; background: #000c; color: #fff; border: 1px solid var(--lamp); border-radius: 6px; padding: 2px 4px; }
+.gml ~ .gmnote { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 8px; background: #000c; color: #fff; font-size: 12px; box-shadow: 0 1px 6px #000a; }
+.gmnote[hidden] { display: none; }
+.gmnote .pill { padding: 3px 8px; font-size: 12px; background: var(--lamp); border: 1px solid var(--lamp); color: #1a1208; font-weight: 600; border-radius: 6px; cursor: pointer; }
 .gmnew[hidden] { display: none; }
 .gmnew .gnew { width: 100%; padding: 6px; background: var(--panel); border: 2px dashed var(--line); border-radius: 8px; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .gmnew .gnew:hover { color: var(--ink); border-color: var(--lamp); }
