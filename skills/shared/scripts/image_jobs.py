@@ -336,13 +336,11 @@ class Waiting(NamedTuple):
     notes: list[str]    # the notes it draws for, in order, each once
 
 
-def waiting(vault: Path) -> list[Waiting]:
-    """This vault's jobs that are not finished, newest first, so a later
-    session can carry on with a job a skill left. A job file that cannot be
-    read is passed over."""
+def _vault_jobs(vault: Path) -> Iterator[tuple[str, Job, float]]:
+    """Every readable job of this vault, finished or not, as (id, job, the
+    job file's modified time); a job file that cannot be read is passed over."""
     here = vault.resolve()
     seen: set[str] = set()
-    found: list[tuple[float, Waiting]] = []
     for root in roots():
         try:
             folders = [d for d in root.iterdir() if d.is_dir()]
@@ -360,12 +358,46 @@ def waiting(vault: Path) -> list[Waiting]:
                 when = job_file(d.name).stat().st_mtime
             except (Stop, OSError, TypeError, ValueError, RuntimeError):
                 continue
-            to_draw = sum(e.status in ("planned", "failed") for e in job.entries)
-            to_place = sum(e.status == "drawn" for e in job.entries)
-            if to_draw or to_place:
-                notes = list(dict.fromkeys(Path(e.note).stem for e in job.entries))
-                found.append((when, Waiting(job.id, to_draw, to_place,
-                                            job.service, job.unprompted, notes)))
+            yield d.name, job, when
+
+
+def has_job(vault: Path) -> bool:
+    """Whether any picture job, waiting or past, was ever made for this vault
+    (one that is still kept: finished jobs are pruned in time)."""
+    return next(_vault_jobs(vault), None) is not None
+
+
+PICTURE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+
+
+def uses_pictures(vault: Path, guidance_rel: str) -> bool:
+    """Whether the vault already uses pictures, with no picture source saved
+    in its settings: an Image Guidance note, a scene picture filed by `gma
+    image` (`_attachments/scenes/`), or a picture job made for it (#1006)."""
+    note = inside(vault, guidance_rel) if guidance_rel else None
+    if note is not None and note.is_file():
+        return True
+    try:
+        if any(n.lower().endswith(PICTURE_EXTS)
+               for n in os.listdir(vault / "_attachments" / "scenes")):
+            return True
+    except OSError:
+        pass
+    return has_job(vault)
+
+
+def waiting(vault: Path) -> list[Waiting]:
+    """This vault's jobs that are not finished, newest first, so a later
+    session can carry on with a job a skill left. A job file that cannot be
+    read is passed over."""
+    found: list[tuple[float, Waiting]] = []
+    for _id, job, when in _vault_jobs(vault):
+        to_draw = sum(e.status in ("planned", "failed") for e in job.entries)
+        to_place = sum(e.status == "drawn" for e in job.entries)
+        if to_draw or to_place:
+            notes = list(dict.fromkeys(Path(e.note).stem for e in job.entries))
+            found.append((when, Waiting(job.id, to_draw, to_place,
+                                        job.service, job.unprompted, notes)))
     found.sort(key=lambda f: (f[0], f[1].id), reverse=True)
     return [w for _when, w in found]
 
