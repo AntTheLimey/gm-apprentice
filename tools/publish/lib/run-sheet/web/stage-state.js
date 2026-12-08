@@ -189,7 +189,9 @@
     // going up is refused with words, never left to move the PC at the next put-up (CodeRabbit, PR #1014).
     scenePc(s, a) {
       if (!str(a.key) || !str(a.pc)) return;
-      if (a.on && isUp(s, a.key)) {
+      // up as the players' view reads it (StageScenes.isUp): a panel left open but hidden or All off is not up
+      const pn = isObj(s.panels) && isObj(s.panels[a.key]) ? s.panels[a.key] : null;
+      if (a.on && pn && pn.open === true && pn.hidden !== true && pn.allOff !== true) {
         const err = new Error(`scenePc: ${a.key} is up`);
         err.say = 'Not planned: that scene is already up. Move them there with its crew row instead.';
         throw err;
