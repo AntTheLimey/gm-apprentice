@@ -31,7 +31,10 @@ image embeds are uploaded to its element through mobRPG's three-step upload
 It is a direct write, so it needs write access to the element; there is no
 suggestion-queue path for files yet. An image whose bytes already match one of
 the element's files is skipped, so pushing is idempotent and never re-uploads
-an image this command pulled down. mobRPG caps a non-admin at two files per
+an image this command pulled down. When the bytes differ, the two pictures are
+compared by appearance (both shrunk to a small grid; needs Pillow, the optional
+`images` extra) and a re-saved copy of a picture already on the element is skipped as
+"already there (same picture, different file)". mobRPG caps a non-admin at two files per
 element; a push over the cap is reported, not attempted.
 
 Body embeds are collected only from the player-visible part of the note — the
@@ -279,6 +282,69 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+# A picture saved again (another format, a re-encode) keeps its look, not its bytes.
+# Both are shrunk to this many pixels a side and compared. Only a re-encode may pass:
+# a small edit (an eye patch, a scar line, a moon in another corner) must not.
+_LOOK_SIDE = 64
+_LOOK_MEAN = 0.01      # mean difference, as a share of full scale
+_LOOK_MAX = 0.06       # the largest brightness difference in any one cell
+_LOOK_RATIO = 0.005    # width/height ratio margin
+_COLOUR_SIDE = 32      # the coarser grid colour is judged on: JPEG's edge smear averages out
+_LOOK_COLOUR = 0.2     # the largest colour difference in any one coarse cell
+_FINE_SIDE = 512       # the fine grid a small local edit (a marker on a big map) shows on: a 12 px
+                       # mark on a 4096 px map fills over half of some 8 px cell wherever it lies
+_LOOK_FINE = 0.15      # the largest brightness difference in any one fine cell
+
+
+def _look(data: bytes):
+    """`data` shrunk to a small RGB grid (transparency laid on white) as flat values, then
+    that grid's brightness alone, a coarser RGB grid, and the width/height ratio."""
+    from io import BytesIO
+    from PIL import Image, ImageOps
+    with Image.open(BytesIO(data)) as im:
+        im.seek(0)
+        # A phone photo is stored sideways with a tag saying so; compare it as it displays.
+        rgba = ImageOps.exif_transpose(im).convert("RGBA")
+        w, h = rgba.size
+        flat = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        flat.alpha_composite(rgba)
+        small = flat.convert("RGB").resize((_LOOK_SIDE, _LOOK_SIDE), Image.BOX)
+        coarse = small.resize((_COLOUR_SIDE, _COLOUR_SIDE), Image.BOX)
+        fine = flat.convert("L").resize((_FINE_SIDE, _FINE_SIDE), Image.BOX)
+        return (list(small.tobytes()), list(small.convert("L").tobytes()),
+                list(coarse.tobytes()), w / h, list(fine.tobytes()))
+
+
+def look_distance(a: bytes, b: bytes) -> tuple[float, float, float, float, float]:
+    """(ratio, mean, largest brightness, largest colour, largest fine-grid brightness
+    difference) between two pictures' grids, the last four as shares of full scale. Raises when either file is not
+    a picture Pillow can read."""
+    (pa, la, ca, ra, fa), (pb, lb, cb, rb, fb) = _look(a), _look(b)
+    diffs = [abs(x - y) / 255 for x, y in zip(pa, pb)]
+    # The largest difference is taken on brightness alone: JPEG smears colour across
+    # a sharp edge (chroma subsampling), which is not an edit to the picture.
+    worst = max(abs(x - y) / 255 for x, y in zip(la, lb))
+    # Colour is judged on the coarser grid, where a re-encode's smear averages out but a
+    # recoloured mark does not.
+    colour = max(abs(x - y) / 255 for x, y in zip(ca, cb))
+    # A small mark on a big picture vanishes in the 64-cell grid; on the fine grid it fills
+    # most of a cell, while a re-encode's noise still averages out.
+    fine = max(abs(x - y) / 255 for x, y in zip(fa, fb))
+    return abs(ra - rb) / max(ra, rb), sum(diffs) / len(diffs), worst, colour, fine
+
+
+def same_picture(a: bytes, b: bytes) -> bool | None:
+    """True when two different files show the same picture (#1020): only a re-save
+    passes. None when that could not be judged: Pillow is not installed
+    (`pip install "mobrpg-cli[images]"`) or a file is not a readable picture."""
+    try:
+        ratio, mean, worst, colour, fine = look_distance(a, b)
+    except Exception:  # noqa: BLE001 - ImportError, or a different error per broken format
+        return None
+    return (ratio <= _LOOK_RATIO and mean <= _LOOK_MEAN and worst <= _LOOK_MAX
+            and colour <= _LOOK_COLOUR and fine <= _LOOK_FINE)
+
+
 def _put(url: str, data: bytes, content_type: str, meta: dict) -> None:
     """PUT the bytes to the signed URL, with the headers the signature covers."""
     req = urllib.request.Request(_check_url(url), data=data, method="PUT")
@@ -311,7 +377,7 @@ def run_push(args, token: str) -> int:
     vault_dir = os.path.expanduser(args.vault)
     index = _attachment_index(vault_dir)
     vault_only = _vault.vault_only_sections(vault_dir)
-    uploaded = present = capped = denied = failed = 0
+    uploaded = present = capped = denied = failed = unjudged = 0
     for path, txt, nd in _vault.iter_linked_notes(vault_dir, map_cmd.MIRROR_FOLDERS):
         name = os.path.splitext(os.path.basename(path))[0].replace("_", " ")
         if args.only and args.only.lower() not in name.lower():
@@ -334,10 +400,13 @@ def run_push(args, token: str) -> int:
             continue
         files = detail.get("files") or []
         remote = set()
+        remote_pictures: list[bytes] = []
         for f in files:
             if f.get("type") == "Image" and f.get("url"):
                 try:
-                    remote.add(_sha(_download(f["url"])))
+                    data = _download(f["url"])
+                    remote.add(_sha(data))
+                    remote_pictures.append(data)
                 except _FETCH_ERRORS as e:
                     print(f"  could not read an existing image on {name} ({e}); "
                           "it can't be compared", file=sys.stderr)
@@ -345,10 +414,18 @@ def run_push(args, token: str) -> int:
         for img in images:
             rel = os.path.relpath(img, vault_dir)
             with open(img, "rb") as fh:
-                local_sha = _sha(fh.read())
+                local_bytes = fh.read()
+            local_sha = _sha(local_bytes)
             if local_sha in remote:
                 present += 1
                 continue
+            looks = [same_picture(local_bytes, held) for held in remote_pictures]
+            if any(looks):
+                present += 1
+                print(f"  already there (same picture, different file): {name} <- {rel}")
+                continue
+            if None in looks:
+                unjudged += 1
             if count >= FILE_CAP:
                 capped += 1
                 print(f"  NOT PUSHED (element already has {count} files, mobRPG's limit "
@@ -359,6 +436,7 @@ def run_push(args, token: str) -> int:
                 uploaded += 1
                 count += 1
                 remote.add(local_sha)
+                remote_pictures.append(local_bytes)
                 continue
             try:
                 _upload(args.world, kind_ep, eid, img, token)
@@ -378,10 +456,16 @@ def run_push(args, token: str) -> int:
             uploaded += 1
             count += 1
             remote.add(local_sha)
+            remote_pictures.append(local_bytes)
             print(f"  uploaded: {name} <- {rel}")
     print(f"{'uploaded' if args.execute else 'would upload'}: {uploaded}, "
           f"already there: {present}, over the file cap: {capped}, "
           f"no write access: {denied}, failed: {failed}")
+    if unjudged:
+        print(f"  NOTE: {unjudged} picture(s) differ in bytes from one the element holds and "
+              f"could not be compared by appearance (Pillow is missing, or a file is not a "
+              f"readable picture); install it with `pip install \"mobrpg-cli[images]\"` "
+              f"to skip copies of a picture already there")
     if not args.execute:
         print("dry-run — pass --execute to upload")
     return 1 if failed or denied else 0

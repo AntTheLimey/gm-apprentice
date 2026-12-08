@@ -181,7 +181,7 @@ def candidates(name: str, index: Index,
             offer(rels, 0 if known_numbers == numbers else 1)
         elif _part(words, known_words):
             offer(rels, 2)
-    if sq:
+    if sq and by_squash:
         for near in difflib.get_close_matches(
                 sq, list(by_squash),
                 n=len(by_squash) if limit is None else max(limit, 3),

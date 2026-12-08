@@ -513,6 +513,48 @@ class VersionPicturesLineTests(unittest.TestCase):
         self.assertIn("MISMATCH\t", proc.stdout)
         self.assertIn(vc.PICTURES_OFF, proc.stdout.splitlines())
 
+    def asked_line(self, vault):
+        """The line the CLI would print for `vault`, with this test's own
+        (empty) picture-job cache."""
+        cache = tempfile.mkdtemp(prefix="vc-cache-")
+        self.addCleanup(shutil.rmtree, cache, ignore_errors=True)
+        with mock.patch.dict(os.environ, {"GMA_CACHE": cache}):
+            vc.vaultlib.settings(vault)
+            return vc.pictures_line(vault, "OK")
+
+    def test_no_source_but_an_image_guidance_note_still_asks(self):
+        # #1006: Canticle had a guidance note and no saved source, and the
+        # wrap-up said nothing.
+        vault = self.vault()
+        self.assertIsNone(self.asked_line(vault))
+        (vault / "_Campaign").mkdir()
+        (vault / "_Campaign" / "Image_Guidance.md").write_text(
+            "---\ntype: meta\n---\n# Image Guidance\n", encoding="utf-8")
+        self.assertEqual(self.asked_line(vault), vc.PICTURES_ASK)
+        self.assertTrue(vc.PICTURES_ASK.startswith("# pictures ask:"))
+
+    def test_no_source_but_scene_pictures_in_the_vault_still_asks(self):
+        vault = self.vault()
+        (vault / "_attachments" / "scenes").mkdir(parents=True)
+        (vault / "_attachments" / "scenes" / "s16-duel.jpg").write_bytes(b"x")
+        self.assertEqual(self.asked_line(vault), vc.PICTURES_ASK)
+
+    def test_no_source_but_a_picture_job_for_this_vault_still_asks(self):
+        import image_jobs
+        vault = self.vault()
+        cache = tempfile.mkdtemp(prefix="vc-cache-")
+        self.addCleanup(shutil.rmtree, cache, ignore_errors=True)
+        with mock.patch.dict(os.environ, {"GMA_CACHE": cache}):
+            vc.vaultlib.settings(vault)
+            self.assertIsNone(vc.pictures_line(vault, "OK"))
+            folder = image_jobs.folder("20261202-ab4803")
+            folder.mkdir(parents=True)
+            image_jobs.save(image_jobs.Job(
+                id="20261202-ab4803", vault=str(vault), service="codex",
+                model="m", priced=False, unprompted=False, spent=0.0,
+                entries=[]))
+            self.assertEqual(vc.pictures_line(vault, "OK"), vc.PICTURES_ASK)
+
     def test_on_with_a_source_set_is_still_on(self):
         proc = run_cli(self.vault(auto=True, source="codex"), "version")
         self.assertEqual(proc.stdout.splitlines()[3:], [vc.PICTURES_ON])

@@ -89,3 +89,23 @@ def test_kind_of_matches_a_name_in_another_case_like_the_edge_resolver_does():
     # two notes whose names differ only in case, with different kinds: no guess
     clash = {("=", "Vane"): "Person", ("=", "vane"): "Item"}
     assert suggest.kind_of(clash, "VANE") is None
+
+
+def _org_vault(tmp_path, ntype):
+    (tmp_path / "Factions & Organizations").mkdir(parents=True)
+    (tmp_path / "Factions & Organizations/Night Guild.md").write_text(
+        f"---\ntype: {ntype}\n---\nThieves.\n", encoding="utf-8")
+    return str(tmp_path)
+
+
+def test_an_organization_note_is_a_faction_note(tmp_path):
+    # #1021: _Template_Organization.md writes `type: organization`
+    got = suggest.collect_entities(_org_vault(tmp_path, "organization"), only="Night Guild")
+    assert [(e["name"], e["kind"]) for e in got] == [("Night Guild", "faction")]
+
+
+def test_a_note_skipped_for_a_type_mismatch_is_reported(tmp_path, capsys):
+    got = suggest.collect_entities(_org_vault(tmp_path, "character-story"), only="Night Guild")
+    assert got == []
+    err = capsys.readouterr().err
+    assert "Night Guild" in err and "character-story" in err

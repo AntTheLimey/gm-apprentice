@@ -323,6 +323,32 @@ def test_a_session_with_no_recap_is_refused_plainly(tmp_path):
     assert "not supported yet" not in said(e)
 
 
+PREP_SCENE = ("---\ntype: scene\nstatus: planned\n---\n# The Duel\n"
+              "## Beats\nThe seconds pace out the ground.\n\n"
+              "**Show the players:** the lawn at dawn.\n\n"
+              "## GM Notes\nThe pistols are loaded.\n")
+
+
+def test_a_prep_scene_takes_a_picture_after_its_show_the_players_line(tmp_path):
+    # #993: a planned scene has no recap; its body is read whole.
+    v = build(tmp_path)
+    (v / "Scenes").mkdir()
+    (v / "Scenes" / "Scene_The_Duel.md").write_text(PREP_SCENE, encoding="utf-8")
+    _, e = one(v, {"for": "Scene_The_Duel", "subject": "s", "name": "lawn",
+                   "after": "**Show the players:**"})
+    assert e.status == "planned", said(e)
+    assert e.kind == "scene"
+
+
+def test_a_prep_scene_still_needs_after_to_match_one_paragraph(tmp_path):
+    v = build(tmp_path)
+    (v / "Scenes").mkdir()
+    (v / "Scenes" / "Scene_The_Duel.md").write_text(PREP_SCENE, encoding="utf-8")
+    _, e = one(v, {"for": "Scene_The_Duel", "subject": "s", "name": "lawn",
+                   "after": "Nothing like this"})
+    assert e.status == "refused" and "match no paragraph" in said(e)
+
+
 def test_rule_7_references_are_dropped_with_a_line(tmp_path):
     v = build(tmp_path)
     _, e = one(v, {"for": "Anselm", "subject": "x",

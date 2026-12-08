@@ -1053,6 +1053,34 @@ def test_write_back_stamps_accepted_batch_but_not_refused_refs(tmp_path, monkeyp
     assert kate is None
 
 
+def test_write_back_stamps_unsent_on_a_line_the_push_did_not_file(tmp_path, monkeypatch):
+    # #1019: `pending` means "in the GM's queue"; a line with no suggestion is `unsent`
+    from mobrpg import node
+    d = _two_npc_vault(tmp_path)
+    (d / "Characters/NPCs/Gary_Johnson.md").write_text(
+        '---\ntype: npc\noccupation: "Escort"\ngender: Female\nrelationships:\n'
+        '  - target: "[[Kate_Broadbeck]]"\n    type: knows\n'
+        '  - target: "[[Nowhere Much]]"\n    type: knows\n---\nBody.\n', encoding="utf-8")
+
+    def post(body):
+        assert all("_rel" not in it for it in body["suggestions"])
+        rows = [{"id": it["externalRef"], "externalRef": it["externalRef"],
+                 "operation": "CreateElement", "payload": it["payload"],
+                 "reviewState": "Pending"}
+                for it in body["suggestions"]
+                if it.get("operation") == "CreateElement" and it.get("externalRef")]
+        return {"suggestions": rows, "updatedIds": []}
+    _execute_with(monkeypatch, post)
+    rc = suggest.run(["w1", "--vault", str(d), "--out", str(tmp_path / "out"),
+                      "--execute", "--all", "--write-back"])
+    assert rc == 0
+    gary = node.read_node((d / "Characters/NPCs/Gary_Johnson.md").read_text())
+    assert {r["target"]: r["review_state"] for r in gary["relationships"]} == {
+        "Kate_Broadbeck": "pending", "Nowhere Much": "unsent"}
+    kate = next(r for r in gary["relationships"] if r["target"] == "Kate_Broadbeck")
+    assert kate["rel_ref"] == "canticle:rel/Characters/NPCs/Gary_Johnson/knows/katebroadbeck"
+
+
 def test_dry_run_write_back_changes_no_files(tmp_path, monkeypatch, capsys):
     from mobrpg import node
     d = _two_npc_vault(tmp_path)

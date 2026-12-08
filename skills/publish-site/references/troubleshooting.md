@@ -180,7 +180,7 @@ Add `type: npc` (or the appropriate type) to the entity's
 frontmatter. See `schema-reference.md` for the list of known types.
 For a working note that should never publish, add `publish: false`
 instead; `manifest never-publish --untyped` previews every such note
-and `--write` marks them (a root `AGENTS.md`/`CLAUDE.md` is skipped).
+and `--write` marks them with `publish: false` and `keep_hidden: true`, the pin a wrap-up reveal never clears (a root `AGENTS.md`/`CLAUDE.md` is skipped).
 
 **Frontmatter that cannot be parsed:**
 Fix the YAML near the line the message names; for an unclosed quote

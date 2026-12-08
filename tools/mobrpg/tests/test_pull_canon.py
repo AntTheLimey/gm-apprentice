@@ -313,9 +313,8 @@ class _FakeApi:
         self.element_gets = []
 
     def __call__(self, method, path, *, token=None, **kw):
-        if "/suggestion?reviewState=" in path:
-            state = path.rsplit("=", 1)[1]
-            return list(self.by_state.get(state, []))
+        if path.endswith("/suggestion"):
+            return list(self.by_state.get(kw["query"]["reviewState"], []))
         # element GET: /world/<w>/<ep>/<id>
         rid = path.rsplit("/", 1)[1]
         self.element_gets.append(rid)
@@ -1342,3 +1341,182 @@ def test_reconcile_deletions_covers_heritage_notes(monkeypatch, tmp_path, capsys
     assert pull_canon.run(["w1", "--vault", str(vault), "--reconcile-deletions",
                            "--execute"]) == 0
     assert node.read_node((vault / "Heritages/Clans.md").read_text())["review_state"] == "deleted"
+
+
+# ---------------------------------------------------------------------------
+# #1019 — relationship lines reconcile against their rel/ suggestions
+# ---------------------------------------------------------------------------
+
+def _rel(pred, target, etype="Generic", state="pending", eid=None):
+    return {"predicate": pred, "target": target, "event_type": etype,
+            "event_id": eid, "review_state": state}
+
+
+def _rel_vault(tmp_path, rels):
+    vault = tmp_path / "ns"
+    (vault / "Characters/NPCs").mkdir(parents=True)
+    nd = {"world_id": "w1", "external_ref": "ns:Characters/NPCs/Bob", "element_id": "bob",
+          "element_kind": "Person", "review_state": "accepted", "last_synced": "",
+          "review_note": "", "determined": {}, "relationships": rels, "languages": []}
+    p = vault / "Characters/NPCs/Bob.md"
+    p.write_text("---\ntype: npc\n" + node.emit_node(nd) + "---\nBody\n", encoding="utf-8")
+    return vault, p
+
+
+def _row(state, eid=None, note=""):
+    return {"state": state, "element_id": eid, "review_note": note,
+            "determined": {}, "event_ids": {}}
+
+
+def test_relationship_lines_follow_their_suggestions(monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [
+        _rel("knows", "[[Alice]]"), _rel("trusts", "[[Carol Day]]"),
+        _rel("fears", "[[Dave]]"), _rel("hates", "[[Eve]]"),
+        _rel("part_of", "[[Guild]]", etype="Parent")])
+    live = {"ns:Characters/NPCs/Bob": _row("accepted", "bob"),
+            "ns:rel/Characters/NPCs/Bob/knows/alice": _row("accepted", "ev-1"),
+            "ns:rel/Characters/NPCs/Bob/trusts/carolday": _row("dismissed", None, "no thanks"),
+            "ns:rel/Characters/NPCs/Bob/fears/dave": _row("pending")}
+    _run_execute(monkeypatch, vault, live)
+    rels = node.read_node(p.read_text(encoding="utf-8"))["relationships"]
+    assert [r["review_state"] for r in rels] == [
+        "accepted", "dismissed", "pending", "unsent", "pending"]
+    assert rels[0]["event_id"] == "ev-1"
+    assert rels[1]["review_note"] == "no thanks"
+
+
+def test_nothing_is_unsent_when_a_queue_list_could_not_be_read(monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [_rel("knows", "[[Alice]]")])
+    live = pull_canon._Live({"ns:Characters/NPCs/Bob": _row("accepted", "bob")})
+    live.complete = False
+    _run_execute(monkeypatch, vault, live)
+    rels = node.read_node(p.read_text(encoding="utf-8"))["relationships"]
+    assert rels[0]["review_state"] == "pending"
+
+
+def test_relationship_stamps_keep_the_file_mtime_and_a_dry_run_writes_nothing(
+        monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [_rel("knows", "[[Alice]]")])
+    os.utime(p, (1_600_000_000, 1_600_000_000))
+    before = p.read_text(encoding="utf-8")
+    live = {"ns:Characters/NPCs/Bob": _row("accepted", "bob")}
+    monkeypatch.setattr(pull_canon.client, "get_access_token", lambda: "tok")
+    monkeypatch.setattr(pull_canon, "_fetch_live", lambda w, t, *, verify=True: live)
+    monkeypatch.setattr(pull_canon.pull, "live_element_ids", lambda w, t: {"bob"})
+    pull_canon.run(["w1", "--vault", str(vault)])
+    assert p.read_text(encoding="utf-8") == before
+    pull_canon.run(["w1", "--vault", str(vault), "--execute"])
+    assert node.read_node(p.read_text(encoding="utf-8"))["relationships"][0][
+        "review_state"] == "unsent"
+    assert os.path.getmtime(p) == 1_600_000_000
+
+
+# --- #1019 review follow-ups -------------------------------------------------
+
+def _rels_after(monkeypatch, tmp_path, rels, live):
+    vault, p = _rel_vault(tmp_path, rels)
+    live = dict({"ns:Characters/NPCs/Bob": _row("accepted", "bob")}, **live)
+    _run_execute(monkeypatch, vault, live)
+    return node.read_node(p.read_text(encoding="utf-8"))["relationships"], p
+
+
+def test_a_line_is_matched_by_the_exact_ref_it_was_filed_under(monkeypatch, tmp_path):
+    # the target was renamed after filing: the derived ref no longer fits
+    line = dict(_rel("knows", "[[Alice Smith]]"), rel_ref="ns:rel/Characters/NPCs/Bob/knows/alice")
+    rels, _ = _rels_after(monkeypatch, tmp_path, [line], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("accepted", "ev-7")})
+    assert rels[0]["review_state"] == "accepted" and rels[0]["event_id"] == "ev-7"
+
+
+def test_an_old_line_that_cannot_be_matched_stays_pending_beside_a_filed_row(
+        monkeypatch, tmp_path):
+    rels, _ = _rels_after(monkeypatch, tmp_path, [_rel("knows", "[[Alice Smith]]")], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("pending")})
+    assert rels[0]["review_state"] == "pending"
+
+
+def test_two_targets_that_share_a_bare_ref_do_not_share_a_verdict(monkeypatch, tmp_path):
+    bare = "ns:rel/Characters/NPCs/Bob/haunts/woodlandghost"
+    old = [_rel("haunts", "[[The Woodland Ghost]]"), _rel("haunts", "[[Woodland Ghost]]")]
+    rels, _ = _rels_after(monkeypatch, tmp_path, old, {bare: _row("accepted", "ev-1")})
+    assert [r["review_state"] for r in rels] == ["pending", "pending"]
+    assert all(not r["event_id"] for r in rels)
+
+
+def test_two_look_alike_targets_each_take_their_own_row(monkeypatch, tmp_path):
+    a = "ns:rel/Characters/NPCs/Bob/haunts/woodlandghost"
+    b = a + "~woodlandghost"
+    old = [dict(_rel("haunts", "[[The Woodland Ghost]]"), rel_ref=a),
+           dict(_rel("haunts", "[[Woodland Ghost]]"), rel_ref=b)]
+    rels, _ = _rels_after(monkeypatch, tmp_path, old, {
+        a: _row("accepted", "ev-1"), b: _row("dismissed", None, "dup")})
+    assert [r["review_state"] for r in rels] == ["accepted", "dismissed"]
+    assert rels[0]["event_id"] == "ev-1"
+
+
+def test_a_stamp_only_write_keeps_crlf_and_leaves_no_temp_file(monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [_rel("knows", "[[Alice]]")])
+    raw = p.read_bytes().replace(b"\n", b"\r\n")
+    p.write_bytes(raw)
+    live = {"ns:Characters/NPCs/Bob": _row("accepted", "bob")}
+    _run_execute(monkeypatch, vault, live)
+    out = p.read_bytes()
+    assert b"unsent" in out and b"\r\n" in out and b"\n" not in out.replace(b"\r\n", b"")
+    assert not [f for f in os.listdir(p.parent) if f.endswith(".mobrpg-tmp")]
+
+
+def test_fetch_live_follows_every_page_and_says_when_one_failed(monkeypatch):
+    def pages(fail_page=None):
+        def fake(method, path, *, token=None, query=None, **kw):
+            assert path.endswith("/suggestion")
+            if query["reviewState"] != "Accepted":
+                return {"content": [], "page": {"totalPages": 1}}
+            if query["page"] == fail_page:
+                raise client.ApiError(500, "boom", path)
+            rows = [[_sug("c:A", "el-a")], [_sug("c:B", "el-b")]][query["page"]]
+            return {"content": rows, "page": {"totalPages": 2}}
+        return fake
+    monkeypatch.setattr(pull_canon.client, "_request", pages())
+    live = pull_canon._fetch_live("w1", "tok", verify=False)
+    assert {"c:A", "c:B"} <= set(live) and live.complete
+    monkeypatch.setattr(pull_canon.client, "_request", pages(fail_page=1))
+    assert pull_canon._fetch_live("w1", "tok", verify=False).complete is False
+
+
+# --- #1031 review: pending notes, and a reinstated dismissal -----------------
+
+def test_a_line_on_a_note_with_no_element_id_still_gets_its_verdict(monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [_rel("knows", "[[Alice]]")])
+    p.write_text(p.read_text(encoding="utf-8").replace('element_id: "bob"', "element_id: null"),
+                 encoding="utf-8")
+    assert node.read_node(p.read_text(encoding="utf-8"))["element_id"] is None
+    live = {"ns:Characters/NPCs/Bob": _row("pending"),
+            "ns:rel/Characters/NPCs/Bob/knows/alice": _row("dismissed", None, "not now")}
+    _run_execute(monkeypatch, vault, live)
+    out = node.read_node(p.read_text(encoding="utf-8"))
+    assert out["relationships"][0]["review_state"] == "dismissed"
+    assert out["relationships"][0]["review_note"] == "not now"
+
+
+def test_a_dismissed_line_whose_suggestion_was_reinstated_and_accepted_is_accepted(
+        monkeypatch, tmp_path):
+    line = dict(_rel("knows", "[[Alice]]", state="dismissed"), review_note="no thanks")
+    rels, _ = _rels_after(monkeypatch, tmp_path, [line], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("accepted", "ev-9")})
+    assert rels[0]["review_state"] == "accepted" and rels[0]["event_id"] == "ev-9"
+    assert not rels[0].get("review_note")
+
+
+def test_a_dismissed_line_stays_dismissed_while_its_suggestion_is_dismissed(
+        monkeypatch, tmp_path):
+    line = dict(_rel("knows", "[[Alice]]", state="dismissed"), review_note="no thanks")
+    rels, _ = _rels_after(monkeypatch, tmp_path, [line], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("dismissed", None, "no thanks")})
+    assert rels[0]["review_state"] == "dismissed" and rels[0]["review_note"] == "no thanks"
+
+
+def test_a_dismissed_line_whose_suggestion_was_reinstated_is_pending_again(monkeypatch, tmp_path):
+    line = dict(_rel("knows", "[[Alice]]", state="dismissed"), review_note="no thanks")
+    rels, _ = _rels_after(monkeypatch, tmp_path, [line], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("pending")})
+    assert rels[0]["review_state"] == "pending" and not rels[0].get("review_note")

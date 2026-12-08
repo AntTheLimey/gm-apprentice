@@ -94,6 +94,12 @@ class ReportTests(unittest.TestCase):
                 row = self.one({filename: "x\n", "A.md": f"[[{link}]]\n"})
                 self.assertEqual(row.candidates, [(filename, "close")])
 
+    def test_a_number_no_note_has_matches_nothing(self):
+        # #1027: no known name carries 47, so the fuzzy pass had n=0
+        index = links._index({"Warehouse 12": {"Locations/Warehouse 12.md"}})
+        for limit in (3, None):
+            self.assertEqual(links.candidates("Warehouse 47", index, limit), [])
+
     def test_names_that_differ_by_number_are_separate_rows(self):
         rows, _ = links.report(make_vault(self, {
             "A.md": "[[Chapter 0.5]]\n", "B.md": "[[Chapter 05]]\n"}))

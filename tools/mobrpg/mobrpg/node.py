@@ -23,7 +23,11 @@ _YAML_KEYISH = re.compile(r"^[ \t]*(?:#|-(?:\s|$)|[^\s:#][^:]*:(?:\s|$))")
 # pushed as an update, and never emitted when unset.
 _SCALARS = ["world_id", "external_ref", "previous_ref", "element_id", "element_kind",
             "review_state", "pending_ref", "last_synced", "review_note"]
-_REL_KEYS = ["predicate", "target", "event_type", "event_id", "review_state"]
+# A relationship line's `review_state` is `pending` only while its suggestion is in
+# the GM's queue; `unsent` means it was never filed (#1019). `review_note` records a
+# dismissal's reason; `rel_ref` is the exact suggestion ref the line was filed under.
+_REL_KEYS = ["predicate", "target", "event_type", "event_id", "review_state", "review_note",
+             "rel_ref"]
 _LANG_KEYS = ["language", "language_id", "type", "mastery", "review_state"]
 
 _UPD_PREFIX = "upd/"
