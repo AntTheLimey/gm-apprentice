@@ -110,12 +110,19 @@ describe('markNeverPublish', () => {
   it('treats an unclosed --- as a rule line, not frontmatter', () => {
     assert.strictEqual(markNeverPublish('---\nbody\n').text, '---\npublish: false\nkeep_hidden: true\n---\n---\nbody\n');
   });
+  it('pins a note that has prep\'s publish: false and no keep_hidden, and adds publish: false to a pin that lacks it', () => {
+    assert.strictEqual(markNeverPublish('---\npublish: false\nstatus: draft\n---\nx\n').text,
+      '---\nkeep_hidden: true\npublish: false\nstatus: draft\n---\nx\n');
+    assert.strictEqual(markNeverPublish('---\nkeep_hidden: true\nstatus: draft\n---\nx\n').text,
+      '---\npublish: false\nkeep_hidden: true\nstatus: draft\n---\nx\n');
+    assert.deepStrictEqual(markNeverPublish('---\npublish: false\nkeep_hidden: true\n---\n'), { skip: 'already marked' });
+  });
   it('says so when the note is marked already, and leaves a different publish: line to the GM', () => {
-    assert.deepStrictEqual(markNeverPublish('---\npublish: false\n---\n'), { skip: 'already marked' });
+    assert.deepStrictEqual(markNeverPublish('---\npublish: false\nkeep_hidden: true\n---\n'), { skip: 'already marked' });
     assert.match(markNeverPublish('---\npublish: stub\n---\n').skip, /by hand/);
   });
   it('reads a quoted "publish": key as the same key, and refuses frontmatter it cannot add a line to', () => {
-    assert.deepStrictEqual(markNeverPublish('---\n"publish": false\n---\n'), { skip: 'already marked' });
+    assert.deepStrictEqual(markNeverPublish('---\n"publish": false\n"keep_hidden": true\n---\n'), { skip: 'already marked' });
     assert.match(markNeverPublish("---\n'publish': stub\n---\n").skip, /by hand/);
     assert.match(markNeverPublish('---\n{status: draft, title: Plan}\n---\nbody\n').skip, /one field to a line[^]*by hand/);
     assert.match(markNeverPublish('---\nstatus: [draft\n---\nbody\n').skip, /cannot be read/);

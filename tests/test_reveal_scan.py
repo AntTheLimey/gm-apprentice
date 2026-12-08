@@ -452,6 +452,25 @@ class EncounteredNotes(unittest.TestCase):
             got = rv.encountered(vault, "Session 12 - Mill")
         self.assertEqual(got, {"NPCs/Ida.md", "Places/Seen.md"})
 
+    def test_a_link_inside_a_comment_in_a_recap_does_not_mark_met(self) -> None:
+        wrap = ("## Narrative Recap\n\nThe party saw [[Seen]]. <!-- [[Secret One]] --> "
+                "%% [[Secret Two]] %%\n<!-- planned:\n[[Secret Three]]\n-->\n[[Seen Too]]\n")
+        files = {**base(wrap=wrap), "Places/Secret One.md": HIDDEN_PLACE,
+                 "Places/Secret Two.md": HIDDEN_PLACE, "Places/Secret Three.md": HIDDEN_PLACE,
+                 "Places/Seen.md": HIDDEN_PLACE, "Places/Seen Too.md": HIDDEN_PLACE}
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            got = rv.encountered(vault, "Session 12 - Mill")
+        self.assertEqual(got, {"Places/Seen.md", "Places/Seen Too.md"})
+
+    def test_a_folder_qualified_link_names_the_note_at_that_path(self) -> None:
+        wrap = "## Narrative Recap\n\nThey met [[Old/Ida]].\n"
+        files = {**base(wrap=wrap), "New/Ida.md": VEX, "Old/Ida.md": VEX, "Other/Ida.md": VEX}
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            got = rv.encountered(vault, "Session 12 - Mill")
+        self.assertEqual(got, {"Old/Ida.md"})
+
     def test_the_vault_helper_names_the_same_notes(self) -> None:
         body = "## Places the party went\n\n- [[Elephant Lines]]\n"
         with tempfile.TemporaryDirectory() as tmp:

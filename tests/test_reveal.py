@@ -1381,6 +1381,16 @@ class EncounteredPublishFalse(unittest.TestCase):
         state, _ = reveal.publish_state(self.vault)
         self.assertEqual(state, {"Places/Elephant Lines.md"})
 
+    def test_a_met_prop_with_an_arrival_keeps_it_and_is_not_reported_stamped(self) -> None:
+        text = ('---\ntype: prop\npublish: false\nrevealed_in: "[[Session 02]]"\n---\n\nA map.\n')
+        (self.vault / "Places/Elephant Lines.md").write_text(text, encoding="utf-8")
+        code, out = self.go("Places/Elephant Lines.md", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("revealed_in already set", out)
+        self.assertNotIn("STAMPED", out)
+        self.assertEqual((self.vault / "Places/Elephant Lines.md").read_text(encoding="utf-8"),
+                         '---\ntype: prop\nrevealed_in: "[[Session 02]]"\n---\n\nA map.\n')
+
     def test_the_flag_comes_back_when_the_publish_fails(self) -> None:
         with mock.patch.object(reveal, "apply_publish", return_value=([], "boom")):
             code, out = self.go("Places/Elephant Lines.md", "--write")
