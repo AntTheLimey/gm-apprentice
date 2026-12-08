@@ -202,6 +202,20 @@
     return key;
   }
 
+  // A PC's stay at a scene (#1024: setting up before play is not play). The visit keeps who stands there since when
+  // (`now`) and, when a stay ends, the longest one per place key (`stood`, ms): Show.visitCounted reads both.
+  const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const msAt = (t) => Date.parse(t);
+  function endStay(s, was, pc, at) {
+    const v = was && !was.off && !was.companion && isObj(s.visited) ? s.visited[was.beat] : null;
+    if (!isObj(v) || !isObj(v.now) || !isObj(v.now[pc])) return;
+    const e = v.now[pc];
+    delete v.now[pc];
+    const ms = msAt(at) - msAt(e.since);
+    if (!isObj(v.stood)) v.stood = {};
+    if (Number.isFinite(ms) && ms > (v.stood[e.k] || 0)) v.stood[e.k] = ms;
+  }
+
   const HANDLERS = {
     setTitle(s, a) { s.title = cleanTitle(a.title); },
     move(s, a, at) {
@@ -210,6 +224,7 @@
       // #961: no Off-screen; an old page's 'off' leaves the PC not placed
       if (to === 'off' || (to && to.off)) {
         const was = s.positions[a.pc];
+        endStay(s, was, a.pc, at);
         delete s.positions[a.pc];
         if (was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
         return;
@@ -231,10 +246,16 @@
       // and from All off too (review: an hour later the party came back and its panel never showed)
       if (pc && moved && s.panels && s.panels[joins]) delete s.panels[joins].allOff;
       if (moved && was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
+      if (moved) endStay(s, was, a.pc, at);
       if (!pc) return;
-      if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at };
+      if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at, stood: {}, now: {} };
       // a hub's spot keeps its own first arrival, for the Table Log's Places the party went (Task 13 proof)
       const v = s.visited[to.beat];
+      // a visit saved before stays were kept stays as it is (it counts); a new one starts this PC's stay
+      if (moved && isObj(v) && isObj(v.stood)) {
+        if (!isObj(v.now)) v.now = {};
+        v.now[a.pc] = { k: to.spot || to.beat, since: at };
+      }
       if (to.spot && v && typeof v === 'object') {
         if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
         if (!v.spots[to.spot]) v.spots[to.spot] = at;
@@ -1092,7 +1113,7 @@
 
     // a beat is reached if it is visited, marked, fired or stopped in, or its scene ran (above); a note filed under it is
     // not play there (One run sheet, Task 5: a note goes under the selected scene, and selecting a scene is not playing it)
-    const reached = new Set(Object.keys(state.visited));
+    const reached = new Set(Object.keys(state.visited).filter((k) => Show.visitCounted(state, k, now, graceMs)));
     for (const p of Object.values(state.points)) if (p.beat) reached.add(p.beat);
     for (const k of Object.keys(state.fired)) reached.add(k);
     if (state.stopped) reached.add(state.stopped.beat);
@@ -1103,7 +1124,7 @@
     // Shown is not one, since the same place can be in two beats (PRENTICE final review, I2). A beat of one place is as the beat.
     const placeReached = (b, sp) => {
       const visited = state.visited[b.key];
-      return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
+      return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key] && Show.visitCounted(state, b.key, now, graceMs, sp.key))
         || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
         || sceneRan(sp.key);
     };
@@ -1224,7 +1245,7 @@
       if (title && !o.text) { o.text = title; o.beatTitle = title; }
       if (!o.value.includes(use)) o.value.push(use);
     };
-    for (const [k, v] of Object.entries(state.visited)) beatOrphan(k, v.title, 'visited');
+    for (const [k, v] of Object.entries(state.visited)) if (Show.visitCounted(state, k, now, graceMs)) beatOrphan(k, v.title, 'visited');
     for (const [k, v] of Object.entries(state.fired)) beatOrphan(k, v.title, 'fired');
     if (state.stopped) beatOrphan(state.stopped.beat, state.stopped.title, 'stopped');
     for (const k of Object.keys(state.brought)) beatOrphan(k, '', 'brought');

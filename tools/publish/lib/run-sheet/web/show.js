@@ -465,6 +465,20 @@
     return fought || stayedUp(s, key, now, graceMs);
   }
 
+  // Whether the party's visit to a scene counts (#1024): setting up before play is not play. A PC counts there once they have
+  // stayed the grace time, standing now (`visited[beat].now`, who since when) or in a stay that ended (`stood`, the longest
+  // stay in ms per place key). `spotKey` asks about one hub place; none asks about the beat and all its places. A visit saved
+  // before stays were kept has neither, and counts as it always did.
+  function visitCounted(s, beat, now, graceMs = GRACE_MS, spotKey = null) {
+    const v = s && isObj(s.visited) ? s.visited[beat] : null;
+    if (!isObj(v)) return false;
+    if (!isObj(v.stood)) return true;
+    const ours = (k) => !spotKey || k === spotKey;
+    if (Object.entries(v.stood).some(([k, ms]) => ours(k) && ms >= graceMs)) return true;
+    const t = msOf(now === undefined || now === null ? Date.now() : now);
+    return Object.values(isObj(v.now) ? v.now : {}).some((e) => isObj(e) && ours(e.k) && t - msOf(e.since) >= graceMs);
+  }
+
   // How long until the first thing on the players' screen now, not yet past grace, passes it (ms, at least 0), or null when
   // nothing is waiting. The server re-writes the record then, so the last thing put up in a night still reaches it.
   function nextGraceMs(s, now, graceMs = GRACE_MS) {
@@ -473,6 +487,14 @@
       if (!isObj(e) || !e.since) continue;
       const left = graceMs - upFor(e, now);
       if (left > 0 && (next === null || left < next)) next = left;
+    }
+    // a PC standing at a scene not yet the grace time counts there when they pass it (#1024)
+    const t = msOf(now === undefined || now === null ? Date.now() : now);
+    for (const v of Object.values(s && isObj(s.visited) ? s.visited : {})) {
+      for (const e of Object.values(isObj(v) && isObj(v.now) ? v.now : {})) {
+        const left = isObj(e) && e.since ? graceMs - (t - msOf(e.since)) : 0;
+        if (left > 0 && (next === null || left < next)) next = left;
+      }
     }
     return next;
   }
@@ -526,5 +548,5 @@
     return JSON.stringify(s.upTimes) !== before;
   }
 
-  return { overlayOf, overlayKey, overlayKeyOf, OVER, aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, fightPlayed, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
+  return { overlayOf, overlayKey, overlayKeyOf, OVER, aloneKeyOf, hiddenByAlone, pauseUp, resumeUp, groupsOf, visibleGroups, strandedPcs, panelPeople, panelShows, fightMayOpen, downsOf, panelUpNow, visibleNotes, stayedUp, sceneRan, visitCounted, fightPlayed, nextGraceMs, trackUp, GRACE_MS, OWN_PLACE, PICTURE, backdropInfo, SHOW_HANDLERS };
 }));

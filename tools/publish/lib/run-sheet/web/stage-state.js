@@ -345,7 +345,7 @@
       // played tonight (a PC stood there, a fight ran there, or it stayed up past the grace time, derive's rule).
       // `a.graceMs` is the vault's grace time (the server sets it from the vault on every delete it applies), 0 to 60 s
       const graceMs = Number.isFinite(a.graceMs) ? Math.min(60000, Math.max(0, a.graceMs)) : Show.GRACE_MS;
-      const been = (isObj(s.visited) && s.visited[key]) || Show.sceneRan(s, key, at, graceMs);
+      const been = Show.visitCounted(s, key, at, graceMs) || Show.sceneRan(s, key, at, graceMs);
       const why = [];
       if (pos.some(standing)) why.push('A PC stands there: they will be on no scene.');
       if (fightThere) why.push('A fight is running there: it ends.');

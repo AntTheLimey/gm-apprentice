@@ -630,9 +630,13 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     assert.match(refused(() => atT(c, { type: 'sceneDelete', key: KEY, graceMs: 1e12 }, 71)), been);
     // a PC stood there and left
     let v = atT(made(), { type: 'move', pc: ADA, to: { beat: KEY, spot: null, title: 'The Old Mill' } }, 0);
-    v = atT(v, { type: 'move', pc: ADA, to: 'off' }, 1);
+    v = atT(v, { type: 'move', pc: ADA, to: 'off' }, 10);
     assert.ok(v.visited[KEY]);
-    assert.match(refused(() => atT(v, { type: 'sceneDelete', key: KEY }, 2)), been);
+    assert.match(refused(() => atT(v, { type: 'sceneDelete', key: KEY }, 11)), been);
+    // placed and moved on inside the grace time is setting up, not play (#1024)
+    let r = atT(made(), { type: 'move', pc: ADA, to: { beat: KEY, spot: null, title: 'The Old Mill' } }, 0);
+    r = atT(r, { type: 'move', pc: ADA, to: 'off' }, 1);
+    assert.strictEqual(atT(r, { type: 'sceneDelete', key: KEY }, 2).scenes[KEY], undefined);
     // a fight ran there and ended
     let f = made();
     f.fights = [{ id: 'old', scene: KEY, beat: null, rows: [] }];
