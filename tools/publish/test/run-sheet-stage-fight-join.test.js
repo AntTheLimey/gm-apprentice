@@ -88,6 +88,19 @@ describe('a Fight press names its joins (#1010)', () => {
   });
 });
 
+describe('a Fight press that benches an arrival still has one Undo for it (#1010)', () => {
+  it('a join of benched rows made by the press gets a line carrying the press id, and Undo takes the rows back', () => {
+    let s = act(fresh(), { type: 'fightStart', id: 'st1', title: 'T', rows: [FM.blankRow({ id: 'p1', name: 'Ada', kind: 'pc', ini: 5, in: true })] });
+    s = act(s, { type: 'fightJoin', id: 'j1', fight: s.fight.id, press: 'st1', rows: [FM.blankRow({ id: 'w1', name: 'Wolf', in: false, ini: 3 })], tick: [], groups: [], thresholds: [], label: 'Wolf', carried: {} });
+    const line = s.events.find((e) => e.fight && e.join === 'j1');
+    assert.ok(line, 'the benched join has a line');
+    assert.equal(line.press, 'st1');
+    assert.equal(FM.undoable(s.fight, 'j1'), true);
+    s = act(s, { type: 'undoAdd', fight: s.fight.id, join: 'j1' });
+    assert.ok(!s.fight.rows.some((r) => r.id === 'w1'), 'the benched arrival is taken back');
+  });
+});
+
 describe('a Stage Fight from a stale tab never joins a person hidden meanwhile (Sol final review, Critical)', () => {
   // the scene up with Lucan and Venn shown, Ada standing there
   const upScene = () => {
