@@ -100,7 +100,8 @@ const opensWithNothing = (s) => {
   if (/^\s+[\p{L}]/u.test(rest) && !/^\s+(?:at|in|on|for|from|by|during|this|so|beyond|but|except)\b/i.test(rest) && !/^no\s+new\b/i.test(m[0])) return false;
   // "No new …" is an all-clear only when nothing live follows it: a link or a `;` clause is a separate follow-up
   // ("No new guards will arrive; [[Pip]] plans to break out at dawn.") and stays
-  if (/^no\s+new\b/i.test(m[0]) && (/\[\[/.test(rest) || /;\s*\S/.test(rest))) return false;
+  // (the link is looked for in the line as written: stripMd has taken its brackets off `t`)
+  if (/^no\s+new\b/i.test(m[0]) && (/\[\[/.test(String(s)) || /;\s*\S/.test(rest))) return false;
   return !AGAINST.test(rest);
 };
 // An item whose bold heading says there is nothing stays, heading and all, when the rest turns against the heading
