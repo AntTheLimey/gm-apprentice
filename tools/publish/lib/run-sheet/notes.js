@@ -485,8 +485,15 @@ function buildIndex(vaultPath, { deps } = {}) {
       const raw = [need(p).fm[field]].flat(Infinity).filter((v) => typeof v === 'string' && v.trim());
       const one = raw.length === 1 ? raw[0].trim() : raw.length ? raw : null;
       const link = typeof one === 'string' ? /^!?\[\[([\s\S]*?)\]\]$/.exec(one) : null;
-      const name = portraitBasename({ portrait: link ? link[1].split('|')[0].trim() : one });
+      const written = link ? link[1].split('|')[0].trim() : one;
+      const name = portraitBasename({ portrait: written });
       if (!name) return null;
+      // a disguise's true face written with a folder is that file exactly (#1016): never a same-named picture elsewhere
+      // (a Keeper map's plate), which the Unmask would then put on the players' route
+      if (field === 'unmasked_portrait' && typeof written === 'string' && written.replace(/^\.?\//, '').includes('/')) {
+        const exact = self.picture(written);
+        if (exact) return exact;
+      }
       const hit = attached()[name];
       const rel = hit ? toPosix(path.relative(vaultPath, hit.sourcePath)) : null;
       const id = hit ? identity(hit.sourcePath) : null;

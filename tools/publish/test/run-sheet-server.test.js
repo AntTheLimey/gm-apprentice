@@ -1619,12 +1619,47 @@ describe('run sheet server: the players\' half', () => {
       await send(run, [un(false)]);
       const after = (await view(run)).panels[0].people.find((x) => x.name === 'Lucan Truename');
       assert.ok(!after, 'masked again, the true name is gone');
-      // another view change later the id is two views old; the Unmask's exception does not keep it
-      await send(run, [{ type: 'show', group: beat.key, note: GILT, on: false }]);
-      await send(run, [{ type: 'show', group: beat.key, note: GILT, on: true }]);
+      // at once, on the very next view: the previous view's id of the true face does not serve
       assert.strictEqual((await req(run.port, 'GET', face.pic)).status, 404, 'masked again, the true portrait is refused');
     });
   }
+
+  // #1016 (Codex): a true face written with its folder is that file; a same-named Keeper map plate elsewhere is never put on
+  // the route by the Unmask, and the Unmask lifts only the disguise's own hold
+  it('Unmask serves the true portrait\'s own file, never a same-named Keeper map plate', async () => {
+    const vault = copyOf(PLAYERS);
+    const { makePng } = require('./helpers/make-png');
+    fs.mkdirSync(path.join(vault, 'Faces'), { recursive: true });
+    const real = makePng(9, 9);
+    fs.writeFileSync(path.join(vault, 'Faces', 'truename-x.png'), real);
+    fs.writeFileSync(path.join(vault, '_attachments', 'truename-x.png'), makePng(7, 7));
+    fs.writeFileSync(path.join(vault, 'Documents', 'Hidden Plate (GM).md'), '---\nname: Hidden Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[truename-x.png]]\n');
+    const f = path.join(vault, ...GILT.split('/'));
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace('unmasked_portrait: truename-face.png', 'unmasked_portrait: "[[Faces/truename-x.png]]"'));
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const beat = beatOf(run);
+    const un = { type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title };
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: GILT, on: true }]);
+    await send(run, [un]);
+    const face = (await view(run)).panels[0].people.find((x) => x.name === 'Lucan Truename');
+    assert.ok(face && face.pic, 'the true face is on the screen');
+    const got = await req(run.port, 'GET', face.pic);
+    assert.strictEqual(got.status, 200);
+    assert.strictEqual(Number(got.headers['content-length']), real.length, 'the file the portrait names, not the plate');
+  });
+
+  // the Unmask lifts the disguise's own hold only: a withheld NPC's true face that a GM map also holds stays refused
+  it('Unmask never lifts a hold another Keeper note has on the same picture', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Hidden Plate (GM).md'), '---\nname: Hidden Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[truename-face.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: GILT, on: true }]);
+    await send(run, [{ type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title }]);
+    const face = (await view(run)).panels[0].people.find((x) => x.name === 'Lucan Truename');
+    assert.ok(face && face.pic, 'the name and a picture id are on the screen');
+    assert.strictEqual((await req(run.port, 'GET', face.pic)).status, 404, 'a GM map holds it too');
+  });
 
   it('a Keeper plate never serves, though its id was issued; a never-issued id is 404 too', async () => {
     const vault = copyOf(PLAYERS);
