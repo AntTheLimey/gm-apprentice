@@ -219,7 +219,8 @@ REQUIRED_FIELDS = {
 UNIVERSAL_FIELDS = ("lastUpdated", "asOfSession", "createdSession", "source", "era")
 RECOMMENDED_FIELDS = ("aliases", "tags", "source_document", "campaign", "first_appearance")
 ANYWHERE_FIELDS = ("gm_aliases", "withheld", "superseded_by", "publish",
-                   "publish_exclude_fields", "publish_include_sections")
+                   "publish_exclude_fields", "publish_include_sections",
+                   "keep_hidden")
 COMMON_FIELDS = frozenset(UNIVERSAL_FIELDS + RECOMMENDED_FIELDS + ANYWHERE_FIELDS)
 
 # shared/templates name -> _Templates name: the one definition. A PC

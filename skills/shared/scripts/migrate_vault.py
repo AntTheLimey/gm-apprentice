@@ -26,7 +26,7 @@ from template_compare import compare, summary
 from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ask_publish_tool,
                          publish_list_sets, shared_threads_tool_too_old,
                          unparseable_files, wrapup_filename_findings)
-from vaultlib import (WRAP_UP_TYPES, find_section_lines, StateUnreadable, campaign_overview,
+from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnreadable, campaign_overview,
                       delete_key, effectively_empty, opens_a_block, entity_type, extract_frontmatter, is_active_pc, out_of_play,
                       set_key, frontmatter_span, name_fill, NOT_UTF8, UNEDITABLE,
                       hidden_sections,
@@ -2197,30 +2197,49 @@ UNSPENT_ROW_RELEASE = "1.13.1"
 _TABLE_ROW_RE = re.compile(r"^\s*\|")
 
 
+def _first_cell(line: str) -> str:
+    return re.sub(r"[*_`]", "", line.strip().lstrip("|").split("|", 1)[0]).strip()
+
+
 def _with_unspent_row(text: str) -> str | None:
     """`text` with an Unspent row after the first table under its Points
-    Summary heading; None when it has no such table or already has the row."""
+    Summary heading, found as the site's `sheet set` writer finds it
+    (`awardRow` in tools/publish/lib/sheet-set.js): tables inside code
+    fences do not count, and an Unspent row is one whose first cell says
+    so. None when it has no such table, or when any table outside a fence
+    already has an Unspent row (under any heading: the sheet keeps its
+    unspent points somewhere, and a second row would disagree)."""
     lines = text.split("\n")
+    fence: str | None = None
+    live: list[int] = []            # the lines outside code fences
+    for i, ln in enumerate(lines):
+        fence, is_fence_line = fence_step(ln, fence)
+        if not is_fence_line and fence is None:
+            live.append(i)
+    rows = [i for i in live if _TABLE_ROW_RE.match(lines[i])]
+    if any(re.search(r"unspent", _first_cell(lines[i]), re.IGNORECASE) for i in rows):
+        return None
     found = find_section_lines(lines, ["Points Summary"], first=True)
+    if not isinstance(found, tuple):
+        found = find_section_lines(lines, ["Points"], first=True)
     if not isinstance(found, tuple):
         return None
     start, end = found
-    first = next((i for i in range(start + 1, end)
-                  if _TABLE_ROW_RE.match(lines[i])), None)
-    if first is None:
+    inside = [i for i in rows if start < i < end]
+    if not inside:
         return None
-    last = first
-    while last + 1 < end and _TABLE_ROW_RE.match(lines[last + 1]):
-        last += 1
-    if last - first < 1:            # a header with nothing under it
+    first = inside[0]
+    block = [first]
+    for i in inside[1:]:
+        if i != block[-1] + 1:
+            break
+        block.append(i)
+    if len(block) < 2:              # a header with nothing under it
         return None
-    if any(re.search(r"unspent", lines[i], re.IGNORECASE)
-           for i in range(first, last + 1)):
-        return None
+    last = block[-1]
     cells = max(2, lines[first].strip().strip("|").count("|") + 1)
     cr = "\r" if lines[last].endswith("\r") else ""
-    row = "| Unspent |" + " |" * (cells - 2) + " 0 |" + cr
-    lines.insert(last + 1, row)
+    lines.insert(last + 1, "| Unspent |" + " |" * (cells - 2) + " 0 |" + cr)
     return "\n".join(lines)
 
 

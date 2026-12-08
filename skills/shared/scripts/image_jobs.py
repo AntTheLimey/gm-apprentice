@@ -665,9 +665,12 @@ def _portrait(fm: dict[str, Any] | None) -> str:
     return vl.scalar_value(raw) if isinstance(raw, str) else ""
 
 
-def _paragraphs(lines: list[str], start: int, end: int) -> list[tuple[str, int]]:
+def _paragraphs(lines: list[str], start: int, end: int,
+                per_line: bool = False) -> list[tuple[str, int]]:
     """The paragraphs among `lines[start:end]`, each with the index of its
-    last line. Code fences and headings are not paragraphs."""
+    last line (`per_line`: every line its own, as a prep scene's labelled
+    lines run on with no blank line between). Code fences and headings are
+    not paragraphs."""
     paras: list[tuple[str, int]] = []
     cur: list[str] = []
     fence: str | None = None
@@ -681,6 +684,9 @@ def _paragraphs(lines: list[str], start: int, end: int) -> list[tuple[str, int]]
                 cur = []
             continue
         cur.append(ln.strip())
+        if per_line:
+            paras.append((" ".join(cur), i))
+            cur = []
     if cur:
         paras.append((" ".join(cur), end - 1))
     return paras
@@ -699,7 +705,7 @@ def recap_spans(text: str) -> list[tuple[str, int]] | None:
             return _paragraphs(lines, found[0] + 1, found[1])
     if vl.entity_type(vl.extract_frontmatter(text)) == "scene":
         close, err = vl.frontmatter_span([ln + "\n" for ln in lines])
-        return _paragraphs(lines, 0 if err else close + 1, len(lines))
+        return _paragraphs(lines, 0 if err else close + 1, len(lines), per_line=True)
     return None
 
 

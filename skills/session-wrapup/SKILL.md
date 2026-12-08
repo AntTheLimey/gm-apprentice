@@ -584,7 +584,8 @@ now known, by page, from the scan's hidden parts; clues found; props
 handed over or shown; places visited. Never propose from the Plan or
 a scene note (a paused scene's unplayed part stays hidden).
 A row marked `encountered` is one the party met: propose it even when it
-says `publish: false` from prep; `reveal --publish` clears that flag.
+says `publish: false` from prep; `reveal --publish` clears that flag. A row that says `pinned hidden`
+(`keep_hidden: true`, the GM's own pin) is never proposed.
 The GM picks all, some or none; nothing changes until they confirm.
 Then rewrite (a small second batch, or an edit) any Narrative Recap,
 Campaign Log or Timeline line this run wrote that states what they
@@ -636,5 +637,7 @@ else.
 ### 7. Pictures
 
 Only if the version check printed `# pictures on:`, then once everything above is done and reported, follow "When no one asked" in `gma llms image` for the notes this session created and the session's big moments.
+
+If it printed `# pictures ask:`, end the report with one question: this vault uses pictures but has no picture source saved, so who draws this session's pictures: codex, self or service? Draw nothing until the GM answers; then follow `gma llms image` as an asked-for run for the pictures above.
 
 If it printed `# pictures off:` instead, end the report with one line, not a question: this session has no scene pictures because drawing without asking is off; say "draw them" for this session's pictures, or ask to turn drawing without asking on for every session. Draw nothing unless the GM then asks; on "draw them", follow `gma llms image` as an asked-for run (no `--unprompted`) for the same pictures as above: the session's big moments and the notes it created that have none.

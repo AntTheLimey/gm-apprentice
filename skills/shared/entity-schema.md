@@ -189,6 +189,7 @@ meaning in frontmatter).
 | `publish` | `false` or `stub` | `false` — no page in any mode; links to it render as plain text. `stub` — page emitted for navigation, keeping only `publish_include_sections`. |
 | `publish_exclude_fields` | array | Fields hidden on **this file only**, merged over the vault's `player_site.hide.fields`. Not re-admitted by `player_site.hide.field_exceptions`. |
 | `publish_include_sections` | array | With `publish: stub` only. Headings to keep; default none. |
+| `keep_hidden` | `true` | The GM's pin: hidden on purpose. Only the wrap-up's reveal step reads it: a note carrying it is shown as "pinned hidden", never proposed as met in play, and the reveal step refuses to publish it. It does not hide the note by itself: pair it with `publish: false`. Without it, a prep-time `publish: false` on a note the party met is cleared when the GM confirms the reveal. |
 
 Absent, or an unrecognized `publish:` value, means normal
 publication.
