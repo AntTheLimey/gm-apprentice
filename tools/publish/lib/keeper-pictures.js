@@ -39,8 +39,8 @@
 //   - a GM half: it has a `player_version` (whatever it names), or is named `X (GM)`; published or not, since a Keeper
 //     plate is the Keeper's even if it was put on the publish list by mistake; or
 //   - any other map the player site does not publish (withheld, excluded, `publish: false`, a hidden folder).
-// A picture that a map players may see shows them (a published map that is no GM half, or a GM map's own player twin,
-// published or not) is the players' picture, not the Keeper's: read from that map's `portrait:` and from its body as
+// A picture that a map players may see shows them (a published map that is no GM half, or a GM map's own player twin
+// the site publishes; an unpublished twin is a Keeper map itself and frees nothing) is the players' picture, not the Keeper's: read from that map's `portrait:` and from its body as
 // the player site shows it, never from its GM-only parts (a player map's "Keeper copy: ![[plan.svg]]" under GM Notes
 // does not make the Keeper plate the players'). A twin's portrait never exempts its GM half's own portrait: when both
 // name one file, the GM copied the Keeper note and left its portrait, and the plate stays the Keeper's.
@@ -213,9 +213,10 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   for (const m of maps) {
     if (gmHalf.has(m)) {
       const twin = gmHalf.get(m);
-      if (twin) {
+      // Only a twin the site publishes: an unpublished one is a Keeper map itself, and frees nothing
+      if (twin && shown(twin.rel)) {
         const own = new Set(picturesOf(m.frontmatter, '', identity, m.rel).map((p) => p.key));
-        // The twin's body pictures exempt what they show; its portrait never exempts the GM half's own portrait.
+        // The published twin's body pictures exempt what they show; its portrait never exempts the GM half's own portrait.
         for (const p of playersOf(twin)) {
           if (p.from === 'portrait' && own.has(p.key)) samePlate.add(p.key);
           else if (!p.ambiguous) players.add(p.key);
