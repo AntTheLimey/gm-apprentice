@@ -1462,7 +1462,7 @@ def test_a_stamp_only_write_keeps_crlf_and_leaves_no_temp_file(monkeypatch, tmp_
     _run_execute(monkeypatch, vault, live)
     out = p.read_bytes()
     assert b"unsent" in out and b"\r\n" in out and b"\n" not in out.replace(b"\r\n", b"")
-    assert not list(p.parent.glob("*.mobrpg-tmp"))
+    assert not [f for f in os.listdir(p.parent) if f.endswith(".mobrpg-tmp")]
 
 
 def test_fetch_live_follows_every_page_and_says_when_one_failed(monkeypatch):

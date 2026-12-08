@@ -120,12 +120,19 @@ def _line_row(live_by_ref, ext, rels, r):
 def _write_keeping_bytes(path, text, st):
     """Replace `path` whole (a temp file, then rename) with `text`, newlines as given,
     keeping its mode and times."""
-    tmp = f"{path}.mobrpg-tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
-    os.chmod(tmp, st.st_mode & 0o7777)
-    os.utime(tmp, (st.st_atime, st.st_mtime))
-    os.replace(tmp, path)
+    head, tail = os.path.split(path)
+    # a dot name, so a crash before the rename leaves nothing Obsidian lists, and
+    # the finally removes it on any failure
+    tmp = os.path.join(head, f".{tail}.mobrpg-tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        os.chmod(tmp, st.st_mode & 0o7777)
+        os.utime(tmp, (st.st_atime, st.st_mtime))
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
 
 
 def reconcile_relationships(vault, live_by_ref, *, execute):
