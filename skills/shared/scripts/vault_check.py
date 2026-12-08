@@ -1345,9 +1345,9 @@ PICTURES_OFF = (
 
 
 PICTURES_ASK = (
-    "# pictures off: no picture source is saved, but this vault uses "
-    "pictures; a wrap-up offers its scene pictures in one line, asks who "
-    "draws (codex / self / service) and draws nothing.")
+    "# pictures ask: no picture source is saved, but this vault uses "
+    "pictures; a wrap-up asks who draws (codex / self / service) and "
+    "draws nothing until the GM answers.")
 
 
 def pictures_line(vault: Path, verdict: str) -> str | None:

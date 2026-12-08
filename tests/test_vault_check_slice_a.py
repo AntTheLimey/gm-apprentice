@@ -531,6 +531,7 @@ class VersionPicturesLineTests(unittest.TestCase):
         (vault / "_Campaign" / "Image_Guidance.md").write_text(
             "---\ntype: meta\n---\n# Image Guidance\n", encoding="utf-8")
         self.assertEqual(self.asked_line(vault), vc.PICTURES_ASK)
+        self.assertTrue(vc.PICTURES_ASK.startswith("# pictures ask:"))
 
     def test_no_source_but_scene_pictures_in_the_vault_still_asks(self):
         vault = self.vault()
