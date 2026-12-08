@@ -825,6 +825,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   }
   function sendMap(res, which) {
     const m = mapNow();
+    // the players' copy only while the GM has it up (Show the players): a player at the door can't open it before then
+    if (which === 'players' && store.get().state.mapUp !== true) {
+      plain(res, 404, 'Not found');
+      return;
+    }
     const rel = m ? (which === 'gm' ? m.gm || m.players : m.players) : null;
     let real = rel ? mapFileOf(vaultRoot, rel, fs) : null;
     // the players' copy set to the very file the GM's is (by another name or a link): a misconfig never serves the GM's

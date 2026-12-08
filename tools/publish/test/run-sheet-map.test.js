@@ -36,6 +36,7 @@ function vaultWith(map) {
   return vault;
 }
 
+const startDown = (vault) => start(vault);
 async function start(vault) {
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   assert.ok(picked.session, picked.error);
@@ -141,7 +142,19 @@ describe('Show the players: the players\' route and the mapUp action', () => {
     assert.strictEqual(RS.upgrade(old, RS.emptyState({})).mapUp, false);
   });
 
+  it('the players\' route serves nothing until the GM has the map up, and nothing once it is down', async () => {
+    const run = await start(vaultWith(BOTH));
+    assert.strictEqual((await req(run.port, 'GET', '/players/map')).status, 404);
+    assert.strictEqual((await req(run.port, 'GET', '/map/gm')).status, 200, 'the GM\'s own copy needs no Show the players');
+    await send(run, [{ type: 'mapUp', up: true }]);
+    assert.strictEqual((await req(run.port, 'GET', '/players/map')).status, 200);
+    await send(run, [{ type: 'mapUp', up: false }]);
+    assert.strictEqual((await req(run.port, 'GET', '/players/map')).status, 404);
+  });
+
   it('the players\' route serves their copy only, never the GM\'s, and no path a request names', async () => {
+    // every run here has the map up, so a 404 below is the path's refusal, not the map being down
+    const start = async (vault) => { const r = await startDown(vault); await send(r, [{ type: 'mapUp', up: true }]); return r; };
     const run = await start(vaultWith(BOTH));
     const r = await req(run.port, 'GET', '/players/map');
     assert.strictEqual(r.status, 200);
