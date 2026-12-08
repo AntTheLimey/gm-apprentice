@@ -170,5 +170,37 @@
  [
   "unclosed fence then %% comment",
   "The inn is quiet.\n```\nhalf\n%% SECRET %%\n"
+ ],
+ [
+  "list item fence holding a lone marker (must keep)",
+  "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n"
+ ],
+ [
+  "list item dataview with %% (must keep)",
+  "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n"
+ ],
+ [
+  "list item fence to the end of the note",
+  "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n"
+ ],
+ [
+  "literal %% in a list-ended fence, then a comment",
+  "- Example:\n  ```\n  Literal %% token\n- next\n\n%%\nKEEPER SECRET\n%%\nPublic.\n"
+ ],
+ [
+  "literal %% in a callout-ended fence, then a comment",
+  "> ```\n> Literal %% token\n\n%%\nKEEPER SECRET\n%%\nPublic.\n"
+ ],
+ [
+  "list fence, deep backtick line, note ends",
+  "- ```text\n  %% SECRET %%\n      ```\n"
+ ],
+ [
+  "tilde dataviewjs with a %% pair (must keep)",
+  "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n"
+ ],
+ [
+  "dataviewjs string fence with a %% pair (must keep)",
+  "```dataviewjs\ndv.p(\"```\");\n// %% example `%%`\n```\nPublic one.\n\nPUBLIC two.\n"
  ]
 ]

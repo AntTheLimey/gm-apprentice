@@ -207,3 +207,45 @@ describe('a withheld heading cut with a comment below a fence that never closes 
     assert.ok(!text.includes('SECRET'), text);
   });
 });
+
+// PRENTICE's recheck: a fence its list item ends is closed by the item; only a fence that runs to the end of the note is
+// unclosed. A lone marker shown in such an example is code, and the text after the list publishes.
+describe('a fence its container ends is closed (#999)', () => {
+  for (const md of ['How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n',
+    '- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n']) {
+    it(JSON.stringify(md), () => {
+      const r = playerSafeMarkdown(md, { excludeCallouts: ['gm'] });
+      assert.ok(r.text.includes('PUBLIC'), r.text);
+      assert.strictEqual(r.openFence, null);
+      assert.ok(strippedLines(md.replace(/\n/g, '\r\n'), ['gm']).lines.join('\n').includes('PUBLIC'));
+    });
+  }
+  it('a list item fence that runs to the end of the note is unclosed', () => {
+    const text = published('- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n');
+    assert.ok(!text.includes('SECRET'), text);
+  });
+});
+
+describe('Codex recheck of the container-ended fence (#999)', () => {
+  it('a literal %% in a fence its list item ends is code: the real comment after it hides its text', () => {
+    for (const md of ['- Example:\n  ```\n  Literal %% token\n- next\n\n%%\nKEEPER SECRET\n%%\nPublic.\n',
+      '> ```\n> Literal %% token\n\n%%\nKEEPER SECRET\n%%\nPublic.\n']) {
+      const text = published(md);
+      assert.ok(!text.includes('KEEPER SECRET'), text);
+      assert.ok(text.includes('Public.'), text);
+    }
+  });
+  it('a backtick line indented past the item\'s content is no closer: a fence to the end of the note fails closed', () => {
+    const md = '- ```text\n  %% SECRET %%\n      ```\n';
+    assert.deepStrictEqual(fenceMap(md).fences.map((f) => f.closed), [false]);
+    const r = playerSafeMarkdown(md, { excludeCallouts: ['gm'] });
+    assert.ok(!r.text.includes('SECRET'), r.text);
+  });
+  it('a %% pair in a removed query, the second in backticks, leaves no comment open', () => {
+    for (const md of ['~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPublic two.\n',
+      '```dataviewjs\ndv.p("```");\n// %% example `%%`\n```\nPublic one.\n\nPublic two.\n']) {
+      const text = published(md);
+      assert.ok(text.includes('Public one.') && text.includes('Public two.'), JSON.stringify(md) + text);
+    }
+  });
+});
