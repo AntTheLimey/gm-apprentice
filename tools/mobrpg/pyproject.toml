@@ -24,7 +24,10 @@ dependencies = []
 # ambient setuptools predates that, the no-isolation build aborts with
 # "Missing dependencies: wheel" — which is what the macOS 3.10 leg hit while
 # every other leg happened to ship a newer setuptools.
-test = ["pytest>=7", "build>=1.0", "setuptools>=61", "wheel>=0.40"]
+test = ["pytest>=7", "build>=1.0", "setuptools>=61", "wheel>=0.40", "Pillow>=10"]
+# `images --push` compares a picture with the one already on the element by
+# appearance (#1020). Optional: without it, differing bytes mean "would upload".
+images = ["Pillow>=10"]
 
 [project.scripts]
 mobrpg = "mobrpg.cli:main"

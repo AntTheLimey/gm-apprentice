@@ -568,3 +568,59 @@ def test_a_note_that_cannot_be_read_is_reported_and_the_run_goes_on(tmp_path, mo
     monkeypatch.setattr(images, "_node_paths", gone)
     assert images.run(["w1", "--vault", str(tmp_path), "--execute"]) == 1
     assert "could not read the note" in capsys.readouterr().err
+
+
+# --- #1020: a re-saved copy of the GM's own picture is already there ---
+
+def _picture(layout, fmt, **save):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (200, 150), "white")
+    d = ImageDraw.Draw(im)
+    for box, colour in layout:
+        d.rectangle(box, fill=colour)
+    buf = io.BytesIO()
+    im.save(buf, fmt, **save)
+    return buf.getvalue()
+
+
+_SHIP = [((20, 30, 120, 90), "navy"), ((100, 60, 180, 130), "crimson"),
+         ((10, 100, 60, 140), "goldenrod")]
+_MOON = [((60, 10, 90, 140), "darkgreen"), ((120, 20, 190, 50), "black")]
+
+
+def _push_one(tmp_path, monkeypatch, local, remote):
+    tmp_path = _push_vault(tmp_path, body="Body.\n")
+    (tmp_path / "_attachments/characters/Vela.png").write_bytes(local)
+    calls = []
+    puts = _wire_push(monkeypatch, [{"type": "Image", "url": "https://cdn/p.png"}], calls)
+    monkeypatch.setattr(images, "_download", lambda url: remote)
+    rc = images.run(["w1", "--vault", str(tmp_path), "--push", "--execute"])
+    return rc, puts
+
+
+def test_push_skips_a_resaved_copy_of_the_same_picture(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    on_element = _picture(_SHIP, "JPEG", quality=80)
+    in_vault = _picture(_SHIP, "PNG")                  # same picture, other bytes
+    assert on_element != in_vault
+    rc, puts = _push_one(tmp_path, monkeypatch, in_vault, on_element)
+    out = capsys.readouterr().out
+    assert rc == 0 and puts == []
+    assert "already there (same picture, different file): vela <-" in out
+    assert "already there: 1" in out
+
+
+def test_push_still_uploads_a_different_picture(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    rc, puts = _push_one(tmp_path, monkeypatch, _picture(_MOON, "PNG"),
+                         _picture(_SHIP, "JPEG", quality=80))
+    assert rc == 0 and len(puts) == 1
+    assert "same picture" not in capsys.readouterr().out
+
+
+def test_push_says_so_when_it_cannot_compare_by_appearance(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(images, "_look", lambda data: (_ for _ in ()).throw(ImportError("PIL")))
+    rc, puts = _push_one(tmp_path, monkeypatch, b"local-bytes", b"remote-bytes")
+    out = capsys.readouterr().out
+    assert rc == 0 and len(puts) == 1
+    assert "could not be compared by appearance" in out and "mobrpg-cli[images]" in out

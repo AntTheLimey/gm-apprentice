@@ -143,7 +143,9 @@ Run `mobrpg <command> --help` for a command's own options.
 - `images <world> --vault <path>` — pull entity images into the vault.
 - `images <world> --vault <path> --push [--only <text>] [--execute]` — upload
   each linked note's `portrait:` and image embeds to its element. An image
-  whose bytes already match one of the element's files is skipped. This is a
+  whose bytes already match one of the element's files is skipped, and so is a
+  re-saved copy of the same picture (another format or re-encode), judged by
+  appearance when Pillow is installed (`pip install "mobrpg-cli[images]"`). This is a
   direct write, so it needs write access to the element: mobRPG has no
   suggestion path for files yet, so a collaborator without write access
   still uploads through the web UI. mobRPG allows a non-admin two files per

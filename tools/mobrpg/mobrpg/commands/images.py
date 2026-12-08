@@ -31,7 +31,10 @@ image embeds are uploaded to its element through mobRPG's three-step upload
 It is a direct write, so it needs write access to the element; there is no
 suggestion-queue path for files yet. An image whose bytes already match one of
 the element's files is skipped, so pushing is idempotent and never re-uploads
-an image this command pulled down. mobRPG caps a non-admin at two files per
+an image this command pulled down. When the bytes differ, the two pictures are
+compared by appearance (both shrunk to a small grid; needs Pillow, the optional
+`images` extra) and a re-saved copy of a picture already on the element is skipped as
+"already there (same picture, different file)". mobRPG caps a non-admin at two files per
 element; a push over the cap is reported, not attempted.
 
 Body embeds are collected only from the player-visible part of the note — the
@@ -279,6 +282,46 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+# A picture saved again (another format, a re-encode) keeps its look, not its bytes.
+# Both are shrunk to this many pixels a side and compared; JPEG noise stays well under
+# the limits, while two different pictures sit far above them.
+_LOOK_SIDE = 32
+_LOOK_MEAN = 0.02      # mean difference, as a share of full scale
+_LOOK_OFF = 0.02       # share of pixel values off by more than a fifth of full scale
+
+
+def _look(data: bytes):
+    """`data` shrunk to a small RGB grid (transparency laid on white), as flat values,
+    with the picture's width/height ratio; None when it cannot be read as a picture."""
+    from io import BytesIO
+    from PIL import Image
+    with Image.open(BytesIO(data)) as im:
+        im.seek(0)
+        rgba = im.convert("RGBA")
+        w, h = rgba.size
+        flat = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        flat.alpha_composite(rgba)
+        small = flat.convert("RGB").resize((_LOOK_SIDE, _LOOK_SIDE), Image.BOX)
+        return list(small.tobytes()), w / h
+
+
+def same_picture(a: bytes, b: bytes) -> bool | None:
+    """True when two different files show the same picture (#1020). None when that
+    could not be judged: Pillow is not installed (`pip install "mobrpg-cli[images]"`)
+    or a file is not a readable picture."""
+    try:
+        (pa, ra), (pb, rb) = _look(a), _look(b)
+    except ImportError:
+        return None
+    except Exception:  # noqa: BLE001 - Pillow raises a different error per broken format
+        return None
+    if abs(ra - rb) > 0.02 * max(ra, rb):
+        return False
+    diffs = [abs(x - y) for x, y in zip(pa, pb)]
+    return (sum(diffs) / (255 * len(diffs)) <= _LOOK_MEAN
+            and sum(d > 51 for d in diffs) / len(diffs) <= _LOOK_OFF)
+
+
 def _put(url: str, data: bytes, content_type: str, meta: dict) -> None:
     """PUT the bytes to the signed URL, with the headers the signature covers."""
     req = urllib.request.Request(_check_url(url), data=data, method="PUT")
@@ -311,7 +354,7 @@ def run_push(args, token: str) -> int:
     vault_dir = os.path.expanduser(args.vault)
     index = _attachment_index(vault_dir)
     vault_only = _vault.vault_only_sections(vault_dir)
-    uploaded = present = capped = denied = failed = 0
+    uploaded = present = capped = denied = failed = unjudged = 0
     for path, txt, nd in _vault.iter_linked_notes(vault_dir, map_cmd.MIRROR_FOLDERS):
         name = os.path.splitext(os.path.basename(path))[0].replace("_", " ")
         if args.only and args.only.lower() not in name.lower():
@@ -334,10 +377,13 @@ def run_push(args, token: str) -> int:
             continue
         files = detail.get("files") or []
         remote = set()
+        remote_pictures: list[bytes] = []
         for f in files:
             if f.get("type") == "Image" and f.get("url"):
                 try:
-                    remote.add(_sha(_download(f["url"])))
+                    data = _download(f["url"])
+                    remote.add(_sha(data))
+                    remote_pictures.append(data)
                 except _FETCH_ERRORS as e:
                     print(f"  could not read an existing image on {name} ({e}); "
                           "it can't be compared", file=sys.stderr)
@@ -345,10 +391,18 @@ def run_push(args, token: str) -> int:
         for img in images:
             rel = os.path.relpath(img, vault_dir)
             with open(img, "rb") as fh:
-                local_sha = _sha(fh.read())
+                local_bytes = fh.read()
+            local_sha = _sha(local_bytes)
             if local_sha in remote:
                 present += 1
                 continue
+            looks = [same_picture(local_bytes, held) for held in remote_pictures]
+            if any(looks):
+                present += 1
+                print(f"  already there (same picture, different file): {name} <- {rel}")
+                continue
+            if None in looks:
+                unjudged += 1
             if count >= FILE_CAP:
                 capped += 1
                 print(f"  NOT PUSHED (element already has {count} files, mobRPG's limit "
@@ -382,6 +436,11 @@ def run_push(args, token: str) -> int:
     print(f"{'uploaded' if args.execute else 'would upload'}: {uploaded}, "
           f"already there: {present}, over the file cap: {capped}, "
           f"no write access: {denied}, failed: {failed}")
+    if unjudged:
+        print(f"  NOTE: {unjudged} picture(s) differ in bytes from one the element holds and "
+              f"could not be compared by appearance (Pillow is missing, or a file is not a "
+              f"readable picture); install it with `pip install \"mobrpg-cli[images]\"` "
+              f"to skip copies of a picture already there")
     if not args.execute:
         print("dry-run — pass --execute to upload")
     return 1 if failed or denied else 0
