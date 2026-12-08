@@ -1334,3 +1334,39 @@ describe('a withheld heading names no one on the players\' screen (#981, the Sta
     assert.equal(v.paper.panels[0].caption, 'Count Varga');
   });
 });
+
+// #981 follow-up: a group note's `name:` (cast.js readGroups) is the GM's Add box's word only. No players'-side path reads
+// it: its stat lines join a fight as foe rows of the group's note, and a foe row goes up by person(), which names only a
+// person (npc, creature, pc), so even seen they go by the unseen word; Show, a backdrop and an overlay of the group note
+// are refused for the same reason. Pinned here, with its name hidden and not hidden alike.
+describe('a group note\'s name never reaches the players\' screen (#981 follow-up)', () => {
+  const GROUP = 'Groups/Saltmarsh Brawl.md';
+  const groupNote = (fm) => `---\ntype: npc_group\nname: Count Varga\n${fm}---\n\n## Tallowmen (x2)\n\nHP 14, AC 12\n`;
+  function withGroup(fm) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-981g-'));
+    made.push(dir);
+    fs.cpSync(FIXTURE, dir, { recursive: true });
+    fs.mkdirSync(path.join(dir, 'Groups'), { recursive: true });
+    fs.writeFileSync(path.join(dir, ...GROUP.split('/')), groupNote(fm));
+    return readRunSheet(dir, PLAN, { party: [ADA, BEN] });
+  }
+  for (const [what, fm] of [['hidden by publish_exclude_fields', 'publish_exclude_fields: [name]\n'], ['not hidden', '']]) {
+    it(`its name ${what}: the GM's Add box has it; no players' surface does`, () => {
+      const m = withGroup(fm);
+      const g = (m.groups || []).find((x) => x.note === GROUP);
+      assert.ok(g && g.lines.length >= 1, JSON.stringify(m.groups));
+      assert.equal(g.name, 'Count Varga', 'the GM\'s Add box names the group');
+      let s = fightAt(move(fresh(), BEN, FIGHT), FIGHT, { m });
+      const before = orderNames(view(s, m)).length;
+      const add = M.joinRows({ model: m, derived: RS.derive(m, s), state: s, fight: s.fight, add: { lines: { note: GROUP, picks: [{ at: 0, count: 2 }] } }, idBase: 'g' });
+      assert.equal(add.refused, null);
+      s = F(s, { type: 'fightJoin', rows: add.rows.map((r) => ({ ...r, seen: true })), tick: [], groups: add.groups, thresholds: add.thresholds, label: '' });
+      assert.ok(s.fight.rows.some((r) => r.note === GROUP), 'the lines joined the fight');
+      assert.equal(orderNames(view(s, m)).length, before + 2, 'and are in the players\' order (so the check means something)');
+      s = act(s, { type: 'show', group: FIGHT.key, note: GROUP, on: true });
+      const views = [view(s, m), view(act(s, { type: 'backdrop', group: FIGHT.key, note: GROUP }), m),
+        forPlayers(m, act(s, { type: 'overlay', note: GROUP }), { withheldWords: m.withheldWords, picId, keeper: { has: () => false, truth: () => false } })];
+      for (const v of views) assert.doesNotMatch(JSON.stringify(v), /Varga|Saltmarsh/, JSON.stringify(v).slice(0, 400));
+    });
+  }
+});
