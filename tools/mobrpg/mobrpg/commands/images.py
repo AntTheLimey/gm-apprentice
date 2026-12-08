@@ -291,30 +291,34 @@ _LOOK_MAX = 0.06       # the largest brightness difference in any one cell
 _LOOK_RATIO = 0.005    # width/height ratio margin
 _COLOUR_SIDE = 32      # the coarser grid colour is judged on: JPEG's edge smear averages out
 _LOOK_COLOUR = 0.2     # the largest colour difference in any one coarse cell
+_FINE_SIDE = 256       # the fine grid a small local edit (a marker on a big map) shows on
+_LOOK_FINE = 0.15      # the largest brightness difference in any one fine cell
 
 
 def _look(data: bytes):
     """`data` shrunk to a small RGB grid (transparency laid on white) as flat values, then
     that grid's brightness alone, a coarser RGB grid, and the width/height ratio."""
     from io import BytesIO
-    from PIL import Image
+    from PIL import Image, ImageOps
     with Image.open(BytesIO(data)) as im:
         im.seek(0)
-        rgba = im.convert("RGBA")
+        # A phone photo is stored sideways with a tag saying so; compare it as it displays.
+        rgba = ImageOps.exif_transpose(im).convert("RGBA")
         w, h = rgba.size
         flat = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
         flat.alpha_composite(rgba)
         small = flat.convert("RGB").resize((_LOOK_SIDE, _LOOK_SIDE), Image.BOX)
         coarse = small.resize((_COLOUR_SIDE, _COLOUR_SIDE), Image.BOX)
+        fine = flat.convert("L").resize((_FINE_SIDE, _FINE_SIDE), Image.BOX)
         return (list(small.tobytes()), list(small.convert("L").tobytes()),
-                list(coarse.tobytes()), w / h)
+                list(coarse.tobytes()), w / h, list(fine.tobytes()))
 
 
-def look_distance(a: bytes, b: bytes) -> tuple[float, float, float, float]:
-    """(ratio, mean, largest brightness, largest colour difference) between two
-    pictures' small grids, the last three as shares of full scale. Raises when either file is not
+def look_distance(a: bytes, b: bytes) -> tuple[float, float, float, float, float]:
+    """(ratio, mean, largest brightness, largest colour, largest fine-grid brightness
+    difference) between two pictures' grids, the last four as shares of full scale. Raises when either file is not
     a picture Pillow can read."""
-    (pa, la, ca, ra), (pb, lb, cb, rb) = _look(a), _look(b)
+    (pa, la, ca, ra, fa), (pb, lb, cb, rb, fb) = _look(a), _look(b)
     diffs = [abs(x - y) / 255 for x, y in zip(pa, pb)]
     # The largest difference is taken on brightness alone: JPEG smears colour across
     # a sharp edge (chroma subsampling), which is not an edit to the picture.
@@ -322,7 +326,10 @@ def look_distance(a: bytes, b: bytes) -> tuple[float, float, float, float]:
     # Colour is judged on the coarser grid, where a re-encode's smear averages out but a
     # recoloured mark does not.
     colour = max(abs(x - y) / 255 for x, y in zip(ca, cb))
-    return abs(ra - rb) / max(ra, rb), sum(diffs) / len(diffs), worst, colour
+    # A small mark on a big picture vanishes in the 64-cell grid; on the fine grid it fills
+    # most of a cell, while a re-encode's noise still averages out.
+    fine = max(abs(x - y) / 255 for x, y in zip(fa, fb))
+    return abs(ra - rb) / max(ra, rb), sum(diffs) / len(diffs), worst, colour, fine
 
 
 def same_picture(a: bytes, b: bytes) -> bool | None:
@@ -330,11 +337,11 @@ def same_picture(a: bytes, b: bytes) -> bool | None:
     passes. None when that could not be judged: Pillow is not installed
     (`pip install "mobrpg-cli[images]"`) or a file is not a readable picture."""
     try:
-        ratio, mean, worst, colour = look_distance(a, b)
+        ratio, mean, worst, colour, fine = look_distance(a, b)
     except Exception:  # noqa: BLE001 - ImportError, or a different error per broken format
         return None
     return (ratio <= _LOOK_RATIO and mean <= _LOOK_MEAN and worst <= _LOOK_MAX
-            and colour <= _LOOK_COLOUR)
+            and colour <= _LOOK_COLOUR and fine <= _LOOK_FINE)
 
 
 def _put(url: str, data: bytes, content_type: str, meta: dict) -> None:
@@ -428,6 +435,7 @@ def run_push(args, token: str) -> int:
                 uploaded += 1
                 count += 1
                 remote.add(local_sha)
+                remote_pictures.append(local_bytes)
                 continue
             try:
                 _upload(args.world, kind_ep, eid, img, token)
@@ -447,6 +455,7 @@ def run_push(args, token: str) -> int:
             uploaded += 1
             count += 1
             remote.add(local_sha)
+            remote_pictures.append(local_bytes)
             print(f"  uploaded: {name} <- {rel}")
     print(f"{'uploaded' if args.execute else 'would upload'}: {uploaded}, "
           f"already there: {present}, over the file cap: {capped}, "

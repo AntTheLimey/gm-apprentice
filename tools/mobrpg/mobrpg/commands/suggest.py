@@ -1162,12 +1162,18 @@ def dedupe_affiliation_events(groups, refs) -> tuple[list[list[dict]], list[str]
                 continue
             first = seen.get(key)
             if first is None:
-                seen[key] = it["payload"].get("name")
+                seen[key] = (it["payload"].get("name"), it)
                 continue
             drop_refs.add(it["ref"])
+            first_name, survivor = first
+            if "_rel" in it and "_rel" in survivor:
+                # The dropped half's authored line is filed under the survivor's event,
+                # so write-back does not call it unsent (#1031).
+                survivor.setdefault("_rel_also", []).append(
+                    it["_rel"][:3] + [survivor["_rel"][3]])
             reports.append(
                 f"[dedup] dropped duplicate {key[0]} event "
-                f"{it['payload'].get('name')!r} — already emitted as {first!r}")
+                f"{it['payload'].get('name')!r} — already emitted as {first_name!r}")
         if not drop_refs:
             continue
         dropped = {"suggestion:" + r for r in drop_refs}
@@ -1177,6 +1183,16 @@ def dedupe_affiliation_events(groups, refs) -> tuple[list[list[dict]], list[str]
             and it.get("payload", {}).get("sourceRef") not in dropped
             and it.get("payload", {}).get("targetRef") not in dropped]
     return groups, reports
+
+
+def _sent_lines(chunk) -> dict:
+    """{(note ref, predicate, target): rel/ ref} for the authored lines one batch carries:
+    each event's own line, plus the lines a deduped duplicate folded into it."""
+    sent: dict = {}
+    for it in chunk:
+        for rel in ([it["_rel"]] if "_rel" in it else []) + it.get("_rel_also", []):
+            sent[tuple(rel[:3])] = rel[3]
+    return sent
 
 
 def chunk_groups_colocated(groups, refs, cap=100) -> tuple[list[list[dict]], list[tuple]]:
@@ -1512,9 +1528,9 @@ def run(argv: list[str]) -> int:
 
     # Which authored relationship lines each batch really carries, read before the
     # private tag comes off; write-back stamps only those `pending` (#1019).
-    sent_by_chunk = [{tuple(it["_rel"][:3]): it["_rel"][3] for it in c if "_rel" in it}
-                     for c in chunks]
-    chunks = [[{k: v for k, v in it.items() if k != "_rel"} for it in c] for c in chunks]
+    sent_by_chunk = [_sent_lines(c) for c in chunks]
+    chunks = [[{k: v for k, v in it.items() if k not in ("_rel", "_rel_also")} for it in c]
+              for c in chunks]
 
     label = args.batch_label or f"{namespace} suggest ({args.chapter or 'all'})"
     os.makedirs(args.out, exist_ok=True)

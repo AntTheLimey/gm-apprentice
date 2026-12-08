@@ -1481,3 +1481,35 @@ def test_fetch_live_follows_every_page_and_says_when_one_failed(monkeypatch):
     assert {"c:A", "c:B"} <= set(live) and live.complete
     monkeypatch.setattr(pull_canon.client, "_request", pages(fail_page=1))
     assert pull_canon._fetch_live("w1", "tok", verify=False).complete is False
+
+
+# --- #1031 review: pending notes, and a reinstated dismissal -----------------
+
+def test_a_line_on_a_note_with_no_element_id_still_gets_its_verdict(monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [_rel("knows", "[[Alice]]")])
+    p.write_text(p.read_text(encoding="utf-8").replace('element_id: "bob"', "element_id: null"),
+                 encoding="utf-8")
+    assert node.read_node(p.read_text(encoding="utf-8"))["element_id"] is None
+    live = {"ns:Characters/NPCs/Bob": _row("pending"),
+            "ns:rel/Characters/NPCs/Bob/knows/alice": _row("dismissed", None, "not now")}
+    _run_execute(monkeypatch, vault, live)
+    out = node.read_node(p.read_text(encoding="utf-8"))
+    assert out["relationships"][0]["review_state"] == "dismissed"
+    assert out["relationships"][0]["review_note"] == "not now"
+
+
+def test_a_dismissed_line_whose_suggestion_was_reinstated_and_accepted_is_accepted(
+        monkeypatch, tmp_path):
+    line = dict(_rel("knows", "[[Alice]]", state="dismissed"), review_note="no thanks")
+    rels, _ = _rels_after(monkeypatch, tmp_path, [line], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("accepted", "ev-9")})
+    assert rels[0]["review_state"] == "accepted" and rels[0]["event_id"] == "ev-9"
+    assert not rels[0].get("review_note")
+
+
+def test_a_dismissed_line_stays_dismissed_while_its_suggestion_is_dismissed(
+        monkeypatch, tmp_path):
+    line = dict(_rel("knows", "[[Alice]]", state="dismissed"), review_note="no thanks")
+    rels, _ = _rels_after(monkeypatch, tmp_path, [line], {
+        "ns:rel/Characters/NPCs/Bob/knows/alice": _row("dismissed", None, "no thanks")})
+    assert rels[0]["review_state"] == "dismissed" and rels[0]["review_note"] == "no thanks"

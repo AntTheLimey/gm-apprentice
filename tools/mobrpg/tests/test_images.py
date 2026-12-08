@@ -681,3 +681,74 @@ def test_a_jpeg_resave_of_a_large_portrait_is_the_same_picture():
     buf = io.BytesIO()
     Image.open(io.BytesIO(png)).save(buf, "JPEG", quality=70)
     assert images.same_picture(png, buf.getvalue()) is True
+
+
+def _big_map(marker, size=4096):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (size, size), "white")
+    if marker:
+        ImageDraw.Draw(im).rectangle((1000, 1000, 1011, 1011), fill="black")
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_a_small_marker_on_a_big_white_map_is_not_the_same_picture():
+    pytest.importorskip("PIL")
+    assert images.same_picture(_big_map(True), _big_map(False)) is False
+
+
+def test_a_jpeg_resave_of_a_detailed_picture_still_matches_at_the_fine_check():
+    pytest.importorskip("PIL")
+    from PIL import Image
+    png = _portrait(size=1024)
+    for q in (95, 70, 50):
+        buf = io.BytesIO()
+        Image.open(io.BytesIO(png)).save(buf, "JPEG", quality=q)
+        assert images.same_picture(png, buf.getvalue()) is True, q
+
+
+def test_exif_rotated_resave_is_the_same_picture():
+    pytest.importorskip("PIL")
+    from PIL import Image
+    upright = _picture(_SHIP, "PNG")                       # 200 x 150
+    sideways = Image.open(io.BytesIO(upright)).rotate(90, expand=True)   # 150 x 200
+    exif = Image.Exif()
+    exif[0x0112] = 6       # a viewer turns it 90 degrees clockwise: upright again
+    buf = io.BytesIO()
+    sideways.save(buf, "JPEG", quality=95, exif=exif)
+    assert images.same_picture(upright, buf.getvalue()) is True
+
+
+def test_push_counts_a_just_uploaded_copy_against_later_files(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    vault = _push_vault(tmp_path, body="Body.\n![[Vela2.jpg]]\n")
+    (vault / "_attachments/characters/Vela.png").write_bytes(_picture(_SHIP, "PNG"))
+    (vault / "_attachments/characters/Vela2.jpg").write_bytes(_picture(_SHIP, "JPEG", quality=90))
+    puts = _wire_push(monkeypatch, [], [])
+    rc = images.run(["w1", "--vault", str(vault), "--push", "--execute"])
+    out = capsys.readouterr().out
+    assert rc == 0 and len(puts) == 1
+    assert "already there (same picture, different file)" in out
+
+
+def test_push_dry_run_also_counts_a_simulated_upload(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    vault = _push_vault(tmp_path, body="Body.\n![[Vela2.jpg]]\n")
+    (vault / "_attachments/characters/Vela.png").write_bytes(_picture(_SHIP, "PNG"))
+    (vault / "_attachments/characters/Vela2.jpg").write_bytes(_picture(_SHIP, "JPEG", quality=90))
+    _wire_push(monkeypatch, [], [])
+    images.run(["w1", "--vault", str(vault), "--push"])
+    out = capsys.readouterr().out
+    assert out.count("  would upload: vela") == 1 and "same picture" in out
+
+
+def test_push_a_failed_upload_is_not_counted_as_held(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    vault = _push_vault(tmp_path, body="Body.\n![[Vela2.jpg]]\n")
+    (vault / "_attachments/characters/Vela.png").write_bytes(_picture(_SHIP, "PNG"))
+    (vault / "_attachments/characters/Vela2.jpg").write_bytes(_picture(_SHIP, "JPEG", quality=90))
+    puts = _wire_push(monkeypatch, [], [], fail=(("POST", "/world/w1/person/e-1/file/url"), 500))
+    images.run(["w1", "--vault", str(vault), "--push", "--execute"])
+    out = capsys.readouterr().out
+    assert "same picture" not in out
