@@ -274,11 +274,11 @@ def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
         # The Table Log: links only under a TABLE_LOG_READ section.
         reading = label != "Table Log"
         meeting = label == "Recap"
-        comment: str | None = None      # the closer of a comment left open by an earlier line
+        open_comment: str | None = None      # the closer of a comment left open by an earlier line
         for ll in link_lines(doc.text):
             if ll.in_code:
                 continue
-            heading = None if ll.in_frontmatter or comment else _HEADING_RE.match(
+            heading = None if ll.in_frontmatter or open_comment else _HEADING_RE.match(
                 ll.line.rstrip("\r\n"))
             if heading and len(heading.group(1)) <= 2:
                 key = unicodedata.normalize("NFC", heading.group(2)).casefold()
@@ -289,7 +289,7 @@ def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
                     meeting = key in _RECAP_KEYS
             skip: list[tuple[int, int]] = []
             if not ll.in_frontmatter:
-                skip, comment = _comment_spans(ll.line, comment)
+                skip, open_comment = _comment_spans(ll.line, open_comment)
             if not reading:
                 continue
             for m in live_wikilinks(ll.line, [*ll.spans, *skip]):
