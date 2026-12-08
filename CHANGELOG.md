@@ -16,6 +16,7 @@ Publish tool 1.71.3.
 ### Added
 
 - A Place line with several linked places gives the beat each one as a place of its own, as a hub does, each with its picture and the beat's people at their counts (#1002).
+- A notice put up from End of night shows on the Stage panel too, with a Take it down button there (#1035).
 - A GURPS weapon picked from the weapon search carries its Acc, RoF, Recoil, Bulk and range into the To-hit calculator, so an aimed, long or rapid shot reads right without retyping (#939).
 
 ### Changed
@@ -32,6 +33,9 @@ Publish tool 1.71.3.
 - "Put them where they were left" also works from the last Table Log when a PC note has no Location line; a place named in your note on that line never moves a PC (#1011).
 - After Unmask, a disguised NPC's true portrait loads on the players' screen, and over everything, even for a withheld NPC; it lifts only that NPC's own hold, and masking again refuses it at once (#1016).
 - In GURPS fights a PC's chosen manoeuvre (Aim and its turns, All-Out choices) shows on their row on the players' screen; a foe's only once the players can see its name (#1026).
+- `gma table` on a copy of a vault no longer writes the live site's sheets into your real vault: it flushes only when the site was published from that very vault, and `--no-flush` skips it (#1038). The "one_section is no longer used" warning at its start on a copy came from the same flush and is gone with it (#1037).
+- The chips over each Stage panel have a row of their own and no longer cover the portraits (#1033).
+- An End-of-night notice on a player's phone is sized to the screen instead of a word to a line (#1034).
 
 ## [1.13.0] - 2026-12-03
 
