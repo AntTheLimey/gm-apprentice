@@ -218,6 +218,14 @@ describe('readRecord', () => {
       assert.strictEqual(w.byPc['Characters/PCs/Mirren Fell.md'], null, 'not placed gives nothing');
     });
 
+    // #1011 (Codex): a place named in the GM's note after the placement is not where the PC is
+    it(`a place in the trailing GM's note never moves the PC${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, whereEnded("- [[Joss Harker]]: [[Marrow Market]]; the GM's note: ask about [[The Salt Inn]]"));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Joss Harker.md'], loc('Marrow Market'));
+    });
+
     it(`an older Table Log's Where everyone ended is read too (decision 5)${tag}`, () => {
       const dir = open({ crlf });
       edit(dir, L14, (t) => t.replace('## Log\n', '## Where everyone ended\n\n- [[Mirren Fell]]: [[Marrow Market]]\n\n## Log\n'));
