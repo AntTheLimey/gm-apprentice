@@ -283,16 +283,17 @@ def _sha(data: bytes) -> str:
 
 
 # A picture saved again (another format, a re-encode) keeps its look, not its bytes.
-# Both are shrunk to this many pixels a side and compared; JPEG noise stays well under
-# the limits, while two different pictures sit far above them.
-_LOOK_SIDE = 32
-_LOOK_MEAN = 0.02      # mean difference, as a share of full scale
-_LOOK_OFF = 0.02       # share of pixel values off by more than a fifth of full scale
+# Both are shrunk to this many pixels a side and compared. Only a re-encode may pass:
+# a small edit (an eye patch, a scar line, a moon in another corner) must not.
+_LOOK_SIDE = 64
+_LOOK_MEAN = 0.01      # mean difference, as a share of full scale
+_LOOK_MAX = 0.06       # the largest brightness difference in any one cell
+_LOOK_RATIO = 0.005    # width/height ratio margin
 
 
 def _look(data: bytes):
     """`data` shrunk to a small RGB grid (transparency laid on white), as flat values,
-    with the picture's width/height ratio; None when it cannot be read as a picture."""
+    (and its brightness alone), with the picture's width/height ratio; None when it cannot be read as a picture."""
     from io import BytesIO
     from PIL import Image
     with Image.open(BytesIO(data)) as im:
@@ -302,24 +303,30 @@ def _look(data: bytes):
         flat = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
         flat.alpha_composite(rgba)
         small = flat.convert("RGB").resize((_LOOK_SIDE, _LOOK_SIDE), Image.BOX)
-        return list(small.tobytes()), w / h
+        return list(small.tobytes()), list(small.convert("L").tobytes()), w / h
+
+
+def look_distance(a: bytes, b: bytes) -> tuple[float, float, float]:
+    """(ratio difference, mean difference, largest difference) between two pictures'
+    small grids, the last two as shares of full scale. Raises when either file is not
+    a picture Pillow can read."""
+    (pa, la, ra), (pb, lb, rb) = _look(a), _look(b)
+    diffs = [abs(x - y) / 255 for x, y in zip(pa, pb)]
+    # The largest difference is taken on brightness alone: JPEG smears colour across
+    # a sharp edge (chroma subsampling), which is not an edit to the picture.
+    worst = max(abs(x - y) / 255 for x, y in zip(la, lb))
+    return abs(ra - rb) / max(ra, rb), sum(diffs) / len(diffs), worst
 
 
 def same_picture(a: bytes, b: bytes) -> bool | None:
-    """True when two different files show the same picture (#1020). None when that
-    could not be judged: Pillow is not installed (`pip install "mobrpg-cli[images]"`)
-    or a file is not a readable picture."""
+    """True when two different files show the same picture (#1020): only a re-save
+    passes. None when that could not be judged: Pillow is not installed
+    (`pip install "mobrpg-cli[images]"`) or a file is not a readable picture."""
     try:
-        (pa, ra), (pb, rb) = _look(a), _look(b)
-    except ImportError:
+        ratio, mean, worst = look_distance(a, b)
+    except Exception:  # noqa: BLE001 - ImportError, or a different error per broken format
         return None
-    except Exception:  # noqa: BLE001 - Pillow raises a different error per broken format
-        return None
-    if abs(ra - rb) > 0.02 * max(ra, rb):
-        return False
-    diffs = [abs(x - y) for x, y in zip(pa, pb)]
-    return (sum(diffs) / (255 * len(diffs)) <= _LOOK_MEAN
-            and sum(d > 51 for d in diffs) / len(diffs) <= _LOOK_OFF)
+    return ratio <= _LOOK_RATIO and mean <= _LOOK_MEAN and worst <= _LOOK_MAX
 
 
 def _put(url: str, data: bytes, content_type: str, meta: dict) -> None:
