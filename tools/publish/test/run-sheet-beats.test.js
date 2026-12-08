@@ -314,6 +314,18 @@ describe('run sheet beats', () => {
         const linked = hubWith('- **[[Quay (Upper)]]:** the steps.', `**Points to land** (at [[Quay (Upper)]])${list}`, notes);
         assert.deepStrictEqual(pointsOf(linked, 0), ['A point here.']);
       });
+      // CodeRabbit round 2 (S3): the place's heading ends the scene-wide list, even when the place's name holds parentheses
+      it('a place heading with parentheses in its name ends the scene-wide list before it', () => {
+        const b = hubWith('- **Quay (Upper):** the steps.', `**Points to land**\n- [ ] Whole-scene point.\n\n**Points to land** (at Quay (Upper))${list}`);
+        assert.deepStrictEqual(pointsOf(b, 0), ['A point here.']);
+        assert.deepStrictEqual(b.points.map((p) => p.text), ['Whole-scene point.']);
+      });
+      // CodeRabbit round 2 (S5): a numbered list is a list, as the scene-wide parser reads it
+      it('a numbered list under a place heading goes on the place, blank lines between its items included', () => {
+        const b = hubWith('- **The Gate House:** the lodge.', '**Points to land** (at The Gate House)\n1. Ring the bell.\n\n2) Open the gate.\n');
+        assert.deepStrictEqual(pointsOf(b, 0), ['Ring the bell.', 'Open the gate.']);
+        assert.strictEqual(b.extra, '');
+      });
       it('a heading linking one of two same-named notes goes on that note, not on the name', () => {
         const notes = { 'Locations/East/Quay.md': loc(), 'Locations/West/Quay.md': loc() };
         const b = hubWith('- **[[Locations/East/Quay|East quay]]:** fish.\n- **[[Locations/West/Quay|West quay]]:** salt.', `**Points to land** (at [[Locations/East/Quay]])${list}`, notes);
