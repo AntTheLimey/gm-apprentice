@@ -30,7 +30,12 @@ function vaultWith(map) {
   for (const f of ['gm-map.html', 'players-map.html']) fs.copyFileSync(path.join(MAPS, f), path.join(vault, DIR, f));
   if (map) {
     const cfg = path.join(vault, '_meta', 'vault-config.yaml');
-    const text = fs.readFileSync(cfg, 'utf8').replace(/^vault:\n/m, `vault:\n  run_sheet:\n    map:\n${Object.entries(map).map(([k, v]) => `      ${k}: ${JSON.stringify(v)}`).join('\n')}\n`);
+    // the file's own line ends (a Windows checkout has CRLF)
+    const raw = fs.readFileSync(cfg, 'utf8');
+    const nl = raw.includes('\r\n') ? '\r\n' : '\n';
+    const lines = ['vault:', '  run_sheet:', '    map:', ...Object.entries(map).map(([k, v]) => `      ${k}: ${JSON.stringify(v)}`)];
+    const text = raw.replace(/^vault:\r?\n/m, lines.join(nl) + nl);
+    assert.notStrictEqual(text, raw, 'the map lines went in');
     fs.writeFileSync(cfg, text);
   }
   return vault;
