@@ -791,6 +791,9 @@ def relationship_items(entity, mp, entity_ref, ent_id_by_key, linked_triples,
         pred, tgt_raw = rel["predicate"], rel["target"]
         tgt_key = _key(tgt_raw)
         first = first_stem[(pred, tgt_key)]
+        # Which authored line an item came from, so write_back can tell the lines
+        # that were filed from the ones that were not (#1019). Stripped before submit.
+        rel_key = [external_ref(entity["path"], vault, namespace), pred, tgt_raw]
         is_linked, old_note = _edge_linked(linked_triples, ambiguous, entity["name"], pred, tgt_raw)
         if is_linked:
             skipped.append(f"{entity['name']} --{pred}--> {tgt_raw} (already linked)")
@@ -871,6 +874,7 @@ def relationship_items(entity, mp, entity_ref, ent_id_by_key, linked_triples,
             if pred in map_cmd.REVERSED_PREDICATES:
                 src, tgt = tgt, src
             rel_item = _relation(et, src, tgt, [entity_ref] + xdeps)
+            rel_item["_rel"] = rel_key
             if tgt_ref:
                 rel_item["_needs"] = tgt_ref
             items.append(rel_item)
@@ -916,6 +920,7 @@ def relationship_items(entity, mp, entity_ref, ent_id_by_key, linked_triples,
             # its source but not its target would be meaningless.
             for it in unit:
                 it["_needs"] = tgt_ref
+        unit[0]["_rel"] = rel_key
         items.extend(unit)
     return items, skipped
 
@@ -1505,6 +1510,11 @@ def run(argv: list[str]) -> int:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
 
+    # Which authored relationship lines each batch really carries, read before the
+    # private tag comes off; write-back stamps only those `pending` (#1019).
+    sent_by_chunk = [{tuple(it["_rel"]) for it in c if "_rel" in it} for c in chunks]
+    chunks = [[{k: v for k, v in it.items() if k != "_rel"} for it in c] for c in chunks]
+
     label = args.batch_label or f"{namespace} suggest ({args.chapter or 'all'})"
     os.makedirs(args.out, exist_ok=True)
     print(f"{len(net_new)} net-new entit(y/ies) → {sum(len(c) for c in chunks)} "
@@ -1613,7 +1623,8 @@ def run(argv: list[str]) -> int:
             refused = submit_batch.refused_refs(resp)
             ents = [e for e in entities_in_chunk(chunk, ents_by_ref)
                     if external_ref(e["path"], args.vault, namespace) not in refused]
-            w, s = write_back(ents, mp, args.vault, namespace, execute=True)
+            w, s = write_back(ents, mp, args.vault, namespace, execute=True,
+                              sent=sent_by_chunk[idx - 1])
             print(f"  write-back: batch {idx} — {w} node(s) written, {s} unchanged (skipped)"
                   + (f", {len(refused)} refused by the server (not stamped)" if refused else ""))
     return rc
@@ -1670,12 +1681,19 @@ def determined_for(entity: dict, mp: dict) -> dict:
     return out
 
 
-def build_node(entity, mp, namespace, vault, *, element_id=None, review_state="pending"):
+def build_node(entity, mp, namespace, vault, *, element_id=None, review_state="pending",
+               sent=None):
+    """`sent`: the (note ref, predicate, target) lines the push filed. A line not in it
+    reads `unsent`, so `pending` only ever means "in the GM's queue" (#1019). None
+    (a dry run, `adopt`) keeps every line at the note's own state."""
     ek, data, _ = element_spec(entity, mp)
     det = determined_for(entity, mp)
     rels = [{"predicate": r["predicate"], "target": r["target"],
              "event_type": _mapped_type(mp, r["predicate"]),
-             "event_id": None, "review_state": review_state}
+             "event_id": None,
+             "review_state": review_state if sent is None or (
+                 external_ref(entity["path"], vault, namespace), r["predicate"],
+                 r["target"]) in sent else "unsent"}
             for r in entity.get("relationships", [])]
     kind_name = {"person": "Person", "political": "Political", "landfeature": "LandFeature",
                  "organization": "Organization", "creature": "Creature", "item": "Item"}
@@ -1735,7 +1753,7 @@ def _now_iso() -> str:
     return lww.now_iso()
 
 
-def write_back(entities, mp, vault, namespace, *, execute) -> tuple[int, int]:
+def write_back(entities, mp, vault, namespace, *, execute, sent=None) -> tuple[int, int]:
     written = skipped = 0
     for ent in entities:
         try:
@@ -1743,7 +1761,7 @@ def write_back(entities, mp, vault, namespace, *, execute) -> tuple[int, int]:
         except OSError:
             continue
         existing = node.read_node(txt)
-        newn = build_node(ent, mp, namespace, vault)
+        newn = build_node(ent, mp, namespace, vault, sent=sent)
         # Preserve a canon link already ratified by pull-canon. build_node
         # defaults element_id=None / review_state="pending"; without this a
         # payload-affecting vault edit would silently wipe an accepted

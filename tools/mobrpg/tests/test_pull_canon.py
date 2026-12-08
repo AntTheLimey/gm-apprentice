@@ -1342,3 +1342,71 @@ def test_reconcile_deletions_covers_heritage_notes(monkeypatch, tmp_path, capsys
     assert pull_canon.run(["w1", "--vault", str(vault), "--reconcile-deletions",
                            "--execute"]) == 0
     assert node.read_node((vault / "Heritages/Clans.md").read_text())["review_state"] == "deleted"
+
+
+# ---------------------------------------------------------------------------
+# #1019 — relationship lines reconcile against their rel/ suggestions
+# ---------------------------------------------------------------------------
+
+def _rel(pred, target, etype="Generic", state="pending", eid=None):
+    return {"predicate": pred, "target": target, "event_type": etype,
+            "event_id": eid, "review_state": state}
+
+
+def _rel_vault(tmp_path, rels):
+    vault = tmp_path / "ns"
+    (vault / "Characters/NPCs").mkdir(parents=True)
+    nd = {"world_id": "w1", "external_ref": "ns:Characters/NPCs/Bob", "element_id": "bob",
+          "element_kind": "Person", "review_state": "accepted", "last_synced": "",
+          "review_note": "", "determined": {}, "relationships": rels, "languages": []}
+    p = vault / "Characters/NPCs/Bob.md"
+    p.write_text("---\ntype: npc\n" + node.emit_node(nd) + "---\nBody\n", encoding="utf-8")
+    return vault, p
+
+
+def _row(state, eid=None, note=""):
+    return {"state": state, "element_id": eid, "review_note": note,
+            "determined": {}, "event_ids": {}}
+
+
+def test_relationship_lines_follow_their_suggestions(monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [
+        _rel("knows", "[[Alice]]"), _rel("trusts", "[[Carol Day]]"),
+        _rel("fears", "[[Dave]]"), _rel("hates", "[[Eve]]"),
+        _rel("part_of", "[[Guild]]", etype="Parent")])
+    live = {"ns:Characters/NPCs/Bob": _row("accepted", "bob"),
+            "ns:rel/Characters/NPCs/Bob/knows/alice": _row("accepted", "ev-1"),
+            "ns:rel/Characters/NPCs/Bob/trusts/carolday": _row("dismissed", None, "no thanks"),
+            "ns:rel/Characters/NPCs/Bob/fears/dave": _row("pending")}
+    _run_execute(monkeypatch, vault, live)
+    rels = node.read_node(p.read_text(encoding="utf-8"))["relationships"]
+    assert [r["review_state"] for r in rels] == [
+        "accepted", "dismissed", "pending", "unsent", "pending"]
+    assert rels[0]["event_id"] == "ev-1"
+    assert rels[1]["review_note"] == "no thanks"
+
+
+def test_nothing_is_unsent_when_a_queue_list_could_not_be_read(monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [_rel("knows", "[[Alice]]")])
+    live = pull_canon._Live({"ns:Characters/NPCs/Bob": _row("accepted", "bob")})
+    live.complete = False
+    _run_execute(monkeypatch, vault, live)
+    rels = node.read_node(p.read_text(encoding="utf-8"))["relationships"]
+    assert rels[0]["review_state"] == "pending"
+
+
+def test_relationship_stamps_keep_the_file_mtime_and_a_dry_run_writes_nothing(
+        monkeypatch, tmp_path):
+    vault, p = _rel_vault(tmp_path, [_rel("knows", "[[Alice]]")])
+    os.utime(p, (1_600_000_000, 1_600_000_000))
+    before = p.read_text(encoding="utf-8")
+    live = {"ns:Characters/NPCs/Bob": _row("accepted", "bob")}
+    monkeypatch.setattr(pull_canon.client, "get_access_token", lambda: "tok")
+    monkeypatch.setattr(pull_canon, "_fetch_live", lambda w, t, *, verify=True: live)
+    monkeypatch.setattr(pull_canon.pull, "live_element_ids", lambda w, t: {"bob"})
+    pull_canon.run(["w1", "--vault", str(vault)])
+    assert p.read_text(encoding="utf-8") == before
+    pull_canon.run(["w1", "--vault", str(vault), "--execute"])
+    assert node.read_node(p.read_text(encoding="utf-8"))["relationships"][0][
+        "review_state"] == "unsent"
+    assert os.path.getmtime(p) == 1_600_000_000

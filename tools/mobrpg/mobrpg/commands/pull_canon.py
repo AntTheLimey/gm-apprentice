@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 
 from mobrpg import client
@@ -86,6 +87,68 @@ def scaffold_note(external_ref, live, namespace):
     }
     text = (f"---\ntype: {vault_kind}\n" + node.emit_node(n) + f"---\n# {name}\n")
     return rel + ".md", text
+
+
+def _rel_ref_stems(ext_ref, rel):
+    """The `<ns>:rel/<note>/<predicate>/<target key>` ref a relationship line was
+    filed under (suggest.relationship_items), plus the `~<target spelling>` variant
+    a second look-alike target on the same predicate gets."""
+    ns, path = ext_ref.split(":", 1)
+    base = (f"{ns}:rel/{path}/{rel.get('predicate')}/"
+            f"{suggest._key(suggest._target_stem(rel.get('target')))}")
+    alt = base + "~" + re.sub(r"[^a-z0-9]", "", suggest._target_stem(rel.get("target")).lower())
+    return base, alt
+
+
+def reconcile_relationships(vault, live_by_ref, *, execute):
+    """Stamp each relationship line from its `rel/` suggestion (#1019).
+
+    Accepted fills `event_id` and sets `accepted`; Dismissed sets `dismissed` with
+    the review note; a line whose reified event was never filed in any state reads
+    `unsent`, so `pending` always means "in the GM's queue". Structural relations
+    (Parent/Child/Link/Spouse) carry no `rel/` row of their own and are left alone,
+    and nothing is called unsent while a queue list could not be read. File mtimes
+    are kept: this is bookkeeping, not an edit. Returns (notes changed, lines
+    changed, unsent lines)."""
+    vault = os.path.expanduser(vault)
+    complete = getattr(live_by_ref, "complete", True)
+    structural = map_cmd.RELATION_TYPES
+    notes = lines = unsent = 0
+    for path, txt, nd in iter_linked_notes(vault, map_cmd.MIRROR_FOLDERS):
+        ext = nd.get("external_ref")
+        if not ext or ":" not in ext:
+            continue
+        rels, changed = [], False
+        for r in nd.get("relationships") or []:
+            r2 = dict(r)
+            if r.get("review_state") == "pending" and not r.get("event_id"):
+                base, alt = _rel_ref_stems(ext, r)
+                row = live_by_ref.get(base) or live_by_ref.get(alt)
+                state = (row or {}).get("state")
+                if state == "accepted":
+                    r2["event_id"] = row.get("element_id") or r.get("event_id")
+                    r2["review_state"] = "accepted"
+                elif state == "dismissed":
+                    r2["review_state"] = "dismissed"
+                    r2["review_note"] = row.get("review_note") or ""
+                elif row is None and complete and r.get("event_type") not in structural:
+                    r2["review_state"] = "unsent"
+                    unsent += 1
+            if r2 != r:
+                changed = True
+                lines += 1
+            rels.append(r2)
+        if not changed:
+            continue
+        notes += 1
+        newn = dict(nd)
+        newn["relationships"] = rels
+        if execute:
+            st = os.stat(path)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(node.write_node(txt, newn))
+            os.utime(path, (st.st_atime, st.st_mtime))
+    return notes, lines, unsent
 
 
 def _vault_file(external_ref, vault):
@@ -222,6 +285,12 @@ def _verify_accepted(world, token, sug, summary):
         summary["determined"] = determined_from_element(element)
 
 
+class _Live(dict):
+    """The review queue by externalRef. `complete` is False when a state's list
+    could not be read, so a missing row is then not proof of anything."""
+    complete = True
+
+
 def _fetch_live(world, token, *, verify=True):
     """Return {external_ref: live_summary} across the Accepted, Dismissed and
     Pending queues (the review-state enum has no Deleted — deletion is detected
@@ -229,7 +298,7 @@ def _fetch_live(world, token, *, verify=True):
     {state, element_id, determined, review_note, event_ids}. With verify, each
     Accepted row's element is fetched to populate `determined` (drift) or flag it
     `deleted`; verify=False skips that pass (accepted/dismissed only)."""
-    live = {}
+    live = _Live()
     # Precedence is iteration order + first-write-wins: a ref that already has an
     # authoritative Accepted outcome is never shadowed by a later Dismissed or
     # (re-submitted) Pending row for the same externalRef.
@@ -238,6 +307,7 @@ def _fetch_live(world, token, *, verify=True):
             data = client._request(
                 "GET", f"/world/{world}/suggestion?reviewState={state}", token=token)
         except (client.ApiError, ValueError):
+            live.complete = False
             continue
         rows = data if isinstance(data, list) else (
             data.get("content", []) if isinstance(data, dict) else [])
@@ -727,6 +797,11 @@ def run(argv: list[str]) -> int:
         # naming each ref.
         print(f"{len(reconciled)} accepted ref(s) RECONCILED — already claimed by "
               f"an existing linked note (rename/relink); no stub created")
+    rel_notes, rel_lines, rel_unsent = reconcile_relationships(
+        args.vault, live_by_ref, execute=args.execute)
+    if rel_lines:
+        print(f"  relationships: {rel_lines} line(s) in {rel_notes} note(s) stamped from their "
+              f"suggestions ({rel_unsent} never filed, now `unsent`)")
     print(f"pull-canon: {updated} node(s) updated"
           + ("" if args.execute else "  [dry-run — no files changed]"))
     return 0
