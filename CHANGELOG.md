@@ -36,6 +36,7 @@ Publish tool 1.71.3.
 - `gma table` on a copy of a vault no longer writes the live site's sheets into your real vault: it flushes only when the site was published from that very vault, and `--no-flush` skips it (#1038). The "one_section is no longer used" warning at its start on a copy came from the same flush and is gone with it (#1037).
 - The chips over each Stage panel have a row of their own and no longer cover the portraits (#1033).
 - An End-of-night notice on a player's phone is sized to the screen instead of a word to a line (#1034).
+- A scene whose note and Plan both have a Starts it line opens with the Plan's line alone, as written, not both (#1036).
 
 ## [1.13.0] - 2026-12-03
 

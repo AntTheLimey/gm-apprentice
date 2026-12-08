@@ -763,7 +763,13 @@ function readBeats(planBody, index) {
     linkLine('Handouts').forEach((p) => { if (!handouts.includes(p)) handouts.push(p); });
 
     const situation = labelValue('Situation');
-    const startsIt = labelValue('Starts it');
+    // The Plan's own Starts it line, when it has one, is the scene's opening, as written; else the scene note's (#1036)
+    const startsIt = (() => {
+      const ls = labelsNamed('Starts it');
+      ls.forEach((l) => claim(l.start, l.end));
+      const own = ls.filter((l) => l.start >= planStart);
+      return (own.length ? own : ls).map((l) => l.value).join('\n\n');
+    })();
     const trigger = labelValue('Trigger');
     const readAloud = pt.readAloud(text);
     for (const r of pt.readAloudRanges(text)) {

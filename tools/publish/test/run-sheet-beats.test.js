@@ -56,11 +56,11 @@ describe('run sheet beats', () => {
     assert.doesNotThrow(() => JSON.stringify(beats));
   });
 
-  it('scene note heading pulls the note and keeps both starts', () => {
+  it('scene note heading pulls the note; the Plan\'s Starts it wins over the note\'s (#1036)', () => {
     const { beats } = read();
     const b = byTitle(beats, 'The Bell Tower');
     assert.strictEqual(b.sceneNote, 'Chapters/Chapter 1/Scenes/The Bell Tower.md');
-    assert.strictEqual(b.startsIt, "the note's start\n\ntonight's start");
+    assert.strictEqual(b.startsIt, "tonight's start");
     assert.strictEqual(b.situation, 'Sister Fen stands at the foot of the tower and will not climb.');
     assert.match(b.extra, /## Paused/);
     assert.match(b.extra, /The party left mid-climb\.\nFen is still waiting at the foot\./);
@@ -848,6 +848,10 @@ describe('run sheet beats: the Plan shape', () => {
       }
     }
     const was = JSON.parse(JSON.stringify(old));
+    // (#1036) the one named change: a scene whose note and Plan both say Starts it opens with the Plan's line alone
+    const tower = was.plan.beats.find((b) => b.title === 'The Bell Tower');
+    assert.strictEqual(tower.startsIt, "the note's start\n\ntonight's start");
+    tower.startsIt = "tonight's start";
     const got = strip(JSON.parse(JSON.stringify(now.plan)));
     assert.deepStrictEqual(got, strip(was.plan), '#781 fixture Plan');
 
