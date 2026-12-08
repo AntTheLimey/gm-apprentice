@@ -9,6 +9,22 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.13.1] - 2026-12-08
+
+### Changed
+
+- The GURPS character sheet template has an Unspent row in its Points Summary, so End of night's character-point award lands on new sheets. The update adds the row (at 0) to older GURPS PC sheets that lack it (check `gurps-unspent-row`) (#1013).
+
+### Fixed
+
+- `export-new` no longer stops with "n must be > 0" when an export name carries a number no note has (for example "Warehouse 47"); the name is filed as new (#1027).
+- `gma image` can draw a picture for a planned scene note and embed it after the line you name (for example `**Show the players:**`), so the run sheet can show it (#993).
+- Wrap-up no longer stays silent about pictures in a vault that uses them but has no picture source saved: it asks who draws (#1006).
+- A place or person the party met in play is no longer kept hidden by a prep-time `publish: false`: the reveal scan marks it as met, and `reveal --publish` clears the flag and publishes it. A `publish: false` note the session never touched stays hidden (#1005).
+- `mobrpg suggest`, `sync` and `adopt` treat notes made from the Organization template as factions, and report a note skipped for its type instead of dropping it silently (#1021).
+- mobrpg relationship stamps follow the GM's decisions: `pull-canon` marks each accepted or dismissed from its suggestion, and a relationship never sent reads `unsent`, not `pending` (#1019).
+- `mobrpg images --push` skips a re-saved copy of a picture already on the element ("same picture, different file") instead of uploading it again; this needs the optional Pillow package (`mobrpg-cli[images]`) (#1020).
+
 ## [1.13.0] - 2026-12-03
 
 ### Added
