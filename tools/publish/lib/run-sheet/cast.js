@@ -23,12 +23,15 @@ function readCast(index, { carried = null, sides = null, system } = {}) {
     const pc = type === 'pc';
     const foe = pc ? { foes: [], warnings: [] } : foesOf(p, index, 1, `cast.${p}`, new Set(), carried, sides, system);
     const side = pc ? { ally: false, allyFrom: null, allyBy: null } : sideOf(p, index, sides, null, foe.foes[0] ? foe.foes[0].stats : '');
+    // the GM's name for the cast (its own, else its file's name as words); `named` and `playerName` are the players'
+    // screen's: the player site's reading of its name (#981), else its file's name unless a disguise (notes.js shownName)
     const shown = shownName(fm, body, p);
+    const seen = shownName(fm, body, p, index.ownName(p));
     cast.push({
       note: p,
-      // its own name, else its file's name as words; `named` false only for a disguise (notes.js shownName)
       name: shown.name,
-      named: shown.named,
+      named: seen.named,
+      playerName: seen.name,
       type,
       aliases: nameList(fm.aliases),
       gmAliases: gmAliasList(fm),

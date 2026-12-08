@@ -1148,3 +1148,225 @@ describe('the grace clocks under an overlay, through the real server', () => {
     assert.ok(!Object.keys(s.upTimes).some((k) => k.startsWith('#over|')), JSON.stringify(s.upTimes));
   });
 });
+
+// #981 review: the name a person goes by on the players' screen is the player site's, by the build's order and rules.
+describe('a person\'s name as the player site shows it (#981 review)', () => {
+  // A copy of the fixture with notes edited ({ rel: (text) => text }) and settings added, read again.
+  function rereadAll(edits, settings = '') {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-981-'));
+    made.push(dir);
+    fs.cpSync(FIXTURE, dir, { recursive: true });
+    for (const [rel, edit] of Object.entries(edits)) {
+      const file = path.join(dir, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, edit(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''));
+    }
+    if (settings) fs.appendFileSync(path.join(dir, '_meta', 'vault-config.yaml'), settings);
+    return readRunSheet(dir, PLAN, { party: [ADA, BEN] });
+  }
+  // QUIET with no name: and this body (and frontmatter lines added)
+  const quiet = (body, fm = '') => (t) => t.replace(/name: Quiet Dead\r?\n/, fm).replace(/\n## Overview[\s\S]*$/, `\n${body}\n`);
+  const venn = (fm) => (t) => t.replace('type: npc', `type: npc\n${fm}`);
+  const shown = (m) => {
+    let s = move(fresh(), BEN, FIGHT);
+    s = act(s, { type: 'show', group: FIGHT.key, note: QUIET, on: true });
+    return view(s, m).panels[0].people[0].name;
+  };
+
+  it('the gm_aliases rewrite comes before the section cut, both ways', () => {
+    // the site rewrites [[Count Varga]] to [[Brother Venn]], then hides the section it heads
+    const cut = rereadAll({ [QUIET]: quiet('# [[Count Varga]]\nA ferryman.'), [VENN]: venn('gm_aliases: [Count Varga]') },
+      '  hide:\n    sections: [Brother Venn]\n');
+    assert.equal(shown(cut), 'a stranger');
+    // and a hidden "Count Varga" no longer heads anything once rewritten
+    const kept = rereadAll({ [QUIET]: quiet('# [[Count Varga]]\nA ferryman.'), [VENN]: venn('gm_aliases: [Count Varga]') },
+      '  hide:\n    sections: [Count Varga]\n');
+    assert.equal(shown(kept), 'Brother Venn');
+  });
+
+  it('a plain heading that is a secret name is no name', () => {
+    for (const [body, fm] of [['# Count Varga', 'gm_aliases: [Count Varga]\n'], ['# **Count Varga**', 'gm_aliases: [Count Varga]\n'],
+      ['# Count Varga', 'unmasked_name: Count Varga\n']]) {
+      const m = rereadAll({ [QUIET]: quiet(body, fm) });
+      assert.equal(shown(m), 'a stranger', `${fm}${body}`);
+      assert.equal(m.notes[QUIET].named, false);
+    }
+    // another note's secret name too
+    const other = rereadAll({ [QUIET]: quiet('# Count Varga'), [VENN]: venn('gm_aliases: [Count Varga]') });
+    assert.equal(shown(other), 'a stranger');
+    // the reverse: a heading after it that is no secret names the note
+    const after = rereadAll({ [QUIET]: quiet('# Count Varga\n\n# The Ferryman', 'gm_aliases: [Count Varga]\n') });
+    assert.equal(shown(after), 'The Ferryman');
+  });
+
+  it('an anchored link shows its page, as the site prints it', () => {
+    const m = rereadAll({ [QUIET]: quiet('# [[Brother Venn#Count Varga|Count Varga]]'), [VENN]: venn('gm_aliases: [Count Varga]') });
+    assert.equal(shown(m), 'Brother Venn');
+  });
+
+  it('a name: the field rules hide is no name; map and handout captions too', () => {
+    // a hidden `name:` is no name; the note then goes up by its file's name, as the site titles its page (cold drive D1)
+    const oldTom = (t) => t.replace('name: Quiet Dead', 'name: Old Tom');
+    const per = rereadAll({ [QUIET]: (t) => oldTom(t).replace('type: npc', 'type: npc\npublish_exclude_fields: [name]') });
+    assert.equal(shown(per), 'Quiet Dead');
+    const all = rereadAll({ [QUIET]: oldTom }, '  hide:\n    fields: [name]\n');
+    assert.equal(shown(all), 'Quiet Dead');
+    assert.equal(all.notes[QUIET].name, 'Old Tom');
+    assert.equal(all.mapNotes[MAP].named, false);
+    // the reverse: nothing hides it
+    assert.equal(shown(model), 'Quiet Dead');
+    assert.equal(model.mapNotes[MAP].name, 'Map of the Gate');
+    assert.equal(model.mapNotes[MAP].named, true);
+  });
+
+  it('hide settings the reader refuses: no heading names anyone', () => {
+    const m = rereadAll({ [QUIET]: quiet('# Old Tom') }, '  hide:\n    sections: [Ferry, {a: 1}]\n');
+    assert.equal(shown(m), 'a stranger');
+    assert.ok(m.warnings.some((w) => w.kind === 'unreadable-settings'));
+    assert.equal(shown(rereadAll({ [QUIET]: quiet('# Old Tom') })), 'Old Tom');
+  });
+
+  it('round 2: a secret inside a longer heading is no name, on word boundaries', () => {
+    const cases = [['# Count Varga, the Ferryman', 'gm_aliases: [Count Varga]\n'], ['# The Ferryman (Count Varga)', 'gm_aliases: [Count Varga]\n'],
+      ['# [[Count Varga]] the Ferryman', 'gm_aliases: [Count Varga]\n'], ['# [[Brother Venn]] (Count Varga)', 'gm_aliases: [Count Varga]\n'],
+      ['# Count Varga', 'gm_aliases: [Varga]\n'], ['# Count_Varga', 'gm_aliases: [Count Varga]\n'], ['# **Count_Varga**', 'gm_aliases: [Count Varga]\n']];
+    // never the secret: no name at all, or (a link by it) the name the site rewrites it to
+    for (const [body, fm] of cases) assert.ok(!/varga/i.test(shown(rereadAll({ [QUIET]: quiet(body, fm) }))), `${fm}${body}`);
+    assert.equal(shown(rereadAll({ [QUIET]: quiet('# Count Varga, the Ferryman', 'gm_aliases: [Count Varga]\n') })), 'a stranger');
+    // the reverse: a short secret inside an unrelated word is no match
+    assert.equal(shown(rereadAll({ [QUIET]: quiet('# The Vargas Ferryman', 'gm_aliases: [Varga]\n') })), 'The Vargas Ferryman');
+  });
+
+  it('round 2: the GM keeps the true name; only the players\' side is filtered', () => {
+    const m = rereadAll({ [QUIET]: quiet('# Count Varga', 'gm_aliases: [Count Varga]\n') });
+    assert.equal(m.notes[QUIET].name, 'Count Varga');
+    assert.equal(m.cast.find((c) => c.note === QUIET).name, 'Count Varga');
+    assert.equal(shown(m), 'a stranger');
+    assert.ok(!JSON.stringify(view(move(fresh(), BEN, FIGHT), m)).includes('Count Varga'));
+  });
+
+  it('round 2: a note\'s own true name another note unmasks to stays its own', () => {
+    const ROOK = 'Characters/NPCs/Captain Rook.md';
+    const m = rereadAll({ [QUIET]: quiet('# The Masked Man', 'unmasked_name: "[[Captain Rook]]"\n'),
+      [ROOK]: () => '---\ntype: npc\n---\n# Captain Rook\n' });
+    assert.equal(m.notes[ROOK] ? m.notes[ROOK].named : m.cast.find((c) => c.note === ROOK).named, true);
+    assert.equal(shown(m), 'The Masked Man');
+  });
+
+  it('round 2: the secret set holds when the settings are refused; hide.fields refused hides name:', () => {
+    const refused = rereadAll({ [QUIET]: quiet('', 'name: Count Varga\ngm_aliases: [Count Varga]\n') }, '  hide:\n    sections: [Ferry, {a: 1}]\n');
+    assert.equal(shown(refused), 'a stranger');
+    const fields = rereadAll({ [QUIET]: (t) => t.replace('name: Quiet Dead', 'name: Old Tom') }, '  hide:\n    fields: [name, {a: 1}]\n');
+    assert.equal(shown(fields), 'Quiet Dead');
+    // the reverse: an unrelated refused setting leaves name: naming the note
+    assert.equal(shown(rereadAll({}, '  hide:\n    sections: [Ferry, {a: 1}]\n')), 'Quiet Dead');
+  });
+
+  it('round 2: the rewrite prints a display title, which a hidden section cuts', () => {
+    const m = rereadAll({ [QUIET]: quiet('# [[Count Varga]]\nA ferryman.'), [VENN]: venn('title: The Ferryman\ngm_aliases: [Count Varga]') },
+      '  hide:\n    sections: [The Ferryman]\n');
+    assert.equal(shown(m), 'a stranger');
+  });
+
+  it('a withheld word is no name', () => {
+    const m = rereadAll({ [QUIET]: quiet('# [[Lodge]]'), 'Characters/NPCs/Lodge.md': () => '---\ntype: npc\nwithheld: true\n---\n' });
+    assert.equal(m.notes[QUIET].named, false);
+  });
+});
+
+
+// #981 on the Stage: the issue's three shapes, each a heading the player site withholds, name no one anywhere on the
+// players' screen: a person Shown on a panel, the fight order (Brother Venn is the fight's ally), the overlay (Quiet Dead,
+// who has a face), a place's caption and a paper's caption. The GM's own model keeps the true name.
+describe('a withheld heading names no one on the players\' screen (#981, the Stage)', () => {
+  function rereadAll(edits, settings = '') {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-981s-'));
+    made.push(dir);
+    fs.cpSync(FIXTURE, dir, { recursive: true });
+    for (const [rel, edit] of Object.entries(edits)) {
+      const file = path.join(dir, ...rel.split('/'));
+      fs.writeFileSync(file, edit(fs.readFileSync(file, 'utf8')));
+    }
+    if (settings) fs.appendFileSync(path.join(dir, '_meta', 'vault-config.yaml'), settings);
+    return readRunSheet(dir, PLAN, { party: [ADA, BEN] });
+  }
+  const PAPER = "Chapters/Chapter 1/Props/Ash's Note.md";
+  // a note's `name:` taken off, these frontmatter lines added, and this heading put first in its body
+  const headed = (fm, head) => (t) => t.replace(/^name: .*\r?\n/m, '').replace(/^type: /m, `${fm}type: `).replace(/^---\r?\n\r?\n/m, `---\n\n${head}\n\n`);
+  const SHAPES = [
+    ['a stub page\'s cut', 'publish: stub\npublish_include_sections: [Public]\n', '# Count Varga\n\n## Public\nA ferryman.', ''],
+    ['a hidden section', '', '# Count Varga\nThe ferryman.', '  hide:\n    sections: [Count Varga]\n'],
+    ['a gm_aliases label', 'gm_aliases: [Count Varga]\n', '# [[Ferryman|Count Varga]]', ''],
+  ];
+  // every players'-side surface at once: Venn Shown and in the fight's order, Quiet Dead over everything, the Gate as a
+  // place caption, the paper as a caption
+  const surfaces = (m) => {
+    let s = fightAt(move(fresh(), BEN, FIGHT), FIGHT, { m });
+    s = act(s, { type: 'show', group: FIGHT.key, note: VENN, on: true });
+    const fight = view(s, m);
+    const over = forPlayers(m, act(s, { type: 'overlay', note: QUIET }), { withheldWords: m.withheldWords, picId, keeper: { has: () => false, truth: () => false } });
+    const gate = view(act(move(fresh(), BEN, FIGHT), { type: 'backdrop', group: FIGHT.key, note: GATE }), m);
+    const paper = view(act(move(fresh(), BEN, FIGHT), { type: 'backdrop', group: FIGHT.key, note: PAPER }), m);
+    return { fight, over, gate, paper };
+  };
+
+  for (const [what, fm, head, settings] of SHAPES) {
+    it(`${what}: no surface names Count Varga; the GM still does`, () => {
+      const m = rereadAll({ [VENN]: headed(fm, head), [QUIET]: headed(fm, head), [GATE]: headed(fm, head), [PAPER]: headed(fm, head) }, settings);
+      const v = surfaces(m);
+      // the checks mean something: Venn is on the panel and in the order, the paper and the Gate are up
+      assert.ok(v.fight.panels[0].people.length >= 1 && v.fight.panels[0].order.rows.length >= 3, JSON.stringify(v.fight.panels[0]));
+      assert.ok(v.over.overlay && v.over.overlay.pic, 'Quiet Dead\'s face is up');
+      for (const [k, x] of Object.entries(v)) assert.doesNotMatch(JSON.stringify(x), /Varga/, `${what}: ${k}`);
+      assert.equal(m.notes[VENN].name, 'Count Varga', 'the GM keeps the true name');
+      assert.equal(m.placeNotes[GATE].title, 'Count Varga', 'the GM\'s place title too');
+    });
+  }
+
+  it('the reverse: a heading the site publishes names the person, the place and the paper everywhere', () => {
+    const fm = 'publish: stub\npublish_include_sections: [Count Varga]\n';
+    const m = rereadAll({ [VENN]: headed(fm, '# Count Varga\nThe ferryman.'), [QUIET]: headed(fm, '# Count Varga\nThe ferryman.'), [GATE]: headed('', '# Count Varga'), [PAPER]: headed('', '# Count Varga') });
+    const v = surfaces(m);
+    assert.ok(v.fight.panels[0].people.some((p) => p.name === 'Count Varga'), JSON.stringify(v.fight.panels[0].people));
+    assert.ok(orderNames(v.fight).includes('Count Varga'), JSON.stringify(orderNames(v.fight)));
+    assert.equal(v.over.overlay.caption, 'Count Varga');
+    assert.equal(v.gate.panels[0].caption, 'Count Varga');
+    assert.equal(v.paper.panels[0].caption, 'Count Varga');
+  });
+});
+
+// #981 follow-up: a group note's `name:` (cast.js readGroups) is the GM's Add box's word only. No players'-side path reads
+// it: its stat lines join a fight as foe rows of the group's note, and a foe row goes up by person(), which names only a
+// person (npc, creature, pc), so even seen they go by the unseen word; Show, a backdrop and an overlay of the group note
+// are refused for the same reason. Pinned here, with its name hidden and not hidden alike.
+describe('a group note\'s name never reaches the players\' screen (#981 follow-up)', () => {
+  const GROUP = 'Groups/Saltmarsh Brawl.md';
+  const groupNote = (fm) => `---\ntype: npc_group\nname: Count Varga\n${fm}---\n\n## Tallowmen (x2)\n\nHP 14, AC 12\n`;
+  function withGroup(fm) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-players-981g-'));
+    made.push(dir);
+    fs.cpSync(FIXTURE, dir, { recursive: true });
+    fs.mkdirSync(path.join(dir, 'Groups'), { recursive: true });
+    fs.writeFileSync(path.join(dir, ...GROUP.split('/')), groupNote(fm));
+    return readRunSheet(dir, PLAN, { party: [ADA, BEN] });
+  }
+  for (const [what, fm] of [['hidden by publish_exclude_fields', 'publish_exclude_fields: [name]\n'], ['not hidden', '']]) {
+    it(`its name ${what}: the GM's Add box has it; no players' surface does`, () => {
+      const m = withGroup(fm);
+      const g = (m.groups || []).find((x) => x.note === GROUP);
+      assert.ok(g && g.lines.length >= 1, JSON.stringify(m.groups));
+      assert.equal(g.name, 'Count Varga', 'the GM\'s Add box names the group');
+      let s = fightAt(move(fresh(), BEN, FIGHT), FIGHT, { m });
+      const before = orderNames(view(s, m)).length;
+      const add = M.joinRows({ model: m, derived: RS.derive(m, s), state: s, fight: s.fight, add: { lines: { note: GROUP, picks: [{ at: 0, count: 2 }] } }, idBase: 'g' });
+      assert.equal(add.refused, null);
+      s = F(s, { type: 'fightJoin', rows: add.rows.map((r) => ({ ...r, seen: true })), tick: [], groups: add.groups, thresholds: add.thresholds, label: '' });
+      assert.ok(s.fight.rows.some((r) => r.note === GROUP), 'the lines joined the fight');
+      assert.equal(orderNames(view(s, m)).length, before + 2, 'and are in the players\' order (so the check means something)');
+      s = act(s, { type: 'show', group: FIGHT.key, note: GROUP, on: true });
+      const views = [view(s, m), view(act(s, { type: 'backdrop', group: FIGHT.key, note: GROUP }), m),
+        forPlayers(m, act(s, { type: 'overlay', note: GROUP }), { withheldWords: m.withheldWords, picId, keeper: { has: () => false, truth: () => false } })];
+      for (const v of views) assert.doesNotMatch(JSON.stringify(v), /Varga|Saltmarsh/, JSON.stringify(v).slice(0, 400));
+    });
+  }
+});

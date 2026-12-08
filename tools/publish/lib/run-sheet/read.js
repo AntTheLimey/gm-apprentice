@@ -10,7 +10,7 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const pt = require('./plan-text');
-const { buildIndex, stemOf, ownName, shownName } = require('./notes');
+const { buildIndex, stemOf, ownName, gmName, shownName } = require('./notes');
 // the kinds of note that are people: one with no name of its own goes up by its file's name (cold drive D1)
 const PERSON_TYPES = new Set(['npc', 'creature', 'pc']);
 const { placeTitle } = require('./place-name');
@@ -517,6 +517,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // note's portraits (its unmasked one too) are looked for first, so one that matches no picture warns here.
   const touched = new Set([...stringsOf(model), ...warnings.map((w) => w.note)].filter((x) => index.has(x)));
   for (const p of touched) { portraitOf(p); unmaskOf(p); }
+  index.loadNames();
   add(index.warnings.filter((w) => w.note === null || w.kind === 'unreadable-folder' || touched.has(w.note)));
   const kept = new Set();
   for (const w of warnings) {
@@ -626,12 +627,17 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   model.docNotes = Object.fromEntries(model.showableDocs.map((m) => {
     const mfm = fmOf(m);
     const body = index.has(m) ? index.read(m).body : '';
-    return [m, { path: m, name: shownName(mfm, body, m).name, named: Boolean(ownName(mfm, body)), type: low(mfm.type), docType: low(mfm.doc_type), withheld: isWithheld(mfm), portrait: portraitOf(m) }];
+    // the GM's caption; the players' is the player site's reading of its name (#981): `named`, `playerName`
+    const own = index.has(m) ? index.ownName(m) : '';
+    return [m, { path: m, name: shownName(mfm, body, m).name, named: Boolean(own), playerName: own ? shownName(mfm, body, m, own).name : '', type: low(mfm.type), docType: low(mfm.doc_type), withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
   model.mapNotes = Object.fromEntries(showableMaps.map((m) => {
     const mfm = fmOf(m);
-    const named = typeof mfm.name === 'string' && Boolean(mfm.name.trim());
-    return [m, { path: m, name: named ? mfm.name.trim() : stemOf(m), named, type: low(mfm.type), docType: 'map', withheld: isWithheld(mfm), portrait: portraitOf(m) }];
+    // the GM's caption is its `name:`; the players' is that name as the player site publishes it (#981 review)
+    const own = index.fieldName(m);
+    const gmOwn = typeof mfm.name === 'string' ? mfm.name.trim() : '';
+    const named = Boolean(own);
+    return [m, { path: m, name: gmOwn || stemOf(m), named, playerName: own, type: low(mfm.type), docType: 'map', withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
   // End of night (spec 5.7): the system's end-of-session step, and on a CoC campaign the House Rules' Luck line, read
   // from the Overview's player-safe published view (the House Rules page's own text), since a reminder may go up on
@@ -650,15 +656,24 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const read = index.has(p) ? index.read(p) : { fm: ownFm || {}, unreadable: false };
     const nfm = read.fm || {};
     const portrait = portraitOf(p);
-    const own = ownName(nfm, read.body);
-    const shown = shownName(nfm, read.body, p);
+    // the GM's reading (`gm`, `shown`) and the players' (`own`, `seen`: the player site's reading of its name, #981): the
+    // GM's screens keep the true name; the players' screen reads only `named` and `playerName`
+    const gm = index.has(p) ? index.gmName(p) : gmName(nfm, '');
+    const own = index.has(p) ? index.ownName(p) : ownName(nfm, '');
+    const shown = shownName(nfm, read.body, p, gm);
+    const seen = shownName(nfm, read.body, p, own);
+    const person = PERSON_TYPES.has(low(nfm.type));
     return {
       path: p,
       // its own name (`name:`, else its `# heading`), else its file's name as words (#950)
       name: shown.name,
-      // whether the players may see `name`: a person's file's name too (cold drive D1), never a disguise's (notes.js
-      // shownName); a place or a paper only by a name of its own, as before (an unnamed place goes up captionless)
-      named: PERSON_TYPES.has(low(nfm.type)) ? shown.named : Boolean(own),
+      // whether the players may see a name, and which (`playerName`): a person's file's name too (cold drive D1), never
+      // a disguise's (notes.js shownName); a place or a paper only by a name of its own, as before (an unnamed place goes
+      // up captionless)
+      named: person ? seen.named : Boolean(own),
+      playerName: seen.name,
+      // the same for the GM's own screens
+      gmNamed: person ? shown.named : Boolean(gm),
       type: low(nfm.type),
       withheld: isWithheld(nfm),
       unseenAs: typeof nfm.unseen_as === 'string' ? nfm.unseen_as.trim() : '',
@@ -668,7 +683,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       docType: low(nfm.doc_type),
       aliases: nameList(nfm.aliases),
       // a place's title, by the one rule (place-name.js); null for any other note
-      title: low(nfm.type) === 'location' ? placeTitle(p, nfm, own) : null,
+      title: low(nfm.type) === 'location' ? placeTitle(p, nfm, gm) : null,
       unmask: unmaskOf(p),
     };
   }

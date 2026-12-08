@@ -97,6 +97,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     return u ? Boolean(u.on) : Boolean(info.unmask.since);
   };
 
+  // The name the players may see a named note by: its `playerName` (the player site's reading, #981), never the GM's
+  // `name` when the model carries one; a model made before it (a test's) has only `name`.
+  const shownOf = (info) => (typeof info.playerName === 'string' ? info.playerName : info.name);
+
   // A person as the players may see them, or null when the note is not a person the model holds.
   // `known` is false when the name is the withheld word.
   function person(note) {
@@ -105,7 +109,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     if (unmasked(note, info)) return { name: String(info.unmask.name || personWord), pic: picOf(info.unmask.portrait), known: Boolean(info.unmask.name) };
     if (info.withheld) return { name: personWord, pic: null, known: false };
     if (!info.named) return { name: personWord, pic: picOf(info.portrait), known: false };
-    return { name: info.name, pic: picOf(info.portrait), known: true };
+    return { name: shownOf(info), pic: picOf(info.portrait), known: true };
   }
 
   // The party's companions (#982), and one as the players may see it on the party row: as a fight names a person, its
@@ -159,7 +163,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     // its picture by the same check a picked one passes (the route refuses the rest): a portrait a GM map holds is no
     // picture here, so the panel falls back as for a note with none, never reports a picture the players cannot load
     const face = typeof info.portrait === 'string' && info.portrait && !isKeeper(info.portrait) && pickable(info.portrait) ? info.portrait : null;
-    return { backdrop: picOf(face), caption: info.withheld || !info.named ? null : info.name };
+    return { backdrop: picOf(face), caption: info.withheld || !info.named ? null : shownOf(info) };
   }
 
   // What a panel draws behind it, the one decision (the panels below and the record's judge both ask it): the backdrop note
@@ -229,7 +233,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
       } else {
         const b = backdropInfo(model, note);
         if (b) {
-          caption = b.withheld || !b.named ? null : b.name;
+          caption = b.withheld || !b.named ? null : shownOf(b);
           own = typeof b.portrait === 'string' && b.portrait ? b.portrait : null;
         } else if (!asked) return no('notShown');
       }
