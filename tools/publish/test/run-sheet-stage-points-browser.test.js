@@ -116,17 +116,19 @@ async function start() {
 
 const ready = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.ready && p.saved === "Saved" && p; })()`);
 const settled = (page) => page.waitFor(`(() => { const p = ${PROBE}; return p && p.saved === "Saved" && p.pending === 0 && p; })()`);
+// a real click once the target is under its own centre and has stopped moving: a redraw or a layout still settling on a
+// slow machine can leave it covered or moving for a moment (the Points box missed under a full suite's load)
 async function tap(page, sel) {
+  await page.evaluate('window.__tapAt = null');
+  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.scrollIntoView({ block: 'nearest' });
+    const r = e.getBoundingClientRect(); const k = ${q(sel)} + '@' + Math.round(r.x) + ',' + Math.round(r.y); const same = window.__tapAt === k; window.__tapAt = k;
+    const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return same && !!t && (t === e || e.contains(t)); })()`);
   const r = await page.click(sel);
   assert.ok(r.inView && r.hit, `click ${sel}: ${q(r)}`);
 }
-// a click on a PC in the crew row: the details redraw as a scene is chosen, so the first try may land on a button still moving
+// a click on a PC in the crew row: the details redraw as a scene is chosen (tap waits for the button to settle)
 async function tapCrew(page, note) {
   const sel = `#dCrew [data-crew=${q(note)}]`;
-  // wait until the button is under its own centre and has stopped moving, then a real click
-  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.scrollIntoView({ block: 'nearest' });
-    const r = e.getBoundingClientRect(); const k = Math.round(r.x) + ',' + Math.round(r.y); const same = window.__crewAt === k; window.__crewAt = k;
-    const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return same && !!t && (t === e || e.contains(t)); })()`);
   await tap(page, sel);
 }
 async function open(page, run) {

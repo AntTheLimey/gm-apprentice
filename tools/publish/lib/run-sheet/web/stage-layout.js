@@ -141,6 +141,7 @@
 
   // what the layout is now, for the page's probe (tests only)
   function probe() {
+    if (!grid) return null; // asked before init (a slow load): nothing laid out yet
     return {
       lfold: grid.classList.contains('lfold'),
       rfold: grid.classList.contains('rfold'),
