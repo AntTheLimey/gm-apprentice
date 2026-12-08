@@ -110,7 +110,7 @@ describe('#917: a GURPS foe\'s melee and ranged attack, by real input', { skip: 
         ['Shortsword sw cut', 'Shortsword thr imp', 'Cutlass sw cut', 'Cutlass thr imp', 'Baton sw cr', 'Baton thr cr']);
       await page.choose(list, 'Shortsword');
       p = await until(page, `${weaponsOf(vex)}.melee && ${weaponsOf(vex)}.melee.level === 13 && p.saved === "Saved" && p.pending === 0`);
-      assert.deepStrictEqual(named(p, 'Vex Harrow').weapons.melee, { name: 'Shortsword', skill: 'Shortsword', level: 13, dmg: 'sw cut' });
+      assert.deepStrictEqual(named(p, 'Vex Harrow').weapons.melee, { name: 'Shortsword', skill: 'Shortsword', level: 13, dmg: 'sw cut', reach: '1' });
       assert.strictEqual(await valueOf(page, `#acting [data-fwl="${vex}|melee"]`), '13');
       // its damage by Vex's ST 13: sw is 2d-1
       assert.match(await text(page, `${fold} > summary`), /Melee Shortsword 13, sw cut \(2d-1 cut\)/);
@@ -182,6 +182,37 @@ describe('#917: a GURPS foe\'s melee and ranged attack, by real input', { skip: 
       const view = JSON.stringify(await (await fetch(`${run.base}/api/players/view`)).json());
       assert.match(view, /"order":\{/, 'the players see the order');
       for (const word of ['Shortsword', 'Old pistol', '2d-1', '2d+2', 'sw cut']) assert.ok(!view.includes(word), `the view: ${word}`);
+    });
+  });
+
+  // #939: a picked ranged weapon's Acc, RoF, Rcl and Bulk reach the To-hit calculator; a typed attack's stay blank
+  it('a picked pistol\'s Acc, RoF, Recoil and Bulk fill the To-hit calculator', async () => {
+    const run = await start();
+    await withPage({ width: 1449, height: 762 }, async (page) => {
+      let p = await fightOn(page, run, 2);
+      p = await peek(page, p, 'Vex Harrow');
+      const vex = named(p, 'Vex Harrow').id;
+      await openFold(page, vex);
+      await typeIn(page, `#acting [data-fwfind="${vex}"]`, '9mm');
+      await page.waitFor(`/found/.test(document.querySelector(${q(`#acting [data-fwlist="${vex}"]`)}).options[0].textContent)`, 3000);
+      await page.choose(`#acting [data-fwlist="${vex}"]`, 'Auto Pistol, 9mm');
+      p = await until(page, `${weaponsOf(vex)}.ranged && ${weaponsOf(vex)}.ranged.name === "Auto Pistol, 9mm" && p.saved === "Saved" && p.pending === 0`);
+      const w = named(p, 'Vex Harrow').weapons.ranged;
+      assert.deepStrictEqual([w.acc, w.range, w.rof, w.rcl, w.bulk], ['2', '150/1850', '3', '2', '-2']);
+      // the foe's block gives no Guns level: the to-hit is the GM's to type, and the figures stay with the pick
+      if (!w.level) {
+        await typeIn(page, `#acting [data-fwl="${vex}|ranged"]`, '12');
+        await page.key('Enter');
+        p = await until(page, `${weaponsOf(vex)}.ranged.level === 12 && p.saved === "Saved" && p.pending === 0`);
+        assert.strictEqual(named(p, 'Vex Harrow').weapons.ranged.acc, '2', 'a level typed keeps the pick\'s figures');
+      }
+      await tap(page, '#fToHit');
+      p = await until(page, 'p.tohit && p.tohit.open');
+      await page.choose('#thType', 'Ranged');
+      p = await until(page, 'p.tohit && p.tohit.typed.type === "ranged" && p.tohit.roll !== null');
+      const calc = await page.evaluate('document.querySelector("#thBox").textContent');
+      assert.match(calc, /Acc\s*2\b/, calc.slice(0, 600));
+      assert.match(calc, /RoF\s*3\b/, calc.slice(0, 600));
     });
   });
 

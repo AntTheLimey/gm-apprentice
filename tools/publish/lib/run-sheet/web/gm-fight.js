@@ -2331,13 +2331,18 @@
     const r = rowById(snap.id);
     if (!r) return;
     const was = (r.weapons || {})[snap.which] || {};
-    const weapon = { name: snap.name, skill: snap.name.trim() === (was.name || '') ? was.skill || '' : '', level: snap.level, dmg: snap.dmg };
+    const same = snap.name.trim() === (was.name || '');
+    const weapon = { name: snap.name, skill: same ? was.skill || '' : '', level: snap.level, dmg: snap.dmg, ...(same ? figuresOf(was) : {}) };
     if (weapon.name.trim() === (was.name || '') && weapon.level === (isNum(was.level) ? was.level : null) && weapon.dmg.trim() === (was.dmg || '')) return;
     RP.dispatch({ fight: snap.fight, type: 'setWeapon', row: snap.id, which: snap.which, weapon });
   }
   const commitWeapon = (el) => sendWeapon(weaponSnapshot(el));
+  // The figures a picked weapon carries to the To-hit calculator (#939), as the weapon list writes them; a typed attack has none
+  const FIGURES = ['reach', 'range', 'acc', 'rof', 'rcl', 'bulk'];
+  const figuresOf = (w) => Object.fromEntries(FIGURES.filter((k) => w && typeof w[k] === 'string' && w[k]).map((k) => [k, w[k]]));
   // A weapon picked from the list: the line of its kind takes its name, skill and damage, and the level the foe's stat
-  // block gives for that skill (else the line's to-hit is left for the GM).
+  // block gives for that skill (else the line's to-hit is left for the GM); its reach, range, Acc, RoF, Rcl and Bulk go with
+  // it for the calculator (#939).
   function pickWeapon(id, i) {
     const r = rowById(id);
     const L = ui.weaponList;
@@ -2348,7 +2353,7 @@
     const byName = levels.weapon || {};
     const level = isNum(bySkill[w.skill]) ? bySkill[w.skill] : isNum(byName[w.name]) ? byName[w.name] : null;
     ui.weaponPicked[id] = String(i);
-    F({ type: 'setWeapon', row: id, which: w.kind, weapon: { name: w.name, skill: w.skill, level, dmg: w.dmg } });
+    F({ type: 'setWeapon', row: id, which: w.kind, weapon: { name: w.name, skill: w.skill, level, dmg: w.dmg, ...figuresOf(w) } });
     RP.focusTo(attr(level === null ? 'data-fwl' : 'data-fwlist', level === null ? `${id}|${w.kind}` : id));
   }
   // The damage controls' offer (#917): the acting row's attacks, for whoever it hits. `t` is the row taking it; the

@@ -1152,7 +1152,8 @@
     faceOpen: onRow((s, f, r, a, at) => { if (r.kind === 'lair') return; r.faceOpen = !!a.on; touch(r, at); }),
     // A foe's or an ally's melee or ranged attack (GURPS, #917): `which` melee or ranged, `weapon` its name, skill, level
     // (the to-hit, a whole number from 1 to 99, as the To-hit dialog's) and damage as written (`sw+1 cut`), any of them
-    // blank; all blank, or `weapon` null, takes the attack off. The latest entry wins. A PC's are its sheet's.
+    // blank (and, from a pick, its figures: #939); all blank, or `weapon` null, takes the attack off. The latest entry wins.
+    // A PC's are its sheet's.
     setWeapon: onRow((s, f, r, a, at) => {
       if (!FM.weaponsIn(FM.rulesOf(f)) || r.kind === 'lair' || r.kind === 'pc' || (a.which !== 'melee' && a.which !== 'ranged')) return;
       const w = a.weapon && typeof a.weapon === 'object' ? a.weapon : {};
@@ -1161,6 +1162,9 @@
       if (lv !== null && (lv < 1 || lv > 99)) return;
       if (lv === null && w.level !== null && w.level !== undefined && w.level !== '') return;
       const got = { name: words(w.name, 60), skill: words(w.skill, 40), level: lv, dmg: words(w.dmg, 40) };
+      // a picked weapon's figures (#939: reach, range, Acc, RoF, Rcl, Bulk, as the weapon list writes them): kept only when
+      // given, so a typed attack carries none and the calculator leaves them blank
+      for (const k of ['reach', 'range', 'acc', 'rof', 'rcl', 'bulk']) { const v = words(w[k], 20); if (v) got[k] = v; }
       const kept = { ...(r.weapons || {}) };
       if (!got.name && !got.skill && got.level === null && !got.dmg) delete kept[a.which]; else kept[a.which] = got;
       if (Object.keys(kept).length) r.weapons = kept; else delete r.weapons;
