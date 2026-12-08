@@ -1664,6 +1664,28 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual(Number(got.headers['content-length']), real.length, 'the file the portrait names, not the plate');
   });
 
+  // #1016 follow-up: the same true face shown over everything after the Unmask reaches the players' screen too
+  for (const withheld of [false, true]) {
+    it(`an unmasked${withheld ? ' withheld' : ''} NPC's true portrait shown over everything is served, then refused when masked again`, async () => {
+      const vault = copyOf(PLAYERS);
+      if (withheld) {
+        const f = path.join(vault, ...GILT.split('/'));
+        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace('type: npc\n', 'type: npc\nwithheld: true\n'));
+      }
+      const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+      const beat = beatOf(run);
+      const un = (on) => ({ type: 'unmask', note: GILT, on, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title });
+      await send(run, [moveTo(P_BEN, beat), un(true)]);
+      await send(run, [{ type: 'overlay', pic: '_attachments/truename-face.png', note: GILT }]);
+      const up = (await view(run)).overlay;
+      assert.ok(up && up.pic, `the overlay is up: ${JSON.stringify((await view(run)).overlay)}`);
+      assert.strictEqual((await req(run.port, 'GET', up.pic)).status, 200, 'the true portrait serves');
+      await send(run, [un(false)]);
+      assert.strictEqual((await view(run)).overlay, undefined, 'masked again, the overlay is refused');
+      assert.strictEqual((await req(run.port, 'GET', up.pic)).status, 404);
+    });
+  }
+
   // the Unmask lifts the disguise's own hold only: a withheld NPC's true face that a GM map also holds stays refused
   it('Unmask never lifts a hold another Keeper note has on the same picture', async () => {
     const vault = copyOf(PLAYERS);

@@ -243,7 +243,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     if (!canon) return no('notAPicture');
     if (!keeper) return no('noKeeper');
     const ownFace = face ? canonicalPicture(face) === canon : false;
-    if (typeof keeper.has === 'function' && keeper.has(canon)) return no('keeper');
+    // an unmasked person's true face: the Unmask lifts that note's own Keeper hold and no other (#1016), as the picture route does
+    const lifted = ownFace && note && unmasked(note, infoOf(note)) && typeof keeper.why === 'function' && keeper.why(canon).every((n) => n === note);
+    if (typeof keeper.has === 'function' && keeper.has(canon) && !lifted) return no('keeper');
     if (typeof keeper.truth === 'function' && keeper.truth(canon) && !ownFace) return no('truth');
     // a disguised person's true face, asked for by any spelling while the mask is on (whoever else uses the file)
     if (note) {
@@ -253,7 +255,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     }
     if (!pickable(canon)) return no('meta');
     if (holdsNever(canon.split('/').pop().replace(/\.[^.]+$/, ''))) return no('neverShow');
-    return { ok: true, pic: canon, caption: caption && !holdsNever(caption) ? String(caption) : null };
+    return { ok: true, pic: canon, caption: caption && !holdsNever(caption) ? String(caption) : null, ...(lifted ? { unmaskedBy: note } : {}) };
   }
 
   // The GM side asks the same decisions (`GET /api/showable`, `GET /api/overlayable`): what this view would put up, never
@@ -447,7 +449,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     campaign: String(campaign || model.campaign || ''), layout: layoutOf(panels.length), panels,
     ...(coverPic && coverPic.ok ? { cover: picOf(coverPic.pic) } : {}),
     ...(rem && typeof rem.text === 'string' && rem.text ? { reminder: { text: rem.text } } : {}),
-    ...(over && over.ok ? { overlay: { pic: picOf(over.pic), caption: over.caption } } : {}),
+    ...(over && over.ok ? { overlay: { pic: picOf(over.pic, over.unmaskedBy || null), caption: over.caption } } : {}),
     // the Map over everything (vault.run_sheet.map): only a flag; the page asks /players/map, which serves only their copy
     ...(map === true && st.mapUp === true ? { map: true } : {}),
   };
