@@ -227,10 +227,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     // the map taken down: its last view is forgotten, so the next Show the players sends the GM's view afresh
     if (store.get().state.mapUp !== true) mapSync.json = null;
     const text = JSON.stringify(view);
+    // the Unmask allowances belong to this build, kept or not: masked again with the same words and picture on screen, the
+    // old allowance must not stay live (#1016)
+    players.truths = truths;
     if (text === players.json) return;
     players.before = players.pics;
     players.pics = pics;
-    players.truths = truths;
     players.view = view;
     players.json = text;
     for (const res of playersClients) res.write(`event: view\ndata: ${text}\n\n`);

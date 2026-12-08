@@ -1686,6 +1686,26 @@ describe('run sheet server: the players\' half', () => {
     });
   }
 
+  // #1016 (Codex): the overlay takes an already-resolved root portrait as that file, never re-resolved by its bare name
+  it('a root-level true portrait shown over everything is the root file, not a same-named attachment', async () => {
+    const vault = copyOf(PLAYERS);
+    const { makePng } = require('./helpers/make-png');
+    const real = makePng(9, 9);
+    fs.writeFileSync(path.join(vault, 'truename-x.png'), real);
+    fs.writeFileSync(path.join(vault, '_attachments', 'truename-x.png'), makePng(7, 7));
+    const f = path.join(vault, ...GILT.split('/'));
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace('unmasked_portrait: truename-face.png', 'unmasked_portrait: "./truename-x.png"'));
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title }]);
+    await send(run, [{ type: 'overlay', pic: './truename-x.png', note: GILT }]);
+    const up = (await view(run)).overlay;
+    assert.ok(up && up.pic, 'the overlay is up');
+    const got = await req(run.port, 'GET', up.pic);
+    assert.strictEqual(got.status, 200);
+    assert.strictEqual(Number(got.headers['content-length']), real.length, 'the root file');
+  });
+
   // the Unmask lifts the disguise's own hold only: a withheld NPC's true face that a GM map also holds stays refused
   it('Unmask never lifts a hold another Keeper note has on the same picture', async () => {
     const vault = copyOf(PLAYERS);

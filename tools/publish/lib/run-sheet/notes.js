@@ -490,9 +490,12 @@ function buildIndex(vaultPath, { deps } = {}) {
       if (!name) return null;
       // a disguise's true face written with a folder is that file exactly (#1016): never a same-named picture elsewhere
       // (a Keeper map's plate), which the Unmask would then put on the players' route
-      if (field === 'unmasked_portrait' && typeof written === 'string' && written.replace(/^\.?\//, '').includes('/')) {
+      if (field === 'unmasked_portrait' && typeof written === 'string' && written.includes('/')) {
+        // written with a folder (`./x.png` is the root's x.png): that file exactly, or none; never a same-named picture elsewhere
         const exact = self.picture(written);
         if (exact) return exact;
+        warn('no-portrait', p, `its ${field} ${written} matches no picture in the vault: the Unmask has no face`);
+        return null;
       }
       const hit = attached()[name];
       const rel = hit ? toPosix(path.relative(vaultPath, hit.sourcePath)) : null;

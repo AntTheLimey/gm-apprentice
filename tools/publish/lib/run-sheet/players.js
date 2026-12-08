@@ -70,13 +70,15 @@ const OVER_WHY = {
 function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture, groupKeys, neverShow = [], cover = null, map = false } = {}) {
   // A picture path as one vault-relative identity, or null: `./` and `..` folded, an escape or a backslash refused, and
   // with `picture` (the index's resolver) the file found there, else null.
-  const canonicalPicture = (raw) => {
+  // `resolved`: the path is already an identity the index gave (a portrait it resolved), so a root file stays qualified and is
+  // never looked up by its bare name again
+  const canonicalPicture = (raw, resolved = false) => {
     if (typeof raw !== 'string' || raw.includes('\0') || raw.includes('\\')) return null;
     const norm = path.posix.normalize(raw.replace(/^\/+/, ''));
     if (!norm || norm === '.' || norm === '..' || norm.startsWith('../')) return null;
     // a name written with a folder (`./plate.png` from a Stage listing) stays qualified: the index opens that file
     // exactly, never a same-named attachment by name
-    const asked = raw.includes('/') && !norm.includes('/') ? `./${norm}` : norm;
+    const asked = (resolved || raw.includes('/')) && !norm.includes('/') ? `./${norm}` : norm;
     return typeof picture === 'function' ? (picture(asked) || null) : norm;
   };
   // a Keeper plate, or a disguise's true face (shown only by its Unmask, `person` below), is never put up as a picture
@@ -224,7 +226,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         own = face;
         // the person's own picture asked for as the page has it (the note's portrait: a disguise's mask) is the face the
         // players may see now, the true one once unmasked, as the panels draw them
-        const mine = [info && info.portrait, pc && pc.portrait].filter((x) => typeof x === 'string' && x).map(canonicalPicture);
+        const mine = [info && info.portrait, pc && pc.portrait].filter((x) => typeof x === 'string' && x).map((x) => canonicalPicture(x, true));
         // only a pick that resolves to the same file: two paths that resolve to nothing (null) are not the same picture
         const askedCanon = asked ? canonicalPicture(asked) : null;
         if (askedCanon && mine.includes(askedCanon)) asked = null;
@@ -239,10 +241,10 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     const raw = asked || own;
     if (!raw) return no('noPicture');
     if (!PICTURE.test(raw)) return no('notAPicture');
-    const canon = canonicalPicture(raw);
+    const canon = canonicalPicture(raw, raw === own);
     if (!canon) return no('notAPicture');
     if (!keeper) return no('noKeeper');
-    const ownFace = face ? canonicalPicture(face) === canon : false;
+    const ownFace = face ? canonicalPicture(face, true) === canon : false;
     // an unmasked person's true face: the Unmask lifts that note's own Keeper hold and no other (#1016), as the picture route does
     const lifted = ownFace && note && unmasked(note, infoOf(note)) && typeof keeper.why === 'function' && keeper.why(canon).every((n) => n === note);
     if (typeof keeper.has === 'function' && keeper.has(canon) && !lifted) return no('keeper');
@@ -250,7 +252,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     // a disguised person's true face, asked for by any spelling while the mask is on (whoever else uses the file)
     if (note) {
       const info = infoOf(note);
-      const truth = info && info.unmask && !unmasked(note, info) && typeof info.unmask.portrait === 'string' ? canonicalPicture(info.unmask.portrait) : null;
+      const truth = info && info.unmask && !unmasked(note, info) && typeof info.unmask.portrait === 'string' ? canonicalPicture(info.unmask.portrait, true) : null;
       if (truth && truth === canon) return no('truth');
     }
     if (!pickable(canon)) return no('meta');
