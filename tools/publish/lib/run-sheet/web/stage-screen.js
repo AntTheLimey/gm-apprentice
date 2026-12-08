@@ -102,7 +102,13 @@
     // fitPanels leaves out of the room it fits the faces into, so no chip lies over a portrait. Its height is what the
     // chips measured last time (layer, below); it depends on the panel's width alone, so it settles after one more draw. A trade, on purpose: the GM's preview fits
     // its faces into less room than the players' screen has, so its faces can be a little smaller there.
-    [...scr.querySelectorAll('.panel:not(.ordp)')].forEach((p, i) => { p.style.borderTop = UI.rows[i] ? `${Math.round(UI.rows[i] / scale)}px solid transparent` : ''; });
+    // On a very short panel the row takes at most a third of it, so the faces always keep the rest (a wrapped row may
+    // then lie over their tops: better than no faces at all).
+    [...scr.querySelectorAll('.panel:not(.ordp)')].forEach((p, i) => {
+      p.style.borderTop = '';
+      const room = Math.round(Math.min(UI.rows[i] / scale, p.getBoundingClientRect().height / 3));
+      if (UI.rows[i] && room > 0) p.style.borderTop = `${room}px solid transparent`;
+    });
     R.fitPanels(scr);
     layer(box, scr, scale);
     notice(box, view);

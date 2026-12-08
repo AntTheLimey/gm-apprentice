@@ -192,6 +192,16 @@ describe('End of night (spec 5.7)', { skip: browserSkip() }, () => {
       assert.ok(m.lines <= 6, `the line wraps on words, not one to a line: ${JSON.stringify(m)}`);
       assert.ok(!m.over && m.h < m.vh, `the card sits on the screen: ${JSON.stringify(m)}`);
     });
+    // a notice with a bulleted list (Chapter's end): the list's type is a phone's too
+    await fromOther(run, [{ id: 'rm2', type: 'remind', item: { id: 'development' } }]);
+    await withPage({ width: 390, height: 844 }, async (page) => {
+      await page.goto(`${run.base}/players`);
+      await page.waitFor('!!document.querySelector("#screen .remind li")');
+      const m = await page.evaluate(`(() => { const c = document.querySelector('#screen .remind'); const li = c.querySelector('li'); const cr = c.getBoundingClientRect();
+        return { font: parseFloat(getComputedStyle(li).fontSize), card: Math.round(cr.width), vw: innerWidth, over: cr.left < 0 || cr.right > innerWidth }; })()`);
+      assert.ok(m.font <= 20, `the list sized to a phone: ${JSON.stringify(m)}`);
+      assert.ok(!m.over, `the card sits on the screen: ${JSON.stringify(m)}`);
+    });
   });
 
   it('closing it unsaved changes nothing', async () => {

@@ -238,10 +238,11 @@ function siteIsOfThisVault(configFile, vaultPath) {
   try {
     const named = JSON.parse(fs.readFileSync(configFile, 'utf8')).vaultPath;
     if (typeof named !== 'string' || !named.trim()) return false;
-    const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+    // The native realpath gives each folder's name as the disk holds it, so one folder compares equal whatever case
+    // it was typed in, and two folders that differ only in case (a case-sensitive disk) never do
+    const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
     const a = real(path.resolve(path.dirname(configFile), named));
-    const b = real(vaultPath);
-    return process.platform === 'win32' || process.platform === 'darwin' ? a.toLowerCase() === b.toLowerCase() : a === b;
+    return a !== null && a === real(vaultPath);
   } catch { return false; }
 }
 

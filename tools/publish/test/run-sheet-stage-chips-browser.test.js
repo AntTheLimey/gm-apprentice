@@ -90,6 +90,7 @@ const CHIPS = `(() => {
   const s = box.width / 1600;
   const ps = [...f.contentDocument.querySelectorAll('.panel:not(.ordp)')];
   const covered = [];
+  const clipped = [];
   let chips = 0; let faces = 0;
   [...document.querySelectorAll('#panels .gt')].forEach((t, i) => {
     const p = ps[i];
@@ -97,6 +98,10 @@ const CHIPS = `(() => {
     const tiles = [...p.querySelectorAll('.pcs > .tile, .ppl > .tile')].map((e) => { const r = e.getBoundingClientRect();
       return { l: box.left + 1 + r.left * s, t: box.top + 1 + r.top * s, r: box.left + 1 + r.right * s, b: box.top + 1 + r.bottom * s }; });
     faces += tiles.length;
+    // a face the panel clips out of view would sit clear of every chip and prove nothing: count it apart
+    const pr = p.getBoundingClientRect();
+    for (const e of p.querySelectorAll('.pcs > .tile, .ppl > .tile')) { const r = e.getBoundingClientRect();
+      if (!r.height || r.top < pr.top - 1 || r.bottom > pr.bottom + 1 || r.left < pr.left - 1 || r.right > pr.right + 1) clipped.push(e.textContent.trim().slice(0, 20)); }
     for (const c of t.querySelectorAll('.head > *, .brow > *')) {
       if (c.classList.contains('brow')) continue;
       const b = c.getBoundingClientRect();
@@ -105,7 +110,7 @@ const CHIPS = `(() => {
       for (const x of tiles) if (b.left < x.r - 1 && b.right > x.l + 1 && b.top < x.b - 1 && b.bottom > x.t + 1) { covered.push(c.className + ':' + c.textContent.slice(0, 20)); break; }
     }
   });
-  return { chips, faces, covered, panels: ps.length, boxes: document.querySelectorAll('#panels .gt').length };
+  return { chips, faces, covered, clipped, panels: ps.length, boxes: document.querySelectorAll('#panels .gt').length };
 })()`;
 
 describe('the Stage panel: the chip row never covers a portrait', { skip: browserSkip() }, () => {
@@ -124,6 +129,7 @@ describe('the Stage panel: the chip row never covers a portrait', { skip: browse
           const got = await page.evaluate(CHIPS);
           assert.ok(got.chips >= 4, JSON.stringify(got));
           assert.deepStrictEqual(got.covered, [], `chips over portraits: ${JSON.stringify(got)}`);
+          assert.deepStrictEqual(got.clipped, [], `portraits clipped out of the panel: ${JSON.stringify(got)}`);
         });
       });
     }
