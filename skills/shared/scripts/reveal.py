@@ -1004,7 +1004,9 @@ def run(vault: Path, session: str, publish: list[str], released: list[tuple[str,
                     clearing.add(rel)
                 if problem or rel not in revealing or _nfc(rel) not in props:
                     continue
-                if edit(rel, clear=False, stamp=session)[0] is None:
+                # Probed without the publish drop, or a note that already has its
+                # arrival would look editable and be reported stamped.
+                if _frontmatter_edit(vault, rel, clear=False, stamp=session)[0] is None:
                     unstamped[rel] = "revealed_in already set" if _has_frontmatter(vault, rel) \
                         else "revealed_in not written: the note has no frontmatter"
                 else:

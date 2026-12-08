@@ -274,10 +274,12 @@ def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
         # The Table Log: links only under a TABLE_LOG_READ section.
         reading = label != "Table Log"
         meeting = label == "Recap"
+        comment: str | None = None      # the closer of a comment left open by an earlier line
         for ll in link_lines(doc.text):
             if ll.in_code:
                 continue
-            heading = None if ll.in_frontmatter else _HEADING_RE.match(ll.line.rstrip("\r\n"))
+            heading = None if ll.in_frontmatter or comment else _HEADING_RE.match(
+                ll.line.rstrip("\r\n"))
             if heading and len(heading.group(1)) <= 2:
                 key = unicodedata.normalize("NFC", heading.group(2)).casefold()
                 if label == "Table Log":
@@ -285,9 +287,12 @@ def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
                     meeting = key in _ENCOUNTER_KEYS
                 elif label == "Wrap-Up":
                     meeting = key in _RECAP_KEYS
+            skip: list[tuple[int, int]] = []
+            if not ll.in_frontmatter:
+                skip, comment = _comment_spans(ll.line, comment)
             if not reading:
                 continue
-            for m in live_wikilinks(ll.line, ll.spans):
+            for m in live_wikilinks(ll.line, [*ll.spans, *skip]):
                 add(_resolve(m.group(1), by_name, doc.rel),
                     meeting and not ll.in_frontmatter)
     # Campaign Log rows that link this session: the note that owns the log was
