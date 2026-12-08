@@ -34,6 +34,7 @@ const pieces = [
   () => '~~~dataview', () => '````dataview', () => '    ```', () => '  ```', () => '> ```', () => '- ```', () => '`````',
   () => '<!--', () => '-->', () => `<!-- ${S()} -->`, () => `${P()} <!-- ${S()}`, () => `${S()} --> ${P()}`,
   () => '<!-- gm-only -->', () => '<!-- /gm-only -->', () => '<!-- spoiler -->', () => '<!-- /spoiler -->',
+  () => 'const literal = `%%`;', () => `// %% ${S()}`, () => `dv.p(\`%%\`) ${S()}`,
   () => '%%', () => `%% ${S()} %%`, () => `${P()} %% ${S()}`, () => '> [!gm]', () => `> ${S()}`, () => `> ${P()}`,
   () => P(), () => P(), () => '', () => '## GM Notes', () => `## ${P()}`, () => `dv.p("\`\`\`") ${S()}`,
 ];
@@ -54,14 +55,12 @@ function why(md, mode, extra) {
   if (dv.some((f) => lines.slice(f.start, f.end).some((l) => /^ {0,3}#{1,6} /.test(l)))) {
     return 'a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing';
   }
-  const read = mode === 'safe' ? opts : { excludeCallouts: ['gm'] };
-  if (BRANCH.playerSafeMarkdown(md, read).openFence) {
-    return 'below a code fence that never closes, which the page prints as code and the build reports as an unclosed fence';
-  }
-  const fenced = fenceMap(md).fenced;
+  // Below a fence that never closes the strips fail closed (#999): a word main hid there that the branch shows is
+  // allowed only when it is no hidden text (handled above as recovered), never a secret.
+  const fenced = fenceMap(md).closedFenced;
   const secretLines = lines.map((l, n) => n).filter((n) => /SECRET|private/.test(lines[n]) && extra.some((w) => lines[n].includes(w)));
   if (secretLines.length && secretLines.every((n) => fenced[n])) {
-    return 'inside a code fence, after a dataview block main misread: code, printed as code';
+    return 'inside a closed code fence, after a dataview block main misread: code, printed as code';
   }
   if (JUDGED.has(md)) return JUDGED.get(md);
   return null;

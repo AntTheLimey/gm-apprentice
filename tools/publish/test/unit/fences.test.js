@@ -30,7 +30,7 @@ describe('fenceMap: the renderer\'s reading of where fenced code is (#999)', () 
   it('counts lines as split(\'\\n\') does, CRLF included', () => {
     const { fenced, fences } = fenceMap('x\r\n```js\r\ny\r\n```\r\nz');
     assert.deepStrictEqual(fenced, [false, true, true, true, false]);
-    assert.deepStrictEqual(fences, [{ start: 1, end: 4, info: 'js', markup: '```' }]);
+    assert.deepStrictEqual(fences, [{ start: 1, end: 4, info: 'js', markup: '```', closed: true }]);
   });
 });
 
@@ -152,6 +152,57 @@ describe('a fence line inside a %% comment is no fence (#999)', () => {
 describe('a margin heading read only by the put-back fallback ends no withheld section (#999)', () => {
   it('the text after the comment stays withheld', () => {
     const md = 'A %% x\nB\n## GM Notes\n`````\n# Pub\n%% SECRET %%\n';
+    const text = playerSafeMarkdown(md, { excludeSections: ['GM Notes'] }).text;
+    assert.ok(!text.includes('SECRET'), text);
+  });
+});
+
+// Fail closed (PRENTICE, review of PR1): a half-deleted code block is an ordinary typo. Below a fence that never closes
+// the strips obey every hiding marker as if the lines were not code; a closed fence's contents stay code.
+describe('below a fence that never closes, hidden text stays hidden (#999)', () => {
+  const { createMarks, markKinds, withoutMarked } = require('../../lib/gm-marks');
+  const SHAPES = {
+    'gm-only block': 'The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n',
+    'gm callout': 'The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n',
+    'spoiler block': 'The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n',
+    'HTML comment': 'The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n',
+    '%% comment': 'The inn is quiet.\n```\nhalf\n%% SECRET %%\n',
+    'in a list item': '- item\n  ```\n  half\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n',
+  };
+  for (const [name, md] of Object.entries(SHAPES)) {
+    it(`a ${name} is cut, and the text above publishes`, () => {
+      const text = published(md);
+      assert.ok(!text.includes('SECRET'), text);
+      assert.ok(/inn is quiet|item/.test(text), text);
+      assert.ok(!strippedLines(md.replace(/\n/g, '\r\n'), ['gm']).lines.join('\n').includes('SECRET'));
+    });
+    it(`a ${name} is marked hidden on the GM site`, () => {
+      const marks = createMarks();
+      const text = playerSafeMarkdown(md, { excludeCallouts: ['gm'], mark: { marks, show: new Set(markKinds()) } }).text;
+      assert.ok(!withoutMarked(text, marks).includes('SECRET'), text);
+    });
+  }
+  it('the unclosed fence is still reported', () => {
+    const r = playerSafeMarkdown(SHAPES['gm-only block'], { excludeCallouts: ['gm'] });
+    assert.ok(r.openFence && r.openFence.line === 1, JSON.stringify(r.openFence));
+  });
+  it('a closed fence\'s contents stay code', () => {
+    const text = published('```\n<!-- gm-only -->\nEXAMPLE\n<!-- /gm-only -->\n> [!gm]\n> EXAMPLE2\n```\nShown\n');
+    assert.ok(text.includes('EXAMPLE') && text.includes('EXAMPLE2'), text);
+  });
+});
+
+describe('a %% in inline code inside a dataview query counts as the comment strip counts it (Codex, #999)', () => {
+  it('the sentence main hid stays hidden', () => {
+    const md = '```dataviewjs\ndv.paragraph("```");\nconst literal = `%%`;\n// %% private notes below\n```\nThe cult meets beneath the old chapel.\n%%\nPublic text.\n';
+    const text = published(md);
+    assert.ok(!text.includes('cult'), text);
+  });
+});
+
+describe('a withheld heading cut with a comment below a fence that never closes is put back (#999)', () => {
+  it('the text after the comment stays withheld', () => {
+    const md = '   ```\n## Public\nText\n// %% note\n## GM Notes\n%% SECRET %%\n';
     const text = playerSafeMarkdown(md, { excludeSections: ['GM Notes'] }).text;
     assert.ok(!text.includes('SECRET'), text);
   });

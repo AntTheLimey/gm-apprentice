@@ -9,7 +9,7 @@ const { wikilinkRe, parseWikilink, labelsForLinks, labelsForLinksFully } = requi
 const { WRAP_UP_TYPES } = require('./shared-lists');
 const { headingKey, headingKeys, squashedKeys, titleNamedIn, isMomentsHeading } = require('./heading-key');
 const { dropPlaceholders } = require('./placeholders');
-const { fenceMap, fencedLines } = require('./fences');
+const { fenceMap, fencedLines, closedFencedLines } = require('./fences');
 const md = createRenderer();
 
 function renderMarkdown(markdown) {
@@ -783,9 +783,28 @@ function dataviewSpans(markdown) {
     }
     if (at < end) only += markdown.slice(at, end);
     const midLine = !lineStartBefore(markdown, start);
-    const standIn = parts.some((p) => p.odd) || (midLine && leftOpen(markdown.slice(start, end)) !== '') || leftOpen(only) !== '';
+    // The text only the parser cuts was read by the %% strip, which takes a %% in an inline code span as literal
+    // (Codex): counted both that way and raw, a stand-in left when either is odd.
+    const standIn = parts.some((p) => p.odd) || (midLine && leftOpen(markdown.slice(start, end)) !== '') || leftOpen(only) !== ''
+      || markersOutsideCode(only) % 2 === 1;
     return { start, end, standIn, carry: only === '' ? '' : openersLeft(only) };
   });
+}
+
+// The %% markers of `text` outside inline code spans, line by line, as the %% strip counts them (commentReading).
+function markersOutsideCode(text) {
+  let count = 0;
+  for (const line of String(text).split('\n')) {
+    for (let i = 0; i < line.length;) {
+      if (line[i] === '`') {
+        let run = 1;
+        while (line[i + run] === '`') run++;
+        const close = new RegExp('(?<!`)`{' + run + '}(?!`)').exec(line.slice(i + run));
+        i = close ? i + run + close.index + run : i + run;
+      } else if (line[i] === '%' && line[i + 1] === '%') { count++; i += 2; } else if (line[i] === STAND_IN) { count++; i++; } else i++;
+    }
+  }
+  return count;
 }
 
 // The hiding openers `text` leaves open, as markers: an HTML comment, then each gm-only and spoiler block.
@@ -966,7 +985,7 @@ function markBlocksKeeping(lines, markerName, mark) {
   const stack = [];
   let orphanClosers = 0;
   let fenceDelim = null;
-  const fenced = fencedLines(lines);
+  const fenced = closedFencedLines(lines);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const step = fenceStep(line, fenceDelim);
@@ -1058,7 +1077,7 @@ function markedBlocks(markdown, markerName, mark) {
   // as code only when the line rule above and the parser both call it code. On a line only the rule calls code a
   // marker opens a block, and closes only a block opened on such a line, so every block the rule alone obeyed runs
   // at least as far as it did and the strip never hides less than the rule alone (#999).
-  const fenced = fencedLines(lines);
+  const fenced = closedFencedLines(lines);
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -1174,7 +1193,7 @@ function calloutLines(markdown, exclude, mark) {
   const from = [];
   if (!exclude) return { lines, from: lines.map((_, i) => i) };
   let inCodeFence = false;
-  const fenced = fencedLines(lines);
+  const fenced = closedFencedLines(lines);
   for (let i = 0; i < lines.length; i++) {
     // A `> [!warning]` written as an example inside a fenced code block is documentation,
     // not a real callout — copy fenced lines verbatim. Fenced only when the line toggle and
@@ -1204,7 +1223,7 @@ function calloutLinesMarking(markdown, exclude, mark) {
   const lines = markdown.split('\n');
   const out = [];
   let fenceDelim = null;
-  const fenced = fencedLines(lines);
+  const fenced = closedFencedLines(lines);
   for (let i = 0; i < lines.length; i++) {
     const step = fenceStep(lines[i], fenceDelim);
     fenceDelim = step.fenceDelim;
@@ -1262,7 +1281,7 @@ function htmlComments(markdown, mark) {
   // comment open). A line is passed through as code only when the toggle and the renderer's parser (fences.js) both
   // call it code: a ``` with four spaces of indent or a backtick in its info is no fence, nor is one inside a comment
   // (#999), and the strip never cuts less than the toggle alone did.
-  const fenced = fencedLines(lines);
+  const fenced = closedFencedLines(lines);
   let fenceMarker = null;
   let ruleIn = false;
   let inComment = false;
@@ -1378,8 +1397,12 @@ function commentReadings(lines) {
   // Fenced code is whatever the renderer's parser calls a fence (any length, tilde, in a quote
   // or a list item), the same reading findHeadings gives the section filter. A parser that
   // fails reads no fence: nothing is then literal, which cannot leak.
+  // Only a fence that closes: below one that never does, a %% is obeyed as if the lines were not code (#999).
   let inFence = new Set();
-  try { ({ inFence } = findHeadings(lines.join('\n'))); } catch (err) { /* no fence is trusted */ }
+  try {
+    const { fences } = findHeadings(lines.join('\n'));
+    for (const f of fences) if (f.closed) for (let l = f.start; l < f.end; l++) inFence.add(l);
+  } catch (err) { inFence = new Set(); /* no fence is trusted */ }
   const build = commentReading(lines, inFence, false);
   const obsidian = lines.some((l) => l.includes(STAND_IN)) ? commentReading(lines, inFence, true) : build;
   // By UTF-16 unit, as the readings are: one entry per unit of the line, an emoji's two included.
@@ -1501,7 +1524,7 @@ function markComments(markdown, mark, scan, skip, unclosedWarning) {
 
 function htmlCommentsMarking(markdown, mark) {
   let fenceDelim = null;
-  const fenced = fencedLines(String(markdown || '').split('\n'));
+  const fenced = closedFencedLines(String(markdown || '').split('\n'));
   const skip = (line, n) => {
     const step = fenceStep(line, fenceDelim);
     fenceDelim = step.fenceDelim;
@@ -1579,7 +1602,7 @@ const FENCE_LOOK_RE = /^\s*(`{3,}|~{3,})/;
 // `blocksOnly`: the gm-only and spoiler markers alone, for the lines as the two block strips
 // leave them (the comment strip that runs next reads a fence its own way and can cut a
 // marker those strips did not obey, leaving the text it wraps).
-function markersShown(lines, blocksOnly = false) {
+function markersShown(lines, blocksOnly = false, openOnly = false) {
   if (!lines.some(l => (blocksOnly ? SHOWN_BLOCK_MARKER_RE.test(l) : l.includes('%%') || l.includes('<!--')))) return [];
   let fences;
   // A note the parser cannot read publishes no body (the section filter withholds it).
@@ -1594,7 +1617,7 @@ function markersShown(lines, blocksOnly = false) {
   const unclosed = fences.filter(f => !f.closed).map(f => f.start);
   const out = [];
   for (let i = 0; i < lines.length; i++) {
-    if (closed.has(i) || openOf.get(i) === i) continue;
+    if (closed.has(i) || openOf.get(i) === i || (openOnly && !openOf.has(i))) continue;
     // A `%%` the strip left outside a fence is in an inline code span, which is literal.
     const m = (blocksOnly ? SHOWN_BLOCK_MARKER_RE : openOf.has(i) ? SHOWN_MARKER_RE : SHOWN_HTML_MARKER_RE).exec(lines[i]);
     if (!m) continue;
@@ -1640,7 +1663,7 @@ function noteFacts(stripped, keptOf) {
   }
   // Markers left once the block strips have run, and once the whole chain has: the first, by
   // its line in the note, that sits in text the page keeps.
-  const stages = [stripped.blocks, { lines: stripped.lines, from: stripped.from, shown: markersShown(stripped.lines) }];
+  const stages = [stripped.open, stripped.blocks, { lines: stripped.lines, from: stripped.from, shown: markersShown(stripped.lines) }];
   for (const stage of stages) {
     if (!stage || stage.shown.length === 0) continue;
     const kept = keptAt(stage);
@@ -2013,6 +2036,7 @@ function strippedLines(text, excludeCallouts, mark, withholds) {
   let strays = [];
   let pre = null;
   let blocks = null;   // a gm-only or spoiler marker the block strips left: { lines, from, shown }
+  let open = null;     // a hidden marker below a fence that never closes: { lines, from, shown }
   const unbalanced = [];   // the block strips' unbalanced markers, by line of `text` (markedBlocks)
   let notCode = null;  // the lines of `text` the dataview strip left: a heading in a query is not one
   const strips = [
@@ -2036,7 +2060,13 @@ function strippedLines(text, excludeCallouts, mark, withholds) {
     from = before === null ? result.from : result.from.map(i => before[i]);
     lines = result.lines;
     keepApart(lines, from);
-    if (step === 0) notCode = new Set(from);
+    if (step === 0) {
+      notCode = new Set(from);
+      // Hidden markers below a fence that never closes: the strips obey them (fail closed, #999), and the GM still
+      // hears of the fence, whose text the page prints as code.
+      const shown = markersShown(lines, false, true);
+      if (shown.length > 0) open = { lines, from, shown };
+    }
     if (result.warnings) warnings.push(...result.warnings);
     if (result.strays && result.strays.length > 0) {
       strays = result.strays.map(s => ({ line: before[s.line], kind: s.kind }));
@@ -2054,8 +2084,8 @@ function strippedLines(text, excludeCallouts, mark, withholds) {
   }
   warnings.push(...hidden.map((h) => hiddenHeadingWarning(h.title)));
   // The earlier stages noteFacts reads get the same put-back, so a fault in the text a hidden heading withholds is none.
-  if (withholds) for (const stage of [blocks, pre]) if (stage && stage.from) stage.view = restoredView(text, stage, notCode, withholds);
-  return { lines, from, warnings, strays, pre, blocks, unbalanced, restored, hidden };
+  if (withholds) for (const stage of [open, blocks, pre]) if (stage && stage.from) stage.view = restoredView(text, stage, notCode, withholds);
+  return { lines, from, warnings, strays, pre, open, blocks, unbalanced, restored, hidden };
 }
 
 // A stage of the strip chain ({ lines, from }) with strippedLines' put-back made on a copy: the copy's lines, the
@@ -2132,7 +2162,19 @@ function restoreHiddenHeadings(text, lines, from, notCode, withholds) {
     shift += active.length;
   }
   if (back.length === 0) return [];
-  const headingsOf = () => { try { return findHeadings(lines.join('\n')).headingAt; } catch (err) { return new Map(); } };
+  // The parser's headings, and a margin heading it reads as code only because a fence above it never closes: the
+  // strips obey what lies below such a fence (#999), and the section walk starts a section there too.
+  const headingsOf = () => {
+    try {
+      const { headingAt: at, settled: closedCode } = findHeadings(lines.join('\n'));
+      lines.forEach((t, i) => {
+        if (at.has(i) || closedCode.has(i)) return;
+        const m = marginHeading(t);
+        if (m) at.set(i, { end: i + 1, level: m.level, title: m.title, nested: false, atx: true });
+      });
+      return at;
+    } catch (err) { return new Map(); }
+  };
   let parsed = headingsOf();
   const read = back.filter((b) => { const p = parsed.get(b.at); return p && p.atx && p.level === b.level; });
   // Take out, from the end, each line the parser does not read as that heading.

@@ -6,7 +6,7 @@
 //                   name as plain words
 //   COMMENT_STRAY   a `%%` that is not a comment (unclosed, or straight after a number);
 //                   in a frontmatter value, also a comment or hidden block never closed
-//   FENCE_UNCLOSED  a code fence never closed, so a hidden marker below it is not obeyed
+//   FENCE_UNCLOSED  a code fence never closed: the page prints the text below it as code (its hidden markers are obeyed)
 //   ALIAS_IN_PROSE  a `gm_aliases` name (or a disguised NPC's `unmasked_name`) printed on a published page
 //   WITHHELD_IN_PROSE    the file name, title or alias of a note marked `withheld: true`,
 //                        printed on a published page, in the search index or in the file
@@ -975,9 +975,9 @@ function startNoteAudit(input) {
         found.push({
           code: 'FENCE_UNCLOSED', severity: 'warning', path: rel,
           detail: fenceLine
-            ? `the code fence on line ${fenceLine} never closes, so ${marker} below it is not obeyed and the text it should hide is published`
-            : `${marker} is not obeyed, as if in a code block, and the text it should hide is published`,
-          fix: 'add the closing fence after the code: a line of the same marks, at least as many, with nothing after them, so the hidden text below it is hidden again',
+            ? `the code fence on line ${fenceLine} never closes, so the page prints everything below it as code; ${marker} below it is still obeyed and its text kept hidden`
+            : `${marker} sits below a code fence that never closes: the page prints the text around it as code; its own text is kept hidden`,
+          fix: 'add the closing fence after the code: a line of the same marks, at least as many, with nothing after them, so the text below it reads as written',
           line: fenceLine, marker: v.openFence.marker, markerLine,
           text: v.openFence.line === null ? '' : sourceLine(v.openFence.line),
         });

@@ -176,7 +176,7 @@ const F = '```';
 const npcNote = (body, extra = '') => `---\ntype: npc\n${extra}---\n\n${body}\n`;
 const one = async (body, code, extra) => faults({ 'People/Case.md': npcNote(body, extra) }, code);
 
-describe('FENCE_UNCLOSED: a hidden marker the page prints', () => {
+describe('FENCE_UNCLOSED: a hidden marker below a fence that never closes', () => {
   for (const [name, body, line, markerLine] of [
     ['a fence of four closed by three', `Text.\n\n${F}\`\ncode\n${F}\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n`, 7, 11],
     ['a closing fence with words after it', `Text.\n\n${F}\ncode\n${F} end\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n`, 7, 11],
@@ -187,9 +187,9 @@ describe('FENCE_UNCLOSED: a hidden marker the page prints', () => {
       const [f] = (await fromDoctor(configPath)).filter((x) => x.code === 'FENCE_UNCLOSED');
       assert.ok(f, 'no finding');
       assert.deepStrictEqual([f.path, f.line, f.markerLine], ['People/Case.md', line, markerLine]);
-      // The fault is real: the build prints the hidden word.
+      // The strips fail closed (#999): the hidden word is cut; the fence still prints the rest as code.
       fromBuild(configPath);
-      assert.match(fs.readFileSync(path.join(root, 'docs', 'people', 'case.html'), 'utf8'), /SECRET/);
+      assert.doesNotMatch(fs.readFileSync(path.join(root, 'docs', 'people', 'case.html'), 'utf8'), /SECRET/);
     });
   }
 
