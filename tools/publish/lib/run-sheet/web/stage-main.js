@@ -146,7 +146,10 @@
     for (const k of ['sideColours', 'rowDamageBox', 'countsAfterSeconds']) if (s[k] !== undefined) G.settings[k] = s[k];
   }
 
+  // a server this page has moved on from is never taken back (a read it answered late is stale)
+  const retired = (id) => Boolean(id) && G.retired.has(id);
   function serverIs(id) {
+    if (retired(id)) return;
     if (G.serverId && id && id !== G.serverId) {
       G.retired.add(G.serverId);
       const queued = new Set(G.pending.map((p) => p.a.id));
@@ -198,7 +201,8 @@
       res = await fetch('/api/actions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stateId: G.stateId, base: G.rev, actions: batch.map((p) => p.a), clientId: G.clientId }),
+        // the server this page is on: a restarted one refuses the batch (409) until the page has caught up with it
+        body: JSON.stringify({ stateId: G.stateId, serverId: G.serverId, base: G.rev, actions: batch.map((p) => p.a), clientId: G.clientId }),
       });
     } catch (e) {
       G.inflight = false;
@@ -210,8 +214,7 @@
     G.inflight = false;
     // an answer from a server this page has moved on from (it restarted while the batch was in flight): the batch is still
     // owed to the new one, so it stays queued and goes again (the store skips an action id it has already applied)
-    if (res.ok && body && typeof body.serverId === 'string' && G.retired.has(body.serverId)) { pump(); return; }
-    if (res.ok && body && typeof body.serverId === 'string') serverIs(body.serverId);
+    if (res.ok && body && retired(body.serverId)) { G.retry = setTimeout(() => { G.retry = null; pump(); }, 0); return; }
     if (res.ok && body && typeof body.rev === 'number' && body.state && typeof body.state === 'object') {
       const sent = new Set(batch.map((p) => p.a.id));
       G.pending = G.pending.filter((p) => !sent.has(p.a.id));
@@ -239,8 +242,11 @@
       note(`${what} could not be applied: ${(body && body.error) || 'the server refused them'}.`, { kind: 'bad', id: `refused:${batch[0].a.id}` });
       try {
         const st = await getJson('/api/state');
-        // an edit sent and answered while this read was out is newer than it: an older snapshot never goes over it
-        if (st.stateId === G.stateId && st.rev >= G.rev) rebase(st.state, st.rev);
+        // an edit sent and answered while this read was out is newer than it: an older snapshot never goes over it. Revisions
+        // compare only on one server: a restarted one counts from its own (PRENTICE review)
+        if (st.stateId === G.stateId && !retired(st.serverId)) {
+          if (st.serverId && st.serverId !== G.serverId) { serverIs(st.serverId); rebase(st.state, st.rev); } else if (st.rev >= G.rev) rebase(st.state, st.rev);
+        }
       } catch (e) { lost(); return; }
       render();
       pump();
@@ -275,6 +281,7 @@
     }
     try {
       const st = await getJson('/api/state');
+      if (retired(st.serverId)) { lost(); return; }
       serverIs(st.serverId);
       rebase(st.state, st.rev);
     } catch (e) { lost(); return; }
@@ -292,6 +299,7 @@
     G.resyncTimer = null;
     let st;
     try { st = await getJson('/api/state'); } catch (e) { lost(); return; }
+    if (retired(st.serverId)) { lost(); return; }
     if (st.stateId !== G.stateId) { await conflict({ reason: 'session', label: st.label || '' }); G.down = false; indicator(); return; }
     if (st.serverId && st.serverId === G.serverId && st.rev < G.rev) { G.down = false; indicator(); pump(); return; }
     serverIs(st.serverId);
@@ -306,7 +314,7 @@
     if (G.inflight || G.pending.length) return;
     try {
       const st = await getJson('/api/state');
-      if (G.inflight || G.pending.length || st.stateId !== G.stateId) return;
+      if (G.inflight || G.pending.length || st.stateId !== G.stateId || retired(st.serverId)) return;
       if (st.serverId && st.serverId !== G.serverId) { serverIs(st.serverId); rebase(st.state, st.rev); render(); pump(); return; }
       if (st.rev <= G.rev) return;
       G.state = st.state;

@@ -1357,6 +1357,19 @@ describe('run sheet server: rolls and actions', () => {
     assert.strictEqual(b.json.rev, a.json.rev, 'nothing changed, no new rev');
   });
 
+  it('actions from a page on another server (one before a restart) get 409 stale and change nothing; on this one they land', async () => {
+    const run = await start(copyOf());
+    const old = await post(run, '/api/actions', { stateId: run.stateId, serverId: 'the-run-before', base: 0, actions: [jot('r-1', 'Too soon.')] });
+    assert.strictEqual(old.status, 409);
+    assert.strictEqual(old.json.reason, 'stale');
+    assert.strictEqual(old.json.serverId, run.serverId);
+    assert.strictEqual((await stateOf(run)).state.jots.length, 0);
+    const ok = await post(run, '/api/actions', { stateId: run.stateId, serverId: run.serverId, base: 0, actions: [jot('r-1', 'Too soon.')] });
+    assert.strictEqual(ok.status, 200);
+    assert.strictEqual(ok.json.serverId, run.serverId);
+    assert.deepStrictEqual((await stateOf(run)).state.jots.map((j) => j.text), ['Too soon.']);
+  });
+
   it('actions from another session get 409', async () => {
     const run = await start(copyOf());
     const r = await post(run, '/api/actions', { stateId: 'chapter-2--session-01-snowmelt', base: 0, actions: [jot('x-1')] });

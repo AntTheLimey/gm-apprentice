@@ -1177,6 +1177,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         withJson(req, res, (msg) => {
           if (closing) { json(res, 503, { error: STOPPING }); return; }
           if (!msg || !Array.isArray(msg.actions) || msg.actions.length > MAX_ACTIONS) { json(res, 400, { error: `the body needs { stateId, base, actions }, at most ${MAX_ACTIONS} actions` }); return; }
+          // a page still on the server before a restart: nothing lands until it has caught up with this one, so what the
+          // old server answered but never saved goes again ahead of anything newer, in the order it was made
+          if (typeof msg.serverId === 'string' && msg.serverId !== serverId && msg.stateId === stateId) {
+            json(res, 409, { reason: 'stale', stateId, rev: store.get().rev, label, serverId });
+            return;
+          }
           const before = store.get().rev;
           let r;
           // a throw outside any one action (Review L6): a 400, which the page drops and names, never re-sends
