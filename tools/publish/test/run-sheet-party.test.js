@@ -105,6 +105,18 @@ describe('run sheet handouts, party and people', () => {
     assert.strictEqual(r.unmatched.length, 1);
   });
 
+  it('#986: a sheet\'s own title is no PC name: name: wins, then a real heading, else the file\'s words', () => {
+    const { dir } = setup();
+    const pcs = path.join(dir, 'Characters', 'PCs');
+    const sheet = '# GURPS 4e Character Sheet\n\n## Identity\n\n| Field | Value |\n|-------|-------|\n| Player | |\n| Character Name | |\n';
+    fs.writeFileSync(path.join(pcs, 'Sela_Drake.md'), `---\ntype: pc\nplayer_name: Jo\n---\n${sheet}`);
+    fs.writeFileSync(path.join(pcs, 'Named_Sheet.md'), `---\ntype: pc\nname: Nan Pell\nplayer_name: Al\n---\n${sheet}`);
+    fs.writeFileSync(path.join(pcs, 'Dnd_Pc.md'), '---\ntype: pc\nplayer_name: Bo\n---\n# D&D 5e Character Sheet\n');
+    fs.writeFileSync(path.join(pcs, 'Cthulhu_Pc.md'), '---\ntype: pc\nplayer_name: Cy\n---\n# Call of Cthulhu Investigator Sheet\n');
+    const r = readPcs('', buildIndex(dir), ['Sela_Drake', 'Named_Sheet', 'Dnd_Pc', 'Cthulhu_Pc'].map((f) => `Characters/PCs/${f}.md`));
+    assert.deepStrictEqual(r.pcs.map((p) => p.name).sort(), ['Cthulhu Pc', 'Dnd Pc', 'Nan Pell', 'Sela Drake']);
+  });
+
   it('pcs come from the party, not the Plan', () => {
     const { index, body } = setup();
     const r = readPcs(body, index, [BEN, ADA]);

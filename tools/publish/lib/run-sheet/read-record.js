@@ -6,7 +6,7 @@
 
 const crypto = require('node:crypto');
 const pt = require('./plan-text');
-const { buildIndex, stemOf, stemName, ownName } = require('./notes');
+const { buildIndex, stemOf, stemName, ownName, pcName } = require('./notes');
 const { readSheet } = require('./read');
 const { listSessions, tableLogOf } = require('./sessions');
 const { canonicalNfc } = require('../unicode');
@@ -199,7 +199,7 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
     const named = ownName(fm, '');
     if (named) return named;
     if (typeof fm.title === 'string' && fm.title.trim()) return fm.title.trim();
-    const own = ownName(fm, index.has(p) ? index.read(p).body : '');
+    const own = pcName(fm, index.has(p) ? index.read(p).body : '');
     if (own) return own;
     return stemName(p);
   };

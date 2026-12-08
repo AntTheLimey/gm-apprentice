@@ -242,7 +242,7 @@ function readBeats(planBody, index) {
   // Keys first in each object, in the model's field order.
   const ordered = beats.map((b) => ({
     key: b.key, title: b.title, contingency: b.contingency, sceneNote: b.sceneNote, place: b.place, placeText: b.placeText, placeFrom: b.placeFrom,
-    spots: b.spots.map((s) => ({ key: s.key, name: s.name, note: s.note, md: s.md, people: s.people, ...(s.points ? { points: s.points.map((x) => ({ key: x.key, text: x.text, box: x.box })) } : {}) })),
+    spots: b.spots.map((s) => ({ key: s.key, name: s.name, note: s.note, md: s.md, people: s.people, ...(s.ofBeat ? { ofBeat: true } : {}), ...(s.points ? { points: s.points.map((x) => ({ key: x.key, text: x.text, box: x.box })) } : {}) })),
     situation: b.situation, startsIt: b.startsIt, readAloud: b.readAloud, gmNotes: b.gmNotes,
     complications: b.complications, trigger: b.trigger, then: b.then,
     who: b.who.map((w) => ({ key: w.key, note: w.note, name: w.name, knownAs: w.knownAs, count: w.count, wants: w.wants, playAs: w.playAs, dead: w.dead })),
@@ -259,7 +259,7 @@ function readBeats(planBody, index) {
   // Does `words` name the place: its name, title, an alias or its file's stem as words, whole words, any case?
   function namesPlace(words, p) {
     const fm = (index.has(p) && index.read(p).fm) || {};
-    const names = [placeTitle(p, fm), fm.name, ...(Array.isArray(fm.aliases) ? fm.aliases : [fm.aliases]), stemOf(p).replace(/_/g, ' ')]
+    const names = [placeName(p), placeTitle(p, fm), fm.name, ...(Array.isArray(fm.aliases) ? fm.aliases : [fm.aliases]), stemOf(p).replace(/_/g, ' ')]
       .filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim());
     return names.some((n) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(words));
   }
@@ -664,7 +664,7 @@ function readBeats(planBody, index) {
     } else if (place) {
       // a montage's people are at each of its places (a hub's spot names its own; this line names none): the living in who
       const here = morePlaces.length ? who.map((w) => w.note).filter((n, i, all) => n && !isDeadNote(n) && all.indexOf(n) === i) : [];
-      spots = [place, ...morePlaces].map((note) => ({ name: placeName(note), note, md: '', people: [...here] }));
+      spots = [place, ...morePlaces].map((note) => ({ name: placeName(note), note, md: '', people: [...here], ...(morePlaces.length ? { ofBeat: true } : {}) }));
     }
 
     // Lists and tables.

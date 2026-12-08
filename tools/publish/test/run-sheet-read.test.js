@@ -1457,6 +1457,22 @@ describe('a place from a scene note locations field', () => {
     for (const x of b.spots) assert.ok(m.notes[x.note], `${x.note} is in the model's notes`);
   });
 
+  it('#1002: a person with a count keeps it at every place of the beat', () => {
+    const dir = sceneVault('', '- **Place:** [[Harrowford_Green]], [[Named Place]]\n');
+    const planPath = path.join(dir, PLAN);
+    fs.writeFileSync(planPath, fs.readFileSync(planPath, 'utf8').replace('- **[[Brother Ash]]:** x\n', '- **[[Frost Wolf]] (3):** hunting\n'));
+    const m = model(dir);
+    const scenes = m.scenes.filter((x) => x.beat === beatOf(dir).key);
+    assert.strictEqual(scenes.length, 2);
+    for (const x of scenes) assert.strictEqual(x.people.find((q) => q.note === 'Creatures/Frost Wolf.md').count, 3, x.name);
+  });
+
+  it('#997: the plain words name the place by its heading, as its spot label does', () => {
+    const dir = sceneVault('locations: ["[[Old_Mill]]"]\n', "- **Place:** outside Cadogan's Mill, at dusk\n");
+    write(dir, 'Locations/Old_Mill.md', "---\ntype: location\n---\n\n# Cadogan's Mill\n");
+    assert.deepStrictEqual([beatOf(dir).place, beatOf(dir).placeFrom], ['Locations/Old_Mill.md', 'scene-note']);
+  });
+
   it('#1002: one link, a link then plain words, and a run that meets a non-place stay as they were', () => {
     const one = beatOf(sceneVault('', '- **Place:** [[Harrowford_Green]], the green at dusk\n'));
     assert.deepStrictEqual([one.place, one.spots.length, one.placeText], ['Locations/Harrowford_Green.md', 1, 'the green at dusk']);

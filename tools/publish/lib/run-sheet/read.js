@@ -983,7 +983,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         const whoPeople = (b.who || []).map((w) => personOf(w.note, w.name, w.count || 1));
         for (const one of hub ? spots : [spots[0] || null]) {
           const block = hub ? packageOf(blockFor(one)) : { people: [], hidden: [], shown: [], things: [], maps: [], handouts: [], backdrop: '' };
-          const own = hub ? (one.people || []).map((p) => personOf(p)) : (one && one.people && one.people.length ? one.people.map((p) => personOf(p)) : whoPeople);
+          const own = hub ? (one.ofBeat ? whoPeople.filter((w) => (one.people || []).includes(w.note)) : (one.people || []).map((p) => personOf(p))) : (one && one.people && one.people.length ? one.people.map((p) => personOf(p)) : whoPeople);
           out.push({
             key: hub ? one.key : b.key,
             name: hub ? one.name : b.title,

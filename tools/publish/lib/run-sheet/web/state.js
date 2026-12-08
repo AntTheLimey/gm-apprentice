@@ -1358,10 +1358,10 @@
       listed.add(note);
       handedOver.push({ key: note, text: '', name: /\.md$/i.test(note) ? stem(note) : stem(note).replace(/\.[^./]+$/, ''), note });
     }
-    // People Shown (#989): a person put on the players' screen and left up past grace, by the time first Shown. A PC is no
+    // People Shown (#989): a person (the model's note, else the cast's, as the players' view finds one) put on the players' screen and left up past grace, by the time first Shown. A PC is no
     // one Shown (placing is its own line), a place or a picture is listed above.
     const shownPeople = Object.entries(state.shownEver && typeof state.shownEver === 'object' ? state.shownEver : {})
-      .filter(([note]) => ['npc', 'creature'].includes(String((model.notes && model.notes[note] && model.notes[note].type) || '').toLowerCase()) && upPastGrace(note))
+      .filter(([note]) => ['npc', 'creature'].includes(String((has(model.notes || {}, note) ? model.notes[note] : (model.cast || []).find((c) => c.note === note) || {}).type || '').toLowerCase()) && upPastGrace(note))
       .map(([note, at]) => ({ note, at: typeof at === 'string' ? at : '' }));
     // a picture the screen drew that no list offers (shown from Find): the up times know it; past grace and drawn as itself
     // (upPastGrace's players' view check), once per picture path

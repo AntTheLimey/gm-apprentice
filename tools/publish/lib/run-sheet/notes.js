@@ -501,4 +501,12 @@ function buildIndex(vaultPath, { deps } = {}) {
   });
 }
 
-module.exports = { buildIndex, stemOf, stemName, ownName, shownName };
+// A PC's name for the run sheet (#986): `name:`, else its heading unless that is a sheet's own title (the ttrpg-expert sheets
+// start `# GURPS 4e Character Sheet`), else '' (the caller's file name as words).
+const SHEET_TITLE = /character sheet|^(?:gurps|d&d|dnd|call of cthulhu|coc|pathfinder|pf2e|forged in the dark|blades in the dark)\b/i;
+function pcName(fm, body) {
+  const n = ownName(fm, body);
+  return n && !(!(fm && typeof fm.name === 'string' && fm.name.trim()) && SHEET_TITLE.test(n)) ? n : '';
+}
+
+module.exports = { buildIndex, stemOf, stemName, ownName, pcName, shownName };

@@ -132,6 +132,16 @@ describe('the grace time (spec 5.8)', () => {
     assert.deepStrictEqual(logLines(s, 60), []);
   });
 
+  it('#989: a person brought in from Find (in the cast, not the Plan\'s notes) is filed too', () => {
+    const FOUND = 'Characters/NPCs/Found Stranger.md';
+    const m2 = { ...model, notes: { ...model.notes }, cast: [...(model.cast || []), { note: FOUND, type: 'npc', name: 'Found Stranger' }] };
+    assert.ok(!(FOUND in m2.notes));
+    NOTES.set('Found Stranger', FOUND);
+    const s = play([[0, standAtGate], [10, { type: 'show', group: GATE.key, note: FOUND, on: true }]]);
+    const got = lines(readTableLog(R.tableLogBody(m2, s, { linkFor, now: sec(30), backdropSeen: judged(m2, s) })).sections, 'Log').filter((l) => /Shown:/.test(l));
+    assert.deepStrictEqual(got.map((l) => l.replace(/^- \d\d:\d\d /, '')), ['Shown: [[Found Stranger]]']);
+  });
+
   it('up 3 s twice counts 6 s', () => {
     const s = play([[0, standAtGate], [10, picUp], [13, picDown], [20, picUp], [23, picDown]]);
     assert.deepStrictEqual(s.upTimes[PIC], { since: null, ms: 6000 });
