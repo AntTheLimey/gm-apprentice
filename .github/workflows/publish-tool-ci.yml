@@ -26,8 +26,15 @@ jobs:
     strategy:
       # Each OS reports on its own: one failing must not cancel the others.
       fail-fast: false
+      # Ubuntu and macOS run the browser tests, one Chrome at a time per runner (the lock in
+      # test/helpers/browser.js), so each splits the test files four ways across parallel jobs
+      # (node --test-shard). Windows skips the browser tests and runs whole.
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
+        shard: [1/4, 2/4, 3/4, 4/4]
+        include:
+          - os: windows-latest
+            shard: ''
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -52,9 +59,18 @@ jobs:
           PY=$(command -v python3 || command -v python)
           "$PY" scripts/temp_guard.py snapshot "$RUNNER_TEMP/temp-before.txt"
 
+      # npm test's own command, with this job's share of the files
       - name: Run tests
         working-directory: tools/publish
-        run: npm test
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [ -n "$SHARD" ]; then
+            node --test --test-shard="$SHARD" --require ./test/helpers/temp-cleanup.js "test/**/*.test.js"
+          else
+            npm test
+          fi
 
       - name: The tests left nothing in the temp folder
         if: success() || failure()
