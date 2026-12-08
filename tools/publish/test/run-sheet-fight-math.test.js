@@ -1986,6 +1986,18 @@ test('the planned foes skip a note the fight already holds, once for each', () =
   assert.equal(again.rows.length, 0, 'nothing left to offer');
 });
 
+test('the planned foes: a removed planned copy comes back as its own key, and the kept one is not counted twice', () => {
+  const start = M.rowsForFight({ model, derived: derivedOf(), state: here, beatKey: 'b1', idBase: 'a' });
+  const meph = start.rows.filter((x) => x.note === 'Creatures/Mephit.md');
+  assert.equal(meph.length, 2, 'the beat plans two');
+  assert.notEqual(meph[0].foeKey, meph[1].foeKey);
+  const rows = start.rows.filter((x) => x.id !== meph[0].id);
+  const r = M.joinRows({ model, derived: derivedOf(), state: here, fight: { groups: ['b1'], rows, thresholds: [] }, add: { beat: 'b1', foesOnly: true }, idBase: 'p' });
+  const back = r.rows.filter((x) => x.note === 'Creatures/Mephit.md');
+  assert.equal(back.length, 1);
+  assert.equal(back[0].foeKey, meph[0].foeKey, 'the removed one, not a second of the kept key');
+});
+
 // Sol final review: one down rule for the players' "Down" and the GM's "dropped" jot, the system's own
 test('isDown: GURPS keeps a row up at 0 HP until Unconscious or Out; CoC and D&D keep Out or 0 HP', () => {
   const { systemFor } = require('../lib/run-sheet/systems');

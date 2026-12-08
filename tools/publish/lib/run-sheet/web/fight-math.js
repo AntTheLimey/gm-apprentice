@@ -1114,9 +1114,12 @@
       // second row (the rule Add by name keeps). A beat listing a note twice still makes both.
       // the Stage's planned foes (`foesOnly`) count by note: one already in the fight, brought by hand or by an earlier
       // ask, stands for one the beat plans, so asking again or after a hand-made add never doubles it
+      // a row already holding a planned key stands for that very foe; only the rows left over (made by hand) count by note
       const left = new Map();
-      if (add.foesOnly) for (const r of have) if (r.note && r.kind !== 'pc') left.set(r.note, (left.get(r.note) || 0) + 1);
-      const foes = beatFoes(ctx, beat).filter((x) => add.foesOnly || !have.some((r) => r.foeKey === x.foe.key)).filter((x) => {
+      const planned = beatFoes(ctx, beat);
+      const keyed = new Set(planned.filter((x) => have.some((r) => r.foeKey === x.foe.key)).map((x) => x.foe.key));
+      if (add.foesOnly) for (const r of have) if (r.note && r.kind !== 'pc' && !keyed.has(r.foeKey)) left.set(r.note, (left.get(r.note) || 0) + 1);
+      const foes = planned.filter((x) => !(add.foesOnly && keyed.has(x.foe.key))).filter((x) => add.foesOnly || !have.some((r) => r.foeKey === x.foe.key)).filter((x) => {
         const n = left.get(x.foe.note) || 0;
         if (n > 0) { left.set(x.foe.note, n - 1); return false; }
         return true;
