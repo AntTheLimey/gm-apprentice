@@ -1344,13 +1344,21 @@ PICTURES_OFF = (
     "and draws nothing.")
 
 
+PICTURES_ASK = (
+    "# pictures ask: no picture source is saved, but this vault uses "
+    "pictures; a wrap-up asks who draws (codex / self / service) and "
+    "draws nothing until the GM answers.")
+
+
 def pictures_line(vault: Path, verdict: str) -> str | None:
     """`PICTURES_ON` when `vault.images.auto` is on, so the skills learn it
     from the gate they already run. `PICTURES_OFF` when it is off but the
     GM has chosen who draws (a source, or a service, which counts as
-    choosing one), so a skipped wrap-up is not silent; a vault with no
-    pictures set up pays nothing. Only after a verdict whose check read the
-    vault's settings (`unmoved` reads them; a MISMATCH vault is updated,
+    choosing one), so a skipped wrap-up is not silent. `PICTURES_ASK` when
+    no source is saved but the vault plainly uses pictures (an Image
+    Guidance note, scene pictures filed by `gma image`, a picture job: #1006);
+    a vault with no pictures set up pays nothing. Only after a verdict
+    whose check read the vault's settings (`unmoved` reads them; a MISMATCH vault is updated,
     then the skill resumes), and only from what that read found: settings
     that could not be read, or no Node, drop the line without asking the
     tool again."""
@@ -1363,6 +1371,10 @@ def pictures_line(vault: Path, verdict: str) -> str | None:
         return PICTURES_ON
     if found.get("vault.images.source") or found.get("vault.images.service"):
         return PICTURES_OFF
+    import image_jobs
+    guidance = found.get("vault.images.guidance")
+    if image_jobs.uses_pictures(vault, guidance if isinstance(guidance, str) else ""):
+        return PICTURES_ASK
     return None
 
 

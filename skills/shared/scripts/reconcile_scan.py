@@ -64,7 +64,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from schema_rules import extract_frontmatter, parse_session_number, wikilink_target  # noqa: E402
 from vault_check import RECONSTRUCTION_NOTE_RE, STRUCTURAL_TYPES  # noqa: E402
-from vaultlib import (WRAP_UP_TYPES, before_play, entity_type, is_record_copy,  # noqa: E402
+from vaultlib import (WRAP_UP_TYPES, alias_split, before_play, entity_type, is_record_copy,  # noqa: E402
                       link_aliases, link_lines,
                       link_target, live_wikilinks, markers_in, nested_mapping,
                       normalize, normalize_file_arg, same_chapter, unverified_markers,
@@ -94,12 +94,29 @@ def _index(notes: list[Note]) -> dict[str, list[Note]]:
     return by_name
 
 
+def _rel_stem(rel: str) -> str:
+    return normalize("/" + rel[:-3] if rel.endswith(".md") else "/" + rel)
+
+
+def _link_path(target: str) -> str:
+    """The folder-qualified part of a link, as `/Old/Ida`; "" for a bare name."""
+    body = re.split(r"[#^]", alias_split(target), maxsplit=1)[0].strip().strip("/")
+    if body.endswith(".md"):
+        body = body[:-3]
+    return normalize("/" + body) if "/" in body else ""
+
+
 def _resolve(target: str, by_name: dict[str, list[Note]], near: str) -> Note | None:
     """The note a link names; between same-named notes, the one in the
     linking note's folder."""
     hits = by_name.get(link_target(target), [])
     if not hits:
         return None
+    path = _link_path(target)
+    if path:                     # `[[Old/Ida]]` names the note at that path
+        hits = [n for n in hits if _rel_stem(n.rel).endswith(path)]
+        if not hits:             # no note at that path: the link names none, not a namesake
+            return None
     here = [n for n in hits if Path(n.rel).parent == Path(near).parent]
     return (here or hits)[0]
 

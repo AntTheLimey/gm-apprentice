@@ -375,6 +375,119 @@ def with_log(body: str) -> dict[str, str]:
     return files
 
 
+HIDDEN_PLACE = "---\ntype: location\npublish: false\n---\n\n# Elephant Lines\n"
+
+
+class EncounteredNotes(unittest.TestCase):
+    """#1005: a note the play records show the party met is marked, and a
+    prep-time `publish: false` on it is said plainly."""
+
+    def test_a_place_the_party_went_is_marked_and_flagged(self) -> None:
+        body = "## Places the party went\n\n- [[Elephant Lines]]\n"
+        res = run_scan({**with_log(body), "Places/Elephant Lines.md": HIDDEN_PLACE})
+        (row,) = res.rows
+        self.assertTrue(row.encountered)
+        self.assertEqual(row.hidden, [rv.PUBLISH_FALSE_MET])
+        line = rv.render(res)[1]
+        self.assertEqual(line.split("\t")[1], "unpublished encountered")
+
+    def test_improvised_beats_unmasked_and_recap_links_count(self) -> None:
+        for body, wrap in (("## Improvised beats\n\n- [[Elephant Lines]]\n", "Nothing.\n"),
+                           ("## Unmasked this session\n\n- [[Elephant Lines]]\n", "Nothing.\n")):
+            with self.subTest(body=body):
+                res = run_scan({**with_log(body), "Places/Elephant Lines.md": HIDDEN_PLACE})
+                self.assertTrue(res.rows[0].encountered)
+        files = {**base(wrap="## Narrative Recap\n\nThey walked the [[Elephant Lines]].\n"),
+                 "Places/Elephant Lines.md": HIDDEN_PLACE}
+        res = run_scan(files)
+        self.assertTrue(res.rows[0].encountered)
+        self.assertIn(rv.PUBLISH_FALSE_MET, res.rows[0].hidden)
+
+    def test_a_note_only_the_plan_or_carry_forward_names_is_not_encountered(self) -> None:
+        files = {**base(wrap="## Carry-Forward\n\nNext: [[Elephant Lines]].\n"),
+                 "Places/Elephant Lines.md": HIDDEN_PLACE}
+        res = run_scan(files)
+        (row,) = res.rows
+        self.assertFalse(row.encountered)
+        self.assertEqual(row.hidden, [])
+
+    def test_keep_hidden_pins_a_met_note(self) -> None:
+        pinned = HIDDEN_PLACE.replace("publish: false\n", "publish: false\nkeep_hidden: true\n")
+        body = "## Places the party went\n\n- [[Elephant Lines]]\n"
+        res = run_scan({**with_log(body), "Places/Elephant Lines.md": pinned})
+        (row,) = res.rows
+        self.assertFalse(row.encountered)
+        self.assertEqual(row.hidden, [rv.PINNED_HIDDEN])
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, {**with_log(body), "Places/Elephant Lines.md": pinned})
+            self.assertEqual(rv.encountered(vault, "Session 12 - Mill"), set())
+
+    def test_links_in_a_campaign_log_row_for_the_session_count(self) -> None:
+        npc = ("---\ntype: npc\n---\n\n# Ida\n\n## Campaign Log\n\n"
+               "- **[[Session 12 - Mill]]** met at [[Elephant Lines]].\n"
+               "- **[[Session 11 - Other]]** saw [[Hidden Vale]].\n")
+        files = {**base(), "NPCs/Ida.md": npc, "Places/Elephant Lines.md": HIDDEN_PLACE,
+                 "Places/Hidden Vale.md": HIDDEN_PLACE}
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            got = rv.encountered(vault, "Session 12 - Mill")
+        self.assertEqual(got, {"NPCs/Ida.md", "Places/Elephant Lines.md"})
+
+    def test_the_note_that_owns_the_log_row_was_met(self) -> None:
+        npc = ("---\ntype: npc\npublish: false\n---\n\n# Ida\n\n## Campaign Log\n\n"
+               "- **[[Session 12 - Mill]]** — Met the party.\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, {**base(), "NPCs/Ida.md": npc})
+            self.assertEqual(rv.encountered(vault, "Session 12 - Mill"), {"NPCs/Ida.md"})
+
+    def test_a_link_inside_a_comment_on_the_row_does_not_count(self) -> None:
+        npc = ("---\ntype: npc\n---\n\n# Ida\n\n## Campaign Log\n\n"
+               "- **[[Session 12 - Mill]]** met. <!-- [[Secret One]] --> %% [[Secret Two]] %%\n"
+               "- **[[Session 12 - Mill]]** and [[Seen]] <!-- planned:\n[[Secret Three]]\n-->\n")
+        files = {**base(), "NPCs/Ida.md": npc, "Places/Secret One.md": HIDDEN_PLACE,
+                 "Places/Secret Two.md": HIDDEN_PLACE, "Places/Secret Three.md": HIDDEN_PLACE,
+                 "Places/Seen.md": HIDDEN_PLACE}
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            got = rv.encountered(vault, "Session 12 - Mill")
+        self.assertEqual(got, {"NPCs/Ida.md", "Places/Seen.md"})
+
+    def test_a_link_inside_a_comment_in_a_recap_does_not_mark_met(self) -> None:
+        wrap = ("## Narrative Recap\n\nThe party saw [[Seen]]. <!-- [[Secret One]] --> "
+                "%% [[Secret Two]] %%\n<!-- planned:\n[[Secret Three]]\n-->\n[[Seen Too]]\n")
+        files = {**base(wrap=wrap), "Places/Secret One.md": HIDDEN_PLACE,
+                 "Places/Secret Two.md": HIDDEN_PLACE, "Places/Secret Three.md": HIDDEN_PLACE,
+                 "Places/Seen.md": HIDDEN_PLACE, "Places/Seen Too.md": HIDDEN_PLACE}
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            got = rv.encountered(vault, "Session 12 - Mill")
+        self.assertEqual(got, {"Places/Seen.md", "Places/Seen Too.md"})
+
+    def test_a_folder_qualified_link_names_the_note_at_that_path(self) -> None:
+        wrap = "## Narrative Recap\n\nThey met [[Old/Ida]].\n"
+        files = {**base(wrap=wrap), "New/Ida.md": VEX, "Old/Ida.md": VEX, "Other/Ida.md": VEX}
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            got = rv.encountered(vault, "Session 12 - Mill")
+        self.assertEqual(got, {"Old/Ida.md"})
+
+    def test_a_folder_qualified_link_to_no_such_note_names_none(self) -> None:
+        wrap = "## Narrative Recap\n\nThey met [[Old/Ida]].\n"
+        files = {**base(wrap=wrap), "New/Ida.md": VEX}
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            got = rv.encountered(vault, "Session 12 - Mill")
+        self.assertEqual(got, set())
+
+    def test_the_vault_helper_names_the_same_notes(self) -> None:
+        body = "## Places the party went\n\n- [[Elephant Lines]]\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, {**with_log(body), "Places/Elephant Lines.md": HIDDEN_PLACE})
+            self.assertEqual(rv.encountered(vault, "Session 12 - Mill"),
+                             {"Places/Elephant Lines.md"})
+            self.assertEqual(rv.encountered(vault, "No Such Session"), set())
+
+
 class TableLogSections(unittest.TestCase):
     """Only the Table Log sections that record what the players got count."""
 
