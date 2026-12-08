@@ -1,9 +1,6 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 reviews:
   path_filters:
-    # TEMPORARY for the one run sheet PR (over 100 files): remove before merge
-    - "!tools/publish/test/**"
-    - "!tests/**"
     - "!tests/fixtures/**"
     - "!tools/publish/node_modules/**"
     - "!tools/publish/test/fixtures/**"
