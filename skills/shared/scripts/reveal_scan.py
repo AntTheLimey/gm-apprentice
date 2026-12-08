@@ -223,6 +223,35 @@ def _stripped_by_path(vault: Path) -> tuple[dict[str, list[str]], set[str], str 
     return out, props, None
 
 
+def _comment_spans(line: str, closer: str | None) -> tuple[list[tuple[int, int]], str | None]:
+    """The stretches of `line` inside an HTML `<!-- -->` or Obsidian `%% %%`
+    comment, and the closer still waited for at the line's end (a comment
+    that runs over several lines)."""
+    spans: list[tuple[int, int]] = []
+    at = 0
+    while at < len(line):
+        if closer is None:
+            opens = [(line.find(o, at), o, c) for o, c in (("<!--", "-->"), ("%%", "%%"))
+                     if line.find(o, at) >= 0]
+            if not opens:
+                break
+            start, opener, closer = min(opens)
+            at = start + len(opener)
+            spans.append((start, len(line)))
+            hit = line.find(closer, at)
+            if hit < 0:
+                return spans, closer
+            spans[-1] = (start, hit + len(closer))
+            at, closer = hit + len(closer), None
+        else:
+            hit = line.find(closer, at)
+            if hit < 0:
+                return [(0, len(line))], closer
+            spans.append((0, hit + len(closer)))
+            at, closer = hit + len(closer), None
+    return spans, None
+
+
 def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
           by_name: dict[str, list[Note]], also: tuple[str, ...] | list[str],
           warnings: list[str]) -> tuple[list[Note], set[str]]:
@@ -261,24 +290,28 @@ def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
             for m in live_wikilinks(ll.line, ll.spans):
                 add(_resolve(m.group(1), by_name, doc.rel),
                     meeting and not ll.in_frontmatter)
-    # Campaign Log rows that link this session: what else they link was met.
+    # Campaign Log rows that link this session: the note that owns the log was
+    # met, and so was whatever else the row links. Links inside a comment on
+    # the row are not links.
     for holder in notes:
         if holder is index:
             continue
         in_log = False
+        comment: str | None = None      # the closer of a comment left open by an earlier line
         for ll in link_lines(holder.text):
             if ll.in_code or ll.in_frontmatter:
                 continue
             heading = _HEADING_RE.match(ll.line.rstrip("\r\n"))
-            if heading and len(heading.group(1)) <= 2:
+            if comment is None and heading and len(heading.group(1)) <= 2:
                 in_log = unicodedata.normalize("NFC", heading.group(2)).casefold() == "campaign log"
                 continue
+            spans, comment = _comment_spans(ll.line, comment)
             if not in_log:
                 continue
             linked = [_resolve(m.group(1), by_name, holder.rel)
-                      for m in live_wikilinks(ll.line, ll.spans)]
+                      for m in live_wikilinks(ll.line, [*ll.spans, *spans])]
             if any(n is index for n in linked):
-                for n in linked:
+                for n in [holder, *linked]:
                     add(n, True)
     for arg in also:
         found = _note_at(notes, arg)
