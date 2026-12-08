@@ -26,7 +26,11 @@ nothing is stamped; publishing goes ahead. A WARNING row also names each
 note the site makes no page for (a folder outside the folder map); a prop
 there is stamped all the same, and the row says so. A note that says
 `publish: false` (or `none`) is refused with an ERROR row: not published,
-stamped or logged. Prep notes
+stamped or logged, unless the session's play records show the party met it
+(`reveal_scan.encountered`: the Table Log's places, improvised beats and
+unmaskings, and what the recap links): then the prep-time flag is taken out
+(a CLEARED row says so) before the note publishes, and put back if it does
+not. A `publish:` that is a list or block stays the GM's own mark. Prep notes
 (sessions, plans, scenes, play notes, wrap-ups, chapters, `_meta/`) are
 never published here. With no site to publish through, `--publish` is
 refused; `--released` still logs.
@@ -69,15 +73,16 @@ import sys
 import unicodedata
 from datetime import date
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from reveal_scan import NEVER_CANDIDATES  # noqa: E402
+from reveal_scan import NEVER_CANDIDATES, encountered  # noqa: E402
 from vault_check import _site_config, ask_publish_tool  # noqa: E402
 from vault_write import set_block  # noqa: E402
 from vaultlib import (  # noqa: E402
     WITHHELD_KEY_RE, PublishToolUnavailable, entity_type, extract_frontmatter,
-    FLOW_ITEM_RE, frontmatter_span, link_value, normalize_file_arg, note_withheld,
+    FLOW_ITEM_RE, delete_key, frontmatter_span, opens_a_block, link_value, normalize_file_arg, note_withheld,
     publish_mode, scalar_value, unmasked_names, value_blank, yaml_scalar)
 
 LOG = "_meta/reveals.json"
@@ -170,7 +175,8 @@ def _no_page_why(rel: str, code: str) -> str:
     return f"the site makes no page for it ({code or 'no reason given'})"
 
 
-def _refusal(vault: Path, rel: str) -> str | None:
+def _refusal(vault: Path, rel: str, met: Callable[[], set[str]] | None = None
+             ) -> str | None:
     if rel.startswith("_meta/"):
         return "not published here: _meta notes stay out of the site"
     if "=" in rel:
@@ -189,11 +195,25 @@ def _refusal(vault: Path, rel: str) -> str | None:
     # Decided from the note itself, before any tool call: the tool's verdict
     # for such a note can read MANIFEST_UNLISTED, or fail altogether.
     if publish_mode(fm) == "none":
+        if met is not None and _nfc(rel) in met() and _clearable_publish(vault, rel):
+            return None     # met in play: the prep-time flag goes (#1005)
         said = "none" if "none" in str((fm or {}).get("publish")).lower() else "false"
         return (f"not published, nothing changed: the note says publish: {said}, "
                 f"so the site would never show it. Clear it in the note first "
                 f"(the GM's own mark), then reveal it")
     return None
+
+
+def _clearable_publish(vault: Path, rel: str) -> bool:
+    """Whether the note's `publish:` is one plain line that can be taken out
+    (not a list or a block, which stay the GM's own mark)."""
+    lines = (vault / rel).read_text(encoding="utf-8").splitlines(keepends=True)
+    end, error = frontmatter_span(lines)
+    if error:
+        return False
+    fm = [ln.rstrip("\r\n") for ln in lines[1:end]]
+    return (any(re.match(r"publish:", ln) for ln in fm)
+            and not opens_a_block(fm, "publish"))
 
 
 def _revealed_in_set(fm: list[str]) -> bool:
@@ -219,11 +239,13 @@ def _has_frontmatter(vault: Path, rel: str) -> bool:
 
 
 def _frontmatter_edit(vault: Path, rel: str, *, clear: bool,
-                      stamp: str | None) -> tuple[str | None, str | None]:
+                      stamp: str | None, drop_publish: bool = False
+                      ) -> tuple[str | None, str | None]:
     """(new text, or None when there is nothing to do; why it could not be
     done). `clear` sets `withheld: false` on a note whose `withheld` is not
     already false; `stamp` sets `revealed_in: "[[stamp]]"` on a note that
-    names no `revealed_in` yet. Both land in the one edit."""
+    names no `revealed_in` yet. `drop_publish` takes out a plain `publish:`
+    line (a note met in play, #1005). All land in the one edit."""
     with open(vault / rel, encoding="utf-8", newline="") as f:
         text = f.read()     # no newline translation: a CRLF note stays CRLF
     lines = text.splitlines(keepends=True)
@@ -236,6 +258,10 @@ def _frontmatter_edit(vault: Path, rel: str, *, clear: bool,
     eol = "\r\n" if lines[0].endswith("\r\n") else "\n"
     fm = [ln.rstrip("\r\n") for ln in lines[1:end]]
     changed = False
+    if drop_publish:
+        if not _clearable_publish(vault, rel) or delete_key(fm, "publish") is None:
+            return None, "publish: false not cleared: it is not one plain line"
+        changed = True
     if clear:
         at = next((i for i, ln in enumerate(fm) if WITHHELD_KEY_RE.match(ln)), None)
         if at is not None and fm[at].split(":", 1)[1].strip().lower() != "false":
@@ -852,11 +878,23 @@ def run(vault: Path, session: str, publish: list[str], released: list[tuple[str,
         counts["errors"] += 1
         row("ERROR", path, why)
 
+    met_cache: list[set[str]] = []
+
+    def met() -> set[str]:
+        """The notes the session's play records show the party met, read once."""
+        if not met_cache:
+            met_cache.append(encountered(vault, session))
+        return met_cache[0]
+
     wanted: list[str] = []
     refused: set[str] = set()
+    flagged: set[str] = set()       # met in play, carrying a prep-time publish: false
     for raw in publish:
         rel = normalize_file_arg(raw)
-        why = _refusal(vault, rel)
+        why = _refusal(vault, rel, met)
+        if not why and publish_mode(extract_frontmatter(
+                (vault / rel).read_text(encoding="utf-8"))) == "none":
+            flagged.add(rel)
         if why:
             error(rel, why)
             refused.add(rel)
@@ -902,23 +940,27 @@ def run(vault: Path, session: str, publish: list[str], released: list[tuple[str,
             # Know the edit can be done before anything is published: the
             # clear, and on a prop revealed now with no arrival yet, the stamp,
             # one write per note. A note published before is never stamped.
+            def edit(rel: str, **kw: Any) -> tuple[str | None, str | None]:
+                return _frontmatter_edit(vault, rel, drop_publish=rel in flagged, **kw)
+            lifts = {r for r in wanted
+                     if _frontmatter_edit(vault, r, clear=True, stamp=None)[0] is not None}
             edits: dict[str, tuple[str | None, str | None]] = {}
             clearing: set[str] = set()
             stamping: set[str] = set()
             unstamped: dict[str, str] = {}     # a prop not stamped, and why
             for rel in wanted:
-                edits[rel] = _frontmatter_edit(vault, rel, clear=True, stamp=None)
+                edits[rel] = edit(rel, clear=True, stamp=None)
                 new, problem = edits[rel]
                 if new is not None:
                     clearing.add(rel)
                 if problem or rel not in revealing or _nfc(rel) not in props:
                     continue
-                if _frontmatter_edit(vault, rel, clear=False, stamp=session)[0] is None:
+                if edit(rel, clear=False, stamp=session)[0] is None:
                     unstamped[rel] = "revealed_in already set" if _has_frontmatter(vault, rel) \
                         else "revealed_in not written: the note has no frontmatter"
                 else:
                     stamping.add(rel)
-                    edits[rel] = _frontmatter_edit(vault, rel, clear=True, stamp=session)
+                    edits[rel] = edit(rel, clear=True, stamp=session)
             for rel in revealing:
                 if _nfc(rel) in no_page:
                     stamped = (f"; revealed_in: [[{session}]] "
@@ -930,6 +972,21 @@ def run(vault: Path, session: str, publish: list[str], released: list[tuple[str,
                     error(rel, f"not published, nothing changed: {edits[rel][1]}")
                     fresh.remove(rel)
             done = list(fresh)
+            # The publish tool reads the note itself: a prep-time `publish: false`
+            # goes first, and comes back if the note does not end up publishing.
+            prep_text: dict[str, str] = {}
+            if write:
+                for rel in [r for r in fresh if r in flagged]:
+                    new, problem = _frontmatter_edit(vault, rel, clear=False, stamp=None,
+                                                     drop_publish=True)
+                    if new is None:
+                        error(rel, f"not published, nothing changed: {problem}")
+                        fresh.remove(rel)
+                        continue
+                    with open(vault / rel, encoding="utf-8", newline="") as f:
+                        prep_text[rel] = f.read()
+                    (vault / rel).write_text(new, encoding="utf-8", newline="")
+                done = list(fresh)
             if write and fresh:
                 done, why = apply_publish(vault, fresh, before)
                 if why:
@@ -940,6 +997,9 @@ def run(vault: Path, session: str, publish: list[str], released: list[tuple[str,
                         if rel not in done:
                             error(rel, "the publish tool does not list it as "
                                        "publishing; withheld kept")
+                for rel, text in prep_text.items():
+                    if rel not in done:
+                        (vault / rel).write_text(text, encoding="utf-8", newline="")
             for rel in already:
                 why_not = f"withheld unknown ({unknown[rel]}), so " if rel in unknown else ""
                 row("SKIP", rel, f"already published; {why_not}not logged for this session")
@@ -965,9 +1025,13 @@ def run(vault: Path, session: str, publish: list[str], released: list[tuple[str,
                         counts["publish"] += 1
                         row(verb_pub, rel, "already on the publish list; withheld lifted")
                         published.append(rel)
-                    if rel in clearing:
+                    if rel in clearing and rel in lifts:
                         counts["clear"] += 1
                         row(verb_clear, rel, "withheld: false")
+                    if rel in flagged:
+                        counts["clear"] += 1
+                        row(verb_clear, rel, "publish: false (the play records show the "
+                                             "party met it, so the prep-time flag goes)")
                     if rel in stamping:
                         counts["stamp"] += 1
                         row(verb_stamp, rel, f"revealed_in: [[{session}]]"
