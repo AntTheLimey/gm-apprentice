@@ -146,30 +146,87 @@ function propUnrevealed({ outputDir, hidden, files }) {
 }
 
 // A Keeper picture on the player site (#996, keeper-pictures.js): each page, SVG or stylesheet that shows one (an img
-// src, a srcset, a CSS url(), a link) is a finding, named by the page, the picture and the Keeper note it belongs to. A
-// copy of it that no such file links (a data file names it, a hand copy) is a finding of the file itself. The build
-// writes an attachment to images/<its path under the attachments folder>, re-encoded to the image format when it
-// optimizes it (image-optimize.js): both addresses are looked for. A Keeper plate inside a gm-only block is stripped
-// before the page is written, so it is no finding.
+// src, a srcset, a CSS url(), a link) is a finding, named by the page, the picture and the Keeper map it belongs to. A
+// copy of it that no such file links (a data file names it, a hand copy) is a finding of the file itself. A Keeper plate
+// inside GM Notes or a gm-only block is stripped before the page is written, so it is no finding.
+// The build keeps no record of where it copied each file, so a picture is looked for at every address it can have:
+//   - images/<its path under the attachments folder>, as the build copies an attachment, and the same path re-encoded
+//     to the image format when the build optimizes it (image-optimize.js; not when another attachment has that name);
+//   - images/<its file name>, re-encoded the same way, when it is player_site.theme.campaign_image (build.js copies the
+//     campaign image there);
+//   - any file on the site with its bytes (a banner, a kept folder, a step after the build).
 const KEEPER_PICTURE = 'a Keeper picture';
+// What to change, for each shape of finding (leak-findings.md says the same to the GM).
+function keeperFix({ why, page, pageNote, name, campaignImage, portraitOwners = [] }) {
+  if (!page) return 'nothing on the site links this copy: find what puts the file there (player_site.theme.campaign_image, a banner, a kept folder, an after_build step) and stop it';
+  if (pageNote && pageNote.rel === why.note) return 'the Keeper map itself is on the publish list: take it off the list';
+  if (pageNote && pageNote.portraits.includes(name)) return `it is the portrait: of ${pageNote.rel}: replace or clear that portrait`;
+  if (!pageNote) {
+    // A listing (a folder's index, the landing page) prints a published note's portrait on its card.
+    const owner = [...portraitOwners].find((n) => n.portraits.includes(name));
+    if (owner) return `it is the portrait: of ${owner.rel}, shown on its card here: replace or clear that portrait`;
+    return campaignImage && path.posix.basename(String(campaignImage)) === name ? 'it is player_site.theme.campaign_image: choose another picture'
+      : 'find what puts it on this page (a theme setting, a step after the build) and stop it';
+  }
+  if (why.kind === 'pair') return `point the embed at the player map's picture (${why.twin}), or move it into GM Notes or a gm-only block`;
+  if (why.kind === 'gm-name') return 'the map is named "(GM)": point the embed at its player map\'s picture (the same name without "(GM)"), or move it into GM Notes or a gm-only block';
+  if (why.kind === 'version') return "point the embed at the player map's picture, or move it into GM Notes or a gm-only block; the map's player_version names no player map";
+  return 'move the embed into GM Notes or a gm-only block, publish the map if the players have it, or accept it';
+}
 function keeperPictureFindings({ outputDir, hidden, files, images }) {
   const found = [];
-  if (!hidden.keeper.pictures.length) return found;
+  const keeper = hidden.keeper;
+  if (!keeper.pictures.length) return found;
   const atAddress = new Map();
+  const put = (address, name) => { if (!atAddress.has(addressKey(address))) atAddress.set(addressKey(address), { address, name }); };
   const taken = new Set(Object.values(hidden.playerImages).map((e) => String(e.relPath).toLowerCase()));
-  for (const name of hidden.keeper.pictures) {
+  const encoded = (rel) => (images.optimize && OPTIMIZABLE_EXT.test(rel) ? rel.replace(OPTIMIZABLE_EXT, `.${images.format}`) : null);
+  const both = (rel, name) => {
+    put(`images/${rel}`, name);
+    const enc = encoded(rel);
+    if (enc && !taken.has(enc.toLowerCase())) put(`images/${enc}`, name);
+  };
+  for (const name of keeper.pictures) {
     const entry = hidden.playerImages[name];
+    if (entry) both(entry.relPath, name);
+  }
+  const ci = hidden.campaignImage;
+  if (ci && !EXTERNAL.test(String(ci)) && keeper.has(String(ci))) both(path.posix.basename(String(ci).replace(/\\/g, '/')), path.posix.basename(String(ci).replace(/\\/g, '/')));
+  // By bytes: each Keeper picture's file, wherever the site has a copy of it.
+  const bySize = new Map();
+  for (const name of keeper.pictures) {
+    const entry = hidden.allImages[name] || hidden.playerImages[name];
     if (!entry) continue;
-    const why = hidden.keeper.why(name);
-    atAddress.set(addressKey(`images/${entry.relPath}`), { address: `images/${entry.relPath}`, ...why });
-    const encoded = images.optimize && OPTIMIZABLE_EXT.test(entry.relPath) ? entry.relPath.replace(OPTIMIZABLE_EXT, `.${images.format}`) : null;
-    if (encoded && !taken.has(encoded.toLowerCase())) atAddress.set(addressKey(`images/${encoded}`), { address: `images/${encoded}`, ...why });
+    let size;
+    try { size = fs.statSync(entry.sourcePath).size; } catch (e) { continue; }
+    if (!size) continue;
+    if (!bySize.has(size)) bySize.set(size, []);
+    bySize.get(size).push({ name, source: entry.sourcePath, hash: null });
+  }
+  const sha = (file) => crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
+  if (bySize.size) {
+    for (const rel of listFiles(outputDir)) {
+      let size;
+      try { size = fs.statSync(path.join(outputDir, ...rel.split('/'))).size; } catch (e) { continue; }
+      const same = bySize.get(size);
+      if (!same) continue;
+      const hash = sha(path.join(outputDir, ...rel.split('/')));
+      for (const x of same) {
+        if (x.hash === null) { try { x.hash = sha(x.source); } catch (e) { x.hash = ''; } }
+        if (x.hash === hash) { put(rel, x.name); break; }
+      }
+    }
   }
   if (!atAddress.size) return found;
-  const add = (page, k) => found.push({
-    id: findingId(page, k.address), kind: 'picture', code: 'KEEPER_PICTURE', page, text: k.address, shown: k.address, note: k.note,
-    reason: `${KEEPER_PICTURE}: the picture of ${k.reason}`,
-  });
+  const add = (page, k, linked) => {
+    const why = keeper.why(k.name);
+    const pageNote = linked ? hidden.noteOfPage.get(addressKey(page)) : null;
+    const fix = keeperFix({ why, page: linked ? page : null, pageNote, name: k.name, campaignImage: hidden.campaignImage, portraitOwners: hidden.noteOfPage.values() });
+    found.push({
+      id: findingId(page, k.address), kind: 'picture', code: 'KEEPER_PICTURE', page, text: k.address, shown: k.address, note: why.note,
+      reason: `${KEEPER_PICTURE}, ${why.reason}; ${fix}`,
+    });
+  };
   const linked = new Set();
   for (const file of files) {
     if (!LINKING.has(file.ext)) continue;
@@ -180,13 +237,13 @@ function keeperPictureFindings({ outputDir, hidden, files, images }) {
       if (!k || seen.has(key)) continue;
       seen.add(key);
       linked.add(key);
-      add(file.rel, k);
+      add(file.rel, k, true);
     }
   }
   for (const rel of listFiles(outputDir)) {
     const key = addressKey(rel);
     const k = atAddress.get(key);
-    if (k && !linked.has(key)) add(rel, k);
+    if (k && !linked.has(key)) add(rel, k, false);
   }
   return found;
 }

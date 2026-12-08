@@ -42,7 +42,7 @@ describe('leak gate: Keeper pictures (#996)', () => {
     assert.deepEqual(result.findings.map(pick), [KEEPER_FINDING]);
     const lines = formatFindings(result).join('\n');
     assert.match(lines, /locations\/compound\.html: "images\/locations\/compound-plan\.svg"/);
-    assert.match(lines, /from Documents\/Maps\/Map_Compound_Keeper\.md \(a Keeper picture: the picture of the Keeper half of a map pair/);
+    assert.match(lines, /from Documents\/Maps\/Map_Compound_Keeper\.md \(a Keeper picture, the Keeper map's plate \(its portrait\): the Keeper half of a map pair \(its player map is Documents\/Maps\/Map_Compound\.md\); point the embed at the player map's picture \(Documents\/Maps\/Map_Compound\.md\)/);
   }, vault(PLACE('![[compound-plan.svg]]'))));
 
   it('the player plate on the same page is no finding', () => within((s) => {
@@ -66,7 +66,9 @@ describe('leak gate: Keeper pictures (#996)', () => {
     const dest = path.join(s.outputDir, 'images', 'locations', 'compound-plan.svg');
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, SVG(1));
-    assert.deepEqual(gate(s).findings.map(pick), [{ ...KEEPER_FINDING, page: 'images/locations/compound-plan.svg' }]);
+    const found = gate(s).findings;
+    assert.deepEqual(found.map(pick), [{ ...KEEPER_FINDING, page: 'images/locations/compound-plan.svg' }]);
+    assert.match(found[0].reason, /nothing on the site links this copy: find what puts the file there/);
   }, vault(PLACE('![[compound-plan-player.svg]]'))));
 
   it('a srcset or a CSS url() of the Keeper plate is a finding too', () => within((s) => {
@@ -88,4 +90,60 @@ describe('leak gate: Keeper pictures (#996)', () => {
     '_attachments/locations/compound-plan.png': Buffer.from('not really a png'),
     'Documents/Maps/Map_Compound_Keeper.md': KEEPER_MAP.replace(/compound-plan\.svg/g, 'compound-plan.png'),
   }).filter(([rel]) => rel !== '_attachments/locations/compound-plan.svg')), { player: { images: { optimize: true, format: 'webp' } } }));
+
+  it("a Keeper copy in the player map's GM Notes does not let the location show the Keeper plate", () => within((s) => {
+    assert.deepEqual(gate(s).findings.map(pick), [KEEPER_FINDING]);
+  }, vault(PLACE('![[compound-plan.svg]]'), {
+    'Documents/Maps/Map_Compound.md': `${PLAYER_MAP}\n## GM Notes\n\nKeeper copy: ![[compound-plan.svg]]\n`,
+  })));
+
+  it('a Keeper map in a folder the site never scans is still known', () => within((s) => {
+    assert.deepEqual(gate(s).findings.map(pick), [{ ...KEEPER_FINDING, text: 'images/locations/vault-plan.svg', note: '_archive/Maps/Map_Vault.md' }]);
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[vault-plan.svg]]'), {
+    '_attachments/locations/vault-plan.svg': SVG(3),
+    '_archive/Maps/Map_Vault.md': '---\ntype: document\ndoc_type: map\n---\n\n![[vault-plan.svg]]\n',
+  })));
+
+  it("a published page's portrait that is a Keeper plate is a finding that says to replace the portrait", () => within((s) => {
+    const found = gate(s).findings;
+    assert.deepEqual(found.map(pick), [{ ...KEEPER_FINDING, page: 'locations/compound.html' }, { ...KEEPER_FINDING, page: 'locations/index.html' }]);
+    assert.match(found[0].reason, /it is the portrait: of Locations\/Compound\.md: replace or clear that portrait/);
+    assert.match(found[1].reason, /it is the portrait: of Locations\/Compound\.md, shown on its card here: replace or clear that portrait/);
+  }, vault(`---\ntype: location\nportrait: compound-plan.svg\n---\n\nA walled compound by the river.\n`)));
+
+  it('the Keeper twin on the publish list is a finding on its own page that says to take it off', () => within((s) => {
+    const found = gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE');
+    assert.deepEqual(found.map((f) => f.page), ['documents/maps/map-compound-keeper.html']);
+    assert.match(found[0].reason, /the Keeper map itself is on the publish list: take it off the list/);
+  }, vault(PLACE('![[compound-plan-player.svg]]'), {
+    'Documents/Maps/Map_Compound_Keeper.md': KEEPER_MAP.replace('publish: false\n', ''),
+    '_meta/publish-list.yaml': listFileText({ publishing: ['Documents/Maps/Map_Compound.md', 'Documents/Maps/Map_Compound_Keeper.md', 'Locations/Compound.md'] }),
+  })));
+
+  it('a Keeper plate as the campaign image is a finding at the address the build copies it to', () => within((s) => {
+    const found = gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE');
+    assert.ok(found.length > 0);
+    for (const f of found) assert.equal(f.text, 'images/compound-plan.svg');
+    assert.ok(found.some((f) => /player_site\.theme\.campaign_image: choose another picture/.test(f.reason)), JSON.stringify(found));
+  }, vault(PLACE('![[compound-plan-player.svg]]')), { player: { theme: { campaign_image: '_attachments/locations/compound-plan.svg' } } }));
+
+  it('an unpaired held map embedded on a page: move the embed, publish the map, or accept', () => within((s) => {
+    const found = gate(s).findings;
+    assert.deepEqual(found.map(pick), [{ ...KEEPER_FINDING, text: 'images/locations/ship.svg', note: 'Documents/Maps/Map_Ship.md' }]);
+    assert.match(found[0].reason, /a picture the Keeper map shows: a map the player site does not publish; move the embed into GM Notes or a gm-only block, publish the map if the players have it, or accept it/);
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[ship.svg]]'), {
+    '_attachments/locations/ship.svg': SVG(4),
+    'Documents/Maps/Map_Ship.md': '---\ntype: document\ndoc_type: map\npublish: false\n---\n\n![[ship.svg]]\n',
+  })));
+
+  it('a map named "X (GM)" says so', () => within((s) => {
+    const found = gate(s).findings;
+    assert.deepEqual(found.map((f) => [f.page, f.text, f.note]), [['locations/compound.html', 'images/locations/harbour-marked.png', 'Documents/Maps/Harbour (GM).md']]);
+    assert.match(found[0].reason, /point the embed at the player map's picture \(Documents\/Maps\/Harbour\.md\)/);
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[harbour-marked.png]]'), {
+    '_attachments/locations/harbour.png': Buffer.from('harbour'),
+    '_attachments/locations/harbour-marked.png': Buffer.from('harbour, marked'),
+    'Documents/Maps/Harbour.md': '---\ntype: document\ndoc_type: map\n---\n\n![[harbour.png]]\n',
+    'Documents/Maps/Harbour (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[harbour-marked.png]]\n',
+  })));
 });

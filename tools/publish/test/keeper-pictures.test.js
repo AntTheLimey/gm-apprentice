@@ -20,8 +20,8 @@ describe('keeperPictures', () => {
     assert.equal(k.has('compound.svg'), true);
     assert.equal(k.has('compound-player.svg'), false);
     assert.deepEqual(k.why('compound.svg'), {
-      note: 'Documents/Maps/Map_Compound_Keeper.md',
-      reason: 'the Keeper half of a map pair (its player map is Documents/Maps/Map_Compound.md)',
+      note: 'Documents/Maps/Map_Compound_Keeper.md', kind: 'pair', from: 'portrait', twin: 'Documents/Maps/Map_Compound.md',
+      reason: "the Keeper map's plate (its portrait): the Keeper half of a map pair (its player map is Documents/Maps/Map_Compound.md)",
     });
     assert.equal(k.why('compound-player.svg'), null);
   });
@@ -51,7 +51,10 @@ describe('keeperPictures', () => {
   it('a map the site does not publish, with no twin, is a Keeper map', () => {
     const notes = [note('Documents/Maps/Map_Ship.md', MAP({ portrait: '_attachments/locations/ship.svg', player_version: '' }), '![[ship.svg]]\n')];
     const k = keeperPictures({ notes, shown: () => false });
-    assert.deepEqual(k.why('ship.svg'), { note: 'Documents/Maps/Map_Ship.md', reason: 'a map the player site does not publish' });
+    assert.deepEqual(k.why('ship.svg'), {
+      note: 'Documents/Maps/Map_Ship.md', kind: 'held', from: 'portrait', twin: null,
+      reason: "the Keeper map's plate (its portrait): a map the player site does not publish",
+    });
   });
 
   it('a published map with no twin is the players\'', () => {
@@ -82,15 +85,74 @@ describe('keeperPictures', () => {
     assert.deepEqual(keeperPictures({ notes, shown: () => false }).pictures.includes('fort.png'), false);
   });
 
-  it('a player_version that names a note two notes share a name with pairs with neither, and the map stays Keeper if held', () => {
+  it('a player_version that names a note two notes share a name with pairs with neither, and the map is still a GM half', () => {
     const notes = [
       note('A/Map_X.md', MAP(), '![[x1.png]]\n'),
       note('B/Map_X.md', MAP(), '![[x2.png]]\n'),
       note('Maps/Map_X_Keeper.md', MAP({ player_version: '[[Map_X]]' }), '![[xk.png]]\n'),
     ];
-    const k = keeperPictures({ notes, shown: (rel) => rel !== 'Maps/Map_X_Keeper.md' });
+    const k = keeperPictures({ notes, shown: () => true });
     assert.deepEqual(k.pictures, ['xk.png']);
-    assert.equal(k.why('xk.png').reason, 'a map the player site does not publish');
+    assert.equal(k.why('xk.png').kind, 'version');
+  });
+
+  // A player map's GM-only parts are the Keeper's: a Keeper copy there does not make the Keeper plate the players'.
+  for (const [what, body] of [
+    ['GM Notes', '![[compound-player.svg]]\n\n## GM Notes\n\nKeeper copy: ![[compound.svg]]\n'],
+    ['a gm-only block', '![[compound-player.svg]]\n\n<!-- gm-only -->\n![[compound.svg]]\n<!-- /gm-only -->\n'],
+  ]) {
+    it(`a Keeper plate in the player map's ${what} stays the Keeper's`, () => {
+      const notes = [{ ...PAIR[0], markdown: body }, PAIR[1]];
+      const k = keeperPictures({ notes, shown: shownOnly('Documents/Maps/Map_Compound.md') });
+      assert.deepEqual(k.pictures, ['compound.svg']);
+    });
+  }
+
+  it('the strip rules given are the ones used: a section the site hides is the Keeper\'s', () => {
+    const notes = [{ ...PAIR[0], markdown: '![[compound-player.svg]]\n\n## Secrets\n\n![[compound.svg]]\n' }, PAIR[1]];
+    const shown = shownOnly('Documents/Maps/Map_Compound.md');
+    assert.deepEqual(keeperPictures({ notes, shown }).pictures, []);
+    assert.deepEqual(keeperPictures({ notes, shown, rules: { excludeSections: ['Secrets'], excludeCallouts: false } }).pictures, ['compound.svg']);
+  });
+
+  // Any player_version marks the GM half, whatever it names (#996 review): a broken link, the picture itself, a note
+  // that is no map.
+  for (const [what, version, extra] of [
+    ['a broken link', '[[Map_Nowhere]]', []],
+    ['the picture itself', '[[compound-player.svg]]', []],
+    ['a note that is no map', '[[Compound]]', [note('Locations/Compound.md', { type: 'location' }, '![[compound-gate.png]]\n')]],
+  ]) {
+    it(`a map whose player_version names ${what} is a GM half, published or not`, () => {
+      const notes = [note('Maps/Map_K.md', MAP({ portrait: 'k.svg', player_version: version }), '![[k.svg]]\n'), ...extra];
+      const k = keeperPictures({ notes, shown: () => true });
+      assert.deepEqual(k.pictures, ['k.svg']);
+      assert.deepEqual({ kind: k.why('k.svg').kind, twin: k.why('k.svg').twin }, { kind: 'version', twin: null });
+    });
+  }
+
+  it('a player_version is resolved as the run sheet resolves it: by an alias too', () => {
+    const notes = [
+      note('Maps/Map_Compound.md', MAP({ aliases: ['Compound Plan'] }), '![[compound-player.svg]]\n'),
+      note('Maps/Map_Compound_Keeper.md', MAP({ player_version: '[[Compound Plan]]' }), '![[compound.svg]]\n\nAs the players have it: ![[compound-player.svg]]\n'),
+    ];
+    const k = keeperPictures({ notes, shown: () => false });
+    assert.deepEqual(k.pictures, ['compound.svg']);
+    assert.deepEqual({ kind: k.why('compound.svg').kind, twin: k.why('compound.svg').twin }, { kind: 'pair', twin: 'Maps/Map_Compound.md' });
+  });
+
+  it('a markdown image, an HTML img and each entry of a portrait list are pictures of the map', () => {
+    const notes = [note('Private Maps/Map_Vault.md', MAP({ portrait: ['_attachments/maps/a.svg', '[[b.png]]'] }),
+      'Plan: ![the vault](_attachments/maps/c%20plan.svg "Keeper")\n\n<img class="x" src="../_attachments/maps/d.jpg">\n\n![](https://example.com/e.png)\n')];
+    const k = keeperPictures({ notes, shown: () => false });
+    assert.deepEqual(k.pictures, ['a.svg', 'b.png', 'c plan.svg', 'd.jpg']);
+    assert.equal(k.why('b.png').from, 'portrait');
+    assert.equal(k.why('d.jpg').from, 'body');
+    assert.match(k.why('d.jpg').reason, /^a picture the Keeper map shows: /);
+  });
+
+  it('a picture is matched by its exact file name', () => {
+    const k = keeperPictures({ notes: PAIR, shown: () => false });
+    assert.equal(k.has('Compound.svg'), false);
   });
 
   it('no notes, no Keeper pictures', () => {

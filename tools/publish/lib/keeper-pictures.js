@@ -1,30 +1,48 @@
 'use strict';
 // The Keeper's pictures of a vault (#996): the pictures players must never be shown, wherever a page embeds them.
 //
-//   keeperPictures({ notes, shown }) -> { has(picture), why(picture), pictures }
+//   keeperPictures({ notes, shown, rules }) -> { has(picture), why(picture), pictures }
 //
-//   notes   every note of the vault, as { rel, frontmatter, markdown }: `rel` its vault-relative path ("Documents/Maps/
-//           Map_X.md"), `frontmatter` its fields as read, `markdown` its body (the leak gate passes the scanned pages).
+//   notes   EVERY note of the vault, as { rel, frontmatter, markdown }: `rel` its vault-relative path ("Documents/Maps/
+//           Map_X.md"), `frontmatter` its fields as read, `markdown` its body. Unpublished notes and notes in folders the
+//           site never maps or always hides (`_archive`, a "Private Maps" folder) belong here too: a Keeper map is
+//           most often one of them. The leak gate passes its scanned pages and reads the rest (leak-gate/collect.js).
 //   shown   (rel) -> true when the player site publishes the note (a page, or a row in a listing).
+//   rules   the player site's strip rules, { excludeSections, excludeCallouts } as the build reads them (config.js
+//           exclude_sections, exclude_callouts); the settings' defaults when left out. What a map shows players is its
+//           body as the build's own strip chain leaves it (processor.js playerSafeMarkdown): its GM Notes, gm-only
+//           blocks and hidden callouts are the Keeper's.
 //
 //   has(picture)  true when the picture is a Keeper one. `picture` is a file name ("plan.svg"), an attachments-relative
 //                 path ("locations/plan.svg"), a vault-relative one ("_attachments/locations/plan.svg") or a site address
-//                 ("images/locations/plan.svg"): pictures are known by their file name, as the build resolves an embed
-//                 (scanner.js scanAttachments keys the attachments by it). A re-encoded copy's name (plan.webp for
-//                 plan.png) is not the picture's: the leak gate looks for both addresses (leak-gate/index.js).
-//   why(picture)  { note, reason } for a Keeper picture (the note it is the picture of, and why that note is the Keeper's),
-//                 else null.
+//                 ("images/locations/plan.svg"). Pictures are known by their file name, exactly as written (letter case
+//                 counts), as the build resolves an embed: scanner.js scanAttachments keys the attachments by file name,
+//                 and two files of one name in two folders are one picture to it (the last one found wins), so they
+//                 are one here. A re-encoded copy's name (plan.webp for plan.png) is not the picture's: the leak gate
+//                 looks for that address itself (leak-gate/index.js).
+//   why(picture)  { note, reason, kind, from, twin } for a Keeper picture, else null:
+//                   note    the Keeper map it is the picture of
+//                   kind    'pair' (the GM half of a pair: its `player_version` names its player map, `twin`),
+//                           'gm-name' (named `X (GM)`, with no player map found), 'version' (a `player_version` that
+//                           names no player map: a broken link, a picture, a note that is no map), or 'held' (an
+//                           unpaired map the player site does not publish)
+//                   from    'portrait' (its `portrait:`, the map's plate) or 'body' (a picture its body shows)
+//                   reason  the two in words
 //   pictures      every Keeper picture's file name, sorted.
 //
-// A Keeper picture is the picture of a Keeper map: its `portrait:` field, or a picture its body embeds. A Keeper map is a
+// A Keeper picture is a picture of a Keeper map: an entry of its `portrait:` field (a name or a list of them), or a
+// picture its body shows (`![[plan.svg]]`, `![](_attachments/plan.svg)`, `<img src="plan.svg">`). A Keeper map is a
 // `doc_type: map` note that is
-//   - the GM half of a pair (playerMapOf below: its `player_version` names another map, or it is `X (GM)` beside `X`),
-//     published or not: a Keeper plate is the Keeper's even if it was put on the publish list by mistake; or
-//   - any other map the player site does not publish (withheld, excluded, `publish: false`, a hidden folder): a map left
-//     off the site is a plate the players have not been given.
-// A picture that is also the picture of a map players may see (a published map that is no GM half, or a GM map's own
-// player twin, published or not) is the players' picture, not the Keeper's: a Keeper note that shows its player plate
-// beside its own does not make that plate a secret.
+//   - a GM half: it has a `player_version` (whatever it names), or is named `X (GM)`; published or not, since a Keeper
+//     plate is the Keeper's even if it was put on the publish list by mistake; or
+//   - any other map the player site does not publish (withheld, excluded, `publish: false`, a hidden folder).
+// A picture that a map players may see shows them (a published map that is no GM half, or a GM map's own player twin,
+// published or not) is the players' picture, not the Keeper's: read from that map's `portrait:` and from its body as
+// the player site shows it, never from its GM-only parts (a player map's "Keeper copy: ![[plan.svg]]" under GM Notes
+// does not make the Keeper plate the players').
+//
+// A twin is found as the run sheet finds it: playerMapOf below, over the same link table (run-sheet/notes.js
+// noteResolver: file name, path, aliases; the reader's left-out folders skipped).
 //
 // What is not a Keeper picture, checked against three real campaign vaults (2026-12-03): a picture embedded anywhere
 // else in an unpublished note (20 such pictures are rightly on Canticle's site: a scene's "Show the players" embeds the
@@ -35,11 +53,22 @@
 const path = require('path');
 const { canonicalNfc } = require('./unicode');
 const { wikilinkRe, parseWikilink, refTarget } = require('./wikilink');
+const { playerSafeMarkdown } = require('./processor');
+const { entry } = require('./settings/registry');
+const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+// A map named `X (GM)` is the GM half of the map `X` (the run sheet's map pairs, run-sheet/read.js, read it too).
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
+const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+const MD_IMAGE = /!\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]+)(?:\s+["'][^)]*["'])?\s*\)/g;
+const IMG_SRC = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
-const keyOf = (picture) => canonicalNfc(path.posix.basename(String(picture || '').replace(/\\/g, '/').replace(/[?#].*$/, '').trim()));
+const keyOf = (picture) => {
+  let p = String(picture || '').replace(/\\/g, '/').replace(/[?#].*$/, '').trim();
+  try { p = decodeURIComponent(p); } catch (e) { /* as written */ }
+  return canonicalNfc(path.posix.basename(p));
+};
 
 // A frontmatter link field (`"[[X]]"`, `[[X|label]]`, a list of them, or a bare name) as one target, or ''.
 const linkTarget = (value) => refTarget(Array.isArray(value) ? value[0] : value);
@@ -59,39 +88,36 @@ function playerMapOf(gm, { versionTarget, resolve, isMap, stemOf }) {
   return GM_SUFFIX.test(stem) ? resolve(stem.replace(GM_SUFFIX, '')) : null;
 }
 
-// Each picture a note shows of its own: its `portrait:` field, then every picture its body embeds (`![[plan.svg]]`).
-function picturesOf(note) {
+// The pictures of a note: each `portrait:` entry, then each picture `markdown` shows. [{ key, from }]
+function picturesOf(frontmatter, markdown) {
   const out = [];
-  const portrait = (note.frontmatter || {}).portrait;
-  const named = typeof portrait === 'string' ? refTarget(portrait) : '';
-  if (PICTURE.test(named)) out.push(keyOf(named));
-  for (const m of String(note.markdown || '').matchAll(wikilinkRe('g', true))) {
-    if (!m[0].startsWith('!')) continue;
-    const target = parseWikilink(m[1]).raw.trim();
-    if (PICTURE.test(target)) out.push(keyOf(target));
-  }
-  return [...new Set(out)];
+  const add = (target, from) => {
+    const t = String(target || '').trim().replace(/^<|>$/g, '');
+    if (!t || EXTERNAL.test(t) || !PICTURE.test(t.replace(/[?#].*$/, ''))) return;
+    out.push({ key: keyOf(t), from });
+  };
+  const portrait = (frontmatter || {}).portrait;
+  for (const p of Array.isArray(portrait) ? portrait : [portrait]) if (typeof p === 'string') add(refTarget(p), 'portrait');
+  const md = String(markdown || '');
+  for (const m of md.matchAll(wikilinkRe('g', true))) if (m[0].startsWith('!')) add(parseWikilink(m[1]).raw, 'body');
+  for (const m of md.matchAll(MD_IMAGE)) add(m[1], 'body');
+  for (const m of md.matchAll(IMG_SRC)) add(m[1] ?? m[2] ?? m[3], 'body');
+  return out;
 }
 
-function keeperPictures({ notes, shown }) {
-  const all = (notes || []).map((n) => ({ ...n, rel: canonicalNfc(String(n.rel).replace(/\\/g, '/')) }));
-  // A link names a note by its path (without .md) or its file name, as Obsidian resolves it; a name two notes share
-  // names neither (no guess).
-  const byName = new Map();
-  const name = (key, note) => {
-    const k = low(key);
-    byName.set(k, byName.has(k) && byName.get(k) !== note ? null : note);
-  };
-  for (const n of all) {
-    const noExt = n.rel.replace(/\.md$/i, '');
-    name(noExt, n);
-    name(noExt.split('/').pop(), n);
-  }
-  const resolve = (target) => byName.get(low(String(target).replace(/\.md$/i, ''))) || null;
-  const isMap = (n) => Boolean(n) && low((n.frontmatter || {}).doc_type) === 'map';
+function keeperPictures({ notes, shown, rules = null }) {
+  const strip = rules || { excludeSections: entry('player_site.hide.sections').default, excludeCallouts: false };
+  const all = (notes || []).map((n) => ({ ...n, rel: canonicalNfc(String(n.rel).replace(/\\/g, '/')), frontmatter: n.frontmatter || {} }));
+  const byRel = new Map(all.map((n) => [n.rel, n]));
   const stemOf = (n) => n.rel.split('/').pop().replace(/\.md$/i, '');
-  const versionTarget = (n) => linkTarget((n.frontmatter || {}).player_version);
+  // The run sheet's link table, over the notes it reads.
+  const { resolve: resolvePath } = noteResolver(all.filter((n) => !isLeftOut(n.rel)).map((n) => ({ path: n.rel, stem: stemOf(n), fm: n.frontmatter })));
+  const resolve = (target) => byRel.get(resolvePath(target)) || null;
+  const isMap = (n) => Boolean(n) && low(n.frontmatter.doc_type) === 'map';
+  const versionTarget = (n) => linkTarget(n.frontmatter.player_version);
   const maps = all.filter(isMap);
+  // What a map shows players: its portrait, and its body as the build's strip chain leaves it.
+  const playersOf = (n) => picturesOf(n.frontmatter, playerSafeMarkdown(n.markdown, { ...strip, frontmatter: n.frontmatter }).text).map((p) => p.key);
 
   const keeper = new Map();
   const players = new Set();
@@ -99,19 +125,31 @@ function keeperPictures({ notes, shown }) {
   for (const m of maps) {
     const named = playerMapOf(m, { versionTarget, resolve, isMap, stemOf });
     const twin = isMap(named) && named !== m ? named : null;
-    if (twin || GM_SUFFIX.test(stemOf(m))) gmHalf.set(m, twin);
+    if (twin || versionTarget(m) || GM_SUFFIX.test(stemOf(m))) gmHalf.set(m, twin);
   }
+  const WHAT = { portrait: "the Keeper map's plate (its portrait)", body: 'a picture the Keeper map shows' };
+  const keep = (m, kind, twin) => {
+    const why = {
+      pair: `the Keeper half of a map pair (its player map is ${twin && twin.rel})`,
+      'gm-name': 'a Keeper map (named "(GM)")',
+      version: 'a Keeper map (its player_version names no player map)',
+      held: 'a map the player site does not publish',
+    }[kind];
+    // The portrait first: a map's plate is its portrait, when it names one.
+    const pics = picturesOf(m.frontmatter, m.markdown).sort((a, b) => (a.from === b.from ? 0 : a.from === 'portrait' ? -1 : 1));
+    for (const { key, from } of pics) {
+      if (!keeper.has(key)) keeper.set(key, { note: m.rel, kind, from, twin: twin ? twin.rel : null, reason: `${WHAT[from]}: ${why}` });
+    }
+  };
   for (const m of maps) {
-    const pictures = picturesOf(m);
     if (gmHalf.has(m)) {
       const twin = gmHalf.get(m);
-      const reason = twin ? `the Keeper half of a map pair (its player map is ${twin.rel})` : 'a Keeper map (named "(GM)")';
-      for (const p of pictures) if (!keeper.has(p)) keeper.set(p, { note: m.rel, reason });
-      if (twin) for (const p of picturesOf(twin)) players.add(p);
+      keep(m, twin ? 'pair' : GM_SUFFIX.test(stemOf(m)) ? 'gm-name' : 'version', twin);
+      if (twin) for (const p of playersOf(twin)) players.add(p);
     } else if (!shown(m.rel)) {
-      for (const p of pictures) if (!keeper.has(p)) keeper.set(p, { note: m.rel, reason: 'a map the player site does not publish' });
+      keep(m, 'held', null);
     } else {
-      for (const p of pictures) players.add(p);
+      for (const p of playersOf(m)) players.add(p);
     }
   }
   for (const p of players) keeper.delete(p);
@@ -122,4 +160,4 @@ function keeperPictures({ notes, shown }) {
   };
 }
 
-module.exports = { keeperPictures, playerMapOf, picturesOf, GM_SUFFIX };
+module.exports = { keeperPictures, playerMapOf, GM_SUFFIX };

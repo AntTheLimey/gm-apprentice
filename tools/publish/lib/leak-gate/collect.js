@@ -20,7 +20,7 @@ const { foldLabelsOf, labelFoldedLinks } = require('../story-fold');
 const { chapterShownMarkdown } = require('../story-spine');
 const { chapterStatusOf } = require('../shared-lists');
 const { ruleValue, WORKSPACE_DIRS } = require('../excluding-values');
-const { labelsForLinks, linkText } = require('../wikilink');
+const { labelsForLinks, linkText, refTarget } = require('../wikilink');
 const { isWrapUp } = require('../session-hub');
 const { parseNote } = require('../frontmatter');
 const { canonicalNfc } = require('../unicode');
@@ -42,6 +42,7 @@ const { buildConnections } = require('../connections');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads } = require('../shared-threads');
 const { sitePathOf } = require('../templates/four-oh-four');
 const { keeperPictures } = require('../keeper-pictures');
+const { addressKey: addressKeyOf } = require('../props/address');
 
 const sha1 = (bytes) => crypto.createHash('sha1').update(bytes).digest('hex');
 const FONT_EXTS = new Set(['.woff2', '.woff', '.ttf', '.otf']);
@@ -118,7 +119,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const keptBy = player.vault.kept_by;
   // The GM's own words that must never reach players (player_site.never_show): looked for on every kind of vault.
   const neverShow = (player.site.never_show || []).filter((w) => typeof w === 'string' && w.trim());
-  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
+  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, allImages: {}, noteOfPage: new Map(), campaignImage: null, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
   if (keptBy === 'player') return empty;
 
   const quiet = () => {};
@@ -500,9 +501,39 @@ function collectHidden({ configPath, outputDir = null }) {
     sealedOn.set(canonicalNfc(address), new Set([...titles.values()].map((title) => wordsOf(title).join(' '))));
   }
 
-  // The Keeper's pictures (keeper-pictures.js), from every scanned note and what the player site shows: a page that
-  // shows one is a finding (index.js keeperPictureFindings).
-  const keeper = keeperPictures({ notes: corpus.map((p) => ({ rel: relOf(p), frontmatter: p.sourceFrontmatter || p.frontmatter, markdown: p.markdown })), shown: (rel) => shownRels.has(rel) });
+  // The Keeper's pictures (keeper-pictures.js), from every note of the vault and what the player site shows: a page that
+  // shows one is a finding (index.js keeperPictureFindings). A note the page scan leaves out (a folder the site never
+  // maps or always hides) is read here: a Keeper map is most often one of them. Only a map's body is needed, and only a
+  // map's or a named note's fields (the link table reads aliases): the rest count by their path.
+  const keeperNotes = corpus.map((p) => ({ rel: canonicalNfc(relOf(p)), frontmatter: p.sourceFrontmatter || p.frontmatter, markdown: p.markdown }));
+  const scannedRels = new Set(keeperNotes.map((n) => n.rel));
+  for (const note of notes) {
+    const rel = canonicalNfc(String(note.vaultPath).replace(/\\/g, '/') + '.md');
+    if (scannedRels.has(rel)) continue;
+    let frontmatter = {};
+    let markdown = '';
+    let raw = '';
+    // A note that cannot be read stops the check, as above: a Keeper map's plate could be anywhere on the site.
+    try { raw = fs.readFileSync(note.sourcePath, 'utf8'); } catch (e) { throw new Error(`Leak check: ${rel} could not be read (${e.message}), so its pictures cannot be checked. Fix the file and deploy again.`); }
+    if (/^["']?(?:doc_type|aliases|gm_aliases|canon_status)["']?[ \t]*:/m.test(raw)) {
+      try { const parsed = parseNote(raw); frontmatter = parsed.data || {}; markdown = parsed.content; } catch (e) { markdown = raw; }
+    }
+    keeperNotes.push({ rel, frontmatter, markdown });
+  }
+  const keeper = keeperPictures({
+    notes: keeperNotes, shown: (rel) => shownRels.has(rel), rules: { excludeSections, excludeCallouts },
+  });
+  // Every attachment, the hidden folders' too: a Keeper picture's bytes, found wherever a copy of it lands on the site.
+  const allImages = scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }));
+  // Each published page's note and the pictures its `portrait:` names, by the page's address: what a finding on it says
+  // to change.
+  const noteOfPage = new Map();
+  for (const page of published) {
+    if (!page.outputPath) continue;
+    const portrait = (page.sourceFrontmatter || page.frontmatter || {}).portrait;
+    const portraits = (Array.isArray(portrait) ? portrait : [portrait]).filter((x) => typeof x === 'string').map((x) => path.posix.basename(refTarget(x).replace(/\\/g, '/')));
+    noteOfPage.set(addressKeyOf(page.outputPath), { rel: canonicalNfc(relOf(page)), portraits });
+  }
 
   // A note's outputs: its page, then its prop's files.
   const outOf = (rel) => [outputOf.get(rel), ...(propOuts.get(rel) || [])].filter(Boolean);
@@ -511,7 +542,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const { ownFileOf } = require('../templates/own-page');
   const ownCopies = new Map((playerConfig.own_pages || []).map((address) => [canonicalNfc(ownFileOf(address)), canonicalNfc(address)]));
   return {
-    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
+    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, allImages, noteOfPage, campaignImage: (playerConfig.theme || {}).campaign_image || null, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
     propOwner, propFiles: new Set(propOwner.keys()), madeFiles, stateFiles, heldProps, heldNotePages, heldTitles, plannedTitles, sealedOn,
     keeps: (rel) => taken.keeps(rel),
     // The path the site is served under ('/', or '/campaign/' on a project site): a rooted link is read below it.
