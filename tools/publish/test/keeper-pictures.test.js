@@ -192,6 +192,31 @@ describe('keeperPictures', () => {
     assert.equal(twinOf([a, b, gm]), 'A/Map_One.md');
   });
 
+  it('a published GM half never frees another map\'s hold: only a player map does', () => {
+    const a = note('Maps/Map_A.md', MAP({ portrait: 'a.svg', player_version: '[[Map_B]]' }), '');
+    const b = note('Maps/Map_B.md', MAP({ portrait: 'b.svg', player_version: '[[Map_C]]' }), '');
+    const c = note('Maps/Map_C.md', MAP({ player_version: '' }), '');
+    const k = keeperPictures({ notes: [a, b, c], shown: shownOnly('Maps/Map_A.md', 'Maps/Map_B.md') });
+    assert.equal(k.has('b.svg'), true);
+    assert.equal(k.has('a.svg'), true);
+  });
+
+  it('a same plate a later map adds still holds, whatever order the maps come in', () => {
+    const old = note('Maps/A_Old.md', MAP({ portrait: 'p.svg' }), '');
+    const gm = note('Maps/B_GM.md', MAP({ portrait: 'p.svg', player_version: '[[C_Player]]' }), '');
+    const player = note('Maps/C_Player.md', MAP({ portrait: 'p.svg', player_version: '' }), '');
+    const k = keeperPictures({ notes: [old, gm, player], shown: shownOnly('Maps/C_Player.md') });
+    assert.deepEqual(k.pictures, ['p.svg']);
+    assert.equal(k.why('p.svg').samePlate, true);
+    assert.match(k.why('p.svg').reason, /show the same plate/);
+  });
+
+  it('an ordinary player picture an unpublished map also holds is still freed', () => {
+    const old = note('Maps/A_Old.md', MAP({ portrait: 'p.svg' }), '');
+    const player = note('Maps/C_Player.md', MAP({ portrait: 'p.svg', player_version: '' }), '');
+    assert.deepEqual(keeperPictures({ notes: [old, player], shown: shownOnly('Maps/C_Player.md') }).pictures, []);
+  });
+
   it('no notes, no Keeper pictures', () => {
     const k = keeperPictures({ notes: [], shown: () => false });
     assert.deepEqual(k.pictures, []);
