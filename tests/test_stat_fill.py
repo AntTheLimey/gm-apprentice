@@ -6,6 +6,7 @@ Run: python3 -m pytest tests/test_stat_fill.py
 
 import contextlib
 import io
+import json
 import shutil
 import sys
 import tempfile
@@ -54,6 +55,36 @@ class FillCase(unittest.TestCase):
 
     def read(self, vault: Path, rel: str) -> str:
         return (vault / rel).read_text(encoding="utf-8")
+
+
+class StockNoActionsTests(FillCase):
+    """#1044: stat-fill and the run sheet agree on a stock block with no action."""
+    CASES = json.loads((ROOT / "tests" / "fixtures" /
+                        "stock-no-actions.json").read_text(encoding="utf-8"))
+
+    def test_agrees_with_the_run_sheets_cases(self):
+        for case in self.CASES:
+            with self.subTest(case["why"]):
+                self.assertEqual(
+                    stat_fill.npc_stats.stock_without_actions(
+                        npc(case["stats"])),
+                    case["stockNoActions"])
+
+    def test_numbers_beside_a_stock_name_and_no_action_are_filled(self):
+        tuned = ("SRD **Young White Dragon** (CR 6; AC 17; HP 123; flies).\n\n"
+                 "- **Hit Points** 183 (the SRD's 123 + 60).\n"
+                 "- ***Lair Actions*** (on initiative 20):\n"
+                 "  - ***Icefall.*** Icicles fall.")
+        v = self.vault({"Wyrm.md": npc(tuned, type_="creature")})
+        _code, rows = self.run_cli(v, "Wyrm.md", "--write")
+        self.assertTrue(rows[0].startswith("FILLED\tWyrm.md"), rows)
+        text = self.read(v, "Wyrm.md")
+        self.assertIn("***Cold Breath (Recharge 5–6).***", text)
+        self.assertIn("**Hit Points** 183", text)
+        self.assertIn("***Icefall.***", text)
+        self.assertLess(text.index("Cold Breath"), text.index("**Hit Points** 183"))
+        _code, again = self.run_cli(v, "Wyrm.md", "--write")
+        self.assertTrue(again[0].startswith("UNCHANGED"), again)
 
 
 class LookupPickTests(FillCase):

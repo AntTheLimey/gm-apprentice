@@ -84,7 +84,7 @@ STOCK_RES = (
                re.I),
     re.compile(rf"(?:^|[\s(*_])(?i:as (?:the |an? )?)(?P<n>{_NAME})\b"),
     re.compile(rf"(?P<n>{_NAME}) \((?:SRD|stock|stat block)\)", re.I),
-    re.compile(rf"\bSRD (?P<n>{_NAME})"),
+    re.compile(rf"\bSRD [*_]*(?P<n>{_NAME})"),
     re.compile(rf"\b(?:stat ?block|stats)\s*[:—–-]\s*(?:the |an? )?"
                rf"(?P<n>{_NAME})\s*$", re.I),
 )
@@ -367,6 +367,24 @@ def classify(text: str, system: str | None = None,
         return None
     return (_said([ln for ln in plain.splitlines() if STAT_WORD_RE.search(ln)])
             or ("missing", "no stat block"))
+
+
+# The run sheet's reading of a stat block that only names a stock creature
+# (tools/publish/lib/run-sheet/systems/dnd.js STOCK_NAMED and HAS_ACTION):
+# the two are kept in step by tests/fixtures/stock-no-actions.json, which both
+# suites read.
+STOCK_NAMED_RE = re.compile(r"\b(?:SRD|stock)\b", re.I)
+HAS_ACTION_RE = re.compile(
+    r"^[ \t]*(?:[-*+][ \t]+)?[*_]*Actions\b|Hit:|Attack Roll|to hit", re.I | re.M)
+
+
+def stock_without_actions(text: str) -> bool:
+    """Whether a note's stat section names a stock block (SRD, stock) and
+    holds no action of its own: numbers alone (`AC 17; HP 123`) do not make
+    it a block, so `gma stat-fill` fills it, as the run sheet's
+    `stock-no-actions` warning tells the GM to."""
+    return any(STOCK_NAMED_RE.search(block) and not HAS_ACTION_RE.search(block)
+               for block in _stat_sections(body_of(text)))
 
 
 def _links(text: str) -> set[str]:

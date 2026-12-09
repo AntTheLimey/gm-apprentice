@@ -421,9 +421,11 @@ def written(text: str, rel: str, c: Creature, stock_words: str | None,
     if head is not None:
         old = [ln.rstrip("\r\n") for ln in doc.lines[head.idx + 1:end]]
         verdict = npc_stats.classify(text, SYSTEM, exists)
-        if verdict is not None:
-            keep = (kept_lines(old, c) if verdict[0] == "stock"
-                    else kept_beside_placeholder(old))
+        # no verdict: numbers beside a stock name and no action (#1044)
+        if verdict is None or verdict[0] == "stock":
+            keep = kept_lines(old, c)
+        else:
+            keep = kept_beside_placeholder(old)
     elif stock_words:
         keep = [f"**As written:** {stock_words}"]
     unit = ["### Stats", "", *stats_block(c)]
@@ -522,9 +524,10 @@ def fill_one(batch: vw.Batch, rel: str, args: argparse.Namespace,
         return f"NO-SRD\t{rel}\t{NO_SRD_LINE}"
     text = batch.read(rel)
     verdict = npc_stats.classify(text, system, exists)
-    if verdict is None:
+    if verdict is None and not npc_stats.stock_without_actions(text):
         return f"UNCHANGED\t{rel}\talready has numbers"
-    if verdict[0] == "missing" and npc_stats.classify(text, system) is None:
+    if (verdict is not None and verdict[0] == "missing"
+            and npc_stats.classify(text, system) is None):
         # only an embed of a note that is not there: filling would drop it
         return f"UNCHANGED\t{rel}\t{verdict[1]}"
     if rel in major:
