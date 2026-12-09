@@ -15,6 +15,7 @@ const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { copyRecordFixture } = require('./helpers/record-fixture');
+const { writeSettings } = require('./helpers/vault-files');
 
 const PROBE = 'JSON.parse(document.body.dataset.probe || "null")';
 const q = (v) => JSON.stringify(v);
@@ -138,7 +139,7 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
     const run = await start({ edit: (v) => {
       fs.writeFileSync(path.join(v, PATRON), '---\nname: Secret Patron\ntype: npc\npublish: false\n---\n\nPays for everything.\n');
       const f = path.join(v, ASH);
-      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n'));
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n'));
     } });
     const gate = run.model.beats[0];
     await withPage({}, async (page) => {
@@ -149,13 +150,15 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
       await tap(page, `#findRows [data-open=${q(ASH)}]`);
       await page.waitFor('!!document.querySelector("#noteView .cx")');
       // under the note's own text
-      const order = await page.evaluate('Array.from(document.querySelector("#noteView").children, (c) => c.className || c.id)');
+      const order = await page.evaluate('Array.from(document.querySelector("#noteView").children, (c) => (c.className || c.id).split(" ")[0])');
       assert.ok(order.indexOf('nvbody') >= 0 && order.indexOf('cx') > order.indexOf('nvbody'), q(order));
+      await page.waitFor('document.querySelector("#noteView .cx.cx-live")');
       const cx = await text(page, '#noteView .cx');
       assert.match(cx, /^Connections/);
       assert.match(cx, /Secret Patron/, 'a gm-only tie shows on the GM\'s screen');
+      assert.match(cx, /GM-only/, 'and says so');
       // its link opens that note
-      assert.ok(await page.evaluate(`!!document.querySelector(${q(`#noteView .cx a[data-note=${q(PATRON)}]`)})`));
+      assert.ok(await page.evaluate(`!!document.querySelector(${q(`#noteView .cx a[href=${q(`#note=${encodeURIComponent(PATRON)}`)}]`)})`));
       // the note's own location, read-only, its link a note link
       assert.strictEqual(await text(page, '#noteView .nvlast'), 'The note says: last at The Gate');
       await tap(page, '#noteView .nvlast a[data-note]');
@@ -171,6 +174,101 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
       await page.waitFor('/Brother Ash/.test(document.body.innerText)');
       const all = await page.evaluate('document.documentElement.outerHTML');
       assert.ok(!/Secret Patron|Connections|employed/i.test(all), 'nothing of the connections reaches the players');
+    });
+  });
+
+  // #1022: the site's own section, in the layout the vault asks of its site, and a name in it opens that note in every one
+  for (const mode of ['tree', 'web', 'cards']) {
+    it(`Connections in the vault's ${mode} layout: drawn by the site's script, GM-only ties marked, a name opens its note`, async () => {
+      const run = await start({ edit: (v) => {
+        writeSettings(v, { 'player_site.features.connections': mode });
+        fs.writeFileSync(path.join(v, PATRON), '---\nname: Secret Patron\ntype: npc\npublish: false\n---\n\nPays for everything.\n');
+        const f = path.join(v, ASH);
+        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    tone: hostile\n'));
+      } });
+      await withPage({}, async (page) => {
+        await open(page, run);
+        await tap(page, '#findIn');
+        await page.type('Brother Ash');
+        await page.waitFor(`!!document.querySelector(${q(`#findRows [data-open=${q(ASH)}]`)})`);
+        await tap(page, `#findRows [data-open=${q(ASH)}]`);
+        await page.waitFor('!!document.querySelector("#noteView .cx.cx-live .cx-app")');
+        assert.strictEqual(await page.evaluate('document.querySelector("#noteView .cx").dataset.cxMode'), mode);
+        const drawn = await text(page, '#noteView .cx-app');
+        assert.match(drawn, /Lucan Grey/);
+        assert.match(drawn, /hostile/i, 'a tone is warm, hostile or neutral');
+        // the plain list is out of the way once the script has drawn
+        assert.strictEqual(await page.evaluate('getComputedStyle(document.querySelector("#noteView .cx-plain")).display'), 'none');
+        // a name opens its note (the panel shows that note, not Brother Ash)
+        const sel = `#noteView .cx-app a[href=${q(`#note=${encodeURIComponent('Characters/NPCs/Lucan Grey.md')}`)}]`;
+        await page.waitFor(`!!document.querySelector(${q(sel)})`);
+        await tap(page, sel);
+        await page.waitFor(`(() => { const p = ${PROBE}; return p.find.open && p.find.open.path === "Characters/NPCs/Lucan Grey.md" && p.find.open.loaded; })()`);
+        assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+      });
+    });
+  }
+
+  // the site's script is loaded once: opening note after note adds no observers or listeners, and lets go of sections that left
+  // the first touch on an unselected tree row shows its line and does not follow it; the second does (no touch helper in
+  // the browser harness: the touch's pointerdown and its click are sent as the page would get them)
+  it('a first touch on a Connections row shows its line without opening the note; the second touch opens it', async () => {
+    const run = await start({ edit: (v) => {
+      writeSettings(v, { 'player_site.features.connections': 'tree' });
+      const f = path.join(v, ASH);
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    description: Old friends.\n'));
+    } });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, '#findIn');
+      await page.type('Brother Ash');
+      await page.waitFor(`!!document.querySelector(${q(`#findRows [data-open=${q(ASH)}]`)})`);
+      await tap(page, `#findRows [data-open=${q(ASH)}]`);
+      await page.waitFor('!!document.querySelector("#noteView .cx.cx-live a.cx-name, #noteView .cx.cx-live .cx-app a[data-cx-i]")');
+      const touch = `(() => { const a = document.querySelector("#noteView .cx-app a[data-cx-i], #noteView .cx-app [data-cx-i] a, #noteView .cx-app a.cx-name");
+        a.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+        a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); })()`;
+      await page.evaluate(touch);
+      await page.sleep(300);
+      assert.strictEqual((await page.evaluate(PROBE)).find.open.path, ASH, 'the first touch did not open the note');
+      assert.match(await text(page, '#noteView .cx-app'), /Old friends\./, 'it showed the tie\'s line');
+      await page.evaluate(touch);
+      await page.waitFor(`(${PROBE}).find.open.path === "Characters/NPCs/Lucan Grey.md"`);
+    });
+  });
+
+  it('opening several notes in a row leaves the Connections script\'s observers and listeners where they were', async () => {
+    const run = await start({ edit: (v) => {
+      const f = path.join(v, ASH);
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n'));
+    } });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await page.evaluate(`(() => {
+        const c = window.__cx = { mo: 0, ro: 0, roLive: 0, win: 0 };
+        const MO = window.MutationObserver; window.MutationObserver = class extends MO { constructor(f) { super(f); c.mo++; } };
+        const RO = window.ResizeObserver;
+        window.ResizeObserver = class extends RO { constructor(f) { super(f); c.ro++; } observe(e) { if (e.classList && e.classList.contains('cx-app')) { this.__cx = true; c.roLive++; } return super.observe(e); } disconnect() { if (this.__cx) { this.__cx = false; c.roLive--; } return super.disconnect(); } };
+        const add = window.addEventListener.bind(window); window.addEventListener = (...a) => { c.win++; return add(...a); };
+      })()`);
+      const openNote = async (rel, name) => {
+        await tap(page, '#findIn');
+        await page.type(name);
+        await page.waitFor(`!!document.querySelector(${q(`#findRows [data-open=${q(rel)}]`)})`);
+        await tap(page, `#findRows [data-open=${q(rel)}]`);
+        await page.waitFor(`(() => { const p = ${PROBE}; return p.find.open && p.find.open.path === ${q(rel)} && p.find.open.loaded && !!document.querySelector("#noteView .cx.cx-live .cx-app"); })()`);
+      };
+      const LUCAN = 'Characters/NPCs/Lucan Grey.md';
+      await openNote(ASH, 'Brother Ash');
+      const first = await page.evaluate('JSON.stringify(window.__cx)');
+      for (const [rel, name] of [[LUCAN, 'Lucan Grey'], [ASH, 'Brother Ash'], [LUCAN, 'Lucan Grey'], [ASH, 'Brother Ash']]) await openNote(rel, name);
+      const after = JSON.parse(await page.evaluate('JSON.stringify(window.__cx)'));
+      const was = JSON.parse(first);
+      assert.strictEqual(after.mo, was.mo, 'no new MutationObserver');
+      assert.strictEqual(after.win, was.win, 'no new window listener');
+      assert.ok(after.roLive <= 1, `size observers on live sections only: ${JSON.stringify(after)}`);
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#noteView .cx-app").length'), 1);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
     });
   });
 

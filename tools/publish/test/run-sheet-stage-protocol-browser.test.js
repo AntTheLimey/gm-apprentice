@@ -32,11 +32,11 @@ after(async () => {
   for (const d of made) { try { d(); } catch { /* gone */ } }
 });
 
-async function startApp(deps = {}) {
+async function startApp(deps = {}, sessionName = 'Session 02 - The Test') {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-stage-proto-'));
   made.push(() => fs.rmSync(vault, { recursive: true, force: true }));
   fs.cpSync(APP, vault, { recursive: true });
-  const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+  const picked = pickSession(listSessions(vault), sessionName, vault);
   assert.ok(picked.session, picked.error);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party: APP_PARTY, deps: { delayMs: 20, log: () => {}, ...deps } });
   const port = await listenLocal(t.server, 0);
@@ -106,6 +106,32 @@ describe('the Stage: protocol probe, record notice, hello settings', { skip: bro
       assert.ok(p.notes.includes('This page was showing Session 2; it now shows Session 2.'), JSON.stringify(p.notes));
       assert.strictEqual(p.stateId, run.stateId);
       assert.strictEqual(p.pending, 0, 'the other session\'s action is dropped');
+      assert.deepStrictEqual(p.errors, []);
+    });
+  });
+
+  // #1028: the table switched sessions on the port between the page's two reads: the model is the old session's, the
+  // state the new one's. The page reads both again until they are one server's, so a jot never lands under another heading
+  it('a model and a state from two sessions are never taken together', async () => {
+    const run = await startApp();
+    const other = await startApp({}, 'Session 03 - Next');
+    const old = await api(other, 'GET', '/api/model');
+    assert.notStrictEqual(old.stateId, run.stateId);
+    await withPage({}, async (page) => {
+      await open(page, run, '&stateId=x');
+      // the page's next model read is answered by the session that was on the port a moment before
+      await page.evaluate(`(() => { const real = window.fetch; let once = false;
+        window.fetch = async (url, opt) => {
+          if (!once && url === '/api/model') { once = true; window.__oldModel = true; return new Response(${q(JSON.stringify(old))}, { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+          return real(url, opt);
+        }; })()`);
+      await jot(page, 'For the other session');
+      const p = await until(page, 'p.notes.some((n) => n.startsWith("This page was showing"))');
+      assert.strictEqual(p.stateId, run.stateId);
+      assert.strictEqual(await page.evaluate('window.StagePage.session().label'), (await api(run, 'GET', '/api/model')).session.label, 'the heading is the session it saves under');
+      assert.strictEqual(await page.evaluate('window.__oldModel'), true, 'the old session\'s model was answered');
+      // the probe counts under the test's own fetch: the start's read, then the real one after the old answer
+      assert.strictEqual(p.requests['GET /api/model'], 2, 'the model was read again');
       assert.deepStrictEqual(p.errors, []);
     });
   });

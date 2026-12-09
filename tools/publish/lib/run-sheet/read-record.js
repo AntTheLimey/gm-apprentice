@@ -11,6 +11,7 @@ const { readSheet } = require('./read');
 const { listSessions, tableLogOf } = require('./sessions');
 const { canonicalNfc } = require('../unicode');
 const RR = require('./web/record-rank');
+const { touchedSince, dayStart: touchedDay } = require('./touched');
 
 const LEFT_OUT = 'Points to land and If-they need a Plan.';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -535,10 +536,24 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
     }
   }
 
+  // #1025: the entity notes the GM made or edited since the last played session's day, newest first, from the vault's
+  // touched log (a PC is no entity here; a note gone from the vault is skipped); none without a play date.
+  // The cutoff session is the latest one played before tonight (its Wrap-Up may be deferred), by its play date or its
+  // Wrap-Up's; else the one `after` names.
+  const tonightAt = given.index ? sessions.findIndex((x) => x.index === given.index) : -1;
+  const playedDate = (x) => x.playDate || (x.wrapUp && index.has(x.wrapUp) ? (index.read(x.wrapUp).fm || {}).play_date : null) || null;
+  const cutoff = sessions.slice(0, tonightAt >= 0 ? tonightAt : sessions.length).reverse()
+    .find((x) => (x.played || x.wrapUp) && touchedDay(playedDate(x))) || afterSession;
+  const touched = {
+    since: cutoff ? cutoff.label : null,
+    notes: cutoff ? touchedSince(vaultPath, playedDate(cutoff), (p) => index.has(p) && ENTITY_TYPES.has(typeOf(p))) : [],
+  };
+
   // Every note the page names, by its display name (F11): the PCs, the cards' notes, people and places, the lead's, where
   // the crew is and where each person stands. The page reads a name from here before its own.
   const names = {};
   const named = (p) => { if (p && index.has(p) && !names[p]) names[p] = nameOf(p); };
+  for (const t of touched.notes) named(t.note);
   for (const p of pcNotes) named(p);
   for (const c of cards) for (const p of [...c.notes, ...c.people, ...c.places]) named(p);
   if (lead) for (const p of [lead.place, ...lead.people, ...lead.hits]) named(p);
@@ -556,6 +571,7 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
     world,
     comingUp,
     cards,
+    touched,
     loc,
     peopleAt,
     background,

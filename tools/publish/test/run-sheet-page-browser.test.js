@@ -467,7 +467,10 @@ describe('the run sheet writes actions', { skip: browserSkip() }, () => {
         await until(page, "p.saved === 'Saved' && p.pending === 0 && window.StagePage.state().jots.length === 2", 20000);
         // a `saved` covering it may have gone out before the event stream was back: the next one clears it
         await SP.selectScene(page, b.key);
-        await tap(page, `#dPoints [data-pt=${JSON.stringify(b.points[0].key)}]`);
+        // the reconnect notice drawn under the top bar pushes the page down (--noteh): wait for the box to hold still
+        const ptSel = `#dPoints [data-pt=${JSON.stringify(b.points[0].key)}]`;
+        await SP.settleOn(page, ptSel);
+        await tap(page, ptSel);
         const p = await until(page, "p.saved === 'Saved' && p.pending === 0 && p.answered.length === 0");
         assert.strictEqual(landed(await pageState(page)), 1);
         assert.deepStrictEqual(await jotsOf(page), ['Saved before the crash', 'Answered, never saved']);

@@ -44,9 +44,14 @@ class WrapupPauseTests(unittest.TestCase):
         after = self.text[self.text.index(cmd) + len(cmd):][:60]
         self.assertRegex(after, r"with\s+the\s+snapshot\s+as\s+its\s+body")
         # The dry run and the single --write now belong to step 5b's batch.
-        step = section(self.text, "### 5b. Review and write")
+        step = section(self.text, "### 5b. Write and report")
         self.assertRegex(step, r"\(a\s+dry\s+run\)")
-        self.assertRegex(step, r"Show\s+the\s+GM\s+one\s+review")
+        # #1004: the dry run only catches errors; a clean one is written
+        # at once and reported after, with no yes asked for.
+        self.assertRegex(step, r"it\s+is\s+not\s+a\s+review")
+        self.assertRegex(step, r"write\s+at\s+once")
+        self.assertRegex(step, r"report\s+what\s+went\s+in")
+        self.assertNotRegex(step, r"On\s+yes")
         self.assertRegex(step, r"same\s+command\s+with\s+`--write`")
 
     def test_new_dropped_and_carry_named(self):

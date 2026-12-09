@@ -15,7 +15,7 @@ no rewriting, condensing or tone adjustment (the preserve-guard in
 `shared/content-fidelity.md`). Only add `[[wiki-links]]` to every
 entity reference. Rewrite it in the campaign voice only when
 the GM asks, with a `=== wrapup-add "<wrap-up>" --replace` block
-(body opens `## Narrative Recap`), shown in step 5b's review; the
+(body opens `## Narrative Recap`), quoted in the report after step 5b's write; the
 export stays in its note, so facts still
 trace to it. Skip Quick Bullets — `## Scenes` already covers
 them. Memorable Moments stays optional as usual. The export's
@@ -45,7 +45,7 @@ on, the wrap-up adds each one's tag.
   - Hidden text (GM Notes, gm-only, spoiler, withheld) isn't
     contradicted by what the players saw: leave it.
   - A PC's details are the player's: never change them and never
-    ask. List the export's version beside the sheet's in the review,
+    ask. List the export's version beside the sheet's in the report,
     as information; nothing goes on the Keeper Checklist.
 - Names: in block text, write the export's spellings as they come;
   the batch puts the vault's in. Block headers and note paths use the

@@ -499,7 +499,9 @@ describe('a note\'s connections (#915, A 3.12)', { skip: browserSkip() }, () => 
       await page.waitFor('/Lamplighters Guild/.test((document.getElementById("noteView") || {}).textContent || "")', 3000);
       const text = await page.evaluate('document.getElementById("noteView").textContent');
       assert.match(text, /Harbour Festival Grounds/);
-      const link = '#noteView a[data-note="Locations/Harbour Festival Grounds.md"]';
+      // #1022: the site's own renderer draws the Connections; its links are `#note=<path>`
+      await page.waitFor('!!document.querySelector("#noteView .cx.cx-live .cx-app")');
+      const link = `#noteView .cx-app a[href=${q(`#note=${encodeURIComponent('Locations/Harbour Festival Grounds.md')}`)}]`;
       await SP.tap(page, link);
       await page.waitFor('(() => { const f = JSON.parse(document.body.dataset.probe).find; return f && f.open && f.open.path === "Locations/Harbour Festival Grounds.md" && f.open.loaded; })()');
       assert.match(await page.evaluate('document.getElementById("noteView").textContent'), /Corvin Tash/, 'and back the other way');

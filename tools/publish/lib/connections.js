@@ -10,7 +10,7 @@ const { canonicalNfc } = require('./unicode');
 const { kindLabel } = require('./kind-label');
 const { orderedSessions } = require('./story-spine');
 const { WRAP_UP_TYPES } = require('./session-hub');
-const { portraitBasename } = require('./processor');
+const { portraitBasename, isGmOnlyEdge } = require('./processor');
 const { toneFamily, groupLabel, PEOPLE } = require('./ontology');
 const { createRenderer } = require('./markdown');
 // The build's own reading of a link's address and title (balanced parentheses, `<..>`, a quoted title).
@@ -156,7 +156,9 @@ const printedProse = (text) => {
 function edgesOf(frontmatter) {
   const raw = frontmatter && frontmatter.relationships;
   const out = [];
-  const take = (target, type, tone, description, strength) => {
+  // `gm` is set only on a tie marked gm_only. The player build never meets one (it is given the reader's
+  // frontmatter); the run sheet's drawer is given the GM's and shows it as the GM's own.
+  const take = (target, type, tone, description, strength, gm = false) => {
     if (typeof target !== 'string' || !target.trim()) return;
     out.push({
       target,
@@ -164,10 +166,11 @@ function edgesOf(frontmatter) {
       tone,
       strength,
       line: typeof description === 'string' ? printedProse(description) : '',
+      ...(gm ? { gmOnly: true } : {}),
     });
   };
   if (Array.isArray(raw)) {
-    for (const r of raw) if (r && typeof r === 'object' && !Array.isArray(r)) take(r.target, r.type, r.tone, r.description, r.strength);
+    for (const r of raw) if (r && typeof r === 'object' && !Array.isArray(r)) take(r.target, r.type, r.tone, r.description, r.strength, isGmOnlyEdge(r));
   } else if (raw && typeof raw === 'object') {
     for (const [type, targets] of Object.entries(raw)) {
       for (const t of Array.isArray(targets) ? targets : [targets]) take(t, type);
@@ -337,10 +340,26 @@ function buildConnections({ pages, linkMap, backlinks, hubPairs, imageMap, extra
       return items.get(key).item;
     };
     // Outgoing relationships are noted first, so an item's own lines lead its list.
+    // A tie marked gm_only (only ever in the GM's frontmatter): the item is the GM's alone when every tie that
+    // makes it is, and the lines such a tie wrote are named in `gmLines`, so a view for the GM can mark them.
+    const openTies = new WeakSet();   // items some tie the reader sees makes
+    // a tie the reader sees: the item is theirs, and a tone that only a gm_only tie gave it goes (no secret tone in a shown item)
+    const open = (item) => { openTies.add(item); delete item.gmOnly; if (item.gmTone) { item.tone = null; delete item.gmTone; } return item; };
     const note = (item, edge, mine) => {
-      if (item.tone === null) item.tone = toneFamily(edge.tone);
-      if (!edge.line || item.lines.includes(edge.line)) return;
+      if (!edge.gmOnly) open(item);
+      if (item.tone === null && (!edge.gmOnly || !openTies.has(item))) {
+        item.tone = toneFamily(edge.tone);
+        if (edge.gmOnly && item.tone) item.gmTone = true;
+      }
+      if (edge.gmOnly && !openTies.has(item)) item.gmOnly = true;
+      if (!edge.line) return;
+      if (item.lines.includes(edge.line)) {
+        // the same words from a tie the reader sees: they are the reader's, so no longer marked
+        if (!edge.gmOnly && item.gmLines) item.gmLines = item.gmLines.filter((l) => l !== edge.line);
+        return;
+      }
       item.lines.push(edge.line);
+      if (edge.gmOnly) (item.gmLines || (item.gmLines = [])).push(edge.line);
       if (mine) item.own += 1;
     };
 
@@ -354,10 +373,10 @@ function buildConnections({ pages, linkMap, backlinks, hubPairs, imageMap, extra
     // A parent with no page stays in Places, as a name with no link.
     if (typeOf(page) === 'location' && typeof page.frontmatter.parent_location === 'string') {
       const parent = resolve(page.frontmatter.parent_location);
-      if (parent.page !== page && !parent.hidden && (parent.page || parent.name)) add(parent.page, parent, 'places', 'Part of');
+      if (parent.page !== page && !parent.hidden && (parent.page || parent.name)) open(add(parent.page, parent, 'places', 'Part of'));
     }
     for (const extra of (extras && extras.get(page)) || []) {
-      if (extra.page && extra.page !== page) add(extra.page, null, tabOf(extra.page), printed(extra.group));
+      if (extra.page && extra.page !== page) open(add(extra.page, null, tabOf(extra.page), printed(extra.group)));
     }
 
     const byTitle = (a, b) => natural(a.title, b.title);

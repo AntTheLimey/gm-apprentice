@@ -11,7 +11,9 @@
 // lock is under a minute old. Any other lock is taken over: a pid can be alive again as another
 // program after a reboot, a wrap or on Windows (PR review M2). A clean close removes the lock, so a
 // lock found at load means the last run did not end cleanly: rev then starts 1000 higher, so a rev a
-// lost write had handed out is never handed out again (third review L3).
+// lost write had handed out is never handed out again (third review L3). Such a start writes the rev it
+// starts at into its lock (`rev`), so a second unclean start from the same saved state starts above that
+// (#1028); a lock without one (an older version's, or a clean start's) goes by the saved rev alone.
 //
 // A state file iCloud has taken off this computer (its `.<name>.icloud` placeholder, or a dataless
 // file on macOS) refuses the load, code IN_CLOUD: the sheet never starts empty over a saved state.
@@ -42,7 +44,7 @@ function readLock(file, { fs = nodeFs, nowMs = Date.now } = {}) {
   if (!held || typeof held !== 'object' || Array.isArray(held)) return { broken: true };
   let ageMs = Infinity;
   try { ageMs = nowMs() - fs.statSync(lf).mtimeMs; } catch { /* no age: an old lock */ }
-  return { pid: Number.isInteger(held.pid) ? held.pid : null, port: Number.isInteger(held.port) ? held.port : null, ageMs };
+  return { pid: Number.isInteger(held.pid) ? held.pid : null, port: Number.isInteger(held.port) ? held.port : null, ageMs, ...(Number.isInteger(held.rev) && held.rev >= 0 ? { rev: held.rev } : {}) };
 }
 
 // The rule without the network: a lock with no port is held while under a minute old (its server is
@@ -120,6 +122,8 @@ function createStore({
   let closed = false;
   let locked = false;
   let lastError = null;
+  let lockPortNow = null;
+  let startRev = null; // an unclean start's first rev, kept in the lock
 
   const own = (state, r, recordHash) => ({ ...state, rev: r, stateId, recordHash: recordHash === undefined ? null : recordHash });
   const ensure = () => { if (!cur) cur = own(fresh() || {}, 0, null); };
@@ -162,7 +166,15 @@ function createStore({
     return dirty ? 'dirty' : 'clean';
   }
 
-  const lockText = (port) => `${JSON.stringify({ pid, port: port == null ? null : port })}\n`;
+  const lockText = (port) => `${JSON.stringify({ pid, port: port == null ? null : port, ...(startRev === null ? {} : { rev: startRev }) })}\n`;
+  // The lock rewritten whole through a temp file and a rename, so a start that reads it never sees half a lock.
+  function rewriteLock() {
+    const tmp = `${lockFile}.tmp-${process.pid}`;
+    try {
+      fs.writeFileSync(tmp, lockText(lockPortNow), 'utf8');
+      fs.renameSync(tmp, lockFile);
+    } catch { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to tidy */ } }
+  }
   const lockedError = (lock) => {
     const e = new Error(`the run sheet for this session is already running (pid ${lock.pid}${lock.port ? `, port ${lock.port}` : ''})`);
     e.code = 'LOCKED';
@@ -173,7 +185,7 @@ function createStore({
   // The lock is still this store's: a later start that took it over owns it now.
   const ownLock = () => { const l = readLock(file, { fs, nowMs }); return !!l && !l.broken && l.pid === pid; };
 
-  // Takes the lock; true when a lock was found that its server had left behind (an unclean end). The
+  // Takes the lock; null when there was none, else the lock its server had left behind (an unclean end). The
   // lock is created exclusively, so of two starts at once only one gets it. A lock that cannot be
   // written stops the start: another start would have no owner to check.
   function takeLock() {
@@ -181,6 +193,8 @@ function createStore({
     if (lock && !lock.broken && held(lock)) throw lockedError(lock);
     fs.mkdirSync(dir, { recursive: true });
     if (lock) fs.rmSync(lockFile, { force: true });
+    // the last start's rev stays in the lock until this start has written its own: a kill between keeps it (CodeRabbit, #1050)
+    if (lock && Number.isInteger(lock.rev)) startRev = lock.rev;
     try {
       fs.writeFileSync(lockFile, lockText(null), { encoding: 'utf8', flag: 'wx' });
     } catch (err) {
@@ -188,7 +202,7 @@ function createStore({
       throw lockedError(readLock(file, { fs, nowMs }) || { pid: null, port: null });
     }
     locked = true;
-    return lock !== null;
+    return lock;
   }
 
   function changed() {
@@ -208,9 +222,16 @@ function createStore({
         e.file = file;
         throw e;
       }
-      const unclean = takeLock();
+      const left = takeLock();
+      const unclean = left !== null;
       self.unclean = unclean;
-      const startFresh = () => { rev = unclean ? REV_GAP : 0; cur = own(fresh() || {}, rev, null); };
+      // above both the saved rev and the rev a last unclean start began at: neither start's writes may have landed
+      const gapped = (saved) => {
+        startRev = Math.max(saved, left && Number.isInteger(left.rev) ? left.rev : 0) + REV_GAP;
+        if (ownLock()) rewriteLock(); // never over a lock another start took meanwhile, as lockPort
+        return startRev;
+      };
+      const startFresh = () => { rev = unclean ? gapped(0) : 0; cur = own(fresh() || {}, rev, null); };
       let names = [];
       try { names = fs.readdirSync(dir); } catch { /* no folder yet */ }
       for (const n of names) {
@@ -239,7 +260,7 @@ function createStore({
         return null;
       }
       rev = Number.isInteger(parsed.rev) && parsed.rev >= 0 ? parsed.rev : 0;
-      if (unclean) rev += REV_GAP;
+      if (unclean) rev = gapped(rev);
       cur = own(parsed, rev, parsed.recordHash == null ? null : parsed.recordHash);
       return cur;
     },
@@ -304,19 +325,17 @@ function createStore({
     get() { ensure(); return { state: cur, rev }; },
     flushNow() { clearTimer(); return writeNow(); },
     // The port the server listens on, for the lock's refusal message.
-    // Written whole through a temp file and a rename, so a start that reads it never sees half a lock.
     lockPort(port) {
       if (!locked || closed || !ownLock()) return;
-      const tmp = `${lockFile}.tmp-${process.pid}`;
-      try {
-        fs.writeFileSync(tmp, lockText(port), 'utf8');
-        fs.renameSync(tmp, lockFile);
-      } catch { try { fs.rmSync(tmp, { force: true }); } catch { /* nothing to tidy */ } }
+      lockPortNow = port;
+      rewriteLock();
     },
     // A write's onWrite may change the state again (the server's recordHash): that lands too. Rejects
     // when the newest state could not be written; the lock is then left, so the next start knows.
     close() {
       if (closed) return Promise.resolve();
+      // an unclean start's rev goes to disk even when nothing changed: tabs read it, and the next start counts from it
+      if (startRev !== null) dirty = true;
       let result = 'clean';
       for (let i = 0; i < 5; i++) {
         clearTimer();

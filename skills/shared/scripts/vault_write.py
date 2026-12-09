@@ -298,9 +298,13 @@ def _on_disk(path: Path) -> str | None:
         return None
 
 
-def apply(batch: Batch) -> list[str]:
+def apply(batch: Batch,
+          commands: list[tuple[str, list[str]]] | None = None) -> list[str]:
     """Write every changed file, or none: a failure part-way puts back the
-    files already written, Ctrl-C included."""
+    files already written, Ctrl-C included. `commands` ((name, args) of what
+    the GM asked for) also logs the entity notes written to `_meta/touched.json`
+    (#1025), unless one is a wrap-up; a caller that passes none (image
+    placement, moments) logs nothing."""
     changed = batch.changed()
     for rel in changed:
         path, before = batch.vault / rel, batch.originals[rel]
@@ -339,6 +343,10 @@ def apply(batch: Batch) -> list[str]:
         if isinstance(e, StepFailed):
             raise WriteError(str(e)) from e
         raise
+    if commands is not None and changed:
+        import touched_log
+        if not touched_log.skip_batch(commands):
+            touched_log.record(batch.vault, batch.texts, changed)
     return changed
 
 
@@ -6804,6 +6812,10 @@ def build_parser() -> argparse.ArgumentParser:
                     "- for stdin")
     bt.add_argument("--write", action="store_true",
                     help="write it (default: preview)")
+    bt.add_argument("--wrapup", metavar="WRAPUP",
+                    help="this batch belongs to that Wrap-Up (a fix after "
+                    "the wrap-up, a small second batch): its notes are not "
+                    "logged as touched for the next night's prep")
     pick = bt.add_mutually_exclusive_group()
     pick.add_argument("--skip", metavar="N,M",
                       help="leave these blocks out, for later")
@@ -6911,7 +6923,8 @@ def main(argv: list[str] | None = None, stdin: str | None = None) -> int:
         check_fences(batch, text)
         wrote = False
         if args.write:
-            apply(batch)
+            apply(batch, [(args.command, ["--wrapup"]
+                                if getattr(args, "wrapup", None) else [])])
             wrote = True
             for ask in batch.after_write:
                 try:

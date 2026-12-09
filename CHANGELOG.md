@@ -9,6 +9,23 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.13.6] - 2026-12-09
+
+Publish tool 1.71.5.
+
+### Added
+
+- On a night with no Plan, the Stage's Threads open with "Touched since Session N": the people, places and things you created or edited through the skills since the last session, newest first. Wrap-up's own writes, migrations and syncs don't count (#1025).
+
+### Changed
+
+- The run sheet's Reference Panel shows a note's Connections the way your player site does (tree, web or cards, per your connections setting), with your GM-only ties marked; the player site still never shows them (#1022).
+- Wrap-up writes its batch as soon as the dry run is clean and tells you afterwards what went in; it stops first only for questions that are yours to answer (#1004).
+
+### Fixed
+
+- The run sheet no longer mixes two sessions when the table switches sessions as a page opens, never reuses a revision after two crashes in a row, and keeps a jot deleted offline deleted when another tab replays adding it (#1028).
+
 ## [1.13.5] - 2026-12-09
 
 ### Changed

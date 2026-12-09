@@ -326,7 +326,7 @@
     // a picture or a map's picture is no note: it shows itself, here
     if (PICFILE.test(p)) { done((o) => { o.loaded = true; o.pic = p; o.html = ''; o.name = info.name; o.type = 'picture'; }); return; }
     P.getJson(`/api/note?path=${encodeURIComponent(p)}`).then((n) => {
-      done((o) => { o.loaded = true; o.name = n.name; o.type = n.type || ''; o.withheld = Boolean(n.withheld); noteKeeper.set(p, n.keeper === true || n.withheld === true); o.pic = n.portrait || null; o.html = n.html || ''; o.connections = n.connections || null; o.location = n.location || null; });
+      done((o) => { o.loaded = true; o.name = n.name; o.type = n.type || ''; o.withheld = Boolean(n.withheld); noteKeeper.set(p, n.keeper === true || n.withheld === true); o.pic = n.portrait || null; o.html = n.html || ''; o.connectionsHtml = n.connectionsHtml || ''; o.location = n.location || null; });
     }).catch((e) => {
       done((o) => { o.loaded = true; o.failed = String((e && e.message) || e); o.name = info.name; });
     });
@@ -343,18 +343,15 @@
     if (!loc || !loc.name) return '';
     return `<p class="nvlast">The note says: last at ${loc.path ? noteLink(loc.path, loc.name) : esc(loc.name)}</p>`;
   }
-  // A note's connections (spec 3.12, #915): the player site's tabs and groups (People: Knows, Allied with…), built from the
-  // whole vault, so a tie the site keeps back (gm_only) shows too: the GM's screen only, never sent to the players' view.
-  // Each item opens its note here. A tab opens by itself only while it is short: a PC's can hold a hundred.
-  const CX_OPEN_MAX = 20;
-  function connectionsHTML(m) {
-    if (!m || (!(m.tabs || []).length && !(m.mentions || []).length)) return '';
-    const item = (it) => `<li>${it.outputPath ? noteLink(it.outputPath, it.title) : esc(it.title)}${it.kind ? ` <span class="fk">${esc(it.kind)}</span>` : ''}${it.tone ? ` <span class="cx-tone">${esc(it.tone)}</span>` : ''}${(it.lines || []).map((l) => `<span class="cx-line">${esc(l)}</span>`).join('')}${it.sessions ? ` <span class="fk">${esc(it.sessions.count)} session${it.sessions.count === 1 ? '' : 's'}</span>` : ''}</li>`;
-    const groups = (gs) => gs.map((g) => `<h4 class="flab">${esc(g.label)}</h4><ul class="cx-list">${g.items.map(item).join('')}</ul>`).join('');
-    const count = (gs) => gs.reduce((k, g) => k + g.items.length, 0);
-    const tabs = (m.tabs || []).map((t) => `<details class="cx-tab"${count(t.groups) <= CX_OPEN_MAX ? ' open' : ''}><summary>${esc(t.label)} (${count(t.groups)})</summary>${groups(t.groups)}</details>`).join('');
-    const mentions = (m.mentions || []).length ? `<details class="cx-tab"><summary>Mentions (${count(m.mentions)})</summary>${groups(m.mentions)}</details>` : '';
-    return `<section class="cx"><h3>Connections</h3>${tabs}${mentions}</section>`;
+  // A note's connections (spec 3.12, #915, #1022): the player site's own section, drawn by the site's renderer on the
+  // server (lib/templates/connections.js, the vault's tree, web or cards) with the GM's whole view, so a tie the site
+  // keeps back (gm_only) shows here, marked "GM-only", and never in the players' view. The site's own script
+  // (/cx/connections.js, js/connections.js) turns the lists into tabs and the layout once the note is on the page; a
+  // link in it is `#note=<path>` and opens that note in the panel (the click handler below).
+  const connectionsHTML = (o) => o.connectionsHtml || '';
+  // the site's script is loaded once (/cx/connections.js, in stage.html) and draws each section it is asked to
+  function drawConnections() {
+    if (window.GmConnections && $('#noteView .cx')) window.GmConnections.init();
   }
   // The static part (the words and the picture) is drawn once per opening; the buttons again at every render.
   // What the right column shows is one chooser's (stage-fight-host.js StageRight: a note, then a fight's cut, then
@@ -372,8 +369,9 @@
     if (el.dataset.drawn !== key) {
       el.dataset.drawn = key;
       el.innerHTML = `${head}<h3 class="nvname">${esc(o.name || it.name)}</h3><div class="nvbtns" id="nvBtns"></div>`
-        + (!o.loaded ? '<p class="none">Opening…</p>' : o.failed ? `<p class="bad">That note could not be opened (${esc(o.failed)}).</p>` : `${lastAt(o.location)}${o.pic ? `<img class="nvpic" data-ovnote="${esc(PICFILE.test(o.path) ? '' : o.path)}" src="${esc(picUrl(o.pic))}" alt="">` : ''}<div class="nvbody">${o.html || ''}</div>${connectionsHTML(o.connections)}`);
+        + (!o.loaded ? '<p class="none">Opening…</p>' : o.failed ? `<p class="bad">That note could not be opened (${esc(o.failed)}).</p>` : `${lastAt(o.location)}${o.pic ? `<img class="nvpic" data-ovnote="${esc(PICFILE.test(o.path) ? '' : o.path)}" src="${esc(picUrl(o.pic))}" alt="">` : ''}<div class="nvbody">${o.html || ''}</div>${connectionsHTML(o)}`);
       el.scrollTop = 0;
+      drawConnections();
     }
     const b = $('#nvBtns');
     if (b) {
@@ -468,6 +466,11 @@
   document.addEventListener('click', (e) => {
     const link = e.target.closest('a[data-note]');
     if (link) { e.preventDefault(); openNote(link.dataset.note); return; }
+    // a name in the Connections section, in any of its layouts: `#note=<vault path>`
+    const cx = e.target.closest('.cx a[href^="#note="]');
+    // the site's script has already used a first touch on an unselected row to show its line: not a click to follow
+    if (cx && e.defaultPrevented) return;
+    if (cx) { e.preventDefault(); try { openNote(decodeURIComponent(cx.getAttribute('href').slice(6))); } catch { /* a link no one wrote */ } return; }
     const t = e.target.closest('#find button, #pins button, #handouts button, #noteView button');
     if (!t) return;
     const d = t.dataset;
@@ -520,14 +523,10 @@
 .nvbody a[data-note] { color: var(--lamp); cursor: pointer; }
 .fchip.hl { background: var(--panel); outline: 1px solid var(--lamp); border-radius: 6px; }
 .nvlast { color: var(--muted); font-size: 13px; margin: 4px 0 8px; }
-.nvlast a[data-note], .cx a[data-note] { color: var(--lamp); cursor: pointer; }
-.cx { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
-.cx h3 { font-family: var(--display); margin: 0 0 6px; }
-.cx-tab summary { cursor: pointer; font-weight: 600; margin: 6px 0 2px; }
-.cx-list { list-style: none; padding: 0; margin: 2px 0 6px; }
-.cx-list li { padding: 2px 0; }
-.cx-line { display: block; font-size: 12px; color: var(--muted); margin-left: 1em; }
-.cx-tone { font: 500 11px var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.nvlast a[data-note] { color: var(--lamp); cursor: pointer; }
+/* The site's Connections section (/cx/connections.css) is written for the site's colour names: the run sheet's stand in. */
+#noteView .cx { --text: var(--ink); --text-muted: var(--muted); --accent: var(--lamp); --accent-dim: var(--lamp-soft); --success: var(--ok); --danger: var(--bad);
+  --bg-card: var(--raise); --border: var(--line); --font-body: var(--body); --font-heading: var(--display); margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
 `;
   document.head.appendChild(css);
 

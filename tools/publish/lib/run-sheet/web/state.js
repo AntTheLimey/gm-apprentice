@@ -317,7 +317,12 @@
       if (!text) return;
       s.jots.push({ id: a.id, beat: a.beat || null, spot: a.spot || null, text, at, ...(a.title ? { title: a.title } : {}) });
     },
-    unjot(s, a) { s.jots = s.jots.filter((j) => j.id !== a.jot); },
+    // A jot's id is the id of the action that added it, so the removal marks that action applied: an add replayed after it
+    // (another tab's, re-sent after a crash the removal reached the server first) changes nothing (#1028)
+    unjot(s, a) {
+      s.jots = s.jots.filter((j) => j.id !== a.jot);
+      if (a.jot != null && !(s.applied || []).includes(a.jot)) s.applied = (s.applied || []).concat(a.jot).slice(-APPLIED_KEEP);
+    },
     fire(s, a, at) {
       if (!a.beat) return;
       if (a.on) {

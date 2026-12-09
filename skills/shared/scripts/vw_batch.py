@@ -817,7 +817,9 @@ def run(args: argparse.Namespace) -> int:
     wrote = False
     if args.write and not refused:
         try:
-            written = vw.apply(batch)
+            written = vw.apply(batch, [*([("batch", ["--wrapup"])]
+                                          if args.wrapup else []),
+                                    *[(b.command, b.args) for b in chosen]])
         except vw.RestoreFailed as e:
             print(f"ERROR\t{e}")
             print("# files were left changed: restore them from the list above")

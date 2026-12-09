@@ -1044,3 +1044,61 @@ describe('Hand over and hidden folders (#932 review)', () => {
     assert.ok(!m.showableMaps.includes('Secret Papers/Hidden Map.md'), 'the hidden map is not');
   });
 });
+
+describe('#1025: Touched since the last played session', () => {
+  const log = (dir, notes) => {
+    fs.mkdirSync(path.join(dir, '_meta'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '_meta', 'touched.json'), JSON.stringify({ version: 1, notes }));
+  };
+  const listed = (dir) => readRecord(dir, session()).record.touched;
+  it('lists the entity notes touched from the start of the last played session\'s day, newest first', () => {
+    const dir = open();
+    log(dir, {
+      [npc('Odalys Venn')]: '2026-11-07T09:00:00Z',
+      [loc('Dock Row')]: '2026-11-06T00:00:00Z',
+      [npc('Sister Imry')]: '2026-11-05T23:59:59Z',
+      [loc('Marrow Market')]: '2026-11-20T18:30:00Z',
+    });
+    const t = listed(dir);
+    assert.strictEqual(t.since, 'Session 14');
+    assert.deepStrictEqual(t.notes.map((n) => n.note), [loc('Marrow Market'), npc('Odalys Venn'), loc('Dock Row')]);
+  });
+  it('skips a PC, a note that is gone and anything that is no entity note', () => {
+    const dir = open();
+    log(dir, {
+      'Characters/PCs/Pell Rowan.md': '2026-11-08T09:00:00Z',
+      [npc('Nobody Here')]: '2026-11-08T09:00:00Z',
+      [S14]: '2026-11-08T09:00:00Z',
+      [npc('Odalys Venn')]: '2026-11-08T09:00:00Z',
+    });
+    assert.deepStrictEqual(listed(dir).notes.map((n) => n.note), [npc('Odalys Venn')]);
+  });
+  it('is empty with no log, a corrupt log or nothing since; a listed note is named', () => {
+    const dir = open();
+    assert.deepStrictEqual(listed(dir).notes, []);
+    fs.mkdirSync(path.join(dir, '_meta'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '_meta', 'touched.json'), '{not json');
+    assert.deepStrictEqual(listed(dir).notes, []);
+    log(dir, { [npc('Odalys Venn')]: '2026-10-01T00:00:00Z' });
+    assert.deepStrictEqual(listed(dir).notes, []);
+    log(dir, { [npc('Odalys Venn')]: '2026-11-08T00:00:00Z' });
+    assert.strictEqual(readRecord(dir, session()).record.names[npc('Odalys Venn')], 'Odalys Venn');
+  });
+  it('a note touched between the play day and a later wrap-up still lists (prep made before the wrap-up)', () => {
+    const dir = open();
+    log(dir, { [npc('Sister Imry')]: '2026-11-06T09:00:00Z', [npc('Odalys Venn')]: '2026-11-12T09:00:00Z' });
+    assert.deepStrictEqual(listed(dir).notes.map((n) => n.note), [npc('Odalys Venn'), npc('Sister Imry')]);
+  });
+  it('a played session whose Wrap-Up is deferred is the cutoff, not the last wrapped-up one', () => {
+    const dir = open();
+    put(dir, S15, '---\ntype: session\nsession_number: 15\nchapter: "[[Chapter 3]]"\nstatus: played\nplay_date: "2026-11-13"\n---\n\n# Session 15 - Next\n');
+    fs.mkdirSync(path.join(dir, '_meta'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '_meta', 'touched.json'), JSON.stringify({ version: 1, notes: {
+      [npc('Sister Imry')]: '2026-11-10T09:00:00Z', // before Session 15 was played
+      [npc('Odalys Venn')]: '2026-11-14T09:00:00Z',
+    } }));
+    const m = readRecord(dir, session({ number: 16, title: 'Session 16' })).record.touched;
+    assert.strictEqual(m.since, 'Session 15');
+    assert.deepStrictEqual(m.notes.map((n) => n.note), [npc('Odalys Venn')]);
+  });
+});

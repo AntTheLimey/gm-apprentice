@@ -5,7 +5,8 @@
 //   session's wrap-up": the record's cards, one per line of its Unresolved Threads, NPCs Needing Follow-Up and
 //   Player-Stated Intentions (read-record.js: never merged, a line saying there is nothing never a card), ranked by
 //   nearness to where the crew stands now (record-rank.js, live positions: they re-rank as the PCs move), each with
-//   "+ Make it a scene". "Open threads in the vault": the vault's thread lists, less any thread a card already shows.
+//   "+ Make it a scene". Above them, when the touched log has any (#1025): "Touched since Session N", the entity
+//   notes the GM made or edited since that session's day, newest first, each opening its note. "Open threads in the vault": the vault's thread lists, less any thread a card already shows.
 // - A Plan session: the section is one line ("Threads · 14 · 3 quiet") that opens to the Plan's Active Threads, then the
 //   shared list, each PC's, dormant folded.
 // - Close / Park / Wake on each thread (never on a card): one click, never required; the thread moves to its new group
@@ -167,6 +168,13 @@
     const named = (c.named || []).map((p) => `<a class="lk" data-note="${esc(p)}">${esc(P.nameOf(p))}</a>`).join(' · ');
     return `<div class="thcard" data-card="${esc(c.id)}" data-near="${near}">${c.led ? '' : `<b class="thct">${esc(c.title)}</b> `}<span class="thline">${it.mdHtml || esc(it.md)}</span>${named ? `<p class="thwho">${named}</p>` : ''}<div class="thcf"><span class="thm">${esc(it.source)}</span><button type="button" class="thb mk" data-thcard="${esc(c.id)}" title="A scene made at the table for this line, with its place and people">+ Make it a scene</button></div></div>`;
   }
+  // #1025: the entity notes the GM made or edited since the last played session, newest first, each opening in the
+  // Reference Panel as any note link does; nothing when none qualifies.
+  function touchedHtml() {
+    const t = (REC() || {}).touched;
+    if (!t || !(t.notes || []).length) return '';
+    return `<h3 class="thpart" data-thpart="touched">Touched since ${esc(t.since || 'last session')}</h3><ul class="thl thtouched">${t.notes.map((n) => `<li class="thr" data-touched="${esc(n.note)}"><a class="lk" data-note="${esc(n.note)}">${esc(P.nameOf(n.note))}</a></li>`).join('')}</ul>`;
+  }
   // Why the vault's thread lists could not be read, in a few words (`why` is the server's: no reader beside the tool, a
   // read that took too long, the reader's own error line).
   const whyWords = (why) => (why === 'no-cmd' ? 'this copy of the run sheet has no thread reader beside it' : why || 'no answer');
@@ -207,9 +215,10 @@
       let cards = [];
       let why = '';
       try { cards = rankedCards(); } catch (e) { why = (e && e.message) || 'no answer'; }
-      if (why) return `<h3 class="thpart" data-thpart="wrapup">From last session's wrap-up</h3><p class="none thwhy" data-thwhy="wrapup">Last session's wrap-up threads couldn't be read: ${esc(why)}.</p><h3 class="thpart thsep" data-thpart="vault">Open threads in the vault</h3>${listsHtml(null)}`;
-      const head = cards.length ? `<h3 class="thpart" data-thpart="wrapup">From last session's wrap-up</h3>${cards.map(cardRow).join('')}` : '';
-      return `${head}<h3 class="thpart${cards.length ? ' thsep' : ''}" data-thpart="vault">Open threads in the vault</h3>${listsHtml(cards.map((x) => x.c))}`;
+      const touched = touchedHtml();
+      if (why) return `${touched}<h3 class="thpart${touched ? ' thsep' : ''}" data-thpart="wrapup">From last session's wrap-up</h3><p class="none thwhy" data-thwhy="wrapup">Last session's wrap-up threads couldn't be read: ${esc(why)}.</p><h3 class="thpart thsep" data-thpart="vault">Open threads in the vault</h3>${listsHtml(null)}`;
+      const head = touched + (cards.length ? `<h3 class="thpart${touched ? ' thsep' : ''}" data-thpart="wrapup">From last session's wrap-up</h3>${cards.map(cardRow).join('')}` : '');
+      return `${head}<h3 class="thpart${head ? ' thsep' : ''}" data-thpart="vault">Open threads in the vault</h3>${listsHtml(cards.map((x) => x.c))}`;
     }
     const plan = M().threadsHtml ? `<h3 class="thpart" data-thpart="plan">The Plan's Active Threads</h3><div class="thplan">${M().threadsHtml}</div>` : '';
     return `${plan}<h3 class="thpart${plan ? ' thsep' : ''}" data-thpart="vault">Open threads in the vault</h3>${listsHtml(null)}`;

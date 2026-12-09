@@ -609,7 +609,7 @@ def _table_file(args: list[str]) -> int:
             with contextlib.redirect_stdout(out):
                 code = vw_batch.run(argparse.Namespace(
                     vault=Path(opts.vault), file=[str(file)], write=True,
-                    skip=None, only=None))
+                    skip=None, only=None, wrapup=None))
         return code, out.getvalue().splitlines()
 
     title = " ".join(opts.title.split())

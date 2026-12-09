@@ -15,6 +15,7 @@ const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
+const SP = require('./helpers/stage-page');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
 const { copyRecordFixture } = require('./helpers/record-fixture');
 const RS = require('../lib/run-sheet/web/state');
@@ -807,6 +808,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await page.waitFor(`!!document.querySelector(${q(landing)})`);
       assert.ok(await page.evaluate(`document.querySelector(${q(landing)}).classList.contains('on')`), 'the place is behind by default, outlined');
       assert.strictEqual((await page.evaluate(PROBE)).details.behind, 'Locations/The Landing.md');
+      await SP.settleOn(page, '#backQ');
       await tap(page, '#backQ');
       await page.type('fog');
       await page.waitFor('!!document.getElementById("dFound")');
@@ -837,6 +839,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await open(page, run);
       await choose(page, sc.key);
       await page.waitFor('!!document.getElementById("backQ")');
+      await SP.settleOn(page, '#backQ');
       await tap(page, '#backQ');
       await page.type('lamp');
       await page.waitFor(`!!document.querySelector('#dFound [data-back="Locations/The Lamp Room.md"]')`);
@@ -1165,6 +1168,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await withPage({}, async (page) => {
         await open(page, run);
         await choose(page, sc.key);
+        await SP.settleOn(page, '#backQ');
         await tap(page, '#backQ');
         await page.type('fog');
         await page.waitFor('!!document.getElementById("dFound")');
@@ -1208,6 +1212,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await withPage({}, async (page) => {
         await open(page, run);
         await choose(page, sc.key);
+        await SP.settleOn(page, '#backQ');
         await tap(page, '#backQ');
         await page.type('lamp keeper');
         // the results for the whole name: a search that answers for the first letters draws its own results first
