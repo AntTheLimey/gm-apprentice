@@ -62,6 +62,29 @@ describe('the run sheet draws a note\'s Connections with the site\'s renderer (#
     assert.match(html, /<span class="cx-line">GM-only: Pays him in secret\.<\/span>/, 'and in the plain list too');
   });
 
+  it('a private tie and a public one to the same note merge without the private tone or a hidden mark (reciprocal)', async () => {
+    const vault = copyFixture('run-sheet-app');
+    made.push(vault);
+    const put = (rel, tie) => { const f = path.join(vault, rel); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, `---\n${tie}`)); };
+    put(ASH, 'relationships:\n  - target: "[[Lucan Grey]]"\n    type: knows\n    tone: hostile\n    gm_only: true\n');
+    put('Characters/NPCs/Lucan Grey.md', 'relationships:\n  - target: "[[Brother Ash]]"\n    type: knows\n');
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: [], deps: { delayMs: 20, log: () => {} } });
+    const port = await listenLocal(t.server, 0);
+    servers.push(t);
+    const note = async (rel) => (await (await fetch(`http://127.0.0.1:${port}/api/note?path=${encodeURIComponent(rel)}`)).json());
+    const itemOf = (n, title) => n.connections.tabs.flatMap((x) => x.groups.flatMap((g) => g.items)).find((it) => it.title === title);
+    const ash = await note(ASH);
+    const lucan = itemOf(ash, 'Lucan Grey');
+    assert.ok(lucan, 'the tie shows');
+    assert.strictEqual(lucan.tone, null, 'the private tie\'s hostile tone is not taken by a shown tie');
+    assert.ok(!lucan.gmOnly, 'it is a tie the site shows, so not marked whole');
+    // and the other way round: Lucan sees Ash through his own public tie, plus Ash's private one
+    const back = await note('Characters/NPCs/Lucan Grey.md');
+    assert.strictEqual(itemOf(back, 'Brother Ash').tone, null);
+    assert.doesNotMatch(ash.connectionsHtml + back.connectionsHtml, /cx-hostile|>hostile</, 'no hostile tone drawn from a private tie');
+  });
+
   it('the site\'s own script and its stylesheet block are served as they are', async () => {
     const vault = copyFixture('run-sheet-app');
     made.push(vault);

@@ -507,7 +507,53 @@
     parseColour: parseColour, groundOf: groundOf, contrast: contrast, ink: ink, inks: inks, readable: readable
   };
 
+  // The sections drawn on this page. What the whole page tells them (the colour scheme or theme changing, the window
+  // scrolling, and its resizing where ResizeObserver is missing) is listened for once, whatever number of sections
+  // are drawn; a section that has left the page is dropped (and its size observer disconnected) at the next word.
+  var live = [];
+  var hookedWin = null;   // the window the page-wide listeners are on (one, on a page)
+  function each(doc, fn) {
+    live = live.filter(function (h) {
+      if (typeof doc.contains !== 'function' || doc.contains(h.section)) return true;
+      if (h.stop) h.stop();
+      return false;
+    });
+    live.slice().forEach(function (h) { try { fn(h); } catch (e) { /* the others still hear it */ } });
+  }
+  function hookPage(doc, win) {
+    if (hookedWin === win) return;
+    hookedWin = win;
+    var paintAll = function () { each(doc, function (h) { h.paint(); }); };
+    if (typeof win.MutationObserver === 'function' && doc.documentElement) {
+      new win.MutationObserver(paintAll).observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+    }
+    if (typeof win.matchMedia === 'function') {
+      var scheme = win.matchMedia('(prefers-color-scheme: dark)');
+      if (scheme && scheme.addEventListener) scheme.addEventListener('change', paintAll);
+    }
+    if (typeof win.ResizeObserver !== 'function') {
+      var timer = 0;
+      win.addEventListener('resize', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () { each(doc, function (h) { h.refresh(); }); }, 120);
+      });
+    }
+    // Scrolling moves the chosen name against the window's bottom, where the line may float.
+    var placing = false;
+    if (typeof win.addEventListener === 'function') {
+      win.addEventListener('scroll', function () {
+        if (placing || typeof win.requestAnimationFrame !== 'function') return;
+        placing = true;
+        win.requestAnimationFrame(function () {
+          placing = false;
+          each(doc, function (h) { h.place(); });
+        });
+      }, { passive: true });
+    }
+  }
+
   function init(doc, win) {
+    each(doc, function () {});   // sections that have left the page are let go
     var sections = doc.querySelectorAll ? doc.querySelectorAll('section.cx') : [];
     for (var n = 0; n < sections.length; n++) {
       try { enhance(doc, win, sections[n], n); } catch (e) { undo(sections[n]); }
@@ -523,6 +569,7 @@
   }
 
   function enhance(doc, win, section, n) {
+    if (section.classList.contains('cx-live')) return;   // drawn already: init may be asked again
     var island = section.querySelector('script.cx-data');
     if (!island) return;
     var data;
@@ -1130,13 +1177,10 @@
     paint();
     section.classList.add('cx-live');
     // The light and dark switch, and a change of the reader's own scheme, change the palette.
-    if (typeof win.MutationObserver === 'function' && doc.documentElement) {
-      new win.MutationObserver(paint).observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
-    }
-    if (typeof win.matchMedia === 'function') {
-      var scheme = win.matchMedia('(prefers-color-scheme: dark)');
-      if (scheme && scheme.addEventListener) scheme.addEventListener('change', paint);
-    }
+    // (one observer and one listener for the whole page, in `live`: a section that has left the page is let go there)
+    var hooks = { section: section, paint: paint, place: function () { var entry = entries[current]; if (entry && entry.place) entry.place(); }, refresh: refresh, stop: null };
+    live.push(hooks);
+    hookPage(doc, win);
     // A font that arrives after the first drawing changes what every text measures.
     if (doc.fonts && doc.fonts.ready && typeof doc.fonts.ready.then === 'function') {
       doc.fonts.ready.then(function () {
@@ -1161,29 +1205,15 @@
         else refresh();
       });
       observer.observe(app);
-    } else {
-      var timer = 0;
-      win.addEventListener('resize', function () {
-        clearTimeout(timer);
-        timer = setTimeout(refresh, 120);
-      });
-    }
-    // Scrolling moves the chosen name against the window's bottom, where the line may float.
-    var placing = false;
-    if (typeof win.addEventListener === 'function') {
-      win.addEventListener('scroll', function () {
-        if (placing || typeof win.requestAnimationFrame !== 'function') return;
-        placing = true;
-        win.requestAnimationFrame(function () {
-          placing = false;
-          var entry = entries[current];
-          if (entry && entry.place) entry.place();
-        });
-      }, { passive: true });
+      hooks.stop = function () { observer.disconnect(); };
     }
     show(0, false);
   }
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  if (typeof document !== 'undefined' && typeof window !== 'undefined') init(document, window);
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    // The page script draws what is on the page now; a page that adds a section later (the run sheet's note panel) asks again.
+    window.GmConnections = { init: function () { init(document, window); } };
+    init(document, window);
+  }
 })();
