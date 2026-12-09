@@ -144,6 +144,18 @@ describe('model.scenes', () => {
     assert.strictEqual(m.scenes.find((s) => s.hub === hub.key && s.place === CHAPEL).pictureOff, true);
   });
 
+  it('a hub place that took its picture back (no_picture: false) shows its own place, not the hub\'s backdrop (#1041)', () => {
+    const dir = hubVault();
+    const note = path.join(dir, `${SCENES}/Dawn Camp.md`);
+    write(dir, `${SCENES}/Dawn Camp.md`, readText(note).replace('    backdrop: "[[gatehouse.png]]"', '    backdrop: ""\n    no_picture: false'));
+    const m = sheet(dir);
+    const hub = m.beats.find((b) => b.title.startsWith('Dawn Camp'));
+    const house = m.scenes.find((s) => s.hub === hub.key && s.place === GATE_HOUSE);
+    assert.strictEqual(house.pictureOff, false);
+    assert.strictEqual(house.backdrop, '', 'as in play, where Back to the place shows the place\'s own picture');
+    assert.strictEqual(m.scenes.find((s) => s.hub === hub.key && s.place === CHAPEL).backdrop, 'dawn.png', 'the other places still inherit');
+  });
+
   it('a carried-over scene marked no_picture reads off; one without the mark is as it was (#1041)', () => {
     const dir = copy();
     write(dir, `${SCENES}/Quiet.md`, '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nbackdrop: "[[dawn.png]]"\nno_picture: true\n---\n\nQuiet.\n');

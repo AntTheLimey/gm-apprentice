@@ -1013,7 +1013,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
             things: uniqBy([...base.things, ...block.things], (x) => x),
             maps: uniqBy([...base.maps, ...block.maps], (x) => x),
             handouts: uniqBy([...base.handouts, ...block.handouts, ...(b.handouts || []), ...rows], (x) => x),
-            backdrop: pictureOff ? '' : block.backdrop || base.backdrop,
+            // a place that took its picture back (its own `no_picture: false`) shows its own place, as in play, not the hub's backdrop
+            backdrop: pictureOff ? '' : block.backdrop || (block.noPicture === false ? '' : base.backdrop),
             pictureOff,
             sceneNote: b.sceneNote || null,
             // a scene made at the table and now in the Plan is already a note: the Stage updates it, never makes it again

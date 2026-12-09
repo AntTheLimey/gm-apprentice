@@ -287,10 +287,14 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     const picture = sc.pictureOff === true ? 'no picture' : m && m.pictureOff ? 'picture back' : '';
     if (sc.made !== 'table') {
       // only the picture choice changed: the note already holds everything else
-      const where = typeof (sc.place || m.place) === 'string' && (sc.place || m.place) ? (sc.place || m.place) : '';
+      // a hub spot with no Place note is named by its own name (what `--place` takes for a place that is no note), so the
+      // save never lands as the scene-wide mark
+      const where = typeof (sc.place || m.place) === 'string' && (sc.place || m.place) ? (sc.place || m.place) : (at ? one(sc.name) || one(m.name) : '');
       parts.push(`already a note, update it${at}: ${one(m.sceneNote)}`);
       if (at && where) parts.push(`place: ${/\.md$/i.test(where) ? link(where) : one(where)}`);
       parts.push(picture);
+      // a picture chosen after the marker: saved with it, so the choice is not lost
+      if (picture === 'picture back' && typeof sc.backdrop === 'string' && sc.backdrop) parts.push(`backdrop: ${one(sc.backdrop)}`);
       return `${one(sc.name) || one(m.name) || '(unnamed scene)'}; ${parts.join('; ')}`;
     }
     if (typeof sc.savedTo === 'string' && sc.savedTo) parts.push(`already a note, update it${at}: ${one(sc.savedTo)}`);

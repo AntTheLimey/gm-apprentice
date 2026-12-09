@@ -256,7 +256,8 @@ class ScenePackage(unittest.TestCase):
         # run again: nothing left to do
         code, out = self.run_cmd({}, "--no-picture", "--write")
         self.assertIn("SKIP", out)
-        self.assertEqual(text.count("no_picture"), 1)
+        self.assertEqual(self.text(), text)
+        self.assertEqual(self.text().count("no_picture"), 1)
 
     def test_no_picture_on_a_note_with_no_backdrop_still_writes_the_marker(self):
         code, out = self.run_cmd({}, "--no-picture", "--write")
