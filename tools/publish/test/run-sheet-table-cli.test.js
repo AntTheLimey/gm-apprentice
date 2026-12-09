@@ -498,7 +498,8 @@ describe('gm-publish table: one server per session (third review L4)', () => {
     fs.writeFileSync(path.join(dir, 'chapter-1--session-02-the-test.lock'), JSON.stringify({ pid: 999999, port: 4322 }));
     const a = await start({ vault }, { hello: async () => null });
     assert.strictEqual(typeof a.h, 'object', a.errs.join('\n'));
-    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'chapter-1--session-02-the-test.lock'), 'utf8')), { pid: process.pid, port: a.port });
+    // an unclean start keeps the rev it starts at in the lock, so a second unclean start begins above it (#1028)
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'chapter-1--session-02-the-test.lock'), 'utf8')), { pid: process.pid, port: a.port, rev: 1000 });
     assert.ok(a.h.app.store.unclean);
   });
 

@@ -368,6 +368,27 @@ describe('run sheet state store', () => {
       await a.close();
     });
 
+    // #1028: both restarts read the same saved rev, so the second must start above every rev the first handed out
+    it('two unclean restarts in a row from the same saved state never hand out a rev again', async () => {
+      const dir = tmp();
+      const a = mk(dir);
+      a.put({ stateId: ID, base: 0, state: S() });
+      a.flushNow();
+      // killed: the lock stays. The first restart hands out revs a tab sees, then is killed before it saves
+      const b = createStore({ file: fileIn(dir), stateId: ID, delayMs: 600000, held: () => false });
+      assert.strictEqual(b.load().rev, 1 + REV_GAP);
+      const seen = b.put({ stateId: ID, base: 1 + REV_GAP, state: S() }).rev;
+      const c = createStore({ file: fileIn(dir), stateId: ID, held: () => false });
+      c.load();
+      assert.strictEqual(c.unclean, true);
+      assert.ok(c.get().rev > seen, `the second restart starts at ${c.get().rev}, above ${seen}`);
+      await c.close();
+      assert.ok(!fs.existsSync(lockOf(dir)), 'a clean close still removes the lock');
+      const d = createStore({ file: fileIn(dir), stateId: ID });
+      assert.strictEqual(d.load().rev, c.get().rev, 'and a clean restart after it keeps rev as it was');
+      await d.close();
+    });
+
     it('a lock that cannot be written stops the load (CodeRabbit 818)', () => {
       const dir = tmp();
       const noLock = { ...fs, writeFileSync: (f, ...rest) => { if (String(f).endsWith('.lock')) { const e = new Error('denied'); e.code = 'EACCES'; throw e; } return fs.writeFileSync(f, ...rest); } };
