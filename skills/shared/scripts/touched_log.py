@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """touched_log.py: which entity notes the GM made or edited, `_meta/touched.json`.
 
-    {"version": 1, "notes": {"<vault-relative path>.md": "<UTC ISO time>"}}
+    {"version": 1, "wrapup_at": "<UTC ISO time>",
+     "notes": {"<vault-relative path>.md": "<UTC ISO time>"}}
+
+`wrapup_at` (latest wins) is when the last wrap-up write happened: the run
+sheet counts only notes touched after it, so prep made before play, or fixes
+made in the wrap-up, never read as what is coming.
 
 One entry per note, the latest time wins. The run sheet reads it on a night
 with no Plan: the people and places the GM touched since the last session
@@ -19,6 +24,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
+from typing import Any
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -33,9 +39,9 @@ KEEP_DAYS = 90
 # session used, which says what happened, not what is coming.
 WRAPUP_COMMANDS = frozenset({"wrapup-new", "wrapup-add", "wrapup-settle",
                              "scene-played", "scene-paused"})
-# The entity types a GM prepares from: every type folder's, a PC apart.
-ENTITY_TYPES: frozenset[str] = frozenset().union(
-    *schema_rules.TYPE_FOLDERS.values()) - {"pc"}
+# The entity types a GM prepares from: the notes the run sheet names (every
+# type folder's, and the prop's), a PC apart.
+ENTITY_TYPES: frozenset[str] = schema_rules.NAMED_TYPES
 
 
 def skip_batch(commands: Iterable[tuple[str, list[str]]]) -> bool:
@@ -51,15 +57,38 @@ def _stamp(when: datetime) -> str:
     return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def read(vault: Path) -> dict[str, str]:
-    """The log's notes, or {} for a missing, corrupt or odd-shaped file."""
+def _load(vault: Path) -> dict[str, Any]:
     try:
         data = json.loads((vault / TOUCHED_FILE).read_text(encoding="utf-8"))
-        notes = data["notes"]
-        return {k: v for k, v in notes.items()
-                if isinstance(k, str) and isinstance(v, str)}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
         return {}
+
+
+def read(vault: Path) -> dict[str, str]:
+    """The log's notes, or {} for a missing, corrupt or odd-shaped file."""
+    notes = _load(vault).get("notes")
+    if not isinstance(notes, dict):
+        return {}
+    return {k: v for k, v in notes.items()
+            if isinstance(k, str) and isinstance(v, str)}
+
+
+def _save(vault: Path, notes: dict[str, str], wrapup_at: object) -> None:
+    body: dict[str, object] = {"version": 1}
+    if isinstance(wrapup_at, str):
+        body["wrapup_at"] = wrapup_at
+    body["notes"] = dict(sorted(notes.items()))
+    write_text_atomic(vault / TOUCHED_FILE, json.dumps(
+        body, indent=1, ensure_ascii=False) + "\n")
+
+
+def record_wrapup(vault: Path, now: datetime | None = None) -> None:
+    """A wrap-up wrote: note the time (latest wins). Never raises."""
+    try:
+        _save(vault, read(vault), _stamp(now or datetime.now(timezone.utc)))
+    except (OSError, StepFailed, ValueError):
+        pass
 
 
 def record(vault: Path, texts: dict[str, str], changed: Iterable[str],
@@ -81,9 +110,7 @@ def record(vault: Path, texts: dict[str, str], changed: Iterable[str],
                  if at >= cutoff and (vault / rel).is_file()}
         for rel in hit:
             notes[rel] = _stamp(when)
-        text = json.dumps({"version": 1, "notes": dict(sorted(notes.items()))},
-                          indent=1, ensure_ascii=False) + "\n"
-        write_text_atomic(vault / TOUCHED_FILE, text)
+        _save(vault, notes, _load(vault).get("wrapup_at"))
         return hit
     except (OSError, StepFailed, ValueError):
         return []

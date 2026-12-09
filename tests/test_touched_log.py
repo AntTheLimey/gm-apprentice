@@ -63,14 +63,45 @@ class TouchedLogTests(unittest.TestCase):
         code, out = batch(vault, WHOLE, "--write")
         self.assertEqual(code, 0, out)
         self.assertTrue((vault / BOLA).exists())
-        self.assertFalse((vault / LOG).exists())
+        self.assertEqual(notes(vault), {})
 
-    def test_a_story_fed_from_a_wrapup_records_nothing(self):
+    def test_blocks_fed_from_a_wrapup_count_as_wrapup(self):
+        for cmd, args in (("story", ["--wrapup", "W"]),
+                          ("threads", ["--wrapup=W"]),
+                          ("names", ["--wrapup", "W"]),
+                          ("scene-played", [])):
+            self.assertTrue(touched_log.skip_batch([(cmd, args)]), cmd)
+        self.assertFalse(touched_log.skip_batch([("section", ["N", "H"])]))
+
+    def test_a_batch_with_wrapup_records_no_notes_and_sets_wrapup_at(self):
         vault = self.vault()
-        text = (f'=== wrapup-new --session "{INDEX_REL}"\n'
-                f'=== story --wrapup "{WRAP_REL}"\n')
-        batch(vault, text, "--write")
-        self.assertFalse((vault / LOG).exists())
+        code, out = batch(vault, f'=== section {NPC_REL} "Campaign Log" '
+                          f'--append\n{S2}x.\n', "--wrapup", WRAP_REL,
+                          "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("x.", read(vault, NPC_REL))
+        data = json.loads((vault / LOG).read_text(encoding="utf-8"))
+        self.assertEqual(data["notes"], {})
+        self.assertRegex(data["wrapup_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+
+    def test_a_wrapup_batch_sets_wrapup_at_and_later_edits_keep_it(self):
+        vault = self.vault()
+        batch(vault, WHOLE, "--write")
+        at = json.loads((vault / LOG).read_text(encoding="utf-8"))["wrapup_at"]
+        batch(vault, f'=== section {NPC_REL} "Campaign Log" --append\n'
+              f'{S2}x.\n', "--write")
+        data = json.loads((vault / LOG).read_text(encoding="utf-8"))
+        self.assertEqual(data["wrapup_at"], at)
+        self.assertEqual(list(data["notes"]), [NPC_REL])
+
+    def test_a_prop_is_recorded(self):
+        vault = self.vault(**{"Chapters/Lyon/Lyon.md":
+                              '---\ntype: chapter\ntitle: "Lyon"\n---\n'})
+        code, out = run(vault, "prop-new", "--chapter", "Lyon", "--title",
+                        "Invitation", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(list(notes(vault)),
+                         ["Chapters/Lyon/Props/Invitation.md"])
 
     def test_latest_wins_and_one_entry_per_note(self):
         vault = self.vault()

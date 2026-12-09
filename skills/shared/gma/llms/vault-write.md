@@ -796,6 +796,7 @@ relationships, pc-body and wrapup checks on what it wrote.
 |---|---|---|
 | `<file>` |  | the batch file(s), read in order as one batch; - for stdin |
 | `--write` |  | write it (default: preview) |
+| `--wrapup` | `WRAPUP` | this batch belongs to that Wrap-Up (a fix after the wrap-up, a small second batch): its notes are not logged as touched for the next night's prep |
 | `--skip` | `N,M` | leave these blocks out, for later |
 | `--only` | `N,M` | write only these blocks |
 <!-- END GENERATED -->
