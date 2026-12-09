@@ -31,8 +31,10 @@ row, never asked, and so does any outcome that turns on what the
 players do; bookkeeping (a die result, a sheet number, a date no
 scene turns on) takes its default where it applies, listed in your
 reply, never noted in the Plan — but a value missing from an entity or
-PC sheet is never defaulted onto it: it goes to `## Open Questions`
-as a `**Missing:**` item for the GM; craft
+PC sheet that a planned scene turns on is never defaulted onto it: it
+goes to `## Open Questions` as a `**Missing:**` item for the GM. A
+PC's running figures (HP, wounds, SAN, Luck, MP, FP, conditions) are
+the players' own: never asked, listed or noted as missing; craft
 and cosmetics (fonts, prop layout, filenames, formatting) are decided
 silently. Test: would a different answer change a scene this session?
 When the GM asks what an item on your list is or why you need it,
@@ -395,9 +397,10 @@ Apply fixes in place; there is no audit-notes report.
   under `## Gaps & Actions` naming the foe. No question to the GM.
 - Unresolved calls — plot questions the GM deferred or you couldn't
   ground — each with 2–3 seeds, sorted per Stance. "Does Sophia know
-  what her husband has become?" is a plot question; "Georgiana's
-  post-Vienna SAN is unrecorded" is an unrecorded sheet value — an
-  Open Question for the GM, never a guessed number.
+  what her husband has become?" is a plot question; "the Count's POW
+  is unrecorded" (for an opposed roll a planned scene turns on) is an
+  unrecorded sheet value — an Open Question for the GM, never a
+  guessed number. A PC's HP or SAN is never one (Stance).
 
 → `## Gaps & Actions` and `## Open Questions`
 

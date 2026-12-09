@@ -95,7 +95,8 @@ async function sheetUp(page, run) {
   return settled(page);
 }
 // The dialog open, its calculator drawn (a typed skill with no level draws none: `drawn: false`).
-const dialogUp = (page, { drawn = true } = {}) => until(page, `p.tohit && p.tohit.open && ${drawn ? 'p.tohit.roll !== null' : 'true'}`);
+// open at once on "Loading…"; its source is set when the list of PCs comes (#1051)
+const dialogUp = (page, { drawn = true } = {}) => until(page, `p.tohit && p.tohit.open && p.tohit.from !== null && ${drawn ? 'p.tohit.roll !== null' : 'true'}`);
 const rollIs = (page, n) => until(page, `p.tohit && p.tohit.open && p.tohit.roll === ${q(String(n))}`);
 // A typed skill: "a typed skill" chosen in Start from, then the level typed (inserted, as a hand types it).
 async function typedSkill(page, level) {

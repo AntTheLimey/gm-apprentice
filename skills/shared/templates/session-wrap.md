@@ -62,7 +62,8 @@ section when the Play Notes already carry a scene list.}
 - **Relationships:** {shifted NPC ties}
 - **Advancement:** {XP/points recorded on the sheet this session
   (unspent total); if none is recorded, say so and leave it for the GM}
-- **Resources:** {money, gear, condition changes}
+- **Resources:** {money, gear; never HP, SAN or other figures, which
+  the players keep}
 
 ### What Carries Forward
 

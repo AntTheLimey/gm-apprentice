@@ -35,10 +35,20 @@ const lockFileOf = (file) => `${file.replace(/\.json$/i, '')}.lock`;
 
 // The lock beside `file`: null for none, `{ broken: true }` for one that does not read, else
 // `{ pid, port, ageMs }` (port null before the server listens).
-function readLock(file, { fs = nodeFs, nowMs = Date.now } = {}) {
+function readLock(file, opts = {}) {
+  const read = readLockText(file, opts);
+  return read && read.lock;
+}
+
+// readLock's answer with the text it was read from (`{ lock, text }`, text null when it did not read), or null for none.
+function readLockText(file, { fs = nodeFs, nowMs = Date.now } = {}) {
   const lf = lockFileOf(file);
   let text;
-  try { text = fs.readFileSync(lf, 'utf8'); } catch (err) { return err.code === 'ENOENT' ? null : { broken: true }; }
+  try { text = fs.readFileSync(lf, 'utf8'); } catch (err) { return err.code === 'ENOENT' ? null : { lock: { broken: true }, text: null }; }
+  return { lock: lockOfText(lf, text, { fs, nowMs }), text };
+}
+
+function lockOfText(lf, text, { fs, nowMs }) {
   let held = null;
   try { held = JSON.parse(text); } catch { held = null; }
   if (!held || typeof held !== 'object' || Array.isArray(held)) return { broken: true };
@@ -188,11 +198,29 @@ function createStore({
   // Takes the lock; null when there was none, else the lock its server had left behind (an unclean end). The
   // lock is created exclusively, so of two starts at once only one gets it. A lock that cannot be
   // written stops the start: another start would have no owner to check.
+  // Moves the stale lock aside, then checks the one moved is still the one read: another start may have
+  // taken it over between, and its lock is put back (#1049). Two starts on one stale lock: one runs.
+  function takeOver(seen) {
+    const aside = `${lockFile}.stale-${pid}-${Math.random().toString(36).slice(2)}`;
+    try { fs.renameSync(lockFile, aside); } catch (err) {
+      if (err.code === 'ENOENT') return; // gone already: the exclusive create below decides
+      throw err;
+    }
+    let moved = null;
+    try { moved = fs.readFileSync(aside, 'utf8'); } catch { moved = null; }
+    if (seen === null || moved === seen) { fs.rmSync(aside, { force: true }); return; }
+    // not the lock read: another start's. Back it goes, unless a third start already holds the name
+    try { fs.linkSync(aside, lockFile); } catch (err) { if (err.code !== 'EEXIST') throw err; }
+    fs.rmSync(aside, { force: true });
+    throw lockedError(readLock(file, { fs, nowMs }) || { pid: null, port: null });
+  }
+
   function takeLock() {
-    const lock = readLock(file, { fs, nowMs });
+    const read = readLockText(file, { fs, nowMs });
+    const lock = read && read.lock;
     if (lock && !lock.broken && held(lock)) throw lockedError(lock);
     fs.mkdirSync(dir, { recursive: true });
-    if (lock) fs.rmSync(lockFile, { force: true });
+    if (lock) takeOver(read.text);
     // the last start's rev stays in the lock until this start has written its own: a kill between keeps it (CodeRabbit, #1050)
     if (lock && Number.isInteger(lock.rev)) startRev = lock.rev;
     try {

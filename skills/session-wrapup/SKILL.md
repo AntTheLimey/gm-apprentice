@@ -247,7 +247,9 @@ template's labels (omit empty ones), under `### PC Carry-Forward`:
 send that heading with its parts, in a `wrapup-add` block of its own
 or before any `##`. Focus on player intent — stated plans, unfinished actions,
 shifted NPC ties, exclusive information — grounded in observable
-behaviour, not generated emotional analysis.
+behaviour, not generated emotional analysis. No PC figure (HP, wounds,
+SAN, Luck, pools, conditions) and no note that one is unrecorded:
+those are the players' own (step 3c.4).
 
 ### 3b. Character Story Entries
 

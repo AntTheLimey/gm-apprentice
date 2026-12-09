@@ -9,6 +9,15 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.13.7] - 2026-12-09
+
+### Fixed
+
+- Prep and wrap-up no longer ask for, list as Missing, or note as unrecorded a PC's HP, wounds, SAN, Luck or
+  pools: the players keep those (#1052).
+- Two run sheet launches on one stale lock: only one runs now; the other is refused (#1049).
+- A flaky macOS to-hit test read the dialog's source before it had loaded (#1051).
+
 ## [1.13.6] - 2026-12-09
 
 Publish tool 1.71.5.
