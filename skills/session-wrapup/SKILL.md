@@ -34,8 +34,8 @@ found by heading path; no need to read the note first), and on the
 export path `names` (`references/gmassistant-export.md`). A body line
 that starts `===` is written `\===`. Blocks run in order, so a later
 one may use what an earlier one makes. Step 5b reads the files
-together, in order, as one batch, shows the GM the whole of it once
-and writes it once.
+together, in order, as one batch, checks it once and writes it once:
+the batch saves writing, it is not a review for the GM.
 
 **Session index:** the batch's first block stamps it:
 
@@ -190,8 +190,8 @@ scene up`, are a hint of where things stood, never
 where the session ended: read the play notes for the ending, and ask
 the GM only where nothing says. `Thread moves` are the GM's own clicks
 (Close, Park, Wake): step 5 writes them. `Threads in play tonight` is
-a hint (step 5), never proof that anything happened. Step 5b's review names each
-disagreement with both versions and which won.
+a hint (step 5), never proof that anything happened. The report after
+step 5b's write names each disagreement with both versions and which won.
 Read the PC roster and the session's Plan for planned-vs-actual.
 `gma plan-check <plan> --inventory` gives per-section status and
 word counts but not scene titles — open the plan body for those.
@@ -330,7 +330,7 @@ the narrative. Apply the house rules as you would the book.
    Wound. Wrap-up writes none of them to a PC's note, from the Table
    Log, the Play Notes or anywhere else: no `=== sheet` key for them
    and no figure or `Condition` in the Current Status. Read the PC's note, and list in
-   5b's review, as information, each figure in the Table Log's
+   the report after 5b's write, as information, each figure in the Table Log's
    `Vitals at the end` that differs from the sheet's (`Sela: the Table
    Log has HP 3/12 after the fight; her sheet has 8/12`). Never ask the
    GM about one, and put none on the Keeper Checklist or any other
@@ -339,7 +339,7 @@ the narrative. Apply the house rules as you would the book.
    `Carrying` of whoever got it, from the Play Notes (and an older
    Table Log's `Loot`), in a PC's `=== status` block.
 
-Each PC's refreshed fields show in full in step 5b's review; write
+Each PC's changed fields show in the report after step 5b's write; write
 no receipt into the Wrap-Up — the PC sheet is the record.
 
 ### 4. Update the World
@@ -457,8 +457,8 @@ locations and NPC relationships when creating entities.
   vault copy lacks one — linked from the Wrap-Up (its Memorable Moments
   bullet, or the recap line that tells it).
 
-Every note this step creates or changes shows in step 5b's review:
-no separate receipts, and the Wrap-Up only wiki-links entities.
+Every note this step creates or changes shows in the report after
+step 5b's write: no separate receipts, and the Wrap-Up only wiki-links entities.
 
 ### 4b. Update Campaign Overview
 
@@ -483,7 +483,7 @@ Arc` that still opens "Not yet begun." gets a `=== section
 place of those three words, two sentences from the Handoff (where
 things stand, the live tension), written for the players since the
 section publishes; then the rest of the section exactly as it is.
-5b shows it for the GM's yes.
+The report after 5b's write quotes it.
 
 ### 4c. World Fact Scan
 
@@ -524,7 +524,7 @@ night's notes (else "closed at the table" or "left behind at the
 table"). A line ending `(hidden)` is a hidden thread the tool will not
 touch: a hand edit after step 5b, its hidden markers kept. A row the
 tool refuses (the thread already moved or reworded) comes out of the
-block, and 5b's review says so. Reconcile (step 6) closes and parks the rest. If the
+block, and the report after 5b's write says so. Reconcile (step 6) closes and parks the rest. If the
 notes don't show what the players enjoyed, ask the GM once. Whatever an older vault template copy says:
 Skipped Prep lists every planned scene and clue that didn't fire,
 with what the players still need; Pending Consequences are decisions
@@ -533,18 +533,24 @@ notes show, never awards.
 
 ### 5b. Review and write
 
-Run `vw batch <file1> <file2> ...` (a dry run). Show the GM one review, note by
-note: what each block creates or changes; in full the recap, any
-paused scene's snapshot and each PC's refreshed fields; a line for
-the rest of what goes in; point out any HINT or WARNING row and
-any player-facing section the template lacks. A refusal names every
+Run `vw batch <file1> <file2> ...` (a dry run). The dry run catches
+refusals and errors before anything is written; it is not a review,
+so don't show it to the GM or wait for a yes. A refusal names every
 block at fault: fix those blocks with a small edit to their file and
-run again; never rewrite a whole file. The GM wants changes: edit those
-blocks and show them again. Wants some for later: `--skip N,M` now,
-`--only N,M` when ready; doesn't want one at all: delete it from its
-file. On yes: the same command with `--write`,
-once. It writes every block or none, then runs the frontmatter,
-relationships, pc-body and wrapup checks on the notes it wrote.
+run again; never rewrite a whole file. Stop for the GM only on a
+question that is theirs: a HINT row that needs a choice, records that
+disagree where this skill says the GM picks, a detail a player owns.
+Ask those together, edit the blocks they change, and go on. Blocks
+the GM asked to hold back: `--skip N,M` now, `--only N,M` when ready.
+When the dry run is clean, write at once: the same command with
+`--write`, once. It writes every block or none, then runs the
+frontmatter, relationships, pc-body and wrapup checks on the notes it
+wrote.
+
+Then report what went in, note by note: in full the recap and any
+paused scene's snapshot; each PC's changed fields; a line for the
+rest; any WARNING row and any player-facing section the template
+lacks. A change the GM asks for then is a small second batch.
 
 Fix every ERROR those checks print (a small second batch, or an edit
 for frontmatter). With moments on, also run `gma moments <vault>
