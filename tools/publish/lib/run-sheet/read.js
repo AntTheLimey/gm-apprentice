@@ -994,7 +994,11 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         const hub = spots.length > 1;
         const whoPeople = (b.who || []).map((w) => personOf(w.note, w.name, w.count || 1));
         for (const one of hub ? spots : [spots[0] || null]) {
-          const block = hub ? packageOf(blockFor(one)) : { people: [], hidden: [], shown: [], things: [], maps: [], handouts: [], backdrop: '', noPicture: null };
+          // a one-place beat has no block of its own for the rest, but the place it picked keeps its saved picture setting
+          // (a Plan that links a hub and picks one place still gets that place's `no_picture`, #1041)
+          const noBlock = { people: [], hidden: [], shown: [], things: [], maps: [], handouts: [], backdrop: '', noPicture: null };
+          const chosen = !hub && one ? packageOf(blockFor(one)) : null;
+          const block = hub ? packageOf(blockFor(one)) : chosen ? { ...noBlock, backdrop: chosen.backdrop, noPicture: chosen.noPicture } : noBlock;
           // the place's own mark wins over the scene's; with a mark on, no picture is inherited from anywhere (#1041)
           const pictureOff = (block.noPicture !== null ? block.noPicture : base.noPicture) === true;
           const own = hub ? (one.ofBeat ? whoPeople.filter((w) => (one.people || []).includes(w.note)) : (one.people || []).map((p) => personOf(p))) : (one && one.people && one.people.length ? one.people.map((p) => personOf(p)) : whoPeople);
