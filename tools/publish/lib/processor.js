@@ -818,15 +818,18 @@ function markersOutsideCode(text) {
   return count;
 }
 
-// The hiding openers `text` leaves open, as markers: an HTML comment, then each gm-only and spoiler block.
+// The hiding openers `text` leaves open, as markers: an HTML comment, then each gm-only and spoiler block. Read as the
+// strips read the text, in their order and by the block reader's own rules (an inline closer ends no standalone
+// opener, a marker shown in a fence is code): the HTML comment is looked for in what the block strips leave.
 function openersLeft(text) {
-  let out = commentOpenAfter(text.replace(markerPattern(), ' '), false) ? '<!--' : '';
+  let rest = String(text);
+  let blocks = '';
   for (const name of ['gm-only', 'spoiler']) {
-    let depth = 0;
-    for (const m of text.matchAll(markerPattern(name))) depth = m[1] === '' ? depth + 1 : Math.max(0, depth - 1);
-    out += `<!-- ${name} -->`.repeat(depth);
+    const read = markedBlocks(rest, name);
+    rest = read.text;
+    blocks += `<!-- ${name} -->`.repeat(read.unbalanced.filter((u) => !u.close).length);
   }
-  return out;
+  return (commentOpenAfter(rest, false) ? '<!--' : '') + blocks;
 }
 
 // Whether `index` of `text` starts its line, after up to three spaces: a query opened anywhere else is no fence.
