@@ -352,7 +352,12 @@ function buildConnections({ pages, linkMap, backlinks, hubPairs, imageMap, extra
         if (edge.gmOnly && item.tone) item.gmTone = true;
       }
       if (edge.gmOnly && !openTies.has(item)) item.gmOnly = true;
-      if (!edge.line || item.lines.includes(edge.line)) return;
+      if (!edge.line) return;
+      if (item.lines.includes(edge.line)) {
+        // the same words from a tie the reader sees: they are the reader's, so no longer marked
+        if (!edge.gmOnly && item.gmLines) item.gmLines = item.gmLines.filter((l) => l !== edge.line);
+        return;
+      }
       item.lines.push(edge.line);
       if (edge.gmOnly) (item.gmLines || (item.gmLines = [])).push(edge.line);
       if (mine) item.own += 1;

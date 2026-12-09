@@ -27,9 +27,11 @@ function linesFor(it, gm) {
   if (!gm) return lines;
   const kept = new Set((it.gmLines || []).map(text));
   const out = lines.map((line) => (kept.has(line) ? `${GM_MARK}: ${line}` : line));
-  if (it.gmOnly && !out.some((line) => line.startsWith(`${GM_MARK}: `))) out.push(GM_MARK);
+  // The marker is the tie's own (never "From <name>'s page"): it goes in after the page's own lines, and ownOf counts it.
+  if (it.gmOnly && !out.some((line) => line.startsWith(`${GM_MARK}: `))) out.splice(ownOf(it), 0, GM_MARK);
   return out;
 }
+const marked = (it, gm) => Boolean(gm && it.gmOnly && !(it.gmLines || []).length);
 // How many of the kept lines come from the page's own note: counted among the kept ones, so
 // a line dropped as empty never leaves the count past the list.
 const ownOf = (it) => (it.lines || []).slice(0, it.own || 0).map(text).filter((line) => line !== '').length;
@@ -55,7 +57,7 @@ function islandOf(model, currentOutputPath, { gm = false, hrefOf } = {}) {
       g: tab.groups.map((group) => ({
         n: text(group.label),
         d: group.items.map((it) => ({
-          t: text(it.title), h: href(it.outputPath), k: text(it.kind), o: toneOf(it) ? TONE_CODE[it.tone] : null, l: linesFor(it, gm), f: ownOf(it),
+          t: text(it.title), h: href(it.outputPath), k: text(it.kind), o: toneOf(it) ? TONE_CODE[it.tone] : null, l: linesFor(it, gm), f: ownOf(it) + (marked(it, gm) ? 1 : 0),
           s: it.sessions ? [it.sessions.count, text(it.sessions.first), text(it.sessions.last)] : null, i: href(it.image),
         })),
       })),
