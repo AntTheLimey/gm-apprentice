@@ -70,13 +70,15 @@ const OVER_WHY = {
 function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expose, picture, groupKeys, neverShow = [], cover = null, map = false } = {}) {
   // A picture path as one vault-relative identity, or null: `./` and `..` folded, an escape or a backslash refused, and
   // with `picture` (the index's resolver) the file found there, else null.
-  const canonicalPicture = (raw) => {
+  // `resolved`: the path is already an identity the index gave (a portrait it resolved), so a root file stays qualified and is
+  // never looked up by its bare name again
+  const canonicalPicture = (raw, resolved = false) => {
     if (typeof raw !== 'string' || raw.includes('\0') || raw.includes('\\')) return null;
     const norm = path.posix.normalize(raw.replace(/^\/+/, ''));
     if (!norm || norm === '.' || norm === '..' || norm.startsWith('../')) return null;
     // a name written with a folder (`./plate.png` from a Stage listing) stays qualified: the index opens that file
     // exactly, never a same-named attachment by name
-    const asked = raw.includes('/') && !norm.includes('/') ? `./${norm}` : norm;
+    const asked = (resolved || raw.includes('/')) && !norm.includes('/') ? `./${norm}` : norm;
     return typeof picture === 'function' ? (picture(asked) || null) : norm;
   };
   // a Keeper plate, or a disguise's true face (shown only by its Unmask, `person` below), is never put up as a picture
@@ -86,7 +88,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   const personWord = String(words.person || '');
   const notes = model.notes || {};
   const cast = new Map((model.cast || []).map((c) => [c.note, c]));
-  const picOf = (p) => (typeof p === 'string' && p && typeof picId === 'function' ? `/players/pic/${picId(p)}` : null);
+  // `unmasked` (#1016): the note whose Unmask put this picture up (a disguise's true face); the route may then lift that
+  // note's own Keeper hold on it, and no other
+  const picOf = (p, unmasked = null) => (typeof p === 'string' && p && typeof picId === 'function' ? `/players/pic/${picId(p, unmasked)}` : null);
 
   // A note as the model holds it: its own entry, else the cast's (a person brought in from outside the Plan).
   const infoOf = (note) => (typeof note === 'string' && has(notes, note) ? notes[note] : cast.get(note) || null);
@@ -106,7 +110,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   function person(note) {
     const info = infoOf(note);
     if (!info || !PERSON.has(String(info.type || '').toLowerCase())) return null;
-    if (unmasked(note, info)) return { name: String(info.unmask.name || personWord), pic: picOf(info.unmask.portrait), known: Boolean(info.unmask.name) };
+    if (unmasked(note, info)) return { name: String(info.unmask.name || personWord), pic: picOf(info.unmask.portrait, note), known: Boolean(info.unmask.name) };
     if (info.withheld) return { name: personWord, pic: null, known: false };
     if (!info.named) return { name: personWord, pic: picOf(info.portrait), known: false };
     return { name: shownOf(info), pic: picOf(info.portrait), known: true };
@@ -226,7 +230,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         own = face;
         // the person's own picture asked for as the page has it (the note's portrait: a disguise's mask) is the face the
         // players may see now, the true one once unmasked, as the panels draw them
-        const mine = [info && info.portrait, pc && pc.portrait].filter((x) => typeof x === 'string' && x).map(canonicalPicture);
+        const mine = [info && info.portrait, pc && pc.portrait].filter((x) => typeof x === 'string' && x).map((x) => canonicalPicture(x, true));
         // only a pick that resolves to the same file: two paths that resolve to nothing (null) are not the same picture
         const askedCanon = asked ? canonicalPicture(asked) : null;
         if (askedCanon && mine.includes(askedCanon)) asked = null;
@@ -241,21 +245,23 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     const raw = asked || own;
     if (!raw) return no('noPicture');
     if (!PICTURE.test(raw)) return no('notAPicture');
-    const canon = canonicalPicture(raw);
+    const canon = canonicalPicture(raw, raw === own);
     if (!canon) return no('notAPicture');
     if (!keeper) return no('noKeeper');
-    const ownFace = face ? canonicalPicture(face) === canon : false;
-    if (typeof keeper.has === 'function' && keeper.has(canon)) return no('keeper');
+    const ownFace = face ? canonicalPicture(face, true) === canon : false;
+    // an unmasked person's true face: the Unmask lifts that note's own Keeper hold and no other (#1016), as the picture route does
+    const lifted = ownFace && note && unmasked(note, infoOf(note)) && typeof keeper.why === 'function' && keeper.why(canon).every((n) => n === note);
+    if (typeof keeper.has === 'function' && keeper.has(canon) && !lifted) return no('keeper');
     if (typeof keeper.truth === 'function' && keeper.truth(canon) && !ownFace) return no('truth');
     // a disguised person's true face, asked for by any spelling while the mask is on (whoever else uses the file)
     if (note) {
       const info = infoOf(note);
-      const truth = info && info.unmask && !unmasked(note, info) && typeof info.unmask.portrait === 'string' ? canonicalPicture(info.unmask.portrait) : null;
+      const truth = info && info.unmask && !unmasked(note, info) && typeof info.unmask.portrait === 'string' ? canonicalPicture(info.unmask.portrait, true) : null;
       if (truth && truth === canon) return no('truth');
     }
     if (!pickable(canon)) return no('meta');
     if (holdsNever(canon.split('/').pop().replace(/\.[^.]+$/, ''))) return no('neverShow');
-    return { ok: true, pic: canon, caption: caption && !holdsNever(caption) ? String(caption) : null };
+    return { ok: true, pic: canon, caption: caption && !holdsNever(caption) ? String(caption) : null, ...(lifted ? { unmaskedBy: note } : {}) };
   }
 
   // The GM side asks the same decisions (`GET /api/showable`, `GET /api/overlayable`): what this view would put up, never
@@ -449,7 +455,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     campaign: String(campaign || model.campaign || ''), layout: layoutOf(panels.length), panels,
     ...(coverPic && coverPic.ok ? { cover: picOf(coverPic.pic) } : {}),
     ...(rem && typeof rem.text === 'string' && rem.text ? { reminder: { text: rem.text } } : {}),
-    ...(over && over.ok ? { overlay: { pic: picOf(over.pic), caption: over.caption } } : {}),
+    ...(over && over.ok ? { overlay: { pic: picOf(over.pic, over.unmaskedBy || null), caption: over.caption } } : {}),
     // the Map over everything (vault.run_sheet.map): only a flag; the page asks /players/map, which serves only their copy
     ...(map === true && st.mapUp === true ? { map: true } : {}),
   };
@@ -552,24 +558,39 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
         const made = madeUp(r);
         const known = Boolean(made || (p && p.known));
         const name = made || (p && p.known ? withCopy(p.name, r) : (unseen.get(r.id) || personWord));
-        return { name, ...foeBase, lair: false, wound: woundOf(r), statuses: conds, pic: known && p ? p.pic : null, hidden: !known };
+        return { name, ...foeBase, lair: false, wound: woundOf(r), statuses: conds, pic: known && p ? p.pic : null, hidden: !known, ...manoeuvreOf(r, known) };
       }
       let name;
+      let named = true;
       if (r.kind === 'pc') name = pcName(r.note, personWord);
       else {
         const p = person(r.note);
+        named = Boolean(madeUp(r) || (p && p.known));
         name = madeUp(r) || (p && p.known ? withCopy(p.name, r) : personWord);
       }
       const hp = isNum(r.hp) ? `${r.hp}${isNum(r.max) ? `/${r.max}` : ''}${r.temp > 0 ? ` +${r.temp}` : ''}` : null;
       const statuses = statusesOf({ conds: Array.isArray(r.conds) ? r.conds : [], exhaustion: r.exhaustion, conc: r.conc }).map(String)
         .concat(bloodiedWord && FM.isBloodied(r) ? [bloodiedWord] : []);
-      return { name, ...base, lair: false, hp, statuses, ...pcTable(r) };
+      return { name, ...base, lair: false, hp, statuses, ...pcTable(r), ...manoeuvreOf(r, named) };
     });
     // the heading before round 1, a fixed word of the system's description (#897 b); D&D's for a model with none
     const title = String((model.rules && model.rules.words && model.rules.words.orderTitle) || 'Roll initiative');
     // `notes` (#982) is the panel's own: each row's note, so the place panel leaves the party's companions out; the panel
     // copies round, paused, title and rows by name, never this
     return { round: f.started && isNum(f.round) ? f.round : null, paused: Boolean(f.paused), rows, title, notes: ticked.map((r) => r.note) };
+
+    // A row's manoeuvre in the system's words (#1026), declared openly at the table: a PC's always, a foe's or an ally's
+    // by the seen rule its name follows (`shown`); Aim's and Evaluate's turns in a row and All-Out Defence's choice with it.
+    // Nothing for a system with no manoeuvre chips or a row with none chosen.
+    function manoeuvreOf(r, shown) {
+      const D = (model.rules && model.rules.fight && model.rules.fight.defences) || (model.rules && model.rules.defences) || null;
+      const c = shown && D && Array.isArray(D.chips) && typeof r.manoeuvre === 'string' ? D.chips.find((x) => x.key === r.manoeuvre) : null;
+      if (!c) return {};
+      const n = r.manoeuvre === 'aim' ? r.aim : r.manoeuvre === 'evaluate' ? r.evaluate : null;
+      const count = isNum(n) && n > 1 ? ` ${Math.floor(n)}` : '';
+      const defence = r.manoeuvre === 'all-out defence' && typeof r.aodDefence === 'string' && r.aodDefence ? ` (${r.aodDefence})` : '';
+      return { manoeuvre: `${c.name}${count}${defence}` };
+    }
 
     // A foe's wound in the system's words (#897 b): { text, level } (0 unhurt to 3 down) from its HP against its max,
     // never the figures; null with no HP.

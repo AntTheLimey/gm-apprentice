@@ -46,6 +46,19 @@ describe('#917: the weapon list, read from the skills\' own file', () => {
     assert.ok(!ws.some((w) => /^Arrow/.test(w.name)));
   });
 
+  // #939: the figures the To-hit calculator uses ride with a ranged weapon, as the file writes them
+  it('a ranged weapon carries its Acc, RoF, Rcl and Bulk as written; a melee one only its reach', () => {
+    const ws = W.readWeapons(fs.readFileSync(REPO_FILE, 'utf8'));
+    const gun = ws.find((w) => w.name === 'Auto Pistol, 9mm' && w.tl === '7');
+    assert.deepEqual([gun.acc, gun.range, gun.rof, gun.rcl, gun.bulk], ['2', '150/1850', '3', '2', '-2']);
+    const rifle = ws.find((w) => w.name === 'Laser Rifle');
+    assert.equal(rifle.acc, '10+3', 'the Acc cell as written, scope and all');
+    const bow = ws.find((w) => w.name === 'Longbow');
+    assert.deepEqual([bow.acc, bow.rof, bow.bulk, 'rcl' in bow], ['3', '1', '-8', false], JSON.stringify(bow));
+    const sword = ws.find((w) => w.name === 'Broadsword');
+    assert.ok(!('acc' in sword) && !('bulk' in sword) && sword.reach === '1');
+  });
+
   it('reads a table by its headers, through markdown-it, whatever the columns\' order', () => {
     const md = '## Mine\n\n| Page | Dmg | Weapon | Reach | Skill |\n|---|---|---|---|---|\n| X1 | sw+2 cr / thr cr | Club \\| big | 1 / C | Axe/Mace |\n\n| Weapon | Cost |\n|---|---|\n| Rock | $0 |\n';
     assert.deepEqual(W.readWeapons(md), [
@@ -193,6 +206,15 @@ describe('#917: setWeapon, a foe\'s attack in the fight', () => {
     s = G(s, { type: 'setWeapon', row: 'r1', which: 'melee', weapon: { name: ' ', level: '', dmg: '' } });
     s = G(s, { type: 'setWeapon', row: 'r1', which: 'ranged', weapon: null });
     assert.equal(guard(s).weapons, undefined);
+  });
+
+  // #939: a picked weapon's figures stay on the attack, each trimmed; a typed attack has none
+  it('keeps a picked weapon\'s reach, range, Acc, RoF, Rcl and Bulk with it; blank ones are not kept', () => {
+    let s = begin(GURPS);
+    s = G(s, { type: 'setWeapon', row: 'r1', which: 'ranged', weapon: { name: 'Auto Pistol, 9mm', skill: 'Guns (Pistol)', level: 12, dmg: '2d+2 pi', acc: ' 2 ', range: '150/1850', rof: '3', rcl: '2', bulk: '-2', reach: '' } });
+    assert.deepEqual(guard(s).weapons.ranged, { name: 'Auto Pistol, 9mm', skill: 'Guns (Pistol)', level: 12, dmg: '2d+2 pi', acc: '2', range: '150/1850', rof: '3', rcl: '2', bulk: '-2' });
+    s = G(s, { type: 'setWeapon', row: 'r1', which: 'melee', weapon: { name: 'Broadsword', level: 14, dmg: 'sw+1 cut', reach: '1', acc: { x: 1 } } });
+    assert.deepEqual(guard(s).weapons.melee, { name: 'Broadsword', skill: '', level: 14, dmg: 'sw+1 cut', reach: '1' });
   });
 
   it('a GURPS fight saved before the change (its rules with no word of weapons) takes an attack, kept through a reload', () => {

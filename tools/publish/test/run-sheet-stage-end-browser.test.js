@@ -155,6 +155,55 @@ describe('End of night (spec 5.7)', { skip: browserSkip() }, () => {
     });
   });
 
+  it('a notice put up from End of night shows on the Stage panel, and comes down from there (#1035)', async () => {
+    const run = await start('coc-7e');
+    await placeAda(run);
+    await withPage({}, async (page) => {
+      await open(page, run);
+      const luck = run.model.endOfNight.reminders.find((r) => r.id === 'luck');
+      const frameCard = 'document.querySelector("#screen iframe").contentDocument.querySelector(".remind")';
+      assert.strictEqual(await page.evaluate(`!!${frameCard}`), false, 'nothing up yet');
+      await tap(page, '#endPanel [data-erem-up="luck"]');
+      await settled(page);
+      // the Stage panel draws it as the players see it ...
+      await page.waitFor(`!!${frameCard}`);
+      assert.match(await page.evaluate(`${frameCard}.textContent`), new RegExp(luck.text.split('\n')[0].slice(0, 12).replace(/[^\w ]/g, '.')));
+      // ... and carries its own take-down, with End of night closed
+      await tap(page, '#endPanel #eClose');
+      await page.waitFor('!!document.querySelector("#screen [data-remind-down]")');
+      await tap(page, '#screen [data-remind-down]');
+      await settled(page);
+      assert.ok(!('reminder' in await playersView(run)), 'taken down from the Stage panel');
+      await page.waitFor(`!${frameCard} && !document.querySelector("#screen [data-remind-down]")`);
+    });
+  });
+
+  it('a notice on a phone is sized to the screen: not the TV\'s type, not a word to a line (#1034)', async () => {
+    const run = await start('coc-7e');
+    await placeAda(run);
+    await fromOther(run, [{ id: 'rm1', type: 'remind', item: { id: 'luck' } }]);
+    await withPage({ width: 390, height: 844 }, async (page) => {
+      await page.goto(`${run.base}/players`);
+      await page.waitFor('!!document.querySelector("#screen .remind .rh")');
+      const m = await page.evaluate(`(() => { const c = document.querySelector('#screen .remind'); const li = c.querySelector('.rh');
+        const lh = parseFloat(getComputedStyle(li).lineHeight); const r = li.getBoundingClientRect(); const cr = c.getBoundingClientRect();
+        return { font: parseFloat(getComputedStyle(li).fontSize), lines: Math.round(r.height / lh), card: Math.round(cr.width), vw: innerWidth, h: Math.round(cr.height), vh: innerHeight, over: cr.left < 0 || cr.right > innerWidth }; })()`);
+      assert.ok(m.font <= 26, `type sized to a phone: ${JSON.stringify(m)}`);
+      assert.ok(m.lines <= 6, `the line wraps on words, not one to a line: ${JSON.stringify(m)}`);
+      assert.ok(!m.over && m.h < m.vh, `the card sits on the screen: ${JSON.stringify(m)}`);
+    });
+    // a notice with a bulleted list (Chapter's end): the list's type is a phone's too
+    await fromOther(run, [{ id: 'rm2', type: 'remind', item: { id: 'development' } }]);
+    await withPage({ width: 390, height: 844 }, async (page) => {
+      await page.goto(`${run.base}/players`);
+      await page.waitFor('!!document.querySelector("#screen .remind li")');
+      const m = await page.evaluate(`(() => { const c = document.querySelector('#screen .remind'); const li = c.querySelector('li'); const cr = c.getBoundingClientRect();
+        return { font: parseFloat(getComputedStyle(li).fontSize), card: Math.round(cr.width), vw: innerWidth, over: cr.left < 0 || cr.right > innerWidth }; })()`);
+      assert.ok(m.font <= 20, `the list sized to a phone: ${JSON.stringify(m)}`);
+      assert.ok(!m.over, `the card sits on the screen: ${JSON.stringify(m)}`);
+    });
+  });
+
   it('closing it unsaved changes nothing', async () => {
     const run = await start('coc-7e');
     await placeAda(run);

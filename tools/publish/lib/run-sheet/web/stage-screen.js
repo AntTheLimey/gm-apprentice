@@ -32,7 +32,7 @@
   // the outlines, inside the frame (its own document): sized for the players' 1600 x 900, shrunk with it
   const CSS = '.panel.pending{outline:8px dashed #e7a65a;outline-offset:-8px}'
     + '.panel.sel{outline:8px solid #e7a65a;outline-offset:-8px}';
-  const UI = { keys: [], gm: [], at: -1, pending: false, last: null, drawn: '', layer: '', ticket: 0, timer: 0, renaming: null, waiting: 0, pressed: false, pressT: 0 };
+  const UI = { keys: [], gm: [], at: -1, pending: false, last: null, drawn: '', layer: '', ticket: 0, timer: 0, renaming: null, waiting: 0, pressed: false, pressT: 0, rows: [] };
   const $ = (s) => document.querySelector(s);
   const M = () => P.model() || {};
   const S = () => P.state() || {};
@@ -45,7 +45,7 @@
   function frame(host) {
     let box = host.querySelector('.scrbox');
     if (!box) {
-      host.innerHTML = '<div class="scrbox"><iframe class="scr" title="The players\' screen" tabindex="-1"></iframe><div class="gml" id="panels"></div></div><div class="gmnew" id="gmNew"></div>';
+      host.innerHTML = '<div class="scrbox"><iframe class="scr" title="The players\' screen" tabindex="-1"></iframe><div class="gml" id="panels"></div><div class="gmnote" id="gmNote" hidden></div></div><div class="gmnew" id="gmNew"></div>';
       box = host.querySelector('.scrbox');
     }
     const f = box.querySelector('iframe');
@@ -98,8 +98,30 @@
       if (UI.at >= 0 && ps[UI.at]) ps[UI.at].classList.add(UI.pending ? 'pending' : 'sel');
       host.dataset.pending = UI.pending && UI.at >= 0 ? UI.keys[UI.at] : '';
     }
+    // The GM's chip row has a row of its own at the top of each panel (#1033): a transparent border, which the players'
+    // fitPanels leaves out of the room it fits the faces into, so no chip lies over a portrait. Its height is what the
+    // chips measured last time (layer, below); it depends on the panel's width alone, so it settles after one more draw. A trade, on purpose: the GM's preview fits
+    // its faces into less room than the players' screen has, so its faces can be a little smaller there.
+    // On a very short panel the row takes at most a third of it, so the faces always keep the rest (a wrapped row may
+    // then lie over their tops: better than no faces at all).
+    [...scr.querySelectorAll('.panel:not(.ordp)')].forEach((p, i) => {
+      p.style.borderTop = '';
+      const room = Math.round(Math.min(UI.rows[i] / scale, p.getBoundingClientRect().height / 3));
+      if (UI.rows[i] && room > 0) p.style.borderTop = `${room}px solid transparent`;
+    });
     R.fitPanels(scr);
     layer(box, scr, scale);
+    notice(box, view);
+  }
+  // A notice put up from End of night is on their screen as a card over the panels (the frame draws it, as they see it);
+  // here is its own take-down, so the GM need not reopen End of night to end it (#1035)
+  function notice(box, view) {
+    const el = box.querySelector('#gmNote');
+    if (!el) return;
+    const up = Boolean(view && view.reminder && view.reminder.text);
+    const h = up ? '<span>A notice is on their screen</span><button type="button" class="pill" data-remind-down="1" title="Take the notice off the players\' screen">Take it down</button>' : '';
+    if (el.innerHTML !== h) el.innerHTML = h;
+    el.hidden = !up;
   }
 
   // ------------------------------------------------------------------ the GM's layer
@@ -239,6 +261,9 @@
       UI.layer = h;
       el.innerHTML = h;
     }
+    // each panel's chip row as it stands: a change is drawn once more, with the panels' rows made to fit it
+    const need = [...el.querySelectorAll('.gt')].map((t) => { const hd = t.querySelector('.head'); return hd ? Math.ceil(hd.getBoundingClientRect().height) : 0; });
+    if (need.join() !== UI.rows.join()) { UI.rows = need; UI.layer = ''; setTimeout(paint, 0); }
     const box2 = $('#gmRenameIn');
     if (box2 && document.activeElement !== box2) { box2.focus(); box2.select(); }
     // a ⤢ still waiting for the players' view's answer: look again shortly (the answer itself redraws nothing here)
@@ -277,13 +302,14 @@
     P.render();
   }
   document.addEventListener('click', (e) => {
-    const lay = e.target.closest && e.target.closest('#panels, #gmNew');
+    const lay = e.target.closest && e.target.closest('#panels, #gmNew, #gmNote');
     if (!lay) return;
     const t = e.target.closest('button, a, select, input, [data-gmrename]');
     if (t && t.matches('[data-gmnew]')) { const f = $('#findIn'); if (f) { f.focus(); f.select(); } return; }
     const d = t ? t.dataset : {};
     if (t && t.tagName === 'A') return; // a paper: stage-find.js reads it (a[data-note])
     if (t && (t.tagName === 'SELECT' || t.tagName === 'INPUT')) return;
+    if (d.remindDown != null) { P.dispatch({ type: 'remind', item: null }); return; }
     if (d.gmshow != null) { if (OV()) OV().show(d.gmshow, d.note || null); return; }
     if (d.gmoff != null) { takeOff(d.key, d.gmoff, d.kind); return; }
     if (d.gmpkx != null) { act({ type: 'sceneRemove', key: d.key, note: d.gmpkx }); return; }

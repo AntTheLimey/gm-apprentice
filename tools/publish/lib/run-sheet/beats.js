@@ -10,8 +10,9 @@
 
 const pt = require('./plan-text');
 const fate = require('../fate');
-const { stemOf } = require('./notes');
+const { stemOf, ownName } = require('./notes');
 const { nameList, gmAliasList } = require('../processor');
+const { placeTitle } = require('./place-name');
 const { beatKeys, itemKeys } = require('./keys');
 const { playAsOf } = require('./people-from-notes');
 const { parseWikilink } = require('../wikilink');
@@ -27,6 +28,8 @@ const SEPARATORS = /[\s,;&.·]+/g;
 const onlySeparators = (s) => s.replace(/\band\b/gi, '').replace(SEPARATORS, '') === '';
 const LINK_ONLY = /^\s*\[\[([^\]]+)\]\]\s*$/;
 // A Place line that starts with one link: group 1 the link, group 2 what follows it.
+// the next link of a run of places: a separator (a comma, `and`, `or`, `&`, `+`, a slash, an arrow, `then`), then a link
+const PLACE_RUN_NEXT = /^\s*(?:[,;/&+]|→|->|\b(?:and|or|then)\b)\s*(?:(?:and|or|then)\s+)?\[\[([^\]]+)\]\]([\s\S]*)$/i;
 const PLACE_LINK_FIRST = /^\s*\[\[([^\]]+)\]\]([\s\S]*)$/;
 const LINK = /!?\[\[[^\]]*\]\]/g;
 // `**[[Note]]:** wants`, `**[[Note]] (3):** wants`, `**[[Note]]** (known as): wants` (bullet marker removed)
@@ -239,7 +242,7 @@ function readBeats(planBody, index) {
   // Keys first in each object, in the model's field order.
   const ordered = beats.map((b) => ({
     key: b.key, title: b.title, contingency: b.contingency, sceneNote: b.sceneNote, place: b.place, placeText: b.placeText, placeFrom: b.placeFrom,
-    spots: b.spots.map((s) => ({ key: s.key, name: s.name, note: s.note, md: s.md, people: s.people, ...(s.points ? { points: s.points.map((x) => ({ key: x.key, text: x.text, box: x.box })) } : {}) })),
+    spots: b.spots.map((s) => ({ key: s.key, name: s.name, note: s.note, md: s.md, people: s.people, ...(s.ofBeat ? { ofBeat: true } : {}), ...(s.points ? { points: s.points.map((x) => ({ key: x.key, text: x.text, box: x.box })) } : {}) })),
     situation: b.situation, startsIt: b.startsIt, readAloud: b.readAloud, gmNotes: b.gmNotes,
     complications: b.complications, trigger: b.trigger, then: b.then,
     who: b.who.map((w) => ({ key: w.key, note: w.note, name: w.name, knownAs: w.knownAs, count: w.count, wants: w.wants, playAs: w.playAs, dead: w.dead })),
@@ -252,6 +255,18 @@ function readBeats(planBody, index) {
   }));
   // `sections[i]` is the `##` title beat i was read under.
   return { beats: ordered, sections: heads.map((h) => h.section), claimed, preamble, warnings };
+
+  // Does `words` name the place: its name, title, an alias or its file's stem as words, whole words, any case?
+  function namesPlace(words, p) {
+    const fm = (index.has(p) && index.read(p).fm) || {};
+    const names = [placeName(p), placeTitle(p, fm), fm.name, ...(Array.isArray(fm.aliases) ? fm.aliases : [fm.aliases]), stemOf(p).replace(/_/g, ' ')]
+      .filter((n) => typeof n === 'string' && n.trim()).map((n) => n.trim());
+    return names.some((n) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}])`, 'iu').test(words));
+  }
+  function isMapNote(p) { const fm = (index.has(p) && index.read(p).fm) || {}; return String(fm.doc_type || '').toLowerCase() === 'map'; }
+
+  // A place's name by the one rule (place-name.js): its own name, else its file's as words
+  function placeName(p) { const r = index.has(p) ? index.read(p) : null; return placeTitle(p, (r && r.fm) || {}, r ? ownName(r.fm, r.body) : ''); }
 
   // A file's name as words: underscores spaced, a scene note's Scene_ prefix gone.
   function tidyStem(n) { return String(n || '').replace(/^Scene[_\s]+/i, '').replace(/_/g, ' ').trim(); }
@@ -346,6 +361,7 @@ function readBeats(planBody, index) {
     // punctuation trimmed) are the placeText; anything else is words, kept as placeText, and gives
     // no place. A link to a note of another type is words too.
     let placeText = '';
+    const morePlaces = [];
     // The Plan's own Place line, when it has one, is the scene's; else the scene note's.
     const allPlace = labelsNamed('Place');
     const placeLines = allPlace.some((l) => l.start >= planStart) ? allPlace.filter((l) => l.start >= planStart) : allPlace;
@@ -357,10 +373,39 @@ function readBeats(planBody, index) {
       if (linked) {
         place = linked;
         placeFrom = 'place';
-        placeText = lm[2].replace(/^[\s,;:.—–-]+/, '').trim();
+        // A line of several places (#1002, a montage: `[[Garden Reach]], [[Cavendish Compound]] and [[Fort William]]`): the
+        // run of location links that follows the first, each after a separator. They become the beat's spots, as a hub's
+        // places are; the first stays the beat's place, and the words after the run are the GM's words.
+        let tail = lm[2];
+        for (let m = tail.match(PLACE_RUN_NEXT); m; m = tail.match(PLACE_RUN_NEXT)) {
+          const next = resolve(linkParts(m[1]).target);
+          if (!(next && typeOf(next) === 'location' && !isMapNote(next))) break;
+          if (next !== place && !morePlaces.includes(next)) morePlaces.push(next);
+          tail = m[2];
+        }
+        placeText = tail.replace(/^[\s,;:.—–-]+/, '').trim();
       } else {
-        place = null;
-        placeFrom = null;
+        // words alone give no place of their own, but (#997, first half) a Plan pointer may still point at one: a link
+        // on any of the Plan's own Place lines wins, else the scene note's place (its Place line's link, then its
+        // `locations:`) when the Plan's words name it. A scene note's own words are never a pointer; a map is never chosen.
+        const planLines = allPlace.filter((l) => l.start >= planStart);
+        const words = placeLines.map((l) => l.value).join('\n\n');
+        const isLoc = (p) => p && typeOf(p) === 'location' && !isMapNote(p);
+        let found = null;
+        let from = null;
+        if (planLines.length) {
+          // a line must start with its link, as plan-check reads it: a link mid-sentence is words
+          found = planLines.map((l) => l.value.match(PLACE_LINK_FIRST)).map((m) => (m ? resolve(linkParts(m[1]).target) : null)).find(isLoc) || null;
+          if (found) from = 'place';
+          else {
+            const cands = allPlace.filter((l) => l.start < planStart).map((l) => l.value.match(PLACE_LINK_FIRST))
+              .map((m) => (m ? resolve(linkParts(m[1]).target) : null)).concat(noteFm ? fmPaths(noteFm.locations) : []);
+            found = cands.find((p) => isLoc(p) && namesPlace(words, p)) || null;
+            if (found) from = 'scene-note';
+          }
+        }
+        place = found;
+        placeFrom = from;
         placeText = placeLines.map((l) => l.value).join('\n\n');
       }
     }
@@ -617,7 +662,9 @@ function readBeats(planBody, index) {
       });
       spots = found.sort((a, b) => a.i - b.i).map((x) => ({ name: x.name, note: x.note, md: x.md || '', people: x.people || [] }));
     } else if (place) {
-      spots = [{ name: stemOf(place), note: place, md: '', people: [] }];
+      // a montage's people are at each of its places (a hub's spot names its own; this line names none): the living in who
+      const here = morePlaces.length ? who.map((w) => w.note).filter((n, i, all) => n && !isDeadNote(n) && all.indexOf(n) === i) : [];
+      spots = [place, ...morePlaces].map((note) => ({ name: placeName(note), note, md: '', people: [...here], ...(morePlaces.length ? { ofBeat: true } : {}) }));
     }
 
     // Lists and tables.
@@ -716,7 +763,13 @@ function readBeats(planBody, index) {
     linkLine('Handouts').forEach((p) => { if (!handouts.includes(p)) handouts.push(p); });
 
     const situation = labelValue('Situation');
-    const startsIt = labelValue('Starts it');
+    // The Plan's own Starts it line, when it has one, is the scene's opening, as written; else the scene note's (#1036)
+    const startsIt = (() => {
+      const ls = labelsNamed('Starts it');
+      ls.forEach((l) => claim(l.start, l.end));
+      const own = ls.filter((l) => l.start >= planStart);
+      return (own.length ? own : ls).map((l) => l.value).join('\n\n');
+    })();
     const trigger = labelValue('Trigger');
     const readAloud = pt.readAloud(text);
     for (const r of pt.readAloudRanges(text)) {

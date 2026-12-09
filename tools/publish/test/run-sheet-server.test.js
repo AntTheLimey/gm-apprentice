@@ -472,6 +472,22 @@ describe('run sheet server', () => {
     assert.strictEqual(html('[[No_Such_Note]]'), '<span class="lk missing">No Such Note</span>');
   });
 
+  it('#986: the Brief\'s links show the notes\' own names, not their file names', () => {
+    const { present } = require('../lib/run-sheet/present');
+    const { buildIndex } = require('../lib/run-sheet/notes');
+    const vault = tmp();
+    fs.mkdirSync(path.join(vault, 'Places'), { recursive: true });
+    fs.writeFileSync(path.join(vault, 'Places', 'Cavendish_Compound.md'), '---\ntype: location\nname: The Cavendish Compound\n---\nx\n');
+    fs.writeFileSync(path.join(vault, 'Places', 'Garden_Reach.md'), '---\ntype: location\n---\n# The Garden Reach\n');
+    fs.writeFileSync(path.join(vault, 'Places', 'Laya_Sampradaya.md'), '---\ntype: faction\n---\nNo name.\n');
+    const brief = { overview: 'At [[Cavendish_Compound]], [[Garden_Reach]] and [[Laya_Sampradaya]].', world: '', stops: '' };
+    const out = present({ brief }, { index: buildIndex(vault) }).brief.overviewHtml;
+    assert.match(out, />The Cavendish Compound<\/a>/);
+    assert.match(out, />The Garden Reach<\/a>/);
+    assert.match(out, />Laya Sampradaya<\/a>/);
+    assert.ok(!out.replace(/data-note="[^"]*"/g, '').includes('_'), out);
+  });
+
   it('foes carry statsHtml and lairActionsHtml; their text is unchanged', async () => {
     const vault = copyOf();
     const wyrm = path.join(vault, 'Creatures', 'Glacier Wyrm.md');
@@ -1595,6 +1611,112 @@ describe('run sheet server: the players\' half', () => {
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/0123456789abcdef0123')).status, 404);
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/../x')).status, 404);
     assert.strictEqual((await req(run.port, 'GET', '/players/pic/%2e%2e%2f_attachments%2fquiet-face.png')).status, 404);
+  });
+
+  // #1016: after the GM's Unmask a disguised NPC's true portrait is on the players' screen, so its picture serves, whether
+  // the note is plain or withheld (a withheld note's pictures are all the Keeper's before the Unmask)
+  for (const withheld of [false, true]) {
+    it(`Unmask puts the true portrait on the players' route${withheld ? ' of a withheld NPC' : ''}; masked again it is refused`, async () => {
+      const vault = copyOf(PLAYERS);
+      if (withheld) {
+        const f = path.join(vault, ...GILT.split('/'));
+        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace('type: npc\n', 'type: npc\nwithheld: true\n'));
+      }
+      const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+      const beat = beatOf(run);
+      const un = (on) => ({ type: 'unmask', note: GILT, on, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title });
+      await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: GILT, on: true }]);
+      await send(run, [un(true)]);
+      const people = (await view(run)).panels[0].people;
+      const face = people.find((x) => x.name === 'Lucan Truename');
+      assert.ok(face && face.pic, `the true face is on the screen: ${JSON.stringify(people)}`);
+      const got = await req(run.port, 'GET', face.pic);
+      assert.strictEqual(got.status, 200, 'the true portrait serves after the Unmask');
+      await send(run, [un(false)]);
+      const after = (await view(run)).panels[0].people.find((x) => x.name === 'Lucan Truename');
+      assert.ok(!after, 'masked again, the true name is gone');
+      // at once, on the very next view: the previous view's id of the true face does not serve
+      assert.strictEqual((await req(run.port, 'GET', face.pic)).status, 404, 'masked again, the true portrait is refused');
+    });
+  }
+
+  // #1016 (Codex): a true face written with its folder is that file; a same-named Keeper map plate elsewhere is never put on
+  // the route by the Unmask, and the Unmask lifts only the disguise's own hold
+  it('Unmask serves the true portrait\'s own file, never a same-named Keeper map plate', async () => {
+    const vault = copyOf(PLAYERS);
+    const { makePng } = require('./helpers/make-png');
+    fs.mkdirSync(path.join(vault, 'Faces'), { recursive: true });
+    const real = makePng(9, 9);
+    fs.writeFileSync(path.join(vault, 'Faces', 'truename-x.png'), real);
+    fs.writeFileSync(path.join(vault, '_attachments', 'truename-x.png'), makePng(7, 7));
+    fs.writeFileSync(path.join(vault, 'Documents', 'Hidden Plate (GM).md'), '---\nname: Hidden Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[truename-x.png]]\n');
+    const f = path.join(vault, ...GILT.split('/'));
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace('unmasked_portrait: truename-face.png', 'unmasked_portrait: "[[Faces/truename-x.png]]"'));
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const beat = beatOf(run);
+    const un = { type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title };
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: GILT, on: true }]);
+    await send(run, [un]);
+    const face = (await view(run)).panels[0].people.find((x) => x.name === 'Lucan Truename');
+    assert.ok(face && face.pic, 'the true face is on the screen');
+    const got = await req(run.port, 'GET', face.pic);
+    assert.strictEqual(got.status, 200);
+    assert.strictEqual(Number(got.headers['content-length']), real.length, 'the file the portrait names, not the plate');
+  });
+
+  // #1016 follow-up: the same true face shown over everything after the Unmask reaches the players' screen too
+  for (const withheld of [false, true]) {
+    it(`an unmasked${withheld ? ' withheld' : ''} NPC's true portrait shown over everything is served, then refused when masked again`, async () => {
+      const vault = copyOf(PLAYERS);
+      if (withheld) {
+        const f = path.join(vault, ...GILT.split('/'));
+        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace('type: npc\n', 'type: npc\nwithheld: true\n'));
+      }
+      const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+      const beat = beatOf(run);
+      const un = (on) => ({ type: 'unmask', note: GILT, on, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title });
+      await send(run, [moveTo(P_BEN, beat), un(true)]);
+      await send(run, [{ type: 'overlay', pic: '_attachments/truename-face.png', note: GILT }]);
+      const up = (await view(run)).overlay;
+      assert.ok(up && up.pic, `the overlay is up: ${JSON.stringify((await view(run)).overlay)}`);
+      assert.strictEqual((await req(run.port, 'GET', up.pic)).status, 200, 'the true portrait serves');
+      await send(run, [un(false)]);
+      assert.strictEqual((await view(run)).overlay, undefined, 'masked again, the overlay is refused');
+      assert.strictEqual((await req(run.port, 'GET', up.pic)).status, 404);
+    });
+  }
+
+  // #1016 (Codex): the overlay takes an already-resolved root portrait as that file, never re-resolved by its bare name
+  it('a root-level true portrait shown over everything is the root file, not a same-named attachment', async () => {
+    const vault = copyOf(PLAYERS);
+    const { makePng } = require('./helpers/make-png');
+    const real = makePng(9, 9);
+    fs.writeFileSync(path.join(vault, 'truename-x.png'), real);
+    fs.writeFileSync(path.join(vault, '_attachments', 'truename-x.png'), makePng(7, 7));
+    const f = path.join(vault, ...GILT.split('/'));
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace('unmasked_portrait: truename-face.png', 'unmasked_portrait: "./truename-x.png"'));
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title }]);
+    await send(run, [{ type: 'overlay', pic: './truename-x.png', note: GILT }]);
+    const up = (await view(run)).overlay;
+    assert.ok(up && up.pic, 'the overlay is up');
+    const got = await req(run.port, 'GET', up.pic);
+    assert.strictEqual(got.status, 200);
+    assert.strictEqual(Number(got.headers['content-length']), real.length, 'the root file');
+  });
+
+  // the Unmask lifts the disguise's own hold only: a withheld NPC's true face that a GM map also holds stays refused
+  it('Unmask never lifts a hold another Keeper note has on the same picture', async () => {
+    const vault = copyOf(PLAYERS);
+    fs.writeFileSync(path.join(vault, 'Documents', 'Hidden Plate (GM).md'), '---\nname: Hidden Plate (GM)\ntype: document\ndoc_type: map\n---\n\n![[truename-face.png]]\n');
+    const run = await start(vault, 'Session 03 - Next', { party: P_PARTY }).then((r) => ({ ...r, vault, model: readRunSheet(vault, P_PLAN, { party: P_PARTY }) }));
+    const beat = beatOf(run);
+    await send(run, [moveTo(P_BEN, beat), { type: 'show', group: beat.key, note: GILT, on: true }]);
+    await send(run, [{ type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt', beat: beat.key, title: beat.title }]);
+    const face = (await view(run)).panels[0].people.find((x) => x.name === 'Lucan Truename');
+    assert.ok(face && face.pic, 'the name and a picture id are on the screen');
+    assert.strictEqual((await req(run.port, 'GET', face.pic)).status, 404, 'a GM map holds it too');
   });
 
   it('a Keeper plate never serves, though its id was issued; a never-issued id is 404 too', async () => {
@@ -2762,9 +2884,11 @@ describe('the record catches up with the grace time', () => {
     ] } });
     assert.strictEqual(r.status, 200);
     const handed = () => /## Handouts handed over\n\n- \[\[/.test(logLf(vault));
-    await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)));
-    assert.ok(!handed(), 'written at once: the handout is not past grace yet');
+    // a placing not yet past the grace time is setting up (#1024): nothing is filed at once, and the re-write at the grace
+    // time files the log with the placing and the handout together
+    assert.ok(!handed(), 'not past grace yet');
     await waitFor(handed, 4000);
+    assert.match(logLf(vault), /## Last placed at the table\n\n- \[\[Ada Moss\]\]/);
     assert.match(logLf(vault), /## Handouts handed over\n\n- \[\[[^\]]*Ash's Note\]\]\n/);
   });
 });
@@ -2790,13 +2914,24 @@ describe('the record\'s catch-up counts only what is still up', () => {
     const send = (base, actions) => req(run.port, 'POST', '/api/actions', { body: { stateId: run.stateId, base, clientId: 'g1', actions } });
     let r = await send(0, [
       { type: 'move', id: 'g1-1', pc: 'Characters/PCs/Ada Moss.md', to: { beat: gate.key, spot: null, title: gate.title } },
-      { type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE },
     ]);
     assert.strictEqual(r.status, 200);
-    await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)));
-    // the first save has landed (the record was written): take the handout down, which the next save will hold
+    // her placing counts after the grace time (#1024), and that files the log: the record is written and saved
+    await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)), 4000);
+    // any save the placing left pending lands first, so the handout's own save is a full 600 ms after it goes up
+    await wait(700);
+    // the handout goes up and is saved while it is still up (the saved state has it open), before the grace time
+    const stateFile = path.join(tableDir(vault), `${run.stateId}.json`);
+    r = await send(run.store.get().rev, [{ type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE }]);
+    assert.strictEqual(r.status, 200);
+    const upRev = run.store.get().rev;
+    await waitFor(() => JSON.parse(fs.readFileSync(stateFile, 'utf8')).rev >= upRev, 4000);
+    // then it comes down before the grace time, and that take-down is not saved yet (a save takes 600 ms) when the catch-up
+    // fires at the grace time: only the catch-up's own flush of it keeps the handout from being credited
     r = await send(run.store.get().rev, [{ type: 'backdrop', id: 'g1-3', group: gate.key, note: null }]);
     assert.strictEqual(r.status, 200);
+    const downRev = run.store.get().rev;
+    assert.ok(JSON.parse(fs.readFileSync(stateFile, 'utf8')).rev < downRev, 'the take-down is not saved yet');
     await wait(1800);
     assert.ok(!/## Handouts handed over\n\n- \[\[/.test(logLf(vault)), logLf(vault));
   });

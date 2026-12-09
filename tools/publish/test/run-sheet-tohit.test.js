@@ -90,6 +90,19 @@ describe('the to-hit calculator\'s data on the run sheet', () => {
     assert.strictEqual(C.effective(data, C.defaultState(data)).roll, 12);
   });
 
+  // #939: a picked weapon's figures reach the calculator; a typed attack with none keeps Acc 0 and RoF 1
+  it('typedTohit carries a picked ranged weapon\'s Acc, range, RoF, Rcl and Bulk', () => {
+    const data = typedTohit({ name: 'Auto Pistol, 9mm', type: 'ranged', level: 12, damage: '2d+2 pi', acc: '2', range: '150/1850', rof: '3', rcl: '2', bulk: '-2' });
+    const [w] = data.weapons;
+    assert.deepStrictEqual([w.acc, w.rof, w.rcl, w.bulk, w.halfD, w.range], [2, 3, 2, 2, 150, '150/1850']);
+    assert.strictEqual(w.noRcl, undefined);
+    const plain = typedTohit({ name: 'Auto Pistol, 9mm', type: 'ranged', level: 12 }).weapons[0];
+    assert.deepStrictEqual([plain.acc, plain.rof, plain.noRcl], [0, 1, true], 'no pick, nothing filled');
+    // (the builder reads Bulk as the penalty's size: a sheet's -2 is 2) a cell cannot carry what would split or link its row
+    const odd = typedTohit({ type: 'ranged', level: 12, acc: '3 | [[x]]', bulk: '-1' }).weapons[0];
+    assert.strictEqual(odd.acc, 3);
+  });
+
   it('12.5 is refused, and every level the builder would read as another number', () => {
     for (const level of [12.5, '12.5', 0, -3, '-3', 100, '', 'twelve', null, undefined, NaN, Infinity]) {
       assert.throws(() => typedTohit({ type: 'melee', level }), /whole number from 1 to 99/, String(level));
@@ -115,6 +128,19 @@ describe('the to-hit calculator\'s data on the run sheet', () => {
     const bad = await post(run.base, '/api/tohit/typed', { type: 'melee', level: 12.5 });
     assert.strictEqual(bad.status, 400);
     assert.match((await bad.json()).error, /whole number from 1 to 99/);
+  });
+
+  it('#986: a PC whose name: differs from its file keeps its file-stem live key; live_key: still wins', async () => {
+    const run = await start('run-sheet-gurps', 'Session 01 - Crates');
+    const file = path.join(run.vault, ...SELA.split('/'));
+    const text = fs.readFileSync(file, 'utf8');
+    const slugOf = async () => (await (await fetch(`${run.base}/api/tohit?pc=${encodeURIComponent(SELA)}`)).json()).data.pc;
+    fs.writeFileSync(file, text.replace('type: pc', 'type: pc\nname: Lady Sela of the Quay'));
+    await new Promise((r) => { setTimeout(r, 200); });
+    assert.strictEqual(await slugOf(), 'sela-drake');
+    fs.writeFileSync(file, text.replace('type: pc', 'type: pc\nname: Lady Sela of the Quay\nlive_key: pinned-sela'));
+    await new Promise((r) => { setTimeout(r, 200); });
+    assert.strictEqual(await slugOf(), 'pinned-sela');
   });
 
   it('the server lists the PCs with weapons, gives one PC\'s block, and serves the calculator\'s script and styles', async () => {

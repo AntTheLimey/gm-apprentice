@@ -560,7 +560,7 @@ One server per site: starting another reports the one already running.
   --help, -h         Show this help
 `,
   table: `
-gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--lan] [--party <pc>]... [--file-log <json>] [--threads-cmd <json>] [--weapons <file>] [--no-open]
+gm-apprentice-publish table <vault> [--session <name>] [--port <n>] [--lan] [--no-flush] [--party <pc>]... [--file-log <json>] [--threads-cmd <json>] [--weapons <file>] [--no-open]
 gm-apprentice-publish table <vault> --pick [--json] [--session <name>] [--port <n>]
 
 Runs tonight's session from the run sheet: a live page on this computer only
@@ -573,7 +573,9 @@ files nothing. Without --file-log a missing Table Log is never filed; a Table Lo
 the session already links is still written as play happens.
 
 With the site's live stats or inbox deployed it flushes the PCs' live sheets
-first (stopped after 20 s); a flush that fails does not stop the sheet.
+first (stopped after 20 s); a flush that fails does not stop the sheet. It flushes only
+when the site's vault.config.json names this very vault, so a copy never writes the real
+vault (a copy that carries its own site folder flushes into itself).
 
   --session <name>   A session's index note, its Plan, or its name ("Session 04").
                      Default: the open session already in progress, else the
@@ -584,6 +586,7 @@ first (stopped after 20 s); a flush that fails does not stop the sheet.
                      computer there opens it at the address printed at start
                      (http://<this machine's address>:<port>/). Anyone on the
                      network can open it: use it on a network you trust
+  --no-flush         Start without flushing the PCs' live sheets
   --party <pc>       A PC note's vault path; repeat it for each PC. A JSON array
                      of paths, or a .json file holding one, also works
   --file-log <json>  The command that files the session's Table Log, as a JSON
@@ -1105,7 +1108,7 @@ if (command === 'table') {
   }
   const parsed = parseSubcommandArgs(
     args.slice(2),
-    { '--no-open': 'noOpen', '--pick': 'pick', '--json': 'json', '--lan': 'lan' },
+    { '--no-open': 'noOpen', '--pick': 'pick', '--json': 'json', '--lan': 'lan', '--no-flush': 'noFlush' },
     { '--session': 'session', '--port': 'port', '--file-log': 'fileLog', '--threads-cmd': 'threadsCmd', '--weapons': 'weapons' },
     { '--party': 'party' },
   );
@@ -1160,6 +1163,7 @@ if (command === 'table') {
     pick: !!parsed.flags.pick,
     json: !!parsed.flags.json,
     lan: !!parsed.flags.lan,
+    noFlush: !!parsed.flags.noFlush,
     fileLog,
     threadsCmd,
     ...(parsed.flags.weapons ? { weaponsFile: parsed.flags.weapons } : {}),

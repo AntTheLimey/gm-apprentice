@@ -70,13 +70,20 @@ const visible = (page, sel) => page.evaluate(`(() => { const e = document.queryS
 const width = (page, sel) => page.evaluate(`document.querySelector(${q(sel)}).getBoundingClientRect().width`);
 // a real click once the target is under its own centre and has stopped moving: on a slow machine a redraw or a layout
 // still settling can leave it covered or moving for a moment (macOS CI missed a click so)
+// The point is checked once more just before the press: if something covers it then, the press waits for the target again
+// rather than land on the cover
 async function tap(page, sel) {
-  await page.evaluate('window.__tapAt = null');
-  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.scrollIntoView({ block: 'nearest' });
-    const r = e.getBoundingClientRect(); const k = ${q(sel)} + '@' + Math.round(r.x) + ',' + Math.round(r.y); const same = window.__tapAt === k; window.__tapAt = k;
-    const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return same && !!t && (t === e || e.contains(t)); })()`);
-  const r = await page.click(sel);
-  assert.ok(r.inView && r.hit, `click ${sel}: ${q(r)}`);
+  for (let tries = 0; ; tries += 1) {
+    await page.evaluate('window.__tapAt = null');
+    await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.scrollIntoView({ block: 'nearest' });
+      const r = e.getBoundingClientRect(); const k = ${q(sel)} + '@' + Math.round(r.x) + ',' + Math.round(r.y); const same = window.__tapAt === k; window.__tapAt = k;
+      const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return same && !!t && (t === e || e.contains(t)); })()`);
+    const at = await page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return null; const r = e.getBoundingClientRect();
+      const x = r.x + r.width / 2; const y = r.y + r.height / 2; const t = document.elementFromPoint(x, y);
+      return { x, y, hit: !!t && (t === e || e.contains(t)), over: t ? t.tagName + (t.id ? '#' + t.id : '') + (t.className ? '.' + t.className : '') : null }; })()`);
+    if (at && at.hit) { await page.clickAt(at.x, at.y); return; }
+    assert.ok(tries < 10, `click ${sel}: covered at the press ${q(at)}`);
+  }
 }
 async function open(page, run) {
   await page.goto(`${run.base}/stage?probe=1`);
@@ -990,7 +997,9 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await tap(page, `#dAddRes [data-unadd="Factions/The Silent Order.md"]`);
       await page.waitFor(`!document.querySelector('#dAddRes [data-unadd]') && !(${D}.groups.Organisations || []).length`);
       assert.deepStrictEqual(await inKind(page, 'Organisations'), []);
-      // a reload keeps every group (the page asks the search what each is)
+      // a reload keeps every group (the page asks the search what each is). The removal's save first: a reload with a save
+      // still pending opens the page's "leave the page?" prompt, and the reload hangs behind it (#1042, macOS CI)
+      await settled(page);
       await page.reload();
       await ready(page);
       await choose(page, sc.key);
@@ -1175,7 +1184,8 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         await choose(page, sc.key);
         await tap(page, '#backQ');
         await page.type('lamp keeper');
-        await page.waitFor('!!document.getElementById("dFound")');
+        // the results for the whole name: a search that answers for the first letters draws its own results first
+        await page.waitFor('!!document.querySelector(\'#dFound [data-back$="lamp-keeper.png"]\')');
         await settled(page);
         const found = await page.evaluate('Array.from(document.querySelectorAll("#dFound [data-back]"), (b) => b.dataset.back)');
         assert.ok(found.some((p) => p.endsWith('lamp-keeper.png')), `the file stays offered: ${found}`);

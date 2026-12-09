@@ -27,12 +27,13 @@ const LEVEL_MAX = 99;
 const TYPED_NAME = 'Typed skill';
 const NAME_MAX = 60;
 const DAMAGE_MAX = 40;
+const FIGURE_MAX = 20;
 
 // A typed skill's data block: one Melee or Ranged Attacks row whose Skill cell is the level (and its Damage cell the
 // damage, when one is given). Throws, with words
 // for the GM, on a level that is not a whole number the builder reads as typed. The builder's report (it calls a
 // bare number a fault on a sheet) is never asked for: a typed skill is no sheet [D8].
-function typedTohit({ name, type, level, damage } = {}) {
+function typedTohit({ name, type, level, damage, acc, range, rof, rcl, bulk } = {}) {
   const t = type === 'ranged' ? 'ranged' : type === 'melee' ? 'melee' : null;
   if (!t) throw new Error('the type is melee or ranged');
   const n = typeof level === 'number' ? level : typeof level === 'string' && /^\s*\d+\s*$/.test(level) ? Number(level) : NaN;
@@ -42,7 +43,11 @@ function typedTohit({ name, type, level, damage } = {}) {
   const weapon = named.replace(/[[\]|*◇◆†‡]/g, '').trim() || TYPED_NAME;
   // a foe's weapon damage as written (#917: `sw+1 cut`, or the dice its ST gives), shown as the sheet's Damage cell is
   const dmg = typeof damage === 'string' ? damage.replace(/\s+/g, ' ').replace(/[[\]|]/g, '').trim().slice(0, DAMAGE_MAX) : '';
-  return buildTohitData({ [t]: [{ weapon, skill: String(n), ...(dmg ? { damage: dmg } : {}) }] }, { pcSlug: 'typed', campaignId: '' });
+  // a picked ranged weapon's figures (#939), each a cell as the weapon list writes it; a typed attack gives none, and the
+  // calculator reads them as unset, as it does on a sheet without the columns
+  const cell = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').replace(/[[\]|]/g, '').trim().slice(0, FIGURE_MAX) : '');
+  const figures = t === 'ranged' ? Object.fromEntries(Object.entries({ acc, range, rof, rcl, bulk }).map(([k, v]) => [k, cell(v)]).filter(([, v]) => v)) : {};
+  return buildTohitData({ [t]: [{ weapon, skill: String(n), ...(dmg ? { damage: dmg } : {}), ...figures }] }, { pcSlug: 'typed', campaignId: '' });
 }
 
 // The window query the narrow layout is written under in css/tohit.css.

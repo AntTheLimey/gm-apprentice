@@ -69,7 +69,8 @@
   // { scene, person, name, seenUp }, so the reducer asks again of the scene as it is when the join lands (state.js,
   // stage-state.js sceneMayJoin: a person another tab hid meanwhile stays out).
   // `benched`: the rows for that note join benched (an arrival cue's people, A 2.3: they come in later, by the cut's Add).
-  function join(add, label, from, benched) {
+  // `press`: the id of the Fight press that made this join, so the page can offer one Undo for the whole press (#1010).
+  function join(add, label, from, benched, press) {
     const f = SP.state().fight;
     if (!f) return false;
     const id = SP.nextId();
@@ -82,7 +83,7 @@
     const sceneHidden = add.beat ? list((sceneOf(f.scene) || {}).hidden).filter((x) => typeof x === 'string') : [];
     const was = SP.state();
     const had = new Set(f.rows.map((r) => r.id));
-    SP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carriedOf(d), planned: Boolean(add.beat), ...(sceneHidden.length ? { sceneHidden } : {}), ...scene });
+    SP.dispatch({ type: 'fightJoin', fight: f.id, rows: j.rows, tick: j.tick, groups: j.groups, thresholds: j.thresholds, label: label || '', carried: carriedOf(d), planned: Boolean(add.beat), ...(press ? { press } : {}), ...(sceneHidden.length ? { sceneHidden } : {}), ...scene });
     // refused by this page's own reducer (the page said why): its state is left as it was, nothing joined
     if (SP.state() === was) return false;
     // the rows it brought, by the names the fight gives them (a face x2 is two: Sol final review)
@@ -140,15 +141,15 @@
       if (window.RunSheetStage && !window.RunSheetStage.sceneMayJoin(SP.state(), key, p.note, w.up)) { hiddenNow.push(name); continue; }
       // every row counts in the notice, by the fight's own names (Sol final review: a face x2 is two in the fight)
       let rows = false;
-      if (NEW.test(p.note)) rows = join({ name, count: p.n }, label, from);
+      if (NEW.test(p.note)) rows = join({ name, count: p.n }, label, from, null, begin.id);
       else if (list(model.cast).some((c) => c.note === p.note)) {
         const bench = arriving.has(p.note) ? p.note : null;
         // the whole count in one join, so the log says it once ("Frost Wolf ×3 join the fight", cold drive D6: never
         // "Frost Wolf joins" and then "Frost Wolf ×3 join"); a named NPC is one row (#897 c), so its copies follow, said as more
         const npc = (list(model.cast).find((c) => c.note === p.note) || {}).type === 'npc';
-        rows = join({ cast: p.note, count: npc ? 1 : p.n }, p.n > 1 && !npc ? label : '', from, bench);
+        rows = join({ cast: p.note, count: npc ? 1 : p.n }, p.n > 1 && !npc ? label : '', from, bench, begin.id);
         const k = rows ? p.n - rows.length : 0;
-        const more = rows && k > 0 ? join({ more: p.note, count: k }, k > 1 ? `${k} more of ${name}` : `Another ${name}`, from, bench) : false;
+        const more = rows && k > 0 ? join({ more: p.note, count: k }, k > 1 ? `${k} more of ${name}` : `Another ${name}`, from, bench, begin.id) : false;
         if (more) rows = rows.concat(more);
       }
       if (rows) joined.push(...rows.map((r) => r.id));
