@@ -313,6 +313,10 @@ describe('the file-name fallback never stands in for a hidden title (final revie
     assert.deepStrictEqual(shownName({ type: 'npc' }, '> [!gm]\n> # Secret Regent\n', REGENT).named, false);
     assert.deepStrictEqual(shownName({ type: 'npc' }, '<!--# Secret Regent -->\n\nA quiet man.\n', REGENT).named, false);
   });
+  it('a sheet heading the strip chain removed keeps the name back; a visible one still lets it fall back (CodeRabbit, #1040)', () => {
+    assert.strictEqual(shownName({ type: 'npc' }, '<!-- gm-only -->\n# Character Sheet: Secret Regent\n<!-- /gm-only -->\n\nA quiet man.\n', REGENT).named, false);
+    assert.strictEqual(shownName({ type: 'npc' }, '# Character Sheet: Secret Regent\n\nA quiet man.\n', REGENT).named, true);
+  });
   // round 2: a title on the same line as inline GM-only markers (Codex reproduced the file name falling back)
   it('a heading on one line with inline hidden markers keeps the file\'s name back', () => {
     for (const b of ['<!-- gm-only --># Secret Regent<!-- /gm-only -->\n', '<div><!-- gm-only --># Secret Regent<!-- /gm-only --></div>\n',

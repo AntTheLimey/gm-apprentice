@@ -70,7 +70,15 @@ function ownName(fm, body) {
 // whitespace, `>`, `-->` or `%%`, keeps the file's name back. A `## Section` never counts, and a hidden marker with no H1 in it
 // does not either (Freddy's gm-only notes, Six's comment). Only ever a refusal.
 const RAW_H1 = /(^|[^#\w])#(?!#)[ \t]+(\S[^\n]*)/g;
-const rawHasTitle = (body) => [...String(body || '').matchAll(RAW_H1)].some((m) => !SHEET_TITLE.test(m[2]));
+// A sheet heading is exempt only while the players can see it: one the strip chain removed (inside gm-only) still keeps the
+// file's name back, so the raw note may not hold more sheet headings than the stripped one.
+const h1s = (text) => [...String(text).matchAll(RAW_H1)].map((m) => m[2]);
+function rawHasTitle(body) {
+  const raw = h1s(body || '');
+  if (raw.some((t) => !SHEET_TITLE.test(t))) return true;
+  const shown = h1s(strippedLines(String(body || '').replace(/\r/g, ''), false).lines.join('\n'));
+  return raw.length > shown.filter((t) => SHEET_TITLE.test(t)).length;
+}
 // A heading that drops a rank or title the file's name carries (`Captain Marcus Hale.md` headed `# Marcus Hale`) is the
 // same person: the full name, the file's, is the one shown. Only leading title words (fight-math's list, the one rule
 // FM.shortName skips) may differ, so a file named for a secret is never let through; a `name:` is the note's own word.
