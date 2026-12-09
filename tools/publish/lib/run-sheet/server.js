@@ -160,7 +160,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // The players' half: its own stream clients, the last good view, and the picture ids of the current
   // view and the one before it (a picture asked for just as the view changed still serves).
   const playersClients = new Set();
-  const players = { view: null, json: null, pics: new Map(), before: new Map() };
+  const players = { view: null, json: null, pics: new Map(), before: new Map(), truths: new Map() };
   // the Map's sync (takeMapView): the GM's map's last view sent, and the players' copy's text it is checked against
   const mapSync = { view: null, json: null, file: null, mtime: 0, text: '' };
   const notices = [];
@@ -196,9 +196,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   function refreshPlayers() {
     if (closed) return;
     const pics = new Map();
-    const picId = (p) => {
+    const truths = new Map();
+    const picId = (p, unmasked = null) => {
       const id = crypto.createHash('sha256').update(`${serverId}\n${p}`).digest('hex').slice(0, 20);
       pics.set(id, p);
+      // a disguise's true face the GM's Unmask put on the screen (#1016): the one Keeper picture this view may serve
+      if (unmasked) truths.set(id, unmasked);
       return id;
     };
     let view;
@@ -224,6 +227,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     // the map taken down: its last view is forgotten, so the next Show the players sends the GM's view afresh
     if (store.get().state.mapUp !== true) mapSync.json = null;
     const text = JSON.stringify(view);
+    // the Unmask allowances belong to this build, kept or not: masked again with the same words and picture on screen, the
+    // old allowance must not stay live (#1016)
+    players.truths = truths;
     if (text === players.json) return;
     players.before = players.pics;
     players.pics = pics;
@@ -800,7 +806,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     const canon = lastIndex && typeof lastIndex.pictureAt === 'function' ? lastIndex.pictureAt(rel) : null;
     const keeper = keeperOf(lastIndex, lastModel);
     // no index read yet means no Keeper set: refuse every picture until there is one (fail closed, on purpose)
-    if (!canon || !keeper || keeper.has(canon) || !pickable(canon)) { notFound(`${rel} is the Keeper's`); return; }
+    // the one exception (#1016): a disguise's true face the current view shows because the GM unmasked it. It lifts that
+    // note's own hold alone: a picture any other Keeper note or map holds too stays refused, and a true face nobody has
+    // unmasked in the current view is refused at once (a view later, the id of a masked-again face does not serve)
+    const lift = players.truths.get(id) || null;
+    const held = keeper ? keeper.has(canon) || keeper.truth(canon) : true;
+    const liftable = lift !== null && keeper.why(canon).every((n) => n === lift);
+    if (!canon || !keeper || (held && !liftable) || !pickable(canon)) { notFound(`${rel} is the Keeper's`); return; }
     let data;
     try {
       // the same identity the index gave (the real path, as the disk spells it), checked again at the moment of serving
@@ -992,7 +1004,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         // one PC's block, by its note: only a PC of tonight's party
         if (pc !== null) {
           const p = (m.pcs || []).find((x) => x.note === pc);
-          const data = p ? pcTohit(idx, p.note, { campaignId: slugify(m.campaign || 'campaign'), pcSlug: pcLiveKey(idx.read(p.note).fm, p.name) }) : null;
+          const data = p ? pcTohit(idx, p.note, { campaignId: slugify(m.campaign || 'campaign'), pcSlug: pcLiveKey(idx.read(p.note).fm, stemName(p.note)) }) : null;
           if (!data) { json(res, 404, { error: 'no attack on that sheet' }); return; }
           json(res, 200, { data });
           return;

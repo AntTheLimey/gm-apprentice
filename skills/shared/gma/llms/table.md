@@ -16,6 +16,7 @@ gma table <vault> [options]
 | `--port` | `PORT` | the port on this computer (default 4322) |
 | `--lan` |  | also serve it to the home network, so another computer there opens it at the address printed at start |
 | `--no-open` |  | do not open the page in the browser |
+| `--no-flush` |  | do not flush the PCs' live sheets first |
 
 Example: `gma table <vault>`
 <!-- END GENERATED -->

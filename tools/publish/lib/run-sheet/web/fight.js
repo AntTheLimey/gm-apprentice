@@ -729,12 +729,19 @@
       // a benched newcomer (a statless NPC, an Entities NPC) sits out until ticked: the line names who is in
       const who = fresh.concat(ticked).filter((r) => r.kind !== 'lair' && r.in !== false);
       const label = String(a.label || '').trim() || who.map((r) => nameOf(s, f, r, true)).join(', ');
+      // a join one ⚔ Fight press made that brought nobody in but benched arrivals (a round-three cue) still gets its line, so
+      // the press's one Undo can take them back too (#1010)
+      const benchedOnly = !who.length && fresh.length > 0 && typeof a.press === 'string' && Boolean(a.press);
+      const benchedLabel = benchedOnly ? String(a.label || '').trim() || fresh.filter((r) => r.kind !== 'lair').map((r) => nameOf(s, f, r, true)).join(', ') : '';
       if (label && who.length) say(s, f, at, `${label} ${who.length > 1 ? 'join' : 'joins'} the fight.`);
+      else if (benchedLabel) say(s, f, at, `${benchedLabel} ${fresh.length > 1 ? 'wait' : 'waits'} on the bench.`);
       // A join can be taken back while nobody it brought in has been touched (#841): its line and its rows carry the
       // join's id, and a group or beat join also records what else it changed (the rows it ticked in, the groups,
       // thresholds and carried names it added) in `f.joins`, so Undo reverses it whole.
-      if (label && who.length && a.id != null) {
+      if (((label && who.length) || benchedLabel) && a.id != null) {
         s.events[s.events.length - 1].join = a.id;
+        // the joins one ⚔ Fight press made share its id (#1010), so the page offers one Undo for the press
+        if (typeof a.press === 'string' && a.press) s.events[s.events.length - 1].press = a.press.slice(0, 80);
         for (const r of fresh) r.joinId = a.id;
         // a row an earlier join brought, benched since and ticked in here, is this join's now: undoing the earlier
         // join never takes it out from under this one
@@ -1152,7 +1159,8 @@
     faceOpen: onRow((s, f, r, a, at) => { if (r.kind === 'lair') return; r.faceOpen = !!a.on; touch(r, at); }),
     // A foe's or an ally's melee or ranged attack (GURPS, #917): `which` melee or ranged, `weapon` its name, skill, level
     // (the to-hit, a whole number from 1 to 99, as the To-hit dialog's) and damage as written (`sw+1 cut`), any of them
-    // blank; all blank, or `weapon` null, takes the attack off. The latest entry wins. A PC's are its sheet's.
+    // blank (and, from a pick, its figures: #939); all blank, or `weapon` null, takes the attack off. The latest entry wins.
+    // A PC's are its sheet's.
     setWeapon: onRow((s, f, r, a, at) => {
       if (!FM.weaponsIn(FM.rulesOf(f)) || r.kind === 'lair' || r.kind === 'pc' || (a.which !== 'melee' && a.which !== 'ranged')) return;
       const w = a.weapon && typeof a.weapon === 'object' ? a.weapon : {};
@@ -1161,6 +1169,9 @@
       if (lv !== null && (lv < 1 || lv > 99)) return;
       if (lv === null && w.level !== null && w.level !== undefined && w.level !== '') return;
       const got = { name: words(w.name, 60), skill: words(w.skill, 40), level: lv, dmg: words(w.dmg, 40) };
+      // a picked weapon's figures (#939: reach, range, Acc, RoF, Rcl, Bulk, as the weapon list writes them): kept only when
+      // given, so a typed attack carries none and the calculator leaves them blank
+      for (const k of ['reach', 'range', 'acc', 'rof', 'rcl', 'bulk']) { const v = words(w[k], 20); if (v) got[k] = v; }
       const kept = { ...(r.weapons || {}) };
       if (!got.name && !got.skill && got.level === null && !got.dmg) delete kept[a.which]; else kept[a.which] = got;
       if (Object.keys(kept).length) r.weapons = kept; else delete r.weapons;

@@ -134,6 +134,8 @@ def _table_parser() -> argparse.ArgumentParser:
                     "computer there opens it at the address printed at start")
     ap.add_argument("--no-open", action="store_true", dest="no_open",
                     help="do not open the page in the browser")
+    ap.add_argument("--no-flush", action="store_true", dest="no_flush",
+                    help="do not flush the PCs' live sheets first")
     return ap
 
 
@@ -556,7 +558,8 @@ def _table(args: list[str]) -> int:
         *(["--file-log", json.dumps(file_log)] if not picked.get("tableLog") else []),
         "--threads-cmd", json.dumps(_threads_command(opts.vault)),
         *_weapons_args(),
-        *(["--no-open"] if opts.no_open else [])])
+        *(["--no-open"] if opts.no_open else []),
+        *(["--no-flush"] if opts.no_flush else [])])
 
 
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",

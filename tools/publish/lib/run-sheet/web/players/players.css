@@ -88,6 +88,7 @@ body { background: #0d1117; color: #e6edf3; font: 20px/1.25 var(--body); overflo
 .ord .who .now { color: #1a1306; background: var(--lamp); border-radius: 4px; padding: .2em .45em; }
 .ord .who .nxt { color: var(--lamp); border: 1px solid rgba(231, 166, 90, .6); border-radius: 4px; padding: .15em .4em; }
 .ord .who .enc { border: 1px solid rgba(255, 255, 255, .25); border-radius: 4px; padding: .15em .45em; text-transform: none; color: #b4bfcd; font-family: var(--body); }
+.ord .who .man { border: 1px solid rgba(255, 255, 255, .25); border-radius: 4px; padding: .15em .45em; text-transform: none; color: #e6ecf5; font-family: var(--body); }
 .ord .chip { padding: .25em .45em; border-radius: 5px; white-space: nowrap; }
 .ord .chip.t-hot { color: #ef7c3a; background: rgba(239, 124, 58, .18); }
 .ord .chip.t-cold { color: #8dbbe6; background: rgba(91, 155, 213, .2); }
@@ -133,11 +134,12 @@ body.offline .conn { display: block; }
 
 /* End of night's reminder (spec 5.7): a card over the panels, readable across the room */
 #screen { position: relative; }
-.remind { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; max-width: min(1100px, 86vw);
-  max-height: 86dvh; overflow: auto; padding: 28px 40px; border-radius: 14px; background: rgba(13, 17, 23, .94);
+.remind { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; width: max-content; max-width: min(1100px, 86vw);
+  max-height: 86dvh; overflow: auto; padding: clamp(14px, 1.75vw, 28px) clamp(16px, 2.5vw, 40px); border-radius: 14px; background: rgba(13, 17, 23, .94);
   border: 2px solid var(--lamp); box-shadow: 0 12px 48px rgba(0, 0, 0, .6); }
-.remind .rh { margin: 0 0 12px; font: 600 44px/1.2 var(--display); color: var(--lamp); }
-.remind ul { margin: 0; padding-left: 1.2em; font-size: 30px; line-height: 1.35; }
+/* the type follows the screen's width: the TV's 44 and 30 px at 1600 wide and more, a phone's own size below (#1034) */
+.remind .rh { margin: 0 0 12px; font: 600 clamp(20px, 2.75vw, 44px)/1.2 var(--display); color: var(--lamp); }
+.remind ul { margin: 0; padding-left: 1.2em; font-size: clamp(16px, 1.875vw, 30px); line-height: 1.35; }
 .remind li + li { margin-top: 8px; }
 
 /* Show over everything (the overlay, as the Stage prototype draws it): one picture over every panel until the GM takes it

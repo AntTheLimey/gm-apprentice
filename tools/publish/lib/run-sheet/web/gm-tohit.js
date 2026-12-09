@@ -112,6 +112,13 @@
   // The typed skill a row's attack gives: its to-hit, type and name.
   const fromWeapon = (type, w) => ({ level: String(w.level), type, name: w.name || '' });
   // The damage the typed skill shows: the row's attack of the type picked, while the name is still that attack's.
+  // The figures a picked weapon carries (#939: Acc, range, RoF, Rcl, Bulk), sent with the typed skill on the same terms
+  function typedFigures() {
+    const r = ui.row && ui.row.kind !== 'pc' ? (rowOf(ui.row.id) || ui.row) : null;
+    const w = weaponOf(r, ui.typed.type);
+    if (!w || (w.name || '') !== ui.typed.name.trim() || String(w.level) !== ui.typed.level.trim()) return {};
+    return Object.fromEntries(['acc', 'range', 'rof', 'rcl', 'bulk'].filter((k) => typeof w[k] === 'string' && w[k]).map((k) => [k, w[k]]));
+  }
   function typedDamage() {
     const r = ui.row && ui.row.kind !== 'pc' ? (rowOf(ui.row.id) || ui.row) : null;
     const w = weaponOf(r, ui.typed.type);
@@ -198,7 +205,7 @@
         $('#thErr').textContent = '';
         if (!level) { say("Type the skill's level."); return; }
         if (!/^\d{1,2}$/.test(level) || Number(level) < 1) { $('#thErr').textContent = 'A whole number from 1 to 99'; say(''); return; }
-        const res = await fetch('/api/tohit/typed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: Number(level), type: ui.typed.type, name: ui.typed.name, damage: typedDamage() }) });
+        const res = await fetch('/api/tohit/typed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level: Number(level), type: ui.typed.type, name: ui.typed.name, damage: typedDamage(), ...typedFigures() }) });
         const body = await res.json();
         if (!res.ok) { if (t === ui.ticket) { $('#thErr').textContent = body.error || 'Not a level the calculator takes'; say(''); } return; }
         data = body.data;

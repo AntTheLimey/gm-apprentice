@@ -469,6 +469,8 @@ describe('the order / panel divider', { skip: browserSkip() }, () => {
       // the arrow keys move it too; a double-click puts it back
       await page.evaluate('document.querySelector("#fightHost .fsplit").focus()');
       await page.key('ArrowUp');
+      // the panel redraws after the key: wait for it, or a slow machine reads the old height
+      await page.waitFor(`Math.round(document.querySelector("#fightHost .fview .act").getBoundingClientRect().height) > ${b2.act}`).catch(() => {});
       const b3 = await box();
       assert.ok(b3.act > b2.act, `ArrowUp: ${b2.act} -> ${b3.act}`);
       await page.mouse('mousePressed', b3.x, b3.y, { clickCount: 2 });

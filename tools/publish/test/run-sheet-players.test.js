@@ -512,6 +512,34 @@ describe('the players\' view', () => {
     assert.equal(view(s, m).panels[0].pcs[0].name, 'Adelaide');
   });
 
+  it('#986: a PC whose file name has underscores shows its own name on the players\' screen, never the file\'s words', () => {
+    const NEW = 'Characters/PCs/Montferrand_Adrien.md';
+    reread(ADA, (t) => t);
+    const dir = made[made.length - 1];
+    fs.writeFileSync(path.join(dir, ...NEW.split('/')), '---\ntype: pc\nname: Viscount Adrien de Montferrand\nplayer_name: Sam\n---\nA viscount.\n');
+    const m2 = readRunSheet(dir, PLAN, { party: [NEW, BEN] });
+    const s = move(fresh(), NEW, FIGHT);
+    const v = JSON.stringify(view(s, m2));
+    assert.equal(view(s, m2).panels[0].pcs[0].name, 'Adrien');
+    // a PC the model holds no note entry for goes by the party's name for it
+    const bare = clone(m2);
+    delete bare.notes[NEW];
+    bare.cast = (bare.cast || []).filter((c) => c.note !== NEW);
+    assert.equal(view(s, bare).panels[0].pcs[0].name, 'Adrien');
+    assert.ok(!/Montferrand_|Montferrand Adrien/.test(v), 'no file name, in any form');
+  });
+
+  it('#986: a PC whose note opens with the sheet\'s own title shows its file\'s words on the players\' screen, not the title', () => {
+    const NEW = 'Characters/PCs/Sela_Drake.md';
+    reread(ADA, (t) => t);
+    const dir = made[made.length - 1];
+    fs.writeFileSync(path.join(dir, ...NEW.split('/')), '---\ntype: pc\nplayer_name: Sam\n---\n# GURPS 4e Character Sheet\n\n## Identity\n');
+    const m2 = readRunSheet(dir, PLAN, { party: [NEW, BEN] });
+    const s = move(fresh(), NEW, FIGHT);
+    assert.equal(view(s, m2).panels[0].pcs[0].name, 'Sela');
+    assert.ok(!/GURPS/.test(JSON.stringify(view(s, m2))));
+  });
+
   // Cold drive D1 changed this on purpose: a note with no name of its own goes up by its file's name as words, as the
   // player site titles it (Freddy's and Six's PC notes have no `name:` and no heading). Only a disguise keeps it back.
   it('a name with none of its own falls back to the file\'s name as words; a disguise\'s never does', () => {
@@ -699,6 +727,21 @@ describe('the players\' GURPS turn-order table (#897 b)', () => {
     const [, h] = rowsOf(st([pcRow(), foe({ seen: false })]));
     assert.deepStrictEqual([h.hidden, h.pic], [true, null]);
     assert.match(h.name, /^Someone/i);
+  });
+  // #1026: a manoeuvre is declared openly at the table; a PC's shows on the row, Aim's turns and an All-Out choice too;
+  // a foe's follows its name's seen rule (an unseen foe's never reaches the players)
+  it('a PC\'s manoeuvre shows on its row with Aim\'s count and All-Out Defence\'s choice; a foe\'s only once seen', () => {
+    const [a, b] = rowsOf(st([pcRow({ manoeuvre: 'aim', aim: 2 }), foe({ manoeuvre: 'all-out defence', aodDefence: 'dodge' })]));
+    assert.strictEqual(a.manoeuvre, 'Aim 2');
+    assert.strictEqual(b.manoeuvre, 'All-Out Defence (dodge)');
+    const [c, d] = rowsOf(st([pcRow({ manoeuvre: 'attack' }), foe({ seen: false, manoeuvre: 'all-out attack' })]));
+    assert.strictEqual(c.manoeuvre, 'Attack');
+    assert.ok(!('manoeuvre' in d), 'an unseen foe shows none');
+    const [e] = rowsOf(st([pcRow()]));
+    assert.ok(!('manoeuvre' in e), 'none chosen, none sent');
+    const { renderPlayers } = require('../lib/run-sheet/web/players/render');
+    const v = forPlayers({ ...m, beats: [{ key: 'b', title: 'Here', place: null, spots: [] }] }, st([pcRow({ manoeuvre: 'aim', aim: 2 })]), { picId: () => 'a'.repeat(20) });
+    assert.match(renderPlayers(v), /class="man"[^>]*>Aim 2</);
   });
 });
 

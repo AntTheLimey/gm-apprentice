@@ -6,8 +6,9 @@
 const { canonicalNfc } = require('../unicode');
 const { replaceWikilinks, parseWikilink } = require('../wikilink');
 const { sections, tableRowsWithHead, tableRanges, bullets, unclaimed, labels, cleanText, links, LABEL } = require('./plan-text');
-const { stemOf } = require('./notes');
+const { stemOf, stemName, gmName } = require('./notes');
 const { systemFor } = require('./systems');
+const { shortName: firstWord } = require('./web/fight-math');
 
 const low = (s) => canonicalNfc(String(s || '')).trim().toLowerCase();
 // The note names a cell links, as plain words: `[[Ada Moss|Ada]]` is `Ada Moss`. Matches a PC by name.
@@ -107,8 +108,8 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
     const portrait = index.portrait(note);
     pcs.push({
       note,
-      // its file's name as words (#950: "Adrien_de_Montferrand" on the sheet)
-      name: stemOf(note).replace(/_/g, ' '),
+      // the note's own name (`name:`, else its heading), else its file's name as words (#950, #986)
+      name: gmName(fm, body) || stemName(note), // the GM's own name for a PC; the players' screen reads ownName
       player: String(fm.player_name || ''),
       portrait,
       role: '', moment: '', touch: '', arc: '',
@@ -127,14 +128,22 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
   pcs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
   const matchPc = (name, link) => {
+    // a link that resolves is the answer: a PC, or a note that is no PC of the party (an NPC) and so matches nobody
     const target = link ? index.resolve(link) : null;
-    if (target) { const hit = pcs.find((p) => p.note === target); if (hit) return hit; }
+    if (target) return pcs.find((p) => p.note === target) || null;
     // a line's underscored file name matches the PC's spaced one (#950)
     const k = low(name).replace(/_/g, ' ').trim();
     if (!k) return null;
-    const full = pcs.find((p) => low(p.name) === k);
-    if (full) return full;
-    const firsts = pcs.filter((p) => low(p.name).split(/\s+/)[0] === k);
+    // the file's own words first (what the sheet called a PC before #986), then the note's own name, then a first name
+    const one = (hits, what) => {
+      if (hits.length > 1) warn('ambiguous-pc', null, `"${name}" is the ${what} of ${hits.length} party PCs (${hits.map((p) => p.name).join(', ')}): the line is left unmatched`);
+      return hits.length === 1 ? hits[0] : undefined;
+    };
+    const byFile = pcs.filter((p) => low(stemName(p.note)) === k);
+    if (byFile.length) return one(byFile, 'file name') || null;
+    const byName = pcs.filter((p) => low(p.name) === k);
+    if (byName.length) return one(byName, 'name') || null;
+    const firsts = pcs.filter((p) => [p.name, stemName(p.note)].some((n) => low(firstWord(n)) === k));
     if (firsts.length > 1) {
       warn('ambiguous-pc', null, `"${name}" is the first name of ${firsts.length} party PCs (${firsts.map((p) => p.name).join(', ')}): the line is left unmatched`);
       return null;

@@ -465,7 +465,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // would offer to publish a GM map. Done here, after the maps above are read, so the Plan's own map links still count.
   const notAPlace = (p) => Boolean(p) && (isMap(p) || gmHalves.has(p));
   for (const b of beats) {
-    if (notAPlace(b.place)) { if (!b.placeText) b.placeText = stemOf(b.place); b.place = null; }
+    if (notAPlace(b.place)) { if (!b.placeText) b.placeText = stemOf(b.place); b.place = null; b.placeFrom = null; }
     for (const sp of b.spots || []) if (notAPlace(sp.note)) sp.note = null;
   }
 
@@ -993,7 +993,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         const whoPeople = (b.who || []).map((w) => personOf(w.note, w.name, w.count || 1));
         for (const one of hub ? spots : [spots[0] || null]) {
           const block = hub ? packageOf(blockFor(one)) : { people: [], hidden: [], shown: [], things: [], maps: [], handouts: [], backdrop: '' };
-          const own = hub ? (one.people || []).map((p) => personOf(p)) : (one && one.people && one.people.length ? one.people.map((p) => personOf(p)) : whoPeople);
+          const own = hub ? (one.ofBeat ? whoPeople.filter((w) => (one.people || []).includes(w.note)) : (one.people || []).map((p) => personOf(p))) : (one && one.people && one.people.length ? one.people.map((p) => personOf(p)) : whoPeople);
           out.push({
             key: hub ? one.key : b.key,
             name: hub ? one.name : b.title,

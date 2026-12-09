@@ -500,7 +500,8 @@ never removes, but unhide takes its people off hidden (with
 place's shown, so it stays hidden at the others). A list is
 written in block form (items kept verbatim; a flow list or a
 comment on its key is not kept). An existing backdrop is kept
-unless --replace-backdrop. A note sharing its name with
+unless --replace-backdrop; --clear-backdrop empties it (the
+Stage's "No picture"; not with a backdrop in the JSON). A note sharing its name with
 another keeps its folder in the link ([[Folder/Name]]).
 Refused, nothing written: a field it writes using a YAML
 anchor or alias, or in a shape it cannot rewrite (a list as
@@ -519,6 +520,7 @@ Several writes at once: put this as a '=== scene-package ...' block in `gma vaul
 | `--scene` | `SCENE` | the scene note's name, or its vault-relative path |
 | `--place` | `PLACE` | a hub scene's place note |
 | `--replace-backdrop` |  | set the backdrop even when the note has another (default: the one there is kept) |
+| `--clear-backdrop` |  | empty the note's backdrop (the Stage's "No picture"); with --place, that place's |
 | `--write` |  | write it (default: preview) |
 <!-- END GENERATED -->
 

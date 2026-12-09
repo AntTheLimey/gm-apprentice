@@ -136,6 +136,28 @@
     return out;
   }
 
+  // The visits rekeyed (Attach): as rekey, but a moved visit landing on one the destination already has keeps both PCs' stays
+  // (#1024): the longest stay per place and every standing PC's clock. A visit saved before stays were kept has none, and the
+  // merged one then counts as it always did.
+  function rekeyVisited(obj, re) {
+    const out = {};
+    const moved = [];
+    for (const [k, v] of Object.entries(obj || {})) { if (re(k) === k) out[k] = v; else moved.push([re(k), v]); }
+    const isO = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+    for (const [k, v] of moved) {
+      const dest = out[k];
+      if (!isO(dest) || !isO(v)) { out[k] = v; continue; }
+      const merged = { ...v };
+      if (isO(dest.stood) && isO(v.stood)) {
+        merged.stood = { ...dest.stood };
+        for (const [sk, ms] of Object.entries(v.stood)) merged.stood[sk] = Math.max(merged.stood[sk] || 0, ms);
+        merged.now = { ...(isO(dest.now) ? dest.now : {}), ...(isO(v.now) ? v.now : {}) };
+      } else { delete merged.stood; delete merged.now; }
+      out[k] = merged;
+    }
+    return out;
+  }
+
   // The players' panels rekeyed (Attach): as rekey, a moved panel wins a collision, except a bare one that is not up (a
   // kept-down entry: no people, no backdrop, not open) never replaces a panel that is up or has contents (Sol final review)
   const bareDown = (p) => !p || typeof p !== 'object' || (p.open !== true && !(Array.isArray(p.people) && p.people.length) && !p.backdrop);
@@ -202,20 +224,48 @@
     return key;
   }
 
+  // A PC's stay at a scene (#1024: setting up before play is not play). The visit keeps who stands there since when
+  // (`now`) and, when a stay ends, the longest one per place key (`stood`, ms): Show.visitCounted reads both.
+  const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+  const msAt = (t) => Date.parse(t);
+  // `at` here is the server's receipt time, never a queued action's own (a move queued while the server was stopped would
+  // credit the whole gap as a stay, CodeRabbit #1040): narrative records keep the action's own time
+  function endStay(s, was, pc, at) {
+    const v = was && !was.off && !was.companion && isObj(s.visited) ? s.visited[was.beat] : null;
+    if (!isObj(v) || !isObj(v.now) || !isObj(v.now[pc])) return;
+    const e = v.now[pc];
+    delete v.now[pc];
+    // End of night's credit is provisional (a save part-way through the night sets it): a PC who moves on has stayed as long
+    // as the clock says, so the stay ends by its own time
+    delete e.ended;
+    const ms = Show.stayFor(e, at);
+    if (!isObj(v.stood)) v.stood = {};
+    if (Number.isFinite(ms) && ms > (v.stood[e.k] || 0)) v.stood[e.k] = ms;
+  }
+
+  // The time the server got the action reduce() is applying: every stay a move starts or ends counts from it, however
+  // the move is reached (a scene put up, a Fight, a group move), so a move queued while the server was down never
+  // counts the gap (#1024). Set and cleared by reduce(); a narrative record keeps the action's own `at`.
+  let receivedNow = null;
   const HANDLERS = {
     setTitle(s, a) { s.title = cleanTitle(a.title); },
-    move(s, a, at) {
+    move(s, a, at, received) {
       if (!a.pc) return;
+      const stayAt = received || receivedNow || at;
       const to = a.to;
       // #961: no Off-screen; an old page's 'off' leaves the PC not placed
       if (to === 'off' || (to && to.off)) {
         const was = s.positions[a.pc];
+        endStay(s, was, a.pc, stayAt);
         delete s.positions[a.pc];
         if (was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
         return;
       }
       if (!to || !to.beat) return;
       const was = s.positions[a.pc];
+      // a PC placed again, where she stands or elsewhere, is no longer where play ended (End of night's credit, #1024)
+      const standing = was && !was.off && !was.companion && isObj(s.visited) && isObj(s.visited[was.beat]) && isObj(s.visited[was.beat].now) ? s.visited[was.beat].now[a.pc] : null;
+      if (isObj(standing)) delete standing.ended;
       // a companion's position says so (#982), so the switches' rule can tell it from a PC's without the model. The page
       // says on every move (`companion`, a boolean: the note's own flag now, so a henchman made a PC tonight counts as one
       // from its next move); an action that does not say (an older page's) keeps what the position had
@@ -231,10 +281,16 @@
       // and from All off too (review: an hour later the party came back and its panel never showed)
       if (pc && moved && s.panels && s.panels[joins]) delete s.panels[joins].allOff;
       if (moved && was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
+      if (moved) endStay(s, was, a.pc, stayAt);
       if (!pc) return;
-      if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at };
+      if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at, stood: {}, now: {} };
       // a hub's spot keeps its own first arrival, for the Table Log's Places the party went (Task 13 proof)
       const v = s.visited[to.beat];
+      // a visit saved before stays were kept stays as it is (it counts); a new one starts this PC's stay
+      if (moved && isObj(v) && isObj(v.stood)) {
+        if (!isObj(v.now)) v.now = {};
+        v.now[a.pc] = { k: to.spot || to.beat, since: stayAt };
+      }
       if (to.spot && v && typeof v === 'object') {
         if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
         if (!v.spots[to.spot]) v.spots[to.spot] = at;
@@ -243,13 +299,13 @@
     // `companions` (#982): which of `pcs` are the party's companions, as the page knows it now
     // `ifUp` (the stranded Move, decision 6): only onto a panel that is still up; one taken down since the note was drawn
     // stays down (off means off), and the page is told why
-    moveAll(s, a, at) {
+    moveAll(s, a, at, received) {
       if (typeof a.ifUp === 'string' && a.ifUp && !Show.panelUpNow(s, a.ifUp, Array.isArray(a.ifUpSpots) ? a.ifUpSpots : undefined)) {
         const err = new Error(`moveAll: ${a.ifUp} is no longer up`);
         err.say = 'Not moved: the fight\'s panel was taken down meanwhile. Put a panel up, then move them.';
         throw err;
       }
-      for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at);
+      for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at, received);
     },
     mark(s, a, at) {
       if (!a.point) return;
@@ -406,13 +462,23 @@
     attach(s, a) {
       if (!a.from || !a.to || a.from === a.to) return;
       const re = rewriter(a.from, a.to);
-      for (const k of ['points', 'visited', 'fired', 'brought', 'loot', 'handouts']) s[k] = rekey(s[k], re);
+      for (const k of ['points', 'visited', 'fired', 'brought', 'loot', 'handouts']) s[k] = k === 'visited' ? rekeyVisited(s[k], re) : rekey(s[k], re);
       // a hub place's first arrival goes with its place (Sol review, I4): a spot reattached keeps its visit; of two, the earlier
       for (const v of Object.values(s.visited)) {
         if (!v || typeof v !== 'object' || !v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) continue;
         const out = {};
         for (const [k, t] of Object.entries(v.spots)) { const nk = re(k); out[nk] = has(out, nk) && String(out[nk]) < String(t) ? out[nk] : t; }
         v.spots = out;
+      }
+      // and its stays (#1024): the longest stay per place key, and who stands there now, follow the place's new key
+      for (const v of Object.values(s.visited)) {
+        if (!isObj(v)) continue;
+        if (isObj(v.stood)) {
+          const out = {};
+          for (const [k, ms] of Object.entries(v.stood)) { const nk = re(k); out[nk] = Math.max(out[nk] || 0, ms); }
+          v.stood = out;
+        }
+        if (isObj(v.now)) for (const e of Object.values(v.now)) if (isObj(e)) e.k = re(e.k);
       }
       for (const v of Object.values(s.points)) v.beat = re(v.beat);
       for (const v of Object.values(s.loot)) v.beat = re(v.beat);
@@ -436,8 +502,17 @@
           const fromHere = old.at != null && String(old.at) === String(t);
           const rest = Object.values(old.spots).map(String).sort();
           if (fromHere && rest.length) old.at = rest[0];
-          if (!s.visited[toBeat] || typeof s.visited[toBeat] !== 'object') s.visited[toBeat] = { title: String(a.title || ''), at: t };
+          // a new destination visit keeps stays as the old one did (grace data), a visit saved before them counts as it did
+          if (!s.visited[toBeat] || typeof s.visited[toBeat] !== 'object') s.visited[toBeat] = { title: String(a.title || ''), at: t, ...(isObj(old.stood) ? { stood: {}, now: {} } : {}) };
           const v = s.visited[toBeat];
+          // the place's stays go with it: the longest ended one, and who stands there still
+          if (isObj(old.stood) && isObj(v.stood) && old.stood[a.to] !== undefined) {
+            v.stood[a.to] = Math.max(v.stood[a.to] || 0, old.stood[a.to]);
+            delete old.stood[a.to];
+          }
+          if (isObj(old.now) && isObj(v.now)) {
+            for (const [pc, e] of Object.entries(old.now)) if (isObj(e) && e.k === a.to) { v.now[pc] = e; delete old.now[pc]; }
+          }
           if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
           if (!has(v.spots, a.to) || String(t) < String(v.spots[a.to])) v.spots[a.to] = t;
           // the old hub's visit emptied (Sol FS review, PRENTICE FS M1): it goes, so the old hub is "not reached" unless
@@ -493,6 +568,12 @@
     },
     // Each field set here is stamped with when, so a later fight or long rest can be told from it (decision 17).
     endSet(s, a, at) {
+      // End of night: the PCs still standing where they stand are where play ended, so those stays count whatever the grace
+      // time (#1024: the night's last move would never reach a long grace). Provisional: a later move of that PC clears it,
+      // so a part-way save, or one during setup, credits nothing that does not stay.
+      for (const v of Object.values(s.visited)) {
+        if (isObj(v) && isObj(v.now)) for (const e of Object.values(v.now)) if (isObj(e)) e.ended = true;
+      }
       for (const [id, v] of Object.entries(a.vitals || {})) {
         const old = s.end.vitals[id] || {};
         // each field keeps its own time: a conditions edit must not make an older HP look newer than a fight
@@ -695,7 +776,10 @@
     const s = clone(state);
     // typing a title is not play (D2)
     if (!s.startedAt && action.type !== 'setTitle') s.startedAt = at || null;
-    HANDLERS[action.type](s, remapAction(s.attached, action), at || null);
+    receivedNow = received || at || null;
+    try {
+      HANDLERS[action.type](s, remapAction(s.attached, action), at || null, received || at || null);
+    } finally { receivedNow = null; }
     Stage.settle(state, s);
     // a Fight from a scene: who could be seen there after the start itself (its own panel opened), which its joins ask
     if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.scenePrint = Stage.seenPrint(s, s.fight.scene);
@@ -830,7 +914,10 @@
     const pcs = model.pcs || [];
     // a row saved before #950 holds the PC's underscored file name; the model's is spaced now (Codex)
     const nm = (x) => lower(x).replace(/_/g, ' ');
-    const p = pcs.find((x) => x.note === row.note) || pcs.find((x) => nm(x.name) && nm(x.name) === nm(row.name));
+    // and one saved before #986 holds the file's words, not the note's own name: they come first
+    const file = (x) => nm(String(x.note || '').split('/').pop().replace(/\.md$/i, ''));
+    const p = pcs.find((x) => x.note === row.note) || pcs.find((x) => nm(row.name) && file(x) === nm(row.name))
+      || pcs.find((x) => nm(x.name) && nm(x.name) === nm(row.name));
     return p ? p.note : null;
   }
   const condText = (r) => Fight.statusesOf(r).join(', ');
@@ -1092,7 +1179,7 @@
 
     // a beat is reached if it is visited, marked, fired or stopped in, or its scene ran (above); a note filed under it is
     // not play there (One run sheet, Task 5: a note goes under the selected scene, and selecting a scene is not playing it)
-    const reached = new Set(Object.keys(state.visited));
+    const reached = new Set(Object.keys(state.visited).filter((k) => Show.visitCounted(state, k, now, graceMs)));
     for (const p of Object.values(state.points)) if (p.beat) reached.add(p.beat);
     for (const k of Object.keys(state.fired)) reached.add(k);
     if (state.stopped) reached.add(state.stopped.beat);
@@ -1103,7 +1190,7 @@
     // Shown is not one, since the same place can be in two beats (PRENTICE final review, I2). A beat of one place is as the beat.
     const placeReached = (b, sp) => {
       const visited = state.visited[b.key];
-      return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key])
+      return Boolean(visited && typeof visited === 'object' && visited.spots && visited.spots[sp.key] && Show.visitCounted(state, b.key, now, graceMs, sp.key))
         || (sp.points || []).some((p) => state.points[p.key] && POINT_MARKS.includes(state.points[p.key].mark))
         || sceneRan(sp.key);
     };
@@ -1145,13 +1232,16 @@
       const text = state.end.where[pc.note] || '';
       // End of night's one-line note (spec 5.7); an older state has no `notes`
       const note = (state.end.notes && typeof state.end.notes === 'object' && state.end.notes[pc.note]) || '';
-      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text, note };
+      const r = { pc: pc.note, name: pc.name, status: 'unplaced', beat: null, spot: null, place: null, spotName: null, title: '', text, note, counted: true };
       if (!pos) return r;
       const beat = byKey.get(pos.beat);
       if (!beat) return { ...r, status: 'gone', title: '(gone from the Plan)' };
       const spot = pos.spot && (beat.spots || []).length > 1 ? (beat.spots.find((x) => x.key === pos.spot) || null) : null;
       if (pos.spot && !spot && (beat.spots || []).length > 1) return { ...r, status: 'gone', beat, title: '(gone from the Plan)' };
-      return { ...r, status: spot ? 'spot' : 'beat', beat, spot,
+      // placed, and stayed the grace time (or its visit saved before stays): until then the placing is setting up, not record (#1024)
+      // by her own stay, not the scene's: another PC who stayed longer does not make her placing count (#1024)
+      const counted = Show.pcStayCounted(state, pc.note, pos.beat, now, graceMs);
+      return { ...r, counted, status: spot ? 'spot' : 'beat', beat, spot,
         place: (spot && spot.note) || beat.place || null,
         spotName: spot && !spot.note ? spot.name : null,
         title: spot ? `${beat.title} · ${spot.name}` : beat.title };
@@ -1224,7 +1314,7 @@
       if (title && !o.text) { o.text = title; o.beatTitle = title; }
       if (!o.value.includes(use)) o.value.push(use);
     };
-    for (const [k, v] of Object.entries(state.visited)) beatOrphan(k, v.title, 'visited');
+    for (const [k, v] of Object.entries(state.visited)) if (Show.visitCounted(state, k, now, graceMs)) beatOrphan(k, v.title, 'visited');
     for (const [k, v] of Object.entries(state.fired)) beatOrphan(k, v.title, 'fired');
     if (state.stopped) beatOrphan(state.stopped.beat, state.stopped.title, 'stopped');
     for (const k of Object.keys(state.brought)) beatOrphan(k, '', 'brought');
@@ -1334,6 +1424,11 @@
       listed.add(note);
       handedOver.push({ key: note, text: '', name: /\.md$/i.test(note) ? stem(note) : stem(note).replace(/\.[^./]+$/, ''), note });
     }
+    // People Shown (#989): a person (the model's note, else the cast's, as the players' view finds one) put on the players' screen and left up past grace, by the time first Shown. A PC is no
+    // one Shown (placing is its own line), a place or a picture is listed above.
+    const shownPeople = Object.entries(state.shownEver && typeof state.shownEver === 'object' ? state.shownEver : {})
+      .filter(([note]) => ['npc', 'creature'].includes(String((has(model.notes || {}, note) ? model.notes[note] : (model.cast || []).find((c) => c.note === note) || {}).type || '').toLowerCase()) && upPastGrace(note))
+      .map(([note, at]) => ({ note, at: typeof at === 'string' ? at : '' }));
     // a picture the screen drew that no list offers (shown from Find): the up times know it; past grace and drawn as itself
     // (upPastGrace's players' view check), once per picture path
     for (const note of Object.keys(upTimes)) {
@@ -1363,6 +1458,7 @@
       fired,
       improvised: improvisedOf(model, state),
       handedOver,
+      shownPeople,
       upPastGrace,
       // the notes shown over everything past grace (the overlay), for the record's Threads in play
       overlayNotes: [...new Set(overlaysUp.map((o) => o.note).filter(Boolean))],

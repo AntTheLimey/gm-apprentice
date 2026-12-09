@@ -44,6 +44,9 @@ const stemName = (rel) => stemOf(rel).replace(/_+/g, ' ').replace(/\s+/g, ' ').t
 // - a secret name (any note's gm_aliases or unmasked_name, `view.secret`) or a withheld word is no name: the site
 //   drops the leading heading, so the leak check never reads it there.
 // `view.config` is the vault's publish settings (loadPublishConfig's shape; the built-in ones when not given).
+// A sheet's own title is no name (#986): the ttrpg-expert sheets start `# GURPS 4e Character Sheet`. Only "character sheet", or
+// "sheet" right after a system name (`D&D 5e Sheet`), so `# Pathfinder Jane` stays a name.
+const SHEET_TITLE = /character sheet|\b(?:gurps|d&d|dnd|call of cthulhu|coc|pathfinder|pf2e)\s+(?:\d\S*\s+)?sheet\b/i;
 function ownName(fm, body, view = {}, rel = '') {
   const field = fieldName(fm, view, rel);
   if (field) return field;
@@ -64,6 +67,7 @@ function ownName(fm, body, view = {}, rel = '') {
     // The label is checked before the markup strip too, so `# Count_Varga` reads as two words, not one.
     const label = plainMetaValue(m[1]);
     const name = label.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+    if (SHEET_TITLE.test(name)) continue; // a sheet's own title is no name (#986): read on
     if (mayShow(label, fm, view, rel) && mayShow(name, fm, view, rel)) return name;
   }
   return '';
@@ -166,7 +170,7 @@ function gmName(fm, body) {
     const m = line.match(/^#[ \t]+(.+?)[ \t#]*$/);
     if (!m) continue;
     const name = m[1].replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
-    if (name) return name;
+    if (name && !SHEET_TITLE.test(name)) return name;
   }
   return '';
 }
@@ -181,8 +185,16 @@ function gmName(fm, body) {
 // anywhere in the raw note, inside or outside comments, fences, `%%` or gm-only blocks, at a line start or after
 // whitespace, `>`, `-->` or `%%`, keeps the file's name back. A `## Section` never counts, and a hidden marker with no H1 in it
 // does not either (Freddy's gm-only notes, Six's comment). Only ever a refusal.
-const RAW_H1 = /(^|[^#\w])#(?!#)[ \t]+\S/;
-const rawHasTitle = (body) => RAW_H1.test(String(body || ''));
+const RAW_H1 = /(^|[^#\w])#(?!#)[ \t]+(\S[^\n]*)/g;
+// A sheet heading is exempt only while the players can see it: one the strip chain removed (inside gm-only) still keeps the
+// file's name back, so the raw note may not hold more sheet headings than the stripped one.
+const h1s = (text) => [...String(text).matchAll(RAW_H1)].map((m) => m[2]);
+function rawHasTitle(body) {
+  const raw = h1s(body || '');
+  if (raw.some((t) => !SHEET_TITLE.test(t))) return true;
+  const shown = h1s(strippedLines(String(body || '').replace(/\r/g, ''), false).lines.join('\n'));
+  return raw.length > shown.filter((t) => SHEET_TITLE.test(t)).length;
+}
 // A heading that drops a rank or title the file's name carries (`Captain Marcus Hale.md` headed `# Marcus Hale`) is the
 // same person: the full name, the file's, is the one shown. Only leading title words (fight-math's list, the one rule
 // FM.shortName skips) may differ, so a file named for a secret is never let through; a `name:` is the note's own word.
@@ -672,8 +684,18 @@ function buildIndex(vaultPath, { deps } = {}) {
       const raw = [need(p).fm[field]].flat(Infinity).filter((v) => typeof v === 'string' && v.trim());
       const one = raw.length === 1 ? raw[0].trim() : raw.length ? raw : null;
       const link = typeof one === 'string' ? /^!?\[\[([\s\S]*?)\]\]$/.exec(one) : null;
-      const name = portraitBasename({ portrait: link ? link[1].split('|')[0].trim() : one });
+      const written = link ? link[1].split('|')[0].trim() : one;
+      const name = portraitBasename({ portrait: written });
       if (!name) return null;
+      // a disguise's true face written with a folder is that file exactly (#1016): never a same-named picture elsewhere
+      // (a Keeper map's plate), which the Unmask would then put on the players' route
+      if (field === 'unmasked_portrait' && typeof written === 'string' && written.includes('/')) {
+        // written with a folder (`./x.png` is the root's x.png): that file exactly, or none; never a same-named picture elsewhere
+        const exact = self.picture(written);
+        if (exact) return exact;
+        warn('no-portrait', p, `its ${field} ${written} matches no picture in the vault: the Unmask has no face`);
+        return null;
+      }
       const hit = attached()[name];
       const rel = hit ? toPosix(path.relative(vaultPath, hit.sourcePath)) : null;
       const id = hit ? identity(hit.sourcePath) : null;
