@@ -9,6 +9,20 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.13.2] - 2026-12-08
+
+Publish tool 1.71.2.
+
+### Fixed
+
+- The leak check stops the build when a published page shows a Keeper map's picture (the GM half of a map pair, or a map the site doesn't publish), including a page banner and the props cover; a player map's own plate still publishes. The run sheet's Keeper-picture hold uses the same map rule (#996).
+- The players' screen, the fight order, captions and the Stage's preview never name someone by a heading the player site hides (a stub page's cut, a hidden section, a gm_aliases label); your own run sheet still shows the true name (#981).
+- A hidden comment, gm-only block or GM callout under a line that only looks like a code fence (four spaces in, a backtick after the marks, inside a comment, or a fence line inside a `%%` comment) is now hidden on the player site. Below a code fence that never closes (a half-deleted code block), gm-only blocks, hidden callouts, spoilers and comments stay hidden, and the unclosed fence is still reported. Every fence the publisher, the run sheet and the scripts read now follows the page's own reading (#999).
+- A dataview query holding ``` inside a string no longer swallows the rest of the note: the text after it publishes, and hidden blocks after it stay hidden (#974).
+- From review: a published Keeper map never frees another map's hold, and a plate both halves share stays a finding in any order; a banner link counts only with its picture, a default banner only when a page shows it; a Keeper map written `doc_type: " map "` or in `{...}` frontmatter is still known. A gm-only block or comment a removed dataview query leaves open keeps hiding; a `%%` inside an HTML comment hides nothing (#996, #999).
+- From review: a fenced example's HP never replaces a creature's real HP on the run sheet; a note's heading is found behind a comment; a valid `hide.fields` still hides `name:` when `hide.sections` is unreadable; a secret name declared in an archived folder stays off the players' screen (#981).
+- From review: a code example inside a list item no longer swallows the heading or character entry after it in vault-check, vault-write, session context and the licence check (#999).
+
 ## [1.13.1] - 2026-12-08
 
 Publish tool 1.71.1.

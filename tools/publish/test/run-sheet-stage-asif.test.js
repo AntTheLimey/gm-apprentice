@@ -40,9 +40,10 @@ function req(port, method, url, body) {
   });
 }
 
-async function runSheet() {
+async function runSheet(edit = null) {
   const vault = copyFixture('run-sheet-app');
   made.push(vault);
+  if (edit) edit(vault);
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   assert.ok(picked.session, picked.error);
   const { file } = stateFileFor(vault, picked.session);
@@ -231,5 +232,23 @@ describe('POST /api/stage/asif', () => {
     assert.equal((await req(p, 'GET', '/api/stage/asif')).status, 404);
     // the same route answers on the run sheet's own port, so the 404s are the door's
     assert.equal((await req(t.port, 'POST', '/api/stage/asif', { key: GATE, actions: [] })).status, 200);
+  });
+});
+
+// #981: the preview is the players' view, so a heading the player site withholds names no one there either. Brother Ash,
+// on the Gate's panel, made a `publish: stub` page whose `# Count Varga` sits before its one included section.
+describe('POST /api/stage/asif: a withheld heading (#981)', () => {
+  it('names no one in the preview; the GM\'s model keeps the name', async () => {
+    const t = await runSheet((vault) => {
+      const file = path.join(vault, ...ASH.split('/'));
+      const text = fs.readFileSync(file, 'utf8').replace(/^name: .*\r?\n/m, '').replace(/^type: /m, 'publish: stub\npublish_include_sections: [Public]\ntype: ')
+        .replace(/^---\r?\n\r?\n/m, '---\n\n# Count Varga\n\n## Public\nThe gate warden.\n\n');
+      fs.writeFileSync(file, text);
+    });
+    assert.equal(t.model.notes[ASH].name, 'Count Varga', 'the GM keeps the true name');
+    const r = await req(t.port, 'POST', '/api/stage/asif', { key: GATE, actions: asIf(t.model, GATE) });
+    assert.equal(r.status, 200, r.text);
+    assert.ok(r.json.gm[r.json.at].people.includes(ASH), 'he is on the panel (so the next check means something)');
+    assert.doesNotMatch(JSON.stringify(r.json.view), /Varga/, 'the preview never names him by the withheld heading');
   });
 });

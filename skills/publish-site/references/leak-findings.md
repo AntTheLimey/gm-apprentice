@@ -76,6 +76,39 @@ offer to remove the copy, or the embed or link that ships it, saying
 exactly which file or line goes, and change it on a yes. Or accept it, on
 the GM's word, as above.
 
+A finding with the code `KEEPER_PICTURE` is a Keeper map's picture on the
+player site: `shown` is the picture's address, `page` the page that shows it
+(or the copied file itself) and `note` the Keeper map. A Keeper map is a
+`doc_type: map` note with a `player_version`, one named `X (GM)`, or one the
+site does not publish. `reason` says which, and what to change. Say exactly
+which line or setting changes, and change it on the GM's yes:
+
+- **A page embeds it.** Point the embed at the player map's picture (the map
+  `reason` names), or move it into the page's `## GM Notes` or a gm-only block.
+  A map named `X (GM)`: its player map is the one named `X`.
+- **It is a page's `portrait:`** (the picture at the top of the page, and on its
+  card in a listing). Replace the portrait with the player map's picture, or
+  clear it.
+- **Both halves of a pair show the same plate** (the player map's `portrait:`
+  names the Keeper's picture: the Keeper note was copied and its portrait
+  left). Give the player map its own picture.
+- **It is a banner.** `page` is the page whose `banner:` names it, or the
+  banner setting that does (`player_site.theme.page_banner`,
+  `player_site.lists.banners.<section>`, a section's `_banner` file,
+  `player_site.landing.banner.image`). Choose another picture, or remove the
+  banner.
+- **The page is the Keeper map's own.** The Keeper copy is on the publish list:
+  take it off (`gma publish explain "<note>" --config <dir>/vault.config.json`
+  says what puts it there).
+- **A map with no player twin, which the site does not publish.** Move the
+  embed into GM Notes or a gm-only block; or, if the players have that map,
+  publish it; or accept the finding.
+- **Nothing links the copy** (`page` is the picture file). Find what copies it
+  there: `player_site.theme.campaign_image`, a banner, a kept folder, an
+  after_build step. Point it at another picture, or remove the copy.
+
+Or accept it, on the GM's word, as above.
+
 ## When they are settled
 
 Run `deploy` again. `gma publish leaks check --config <dir>/vault.config.json`

@@ -1,6 +1,7 @@
 const { readerFrom } = require('./vault-reader');
 const path = require('path');
 const { escapeHtml, encodeImageUrl } = require('./processor');
+const { canonicalNfc } = require('./unicode');
 
 // Ordered by preference: the first match wins when a section folder holds several.
 const BANNER_EXTS = ['svg', 'webp', 'avif', 'png', 'jpg', 'jpeg', 'gif'];
@@ -135,7 +136,37 @@ function attachmentRef(raw) {
 // vault.
 const isAddress = (raw) => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(linkTarget(raw));
 
+// The attachment a note's banner names, as the build finds it: { key, name, entry }, { why } for a web address, or null
+// when it names none. A bare name is looked up as a portrait's is; a name with a folder must lead to that attachment,
+// from the vault or from the attachments folder, so a same-named picture elsewhere is never shown in its place. One
+// rule for the build (a page's banner) and the leak check (which pictures a page's banner shows).
+// `scannedRel`: each attachment's path under the attachments folder as the scan found it (key -> path). Image optimisation
+// later renames the entries' own `relPath`, so the original is kept apart and a banner written with a folder still leads here.
+function bannerAttachment(raw, imageMap, attachmentsFolder, scannedRel) {
+  if (isAddress(raw)) return { why: 'is a web address; a banner is a picture in the attachments folder' };
+  const ref = attachmentRef(raw);
+  if (!ref) return null;
+  const key = canonicalNfc(ref.name);
+  const found = imageMap[key];
+  if (!found) return null;
+  if (ref.path) {
+    const scanned = canonicalNfc((scannedRel && scannedRel.get(key)) || found.relPath || '');
+    const written = canonicalNfc(ref.path);
+    if (written !== scanned && written !== canonicalNfc(`${attachmentsFolder}/${scanned}`)) return null;
+  }
+  return { key, name: ref.name, entry: found };
+}
+
+// A one-item list is its item: Obsidian writes a list-typed property as `banner:` then `- "[[Harbour.png]]"`, and an
+// unquoted `banner: [[Harbour.png]]` reads as a list in a list. A longer list is left as it is (and names no picture).
+function oneBanner(raw) {
+  if (!Array.isArray(raw) || raw.length !== 1) return raw;
+  const [item] = raw;
+  return Array.isArray(item) && item.length === 1 && typeof item[0] === 'string' ? `[[${item[0]}]]` : oneBanner(item);
+}
+
 module.exports = {
+  bannerAttachment, oneBanner,
   bannerSlug,
   copiedBannerFiles,
   resolveBanner, renderBanner, normalizeEntry, sourceFolderFor,

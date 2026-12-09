@@ -85,4 +85,14 @@ describe('a note\'s own name', () => {
     assert.equal(ownName({}, '# %% draft %%\n# The Ferryman'), 'The Ferryman');
     assert.equal(ownName({}, '~~~md\n~~~html\n# Example\n~~~\n# Real'), 'Real');
   });
+  it('#981: never a heading the player site leaves out: a stub page\'s cut, a hidden section, a secret label', () => {
+    const stub = { publish: 'stub', publish_include_sections: ['Public'] };
+    assert.equal(ownName(stub, '# Count Varga\n\n## Public\nA ferryman.'), '');
+    assert.equal(ownName({ ...stub, publish_include_sections: ['Old Tom'] }, '# Old Tom\nA ferryman.'), 'Old Tom');
+    const config = { exclude_sections: ['Count Varga'], exclude_callouts: false };
+    assert.equal(ownName({}, '# Count Varga\nHe is the ferryman.\n# The Ferryman', { config }), 'The Ferryman');
+    assert.equal(ownName({}, '# GM Notes\nsecret'), '');
+    const rewrite = (t) => t.replace('|Count Varga]]', ']]');
+    assert.equal(ownName({}, '# [[Ferryman|Count Varga]]', { rewrite }), 'Ferryman');
+  });
 });

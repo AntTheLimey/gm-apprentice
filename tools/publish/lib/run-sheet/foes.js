@@ -10,6 +10,7 @@ const { bullets, links } = require('./plan-text');
 const { startingSide } = require('./sides');
 const { systemFor } = require('./systems');
 const { oneFigureALine } = require('./systems/pairs');
+const { fencedLines } = require('../fences');
 
 const DND = systemFor(null);
 // The notes that stand for several people at once (beats.js): a counted link to one gives rows.
@@ -267,16 +268,16 @@ function labelOf(title) {
 const HP_AT = /(?:^|[\s,.;|*])(?:HP|Hit Points)\b[\s*:]*\d/i;
 function kindsOf(body) {
   const lines = String(body == null ? '' : body).replace(/\r\n?/g, '\n').split('\n');
-  let fence = false;
+  // fenced code as the page reads it (fences.js) opens no kind and gives no HP or stat line
+  const fenced = fencedLines(lines);
   // each line with the kind title it could open, a heading's or a bold line's
-  const cand = lines.map((line) => {
-    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
-    const head = fence ? null : headOf(line);
+  const cand = lines.map((line, i) => {
+    const head = fenced[i] ? null : headOf(line);
     return head && !PART.test(head) ? { head, bold: !/^#{1,6}[ \t]/.test(line) } : null;
   });
   // the lines from i to the next title
   const runHasHp = (i) => {
-    for (let j = i + 1; j < lines.length && !cand[j]; j++) if (HP_AT.test(lines[j])) return true;
+    for (let j = i + 1; j < lines.length && !cand[j]; j++) if (!fenced[j] && HP_AT.test(lines[j])) return true;
     return false;
   };
   const kinds = [];
@@ -292,7 +293,8 @@ function kindsOf(body) {
       kinds.push(cur);
       return;
     }
-    if (!cur) return;
+    // a fenced example is no part of the kind: its HP never replaces the kind's own
+    if (!cur || fenced[i]) return;
     if (HP_AT.test(line)) curHp = true;
     // a heading inside a kind is written as a bold line, so the kind's text is one block for the system's reader
     cur.lines.push(...(/^#{1,6}[ \t]/.test(line) ? [`**${plainTitle(line.replace(/^#+/, ''))}**`] : oneFigureALine(line)));
@@ -323,4 +325,4 @@ function groupLines(notePath, index, system = DND) {
   return out;
 }
 
-module.exports = { foesOf, foesFor, sideOf, beatCanFight, groupLines, GROUP_TYPES };
+module.exports = { foesOf, foesFor, sideOf, beatCanFight, groupLines, kindsOf, GROUP_TYPES };

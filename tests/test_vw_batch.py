@@ -428,16 +428,15 @@ class BatchTests(unittest.TestCase):
     def test_the_publish_tool_has_the_last_word_on_the_rest_of_the_note(self):
         """Second review pass: text the Python reading passed still hid or
         published lines below it as the site reads them. The tool is asked."""
-        fence = "`" * 3
         note = ("---\ntype: npc\n---\n\nOld.\n\n## Public\n\nPublic text.\n\n"
                 "<!-- private note: UNVERIFIED -->\n\n<!-- gm-only -->\n\n"
                 "## GM Notes\n\nSecret.\n\n<!-- /gm-only -->\n")
         # Each passes the Python reading of the text and reaches the tool:
         # the refusal must be the tool's (CodeRabbit, #743).
-        for body in (f"{fence}\nx\n{fence} not-a-close\n<!-- c -->\n{fence}\n",
-                     f"Text\n    {fence}\nmore\n",
-                     f"{'`' * 4}\n{fence}\n{'`' * 4}\n",
-                     "Text ``a %% ``` x\n",
+        # (#999: a ```` fence holding a ``` line, a "``` not-a-close" line in
+        # a ``` fence, and a ``` indented four spaces are no unclosed fence as
+        # the tool now reads them, so they are no longer examples of a refusal.)
+        for body in ("Text ``a %% ``` x\n",
                      "%% a <!-- b %%\nVisible c -->\nVisible d\n"):
             vault = make_vault(self, {"n.md": note})
             code, out = batch(vault, '=== section "n.md" --lead --replace\n'
@@ -449,8 +448,7 @@ class BatchTests(unittest.TestCase):
         note = note.replace("Public text.\n\n", "Public text.\n\n## Later\n\n", 1)
         vault = make_vault(self, {"n.md": note})
         code, out = batch(vault, '=== section "n.md" "Public" --replace\n'
-                          f"{fence}\nx\n{fence} not-a-close\n<!-- c -->\n"
-                          f"{fence}\n", "--write")
+                          "%% a <!-- b %%\nVisible c -->\nVisible d\n", "--write")
         self.assertEqual(code, 1, out)
         self.assertIn("would change what the rest of the note shows", out)
 
@@ -459,8 +457,7 @@ class BatchTests(unittest.TestCase):
         nothing below the section to compare, and was never checked."""
         note = ("---\ntype: npc\n---\n\nLead.\n\n## Notes\n\n- one\n\n"
                 "Closing para.\n\n<!-- private note -->\n")
-        for body in ("- two ``a %% ``` x\n",
-                     "- two\n\n````\n```\n````\n"):
+        for body in ("- two ``a %% ``` x\n",):
             vault = make_vault(self, {"n.md": note})
             code, out = batch(vault, '=== section "n.md" "Notes" --append\n'
                               + body, "--write")
@@ -470,16 +467,18 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(read(vault, "n.md"), note, body)
 
     def test_the_check_splits_lines_as_the_build_does(self):
-        """A U+2028 inside a line is no line break to the build."""
+        """A U+2028 inside a line is no line break to the build: the line
+        `x<U+2028>````` is no closing fence, so the ```` fence stays open
+        (#999: the fence now closes only on a bare run of its own mark)."""
         fence = "`" * 3
         note = ("---\ntype: npc\n---\n\nOld.\n\n## Public\n\n"
                 "<!-- private note: UNVERIFIED -->\n")
-        body = f"````\n{fence} info\nx {fence}\n````\n"
+        body = f"````\n{fence} info\nx\u2028````\n"
         vault = make_vault(self, {"n.md": note})
         code, out = batch(vault, '=== section "n.md" --lead --replace\n'
                           + body, "--write")
         self.assertEqual(code, 1, out)
-        self.assertIn("would change what the rest of the note shows", out)
+        self.assertIn("leaves a code fence open", out)
         self.assertEqual(read(vault, "n.md"), note)
 
     def test_a_fence_opened_inside_a_comment_cannot_swallow_sections(self):

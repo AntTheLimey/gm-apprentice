@@ -9,36 +9,20 @@
 
 const { splitTableRow, wikilinkSpans, parseWikilink } = require('../wikilink');
 
-// One fence rule for every reader here and beats.js's (CommonMark; both reviews of the Session 17 train): a line opens a
-// fence with three or more of ` or ~ (a backtick run with a backtick after it is inline code, not a fence) and the fence
-// closes on the same character, at least as long, with nothing after it, indented at most three more than its opener
-// (CodeRabbit: a deeper run is the block's text; PRENTICE: a list item's indented block still closes on its own closer).
-// The open fence is { mark, indent } (null when none); returns it after the line, and whether the line is a fence line.
-const indentOf = (s) => { let n = 0; for (const c of s) { if (c === ' ') n += 1; else if (c === '\t') n += 4 - (n % 4); else break; } return n; };
-function fenceStep(fence, line) {
-  const f = String(line).match(/^(\s*)(`{3,}|~{3,})(.*)$/);
-  if (fence !== null) {
-    const closes = f && f[2][0] === fence.mark[0] && f[2].length >= fence.mark.length && !f[3].trim() && indentOf(f[1]) <= fence.indent + 3;
-    return closes ? { fence: null, at: true } : { fence, at: false };
-  }
-  if (f && !(f[2][0] === '`' && f[3].includes('`'))) return { fence: { mark: f[2], indent: indentOf(f[1]) }, at: true };
-  return { fence: null, at: false };
-}
+// One fence reading for every reader here, beats.js's and record.js's: the shared fence map (fences.js), the page's
+// own parser (#999). A fence closes on its own character, at least as long, with nothing after it; four spaces of
+// indent or a backtick in a backtick opener's info is no fence; a fence in a list item or a quote ends with it.
+const { fencedLines } = require('../fences');
 
 function cleanText(text) {
   const src = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   let inComment = false;
-  let fence = null;
-  for (const line of src) {
-    if (!inComment) {
-      const was = fence;
-      const st = fenceStep(fence, line);
-      fence = st.fence;
-      if (was !== null || st.at) {
-        out.push(line);
-        continue;
-      }
+  const fenced = fencedLines(src);
+  for (const [n, line] of src.entries()) {
+    if (!inComment && fenced[n]) {
+      out.push(line);
+      continue;
     }
     let res = '';
     let pos = 0;
@@ -63,17 +47,7 @@ function cleanText(text) {
 
 const linesOf = (text) => cleanText(text).split('\n');
 // true for each line inside a fenced code block, fence lines included
-function fenceMask(lines) {
-  let fence = null;
-  // CommonMark, as beats.js reads a scene note (both reviews): a fence closes on its own character, at least as long, with
-  // nothing after it, so a ```` example holding a ``` line stays one block
-  return lines.map((l) => {
-    const was = fence;
-    const st = fenceStep(fence, l);
-    fence = st.fence;
-    return was !== null || st.at;
-  });
-}
+const fenceMask = (lines) => fencedLines(lines);
 const isBlank = (l) => l.trim() === '';
 const HEADING = /^#{1,6}\s/;
 const LABEL = /^(?:[-*+]\s+)?\*\*([^*\n]+?):\*\*[ \t]*(.*)$/;
@@ -109,12 +83,10 @@ function sections(body, level) {
   const n = Number(level);
   const out = [];
   let cur = { title: '', lines: [] };
-  let fence = null;
-  for (const line of linesOf(body)) {
-    const was = fence;
-    const st = fenceStep(fence, line);
-    fence = st.fence;
-    const h = was === null && !st.at && n >= 1 ? line.match(HEADING_LINE) : null;
+  const all = linesOf(body);
+  const fenced = fenceMask(all);
+  for (const [i, line] of all.entries()) {
+    const h = !fenced[i] && n >= 1 ? line.match(HEADING_LINE) : null;
     if (h && h[1].length === n) {
       out.push(cur);
       cur = { title: h[2].trim(), lines: [] };

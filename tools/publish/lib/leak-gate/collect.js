@@ -20,10 +20,11 @@ const { foldLabelsOf, labelFoldedLinks } = require('../story-fold');
 const { chapterShownMarkdown } = require('../story-spine');
 const { chapterStatusOf } = require('../shared-lists');
 const { ruleValue, WORKSPACE_DIRS } = require('../excluding-values');
-const { labelsForLinks, linkText } = require('../wikilink');
+const { labelsForLinks, linkText, refTarget } = require('../wikilink');
 const { isWrapUp } = require('../session-hub');
 const { parseNote } = require('../frontmatter');
 const { canonicalNfc } = require('../unicode');
+const { entry: registryEntry } = require('../settings/registry');
 const {
   playerSafeMarkdown, stubMarked, stubCut, hiddenFieldsOf, publishedFrontmatter, pcHeadingsUnstable, publishMode, isWithheld, stripLeadingH1, gmAliasRewriter,
   resolveImageEmbeds, resolveWikiLinks, extractSections, portraitBasename,
@@ -41,6 +42,10 @@ const { pathProblem } = require('../props/files');
 const { buildConnections } = require('../connections');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads } = require('../shared-threads');
 const { sitePathOf } = require('../templates/four-oh-four');
+const { keeperPictures } = require('../keeper-pictures');
+const { addressKey: addressKeyOf } = require('../props/address');
+const { normalizeEntry, resolveBanner, bannerAttachment, oneBanner } = require('../banners');
+const { DIR_LABELS } = require('../templates/base');
 
 const sha1 = (bytes) => crypto.createHash('sha1').update(bytes).digest('hex');
 const FONT_EXTS = new Set(['.woff2', '.woff', '.ttf', '.otf']);
@@ -117,7 +122,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const keptBy = player.vault.kept_by;
   // The GM's own words that must never reach players (player_site.never_show): looked for on every kind of vault.
   const neverShow = (player.site.never_show || []).filter((w) => typeof w === 'string' && w.trim());
-  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
+  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, allImages: {}, noteOfPage: new Map(), bannerUses: [], campaignImage: null, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
   if (keptBy === 'player') return empty;
 
   const quiet = () => {};
@@ -142,13 +147,17 @@ function collectHidden({ configPath, outputDir = null }) {
   const listedSet = new Set(playerPublished.filter((p) => listedOnly(p)));
   const shownSet = new Set([...published, ...listedSet]);
   const linkMap = buildLinkMap(published);
+  const shownRels = new Set([...shownSet].map((p) => canonicalNfc(relOf(p))));
   const notes = scanAllNotes(vaultPath);
   const hubs = pairHubs(corpus, published, { vaultPath, allNotes: notes, withheldWords: playerConfig.withheld_words });
   // A wrap-up the player site folds into a Story page (story-fold.js) is linked, unaliased, by that page's title: the
   // build prints the label. So such a link is read both ways, by the note it names and by the label, in hidden text
   // and in what players may already read. The plan is the one explain reads (published-view.js playerFoldPlan).
   // The player site's attachments, as its build scans them: for the fold plan and a PC sheet's pictures.
-  const playerImages = scanAttachments(scanConfigFor(Object.assign({}, config, { vaultPath }), playerConfig));
+  const playerScan = scanConfigFor(Object.assign({}, config, { vaultPath }), playerConfig);
+  const playerImages = scanAttachments(playerScan);
+  const scannedRel = new Map(Object.entries(playerImages).map(([key, e]) => [key, e.relPath]));
+  const attachmentsFolder = String(playerScan.attachmentsDir || registryEntry('vault.attachments').default).replace(/\\/g, '/').replace(/^\.\/|\/+$/g, '');
   const foldPlanned = playerFoldPlan(published, hubs, playerConfig, playerImages, vaultPath);
   const foldLabels = foldLabelsOf(foldPlanned, linkMap);
   const relabel = (md) => (foldLabels.size ? labelFoldedLinks(md, linkMap, { labels: foldLabels }) : md);
@@ -498,6 +507,105 @@ function collectHidden({ configPath, outputDir = null }) {
     sealedOn.set(canonicalNfc(address), new Set([...titles.values()].map((title) => wordsOf(title).join(' '))));
   }
 
+  // The Keeper's pictures (keeper-pictures.js), from every note of the vault and what the player site shows: a page that
+  // shows one is a finding (index.js keeperPictureFindings). A note the page scan leaves out (a folder the site never
+  // maps or always hides) comes from the vault's note scan (scanAllNotes, which keeps a map's fields and body and a
+  // named note's aliases): a Keeper map is most often one of them. Only a map's body is kept; the rest count by their
+  // path and names.
+  const isMapFm = (fm) => String((fm || {}).doc_type || '').trim().toLowerCase() === 'map';
+  const keeperNotes = corpus.map((p) => {
+    const frontmatter = p.sourceFrontmatter || p.frontmatter || {};
+    return { rel: canonicalNfc(relOf(p)), frontmatter, markdown: isMapFm(frontmatter) ? p.markdown : '' };
+  });
+  const scannedRels = new Set(keeperNotes.map((n) => n.rel));
+  for (const note of notes) {
+    const rel = canonicalNfc(String(note.vaultPath).replace(/\\/g, '/') + '.md');
+    if (scannedRels.has(rel)) continue;
+    const frontmatter = note.frontmatter || {};
+    keeperNotes.push({ rel, frontmatter, markdown: isMapFm(frontmatter) ? String(note.body || '') : '' });
+  }
+  const keeper = keeperPictures({
+    notes: keeperNotes, shown: (rel) => shownRels.has(rel), rules: { excludeSections, excludeCallouts, excludeFields, fieldOverrides },
+  });
+  // The banners the player site shows, at their source (a banner's picture may be pasted in as SVG, or re-encoded under
+  // images/banners/, so its address says nothing): each published page's `banner:` (and its link), the default page
+  // banner, each section's banner (its setting or its folder's _banner file) and the landing banner. Each is
+  // { page, setting, name }: the page whose `banner:` names the picture, or the setting that does, and the picture's
+  // file name, which keeperPictureFindings (index.js) looks up.
+  const bannerUses = [];
+  // A setting's banner file as the build finds it (build.js bannerFile): a path that leads to a file in the vault, or a
+  // bare name that is no file at the vault's top, the attachment of that name. A path that leads nowhere is shown as
+  // nothing, so it names no picture here.
+  const vaultRoot = path.resolve(vaultPath);
+  const settingFile = (value) => {
+    const v = String(value);
+    if (!v.includes('/') && !fs.existsSync(path.resolve(vaultRoot, v)) && playerImages[canonicalNfc(v)]) return path.basename(v);
+    const full = path.resolve(vaultRoot, v);
+    return full.startsWith(vaultRoot + path.sep) && fs.existsSync(full) && fs.statSync(full).isFile() ? path.basename(v) : null;
+  };
+  const bannerNames = (raw) => {
+    let v = raw;
+    while (Array.isArray(v) && v.length === 1) v = v[0];
+    if (Array.isArray(v) && v.length === 0) return [];
+    const entry = normalizeEntry(Array.isArray(v) ? null : v);
+    // A link is placed only with a banner whose picture is found (build.js placeBanner returns before it otherwise).
+    const file = (x) => settingFile(String(x).replace(/\\/g, '/'));
+    const image = entry && entry.image ? file(entry.image) : null;
+    return image ? [image, entry.link ? file(entry.link) : null].filter(Boolean) : [];
+  };
+  // A page's own `banner:`, as the build shows it (build.js pageBannerHtml): its picture must be an attachment, a
+  // name with a folder must lead to that attachment; else the page shows the site's banner (above) or none. Its link is
+  // a picture only when the banner is one.
+  const pageBannerNames = (raw) => {
+    const entry = normalizeEntry(oneBanner(raw));
+    const found = entry && bannerAttachment(entry.image, playerImages, attachmentsFolder, scannedRel);
+    if (!found || found.why) return [];
+    const out = [found.name];
+    const linkFound = entry.link && bannerAttachment(entry.link, playerImages, attachmentsFolder, scannedRel);
+    if (linkFound && !linkFound.why) out.push(linkFound.name);
+    return out;
+  };
+  // The site's default page banner is shown only by a page with no usable banner of its own (build.js pageBannerHtml):
+  // none set, or one that names no attachment; `banner: false` shows none.
+  let defaultBannerUsed = false;
+  for (const page of published) {
+    const fm = publishedFrontmatter(page.sourceFrontmatter || page.frontmatter || {}, excludeFields, fieldOverrides[relOf(page)] || {});
+    if (!page.outputPath) continue;
+    if (fm.banner) for (const name of pageBannerNames(fm.banner)) bannerUses.push({ page: page.outputPath, setting: null, name });
+    if (fm.banner === false) continue;
+    if (!fm.banner || pageBannerNames(fm.banner).length === 0) defaultBannerUsed = true;
+  }
+  if (defaultBannerUsed) for (const name of bannerNames(playerConfig.page_banner)) bannerUses.push({ page: null, setting: 'player_site.theme.page_banner', name });
+  for (const dir of Object.keys(DIR_LABELS)) {
+    const configured = normalizeEntry((playerConfig.banners || {})[dir]);
+    const entry = resolveBanner(dir, { vaultPath, folderMap: config.folderMap, banners: playerConfig.banners });
+    if (!entry) continue;
+    const setting = configured ? `player_site.lists.banners.${dir}` : `the section banner file ${entry.image}`;
+    for (const name of bannerNames(entry)) bannerUses.push({ page: null, setting, name });
+  }
+  // The Dead End props page's cover (player_site.props.cover): a picture, copied under images/banners/props/ (a
+  // [[wikilink]] names a prop, no picture).
+  const propsCover = ((playerConfig.props || {}).cover || '').toString().trim();
+  // the build finds it by its vault path alone (build.js resolveVaultAsset), no attachment of that name
+  const coverFull = propsCover && !/^\[\[/.test(propsCover) ? path.resolve(vaultRoot, propsCover) : null;
+  if (coverFull && coverFull.startsWith(vaultRoot + path.sep) && fs.existsSync(coverFull) && fs.statSync(coverFull).isFile()) {
+    bannerUses.push({ page: null, setting: 'player_site.props.cover', what: 'props cover', name: path.basename(coverFull) });
+  }
+  const landing = ((playerConfig.landing || {}).banner || {}).image;
+  if (landing) for (const name of bannerNames(landing)) bannerUses.push({ page: null, setting: 'player_site.landing.banner.image', name });
+
+  // Every attachment, the hidden folders' too: a Keeper picture's bytes, found wherever a copy of it lands on the site.
+  const allImages = scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }));
+  // Each published page's note and the pictures its `portrait:` names, by the page's address: what a finding on it says
+  // to change.
+  const noteOfPage = new Map();
+  for (const page of published) {
+    if (!page.outputPath) continue;
+    const portrait = (page.sourceFrontmatter || page.frontmatter || {}).portrait;
+    const portraits = (Array.isArray(portrait) ? portrait : [portrait]).filter((x) => typeof x === 'string').map((x) => path.posix.basename(refTarget(x).replace(/\\/g, '/')));
+    noteOfPage.set(addressKeyOf(page.outputPath), { rel: canonicalNfc(relOf(page)), portraits });
+  }
+
   // A note's outputs: its page, then its prop's files.
   const outOf = (rel) => [outputOf.get(rel), ...(propOuts.get(rel) || [])].filter(Boolean);
   // The GM's own pages (player_site.own_pages, #850): the build moves each to its kept copy and frames it at its
@@ -505,7 +613,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const { ownFileOf } = require('../templates/own-page');
   const ownCopies = new Map((playerConfig.own_pages || []).map((address) => [canonicalNfc(ownFileOf(address)), canonicalNfc(address)]));
   return {
-    vaultPath, siteDir, keptBy, neverShow, ownCopies, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
+    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, allImages, noteOfPage, bannerUses, campaignImage: (playerConfig.theme || {}).campaign_image || null, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
     propOwner, propFiles: new Set(propOwner.keys()), madeFiles, stateFiles, heldProps, heldNotePages, heldTitles, plannedTitles, sealedOn,
     keeps: (rel) => taken.keeps(rel),
     // The path the site is served under ('/', or '/campaign/' on a project site): a rooted link is read below it.

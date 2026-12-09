@@ -210,8 +210,8 @@ class SiteFaultRowsTests(unittest.TestCase):
         self.assertIn("never closes", by_code["FENCE_UNCLOSED"])
         self.assertTrue(by_code["FENCE_UNCLOSED"].endswith(
             " — add the closing fence after the code: a line of the same "
-            "marks, at least as many, with nothing after them, so the hidden "
-            "text below it is hidden again"), rows)
+            "marks, at least as many, with nothing after them, so the text "
+            "below it reads as written"), rows)
         self.assertIn(" — reword it to the public name", by_code["ALIAS_IN_PROSE"])
         self.assertIn(f"\"Old Smuggler\" (a secret name of {VESPER}), "
                       f"printed 1 time | The old smuggler waved.",

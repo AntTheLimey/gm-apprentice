@@ -31,7 +31,7 @@
     if (sc && typeof sc.name === 'string' && sc.name.trim()) return sc.name.trim();
     if (w.spot) return `${w.beat.title} · ${w.spot.name}`;
     const n = w.place && ((m().placeNotes || {})[w.place] || (m().notes || {})[w.place]);
-    return (n && (n.title || (n.named && n.name))) || w.beat.title || '';
+    return (n && (n.title || ((n.gmNamed !== undefined ? n.gmNamed : n.named) && n.name))) || w.beat.title || '';
   }
   const rowsNow = () => {
     const d = P.derived();

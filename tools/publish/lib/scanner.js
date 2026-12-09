@@ -451,6 +451,10 @@ function pairStoryFiles(pages, vaultPath, deps) {
 // this, because Obsidian resolves a link to any note in the vault, and a
 // GM-only folder the site never scans is the likeliest home for a secret.
 const HOUSEKEEPING_TYPE_LINE = /^type[ \t]*:\s*["']?(meta|template)["']?\s*$/m;
+// A map (`doc_type: map`): its fields and body are read, for the leak check's Keeper pictures (keeper-pictures.js).
+// The key alone is looked for (on a line, or in a one-line flow mapping `{type: document, doc_type: map}`); the parsed,
+// trimmed value then decides whether it is a map (a quoted or spaced "map" is one).
+const MAP_DOC_LINE = /(?:^|[{,])[ \t]*["']?doc_type["']?[ \t]*:/m;
 const SESSION_TYPE_LINE = new RegExp(`^type[ \\t]*:\\s*["']?(session|${[...WRAP_UP_TYPES].join('|')})["']?\\s*$`, 'm');
 // A scene and a session Plan: the Story page reads which session a scene was played in, and a scene's picture.
 const PREP_TYPE_LINE = /^type[ \t]*:\s*["']?(scene|session-plan)["']?\s*$/m;
@@ -483,10 +487,10 @@ function scanAllNotes(vaultPath, deps) {
         // A key written `withheld :` or `"withheld":` is the same key to YAML, so it is looked for so too (#352).
         const inMeta = path.relative(vaultPath, full).split(path.sep)[0] === '_meta';
         // A scene or a session Plan is read too (story-figures.js sceneCandidates), and a scene keeps its body.
-        if (inMeta || /^["']?(?:(?:gm_)?aliases|unmasked_name|withheld|companion|title|publish)["']?[ \t]*:/m.test(text) || HOUSEKEEPING_TYPE_LINE.test(text) || SESSION_TYPE_LINE.test(text) || PREP_TYPE_LINE.test(text) || CHAPTER_TYPE_LINE.test(text) || OVERVIEW_TYPE_LINE.test(text)) {
+        if (inMeta || /^["']?(?:(?:gm_)?aliases|unmasked_name|withheld|companion|title|publish)["']?[ \t]*:/m.test(text) || HOUSEKEEPING_TYPE_LINE.test(text) || SESSION_TYPE_LINE.test(text) || PREP_TYPE_LINE.test(text) || CHAPTER_TYPE_LINE.test(text) || OVERVIEW_TYPE_LINE.test(text) || MAP_DOC_LINE.test(text)) {
           const note = parseNote(text);
           frontmatter = note.data || {};
-          if (frontmatter.type === 'scene') body = note.content;
+          if (frontmatter.type === 'scene' || String(frontmatter.doc_type || '').trim().toLowerCase() === 'map') body = note.content;
         }
       } catch (err) {
         // Its name still counts. A secret that silently stops being

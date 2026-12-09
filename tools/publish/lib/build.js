@@ -8,7 +8,7 @@ const { scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllN
 const { optimizeImages, resolveImageConfig, imageCacheDir, ignoreCacheInGit, detectEncoder, CACHE_FOLDER } = require('./image-optimize');
 const { indexTextPath, writeIndexText } = require('./leak-gate/index-text');
 const { readStoryAddresses, writeStoryAddresses, movedSessions, sharedSessionNames } = require('./story-addresses');
-const { resolveBanner, renderBanner, normalizeEntry, attachmentRef, isAddress, defaultAlt, isSvg, bannerSlug, copiedBannerFiles } = require('./banners');
+const { bannerAttachment, oneBanner, resolveBanner, renderBanner, normalizeEntry, defaultAlt, isSvg, bannerSlug, copiedBannerFiles } = require('./banners');
 const { pcKeepList, storyMomentsOn, storyPicturesOn, scenePicturesMode, retiredSheetFieldsFor, retiredSheetFieldsMessage } = require('./pc-prose');
 const { nameList, gmAliasList, gmAliasRewriter, strippedLines, sectionWithholder, noteFacts, keptFlags, stubCut, stubMarked, hiddenFieldsOf, unstableBodyMarked, unstableSectionsMarked, pcHeadingsUnstable, HEADINGS_UNSTABLE_WARNING, processContent, playerSafeMarkdown, extractSections, filterSections, filterFields, publishedFrontmatter, isGmOnlyEdge, publishMode, keepOnlySections, resolveImageEmbeds, resolveWikiLinks, relativePath, relativeHref, escapeHtml, plainMetaValue, portraitBasename, encodeHref, isWebImageAddress } = require('./processor');
 const { pairHubs, isPlayedSession, REGISTRABLE_TYPES } = require('./session-hub');
@@ -1981,27 +1981,7 @@ function buildSite(options) {
   // The attachment a banner names: { key, name, entry }, or { why } when it names none. A bare name is looked up as a
   // portrait's is; a name with a folder must lead to that attachment, from the vault or from the attachments folder,
   // so a same-named picture elsewhere is never shown in its place. A web address is never looked up.
-  function attachmentOf(raw) {
-    if (isAddress(raw)) return { why: 'is a web address; a banner is a picture in the attachments folder' };
-    const ref = attachmentRef(raw);
-    if (!ref) return null;
-    const key = canonicalNfc(ref.name);
-    const found = imageMap[key];
-    if (!found) return null;
-    if (ref.path) {
-      const scanned = canonicalNfc(scannedRel.get(key) || '');
-      const written = canonicalNfc(ref.path);
-      if (written !== scanned && written !== canonicalNfc(`${attachmentsFolder}/${scanned}`)) return null;
-    }
-    return { key, name: ref.name, entry: found };
-  }
-  // A one-item list is its item: Obsidian writes a list-typed property as `banner:` then `- "[[Harbour.png]]"`, and an
-  // unquoted `banner: [[Harbour.png]]` reads as a list in a list. A longer list is left as it is (and names no picture).
-  function oneBanner(raw) {
-    if (!Array.isArray(raw) || raw.length !== 1) return raw;
-    const [item] = raw;
-    return Array.isArray(item) && item.length === 1 && typeof item[0] === 'string' ? `[[${item[0]}]]` : oneBanner(item);
-  }
+  const attachmentOf = (raw) => bannerAttachment(raw, imageMap, attachmentsFolder, scannedRel);
   // `at` is the page the banner is printed on: the note's own, or a Story page that shows the note (#837).
   function pageBannerHtml(page, fx, at = page.outputPath) {
     const raw = page.frontmatter.banner;
