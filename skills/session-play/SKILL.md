@@ -28,6 +28,8 @@ that prose takes: as before). Never draft one.
 - 1-5 sentences unless the GM asks for more; abbreviations fine.
 - No unsolicited suggestions or analysis.
 - Generated content is provisional until the GM confirms it.
+- When the GM starts the night, ask once: "Open the run sheet?" Never
+  again, and not if it is already open. On a yes, start it (below).
 
 ## Capabilities
 
@@ -60,11 +62,10 @@ file (`type: session-play-notes`). If none exists, file it with
 (the status stays: only wrap-up marks a session played);
 never note anything in the index body (it publishes). An Export note (`type:
 session-export`) or a Table Log (`type: session-table-log`, the run
-sheet's) beside it is not Play Notes: leave it alone. Before play,
-`gma table <vault>` opens the run sheet, which runs fights and a
-players' screen and writes the Table Log; you still write the Play
-Notes beside it. It is one page, built around scenes, with or
-without a Plan. With no Plan, the sheet files the session index on
+sheet's) beside it is not Play Notes: leave it alone. The
+run sheet (`gma table <vault>`) runs fights and a players' screen and
+writes the Table Log; you still write the Play Notes beside it. It is
+one page, built around scenes, with or without a Plan. With no Plan, the sheet files the session index on
 the first thing at the table: Play Notes go beside that index, or,
 if the sheet isn't used, beside an index you file first with
 `gma vault-write <vault> session-new --upcoming --number N --title "T"
@@ -89,6 +90,10 @@ Scene 3: PCs searched the harbour. UPDATE: The Merry Widow —
 
 The GM says to add a house rule: add it as a bullet to the Overview's
 "House Rules" with `printf '%s\tHouse Rules\t- %s\n' "<Overview path>" "<the rule>" | gma vault-write <vault> log --write` (the section is made if missing; the path, like `_Campaign/Campaign Overview.md`, is the `(source: ...)` line under "Campaign Overview" in `gma session-context <vault> --brief`).
+
+**Start the run sheet** — on the GM's yes, follow
+`shared/run-sheet-start.md`: it starts the sheet detached, gives
+the GM the link and any warnings, and stops it when asked.
 
 **Player sheet changes** — players' sheet edits from the published
 site are handled by publish-site's "start your checking loop"

@@ -85,7 +85,10 @@ asked. "Prep my session" walks the whole workflow. A narrow question
 runs the one script that answers it, reports, and stops:
 document-chain status → `gma vault-check <vault> sessions`; thread ages
 → `gma session-context <vault> --threads`; a plan's conformance →
-`gma plan-check <plan>`. Offer the next step in one line; don't take it.
+`gma plan-check <plan>`. Offer the next step in one line; don't take
+it. After a full prep it is "Plan's done. Want to see it on the run
+sheet?", so the GM can spot gaps while there is time to fix them; on
+a yes, start it as `shared/run-sheet-start.md` says.
 
 ## Context Source — Step 5, opening move of a prep invocation
 

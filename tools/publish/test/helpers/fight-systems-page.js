@@ -73,21 +73,20 @@ async function tap(page, sel) {
 // test fails saying where focus is when the click did not give it (Task 13 fix round: a flake where Enter came
 // without the typed text).
 // `enter: false` leaves the text unsent; `settle: false` skips the wait for a save (a refused entry saves nothing).
-// A box the page redrew under the click (a new element by the same selector) is clicked again: a slow machine can
-// land the click on the box being replaced (macOS CI: the GURPS card's typed roll just after a refused one redrew the
-// card). A box that was not replaced and still has no focus fails as before.
+// A click whose focus ends on the page itself is clicked again, up to three times: on a slow machine the card can be
+// redrawn (its box replaced, or taken out and put back) as the click lands, just after a refused entry (macOS CI, the
+// GURPS card's typed roll). Focus that lands on another control, or on the page every time, fails as before.
 async function typeInto(page, sel, text, { enter = true, settle = true } = {}) {
   for (let tries = 0; ; tries += 1) {
-    await page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); if (e) e.__typeIntoMark = true; })()`);
     await tap(page, sel);
     try {
       await page.waitFor(`document.activeElement === document.querySelector(${q(sel)})`, 2000);
       break;
     } catch (e) {
-      const replaced = await page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); return !!e && !e.__typeIntoMark; })()`);
-      if (replaced && tries < 3) continue;
+      const onPage = await page.evaluate('!document.activeElement || document.activeElement === document.body');
+      if (onPage && tries < 3) continue;
       const at = await page.evaluate(`(() => { const a = document.activeElement; return a ? a.outerHTML.slice(0, 160) : 'nothing'; })()`);
-      throw new Error(`typeInto ${sel}: the click left focus on ${at}, not the box${replaced ? ' (redrawn each try)' : ''}`);
+      throw new Error(`typeInto ${sel}: the click left focus on ${at}, not the box${onPage ? ' (each of 4 clicks)' : ''}`);
     }
   }
   await page.type(String(text));
