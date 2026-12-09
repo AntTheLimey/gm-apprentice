@@ -268,7 +268,7 @@ function labelOf(title) {
 const HP_AT = /(?:^|[\s,.;|*])(?:HP|Hit Points)\b[\s*:]*\d/i;
 function kindsOf(body) {
   const lines = String(body == null ? '' : body).replace(/\r\n?/g, '\n').split('\n');
-  // fenced code as the page reads it (fences.js) opens no kind
+  // fenced code as the page reads it (fences.js) opens no kind and gives no HP or stat line
   const fenced = fencedLines(lines);
   // each line with the kind title it could open, a heading's or a bold line's
   const cand = lines.map((line, i) => {
@@ -277,7 +277,7 @@ function kindsOf(body) {
   });
   // the lines from i to the next title
   const runHasHp = (i) => {
-    for (let j = i + 1; j < lines.length && !cand[j]; j++) if (HP_AT.test(lines[j])) return true;
+    for (let j = i + 1; j < lines.length && !cand[j]; j++) if (!fenced[j] && HP_AT.test(lines[j])) return true;
     return false;
   };
   const kinds = [];
@@ -293,7 +293,8 @@ function kindsOf(body) {
       kinds.push(cur);
       return;
     }
-    if (!cur) return;
+    // a fenced example is no part of the kind: its HP never replaces the kind's own
+    if (!cur || fenced[i]) return;
     if (HP_AT.test(line)) curHp = true;
     // a heading inside a kind is written as a bold line, so the kind's text is one block for the system's reader
     cur.lines.push(...(/^#{1,6}[ \t]/.test(line) ? [`**${plainTitle(line.replace(/^#+/, ''))}**`] : oneFigureALine(line)));
