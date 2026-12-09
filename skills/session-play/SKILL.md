@@ -91,17 +91,9 @@ Scene 3: PCs searched the harbour. UPDATE: The Merry Widow —
 The GM says to add a house rule: add it as a bullet to the Overview's
 "House Rules" with `printf '%s\tHouse Rules\t- %s\n' "<Overview path>" "<the rule>" | gma vault-write <vault> log --write` (the section is made if missing; the path, like `_Campaign/Campaign Overview.md`, is the `(source: ...)` line under "Campaign Overview" in `gma session-context <vault> --brief`).
 
-**Start the run sheet** — it serves until stopped, so start it
-detached and keep the chat free: `nohup gma table <vault> >
-"${TMPDIR:-/tmp}/run-sheet.log" 2>&1 &`, and note `$!` as its pid.
-Read the log until it shows `Run sheet for <title>: http://...` or a
-refusal (up to 30 s: it saves the PC sheets first). Give the GM the
-link and each `⚠` line it printed, one line each; the page opens
-itself. Say how to stop it: ask you and you `kill <pid>` (it saves
-first), or Ctrl+C in a terminal. A refusal is one plain line in the
-log: a busy port (retry with `--port`), a session already running
-(give that link), or a saved sheet still in iCloud (download it
-first). Pass it on and carry on.
+**Start the run sheet** — on the GM's yes, follow
+`shared/run-sheet-start.md`: it starts the sheet detached, gives
+the GM the link and any warnings, and stops it when asked.
 
 **Player sheet changes** — players' sheet edits from the published
 site are handled by publish-site's "start your checking loop"
