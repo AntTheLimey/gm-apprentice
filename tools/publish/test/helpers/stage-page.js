@@ -35,13 +35,14 @@ async function tap(page, sel, opts) {
 
 // Waits until the box holds still and is the topmost thing at its centre for 15 animation frames running (a notice drawn
 // under the top bar, or a redraw, can move a box near the window's foot between a helper's check and the press: macOS CI,
-// #1047). Call it before a `tap` that has missed; it changes nothing the tap does.
+// #1047). Call it before a `tap` that has missed; it changes nothing the tap does. The frame loop gives up at the same
+// 20 s as the wait, so a box that never settles fails then, with what covers it, instead of at the 30 s CDP timeout.
 async function settleOn(page, sel) {
   try {
   await page.waitFor(`new Promise((done) => { const at = () => { const e = document.querySelector(${q(sel)}); if (!e) return ''; e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect();
     const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return [r.top, r.left, r.width, r.height, document.body.scrollHeight, top && (top === e || e.contains(top))].join(); };
-    let last = at(); let still = 0; const tick = () => { const now = at(); still = now && now === last && now.endsWith('true') ? still + 1 : 0; last = now; if (still >= 15) done(true); else requestAnimationFrame(tick); }; tick(); })`, 20000);
+    const end = Date.now() + 20000; let last = at(); let still = 0; const tick = () => { const now = at(); still = now && now === last && now.endsWith('true') ? still + 1 : 0; last = now; if (still >= 15) done(true); else if (Date.now() > end) done(false); else requestAnimationFrame(tick); }; tick(); })`, 20000);
   } catch (e) {
     const now = await page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return 'no such box'; const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return JSON.stringify({ rect: [r.top, r.left, r.width, r.height], top: t ? t.outerHTML.slice(0, 160) : null, innerHeight }); })()`).catch(() => 'page gone');
