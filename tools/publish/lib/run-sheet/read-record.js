@@ -11,6 +11,7 @@ const { readSheet } = require('./read');
 const { listSessions, tableLogOf } = require('./sessions');
 const { canonicalNfc } = require('../unicode');
 const RR = require('./web/record-rank');
+const { touchedSince } = require('./touched');
 
 const LEFT_OUT = 'Points to land and If-they need a Plan.';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -535,10 +536,18 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
     }
   }
 
+  // #1025: the entity notes the GM made or edited since the last played session's day, newest first, from the vault's
+  // touched log (a PC is no entity here; a note gone from the vault is skipped); none without a play date.
+  const touched = {
+    since: afterSession ? afterSession.label : null,
+    notes: afterSession ? touchedSince(vaultPath, afterSession.playDate || (wrapNote && (wrapNote.fm || {}).play_date), (p) => index.has(p) && ENTITY_TYPES.has(typeOf(p))) : [],
+  };
+
   // Every note the page names, by its display name (F11): the PCs, the cards' notes, people and places, the lead's, where
   // the crew is and where each person stands. The page reads a name from here before its own.
   const names = {};
   const named = (p) => { if (p && index.has(p) && !names[p]) names[p] = nameOf(p); };
+  for (const t of touched.notes) named(t.note);
   for (const p of pcNotes) named(p);
   for (const c of cards) for (const p of [...c.notes, ...c.people, ...c.places]) named(p);
   if (lead) for (const p of [lead.place, ...lead.people, ...lead.hits]) named(p);
@@ -556,6 +565,7 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
     world,
     comingUp,
     cards,
+    touched,
     loc,
     peopleAt,
     background,
