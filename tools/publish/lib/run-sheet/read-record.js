@@ -332,9 +332,11 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   // Where the crew is
   const pcNotes = model.pcs.map((p) => p.note);
   const byPc = {};
+  const hasLocation = new Set(); // PCs whose note says where they are, resolved to a place or not ("On the road from [[X]]" is no place)
   for (const pc of pcNotes) {
     const val = index.has(pc) ? pt.label(nl(index.read(pc).body), 'Location') : '';
     byPc[pc] = isPlaceholder(val) ? null : whereIn(val);
+    if (!isPlaceholder(val)) hasLocation.add(pc);
   }
   const whereNow = { place: null, text: '', from: null, byPc };
   // The latest wrapped-up session's Table Log (`after`), never tonight's: tonight's own positions live in the state, which
@@ -363,11 +365,12 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
     const placed = sectionText(nl(index.read(logNote).body), 2, /^(?:last placed at the table|where everyone ended)$/i);
     for (const line of placed.split('\n')) {
       // only the placement counts: a place named in the trailing "the GM's note: ..." is no one's whereabouts
-      const ls = pt.links(line.split(/;\s*the GM's note:/i)[0]).map((t) => index.resolve(t));
-      const pc = ls[0];
-      if (!pc || !(pc in byPc) || byPc[pc]) continue;
-      const at = uniq(ls.slice(1).filter(isPlace));
-      if (at.length) byPc[pc] = deepest(at);
+      const placement = line.split(/;\s*the GM's note:/i)[0];
+      const pc = index.resolve(pt.links(placement)[0]);
+      if (!pc || !(pc in byPc) || hasLocation.has(pc)) continue;
+      // the text after the PC's own link, read as a Location is (a place they came "from" is no placement)
+      const at = whereIn(placement.replace(/^[^\[]*\[\[[^\]]*\]\]/, ''));
+      if (at) byPc[pc] = at;
     }
   }
 
