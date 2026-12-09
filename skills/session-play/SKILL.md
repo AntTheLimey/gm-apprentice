@@ -64,8 +64,8 @@ never note anything in the index body (it publishes). An Export note (`type:
 session-export`) or a Table Log (`type: session-table-log`, the run
 sheet's) beside it is not Play Notes: leave it alone. The
 run sheet (`gma table <vault>`) runs fights and a players' screen and
-writes the Table Log; you still write the Play Notes beside it. It is one page, built around scenes, with or
-without a Plan. With no Plan, the sheet files the session index on
+writes the Table Log; you still write the Play Notes beside it. It is
+one page, built around scenes, with or without a Plan. With no Plan, the sheet files the session index on
 the first thing at the table: Play Notes go beside that index, or,
 if the sheet isn't used, beside an index you file first with
 `gma vault-write <vault> session-new --upcoming --number N --title "T"
