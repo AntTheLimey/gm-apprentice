@@ -6,6 +6,24 @@ const { buildConnections, connectionExtrasOf } = require('../connections');
 const { publishedWrapUpFor } = require('../session-hub');
 const { buildLinkMap } = require('../scanner');
 const { buildBacklinks } = require('../backlinks');
+const { renderConnections } = require('../templates/connections');
+const { entry } = require('../settings/registry');
+
+// The layout the vault asks of its site (player_site.features.connections: tree, web or cards), read for the GM's screen
+// too. `off` leaves the section out of the players' pages, but the GM's drawer still needs the ties: it shows the tree.
+const SETTING = entry('player_site.features.connections');
+function layoutOf(values) {
+  const v = SETTING.name.split('.').reduce((at, key) => (at && typeof at === 'object' ? at[key] : undefined), values);
+  return SETTING.values.includes(v) && v !== 'off' ? v : v === 'off' ? 'tree' : SETTING.default;
+}
+
+// The section's HTML, drawn by the site's own renderer (lib/templates/connections.js) with the GM's whole view: a tie the
+// site keeps back (gm_only) is there, marked "GM-only". A link is `#note=<vault path>`, which the page opens in the panel.
+const NOTE_HREF = '#note=';
+const hrefOf = (to) => NOTE_HREF + encodeURIComponent(to);
+function connectionsHtml(model, mode) {
+  return renderConnections(model, { mode, heading: 'h3', gm: true, hrefOf });
+}
 
 const stemOf = (rel) => String(rel).split('/').pop().replace(/\.md$/i, '');
 
@@ -31,4 +49,4 @@ function connectionsOf(index) {
   return (rel) => { const p = byPath.get(rel); return p ? built.for(p) : null; };
 }
 
-module.exports = { connectionsOf };
+module.exports = { connectionsOf, connectionsHtml, layoutOf, NOTE_HREF };
