@@ -9,6 +9,36 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.13.3] - 2026-12-08
+
+Publish tool 1.71.3.
+
+### Added
+
+- A Place line with several linked places gives the beat each one as a place of its own, as a hub does, each with its picture and the beat's people at their counts (#1002).
+- A notice put up from End of night shows on the Stage panel too, with a Take it down button there (#1035).
+- A GURPS weapon picked from the weapon search carries its Acc, RoF, Recoil, Bulk and range into the To-hit calculator, so an aimed, long or rapid shot reads right without retyping (#939).
+
+### Changed
+
+- Pressing Fight gives one Undo for everyone it brought in, not one per person, benched arrivals included; later adds keep their own (#1010).
+
+### Fixed
+
+- Setting up before play no longer counts as play: a scene enters the record only once a PC has stayed there for the grace time, so rehearsing leaves no Table Log or Last placed line and a scene you placed people in and moved on from deletes without asking. Time with the run sheet stopped doesn't count toward a visit, and End of night counts where the PCs stand, whatever the grace time (#1024).
+- "No picture" on a saved table scene reaches its note: wrap-up empties the old picture with `scene-package --clear-backdrop`, even if the scene was taken down first (#1003).
+- The run sheet names a PC by its note's own name (its `name:`, else its heading), not its file name, and never by a sheet's own title ("GURPS 4e Character Sheet"), on your page or the players' screen; old saved fights still find their PCs (#986).
+- A person you Show and leave up past the grace time is filed in the Table Log as `Shown: [[Name]]`, including someone brought in from Find, and wrap-up offers them as candidates you confirm (#989).
+- A scene's place reads by the place's own name, and a plain-words Place that names the scene note's place uses that place, matched by its name or heading (#979, #997).
+- "Put them where they were left" also works from the last Table Log when a PC note has no Location line; a place named in your note on that line never moves a PC (#1011).
+- After Unmask, a disguised NPC's true portrait loads on the players' screen, and over everything, even for a withheld NPC; it lifts only that NPC's own hold, and masking again refuses it at once (#1016).
+- In GURPS fights a PC's chosen manoeuvre (Aim and its turns, All-Out choices) shows on their row on the players' screen; a foe's only once the players can see its name (#1026).
+- `gma table` on a copy of a vault no longer writes the live site's sheets into your real vault: it flushes only when the site was published from that very vault, and `--no-flush` skips it (#1038). The "one_section is no longer used" warning at its start on a copy came from the same flush and is gone with it (#1037).
+- The chips over each Stage panel have a row of their own and no longer cover the portraits (#1033).
+- An End-of-night notice on a player's phone is sized to the screen instead of a word to a line (#1034).
+- A scene whose note and Plan both have a Starts it line opens with the Plan's line alone, as written, not both (#1036).
+- From review: a sheet heading hidden in a gm-only block no longer lets the file's name reach the players; a PC "on the road from" a place, in their note or the last Table Log, isn't put back there; a move made while the run sheet was stopped doesn't count the gap as time at the scene; a person shown on the players' screen can be revealed once you confirm them, even with `publish: false` (#986, #1011, #1024, #989).
+
 ## [1.13.2] - 2026-12-08
 
 Publish tool 1.71.2.

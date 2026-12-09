@@ -118,11 +118,13 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
 
   // Everyone left unplaced is "not placed", but only when someone was placed: a GM who touched
   // nothing gets a bare section, never a made-up "everyone at beat 1".
-  const anyPlaced = d.whereEnded.some((w) => w.status !== 'unplaced' || w.text || w.note);
+  // A placing that has not stayed the grace time yet is setting up (#1024): it is "not placed" here, and alone it files nothing.
+  const placedNow = (w) => w.status !== 'unplaced' && w.counted !== false;
+  const anyPlaced = d.whereEnded.some((w) => placedNow(w) || w.text || w.note);
   sec['Last placed at the table'] = bullets(d.whereEnded.filter((w) => anyPlaced).map((w) => {
     let at;
     if (w.text) at = one(w.text);
-    else if (w.status === 'unplaced') at = 'not placed';
+    else if (!placedNow(w)) at = 'not placed';
     else if (w.status === 'gone') at = one(w.title);
     else if (w.place) at = `${placeLink(w.place)}${w.spotName ? ` (${one(w.spotName)})` : ''}`;
     else at = one(w.title);
@@ -190,7 +192,9 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // offers to make one. A known place the players were at tonight is its link: a PC was moved there (visited),
   // even if they left, or a fight was fought there (Fight here). reveal_scan reads these links and offers to
   // publish an unpublished place: the players have seen it (Ant, Task 7 fix round 1, review I2).
-  const visited = (state && state.visited) || {};
+  // a visit counts once a PC stayed the grace time (#1024: setting up before play is not play)
+  const grace = graceMs !== undefined ? graceMs : SHOW.GRACE_MS;
+  const visited = Object.fromEntries(Object.entries((state && state.visited) || {}).filter(([k]) => SHOW.visitCounted(state, k, now, grace)));
   // a place put up on the players' screen as its own panel (#914) has been seen too, once it stayed up the grace time
   // (spec 5.8): a flash is never offered for publishing. shownEver itself stays instant (the players' names, fight naming).
   const shownEver = (state && state.shownEver) || {};
@@ -203,7 +207,6 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // a PC stood there, a fight was fought there, or its panel stayed on the players' screen the grace time. Until then it
   // is only under Scenes made at the table, not saved; wrap-up reads this section as what happened. An `i-` beat is the
   // old GM page's own "Improvised beat" line, the GM's word that it happened.
-  const grace = graceMs !== undefined ? graceMs : SHOW.GRACE_MS;
   const played = (i) => String(i.key).startsWith('i-') || Boolean(visited[i.key]) || fought.has(i.key)
     || SHOW.stayedUp(state, i.key, now, grace);
   sec['Improvised beats'] = bullets(d.improvised.filter(played).map((i) => {
@@ -215,14 +218,14 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // stays plain words under Improvised beats (it has no note). One link a place, by the time a PC first stood there.
   const went = [];
   const spotSuffix = (k) => String(k).split('.spot.')[1] || null;
-  for (const [key, v] of Object.entries((state && state.visited) || {})) {
+  for (const [key, v] of Object.entries(visited)) {
     const b = beatByKey.get(key);
     if (!b || !v || typeof v !== 'object' || b.newPlace) continue;
     const spots = b.spots || [];
     if (spots.length > 1) {
       for (const [sk, sat] of Object.entries(v.spots && typeof v.spots === 'object' ? v.spots : {})) {
         const sp = spots.find((x) => x.key === sk || (spotSuffix(x.key) && spotSuffix(x.key) === spotSuffix(sk)));
-        if (sp && sp.note) went.push({ note: sp.note, at: sat });
+        if (sp && sp.note && SHOW.visitCounted(state, key, now, grace, sk)) went.push({ note: sp.note, at: sat });
       }
     } else {
       const note = b.place || (spots[0] && spots[0].note) || null;
@@ -285,6 +288,8 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     if (pkg(sc.pcs).length) parts.push(`PCs: ${pkg(sc.pcs).join(', ')}`);
     if (pkg(sc.things).length) parts.push(`things: ${pkg(sc.things).join(', ')}`);
     if (typeof sc.backdrop === 'string' && sc.backdrop) parts.push(`backdrop: ${one(sc.backdrop)}`);
+    // "No picture" on a scene already a note: wrap-up empties the note's backdrop (vault_write scene-package --clear-backdrop)
+    if (sc.pictureOff === true && typeof sc.savedTo === 'string' && sc.savedTo) parts.push('no picture');
     const name = one(sc.name) || '(unnamed scene)';
     return parts.length ? `${name}; ${parts.join('; ')}` : name;
   }));
@@ -292,7 +297,11 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // the GM's "Took back" line stays on the page: the Table Log keeps no trace of an add that never was
   // the lines of a fight set up and never fought stay out: it did not happen
   const unfought = new Set(allFights.filter((f) => !SHOW.fightPlayed(f)).map((f) => f.id));
-  sec.Log = bullets(d.log.filter((l) => !l.tookBack && !(l.fid != null && unfought.has(l.fid))).map((l) => `${timeOf(l.at)} ${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}`));
+  // a person Shown past grace is one `Shown:` line, at the time first Shown; wrap-up offers it as a candidate the GM confirms
+  // (reveal_scan reads it only as proof the person was met, so `reveal --publish` takes them once confirmed; it is no row)
+  const logged = d.log.filter((l) => !l.tookBack && !(l.fid != null && unfought.has(l.fid))).map((l) => ({ at: l.at, text: `${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}` }));
+  const shownLines = (d.shownPeople || []).map((x) => ({ at: x.at, text: `Shown: ${link(x.note)}` }));
+  sec.Log = bullets([...logged, ...shownLines].map((x, i) => ({ ...x, i })).sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : x.i - y.i)).map((x) => `${timeOf(x.at)} ${x.text}`));
 
   sec.Loot = bullets(d.loot.map((l) => `${l.item ? link(l.item) : one(l.text)} to ${who(l.to)}`));
 

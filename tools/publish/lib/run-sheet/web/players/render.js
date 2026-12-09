@@ -79,6 +79,7 @@
     for (const t of Array.isArray(r.tags) ? r.tags : []) sub.push(`<span class="enc">${esc(t)}</span>`);
     for (const f of flags) sub.push(`<span class="chip t-${tint(f)}">⚠ ${esc(f && f.text)}</span>`);
     for (const st of Array.isArray(r.statuses) ? r.statuses : []) sub.push(statusChip(st));
+    if (typeof r.manoeuvre === 'string' && r.manoeuvre) sub.push(`<span class="man">${esc(r.manoeuvre)}</span>`);
     const who = `<span class="who"><b>${esc(r.name)}${r.current ? '<span class="sr"> (their turn)</span>' : ''}</b>${sub.length ? `<span class="sub">${sub.join('')}</span>` : ''}</span>`;
     let rest;
     // each cell by its column's label (PRENTICE review 1): a row without one leaves it empty

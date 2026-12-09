@@ -1355,3 +1355,136 @@ describe('run sheet reader: a scene\'s treasure, known-as names and prep notes (
     assert.ok(!('prepNote' in lucan), 'a foe with nothing missing has none');
   });
 });
+
+// #979: a place taken from a scene note's `locations:` reads as the place's own name
+describe('a place from a scene note locations field', () => {
+  const sceneVault = (fm, planPlace) => {
+    const dir = copy();
+    write(dir, 'Locations/Harrowford_Green.md', '---\ntype: location\n---\n\n# Harrowford Green\n');
+    write(dir, 'Locations/Named Place.md', '---\ntype: location\nname: The Named Place\n---\n');
+    write(dir, 'Scenes/Scene_Dusk.md', `---\ntype: scene\nname: Dusk\n${fm}---\n\n**Situation:** s\n`);
+    const planPath = path.join(dir, PLAN);
+    const plan = fs.readFileSync(planPath, 'utf8').replace(/## Planned Scenes\r?\n/, `## Planned Scenes\n\n### [[Scene_Dusk]]\n${planPlace}**NPCs**\n- **[[Brother Ash]]:** x\n`);
+    fs.writeFileSync(planPath, plan);
+    return dir;
+  };
+  const beatOf = (dir) => readRunSheet(dir, PLAN, { party: PARTY }).beats.find((b) => b.sceneNote === 'Scenes/Scene_Dusk.md');
+  const model = (dir) => readRunSheet(dir, PLAN, { party: PARTY });
+
+  it('is the location note path, and its entry carries the place name', () => {
+    const dir = sceneVault('locations: ["[[Harrowford_Green]]"]\n', '');
+    const m = model(dir);
+    const b = m.beats.find((x) => x.sceneNote === 'Scenes/Scene_Dusk.md');
+    assert.strictEqual(b.place, 'Locations/Harrowford_Green.md');
+    assert.strictEqual(m.notes[b.place].name, 'Harrowford Green');
+    assert.strictEqual(m.notes[b.place].title, 'Harrowford Green');
+    // the one-place spot carries the same name, not the file's stem
+    assert.strictEqual(b.spots[0].name, 'Harrowford Green');
+  });
+
+  const withNote = (dir, fm, body) => write(dir, 'Scenes/Scene_Dusk.md', `---\ntype: scene\nname: Dusk\n${fm}---\n\n${body}**Situation:** s\n`);
+  const trio = (b) => [b.place, b.placeFrom, b.placeText];
+
+  it('plain words that name the scene note place fall back to it, words kept (#997)', () => {
+    const dir = sceneVault('locations: ["[[Named Place]]"]\n', '- **Place:** outside the named place, at dusk\n');
+    assert.deepStrictEqual(trio(beatOf(dir)), ['Locations/Named Place.md', 'scene-note', 'outside the named place, at dusk']);
+    const alias = sceneVault('locations: ["[[Named Place]]"]\n', '- **Place:** at The Named Place\n');
+    assert.strictEqual(beatOf(alias).place, 'Locations/Named Place.md');
+  });
+
+  it('plain words that do not name it stay placeless, so the GM words stand (#997)', () => {
+    const dir = sceneVault('locations: ["[[Named Place]]"]\n', '- **Place:** on the road, NOT at the inn\n');
+    assert.deepStrictEqual(trio(beatOf(dir)), [null, null, 'on the road, NOT at the inn']);
+    const part = sceneVault('locations: ["[[Named Place]]"]\n', '- **Place:** the unnamed placeholder\n');
+    assert.strictEqual(beatOf(part).place, null, 'whole words only');
+  });
+
+  it("the note's own Place link is tried before its locations (#997)", () => {
+    const dir = sceneVault('locations: ["[[Named Place]]"]\n', '- **Place:** the harrowford green, or the named place\n');
+    withNote(dir, 'locations: ["[[Named Place]]"]\n', '**Place:** [[Harrowford_Green]]\n');
+    assert.deepStrictEqual(trio(beatOf(dir)), ['Locations/Harrowford_Green.md', 'scene-note', 'the harrowford green, or the named place']);
+  });
+
+  it('a map is never chosen from the scene note (#997)', () => {
+    const dir = sceneVault('locations: ["[[Named Place]]"]\n', '- **Place:** the named place\n');
+    write(dir, 'Locations/Named Place.md', '---\ntype: location\ndoc_type: map\n---\n');
+    assert.strictEqual(beatOf(dir).place, null);
+    assert.strictEqual(beatOf(dir).placeFrom, null);
+  });
+
+  it("a link leading any of the Plan's own Place lines wins over the note (#997)", () => {
+    const dir = sceneVault('locations: ["[[Named Place]]"]\n', '- **Place:** on the road\n- **Place:** [[Harrowford_Green]]\n');
+    assert.deepStrictEqual([beatOf(dir).place, beatOf(dir).placeFrom], ['Locations/Harrowford_Green.md', 'place']);
+  });
+
+  it("a scene note's own plain Place line is no pointer: no fallback (#997)", () => {
+    const dir = sceneVault('locations: ["[[Named Place]]"]\n', '');
+    withNote(dir, 'locations: ["[[Named Place]]"]\n', '**Place:** on the road, near the named place\n');
+    assert.deepStrictEqual(trio(beatOf(dir)), [null, null, 'on the road, near the named place']);
+  });
+
+  it('a plain-text pointer and a scene note with no place stay placeless', () => {
+    const dir = sceneVault('', '- **Place:** the green, at dusk\n');
+    assert.deepStrictEqual(trio(beatOf(dir)), [null, null, 'the green, at dusk']);
+  });
+
+  it('the Stage\'s scene carries the same place, by its path, for the fallback and the locations: field alike', () => {
+    for (const [fm, plan] of [['locations: ["[[Harrowford_Green]]"]\n', ''], ['locations: ["[[Named Place]]"]\n', '- **Place:** at the named place, dusk\n']]) {
+      const m = model(sceneVault(fm, plan));
+      const sc = m.scenes.find((x) => x.note === 'Scenes/Scene_Dusk.md' || x.sceneNote === 'Scenes/Scene_Dusk.md');
+      assert.ok(sc, 'the scene is in the Stage\'s list');
+      assert.match(sc.place, /^Locations\/(Harrowford_Green|Named Place)\.md$/);
+    }
+  });
+
+  it('#1002: every place linked on a Place line is a spot of the beat, as a hub\'s are; the first stays the beat\'s place', () => {
+    const dir = sceneVault('', '- **Place:** [[Harrowford_Green]], [[Named Place]] and [[Third Place]], by dusk\n');
+    write(dir, 'Locations/Third Place.md', '---\ntype: location\n---\n\n# The Third Place\n');
+    write(dir, 'Characters/NPCs/Pointer Npc.md', '---\ntype: npc\nname: Pointer Npc\n---\n');
+    const m = model(dir);
+    const b = m.beats.find((x) => x.sceneNote === 'Scenes/Scene_Dusk.md');
+    const GREEN = 'Locations/Harrowford_Green.md';
+    assert.strictEqual(b.place, GREEN);
+    assert.deepStrictEqual(b.spots.map((x) => x.note), [GREEN, 'Locations/Named Place.md', 'Locations/Third Place.md']);
+    assert.deepStrictEqual(b.spots.map((x) => x.name), ['Harrowford Green', 'The Named Place', 'The Third Place']);
+    assert.strictEqual(new Set(b.spots.map((x) => x.key)).size, 3, 'each spot has its own key');
+    assert.strictEqual(b.placeText, 'by dusk', 'the words after the run stay the GM\'s words');
+    // the Stage lists one scene a place, as it does for a hub, each with its place and picture-bearing note
+    const scenes = m.scenes.filter((x) => x.beat === b.key);
+    assert.deepStrictEqual(scenes.map((x) => x.place), b.spots.map((x) => x.note));
+    // the beat's people are not lost in the split: each place's scene still holds them
+    for (const x of scenes) assert.ok(x.people.some((q) => q.note === 'Characters/NPCs/Brother Ash.md'), `${x.name} holds the beat's people`);
+    for (const x of b.spots) assert.ok(m.notes[x.note], `${x.note} is in the model's notes`);
+  });
+
+  it('#1002: a person with a count keeps it at every place of the beat', () => {
+    const dir = sceneVault('', '- **Place:** [[Harrowford_Green]], [[Named Place]]\n');
+    const planPath = path.join(dir, PLAN);
+    fs.writeFileSync(planPath, fs.readFileSync(planPath, 'utf8').replace('- **[[Brother Ash]]:** x\n', '- **[[Frost Wolf]] (3):** hunting\n'));
+    const m = model(dir);
+    const scenes = m.scenes.filter((x) => x.beat === beatOf(dir).key);
+    assert.strictEqual(scenes.length, 2);
+    for (const x of scenes) assert.strictEqual(x.people.find((q) => q.note === 'Creatures/Frost Wolf.md').count, 3, x.name);
+  });
+
+  it('#997: the plain words name the place by its heading, as its spot label does', () => {
+    const dir = sceneVault('locations: ["[[Old_Mill]]"]\n', "- **Place:** outside Cadogan's Mill, at dusk\n");
+    write(dir, 'Locations/Old_Mill.md', "---\ntype: location\n---\n\n# Cadogan's Mill\n");
+    assert.deepStrictEqual([beatOf(dir).place, beatOf(dir).placeFrom], ['Locations/Old_Mill.md', 'scene-note']);
+  });
+
+  it('#1002: one link, a link then plain words, and a run that meets a non-place stay as they were', () => {
+    const one = beatOf(sceneVault('', '- **Place:** [[Harrowford_Green]], the green at dusk\n'));
+    assert.deepStrictEqual([one.place, one.spots.length, one.placeText], ['Locations/Harrowford_Green.md', 1, 'the green at dusk']);
+    const npc = sceneVault('', '- **Place:** [[Harrowford_Green]], [[Brother Ash]] waits\n');
+    const b = beatOf(npc);
+    assert.deepStrictEqual([b.place, b.spots.length], ['Locations/Harrowford_Green.md', 1]);
+    const same = beatOf(sceneVault('', '- **Place:** [[Harrowford_Green]], [[Harrowford_Green]]\n'));
+    assert.strictEqual(same.spots.length, 1, 'the same place twice is one');
+  });
+
+  it('a linked pointer still wins', () => {
+    const dir = sceneVault('locations: ["[[Named Place]]"]\n', '- **Place:** [[Harrowford_Green]]\n');
+    assert.strictEqual(beatOf(dir).place, 'Locations/Harrowford_Green.md');
+  });
+});

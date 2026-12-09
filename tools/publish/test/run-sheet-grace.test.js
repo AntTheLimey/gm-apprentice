@@ -112,6 +112,36 @@ describe('the grace time (spec 5.8)', () => {
     assert.deepStrictEqual(lines(log(s, 60, { backdropSeen: (note) => (note === PIC ? 'itself' : 'none') }), 'Handouts handed over'), [`- [[${PIC}]]`]);
   });
 
+  it('#989: a person Shown stays in the Table Log as a Shown line once past grace; a flick, a PC and a place add none', () => {
+    const ASH = 'Characters/NPCs/Brother Ash.md';
+    NOTES.set('Brother Ash', ASH);
+    const shownAsh = { type: 'show', group: GATE.key, note: ASH, on: true };
+    const logLines = (s, t) => lines(log(s, t), 'Log').filter((l) => /Shown:/.test(l));
+    // up 20 s: filed, once, with the note's link
+    let s = play([[0, standAtGate], [10, shownAsh]]);
+    assert.deepStrictEqual(logLines(s, 30).map((l) => l.replace(/^- \d\d:\d\d /, '')), ['Shown: [[Brother Ash]]']);
+    assert.deepStrictEqual(logLines(s, 12), [], 'a flick (2 s so far) is not filed');
+    // shown, taken off, shown again: still one line
+    s = play([[0, standAtGate], [10, shownAsh], [20, { ...shownAsh, on: false }], [30, shownAsh]]);
+    assert.strictEqual(logLines(s, 60).length, 1);
+    // off again within the grace time: nothing
+    s = play([[0, standAtGate], [10, shownAsh], [12, { ...shownAsh, on: false }]]);
+    assert.deepStrictEqual(logLines(s, 60), []);
+    // a picture up is no person Shown
+    s = play([[0, standAtGate], [10, picUp]]);
+    assert.deepStrictEqual(logLines(s, 60), []);
+  });
+
+  it('#989: a person brought in from Find (in the cast, not the Plan\'s notes) is filed too', () => {
+    const FOUND = 'Characters/NPCs/Found Stranger.md';
+    const m2 = { ...model, notes: { ...model.notes }, cast: [...(model.cast || []), { note: FOUND, type: 'npc', name: 'Found Stranger' }] };
+    assert.ok(!(FOUND in m2.notes));
+    NOTES.set('Found Stranger', FOUND);
+    const s = play([[0, standAtGate], [10, { type: 'show', group: GATE.key, note: FOUND, on: true }]]);
+    const got = lines(readTableLog(R.tableLogBody(m2, s, { linkFor, now: sec(30), backdropSeen: judged(m2, s) })).sections, 'Log').filter((l) => /Shown:/.test(l));
+    assert.deepStrictEqual(got.map((l) => l.replace(/^- \d\d:\d\d /, '')), ['Shown: [[Found Stranger]]']);
+  });
+
   it('up 3 s twice counts 6 s', () => {
     const s = play([[0, standAtGate], [10, picUp], [13, picDown], [20, picUp], [23, picDown]]);
     assert.deepStrictEqual(s.upTimes[PIC], { since: null, ms: 6000 });

@@ -85,7 +85,9 @@ by reading each note. A scene listed as "already a note, update it"
 `=== scene-package --scene "<that path>"` with its package (`--place
 "<its place>"` when it says "at its place"), the people
 not marked hidden also in `unhide`, and `--replace-backdrop` when it
-lists a backdrop (the one set at the table wins).
+lists a backdrop (the one set at the table wins), or
+`--clear-backdrop` when it says `no picture` (the GM took the picture
+off: the note's backdrop is emptied).
 A scene there with no `place:` that says `a new place` (or whose name
 a `- New place: <name>` line under `Improvised beats` also gives) is a
 typed new scene: offer
@@ -578,11 +580,16 @@ note edited by hand after it. On a `# warning: --also` line, fix that path and r
 scan again. On "no publish list", skip this step silently;
 on "could not ask the publish tool", tell the GM the reason and skip.
 From the Play Notes, the Wrap-Up and the recap (and a Table Log's
-`Unmasked this session` and `Handouts handed over`), propose one list of
-what came out: people, places and things met or learned of; secrets
+`Unmasked this session` and `Handouts handed over`, and the people on its
+`Log`'s `Shown:` lines, whom the GM put on the players' screen), propose
+one list of what came out: people, places and things met or learned of; secrets
 now known, by page, from the scan's hidden parts; clues found; props
 handed over or shown; places visited. Never propose from the Plan or
 a scene note (a paused scene's unplayed part stays hidden).
+A `Shown:` name is only a candidate for that list: match it to its note by
+name, and let the GM confirm it before it counts as revealed (the scan
+reads the line as proof they were met, so `reveal --publish` accepts the
+confirmed person). Nothing shown is marked revealed on its own.
 A row marked `encountered` is one the party met: propose it even when it
 says `publish: false` from prep; `reveal --publish` clears that flag. A row that says `pinned hidden`
 (`keep_hidden: true`, the GM's own pin) is never proposed.

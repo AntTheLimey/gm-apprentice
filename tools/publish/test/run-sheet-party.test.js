@@ -54,6 +54,70 @@ describe('run sheet handouts, party and people', () => {
     assert.strictEqual(h[1].text, 'A coin');
   });
 
+  it('#986: a PC goes by its note\'s own name, not its file name; a Plan line by the file\'s words still finds it', () => {
+    const { dir } = setup();
+    const pcs = path.join(dir, 'Characters', 'PCs');
+    fs.writeFileSync(path.join(pcs, 'Adrien_de_Montferrand.md'), '---\ntype: pc\nname: Viscount Adrien de Montferrand\nplayer_name: Sam\n---\nA viscount.\n');
+    fs.writeFileSync(path.join(pcs, 'Laya_Sampradaya.md'), '---\ntype: pc\nplayer_name: Jo\n---\n# Laya of the Sampradaya\n');
+    fs.writeFileSync(path.join(pcs, 'Bare_Pc.md'), '---\ntype: pc\nplayer_name: Al\n---\nNo heading.\n');
+    const rebuilt = buildIndex(dir);
+    const plan = '## Spotlight\n\n- **Adrien:** the viscount has a letter\n- **Adrien de Montferrand:** a debt\n';
+    const r = readPcs(plan, rebuilt, ['Characters/PCs/Adrien_de_Montferrand.md', 'Characters/PCs/Laya_Sampradaya.md', 'Characters/PCs/Bare_Pc.md']);
+    assert.deepStrictEqual(r.pcs.map((p) => p.name).sort(), ['Bare Pc', 'Laya of the Sampradaya', 'Viscount Adrien de Montferrand']);
+    const adrien = r.pcs.find((p) => p.note.endsWith('Adrien_de_Montferrand.md'));
+    assert.match(adrien.moment, /letter/);
+    assert.match(adrien.moment, /debt/);
+    assert.deepStrictEqual(r.unmatched, []);
+  });
+
+  it('#986: a Plan line goes to the PC by link, then by the file\'s words, then a unique own name, then a first name', () => {
+    const { dir } = setup();
+    const pcs = path.join(dir, 'Characters', 'PCs');
+    const mk = (f, fm) => fs.writeFileSync(path.join(pcs, f), `---\ntype: pc\n${fm}\n---\nx\n`);
+    mk('Adrien_de_Montferrand.md', 'name: Viscount Adrien de Montferrand');
+    mk('Other_Man.md', 'name: Adrien de Montferrand');
+    mk('Anne_Hale.md', 'name: Lady Anne Hale');
+    mk('Lady_Jo.md', 'name: Jo Lady');
+    mk('Twin_One.md', 'name: Twin');
+    mk('Twin_Two.md', 'name: Twin');
+    fs.writeFileSync(path.join(dir, 'Characters', 'Hale.md'), '---\ntype: npc\nname: Anne\n---\nx\n');
+    const party = ['Adrien_de_Montferrand', 'Other_Man', 'Anne_Hale', 'Lady_Jo', 'Twin_One', 'Twin_Two'].map((f) => `Characters/PCs/${f}.md`);
+    const run = (plan) => readPcs(plan, buildIndex(dir), party);
+    const moment = (r, f) => r.pcs.find((p) => p.note.endsWith(`${f}.md`)).moment;
+    // the file's own words win over another PC's own name
+    let r = run('## Spotlight\n\n- **Adrien de Montferrand:** file words\n');
+    assert.match(moment(r, 'Adrien_de_Montferrand'), /file words/);
+    assert.strictEqual(moment(r, 'Other_Man'), '');
+    // a unique own name finds its PC
+    r = run('## Spotlight\n\n- **Viscount Adrien de Montferrand:** own name\n');
+    assert.match(moment(r, 'Adrien_de_Montferrand'), /own name/);
+    // two PCs of one own name: said so, matched to neither
+    r = run('## Spotlight\n\n- **Twin:** which\n');
+    assert.ok(r.warnings.some((w) => w.kind === 'ambiguous-pc' && /Twin/.test(w.text)));
+    assert.strictEqual(r.unmatched.length, 1);
+    // a title is no first name
+    r = run('## Spotlight\n\n- **Lady:** a title\n');
+    assert.strictEqual(moment(r, 'Anne_Hale'), '');
+    assert.strictEqual(moment(r, 'Lady_Jo'), '');
+    // a link to an NPC never lands on a PC of the same name
+    r = run('## Spotlight\n\n- **[[Characters/Hale|Anne]]:** an npc\n');
+    assert.strictEqual(moment(r, 'Anne_Hale'), '');
+    assert.strictEqual(r.unmatched.length, 1);
+  });
+
+  it('#986: a sheet\'s own title is no PC name: name: wins, then a real heading, else the file\'s words', () => {
+    const { dir } = setup();
+    const pcs = path.join(dir, 'Characters', 'PCs');
+    const sheet = '# GURPS 4e Character Sheet\n\n## Identity\n\n| Field | Value |\n|-------|-------|\n| Player | |\n| Character Name | |\n';
+    fs.writeFileSync(path.join(pcs, 'Sela_Drake.md'), `---\ntype: pc\nplayer_name: Jo\n---\n${sheet}`);
+    fs.writeFileSync(path.join(pcs, 'Named_Sheet.md'), `---\ntype: pc\nname: Nan Pell\nplayer_name: Al\n---\n${sheet}`);
+    fs.writeFileSync(path.join(pcs, 'Dnd_Pc.md'), '---\ntype: pc\nplayer_name: Bo\n---\n# D&D 5e Character Sheet\n');
+    fs.writeFileSync(path.join(pcs, 'Cthulhu_Pc.md'), '---\ntype: pc\nplayer_name: Cy\n---\n# Call of Cthulhu 7e Character Sheet\n');
+    fs.writeFileSync(path.join(pcs, 'Pf_Jane.md'), '---\ntype: pc\nplayer_name: Di\n---\n# Pathfinder Jane\n');
+    const r = readPcs('', buildIndex(dir), ['Sela_Drake', 'Named_Sheet', 'Dnd_Pc', 'Cthulhu_Pc', 'Pf_Jane'].map((f) => `Characters/PCs/${f}.md`));
+    assert.deepStrictEqual(r.pcs.map((p) => p.name).sort(), ['Cthulhu Pc', 'Dnd Pc', 'Nan Pell', 'Pathfinder Jane', 'Sela Drake']);
+  });
+
   it('pcs come from the party, not the Plan', () => {
     const { index, body } = setup();
     const r = readPcs(body, index, [BEN, ADA]);

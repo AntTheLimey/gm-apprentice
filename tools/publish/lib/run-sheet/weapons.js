@@ -3,7 +3,8 @@
 // skills/ttrpg-expert/systems/gurps-4e/equipment-weapons.md, never a second copy or a port of it. Each table in that
 // file with a Weapon (or Grenade) and a Dmg column is read through markdown-it's own table tokens: a table with a Reach
 // column is melee, one with a Range or Fuse column is ranged. A row whose Dmg gives two modes (`sw+1 cut / thr+1 cr`)
-// is one choice per mode. Names, skills, damage, reach or range and the page only.
+// is one choice per mode. Names, skills, damage, reach or range and the page, and for a ranged weapon the Acc, RoF, Rcl
+// and Bulk the To-hit calculator uses (#939), as the file writes them.
 //
 // Where the file is: beside the skills when the tool sits in the plugin or the repo (`tools/publish` next to `skills`),
 // else where `gma table` says it is (`--weapons`), from the skills' own install. A missing or unreadable file is no
@@ -58,6 +59,8 @@ function readWeapons(text) {
     const skill = col('skill');
     const page = col('page');
     const tl = col('tl');
+    // a ranged weapon's figures the To-hit calculator uses (#939), as the file writes them: only the columns the table has
+    const figures = kind === 'ranged' ? ['acc', 'rof', 'rcl', 'bulk'].map((k) => [k, col(k)]).filter(([, i]) => i >= 0) : [];
     for (const r of t.rows) {
       const n = r[name] || '';
       if (!n) continue;
@@ -67,6 +70,7 @@ function readWeapons(text) {
         const w = { kind, name: n, skill: skill >= 0 ? r[skill] || '' : '', dmg: d.trim(), tl: tl >= 0 ? r[tl] || '' : '', page: page >= 0 ? r[page] || '' : '', group: t.heading };
         if (kind === 'melee') w.reach = (reaches.length === dmgs.length ? reaches[i] : r[reach] || '').trim();
         else if (range >= 0) w.range = r[range] || '';
+        for (const [k, i] of figures) w[k] = (r[i] || '').trim();
         out.push(w);
       });
     }

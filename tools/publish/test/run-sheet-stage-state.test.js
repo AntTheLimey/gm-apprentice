@@ -358,12 +358,15 @@ describe('the place alone, and no picture', () => {
     assert.equal(s.panels[SPOT1].backdrop, 'Maps/Quay.png');
   });
 
-  it('the place alone and no picture end when the panel closes by any route', () => {
+  it('the place alone ends when the panel closes by any route; no picture stays', () => {
     let s = act(up(), { type: 'scenePlaceAlone', key: SPOT1, on: true });
     s = act(s, { type: 'scenePictureOff', key: SPOT1, off: true });
     s = act(s, { type: 'closePanel', group: SPOT1 });
     assert.equal(s.scenes[SPOT1].alone, false);
-    assert.equal(s.scenes[SPOT1].pictureOff, false);
+    // "No picture" is about the scene's note, so a take-down keeps it (#1003), and ▶ puts the scene up without the picture
+    assert.equal(s.scenes[SPOT1].pictureOff, true);
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    assert.equal(s.panels[SPOT1].placeOff, true);
     // set on a scene not up it holds until the scene goes up
     const t = act(fresh(), { type: 'scenePlaceAlone', key: SPOT1, on: true });
     assert.equal(t.scenes[SPOT1].alone, true);
@@ -630,9 +633,13 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     assert.match(refused(() => atT(c, { type: 'sceneDelete', key: KEY, graceMs: 1e12 }, 71)), been);
     // a PC stood there and left
     let v = atT(made(), { type: 'move', pc: ADA, to: { beat: KEY, spot: null, title: 'The Old Mill' } }, 0);
-    v = atT(v, { type: 'move', pc: ADA, to: 'off' }, 1);
+    v = atT(v, { type: 'move', pc: ADA, to: 'off' }, 10);
     assert.ok(v.visited[KEY]);
-    assert.match(refused(() => atT(v, { type: 'sceneDelete', key: KEY }, 2)), been);
+    assert.match(refused(() => atT(v, { type: 'sceneDelete', key: KEY }, 11)), been);
+    // placed and moved on inside the grace time is setting up, not play (#1024)
+    let r = atT(made(), { type: 'move', pc: ADA, to: { beat: KEY, spot: null, title: 'The Old Mill' } }, 0);
+    r = atT(r, { type: 'move', pc: ADA, to: 'off' }, 1);
+    assert.strictEqual(atT(r, { type: 'sceneDelete', key: KEY }, 2).scenes[KEY], undefined);
     // a fight ran there and ended
     let f = made();
     f.fights = [{ id: 'old', scene: KEY, beat: null, rows: [] }];
@@ -643,6 +650,34 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     assert.strictEqual(vv.scenes[KEY], undefined);
     assert.ok(!vv.visited[KEY], 'visit gone from the record');
     assert.strictEqual(atT(s, { type: 'sceneDelete', key: KEY, confirmed: true }, 11).scenes[KEY], undefined);
+  });
+
+  // CodeRabbit (#1040): a move queued while the server was stopped keeps its own time for the record, but its stay starts
+  // when the server received it, so the gap is no stay
+  it('a queued move starts the stay at the server\'s receipt time, a live one at its own', () => {
+    const own = new Date(T0 + 3000).toISOString();
+    const got = new Date(T0 + 86400000).toISOString();
+    const to = { beat: KEY, spot: null, title: 'The Old Mill' };
+    const s = RS.reduce(made(), { id: 'q1', type: 'move', pc: ADA, to }, own, got);
+    assert.strictEqual(s.visited[KEY].at, own, 'the narrative record keeps the action\'s own time');
+    assert.strictEqual(s.visited[KEY].now[ADA].since, got);
+    const off = RS.reduce(s, { id: 'q2', type: 'move', pc: ADA, to: 'off' }, new Date(T0 + 86401000).toISOString(), new Date(T0 + 86401000).toISOString());
+    assert.strictEqual(off.visited[KEY].stood[KEY], 1000, 'one second stood, not a day');
+    // live: at is the receipt, and a stay past the grace counts
+    const l = RS.reduce(made(), { id: 'l1', type: 'move', pc: ADA, to }, own, own);
+    const l2 = RS.reduce(l, { id: 'l2', type: 'move', pc: ADA, to: 'off' }, new Date(T0 + 13000).toISOString(), new Date(T0 + 13000).toISOString());
+    assert.strictEqual(l2.visited[KEY].stood[KEY], 10000);
+    assert.ok(Show.visitCounted(l2, KEY, new Date(T0 + 14000).toISOString(), 5000));
+  });
+
+  it('a queued group move or scene put up also starts the stay at the receipt time (CodeRabbit, #1040)', () => {
+    const own = new Date(T0 + 3000).toISOString();
+    const got = new Date(T0 + 86400000).toISOString();
+    const g = RS.reduce(made(), { id: 'g1', type: 'moveGroup', pcs: [ADA], to: { beat: KEY, spot: null, title: 'The Old Mill' } }, own, got);
+    assert.strictEqual(g.visited[KEY].now[ADA].since, got, 'a group move');
+    let p = act(made(), { type: 'scenePc', key: KEY, pc: ADA, on: true });
+    p = RS.reduce(p, { id: 'u1', type: 'sceneUp', key: KEY }, own, got);
+    assert.strictEqual(p.visited[KEY].now[ADA].since, got, 'a scene put up with a PC planned there');
   });
 
   it('sceneDelete refuses a fight with the scene behind a panel or a row in its group', () => {

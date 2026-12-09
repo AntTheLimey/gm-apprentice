@@ -28,6 +28,20 @@ function copy() {
 }
 
 describe('run sheet note index', () => {
+  // #1016 (Codex): a true face written with a folder is that file or nothing, `./x.png` the root's x.png, never a same-named picture
+  it('an unmasked_portrait with a folder resolves exactly: a missing one is none, ./x.png is the root file', () => {
+    const dir = copy();
+    fs.mkdirSync(path.join(dir, 'Faces'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'face.png'), makePng(9, 9));
+    fs.writeFileSync(path.join(dir, '_attachments', 'face.png'), makePng(7, 7));
+    fs.writeFileSync(path.join(dir, '_attachments', 'gone.png'), makePng(7, 7));
+    const note = 'Characters/NPCs/Lucan Grey.md';
+    const set = (v) => { const f = path.join(dir, ...note.split('/')); const t = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').replace(/^unmasked_portrait:.*\n/m, ''); fs.writeFileSync(f, t.replace('---\n', `---\nunmasked_portrait: "${v}"\n`)); };
+    set('Faces/gone.png');
+    assert.strictEqual(buildIndex(dir).portrait(note, 'unmasked_portrait'), null, 'a missing qualified path is no picture, not the attachment of that name');
+    set('./face.png');
+    assert.strictEqual(buildIndex(dir).portrait(note, 'unmasked_portrait'), 'face.png', 'the root file, not _attachments/face.png');
+  });
   it('resolves file name, folder path, alias and gm_alias', () => {
     const idx = buildIndex(copy());
     assert.strictEqual(idx.resolve('Brother Ash'), 'Characters/NPCs/Brother Ash.md');
@@ -299,6 +313,10 @@ describe('the file-name fallback never stands in for a hidden title (final revie
     assert.deepStrictEqual(shownName({ type: 'npc' }, '%%\n# Secret Regent\n%%\n', REGENT).named, false);
     assert.deepStrictEqual(shownName({ type: 'npc' }, '> [!gm]\n> # Secret Regent\n', REGENT).named, false);
     assert.deepStrictEqual(shownName({ type: 'npc' }, '<!--# Secret Regent -->\n\nA quiet man.\n', REGENT).named, false);
+  });
+  it('a sheet heading the strip chain removed keeps the name back; a visible one still lets it fall back (CodeRabbit, #1040)', () => {
+    assert.strictEqual(shownName({ type: 'npc' }, '<!-- gm-only -->\n# Character Sheet: Secret Regent\n<!-- /gm-only -->\n\nA quiet man.\n', REGENT).named, false);
+    assert.strictEqual(shownName({ type: 'npc' }, '# Character Sheet: Secret Regent\n\nA quiet man.\n', REGENT).named, true);
   });
   // round 2: a title on the same line as inline GM-only markers (Codex reproduced the file name falling back)
   it('a heading on one line with inline hidden markers keeps the file\'s name back', () => {

@@ -2331,13 +2331,18 @@
     const r = rowById(snap.id);
     if (!r) return;
     const was = (r.weapons || {})[snap.which] || {};
-    const weapon = { name: snap.name, skill: snap.name.trim() === (was.name || '') ? was.skill || '' : '', level: snap.level, dmg: snap.dmg };
+    const same = snap.name.trim() === (was.name || '');
+    const weapon = { name: snap.name, skill: same ? was.skill || '' : '', level: snap.level, dmg: snap.dmg, ...(same ? figuresOf(was) : {}) };
     if (weapon.name.trim() === (was.name || '') && weapon.level === (isNum(was.level) ? was.level : null) && weapon.dmg.trim() === (was.dmg || '')) return;
     RP.dispatch({ fight: snap.fight, type: 'setWeapon', row: snap.id, which: snap.which, weapon });
   }
   const commitWeapon = (el) => sendWeapon(weaponSnapshot(el));
+  // The figures a picked weapon carries to the To-hit calculator (#939), as the weapon list writes them; a typed attack has none
+  const FIGURES = ['reach', 'range', 'acc', 'rof', 'rcl', 'bulk'];
+  const figuresOf = (w) => Object.fromEntries(FIGURES.filter((k) => w && typeof w[k] === 'string' && w[k]).map((k) => [k, w[k]]));
   // A weapon picked from the list: the line of its kind takes its name, skill and damage, and the level the foe's stat
-  // block gives for that skill (else the line's to-hit is left for the GM).
+  // block gives for that skill (else the line's to-hit is left for the GM); its reach, range, Acc, RoF, Rcl and Bulk go with
+  // it for the calculator (#939).
   function pickWeapon(id, i) {
     const r = rowById(id);
     const L = ui.weaponList;
@@ -2348,7 +2353,7 @@
     const byName = levels.weapon || {};
     const level = isNum(bySkill[w.skill]) ? bySkill[w.skill] : isNum(byName[w.name]) ? byName[w.name] : null;
     ui.weaponPicked[id] = String(i);
-    F({ type: 'setWeapon', row: id, which: w.kind, weapon: { name: w.name, skill: w.skill, level, dmg: w.dmg } });
+    F({ type: 'setWeapon', row: id, which: w.kind, weapon: { name: w.name, skill: w.skill, level, dmg: w.dmg, ...figuresOf(w) } });
     RP.focusTo(attr(level === null ? 'data-fwl' : 'data-fwlist', level === null ? `${id}|${w.kind}` : id));
   }
   // The damage controls' offer (#917): the acting row's attacks, for whoever it hits. `t` is the row taking it; the
@@ -2641,14 +2646,31 @@
       ? `<button type="button" class="new" data-faddnew="${esc(c.name)}">${esc(c.label)}</button>`
       : `<button type="button" data-faddpick="${esc(c.note)}">${esc(c.name)}<span class="t">${esc(c.type)}</span></button>`)).join('');
   }
-  // The fight's join lines that can still be taken back: an add nobody has touched (fight-math's `undoable`).
+  // The fight's join lines that can still be taken back: an add nobody has touched (fight-math's `undoable`). The joins one
+  // ⚔ Fight press made (their lines share its `press`, #1010) show as one Undo while every one of them can still be taken
+  // back, else each shows on its own; later adds keep their own. Newest first, three at most.
   function undoLines(f) {
-    return (state().events || []).filter((e) => e.fight && e.join && FM.undoable(f, e.join)).slice(-3).reverse();
+    const open = (state().events || []).filter((e) => e.fight && e.join && FM.undoable(f, e.join));
+    const all = (state().events || []).filter((e) => e.fight && e.join);
+    const out = [];
+    const done = new Set();
+    for (const e of open) {
+      if (!e.press) { out.push({ text: e.text, join: e.join }); continue; }
+      if (done.has(e.press)) continue;
+      const mine = all.filter((x) => x.press === e.press);
+      if (mine.length < 2 || !mine.every((x) => FM.undoable(f, x.join))) { out.push({ text: e.text, join: e.join }); continue; }
+      done.add(e.press);
+      const rows = f.rows.filter((r) => r.kind !== 'lair' && mine.some((x) => x.join === r.joinId)).length;
+      out.push({ text: `Fight brought in ${rows || mine.length}.`, press: e.press });
+    }
+    return out.slice(-3).reverse();
   }
   function joinsHTML(f) {
     const lines = undoLines(f);
     if (!lines.length) return '';
-    return `<div class="fjoins">${lines.map((e) => `<span class="fj">${esc(e.text)} <button type="button" data-fundo="${esc(e.join)}" title="Takes back this add whole: the rows it made, and anyone it brought in from the bench">Undo</button></span>`).join('')}</div>`;
+    return `<div class="fjoins">${lines.map((e) => (e.press
+      ? `<span class="fj">${esc(e.text)} <button type="button" data-fundopress="${esc(e.press)}" title="Takes back everyone this Fight press brought in, whole">Undo</button></span>`
+      : `<span class="fj">${esc(e.text)} <button type="button" data-fundo="${esc(e.join)}" title="Takes back this add whole: the rows it made, and anyone it brought in from the bench">Undo</button></span>`)).join('')}</div>`;
   }
 
   // ------------------------------------------------------------------ drawing: the beats column
@@ -2755,7 +2777,7 @@
     // count, Roll, Next, the area box…) are found by it.
     focusAttrs: ['data-fini', 'data-fhp', 'data-fmax', 'data-fac', 'data-ffpmax', 'data-fother', 'data-fstatus', 'data-ftick', 'data-fsel',
       'data-fvis', 'data-fhalf', 'data-fahalf', 'data-fres', 'data-fout', 'data-fmore', 'data-fremove', 'data-fgun', 'data-fds', 'data-flr', 'data-fla', 'data-frch',
-      'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup', 'data-fq',
+      'data-fun', 'data-fsame', 'data-fside', 'data-fundo', 'data-fundopress', 'data-faddgroup', 'data-faddbeat', 'data-faddpick', 'data-faddnew', 'data-foffert', 'data-fofferc', 'data-foffergroup', 'data-fq',
       'data-fspend', 'data-fafter', 'data-fjot', 'data-fcbtn', 'data-fcardpick', 'data-fcardopen', 'data-fcardstat', 'data-fshock',
       'data-fshockset', 'data-fdef', 'data-fpdef', 'data-fretreat', 'data-fman', 'data-fmand', 'data-fmanrow',
       'data-fmelee', 'data-fmdice', 'data-fmdopen', 'data-fmlvl', 'data-fmx', 'data-fmout', 'data-fdmgdb', 'data-fdmgimp', 'data-fdmgx', 'data-fdmgclose',
@@ -3003,6 +3025,11 @@
     if (d.faddpick) { addByName(d.faddpick); return true; }
     if (d.faddnew) { addByName(null, d.faddnew); return true; }
     if (d.fundo) { F({ type: 'undoAdd', join: d.fundo }); return true; }
+    if (d.fundopress) {
+      // every join of the press, newest first, each taken back as its own Undo would (#1010)
+      for (const e of (state().events || []).filter((x) => x.fight && x.join && x.press === d.fundopress).reverse()) F({ type: 'undoAdd', join: e.join });
+      return true;
+    }
     if (d.fsame) {
       F({ type: 'sameForAll', row: d.fsame });
       // a button that went disabled (nothing left to copy) gives focus to Start or Next, else the row's initiative box

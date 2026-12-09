@@ -76,6 +76,19 @@ describe('readRecord', () => {
       assert.deepStrictEqual(readRecord(dir, session({ index: S15, title: 'Session 15 - Next' })).seenFrom, want);
     });
   }
+  it('#986: a PC\'s name on a no-Plan night is the one rule: name:, title:, the heading, then the file\'s words', () => {
+    const dir = open();
+    const J = 'Characters/PCs/Joss Harker.md';
+    const jfile = path.join(dir, J);
+    const base = fs.readFileSync(jfile, 'utf8').replace(/\r\n/g, '\n');
+    const nameWith = (text) => { fs.writeFileSync(jfile, text); const m = readRecord(dir, session()); return [m.record.names[J], m.pcs.find((p) => p.note === J).name]; };
+    // `title:` is the rail's alone, as before: the PCs pane keeps the PC's name or file words
+    // the heading names a PC with no name:, on the rail and in the PCs pane alike
+    assert.deepStrictEqual(nameWith(`${base}\n# Joss of the Harbour\n`), ['Joss of the Harbour', 'Joss of the Harbour']);
+    assert.deepStrictEqual(nameWith(base.replace('type: pc', 'type: pc\ntitle: Titled Joss')), ['Titled Joss', 'Joss Harker']);
+    assert.deepStrictEqual(nameWith(base), ['Joss Harker', 'Joss Harker']);
+  });
+
   it('the header and the no-Plan line', () => {
     const dir = open();
     const m = readRecord(dir, session({ planVault: true }));
@@ -206,6 +219,51 @@ describe('readRecord', () => {
       assert.strictEqual(w.place, loc('Marrow Market'));
       assert.strictEqual(w.from, 'table-log');
       assert.strictEqual(w.text, 'Marrow Market');
+    });
+
+    // #1011: a PC note with no Location of its own falls back to the last Table Log's line for that PC; a note's own wins
+    it(`a PC with no Location line is left where the last Table Log put them${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, whereEnded('- [[Joss Harker]]: [[Marrow Market]]\n- [[Pell Rowan]]: [[Marrow Market]]\n- [[Mirren Fell]]: not placed'));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Joss Harker.md'], loc('Marrow Market'));
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], loc('The Salt Inn'), 'the PC note\'s own Location wins');
+      assert.strictEqual(w.byPc['Characters/PCs/Mirren Fell.md'], null, 'not placed gives nothing');
+    });
+
+    // #1011 (Codex): a place named in the GM's note after the placement is not where the PC is
+    it(`a place in the trailing GM's note never moves the PC${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, whereEnded("- [[Joss Harker]]: [[Marrow Market]]; the GM's note: ask about [[The Salt Inn]]"));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Joss Harker.md'], loc('Marrow Market'));
+    });
+
+    // CodeRabbit (#1040): a PC note that HAS a Location which resolves to no place ("On the road from ...") is not "no Location"
+    it(`a PC note's own Location that names no place is not replaced by the Table Log${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, 'Characters/PCs/Pell Rowan.md', (t) => t.replace('**Location:** [[The Salt Inn]]', '**Location:** On the road from [[The Salt Inn]]'));
+      edit(dir, L14, whereEnded('- [[Pell Rowan]]: [[Marrow Market]]'));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], null);
+    });
+
+    // CodeRabbit (#1040): a Table Log placement is read as a Location is: a place they came from is no placement
+    it(`a Table Log placement of "On the road from" a place puts no one there${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, whereEnded('- [[Joss Harker]]: On the road from [[The Salt Inn]]\n- [[Mirren Fell]]: back at [[Marrow Market]]'));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Joss Harker.md'], null);
+      assert.strictEqual(w.byPc['Characters/PCs/Mirren Fell.md'], loc('Marrow Market'));
+    });
+
+    // #1011 (Codex): the party-level place is read the same way, from placements only
+    it(`a place linked only in a GM's note is not where the party is${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, whereEnded("- [[Mirren Fell]]: not placed; the GM's note: ask about [[Marrow Market]]"));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.place, loc('The Salt Inn'));
+      assert.strictEqual(w.from, 'world-state');
     });
 
     it(`an older Table Log's Where everyone ended is read too (decision 5)${tag}`, () => {
