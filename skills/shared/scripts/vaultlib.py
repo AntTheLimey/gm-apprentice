@@ -1150,14 +1150,65 @@ def bullets(text: str) -> list[str]:
 SECTION_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
 
-def fence_step(line: str, fence_delim: str | None) -> tuple[str | None, bool]:
+class _ListFence(str):
+    """An open fence that sits in a list item: the delimiter, plus the
+    item's indent (`item`), which the opener's own indent stands for."""
+    item: int
+
+
+_LIST_FENCE_RE = re.compile(r"^( *)(`{3,}|~{3,})(.*)$")
+
+
+def fence_step(line: str, fence_delim: str | None,
+               flat: bool = False) -> tuple[str | None, bool]:
     """One step of the code-fence walk. Given a line and the delimiter of
     the fence currently open (None outside one), return (new delimiter,
     whether this line opens or closes a fence). A closing fence must use the
     same marker character, be at least as long as the opener and carry no
     info string; a backtick opener's info string may not contain a backtick.
     A line inside a fence is code whenever the returned delimiter is not None
-    or the flag is set."""
+    or the flag is set.
+
+    A fence opened at an indent of one or more spaces is read as the
+    content of a list item whose indent is the opener's, as the publish
+    tool's parser (markdown-it, `lib/fences.js`) reads it: its closer may
+    sit up to three spaces past the item, and the item's end, a line
+    indented less than the item, ends the fence with no closer. A blank
+    line does not end it. An opener at column zero is a top-level fence
+    and runs to its closer or the end of the note.
+
+    `flat=True` reads no list items: a fence indents at most three spaces
+    and only its closer ends it. The thread readers use it, as the publish
+    tool's shared-thread reader does, where every line in a thread's fence
+    belongs to the thread (#631)."""
+    if flat:
+        return _flat_step(line, fence_delim)
+    if fence_delim is not None:
+        item = getattr(fence_delim, "item", 0)
+        if item and line.strip() and len(line) - len(line.lstrip(" ")) < min(item, 3):
+            fence_delim = None
+    m = _LIST_FENCE_RE.match(line)
+    indent = len(m.group(1)) if m else 0
+    if not m:
+        return fence_delim, False
+    delim, info = m.group(2), m.group(3)
+    if fence_delim is None:
+        if delim[0] != "`" or "`" not in info:
+            if not indent:
+                return delim, True
+            opened = _ListFence(delim)
+            opened.item = indent
+            return opened, True
+        return fence_delim, False
+    item = getattr(fence_delim, "item", 0)
+    reach = item + 3 if item else 3
+    if (indent <= reach and delim[0] == fence_delim[0]
+            and len(delim) >= len(fence_delim) and info.strip() == ""):
+        return None, True
+    return fence_delim, False
+
+
+def _flat_step(line: str, fence_delim: str | None) -> tuple[str | None, bool]:
     fence = FENCE_RE.match(line)
     if not fence:
         return fence_delim, False
