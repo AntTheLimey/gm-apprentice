@@ -48,8 +48,9 @@ function ownName(fm, body, view = {}, rel = '') {
   const field = fieldName(fm, view, rel);
   if (field) return field;
   const text = view.rewrite ? view.rewrite(String(body || '')) : String(body || '');
-  // no `# ` line at all: nothing the site publishes can be one (the cuts only take lines away)
-  if (!/^#[ \t]/m.test(text)) return '';
+  // no `#` at all: nothing the site publishes can be a heading (the cuts only take lines away; a comment cut can join
+  // a `#` to its text, so the `# ` is looked for in what the cuts leave)
+  if (!text.includes('#')) return '';
   const { readerView } = require('../site-doctor');
   const pub = readerView({ markdown: text, frontmatter: fm || {} }, view.config || DEFAULT_VIEW, { rel }).safe.text.split('\n');
   // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name), fences as the page reads
@@ -145,9 +146,10 @@ Object.defineProperty(DEFAULT_VIEW, 'withheld_words', {
 // built-in value); the error's `setting` names a refused one.
 function nameView(vaultPath, notes, deps) {
   const config = vaultPath ? loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps }) : DEFAULT_VIEW;
-  const refused = (config.faults || []).find((f) => f && f.level === 'stop' && typeof f.setting === 'string'
+  const refusals = (config.faults || []).filter((f) => f && f.level === 'stop' && typeof f.setting === 'string'
     && /^player_site\.(hide|withheld_words)(\.|$)/.test(f.setting));
-  if (refused) throw Object.assign(new Error(`${refused.setting} cannot be read`), { setting: refused.setting });
+  // `settings`: every refused one; `config`: what was read, a refused setting at its built-in value
+  if (refusals.length) throw Object.assign(new Error(`${refusals[0].setting} cannot be read`), { setting: refusals[0].setting, settings: refusals.map((f) => f.setting), config });
   const rewriter = gmAliasRewriter(notes.map((n) => ({ title: n.stem, displayTitle: displayTitleOf(n.fm || {}, n.stem), frontmatter: n.fm || {}, sourcePath: n.path })), [], [], config.withheld_words);
   return { config, rewrite: rewriter ? rewriter.markdown : null, secret: secretWords(notes.map((n) => n.fm)) };
 }
@@ -322,6 +324,10 @@ function buildIndex(vaultPath, { deps } = {}) {
   };
 
   const pages = [];
+  // Every note the publisher scans that declares a secret name, the run sheet's left-out folders included (an archived
+  // note's gm_aliases is still rewritten on the site), for the names view: [{ stem, fm, path }].
+  const leftOutNotes = [];
+  const declared = () => pages.map((p) => ({ stem: p.stem, fm: p.fm, path: p.path })).concat(leftOutNotes);
   // Notes in a folder the reader leaves out, by stem and by path without `.md`: a link to one says so.
   const excluded = new Set();
   const markExcluded = (rel) => {
@@ -345,7 +351,11 @@ function buildIndex(vaultPath, { deps } = {}) {
   };
   for (const page of scanAllNotes(vaultPath, scanDeps)) {
     const rel = toPosix(path.relative(vaultPath, page.sourcePath));
-    if (isLeftOut(rel)) { markExcluded(rel); continue; }
+    if (isLeftOut(rel)) {
+      markExcluded(rel);
+      leftOutNotes.push({ stem: stemOf(rel), fm: page.frontmatter || {}, path: rel });
+      continue;
+    }
     let text = null;
     let fm = {};
     let body = '';
@@ -425,9 +435,13 @@ function buildIndex(vaultPath, { deps } = {}) {
     if (viewRead) return view;
     viewRead = true;
     try {
-      view = nameView(vaultPath, pages, deps);
+      view = nameView(vaultPath, declared(), deps);
     } catch (err) {
-      fallback = { secret: secretWords(pages.map((pg) => pg.fm)), fieldsRefused: /^player_site\.hide\.(fields|field_exceptions)$/.test(String(err.setting || '')) };
+      // Only the settings that could not be trusted are given up: a valid hide.fields still hides `name:` when hide.sections
+      // is the one refused; with the fields themselves in doubt `name:` is suppressed, never read by the defaults.
+      const refused = err.settings || [err.setting];
+      fallback = { secret: secretWords(declared().map((n) => n.fm)), config: err.config,
+        fieldsRefused: refused.some((st) => /^player_site\.hide\.(fields|field_exceptions)$/.test(String(st || ''))) };
       warn('unreadable-settings', null, `the publish settings could not be read (${String(err.message).split('\n')[0]}): no note is named by its heading`);
     }
     return view;
@@ -534,6 +548,9 @@ function buildIndex(vaultPath, { deps } = {}) {
       return sec ? sec.text : '';
     },
     notes() { return pages.map((p) => p.path); },
+    // Every note the publisher scans, left-out folders too, as { stem, fm, path }: the names view reads secret declarations
+    // from all of them, while the run sheet selects from `notes()`.
+    declaredNotes() { return declared(); },
     // The item (or prop) note a loot line is about: the note its leading link names, else the note whose
     // name or alias opens the line, up to a `(`, a `,` or the end. Null when no item note does.
     itemOf(text) {

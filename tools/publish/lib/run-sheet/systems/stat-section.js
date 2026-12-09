@@ -13,10 +13,12 @@ const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
 // `*`, `_` and backticks around or inside a title do not count.
 const plain = (title) => String(title).replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
 
-// The heading lines of `lines`, fenced code skipped as the page reads it (fences.js): [{ level, title, at }].
+// The heading lines of `lines`, fenced code skipped as the page reads it (fences.js): [{ level, title, at }], with
+// `fenced`, per line, on the array: a section's text leaves a fenced example out, so its HP never stands for the block's.
 function headingsOf(lines) {
   const out = [];
   const fenced = fencedLines(lines);
+  out.fenced = fenced;
   lines.forEach((line, at) => {
     if (fenced[at]) return;
     const m = HEADING.exec(line);
@@ -27,7 +29,8 @@ function headingsOf(lines) {
 
 // The section a heading opens: to the next heading of its level or higher.
 function runOf(lines, heads, i) {
-  return { heading: heads[i].title, md: lines.slice(heads[i].at + 1, Math.min(runEnd(heads, i), lines.length)).join('\n').trim() };
+  const end = Math.min(runEnd(heads, i), lines.length);
+  return { heading: heads[i].title, md: lines.slice(heads[i].at + 1, end).filter((_, n) => !heads.fenced[heads[i].at + 1 + n]).join('\n').trim() };
 }
 
 const linesOf = (body) => String(body == null ? '' : body).replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n');

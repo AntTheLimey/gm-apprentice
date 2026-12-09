@@ -253,7 +253,7 @@ function answer(request) {
       if (vault !== null) {
         const index = buildIndex(vault);
         // the vault's copy of the note is its own (read first, as the run sheet reads it); the text asked about after
-        notes = index.notes().map((p) => ({ stem: path.posix.basename(p, '.md'), fm: index.read(p).fm, path: p })).concat(own);
+        notes = index.declaredNotes().concat(own);
       }
       // `heading: true` asks for the heading's name alone, the note's `name:` aside
       const named = request.heading === true ? { ...fm, name: undefined } : fm;

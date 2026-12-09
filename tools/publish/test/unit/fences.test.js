@@ -249,3 +249,52 @@ describe('Codex recheck of the container-ended fence (#999)', () => {
     }
   });
 });
+
+// CodeRabbit on #1032: both inputs verbatim from its comments.
+describe('a hiding marker in a removed dataview query carries what the strips leave open (CodeRabbit, #1032)', () => {
+  it('an HTML comment closer between gm-only markers is cut with the block, so the comment stays open', () => {
+    const text = published('```dataviewjs\ndv.p("```");\n<!--\n<!-- gm-only -->\n-->\n<!-- /gm-only -->\n```\nSECRET\n');
+    assert.ok(!text.includes('SECRET'), text);
+  });
+  it('an inline closer ends no standalone opener, so the block stays open to its own closer', () => {
+    const text = published('```dataviewjs\ndv.p("```");\n<!-- gm-only -->\ntext <!-- /gm-only -->\n```\nSECRET\n<!-- /gm-only -->\n');
+    assert.ok(!text.includes('SECRET'), text);
+  });
+  it('the reverse: a standalone closer still clears the block, and text after it publishes', () => {
+    const text = published('```dataviewjs\ndv.p("```");\n<!-- gm-only -->\nhidden\n<!-- /gm-only -->\n```\nPUBLIC\n');
+    assert.ok(text.includes('PUBLIC'), text);
+  });
+});
+
+describe('a %% inside an HTML comment opens no percent comment (CodeRabbit, #1032)', () => {
+  it('the closed fence after it is still a fence, so its example heading is no kind', () => {
+    const md = '<!-- %% -->\n```md\n## Fake Ghoul\nHP 1\n```\n## Ghoul\nHP 12';
+    assert.deepStrictEqual(kindsOf(md).map((k) => k.title), ['Ghoul']);
+    assert.deepStrictEqual(fenceMap(md).fenced, [false, true, true, true, true, false, false]);
+  });
+  it('the reverse: a %% comment still hides a fence line inside it', () => {
+    assert.deepStrictEqual(fenceMap('%%\n```\n%%\nafter\n').fenced, [false, false, false, false, false]);
+  });
+});
+
+describe('a fenced example gives no HP or stat text to the kind or the block (CodeRabbit, #1032)', () => {
+  const body = '## Ghoul\nHP 12\n````md\n```\n## Example Ghoul\nHP 1\n````\n';
+  it('a group note\'s kind keeps its own HP lines only', () => {
+    const [k] = kindsOf(body);
+    assert.deepStrictEqual(k.lines.filter((l) => l !== ''), ['HP 12']);
+  });
+  it('a kind with only a fenced HP has none', () => {
+    const [k] = kindsOf('## Ghoul\n````md\nHP 1\n````\n**A bold note.**\n');
+    assert.ok(!k.lines.some((l) => /HP/.test(l)), JSON.stringify(k));
+  });
+  it('the stat section\'s text leaves the example out', () => {
+    const sec = statSection('### Stats\nHP 12\n````md\n```\n### Example\nHP 1\n````\n');
+    assert.strictEqual(sec.md, 'HP 12');
+  });
+});
+
+describe('a note\'s heading is looked for after its comments are stripped (CodeRabbit, #1032)', () => {
+  it('<!-- draft --># The Mask names the note', () => {
+    assert.strictEqual(ownName({}, '<!-- draft --># The Mask\n'), 'The Mask');
+  });
+});
