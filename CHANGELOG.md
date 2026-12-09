@@ -16,6 +16,7 @@ Publish tool 1.71.4.
 ### Fixed
 
 - A picture a published Wrap-Up's recap shows (a scene picture, as the Story page shows it) can be put on the players' screen again; the Stage had held it as a Keeper picture. Pictures in a Wrap-Up's hidden parts, or in one that doesn't publish, stay held (#1043).
+- `gma stat-fill` fills a creature note that names a stock creature ("SRD **Young White Dragon**") with AC and HP but none of its actions, as the run sheet's warning says to, and keeps your own tuning lines below the block (#1044).
 
 ## [1.13.2] - 2026-12-08
 
