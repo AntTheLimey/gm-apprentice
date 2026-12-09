@@ -226,7 +226,7 @@ function createStore({
       // above both the saved rev and the rev a last unclean start began at: neither start's writes may have landed
       const gapped = (saved) => {
         startRev = Math.max(saved, left && Number.isInteger(left.rev) ? left.rev : 0) + REV_GAP;
-        rewriteLock();
+        if (ownLock()) rewriteLock(); // never over a lock another start took meanwhile, as lockPort
         return startRev;
       };
       const startFresh = () => { rev = unclean ? gapped(0) : 0; cur = own(fresh() || {}, rev, null); };
