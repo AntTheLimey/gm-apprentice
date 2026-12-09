@@ -1053,7 +1053,8 @@ describe('CoC and GURPS pages speak their own system (step 6b Task 22), by real 
           await peek(page, p, first.name);
           await noDnd(page, `${which} ${width} the fight and its panel`);
           await page.goto(`${run.base}/players?probe=1`);
-          await page.waitFor('document.body.innerText.length > 0', 5000);
+          // the fight's order is drawn inside #screen: "Not connected" (a failed view) is body text too, and says nothing
+          await page.waitFor('document.querySelectorAll("#screen section.ord .row").length > 1', 5000);
           await noDnd(page, `${which} ${width} the players' screen`);
         });
       }
