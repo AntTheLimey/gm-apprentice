@@ -98,6 +98,10 @@
     const model = SP.model();
     // a system with no fight rows (rules.fights false) has no fight to start, whoever asks (the details draw no button)
     if (!(model.rules && model.rules.fights)) { SP.note('This game system has no fight rows yet.', { id: 'stage-fight-none' }); return false; }
+    // the scene's package first, as every edit and ▶ send it: on a fresh Stage the fight would otherwise start in a scene the
+    // state holds nothing of, and its panel would show the place's picture whatever the note's `no_picture` says (#1041).
+    // It goes before the print below, which the server works out again from the state it holds
+    if (window.StageScenes) window.StageScenes.seed(key);
     const d = SP.derived();
     const w = who(key);
     // who can be seen at the scene as `who` read it (stage-state.js seenPrint): the reducer works it out again and refuses

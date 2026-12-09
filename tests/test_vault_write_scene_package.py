@@ -241,43 +241,81 @@ class ScenePackage(unittest.TestCase):
         self.run_cmd({"backdrop": "b.png"}, "--replace-backdrop", "--write")
         self.assertIn('backdrop: "[[b.png]]"', self.text())
 
-    def test_clear_backdrop_empties_it_for_no_picture(self):
-        # #1003: the Stage's "No picture" must reach the note; an old backdrop must not survive a save
+    def test_no_picture_marks_the_note_and_empties_its_backdrop(self):
+        # #1041: the Stage's "No picture" is a marker on the note, so no inherited picture comes back
         self.run_cmd({"backdrop": "a.png"}, "--write")
-        code, out = self.run_cmd({"entities": ["Roy"]}, "--clear-backdrop", "--write")
+        code, out = self.run_cmd({"entities": ["Roy"]}, "--no-picture", "--write")
         self.assertEqual(code, 0, out)
         self.assertIn("backdrop [[a.png]] -> (none)", out)
+        self.assertIn("no_picture true", out)
         text = self.text()
+        self.assertIn("no_picture: true", text)
         self.assertIn('backdrop: ""', text)
         self.assertNotIn("a.png", text)
         self.assertIn('"[[Roy]]"', text, "the rest of the package still goes in")
-        # run again: nothing left to clear
-        code, out = self.run_cmd({}, "--clear-backdrop", "--write")
+        # run again: nothing left to do
+        code, out = self.run_cmd({}, "--no-picture", "--write")
         self.assertIn("SKIP", out)
+        self.assertEqual(self.text(), text)
+        self.assertEqual(self.text().count("no_picture"), 1)
 
-    def test_clear_backdrop_with_no_backdrop_changes_nothing(self):
-        before = self.text()
-        code, out = self.run_cmd({}, "--clear-backdrop", "--write")
+    def test_no_picture_on_a_note_with_no_backdrop_still_writes_the_marker(self):
+        code, out = self.run_cmd({}, "--no-picture", "--write")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.text(), before)
+        self.assertIn("no_picture: true", self.text())
 
-    def test_clear_backdrop_and_a_backdrop_together_is_refused(self):
+    def test_picture_back_clears_the_marker_and_only_when_it_is_there(self):
+        before = self.text()
+        code, out = self.run_cmd({}, "--picture-back", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.text(), before, "no marker, nothing to clear")
+        self.run_cmd({}, "--no-picture", "--write")
+        code, out = self.run_cmd({}, "--picture-back", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("no_picture: false", self.text())
+        self.assertNotIn("no_picture: true", self.text())
+
+    def test_no_picture_and_a_backdrop_together_is_refused(self):
         self.run_cmd({"backdrop": "a.png"}, "--write")
         before = self.text()
-        code, out = self.run_cmd({"backdrop": "b.png"}, "--clear-backdrop", "--write")
+        code, out = self.run_cmd({"backdrop": "b.png"}, "--no-picture", "--write")
         self.assertNotEqual(code, 0)
-        self.assertIn("clear-backdrop", out)
+        self.assertIn("no-picture", out)
         self.assertEqual(self.text(), before)
 
-    def test_clear_backdrop_for_a_hub_place_clears_that_place_only(self):
+    def test_no_picture_and_picture_back_together_is_refused(self):
+        before = self.text()
+        code, out = self.run_cmd({}, "--no-picture", "--picture-back", "--write")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(self.text(), before)
+
+    def test_no_picture_for_a_hub_place_marks_that_place_only(self):
         self.run_cmd({"backdrop": "a.png"}, "--place", "Mill", "--write")
         self.run_cmd({"backdrop": "b.png"}, "--place", "Quay", "--write")
-        code, out = self.run_cmd({}, "--place", "Mill", "--clear-backdrop", "--write")
+        code, out = self.run_cmd({}, "--place", "Mill", "--no-picture", "--write")
         self.assertEqual(code, 0, out)
         self.assertIn("places [[Mill]] backdrop [[a.png]] -> (none)", out)
         text = self.text()
         self.assertNotIn("a.png", text)
         self.assertIn("[[b.png]]", text)
+        self.assertEqual(text.count("no_picture: true"), 1)
+        mill = text[text.index('"[[Mill]]"'):text.index('"[[Quay]]"')]
+        self.assertIn("no_picture: true", mill)
+        # a second save keeps the marker (the block is rewritten whole), and Back clears it there
+        self.run_cmd({"entities": ["Roy"]}, "--place", "Mill", "--write")
+        self.assertEqual(self.text().count("no_picture: true"), 1)
+        code, out = self.run_cmd({}, "--place", "Mill", "--picture-back", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("no_picture: true", self.text())
+
+    def test_picture_back_at_a_place_overrides_the_scene_wide_marker(self):
+        self.run_cmd({}, "--no-picture", "--write")
+        self.run_cmd({"entities": ["Roy"]}, "--place", "Mill", "--write")
+        code, out = self.run_cmd({}, "--place", "Mill", "--picture-back", "--write")
+        self.assertEqual(code, 0, out)
+        text = self.text()
+        self.assertRegex(text, r"(?m)^no_picture: true$", "the scene's own mark stays")
+        self.assertIn("    no_picture: false", text)
 
     def test_name_is_set_once(self):
         self.run_cmd({"name": 'Margaret "Meg" C'}, "--write")

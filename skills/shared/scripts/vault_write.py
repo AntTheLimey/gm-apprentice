@@ -33,7 +33,8 @@
     vault_write.py VAULT scene-played --scene T (--session S | --dropped)
                                [--write]
     vault_write.py VAULT scene-package --scene T [--place P]
-                               [--replace-backdrop | --clear-backdrop]
+                               [--replace-backdrop | --no-picture
+                                | --picture-back]
                                [--write]                                < JSON
     vault_write.py VAULT prop-new --chapter C --title T [--kind K]
                                [--style S | --file F]
@@ -5154,7 +5155,7 @@ PLACE_LISTS = ("entities", "hidden", "maps", "handouts")
 MADE_AT = ("prep", "table")
 PLACE_KEY_RE = re.compile(r'^  ("(?:[^"\\]|\\.)*"):\s*$')
 PLACE_FIELD_RE = re.compile(
-    r"^    (entities|hidden|maps|handouts|shown|backdrop):(.*)$")
+    r"^    (entities|hidden|maps|handouts|shown|backdrop|no_picture):(.*)$")
 PLACE_ITEM_RE = re.compile(r'^      - ("(?:[^"\\]|\\.)*")\s*$')
 
 
@@ -5389,7 +5390,7 @@ def refuse_reader_loss(before: str, after: str, touched: list[str],
                     if f in (*PLACE_LISTS, "shown"):
                         keeps(f"places {place} {f}", v, got.get(f),
                               f == "hidden")
-                    elif f != "backdrop" and got.get(f) != v:
+                    elif f not in ("backdrop", "no_picture") and got.get(f) != v:
                         lost.append(f"places {place} {f}")
         elif key in touched and key in PACKAGE_LISTS:
             keeps(key, old, new, key == "hidden")
@@ -5598,6 +5599,10 @@ def read_places(fm: list[str], rel: str) -> dict[str, dict[str, Any]]:
                 if not (len(rest) >= 2 and rest[0] == rest[-1] == '"'):
                     break
                 cur[field] = _unquote(rest)
+            elif field == "no_picture":
+                if rest not in ("true", "false"):
+                    break
+                cur[field] = rest == "true"
             elif rest == "[]":
                 cur[field] = []
             elif rest == "":
@@ -5635,6 +5640,9 @@ def places_block(places: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
             out.append("    shown:")
             out += [f"      - {vl.yaml_scalar(x)}" for x in data["shown"]]
         out.append(f"    backdrop: {vl.yaml_scalar(data.get('backdrop') or '')}")
+        if isinstance(data.get("no_picture"), bool):
+            # the Stage's "No picture" (true) or its Back to the place (false) at this place
+            out.append(f"    no_picture: {'true' if data['no_picture'] else 'false'}")
     return "", out
 
 
@@ -5728,10 +5736,15 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     if not isinstance(backdrop, str):
         raise WriteError("scene-package: backdrop must be text")
     backdrop = package_link(backdrop, batch) if backdrop.strip() else ""
-    # the Stage's "No picture": the backdrop the note holds is emptied (its schema's "none")
-    clear = bool(getattr(args, "clear_backdrop", False))
-    if clear and backdrop:
-        raise WriteError("scene-package: --clear-backdrop empties the "
+    # the Stage's "No picture": the note's `no_picture` marker is set and its
+    # backdrop emptied; "Back to the place" clears the marker
+    off = bool(getattr(args, "no_picture", False))
+    back = bool(getattr(args, "picture_back", False))
+    if off and back:
+        raise WriteError("scene-package: --no-picture and --picture-back "
+                         "say opposite things")
+    if off and backdrop:
+        raise WriteError("scene-package: --no-picture empties the "
                          "backdrop, so the package cannot also give one")
     place = None
     links = None
@@ -5782,8 +5795,11 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     touched = ([f for f in PACKAGE_LISTS if new[f]
                 or (f == "hidden" and unhid)] if place is None
                else ["places"])
-    if (backdrop or clear) and place is None:
+    if (backdrop or off) and place is None:
         touched.append("backdrop")
+    marker_was = str(have.get("no_picture") or "").strip().lower()
+    if place is None and (off or back):
+        touched.append("no_picture")
     if made_at:
         touched.append("made_at")
     if pkg.get("name"):
@@ -5791,7 +5807,8 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
     refuse_anchors(fm, touched, rel)
     refuse_odd_shapes(fm, [f for f in touched if f in PACKAGE_LISTS],
                       [f for f in touched
-                       if f in ("backdrop", "made_at", "name")], rel)
+                       if f in ("backdrop", "made_at", "name",
+                                "no_picture")], rel)
     changes: list[str] = []
 
     def merge(old: list[str], field: str) -> list[str]:
@@ -5827,9 +5844,15 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
                 set_block(fm, "backdrop", vl.yaml_scalar(backdrop))
                 changes.append(f"backdrop {was_bd} -> {backdrop}" if was_bd
                                else f"backdrop {backdrop}")
-        elif clear and was_bd:
+        elif off and was_bd:
             set_block(fm, "backdrop", vl.yaml_scalar(""))
             changes.append(f"backdrop {was_bd} -> (none)")
+        if off and marker_was != "true":
+            set_block(fm, "no_picture", "true")
+            changes.append("no_picture true")
+        elif back and marker_was == "true":
+            set_block(fm, "no_picture", "false")
+            changes.append("no_picture false")
         name = str(pkg.get("name") or "").strip()
         if name and not str(have.get("name") or "").strip():
             set_block(fm, "name", vl.yaml_scalar(name))
@@ -5878,9 +5901,19 @@ def cmd_scene_package(batch: Batch, args: argparse.Namespace,
                 changes.append(f"places {key} backdrop {was_bd} -> "
                                f"{backdrop}" if was_bd else
                                f"places {key} backdrop {backdrop}")
-        elif clear and was_bd:
+        elif off and was_bd:
             data["backdrop"] = ""
             changes.append(f"places {key} backdrop {was_bd} -> (none)")
+        # the place's own mark wins over the scene's; Back overrides a
+        # scene-wide mark here with an explicit false
+        here = data.get("no_picture")
+        if off and here is not True:
+            data["no_picture"] = True
+            changes.append(f"places {key} no_picture true")
+        elif back and (here is True or (marker_was == "true"
+                                        and here is not False)):
+            data["no_picture"] = False
+            changes.append(f"places {key} no_picture false")
         if changes:
             set_block(fm, "places", *places_block(places))
     if made_at and str(have.get("made_at") or "").strip() != made_at:
@@ -6637,8 +6670,11 @@ def build_parser() -> argparse.ArgumentParser:
             "place's shown, so it stays hidden at the others). A list is\n"
             "written in block form (items kept verbatim; a flow list or a\n"
             "comment on its key is not kept). An existing backdrop is kept\n"
-            "unless --replace-backdrop; --clear-backdrop empties it (the\n"
-            "Stage's \"No picture\"; not with a backdrop in the JSON). A note sharing its name with\n"
+            "unless --replace-backdrop. --no-picture (the Stage's \"No\n"
+            "picture\"; not with a backdrop in the JSON) sets the note's\n"
+            "no_picture: true and empties its backdrop; --picture-back (\"Back\n"
+            "to the place\") sets it false, only where it was true. A note\n"
+            "sharing its name with\n"
             "another keeps its folder in the link ([[Folder/Name]]).\n"
             "Refused, nothing written: a field it writes using a YAML\n"
             "anchor or alias, or in a shape it cannot rewrite (a list as\n"
@@ -6655,10 +6691,14 @@ def build_parser() -> argparse.ArgumentParser:
                     action="store_true",
                     help="set the backdrop even when the note has another "
                     "(default: the one there is kept)")
-    pk.add_argument("--clear-backdrop", dest="clear_backdrop",
+    pk.add_argument("--no-picture", dest="no_picture",
                     action="store_true",
-                    help="empty the note's backdrop (the Stage's \"No "
-                    "picture\"); with --place, that place's")
+                    help="the Stage's \"No picture\": set no_picture: true and "
+                    "empty the backdrop; with --place, that place's")
+    pk.add_argument("--picture-back", dest="picture_back",
+                    action="store_true",
+                    help="the Stage's \"Back to the place\": clear no_picture "
+                    "(with --place, that place's)")
     pk.add_argument("--write", action="store_true", help="write it (default: preview)")
     pr = sub.add_parser(
         "prop-new", help="file a new prop in its chapter's Props folder",

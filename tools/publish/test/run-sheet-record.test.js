@@ -160,6 +160,48 @@ describe('the Table Log writer', () => {
     assert.match(offered(t), /no picture/);
   });
 
+  it('"No picture" on a prep scene whose note exists is offered as an update that writes the marker; Back to the place clears it (#1041)', () => {
+    const BELL = model.scenes.find((x) => x.sceneNote === 'Chapters/Chapter 1/Scenes/The Bell Tower.md');
+    const offered = (s, m = model) => sectionsOf(body(s, m)).get('Scenes made at the table, not saved').trim();
+    const seed = (m) => ({ type: 'sceneSeed', key: BELL.key, made: 'prep', people: [], hidden: [], things: [], backdrop: m.backdrop || null, ...(m.pictureOff ? { pictureOff: true } : {}) });
+    // the note says nothing: seeded and untouched, nothing to write; No picture is a change; and back again is none
+    let s = run([seed(BELL)]);
+    assert.strictEqual(offered(s), '');
+    s = RS.reduce(s, { type: 'scenePictureOff', key: BELL.key, off: true }, at(5));
+    assert.match(offered(s), /The Bell Tower.*already a note, update it: Chapters\/Chapter 1\/Scenes\/The Bell Tower\.md; no picture/);
+    s = RS.reduce(s, { type: 'scenePictureOff', key: BELL.key, off: false }, at(6));
+    assert.strictEqual(offered(s), '');
+    // the note already says no_picture (the model reads it): seeded off and untouched, nothing to write; Back is a change
+    const marked = JSON.parse(JSON.stringify(model));
+    marked.scenes.find((x) => x.key === BELL.key).pictureOff = true;
+    let u = run([seed({ pictureOff: true })]);
+    assert.strictEqual(offered(u, marked), '');
+    u = RS.reduce(u, { type: 'scenePictureOff', key: BELL.key, off: false }, at(5));
+    assert.match(offered(u, marked), /update it: Chapters\/Chapter 1\/Scenes\/The Bell Tower\.md; picture back/);
+  });
+
+  it('a replacement picture on a marked prep scene is offered with its file, so saving keeps it (#1041)', () => {
+    const BELL = model.scenes.find((x) => x.sceneNote === 'Chapters/Chapter 1/Scenes/The Bell Tower.md');
+    const marked = JSON.parse(JSON.stringify(model));
+    marked.scenes.find((x) => x.key === BELL.key).pictureOff = true;
+    let s = run([{ type: 'sceneSeed', key: BELL.key, made: 'prep', people: [], hidden: [], things: [], pictureOff: true }]);
+    s = RS.reduce(s, { type: 'sceneBackdrop', key: BELL.key, note: 'Images/bell.png' }, at(5));
+    const line = sectionsOf(body(s, marked)).get('Scenes made at the table, not saved').trim();
+    assert.match(line, /picture back/);
+    assert.match(line, /backdrop: Images\/bell\.png/);
+  });
+
+  it('No picture at a hub spot with no Place note names the spot as its place, never the whole scene (#1041)', () => {
+    const SPOT = model.scenes.find((x) => x.hub && !x.place);
+    const m = JSON.parse(JSON.stringify(model));
+    const ms = m.scenes.find((x) => x.key === SPOT.key);
+    ms.sceneNote = 'Chapters/Chapter 1/Scenes/Dawn Camp.md';
+    ms.name = 'The Orchard';
+    const s = RS.reduce(run([{ type: 'sceneSeed', key: SPOT.key, made: 'prep', people: [], hidden: [], things: [] }]), { type: 'scenePictureOff', key: SPOT.key, off: true }, at(5));
+    const line = sectionsOf(body(s, m)).get('Scenes made at the table, not saved').trim();
+    assert.match(line, /update it at its place: Chapters\/Chapter 1\/Scenes\/Dawn Camp\.md; place: The Orchard; no picture/);
+  });
+
   it('a typed scene gives New place: <name> and is listed under Scenes made at the table, not saved', () => {
     // Task 7 (spec 5.3): one action makes the place entry and the scene; wrap-up offers the two as one entry
     const s = run([{ type: 'sceneNew', name: 'The Old Mill' }]);

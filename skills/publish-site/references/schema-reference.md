@@ -359,7 +359,7 @@ no published Wrap-Up the index body publishes as written.
 
 Prep by type: never published to the player site. No badges.
 
-The package fields (`name`, `hidden`, `handouts`, `backdrop`, `made_at`, `places`) are read by the run sheet only; the site never sees a scene.
+The package fields (`name`, `hidden`, `handouts`, `backdrop`, `no_picture`, `made_at`, `places`) are read by the run sheet only; the site never sees a scene.
 
 ---
 

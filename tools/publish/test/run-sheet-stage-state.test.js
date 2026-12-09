@@ -348,6 +348,27 @@ describe('the place alone, and no picture', () => {
     assert.equal(s.scenes[SPOT1].pictureOff, false);
   });
 
+  it('a scene whose note says no picture is seeded with it off, and ▶ puts it up without the place\'s picture (#1041)', () => {
+    let s = act(fresh(), { type: 'sceneSeed', key: SPOT1, made: 'prep', pictureOff: true, backdrop: null, place: GATE });
+    assert.equal(s.scenes[SPOT1].pictureOff, true);
+    assert.equal(s.scenes[SPOT1].backdrop, null);
+    s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });
+    assert.equal(s.panels[SPOT1].placeOff, true, 'the players are shown no picture');
+    // a scene the note does not mark is as it was, and a later seed never undoes the GM's choice at the table
+    s = act(fresh(), { type: 'sceneSeed', key: SPOT1, made: 'prep', backdrop: 'Maps/Quay.png', place: GATE });
+    assert.ok(!s.scenes[SPOT1].pictureOff);
+    s = act(s, { type: 'scenePictureOff', key: SPOT1, off: true });
+    s = act(s, { type: 'sceneSeed', key: SPOT1, made: 'prep', backdrop: 'Maps/Quay.png', place: GATE });
+    assert.equal(s.scenes[SPOT1].pictureOff, true);
+  });
+
+  it('a Fight opened in a scene whose picture is off opens its panel without the place\'s picture (#1041)', () => {
+    let s = act(fresh(), { type: 'sceneSeed', key: SPOT1, made: 'prep', pictureOff: true, place: GATE });
+    s = act(s, { type: 'fightStart', id: 'f1', title: 'T', rows: [], panel: { group: SPOT1, place: GATE, downs: 0 } });
+    assert.ok(s.panels[SPOT1] && s.panels[SPOT1].open, 'the fight opened the panel');
+    assert.equal(s.panels[SPOT1].placeOff, true);
+  });
+
   it('a picture chosen after no picture is a picture again; a scene not up carries it to ▶', () => {
     let s = act(fresh(), { type: 'scenePictureOff', key: SPOT1, off: true });
     s = act(s, { type: 'sceneUp', key: SPOT1, place: GATE });

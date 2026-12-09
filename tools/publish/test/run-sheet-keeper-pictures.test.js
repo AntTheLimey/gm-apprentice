@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildIndex } = require('../lib/run-sheet/notes');
-const { keeperPictures, pictureRefs } = require('../lib/run-sheet/keeper-pictures');
+const { keeperPictures, pictureRefs, wrapPublishes } = require('../lib/run-sheet/keeper-pictures');
 const shared = require('../lib/keeper-pictures');
 const { makePng } = require('./helpers/make-png');
 const { forPlayers } = require('../lib/run-sheet/players');
@@ -39,10 +39,12 @@ Object.assign(NOTES, {
   'Maps/Disguised (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[innocent.png]]\n',
   'Plans/Plan.md': '---\ntype: plan\n---\n\n![[plan-only.png]]\n',
   'NPCs/Masked.md': '---\ntype: npc\nunmasked_name: The Count\nportrait: mask-face.png\nunmasked_portrait: mask-true.png\n---\n\nA guest.\n',
+  'Sessions/S3_Wrap_Up.md': '---\ntype: session_wrap\n---\n\n## Narrative Recap\n\nSomething white woke.\n\n![[wrap-recap.png]]\n\n<!--gm-only-->\n![[wrap-fenced.png]]\n<!--/gm-only-->\n\n## Secrets\n\n![[wrap-secret.png]]\n',
+  'Sessions/S2_Wrap_Up.md': '---\ntype: session_wrap\npublish: false\n---\n\n## Narrative Recap\n\n![[wrap-unpub.png]]\n',
 });
 const CONFIG = { exclude_sections: ['Secrets'], exclude_callouts: ['gm'] };
 const SHOWN = ['Maps/Vault_Map_Players.md', 'Maps/Cave.md', 'Maps/Stub.md', 'Maps/Sections.md', 'Maps/Copy.md'];
-const PICS = ['innocent', 'npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero', 'mask-face', 'mask-true'];
+const PICS = ['wrap-recap', 'wrap-fenced', 'wrap-secret', 'wrap-unpub', 'innocent', 'npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero', 'mask-face', 'mask-true'];
 function vault() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-'));
   made.push(dir);
@@ -78,7 +80,7 @@ describe('keeperPictures: one map rule with the leak check (#996)', () => {
 });
 
 describe('keeperPictures', () => {
-  const k = keeperPictures({ notes: buildIndex(vault()), shown: SHOWN, config: CONFIG });
+  const k = keeperPictures({ notes: buildIndex(vault()), shown: SHOWN, config: CONFIG, publishes: wrapPublishes({ config: CONFIG, manifest: null }) });
   it('holds the plate of a GM half and of a map the site does not publish', () => {
     for (const n of ['keeper-plate', 'cave-gm', 'unpub', 'fenced']) assert.ok(k.has(pic(n)), n);
     assert.deepEqual(k.why(pic('unpub')), ['Maps/Unpublished.md']);
@@ -96,6 +98,10 @@ describe('keeperPictures', () => {
   it('holds a picture only Keeper notes embed; one also in a published note, or only in an unpublished scene, is free', () => {
     for (const n of ['ref-only', 'withheld-body', 'plan-only']) assert.ok(k.has(pic(n)), n);
     for (const n of ['ref-and-npc', 'scene-only', 'hidden-face']) assert.ok(!k.has(pic(n)), n);
+  });
+  it('a picture a published Wrap-Up\'s recap shows is the site\'s, never held; its hidden parts and an unpublished one\'s are (#1043)', () => {
+    assert.ok(!k.has(pic('wrap-recap')), 'the recap the Story page shows');
+    for (const n of ['wrap-fenced', 'wrap-secret', 'wrap-unpub']) assert.ok(k.has(pic(n)), n);
   });
   it('a picture the Stage offers is never held, though the Plan embeds it; one the Plan does not offer is', () => {
     const idx = buildIndex(vault());
@@ -239,5 +245,48 @@ describe('keeperPictures: a bare embed holds every same-named copy', () => {
       'Maps/plate.png': null, 'World/Maps/plate.png': null });
     const k = keeperPictures({ notes: idx, shown: [], config: {} });
     assert.deepStrictEqual([...k.pictures], ['Maps/plate.png']);
+  });
+});
+
+// CodeRabbit on PR #1046: the Wrap-Up exemption frees only what the site really shows (#1043).
+describe('keeperPictures: the Wrap-Up exemption is the site\'s own reading', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-wrap-'));
+  made.push(dir);
+  const put = (rel, text) => { fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+  put('Sessions/S1_Wrap_Up.md', '---\ntype: session_wrap\n---\n\n## Narrative Recap\n\n![[ok.png]]\n\n![[both.png]]\n\n## Secrets\n\n![[sec.png]]\n');
+  put('Sessions/S2_Wrap_Up.md', '---\ntype: session_wrap\nwithheld: true\n---\n\n## Narrative Recap\n\n![[wh.png]]\n');
+  put('Sessions/S3_Wrap_Up.md', '---\ntype: session-wrap-up\n---\n\n## Narrative Recap\n\n![[alias1.png]]\n');
+  put('Sessions/S4_Wrap_Up.md', '---\ntype: session-wrapup\n---\n\n## Narrative Recap\n\n![[alias2.png]]\n');
+  put('Plans/Hidden_Plan.md', '---\ntype: plan\nwithheld: true\n---\n\n![[ok.png]]\n');
+  put('Plans/Plan.md', '---\ntype: plan\n---\n\n![[./both.png]]\n');
+  for (const p of ['ok', 'sec', 'wh', 'alias1', 'alias2']) put(`_attachments/${p}.png`, makePng(8, 8));
+  put('both.png', makePng(8, 8));
+  put('_attachments/both.png', makePng(8, 8));
+  const idx = buildIndex(dir);
+  const cfg = { exclude_sections: ['Secrets'], exclude_callouts: [] };
+  const run = (extra) => keeperPictures({ notes: idx, shown: [], config: cfg, publishes: wrapPublishes({ config: cfg, manifest: null }), ...extra });
+  const k = run({});
+  it('a withheld Wrap-Up with no publish list entry frees nothing', () => {
+    assert.ok(k.has('_attachments/wh.png'));
+  });
+  it('the Wrap-Up type aliases are Wrap-Ups', () => {
+    assert.ok(!k.has('_attachments/alias1.png') && !k.has('_attachments/alias2.png'));
+  });
+  it('a hidden section stays held', () => {
+    assert.ok(k.has('_attachments/sec.png'));
+  });
+  it('unreadable settings, or no publish decision, free nothing', () => {
+    // pictures a readable, published Wrap-Up frees (both.png) or its hidden section holds (sec.png)
+    assert.ok(!k.has('_attachments/both.png'), 'freed when the settings read');
+    assert.ok(run({ config: null }).has('_attachments/both.png'), 'held with no settings');
+    assert.ok(run({ config: null }).has('_attachments/sec.png'), 'a hidden section stays held with no settings');
+    assert.ok(run({ publishes: undefined }).has('_attachments/both.png'), 'held with no publish decision');
+  });
+  it('frees only the picture the site resolves for a bare embed', () => {
+    assert.ok(!k.has('_attachments/both.png'), 'the attachment the site shows');
+    assert.ok(k.has('both.png'), 'the root file the Plan holds');
+  });
+  it('a picture a withheld Plan also holds keeps that hold', () => {
+    assert.ok(k.has('_attachments/ok.png'));
   });
 });

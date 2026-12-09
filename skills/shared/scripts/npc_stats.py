@@ -84,7 +84,7 @@ STOCK_RES = (
                re.I),
     re.compile(rf"(?:^|[\s(*_])(?i:as (?:the |an? )?)(?P<n>{_NAME})\b"),
     re.compile(rf"(?P<n>{_NAME}) \((?:SRD|stock|stat block)\)", re.I),
-    re.compile(rf"\bSRD (?P<n>{_NAME})"),
+    re.compile(rf"\bSRD [*_]*(?P<n>{_NAME})"),
     re.compile(rf"\b(?:stat ?block|stats)\s*[:—–-]\s*(?:the |an? )?"
                rf"(?P<n>{_NAME})\s*$", re.I),
 )
@@ -252,7 +252,8 @@ def _stock(text: str) -> Stock | None:
                 rest = _LABEL_RE.sub("", _BULLET_RE.sub("", rest.strip(), 1), 1)
                 rest = _EDGE_TAIL_RE.sub("", _EDGE_LEAD_RE.sub("", rest))
                 whole = _unlabelled(raw)
-                return Stock(_short(whole.strip(" -*")), m.group("n"),
+                return Stock(_short(whole.strip(" -*")),
+                             m.group("n").strip("*_"),
                              " ".join(whole.split()) if re.search(r"\w", rest)
                              else "")
     return None
@@ -334,6 +335,21 @@ def _section_verdict(block: str, system: str | None,
             f"(\"{_short(first)}\")")
 
 
+def _sheet_outside_stats(body: str, found: list[str],
+                         system: str | None) -> bool:
+    """Whether the note holds a sheet of its own outside the stat headings,
+    whatever its heading (#943): an old stock line under `### Stats` does
+    not hide it."""
+    rest = body
+    for block in found:
+        rest = rest.replace(block, "")
+    outside = COMMENT_RE.sub("", rest)
+    return bool(len({m.group(1).upper() for m in
+                     STAT_PAIR_RE.finditer(outside)}) >= 3
+                or _column_scores(outside)
+                or (system == "fitd" and _fitd_profile(outside)))
+
+
 def classify(text: str, system: str | None = None,
              exists: Callable[[str], bool] | None = None
              ) -> tuple[str, str] | None:
@@ -347,16 +363,7 @@ def classify(text: str, system: str | None = None,
     body = body_of(text)
     found = _stat_sections(body)
     plain = COMMENT_RE.sub("", body)
-    rest = body
-    for block in found:
-        rest = rest.replace(block, "")
-    # a sheet of its own outside the stat headings, whatever its heading
-    # (#943): an old stock line under `### Stats` does not hide it
-    outside = COMMENT_RE.sub("", rest)
-    sheet = (len({m.group(1).upper() for m in
-                  STAT_PAIR_RE.finditer(outside)}) >= 3
-             or _column_scores(outside)
-             or (system == "fitd" and _fitd_profile(outside)))
+    sheet = _sheet_outside_stats(body, found, system)
     if found:
         verdicts = [_section_verdict(block, system, exists)
                     for block in found]
@@ -367,6 +374,30 @@ def classify(text: str, system: str | None = None,
         return None
     return (_said([ln for ln in plain.splitlines() if STAT_WORD_RE.search(ln)])
             or ("missing", "no stat block"))
+
+
+# The run sheet's reading of a stat block that only names a stock creature
+# (tools/publish/lib/run-sheet/systems/dnd.js STOCK_NAMED and HAS_ACTION):
+# the two are kept in step by tests/fixtures/stock-no-actions.json, which both
+# suites read.
+STOCK_NAMED_RE = re.compile(r"\b(?:SRD|stock)\b", re.I)
+HAS_ACTION_RE = re.compile(
+    r"^[ \t]*(?:(?:[-*+]|#{1,6})[ \t]+)?[*_]*Actions\b|Hit:|Attack Roll|to hit", re.I | re.M)
+
+
+def stock_without_actions(text: str, system: str | None = None) -> bool:
+    """Whether a note's stat section names a stock block (SRD, stock) and
+    holds no action of its own: numbers alone (`AC 17; HP 123`) do not make
+    it a block, so `gma stat-fill` fills it, as the run sheet's
+    `stock-no-actions` warning tells the GM to."""
+    # the first stat section only: the one the run sheet reads and the fill
+    # writes into
+    body = body_of(text)
+    found = _stat_sections(body)
+    if _sheet_outside_stats(body, found, system):
+        return False  # a sheet of its own elsewhere: nothing to fill
+    return bool(found and STOCK_NAMED_RE.search(found[0])
+                and not HAS_ACTION_RE.search(found[0]))
 
 
 def _links(text: str) -> set[str]:

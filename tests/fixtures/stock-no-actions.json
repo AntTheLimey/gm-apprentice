@@ -1,0 +1,37 @@
+[
+  {
+    "why": "the Snowbound dragon: a stock summary with AC and HP, tuning, no action",
+    "stats": "SRD **Young White Dragon** (CR 6; AC 17; HP 123; flies).\n\n**Initiative** +3 (13) (SRD).\n\n- **Hit Points** 183.\n- ***Legendary Actions (3).*** After another creature's turn.\n  - ***Rend (1 use).*** One Rend attack.\n- ***Lair Actions*** (on initiative 20):\n  - ***Icefall.*** Icicles fall.",
+    "stockNoActions": true
+  },
+  {
+    "why": "a stock name with only numbers",
+    "stats": "SRD Bandit\n\n- AC 12; HP 11",
+    "stockNoActions": true
+  },
+  {
+    "why": "a pasted block with an Actions heading",
+    "stats": "SRD Guard\n\n**Actions**\n\n*Melee Attack Roll:* +4 to hit. *Hit:* 5 damage",
+    "stockNoActions": false
+  },
+  {
+    "why": "an ordinary note with numbers and Hit: lines, naming no stock",
+    "stats": "**AC** 13 · **HP** 27\n\n- ***Bite.*** *Hit:* 7 damage",
+    "stockNoActions": false
+  },
+  {
+    "why": "an ordinary note naming no stock block and no action",
+    "stats": "Clerk, AC 10, HP 4",
+    "stockNoActions": false
+  },
+  {
+    "why": "an Actions markdown heading at any level is an action",
+    "stats": "SRD Guard (AC 16; HP 11)\n\n#### Actions\n\n- Shield Bash. DC 12 STR save or Prone.",
+    "stockNoActions": false
+  },
+  {
+    "why": "only the first stat section is read: a rider with a Club, then a mount naming SRD",
+    "stats": "Rider, AC 12, HP 9\n\n- Club. *Hit:* 3 damage\n\n### Mounted Stats\n\nSRD Riding Horse",
+    "stockNoActions": false
+  }
+]

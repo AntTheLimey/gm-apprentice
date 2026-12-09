@@ -87,7 +87,7 @@
     const fresh = !stateScene(key);
     // a carried-over scene (`sn-`) sends its name too: the state holds no other copy of it (cold drive D2)
     out.push({ type: 'sceneSeed', key, made: m.made === 'table' ? 'table' : 'prep', ...(/^sn-/.test(key) && m.name ? { name: m.name } : {}), people: notes(m), hidden: (m.hidden || []).slice(),
-      things: [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []).filter((x) => typeof x === 'string'))], backdrop: m.backdrop || null, ...(m.place ? { place: m.place } : {}), ...(m.savedTo ? { savedTo: m.savedTo } : {}) });
+      things: [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []).filter((x) => typeof x === 'string'))], backdrop: m.backdrop || null, ...(m.pictureOff ? { pictureOff: true } : {}), ...(m.place ? { place: m.place } : {}), ...(m.savedTo ? { savedTo: m.savedTo } : {}) });
     // a face's planned count (x N) rides along only on the first seed, so another tab's change is never undone
     if (fresh) for (const x of m.people || []) if (x.note && x.count > 1) out.push({ type: 'sceneCount', key, note: x.note, n: x.count, made: m.made === 'table' ? 'table' : 'prep' });
     return out;

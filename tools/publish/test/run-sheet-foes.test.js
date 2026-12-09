@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { readText } = require('./helpers/run-sheet-lines');
 const { buildIndex } = require('../lib/run-sheet/notes');
 const { readBeats } = require('../lib/run-sheet/beats');
+const { statSection } = require('../lib/run-sheet/systems/stat-section');
 const { foesOf, foesFor, beatCanFight } = require('../lib/run-sheet/foes');
 const { systemFor } = require('../lib/run-sheet/systems');
 
@@ -381,6 +382,12 @@ describe('run sheet foes', () => {
     };
     const beat = (extra) => ({ key: 'b-x', type: '', contingency: false, who: [], ...extra });
     const who = (name, count = 1) => ({ note: `Characters/NPCs/${name}.md`, count });
+
+    it('agrees with stat-fill on the shared stock-no-actions cases (tests/fixtures/stock-no-actions.json)', () => {
+      const { stockNoActions } = require('../lib/run-sheet/systems/dnd').dnd;
+      const cases = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'tests', 'fixtures', 'stock-no-actions.json'), 'utf8'));
+      for (const c of cases) assert.strictEqual(stockNoActions(statSection(`### Stats\n\n${c.stats}`).md), c.stockNoActions, c.why);
+    });
 
     it('a stock block with only tuning warns stock-no-actions', () => {
       const index = vault(NOTES);
