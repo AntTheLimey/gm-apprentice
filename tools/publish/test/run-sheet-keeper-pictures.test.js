@@ -276,8 +276,11 @@ describe('keeperPictures: the Wrap-Up exemption is the site\'s own reading', () 
     assert.ok(k.has('_attachments/sec.png'));
   });
   it('unreadable settings, or no publish decision, free nothing', () => {
-    assert.ok(run({ config: null }).has('_attachments/alias1.png'));
-    assert.ok(run({ publishes: undefined }).has('_attachments/alias1.png'));
+    // pictures a readable, published Wrap-Up frees (both.png) or its hidden section holds (sec.png)
+    assert.ok(!k.has('_attachments/both.png'), 'freed when the settings read');
+    assert.ok(run({ config: null }).has('_attachments/both.png'), 'held with no settings');
+    assert.ok(run({ config: null }).has('_attachments/sec.png'), 'a hidden section stays held with no settings');
+    assert.ok(run({ publishes: undefined }).has('_attachments/both.png'), 'held with no publish decision');
   });
   it('frees only the picture the site resolves for a bare embed', () => {
     assert.ok(!k.has('_attachments/both.png'), 'the attachment the site shows');
