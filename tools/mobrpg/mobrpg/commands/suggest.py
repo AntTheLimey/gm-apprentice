@@ -272,8 +272,13 @@ def collect_entities(vault, *, chapter="", kind="", only="", limit=0,
             # note living beside its `pc`). Its `type` won't match the folder's kind,
             # and it isn't a world element — skip it so it never becomes a bogus
             # "… Story" push. Untyped legacy notes (no `type`) are still collected.
+            # `organization` is the plugin's own template word for a faction (#1021).
             ntype = map_cmd._scalar(fm, "type")
+            if ntype == "organization":
+                ntype = "faction"
             if ntype and ntype != vkind:
+                print(f"  SKIPPED {os.path.relpath(p, vault)}: type is {ntype!r}, not "
+                      f"{vkind!r} (not a {vkind} note)", file=sys.stderr)
                 continue
             prov = map_cmd._scalar(fm, "provenance")
             if only_provenance and prov not in only_provenance:
@@ -786,6 +791,9 @@ def relationship_items(entity, mp, entity_ref, ent_id_by_key, linked_triples,
         pred, tgt_raw = rel["predicate"], rel["target"]
         tgt_key = _key(tgt_raw)
         first = first_stem[(pred, tgt_key)]
+        # Which authored line an item came from, so write_back can tell the lines
+        # that were filed from the ones that were not (#1019). Stripped before submit.
+        rel_key = [external_ref(entity["path"], vault, namespace), pred, tgt_raw, None]
         is_linked, old_note = _edge_linked(linked_triples, ambiguous, entity["name"], pred, tgt_raw)
         if is_linked:
             skipped.append(f"{entity['name']} --{pred}--> {tgt_raw} (already linked)")
@@ -866,6 +874,7 @@ def relationship_items(entity, mp, entity_ref, ent_id_by_key, linked_triples,
             if pred in map_cmd.REVERSED_PREDICATES:
                 src, tgt = tgt, src
             rel_item = _relation(et, src, tgt, [entity_ref] + xdeps)
+            rel_item["_rel"] = rel_key      # a structural relation has no rel/ ref
             if tgt_ref:
                 rel_item["_needs"] = tgt_ref
             items.append(rel_item)
@@ -911,6 +920,7 @@ def relationship_items(entity, mp, entity_ref, ent_id_by_key, linked_triples,
             # its source but not its target would be meaningless.
             for it in unit:
                 it["_needs"] = tgt_ref
+        unit[0]["_rel"] = rel_key[:3] + [ext]
         items.extend(unit)
     return items, skipped
 
@@ -1152,12 +1162,18 @@ def dedupe_affiliation_events(groups, refs) -> tuple[list[list[dict]], list[str]
                 continue
             first = seen.get(key)
             if first is None:
-                seen[key] = it["payload"].get("name")
+                seen[key] = (it["payload"].get("name"), it)
                 continue
             drop_refs.add(it["ref"])
+            first_name, survivor = first
+            if "_rel" in it and "_rel" in survivor:
+                # The dropped half's authored line is filed under the survivor's event,
+                # so write-back does not call it unsent (#1031).
+                survivor.setdefault("_rel_also", []).append(
+                    it["_rel"][:3] + [survivor["_rel"][3]])
             reports.append(
                 f"[dedup] dropped duplicate {key[0]} event "
-                f"{it['payload'].get('name')!r} — already emitted as {first!r}")
+                f"{it['payload'].get('name')!r} — already emitted as {first_name!r}")
         if not drop_refs:
             continue
         dropped = {"suggestion:" + r for r in drop_refs}
@@ -1167,6 +1183,16 @@ def dedupe_affiliation_events(groups, refs) -> tuple[list[list[dict]], list[str]
             and it.get("payload", {}).get("sourceRef") not in dropped
             and it.get("payload", {}).get("targetRef") not in dropped]
     return groups, reports
+
+
+def _sent_lines(chunk) -> dict:
+    """{(note ref, predicate, target): rel/ ref} for the authored lines one batch carries:
+    each event's own line, plus the lines a deduped duplicate folded into it."""
+    sent: dict = {}
+    for it in chunk:
+        for rel in ([it["_rel"]] if "_rel" in it else []) + it.get("_rel_also", []):
+            sent[tuple(rel[:3])] = rel[3]
+    return sent
 
 
 def chunk_groups_colocated(groups, refs, cap=100) -> tuple[list[list[dict]], list[tuple]]:
@@ -1500,6 +1526,12 @@ def run(argv: list[str]) -> int:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
 
+    # Which authored relationship lines each batch really carries, read before the
+    # private tag comes off; write-back stamps only those `pending` (#1019).
+    sent_by_chunk = [_sent_lines(c) for c in chunks]
+    chunks = [[{k: v for k, v in it.items() if k not in ("_rel", "_rel_also")} for it in c]
+              for c in chunks]
+
     label = args.batch_label or f"{namespace} suggest ({args.chapter or 'all'})"
     os.makedirs(args.out, exist_ok=True)
     print(f"{len(net_new)} net-new entit(y/ies) → {sum(len(c) for c in chunks)} "
@@ -1608,7 +1640,8 @@ def run(argv: list[str]) -> int:
             refused = submit_batch.refused_refs(resp)
             ents = [e for e in entities_in_chunk(chunk, ents_by_ref)
                     if external_ref(e["path"], args.vault, namespace) not in refused]
-            w, s = write_back(ents, mp, args.vault, namespace, execute=True)
+            w, s = write_back(ents, mp, args.vault, namespace, execute=True,
+                              sent=sent_by_chunk[idx - 1])
             print(f"  write-back: batch {idx} — {w} node(s) written, {s} unchanged (skipped)"
                   + (f", {len(refused)} refused by the server (not stamped)" if refused else ""))
     return rc
@@ -1665,13 +1698,25 @@ def determined_for(entity: dict, mp: dict) -> dict:
     return out
 
 
-def build_node(entity, mp, namespace, vault, *, element_id=None, review_state="pending"):
+def build_node(entity, mp, namespace, vault, *, element_id=None, review_state="pending",
+               sent=None):
+    """`sent`: {(note ref, predicate, target): the rel/ ref filed, or None} for the lines
+    the push filed. A line not in it reads `unsent`, so `pending` only ever means "in
+    the GM's queue" (#1019); a filed line records its exact ref as `rel_ref`. None (a
+    dry run, `adopt`) keeps every line at the note's own state."""
     ek, data, _ = element_spec(entity, mp)
     det = determined_for(entity, mp)
-    rels = [{"predicate": r["predicate"], "target": r["target"],
-             "event_type": _mapped_type(mp, r["predicate"]),
-             "event_id": None, "review_state": review_state}
-            for r in entity.get("relationships", [])]
+    note_ref = external_ref(entity["path"], vault, namespace)
+    rels = []
+    for r in entity.get("relationships", []):
+        key = (note_ref, r["predicate"], r["target"])
+        line = {"predicate": r["predicate"], "target": r["target"],
+                "event_type": _mapped_type(mp, r["predicate"]),
+                "event_id": None,
+                "review_state": review_state if sent is None or key in sent else "unsent"}
+        if sent and sent.get(key):
+            line["rel_ref"] = sent[key]
+        rels.append(line)
     kind_name = {"person": "Person", "political": "Political", "landfeature": "LandFeature",
                  "organization": "Organization", "creature": "Creature", "item": "Item"}
     return {
@@ -1730,7 +1775,7 @@ def _now_iso() -> str:
     return lww.now_iso()
 
 
-def write_back(entities, mp, vault, namespace, *, execute) -> tuple[int, int]:
+def write_back(entities, mp, vault, namespace, *, execute, sent=None) -> tuple[int, int]:
     written = skipped = 0
     for ent in entities:
         try:
@@ -1738,7 +1783,7 @@ def write_back(entities, mp, vault, namespace, *, execute) -> tuple[int, int]:
         except OSError:
             continue
         existing = node.read_node(txt)
-        newn = build_node(ent, mp, namespace, vault)
+        newn = build_node(ent, mp, namespace, vault, sent=sent)
         # Preserve a canon link already ratified by pull-canon. build_node
         # defaults element_id=None / review_state="pending"; without this a
         # payload-affecting vault edit would silently wipe an accepted

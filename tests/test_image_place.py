@@ -196,6 +196,57 @@ def test_a_scene_on_a_session_note_embeds_in_its_own_recap(vault):
     assert (vault / "_attachments/scenes/session-01-mill.jpg").is_file()
 
 
+def test_a_prep_scene_embeds_after_its_show_the_players_line(vault):
+    # #993: a planned scene note is read whole; the run sheet shows the embed.
+    (vault / "Scenes").mkdir()
+    (vault / "Scenes/Scene_The_Duel.md").write_text(
+        "---\ntype: scene\nstatus: planned\n---\n# The Duel\n"
+        "## Beats\n**Show the players:** the lawn at dawn.\n\n"
+        "## GM Notes\nThe pistols are loaded.\n", encoding="utf-8")
+    e = entry(1, "Scenes/Scene_The_Duel.md", "scene",
+              "_attachments/scenes/the-duel-lawn",
+              after="**Show the players:**", shape="16:9")
+    job = make_job(vault, [e])
+    assert run(vault, job, "--keep", "1", "--write") == 0
+    text = (vault / "Scenes/Scene_The_Duel.md").read_text(encoding="utf-8")
+    assert ("**Show the players:** the lawn at dawn.\n\n"
+            "![[the-duel-lawn.jpg]]\n\n## GM Notes") in text
+    assert (vault / "_attachments/scenes/the-duel-lawn.jpg").is_file()
+
+
+def test_a_prep_scene_anchor_may_follow_another_label_with_no_blank_line(vault):
+    (vault / "Scenes").mkdir()
+    (vault / "Scenes/Scene_The_Bridge.md").write_text(
+        "---\ntype: scene\nstatus: planned\n---\n# The Bridge\n"
+        "**Situation:** The bridge is out.\n"
+        "**Show the players:** the broken span.\n"
+        "**Then:** they ford the river.\n", encoding="utf-8")
+    e = entry(1, "Scenes/Scene_The_Bridge.md", "scene",
+              "_attachments/scenes/bridge-span",
+              after="**Show the players:**", shape="16:9")
+    job = make_job(vault, [e])
+    assert run(vault, job, "--keep", "1", "--write") == 0
+    text = (vault / "Scenes/Scene_The_Bridge.md").read_text(encoding="utf-8")
+    assert ("**Show the players:** the broken span.\n\n![[bridge-span.jpg]]\n\n"
+            "**Then:**") in text
+
+
+def test_a_prep_scene_anchor_keeps_hard_wrapped_prose_whole(vault):
+    (vault / "Scenes").mkdir()
+    (vault / "Scenes/Scene_The_Ferry.md").write_text(
+        "---\ntype: scene\nstatus: planned\n---\n# The Ferry\n"
+        "**Show the players:** The ferry\nrocks in the fog.\n"
+        "**Then:** they cross.\n", encoding="utf-8")
+    e = entry(1, "Scenes/Scene_The_Ferry.md", "scene",
+              "_attachments/scenes/ferry-fog",
+              after="**Show the players:**", shape="16:9")
+    job = make_job(vault, [e])
+    assert run(vault, job, "--keep", "1", "--write") == 0
+    text = (vault / "Scenes/Scene_The_Ferry.md").read_text(encoding="utf-8")
+    assert ("**Show the players:** The ferry\nrocks in the fog.\n\n"
+            "![[ferry-fog.jpg]]\n\n**Then:**") in text
+
+
 def test_embed_after_unit():
     out = image_place.embed_after(RECAP, "The miller said   nothing", "a b.jpg")
     assert out is not None and "first.\n\n![[a b.jpg]]\n\nThe miller then" in out

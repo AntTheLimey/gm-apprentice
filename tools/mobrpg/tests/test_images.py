@@ -568,3 +568,189 @@ def test_a_note_that_cannot_be_read_is_reported_and_the_run_goes_on(tmp_path, mo
     monkeypatch.setattr(images, "_node_paths", gone)
     assert images.run(["w1", "--vault", str(tmp_path), "--execute"]) == 1
     assert "could not read the note" in capsys.readouterr().err
+
+
+# --- #1020: a re-saved copy of the GM's own picture is already there ---
+
+def _picture(layout, fmt, **save):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (200, 150), "white")
+    d = ImageDraw.Draw(im)
+    for box, colour in layout:
+        d.rectangle(box, fill=colour)
+    buf = io.BytesIO()
+    im.save(buf, fmt, **save)
+    return buf.getvalue()
+
+
+_SHIP = [((20, 30, 120, 90), "navy"), ((100, 60, 180, 130), "crimson"),
+         ((10, 100, 60, 140), "goldenrod")]
+_MOON = [((60, 10, 90, 140), "darkgreen"), ((120, 20, 190, 50), "black")]
+
+
+def _push_one(tmp_path, monkeypatch, local, remote):
+    tmp_path = _push_vault(tmp_path, body="Body.\n")
+    (tmp_path / "_attachments/characters/Vela.png").write_bytes(local)
+    calls = []
+    puts = _wire_push(monkeypatch, [{"type": "Image", "url": "https://cdn/p.png"}], calls)
+    monkeypatch.setattr(images, "_download", lambda url: remote)
+    rc = images.run(["w1", "--vault", str(tmp_path), "--push", "--execute"])
+    return rc, puts
+
+
+def test_push_skips_a_resaved_copy_of_the_same_picture(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    on_element = _picture(_SHIP, "JPEG", quality=80)
+    in_vault = _picture(_SHIP, "PNG")                  # same picture, other bytes
+    assert on_element != in_vault
+    rc, puts = _push_one(tmp_path, monkeypatch, in_vault, on_element)
+    out = capsys.readouterr().out
+    assert rc == 0 and puts == []
+    assert "already there (same picture, different file): vela <-" in out
+    assert "already there: 1" in out
+
+
+def test_push_still_uploads_a_different_picture(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    rc, puts = _push_one(tmp_path, monkeypatch, _picture(_MOON, "PNG"),
+                         _picture(_SHIP, "JPEG", quality=80))
+    assert rc == 0 and len(puts) == 1
+    assert "same picture" not in capsys.readouterr().out
+
+
+def test_push_says_so_when_it_cannot_compare_by_appearance(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(images, "_look", lambda data: (_ for _ in ()).throw(ImportError("PIL")))
+    rc, puts = _push_one(tmp_path, monkeypatch, b"local-bytes", b"remote-bytes")
+    out = capsys.readouterr().out
+    assert rc == 0 and len(puts) == 1
+    assert "could not be compared by appearance" in out and "mobrpg-cli[images]" in out
+
+
+def _portrait(extra=None, size=512, night=False):
+    from PIL import Image, ImageDraw, ImageFilter
+    if night:
+        im = Image.new("RGB", (size, size), (8, 10, 22))
+        d = ImageDraw.Draw(im)
+        d.rectangle((0, size * 4 // 5, size, size), fill=(5, 5, 8))
+    else:
+        im = Image.new("RGB", (size, size), (90, 110, 140))
+        d = ImageDraw.Draw(im)
+        for i in range(0, size, 8):
+            d.rectangle((0, i, size, i + 8), fill=(90 + i // 8, 110, 140 - i // 10))
+        d.ellipse((150, 100, 360, 400), fill=(220, 180, 150))
+        d.ellipse((200, 200, 240, 225), fill=(40, 60, 40))
+        d.ellipse((290, 200, 330, 225), fill=(40, 60, 40))
+        im = im.filter(ImageFilter.GaussianBlur(1))
+    if extra:
+        extra(ImageDraw.Draw(im))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _moon(x, y):
+    return lambda d: d.ellipse((x, y, x + 30, y + 30), fill=(240, 240, 200))
+
+
+_WRONG_MATCHES = {
+    "eye patch": (_portrait(), _portrait(lambda d: d.ellipse((285, 195, 335, 230), fill=(10, 10, 10)))),
+    "scar line": (_portrait(), _portrait(lambda d: d.line((220, 150, 260, 330), fill=(120, 40, 40), width=3))),
+    "moon in another corner": (_portrait(_moon(60, 60), night=True),
+                               _portrait(_moon(400, 80), night=True)),
+    "a green mark on an equally bright red area": (
+        _portrait(lambda d: d.rectangle((200, 200, 300, 300), fill=(200, 60, 60))),
+        _portrait(lambda d: (d.rectangle((200, 200, 300, 300), fill=(200, 60, 60)),
+                             d.rectangle((230, 230, 249, 249), fill=(0, 172, 0))))),
+    "a new mark on a big map": (_portrait(size=1024),
+                                _portrait(lambda d: d.rectangle((300, 300, 428, 428), fill=(200, 30, 30)),
+                                          size=1024)),
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_WRONG_MATCHES))
+def test_a_small_edit_is_not_the_same_picture(shape):
+    pytest.importorskip("PIL")
+    old, new = _WRONG_MATCHES[shape]
+    assert images.same_picture(new, old) is False
+
+
+def test_a_jpeg_resave_of_a_large_portrait_is_the_same_picture():
+    pytest.importorskip("PIL")
+    from PIL import Image
+    png = _portrait()
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(png)).save(buf, "JPEG", quality=70)
+    assert images.same_picture(png, buf.getvalue()) is True
+
+
+def _big_map(marker, size=4096, at=1000):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (size, size), "white")
+    if marker:
+        ImageDraw.Draw(im).rectangle((at, at, at + 11, at + 11), fill="black")
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_a_small_marker_on_a_big_white_map_is_not_the_same_picture():
+    pytest.importorskip("PIL")
+    assert images.same_picture(_big_map(True), _big_map(False)) is False
+    # the same 12 px marker straddling four cells of the fine grid (#1031 review)
+    assert images.same_picture(_big_map(True, at=10), _big_map(False)) is False
+
+
+def test_a_jpeg_resave_of_a_detailed_picture_still_matches_at_the_fine_check():
+    pytest.importorskip("PIL")
+    from PIL import Image
+    png = _portrait(size=1024)
+    for q in (95, 70, 50):
+        buf = io.BytesIO()
+        Image.open(io.BytesIO(png)).save(buf, "JPEG", quality=q)
+        assert images.same_picture(png, buf.getvalue()) is True, q
+
+
+def test_exif_rotated_resave_is_the_same_picture():
+    pytest.importorskip("PIL")
+    from PIL import Image
+    upright = _picture(_SHIP, "PNG")                       # 200 x 150
+    sideways = Image.open(io.BytesIO(upright)).rotate(90, expand=True)   # 150 x 200
+    exif = Image.Exif()
+    exif[0x0112] = 6       # a viewer turns it 90 degrees clockwise: upright again
+    buf = io.BytesIO()
+    sideways.save(buf, "JPEG", quality=95, exif=exif)
+    assert images.same_picture(upright, buf.getvalue()) is True
+
+
+def test_push_counts_a_just_uploaded_copy_against_later_files(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    vault = _push_vault(tmp_path, body="Body.\n![[Vela2.jpg]]\n")
+    (vault / "_attachments/characters/Vela.png").write_bytes(_picture(_SHIP, "PNG"))
+    (vault / "_attachments/characters/Vela2.jpg").write_bytes(_picture(_SHIP, "JPEG", quality=90))
+    puts = _wire_push(monkeypatch, [], [])
+    rc = images.run(["w1", "--vault", str(vault), "--push", "--execute"])
+    out = capsys.readouterr().out
+    assert rc == 0 and len(puts) == 1
+    assert "already there (same picture, different file)" in out
+
+
+def test_push_dry_run_also_counts_a_simulated_upload(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    vault = _push_vault(tmp_path, body="Body.\n![[Vela2.jpg]]\n")
+    (vault / "_attachments/characters/Vela.png").write_bytes(_picture(_SHIP, "PNG"))
+    (vault / "_attachments/characters/Vela2.jpg").write_bytes(_picture(_SHIP, "JPEG", quality=90))
+    _wire_push(monkeypatch, [], [])
+    images.run(["w1", "--vault", str(vault), "--push"])
+    out = capsys.readouterr().out
+    assert out.count("  would upload: vela") == 1 and "same picture" in out
+
+
+def test_push_a_failed_upload_is_not_counted_as_held(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    vault = _push_vault(tmp_path, body="Body.\n![[Vela2.jpg]]\n")
+    (vault / "_attachments/characters/Vela.png").write_bytes(_picture(_SHIP, "PNG"))
+    (vault / "_attachments/characters/Vela2.jpg").write_bytes(_picture(_SHIP, "JPEG", quality=90))
+    puts = _wire_push(monkeypatch, [], [], fail=(("POST", "/world/w1/person/e-1/file/url"), 500))
+    images.run(["w1", "--vault", str(vault), "--push", "--execute"])
+    out = capsys.readouterr().out
+    assert "same picture" not in out

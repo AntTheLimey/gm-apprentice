@@ -25,8 +25,11 @@ The hidden parts, joined by `; `: each section title the site withholds
 `gm_aliases: a, b`, and for a disguised NPC `unmasked_name: <name>` and
 `unmasked_portrait: <picture>` (a link read as what it names; a true name
 that names no one says so). `prop` marks a note the publish tool says is a prop.
-A published note with nothing hidden is left out. An unpublished note is
-always listed.
+A note the play records show the party met (`ENCOUNTER_LOG`, or linked from
+the recap) carries `encountered` after the publish state; when it also says
+`publish: false` from prep, a hidden part says so and that `reveal --publish`
+clears it (#1005). A published note with nothing hidden is left out. An
+unpublished note is always listed.
 
 Publish state comes from the publish tool (`manifest list`, `explain
 --all`). With no publish list, the output is one line and the exit is 0;
@@ -53,7 +56,8 @@ from reconcile_scan import (Note, _documents, _index, _linked, _resolve,  # noqa
 from vault_check import ask_publish_tool  # noqa: E402
 from vaultlib import (WRAP_UP_TYPES, PublishToolUnavailable, link_lines,  # noqa: E402
                       link_value, live_wikilinks, markers_in, normalize_file_arg,
-                      note_withheld, unmasked_names, value_blank, vault_files)
+                      note_withheld, publish_mode, unmasked_names, value_blank,
+                      vault_files)
 
 NEVER_CANDIDATES = frozenset({
     "session", "plan", "session-plan", "scene", "play-notes",
@@ -78,6 +82,15 @@ TABLE_LOG_READ = ("Last placed at the table", "Where everyone ended",
                   "Places the party went", "Unmasked this session",
                   "Handouts handed over", "Loot")
 _READ_KEYS = frozenset(unicodedata.normalize("NFC", t).casefold() for t in TABLE_LOG_READ)
+# What the play records show the party met (#1005): the Table Log's places,
+# improvised beats and unmaskings, and whatever the session's recap links (the
+# Wrap-Up's Narrative Recap section, or the separate Recap note whole). A note
+# met in play is no longer hidden prep, whatever `publish:` it was given then.
+ENCOUNTER_LOG = ("Places the party went", "Improvised beats", "Unmasked this session")
+_ENCOUNTER_KEYS = frozenset(unicodedata.normalize("NFC", t).casefold() for t in ENCOUNTER_LOG)
+_RECAP_KEYS = frozenset({"narrative recap", "recap"})
+PINNED_HIDDEN = "pinned hidden (keep_hidden: true: the GM's own mark; not proposed)"
+PUBLISH_FALSE_MET = "publish: false (the play records show the party met it: reveal --publish clears it)"
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 
 
@@ -88,6 +101,7 @@ class Row:
     withheld: bool | None  # None: the tool could not say
     hidden: list[str] = field(default_factory=list)
     prop: bool = False
+    encountered: bool = False
 
 
 @dataclass
@@ -209,6 +223,131 @@ def _stripped_by_path(vault: Path) -> tuple[dict[str, list[str]], set[str], str 
     return out, props, None
 
 
+def _comment_spans(line: str, closer: str | None) -> tuple[list[tuple[int, int]], str | None]:
+    """The stretches of `line` inside an HTML `<!-- -->` or Obsidian `%% %%`
+    comment, and the closer still waited for at the line's end (a comment
+    that runs over several lines)."""
+    spans: list[tuple[int, int]] = []
+    at = 0
+    while at < len(line):
+        if closer is None:
+            opens = [(line.find(o, at), o, c) for o, c in (("<!--", "-->"), ("%%", "%%"))
+                     if line.find(o, at) >= 0]
+            if not opens:
+                break
+            start, opener, closer = min(opens)
+            at = start + len(opener)
+            spans.append((start, len(line)))
+            hit = line.find(closer, at)
+            if hit < 0:
+                return spans, closer
+            spans[-1] = (start, hit + len(closer))
+            at, closer = hit + len(closer), None
+        else:
+            hit = line.find(closer, at)
+            if hit < 0:
+                return [(0, len(line))], closer
+            spans.append((0, hit + len(closer)))
+            at, closer = hit + len(closer), None
+    return spans, None
+
+
+def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
+          by_name: dict[str, list[Note]], also: tuple[str, ...] | list[str],
+          warnings: list[str]) -> tuple[list[Note], set[str]]:
+    """The notes the session touched, and the paths of those its play records
+    show the party met (`ENCOUNTER_LOG`, the recap)."""
+    candidates: list[Note] = []
+    seen: set[str] = set()
+    met: set[str] = set()
+
+    def add(note: Note | None, encountered: bool = False) -> None:
+        if note is None or note.type in NEVER_CANDIDATES or note is index:
+            return
+        if encountered:
+            met.add(note.rel)
+        if note.rel not in seen:
+            seen.add(note.rel)
+            candidates.append(note)
+
+    for label, doc in sources:
+        # The Table Log: links only under a TABLE_LOG_READ section.
+        reading = label != "Table Log"
+        meeting = label == "Recap"
+        open_comment: str | None = None      # the closer of a comment left open by an earlier line
+        for ll in link_lines(doc.text):
+            if ll.in_code:
+                continue
+            heading = None if ll.in_frontmatter or open_comment else _HEADING_RE.match(
+                ll.line.rstrip("\r\n"))
+            if heading and len(heading.group(1)) <= 2:
+                key = unicodedata.normalize("NFC", heading.group(2)).casefold()
+                if label == "Table Log":
+                    reading = key in _READ_KEYS
+                    meeting = key in _ENCOUNTER_KEYS
+                elif label == "Wrap-Up":
+                    meeting = key in _RECAP_KEYS
+            skip: list[tuple[int, int]] = []
+            if not ll.in_frontmatter:
+                skip, open_comment = _comment_spans(ll.line, open_comment)
+            if not reading:
+                continue
+            for m in live_wikilinks(ll.line, [*ll.spans, *skip]):
+                add(_resolve(m.group(1), by_name, doc.rel),
+                    meeting and not ll.in_frontmatter)
+    # Campaign Log rows that link this session: the note that owns the log was
+    # met, and so was whatever else the row links. Links inside a comment on
+    # the row are not links.
+    for holder in notes:
+        if holder is index:
+            continue
+        in_log = False
+        comment: str | None = None      # the closer of a comment left open by an earlier line
+        for ll in link_lines(holder.text):
+            if ll.in_code or ll.in_frontmatter:
+                continue
+            heading = _HEADING_RE.match(ll.line.rstrip("\r\n"))
+            if comment is None and heading and len(heading.group(1)) <= 2:
+                in_log = unicodedata.normalize("NFC", heading.group(2)).casefold() == "campaign log"
+                continue
+            spans, comment = _comment_spans(ll.line, comment)
+            if not in_log:
+                continue
+            linked = [_resolve(m.group(1), by_name, holder.rel)
+                      for m in live_wikilinks(ll.line, [*ll.spans, *spans])]
+            if any(n is index for n in linked):
+                for n in [holder, *linked]:
+                    add(n, True)
+    for arg in also:
+        found = _note_at(notes, arg)
+        if found is None:
+            warnings.append(f"--also {normalize_file_arg(arg)}: no such note")
+        add(found)
+    return candidates, met
+
+
+def keeps_hidden(fm: dict[str, object] | None) -> bool:
+    """The GM pinned the note hidden on purpose (`keep_hidden: true`), as
+    against a `publish: false` that prep set by default (#1005)."""
+    raw = (fm or {}).get("keep_hidden")
+    return isinstance(raw, str) and raw.strip().strip("\"'").lower() in ("true", "yes", "on")
+
+
+def encountered(vault: Path, session: str) -> set[str]:
+    """The vault paths (NFC) of the notes the session's play records show the
+    party met; empty when the session index cannot be found. Reads only, and
+    never asks the publish tool."""
+    notes = [Note(rel, text) for rel, text in vault_files(vault)]
+    try:
+        index = _session_note(notes, session)
+    except LookupError:
+        return set()
+    by_name = _index(notes)
+    _, met = _walk(notes, index, _sources(index, notes, by_name), by_name, (), [])
+    pinned = {n.rel for n in notes if keeps_hidden(n.fm)}
+    return {unicodedata.normalize("NFC", rel) for rel in met - pinned}
+
+
 def scan(vault: Path, session: str, also: tuple[str, ...] | list[str] = ()) -> ScanResult:
     result = ScanResult()
     listing = ask_publish_tool(vault, ["manifest", "list"], site_optional=True)
@@ -228,33 +367,7 @@ def scan(vault: Path, session: str, also: tuple[str, ...] | list[str] = ()) -> S
     by_name = _index(notes)
     sources = _sources(index, notes, by_name)
     result.sources = [label for label, _ in sources]
-    candidates: list[Note] = []
-    seen: set[str] = set()
-
-    def add(note: Note | None) -> None:
-        if note is not None and note.type not in NEVER_CANDIDATES \
-                and note is not index and note.rel not in seen:
-            seen.add(note.rel)
-            candidates.append(note)
-
-    for label, doc in sources:
-        # The Table Log: links only under a TABLE_LOG_READ section.
-        reading = label != "Table Log"
-        for ll in link_lines(doc.text):
-            if ll.in_code:
-                continue
-            heading = None if ll.in_frontmatter else _HEADING_RE.match(ll.line.rstrip("\r\n"))
-            if label == "Table Log" and heading and len(heading.group(1)) <= 2:
-                reading = unicodedata.normalize("NFC", heading.group(2)).casefold() in _READ_KEYS
-            if not reading:
-                continue
-            for m in live_wikilinks(ll.line, ll.spans):
-                add(_resolve(m.group(1), by_name, doc.rel))
-    for arg in also:
-        found = _note_at(notes, arg)
-        if found is None:
-            result.warnings.append(f"--also {normalize_file_arg(arg)}: no such note")
-        add(found)
+    candidates, met = _walk(notes, index, sources, by_name, also, result.warnings)
     if not candidates:
         return result
 
@@ -271,11 +384,17 @@ def scan(vault: Path, session: str, also: tuple[str, ...] | list[str] = ()) -> S
         except PublishToolUnavailable as e:
             withheld, warning = None, f"withheld unknown: {e}"
         hidden = _hidden_parts(note, stripped.get(rel, []))
+        pinned = keeps_hidden(note.fm)
+        met_it = note.rel in met and not pinned
+        if pinned:
+            hidden.append(PINNED_HIDDEN)
+        elif met_it and not published and publish_mode(note.fm) == "none":
+            hidden.append(PUBLISH_FALSE_MET)
         if published and not hidden and withheld is not True:
             continue
         if warning and warning not in result.warnings:
             result.warnings.append(warning)
-        result.rows.append(Row(note.rel, published, withheld, hidden, rel in props))
+        result.rows.append(Row(note.rel, published, withheld, hidden, rel in props, met_it))
     return result
 
 
@@ -288,7 +407,8 @@ def render(result: ScanResult) -> list[str]:
     for row in result.rows:
         state = ("published" if row.published else "unpublished") \
             + {True: " withheld", False: "", None: " withheld unknown"}[row.withheld] \
-            + (" prop" if row.prop else "")
+            + (" prop" if row.prop else "") \
+            + (" encountered" if row.encountered else "")
         out.append("\t".join([row.path, state, "; ".join(row.hidden)]))
     out.extend(f"# warning: {w}" for w in result.warnings)
     out.append(f"# notes: {len(result.rows)}")

@@ -19,6 +19,28 @@ Publish tool 1.71.2.
 - The players' screen, the fight order, captions and the Stage's preview never name someone by a heading the player site hides (a stub page's cut, a hidden section, a gm_aliases label); your own run sheet still shows the true name (#981).
 - A hidden comment, gm-only block or GM callout under a line that only looks like a code fence (four spaces in, a backtick after the marks, inside a comment, or a fence line inside a `%%` comment) is now hidden on the player site. Below a code fence that never closes (a half-deleted code block), gm-only blocks, hidden callouts, spoilers and comments stay hidden, and the unclosed fence is still reported. Every fence the publisher, the run sheet and the scripts read now follows the page's own reading (#999).
 - A dataview query holding ``` inside a string no longer swallows the rest of the note: the text after it publishes, and hidden blocks after it stay hidden (#974).
+- From review: a published Keeper map never frees another map's hold, and a plate both halves share stays a finding in any order; a banner link counts only with its picture, a default banner only when a page shows it; a Keeper map written `doc_type: " map "` or in `{...}` frontmatter is still known. A gm-only block or comment a removed dataview query leaves open keeps hiding; a `%%` inside an HTML comment hides nothing (#996, #999).
+- From review: a fenced example's HP never replaces a creature's real HP on the run sheet; a note's heading is found behind a comment; a valid `hide.fields` still hides `name:` when `hide.sections` is unreadable; a secret name declared in an archived folder stays off the players' screen (#981).
+- From review: a code example inside a list item no longer swallows the heading or character entry after it in vault-check, vault-write, session context and the licence check (#999).
+
+## [1.13.1] - 2026-12-08
+
+Publish tool 1.71.1.
+
+### Changed
+
+- The GURPS character sheet template has an Unspent row in its Points Summary, so End of night's character-point award lands on new sheets. The update adds the row (at 0) to older GURPS PC sheets that lack it (check `gurps-unspent-row`) (#1013).
+- `manifest never-publish` also writes `keep_hidden: true`, and adds whichever of `publish: false` and `keep_hidden: true` a note lacks, so a note you never-publish stays hidden when wrap-up offers reveals (#1005).
+
+### Fixed
+
+- `export-new` no longer stops with "n must be > 0" when an export name carries a number no note has (for example "Warehouse 47"); the name is filed as new (#1027).
+- `gma image` can draw a picture for a planned scene note and embed it after the line you name (for example `**Show the players:**`), so the run sheet can show it; the picture goes after the whole paragraph, even hard-wrapped prose (#993).
+- Wrap-up no longer stays silent about pictures in a vault that uses them but has no picture source saved: it asks who draws (#1006).
+- A place or person the party met in play is no longer kept hidden by a prep-time `publish: false`: the reveal scan marks it as met, and `reveal --publish` clears the flag and publishes it. A `publish: false` note the session never touched stays hidden, and a new optional `keep_hidden: true` pins a note hidden even after the party meets it. Campaign Log rows that link the session count as met; a link inside a comment never does, and a link with a folder (`[[Old/Ida]]`) names the note at that path (#1005).
+- `mobrpg suggest`, `sync` and `adopt` treat notes made from the Organization template as factions, and report a note skipped for its type instead of dropping it silently (#1021).
+- mobrpg relationship stamps follow the GM's decisions: `pull-canon` marks each accepted or dismissed from its suggestion, and a relationship never sent reads `unsent`, not `pending`; this covers lines on a note still under review, a dismissal later reinstated and accepted, and both halves of a mirrored pair (serves/employs) sent as one event (#1019).
+- `mobrpg images --push` skips a re-saved copy of a picture already on the element ("same picture, different file") instead of uploading it again; a photo stored sideways matches its upright copy, a small edit such as a marker on a map still uploads, and a copy uploaded earlier in the run counts. This needs the optional Pillow package (`mobrpg-cli[images]`) (#1020).
 
 ## [1.13.0] - 2026-12-03
 

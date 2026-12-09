@@ -495,3 +495,28 @@ def test_event_blurb_falls_back_to_the_predicate_and_still_escapes(tmp_path):
     items, _ = _rel_items(tmp_path, ent, idx, kinds)
     ev = [i for i in items if i["operation"] == "CreateElement"][0]
     assert ev["payload"]["description"] == "<p>serves</p>"
+
+
+def test_a_deduped_mirror_line_counts_as_sent_with_the_survivor(tmp_path):
+    # `Marek serves Corvid` and `Corvid employs Marek` are one event: the line whose
+    # create was dropped is filed under the survivor's ref, so neither reads unsent (#1031).
+    kinds = {suggest._key("Marek Solano"): "Person",
+             suggest._key("Corvid Financial"): "Organization"}
+    person = {"path": str(tmp_path / "Characters/NPCs/Marek Solano.md"),
+              "name": "Marek Solano", "kind": "npc", "aliases": [],
+              "relationships": [{"target": "[[Corvid Financial]]", "predicate": "serves",
+                                 "desc": ""}]}
+    org = {"path": str(tmp_path / "Factions & Organizations/Corvid Financial.md"),
+           "name": "Corvid Financial", "kind": "faction", "aliases": [],
+           "relationships": [{"target": "[[Marek Solano]]", "predicate": "employs",
+                              "desc": ""}]}
+    ref_by_key = {suggest._key("Marek Solano"): "e1", suggest._key("Corvid Financial"): "e2"}
+    groups = [suggest.build_group(e, _map(), {}, set(), None, str(tmp_path), "space_game",
+                                  n, ref_by_key, kinds)[0]
+              for n, e in ((1, person), (2, org))]
+    groups, _ = suggest.dedupe_affiliation_events(groups, ["e1", "e2"])
+    chunks, _ = suggest.chunk_groups_colocated(groups, ["e1", "e2"], cap=100)
+    sent = suggest._sent_lines(chunks[0])
+    assert len(sent) == 2
+    assert len(set(sent.values())) == 1 and None not in sent.values()
+    assert {k[1] for k in sent} == {"serves", "employs"}

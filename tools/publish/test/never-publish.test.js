@@ -101,21 +101,28 @@ describe('scanner: publish: false on a note with no type', () => {
 
 describe('markNeverPublish', () => {
   it('gives a note with no frontmatter a one-line block and leaves the body alone', () => {
-    assert.strictEqual(markNeverPublish('body\n').text, '---\npublish: false\n---\nbody\n');
+    assert.strictEqual(markNeverPublish('body\n').text, '---\npublish: false\nkeep_hidden: true\n---\nbody\n');
   });
   it('adds the line to existing frontmatter and keeps CRLF line endings', () => {
     assert.strictEqual(markNeverPublish('---\r\nstatus: draft\r\n---\r\nbody\r\n').text,
-      '---\r\npublish: false\r\nstatus: draft\r\n---\r\nbody\r\n');
+      '---\r\npublish: false\r\nkeep_hidden: true\r\nstatus: draft\r\n---\r\nbody\r\n');
   });
   it('treats an unclosed --- as a rule line, not frontmatter', () => {
-    assert.strictEqual(markNeverPublish('---\nbody\n').text, '---\npublish: false\n---\n---\nbody\n');
+    assert.strictEqual(markNeverPublish('---\nbody\n').text, '---\npublish: false\nkeep_hidden: true\n---\n---\nbody\n');
+  });
+  it('pins a note that has prep\'s publish: false and no keep_hidden, and adds publish: false to a pin that lacks it', () => {
+    assert.strictEqual(markNeverPublish('---\npublish: false\nstatus: draft\n---\nx\n').text,
+      '---\nkeep_hidden: true\npublish: false\nstatus: draft\n---\nx\n');
+    assert.strictEqual(markNeverPublish('---\nkeep_hidden: true\nstatus: draft\n---\nx\n').text,
+      '---\npublish: false\nkeep_hidden: true\nstatus: draft\n---\nx\n');
+    assert.deepStrictEqual(markNeverPublish('---\npublish: false\nkeep_hidden: true\n---\n'), { skip: 'already marked' });
   });
   it('says so when the note is marked already, and leaves a different publish: line to the GM', () => {
-    assert.deepStrictEqual(markNeverPublish('---\npublish: false\n---\n'), { skip: 'already marked' });
+    assert.deepStrictEqual(markNeverPublish('---\npublish: false\nkeep_hidden: true\n---\n'), { skip: 'already marked' });
     assert.match(markNeverPublish('---\npublish: stub\n---\n').skip, /by hand/);
   });
   it('reads a quoted "publish": key as the same key, and refuses frontmatter it cannot add a line to', () => {
-    assert.deepStrictEqual(markNeverPublish('---\n"publish": false\n---\n'), { skip: 'already marked' });
+    assert.deepStrictEqual(markNeverPublish('---\n"publish": false\n"keep_hidden": true\n---\n'), { skip: 'already marked' });
     assert.match(markNeverPublish("---\n'publish': stub\n---\n").skip, /by hand/);
     assert.match(markNeverPublish('---\n{status: draft, title: Plan}\n---\nbody\n').skip, /one field to a line[^]*by hand/);
     assert.match(markNeverPublish('---\nstatus: [draft\n---\nbody\n').skip, /cannot be read/);
@@ -139,8 +146,8 @@ describe('manifest never-publish', () => {
     const { vault, configPath } = setup(FILES);
     const r = await run(configPath, { untyped: true, write: true });
     assert.match(r.text, /marked 2 note/);
-    assert.strictEqual(fs.readFileSync(path.join(vault, 'Sessions/Play notes.md'), 'utf8'), '---\npublish: false\n---\nraw notes\n');
-    assert.strictEqual(fs.readFileSync(path.join(vault, 'Sessions/Plan.md'), 'utf8'), '---\npublish: false\nstatus: draft\n---\nplan body\n');
+    assert.strictEqual(fs.readFileSync(path.join(vault, 'Sessions/Play notes.md'), 'utf8'), '---\npublish: false\nkeep_hidden: true\n---\nraw notes\n');
+    assert.strictEqual(fs.readFileSync(path.join(vault, 'Sessions/Plan.md'), 'utf8'), '---\npublish: false\nkeep_hidden: true\nstatus: draft\n---\nplan body\n');
     assert.strictEqual(fs.readFileSync(path.join(vault, 'AGENTS.md'), 'utf8'), 'agent notes\n');
     const report = scanVaultReport({ vaultPath: vault, excludeDirs: ['_meta'], folderMap: FOLDER_MAP });
     assert.deepStrictEqual(report.untyped, []);
@@ -192,6 +199,11 @@ describe('manifest never-publish', () => {
     const r = await run(configPath, {});
     assert.strictEqual(r.rc, 1);
     assert.match(r.text, /--path/);
+  });
+
+  it('a note with a keep_hidden line of its own is left for the GM', () => {
+    assert.deepStrictEqual(markNeverPublish('---\nkeep_hidden: false\n---\nx\n'),
+      { skip: 'it has a keep_hidden: line already; change it by hand' });
   });
 
   it('explain-style verdict for a marked note is publish: false, not no type', async () => {

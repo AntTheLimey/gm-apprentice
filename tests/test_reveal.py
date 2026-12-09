@@ -1330,5 +1330,135 @@ class ApplyPublishRealTool(unittest.TestCase):
         self.assertFalse((self.vault / "_meta" / "reveals.json").exists())
 
 
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class EncounteredPublishFalse(unittest.TestCase):
+    """#1005 against the repo's own publish tool: a note the play records
+    show the party met loses its prep-time `publish: false` and publishes; one
+    they never touched is refused as before (#519)."""
+
+    PLACE = "---\ntype: location\npublish: false\n---\n\nThe Elephant Lines.\n"
+    OTHER = "---\ntype: location\npublish: false\n---\n\nThe Hidden Vale.\n"
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        base = Path(self._tmp.name)
+        self.site = base / "site"
+        self.site.mkdir()
+        (self.site / "vault.config.json").write_text("{}", encoding="utf-8")
+        self.vault = base / "vault"
+        make(self.vault, {
+            "Places/Elephant Lines.md": self.PLACE,
+            "Places/Hidden Vale.md": self.OTHER,
+            "Sessions/Session 12.md": "---\ntype: session\ndocuments:\n"
+                                      "  table_log: \"[[Session 12 - Table Log]]\"\n---\n\nIndex.\n",
+            "Sessions/Session 12 - Table Log.md":
+                "---\ntype: session-table-log\n---\n\n# Table Log\n\n"
+                "## Places the party went\n\n- [[Elephant Lines]]\n\n## Not reached\n\n- [[Hidden Vale]]\n",
+            "_meta/vault-config.yaml": f"version: 1\nplayer_site:\n  publish: true\n  folder: {self.site}\n",
+            "_meta/publish-list.yaml": "publishing: []\nexcluded: []\nneeds_decision: []\n",
+        })
+
+    def go(self, rel: str, *flags: str) -> tuple[int, str]:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = reveal.main([str(self.vault), "--session", "Session 12",
+                                "--publish", rel, *flags])
+        return code, buf.getvalue()
+
+    def test_a_met_note_loses_the_flag_and_publishes(self) -> None:
+        code, out = self.go("Places/Elephant Lines.md")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WOULD-CLEAR\tPlaces/Elephant Lines.md\tpublish: false", out)
+        self.assertIn("publish: false", (self.vault / "Places/Elephant Lines.md").read_text())
+        code, out = self.go("Places/Elephant Lines.md", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("CLEARED\tPlaces/Elephant Lines.md\tpublish: false", out)
+        self.assertIn("PUBLISHED\tPlaces/Elephant Lines.md", out)
+        self.assertEqual((self.vault / "Places/Elephant Lines.md").read_text(encoding="utf-8"),
+                         "---\ntype: location\n---\n\nThe Elephant Lines.\n")
+        state, _ = reveal.publish_state(self.vault)
+        self.assertEqual(state, {"Places/Elephant Lines.md"})
+
+    def test_a_met_prop_with_an_arrival_keeps_it_and_is_not_reported_stamped(self) -> None:
+        text = ('---\ntype: prop\npublish: false\nrevealed_in: "[[Session 02]]"\n---\n\nA map.\n')
+        (self.vault / "Places/Elephant Lines.md").write_text(text, encoding="utf-8")
+        code, out = self.go("Places/Elephant Lines.md", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("revealed_in already set", out)
+        self.assertNotIn("STAMPED", out)
+        self.assertEqual((self.vault / "Places/Elephant Lines.md").read_text(encoding="utf-8"),
+                         '---\ntype: prop\nrevealed_in: "[[Session 02]]"\n---\n\nA map.\n')
+
+    def test_the_flag_comes_back_when_the_publish_fails(self) -> None:
+        with mock.patch.object(reveal, "apply_publish", return_value=([], "boom")):
+            code, out = self.go("Places/Elephant Lines.md", "--write")
+        self.assertEqual(code, 1, out)
+        self.assertEqual((self.vault / "Places/Elephant Lines.md").read_text(encoding="utf-8"), self.PLACE)
+
+    def test_an_inline_list_publish_is_not_a_plain_flag(self) -> None:
+        text = "---\ntype: location\npublish: [false]\n---\n\nThe Elephant Lines.\n"
+        (self.vault / "Places/Elephant Lines.md").write_text(text, encoding="utf-8")
+        code, out = self.go("Places/Elephant Lines.md", "--write")
+        self.assertEqual(code, 1, out)
+        self.assertEqual((self.vault / "Places/Elephant Lines.md").read_text(encoding="utf-8"), text)
+
+    def test_keep_hidden_is_refused_even_when_met(self) -> None:
+        text = "---\ntype: location\npublish: false\nkeep_hidden: true\n---\n\nLair.\n"
+        (self.vault / "Places/Elephant Lines.md").write_text(text, encoding="utf-8")
+        code, out = self.go("Places/Elephant Lines.md", "--write")
+        self.assertEqual(code, 1, out)
+        self.assertIn("keep_hidden: true", out)
+        self.assertEqual((self.vault / "Places/Elephant Lines.md").read_text(encoding="utf-8"), text)
+
+    def test_a_write_failure_on_the_second_note_puts_the_first_back(self) -> None:
+        log = self.vault / "Sessions/Session 12 - Table Log.md"
+        log.write_text(log.read_text(encoding="utf-8").replace(
+            "- [[Elephant Lines]]\n", "- [[Elephant Lines]]\n- [[Hidden Vale]]\n", 1), encoding="utf-8")
+        real = reveal._replace_file
+        calls: list[str] = []
+
+        def flaky(target: Path, data: bytes) -> None:
+            calls.append(target.name)
+            if target.name == "Hidden Vale.md":
+                raise PermissionError("read-only")
+            real(target, data)
+        with mock.patch.object(reveal, "_replace_file", flaky), \
+                mock.patch.object(reveal, "apply_publish", side_effect=AssertionError("tool ran")):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = reveal.main([str(self.vault), "--session", "Session 12",
+                                    "--publish", "Places/Elephant Lines.md",
+                                    "--publish", "Places/Hidden Vale.md", "--write"])
+        self.assertEqual(code, 1, buf.getvalue())
+        self.assertEqual((self.vault / "Places/Elephant Lines.md").read_text(encoding="utf-8"), self.PLACE)
+        self.assertEqual((self.vault / "Places/Hidden Vale.md").read_text(encoding="utf-8"), self.OTHER)
+
+    def test_an_edit_made_while_the_tool_runs_survives_the_put_back(self) -> None:
+        def slow(vault: Path, paths: list[str], before: object = None):
+            p = vault / "Places/Elephant Lines.md"
+            p.write_text(p.read_text(encoding="utf-8") + "Added meanwhile.\n", encoding="utf-8")
+            return [], "boom"
+        with mock.patch.object(reveal, "apply_publish", slow):
+            self.go("Places/Elephant Lines.md", "--write")
+        text = (self.vault / "Places/Elephant Lines.md").read_text(encoding="utf-8")
+        self.assertIn("publish: false", text)
+        self.assertIn("Added meanwhile.", text)
+
+    def test_a_note_the_records_never_touched_is_still_refused(self) -> None:
+        code, out = self.go("Places/Hidden Vale.md", "--write")
+        self.assertEqual(code, 1, out)
+        self.assertIn("ERROR\tPlaces/Hidden Vale.md\tnot published, nothing changed", out)
+        self.assertEqual((self.vault / "Places/Hidden Vale.md").read_text(encoding="utf-8"), self.OTHER)
+
+    def test_a_met_note_whose_publish_is_a_list_is_still_refused(self) -> None:
+        text = "---\ntype: location\npublish:\n  - false\n---\n\nThe Elephant Lines.\n"
+        (self.vault / "Places/Elephant Lines.md").write_text(text, encoding="utf-8")
+        code, out = self.go("Places/Elephant Lines.md", "--write")
+        self.assertEqual(code, 1, out)
+        self.assertEqual((self.vault / "Places/Elephant Lines.md").read_text(encoding="utf-8"), text)
+
+
 if __name__ == "__main__":
     unittest.main()

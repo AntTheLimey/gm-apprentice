@@ -271,7 +271,8 @@ vault whose entities already exist upstream but carry no node is linked with
     mobrpg images <world> --vault <path> --push [--only S] [--execute]
                                   Upload each linked note's portrait: and image
                                   embeds to its element. Skips an image already
-                                  there (same bytes); stops at mobRPG's 2-file
+                                  there (same bytes, or the same picture
+                                  re-saved, if Pillow is installed); stops at mobRPG's 2-file
                                   limit for non-admins. A direct write: needs
                                   write access, no review queue.
     mobrpg llms                   Print this guide (it ships inside the package).

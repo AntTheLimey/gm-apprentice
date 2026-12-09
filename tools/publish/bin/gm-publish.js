@@ -410,8 +410,9 @@ excluded versus missing is the GM's call.
                      audits it, so a fix lands in the vault that was audited.
   manifest never-publish [--path <note>]... [--untyped] [--write] [--config <path>]
                          [--vault <dir>] [--json]
-                     Put publish: false in a note's own frontmatter (a note with
-                     none gets a block of that one line; the rest of the note is
+                     Put publish: false and keep_hidden: true (the GM's pin, which a
+                     later reveal never clears) in a note's own frontmatter (a
+                     note with none gets a block of those two lines; the rest of the note is
                      not touched). --untyped names every note with no type: in
                      its frontmatter (the ones the build warns about), except a
                      root AGENTS.md or CLAUDE.md. Lists what it would mark and

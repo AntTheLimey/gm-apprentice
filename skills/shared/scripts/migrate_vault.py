@@ -26,7 +26,7 @@ from template_compare import compare, summary
 from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ask_publish_tool,
                          publish_list_sets, shared_threads_tool_too_old,
                          unparseable_files, wrapup_filename_findings)
-from vaultlib import (WRAP_UP_TYPES, StateUnreadable, campaign_overview,
+from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnreadable, campaign_overview,
                       delete_key, effectively_empty, opens_a_block, entity_type, extract_frontmatter, is_active_pc, out_of_play,
                       set_key, frontmatter_span, name_fill, NOT_UTF8, UNEDITABLE,
                       hidden_sections,
@@ -2186,6 +2186,91 @@ def find_run_sheet_one_section_retired(vault: Path) -> list[Item]:
                  apply)]
 
 
+# --- GURPS PC sheets: the Points Summary's Unspent row -------------------------
+
+# 1.13.1 (#1013): wrap-up writes End of night's character-point award to the
+# Points Summary's Unspent row (`sheet set <PC> cp=+N`), and the GURPS PC
+# template now carries it. A sheet made from an older template has none, so
+# the award would have no row to land on: it gets `| Unspent | 0 |` under the
+# summary's table. A sheet with an Unspent row in any spelling is left alone.
+UNSPENT_ROW_RELEASE = "1.13.1"
+_TABLE_ROW_RE = re.compile(r"^\s*\|")
+
+
+def _first_cell(line: str) -> str:
+    return re.sub(r"[*_`]", "", line.strip().lstrip("|").split("|", 1)[0]).strip()
+
+
+def _with_unspent_row(text: str) -> str | None:
+    """`text` with an Unspent row after the first table under its Points
+    Summary heading, found as the site's `sheet set` writer finds it
+    (`awardRow` in tools/publish/lib/sheet-set.js): tables inside code
+    fences do not count, and an Unspent row is one whose first cell says
+    so. None when it has no such table, or when any table outside a fence
+    already has an Unspent row (under any heading: the sheet keeps its
+    unspent points somewhere, and a second row would disagree)."""
+    lines = text.split("\n")
+    fence: str | None = None
+    live: list[int] = []            # the lines outside code fences
+    for i, ln in enumerate(lines):
+        fence, is_fence_line = fence_step(ln, fence)
+        if not is_fence_line and fence is None:
+            live.append(i)
+    rows = [i for i in live if _TABLE_ROW_RE.match(lines[i])]
+    if any(re.search(r"unspent", _first_cell(lines[i]), re.IGNORECASE) for i in rows):
+        return None
+    found = find_section_lines(lines, ["Points Summary"], first=True)
+    if not isinstance(found, tuple):
+        found = find_section_lines(lines, ["Points"], first=True)
+    if not isinstance(found, tuple):
+        return None
+    start, end = found
+    inside = [i for i in rows if start < i < end]
+    if not inside:
+        return None
+    first = inside[0]
+    block = [first]
+    for i in inside[1:]:
+        if i != block[-1] + 1:
+            break
+        block.append(i)
+    if len(block) < 2:              # a header with nothing under it
+        return None
+    last = block[-1]
+    cells = max(2, lines[first].strip().strip("|").count("|") + 1)
+    cr = "\r" if lines[last].endswith("\r") else ""
+    lines.insert(last + 1, "| Unspent |" + " |" * (cells - 2) + " 0 |" + cr)
+    return "\n".join(lines)
+
+
+def find_gurps_unspent_row(vault: Path) -> list[Item]:
+    """1.13.1: each PC sheet (any status) with a Points Summary table and no
+    Unspent row gets `| Unspent | 0 |` as the table's last row."""
+    found = [rel for rel, text in vault_files(vault, newline="")
+             if is_active_pc(rel, extract_frontmatter(text) or {}, frozenset())
+             and _with_unspent_row(text) is not None]
+    if not found:
+        return []
+
+    def apply(_value: str | None) -> list[str]:
+        done = []
+        for rel in found:
+            path = vault / rel
+            try:
+                new = _with_unspent_row(_read(path))
+            except StepFailed:
+                continue        # gone or changed since it was found
+            if new is None:
+                continue
+            write_text_atomic(path, new)
+            done.append(f"added an Unspent row to the Points Summary in {rel}")
+        return done
+
+    return [Item("gurps-unspent-row", WILL,
+                 [f"add an Unspent row to the Points Summary in {rel}"
+                  for rel in found], apply)]
+
+
 VAULT_CHECKS: list[Check] = [
     Check("skeleton", None, 3, "the vault skeleton", find_skeleton,
           kind="bookkeeping",
@@ -2260,4 +2345,8 @@ VAULT_CHECKS: list[Check] = [
           "the run sheet's retired one-section setting",
           find_run_sheet_one_section_retired, kind="bookkeeping",
           plain=("Removed the run sheet's one-section setting (vault.run_sheet.one_section): the run sheet is one page now, so nothing reads it.")),
+    Check("gurps-unspent-row", UNSPENT_ROW_RELEASE, 3,
+          "a GURPS sheet's Unspent points row", find_gurps_unspent_row,
+          kind="bookkeeping",
+          plain=("Added an Unspent row (0) to the Points Summary of GURPS character sheets that had none, so the character points a night awards have a row to land on. Nothing else in the sheets changed.")),
 ]

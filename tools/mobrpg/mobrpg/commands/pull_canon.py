@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 
 from mobrpg import client
@@ -26,6 +27,7 @@ from mobrpg.commands import rel_baseline
 from mobrpg.commands import suggest
 from mobrpg.commands import suggestions
 from mobrpg.commands import sync_cmd
+from mobrpg.commands import withdraw
 
 
 def apply_state(existing: dict, live: dict) -> dict:
@@ -86,6 +88,114 @@ def scaffold_note(external_ref, live, namespace):
     }
     text = (f"---\ntype: {vault_kind}\n" + node.emit_node(n) + f"---\n# {name}\n")
     return rel + ".md", text
+
+
+def _rel_ref_stems(ext_ref, rel):
+    """The `<ns>:rel/<note>/<predicate>/<target key>` ref suggest files a line under,
+    plus the `~<target spelling>` variant a second look-alike target gets."""
+    ns, path = ext_ref.split(":", 1)
+    base = (f"{ns}:rel/{path}/{rel.get('predicate')}/"
+            f"{suggest._key(suggest._target_stem(rel.get('target')))}")
+    alt = base + "~" + re.sub(r"[^a-z0-9]", "", suggest._target_stem(rel.get("target")).lower())
+    return base, alt
+
+
+def _line_row(live_by_ref, ext, rels, r):
+    """(row, settled): the queue row for relationship line `r`, and whether the
+    answer is firm. A line carries the exact ref it was filed under (`rel_ref`); an
+    older line is matched by the ref suggest would derive, only when no other line
+    of the note shares its predicate and target key (then the bare ref is not its
+    alone and the line is left as it is)."""
+    if r.get("rel_ref"):
+        return live_by_ref.get(r["rel_ref"]), True
+    base, alt = _rel_ref_stems(ext, r)
+    stem = suggest._target_stem(r.get("target"))
+    twins = {suggest._target_stem(o.get("target")) for o in rels
+             if o.get("predicate") == r.get("predicate") and _rel_ref_stems(ext, o)[0] == base}
+    if len(twins) > 1:
+        return None, False
+    return live_by_ref.get(base) or live_by_ref.get(alt), True
+
+
+def _write_keeping_bytes(path, text, st):
+    """Replace `path` whole (a temp file, then rename) with `text`, newlines as given,
+    keeping its mode and times."""
+    head, tail = os.path.split(path)
+    # a dot name, so a crash before the rename leaves nothing Obsidian lists, and
+    # the finally removes it on any failure
+    tmp = os.path.join(head, f".{tail}.mobrpg-tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        os.chmod(tmp, st.st_mode & 0o7777)
+        os.utime(tmp, (st.st_atime, st.st_mtime))
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def reconcile_relationships(vault, live_by_ref, *, execute):
+    """Stamp each relationship line from its `rel/` suggestion (#1019).
+
+    Accepted fills `event_id` and sets `accepted`; Dismissed sets `dismissed` with
+    the review note; a line whose reified event was never filed in any state reads
+    `unsent`, so `pending` always means "in the GM's queue". Structural relations
+    (Parent/Child/Link/Spouse) carry no `rel/` row of their own and are left alone.
+    A line is left as it is when it cannot be matched firmly: nothing is called
+    unsent while a queue list could not be read, or while the note has some `rel/`
+    row for that predicate (a renamed target). File times and line endings are kept:
+    this is bookkeeping, not an edit. Returns (notes changed, lines changed, unsent)."""
+    vault = os.path.expanduser(vault)
+    complete = getattr(live_by_ref, "complete", True)
+    structural = map_cmd.RELATION_TYPES
+    notes = lines = unsent = 0
+    for path, _txt, nd in iter_linked_notes(vault, map_cmd.MIRROR_FOLDERS,
+                                            with_relationships=True):
+        ext = nd.get("external_ref")
+        if not ext or ":" not in ext:
+            continue
+        ns, notepath = ext.split(":", 1)
+        rels, changed = [], False
+        for r in nd.get("relationships") or []:
+            r2 = dict(r)
+            reinstated = r.get("review_state") == "dismissed"
+            if reinstated or (r.get("review_state") == "pending" and not r.get("event_id")):
+                row, firm = _line_row(live_by_ref, ext, nd["relationships"], r)
+                state = (row or {}).get("state")
+                if state == "accepted":
+                    r2["event_id"] = row.get("element_id") or r.get("event_id")
+                    r2["review_state"] = "accepted"
+                    if reinstated:      # the dismissal was undone: its note is obsolete
+                        r2["review_note"] = ""
+                elif reinstated:
+                    if state == "pending":      # reinstated, not yet decided again
+                        r2["review_state"] = "pending"
+                        r2["review_note"] = ""
+                elif state == "dismissed":
+                    r2["review_state"] = "dismissed"
+                    r2["review_note"] = row.get("review_note") or ""
+                elif (row is None and firm and complete and not r.get("rel_ref")
+                      and r.get("event_type") not in structural):
+                    prefix = f"{ns}:rel/{notepath}/{r.get('predicate')}/"
+                    if not any(k.startswith(prefix) for k in live_by_ref):
+                        r2["review_state"] = "unsent"
+                        unsent += 1
+            if r2 != r:
+                changed = True
+                lines += 1
+            rels.append(r2)
+        if not changed:
+            continue
+        notes += 1
+        newn = dict(nd)
+        newn["relationships"] = rels
+        if execute:
+            st = os.stat(path)
+            with open(path, encoding="utf-8", newline="") as fh:
+                raw = fh.read()
+            _write_keeping_bytes(path, node.write_node(raw, newn), st)
+    return notes, lines, unsent
 
 
 def _vault_file(external_ref, vault):
@@ -222,6 +332,12 @@ def _verify_accepted(world, token, sug, summary):
         summary["determined"] = determined_from_element(element)
 
 
+class _Live(dict):
+    """The review queue by externalRef. `complete` is False when a state's list
+    could not be read, so a missing row is then not proof of anything."""
+    complete = True
+
+
 def _fetch_live(world, token, *, verify=True):
     """Return {external_ref: live_summary} across the Accepted, Dismissed and
     Pending queues (the review-state enum has no Deleted — deletion is detected
@@ -229,18 +345,16 @@ def _fetch_live(world, token, *, verify=True):
     {state, element_id, determined, review_note, event_ids}. With verify, each
     Accepted row's element is fetched to populate `determined` (drift) or flag it
     `deleted`; verify=False skips that pass (accepted/dismissed only)."""
-    live = {}
+    live = _Live()
     # Precedence is iteration order + first-write-wins: a ref that already has an
     # authoritative Accepted outcome is never shadowed by a later Dismissed or
     # (re-submitted) Pending row for the same externalRef.
     for state in ("Accepted", "Dismissed", "Pending"):
         try:
-            data = client._request(
-                "GET", f"/world/{world}/suggestion?reviewState={state}", token=token)
-        except (client.ApiError, ValueError):
+            rows = withdraw._list(world, state, token)      # every page, or an error
+        except (client.ApiError, ValueError, withdraw.QueueReadError):
+            live.complete = False
             continue
-        rows = data if isinstance(data, list) else (
-            data.get("content", []) if isinstance(data, dict) else [])
         for s in rows:
             ext = s.get("externalRef")
             if not ext or ext in live:
@@ -727,6 +841,11 @@ def run(argv: list[str]) -> int:
         # naming each ref.
         print(f"{len(reconciled)} accepted ref(s) RECONCILED — already claimed by "
               f"an existing linked note (rename/relink); no stub created")
+    rel_notes, rel_lines, rel_unsent = reconcile_relationships(
+        args.vault, live_by_ref, execute=args.execute)
+    if rel_lines:
+        print(f"  relationships: {rel_lines} line(s) in {rel_notes} note(s) stamped from their "
+              f"suggestions ({rel_unsent} never filed, now `unsent`)")
     print(f"pull-canon: {updated} node(s) updated"
           + ("" if args.execute else "  [dry-run — no files changed]"))
     return 0
