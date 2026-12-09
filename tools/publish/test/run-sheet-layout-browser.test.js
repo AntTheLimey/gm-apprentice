@@ -467,12 +467,20 @@ describe('the order / panel divider', { skip: browserSkip() }, () => {
       const b2 = await box();
       assert.ok(Math.abs(b2.act - b1.act) <= 6, `the split held over a reload: ${b1.act} -> ${b2.act}`);
       // the arrow keys move it too; a double-click puts it back
-      await page.evaluate('document.querySelector("#fightHost .fsplit").focus()');
-      await page.key('ArrowUp');
-      // the panel redraws after the key: wait for it, or a slow machine reads the old height
-      await page.waitFor(`Math.round(document.querySelector("#fightHost .fview .act").getBoundingClientRect().height) > ${b2.act}`).catch(() => {});
+      // a redraw of the fight view (the reload's late state) can replace the divider and take its focus, so the key is
+      // sent with the divider focused, and sent again (focus put back) if the panel has not grown after a moment
+      const actH = () => page.evaluate('Math.round(document.querySelector("#fightHost .fview .act").getBoundingClientRect().height)');
+      const focusSplit = () => page.evaluate('(() => { const s = document.querySelector("#fightHost .fsplit"); if (s && document.activeElement !== s) s.focus(); return document.activeElement === s; })()');
+      let grew = false;
+      for (let attempt = 0; attempt < 4 && !grew; attempt++) {
+        await page.waitFor('(() => { const s = document.querySelector("#fightHost .fsplit"); if (s) s.focus(); return !!s && document.activeElement === s; })()');
+        await page.key('ArrowUp');
+        // the panel redraws after the key: wait for it, or a slow machine reads the old height
+        grew = await page.waitFor(`Math.round(document.querySelector("#fightHost .fview .act").getBoundingClientRect().height) > ${b2.act}`, 3000).then(() => true, () => false);
+      }
       const b3 = await box();
-      assert.ok(b3.act > b2.act, `ArrowUp: ${b2.act} -> ${b3.act}`);
+      const after = await page.evaluate('new Promise((r) => requestAnimationFrame(() => r({ h: Math.round(document.querySelector("#fightHost .fview .act").getBoundingClientRect().height), focus: String(document.activeElement && (document.activeElement.className || document.activeElement.tagName)) })))');
+      assert.ok(b3.act > b2.act, `ArrowUp: ${b2.act} -> ${b3.act}; a frame later ${after.h}, focus on ${after.focus}, divider refocused: ${await focusSplit()}`);
       await page.mouse('mousePressed', b3.x, b3.y, { clickCount: 2 });
       await page.mouse('mouseReleased', b3.x, b3.y, { clickCount: 2 });
       await page.waitFor('(JSON.parse(localStorage.getItem("stage:layout") || "{}").fight || {}).acth == null');
