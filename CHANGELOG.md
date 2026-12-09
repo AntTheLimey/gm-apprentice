@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.13.5] - 2026-12-09
+
+### Changed
+
+- session-play asks once, as the night starts, "Open the run sheet?"; on a yes it starts the sheet, gives you the link and any warnings, and stops it when you ask. session-prep ends a full prep with "Plan's done. Want to see it on the run sheet?", so you can spot gaps while there's time to fix them (#1039).
+
 ## [1.13.2] - 2026-12-08
 
 Publish tool 1.71.2.
