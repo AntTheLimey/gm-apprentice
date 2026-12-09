@@ -266,9 +266,10 @@ locations: []
 maps: []
 handouts: []               # handout files, as [[file]] links
 backdrop: ""               # the picture behind the scene, a [[file]] link
+no_picture: false          # true: the Stage's "No picture" (no picture shows at all)
 made_at: prep              # prep | table (made during play)
 places: {}                 # a hub scene's per-place package:
-                           # "[[Place]]": {entities, hidden, shown, maps, handouts, backdrop}
+                           # "[[Place]]": {entities, hidden, shown, maps, handouts, backdrop, no_picture}
                            # (keyed by the place note's path, "[[Locations/Quay]]")
                            # (shown: people the scene hides, shown here)
 tags: []

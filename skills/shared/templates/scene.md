@@ -10,8 +10,9 @@ locations: []
 maps: []
 handouts: []             # handout files for this scene, as [[file]] links
 backdrop: ""             # the picture behind the scene, as a [[file]] link
+no_picture: false        # true: the Stage's "No picture" was chosen, so no picture shows, however inherited; a place under places: may carry its own
 made_at: prep            # prep | table (table: made during play)
-places: {}               # a hub scene's per-place package: "[[Place]]": {entities, hidden, shown, maps, handouts, backdrop}
+places: {}               # a hub scene's per-place package: "[[Place]]": {entities, hidden, shown, maps, handouts, backdrop, no_picture}
 tags: []
 ---
 

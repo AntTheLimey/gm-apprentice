@@ -913,7 +913,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     };
     // the scene note's own package (`places` aside), as plain lists
     const packageOf = (nfm) => {
-      const out = { people: [], hidden: [], shown: [], things: [], maps: refs(nfm.maps), handouts: refs(nfm.handouts), backdrop: refs(nfm.backdrop)[0] || '' };
+      // `no_picture` (the Stage's "No picture", #1041): true or false when the GM chose, null when the note says nothing
+      const np = String(nfm.no_picture === undefined || nfm.no_picture === null ? '' : nfm.no_picture).trim().toLowerCase();
+      const out = { people: [], hidden: [], shown: [], things: [], maps: refs(nfm.maps), handouts: refs(nfm.handouts), backdrop: refs(nfm.backdrop)[0] || '', noPicture: np === 'true' ? true : np === 'false' ? false : null };
       for (const p of targets(nfm.entities).map((t) => index.resolve(t)).filter(Boolean)) (isPerson(p) ? out.people.push(personOf(p)) : out.things.push(p));
       // `hidden`: people in the scene the players are not shown (the Stage saves them here)
       for (const p of targets(nfm.hidden).map((t) => index.resolve(t)).filter(Boolean)) {
@@ -992,7 +994,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         const hub = spots.length > 1;
         const whoPeople = (b.who || []).map((w) => personOf(w.note, w.name, w.count || 1));
         for (const one of hub ? spots : [spots[0] || null]) {
-          const block = hub ? packageOf(blockFor(one)) : { people: [], hidden: [], shown: [], things: [], maps: [], handouts: [], backdrop: '' };
+          const block = hub ? packageOf(blockFor(one)) : { people: [], hidden: [], shown: [], things: [], maps: [], handouts: [], backdrop: '', noPicture: null };
+          // the place's own mark wins over the scene's; with a mark on, no picture is inherited from anywhere (#1041)
+          const pictureOff = (block.noPicture !== null ? block.noPicture : base.noPicture) === true;
           const own = hub ? (one.ofBeat ? whoPeople.filter((w) => (one.people || []).includes(w.note)) : (one.people || []).map((p) => personOf(p))) : (one && one.people && one.people.length ? one.people.map((p) => personOf(p)) : whoPeople);
           out.push({
             key: hub ? one.key : b.key,
@@ -1009,7 +1013,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
             things: uniqBy([...base.things, ...block.things], (x) => x),
             maps: uniqBy([...base.maps, ...block.maps], (x) => x),
             handouts: uniqBy([...base.handouts, ...block.handouts, ...(b.handouts || []), ...rows], (x) => x),
-            backdrop: block.backdrop || base.backdrop,
+            backdrop: pictureOff ? '' : block.backdrop || base.backdrop,
+            pictureOff,
             sceneNote: b.sceneNote || null,
             // a scene made at the table and now in the Plan is already a note: the Stage updates it, never makes it again
             // (a hub's places too, when the next Plan spreads it over several: each saves into the note's place block)
@@ -1049,7 +1054,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
           things: pk.things,
           maps: pk.maps,
           handouts: pk.handouts,
-          backdrop: pk.backdrop,
+          backdrop: pk.noPicture === true ? '' : pk.backdrop,
+          pictureOff: pk.noPicture === true,
           sceneNote: n,
           // the scene note read as a Plan beat is (beats.js, foes.js): its prep text, GM notes, Treasure and foes' hoards
           noteBeat: nb ? nb.beat : null,

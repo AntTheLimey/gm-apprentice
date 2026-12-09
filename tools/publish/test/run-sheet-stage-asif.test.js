@@ -13,6 +13,7 @@ const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession, stateFileFor } = require('../lib/run-sheet/sessions');
 const { createPlayersDoor } = require('../lib/run-sheet/players-door');
 const { copyFixture, removeFixture } = require('./helpers/systems-fixture');
+const { makePng } = require('./helpers/make-png');
 
 const PARTY = ['Characters/PCs/Ada Moss.md', 'Characters/PCs/Ben Hart.md'];
 const GATE = 'b-d5e382792a';
@@ -58,7 +59,7 @@ async function runSheet(edit = null) {
 function asIf(model, key, { hidden } = {}) {
   const m = model.scenes.find((x) => x.key === key);
   const out = [{ type: 'sceneSeed', key, made: 'prep', people: m.people.map((p) => p.note).filter(Boolean), hidden: hidden || (m.hidden || []).slice(),
-    things: [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []))], backdrop: m.backdrop || null, ...(m.place ? { place: m.place } : {}) }];
+    things: [...new Set([].concat(m.things || [], m.maps || [], m.handouts || []))], backdrop: m.backdrop || null, ...(m.pictureOff ? { pictureOff: true } : {}), ...(m.place ? { place: m.place } : {}) }];
   for (const x of m.people) if (x.note && x.count > 1) out.push({ type: 'sceneCount', key, note: x.note, n: x.count, made: 'prep' });
   out.push({ type: 'sceneUp', key, made: 'prep', companions: (model.companions || []).map((c) => c.note), ...(m.place ? { place: m.place } : {}) });
   return out;
@@ -67,6 +68,34 @@ function asIf(model, key, { hidden } = {}) {
 const noPics = (v) => JSON.parse(JSON.stringify(v).replace(/\/players\/pic\/[0-9a-f]{20}/g, 'PIC'));
 
 describe('POST /api/stage/asif', () => {
+  // #1041: a scene whose note says no_picture goes up without the place's picture, from a fresh Stage
+  it('a scene whose note says no_picture shows the players no picture; one without the mark shows the place\'s', async () => {
+    const edit = (marked) => (vault) => {
+      fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+      fs.writeFileSync(path.join(vault, '_attachments/gate.png'), makePng(8, 8));
+      fs.writeFileSync(path.join(vault, 'Locations/The Gate.md'), '---\nname: The Gate\ntype: location\nportrait: gate.png\n---\n\n## Overview\n\nThe Gate, in the frost.\n');
+      if (marked) {
+        fs.writeFileSync(path.join(vault, 'Chapters/Chapter 1/Scenes/Quiet Gate.md'), '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nlocations: ["[[The Gate]]"]\nno_picture: true\n---\n\nQuiet.\n');
+      }
+    };
+    const plain = await runSheet(edit(false));
+    const gate = plain.model.scenes.find((x) => x.key === GATE);
+    const shown = (await req(plain.port, 'POST', '/api/stage/asif', { key: GATE, actions: asIf(plain.model, GATE) })).json.view.panels;
+    assert.ok(shown.length && shown[0].backdrop, 'ordinary inheritance: the place\'s picture shows');
+    assert.ok(gate && !gate.pictureOff);
+
+    const t = await runSheet(edit(true));
+    const quiet = t.model.scenes.find((x) => x.sceneNote && /Quiet Gate\.md$/.test(x.sceneNote));
+    assert.ok(quiet && quiet.pictureOff === true, 'the model reads the marker');
+    assert.strictEqual(quiet.place, 'Locations/The Gate.md');
+    const r = await req(t.port, 'POST', '/api/stage/asif', { key: quiet.key, actions: asIf(t.model, quiet.key) });
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(r.json.rejected, []);
+    const panel = r.json.view.panels[r.json.at];
+    assert.ok(panel, 'the scene goes up');
+    assert.ok(!panel.backdrop, `no picture behind it: ${JSON.stringify(panel).slice(0, 200)}`);
+  });
+
   it('equals the players\' real view after the same ▶, and names the scene\'s panel', async () => {
     const t = await runSheet();
     const actions = asIf(t.model, GATE);

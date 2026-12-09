@@ -86,8 +86,11 @@ by reading each note. A scene listed as "already a note, update it"
 "<its place>"` when it says "at its place"), the people
 not marked hidden also in `unhide`, and `--replace-backdrop` when it
 lists a backdrop (the one set at the table wins), or
-`--clear-backdrop` when it says `no picture` (the GM took the picture
-off: the note's backdrop is emptied).
+`--no-picture` when it says `no picture` (the GM took the picture
+off: the note's `no_picture` is set and its backdrop emptied), or
+`--picture-back` when it says `picture back` (the GM put the place's
+picture back: `no_picture` is cleared). Such a line names a prep scene's
+note too, with nothing else to write.
 A scene there with no `place:` that says `a new place` (or whose name
 a `- New place: <name>` line under `Improvised beats` also gives) is a
 typed new scene: offer

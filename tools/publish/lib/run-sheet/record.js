@@ -273,11 +273,26 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   const pkg = (list) => (Array.isArray(list) ? list : [])
     .filter((x) => typeof x === 'string' && x).map((x) => (/\.md$/i.test(x) ? link(x) : one(x)));
   const scenes = state && state.scenes && typeof state.scenes === 'object' && !Array.isArray(state.scenes) ? Object.entries(state.scenes) : [];
-  sec[UNSAVED_SCENES] = bullets(scenes.filter(([, sc]) => sc && typeof sc === 'object' && sc.made === 'table' && (!sc.savedTo || fingerprint(sc) !== sc.savedRev)).map(([key, sc]) => {
+  // #1041: "No picture" is a marker on the scene's note (`no_picture`). The note the model read (`sceneNote`, `pictureOff`) is
+  // what the vault holds; a scene whose picture choice differs from it (a prep scene too, not only one made at the table) is
+  // offered as an update to that note, so wrap-up writes the marker (scene-package --no-picture) or clears it (--picture-back).
+  const noteOf = (key) => (Array.isArray(model && model.scenes) ? model.scenes : []).find((x) => x && x.key === key) || null;
+  const pictureMoved = (key, sc) => { const m = noteOf(key); return Boolean(m && m.sceneNote && Boolean(sc.pictureOff) !== Boolean(m.pictureOff)); };
+  sec[UNSAVED_SCENES] = bullets(scenes.filter(([key, sc]) => sc && typeof sc === 'object' && (sc.made === 'table' ? !sc.savedTo || fingerprint(sc) !== sc.savedRev : pictureMoved(key, sc))).map(([key, sc]) => {
     const hidden = new Set(pkg(sc.hidden));
     const parts = [];
     // a hub's place (`<beat>.spot.<hash>`) saves into the note's block for that place
     const at = key.includes('.spot.') ? ' at its place' : '';
+    const m = noteOf(key);
+    const picture = sc.pictureOff === true ? 'no picture' : m && m.pictureOff ? 'picture back' : '';
+    if (sc.made !== 'table') {
+      // only the picture choice changed: the note already holds everything else
+      const where = typeof (sc.place || m.place) === 'string' && (sc.place || m.place) ? (sc.place || m.place) : '';
+      parts.push(`already a note, update it${at}: ${one(m.sceneNote)}`);
+      if (at && where) parts.push(`place: ${/\.md$/i.test(where) ? link(where) : one(where)}`);
+      parts.push(picture);
+      return `${one(sc.name) || one(m.name) || '(unnamed scene)'}; ${parts.join('; ')}`;
+    }
     if (typeof sc.savedTo === 'string' && sc.savedTo) parts.push(`already a note, update it${at}: ${one(sc.savedTo)}`);
     if (typeof sc.place === 'string' && sc.place) parts.push(`place: ${/\.md$/i.test(sc.place) ? link(sc.place) : one(sc.place)}`);
     // a scene typed by name is a place typed tonight too (final review round 2): said here, so wrap-up offers the Place
@@ -288,8 +303,8 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
     if (pkg(sc.pcs).length) parts.push(`PCs: ${pkg(sc.pcs).join(', ')}`);
     if (pkg(sc.things).length) parts.push(`things: ${pkg(sc.things).join(', ')}`);
     if (typeof sc.backdrop === 'string' && sc.backdrop) parts.push(`backdrop: ${one(sc.backdrop)}`);
-    // "No picture" on a scene already a note: wrap-up empties the note's backdrop (vault_write scene-package --clear-backdrop)
-    if (sc.pictureOff === true && typeof sc.savedTo === 'string' && sc.savedTo) parts.push('no picture');
+    // "No picture" (#1041): wrap-up writes the note's `no_picture` marker (scene-package --no-picture), or clears it (--picture-back)
+    if (picture) parts.push(picture);
     const name = one(sc.name) || '(unnamed scene)';
     return parts.length ? `${name}; ${parts.join('; ')}` : name;
   }));
