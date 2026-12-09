@@ -343,10 +343,15 @@ function buildConnections({ pages, linkMap, backlinks, hubPairs, imageMap, extra
     // A tie marked gm_only (only ever in the GM's frontmatter): the item is the GM's alone when every tie that
     // makes it is, and the lines such a tie wrote are named in `gmLines`, so a view for the GM can mark them.
     const openTies = new WeakSet();   // items some tie the reader sees makes
-    const open = (item) => { openTies.add(item); delete item.gmOnly; return item; };
+    // a tie the reader sees: the item is theirs, and a tone that only a gm_only tie gave it goes (no secret tone in a shown item)
+    const open = (item) => { openTies.add(item); delete item.gmOnly; if (item.gmTone) { item.tone = null; delete item.gmTone; } return item; };
     const note = (item, edge, mine) => {
-      if (item.tone === null) item.tone = toneFamily(edge.tone);
-      if (!edge.gmOnly) open(item); else if (!openTies.has(item)) item.gmOnly = true;
+      if (!edge.gmOnly) open(item);
+      if (item.tone === null && (!edge.gmOnly || !openTies.has(item))) {
+        item.tone = toneFamily(edge.tone);
+        if (edge.gmOnly && item.tone) item.gmTone = true;
+      }
+      if (edge.gmOnly && !openTies.has(item)) item.gmOnly = true;
       if (!edge.line || item.lines.includes(edge.line)) return;
       item.lines.push(edge.line);
       if (edge.gmOnly) (item.gmLines || (item.gmLines = [])).push(edge.line);

@@ -349,16 +349,10 @@
   // (/cx/connections.js, js/connections.js) turns the lists into tabs and the layout once the note is on the page; a
   // link in it is `#note=<path>` and opens that note in the panel (the click handler below).
   const connectionsHTML = (o) => o.connectionsHtml || '';
-  let cxScript = null;
+  // the site's script is loaded once (/cx/connections.js, in stage.html) and draws each section it is asked to
   function drawConnections() {
-    if (cxScript) { cxScript.remove(); cxScript = null; }
-    if (!$('#noteView .cx')) return;
-    // the site's script draws every section.cx on the page when it runs, once: a fresh element runs it again
-    cxScript = document.createElement('script');
-    cxScript.src = `/cx/connections.js?n=${++cxRuns}`;
-    document.body.appendChild(cxScript);
+    if (window.GmConnections && $('#noteView .cx')) window.GmConnections.init();
   }
-  let cxRuns = 0;
   // The static part (the words and the picture) is drawn once per opening; the buttons again at every render.
   // What the right column shows is one chooser's (stage-fight-host.js StageRight: a note, then a fight's cut, then
   // Tonight), so a note opened mid-fight covers the cut and its back button returns to it.

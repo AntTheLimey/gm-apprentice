@@ -209,6 +209,42 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
     });
   }
 
+  // the site's script is loaded once: opening note after note adds no observers or listeners, and lets go of sections that left
+  it('opening several notes in a row leaves the Connections script\'s observers and listeners where they were', async () => {
+    const run = await start({ edit: (v) => {
+      const f = path.join(v, ASH);
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n'));
+    } });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await page.evaluate(`(() => {
+        const c = window.__cx = { mo: 0, ro: 0, roLive: 0, win: 0 };
+        const MO = window.MutationObserver; window.MutationObserver = class extends MO { constructor(f) { super(f); c.mo++; } };
+        const RO = window.ResizeObserver;
+        window.ResizeObserver = class extends RO { constructor(f) { super(f); c.ro++; } observe(e) { if (e.classList && e.classList.contains('cx-app')) { this.__cx = true; c.roLive++; } return super.observe(e); } disconnect() { if (this.__cx) { this.__cx = false; c.roLive--; } return super.disconnect(); } };
+        const add = window.addEventListener.bind(window); window.addEventListener = (...a) => { c.win++; return add(...a); };
+      })()`);
+      const openNote = async (rel, name) => {
+        await tap(page, '#findIn');
+        await page.type(name);
+        await page.waitFor(`!!document.querySelector(${q(`#findRows [data-open=${q(rel)}]`)})`);
+        await tap(page, `#findRows [data-open=${q(rel)}]`);
+        await page.waitFor(`(() => { const p = ${PROBE}; return p.find.open && p.find.open.path === ${q(rel)} && p.find.open.loaded && !!document.querySelector("#noteView .cx.cx-live .cx-app"); })()`);
+      };
+      const LUCAN = 'Characters/NPCs/Lucan Grey.md';
+      await openNote(ASH, 'Brother Ash');
+      const first = await page.evaluate('JSON.stringify(window.__cx)');
+      for (const [rel, name] of [[LUCAN, 'Lucan Grey'], [ASH, 'Brother Ash'], [LUCAN, 'Lucan Grey'], [ASH, 'Brother Ash']]) await openNote(rel, name);
+      const after = JSON.parse(await page.evaluate('JSON.stringify(window.__cx)'));
+      const was = JSON.parse(first);
+      assert.strictEqual(after.mo, was.mo, 'no new MutationObserver');
+      assert.strictEqual(after.win, was.win, 'no new window listener');
+      assert.ok(after.roLive <= 1, `size observers on live sections only: ${JSON.stringify(after)}`);
+      assert.strictEqual(await page.evaluate('document.querySelectorAll("#noteView .cx-app").length'), 1);
+      assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+    });
+  });
+
   it('Read ends with If you run long', async () => {
     const run = await start();
     const cont = run.model.beats.find((b) => b.contingency);
