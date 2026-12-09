@@ -230,3 +230,10 @@ test('a numbered item\'s fence opened at three spaces closes at four', () => {
   const md = ['1. Item', '   ```md', '   ## GM Notes x', '    ```', '', '## GM Notes', 'Dead.'].join('\n');
   assert.deepEqual(t.sections(md, 2).map((x) => x.title).filter(Boolean), ['GM Notes']);
 });
+
+// #999: the shared fence map (fences.js), the page's own reading
+test('a ``` with four spaces of indent after a paragraph is no fence, and a fence in a quote ends with the quote', () => {
+  assert.deepEqual(t.fenceMask(['Para', '', '    ```', '## X']), [false, false, false, false]);
+  assert.deepEqual(t.sections('Para\n\n    ```\n## X\nx\n', 2).map((s) => s.title), ['', 'X']);
+  assert.deepEqual(t.fenceMask(['> ```', '> x', '', '## X']), [true, true, false, false]);
+});

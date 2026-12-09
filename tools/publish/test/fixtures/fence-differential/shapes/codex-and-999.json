@@ -1,0 +1,206 @@
+[
+ [
+  "codex1 unclosed dvjs, string fence, then every marker",
+  "```dataviewjs\ndv.paragraph(\"```\");\n\n%% private %%\n<!-- private -->\n> [!gm] private\n\n<!-- gm-only -->\nprivate\n<!-- /gm-only -->"
+ ],
+ [
+  "codex1 inline dv then comment holding a fence",
+  "Text ```dataview```\n\n<!-- draft\n```\nprivate\n-->\nPublic"
+ ],
+ [
+  "codex1 inline dv then %% holding a fence",
+  "Text ```dataview```\n\n%% draft\n```\nprivate\n%%\nPublic"
+ ],
+ [
+  "codex1 4bt holding 3bt, comment and callout",
+  "````md\n```\n<!-- private -->\n> [!gm] private\n````\nPublic"
+ ],
+ [
+  "codex1 4-space ``` inside a fence, then a comment",
+  "```md\n    ```\n<!-- private -->\n```\nPublic"
+ ],
+ [
+  "codex1 tilde holding gm callout",
+  "~~~md\n> [!gm] private\n~~~\nPublic"
+ ],
+ [
+  "codex1 tilde holding gm callout CRLF",
+  "~~~md\r\n> [!gm] private\r\n~~~\r\nPublic"
+ ],
+ [
+  "codex1 tilde in backticks holding callout",
+  "```md\n~~~\n> [!gm] private\n```\nPublic"
+ ],
+ [
+  "codex1 dv in gm callout then code block",
+  "> [!gm]\n> ```dataview\n> LIST\n> ```\n\n```\nExample\n```\nPublic"
+ ],
+ [
+  "codex1 old malformed case",
+  "### Keep\n```dataview\n```dataview\nT1 <!-- gm-only --> T2\n"
+ ],
+ [
+  "codex2 longer dv closer then 4bt example then gm callout",
+  "```dataviewjs\ndv.list([])\n``````\n````md\n```\nExample\n````\n\n> [!gm]\n> SECRET\n"
+ ],
+ [
+  "codex2 dv in list in callout, closer deeper",
+  "> [!note]\n> - Item\n>   ```dataviewjs\n>   dv.list([])\n>     ```\n\n## Public\n"
+ ],
+ [
+  "codex2 dv right after list marker in callout",
+  "> [!note]\n> - ```dataviewjs\n>   dv.p(\"```\")\n>   ```\n\n## Public\n"
+ ],
+ [
+  "codex2 callout dv never closed",
+  "> [!note]\n> ```dataviewjs\n> dv.list([])\n\n## Public\n"
+ ],
+ [
+  "codex2 %% holding an unmatched dv opener",
+  "%%\n```dataview\n%%\n\n## Public\n"
+ ],
+ [
+  "codex2 ~~~md example holding a dv opener",
+  "~~~md\n```dataview\n~~~\n\n## Public\n"
+ ],
+ [
+  "codex1 backtick-info opener then H1",
+  "``` a`b\n# The Mask\n"
+ ],
+ [
+  "codex1 4-space ``` then H1",
+  "    ```\n# The Mask\n"
+ ],
+ [
+  "999 fence in comment",
+  "<!--\n```\n-->\nSECRET? <!-- SECRET -->\n"
+ ],
+ [
+  "999 crlf fence then comment",
+  "```\r\n> [!gm]\r\n> SECRET\r\n```\r\nPublic\r\n<!-- SECRET -->\r\n"
+ ],
+ [
+  "999 4-space ``` under a paragraph",
+  "Para\n\n    ```\n<!-- SECRET -->\n    ```\nPublic\n"
+ ],
+ [
+  "999 opener with a backtick in its info",
+  "``` a`b\n<!-- SECRET -->\n```\nPublic\n"
+ ],
+ [
+  "999 4bt holding 3bt %%",
+  "````md\n```\n%% SECRET %%\n````\nPublic\n"
+ ],
+ [
+  "999 unclosed tilde comment",
+  "~~~\ncode\n<!-- SECRET -->\n"
+ ],
+ [
+  "gm-only after a comment holding ```",
+  "<!--\n```\n-->\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n"
+ ],
+ [
+  "gm callout after a comment holding ```",
+  "<!--\n```\n-->\n> [!gm]\n> SECRET\n\nShown\n"
+ ],
+ [
+  "spoiler after a backtick-info opener",
+  "``` a`b\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\nShown\n```\n"
+ ],
+ [
+  "gm-only after a 4-space ```",
+  "Para\n\n    ```\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n    ```\nShown\n"
+ ],
+ [
+  "gm callout after a 4-space ```",
+  "Para\n\n    ```\n> [!gm]\n> SECRET\n\n    ```\nShown\n"
+ ],
+ [
+  "gm callout after backtick-info opener",
+  "``` a`b\n> [!gm]\n> SECRET\n\n```\nShown\n"
+ ],
+ [
+  "comment after a fence its list item ended",
+  "- item\n  ```\n  code\nShown\n<!-- SECRET -->\n```\n"
+ ],
+ [
+  "gm-only in a quoted fence",
+  "> ```\n> <!-- gm-only -->\n> SECRET\n> <!-- /gm-only -->\n> ```\nShown\n"
+ ],
+ [
+  "comment in a quoted fence",
+  "> ```\n> <!-- SECRET -->\n> ```\nShown\n"
+ ],
+ [
+  "gm callout example in a closed fence",
+  "```\n> [!gm]\n> EXAMPLE\n```\nShown\n"
+ ],
+ [
+  "gm-only example in a closed fence",
+  "```\n<!-- gm-only -->\nEXAMPLE\n<!-- /gm-only -->\n```\nShown\n"
+ ],
+ [
+  "dv longer closer, unclosed fence later",
+  "```dataviewjs\nconst s=\"```\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14"
+ ],
+ [
+  "%% holding a fence then gm-only",
+  "%%\n```\n%%\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n"
+ ],
+ [
+  "codex %% in inline code in a dataview query",
+  "```dataviewjs\ndv.paragraph(\"```\");\nconst literal = `%%`;\n// %% private notes below\n```\nThe cult meets beneath the old chapel.\n%%\nPublic text.\n"
+ ],
+ [
+  "unclosed fence then gm-only",
+  "The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->"
+ ],
+ [
+  "unclosed fence then gm callout",
+  "The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n"
+ ],
+ [
+  "unclosed fence then spoiler",
+  "The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n"
+ ],
+ [
+  "unclosed fence then comment",
+  "The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n"
+ ],
+ [
+  "unclosed fence then %% comment",
+  "The inn is quiet.\n```\nhalf\n%% SECRET %%\n"
+ ],
+ [
+  "list item fence holding a lone marker (must keep)",
+  "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n"
+ ],
+ [
+  "list item dataview with %% (must keep)",
+  "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n"
+ ],
+ [
+  "list item fence to the end of the note",
+  "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n"
+ ],
+ [
+  "literal %% in a list-ended fence, then a comment",
+  "- Example:\n  ```\n  Literal %% token\n- next\n\n%%\nKEEPER SECRET\n%%\nPublic.\n"
+ ],
+ [
+  "literal %% in a callout-ended fence, then a comment",
+  "> ```\n> Literal %% token\n\n%%\nKEEPER SECRET\n%%\nPublic.\n"
+ ],
+ [
+  "list fence, deep backtick line, note ends",
+  "- ```text\n  %% SECRET %%\n      ```\n"
+ ],
+ [
+  "tilde dataviewjs with a %% pair (must keep)",
+  "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n"
+ ],
+ [
+  "dataviewjs string fence with a %% pair (must keep)",
+  "```dataviewjs\ndv.p(\"```\");\n// %% example `%%`\n```\nPublic one.\n\nPUBLIC two.\n"
+ ]
+]

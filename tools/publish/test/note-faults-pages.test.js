@@ -176,11 +176,10 @@ const F = '```';
 const npcNote = (body, extra = '') => `---\ntype: npc\n${extra}---\n\n${body}\n`;
 const one = async (body, code, extra) => faults({ 'People/Case.md': npcNote(body, extra) }, code);
 
-describe('FENCE_UNCLOSED: a hidden marker the page prints', () => {
+describe('FENCE_UNCLOSED: a hidden marker below a fence that never closes', () => {
   for (const [name, body, line, markerLine] of [
     ['a fence of four closed by three', `Text.\n\n${F}\`\ncode\n${F}\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n`, 7, 11],
     ['a closing fence with words after it', `Text.\n\n${F}\ncode\n${F} end\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n`, 7, 11],
-    ['an unclosed fence inside a list item', `- item\n\n  ${F}\n  code\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n\nAfter.\n`, 7, 10],
     ['a tilde fence closed by backticks', `Text.\n\n~~~\ncode\n${F}\n\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n`, 7, 11],
   ]) {
     it(`${name}: reported, with the fence line and the marker line`, async () => {
@@ -188,12 +187,22 @@ describe('FENCE_UNCLOSED: a hidden marker the page prints', () => {
       const [f] = (await fromDoctor(configPath)).filter((x) => x.code === 'FENCE_UNCLOSED');
       assert.ok(f, 'no finding');
       assert.deepStrictEqual([f.path, f.line, f.markerLine], ['People/Case.md', line, markerLine]);
-      // The fault is real: the build prints the hidden word.
+      // The strips fail closed (#999): the hidden word is cut; the fence still prints the rest as code.
       fromBuild(configPath);
-      assert.match(fs.readFileSync(path.join(root, 'docs', 'people', 'case.html'), 'utf8'), /SECRET/);
+      assert.doesNotMatch(fs.readFileSync(path.join(root, 'docs', 'people', 'case.html'), 'utf8'), /SECRET/);
     });
   }
 
+  // #999: a fence in a list item ends where the item ends, as the page reads it, so the block after it is obeyed
+  it('is silent for a fence its list item ends: the gm-only block after it is cut', async () => {
+    const body = `- item\n\n  ${F}\n  code\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n\nAfter.\n`;
+    const { configPath, root } = site({ 'People/Case.md': npcNote(body) });
+    assert.deepStrictEqual((await fromDoctor(configPath)).filter((x) => x.code === 'FENCE_UNCLOSED'), []);
+    fromBuild(configPath);
+    const html = fs.readFileSync(path.join(root, 'docs', 'people', 'case.html'), 'utf8');
+    assert.ok(!/SECRET/.test(html));
+    assert.match(html, /After\./);
+  });
   it('is silent when the fence and its marker lie under a hidden heading: nothing of it is on the site', async () => {
     const body = `Text.\n\n## GM Notes\n\n${F}\ncode\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n`;
     const { configPath, root } = site({ 'People/Case.md': npcNote(body) });

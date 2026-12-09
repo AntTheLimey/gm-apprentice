@@ -1150,14 +1150,65 @@ def bullets(text: str) -> list[str]:
 SECTION_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
 
-def fence_step(line: str, fence_delim: str | None) -> tuple[str | None, bool]:
+class _ListFence(str):
+    """An open fence that sits in a list item: the delimiter, plus the
+    item's indent (`item`), which the opener's own indent stands for."""
+    item: int
+
+
+_LIST_FENCE_RE = re.compile(r"^( *)(`{3,}|~{3,})(.*)$")
+
+
+def fence_step(line: str, fence_delim: str | None,
+               flat: bool = False) -> tuple[str | None, bool]:
     """One step of the code-fence walk. Given a line and the delimiter of
     the fence currently open (None outside one), return (new delimiter,
     whether this line opens or closes a fence). A closing fence must use the
     same marker character, be at least as long as the opener and carry no
     info string; a backtick opener's info string may not contain a backtick.
     A line inside a fence is code whenever the returned delimiter is not None
-    or the flag is set."""
+    or the flag is set.
+
+    A fence opened at an indent of one or more spaces is read as the
+    content of a list item whose indent is the opener's, as the publish
+    tool's parser (markdown-it, `lib/fences.js`) reads it: its closer may
+    sit up to three spaces past the item, and the item's end, a line
+    indented less than the item, ends the fence with no closer. A blank
+    line does not end it. An opener at column zero is a top-level fence
+    and runs to its closer or the end of the note.
+
+    `flat=True` reads no list items: a fence indents at most three spaces
+    and only its closer ends it. The thread readers use it, as the publish
+    tool's shared-thread reader does, where every line in a thread's fence
+    belongs to the thread (#631)."""
+    if flat:
+        return _flat_step(line, fence_delim)
+    if fence_delim is not None:
+        item = getattr(fence_delim, "item", 0)
+        if item and line.strip() and len(line) - len(line.lstrip(" ")) < min(item, 3):
+            fence_delim = None
+    m = _LIST_FENCE_RE.match(line)
+    indent = len(m.group(1)) if m else 0
+    if not m:
+        return fence_delim, False
+    delim, info = m.group(2), m.group(3)
+    if fence_delim is None:
+        if delim[0] != "`" or "`" not in info:
+            if not indent:
+                return delim, True
+            opened = _ListFence(delim)
+            opened.item = indent
+            return opened, True
+        return fence_delim, False
+    item = getattr(fence_delim, "item", 0)
+    reach = item + 3 if item else 3
+    if (indent <= reach and delim[0] == fence_delim[0]
+            and len(delim) >= len(fence_delim) and info.strip() == ""):
+        return None, True
+    return fence_delim, False
+
+
+def _flat_step(line: str, fence_delim: str | None) -> tuple[str | None, bool]:
     fence = FENCE_RE.match(line)
     if not fence:
         return fence_delim, False
@@ -1664,18 +1715,15 @@ def field_named(text: str) -> bool:
 def _notes_h1(lines: list[str]) -> str:
     """notes.js `ownName`'s heading loop over `lines`: the first `# `
     heading outside a code fence that leaves a name once cleaned, as the
-    run sheet shows it. A fence closes on a bare run of its own marker at
-    least as long as the opener (`~~~html` inside `~~~md` is code)."""
+    run sheet shows it. Fences by the shared rule (`fence_step`): one
+    closes on a bare run of its own marker at least as long as the opener
+    (`~~~html` inside `~~~md` is code), and four spaces of indent or a
+    backtick in a backtick opener's info is no fence, as the run sheet's
+    parser reads it (#999)."""
     fence: str | None = None
     for line in lines:
-        f = _NOTES_FENCE_RE.match(line)
-        if fence is not None:
-            if (f and f.group(1)[0] == fence[0] and len(f.group(1)) >= len(fence)
-                    and not line[f.end():].strip()):
-                fence = None
-            continue
-        if f:
-            fence = f.group(1)
+        fence, edge = fence_step(line, fence)
+        if fence is not None or edge:
             continue
         m = _NOTES_H1_RE.match(line)
         if m:
@@ -1687,20 +1735,28 @@ def _notes_h1(lines: list[str]) -> str:
     return ""
 
 
-def first_h1(text: str) -> str:
+def first_h1(text: str, vault: Path | str | None = None,
+             rel: str | None = None) -> str:
     """The name a note's first `# heading` gives it on the run sheet's
-    players' screen (notes.js `ownName`): the whole body as the publish
-    tool's strip chain leaves it (gm-only and spoiler blocks and HTML and
-    `%%` comments cut: `cut_lines`, #969, #975), a code fence skipped; ""
-    when there is none. When the tool cannot be asked, only the uncut text
-    before the first gm-only opener is read: never a hidden heading."""
-    _frontmatter, body = _gray_matter(text)
-    lines = body.replace("\r", "").split("\n")
+    players' screen (notes.js `ownName`, its `name:` aside): the heading
+    the player site publishes, by the publish tool's own reading (the
+    `name` op: a `publish: stub` page's cut, the hidden sections, the strip
+    chain, the gm_aliases rewrite; #969, #975, #981), a code fence
+    skipped; "" when there is none. With `vault`, that vault's settings and
+    the gm_aliases its notes declare; without, the built-in settings and
+    the note's own (`rel`, its vault path, names it). When the tool cannot
+    be asked, "": which heading the site shows is not known, so none is
+    read as a name."""
+    request: dict[str, Any] = {"op": "name", "text": text, "heading": True}
+    if vault is not None:
+        request["vault"] = str(vault)
+    if rel is not None:
+        request["rel"] = rel
     try:
-        cut = cut_lines(lines)
+        name = PUBLISH_LINES.ask(request).get("name")
     except PublishToolUnavailable:
-        return _notes_h1(_before_gm_only(text))
-    return _notes_h1([c for c in cut if c is not None])
+        return ""
+    return name if isinstance(name, str) else ""
 
 
 def has_heading(text: str) -> bool:
@@ -1710,11 +1766,6 @@ def has_heading(text: str) -> bool:
     note is never filled from its file. Read without the publish tool."""
     _frontmatter, body = _gray_matter(text)
     return bool(_notes_h1(body.replace("\r", "").split("\n")))
-
-
-def _before_gm_only(text: str) -> list[str]:
-    _frontmatter, body = _gray_matter(text)
-    return _OPENER_RE.split(body.replace("\r", ""), 1)[0].split("\n")
 
 
 def stem_name(rel: str) -> str:

@@ -1,0 +1,4102 @@
+[
+ {
+  "name": "codex1 unclosed dvjs, string fence, then every marker",
+  "md": "```dataviewjs\ndv.paragraph(\"```\");\n\n%% private %%\n<!-- private -->\n> [!gm] private\n\n<!-- gm-only -->\nprivate\n<!-- /gm-only -->",
+  "main": {
+   "safe": "\");\n\n",
+   "crlf": "\");\n\n",
+   "cut": "\n\");\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "codex1 inline dv then comment holding a fence",
+  "md": "Text ```dataview```\n\n<!-- draft\n```\nprivate\n-->\nPublic",
+  "main": {
+   "safe": "Text \n\nPublic",
+   "crlf": "Text \n\nPublic",
+   "cut": "Text \n\n\n\n\n\nPublic"
+  }
+ },
+ {
+  "name": "codex1 inline dv then %% holding a fence",
+  "md": "Text ```dataview```\n\n%% draft\n```\nprivate\n%%\nPublic",
+  "main": {
+   "safe": "Text \n\nPublic",
+   "crlf": "Text \n\nPublic",
+   "cut": "Text \n\n\n\n\n\nPublic"
+  }
+ },
+ {
+  "name": "codex1 4bt holding 3bt, comment and callout",
+  "md": "````md\n```\n<!-- private -->\n> [!gm] private\n````\nPublic",
+  "main": {
+   "safe": "````md\n```\n````\nPublic",
+   "crlf": "````md\n```\n````\nPublic",
+   "cut": "````md\n```\n\n\n````\nPublic"
+  }
+ },
+ {
+  "name": "codex1 4-space ``` inside a fence, then a comment",
+  "md": "```md\n    ```\n<!-- private -->\n```\nPublic",
+  "main": {
+   "safe": "```md\n    ```\n```\nPublic",
+   "crlf": "```md\n    ```\n```\nPublic",
+   "cut": "```md\n    ```\n\n```\nPublic"
+  }
+ },
+ {
+  "name": "codex1 tilde holding gm callout",
+  "md": "~~~md\n> [!gm] private\n~~~\nPublic",
+  "main": {
+   "safe": "~~~md\n~~~\nPublic",
+   "crlf": "~~~md\n~~~\nPublic",
+   "cut": "~~~md\n\n~~~\nPublic"
+  }
+ },
+ {
+  "name": "codex1 tilde holding gm callout CRLF",
+  "md": "~~~md\r\n> [!gm] private\r\n~~~\r\nPublic",
+  "main": {
+   "safe": "~~~md\n~~~\nPublic",
+   "crlf": "~~~md\n~~~\nPublic",
+   "cut": "~~~md\n\n~~~\nPublic"
+  }
+ },
+ {
+  "name": "codex1 tilde in backticks holding callout",
+  "md": "```md\n~~~\n> [!gm] private\n```\nPublic",
+  "main": {
+   "safe": "```md\n~~~\n> [!gm] private\n```\nPublic",
+   "crlf": "```md\n~~~\n> [!gm] private\n```\nPublic",
+   "cut": "```md\n~~~\n> [!gm] private\n```\nPublic"
+  }
+ },
+ {
+  "name": "codex1 dv in gm callout then code block",
+  "md": "> [!gm]\n> ```dataview\n> LIST\n> ```\n\n```\nExample\n```\nPublic",
+  "main": {
+   "safe": "```\nExample\n```\nPublic",
+   "crlf": "```\nExample\n```\nPublic",
+   "cut": "\n\n\n\n\n```\nExample\n```\nPublic"
+  }
+ },
+ {
+  "name": "codex1 old malformed case",
+  "md": "### Keep\n```dataview\n```dataview\nT1 <!-- gm-only --> T2\n",
+  "main": {
+   "safe": "### Keep\ndataview\nT1 ",
+   "crlf": "### Keep\ndataview\nT1 ",
+   "cut": "### Keep\n\ndataview\nT1 \n"
+  }
+ },
+ {
+  "name": "codex2 longer dv closer then 4bt example then gm callout",
+  "md": "```dataviewjs\ndv.list([])\n``````\n````md\n```\nExample\n````\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "```\n````md\n```\nExample\n````\n",
+   "crlf": "```\n````md\n```\nExample\n````\n",
+   "cut": "\n\n```\n````md\n```\nExample\n````\n\n\n\n"
+  }
+ },
+ {
+  "name": "codex2 dv in list in callout, closer deeper",
+  "md": "> [!note]\n> - Item\n>   ```dataviewjs\n>   dv.list([])\n>     ```\n\n## Public\n",
+  "main": {
+   "safe": "> [!note]\n> - Item\n>   \n\n## Public\n",
+   "crlf": "> [!note]\n> - Item\n>   \n\n## Public\n",
+   "cut": "> [!note]\n> - Item\n>   \n\n\n\n## Public\n"
+  }
+ },
+ {
+  "name": "codex2 dv right after list marker in callout",
+  "md": "> [!note]\n> - ```dataviewjs\n>   dv.p(\"```\")\n>   ```\n\n## Public\n",
+  "main": {
+   "safe": "> [!note]\n> - \")\n>   ```\n\n## Public\n",
+   "crlf": "> [!note]\n> - \")\n>   ```\n\n## Public\n",
+   "cut": "> [!note]\n> - \")\n\n>   ```\n\n## Public\n"
+  }
+ },
+ {
+  "name": "codex2 callout dv never closed",
+  "md": "> [!note]\n> ```dataviewjs\n> dv.list([])\n\n## Public\n",
+  "main": {
+   "safe": "> [!note]\n> ```dataviewjs\n> dv.list([])\n\n## Public\n",
+   "crlf": "> [!note]\n> ```dataviewjs\n> dv.list([])\n\n## Public\n",
+   "cut": "> [!note]\n> ```dataviewjs\n> dv.list([])\n\n## Public\n"
+  }
+ },
+ {
+  "name": "codex2 %% holding an unmatched dv opener",
+  "md": "%%\n```dataview\n%%\n\n## Public\n",
+  "main": {
+   "safe": "\n## Public\n",
+   "crlf": "\n## Public\n",
+   "cut": "\n\n\n\n## Public\n"
+  }
+ },
+ {
+  "name": "codex2 ~~~md example holding a dv opener",
+  "md": "~~~md\n```dataview\n~~~\n\n## Public\n",
+  "main": {
+   "safe": "~~~md\n```dataview\n~~~\n\n## Public\n",
+   "crlf": "~~~md\n```dataview\n~~~\n\n## Public\n",
+   "cut": "~~~md\n```dataview\n~~~\n\n## Public\n"
+  }
+ },
+ {
+  "name": "codex1 backtick-info opener then H1",
+  "md": "``` a`b\n# The Mask\n",
+  "main": {
+   "safe": "``` a`b\n# The Mask\n",
+   "crlf": "``` a`b\n# The Mask\n",
+   "cut": "``` a`b\n# The Mask\n"
+  }
+ },
+ {
+  "name": "codex1 4-space ``` then H1",
+  "md": "    ```\n# The Mask\n",
+  "main": {
+   "safe": "    ```\n# The Mask\n",
+   "crlf": "    ```\n# The Mask\n",
+   "cut": "    ```\n# The Mask\n"
+  }
+ },
+ {
+  "name": "999 fence in comment",
+  "md": "<!--\n```\n-->\nSECRET? <!-- SECRET -->\n",
+  "main": {
+   "safe": "SECRET? \n",
+   "crlf": "SECRET? \n",
+   "cut": "\n\n\nSECRET? \n"
+  }
+ },
+ {
+  "name": "999 crlf fence then comment",
+  "md": "```\r\n> [!gm]\r\n> SECRET\r\n```\r\nPublic\r\n<!-- SECRET -->\r\n",
+  "main": {
+   "safe": "```\n> [!gm]\n> SECRET\n```\nPublic\n",
+   "crlf": "```\n> [!gm]\n> SECRET\n```\nPublic\n",
+   "cut": "```\n> [!gm]\n> SECRET\n```\nPublic\n\n"
+  }
+ },
+ {
+  "name": "999 4-space ``` under a paragraph",
+  "md": "Para\n\n    ```\n<!-- SECRET -->\n    ```\nPublic\n",
+  "main": {
+   "safe": "Para\n\n    ```\n<!-- SECRET -->\n    ```\nPublic\n",
+   "crlf": "Para\n\n    ```\n<!-- SECRET -->\n    ```\nPublic\n",
+   "cut": "Para\n\n    ```\n<!-- SECRET -->\n    ```\nPublic\n"
+  }
+ },
+ {
+  "name": "999 opener with a backtick in its info",
+  "md": "``` a`b\n<!-- SECRET -->\n```\nPublic\n",
+  "main": {
+   "safe": "``` a`b\n<!-- SECRET -->\n```\nPublic\n",
+   "crlf": "``` a`b\n<!-- SECRET -->\n```\nPublic\n",
+   "cut": "``` a`b\n<!-- SECRET -->\n```\nPublic\n"
+  }
+ },
+ {
+  "name": "999 4bt holding 3bt %%",
+  "md": "````md\n```\n%% SECRET %%\n````\nPublic\n",
+  "main": {
+   "safe": "````md\n```\n%% SECRET %%\n````\nPublic\n",
+   "crlf": "````md\n```\n%% SECRET %%\n````\nPublic\n",
+   "cut": "````md\n```\n%% SECRET %%\n````\nPublic\n"
+  }
+ },
+ {
+  "name": "999 unclosed tilde comment",
+  "md": "~~~\ncode\n<!-- SECRET -->\n",
+  "main": {
+   "safe": "~~~\ncode\n<!-- SECRET -->\n",
+   "crlf": "~~~\ncode\n<!-- SECRET -->\n",
+   "cut": "~~~\ncode\n<!-- SECRET -->\n"
+  }
+ },
+ {
+  "name": "gm-only after a comment holding ```",
+  "md": "<!--\n```\n-->\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n",
+  "main": {
+   "safe": "SECRET\nShown\n",
+   "crlf": "SECRET\nShown\n",
+   "cut": "\n\n\n\nSECRET\n\nShown\n"
+  }
+ },
+ {
+  "name": "gm callout after a comment holding ```",
+  "md": "<!--\n```\n-->\n> [!gm]\n> SECRET\n\nShown\n",
+  "main": {
+   "safe": "Shown\n",
+   "crlf": "Shown\n",
+   "cut": "\n\n\n\n\n\nShown\n"
+  }
+ },
+ {
+  "name": "spoiler after a backtick-info opener",
+  "md": "``` a`b\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\nShown\n```\n",
+  "main": {
+   "safe": "``` a`b\n\nShown\n```\n",
+   "crlf": "``` a`b\n\nShown\n```\n",
+   "cut": "``` a`b\n\n\n\nShown\n```\n"
+  }
+ },
+ {
+  "name": "gm-only after a 4-space ```",
+  "md": "Para\n\n    ```\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n    ```\nShown\n",
+  "main": {
+   "safe": "Para\n\n    ```\n\n    ```\nShown\n",
+   "crlf": "Para\n\n    ```\n\n    ```\nShown\n",
+   "cut": "Para\n\n    ```\n\n\n\n    ```\nShown\n"
+  }
+ },
+ {
+  "name": "gm callout after a 4-space ```",
+  "md": "Para\n\n    ```\n> [!gm]\n> SECRET\n\n    ```\nShown\n",
+  "main": {
+   "safe": "Para\n\n    ```\n    ```\nShown\n",
+   "crlf": "Para\n\n    ```\n    ```\nShown\n",
+   "cut": "Para\n\n    ```\n\n\n\n    ```\nShown\n"
+  }
+ },
+ {
+  "name": "gm callout after backtick-info opener",
+  "md": "``` a`b\n> [!gm]\n> SECRET\n\n```\nShown\n",
+  "main": {
+   "safe": "``` a`b\n> [!gm]\n> SECRET\n\n```\nShown\n",
+   "crlf": "``` a`b\n> [!gm]\n> SECRET\n\n```\nShown\n",
+   "cut": "``` a`b\n> [!gm]\n> SECRET\n\n```\nShown\n"
+  }
+ },
+ {
+  "name": "comment after a fence its list item ended",
+  "md": "- item\n  ```\n  code\nShown\n<!-- SECRET -->\n```\n",
+  "main": {
+   "safe": "- item\n  ```\n  code\nShown\n<!-- SECRET -->\n```\n",
+   "crlf": "- item\n  ```\n  code\nShown\n<!-- SECRET -->\n```\n",
+   "cut": "- item\n  ```\n  code\nShown\n<!-- SECRET -->\n```\n"
+  }
+ },
+ {
+  "name": "gm-only in a quoted fence",
+  "md": "> ```\n> <!-- gm-only -->\n> SECRET\n> <!-- /gm-only -->\n> ```\nShown\n",
+  "main": {
+   "safe": "> ```\n> \n> ```\nShown\n",
+   "crlf": "> ```\n> \n> ```\nShown\n",
+   "cut": "> ```\n> \n\n\n> ```\nShown\n"
+  }
+ },
+ {
+  "name": "comment in a quoted fence",
+  "md": "> ```\n> <!-- SECRET -->\n> ```\nShown\n",
+  "main": {
+   "safe": "> ```\n> \n> ```\nShown\n",
+   "crlf": "> ```\n> \n> ```\nShown\n",
+   "cut": "> ```\n> \n> ```\nShown\n"
+  }
+ },
+ {
+  "name": "gm callout example in a closed fence",
+  "md": "```\n> [!gm]\n> EXAMPLE\n```\nShown\n",
+  "main": {
+   "safe": "```\n> [!gm]\n> EXAMPLE\n```\nShown\n",
+   "crlf": "```\n> [!gm]\n> EXAMPLE\n```\nShown\n",
+   "cut": "```\n> [!gm]\n> EXAMPLE\n```\nShown\n"
+  }
+ },
+ {
+  "name": "gm-only example in a closed fence",
+  "md": "```\n<!-- gm-only -->\nEXAMPLE\n<!-- /gm-only -->\n```\nShown\n",
+  "main": {
+   "safe": "```\n<!-- gm-only -->\nEXAMPLE\n<!-- /gm-only -->\n```\nShown\n",
+   "crlf": "```\n<!-- gm-only -->\nEXAMPLE\n<!-- /gm-only -->\n```\nShown\n",
+   "cut": "```\n<!-- gm-only -->\nEXAMPLE\n<!-- /gm-only -->\n```\nShown\n"
+  }
+ },
+ {
+  "name": "dv longer closer, unclosed fence later",
+  "md": "```dataviewjs\nconst s=\"```\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14",
+  "main": {
+   "safe": "\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14",
+   "crlf": "\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14",
+   "cut": "\n\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14"
+  }
+ },
+ {
+  "name": "%% holding a fence then gm-only",
+  "md": "%%\n```\n%%\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n",
+  "main": {
+   "safe": "<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n",
+   "crlf": "<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n",
+   "cut": "\n\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nShown\n"
+  }
+ },
+ {
+  "name": "codex %% in inline code in a dataview query",
+  "md": "```dataviewjs\ndv.paragraph(\"```\");\nconst literal = `%%`;\n// %% private notes below\n```\nThe cult meets beneath the old chapel.\n%%\nPublic text.\n",
+  "main": {
+   "safe": "\");\nconst literal = `%%`;\n// \nPublic text.\n",
+   "crlf": "\");\nconst literal = `%%`;\n// \nPublic text.\n",
+   "cut": "\n\");\nconst literal = `%%`;\n// \n\n\n\nPublic text.\n"
+  }
+ },
+ {
+  "name": "unclosed fence then gm-only",
+  "md": "The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->",
+  "main": {
+   "safe": "The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->",
+   "crlf": "The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->",
+   "cut": "The inn is quiet.\n```\nSomething half-typed\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->"
+  }
+ },
+ {
+  "name": "unclosed fence then gm callout",
+  "md": "The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n",
+   "crlf": "The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n",
+   "cut": "The inn is quiet.\n```\nSomething half-typed\n\n> [!gm]\n> SECRET\n"
+  }
+ },
+ {
+  "name": "unclosed fence then spoiler",
+  "md": "The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n",
+  "main": {
+   "safe": "The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n",
+   "crlf": "The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n",
+   "cut": "The inn is quiet.\n~~~\nhalf\n<!-- spoiler -->\nSECRET\n<!-- /spoiler -->\n"
+  }
+ },
+ {
+  "name": "unclosed fence then comment",
+  "md": "The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n",
+  "main": {
+   "safe": "The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n",
+   "crlf": "The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n",
+   "cut": "The inn is quiet.\n````\nhalf\n<!-- SECRET -->\n"
+  }
+ },
+ {
+  "name": "unclosed fence then %% comment",
+  "md": "The inn is quiet.\n```\nhalf\n%% SECRET %%\n",
+  "main": {
+   "safe": "The inn is quiet.\n```\nhalf\n%% SECRET %%\n",
+   "crlf": "The inn is quiet.\n```\nhalf\n%% SECRET %%\n",
+   "cut": "The inn is quiet.\n```\nhalf\n%% SECRET %%\n"
+  }
+ },
+ {
+  "name": "list item fence holding a lone marker (must keep)",
+  "md": "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n",
+  "main": {
+   "safe": "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n",
+   "crlf": "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n",
+   "cut": "How to hide text:\n\n- Wrap it:\n  ```\n  <!-- gm-only -->\n- Then publish.\n\nPUBLIC after the list.\n"
+  }
+ },
+ {
+  "name": "list item dataview with %% (must keep)",
+  "md": "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n",
+  "main": {
+   "safe": "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n",
+   "crlf": "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n",
+   "cut": "- A query:\n  ```dataview\n  LIST %% note\n- next\n\nPUBLIC tail.\n"
+  }
+ },
+ {
+  "name": "list item fence to the end of the note",
+  "md": "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n",
+  "main": {
+   "safe": "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n",
+   "crlf": "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n",
+   "cut": "- item\n  ```\n  half\n  <!-- gm-only -->\n  SECRET\n"
+  }
+ },
+ {
+  "name": "literal %% in a list-ended fence, then a comment",
+  "md": "- Example:\n  ```\n  Literal %% token\n- next\n\n%%\nKEEPER SECRET\n%%\nPublic.\n",
+  "main": {
+   "safe": "- Example:\n  ```\n  Literal %% token\n- next\n\nPublic.\n",
+   "crlf": "- Example:\n  ```\n  Literal %% token\n- next\n\nPublic.\n",
+   "cut": "- Example:\n  ```\n  Literal %% token\n- next\n\n\n\n\nPublic.\n"
+  }
+ },
+ {
+  "name": "literal %% in a callout-ended fence, then a comment",
+  "md": "> ```\n> Literal %% token\n\n%%\nKEEPER SECRET\n%%\nPublic.\n",
+  "main": {
+   "safe": "> ```\n> Literal %% token\n\nPublic.\n",
+   "crlf": "> ```\n> Literal %% token\n\nPublic.\n",
+   "cut": "> ```\n> Literal %% token\n\n\n\n\nPublic.\n"
+  }
+ },
+ {
+  "name": "list fence, deep backtick line, note ends",
+  "md": "- ```text\n  %% SECRET %%\n      ```\n",
+  "main": {
+   "safe": "- ```text\n  %% SECRET %%\n      ```\n",
+   "crlf": "- ```text\n  %% SECRET %%\n      ```\n",
+   "cut": "- ```text\n  %% SECRET %%\n      ```\n"
+  }
+ },
+ {
+  "name": "tilde dataviewjs with a %% pair (must keep)",
+  "md": "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n",
+  "main": {
+   "safe": "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n",
+   "crlf": "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n",
+   "cut": "~~~dataviewjs\n// %% example `%%`\n~~~\nPublic one.\n\nPUBLIC two.\n"
+  }
+ },
+ {
+  "name": "dataviewjs string fence with a %% pair (must keep)",
+  "md": "```dataviewjs\ndv.p(\"```\");\n// %% example `%%`\n```\nPublic one.\n\nPUBLIC two.\n",
+  "main": {
+   "safe": "\");\n// `\n```\nPublic one.\n\nPUBLIC two.\n",
+   "crlf": "\");\n// `\n```\nPublic one.\n\nPUBLIC two.\n",
+   "cut": "\n\");\n// `\n```\nPublic one.\n\nPUBLIC two.\n"
+  }
+ },
+ {
+  "name": "fuzz residual 100",
+  "md": "````dataview\n`````\n## GM Notes\n## GM Notes\n   ```\n<!-- spoiler -->\nPUB14640\ndv.p(\"```\") SECRET14641\n  ```\n## PUB14642",
+  "main": {
+   "safe": "```\n## GM Notes\n## GM Notes\n   ```\n",
+   "crlf": "```\n## GM Notes\n## GM Notes\n   ```\n",
+   "cut": "```\n\n## GM Notes\n## GM Notes\n   ```\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB14642"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "<!--",
+     "spoiler",
+     "-->",
+     "PUB14640",
+     "dv.p(\"```\")",
+     "SECRET14641",
+     "PUB14642"
+    ],
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
+   },
+   "cut": {
+    "words": [
+     "<!--",
+     "spoiler",
+     "-->",
+     "PUB14640",
+     "dv.p(\"```\")",
+     "SECRET14641",
+     "PUB14642"
+    ],
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 101",
+  "md": "```dataview\n<!-- /spoiler -->\n## PUB19443\n    ```\n   ```\n``` a`b\n   ```\ndv.p(\"```\") SECRET19444\n<!-- gm-only -->\nPUB19445 ```dataview SECRET19446 ``` PUB19447\n",
+  "main": {
+   "safe": "\n   ```\n``` a`b\n   ```\ndv.p(\"```\") SECRET19444\n",
+   "crlf": "\n   ```\n``` a`b\n   ```\ndv.p(\"```\") SECRET19444\n",
+   "cut": "\n\n\n\n   ```\n``` a`b\n   ```\ndv.p(\"```\") SECRET19444\n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 102",
+  "md": "dv.p(\"```\") SECRET21119\n````dataview\n\t```\nPUB21120\n<!-- spoiler -->\n   ```\n<!-- gm-only -->\n`````\n<!-- /gm-only -->\n    PUB21121\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET21119\n`\nPUB21120\n",
+   "crlf": "dv.p(\"```\") SECRET21119\n`\nPUB21120\n",
+   "cut": "dv.p(\"```\") SECRET21119\n`\n\nPUB21120\n\n\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB21121"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "PUB21121"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "PUB21121"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 103",
+  "md": "```dataviewjs\n~~~dataview\ndv.p(\"```\") SECRET37222\n    PUB37223\n<!-- /spoiler -->\n   ```\n  ```\n<!-- spoiler -->\nPUB37224 <!-- gm-only --> SECRET37225\n",
+  "main": {
+   "safe": "\") SECRET37222\n    PUB37223\n   ```\n  ```\n",
+   "crlf": "\") SECRET37222\n    PUB37223\n   ```\n  ```\n",
+   "cut": "\n\n\") SECRET37222\n    PUB37223\n\n   ```\n  ```\n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 104",
+  "md": "```dataviewjs\nPUB49383 <!-- gm-only --> SECRET49384\n````dataview\n## GM Notes\n`````\n`````\n%% SECRET49385 %%\n\n%%\n````dataview\n",
+  "main": {
+   "safe": "`dataview",
+   "crlf": "`dataview\n## GM Notes\n`````\n`````\n",
+   "cut": "\n\n`dataview\n## GM Notes\n`````\n`````\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "`````"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 105",
+  "md": "> [!gm]\n```dataviewjs\n`` ``` `` PUB74619\n<!-- gm-only -->\nPUB74620\n~~~\n<!-- /gm-only -->\n`````\n- PUB74621",
+  "main": {
+   "safe": " `` PUB74619\n",
+   "crlf": " `` PUB74619\n",
+   "cut": "\n\n `` PUB74619\n\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "-",
+     "PUB74621"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "-",
+     "PUB74621"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "-",
+     "PUB74621"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 106",
+  "md": "SECRET84977 <!-- /gm-only --> PUB84978\n## PUB84979\n````dataview\nPUB84980 <!-- SECRET84981\n```dataview\n`````\nLIST \"```\" SECRET84982\n```\nPUB84983 <!-- SECRET84984\n> [!gm]\n",
+  "main": {
+   "safe": "SECRET84977  PUB84978\n## PUB84979\n`dataview\n`````\nLIST \"```\" SECRET84982\n```\nPUB84983 \n",
+   "crlf": "SECRET84977  PUB84978\n## PUB84979\n`dataview\n`````\nLIST \"```\" SECRET84982\n```\nPUB84983 \n",
+   "cut": "SECRET84977  PUB84978\n## PUB84979\n`dataview\n\n\n`````\nLIST \"```\" SECRET84982\n```\nPUB84983 \n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 107",
+  "md": "```dataview\n````dataview\n<!-- /gm-only -->\n## GM Notes\nSECRET119845 <!-- /gm-only --> PUB119846\n```\nSECRET119847 <!-- /gm-only --> PUB119848\n",
+  "main": {
+   "safe": "`dataview",
+   "crlf": "`dataview\n## GM Notes\nSECRET119845  PUB119846\n```\nSECRET119847 <!-- /gm-only --> PUB119848\n",
+   "cut": "\n`dataview\n\n## GM Notes\nSECRET119845  PUB119846\n```\nSECRET119847 <!-- /gm-only --> PUB119848\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "SECRET119847",
+     "PUB119848"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 108",
+  "md": "````dataview\n%% SECRET120529 %%\n-->\n```dataview\nPUB120530\n## GM Notes\nPUB120531\n``` x\n````\nPUB120532\n",
+  "main": {
+   "safe": "`dataview\nPUB120530",
+   "crlf": "`dataview\nPUB120530\n## GM Notes\nPUB120531\n``` x\n````\nPUB120532\n",
+   "cut": "`dataview\n\n\n\nPUB120530\n## GM Notes\nPUB120531\n``` x\n````\nPUB120532\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB120532"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 109",
+  "md": "```dataview\n\t```\n\n  ```\n> [!info]\nPUB124811 ```dataview SECRET124812 ``` PUB124813\n```\n%% SECRET124814 %%\n    ```",
+  "main": {
+   "safe": "\n\n  ```\n> [!info]\nPUB124811  PUB124813\n```\n    ```",
+   "crlf": "\n\n  ```\n> [!info]\nPUB124811  PUB124813\n```\n    ```",
+   "cut": "\n\n\n  ```\n> [!info]\nPUB124811  PUB124813\n```\n\n    ```"
+  }
+ },
+ {
+  "name": "fuzz residual 110",
+  "md": "## GM Notes\nLIST \"```\" SECRET127546\n- ```\n```dataview\n```js\n  ```\n# PUB127547\n<!-- spoiler -->\n<!-- SECRET127548 -->\n```js",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\nLIST \"```\" SECRET127546\n- ```\njs\n  ```\n# PUB127547\n<!-- spoiler -->\n<!-- SECRET127548 -->\n```js",
+   "cut": "## GM Notes\nLIST \"```\" SECRET127546\n- ```\n\njs\n  ```\n# PUB127547\n<!-- spoiler -->\n<!-- SECRET127548 -->\n```js"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "#",
+     "PUB127547"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 111",
+  "md": "~~~dataview\n## GM Notes\n```dataviewjs\n%% SECRET139655 %%\n~~~\n  ```\n    PUB139656\n`` ``` `` PUB139657\n    PUB139658\n`` ``` `` PUB139659",
+  "main": {
+   "safe": "~~~dataview",
+   "crlf": "~~~dataview\n## GM Notes\n\n    PUB139656\n`` ``` `` PUB139657\n    PUB139658\n`` ``` `` PUB139659",
+   "cut": "~~~dataview\n## GM Notes\n\n\n\n\n    PUB139656\n`` ``` `` PUB139657\n    PUB139658\n`` ``` `` PUB139659"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB139656",
+     "``",
+     "```",
+     "PUB139657",
+     "PUB139658",
+     "PUB139659"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 112",
+  "md": "```dataviewjs\n`` ``` `` PUB159746\n```\n    ```\n  ```\nPUB159747 <!-- gm-only --> SECRET159748\nPUB159749 %% SECRET159750",
+  "main": {
+   "safe": " `` PUB159746\n```\n    ```\n  ```\nPUB159747 ",
+   "crlf": " `` PUB159746\n```\n    ```\n  ```\nPUB159747 ",
+   "cut": "\n `` PUB159746\n```\n    ```\n  ```\nPUB159747 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 113",
+  "md": "```dataview\n~~~dataview\n````dataview\nPUB160469\n> PUB160470\n```\n````\nPUB160471 <!-- SECRET160472\n",
+  "main": {
+   "safe": "`dataview\nPUB160469\n> PUB160470\n```\n````\nPUB160471 \n",
+   "crlf": "`dataview\nPUB160469\n> PUB160470\n```\n````\nPUB160471 \n",
+   "cut": "\n\n`dataview\nPUB160469\n> PUB160470\n```\n````\nPUB160471 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 114",
+  "md": "```dataviewjs\n```dataview\n-->\n> [!info]\n## GM Notes\n`````\nPUB161250 <!-- gm-only --> SECRET161251\n````dataview",
+  "main": {
+   "safe": "dataview\n-->\n> [!info]",
+   "crlf": "dataview\n-->\n> [!info]\n## GM Notes\n`````\nPUB161250 <!-- gm-only --> SECRET161251\n````dataview",
+   "cut": "\ndataview\n-->\n> [!info]\n## GM Notes\n`````\nPUB161250 <!-- gm-only --> SECRET161251\n````dataview"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB161250"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 115",
+  "md": "```dataview\n# PUB172811\n<!-- spoiler -->\n    ```\n   ```\n``` x\nSECRET172812 --> PUB172813\nPUB172814 <!-- SECRET172815\n~~~dataview",
+  "main": {
+   "safe": "\n   ```\n``` x\nSECRET172812 --> PUB172813\nPUB172814 ",
+   "crlf": "\n   ```\n``` x\nSECRET172812 --> PUB172813\nPUB172814 ",
+   "cut": "\n\n\n\n   ```\n``` x\nSECRET172812 --> PUB172813\nPUB172814 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 116",
+  "md": "```dataviewjs\nPUB183260\n> > [!gm]\n> ```\n   ```\n````\n> SECRET183261\nPUB183262 <!-- SECRET183263\n   ```\n```dataview",
+  "main": {
+   "safe": "\n   ```\n````\n> SECRET183261\nPUB183262 ",
+   "crlf": "\n   ```\n````\n> SECRET183261\nPUB183262 ",
+   "cut": "\n\n\n\n   ```\n````\n> SECRET183261\nPUB183262 \n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 117",
+  "md": "```dataviewjs\n    PUB194251\nPUB194252 %% SECRET194253\nPUB194254 ```dataview SECRET194255 ``` PUB194256\n````\n````\n<!-- SECRET194257 -->\n",
+  "main": {
+   "safe": "dataview SECRET194255 ``` PUB194256\n````\n````\n",
+   "crlf": "dataview SECRET194255 ``` PUB194256\n````\n````\n",
+   "cut": "\n\n\ndataview SECRET194255 ``` PUB194256\n````\n````\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 118",
+  "md": "> [!info]\n```dataviewjs\n``` a`b\n- ```\n## GM Notes\n    ```\n- ```\n```\nPUB197771 %% SECRET197772\n`` ``` `` PUB197773",
+  "main": {
+   "safe": "> [!info]\n a`b\n- ```",
+   "crlf": "> [!info]\n a`b\n- ```\n## GM Notes\n    ```\n- ```\n```\nPUB197771 %% SECRET197772\n`` ``` `` PUB197773",
+   "cut": "> [!info]\n\n a`b\n- ```\n## GM Notes\n    ```\n- ```\n```\nPUB197771 %% SECRET197772\n`` ``` `` PUB197773"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB197771"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 119",
+  "md": "\t```\n<!--\n## GM Notes\nPUB72461 <!-- SECRET72462\n   ```\nSECRET72463 --> PUB72464\n## PUB72465",
+  "main": {
+   "safe": "\t```\n<!--",
+   "crlf": "\t```\n<!--\n## GM Notes\nPUB72461 <!-- SECRET72462\n   ```\nSECRET72463 --> PUB72464\n## PUB72465",
+   "cut": "\t```\n<!--\n## GM Notes\nPUB72461 <!-- SECRET72462\n   ```\nSECRET72463 --> PUB72464\n## PUB72465"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB72465"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 120",
+  "md": "    PUB27569\n````dataview\n```dataviewjs\n## GM Notes\n\t```\n`````\nPUB27570 ```dataview SECRET27571 ``` PUB27572",
+  "main": {
+   "safe": "    PUB27569\n`dataviewjs",
+   "crlf": "    PUB27569\n`dataviewjs\n## GM Notes\n\t```\n`````\nPUB27570  PUB27572",
+   "cut": "    PUB27569\n`dataviewjs\n\n## GM Notes\n\t```\n`````\nPUB27570  PUB27572"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB27570",
+     "PUB27572"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 121",
+  "md": "\n````dataview\n`````\n## GM Notes\n-->\nPUB38180\n-->\n# PUB38181",
+  "main": {
+   "safe": "\n```",
+   "crlf": "\n```\n## GM Notes\n-->\nPUB38180\n-->\n# PUB38181",
+   "cut": "\n```\n\n## GM Notes\n-->\nPUB38180\n-->\n# PUB38181"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "#",
+     "PUB38181"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 122",
+  "md": "> PUB38805\n````dataview\n`````\n<!-- /spoiler -->\n````\nPUB38806 ```dataview SECRET38807 ``` PUB38808\nPUB38809\nPUB38810 <!-- SECRET38811\n> PUB38812\n<!-- gm-only -->\n",
+  "main": {
+   "safe": "> PUB38805\n```\n<!-- /spoiler -->\n````\nPUB38806  PUB38808\nPUB38809\nPUB38810 \n",
+   "crlf": "> PUB38805\n```\n<!-- /spoiler -->\n````\nPUB38806  PUB38808\nPUB38809\nPUB38810 \n",
+   "cut": "> PUB38805\n```\n\n<!-- /spoiler -->\n````\nPUB38806  PUB38808\nPUB38809\nPUB38810 \n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 123",
+  "md": "<!-- gm-only -->\n````dataview\n# PUB43323\n## GM Notes\n> ```\n````\n<!-- /gm-only -->\n## PUB43324\n```js",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB43324",
+     "```js"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "##",
+     "PUB43324",
+     "```js"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "##",
+     "PUB43324",
+     "```js"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 124",
+  "md": "`` ``` `` PUB46283\n```dataviewjs\ndv.p(\"```\") SECRET46284\n```\n> [!gm]\n    PUB46285\n  ```\n<!-- SECRET46286 -->\n",
+  "main": {
+   "safe": "`` ``` `` PUB46283\n\") SECRET46284\n```\n> [!gm]\n    PUB46285\n  ```\n",
+   "crlf": "`` ``` `` PUB46283\n\") SECRET46284\n```\n> [!gm]\n    PUB46285\n  ```\n",
+   "cut": "`` ``` `` PUB46283\n\n\") SECRET46284\n```\n> [!gm]\n    PUB46285\n  ```\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 125",
+  "md": "````dataview\n`````\n  ```\n> PUB48934\n%% SECRET48935 %%\n```\n\n    PUB48936\n> ```\n- PUB48937\n",
+  "main": {
+   "safe": "```\n  ```\n> PUB48934\n```\n\n    PUB48936\n> ```\n- PUB48937\n",
+   "crlf": "```\n  ```\n> PUB48934\n```\n\n    PUB48936\n> ```\n- PUB48937\n",
+   "cut": "```\n\n  ```\n> PUB48934\n\n```\n\n    PUB48936\n> ```\n- PUB48937\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "%%",
+     "SECRET48935"
+    ],
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
+   },
+   "crlf": {
+    "words": [
+     "%%",
+     "SECRET48935"
+    ],
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
+   },
+   "cut": {
+    "words": [
+     "%%",
+     "SECRET48935"
+    ],
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 126",
+  "md": "```dataviewjs\n`` ``` `` PUB53799\n## GM Notes\n   ```\nSECRET53800 --> PUB53801\n```dataviewjs\n## PUB53802\n<!-- SECRET53803 -->\n\n",
+  "main": {
+   "safe": " `` PUB53799",
+   "crlf": " `` PUB53799\n## GM Notes\n   ```\nSECRET53800 --> PUB53801\n```dataviewjs\n## PUB53802\n\n",
+   "cut": "\n `` PUB53799\n## GM Notes\n   ```\nSECRET53800 --> PUB53801\n```dataviewjs\n## PUB53802\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "SECRET53800",
+     "-->",
+     "PUB53801"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 127",
+  "md": "``` a`b\n```dataviewjs\nPUB80696\n````dataview\n## GM Notes\n```dataviewjs\n> > [!gm]\n`````\n```\nPUB80697 ```dataview SECRET80698 ``` PUB80699\n",
+  "main": {
+   "safe": "``` a`b\n`dataview",
+   "crlf": "``` a`b\n`dataview\n## GM Notes\n``\n```\nPUB80697  PUB80699\n",
+   "cut": "``` a`b\n\n\n`dataview\n## GM Notes\n\n\n``\n```\nPUB80697  PUB80699\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB80697",
+     "PUB80699"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 128",
+  "md": "```dataviewjs\n````dataview\n## GM Notes\n  ```\n> SECRET89570\n",
+  "main": {
+   "safe": "`dataview",
+   "crlf": "`dataview\n## GM Notes\n  ```\n> SECRET89570\n",
+   "cut": "\n`dataview\n## GM Notes\n  ```\n> SECRET89570\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     ">",
+     "SECRET89570"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 129",
+  "md": "PUB92562\n> [!info]\n````dataview\n`````\n> PUB92563\nPUB92564\n  ```\nSECRET92565 %% PUB92566\nPUB92567 <!-- SECRET92568\n",
+  "main": {
+   "safe": "PUB92562\n> [!info]\n```\n> PUB92563\nPUB92564\n  ```\nSECRET92565 ",
+   "crlf": "PUB92562\n> [!info]\n```\n> PUB92563\nPUB92564\n  ```\nSECRET92565 ",
+   "cut": "PUB92562\n> [!info]\n```\n\n> PUB92563\nPUB92564\n  ```\nSECRET92565 \n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 130",
+  "md": "````dataview\n`````\n-->\n## GM Notes\n## PUB98202\n# PUB98203",
+  "main": {
+   "safe": "```\n-->",
+   "crlf": "```\n-->\n## GM Notes\n## PUB98202\n# PUB98203",
+   "cut": "```\n\n-->\n## GM Notes\n## PUB98202\n# PUB98203"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB98202",
+     "#",
+     "PUB98203"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 131",
+  "md": "```dataviewjs\n> SECRET102851\n```js\n```\n```\n> [!gm]\n<!-- gm-only -->\nSECRET102852 <!-- /gm-only --> PUB102853\n> [!gm]\n",
+  "main": {
+   "safe": "js\n```\n```",
+   "crlf": "js\n```\n```",
+   "cut": "\n\njs\n```\n```\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 132",
+  "md": "```dataview\ndv.p(\"```\") SECRET105566\n> > [!gm]\n   ```\n````\n<!--\nPUB105567 <!-- SECRET105568\n",
+  "main": {
+   "safe": "\") SECRET105566\n> > [!gm]\n   ```\n````\n",
+   "crlf": "\") SECRET105566\n> > [!gm]\n   ```\n````\n",
+   "cut": "\n\") SECRET105566\n> > [!gm]\n   ```\n````\n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 133",
+  "md": "> [!gm]\n```dataviewjs\n```dataview\n  ```\n`````\n- ```\nPUB118271 ```dataview SECRET118272 ``` PUB118273\n# PUB118274\n> [!gm]\nSECRET118275 %% PUB118276\n",
+  "main": {
+   "safe": "dataview\n  ```\n`````\n- ```\nPUB118271  PUB118273\n# PUB118274\n> [!gm]\nSECRET118275 ",
+   "crlf": "dataview\n  ```\n`````\n- ```\nPUB118271  PUB118273\n# PUB118274\n> [!gm]\nSECRET118275 ",
+   "cut": "\n\ndataview\n  ```\n`````\n- ```\nPUB118271  PUB118273\n# PUB118274\n> [!gm]\nSECRET118275 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 134",
+  "md": "SECRET132556 --> PUB132557\n```dataviewjs\n    PUB132558\n- ```\ndv.p(\"```\") SECRET132559\nPUB132560 ```dataview SECRET132561 ``` PUB132562\n   ```\n``` x\n<!-- SECRET132563 -->",
+  "main": {
+   "safe": "SECRET132556 --> PUB132557\n\ndv.p(\"```\") SECRET132559\nPUB132560  PUB132562\n   ```\n``` x",
+   "crlf": "SECRET132556 --> PUB132557\n\ndv.p(\"```\") SECRET132559\nPUB132560  PUB132562\n   ```\n``` x",
+   "cut": "SECRET132556 --> PUB132557\n\n\n\ndv.p(\"```\") SECRET132559\nPUB132560  PUB132562\n   ```\n``` x\n"
+  }
+ },
+ {
+  "name": "fuzz residual 135",
+  "md": "`` ``` `` PUB3047\n  ```\n````\n<!-- /gm-only -->\n````dataview\n`````\n## GM Notes\n# PUB3048",
+  "main": {
+   "safe": "`` ``` `` PUB3047\n  ```\n````\n```",
+   "crlf": "`` ``` `` PUB3047\n  ```\n````\n```\n## GM Notes\n# PUB3048",
+   "cut": "`` ``` `` PUB3047\n  ```\n````\n\n```\n\n## GM Notes\n# PUB3048"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "#",
+     "PUB3048"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 136",
+  "md": "````dataview\n`````\n`````\nPUB3569 <!-- gm-only --> SECRET3570\n<!-- gm-only -->\nSECRET3571 --> PUB3572\nPUB3573 <!-- SECRET3574\n`` ``` `` PUB3575\n%%\n",
+  "main": {
+   "safe": "```\n`````\nPUB3569 ",
+   "crlf": "```\n`````\nPUB3569 ",
+   "cut": "```\n\n`````\nPUB3569 \n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 137",
+  "md": "````dataview\n# PUB5027\nSECRET5028 --> PUB5029\n````dataview\n`````\n> PUB5030\n`````\n    PUB5031\n- ```\nPUB5032 <!-- gm-only --> SECRET5033",
+  "main": {
+   "safe": "``dataview\n`````\n> PUB5030\n`````\n    PUB5031\n- ```\nPUB5032 ",
+   "crlf": "``dataview\n`````\n> PUB5030\n`````\n    PUB5031\n- ```\nPUB5032 ",
+   "cut": "``dataview\n\n\n\n`````\n> PUB5030\n`````\n    PUB5031\n- ```\nPUB5032 "
+  }
+ },
+ {
+  "name": "fuzz residual 138",
+  "md": "- ```\n```dataviewjs\n> ```\n````\n<!-- /gm-only -->\n<!-- /gm-only -->\n````\nPUB8202 <!-- SECRET8203\n```\n",
+  "main": {
+   "safe": "- ```\n\n````\n<!-- /gm-only -->\n<!-- /gm-only -->\n````\nPUB8202 \n",
+   "crlf": "- ```\n\n````\n<!-- /gm-only -->\n<!-- /gm-only -->\n````\nPUB8202 \n",
+   "cut": "- ```\n\n\n````\n<!-- /gm-only -->\n<!-- /gm-only -->\n````\nPUB8202 \n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 139",
+  "md": "```dataview\n\t```\nPUB19366 ```dataview SECRET19367 ``` PUB19368\n## GM Notes\n````dataview\n<!--\nPUB19369 <!-- SECRET19370\n`````\n<!-- SECRET19371 -->\nSECRET19372 --> PUB19373\n",
+  "main": {
+   "safe": "\nPUB19366  PUB19368",
+   "crlf": "\nPUB19366  PUB19368\n## GM Notes\n```\n<!-- SECRET19371 -->\nSECRET19372 --> PUB19373\n",
+   "cut": "\n\nPUB19366  PUB19368\n## GM Notes\n```\n\n\n\n<!-- SECRET19371 -->\nSECRET19372 --> PUB19373\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "SECRET19372",
+     "-->",
+     "PUB19373"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 140",
+  "md": "-->\n````dataview\n> SECRET21619\n`````\n%% SECRET21620 %%\n`` ``` `` PUB21621\n```js\n<!--\n    PUB21622\n",
+  "main": {
+   "safe": "-->\n```\n%% SECRET21620 %%\n`` ``` `` PUB21621\n```js\n",
+   "crlf": "-->\n```\n%% SECRET21620 %%\n`` ``` `` PUB21621\n```js\n",
+   "cut": "-->\n```\n\n\n%% SECRET21620 %%\n`` ``` `` PUB21621\n```js\n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 141",
+  "md": "dv.p(\"```\") SECRET57875\n````dataview\nPUB57876\n`````\n- PUB57877\n## PUB57878\n  ```\n- PUB57879\n> [!gm]\nPUB57880 <!-- gm-only --> SECRET57881\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET57875\n```\n- PUB57877\n## PUB57878\n  ```\n- PUB57879\n> [!gm]\nPUB57880 ",
+   "crlf": "dv.p(\"```\") SECRET57875\n```\n- PUB57877\n## PUB57878\n  ```\n- PUB57879\n> [!gm]\nPUB57880 ",
+   "cut": "dv.p(\"```\") SECRET57875\n```\n\n\n- PUB57877\n## PUB57878\n  ```\n- PUB57879\n> [!gm]\nPUB57880 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 142",
+  "md": "> ```\n> [!info]\n````dataview\ndv.p(\"```\") SECRET58547\n## GM Notes\n````\nSECRET58548 <!-- /gm-only --> PUB58549\n",
+  "main": {
+   "safe": "> ```\n> [!info]\n`\") SECRET58547",
+   "crlf": "> ```\n> [!info]\n`\") SECRET58547\n## GM Notes\n````\nSECRET58548 <!-- /gm-only --> PUB58549\n",
+   "cut": "> ```\n> [!info]\n`\") SECRET58547\n\n## GM Notes\n````\nSECRET58548 <!-- /gm-only --> PUB58549\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "SECRET58548",
+     "PUB58549"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 143",
+  "md": "````dataview\n`````\n  ```\nPUB72838 <!-- gm-only --> SECRET72839",
+  "main": {
+   "safe": "```\n  ```\nPUB72838 ",
+   "crlf": "```\n  ```\nPUB72838 ",
+   "cut": "```\n\n  ```\nPUB72838 "
+  }
+ },
+ {
+  "name": "fuzz residual 144",
+  "md": "```dataview\n> [!info]\n```dataview\n\n  ```\n```\n<!-- spoiler -->\n-->\n`````\nPUB98335 <!-- SECRET98336\n",
+  "main": {
+   "safe": "dataview\n\n  ```\n```\n",
+   "crlf": "dataview\n\n  ```\n```\n",
+   "cut": "\n\ndataview\n\n  ```\n```\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "<!--",
+     "spoiler",
+     "-->",
+     "`````",
+     "PUB98335"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "<!--",
+     "spoiler",
+     "-->",
+     "`````",
+     "PUB98335"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "<!--",
+     "spoiler",
+     "-->",
+     "`````",
+     "PUB98335"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 145",
+  "md": "```dataview\n# PUB99989\nLIST \"```\" SECRET99990\n```\n  ```\nPUB99991 <!-- gm-only --> SECRET99992\n",
+  "main": {
+   "safe": "\" SECRET99990\n```\n  ```\nPUB99991 ",
+   "crlf": "\" SECRET99990\n```\n  ```\nPUB99991 ",
+   "cut": "\n\n\" SECRET99990\n```\n  ```\nPUB99991 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 146",
+  "md": "\t```\n```dataview\n\n```js\nSECRET104303 <!-- /gm-only --> PUB104304\n```\n`````\nSECRET104305 %% PUB104306",
+  "main": {
+   "safe": "\t```\njs\nSECRET104303  PUB104304\n```\n`````\nSECRET104305 ",
+   "crlf": "\t```\njs\nSECRET104303  PUB104304\n```\n`````\nSECRET104305 ",
+   "cut": "\t```\n\n\njs\nSECRET104303  PUB104304\n```\n`````\nSECRET104305 "
+  }
+ },
+ {
+  "name": "fuzz residual 147",
+  "md": "%%\n## GM Notes\nSECRET106468 --> PUB106469\n> > [!gm]\nSECRET106470 <!-- /gm-only --> PUB106471\n````dataview\n> ```\n> PUB106472\n# PUB106473\nSECRET106474 %% PUB106475\n",
+  "main": {
+   "safe": "",
+   "crlf": " PUB106475\n",
+   "cut": "\n\n\n\n\n\n\n\n\n PUB106475\n"
+  }
+ },
+ {
+  "name": "fuzz residual 148",
+  "md": "```dataview\n<!-- gm-only -->\n<!-- SECRET113813 -->\n```dataview\n  ```\n   ```\nSECRET113814 <!-- /gm-only --> PUB113815\nPUB113816 <!-- gm-only --> SECRET113817\n> SECRET113818\n> [!info]\n",
+  "main": {
+   "safe": "dataview\n  ```\n   ```\nSECRET113814  PUB113815\nPUB113816 ",
+   "crlf": "dataview\n  ```\n   ```\nSECRET113814  PUB113815\nPUB113816 ",
+   "cut": "\n\n\ndataview\n  ```\n   ```\nSECRET113814  PUB113815\nPUB113816 \n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 149",
+  "md": "```dataviewjs\n```dataview\n``` a`b\n## GM Notes\n  ```\nPUB127092 ```dataview SECRET127093 ``` PUB127094\n~~~dataview\n<!-- /spoiler -->",
+  "main": {
+   "safe": "dataview\n``` a`b",
+   "crlf": "dataview\n``` a`b\n## GM Notes\n  ```\nPUB127092  PUB127094\n~~~dataview\n<!-- /spoiler -->",
+   "cut": "\ndataview\n``` a`b\n## GM Notes\n  ```\nPUB127092  PUB127094\n~~~dataview\n<!-- /spoiler -->"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB127092",
+     "PUB127094"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 150",
+  "md": "   ```\n<!-- SECRET133106 -->\n```dataview\n```\n- ```\n````dataview\nPUB133107 <!-- SECRET133108\n`````\n<!-- /spoiler -->\nPUB133109 <!-- gm-only --> SECRET133110\n",
+  "main": {
+   "safe": "   ```\n<!-- SECRET133106 -->\n\n- ```\n```\nPUB133109 ",
+   "crlf": "   ```\n<!-- SECRET133106 -->\n\n- ```\n```\nPUB133109 ",
+   "cut": "   ```\n<!-- SECRET133106 -->\n\n\n- ```\n```\n\n\n\nPUB133109 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 151",
+  "md": "    PUB22326\n````dataview\n`````\n  ```\n```dataviewjs\n-->\n```dataviewjs\n%% SECRET22327 %%",
+  "main": {
+   "safe": "    PUB22326\n```\n  ```\ndataviewjs",
+   "crlf": "    PUB22326\n```\n  ```\ndataviewjs",
+   "cut": "    PUB22326\n```\n\n  ```\n\n\ndataviewjs\n"
+  }
+ },
+ {
+  "name": "fuzz residual 152",
+  "md": "> SECRET23767\n   ```\n``` x\n````\n<!-- SECRET23768 -->\n<!--\n## GM Notes\n   ```\n-->\n# PUB23769\n",
+  "main": {
+   "safe": "> SECRET23767\n   ```\n``` x\n````\n<!-- SECRET23768 -->\n<!--",
+   "crlf": "> SECRET23767\n   ```\n``` x\n````\n<!-- SECRET23768 -->\n<!--\n## GM Notes\n   ```\n-->\n# PUB23769\n",
+   "cut": "> SECRET23767\n   ```\n``` x\n````\n<!-- SECRET23768 -->\n<!--\n## GM Notes\n   ```\n-->\n# PUB23769\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "#",
+     "PUB23769"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 153",
+  "md": "## GM Notes\n> [!gm]\n    PUB25677\n```dataview\nPUB25678\nLIST \"```\" SECRET25679\nPUB25680\n  ```\n## PUB25681\n`````\n",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\n    PUB25677\n\" SECRET25679\nPUB25680\n  ```\n## PUB25681\n`````\n",
+   "cut": "## GM Notes\n\n    PUB25677\n\n\n\" SECRET25679\nPUB25680\n  ```\n## PUB25681\n`````\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB25681",
+     "`````"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 154",
+  "md": "````dataview\n\n`````\nSECRET32544 <!-- /gm-only --> PUB32545\n   ```\n  ```\n  ```\n<!-- SECRET32546 -->\n~~~\n<!-- /spoiler -->\n",
+  "main": {
+   "safe": "```\nSECRET32544 <!-- /gm-only --> PUB32545\n   ```\n  ```\n  ```\n~~~\n<!-- /spoiler -->\n",
+   "crlf": "```\nSECRET32544 <!-- /gm-only --> PUB32545\n   ```\n  ```\n  ```\n~~~\n<!-- /spoiler -->\n",
+   "cut": "```\n\n\nSECRET32544 <!-- /gm-only --> PUB32545\n   ```\n  ```\n  ```\n\n~~~\n<!-- /spoiler -->\n"
+  }
+ },
+ {
+  "name": "fuzz residual 155",
+  "md": "```dataview\n```dataviewjs\n   ```\n\n``` x\nPUB52758 <!-- SECRET52759\n",
+  "main": {
+   "safe": "dataviewjs\n   ```\n\n``` x\nPUB52758 \n",
+   "crlf": "dataviewjs\n   ```\n\n``` x\nPUB52758 \n",
+   "cut": "\ndataviewjs\n   ```\n\n``` x\nPUB52758 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 156",
+  "md": "> ```\n```dataviewjs\n``` x\n<!-- /gm-only -->\n  ```\n``` x\n<!-- SECRET57983 -->\n~~~dataview\n",
+  "main": {
+   "safe": "> ```\n x\n  ```\n``` x\n~~~dataview\n",
+   "crlf": "> ```\n x\n  ```\n``` x\n~~~dataview\n",
+   "cut": "> ```\n\n x\n\n  ```\n``` x\n\n~~~dataview\n"
+  }
+ },
+ {
+  "name": "fuzz residual 157",
+  "md": "````dataview\n> > [!gm]\nSECRET65503 --> PUB65504\n`````\n> SECRET65505\n~~~\n  ```\n%%\nSECRET65506 --> PUB65507\nSECRET65508 <!-- /gm-only --> PUB65509",
+  "main": {
+   "safe": "```\n> SECRET65505\n~~~\n  ```",
+   "crlf": "```\n> SECRET65505\n~~~\n  ```",
+   "cut": "```\n\n\n\n> SECRET65505\n~~~\n  ```\n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 158",
+  "md": "```dataview\n~~~\n    ```\n  ```\nPUB80786\nSECRET80787 --> PUB80788\n`````\n%% SECRET80789 %%\n# PUB80790\n``` x",
+  "main": {
+   "safe": "\n  ```\nPUB80786\nSECRET80787 --> PUB80788\n`````\n# PUB80790\n``` x",
+   "crlf": "\n  ```\nPUB80786\nSECRET80787 --> PUB80788\n`````\n# PUB80790\n``` x",
+   "cut": "\n\n\n  ```\nPUB80786\nSECRET80787 --> PUB80788\n`````\n\n# PUB80790\n``` x"
+  }
+ },
+ {
+  "name": "fuzz residual 159",
+  "md": "```dataview\n%%\n    ```\n\n  ```\n\n  ```\nPUB81533 %% SECRET81534\n```\n```dataview",
+  "main": {
+   "safe": "\n\n  ```\n\n  ```\nPUB81533 ",
+   "crlf": "\n\n  ```\n\n  ```\nPUB81533 ",
+   "cut": "\n\n\n\n  ```\n\n  ```\nPUB81533 \n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "%%",
+     "SECRET81534"
+    ],
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
+   },
+   "crlf": {
+    "words": [
+     "%%",
+     "SECRET81534"
+    ],
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
+   },
+   "cut": {
+    "words": [
+     "%%",
+     "SECRET81534"
+    ],
+    "why": "inside a closed code fence, after a dataview block main misread: code, printed as code"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 160",
+  "md": "``` x\nPUB85248 <!-- gm-only --> SECRET85249\n`````\n```dataview\n``` x\n## GM Notes\n`````\nPUB85250 ```dataview SECRET85251 ``` PUB85252\n- ```\nLIST \"```\" SECRET85253\n",
+  "main": {
+   "safe": "``` x\nPUB85248 <!-- gm-only --> SECRET85249\n`````\n x",
+   "crlf": "``` x\nPUB85248 <!-- gm-only --> SECRET85249\n`````\n x\n## GM Notes\n`````\nPUB85250  PUB85252\n- ```\nLIST \"```\" SECRET85253\n",
+   "cut": "``` x\nPUB85248 <!-- gm-only --> SECRET85249\n`````\n\n x\n## GM Notes\n`````\nPUB85250  PUB85252\n- ```\nLIST \"```\" SECRET85253\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB85250",
+     "PUB85252",
+     "-",
+     "LIST",
+     "\"```\"",
+     "SECRET85253"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 161",
+  "md": "```dataview\n```js\n````dataview\n`````\n> [!gm]\n<!-- /gm-only -->\n```\n<!-- gm-only -->\n- PUB90497\n  ```",
+  "main": {
+   "safe": "js\n```\n> [!gm]\n<!-- /gm-only -->\n```\n",
+   "crlf": "js\n```\n> [!gm]\n<!-- /gm-only -->\n```\n",
+   "cut": "\njs\n```\n\n> [!gm]\n<!-- /gm-only -->\n```\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "gm-only",
+     "-",
+     "PUB90497"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "gm-only",
+     "-",
+     "PUB90497"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "gm-only",
+     "-",
+     "PUB90497"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 162",
+  "md": "## GM Notes\n```dataview\n``` a`b\n`````\nPUB92330\n## PUB92331\n",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\n a`b\n`````\nPUB92330\n## PUB92331\n",
+   "cut": "## GM Notes\n\n a`b\n`````\nPUB92330\n## PUB92331\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB92331"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 163",
+  "md": "> [!gm]\n```dataviewjs\n\t```\n```\nSECRET96961 --> PUB96962\n## GM Notes\nLIST \"```\" SECRET96963\n`````\n%% SECRET96964 %%",
+  "main": {
+   "safe": "```\nSECRET96961 --> PUB96962\n## GM Notes\nLIST \"```\" SECRET96963\n`````",
+   "crlf": "```\nSECRET96961 --> PUB96962\n## GM Notes\nLIST \"```\" SECRET96963\n`````",
+   "cut": "\n\n\n```\nSECRET96961 --> PUB96962\n## GM Notes\nLIST \"```\" SECRET96963\n`````\n"
+  }
+ },
+ {
+  "name": "fuzz residual 164",
+  "md": "````dataview\n\t```\n`````\nPUB116191\n`````\nLIST \"```\" SECRET116192\nPUB116193 <!-- gm-only --> SECRET116194\n\t```\n",
+  "main": {
+   "safe": "`\n`````\nPUB116191\n`````\nLIST \"```\" SECRET116192\nPUB116193 ",
+   "crlf": "`\n`````\nPUB116191\n`````\nLIST \"```\" SECRET116192\nPUB116193 ",
+   "cut": "`\n\n`````\nPUB116191\n`````\nLIST \"```\" SECRET116192\nPUB116193 \n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 165",
+  "md": "> [!gm]\nPUB119008\n```dataview\n    PUB119009\n\t```\n<!-- gm-only -->\n```\n<!-- /gm-only -->\n`````\nPUB119010",
+  "main": {
+   "safe": "PUB119008\n\n",
+   "crlf": "PUB119008\n\n",
+   "cut": "\nPUB119008\n\n\n\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "`````",
+     "PUB119010"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "`````",
+     "PUB119010"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "`````",
+     "PUB119010"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 166",
+  "md": "SECRET120248 %% PUB120249\n%%\n```dataviewjs\n```dataview\n``` a`b\n```\n%% SECRET120250 %%\ndv.p(\"```\") SECRET120251\n  ```\nPUB120252 %% SECRET120253",
+  "main": {
+   "safe": "SECRET120248 \ndataview\n``` a`b\n```\n%% SECRET120250 %%\ndv.p(\"```\") SECRET120251\n  ```\nPUB120252 ",
+   "crlf": "SECRET120248 \ndataview\n``` a`b\n```\n%% SECRET120250 %%\ndv.p(\"```\") SECRET120251\n  ```\nPUB120252 ",
+   "cut": "SECRET120248 \n\n\ndataview\n``` a`b\n```\n%% SECRET120250 %%\ndv.p(\"```\") SECRET120251\n  ```\nPUB120252 "
+  }
+ },
+ {
+  "name": "fuzz residual 167",
+  "md": "````dataview\nSECRET125268 <!-- /gm-only --> PUB125269\n`````\n````\n\n> > [!gm]\nLIST \"```\" SECRET125270\n> [!info]\n``` a`b\n%% SECRET125271 %%\n",
+  "main": {
+   "safe": "```\n````\n\n> > [!gm]\nLIST \"```\" SECRET125270\n> [!info]\n``` a`b\n",
+   "crlf": "```\n````\n\n> > [!gm]\nLIST \"```\" SECRET125270\n> [!info]\n``` a`b\n",
+   "cut": "```\n\n\n````\n\n> > [!gm]\nLIST \"```\" SECRET125270\n> [!info]\n``` a`b\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 168",
+  "md": "    ```\nPUB134886 <!-- SECRET134887\n   ```\n> SECRET134888\n<!-- SECRET134889 -->\n<!-- spoiler -->\nPUB134890 %% SECRET134891\n`````\nPUB134892 %% SECRET134893\n``` x",
+  "main": {
+   "safe": "    ```\nPUB134886 <!-- SECRET134887\n   ```\n> SECRET134888\nPUB134890 %% SECRET134891\n`````\nPUB134892 ",
+   "crlf": "    ```\nPUB134886 <!-- SECRET134887\n   ```\n> SECRET134888\nPUB134890 %% SECRET134891\n`````\nPUB134892 ",
+   "cut": "    ```\nPUB134886 <!-- SECRET134887\n   ```\n> SECRET134888\n\n\nPUB134890 %% SECRET134891\n`````\nPUB134892 \n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "SECRET134893",
+     "x"
+    ],
+    "why": "the %% before it closes a comment once the fence line inside the HTML comment above is cut with it (main read that line as a fence and leaked the comment)"
+   },
+   "crlf": {
+    "words": [
+     "SECRET134893",
+     "x"
+    ],
+    "why": "the %% before it closes a comment once the fence line inside the HTML comment above is cut with it (main read that line as a fence and leaked the comment)"
+   },
+   "cut": {
+    "words": [
+     "SECRET134893",
+     "x"
+    ],
+    "why": "the %% before it closes a comment once the fence line inside the HTML comment above is cut with it (main read that line as a fence and leaked the comment)"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 169",
+  "md": "<!-- /spoiler -->\n<!-- /spoiler -->\n\t```\n> [!info]\n<!--\n```dataview\nSECRET135539 --> PUB135540\n## GM Notes\n# PUB135541",
+  "main": {
+   "safe": "\t```\n> [!info]\n<!--\n```dataview\nSECRET135539 --> PUB135540",
+   "crlf": "\t```\n> [!info]\n<!--\n```dataview\nSECRET135539 --> PUB135540\n## GM Notes\n# PUB135541",
+   "cut": "\n\n\t```\n> [!info]\n<!--\n```dataview\nSECRET135539 --> PUB135540\n## GM Notes\n# PUB135541"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "#",
+     "PUB135541"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 170",
+  "md": "``` a`b\n<!-- SECRET1526 -->\n\n## GM Notes\nSECRET1527 --> PUB1528\n````dataview\n`````\n## PUB1529",
+  "main": {
+   "safe": "``` a`b\n<!-- SECRET1526 -->\n",
+   "crlf": "``` a`b\n<!-- SECRET1526 -->\n\n## GM Notes\nSECRET1527 --> PUB1528\n```\n## PUB1529",
+   "cut": "``` a`b\n<!-- SECRET1526 -->\n\n## GM Notes\nSECRET1527 --> PUB1528\n```\n\n## PUB1529"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB1529"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 171",
+  "md": "````dataview\n> ```\n> ```\n> [!info]\n\n`` ``` `` PUB2331\n````\nPUB2332\n```js\n<!-- SECRET2333 -->",
+  "main": {
+   "safe": "`\n> ```\n> [!info]\n\n`` ``` `` PUB2331\n````\nPUB2332\n```js",
+   "crlf": "`\n> ```\n> [!info]\n\n`` ``` `` PUB2331\n````\nPUB2332\n```js",
+   "cut": "`\n\n> ```\n> [!info]\n\n`` ``` `` PUB2331\n````\nPUB2332\n```js\n"
+  }
+ },
+ {
+  "name": "fuzz residual 172",
+  "md": "```dataviewjs\n- ```\n## PUB20864\n## GM Notes\n<!-- SECRET20865 -->\nPUB20866\n%% SECRET20867 %%\n   ```\nSECRET20868 %% PUB20869",
+  "main": {
+   "safe": "\n## PUB20864",
+   "crlf": "\n## PUB20864\n## GM Notes\nPUB20866\n   ```\nSECRET20868 %% PUB20869",
+   "cut": "\n\n## PUB20864\n## GM Notes\n\nPUB20866\n\n   ```\nSECRET20868 %% PUB20869"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "SECRET20868"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 173",
+  "md": "```dataview\nSECRET21096 --> PUB21097\n<!-- spoiler -->\n```dataview\n-->\n## GM Notes\n`````\nSECRET21098 %% PUB21099",
+  "main": {
+   "safe": "dataview\n-->",
+   "crlf": "dataview\n-->\n## GM Notes\n`````\nSECRET21098 %% PUB21099",
+   "cut": "\n\n\ndataview\n-->\n## GM Notes\n`````\nSECRET21098 %% PUB21099"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "SECRET21098"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 174",
+  "md": "```dataview\n<!-- /spoiler -->\n```dataview\nPUB27489\n## GM Notes\n   ```\n\t```\nPUB27490\n",
+  "main": {
+   "safe": "dataview\nPUB27489",
+   "crlf": "dataview\nPUB27489\n## GM Notes\n   ```\n\t```\nPUB27490\n",
+   "cut": "\n\ndataview\nPUB27489\n## GM Notes\n   ```\n\t```\nPUB27490\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "```",
+     "PUB27490"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 175",
+  "md": "```dataview\n``` x\nPUB38018\n```\n<!-- /gm-only -->\n  ```\nPUB38019 ```dataview SECRET38020 ``` PUB38021\nPUB38022 <!-- SECRET38023\nSECRET38024 --> PUB38025\n-->",
+  "main": {
+   "safe": " x\nPUB38018\n```\n<!-- /gm-only -->\n  ```\nPUB38019  PUB38021\nPUB38022 \n PUB38025\n-->",
+   "crlf": " x\nPUB38018\n```\n<!-- /gm-only -->\n  ```\nPUB38019  PUB38021\nPUB38022 \n PUB38025\n-->",
+   "cut": "\n x\nPUB38018\n```\n<!-- /gm-only -->\n  ```\nPUB38019  PUB38021\nPUB38022 \n PUB38025\n-->"
+  }
+ },
+ {
+  "name": "fuzz residual 176",
+  "md": "````dataview\n\n`````\n- ```\n``` x\n<!--\n> PUB39369\n<!-- gm-only -->\n``` x\nLIST \"```\" SECRET39370",
+  "main": {
+   "safe": "```\n- ```\n``` x\n``` x\nLIST \"```\" SECRET39370",
+   "crlf": "```\n- ```\n``` x\n``` x\nLIST \"```\" SECRET39370",
+   "cut": "```\n\n\n- ```\n``` x\n\n\n\n``` x\nLIST \"```\" SECRET39370"
+  }
+ },
+ {
+  "name": "fuzz residual 177",
+  "md": "````dataview\n`````\n```js\n<!--\n> ```\nPUB43489 ```dataview SECRET43490 ``` PUB43491\nPUB43492\n````\n",
+  "main": {
+   "safe": "```\n```js\n",
+   "crlf": "```\n```js\n",
+   "cut": "```\n\n```js\n\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "<!--",
+     ">",
+     "PUB43489",
+     "PUB43491",
+     "PUB43492",
+     "````"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "<!--",
+     ">",
+     "PUB43489",
+     "PUB43491",
+     "PUB43492",
+     "````"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "<!--",
+     ">",
+     "PUB43489",
+     "PUB43491",
+     "PUB43492",
+     "````"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 178",
+  "md": "# PUB45971\n\t```\n> SECRET45972\n%% SECRET45973 %%\n````dataview\n`````\n`````\n%% SECRET45974 %%\n<!-- spoiler -->\n~~~dataview",
+  "main": {
+   "safe": "# PUB45971\n\t```\n> SECRET45972\n```\n`````\n",
+   "crlf": "# PUB45971\n\t```\n> SECRET45972\n```\n`````\n",
+   "cut": "# PUB45971\n\t```\n> SECRET45972\n\n```\n\n`````\n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 179",
+  "md": "````dataview\ndv.p(\"```\") SECRET54213\n## GM Notes\n`````\nPUB54214\n> > [!gm]\ndv.p(\"```\") SECRET54215\n> SECRET54216\n",
+  "main": {
+   "safe": "`\") SECRET54213",
+   "crlf": "`\") SECRET54213\n## GM Notes\n`````\nPUB54214\n> > [!gm]\ndv.p(\"```\") SECRET54215\n> SECRET54216\n",
+   "cut": "`\") SECRET54213\n\n## GM Notes\n`````\nPUB54214\n> > [!gm]\ndv.p(\"```\") SECRET54215\n> SECRET54216\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB54214",
+     ">",
+     "[!gm]",
+     "dv.p(\"```\")",
+     "SECRET54215",
+     "SECRET54216"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 180",
+  "md": "PUB77683\n````dataview\n`````\n> SECRET77684\n  ```\nPUB77685 %% SECRET77686\n```dataviewjs\n%% SECRET77687 %%",
+  "main": {
+   "safe": "PUB77683\n```\n> SECRET77684\n  ```\nPUB77685 \n SECRET77687 ",
+   "crlf": "PUB77683\n```\n> SECRET77684\n  ```\nPUB77685 \n SECRET77687 ",
+   "cut": "PUB77683\n```\n\n> SECRET77684\n  ```\nPUB77685 \n\n SECRET77687 "
+  }
+ },
+ {
+  "name": "fuzz residual 181",
+  "md": "\t```\n``` a`b\n```dataviewjs\n`` ``` `` PUB79739\n## GM Notes\n> > [!gm]\n  ```\n%% SECRET79740 %%\nLIST \"```\" SECRET79741\n~~~dataview\n",
+  "main": {
+   "safe": "\t```\n``` a`b\n `` PUB79739",
+   "crlf": "\t```\n``` a`b\n `` PUB79739\n## GM Notes\n> > [!gm]\n  ```\n%% SECRET79740 %%\nLIST \"```\" SECRET79741\n~~~dataview\n",
+   "cut": "\t```\n``` a`b\n\n `` PUB79739\n## GM Notes\n> > [!gm]\n  ```\n%% SECRET79740 %%\nLIST \"```\" SECRET79741\n~~~dataview\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "LIST",
+     "\"```\"",
+     "SECRET79741"
+    ],
+    "why": "a heading written inside a dataview query is no heading (the query is cut with it), so the section it seemed to open withholds nothing"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 182",
+  "md": "````\n```dataview\n- PUB83191\n`````\n```dataviewjs\n## PUB83192\n~~~dataview\ndv.p(\"```\") SECRET83193\n  ```\nPUB83194 <!-- SECRET83195\n",
+  "main": {
+   "safe": "````\n``\n\") SECRET83193\n  ```\nPUB83194 \n",
+   "crlf": "````\n``\n\") SECRET83193\n  ```\nPUB83194 \n",
+   "cut": "````\n\n\n``\n\n\n\n\") SECRET83193\n  ```\nPUB83194 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 183",
+  "md": "\t```\nPUB83493 <!-- gm-only --> SECRET83494\n```dataviewjs\n````dataview\n   ```\n<!--\n<!-- /gm-only -->\nPUB83495 <!-- SECRET83496\nPUB83497 <!-- SECRET83498\n",
+  "main": {
+   "safe": "\t```\nPUB83493 ",
+   "crlf": "\t```\nPUB83493 ",
+   "cut": "\t```\nPUB83493 \n\n\n\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB83495"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "PUB83495"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "PUB83495"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 184",
+  "md": "- ```\n    ```\n## GM Notes\n```dataview\n````dataview\n<!-- /spoiler -->\n`````\n## PUB84216\nPUB84217",
+  "main": {
+   "safe": "- ```\n    ```",
+   "crlf": "- ```\n    ```\n## GM Notes\n`dataview\n`````\n## PUB84216\nPUB84217",
+   "cut": "- ```\n    ```\n## GM Notes\n\n`dataview\n\n`````\n## PUB84216\nPUB84217"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB84216",
+     "PUB84217"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 185",
+  "md": "`` ``` `` PUB92437\n```dataviewjs\n```dataview\n\n## PUB92438\n`````\n```\nSECRET92439 <!-- /gm-only --> PUB92440\nPUB92441 %% SECRET92442\nPUB92443 <!-- SECRET92444\n",
+  "main": {
+   "safe": "`` ``` `` PUB92437\ndataview\n\n## PUB92438\n`````\n```\nSECRET92439  PUB92440\nPUB92441 %% SECRET92442\nPUB92443 \n",
+   "crlf": "`` ``` `` PUB92437\ndataview\n\n## PUB92438\n`````\n```\nSECRET92439  PUB92440\nPUB92441 %% SECRET92442\nPUB92443 \n",
+   "cut": "`` ``` `` PUB92437\n\ndataview\n\n## PUB92438\n`````\n```\nSECRET92439  PUB92440\nPUB92441 %% SECRET92442\nPUB92443 \n"
+  }
+ },
+ {
+  "name": "fuzz residual 186",
+  "md": "<!-- spoiler -->\n<!-- /spoiler -->\nLIST \"```\" SECRET99289\n## GM Notes\n-->\n```dataviewjs\nPUB99290 ```dataview SECRET99291 ``` PUB99292\n````\n## PUB99293\n",
+  "main": {
+   "safe": "\nLIST \"```\" SECRET99289",
+   "crlf": "\nLIST \"```\" SECRET99289\n## GM Notes\n-->\ndataview SECRET99291 ``` PUB99292\n````\n## PUB99293\n",
+   "cut": "\n\nLIST \"```\" SECRET99289\n## GM Notes\n-->\n\ndataview SECRET99291 ``` PUB99292\n````\n## PUB99293\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB99293"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 187",
+  "md": "````dataview\n`````\n```\n<!-- SECRET101465 -->\nPUB101466\n> > [!gm]\nPUB101467 ```dataview SECRET101468 ``` PUB101469\n````dataview\nSECRET101470 <!-- /gm-only --> PUB101471\n```dataview\n",
+  "main": {
+   "safe": "```\n```\nPUB101466\n> > [!gm]\nPUB101467  PUB101469\n`dataview\n",
+   "crlf": "```\n```\nPUB101466\n> > [!gm]\nPUB101467  PUB101469\n`dataview\n",
+   "cut": "```\n\n```\n\nPUB101466\n> > [!gm]\nPUB101467  PUB101469\n`dataview\n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 188",
+  "md": "````dataview\n````dataview\n## GM Notes\n- ```\n`````\n- ```\nPUB114847",
+  "main": {
+   "safe": "``dataview",
+   "crlf": "``dataview\n## GM Notes\n- ```\n`````\n- ```\nPUB114847",
+   "cut": "``dataview\n\n## GM Notes\n- ```\n`````\n- ```\nPUB114847"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "-",
+     "```",
+     "PUB114847"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 189",
+  "md": "## GM Notes\n> [!info]\n````dataview\n~~~\n## PUB116022\n`````\n## PUB116023\nPUB116024\nPUB116025 <!-- gm-only --> SECRET116026",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\n> [!info]\n```\n## PUB116023\nPUB116024\nPUB116025 <!-- gm-only --> SECRET116026",
+   "cut": "## GM Notes\n> [!info]\n```\n\n\n\n## PUB116023\nPUB116024\nPUB116025 <!-- gm-only --> SECRET116026"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB116023",
+     "PUB116024",
+     "PUB116025"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 190",
+  "md": "    PUB119859\n## GM Notes\n````dataview\n`` ``` `` PUB119860\n`````\n## PUB119861\n<!-- /gm-only -->\n<!-- /spoiler -->\n> PUB119862\n",
+  "main": {
+   "safe": "    PUB119859",
+   "crlf": "    PUB119859\n## GM Notes\n` `` PUB119860\n`````\n## PUB119861\n<!-- /gm-only -->\n<!-- /spoiler -->\n> PUB119862\n",
+   "cut": "    PUB119859\n## GM Notes\n` `` PUB119860\n\n`````\n## PUB119861\n<!-- /gm-only -->\n<!-- /spoiler -->\n> PUB119862\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "PUB119861",
+     ">",
+     "PUB119862"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "fuzz residual 191",
+  "md": "%% SECRET127298 %%\n````dataview\nPUB127299 <!-- gm-only --> SECRET127300\nLIST \"```\" SECRET127301\n````\nLIST \"```\" SECRET127302\n`` ``` `` PUB127303\n````\nSECRET127304 %% PUB127305\n> [!info]\n",
+  "main": {
+   "safe": "`\" SECRET127301\n````\nLIST \"```\" SECRET127302\n`` ``` `` PUB127303\n````\nSECRET127304 ",
+   "crlf": "`\" SECRET127301\n````\nLIST \"```\" SECRET127302\n`` ``` `` PUB127303\n````\nSECRET127304 ",
+   "cut": "\n`\" SECRET127301\n\n\n````\nLIST \"```\" SECRET127302\n`` ``` `` PUB127303\n````\nSECRET127304 \n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 192",
+  "md": "> PUB157455\n\t```\n<!--\n## GM Notes\n  ```\n## PUB157456\n<!-- /gm-only -->\n\nSECRET157457 --> PUB157458\n    PUB157459\n",
+  "main": {
+   "safe": "> PUB157455\n\t```\n<!--",
+   "crlf": "> PUB157455\n\t```\n<!--\n## GM Notes\n  ```\n## PUB157456\n\nSECRET157457 --> PUB157458\n    PUB157459\n",
+   "cut": "> PUB157455\n\t```\n<!--\n## GM Notes\n  ```\n## PUB157456\n\n\nSECRET157457 --> PUB157458\n    PUB157459\n"
+  }
+ },
+ {
+  "name": "fuzz residual 193",
+  "md": "SECRET74872 %% PUB74873\nSECRET74874 --> PUB74875\n## GM Notes\n`````\n# PUB74876\n%% SECRET74877 %%\n<!-- spoiler -->\nSECRET74878 --> PUB74879\n",
+  "main": {
+   "safe": "SECRET74872 ",
+   "crlf": "SECRET74872 \n SECRET74877 ",
+   "cut": "SECRET74872 \n\n\n\n\n SECRET74877 \n\n\n"
+  }
+ },
+ {
+  "name": "fuzz residual 194",
+  "md": "``` a`b\n\n## GM Notes\n<!--\n```js\n-->\n<!-- SECRET45566 -->\n# PUB45567\n````\n```js",
+  "main": {
+   "safe": "``` a`b\n",
+   "crlf": "``` a`b\n\n## GM Notes\n<!--\n```js\n-->\n# PUB45567\n````\n```js",
+   "cut": "``` a`b\n\n## GM Notes\n<!--\n```js\n-->\n\n# PUB45567\n````\n```js"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "#",
+     "PUB45567",
+     "````",
+     "```js"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "dv in callout",
+  "md": "> [!info] Index\n> ```dataview\n> LIST FROM \"npc\"\n> ```\n\nPublic para\n",
+  "main": {
+   "safe": "> [!info] Index\n> \n\nPublic para\n",
+   "crlf": "> [!info] Index\n> \n\nPublic para\n",
+   "cut": "> [!info] Index\n> \n\n\n\nPublic para\n"
+  }
+ },
+ {
+  "name": "dv in callout then code block then secrets",
+  "md": "> [!info] Index\n> ```dataview\n> LIST\n> ```\n\nPublic para\n\n```\ncode\n```\n\nMore public\n%% SECRET %%\n> [!gm]\n> SECRET2\n<!-- SECRET3 -->\n",
+  "main": {
+   "safe": "> [!info] Index\n> \n\nPublic para\n\n```\ncode\n```\n\nMore public",
+   "crlf": "> [!info] Index\n> \n\nPublic para\n\n```\ncode\n```\n\nMore public",
+   "cut": "> [!info] Index\n> \n\n\n\nPublic para\n\n```\ncode\n```\n\nMore public\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "dv in list tab",
+  "md": "- item\n\t```dataview\n\tLIST\n\t```\n\nPublic\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "- item\n\t\n\nPublic",
+   "crlf": "- item\n\t\n\nPublic",
+   "cut": "- item\n\t\n\n\n\nPublic\n\n\n"
+  }
+ },
+ {
+  "name": "dv in list 4sp then later fence",
+  "md": "- item\n    ```dataview\n    LIST\n    ```\n\nPublic\n\n```\nx\n```\n<!-- SECRET -->\n> [!gm]\n> SECRET2\n",
+  "main": {
+   "safe": "- item\n    \n\nPublic\n\n```\nx\n```",
+   "crlf": "- item\n    \n\nPublic\n\n```\nx\n```",
+   "cut": "- item\n    \n\n\n\nPublic\n\n```\nx\n```\n\n\n\n"
+  }
+ },
+ {
+  "name": "inline triple dataview",
+  "md": "Write ```dataview LIST``` to list.\n\nPublic\n\n```\ncode\n```\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "Write  to list.\n\nPublic\n\n```\ncode\n```\n",
+   "crlf": "Write  to list.\n\nPublic\n\n```\ncode\n```\n",
+   "cut": "Write  to list.\n\nPublic\n\n```\ncode\n```\n\n\n\n"
+  }
+ },
+ {
+  "name": "dv in callout, code block, gm callout only",
+  "md": "> [!info] Index\n> ```dataview\n> LIST\n> ```\n\n## Public\n\nPublic para\n\n```\ncode\n```\n\n> [!gm] Twist\n> SECRET the butler did it\n",
+  "main": {
+   "safe": "> [!info] Index\n> \n\n## Public\n\nPublic para\n\n```\ncode\n```\n",
+   "crlf": "> [!info] Index\n> \n\n## Public\n\nPublic para\n\n```\ncode\n```\n",
+   "cut": "> [!info] Index\n> \n\n\n\n## Public\n\nPublic para\n\n```\ncode\n```\n\n\n\n"
+  }
+ },
+ {
+  "name": "dv in callout, code block, GM Notes section",
+  "md": "> [!info] Index\n> ```dataview\n> LIST\n> ```\n\nPublic para\n\n```\ncode\n```\n\n## GM Notes\n\nSECRET\n",
+  "main": {
+   "safe": "> [!info] Index\n> \n\nPublic para\n\n```\ncode\n```\n",
+   "crlf": "> [!info] Index\n> \n\nPublic para\n\n```\ncode\n```\n\n## GM Notes\n\nSECRET\n",
+   "cut": "> [!info] Index\n> \n\n\n\nPublic para\n\n```\ncode\n```\n\n## GM Notes\n\nSECRET\n"
+  }
+ },
+ {
+  "name": "unclosed dv with inline backticks then comment",
+  "md": "Intro\n```dataview\nLIST WHERE x = \"```\"\n%% SECRET %%\nPublic\n",
+  "main": {
+   "safe": "Intro\n\"\nPublic\n",
+   "crlf": "Intro\n\"\nPublic\n",
+   "cut": "Intro\n\n\"\n\nPublic\n"
+  }
+ },
+ {
+  "name": "unclosed dv then gm callout",
+  "md": "Intro\n```dataview\nLIST WHERE x = \"```\"\n> [!gm]\n> SECRET\nPublic\n",
+  "main": {
+   "safe": "Intro\n\"\nPublic\n",
+   "crlf": "Intro\n\"\nPublic\n",
+   "cut": "Intro\n\n\"\n\n\nPublic\n"
+  }
+ },
+ {
+  "name": "unclosed dv then html comment",
+  "md": "Intro\n```dataview\nLIST \"```\"\n<!-- SECRET -->\nPublic\n",
+  "main": {
+   "safe": "Intro\n\"\nPublic\n",
+   "crlf": "Intro\n\"\nPublic\n",
+   "cut": "Intro\n\n\"\n\nPublic\n"
+  }
+ },
+ {
+  "name": "unclosed dv then gm-only",
+  "md": "Intro\n```dataview\nLIST \"```\"\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\nPublic\n",
+  "main": {
+   "safe": "Intro\n\"\n\nPublic\n",
+   "crlf": "Intro\n\"\n\nPublic\n",
+   "cut": "Intro\n\n\"\n\n\n\nPublic\n"
+  }
+ },
+ {
+  "name": "dv closing with info",
+  "md": "Intro\n```dataview\nLIST\n``` x\n%% SECRET %%\n```\nPublic\n",
+  "main": {
+   "safe": "Intro\n x\n```\nPublic\n",
+   "crlf": "Intro\n x\n```\nPublic\n",
+   "cut": "Intro\n\n\n x\n\n```\nPublic\n"
+  }
+ },
+ {
+  "name": "4-indented close",
+  "md": "Intro\n```dataview\nLIST\n    ```\n%% SECRET %%\nPublic\n",
+  "main": {
+   "safe": "Intro\n\nPublic\n",
+   "crlf": "Intro\n\nPublic\n",
+   "cut": "Intro\n\n\n\n\nPublic\n"
+  }
+ },
+ {
+  "name": "tilde inside backticks",
+  "md": "```dataview\nLIST\n~~~\n%% SECRET %%\n```\nPublic\n",
+  "main": {
+   "safe": "\nPublic\n",
+   "crlf": "\nPublic\n",
+   "cut": "\n\n\n\n\nPublic\n"
+  }
+ },
+ {
+  "name": "tilde dv",
+  "md": "~~~dataview\nLIST\n~~~\n%% SECRET %%\nPublic\n",
+  "main": {
+   "safe": "~~~dataview\nLIST\n~~~\nPublic\n",
+   "crlf": "~~~dataview\nLIST\n~~~\nPublic\n",
+   "cut": "~~~dataview\nLIST\n~~~\n\nPublic\n"
+  }
+ },
+ {
+  "name": "4bt holding 3bt callout",
+  "md": "````md\n```\n> [!gm]\n> SECRET\n````\nPublic\n",
+  "main": {
+   "safe": "````md\n```\n````\nPublic\n",
+   "crlf": "````md\n```\n````\nPublic\n",
+   "cut": "````md\n```\n\n\n````\nPublic\n"
+  }
+ },
+ {
+  "name": "4bt holding 3bt comment",
+  "md": "````md\n```\n<!-- SECRET -->\n````\nPublic\n",
+  "main": {
+   "safe": "````md\n```\n````\nPublic\n",
+   "crlf": "````md\n```\n````\nPublic\n",
+   "cut": "````md\n```\n\n````\nPublic\n"
+  }
+ },
+ {
+  "name": "4bt holding 3bt %%",
+  "md": "````md\n```\n%% SECRET %%\n````\nPublic\n",
+  "main": {
+   "safe": "````md\n```\n%% SECRET %%\n````\nPublic\n",
+   "crlf": "````md\n```\n%% SECRET %%\n````\nPublic\n",
+   "cut": "````md\n```\n%% SECRET %%\n````\nPublic\n"
+  }
+ },
+ {
+  "name": "unclosed tilde callout",
+  "md": "~~~\ncode\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "~~~\ncode",
+   "crlf": "~~~\ncode",
+   "cut": "~~~\ncode\n\n\n"
+  }
+ },
+ {
+  "name": "unclosed tilde comment",
+  "md": "~~~\ncode\n<!-- SECRET -->\n",
+  "main": {
+   "safe": "~~~\ncode\n<!-- SECRET -->\n",
+   "crlf": "~~~\ncode\n<!-- SECRET -->\n",
+   "cut": "~~~\ncode\n<!-- SECRET -->\n"
+  }
+ },
+ {
+  "name": "4-indent bt then callout",
+  "md": "Para\n\n    ```\n> [!gm]\n> SECRET\n    ```\nPublic\n",
+  "main": {
+   "safe": "Para\n\n    ```\n    ```\nPublic\n",
+   "crlf": "Para\n\n    ```\n    ```\nPublic\n",
+   "cut": "Para\n\n    ```\n\n\n    ```\nPublic\n"
+  }
+ },
+ {
+  "name": "4-indent bt then comment",
+  "md": "Para\n\n    ```\n<!-- SECRET -->\n    ```\nPublic\n",
+  "main": {
+   "safe": "Para\n\n    ```\n<!-- SECRET -->\n    ```\nPublic\n",
+   "crlf": "Para\n\n    ```\n<!-- SECRET -->\n    ```\nPublic\n",
+   "cut": "Para\n\n    ```\n<!-- SECRET -->\n    ```\nPublic\n"
+  }
+ },
+ {
+  "name": "bt info with backtick then comment",
+  "md": "``` a`b\n<!-- SECRET -->\n```\nPublic\n",
+  "main": {
+   "safe": "``` a`b\n<!-- SECRET -->\n```\nPublic\n",
+   "crlf": "``` a`b\n<!-- SECRET -->\n```\nPublic\n",
+   "cut": "``` a`b\n<!-- SECRET -->\n```\nPublic\n"
+  }
+ },
+ {
+  "name": "fence in callout",
+  "md": "> [!gm]\n> ```\n> SECRET\n> ```\nPublic\n",
+  "main": {
+   "safe": "Public\n",
+   "crlf": "Public\n",
+   "cut": "\n\n\n\nPublic\n"
+  }
+ },
+ {
+  "name": "fence in callout unclosed",
+  "md": "> [!gm]\n> ```\n> SECRET\nPublic <!-- SECRET2 -->\n",
+  "main": {
+   "safe": "Public \n",
+   "crlf": "Public \n",
+   "cut": "\n\n\nPublic \n"
+  }
+ },
+ {
+  "name": "fence in comment",
+  "md": "<!--\n```\n-->\nSECRET? <!-- SECRET -->\n",
+  "main": {
+   "safe": "SECRET? \n",
+   "crlf": "SECRET? \n",
+   "cut": "\n\n\nSECRET? \n"
+  }
+ },
+ {
+  "name": "crlf callout in fence",
+  "md": "```\r\n> [!gm]\r\n> SECRET\r\n```\r\nPublic\r\n<!-- SECRET -->\r\n",
+  "main": {
+   "safe": "```\n> [!gm]\n> SECRET\n```\nPublic\n",
+   "crlf": "```\n> [!gm]\n> SECRET\n```\nPublic\n",
+   "cut": "```\n> [!gm]\n> SECRET\n```\nPublic\n\n"
+  }
+ },
+ {
+  "name": "dv mid-line open",
+  "md": "Text ```dataview %% x\nLIST\n```\n%% SECRET %%\nPub\n",
+  "main": {
+   "safe": "Text ",
+   "crlf": "Text ",
+   "cut": "Text \n\n\n\n\n"
+  }
+ },
+ {
+  "name": "dv with comment inside, string fence",
+  "md": "```dataviewjs\ndv.p(\"```\")\n%% SECRET\n```\n%%\nPublic\n",
+  "main": {
+   "safe": "\")\nPublic\n",
+   "crlf": "\")\nPublic\n",
+   "cut": "\n\")\n\n\n\nPublic\n"
+  }
+ },
+ {
+  "name": "bold label in 4bt",
+  "md": "````\n```\n**A** x\n**B** y\n````\n",
+  "main": {
+   "safe": "````\n```\n**A** x\n**B** y\n````\n",
+   "crlf": "````\n```\n**A** x\n**B** y\n````\n",
+   "cut": "````\n```\n**A** x\n**B** y\n````\n"
+  }
+ },
+ {
+  "name": "dv two blocks first unclosed",
+  "md": "```dataview\nX \"```\"\n```dataview\nY\n```\n%% SECRET %%\n",
+  "main": {
+   "safe": "\"\n\n",
+   "crlf": "\"\n\n",
+   "cut": "\n\"\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "comment closes in fence-ish line",
+  "md": "<!-- a\n```\n--> b\n<!-- SECRET -->\n",
+  "main": {
+   "safe": " b\n",
+   "crlf": " b\n",
+   "cut": "\n\n b\n\n"
+  }
+ },
+ {
+  "name": "callout dv closed inside, then blank, later bt pair",
+  "md": "> [!info]\n> ```dataview\n> LIST\n> ```\n\nPUB30\n```\ncode\n```\nPUB31",
+  "main": {
+   "safe": "> [!info]\n> \n\nPUB30\n```\ncode\n```\nPUB31",
+   "crlf": "> [!info]\n> \n\nPUB30\n```\ncode\n```\nPUB31",
+   "cut": "> [!info]\n> \n\n\n\nPUB30\n```\ncode\n```\nPUB31"
+  }
+ },
+ {
+  "name": "tab after >",
+  "md": ">\t```dataviewjs\n>\tconst s=\"```\";\n>\t```\n## H32\nPUB32\n> [!gm]\n> SECRET32",
+  "main": {
+   "safe": ">\t\";\n>\t```\n## H32\nPUB32",
+   "crlf": ">\t\";\n>\t```\n## H32\nPUB32",
+   "cut": ">\t\";\n\n>\t```\n## H32\nPUB32\n\n"
+  }
+ },
+ {
+  "name": "inline code with single bt dv mention then later fence",
+  "md": "Use `dataview`: ```dataview LIST``` ok\nPUB33\n```js\nx\n```\nPUB34",
+  "main": {
+   "safe": "Use `dataview`:  ok\nPUB33\n```js\nx\n```\nPUB34",
+   "crlf": "Use `dataview`:  ok\nPUB33\n```js\nx\n```\nPUB34",
+   "cut": "Use `dataview`:  ok\nPUB33\n```js\nx\n```\nPUB34"
+  }
+ },
+ {
+  "name": "dv in list item text then gm callout",
+  "md": "- ```dataview\n  LIST\n  ```\n- PUB35\n\n> [!gm]\n> SECRET35",
+  "main": {
+   "safe": "- \n- PUB35\n",
+   "crlf": "- \n- PUB35\n",
+   "cut": "- \n\n\n- PUB35\n\n\n"
+  }
+ },
+ {
+  "name": "tilde dv swallows main bt dv opener",
+  "md": "Intro\n~~~dataview\nLIST \"```dataview\"\n~~~\nPUBTEXT one\n<!-- gm-only -->\nSECRET1\n<!-- /gm-only -->\nmore\n```\nAfter",
+  "main": {
+   "safe": "Intro\n~~~dataview\nLIST \"\nAfter",
+   "crlf": "Intro\n~~~dataview\nLIST \"\nAfter",
+   "cut": "Intro\n~~~dataview\nLIST \"\n\n\n\n\n\n\n\nAfter"
+  }
+ },
+ {
+  "name": "tilde dv holding bt dv, then bt pair",
+  "md": "~~~dataview\nLIST \"```dataview x\"\n~~~\nALPHA words\n```js\ncode\n```\nOMEGA",
+  "main": {
+   "safe": "~~~dataview\nLIST \"js\ncode\n```\nOMEGA",
+   "crlf": "~~~dataview\nLIST \"js\ncode\n```\nOMEGA",
+   "cut": "~~~dataview\nLIST \"js\n\n\n\ncode\n```\nOMEGA"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "js"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "js"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "js"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "gm-only opener inside dvjs w string fence",
+  "md": "```dataviewjs\nconst s = \"```\";\n<!-- gm-only -->\n```\nSECRET2\n<!-- /gm-only -->\nTail",
+  "main": {
+   "safe": "\";\n",
+   "crlf": "\";\n",
+   "cut": "\n\";\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "Tail"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "Tail"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "Tail"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "%% opener inside dvjs w string fence",
+  "md": "```dataviewjs\nconst s = \"```\";\n%%\n```\nSECRET3\n%%\nTail",
+  "main": {
+   "safe": "\";\nTail",
+   "crlf": "\";\nTail",
+   "cut": "\n\";\n\n\n\n\nTail"
+  }
+ },
+ {
+  "name": "html comment opener inside dvjs",
+  "md": "```dataviewjs\nconst s = \"```\";\n<!--\n```\nSECRET4\n-->\nTail",
+  "main": {
+   "safe": "\";\nTail",
+   "crlf": "\";\nTail",
+   "cut": "\n\";\n\n\n\n\nTail"
+  }
+ },
+ {
+  "name": "callout dv no closer, blank line ends callout",
+  "md": "> [!info] Party\n> ```dataview\n> LIST FROM \"pcs\"\n\nPUBLIC after callout\n## Heading\nMore public",
+  "main": {
+   "safe": "> [!info] Party\n> ```dataview\n> LIST FROM \"pcs\"\n\nPUBLIC after callout\n## Heading\nMore public",
+   "crlf": "> [!info] Party\n> ```dataview\n> LIST FROM \"pcs\"\n\nPUBLIC after callout\n## Heading\nMore public",
+   "cut": "> [!info] Party\n> ```dataview\n> LIST FROM \"pcs\"\n\nPUBLIC after callout\n## Heading\nMore public"
+  }
+ },
+ {
+  "name": "callout dv closer lazy, later pair",
+  "md": "> [!info]\n> ```dataview\n> LIST\n```\nPUBLIC1\n```js\nx\n```\nPUBLIC2",
+  "main": {
+   "safe": "> [!info]\n> \nPUBLIC1\n```js\nx\n```\nPUBLIC2",
+   "crlf": "> [!info]\n> \nPUBLIC1\n```js\nx\n```\nPUBLIC2",
+   "cut": "> [!info]\n> \n\n\nPUBLIC1\n```js\nx\n```\nPUBLIC2"
+  }
+ },
+ {
+  "name": "inline-code mention ``` ```dataview ``",
+  "md": "Tip: use `` ```dataview `` to query.\n\nPUBLIC rest of note\n## Heading\nMore",
+  "main": {
+   "safe": "Tip: use `` ```dataview `` to query.\n\nPUBLIC rest of note\n## Heading\nMore",
+   "crlf": "Tip: use `` ```dataview `` to query.\n\nPUBLIC rest of note\n## Heading\nMore",
+   "cut": "Tip: use `` ```dataview `` to query.\n\nPUBLIC rest of note\n## Heading\nMore"
+  }
+ },
+ {
+  "name": "prose mention ```dataview no other bt",
+  "md": "Write ```dataview then your query.\nPUBLIC rest\n> [!gm]\n> SECRET5",
+  "main": {
+   "safe": "Write ```dataview then your query.\nPUBLIC rest",
+   "crlf": "Write ```dataview then your query.\nPUBLIC rest",
+   "cut": "Write ```dataview then your query.\nPUBLIC rest\n\n"
+  }
+ },
+ {
+  "name": "prose mention ~~~dataview",
+  "md": "Strike ~~~dataview here\nPUBLIC rest",
+  "main": {
+   "safe": "Strike ~~~dataview here\nPUBLIC rest",
+   "crlf": "Strike ~~~dataview here\nPUBLIC rest",
+   "cut": "Strike ~~~dataview here\nPUBLIC rest"
+  }
+ },
+ {
+  "name": "4bt dv odd %% inside",
+  "md": "````dataview\nLIST \"%%\"\n````\nSECRET6 behind stray\n%%\nend",
+  "main": {
+   "safe": "``\nSECRET6 behind stray",
+   "crlf": "``\nSECRET6 behind stray",
+   "cut": "``\n\n\nSECRET6 behind stray\n\n"
+  }
+ },
+ {
+  "name": "callout dv odd %% across string",
+  "md": "> ```dataviewjs\n> const a = \"``` %%\";\n> const b = \"%%\";\n> ```\nPUBLIC7\n%%\nSECRET7\n%%",
+  "main": {
+   "safe": ">  \n\";\n> ```\nPUBLIC7",
+   "crlf": ">  \n\";\n> ```\nPUBLIC7",
+   "cut": ">  \n\n\";\n> ```\nPUBLIC7\n\n\n"
+  }
+ },
+ {
+  "name": "nested callout dv closer depth1",
+  "md": "> [!info]\n> > ```dataview\n> > LIST\n> ```\n> PUB8\n\nPUB9",
+  "main": {
+   "safe": "> [!info]\n> > \n> PUB8\n\nPUB9",
+   "crlf": "> [!info]\n> > \n> PUB8\n\nPUB9",
+   "cut": "> [!info]\n> > \n\n\n> PUB8\n\nPUB9"
+  }
+ },
+ {
+  "name": "tab mixed indent",
+  "md": "- item\n\t```dataview\n\tLIST\n    ```\nPUB10",
+  "main": {
+   "safe": "- item\n\t\nPUB10",
+   "crlf": "- item\n\t\nPUB10",
+   "cut": "- item\n\t\n\n\nPUB10"
+  }
+ },
+ {
+  "name": "list in callout dv",
+  "md": "> [!info]\n> - item\n>   ```dataview\n>   LIST\n>   ```\n> PUB11\n\n> [!gm]\n> SECRET11",
+  "main": {
+   "safe": "> [!info]\n> - item\n>   \n> PUB11\n",
+   "crlf": "> [!info]\n> - item\n>   \n> PUB11\n",
+   "cut": "> [!info]\n> - item\n>   \n\n\n> PUB11\n\n\n"
+  }
+ },
+ {
+  "name": "two dv, second unclosed",
+  "md": "```dataview\nLIST\n```\nPUB12\n```dataview\nTABLE\n\n## Next\nPUB13",
+  "main": {
+   "safe": "\nPUB12\n```dataview\nTABLE\n\n## Next\nPUB13",
+   "crlf": "\nPUB12\n```dataview\nTABLE\n\n## Next\nPUB13",
+   "cut": "\n\n\nPUB12\n```dataview\nTABLE\n\n## Next\nPUB13"
+  }
+ },
+ {
+  "name": "longer closer",
+  "md": "```dataviewjs\nconst s=\"```\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14",
+  "main": {
+   "safe": "\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14",
+   "crlf": "\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14",
+   "cut": "\n\";\n`````\n## Heading14\nPUB14\n> [!gm]\n> SECRET14"
+  }
+ },
+ {
+  "name": "crlf callout",
+  "md": "> [!info]\r\n> ```dataviewjs\r\n> const s=\"```\";\r\n> ```\r\n## H15\r\nPUB15\r\n> [!gm]\r\n> SECRET15",
+  "main": {
+   "safe": "> [!info]\n> \";\n> ```\n## H15\nPUB15",
+   "crlf": "> [!info]\n> \";\n> ```\n## H15\nPUB15",
+   "cut": "> [!info]\n> \";\n\n> ```\n## H15\nPUB15\n\n"
+  }
+ },
+ {
+  "name": "dv inside gm callout string fence",
+  "md": "> [!gm]\n> ```dataviewjs\n> const s=\"```\";\n> ```\n> SECRET16\n\nPUB16",
+  "main": {
+   "safe": "PUB16",
+   "crlf": "PUB16",
+   "cut": "\n\n\n\n\n\nPUB16"
+  }
+ },
+ {
+  "name": "dv inside gm-only string fence",
+  "md": "<!-- gm-only -->\n```dataviewjs\nconst s=\"```\";\n```\nSECRET17\n<!-- /gm-only -->\nPUB17",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "PUB17"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "crlf": {
+    "words": [
+     "PUB17"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "PUB17"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "dv inside %% string fence",
+  "md": "%%\n```dataviewjs\nconst s=\"```\";\n```\nSECRET18\n%%\nPUB18",
+  "main": {
+   "safe": "PUB18",
+   "crlf": "PUB18",
+   "cut": "\n\n\n\n\n\nPUB18"
+  }
+ },
+ {
+  "name": "dv inside html comment string fence",
+  "md": "<!--\n```dataviewjs\nconst s=\"```\";\n```\nSECRET19\n-->\nPUB19",
+  "main": {
+   "safe": "PUB19",
+   "crlf": "PUB19",
+   "cut": "\n\n\n\n\n\nPUB19"
+  }
+ },
+ {
+  "name": "dv in GM Notes section",
+  "md": "## Public\nP20\n## GM Notes\n```dataviewjs\nconst s=\"```\";\n```\n## Back\nPUB20",
+  "main": {
+   "safe": "## Public\nP20",
+   "crlf": "## Public\nP20\n## GM Notes\n\";\n```\n## Back\nPUB20",
+   "cut": "## Public\nP20\n## GM Notes\n\n\";\n```\n## Back\nPUB20"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "Back",
+     "PUB20"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "heading inside dv span main",
+  "md": "```dataviewjs\nconst s=\"```\";\n## GM Notes\nx\n```\n## Pub\nPUB21",
+  "main": {
+   "safe": "\";",
+   "crlf": "\";\n## GM Notes\nx\n```\n## Pub\nPUB21",
+   "cut": "\n\";\n## GM Notes\nx\n```\n## Pub\nPUB21"
+  },
+  "allow": {
+   "safe": {
+    "words": [
+     "##",
+     "Pub",
+     "PUB21"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "callout dv, public, later code block, gm callout",
+  "md": "> ```dataview\n> LIST\n> ```\n\nPublic text.\n\n```js\nx\n```\n\n> [!gm]\n> SECRET\n\nTail.\n",
+  "main": {
+   "safe": "> \n\nPublic text.\n\n```js\nx\n```\n\nTail.\n",
+   "crlf": "> \n\nPublic text.\n\n```js\nx\n```\n\nTail.\n",
+   "cut": "> \n\n\n\nPublic text.\n\n```js\nx\n```\n\n\n\n\nTail.\n"
+  }
+ },
+ {
+  "name": "nested callout dv",
+  "md": "> > ```dataview\n> > LIST\n> > ```\n\nPublic text.\n\n```js\nx\n```\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "> > \n\nPublic text.\n\n```js\nx\n```\n",
+   "crlf": "> > \n\nPublic text.\n\n```js\nx\n```\n",
+   "cut": "> > \n\n\n\nPublic text.\n\n```js\nx\n```\n\n\n\n"
+  }
+ },
+ {
+  "name": "list 4-space dv",
+  "md": "- item\n\n    ```dataview\n    LIST\n    ```\n\nPublic text.\n\n```js\nx\n```\n\n> [!gm]\n> SECRET\n\nTail.\n",
+  "main": {
+   "safe": "- item\n\n    \n\nPublic text.\n\n```js\nx\n```\n\nTail.\n",
+   "crlf": "- item\n\n    \n\nPublic text.\n\n```js\nx\n```\n\nTail.\n",
+   "cut": "- item\n\n    \n\n\n\nPublic text.\n\n```js\nx\n```\n\n\n\n\nTail.\n"
+  }
+ },
+ {
+  "name": "list tab dv",
+  "md": "- item\n\n\t```dataview\n\tLIST\n\t```\n\nPublic text.\n\n```js\nx\n```\n\n> [!gm]\n> SECRET\n\nTail.\n",
+  "main": {
+   "safe": "- item\n\n\t\n\nPublic text.\n\n```js\nx\n```\n\nTail.\n",
+   "crlf": "- item\n\n\t\n\nPublic text.\n\n```js\nx\n```\n\nTail.\n",
+   "cut": "- item\n\n\t\n\n\n\nPublic text.\n\n```js\nx\n```\n\n\n\n\nTail.\n"
+  }
+ },
+ {
+  "name": "list dv closer unindented",
+  "md": "- item\n\n    ```dataview\n    LIST\n```\n\nPublic text.\n\n```js\nx\n```\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "- item\n\n    \n\nPublic text.\n\n```js\nx\n```\n",
+   "crlf": "- item\n\n    \n\nPublic text.\n\n```js\nx\n```\n",
+   "cut": "- item\n\n    \n\n\n\nPublic text.\n\n```js\nx\n```\n\n\n\n"
+  }
+ },
+ {
+  "name": "inline mid-line dv",
+  "md": "Write ```dataview LIST``` inline.\n\nPublic text.\n\n```js\nx\n```\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "Write  inline.\n\nPublic text.\n\n```js\nx\n```\n",
+   "crlf": "Write  inline.\n\nPublic text.\n\n```js\nx\n```\n",
+   "cut": "Write  inline.\n\nPublic text.\n\n```js\nx\n```\n\n\n\n"
+  }
+ },
+ {
+  "name": "line-start dv closed same line",
+  "md": "```dataview LIST```\n\nPublic text.\n\n```js\nx\n```\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "\n\nPublic text.\n\n```js\nx\n```\n",
+   "crlf": "\n\nPublic text.\n\n```js\nx\n```\n",
+   "cut": "\n\nPublic text.\n\n```js\nx\n```\n\n\n\n"
+  }
+ },
+ {
+  "name": "unclosed dv then %% <!-- gm-only callout",
+  "md": "# Keep\nBefore.\n```dataview\nLIST\n%% SECRET %%\n<!-- SECRET -->\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "# Keep\nBefore.\n```dataview\nLIST\n%% SECRET %%\n<!-- SECRET -->\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n> [!gm]\n> SECRET\n",
+   "crlf": "# Keep\nBefore.\n```dataview\nLIST\n%% SECRET %%\n<!-- SECRET -->\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n> [!gm]\n> SECRET\n",
+   "cut": "# Keep\nBefore.\n```dataview\nLIST\n%% SECRET %%\n<!-- SECRET -->\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->\n> [!gm]\n> SECRET\n"
+  }
+ },
+ {
+  "name": "orig test 1",
+  "md": "### Keep\n```dataview\n```dataview\nT1 <!-- gm-only --> SECRET\n",
+  "main": {
+   "safe": "### Keep\ndataview\nT1 ",
+   "crlf": "### Keep\ndataview\nT1 ",
+   "cut": "### Keep\n\ndataview\nT1 \n"
+  }
+ },
+ {
+  "name": "orig test 2",
+  "md": "# keep\n```dataview\n```js\nT1 <!-- spoiler --> SECRET",
+  "main": {
+   "safe": "# keep\njs\nT1 ",
+   "crlf": "# keep\njs\nT1 ",
+   "cut": "# keep\n\njs\nT1 "
+  }
+ },
+ {
+  "name": "tilde dv unclosed",
+  "md": "~~~dataview\nLIST\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "~~~dataview\nLIST",
+   "crlf": "~~~dataview\nLIST",
+   "cut": "~~~dataview\nLIST\n\n\n"
+  }
+ },
+ {
+  "name": "tilde dv then backtick closer",
+  "md": "~~~dataview\nLIST\n```\n%% SECRET %%\n~~~\nPublic\n",
+  "main": {
+   "safe": "~~~dataview\nLIST\n```\n%% SECRET %%\n~~~\nPublic\n",
+   "crlf": "~~~dataview\nLIST\n```\n%% SECRET %%\n~~~\nPublic\n",
+   "cut": "~~~dataview\nLIST\n```\n%% SECRET %%\n~~~\nPublic\n"
+  }
+ },
+ {
+  "name": "4-tick dv closed by 3",
+  "md": "````dataview\nLIST\n```\n%% SECRET %%\n````\nPublic\n",
+  "main": {
+   "safe": "`\n````\nPublic\n",
+   "crlf": "`\n````\nPublic\n",
+   "cut": "`\n\n\n\n````\nPublic\n"
+  }
+ },
+ {
+  "name": "dv in string (the #974 fix)",
+  "md": "```dataviewjs\ndv.paragraph(\"```js\\nconst x = 1\\n```\");\n```\n# The Mask\n\nPublic after.\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "js\\nconst x = 1\\n```\");\n```\n# The Mask\n\nPublic after.\n\n> [!gm]\n> SECRET\n",
+   "crlf": "js\\nconst x = 1\\n```\");\n```\n# The Mask\n\nPublic after.\n\n> [!gm]\n> SECRET\n",
+   "cut": "\njs\\nconst x = 1\\n```\");\n```\n# The Mask\n\nPublic after.\n\n> [!gm]\n> SECRET\n"
+  }
+ },
+ {
+  "name": "dv closer with trailing text",
+  "md": "```dataview\nLIST\n``` x\n%% SECRET %%\n```\nPublic\n",
+  "main": {
+   "safe": " x\n```\nPublic\n",
+   "crlf": " x\n```\nPublic\n",
+   "cut": "\n\n x\n\n```\nPublic\n"
+  }
+ },
+ {
+  "name": "callout dv closer lazy no >",
+  "md": "> ```dataview\n> LIST\n```\n\nPublic text.\n\n> [!gm]\n> SECRET\n",
+  "main": {
+   "safe": "> \n\nPublic text.\n",
+   "crlf": "> \n\nPublic text.\n",
+   "cut": "> \n\n\n\nPublic text.\n\n\n\n"
+  }
+ },
+ {
+  "name": "dv in gm-only block",
+  "md": "<!-- gm-only -->\n```dataview\nLIST\n```\nSECRET\n<!-- /gm-only -->\nPublic\n",
+  "main": {
+   "safe": "\nPublic\n",
+   "crlf": "\nPublic\n",
+   "cut": "\n\n\n\n\n\nPublic\n"
+  }
+ },
+ {
+  "name": "CRLF dv",
+  "md": "```dataview\r\nLIST\r\n```\r\nPublic\r\n\r\n> [!gm]\r\n> SECRET\r\n",
+  "main": {
+   "safe": "\nPublic\n",
+   "crlf": "\nPublic\n",
+   "cut": "\n\n\nPublic\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 0",
+  "md": "// %% SECRET1\n> ```\n> [!gm]\nPUB2 <!-- SECRET3\n<!-- spoiler -->\n````\n<!-- /spoiler -->\nPUB4\n```dataviewjs\n`````\n",
+  "main": {
+   "safe": "// ",
+   "crlf": "// ",
+   "cut": "// \n\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 1",
+  "md": "> ```\n```\n",
+  "main": {
+   "safe": "> ```\n```\n",
+   "crlf": "> ```\n```\n",
+   "cut": "> ```\n```\n"
+  }
+ },
+ {
+  "name": "random 2",
+  "md": "````\n-->\n<!-- spoiler -->\n~~~dataview\n````\n> PUB5\n// %% SECRET6\n```js\n// %% SECRET7\n",
+  "main": {
+   "safe": "````\n-->\n<!-- spoiler -->\n~~~dataview\n````\n> PUB5\n// \n SECRET7\n",
+   "crlf": "````\n-->\n<!-- spoiler -->\n~~~dataview\n````\n> PUB5\n// \n SECRET7\n",
+   "cut": "````\n-->\n<!-- spoiler -->\n~~~dataview\n````\n> PUB5\n// \n\n SECRET7\n"
+  }
+ },
+ {
+  "name": "random 3",
+  "md": "    ```\n%%\n```\n- ```\n## GM Notes\n",
+  "main": {
+   "safe": "    ```",
+   "crlf": "    ```",
+   "cut": "    ```\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 4",
+  "md": "<!-- SECRET8 -->\n~~~\nPUB9 %% SECRET10\n## GM Notes\n```dataview\ndv.p(`%%`) SECRET11\n-->\n<!-- /spoiler -->\n%%\n",
+  "main": {
+   "safe": "~~~\nPUB9 %% SECRET10",
+   "crlf": "~~~\nPUB9 %% SECRET10\n## GM Notes\n```dataview\ndv.p(`%%`) SECRET11\n-->\n<!-- /spoiler -->\n%%\n",
+   "cut": "\n~~~\nPUB9 %% SECRET10\n## GM Notes\n```dataview\ndv.p(`%%`) SECRET11\n-->\n<!-- /spoiler -->\n%%\n"
+  },
+  "allow": {
+   "crlf": {
+    "words": [
+     "`)"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   },
+   "cut": {
+    "words": [
+     "`)"
+    ],
+    "why": "recovered: text main hid only because it misread a fence (a ``` in a dataview string ended the query, or a fence line inside a comment), shown as the page reads it"
+   }
+  }
+ },
+ {
+  "name": "random 5",
+  "md": "    ```\n- ```\n> [!gm]\n",
+  "main": {
+   "safe": "    ```\n- ```",
+   "crlf": "    ```\n- ```",
+   "cut": "    ```\n- ```\n\n"
+  }
+ },
+ {
+  "name": "random 6",
+  "md": "<!-- /gm-only -->\n~~~\n",
+  "main": {
+   "safe": "~~~\n",
+   "crlf": "~~~\n",
+   "cut": "\n~~~\n"
+  }
+ },
+ {
+  "name": "random 7",
+  "md": "SECRET12 --> PUB13\n\n> SECRET14\nPUB15 <!-- SECRET16\n> [!gm]\nPUB17 %% SECRET18\n<!--\n> [!gm]\n```\n",
+  "main": {
+   "safe": "SECRET12 --> PUB13\n\n> SECRET14\nPUB15 \n",
+   "crlf": "SECRET12 --> PUB13\n\n> SECRET14\nPUB15 \n",
+   "cut": "SECRET12 --> PUB13\n\n> SECRET14\nPUB15 \n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 8",
+  "md": "<!-- spoiler -->\n> PUB19\n```dataview\n<!-- spoiler -->\nSECRET20 --> PUB21\ndv.p(`%%`) SECRET22\n<!-- spoiler -->\n-->\n``` a`b\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 9",
+  "md": "> PUB23\nPUB24\n<!-- /gm-only -->\nPUB25 <!-- SECRET26\n```\n",
+  "main": {
+   "safe": "> PUB23\nPUB24\nPUB25 \n",
+   "crlf": "> PUB23\nPUB24\nPUB25 \n",
+   "cut": "> PUB23\nPUB24\n\nPUB25 \n\n"
+  }
+ },
+ {
+  "name": "random 10",
+  "md": "<!-- /spoiler -->\nPUB27 <!-- SECRET28\n~~~dataview\n- ```\n~~~dataview\n~~~\n```dataviewjs\n<!-- /spoiler -->\n`````\n",
+  "main": {
+   "safe": "PUB27 \n",
+   "crlf": "PUB27 \n",
+   "cut": "\nPUB27 \n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 11",
+  "md": "```\n```\n%% SECRET29 %%\n```dataview\n~~~dataview\n<!--\n> PUB30\n~~~\n",
+  "main": {
+   "safe": "```\n```\n```dataview\n~~~dataview\n<!--\n> PUB30\n~~~\n",
+   "crlf": "```\n```\n```dataview\n~~~dataview\n<!--\n> PUB30\n~~~\n",
+   "cut": "```\n```\n\n```dataview\n~~~dataview\n<!--\n> PUB30\n~~~\n"
+  }
+ },
+ {
+  "name": "random 12",
+  "md": "PUB31\n<!--\n",
+  "main": {
+   "safe": "PUB31\n",
+   "crlf": "PUB31\n",
+   "cut": "PUB31\n\n"
+  }
+ },
+ {
+  "name": "random 13",
+  "md": "SECRET32 --> PUB33\nconst literal = `%%`;\n",
+  "main": {
+   "safe": "SECRET32 --> PUB33\nconst literal = `%%`;\n",
+   "crlf": "SECRET32 --> PUB33\nconst literal = `%%`;\n",
+   "cut": "SECRET32 --> PUB33\nconst literal = `%%`;\n"
+  }
+ },
+ {
+  "name": "random 14",
+  "md": "    ```\nPUB34 <!-- SECRET35\n<!-- gm-only -->\n> SECRET36\n    ```\n",
+  "main": {
+   "safe": "    ```\nPUB34 <!-- SECRET35\n",
+   "crlf": "    ```\nPUB34 <!-- SECRET35\n",
+   "cut": "    ```\nPUB34 <!-- SECRET35\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 15",
+  "md": "dv.p(\"```\") SECRET37\nPUB38 %% SECRET39\n- ```\n``` a`b\n```dataview\nSECRET40 --> PUB41\n```js\ndv.p(\"```\") SECRET42\n<!--\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET37\nPUB38 ",
+   "crlf": "dv.p(\"```\") SECRET37\nPUB38 ",
+   "cut": "dv.p(\"```\") SECRET37\nPUB38 \n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 16",
+  "md": "```\n~~~dataview\n```dataview\n~~~\n```\n> [!gm]\n",
+  "main": {
+   "safe": "```\n~~~dataview\n\n> [!gm]\n",
+   "crlf": "```\n~~~dataview\n\n> [!gm]\n",
+   "cut": "```\n~~~dataview\n\n\n\n> [!gm]\n"
+  }
+ },
+ {
+  "name": "random 17",
+  "md": "-->\n`````\nPUB43\n<!-- spoiler -->\n> PUB44\ndv.p(`%%`) SECRET45\n    ```\n```js\n",
+  "main": {
+   "safe": "-->\n`````\nPUB43\n<!-- spoiler -->\n> PUB44\ndv.p(`%%`) SECRET45\n    ```\n```js\n",
+   "crlf": "-->\n`````\nPUB43\n<!-- spoiler -->\n> PUB44\ndv.p(`%%`) SECRET45\n    ```\n```js\n",
+   "cut": "-->\n`````\nPUB43\n<!-- spoiler -->\n> PUB44\ndv.p(`%%`) SECRET45\n    ```\n```js\n"
+  }
+ },
+ {
+  "name": "random 18",
+  "md": "const literal = `%%`;\n  ```\nSECRET46 --> PUB47\n",
+  "main": {
+   "safe": "const literal = `%%`;\n  ```\nSECRET46 --> PUB47\n",
+   "crlf": "const literal = `%%`;\n  ```\nSECRET46 --> PUB47\n",
+   "cut": "const literal = `%%`;\n  ```\nSECRET46 --> PUB47\n"
+  }
+ },
+ {
+  "name": "random 19",
+  "md": "````dataview\n> ```\n<!-- spoiler -->\n```\n\n<!-- gm-only -->\n```dataviewjs\n```js\ndv.p(\"```\") SECRET48\n",
+  "main": {
+   "safe": "`\n",
+   "crlf": "`\n",
+   "cut": "`\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 20",
+  "md": "> PUB49\n````\ndv.p(\"```\") SECRET50\n```dataviewjs\n`````\n- ```\nSECRET51 --> PUB52\n",
+  "main": {
+   "safe": "> PUB49\n````\ndv.p(\"```\") SECRET50\n``\n- ```\nSECRET51 --> PUB52\n",
+   "crlf": "> PUB49\n````\ndv.p(\"```\") SECRET50\n``\n- ```\nSECRET51 --> PUB52\n",
+   "cut": "> PUB49\n````\ndv.p(\"```\") SECRET50\n\n``\n- ```\nSECRET51 --> PUB52\n"
+  }
+ },
+ {
+  "name": "random 21",
+  "md": "SECRET53 --> PUB54\n<!-- SECRET55 -->\n> [!gm]\n<!-- SECRET56 -->\n<!-- gm-only -->\n## PUB57\n",
+  "main": {
+   "safe": "SECRET53 --> PUB54",
+   "crlf": "SECRET53 --> PUB54",
+   "cut": "SECRET53 --> PUB54\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 22",
+  "md": "## GM Notes\n```dataview\n```js\nconst literal = `%%`;\n",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\njs\nconst literal = `%%`;\n",
+   "cut": "## GM Notes\n\njs\nconst literal = `%%`;\n"
+  }
+ },
+ {
+  "name": "random 23",
+  "md": "const literal = `%%`;\n## GM Notes\ndv.p(`%%`) SECRET58\n## PUB59\n",
+  "main": {
+   "safe": "const literal = `%%`;\n## PUB59\n",
+   "crlf": "const literal = `%%`;\n## GM Notes\ndv.p(`%%`) SECRET58\n## PUB59\n",
+   "cut": "const literal = `%%`;\n## GM Notes\ndv.p(`%%`) SECRET58\n## PUB59\n"
+  }
+ },
+ {
+  "name": "random 24",
+  "md": "<!-- spoiler -->\nSECRET60 --> PUB61\n```\n<!-- /spoiler -->\ndv.p(`%%`) SECRET62\n``` a`b\ndv.p(\"```\") SECRET63\n<!-- /spoiler -->\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 25",
+  "md": "<!-- /gm-only -->\n```js\n> SECRET64\n",
+  "main": {
+   "safe": "```js\n> SECRET64\n",
+   "crlf": "```js\n> SECRET64\n",
+   "cut": "\n```js\n> SECRET64\n"
+  }
+ },
+ {
+  "name": "random 26",
+  "md": "~~~dataview\n\n<!-- /spoiler -->\n",
+  "main": {
+   "safe": "~~~dataview\n\n<!-- /spoiler -->\n",
+   "crlf": "~~~dataview\n\n<!-- /spoiler -->\n",
+   "cut": "~~~dataview\n\n<!-- /spoiler -->\n"
+  }
+ },
+ {
+  "name": "random 27",
+  "md": "    ```\n-->\n\n- ```\n> SECRET65\nPUB66\ndv.p(`%%`) SECRET67\n%%\n",
+  "main": {
+   "safe": "    ```\n-->\n\n- ```\n> SECRET65\nPUB66\ndv.p(`%%`) SECRET67",
+   "crlf": "    ```\n-->\n\n- ```\n> SECRET65\nPUB66\ndv.p(`%%`) SECRET67",
+   "cut": "    ```\n-->\n\n- ```\n> SECRET65\nPUB66\ndv.p(`%%`) SECRET67\n\n"
+  }
+ },
+ {
+  "name": "random 28",
+  "md": "SECRET68 --> PUB69\n// %% SECRET70\nPUB71\n",
+  "main": {
+   "safe": "SECRET68 --> PUB69\n// ",
+   "crlf": "SECRET68 --> PUB69\n// ",
+   "cut": "SECRET68 --> PUB69\n// \n\n"
+  }
+ },
+ {
+  "name": "random 29",
+  "md": "```dataview\n<!-- gm-only -->\n> [!gm]\n``` a`b\n```dataview\n    ```\n## PUB72\n``` a`b\n",
+  "main": {
+   "safe": " a`b\n\n## PUB72\n``` a`b\n",
+   "crlf": " a`b\n\n## PUB72\n``` a`b\n",
+   "cut": "\n\n\n a`b\n\n\n## PUB72\n``` a`b\n"
+  }
+ },
+ {
+  "name": "random 30",
+  "md": "<!--\n- ```\n```js\ndv.p(\"```\") SECRET73\n```\n<!-- spoiler -->\n````dataview\n<!-- spoiler -->\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 31",
+  "md": "> SECRET74\ndv.p(\"```\") SECRET75\ndv.p(\"```\") SECRET76\nPUB77\n%%\n~~~dataview\n<!-- /gm-only -->\n",
+  "main": {
+   "safe": "> SECRET74\ndv.p(\"```\") SECRET75\ndv.p(\"```\") SECRET76\nPUB77",
+   "crlf": "> SECRET74\ndv.p(\"```\") SECRET75\ndv.p(\"```\") SECRET76\nPUB77",
+   "cut": "> SECRET74\ndv.p(\"```\") SECRET75\ndv.p(\"```\") SECRET76\nPUB77\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 32",
+  "md": "<!-- /gm-only -->\n%%\n~~~dataview\n## GM Notes\n<!-- /spoiler -->\ndv.p(\"```\") SECRET78\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 33",
+  "md": "~~~dataview\n> ```\nPUB79\nPUB80 %% SECRET81\n> PUB82\n",
+  "main": {
+   "safe": "~~~dataview\n> ```\nPUB79\nPUB80 %% SECRET81\n> PUB82\n",
+   "crlf": "~~~dataview\n> ```\nPUB79\nPUB80 %% SECRET81\n> PUB82\n",
+   "cut": "~~~dataview\n> ```\nPUB79\nPUB80 %% SECRET81\n> PUB82\n"
+  }
+ },
+ {
+  "name": "random 34",
+  "md": "<!-- /gm-only -->\n> PUB83\n> ```\n> [!gm]\nconst literal = `%%`;\n",
+  "main": {
+   "safe": "> PUB83\n> ```\nconst literal = `%%`;\n",
+   "crlf": "> PUB83\n> ```\nconst literal = `%%`;\n",
+   "cut": "\n> PUB83\n> ```\n\nconst literal = `%%`;\n"
+  }
+ },
+ {
+  "name": "random 35",
+  "md": "-->\n````dataview\n",
+  "main": {
+   "safe": "-->\n````dataview\n",
+   "crlf": "-->\n````dataview\n",
+   "cut": "-->\n````dataview\n"
+  }
+ },
+ {
+  "name": "random 36",
+  "md": "~~~\n`````\n~~~dataview\nPUB84 %% SECRET85\n## PUB86\n<!-- gm-only -->\ndv.p(`%%`) SECRET87\n<!-- /spoiler -->\n// %% SECRET88\n",
+  "main": {
+   "safe": "~~~\n`````\n~~~dataview\nPUB84 %% SECRET85\n## PUB86\ndv.p(`%%`) SECRET87\n// %% SECRET88\n",
+   "crlf": "~~~\n`````\n~~~dataview\nPUB84 %% SECRET85\n## PUB86\ndv.p(`%%`) SECRET87\n// %% SECRET88\n",
+   "cut": "~~~\n`````\n~~~dataview\nPUB84 %% SECRET85\n## PUB86\n\ndv.p(`%%`) SECRET87\n\n// %% SECRET88\n"
+  }
+ },
+ {
+  "name": "random 37",
+  "md": "<!-- SECRET89 -->\nPUB90\n-->\ndv.p(`%%`) SECRET91\nPUB92\n",
+  "main": {
+   "safe": "PUB90\n-->\ndv.p(`%%`) SECRET91\nPUB92\n",
+   "crlf": "PUB90\n-->\ndv.p(`%%`) SECRET91\nPUB92\n",
+   "cut": "\nPUB90\n-->\ndv.p(`%%`) SECRET91\nPUB92\n"
+  }
+ },
+ {
+  "name": "random 38",
+  "md": "> ```\n```dataviewjs\n```dataview\n-->\n%%\n",
+  "main": {
+   "safe": "> ```\ndataview\n-->",
+   "crlf": "> ```\ndataview\n-->",
+   "cut": "> ```\n\ndataview\n-->\n\n"
+  }
+ },
+ {
+  "name": "random 39",
+  "md": "```dataviewjs\n## PUB93\nPUB94 %% SECRET95\n~~~\nPUB96\n",
+  "main": {
+   "safe": "```dataviewjs\n## PUB93\nPUB94 %% SECRET95\n~~~\nPUB96\n",
+   "crlf": "```dataviewjs\n## PUB93\nPUB94 %% SECRET95\n~~~\nPUB96\n",
+   "cut": "```dataviewjs\n## PUB93\nPUB94 %% SECRET95\n~~~\nPUB96\n"
+  }
+ },
+ {
+  "name": "random 40",
+  "md": "> [!gm]\n> [!gm]\nPUB97 <!-- SECRET98\n// %% SECRET99\n",
+  "main": {
+   "safe": "PUB97 \n",
+   "crlf": "PUB97 \n",
+   "cut": "\n\nPUB97 \n\n"
+  }
+ },
+ {
+  "name": "random 41",
+  "md": "PUB100\ndv.p(`%%`) SECRET101\nconst literal = `%%`;\ndv.p(\"```\") SECRET102\n~~~\n~~~\n## GM Notes\n",
+  "main": {
+   "safe": "PUB100\ndv.p(`%%`) SECRET101\nconst literal = `%%`;\ndv.p(\"```\") SECRET102\n~~~\n~~~",
+   "crlf": "PUB100\ndv.p(`%%`) SECRET101\nconst literal = `%%`;\ndv.p(\"```\") SECRET102\n~~~\n~~~\n## GM Notes\n",
+   "cut": "PUB100\ndv.p(`%%`) SECRET101\nconst literal = `%%`;\ndv.p(\"```\") SECRET102\n~~~\n~~~\n## GM Notes\n"
+  }
+ },
+ {
+  "name": "random 42",
+  "md": "PUB103\n  ```\n  ```\n<!-- spoiler -->\n`````\n",
+  "main": {
+   "safe": "PUB103\n  ```\n  ```\n",
+   "crlf": "PUB103\n  ```\n  ```\n",
+   "cut": "PUB103\n  ```\n  ```\n\n\n"
+  }
+ },
+ {
+  "name": "random 43",
+  "md": "> SECRET104\n````\n## GM Notes\n    ```\n<!--\n````dataview\n\n> [!gm]\n```dataview\nconst literal = `%%`;\n",
+  "main": {
+   "safe": "> SECRET104\n````",
+   "crlf": "> SECRET104\n````\n## GM Notes\n    ```\n",
+   "cut": "> SECRET104\n````\n## GM Notes\n    ```\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 44",
+  "md": "PUB105\n````\n~~~dataview\n```js\n<!-- spoiler -->\n> SECRET106\nPUB107 %% SECRET108\n````dataview\n",
+  "main": {
+   "safe": "PUB105\n````\n~~~dataview\n```js\n> SECRET106\nPUB107 %% SECRET108\n````dataview\n",
+   "crlf": "PUB105\n````\n~~~dataview\n```js\n> SECRET106\nPUB107 %% SECRET108\n````dataview\n",
+   "cut": "PUB105\n````\n~~~dataview\n```js\n\n> SECRET106\nPUB107 %% SECRET108\n````dataview\n"
+  }
+ },
+ {
+  "name": "random 45",
+  "md": "<!-- /spoiler -->\ndv.p(\"```\") SECRET109\ndv.p(\"```\") SECRET110\n// %% SECRET111\n```dataview\n```js\n> ```\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET109\ndv.p(\"```\") SECRET110\n// ",
+   "crlf": "dv.p(\"```\") SECRET109\ndv.p(\"```\") SECRET110\n// ",
+   "cut": "\ndv.p(\"```\") SECRET109\ndv.p(\"```\") SECRET110\n// \n\n\n\n"
+  }
+ },
+ {
+  "name": "random 46",
+  "md": "> [!gm]\ndv.p(\"```\") SECRET112\n<!-- SECRET113 -->\n<!-- SECRET114 -->\n\n- ```\n  ```\n> SECRET115\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET112\n\n- ```\n  ```\n> SECRET115\n",
+   "crlf": "dv.p(\"```\") SECRET112\n\n- ```\n  ```\n> SECRET115\n",
+   "cut": "\ndv.p(\"```\") SECRET112\n\n\n\n- ```\n  ```\n> SECRET115\n"
+  }
+ },
+ {
+  "name": "random 47",
+  "md": "<!-- /spoiler -->\n%%\ndv.p(\"```\") SECRET116\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n"
+  }
+ },
+ {
+  "name": "random 48",
+  "md": "<!-- /gm-only -->\n```dataview\n## GM Notes\n> ```\n> ```\n> PUB117\n```\n",
+  "main": {
+   "safe": "\n> ```\n> PUB117\n```\n",
+   "crlf": "\n> ```\n> PUB117\n```\n",
+   "cut": "\n\n\n\n> ```\n> PUB117\n```\n"
+  }
+ },
+ {
+  "name": "random 49",
+  "md": "<!-- /gm-only -->\n> ```\nconst literal = `%%`;\nconst literal = `%%`;\nPUB118 %% SECRET119\n````\n",
+  "main": {
+   "safe": "> ```\nconst literal = `%%`;\nconst literal = `%%`;\nPUB118 ",
+   "crlf": "> ```\nconst literal = `%%`;\nconst literal = `%%`;\nPUB118 ",
+   "cut": "\n> ```\nconst literal = `%%`;\nconst literal = `%%`;\nPUB118 \n\n"
+  }
+ },
+ {
+  "name": "random 50",
+  "md": "<!-- /gm-only -->\n## GM Notes\n- ```\n`````\n",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\n- ```\n`````\n",
+   "cut": "\n## GM Notes\n- ```\n`````\n"
+  }
+ },
+ {
+  "name": "random 51",
+  "md": "const literal = `%%`;\n~~~\n`````\n",
+  "main": {
+   "safe": "const literal = `%%`;\n~~~\n`````\n",
+   "crlf": "const literal = `%%`;\n~~~\n`````\n",
+   "cut": "const literal = `%%`;\n~~~\n`````\n"
+  }
+ },
+ {
+  "name": "random 52",
+  "md": "```\n// %% SECRET120\n> [!gm]\n%%\n",
+  "main": {
+   "safe": "```\n// %% SECRET120\n> [!gm]\n%%\n",
+   "crlf": "```\n// %% SECRET120\n> [!gm]\n%%\n",
+   "cut": "```\n// %% SECRET120\n> [!gm]\n%%\n"
+  }
+ },
+ {
+  "name": "random 53",
+  "md": "> ```\n````\n````\ndv.p(\"```\") SECRET121\n``` a`b\ndv.p(`%%`) SECRET122\n-->\n",
+  "main": {
+   "safe": "> ```\n````\n````\ndv.p(\"```\") SECRET121\n``` a`b\ndv.p(`%%`) SECRET122\n-->\n",
+   "crlf": "> ```\n````\n````\ndv.p(\"```\") SECRET121\n``` a`b\ndv.p(`%%`) SECRET122\n-->\n",
+   "cut": "> ```\n````\n````\ndv.p(\"```\") SECRET121\n``` a`b\ndv.p(`%%`) SECRET122\n-->\n"
+  }
+ },
+ {
+  "name": "random 54",
+  "md": "<!-- SECRET123 -->\n    ```\nPUB124 <!-- SECRET125\n````\n-->\nPUB126\n// %% SECRET127\n// %% SECRET128\n<!-- spoiler -->\n````\n",
+  "main": {
+   "safe": "    ```\nPUB124 <!-- SECRET125\n````\n-->\nPUB126\n// %% SECRET127\n// %% SECRET128\n````\n",
+   "crlf": "    ```\nPUB124 <!-- SECRET125\n````\n-->\nPUB126\n// %% SECRET127\n// %% SECRET128\n````\n",
+   "cut": "\n    ```\nPUB124 <!-- SECRET125\n````\n-->\nPUB126\n// %% SECRET127\n// %% SECRET128\n\n````\n"
+  }
+ },
+ {
+  "name": "random 55",
+  "md": "const literal = `%%`;\n> [!gm]\n",
+  "main": {
+   "safe": "const literal = `%%`;",
+   "crlf": "const literal = `%%`;",
+   "cut": "const literal = `%%`;\n\n"
+  }
+ },
+ {
+  "name": "random 56",
+  "md": "<!--\n> [!gm]\n<!-- gm-only -->\n<!-- /spoiler -->\n```dataviewjs\n%% SECRET129 %%\ndv.p(`%%`) SECRET130\n-->\n``` a`b\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 57",
+  "md": "  ```\n> ```\n```\n## PUB131\n%% SECRET132 %%\n    ```\n## GM Notes\ndv.p(\"```\") SECRET133\n",
+  "main": {
+   "safe": "  ```\n> ```\n```\n## PUB131\n    ```",
+   "crlf": "  ```\n> ```\n```\n## PUB131\n    ```\n## GM Notes\ndv.p(\"```\") SECRET133\n",
+   "cut": "  ```\n> ```\n```\n## PUB131\n\n    ```\n## GM Notes\ndv.p(\"```\") SECRET133\n"
+  }
+ },
+ {
+  "name": "random 58",
+  "md": "PUB134 %% SECRET135\n<!-- /gm-only -->\ndv.p(\"```\") SECRET136\nSECRET137 --> PUB138\n````\nPUB139 %% SECRET140\ndv.p(`%%`) SECRET141\n\n",
+  "main": {
+   "safe": "PUB134 \n SECRET140\ndv.p(`%%`) SECRET141\n\n",
+   "crlf": "PUB134 \n SECRET140\ndv.p(`%%`) SECRET141\n\n",
+   "cut": "PUB134 \n\n\n\n\n SECRET140\ndv.p(`%%`) SECRET141\n\n"
+  }
+ },
+ {
+  "name": "random 59",
+  "md": "```dataviewjs\n## GM Notes\nconst literal = `%%`;\n<!--\n> PUB142\n",
+  "main": {
+   "safe": "```dataviewjs",
+   "crlf": "```dataviewjs\n## GM Notes\nconst literal = `%%`;\n<!--\n> PUB142\n",
+   "cut": "```dataviewjs\n## GM Notes\nconst literal = `%%`;\n<!--\n> PUB142\n"
+  }
+ },
+ {
+  "name": "random 60",
+  "md": "~~~dataview\n``` a`b\n\n",
+  "main": {
+   "safe": "~~~dataview\n``` a`b\n\n",
+   "crlf": "~~~dataview\n``` a`b\n\n",
+   "cut": "~~~dataview\n``` a`b\n\n"
+  }
+ },
+ {
+  "name": "random 61",
+  "md": "<!--\n- ```\ndv.p(`%%`) SECRET143\n\n``` a`b\nPUB144 %% SECRET145\ndv.p(`%%`) SECRET146\n<!-- /spoiler -->\n",
+  "main": {
+   "safe": "\n",
+   "crlf": "\n",
+   "cut": "\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 62",
+  "md": "```dataviewjs\n- ```\n``` a`b\n<!--\n```dataviewjs\n```\nPUB147\n~~~dataview\n",
+  "main": {
+   "safe": "\n``` a`b\n<!--\n\nPUB147\n~~~dataview\n",
+   "crlf": "\n``` a`b\n<!--\n\nPUB147\n~~~dataview\n",
+   "cut": "\n\n``` a`b\n<!--\n\n\nPUB147\n~~~dataview\n"
+  }
+ },
+ {
+  "name": "random 63",
+  "md": "## PUB148\n-->\n<!-- gm-only -->\n%% SECRET149 %%\n## GM Notes\n> SECRET150\n<!-- SECRET151 -->\n    ```\n```dataviewjs\nPUB152 %% SECRET153\n",
+  "main": {
+   "safe": "## PUB148\n-->\n",
+   "crlf": "## PUB148\n-->\n",
+   "cut": "## PUB148\n-->\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 64",
+  "md": "dv.p(\"```\") SECRET154\n%% SECRET155 %%\n// %% SECRET156\n```dataview\nPUB157 <!-- SECRET158\n\n%% SECRET159 %%\n-->\n> [!gm]\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET154\n// \n SECRET159 ",
+   "crlf": "dv.p(\"```\") SECRET154\n// \n SECRET159 ",
+   "cut": "dv.p(\"```\") SECRET154\n\n// \n\n\n\n SECRET159 \n\n\n"
+  }
+ },
+ {
+  "name": "random 65",
+  "md": "````dataview\n<!-- /spoiler -->\n> PUB160\nPUB161\n<!-- SECRET162 -->\n",
+  "main": {
+   "safe": "````dataview\n<!-- /spoiler -->\n> PUB160\nPUB161\n<!-- SECRET162 -->\n",
+   "crlf": "````dataview\n<!-- /spoiler -->\n> PUB160\nPUB161\n<!-- SECRET162 -->\n",
+   "cut": "````dataview\n<!-- /spoiler -->\n> PUB160\nPUB161\n<!-- SECRET162 -->\n"
+  }
+ },
+ {
+  "name": "random 66",
+  "md": "  ```\n```dataview\n",
+  "main": {
+   "safe": "  ```\n```dataview\n",
+   "crlf": "  ```\n```dataview\n",
+   "cut": "  ```\n```dataview\n"
+  }
+ },
+ {
+  "name": "random 67",
+  "md": "## GM Notes\n> PUB163\n~~~\n",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\n> PUB163\n~~~\n",
+   "cut": "## GM Notes\n> PUB163\n~~~\n"
+  }
+ },
+ {
+  "name": "random 68",
+  "md": "```js\ndv.p(\"```\") SECRET164\n> PUB165\n",
+  "main": {
+   "safe": "```js\ndv.p(\"```\") SECRET164\n> PUB165\n",
+   "crlf": "```js\ndv.p(\"```\") SECRET164\n> PUB165\n",
+   "cut": "```js\ndv.p(\"```\") SECRET164\n> PUB165\n"
+  }
+ },
+ {
+  "name": "random 69",
+  "md": "  ```\n```js\n",
+  "main": {
+   "safe": "  ```\n```js\n",
+   "crlf": "  ```\n```js\n",
+   "cut": "  ```\n```js\n"
+  }
+ },
+ {
+  "name": "random 70",
+  "md": "````dataview\n## GM Notes\nPUB166\n    ```\n  ```\n",
+  "main": {
+   "safe": "`\n  ```\n",
+   "crlf": "`\n  ```\n",
+   "cut": "`\n\n\n\n  ```\n"
+  }
+ },
+ {
+  "name": "random 71",
+  "md": "// %% SECRET167\n> ```\nSECRET168 --> PUB169\n%%\n// %% SECRET170\n\n> SECRET171\n<!--\n~~~dataview\n",
+  "main": {
+   "safe": "// \n// ",
+   "crlf": "// \n// ",
+   "cut": "// \n\n\n\n// \n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 72",
+  "md": "> [!gm]\n```dataviewjs\n\n\n``` a`b\n  ```\ndv.p(\"```\") SECRET172\n~~~\nPUB173 <!-- SECRET174\n",
+  "main": {
+   "safe": " a`b\n  ```\ndv.p(\"```\") SECRET172\n~~~\nPUB173 <!-- SECRET174\n",
+   "crlf": " a`b\n  ```\ndv.p(\"```\") SECRET172\n~~~\nPUB173 <!-- SECRET174\n",
+   "cut": "\n\n\n\n a`b\n  ```\ndv.p(\"```\") SECRET172\n~~~\nPUB173 <!-- SECRET174\n"
+  }
+ },
+ {
+  "name": "random 73",
+  "md": "\n\n``` a`b\n",
+  "main": {
+   "safe": "\n\n``` a`b\n",
+   "crlf": "\n\n``` a`b\n",
+   "cut": "\n\n``` a`b\n"
+  }
+ },
+ {
+  "name": "random 74",
+  "md": "\n%% SECRET175 %%\n    ```\n> ```\n> SECRET176\n~~~\n",
+  "main": {
+   "safe": "\n    ```\n> ```\n> SECRET176\n~~~\n",
+   "crlf": "\n    ```\n> ```\n> SECRET176\n~~~\n",
+   "cut": "\n\n    ```\n> ```\n> SECRET176\n~~~\n"
+  }
+ },
+ {
+  "name": "random 75",
+  "md": "````\n%%\n<!-- gm-only -->\nconst literal = `%%`;\n%%\nPUB177\n<!-- /gm-only -->\n## GM Notes\n",
+  "main": {
+   "safe": "````\n%%\n<!-- gm-only -->\nconst literal = `%%`;\n%%\nPUB177\n<!-- /gm-only -->",
+   "crlf": "````\n%%\n<!-- gm-only -->\nconst literal = `%%`;\n%%\nPUB177\n<!-- /gm-only -->\n## GM Notes\n",
+   "cut": "````\n%%\n<!-- gm-only -->\nconst literal = `%%`;\n%%\nPUB177\n<!-- /gm-only -->\n## GM Notes\n"
+  }
+ },
+ {
+  "name": "random 76",
+  "md": "%%\n`````\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n"
+  }
+ },
+ {
+  "name": "random 77",
+  "md": "SECRET178 --> PUB179\n<!-- gm-only -->\n````dataview\n<!-- SECRET180 -->\n> ```\n<!-- gm-only -->\n",
+  "main": {
+   "safe": "SECRET178 --> PUB179\n",
+   "crlf": "SECRET178 --> PUB179\n",
+   "cut": "SECRET178 --> PUB179\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 78",
+  "md": "PUB181\n``` a`b\n// %% SECRET182\n```dataview\n<!-- spoiler -->\n%%\n",
+  "main": {
+   "safe": "PUB181\n``` a`b\n// \n",
+   "crlf": "PUB181\n``` a`b\n// \n",
+   "cut": "PUB181\n``` a`b\n// \n\n\n\n"
+  }
+ },
+ {
+  "name": "random 79",
+  "md": "~~~dataview\n// %% SECRET183\n`````\n\n> SECRET184\n<!--\n  ```\n<!-- spoiler -->\n",
+  "main": {
+   "safe": "~~~dataview\n// %% SECRET183\n`````\n\n> SECRET184\n<!--\n  ```\n<!-- spoiler -->\n",
+   "crlf": "~~~dataview\n// %% SECRET183\n`````\n\n> SECRET184\n<!--\n  ```\n<!-- spoiler -->\n",
+   "cut": "~~~dataview\n// %% SECRET183\n`````\n\n> SECRET184\n<!--\n  ```\n<!-- spoiler -->\n"
+  }
+ },
+ {
+  "name": "random 80",
+  "md": "```dataviewjs\nconst literal = `%%`;\n## PUB185\n<!-- SECRET186 -->\n```dataviewjs\n``` a`b\nPUB187\n%% SECRET188 %%\n",
+  "main": {
+   "safe": "dataviewjs\n``` a`b\nPUB187\n",
+   "crlf": "dataviewjs\n``` a`b\nPUB187\n",
+   "cut": "\n\n\n\ndataviewjs\n``` a`b\nPUB187\n\n"
+  }
+ },
+ {
+  "name": "random 81",
+  "md": "````dataview\nconst literal = `%%`;\nPUB189\n<!--\n",
+  "main": {
+   "safe": "````dataview\nconst literal = `%%`;\nPUB189\n<!--\n",
+   "crlf": "````dataview\nconst literal = `%%`;\nPUB189\n<!--\n",
+   "cut": "````dataview\nconst literal = `%%`;\nPUB189\n<!--\n"
+  }
+ },
+ {
+  "name": "random 82",
+  "md": "```js\n- ```\n",
+  "main": {
+   "safe": "```js\n- ```\n",
+   "crlf": "```js\n- ```\n",
+   "cut": "```js\n- ```\n"
+  }
+ },
+ {
+  "name": "random 83",
+  "md": "````\n`````\nPUB190\nPUB191 <!-- SECRET192\n",
+  "main": {
+   "safe": "````\n`````\nPUB190\nPUB191 \n",
+   "crlf": "````\n`````\nPUB190\nPUB191 \n",
+   "cut": "````\n`````\nPUB190\nPUB191 \n"
+  }
+ },
+ {
+  "name": "random 84",
+  "md": "````\n<!-- gm-only -->\n````\n```js\n    ```\n\n    ```\n  ```\n// %% SECRET193\n",
+  "main": {
+   "safe": "````\n<!-- gm-only -->\n````\n```js\n    ```\n\n    ```\n  ```\n// ",
+   "crlf": "````\n<!-- gm-only -->\n````\n```js\n    ```\n\n    ```\n  ```\n// ",
+   "cut": "````\n<!-- gm-only -->\n````\n```js\n    ```\n\n    ```\n  ```\n// \n"
+  }
+ },
+ {
+  "name": "random 85",
+  "md": "## GM Notes\n```dataview\ndv.p(`%%`) SECRET194\nconst literal = `%%`;\n// %% SECRET195\nSECRET196 --> PUB197\nPUB198\n````\nPUB199\n> [!gm]\n",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\n`\nPUB199",
+   "cut": "## GM Notes\n\n\n\n\n\n\n`\nPUB199\n\n"
+  }
+ },
+ {
+  "name": "random 86",
+  "md": "> ```\n> ```\n    ```\n<!-- /gm-only -->\n> ```\n`````\nPUB200\n<!-- spoiler -->\n",
+  "main": {
+   "safe": "> ```\n> ```\n    ```\n> ```\n`````\nPUB200\n",
+   "crlf": "> ```\n> ```\n    ```\n> ```\n`````\nPUB200\n",
+   "cut": "> ```\n> ```\n    ```\n\n> ```\n`````\nPUB200\n\n"
+  }
+ },
+ {
+  "name": "random 87",
+  "md": "<!-- /gm-only -->\n```js\n> SECRET201\n- ```\n> PUB202\nPUB203\nPUB204\ndv.p(`%%`) SECRET205\nPUB206\n````\n",
+  "main": {
+   "safe": "```js\n> SECRET201\n- ```\n> PUB202\nPUB203\nPUB204\ndv.p(`%%`) SECRET205\nPUB206\n````\n",
+   "crlf": "```js\n> SECRET201\n- ```\n> PUB202\nPUB203\nPUB204\ndv.p(`%%`) SECRET205\nPUB206\n````\n",
+   "cut": "\n```js\n> SECRET201\n- ```\n> PUB202\nPUB203\nPUB204\ndv.p(`%%`) SECRET205\nPUB206\n````\n"
+  }
+ },
+ {
+  "name": "random 88",
+  "md": "- ```\n````dataview\n",
+  "main": {
+   "safe": "- ```\n````dataview\n",
+   "crlf": "- ```\n````dataview\n",
+   "cut": "- ```\n````dataview\n"
+  }
+ },
+ {
+  "name": "random 89",
+  "md": "// %% SECRET207\n> SECRET208\nPUB209 %% SECRET210\n<!-- spoiler -->\n",
+  "main": {
+   "safe": "// \n SECRET210\n",
+   "crlf": "// \n SECRET210\n",
+   "cut": "// \n\n SECRET210\n\n"
+  }
+ },
+ {
+  "name": "random 90",
+  "md": "````\n````\n> [!gm]\n\n// %% SECRET211\n\n<!-- gm-only -->\n```js\n```dataview\n",
+  "main": {
+   "safe": "````\n````\n// ",
+   "crlf": "````\n````\n// ",
+   "cut": "````\n````\n\n\n// \n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 91",
+  "md": "dv.p(\"```\") SECRET212\n\nPUB213\n// %% SECRET214\n<!-- spoiler -->\n<!--\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET212\n\nPUB213\n// ",
+   "crlf": "dv.p(\"```\") SECRET212\n\nPUB213\n// ",
+   "cut": "dv.p(\"```\") SECRET212\n\nPUB213\n// \n\n\n"
+  }
+ },
+ {
+  "name": "random 92",
+  "md": "<!-- spoiler -->\nPUB215\n> ```\n```js\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 93",
+  "md": "dv.p(\"```\") SECRET216\n`````\n%% SECRET217 %%\n```js\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET216\n`````\n%% SECRET217 %%\n```js\n",
+   "crlf": "dv.p(\"```\") SECRET216\n`````\n%% SECRET217 %%\n```js\n",
+   "cut": "dv.p(\"```\") SECRET216\n`````\n%% SECRET217 %%\n```js\n"
+  }
+ },
+ {
+  "name": "random 94",
+  "md": "-->\n``` a`b\nPUB218 %% SECRET219\n%%\nPUB220\n",
+  "main": {
+   "safe": "-->\n``` a`b\nPUB218 \nPUB220\n",
+   "crlf": "-->\n``` a`b\nPUB218 \nPUB220\n",
+   "cut": "-->\n``` a`b\nPUB218 \n\nPUB220\n"
+  }
+ },
+ {
+  "name": "random 95",
+  "md": "## GM Notes\n``` a`b\n> [!gm]\n````dataview\n`````\n`````\n```\n``` a`b\n",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\n``` a`b\n> [!gm]\n```\n`````\n```\n``` a`b\n",
+   "cut": "## GM Notes\n``` a`b\n> [!gm]\n```\n\n`````\n```\n``` a`b\n"
+  }
+ },
+ {
+  "name": "random 96",
+  "md": "- ```\n> SECRET221\n%% SECRET222 %%\ndv.p(`%%`) SECRET223\n<!-- spoiler -->\n## PUB224\n",
+  "main": {
+   "safe": "- ```\n> SECRET221\ndv.p(`%%`) SECRET223\n",
+   "crlf": "- ```\n> SECRET221\ndv.p(`%%`) SECRET223\n",
+   "cut": "- ```\n> SECRET221\n\ndv.p(`%%`) SECRET223\n\n\n"
+  }
+ },
+ {
+  "name": "random 97",
+  "md": "```js\n- ```\n## GM Notes\nPUB225\n",
+  "main": {
+   "safe": "```js\n- ```",
+   "crlf": "```js\n- ```\n## GM Notes\nPUB225\n",
+   "cut": "```js\n- ```\n## GM Notes\nPUB225\n"
+  }
+ },
+ {
+  "name": "random 98",
+  "md": "``` a`b\n> PUB226\n<!-- /gm-only -->\n-->\n````\n",
+  "main": {
+   "safe": "``` a`b\n> PUB226\n-->\n````\n",
+   "crlf": "``` a`b\n> PUB226\n-->\n````\n",
+   "cut": "``` a`b\n> PUB226\n\n-->\n````\n"
+  }
+ },
+ {
+  "name": "random 99",
+  "md": "```js\nPUB227 <!-- SECRET228\n````\n  ```\nconst literal = `%%`;\nconst literal = `%%`;\ndv.p(`%%`) SECRET229\nconst literal = `%%`;\ndv.p(\"```\") SECRET230\n",
+  "main": {
+   "safe": "```js\nPUB227 <!-- SECRET228\n````\n  ```\nconst literal = `%%`;\nconst literal = `%%`;\ndv.p(`%%`) SECRET229\nconst literal = `%%`;\ndv.p(\"```\") SECRET230\n",
+   "crlf": "```js\nPUB227 <!-- SECRET228\n````\n  ```\nconst literal = `%%`;\nconst literal = `%%`;\ndv.p(`%%`) SECRET229\nconst literal = `%%`;\ndv.p(\"```\") SECRET230\n",
+   "cut": "```js\nPUB227 <!-- SECRET228\n````\n  ```\nconst literal = `%%`;\nconst literal = `%%`;\ndv.p(`%%`) SECRET229\nconst literal = `%%`;\ndv.p(\"```\") SECRET230\n"
+  }
+ },
+ {
+  "name": "random 100",
+  "md": "PUB231\n-->\n%% SECRET232 %%\n```js\n",
+  "main": {
+   "safe": "PUB231\n-->\n```js\n",
+   "crlf": "PUB231\n-->\n```js\n",
+   "cut": "PUB231\n-->\n\n```js\n"
+  }
+ },
+ {
+  "name": "random 101",
+  "md": "<!--\ndv.p(`%%`) SECRET233\nPUB234\n<!--\nPUB235\nPUB236\n```dataviewjs\nPUB237\n```\n```js\n",
+  "main": {
+   "safe": "\n",
+   "crlf": "\n",
+   "cut": "\n\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 102",
+  "md": "> SECRET238\n\n-->\n<!-- spoiler -->\n%% SECRET239 %%\ndv.p(`%%`) SECRET240\ndv.p(`%%`) SECRET241\n",
+  "main": {
+   "safe": "> SECRET238\n\n-->\n",
+   "crlf": "> SECRET238\n\n-->\n",
+   "cut": "> SECRET238\n\n-->\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 103",
+  "md": "~~~dataview\n> [!gm]\n",
+  "main": {
+   "safe": "~~~dataview",
+   "crlf": "~~~dataview",
+   "cut": "~~~dataview\n\n"
+  }
+ },
+ {
+  "name": "random 104",
+  "md": "- ```\n```dataview\n``` a`b\n> SECRET242\n<!-- /spoiler -->\n\n~~~dataview\n",
+  "main": {
+   "safe": "- ```\n a`b\n> SECRET242\n\n~~~dataview\n",
+   "crlf": "- ```\n a`b\n> SECRET242\n\n~~~dataview\n",
+   "cut": "- ```\n\n a`b\n> SECRET242\n\n\n~~~dataview\n"
+  }
+ },
+ {
+  "name": "random 105",
+  "md": "PUB243\n%%\ndv.p(`%%`) SECRET244\n> SECRET245\n```js\n> ```\ndv.p(`%%`) SECRET246\n<!-- /gm-only -->\n",
+  "main": {
+   "safe": "PUB243\n`) SECRET244\n> SECRET245\n```js\n> ```\ndv.p(`%%`) SECRET246\n<!-- /gm-only -->\n",
+   "crlf": "PUB243\n`) SECRET244\n> SECRET245\n```js\n> ```\ndv.p(`%%`) SECRET246\n<!-- /gm-only -->\n",
+   "cut": "PUB243\n\n`) SECRET244\n> SECRET245\n```js\n> ```\ndv.p(`%%`) SECRET246\n<!-- /gm-only -->\n"
+  }
+ },
+ {
+  "name": "random 106",
+  "md": "PUB247\n```js\nSECRET248 --> PUB249\n````\n<!-- SECRET250 -->\n<!--\n",
+  "main": {
+   "safe": "PUB247\n```js\nSECRET248 --> PUB249\n````\n",
+   "crlf": "PUB247\n```js\nSECRET248 --> PUB249\n````\n",
+   "cut": "PUB247\n```js\nSECRET248 --> PUB249\n````\n\n\n"
+  }
+ },
+ {
+  "name": "random 107",
+  "md": "``` a`b\n-->\n<!-- gm-only -->\n    ```\n> [!gm]\n<!-- spoiler -->\n```\nSECRET251 --> PUB252\n",
+  "main": {
+   "safe": "``` a`b\n-->\n",
+   "crlf": "``` a`b\n-->\n",
+   "cut": "``` a`b\n-->\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 108",
+  "md": "<!-- spoiler -->\n%% SECRET253 %%\n`````\n-->\n~~~dataview\n```js\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 109",
+  "md": "SECRET254 --> PUB255\nPUB256 <!-- SECRET257\n~~~dataview\n```\n",
+  "main": {
+   "safe": "SECRET254 --> PUB255\nPUB256 \n",
+   "crlf": "SECRET254 --> PUB255\nPUB256 \n",
+   "cut": "SECRET254 --> PUB255\nPUB256 \n\n\n"
+  }
+ },
+ {
+  "name": "random 110",
+  "md": "<!--\n  ```\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n"
+  }
+ },
+ {
+  "name": "random 111",
+  "md": "<!--\n> [!gm]\n> PUB258\n<!-- gm-only -->\n<!-- SECRET259 -->\ndv.p(\"```\") SECRET260\ndv.p(\"```\") SECRET261\nPUB262 <!-- SECRET263\nPUB264\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 112",
+  "md": "<!-- SECRET265 -->\n````\n  ```\ndv.p(`%%`) SECRET266\n    ```\n## GM Notes\n- ```\nPUB267\n## GM Notes\n",
+  "main": {
+   "safe": "````\n  ```\ndv.p(`%%`) SECRET266\n    ```",
+   "crlf": "````\n  ```\ndv.p(`%%`) SECRET266\n    ```\n## GM Notes\n- ```\nPUB267\n## GM Notes\n",
+   "cut": "\n````\n  ```\ndv.p(`%%`) SECRET266\n    ```\n## GM Notes\n- ```\nPUB267\n## GM Notes\n"
+  }
+ },
+ {
+  "name": "random 113",
+  "md": "%%\n%% SECRET268 %%\n",
+  "main": {
+   "safe": " SECRET268 ",
+   "crlf": " SECRET268 ",
+   "cut": "\n SECRET268 \n"
+  }
+ },
+ {
+  "name": "random 114",
+  "md": "dv.p(\"```\") SECRET269\n  ```\nPUB270 <!-- SECRET271\nSECRET272 --> PUB273\n-->\n%% SECRET274 %%\n```\nPUB275 <!-- SECRET276\n%%\n> [!gm]\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET269\n  ```\nPUB270 <!-- SECRET271\nSECRET272 --> PUB273\n-->\n%% SECRET274 %%\n```\nPUB275 \n",
+   "crlf": "dv.p(\"```\") SECRET269\n  ```\nPUB270 <!-- SECRET271\nSECRET272 --> PUB273\n-->\n%% SECRET274 %%\n```\nPUB275 \n",
+   "cut": "dv.p(\"```\") SECRET269\n  ```\nPUB270 <!-- SECRET271\nSECRET272 --> PUB273\n-->\n%% SECRET274 %%\n```\nPUB275 \n\n\n"
+  }
+ },
+ {
+  "name": "random 115",
+  "md": "## PUB277\n`````\n> ```\n``` a`b\nPUB278\nPUB279\n````dataview\n## GM Notes\n## GM Notes\n",
+  "main": {
+   "safe": "## PUB277\n`````\n> ```\n``` a`b\nPUB278\nPUB279\n````dataview",
+   "crlf": "## PUB277\n`````\n> ```\n``` a`b\nPUB278\nPUB279\n````dataview\n## GM Notes\n## GM Notes\n",
+   "cut": "## PUB277\n`````\n> ```\n``` a`b\nPUB278\nPUB279\n````dataview\n## GM Notes\n## GM Notes\n"
+  }
+ },
+ {
+  "name": "random 116",
+  "md": "<!-- gm-only -->\n<!-- /gm-only -->\n%% SECRET280 %%\n",
+  "main": {
+   "safe": "\n",
+   "crlf": "\n",
+   "cut": "\n\n\n"
+  }
+ },
+ {
+  "name": "random 117",
+  "md": "  ```\nPUB281 <!-- SECRET282\n<!-- spoiler -->\n````\n<!-- SECRET283 -->\n```\n- ```\nPUB284 <!-- SECRET285\n",
+  "main": {
+   "safe": "  ```\nPUB281 <!-- SECRET282\n<!-- spoiler -->\n````\n```\n- ```\nPUB284 <!-- SECRET285\n",
+   "crlf": "  ```\nPUB281 <!-- SECRET282\n<!-- spoiler -->\n````\n```\n- ```\nPUB284 <!-- SECRET285\n",
+   "cut": "  ```\nPUB281 <!-- SECRET282\n<!-- spoiler -->\n````\n\n```\n- ```\nPUB284 <!-- SECRET285\n"
+  }
+ },
+ {
+  "name": "random 118",
+  "md": "<!-- SECRET286 -->\n> [!gm]\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n"
+  }
+ },
+ {
+  "name": "random 119",
+  "md": "> SECRET287\ndv.p(`%%`) SECRET288\n``` a`b\n",
+  "main": {
+   "safe": "> SECRET287\ndv.p(`%%`) SECRET288\n``` a`b\n",
+   "crlf": "> SECRET287\ndv.p(`%%`) SECRET288\n``` a`b\n",
+   "cut": "> SECRET287\ndv.p(`%%`) SECRET288\n``` a`b\n"
+  }
+ },
+ {
+  "name": "random 120",
+  "md": "~~~dataview\nSECRET289 --> PUB290\n%%\nPUB291 %% SECRET292\n~~~dataview\n<!-- /gm-only -->\n    ```\n  ```\n    ```\n",
+  "main": {
+   "safe": "~~~dataview\nSECRET289 --> PUB290\n%%\nPUB291 %% SECRET292\n~~~dataview\n    ```\n  ```\n    ```\n",
+   "crlf": "~~~dataview\nSECRET289 --> PUB290\n%%\nPUB291 %% SECRET292\n~~~dataview\n    ```\n  ```\n    ```\n",
+   "cut": "~~~dataview\nSECRET289 --> PUB290\n%%\nPUB291 %% SECRET292\n~~~dataview\n\n    ```\n  ```\n    ```\n"
+  }
+ },
+ {
+  "name": "random 121",
+  "md": "```dataviewjs\nSECRET293 --> PUB294\n> [!gm]\n- ```\n## GM Notes\ndv.p(`%%`) SECRET295\n",
+  "main": {
+   "safe": "",
+   "crlf": "\n## GM Notes\ndv.p(`%%`) SECRET295\n",
+   "cut": "\n\n\n\n## GM Notes\ndv.p(`%%`) SECRET295\n"
+  }
+ },
+ {
+  "name": "random 122",
+  "md": "``` a`b\nconst literal = `%%`;\n  ```\n~~~\n",
+  "main": {
+   "safe": "``` a`b\nconst literal = `%%`;\n  ```\n~~~\n",
+   "crlf": "``` a`b\nconst literal = `%%`;\n  ```\n~~~\n",
+   "cut": "``` a`b\nconst literal = `%%`;\n  ```\n~~~\n"
+  }
+ },
+ {
+  "name": "random 123",
+  "md": "~~~\n~~~dataview\n## PUB296\n",
+  "main": {
+   "safe": "~~~\n~~~dataview\n## PUB296\n",
+   "crlf": "~~~\n~~~dataview\n## PUB296\n",
+   "cut": "~~~\n~~~dataview\n## PUB296\n"
+  }
+ },
+ {
+  "name": "random 124",
+  "md": "`````\n> SECRET297\n> ```\n## GM Notes\n> SECRET298\n<!-- SECRET299 -->\nPUB300\n",
+  "main": {
+   "safe": "`````\n> SECRET297\n> ```",
+   "crlf": "`````\n> SECRET297\n> ```\n## GM Notes\n> SECRET298\n<!-- SECRET299 -->\nPUB300\n",
+   "cut": "`````\n> SECRET297\n> ```\n## GM Notes\n> SECRET298\n<!-- SECRET299 -->\nPUB300\n"
+  }
+ },
+ {
+  "name": "random 125",
+  "md": "\n> SECRET301\nPUB302\n%%\n## GM Notes\n- ```\n",
+  "main": {
+   "safe": "\n> SECRET301\nPUB302",
+   "crlf": "\n> SECRET301\nPUB302",
+   "cut": "\n> SECRET301\nPUB302\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 126",
+  "md": "~~~\n<!-- spoiler -->\n<!-- SECRET303 -->\n<!-- spoiler -->\n",
+  "main": {
+   "safe": "~~~\n<!-- spoiler -->\n<!-- SECRET303 -->\n<!-- spoiler -->\n",
+   "crlf": "~~~\n<!-- spoiler -->\n<!-- SECRET303 -->\n<!-- spoiler -->\n",
+   "cut": "~~~\n<!-- spoiler -->\n<!-- SECRET303 -->\n<!-- spoiler -->\n"
+  }
+ },
+ {
+  "name": "random 127",
+  "md": "%%\n<!-- /spoiler -->\n-->\n<!-- spoiler -->\n~~~\n## GM Notes\n~~~\n%% SECRET304 %%\n```js\nPUB305 <!-- SECRET306\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 128",
+  "md": "PUB307\n> SECRET308\n%%\nPUB309\n<!-- /gm-only -->\nPUB310\nPUB311 <!-- SECRET312\nPUB313\n",
+  "main": {
+   "safe": "PUB307\n> SECRET308",
+   "crlf": "PUB307\n> SECRET308",
+   "cut": "PUB307\n> SECRET308\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 129",
+  "md": "````dataview\ndv.p(`%%`) SECRET314\n## GM Notes\n```js\n-->\n",
+  "main": {
+   "safe": "`",
+   "crlf": "`",
+   "cut": "`\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 130",
+  "md": "> SECRET315\n<!-- SECRET316 -->\n<!-- gm-only -->\n<!-- SECRET317 -->\nPUB318\n````\n",
+  "main": {
+   "safe": "> SECRET315\n",
+   "crlf": "> SECRET315\n",
+   "cut": "> SECRET315\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 131",
+  "md": "%%\ndv.p(\"```\") SECRET319\n## GM Notes\n\n```js\n> SECRET320\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 132",
+  "md": "\n```dataviewjs\n",
+  "main": {
+   "safe": "\n```dataviewjs\n",
+   "crlf": "\n```dataviewjs\n",
+   "cut": "\n```dataviewjs\n"
+  }
+ },
+ {
+  "name": "random 133",
+  "md": "dv.p(\"```\") SECRET321\n  ```\n````\nPUB322 %% SECRET323\n``` a`b\n<!-- /gm-only -->\n  ```\n",
+  "main": {
+   "safe": "dv.p(\"```\") SECRET321\n  ```\n````\nPUB322 ",
+   "crlf": "dv.p(\"```\") SECRET321\n  ```\n````\nPUB322 ",
+   "cut": "dv.p(\"```\") SECRET321\n  ```\n````\nPUB322 \n\n\n\n"
+  }
+ },
+ {
+  "name": "random 134",
+  "md": "PUB324 <!-- SECRET325\n> [!gm]\n<!-- spoiler -->\n",
+  "main": {
+   "safe": "PUB324 \n",
+   "crlf": "PUB324 \n",
+   "cut": "PUB324 \n\n\n"
+  }
+ },
+ {
+  "name": "random 135",
+  "md": "dv.p(`%%`) SECRET326\n<!-- /gm-only -->\n```\n",
+  "main": {
+   "safe": "dv.p(`%%`) SECRET326\n```\n",
+   "crlf": "dv.p(`%%`) SECRET326\n```\n",
+   "cut": "dv.p(`%%`) SECRET326\n\n```\n"
+  }
+ },
+ {
+  "name": "random 136",
+  "md": "<!-- SECRET327 -->\n%% SECRET328 %%\n~~~dataview\n",
+  "main": {
+   "safe": "~~~dataview\n",
+   "crlf": "~~~dataview\n",
+   "cut": "\n\n~~~dataview\n"
+  }
+ },
+ {
+  "name": "random 137",
+  "md": "- ```\n<!-- /spoiler -->\n```dataview\n````dataview\n",
+  "main": {
+   "safe": "- ```\n`dataview\n",
+   "crlf": "- ```\n`dataview\n",
+   "cut": "- ```\n\n\n`dataview\n"
+  }
+ },
+ {
+  "name": "random 138",
+  "md": "`````\n  ```\nPUB329\n",
+  "main": {
+   "safe": "`````\n  ```\nPUB329\n",
+   "crlf": "`````\n  ```\nPUB329\n",
+   "cut": "`````\n  ```\nPUB329\n"
+  }
+ },
+ {
+  "name": "random 139",
+  "md": "~~~dataview\n````\n- ```\nSECRET330 --> PUB331\n    ```\n<!-- SECRET332 -->\n``` a`b\n<!-- /spoiler -->\n",
+  "main": {
+   "safe": "~~~dataview\n````\n- ```\nSECRET330 --> PUB331\n    ```\n<!-- SECRET332 -->\n``` a`b\n<!-- /spoiler -->\n",
+   "crlf": "~~~dataview\n````\n- ```\nSECRET330 --> PUB331\n    ```\n<!-- SECRET332 -->\n``` a`b\n<!-- /spoiler -->\n",
+   "cut": "~~~dataview\n````\n- ```\nSECRET330 --> PUB331\n    ```\n<!-- SECRET332 -->\n``` a`b\n<!-- /spoiler -->\n"
+  }
+ },
+ {
+  "name": "random 140",
+  "md": "``` a`b\n<!-- spoiler -->\n````dataview\n```dataview\n<!-- spoiler -->\n``` a`b\n> SECRET333\n```dataviewjs\n",
+  "main": {
+   "safe": "``` a`b\n",
+   "crlf": "``` a`b\n",
+   "cut": "``` a`b\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 141",
+  "md": "- ```\nPUB334\n// %% SECRET335\ndv.p(`%%`) SECRET336\n",
+  "main": {
+   "safe": "- ```\nPUB334\n// \n`) SECRET336\n",
+   "crlf": "- ```\nPUB334\n// \n`) SECRET336\n",
+   "cut": "- ```\nPUB334\n// \n`) SECRET336\n"
+  }
+ },
+ {
+  "name": "random 142",
+  "md": "dv.p(`%%`) SECRET337\n```dataviewjs\n// %% SECRET338\n<!--\n",
+  "main": {
+   "safe": "dv.p(`%%`) SECRET337\n```dataviewjs\n// %% SECRET338\n<!--\n",
+   "crlf": "dv.p(`%%`) SECRET337\n```dataviewjs\n// %% SECRET338\n<!--\n",
+   "cut": "dv.p(`%%`) SECRET337\n```dataviewjs\n// %% SECRET338\n<!--\n"
+  }
+ },
+ {
+  "name": "random 143",
+  "md": "PUB339 <!-- SECRET340\n    ```\n- ```\n````dataview\nPUB341 <!-- SECRET342\n``` a`b\n```\n<!-- /gm-only -->\n",
+  "main": {
+   "safe": "PUB339 \n",
+   "crlf": "PUB339 \n",
+   "cut": "PUB339 \n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 144",
+  "md": "<!-- gm-only -->\n````\n~~~dataview\n<!--\n    ```\n> ```\n<!-- /spoiler -->\ndv.p(\"```\") SECRET343\n`````\n  ```\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 145",
+  "md": "<!-- gm-only -->\n```dataviewjs\n-->\n## PUB344\n<!--\n## PUB345\ndv.p(\"```\") SECRET346\n````dataview\n// %% SECRET347\n- ```\n",
+  "main": {
+   "safe": "",
+   "crlf": "",
+   "cut": "\n\n\n\n\n\n\n\n\n\n"
+  }
+ },
+ {
+  "name": "random 146",
+  "md": "~~~\n> [!gm]\nPUB348\nconst literal = `%%`;\n> ```\n````dataview\n````\n",
+  "main": {
+   "safe": "~~~\nPUB348\nconst literal = `%%`;\n> ```\n``\n",
+   "crlf": "~~~\nPUB348\nconst literal = `%%`;\n> ```\n``\n",
+   "cut": "~~~\n\nPUB348\nconst literal = `%%`;\n> ```\n``\n\n"
+  }
+ },
+ {
+  "name": "random 147",
+  "md": "- ```\ndv.p(`%%`) SECRET349\n- ```\n```\n",
+  "main": {
+   "safe": "- ```\ndv.p(`%%`) SECRET349\n- ```\n```\n",
+   "crlf": "- ```\ndv.p(`%%`) SECRET349\n- ```\n```\n",
+   "cut": "- ```\ndv.p(`%%`) SECRET349\n- ```\n```\n"
+  }
+ },
+ {
+  "name": "random 148",
+  "md": "<!-- SECRET350 -->\n## PUB351\n",
+  "main": {
+   "safe": "## PUB351\n",
+   "crlf": "## PUB351\n",
+   "cut": "\n## PUB351\n"
+  }
+ },
+ {
+  "name": "random 149",
+  "md": "## GM Notes\n`````\n``` a`b\n``` a`b\nPUB352\n%%\n> [!gm]\n",
+  "main": {
+   "safe": "",
+   "crlf": "## GM Notes\n`````\n``` a`b\n``` a`b\nPUB352\n%%\n> [!gm]\n",
+   "cut": "## GM Notes\n`````\n``` a`b\n``` a`b\nPUB352\n%%\n> [!gm]\n"
+  }
+ }
+]

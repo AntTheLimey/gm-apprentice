@@ -10,6 +10,7 @@ const HEADING_RE = /^\s*(#{1,6})\s+(.+?)\s*$/;
 const { wikilinkRe, parseWikilink } = require('./wikilink');
 const { titleNamedIn } = require('./heading-key');
 const { PLACEHOLDER_RE, withoutPlaceholderLines } = require('./placeholders');
+const { fencedLines } = require('./fences');
 
 // Elements whose text is structure, not prose, and must never reach a pull-quote:
 // section headings, callout titles, tables, and figure captions.
@@ -93,8 +94,12 @@ function excerptFromMarkdown(source, opts = {}) {
     .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
     .replace(/&lt;!--[\s\S]*?(?:--&gt;|$)/g, '');
 
-  // Fenced code (including ```dataview) is never prose.
-  working = working.replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1[ \t]*$|$)/gm, '');
+  // Fenced code (including ```dataview) is never prose: every line of it goes, fences as the page reads them.
+  {
+    const lines = working.split('\n');
+    const fenced = fencedLines(lines);
+    working = lines.map((line, i) => (fenced[i] ? '' : line)).join('\n');
+  }
   if (opts.prose) working = working.replace(/<(https?:\/\/[^>\s]+)>/g, '$1');
   working = stripHtml(working);
 

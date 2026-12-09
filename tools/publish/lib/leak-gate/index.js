@@ -18,6 +18,7 @@ const { addressKey } = require('../props/address');
 const { canonicalNfc } = require('../unicode');
 const { decodeEntities } = require('../templates/gurps/tables');
 const { cssRefs } = require('../props/links');
+const { resolveImageConfig, OPTIMIZABLE_EXT } = require('../image-optimize');
 
 const findingId = (page, text) => crypto.createHash('sha1').update(`${page}\n${text}`).digest('hex').slice(0, 6);
 const keyOf = (page, text) => `${page}\n${text}`;
@@ -141,6 +142,131 @@ function propUnrevealed({ outputDir, hidden, files }) {
     }
   }
   for (const [rel, h] of keptHits) if (!onSite.has(h.hash)) add(rel, h);
+  return found;
+}
+
+// A Keeper picture on the player site (#996, keeper-pictures.js): each page, SVG or stylesheet that shows one (an img
+// src, a srcset, a CSS url(), a link) is a finding, named by the page, the picture and the Keeper map it belongs to. A
+// copy of it that no such file links (a data file names it, a hand copy) is a finding of the file itself. A Keeper plate
+// inside GM Notes or a gm-only block is stripped before the page is written, so it is no finding.
+// The build keeps no record of where it copied each file, so a picture is looked for at every address it can have:
+//   - images/<its path under the attachments folder>, as the build copies an attachment, and the same path re-encoded
+//     to the image format when the build optimizes it (image-optimize.js; not when another attachment has that name);
+//   - images/<its file name>, re-encoded the same way, when it is player_site.theme.campaign_image (build.js copies the
+//     campaign image there);
+//   - any file on the site with its bytes (a banner, a kept folder, a step after the build).
+const KEEPER_PICTURE = 'a Keeper picture';
+// What to change, for each shape of finding (leak-findings.md says the same to the GM).
+function keeperFix({ why, page, pageNote, name, campaignImage, portraitOwners = [] }) {
+  if (!page) return 'nothing on the site links this copy: find what puts the file there (player_site.theme.campaign_image, a banner, a kept folder, an after_build step) and stop it';
+  if (pageNote && pageNote.rel === why.note) return 'the Keeper map itself is on the publish list: take it off the list';
+  if (why.samePlate && pageNote && pageNote.rel === why.twin) return "both halves of the pair show the same plate: give the player map its own picture (its portrait: names the Keeper's)";
+  if (pageNote && pageNote.portraits.includes(name)) return `it is the portrait: of ${pageNote.rel}: replace or clear that portrait`;
+  if (!pageNote) {
+    // A listing (a folder's index, the landing page) prints a published note's portrait on its card.
+    const owner = [...portraitOwners].find((n) => n.portraits.includes(name));
+    if (owner) return `it is the portrait: of ${owner.rel}, shown on its card here: replace or clear that portrait`;
+    return campaignImage && path.posix.basename(String(campaignImage)) === name ? 'it is player_site.theme.campaign_image: choose another picture'
+      : 'find what puts it on this page (a theme setting, a step after the build) and stop it';
+  }
+  if (why.kind === 'pair') return `point the embed at the player map's picture (${why.twin}), or move it into GM Notes or a gm-only block`;
+  if (why.kind === 'gm-name') return 'the map is named "(GM)": point the embed at its player map\'s picture (the same name without "(GM)"), or move it into GM Notes or a gm-only block';
+  if (why.kind === 'version') return "point the embed at the player map's picture, or move it into GM Notes or a gm-only block; the map's player_version names no player map";
+  return 'move the embed into GM Notes or a gm-only block, publish the map if the players have it, or accept it';
+}
+function keeperPictureFindings({ outputDir, hidden, files, images }) {
+  const found = [];
+  const keeper = hidden.keeper;
+  if (!keeper.pictures.length) return found;
+  const atAddress = new Map();
+  const put = (address, name) => { if (!atAddress.has(addressKey(address))) atAddress.set(addressKey(address), { address, name }); };
+  const taken = new Set(Object.values(hidden.playerImages).map((e) => String(e.relPath).toLowerCase()));
+  const encoded = (rel) => (images.optimize && OPTIMIZABLE_EXT.test(rel) ? rel.replace(OPTIMIZABLE_EXT, `.${images.format}`) : null);
+  const both = (rel, name) => {
+    put(`images/${rel}`, name);
+    const enc = encoded(rel);
+    if (enc && !taken.has(enc.toLowerCase())) put(`images/${enc}`, name);
+  };
+  for (const name of keeper.pictures) {
+    const entry = hidden.playerImages[name];
+    if (entry) both(entry.relPath, name);
+  }
+  const ci = hidden.campaignImage;
+  if (ci && !EXTERNAL.test(String(ci)) && keeper.has(String(ci))) both(path.posix.basename(String(ci).replace(/\\/g, '/')), path.posix.basename(String(ci).replace(/\\/g, '/')));
+  // By bytes: each Keeper picture's file, wherever the site has a copy of it.
+  const bySize = new Map();
+  for (const name of keeper.pictures) {
+    const entry = hidden.allImages[name] || hidden.playerImages[name];
+    if (!entry) continue;
+    let size;
+    try { size = fs.statSync(entry.sourcePath).size; } catch (e) { continue; }
+    if (!size) continue;
+    if (!bySize.has(size)) bySize.set(size, []);
+    bySize.get(size).push({ name, source: entry.sourcePath, hash: null });
+  }
+  const sha = (file) => crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
+  if (bySize.size) {
+    for (const rel of listFiles(outputDir)) {
+      let size;
+      try { size = fs.statSync(path.join(outputDir, ...rel.split('/'))).size; } catch (e) { continue; }
+      const same = bySize.get(size);
+      if (!same) continue;
+      const hash = sha(path.join(outputDir, ...rel.split('/')));
+      for (const x of same) {
+        if (x.hash === null) { try { x.hash = sha(x.source); } catch (e) { x.hash = ''; } }
+        if (x.hash === hash) { put(rel, x.name); break; }
+      }
+    }
+  }
+  // A banner, found at its source (collect.js bannerUses): a page whose `banner:` names a Keeper picture, or a banner
+  // setting that does. Its address can say nothing (an SVG banner is pasted into the page; a picture banner is copied
+  // under images/banners/, re-encoded when the site optimizes pictures).
+  const bannerSaid = new Set();
+  for (const use of hidden.bannerUses || []) {
+    if (!keeper.has(use.name)) continue;
+    const page = use.page || use.setting;
+    if (bannerSaid.has(`${page}\n${use.name}`)) continue;
+    bannerSaid.add(`${page}\n${use.name}`);
+    const why = keeper.why(use.name);
+    const fix = use.page ? "it is the page's banner: choose another picture or remove the banner"
+      : `it is the site's ${use.what || 'banner'} setting ${use.setting}: choose another picture`;
+    found.push({
+      id: findingId(page, use.name), kind: 'picture', code: 'KEEPER_PICTURE', page, text: use.name, shown: use.name, note: why.note,
+      reason: `${KEEPER_PICTURE}, ${why.reason}; ${fix}`,
+    });
+  }
+  if (!atAddress.size) return found;
+  // A banner's copy under images/banners/ (and every page that links it) is the banner finding above, said once
+  const saidAtSource = new Set((hidden.bannerUses || []).filter((u) => keeper.has(u.name)).map((u) => canonicalNfc(u.name).toLowerCase()));
+  const bannerCopy = (k) => /^images\/banners\//i.test(k.address) && saidAtSource.has(canonicalNfc(path.posix.basename(k.address)).toLowerCase());
+  const add = (page, k, linked) => {
+    if (bannerCopy(k)) return;
+    const why = keeper.why(k.name);
+    const pageNote = linked ? hidden.noteOfPage.get(addressKey(page)) : null;
+    const fix = keeperFix({ why, page: linked ? page : null, pageNote, name: k.name, campaignImage: hidden.campaignImage, portraitOwners: hidden.noteOfPage.values() });
+    found.push({
+      id: findingId(page, k.address), kind: 'picture', code: 'KEEPER_PICTURE', page, text: k.address, shown: k.address, note: why.note,
+      reason: `${KEEPER_PICTURE}, ${why.reason}; ${fix}`,
+    });
+  };
+  const linked = new Set();
+  for (const file of files) {
+    if (!LINKING.has(file.ext)) continue;
+    const seen = new Set();
+    for (const address of linkedAddresses(file.rel, file.raw, hidden.sitePath)) {
+      const key = addressKey(address);
+      const k = atAddress.get(key);
+      if (!k || seen.has(key)) continue;
+      seen.add(key);
+      linked.add(key);
+      add(file.rel, k, true);
+    }
+  }
+  for (const rel of listFiles(outputDir)) {
+    const key = addressKey(rel);
+    const k = atAddress.get(key);
+    if (k && !linked.has(key)) add(rel, k, false);
+  }
   return found;
 }
 
@@ -271,6 +397,10 @@ function runLeakGate({ configPath, outputDir }) {
     if (!raw.has(key)) raw.set(key, f);
   }
   for (const f of propUnrevealed({ outputDir, hidden, files })) {
+    const key = keyOf(f.page, f.text);
+    if (!raw.has(key)) raw.set(key, f);
+  }
+  for (const f of keeperPictureFindings({ outputDir, hidden, files, images: resolveImageConfig(hidden.images || {}) })) {
     const key = keyOf(f.page, f.text);
     if (!raw.has(key)) raw.set(key, f);
   }

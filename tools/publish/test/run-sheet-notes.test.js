@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { readText } = require('./helpers/run-sheet-lines');
 const { buildIndex } = require('../lib/run-sheet/notes');
+const { readCast } = require('../lib/run-sheet/cast');
 const { writeSettings } = require('./helpers/vault-files');
 const { makePng } = require('./helpers/make-png');
 
@@ -341,5 +342,67 @@ describe('the file-name fallback never stands in for a hidden title (final revie
   it('a note with no heading at all still goes up by its file\'s name; a public heading wins', () => {
     assert.deepStrictEqual(shownName({ type: 'pc' }, '## Current Status\n\nWell.\n', 'Characters/PCs/Six.md'), { name: 'Six', named: true });
     assert.deepStrictEqual(shownName({ type: 'npc' }, '# The Ferryman\n<!-- gm-only -->\n# Secret Regent\n<!-- /gm-only -->\n', REGENT), { name: 'The Ferryman', named: true });
+  });
+});
+
+// #981: a note's name on the players' screen is a heading the player site publishes: a stub page's cut, the vault's
+// hidden sections and the gm_aliases rewrite all apply, so a heading the site withholds never names a person.
+describe('a heading the player site withholds names no one (#981)', () => {
+  const vault = (notes, settings = {}) => {
+    const dir = mkTmp('rs981-');
+    writeSettings(dir, { 'vault.system': 'dnd5e', ...settings });
+    for (const [rel, text] of Object.entries(notes)) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), text);
+    }
+    return buildIndex(dir);
+  };
+  const npc = (fm, body) => `---\ntype: npc\n${fm}---\n${body}`;
+  const P = 'Characters/NPCs/Ferryman.md';
+
+  it('a stub page keeps only its included sections: the heading before them names no one', () => {
+    const idx = vault({ [P]: npc('publish: stub\npublish_include_sections: [Public]\n', '# Count Varga\n\n## Public\nA ferryman.\n') });
+    assert.strictEqual(idx.ownName(P), '');
+    // the GM keeps the true name (#981 review); only the players' side is filtered
+    assert.strictEqual(idx.nameOf(P), 'Count Varga');
+    assert.strictEqual(readCast(idx).find((c) => c.note === P).name, 'Count Varga');
+    assert.strictEqual(readCast(idx).find((c) => c.note === P).named, false);
+  });
+
+  it('a heading in a section the vault hides names no one', () => {
+    const idx = vault({ [P]: npc('', '# Count Varga\nThe ferryman is the count.\n') }, { 'player_site.hide.sections': ['Count Varga'] });
+    assert.strictEqual(idx.ownName(P), '');
+  });
+
+  it('a gm_aliases label on a heading link shows as the site rewrites it', () => {
+    const idx = vault({ [P]: npc('gm_aliases: [Count Varga]\n', '# [[Ferryman|Count Varga]]\n') });
+    assert.strictEqual(idx.ownName(P), 'Ferryman');
+  });
+
+  it('the reverse cases: a plain heading, a stub heading in an included section, a public label', () => {
+    const idx = vault({
+      'Characters/NPCs/Plain.md': npc('', '# Marcus Hale\nA clerk.\n'),
+      'Characters/NPCs/Stub.md': npc('publish: stub\npublish_include_sections: [Public]\n', '## Public\n\n# Old Tom\nA ferryman.\n'),
+      'Characters/NPCs/Stub2.md': npc('publish: stub\npublish_include_sections: [Old Tom]\n', '# Old Tom\nA ferryman.\n'),
+      [P]: npc('gm_aliases: [Count Varga]\n', '# [[Ferryman|The Old Ferryman]]\n'),
+      'Characters/NPCs/Linked.md': npc('', '# [[Count Varga]]\n'),
+    });
+    assert.strictEqual(idx.ownName('Characters/NPCs/Plain.md'), 'Marcus Hale');
+    assert.strictEqual(idx.ownName('Characters/NPCs/Stub2.md'), 'Old Tom');
+    assert.strictEqual(idx.ownName(P), 'The Old Ferryman');
+    // an unlabelled link by a gm_aliases name prints the owner's name on the site
+    assert.strictEqual(idx.ownName('Characters/NPCs/Linked.md'), 'Ferryman');
+  });
+
+  it('settings that cannot be read: no heading names anyone (its name: still does)', () => {
+    const dir = mkTmp('rs981-');
+    fs.mkdirSync(path.join(dir, '_meta'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '_meta', 'vault-config.yaml'), 'player_site: [\n');
+    fs.mkdirSync(path.join(dir, 'Characters'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Characters', 'A.md'), npc('', '# Marcus Hale\n'));
+    fs.writeFileSync(path.join(dir, 'Characters', 'B.md'), npc('name: Bob\n', '# Marcus Hale\n'));
+    const idx = buildIndex(dir);
+    assert.strictEqual(idx.ownName('Characters/A.md'), '');
+    assert.strictEqual(idx.ownName('Characters/B.md'), 'Bob');
   });
 });

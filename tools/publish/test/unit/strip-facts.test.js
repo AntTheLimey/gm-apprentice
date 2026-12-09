@@ -41,7 +41,7 @@ describe('strippedLines reports a stray %% from the strip it already runs', () =
   });
 });
 
-describe('a hidden marker a page prints because a fence above it never closed', () => {
+describe('a hidden marker below a fence that never closes', () => {
   it('a closed fence is nothing', () => {
     assert.strictEqual(shown('```\ncode\n```\n<!-- gm-only -->\nx\n<!-- /gm-only -->').openFence, null);
   });
@@ -57,9 +57,9 @@ describe('a hidden marker a page prints because a fence above it never closed', 
     assert.strictEqual(shown('```\na\n<!-- spoiler -->\nb\n<!-- /spoiler -->').openFence.marker, 'spoiler');
     assert.strictEqual(shown('```\na\n<!-- a note -->').openFence.marker, '<!--');
   });
-  it('the hidden text really is published as code', () => {
+  it('the hidden text is still cut (the strips fail closed, #999), and the fence is reported', () => {
     const got = playerSafeMarkdown('```\ncode\n<!-- gm-only -->\nsecretword\n<!-- /gm-only -->\n');
-    assert.ok(got.text.includes('secretword'));
+    assert.ok(!got.text.includes('secretword'));
     assert.ok(got.openFence);
   });
   it('a tilde fence in a note whose backtick fence closed is nothing', () => {

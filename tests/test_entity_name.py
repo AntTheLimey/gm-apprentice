@@ -370,6 +370,12 @@ BODIES = [
     "<!--\n# Hidden\n-->\n# Shown\n", "# Shown <!-- aside -->\n",
     "> [!gm]\n> # In a callout\n",
     "```dataview\n# no\n```\n# After\n",
+    # #974, #999: a fence written inside a string ends no query; a backtick
+    # in an opener's info, or four spaces of indent, is no fence
+    '```dataviewjs\ndv.paragraph("```js\\nconst x = 1\\n```");\n```\n# The Mask\n',
+    "~~~dataview\n```\n# no\n~~~\n# The Mask\n",
+    "````md\n```\n# Example\n````\n# The Mask\n",
+    "``` a`b\n# The Mask\n", "Para\n\n    ```\n# The Mask\n",
     "<!-- spoiler -->\r\n# Count Varga\r\n<!-- /spoiler -->\r\n# Ferryman\r\n",
     "~~~md\n~~~html\n# Example\n~~~\n# Real\n",
     "```\n<!-- gm-only -->\n```\n# The Mask\n",
@@ -636,11 +642,13 @@ class HiddenHeadingTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(vl.first_h1(note("npc", body=body)), want)
 
-    def test_without_the_tool_the_uncut_text_is_read(self):
-        text = note("npc", body="<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->\n")
-        with mock.patch.object(vl, "cut_lines",
+    def test_without_the_tool_no_heading_names_it(self):
+        # #981: which heading the site shows is the tool's answer; without
+        # it, no heading is read as a name (never the raw one).
+        text = note("npc", body="<!-- spoiler -->\n# Count Varga\n<!-- /spoiler -->\n# Mask\n")
+        with mock.patch.object(vl.PUBLISH_LINES, "ask",
                                side_effect=vl.PublishToolUnavailable("no node")):
-            self.assertEqual(vl.first_h1(text), "Count Varga")
+            self.assertEqual(vl.first_h1(text), "")
 
 
 class EscapedEmptyTests(unittest.TestCase):
@@ -1434,6 +1442,125 @@ class LooseSetextTests(unittest.TestCase):
     def test_an_ordinary_setext_title_fills(self):
         fill = vl.name_fill(DISGUISED, note("npc", body="\nLooks\n--\nTall.\n"))
         self.assertEqual(fill.name, "Count Varga")
+
+# --- #981: a heading the player site withholds ------------------------------
+
+STUB = ("---\nname: \"\"\ntype: npc\npublish: stub\n"
+        "publish_include_sections: [Public]\n---\n"
+        "# Count Varga\n\n## Public\nA ferryman.\n")
+HIDDEN = note("npc", body="\n# Count Varga\nThe ferryman is the count.\n")
+ALIASED = note("npc", name_line='name: ""\ngm_aliases: [Count Varga]\n',
+               body="\n# [[Ferryman|Count Varga]]\n")
+FERRY = "Characters/NPCs/Ferryman.md"
+HIDE_COUNT = "player_site:\n  hide:\n    sections: [Count Varga]\n"
+
+
+@unittest.skipUnless(_sh.which("node") and (PUBLISH / "node_modules").is_dir(),
+                     "node or the publish tool's packages are not installed")
+class WithheldHeadingTests(unittest.TestCase):
+    """#981: the heading's name is what the player site publishes: a stub
+    page's cut, the vault's hidden sections, the gm_aliases rewrite."""
+
+    def test_a_stub_page_cut(self):
+        self.assertEqual(vl.first_h1(STUB), "")
+        kept = STUB.replace("[Public]", "[Count Varga]")
+        self.assertEqual(vl.first_h1(kept), "Count Varga")
+
+    def test_a_hidden_section(self):
+        vault = make_vault(self, {FERRY: HIDDEN,
+                                  "_meta/vault-config.yaml": HIDE_COUNT})
+        self.assertEqual(vl.first_h1(HIDDEN, vault=vault, rel=FERRY), "")
+        # the reverse: a vault that hides nothing by that name
+        plain = make_vault(self, {FERRY: HIDDEN})
+        self.assertEqual(vl.first_h1(HIDDEN, vault=plain, rel=FERRY),
+                         "Count Varga")
+
+    def test_a_secret_label(self):
+        self.assertEqual(vl.first_h1(ALIASED, rel=FERRY), "Ferryman")
+        public = ALIASED.replace("|Count Varga]]", "|The Old Ferryman]]")
+        self.assertEqual(vl.first_h1(public, rel=FERRY), "The Old Ferryman")
+        # a label another note of the vault keeps secret
+        other = note("npc", body="\n# [[Ferryman|Count Varga]]\n")
+        vault = make_vault(self, {FERRY: ALIASED,
+                                  "Characters/NPCs/Other.md": other})
+        self.assertEqual(vl.first_h1(other, vault=vault,
+                                     rel="Characters/NPCs/Other.md"), "Ferryman")
+
+    def test_review_shapes(self):
+        # #981 review: a plain secret heading, an anchored link, a
+        # withheld word are no name; the rewrite comes before the cut.
+        plain = note("npc", name_line='name: ""\ngm_aliases: [Count Varga]\n',
+                     body="\n# **Count Varga**\n")
+        self.assertEqual(vl.first_h1(plain, rel=FERRY), "")
+        unmasked = note("npc", name_line='name: ""\nunmasked_name: Count Varga\n',
+                        body="\n# Count Varga\n")
+        self.assertEqual(vl.first_h1(unmasked, rel=FERRY), "")
+        anchored = note("npc", name_line='name: ""\ngm_aliases: [Count Varga]\n',
+                        body="\n# [[Ferryman#Count Varga|Count Varga]]\n")
+        self.assertEqual(vl.first_h1(anchored, rel=FERRY), "Ferryman")
+        lodge = "---\ntype: npc\nwithheld: true\n---\n"
+        linked = note("npc", body="\n# [[Lodge]]\n")
+        vault = make_vault(self, {"Characters/NPCs/Lodge.md": lodge,
+                                  "Characters/NPCs/Other.md": linked})
+        self.assertEqual(vl.first_h1(linked, vault=vault,
+                                     rel="Characters/NPCs/Other.md"), "")
+        aliased = note("npc", body="\n# [[Count Varga]]\nA ferryman.\n")
+        for hide, want in (("Ferryman", ""), ("Count Varga", "Ferryman")):
+            with self.subTest(hide=hide):
+                vault = make_vault(self, {
+                    FERRY: ALIASED, "Characters/NPCs/Other.md": aliased,
+                    "_meta/vault-config.yaml":
+                        f"player_site:\n  hide:\n    sections: [{hide}]\n"})
+                self.assertEqual(vl.first_h1(aliased, vault=vault,
+                                             rel="Characters/NPCs/Other.md"), want)
+
+    def test_round_two_shapes(self):
+        # #981 round 2: a secret inside a longer heading, on word
+        # boundaries; a note's own name another note unmasks to is its own.
+        for body, alias in (("# Count Varga, the Ferryman", "Count Varga"),
+                            ("# The Ferryman (Count Varga)", "Count Varga"),
+                            ("# Count_Varga", "Count Varga"),
+                            ("# Count Varga", "Varga")):
+            with self.subTest(body=body):
+                text = note("npc", name_line=f'name: ""\ngm_aliases: [{alias}]\n',
+                            body=f"\n{body}\n")
+                self.assertEqual(vl.first_h1(text, rel=FERRY), "")
+        vargas = note("npc", name_line='name: ""\ngm_aliases: [Varga]\n',
+                      body="\n# The Vargas Ferryman\n")
+        self.assertEqual(vl.first_h1(vargas, rel=FERRY), "The Vargas Ferryman")
+        rook = "Characters/NPCs/Captain Rook.md"
+        rook_text = note("npc", body="\n# Captain Rook\n")
+        vault = make_vault(self, {
+            rook: rook_text, "Characters/NPCs/Disguise.md": note(
+                "npc", name_line='name: ""\nunmasked_name: "[[Captain Rook]]"\n',
+                body="\n# The Masked Man\n")})
+        self.assertEqual(vl.first_h1(rook_text, vault=vault, rel=rook),
+                         "Captain Rook")
+
+    def test_hide_settings_the_reader_refuses(self):
+        text = note("npc", body="\n# Old Tom\n")
+        vault = make_vault(self, {
+            "Characters/NPCs/Tom.md": text, "_meta/vault-config.yaml":
+                "player_site:\n  hide:\n    sections: [Ferry, {a: 1}]\n"})
+        self.assertEqual(vl.first_h1(text, vault=vault), "")
+        plain = make_vault(self, {"Characters/NPCs/Tom.md": text})
+        self.assertEqual(vl.first_h1(text, vault=plain), "Old Tom")
+
+    def test_never_nameless_and_never_filled(self):
+        # The GM wrote a heading: it is a name kept from the players, as a
+        # gm-only one is (#975). The note is not filled from its file.
+        notes = {FERRY: STUB, "Characters/NPCs/Hidden.md": HIDDEN,
+                 "Characters/NPCs/Aliased.md": ALIASED,
+                 "_meta/vault-config.yaml": HIDE_COUNT}
+        for rel in (FERRY, "Characters/NPCs/Hidden.md",
+                    "Characters/NPCs/Aliased.md"):
+            with self.subTest(rel=rel):
+                self.assertFalse(schema_rules.nameless(rel, notes[rel]))
+        vault = make_vault(self, notes)
+        self.assertEqual(CheckTests.rows(None, vault, fix=True), [])
+        for rel in (FERRY, "Characters/NPCs/Hidden.md",
+                    "Characters/NPCs/Aliased.md"):
+            self.assertEqual(read(vault, rel), notes[rel])
 
 
 if __name__ == "__main__":

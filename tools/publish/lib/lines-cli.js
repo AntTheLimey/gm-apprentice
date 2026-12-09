@@ -24,6 +24,15 @@
 //                            gm-only block, a spoiler block or a comment is not kept;
 //                            nor, when `excludeSections` is given, one it withholds
 //
+//   {"op":"name","text":…,"vault":…|null,"rel":…|null,"heading":true|false}
+//       -> {"name":…}        the name the run sheet's players' screen gives the note (run-sheet/notes.js ownName):
+//                            its `name:` as the site's field rules leave it, else its first `# heading` the player
+//                            site publishes (the gm_aliases rewrite, then a stub page's cut, the hidden sections and
+//                            the strip chain), never a secret name or a withheld word; "" when none. With
+//                            `vault`, that vault's settings and every note's gm_aliases; without, the built-in
+//                            settings and the note's own (`rel`, its vault path, names it). vaultlib.first_h1
+//                            asks this with `heading: true`, the `name:` aside (#981)
+//
 //   {"op":"withheld","text":…}
 //       -> {"withheld":…,"names":[…]}  for a whole note: whether the build reads it as withheld (its YAML reader, its
 //                            flag rule), and the names its title, aliases and gm_aliases give it, as the build reads them
@@ -226,6 +235,29 @@ function answer(request) {
       let data;
       try { data = parseNote(text).data || {}; } catch (e) { return { ok: false, why: String(e.message).split('\n')[0] }; }
       return { ok: true, data: JSON.parse(JSON.stringify(data)) };
+    }
+    case 'name': {
+      // The name the run sheet's players' screen gives the note (notes.js ownName): with `vault`, read with that
+      // vault's publish settings and the gm_aliases its notes declare, as the run sheet reads it; without, the built-in
+      // settings and the note's own gm_aliases. Every note of the vault is read again for each question.
+      const { ownName, nameView, buildIndex } = require('./run-sheet/notes');
+      const vault = request.vault === undefined || request.vault === null ? null : request.vault;
+      if (vault !== null && typeof vault !== 'string') throw new Error('vault must be a string');
+      let note;
+      try { note = parseNote(text.replace(/\r\n?/g, '\n')); } catch (e) { throw new Error(`the frontmatter cannot be read (${String(e.message).split('\n')[0]})`); }
+      const fm = note.data || {};
+      const rel = request.rel === undefined || request.rel === null ? '' : request.rel;
+      if (typeof rel !== 'string') throw new Error('rel must be a string');
+      const own = { stem: rel ? path.posix.basename(rel.replace(/\\/g, '/'), path.posix.extname(rel)) : '', fm, path: rel };
+      let notes = [own];
+      if (vault !== null) {
+        const index = buildIndex(vault);
+        // the vault's copy of the note is its own (read first, as the run sheet reads it); the text asked about after
+        notes = index.declaredNotes().concat(own);
+      }
+      // `heading: true` asks for the heading's name alone, the note's `name:` aside
+      const named = request.heading === true ? { ...fm, name: undefined } : fm;
+      return { name: ownName(named, note.content, nameView(vault, notes), rel) };
     }
     case 'withheld': {
       let fm;

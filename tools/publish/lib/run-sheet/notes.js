@@ -7,13 +7,17 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { scanAllNotes, scanAttachments } = require('../scanner');
+const { scanAllNotes, scanAttachments, displayTitleOf } = require('../scanner');
 const { parseNote } = require('../frontmatter');
-const { nameList, gmAliasList, portraitBasename, strippedLines, noteSecretNames, unmaskedNameUnread, gmAliasKey } = require('../processor');
+const { nameList, gmAliasList, gmAliasRewriter, noteSecretNames, plainMetaValue, publishedFrontmatter, portraitBasename, strippedLines, unmaskedNameUnread, gmAliasKey } = require('../processor');
+const { labelsForLinks } = require('../wikilink');
+const { loadPublishConfig } = require('../config');
+const { entry } = require('../settings/registry');
 const { canonicalNfc, nfcLookupTable } = require('../unicode');
 const { readSettings } = require('../settings/read');
 const { readerFrom } = require('../vault-reader');
 const { HEADING_LINE } = require('./plan-text');
+const { fencedLines } = require('../fences');
 const { WORKSPACE_FOLDERS } = require('../shared-lists');
 const FM = require('./web/fight-math');
 
@@ -29,37 +33,149 @@ const stemOf = (rel) => path.posix.basename(rel, path.posix.extname(rel));
 // A name shown for a note with none of its own: its stem with underscores as spaces (`Harmonische_Wachter`).
 const stemName = (rel) => stemOf(rel).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim() || stemOf(rel);
 // A note's own name: its `name:`, else its first `# heading` (Canticle's NPCs carry no `name:` but head their page
-// "# Marcus Hale", and the players' screen put them up as "someone"); '' when it has neither. Only the text before any
-// gm-only fence is read, as the player site leaves it by the publisher's own strip chain (#969: a `# Count Varga` in a
-// spoiler block or a comment is no name for the players' screen; a `> # heading` in a callout never matches below),
-// and a heading's markup is dropped (`# **Viscount X**`, `# [[A|B]]`).
+// "# Marcus Hale", and the players' screen put them up as "someone"); '' when it has neither. Each is read as the player
+// site has it, so the players' screen never shows a name the site withholds (#969, #975, #981):
+// - `name:` through the published field view (`fieldName`): hide.fields, its per-note exceptions by `rel`, the note's
+//   own publish_exclude_fields;
+// - the heading from the body the site publishes, in the build's order: the gm_aliases rewrite (`view.rewrite`, the
+//   build's gmAliasRewriter) first, then site-doctor's readerView (a `publish: stub` page's cut, the hidden sections
+//   and callouts, the strip chain); a link in it reads as the site prints it (plainMetaValue: its label, else its
+//   page), markup dropped;
+// - a secret name (any note's gm_aliases or unmasked_name, `view.secret`) or a withheld word is no name: the site
+//   drops the leading heading, so the leak check never reads it there.
+// `view.config` is the vault's publish settings (loadPublishConfig's shape; the built-in ones when not given).
 // A sheet's own title is no name (#986): the ttrpg-expert sheets start `# GURPS 4e Character Sheet`. Only "character sheet", or
 // "sheet" right after a system name (`D&D 5e Sheet`), so `# Pathfinder Jane` stays a name.
 const SHEET_TITLE = /character sheet|\b(?:gurps|d&d|dnd|call of cthulhu|coc|pathfinder|pf2e)\s+(?:\d\S*\s+)?sheet\b/i;
-function ownName(fm, body) {
-  if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
-  // the whole body as the strip chain leaves it: a heading after a closed gm-only block is the players' (#975)
-  const pub = strippedLines(String(body || '').replace(/\r/g, ''), false).lines;
-  // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name); a fence closes on a bare run
-  // of its own marker at least as long as the one that opened it (`~~~html` inside `~~~md` is code)
-  let fence = null;
-  for (const line of pub) {
-    const f = line.match(/^\s*(`{3,}|~{3,})/);
-    if (fence) {
-      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !line.slice(f[0].length).trim()) fence = null;
-      continue;
-    }
-    if (f) { fence = f[1]; continue; }
+function ownName(fm, body, view = {}, rel = '') {
+  const field = fieldName(fm, view, rel);
+  if (field) return field;
+  const text = view.rewrite ? view.rewrite(String(body || '')) : String(body || '');
+  // no `#` at all: nothing the site publishes can be a heading (the cuts only take lines away; a comment cut can join
+  // a `#` to its text, so the `# ` is looked for in what the cuts leave)
+  if (!text.includes('#')) return '';
+  const { readerView } = require('../site-doctor');
+  const pub = readerView({ markdown: text, frontmatter: fm || {} }, view.config || DEFAULT_VIEW, { rel }).safe.text.split('\n');
+  // the first heading outside a code fence (CodeRabbit: a fenced `# Example` is no name), fences as the page reads
+  // them (fences.js: `~~~html` inside `~~~md` is code, a 4-space ``` is none)
+  const fenced = fencedLines(pub);
+  for (const [i, line] of pub.entries()) {
+    if (fenced[i]) continue;
     const m = line.match(/^#[ \t]+(.+?)[ \t#]*$/);
     if (!m) continue;
-    // a heading that cleans to nothing (`# %% draft %%`) names nothing: read on
+    // a heading that cleans to nothing (`# %% draft %%`), or to a name the players may not see, names nothing: read on.
+    // The label is checked before the markup strip too, so `# Count_Varga` reads as two words, not one.
+    const label = plainMetaValue(m[1]);
+    const name = label.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+    if (SHEET_TITLE.test(name)) continue; // a sheet's own title is no name (#986): read on
+    if (mayShow(label, fm, view, rel) && mayShow(name, fm, view, rel)) return name;
+  }
+  return '';
+}
+
+// A note's `name:` as the player site publishes it (publishedFrontmatter, the build's field view, with the per-note
+// exceptions for `rel`), '' when the site leaves it out or it is no name the players may see. `view.fieldsRefused`:
+// the reader refused player_site.hide.fields, so the GM tried to hide fields and which is not known: ''.
+function fieldName(fm, view = {}, rel = '') {
+  if (view.fieldsRefused) return '';
+  const config = view.config || DEFAULT_VIEW;
+  const overrides = (config.overrides && config.overrides.fields) || {};
+  const shown = publishedFrontmatter(fm || {}, config.exclude_fields || [], overrides[rel] || {});
+  const name = typeof shown.name === 'string' ? shown.name.trim() : '';
+  return mayShow(name, fm, view, rel) ? name : '';
+}
+
+// The words of every secret name these notes declare (gm_aliases, unmasked_name), as the leak gate reads prose
+// (leak-gate/text.js wordsOf): [[words…], …]. Frontmatter only, so it needs no settings.
+function secretWords(fms) {
+  const { wordsOf } = require('../leak-gate/text');
+  const out = [];
+  const seen = new Set();
+  for (const fm of fms) {
+    for (const n of noteSecretNames(fm || {})) {
+      const words = wordsOf(labelsForLinks(String(n)).replace(/\[\[|\]\]/g, ' '));
+      const key = words.join(' ');
+      if (words.length && !seen.has(key)) { seen.add(key); out.push(words); }
+    }
+  }
+  return out;
+}
+
+// Whether `words` holds `run` as consecutive whole words.
+function holds(words, run) {
+  for (let i = 0; i + run.length <= words.length; i++) if (run.every((w, j) => words[i + j] === w)) return true;
+  return false;
+}
+
+// Whether `name` may name a note on the players' screen: not blank, no link left unprinted, no withheld word (it says
+// the name is kept from the players), and no secret name inside it, word for word (`view.secret`, secretWords over every
+// note; the note's own when not given; # Count Varga, the Ferryman holds Count Varga, # Vargas holds no Varga). A secret
+// that is the note's own name (its file's stem, `title:`, or a public alias: another note's unmasked_name pointing at
+// it) is no secret on its own page: that name shows as its file's name on the site anyway.
+function mayShow(name, fm, view, rel = '') {
+  if (!name || name.includes('[[')) return false;
+  const { wordsOf } = require('../leak-gate/text');
+  const words = wordsOf(name.replace(/_/g, ' '));
+  const own = fm || {};
+  const words0 = words.join(' ');
+  const wordsKey = (t) => wordsOf(String(t).replace(/_/g, ' ')).join(' ');
+  const config = view.config || DEFAULT_VIEW;
+  const withheld = config.withheld_words || DEFAULT_VIEW.withheld_words;
+  if (Object.values(withheld).some((w) => typeof w === 'string' && wordsKey(w) === words0)) return false;
+  const ownSecret = new Set(noteSecretNames(own).map(wordsKey));
+  const ownNames = new Set([rel ? stemOf(rel) : '', typeof own.title === 'string' ? own.title : '',
+    ...nameList(own.aliases).filter((a) => !ownSecret.has(wordsKey(a)))].map(wordsKey).filter(Boolean));
+  const secret = view.secret || secretWords([own]);
+  return !secret.some((run) => !ownNames.has(run.join(' ')) && holds(words, run));
+}
+
+// The built-in settings, for a caller with no vault settings to hand (a note read on its own).
+const DEFAULT_VIEW = {
+  exclude_sections: entry('player_site.hide.sections').default,
+  exclude_callouts: entry('player_site.hide.callouts').default,
+  exclude_fields: entry('player_site.hide.fields').default,
+  overrides: { fields: {} },
+};
+Object.defineProperty(DEFAULT_VIEW, 'withheld_words', {
+  value: Object.fromEntries(['person', 'place', 'thing'].map((k) => [k, entry(`player_site.withheld_words.${k}`).default])),
+  enumerable: false,
+});
+
+// The view `ownName` reads a name with: `config`, the vault's publish settings (the built-in ones with no vault);
+// `rewrite`, the build's own gm_aliases rewrite (gmAliasRewriter) over `notes` ([{ stem, fm, path }]), each with its
+// display title (`title:`) as the build gives it, taking no note as published (as sheet-cli does: which notes publish is
+// not known here), so every secret name a note declares is rewritten and none left showing; and `secret`, secretWords
+// over those notes. Throws when the vault's settings cannot be read, or when the reader refuses a setting that decides
+// what is hidden (a stop in player_site.hide or withheld_words, which loadPublishConfig would quietly read as its
+// built-in value); the error's `setting` names a refused one.
+function nameView(vaultPath, notes, deps) {
+  const config = vaultPath ? loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps }) : DEFAULT_VIEW;
+  const refusals = (config.faults || []).filter((f) => f && f.level === 'stop' && typeof f.setting === 'string'
+    && /^player_site\.(hide|withheld_words)(\.|$)/.test(f.setting));
+  // `settings`: every refused one; `config`: what was read, a refused setting at its built-in value
+  if (refusals.length) throw Object.assign(new Error(`${refusals[0].setting} cannot be read`), { setting: refusals[0].setting, settings: refusals.map((f) => f.setting), config });
+  const rewriter = gmAliasRewriter(notes.map((n) => ({ title: n.stem, displayTitle: displayTitleOf(n.fm || {}, n.stem), frontmatter: n.fm || {}, sourcePath: n.path })), [], [], config.withheld_words);
+  return { config, rewrite: rewriter ? rewriter.markdown : null, secret: secretWords(notes.map((n) => n.fm)) };
+}
+
+// A note's own name as the GM reads it: its `name:`, else its first `# heading` outside a code fence as the strip chain
+// leaves the body (gm-only, spoiler, comments: #969, #975), markup dropped; '' when none. The GM page, the cast, the
+// drawer and link words go by this; only the players' screen reads `ownName`.
+function gmName(fm, body) {
+  if (fm && typeof fm.name === 'string' && fm.name.trim()) return fm.name.trim();
+  const pub = strippedLines(String(body || '').replace(/\r/g, ''), false).lines;
+  const fenced = fencedLines(pub);
+  for (const [i, line] of pub.entries()) {
+    if (fenced[i]) continue;
+    const m = line.match(/^#[ \t]+(.+?)[ \t#]*$/);
+    if (!m) continue;
     const name = m[1].replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2').replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
     if (name && !SHEET_TITLE.test(name)) return name;
   }
   return '';
 }
 
-// The name a person or place goes up by (cold drive D1): its own (`ownName`), else its file's name as words, as the player
+// The name a person or place goes up by (cold drive D1): its own (`own`, below), else its file's name as words, as the player
 // site titles a page with no name (Canticle's and Dead End's PC notes carry neither `name:` nor a heading, and the players'
 // screen put Freddy and Six up as "someone"). `named` says the players may see it: only a disguise keeps a file's name
 // back (a note with a secret name, `gm_aliases` or `unmasked_name`, or a true face: its file may be named for who he
@@ -96,8 +212,10 @@ function fullerName(own, rel, fm) {
   const full = gmAliasKey(f.join(' '));
   return noteSecretNames(fm || {}).some((n) => gmAliasKey(n) === full) ? own : f.join(' ');
 }
-function shownName(fm, body, rel) {
-  const own = ownName(fm, body);
+// `own` is the note's own name as the screen reads it: the GM's (`gmName`) when not given; the players' screen passes
+// the player site's reading (`ownName`, #981), so a heading the site withholds is no name there and, being an H1 in the
+// raw note, keeps the file's name back too.
+function shownName(fm, body, rel, own = gmName(fm, body)) {
   if (own) return { name: fullerName(own, rel, fm), named: true };
   const f = fm || {};
   const disguised = noteSecretNames(f).length > 0 || unmaskedNameUnread(f) !== null || nameList(f.unmasked_portrait).length > 0
@@ -111,14 +229,13 @@ function wikiTarget(value) {
   return String(value || '').split(/[|#]/)[0].trim();
 }
 
-// The heading lines of a body: [{ level, title, start, end }] (start: line of the heading), fences skipped.
+// The heading lines of a body: [{ level, title, start, end }] (start: line of the heading), fenced code skipped as
+// the page reads it (fences.js).
 function headings(lines) {
   const out = [];
-  let fence = null;
+  const fenced = fencedLines(lines);
   lines.forEach((line, i) => {
-    const f = /^\s*(```|~~~)/.exec(line);
-    if (f) { fence = fence === null ? f[1] : (fence === f[1] ? null : fence); return; }
-    if (fence) return;
+    if (fenced[i]) return;
     const m = HEADING_LINE.exec(line);
     if (m) out.push({ level: m[1].length, title: m[2].trim(), at: i });
   });
@@ -137,67 +254,13 @@ function sectionOf(body, title, level, from = 0, to = Infinity) {
   return { text: lines.slice(heads[i].at + 1, end).join('\n').trim(), start: heads[i].at, end };
 }
 
-function buildIndex(vaultPath, { deps } = {}) {
-  const rd = readerFrom(deps);
-  const warnings = [];
-  const seen = new Set();
-  const warn = (kind, note, text) => {
-    const key = JSON.stringify([kind, note, text]);
-    if (seen.has(key)) return;
-    seen.add(key);
-    warnings.push({ kind, note, text });
-  };
-
-  const pages = [];
-  // Notes in a folder the reader leaves out, by stem and by path without `.md`: a link to one says so.
-  const excluded = new Set();
-  const markExcluded = (rel) => {
-    excluded.add(canonicalNfc(stemOf(rel)));
-    excluded.add(canonicalNfc(rel.replace(/\.md$/i, '')));
-  };
-  // The scan reads every note once; a file it cannot read is answered empty there, so the walk goes on,
-  // and is read (and fails) again below, where it is marked unreadable. A folder that cannot be listed still throws.
-  const scanDeps = {
-    ...(deps || {}),
-    readFile: (p) => { try { return rd.readFile(p); } catch { return ''; } },
-    // A sub-folder that cannot be listed is warned about and left out; the vault root still throws.
-    readdir: (dir) => {
-      try { return rd.readdir(dir); } catch (err) {
-        const rel = toPosix(path.relative(vaultPath, dir));
-        if (!rel) throw err;
-        warn('unreadable-folder', rel, `could not be listed: ${String(err.message).split('\n')[0]}`);
-        return [];
-      }
-    },
-  };
-  for (const page of scanAllNotes(vaultPath, scanDeps)) {
-    const rel = toPosix(path.relative(vaultPath, page.sourcePath));
-    if (isLeftOut(rel)) { markExcluded(rel); continue; }
-    let text = null;
-    let fm = {};
-    let body = '';
-    let unreadable = false;
-    // A file that cannot be read keeps its name, like one whose frontmatter does not parse.
-    try { text = rd.readFile(page.sourcePath).replace(/\r\n?/g, '\n'); } catch (err) {
-      unreadable = true;
-      warn('unreadable-note', rel, `could not be read: ${String(err.message).split('\n')[0]}`);
-    }
-    if (text !== null) try {
-      const parsed = parseNote(text);
-      fm = parsed.data || {};
-      body = parsed.content;
-    } catch (err) {
-      unreadable = true;
-      body = text;
-      warn('unreadable-frontmatter', rel, `frontmatter does not parse: ${String(err.message).split('\n')[0]}`);
-    }
-    pages.push({ path: rel, stem: stemOf(rel), fm, body, unreadable });
-  }
-  pages.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const byPath = new Map(pages.map((p) => [p.path, p]));
-
-  // Resolve order as buildLinkMap: file name stem (non-superseded first, a superseded one redirecting
-  // to its superseded_by), vault path, aliases, then gm_aliases.
+// How a link names a note, from the notes as { path, stem, fm }: the table every reader of the index looks a link up in.
+// Resolve order as buildLinkMap: file name stem (non-superseded first, a superseded one redirecting to its
+// superseded_by), vault path, aliases, then gm_aliases. `warn(kind, note, text)` hears of a name several notes share.
+// Returns `lookup` (key -> path), `byFileLookup` (key -> true for a file's own name or path, false for an alias) and
+// `ambiguous` (the keys that name several notes); `resolve(target)` looks a link's target up, null for none. The leak
+// check's Keeper pictures resolve a map's `player_version` with it (keeper-pictures.js), so both agree on a map's twin.
+function noteResolver(pages, warn = () => {}) {
   const table = Object.create(null);
   const stems = new Map();
   for (const p of pages) {
@@ -237,6 +300,13 @@ function buildIndex(vaultPath, { deps } = {}) {
   }
   // Letter case aside, as a link is followed everywhere on the site (scanner.js buildLinkMap; #790).
   const lookup = nfcLookupTable(table, { foldCase: true });
+  const byFileLookup = nfcLookupTable(fileKeys, { foldCase: true });
+  const resolve = (target) => {
+    if (target === null || target === undefined) return null;
+    const key = canonicalNfc(wikiTarget(target)).replace(/\.md$/i, '');
+    const hit = key ? lookup[key] : undefined;
+    return typeof hit === 'string' ? hit : null;
+  };
   // The keys, case folded, that name several notes: an ambiguous stem, or keys differing only by case that name
   // different notes (the folded lookup above answers neither).
   let foldedAmbiguousSet = null;
@@ -251,7 +321,77 @@ function buildIndex(vaultPath, { deps } = {}) {
     }
     return foldedAmbiguousSet;
   };
-  const byFileLookup = nfcLookupTable(fileKeys, { foldCase: true });
+  return { lookup, byFileLookup, ambiguous, foldedAmbiguous, resolve };
+}
+
+function buildIndex(vaultPath, { deps } = {}) {
+  const rd = readerFrom(deps);
+  const warnings = [];
+  const seen = new Set();
+  const warn = (kind, note, text) => {
+    const key = JSON.stringify([kind, note, text]);
+    if (seen.has(key)) return;
+    seen.add(key);
+    warnings.push({ kind, note, text });
+  };
+
+  const pages = [];
+  // Every note the publisher scans that declares a secret name, the run sheet's left-out folders included (an archived
+  // note's gm_aliases is still rewritten on the site), for the names view: [{ stem, fm, path }].
+  const leftOutNotes = [];
+  const declared = () => pages.map((p) => ({ stem: p.stem, fm: p.fm, path: p.path })).concat(leftOutNotes);
+  // Notes in a folder the reader leaves out, by stem and by path without `.md`: a link to one says so.
+  const excluded = new Set();
+  const markExcluded = (rel) => {
+    excluded.add(canonicalNfc(stemOf(rel)));
+    excluded.add(canonicalNfc(rel.replace(/\.md$/i, '')));
+  };
+  // The scan reads every note once; a file it cannot read is answered empty there, so the walk goes on,
+  // and is read (and fails) again below, where it is marked unreadable. A folder that cannot be listed still throws.
+  const scanDeps = {
+    ...(deps || {}),
+    readFile: (p) => { try { return rd.readFile(p); } catch { return ''; } },
+    // A sub-folder that cannot be listed is warned about and left out; the vault root still throws.
+    readdir: (dir) => {
+      try { return rd.readdir(dir); } catch (err) {
+        const rel = toPosix(path.relative(vaultPath, dir));
+        if (!rel) throw err;
+        warn('unreadable-folder', rel, `could not be listed: ${String(err.message).split('\n')[0]}`);
+        return [];
+      }
+    },
+  };
+  for (const page of scanAllNotes(vaultPath, scanDeps)) {
+    const rel = toPosix(path.relative(vaultPath, page.sourcePath));
+    if (isLeftOut(rel)) {
+      markExcluded(rel);
+      leftOutNotes.push({ stem: stemOf(rel), fm: page.frontmatter || {}, path: rel });
+      continue;
+    }
+    let text = null;
+    let fm = {};
+    let body = '';
+    let unreadable = false;
+    // A file that cannot be read keeps its name, like one whose frontmatter does not parse.
+    try { text = rd.readFile(page.sourcePath).replace(/\r\n?/g, '\n'); } catch (err) {
+      unreadable = true;
+      warn('unreadable-note', rel, `could not be read: ${String(err.message).split('\n')[0]}`);
+    }
+    if (text !== null) try {
+      const parsed = parseNote(text);
+      fm = parsed.data || {};
+      body = parsed.content;
+    } catch (err) {
+      unreadable = true;
+      body = text;
+      warn('unreadable-frontmatter', rel, `frontmatter does not parse: ${String(err.message).split('\n')[0]}`);
+    }
+    pages.push({ path: rel, stem: stemOf(rel), fm, body, unreadable });
+  }
+  pages.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const byPath = new Map(pages.map((p) => [p.path, p]));
+
+  const { byFileLookup, ambiguous, foldedAmbiguous, resolve: resolveTarget } = noteResolver(pages, warn);
 
   // Notes in dot folders (`.trash`): the scan never walks them, so they are listed only when a link
   // fails to resolve, once. `.git` and node_modules hold no notes of the GM's.
@@ -295,6 +435,28 @@ function buildIndex(vaultPath, { deps } = {}) {
       warn('unreadable-attachments', null, `the vault's pictures could not be listed (${String(err.message).split('\n')[0]}): the sheet shows no portraits`);
     }
     return attachments;
+  };
+  // The vault's publish settings and the site's gm_aliases rewrite over every note (`nameView`), for the names the
+  // players' screen shows: read once, null when the settings cannot be read.
+  // `fallback` is what a note is read with when they cannot: the secret names (frontmatter, no settings needed), and
+  // with player_site.hide.fields refused, no `name:` either.
+  let viewRead = false;
+  let view = null;
+  let fallback = null;
+  const publishView = () => {
+    if (viewRead) return view;
+    viewRead = true;
+    try {
+      view = nameView(vaultPath, declared(), deps);
+    } catch (err) {
+      // Only the settings that could not be trusted are given up: a valid hide.fields still hides `name:` when hide.sections
+      // is the one refused; with the fields themselves in doubt `name:` is suppressed, never read by the defaults.
+      const refused = err.settings || [err.setting];
+      fallback = { secret: secretWords(declared().map((n) => n.fm)), config: err.config,
+        fieldsRefused: refused.some((st) => /^player_site\.hide\.(fields|field_exceptions)$/.test(String(st || ''))) };
+      warn('unreadable-settings', null, `the publish settings could not be read (${String(err.message).split('\n')[0]}): no note is named by its heading`);
+    }
+    return view;
   };
   const keyOf = (target) => canonicalNfc(wikiTarget(target)).replace(/\.md$/i, '');
 
@@ -347,13 +509,7 @@ function buildIndex(vaultPath, { deps } = {}) {
   const cleanName = (name) => String(name == null ? '' : name).trim().replace(/\\/g, '/');
 
   const self = {
-    resolve(target) {
-      if (target === null || target === undefined) return null;
-      const key = keyOf(target);
-      if (!key) return null;
-      const hit = lookup[key];
-      return typeof hit === 'string' ? hit : null;
-    },
+    resolve: resolveTarget,
     // True when the target resolves by a file's name or path (a superseded one's redirect too), not by an alias.
     byFile(target) {
       if (self.resolve(target) === null) return false;
@@ -404,6 +560,9 @@ function buildIndex(vaultPath, { deps } = {}) {
       return sec ? sec.text : '';
     },
     notes() { return pages.map((p) => p.path); },
+    // Every note the publisher scans, left-out folders too, as { stem, fm, path }: the names view reads secret declarations
+    // from all of them, while the run sheet selects from `notes()`.
+    declaredNotes() { return declared(); },
     // The item (or prop) note a loot line is about: the note its leading link names, else the note whose
     // name or alias opens the line, up to a `(`, a `,` or the end. Null when no item note does.
     itemOf(text) {
@@ -420,17 +579,46 @@ function buildIndex(vaultPath, { deps } = {}) {
     },
     has(p) { return typeof p === 'string' && byPath.has(p); },
     // The name the GM page shows a note by: its `name:`, else its `title:` (a chapter, a brief), else its first
-    // heading (`ownName`); '' when it has none or is not a note the reader holds. Worked out once per note.
+    // heading as the GM reads it (`gmName`); '' when it has none or is not a note the reader holds. Worked out once.
     nameOf(p) {
       const page = typeof p === 'string' ? byPath.get(p) : null;
       if (!page) return '';
       if (page.shownName === undefined) {
         const title = typeof page.fm.title === 'string' ? page.fm.title.trim() : '';
         const named = typeof page.fm.name === 'string' && page.fm.name.trim();
-        const own = named || !title ? ownName(page.fm, page.body) : title;
+        const own = named || !title ? self.gmName(p) : title;
         page.shownName = own && !title ? fullerName(own, p, page.fm) : own;
       }
       return page.shownName;
+    },
+    // Reads the publish settings for the names now, so a warning they give is in `warnings` (read.js reads them early).
+    loadNames() { publishView(); },
+    // The note's own name as the GM reads it (`gmName`); '' when it has none or is not a note the reader holds.
+    gmName(p) {
+      const page = typeof p === 'string' ? byPath.get(p) : null;
+      if (!page) return '';
+      if (page.gmName === undefined) page.gmName = gmName(page.fm, page.body);
+      return page.gmName;
+    },
+    // The note's own name as the players' screen may show it (`ownName`), read with the vault's publish settings and
+    // the site's gm_aliases rewrite; '' when it has none or is not a note the reader holds. Settings that cannot be
+    // read leave a heading naming no one: which heading the site shows is not known. A `name:` is then read by the
+    // built-in field rules and the note's own publish_exclude_fields.
+    ownName(p) {
+      const page = typeof p === 'string' ? byPath.get(p) : null;
+      if (!page) return '';
+      if (page.ownName === undefined) {
+        const view = publishView();
+        page.ownName = view ? ownName(page.fm, page.body, view, page.path) : fieldName(page.fm, fallback, page.path);
+      }
+      return page.ownName;
+    },
+    // The note's `name:` as the player site publishes it (`fieldName`), for a caption; '' when it is hidden or none.
+    fieldName(p) {
+      const page = typeof p === 'string' ? byPath.get(p) : null;
+      if (!page) return '';
+      const view = publishView();
+      return fieldName(page.fm, view || fallback, page.path);
     },
     // The picture a name or vault path names, as its one identity (above), or null. A path with a folder
     // (`Pictures/rook.png`, `./Pictures/rook.png`, `./rook.png` for one at the root, as the Stage lists it) is that file
@@ -522,4 +710,4 @@ function buildIndex(vaultPath, { deps } = {}) {
   });
 }
 
-module.exports = { buildIndex, stemOf, stemName, ownName, shownName };
+module.exports = { buildIndex, noteResolver, isLeftOut, stemOf, stemName, ownName, gmName, nameView, shownName, sectionOf };

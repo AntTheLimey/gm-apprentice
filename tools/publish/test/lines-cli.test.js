@@ -409,3 +409,47 @@ describe('lines: frontmatter (scene-package reads the note it would write as the
     assert.strictEqual(answer({ op: 'frontmatter', text: '---\nname: Hello: world\n---\n' }).ok, false);
   });
 });
+
+// #981: the run sheet's name for a note, as notes.js ownName reads it with the vault's rules.
+describe('lines: name', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const stub = '---\nname: ""\npublish: stub\npublish_include_sections: [Public]\n---\n# Count Varga\n\n## Public\nA ferryman.\n';
+  it('a stub page\'s cut, a secret label, a name: unless only the heading is asked for', () => {
+    assert.deepStrictEqual(answer({ op: 'name', text: stub }), { name: '' });
+    assert.deepStrictEqual(answer({ op: 'name', text: stub.replace('[Public]', '[Count Varga]') }), { name: 'Count Varga' });
+    const aliased = '---\ngm_aliases: [Count Varga]\nname: Old Tom\n---\n# [[Ferryman|Count Varga]]\n';
+    assert.deepStrictEqual(answer({ op: 'name', text: aliased }), { name: 'Old Tom' });
+    assert.deepStrictEqual(answer({ op: 'name', text: aliased, heading: true }), { name: 'Ferryman' });
+    // an unlabelled link by the note's own secret name prints its file's name; with no file, nothing
+    const own = '---\ngm_aliases: [Count Varga]\n---\n# [[Count Varga]]\n';
+    assert.deepStrictEqual(answer({ op: 'name', text: own }), { name: '' });
+    assert.deepStrictEqual(answer({ op: 'name', text: own, rel: 'NPCs/Ferryman.md' }), { name: 'Ferryman' });
+  });
+  it('a secret an archived note declares is a secret in the name view too (CodeRabbit, #1032)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lines-name-'));
+    try {
+      fs.mkdirSync(path.join(dir, '_archive'));
+      fs.mkdirSync(path.join(dir, 'NPCs'));
+      fs.writeFileSync(path.join(dir, '_archive', 'Ferryman.md'), '---\ntype: npc\ngm_aliases: [Count Varga]\n---\n# Ferryman\n');
+      const text = '---\ntype: npc\n---\n# [[Count Varga]]\n';
+      const got = answer({ op: 'name', text, vault: dir, rel: 'NPCs/Other.md' });
+      assert.ok(!/varga/i.test(got.name), JSON.stringify(got));
+      // the reverse: a vault with no such declaration reads it as written
+      const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'lines-name-'));
+      try {
+        fs.mkdirSync(path.join(bare, 'NPCs'));
+        assert.deepStrictEqual(answer({ op: 'name', text, vault: bare, rel: 'NPCs/Other.md' }), { name: 'Count Varga' });
+      } finally { fs.rmSync(bare, { recursive: true, force: true }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  it('with a vault, its hidden sections', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lines-name-'));
+    try {
+      writeSettings(dir, { 'player_site.hide.sections': ['Count Varga'] });
+      const text = '---\ntype: npc\n---\n# Count Varga\nThe ferryman.\n';
+      assert.deepStrictEqual(answer({ op: 'name', text, vault: dir }), { name: '' });
+      assert.deepStrictEqual(answer({ op: 'name', text }), { name: 'Count Varga' });
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
