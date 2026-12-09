@@ -345,9 +345,7 @@ def apply(batch: Batch,
         raise
     if commands is not None and changed:
         import touched_log
-        if touched_log.skip_batch(commands):
-            touched_log.record_wrapup(batch.vault)
-        else:
+        if not touched_log.skip_batch(commands):
             touched_log.record(batch.vault, batch.texts, changed)
     return changed
 

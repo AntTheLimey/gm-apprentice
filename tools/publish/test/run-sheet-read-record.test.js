@@ -1084,22 +1084,10 @@ describe('#1025: Touched since the last played session', () => {
     log(dir, { [npc('Odalys Venn')]: '2026-11-08T00:00:00Z' });
     assert.strictEqual(readRecord(dir, session()).record.names[npc('Odalys Venn')], 'Odalys Venn');
   });
-  it('counts only what was touched after the wrap-up wrote, when the log says when', () => {
+  it('a note touched between the play day and a later wrap-up still lists (prep made before the wrap-up)', () => {
     const dir = open();
-    fs.mkdirSync(path.join(dir, '_meta'), { recursive: true });
-    fs.writeFileSync(path.join(dir, '_meta', 'touched.json'), JSON.stringify({
-      version: 1,
-      wrapup_at: '2026-11-07T12:00:00Z',
-      notes: {
-        [npc('Sister Imry')]: '2026-11-06T09:00:00Z', // after the play day began, before the wrap-up: prep or wrap-up work
-        [npc('Odalys Venn')]: '2026-11-07T12:00:01Z',
-        [loc('Dock Row')]: '2026-11-09T08:00:00Z',
-      },
-    }));
-    assert.deepStrictEqual(listed(dir).notes.map((n) => n.note), [loc('Dock Row'), npc('Odalys Venn')]);
-    // an earlier wrapup_at than the play day changes nothing: the later of the two cuts
-    fs.writeFileSync(path.join(dir, '_meta', 'touched.json'), JSON.stringify({ version: 1, wrapup_at: '2026-11-01T00:00:00Z', notes: { [npc('Sister Imry')]: '2026-11-05T09:00:00Z' } }));
-    assert.deepStrictEqual(listed(dir).notes, []);
+    log(dir, { [npc('Sister Imry')]: '2026-11-06T09:00:00Z', [npc('Odalys Venn')]: '2026-11-12T09:00:00Z' });
+    assert.deepStrictEqual(listed(dir).notes.map((n) => n.note), [npc('Odalys Venn'), npc('Sister Imry')]);
   });
   it('a played session whose Wrap-Up is deferred is the cutoff, not the last wrapped-up one', () => {
     const dir = open();
