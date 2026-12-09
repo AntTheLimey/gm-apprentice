@@ -468,6 +468,8 @@
     if (link) { e.preventDefault(); openNote(link.dataset.note); return; }
     // a name in the Connections section, in any of its layouts: `#note=<vault path>`
     const cx = e.target.closest('.cx a[href^="#note="]');
+    // the site's script has already used a first touch on an unselected row to show its line: not a click to follow
+    if (cx && e.defaultPrevented) return;
     if (cx) { e.preventDefault(); try { openNote(decodeURIComponent(cx.getAttribute('href').slice(6))); } catch { /* a link no one wrote */ } return; }
     const t = e.target.closest('#find button, #pins button, #handouts button, #noteView button');
     if (!t) return;

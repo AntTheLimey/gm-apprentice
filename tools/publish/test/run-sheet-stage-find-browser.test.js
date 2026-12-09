@@ -139,7 +139,7 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
     const run = await start({ edit: (v) => {
       fs.writeFileSync(path.join(v, PATRON), '---\nname: Secret Patron\ntype: npc\npublish: false\n---\n\nPays for everything.\n');
       const f = path.join(v, ASH);
-      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n'));
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n'));
     } });
     const gate = run.model.beats[0];
     await withPage({}, async (page) => {
@@ -184,7 +184,7 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
         writeSettings(v, { 'player_site.features.connections': mode });
         fs.writeFileSync(path.join(v, PATRON), '---\nname: Secret Patron\ntype: npc\npublish: false\n---\n\nPays for everything.\n');
         const f = path.join(v, ASH);
-        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    tone: hostile\n'));
+        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    tone: hostile\n'));
       } });
       await withPage({}, async (page) => {
         await open(page, run);
@@ -210,10 +210,37 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
   }
 
   // the site's script is loaded once: opening note after note adds no observers or listeners, and lets go of sections that left
+  // the first touch on an unselected tree row shows its line and does not follow it; the second does (no touch helper in
+  // the browser harness: the touch's pointerdown and its click are sent as the page would get them)
+  it('a first touch on a Connections row shows its line without opening the note; the second touch opens it', async () => {
+    const run = await start({ edit: (v) => {
+      writeSettings(v, { 'player_site.features.connections': 'tree' });
+      const f = path.join(v, ASH);
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    description: Old friends.\n'));
+    } });
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await tap(page, '#findIn');
+      await page.type('Brother Ash');
+      await page.waitFor(`!!document.querySelector(${q(`#findRows [data-open=${q(ASH)}]`)})`);
+      await tap(page, `#findRows [data-open=${q(ASH)}]`);
+      await page.waitFor('!!document.querySelector("#noteView .cx.cx-live a.cx-name, #noteView .cx.cx-live .cx-app a[data-cx-i]")');
+      const touch = `(() => { const a = document.querySelector("#noteView .cx-app a[data-cx-i], #noteView .cx-app [data-cx-i] a, #noteView .cx-app a.cx-name");
+        a.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+        a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); })()`;
+      await page.evaluate(touch);
+      await page.sleep(300);
+      assert.strictEqual((await page.evaluate(PROBE)).find.open.path, ASH, 'the first touch did not open the note');
+      assert.match(await text(page, '#noteView .cx-app'), /Old friends\./, 'it showed the tie\'s line');
+      await page.evaluate(touch);
+      await page.waitFor(`(${PROBE}).find.open.path === "Characters/NPCs/Lucan Grey.md"`);
+    });
+  });
+
   it('opening several notes in a row leaves the Connections script\'s observers and listeners where they were', async () => {
     const run = await start({ edit: (v) => {
       const f = path.join(v, ASH);
-      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n'));
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n'));
     } });
     await withPage({}, async (page) => {
       await open(page, run);

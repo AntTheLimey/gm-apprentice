@@ -27,7 +27,7 @@ async function noteOf(settings, rel = ASH) {
   made.push(vault);
   fs.writeFileSync(path.join(vault, PATRON), '---\nname: Secret Patron\ntype: npc\npublish: false\n---\n\nPays for everything.\n');
   const f = path.join(vault, ASH);
-  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, `---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n    description: ${SECRET_LINE}\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    tone: warm\n    description: Old friends.\n`));
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, `---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n    description: ${SECRET_LINE}\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    tone: warm\n    description: Old friends.\n`));
   if (settings) writeSettings(vault, settings);
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party: [], deps: { delayMs: 20, log: () => {} } });
@@ -65,7 +65,7 @@ describe('the run sheet draws a note\'s Connections with the site\'s renderer (#
   it('a private tie and a public one to the same note merge without the private tone or a hidden mark (reciprocal)', async () => {
     const vault = copyFixture('run-sheet-app');
     made.push(vault);
-    const put = (rel, tie) => { const f = path.join(vault, rel); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, `---\n${tie}`)); };
+    const put = (rel, tie) => { const f = path.join(vault, rel); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, `---\n${tie}`)); };
     put(ASH, 'relationships:\n  - target: "[[Lucan Grey]]"\n    type: knows\n    tone: hostile\n    gm_only: true\n');
     put('Characters/NPCs/Lucan Grey.md', 'relationships:\n  - target: "[[Brother Ash]]"\n    type: knows\n');
     const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
@@ -83,6 +83,32 @@ describe('the run sheet draws a note\'s Connections with the site\'s renderer (#
     const back = await note('Characters/NPCs/Lucan Grey.md');
     assert.strictEqual(itemOf(back, 'Brother Ash').tone, null);
     assert.doesNotMatch(ash.connectionsHtml + back.connectionsHtml, /cx-hostile|>hostile</, 'no hostile tone drawn from a private tie');
+  });
+
+  it('words a private tie and a public one share are the reader\'s: no GM-only mark on them', async () => {
+    const vault = copyFixture('run-sheet-app');
+    made.push(vault);
+    const put = (rel, tie) => { const f = path.join(vault, rel); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, `---\n${tie}`)); };
+    put(ASH, 'relationships:\n  - target: "[[Lucan Grey]]"\n    type: knows\n    description: Old friends.\n    gm_only: true\n');
+    put('Characters/NPCs/Lucan Grey.md', 'relationships:\n  - target: "[[Brother Ash]]"\n    type: knows\n    description: Old friends.\n');
+    const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
+    const t = createTableServer({ vaultPath: vault, session: picked.session, party: [], deps: { delayMs: 20, log: () => {} } });
+    const port = await listenLocal(t.server, 0);
+    servers.push(t);
+    for (const rel of [ASH, 'Characters/NPCs/Lucan Grey.md']) {
+      const html = (await (await fetch(`http://127.0.0.1:${port}/api/note?path=${encodeURIComponent(rel)}`)).json()).connectionsHtml;
+      assert.match(html, /Old friends\./, rel);
+      assert.doesNotMatch(html, /GM-only/, rel);
+    }
+  });
+
+  it('a gm_only tie with no words gets a GM-only line that is its own, never "From <name>\'s page"', () => {
+    const model = { subject: { title: 'Ash', outputPath: 'a.md' }, mentions: [], tabs: [{ id: 'people', label: 'People', groups: [{ label: 'Employed by', items: [
+      { title: 'Patron', outputPath: 'p.md', kind: 'NPC', tone: null, lines: [], own: 0, sessions: null, image: null, gmOnly: true }] }] }] };
+    const html = renderConnections(model, { mode: 'tree', currentOutputPath: 'a.md', gm: true });
+    const it = JSON.parse(/<script type="application\/json" class="cx-data">([^]*?)<\/script>/.exec(html)[1]).t[0].g[0].d[0];
+    assert.deepStrictEqual(it.l, ['GM-only']);
+    assert.strictEqual(it.f, 1, 'its own line, so the page does not label it as from another page');
   });
 
   it('the site\'s own script and its stylesheet block are served as they are', async () => {
