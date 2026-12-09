@@ -2918,12 +2918,20 @@ describe('the record\'s catch-up counts only what is still up', () => {
     assert.strictEqual(r.status, 200);
     // her placing counts after the grace time (#1024), and that files the log: the record is written and saved
     await waitFor(() => /## Last placed at the table\n\n- \[\[Ada Moss\]\]/.test(logLf(vault)), 4000);
-    // the handout goes up now, and the take-down below is still unsaved when the catch-up fires
+    // any save the placing left pending lands first, so the handout's own save is a full 600 ms after it goes up
+    await wait(700);
+    // the handout goes up and is saved while it is still up (the saved state has it open), before the grace time
+    const stateFile = path.join(tableDir(vault), `${run.stateId}.json`);
     r = await send(run.store.get().rev, [{ type: 'backdrop', id: 'g1-2', group: gate.key, note: NOTE }]);
     assert.strictEqual(r.status, 200);
-    await wait(300);
+    const upRev = run.store.get().rev;
+    await waitFor(() => JSON.parse(fs.readFileSync(stateFile, 'utf8')).rev >= upRev, 4000);
+    // then it comes down before the grace time, and that take-down is not saved yet (a save takes 600 ms) when the catch-up
+    // fires at the grace time: only the catch-up's own flush of it keeps the handout from being credited
     r = await send(run.store.get().rev, [{ type: 'backdrop', id: 'g1-3', group: gate.key, note: null }]);
     assert.strictEqual(r.status, 200);
+    const downRev = run.store.get().rev;
+    assert.ok(JSON.parse(fs.readFileSync(stateFile, 'utf8')).rev < downRev, 'the take-down is not saved yet');
     await wait(1800);
     assert.ok(!/## Handouts handed over\n\n- \[\[/.test(logLf(vault)), logLf(vault));
   });
