@@ -297,7 +297,9 @@ describe('the Stage\'s layout in a fight (Task 9)', { skip: browserSkip() }, () 
       const actNow = () => page.evaluate('Math.round(document.querySelector("#fightHost .fview .act").getBoundingClientRect().height)');
       assert.ok(Math.abs((await actNow()) - acth.acth) <= 2, 'the panel holds that height');
       assert.strictEqual((await layoutKept(page)).split, kept, 'the Stage\'s divider untouched by the fight');
-      // a reload mid-fight: the split as kept
+      // a reload mid-fight: the split as kept (every save done first: a reload with one pending opens the page's
+      // "leave the page?" prompt and hangs behind it, #1042)
+      await settled(page);
       await page.reload();
       await until(page, 'p.ready && p.stageFight && p.stageFight.fighting');
       assert.ok(await page.evaluate('document.querySelector("#fightHost").classList.contains("actset")'));
@@ -311,7 +313,7 @@ describe('the Stage\'s layout in a fight (Task 9)', { skip: browserSkip() }, () 
       await page.waitFor('!!document.querySelector("#fEnd")');
       await tap(page, '#fEnd');
       await tap(page, '#fEnd');
-      await until(page, '!p.fight');
+      await until(page, '!p.fight && p.saved === "Saved" && p.pending === 0');
       assert.strictEqual(await topH(), kept, 'after End');
       await page.reload();
       await until(page, 'p.ready');
