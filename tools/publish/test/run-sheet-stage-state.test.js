@@ -652,6 +652,24 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     assert.strictEqual(atT(s, { type: 'sceneDelete', key: KEY, confirmed: true }, 11).scenes[KEY], undefined);
   });
 
+  // CodeRabbit (#1040): a move queued while the server was stopped keeps its own time for the record, but its stay starts
+  // when the server received it, so the gap is no stay
+  it('a queued move starts the stay at the server\'s receipt time, a live one at its own', () => {
+    const own = new Date(T0 + 3000).toISOString();
+    const got = new Date(T0 + 86400000).toISOString();
+    const to = { beat: KEY, spot: null, title: 'The Old Mill' };
+    const s = RS.reduce(made(), { id: 'q1', type: 'move', pc: ADA, to }, own, got);
+    assert.strictEqual(s.visited[KEY].at, own, 'the narrative record keeps the action\'s own time');
+    assert.strictEqual(s.visited[KEY].now[ADA].since, got);
+    const off = RS.reduce(s, { id: 'q2', type: 'move', pc: ADA, to: 'off' }, new Date(T0 + 86401000).toISOString(), new Date(T0 + 86401000).toISOString());
+    assert.strictEqual(off.visited[KEY].stood[KEY], 1000, 'one second stood, not a day');
+    // live: at is the receipt, and a stay past the grace counts
+    const l = RS.reduce(made(), { id: 'l1', type: 'move', pc: ADA, to }, own, own);
+    const l2 = RS.reduce(l, { id: 'l2', type: 'move', pc: ADA, to: 'off' }, new Date(T0 + 13000).toISOString(), new Date(T0 + 13000).toISOString());
+    assert.strictEqual(l2.visited[KEY].stood[KEY], 10000);
+    assert.ok(Show.visitCounted(l2, KEY, new Date(T0 + 14000).toISOString(), 5000));
+  });
+
   it('sceneDelete refuses a fight with the scene behind a panel or a row in its group', () => {
     for (const fight of [{ backdrop: { place: KEY } }, { backdrop: { group: KEY } }, { rows: [{ group: KEY, note: GILT }] }]) {
       const s = made();

@@ -89,6 +89,9 @@ _READ_KEYS = frozenset(unicodedata.normalize("NFC", t).casefold() for t in TABLE
 ENCOUNTER_LOG = ("Places the party went", "Improvised beats", "Unmasked this session")
 _ENCOUNTER_KEYS = frozenset(unicodedata.normalize("NFC", t).casefold() for t in ENCOUNTER_LOG)
 _RECAP_KEYS = frozenset({"narrative recap", "recap"})
+# A Table Log's `Log` line the Stage writes when a person went up on the players' screen: `- 19:04 Shown: [[Vex]]`.
+# The players saw them, so the person was met; but the line is no row of its own: the GM confirms it in wrap-up.
+_SHOWN_RE = re.compile(r"^\s*(?:[-*+]\s+)?(?:\d{1,2}:\d{2}\s+)?Shown:", re.IGNORECASE)
 PINNED_HIDDEN = "pinned hidden (keep_hidden: true: the GM's own mark; not proposed)"
 PUBLISH_FALSE_MET = "publish: false (the play records show the party met it: reveal --publish clears it)"
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -274,6 +277,7 @@ def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
         # The Table Log: links only under a TABLE_LOG_READ section.
         reading = label != "Table Log"
         meeting = label == "Recap"
+        shown_log = False                    # inside a Table Log's `Log` section
         open_comment: str | None = None      # the closer of a comment left open by an earlier line
         for ll in link_lines(doc.text):
             if ll.in_code:
@@ -285,11 +289,18 @@ def _walk(notes: list[Note], index: Note, sources: list[tuple[str, Note]],
                 if label == "Table Log":
                     reading = key in _READ_KEYS
                     meeting = key in _ENCOUNTER_KEYS
+                    shown_log = key == "log"
                 elif label == "Wrap-Up":
                     meeting = key in _RECAP_KEYS
             skip: list[tuple[int, int]] = []
             if not ll.in_frontmatter:
                 skip, open_comment = _comment_spans(ll.line, open_comment)
+            if shown_log and not ll.in_frontmatter and (sm := _SHOWN_RE.match(ll.line)):
+                for m in live_wikilinks(ll.line, [*ll.spans, *skip, (0, sm.end())]):
+                    shown = _resolve(m.group(1), by_name, doc.rel)
+                    if shown is not None and shown.type not in NEVER_CANDIDATES and shown is not index:
+                        met.add(shown.rel)
+                continue
             if not reading:
                 continue
             for m in live_wikilinks(ll.line, [*ll.spans, *skip]):

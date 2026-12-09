@@ -239,6 +239,24 @@ describe('readRecord', () => {
       assert.strictEqual(w.byPc['Characters/PCs/Joss Harker.md'], loc('Marrow Market'));
     });
 
+    // CodeRabbit (#1040): a PC note that HAS a Location which resolves to no place ("On the road from ...") is not "no Location"
+    it(`a PC note's own Location that names no place is not replaced by the Table Log${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, 'Characters/PCs/Pell Rowan.md', (t) => t.replace('**Location:** [[The Salt Inn]]', '**Location:** On the road from [[The Salt Inn]]'));
+      edit(dir, L14, whereEnded('- [[Pell Rowan]]: [[Marrow Market]]'));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Pell Rowan.md'], null);
+    });
+
+    // CodeRabbit (#1040): a Table Log placement is read as a Location is: a place they came from is no placement
+    it(`a Table Log placement of "On the road from" a place puts no one there${tag}`, () => {
+      const dir = open({ crlf });
+      edit(dir, L14, whereEnded('- [[Joss Harker]]: On the road from [[The Salt Inn]]\n- [[Mirren Fell]]: back at [[Marrow Market]]'));
+      const w = readRecord(dir, session()).record.whereNow;
+      assert.strictEqual(w.byPc['Characters/PCs/Joss Harker.md'], null);
+      assert.strictEqual(w.byPc['Characters/PCs/Mirren Fell.md'], loc('Marrow Market'));
+    });
+
     // #1011 (Codex): the party-level place is read the same way, from placements only
     it(`a place linked only in a GM's note is not where the party is${tag}`, () => {
       const dir = open({ crlf });

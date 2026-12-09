@@ -228,6 +228,8 @@
   // (`now`) and, when a stay ends, the longest one per place key (`stood`, ms): Show.visitCounted reads both.
   const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
   const msAt = (t) => Date.parse(t);
+  // `at` here is the server's receipt time, never a queued action's own (a move queued while the server was stopped would
+  // credit the whole gap as a stay, CodeRabbit #1040): narrative records keep the action's own time
   function endStay(s, was, pc, at) {
     const v = was && !was.off && !was.companion && isObj(s.visited) ? s.visited[was.beat] : null;
     if (!isObj(v) || !isObj(v.now) || !isObj(v.now[pc])) return;
@@ -243,13 +245,14 @@
 
   const HANDLERS = {
     setTitle(s, a) { s.title = cleanTitle(a.title); },
-    move(s, a, at) {
+    move(s, a, at, received) {
       if (!a.pc) return;
+      const stayAt = received || at;
       const to = a.to;
       // #961: no Off-screen; an old page's 'off' leaves the PC not placed
       if (to === 'off' || (to && to.off)) {
         const was = s.positions[a.pc];
-        endStay(s, was, a.pc, at);
+        endStay(s, was, a.pc, stayAt);
         delete s.positions[a.pc];
         if (was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
         return;
@@ -274,7 +277,7 @@
       // and from All off too (review: an hour later the party came back and its panel never showed)
       if (pc && moved && s.panels && s.panels[joins]) delete s.panels[joins].allOff;
       if (moved && was && !was.off) clearLeftSwitches(s, was.spot || was.beat);
-      if (moved) endStay(s, was, a.pc, at);
+      if (moved) endStay(s, was, a.pc, stayAt);
       if (!pc) return;
       if (!s.visited[to.beat]) s.visited[to.beat] = { title: to.title || '', at, stood: {}, now: {} };
       // a hub's spot keeps its own first arrival, for the Table Log's Places the party went (Task 13 proof)
@@ -282,7 +285,7 @@
       // a visit saved before stays were kept stays as it is (it counts); a new one starts this PC's stay
       if (moved && isObj(v) && isObj(v.stood)) {
         if (!isObj(v.now)) v.now = {};
-        v.now[a.pc] = { k: to.spot || to.beat, since: at };
+        v.now[a.pc] = { k: to.spot || to.beat, since: stayAt };
       }
       if (to.spot && v && typeof v === 'object') {
         if (!v.spots || typeof v.spots !== 'object' || Array.isArray(v.spots)) v.spots = {};
@@ -292,13 +295,13 @@
     // `companions` (#982): which of `pcs` are the party's companions, as the page knows it now
     // `ifUp` (the stranded Move, decision 6): only onto a panel that is still up; one taken down since the note was drawn
     // stays down (off means off), and the page is told why
-    moveAll(s, a, at) {
+    moveAll(s, a, at, received) {
       if (typeof a.ifUp === 'string' && a.ifUp && !Show.panelUpNow(s, a.ifUp, Array.isArray(a.ifUpSpots) ? a.ifUpSpots : undefined)) {
         const err = new Error(`moveAll: ${a.ifUp} is no longer up`);
         err.say = 'Not moved: the fight\'s panel was taken down meanwhile. Put a panel up, then move them.';
         throw err;
       }
-      for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at);
+      for (const pc of a.pcs || []) HANDLERS.move(s, { pc, to: a.to, ...flagOf(a, pc) }, at, received);
     },
     mark(s, a, at) {
       if (!a.point) return;
@@ -769,7 +772,7 @@
     const s = clone(state);
     // typing a title is not play (D2)
     if (!s.startedAt && action.type !== 'setTitle') s.startedAt = at || null;
-    HANDLERS[action.type](s, remapAction(s.attached, action), at || null);
+    HANDLERS[action.type](s, remapAction(s.attached, action), at || null, received || at || null);
     Stage.settle(state, s);
     // a Fight from a scene: who could be seen there after the start itself (its own panel opened), which its joins ask
     if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.scenePrint = Stage.seenPrint(s, s.fight.scene);

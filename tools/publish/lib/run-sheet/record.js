@@ -298,7 +298,7 @@ function tableLogBody(model, state, { linkFor: link, timeOf = localTime, now, gr
   // the lines of a fight set up and never fought stay out: it did not happen
   const unfought = new Set(allFights.filter((f) => !SHOW.fightPlayed(f)).map((f) => f.id));
   // a person Shown past grace is one `Shown:` line, at the time first Shown; wrap-up offers it as a candidate the GM confirms
-  // (never read on its own: reveal_scan does not read `Log`)
+  // (reveal_scan reads it only as proof the person was met, so `reveal --publish` takes them once confirmed; it is no row)
   const logged = d.log.filter((l) => !l.tookBack && !(l.fid != null && unfought.has(l.fid))).map((l) => ({ at: l.at, text: `${l.beatTitle ? `${one(l.beatTitle)}: ` : ''}${one(l.text)}` }));
   const shownLines = (d.shownPeople || []).map((x) => ({ at: x.at, text: `Shown: ${link(x.note)}` }));
   sec.Log = bullets([...logged, ...shownLines].map((x, i) => ({ ...x, i })).sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : x.i - y.i)).map((x) => `${timeOf(x.at)} ${x.text}`));

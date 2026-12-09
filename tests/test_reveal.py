@@ -1381,6 +1381,14 @@ class EncounteredPublishFalse(unittest.TestCase):
         state, _ = reveal.publish_state(self.vault)
         self.assertEqual(state, {"Places/Elephant Lines.md"})
 
+    def test_a_person_shown_on_the_players_screen_publishes_once_confirmed(self) -> None:
+        # CodeRabbit (#1040): a `Shown:` line in the Table Log's Log is encounter evidence for the person the GM confirms
+        log = self.vault / "Sessions/Session 12 - Table Log.md"
+        log.write_text(log.read_text(encoding="utf-8") + "\n## Log\n\n- 19:04 Shown: [[Hidden Vale]]\n", encoding="utf-8")
+        code, out = self.go("Places/Hidden Vale.md")
+        self.assertEqual(code, 0, out)
+        self.assertIn("WOULD-CLEAR\tPlaces/Hidden Vale.md\tpublish: false", out)
+
     def test_a_met_prop_with_an_arrival_keeps_it_and_is_not_reported_stamped(self) -> None:
         text = ('---\ntype: prop\npublish: false\nrevealed_in: "[[Session 02]]"\n---\n\nA map.\n')
         (self.vault / "Places/Elephant Lines.md").write_text(text, encoding="utf-8")

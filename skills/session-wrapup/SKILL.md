@@ -587,8 +587,9 @@ now known, by page, from the scan's hidden parts; clues found; props
 handed over or shown; places visited. Never propose from the Plan or
 a scene note (a paused scene's unplayed part stays hidden).
 A `Shown:` name is only a candidate for that list: match it to its note by
-name, and let the GM confirm it before it counts as revealed. Nothing
-shown is marked revealed on its own.
+name, and let the GM confirm it before it counts as revealed (the scan
+reads the line as proof they were met, so `reveal --publish` accepts the
+confirmed person). Nothing shown is marked revealed on its own.
 A row marked `encountered` is one the party met: propose it even when it
 says `publish: false` from prep; `reveal --publish` clears that flag. A row that says `pinned hidden`
 (`keep_hidden: true`, the GM's own pin) is never proposed.
