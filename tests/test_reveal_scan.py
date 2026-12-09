@@ -567,11 +567,17 @@ class TableLogSections(unittest.TestCase):
                                 "NPCs/Vex.md": VEX})
                 self.assertEqual([r.path for r in res.rows], ["NPCs/Vex.md"])
 
-    def test_shown_log_lines_are_never_read_on_their_own(self) -> None:
-        # the Log's `Shown:` lines are a source the GM confirms in wrap-up (#989), never an automatic touch
+    def test_shown_log_lines_are_no_row_but_are_met(self) -> None:
+        # the Log's `Shown:` lines are a source the GM confirms in wrap-up (#989), never an automatic touch: no row
         self.assertNotIn("log", rv._READ_KEYS)
-        res = run_scan({**with_log("## Log\n\n- 19:04 Shown: [[Vex]].\n"), "NPCs/Vex.md": VEX})
+        files = {**with_log("## Log\n\n- 19:04 Shown: [[Vex]].\n- 19:09 Vex asks about [[Hidden Vale]].\n"),
+                 "NPCs/Vex.md": VEX, "Places/Hidden Vale.md": HIDDEN_PLACE}
+        res = run_scan(files)
         self.assertEqual(res.rows, [])
+        # ...but the players saw them, so `reveal --publish` accepts the person the GM confirms (CodeRabbit, #1040)
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = make_vault(tmp, files)
+            self.assertEqual(rv.encountered(vault, "Session 12 - Mill"), {"NPCs/Vex.md"})
 
 
 if __name__ == "__main__":
