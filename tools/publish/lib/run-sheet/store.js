@@ -193,6 +193,8 @@ function createStore({
     if (lock && !lock.broken && held(lock)) throw lockedError(lock);
     fs.mkdirSync(dir, { recursive: true });
     if (lock) fs.rmSync(lockFile, { force: true });
+    // the last start's rev stays in the lock until this start has written its own: a kill between keeps it (CodeRabbit, #1050)
+    if (lock && Number.isInteger(lock.rev)) startRev = lock.rev;
     try {
       fs.writeFileSync(lockFile, lockText(null), { encoding: 'utf8', flag: 'wx' });
     } catch (err) {

@@ -389,6 +389,21 @@ describe('run sheet state store', () => {
       await d.close();
     });
 
+    it('a taken-over lock keeps the last start rev until this start has written its own (CodeRabbit, PR #1050)', async () => {
+      const dir = tmp();
+      fs.mkdirSync(path.dirname(fileIn(dir)), { recursive: true });
+      fs.writeFileSync(fileIn(dir), JSON.stringify({ rev: 1, stateId: ID }));
+      writeLockFile(dir, { pid: 999999, port: 4322, rev: 1001 });
+      // killed between the take-over and writing its own start rev: that rewrite never lands
+      const noRename = { ...fs, renameSync: (a, b) => { if (String(b).endsWith('.lock')) throw new Error('killed'); return fs.renameSync(a, b); } };
+      const b = createStore({ file: fileIn(dir), stateId: ID, fs: noRename });
+      b.load();
+      assert.strictEqual(JSON.parse(fs.readFileSync(lockOf(dir), 'utf8')).rev, 1001, 'the inherited rev is still in the lock');
+      const c = createStore({ file: fileIn(dir), stateId: ID, held: () => false });
+      assert.strictEqual(c.load().rev, 1001 + REV_GAP);
+      await c.close();
+    });
+
     it('a lock that cannot be written stops the load (CodeRabbit 818)', () => {
       const dir = tmp();
       const noLock = { ...fs, writeFileSync: (f, ...rest) => { if (String(f).endsWith('.lock')) { const e = new Error('denied'); e.code = 'EACCES'; throw e; } return fs.writeFileSync(f, ...rest); } };
