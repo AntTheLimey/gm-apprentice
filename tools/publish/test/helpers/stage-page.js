@@ -24,13 +24,23 @@ async function openRunSheet(page, run, { probe: withProbe = true, stateId, url =
 }
 
 // A real click once the box has stopped moving (the details drawing in after a select) and is in view.
-async function tap(page, sel, opts) {
-  await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e || e.disabled) return false; e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    const b = e.getBoundingClientRect(); const was = window.__tapAt; window.__tapAt = b.top + ',' + b.left;
-    const y = b.top + b.height / 2; return was === window.__tapAt && y < innerHeight && y >= 0 && b.width > 0; })()`);
-  const r = await page.click(sel, opts);
-  assert.ok(r.inView && r.hit, `click ${sel}: ${q(r)}`);
-  return r;
+// The point is checked once more just before the press: if something covers it then (a notice drawn above pushes the
+// page down), the press waits for the box again rather than land on the cover (macOS CI).
+async function tap(page, sel, opts = {}) {
+  for (let tries = 0; ; tries += 1) {
+    await page.waitFor(`(() => { const e = document.querySelector(${q(sel)}); if (!e || e.disabled) return false; e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const b = e.getBoundingClientRect(); const was = window.__tapAt; window.__tapAt = b.top + ',' + b.left;
+      const y = b.top + b.height / 2; return was === window.__tapAt && y < innerHeight && y >= 0 && b.width > 0; })()`);
+    const at = await page.evaluate(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return null; const b = e.getBoundingClientRect();
+      const x = b.left + ${opts.offsetX === undefined ? 'b.width / 2' : Number(opts.offsetX)}; const y = b.top + ${opts.offsetY === undefined ? 'b.height / 2' : Number(opts.offsetY)};
+      const t = document.elementFromPoint(x, y); return { x, y, inView: x >= 0 && y >= 0 && x < innerWidth && y < innerHeight, hit: !!t && (t === e || e.contains(t)) }; })()`);
+    if (at && at.inView && at.hit) {
+      await page.clickAt(at.x, at.y, opts.holdMs === undefined ? {} : { holdMs: opts.holdMs });
+      return at;
+    }
+    assert.ok(tries < 10, `click ${sel}: covered at the press ${q(at)}`);
+    await page.evaluate('window.__tapAt = undefined');
+  }
 }
 
 // A box's words replaced as a hand does it: a real click, everything in it selected (Cmd+A's effect), the new words
