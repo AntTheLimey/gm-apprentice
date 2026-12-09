@@ -209,6 +209,8 @@ describe('keeperPictures', () => {
     assert.deepEqual(k.pictures, ['p.svg']);
     assert.equal(k.why('p.svg').samePlate, true);
     assert.match(k.why('p.svg').reason, /show the same plate/);
+    // the finding names the pair that shares the plate, not the map that held it first (CodeRabbit, #1032)
+    assert.deepEqual([k.why('p.svg').note, k.why('p.svg').kind, k.why('p.svg').twin], ['Maps/B_GM.md', 'pair', 'Maps/C_Player.md']);
   });
 
   it('an ordinary player picture an unpublished map also holds is still freed', () => {

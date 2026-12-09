@@ -214,6 +214,7 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   // A player map whose portrait names its GM half's own plate (the Keeper note copied, its portrait left as it was):
   // that plate stays the Keeper's, and the player map's page showing it is a finding.
   const samePlate = new Set();
+  const pairOf = new Map(); // a same plate's map pair: the GM half and its player map, for the finding
   for (const m of maps) {
     if (gmHalf.has(m)) {
       const twin = gmHalf.get(m);
@@ -223,7 +224,7 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
         const own = new Set(picturesOf(m.frontmatter, '', identity, m.rel).map((p) => p.key));
         // The published twin's body pictures exempt what they show; its portrait never exempts the GM half's own portrait.
         for (const p of playersOf(twin)) {
-          if (p.from === 'portrait' && own.has(p.key)) samePlate.add(p.key);
+          if (p.from === 'portrait' && own.has(p.key)) { samePlate.add(p.key); if (!pairOf.has(p.key)) pairOf.set(p.key, { note: m.rel, twin: twin.rel }); }
           else if (!p.ambiguous) players.add(p.key);
         }
       }
@@ -242,9 +243,11 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   for (const p of players) {
     if (!samePlate.has(p)) { keeper.delete(p); continue; }
     const held = keeper.get(p);
+    const pair = pairOf.get(p);
     if (held && !held.samePlate) {
-      held.samePlate = true;
-      held.reason = `${WHAT.portrait}: both halves of the map pair${held.twin ? ` (its player map is ${held.twin})` : ''} show the same plate`;
+      // the finding names the pair that shares the plate, not whichever map held the picture first
+      keeper.set(p, { note: pair.note, kind: 'pair', from: 'portrait', twin: pair.twin, samePlate: true,
+        reason: `${WHAT.portrait}: both halves of the map pair (its player map is ${pair.twin}) show the same plate` });
     }
   }
   return {
