@@ -25,15 +25,25 @@ function fenceTokens(src) {
 
 // `src` with its %% comments blanked, markers included, line breaks kept: what Obsidian reads first. A %% on a line
 // in a fence (`fences`, the first parse) is code, unless a comment is already open: that runs on to its closing %%,
-// as the comment strip reads it. A %% in an inline code span is literal.
+// as the comment strip reads it. A %% in an inline code span is literal, and so is one inside an HTML comment.
 function withoutPercentComments(src, fences) {
   const inFence = new Set();
   for (const tok of fences) for (let n = tok.map[0]; n < tok.map[1]; n++) inFence.add(n);
   let open = false;
+  let html = false;   // inside an HTML comment, which may run over lines: a %% there opens nothing
   return src.split('\n').map((line, n) => {
-    if (!open && inFence.has(n)) return line;
+    if (!open && !html && inFence.has(n)) return line;
     let out = '';
     for (let i = 0; i < line.length;) {
+      if (!open && html) {
+        const end = line.indexOf('-->', i);
+        const stop = end === -1 ? line.length : end + 3;
+        out += line.slice(i, stop);
+        if (end !== -1) html = false;
+        i = stop;
+        continue;
+      }
+      if (!open && line.startsWith('<!--', i)) { html = true; out += '<!--'; i += 4; continue; }
       if (line[i] === '%' && line[i + 1] === '%') { out += '  '; open = !open; i += 2; continue; }
       if (open) { out += ' '; i++; continue; }
       if (line[i] === '`') {
