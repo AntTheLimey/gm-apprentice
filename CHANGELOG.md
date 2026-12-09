@@ -9,6 +9,14 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.13.4] - 2026-12-09
+
+Publish tool 1.71.4.
+
+### Fixed
+
+- A picture a published Wrap-Up's recap shows (a scene picture, as the Story page shows it) can be put on the players' screen again; the Stage had held it as a Keeper picture. Pictures in a Wrap-Up's hidden parts, or in one that doesn't publish, stay held (#1043).
+
 ## [1.13.2] - 2026-12-08
 
 Publish tool 1.71.2.

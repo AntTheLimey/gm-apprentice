@@ -39,10 +39,12 @@ Object.assign(NOTES, {
   'Maps/Disguised (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[innocent.png]]\n',
   'Plans/Plan.md': '---\ntype: plan\n---\n\n![[plan-only.png]]\n',
   'NPCs/Masked.md': '---\ntype: npc\nunmasked_name: The Count\nportrait: mask-face.png\nunmasked_portrait: mask-true.png\n---\n\nA guest.\n',
+  'Sessions/S3_Wrap_Up.md': '---\ntype: session_wrap\n---\n\n## Narrative Recap\n\nSomething white woke.\n\n![[wrap-recap.png]]\n\n<!--gm-only-->\n![[wrap-fenced.png]]\n<!--/gm-only-->\n\n## Secrets\n\n![[wrap-secret.png]]\n',
+  'Sessions/S2_Wrap_Up.md': '---\ntype: session_wrap\npublish: false\n---\n\n## Narrative Recap\n\n![[wrap-unpub.png]]\n',
 });
 const CONFIG = { exclude_sections: ['Secrets'], exclude_callouts: ['gm'] };
 const SHOWN = ['Maps/Vault_Map_Players.md', 'Maps/Cave.md', 'Maps/Stub.md', 'Maps/Sections.md', 'Maps/Copy.md'];
-const PICS = ['innocent', 'npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero', 'mask-face', 'mask-true'];
+const PICS = ['wrap-recap', 'wrap-fenced', 'wrap-secret', 'wrap-unpub', 'innocent', 'npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero', 'mask-face', 'mask-true'];
 function vault() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-'));
   made.push(dir);
@@ -96,6 +98,10 @@ describe('keeperPictures', () => {
   it('holds a picture only Keeper notes embed; one also in a published note, or only in an unpublished scene, is free', () => {
     for (const n of ['ref-only', 'withheld-body', 'plan-only']) assert.ok(k.has(pic(n)), n);
     for (const n of ['ref-and-npc', 'scene-only', 'hidden-face']) assert.ok(!k.has(pic(n)), n);
+  });
+  it('a picture a published Wrap-Up\'s recap shows is the site\'s, never held; its hidden parts and an unpublished one\'s are (#1043)', () => {
+    assert.ok(!k.has(pic('wrap-recap')), 'the recap the Story page shows');
+    for (const n of ['wrap-fenced', 'wrap-secret', 'wrap-unpub']) assert.ok(k.has(pic(n)), n);
   });
   it('a picture the Stage offers is never held, though the Plan embeds it; one the Plan does not offer is', () => {
     const idx = buildIndex(vault());

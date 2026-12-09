@@ -22,7 +22,7 @@
 //          Unmask shows it (players.js), never a picture Show, an offer or Find.
 //   pictures: the Set of those paths.
 
-const { isWithheld } = require('../processor');
+const { isWithheld, publishMode } = require('../processor');
 const { splitGm } = require('./beats');
 const { keeperPictures: mapPlates, pictureRefs } = require('../keeper-pictures');
 
@@ -135,9 +135,27 @@ function keeperPictures({ notes, shown, config, offered } = {}) {
   // and a picture only Keeper notes embed (the same rule Find marks by)
   // A withheld place's own portrait is the exception (Ant, Task 7: a backdrop is only ever set by the GM's own act, and
   // that act is the reveal): a picture that is a withheld note's own face is not held here, though Find still marks it.
+  // A Wrap-Up is one of the GM's papers, but the site publishes its recap on the Story page (#1043): a picture it shows
+  // there, read as the site reads it (hidden sections, callouts, gm-only fences and comments out), is the site's, and the
+  // GM-paper hold never keeps it. Its hidden parts, and a Wrap-Up that does not publish, stay held.
+  const wrapShown = new Set();
+  if (notes) {
+    const { readerView } = require('../site-doctor');
+    for (const p of notes.notes()) {
+      const { fm, body } = notes.read(p);
+      if (lc((fm || {}).type) !== 'session_wrap' || publishMode(fm || {}) === 'none') continue;
+      let text;
+      try {
+        text = readerView({ markdown: body || '', frontmatter: fm || {} }, { exclude_sections: [], exclude_callouts: [], exclude_fields: [], ...cfg }, { rel: p }).safe.text;
+      } catch { continue; } // the site's reading could not be made: the hold stands
+      for (const name of pictureRefs(text)) for (const pic of refPictures(notes, name, p)) wrapShown.add(pic);
+    }
+  }
   if (notes) {
     for (const [pic, by] of embedsOf(notes).byPic) {
       if (by.some((e) => e.face) || !keeperPicture(by)) continue;
+      // a picture a published Wrap-Up shows is freed from the GM-paper hold alone, as an offered one is
+      if (wrapShown.has(pic) && by.every((e) => e.paper)) continue;
       // an offered picture is freed from the GM-paper hold alone (only the Plan or a session embeds it), never from a
       // Keeper map's, a withheld note's or a reference's
       if (offeredSet.has(pic) && by.every((e) => e.paper)) continue;
