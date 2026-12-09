@@ -37,7 +37,7 @@ const path = require('node:path');
 const serve = require('../serve');
 const { readRunSheet, runSheetSettings } = require('./read');
 const { readRecord } = require('./read-record');
-const { connectionsOf } = require('./connections');
+const { connectionsOf, connectionsHtml, layoutOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
 const { searchVault, pictureFiles, keeperNote } = require('./search');
 const { keeperPictures, pickable, listedPath, wrapPublishes } = require('./keeper-pictures');
@@ -69,6 +69,10 @@ const WEB_DIR = path.join(__dirname, 'web');
 // the player site's to-hit calculator, served to the GM page as the site ships it (Task 24)
 const TOHIT_JS = path.join(__dirname, '..', '..', 'js', 'gurps-tohit.js');
 const TOHIT_CSS = path.join(__dirname, '..', '..', 'css', 'tohit.css');
+// A note's Connections are the player site's: its script and its block of the stylesheet, served as they are (#1022)
+const CX_JS = path.join(__dirname, '..', '..', 'js', 'connections.js');
+const SITE_CSS = path.join(__dirname, '..', '..', 'css', 'style.css');
+const connectionsCss = () => { const css = nodeFs.readFileSync(SITE_CSS, 'utf8'); return css.slice(css.indexOf('/* Connections */'), css.indexOf('/* end Connections */')); };
 const PLAYERS_DIR = path.join(WEB_DIR, 'players');
 const PICTURE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.avif': 'image/avif' };
 // What every players' route answers on any error: never the error's own words.
@@ -996,6 +1000,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     // The GURPS to-hit calculator (Task 24, D7): the site's own script as it is, its styles with the narrow copy, and
     // the data blocks, a PC's from the sheet or a typed skill's. GURPS vaults only; never sent to the players' screen.
     { method: 'GET', path: '/tohit/gurps-tohit.js', handle: (req, res) => sendFile(res, nodeFs.readFileSync(TOHIT_JS, 'utf8'), 'text/javascript; charset=utf-8') },
+    { method: 'GET', path: '/cx/connections.js', handle: (req, res) => sendFile(res, nodeFs.readFileSync(CX_JS, 'utf8'), 'text/javascript; charset=utf-8') },
+    { method: 'GET', path: '/cx/connections.css', handle: (req, res) => sendFile(res, connectionsCss(), 'text/css; charset=utf-8') },
     { method: 'GET', path: '/tohit/tohit.css', handle: (req, res) => sendFile(res, servedCss(nodeFs.readFileSync(TOHIT_CSS, 'utf8')), 'text/css; charset=utf-8') },
     {
       method: 'GET',
@@ -1099,9 +1105,11 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         const name = idx.nameOf(p) || stemName(p);
         // its connections, as the player site's entity page groups them (#915), the GM's whole view; built once an index
         let connections = null;
+        let connectionsMarkup = '';
         try {
           if (!connCache.has(idx)) connCache.set(idx, connectionsOf(idx));
           connections = connCache.get(idx)(p);
+          if (connections) connectionsMarkup = connectionsHtml(connections, layoutOf((readSettings({ vaultPath: vaultRoot, deps: vaultDeps }) || {}).values));
         } catch (err) { log(`run sheet: connections for ${p} could not be worked out (${String(err.message).split('\n')[0]})`); }
         // a person's own `location` field, read-only, as the note says it (it can be stale): "the note says: last at X"
         let location = null;
@@ -1115,7 +1123,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
             location = { path: at, name: at ? (idx.nameOf(at) || stemName(at)) : target };
           }
         }
-        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm, p), html: toHtml(body, idx), connections, location });
+        json(res, 200, { path: p, name, type: String(fm.type || ''), portrait: idx.portrait(p), withheld: isWithheld(fm), keeper: keeperNote(fm, p), html: toHtml(body, idx), connections, connectionsHtml: connectionsMarkup, location });
       },
     },
     {
