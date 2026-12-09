@@ -35,7 +35,9 @@ export path `names` (`references/gmassistant-export.md`). A body line
 that starts `===` is written `\===`. Blocks run in order, so a later
 one may use what an earlier one makes. Step 5b reads the files
 together, in order, as one batch, checks it once and writes it once:
-the batch saves writing, it is not a review for the GM.
+the batch saves writing, it is not a review for the GM. Every batch
+this skill runs, a small second one included, is `vw batch --wrapup
+"<wrap-up>" ...`, so the run sheet's Touched list leaves wrap-up work out.
 
 **Session index:** the batch's first block stamps it:
 
@@ -119,7 +121,7 @@ story calls for. `##` is for players and keeps every deeper heading
 sent after it in that block, up to one the template names; everything
 else at `###` or below goes under GM Notes. So send Keeper sections
 first or in a block of their own. "players will see this" rows name
-what players can read: in the review, point out any new section or
+what players can read: in the report after the write, point out any new section or
 sub-section for players the template lacks that the GM did not ask
 for.
 
@@ -321,7 +323,7 @@ the narrative. Apply the house rules as you would the book.
    figure itself (`xp=1200`, `cp=7`), so a rerun of the batch never
    adds the award twice. A sheet with no such
    row (or words in it) gets a WARNING and is left alone: put the award
-   in that PC's Carry-Forward in the Wrap-Up and name it in the review
+   in that PC's Carry-Forward in the Wrap-Up and name it in the report
    (never in the PC's `## Notes`, which skills never touch). CoC and
    Forged in the Dark have no award (End of night shows only a
    reminder): write nothing. Never ask the GM about an award.
@@ -531,9 +533,9 @@ with what the players still need; Pending Consequences are decisions
 whose effects haven't landed; Advancement records what the sheet or
 notes show, never awards.
 
-### 5b. Review and write
+### 5b. Write and report
 
-Run `vw batch <file1> <file2> ...` (a dry run). The dry run catches
+Run `vw batch --wrapup "<wrap-up>" <file1> <file2> ...` (a dry run). The dry run catches
 refusals and errors before anything is written; it is not a review,
 so don't show it to the GM or wait for a yes. A refusal names every
 block at fault: fix those blocks with a small edit to their file and
@@ -569,7 +571,7 @@ prints them). Leave any other tone WARNING to campaign-qa; never run
 
 A session played from the record (no Plan) is filed under the date
 it was played (`Session 18 - 5 Dec 2026`). While its title is still
-that date, propose one from what happened in the review: a few words, in the manner of the campaign's
+that date, propose one from what happened in the report after the write: a few words, in the manner of the campaign's
 other session titles. On the GM's yes, after the write, rename the
 index and each play record beside it (`- Play Notes`, `- Table Log`,
 `- Export`) with `gma relink <vault> "<old path>" "<new name>"`, a

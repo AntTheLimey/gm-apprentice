@@ -45,7 +45,7 @@ on, the wrap-up adds each one's tag.
   - Hidden text (GM Notes, gm-only, spoiler, withheld) isn't
     contradicted by what the players saw: leave it.
   - A PC's details are the player's: never change them and never
-    ask. List the export's version beside the sheet's in the review,
+    ask. List the export's version beside the sheet's in the report,
     as information; nothing goes on the Keeper Checklist.
 - Names: in block text, write the export's spellings as they come;
   the batch puts the vault's in. Block headers and note paths use the
