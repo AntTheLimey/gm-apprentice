@@ -670,6 +670,16 @@ describe('a scene from a typed name, and deleting one made at the table', () => 
     assert.ok(Show.visitCounted(l2, KEY, new Date(T0 + 14000).toISOString(), 5000));
   });
 
+  it('a queued group move or scene put up also starts the stay at the receipt time (CodeRabbit, #1040)', () => {
+    const own = new Date(T0 + 3000).toISOString();
+    const got = new Date(T0 + 86400000).toISOString();
+    const g = RS.reduce(made(), { id: 'g1', type: 'moveGroup', pcs: [ADA], to: { beat: KEY, spot: null, title: 'The Old Mill' } }, own, got);
+    assert.strictEqual(g.visited[KEY].now[ADA].since, got, 'a group move');
+    let p = act(made(), { type: 'scenePc', key: KEY, pc: ADA, on: true });
+    p = RS.reduce(p, { id: 'u1', type: 'sceneUp', key: KEY }, own, got);
+    assert.strictEqual(p.visited[KEY].now[ADA].since, got, 'a scene put up with a PC planned there');
+  });
+
   it('sceneDelete refuses a fight with the scene behind a panel or a row in its group', () => {
     for (const fight of [{ backdrop: { place: KEY } }, { backdrop: { group: KEY } }, { rows: [{ group: KEY, note: GILT }] }]) {
       const s = made();

@@ -243,11 +243,15 @@
     if (Number.isFinite(ms) && ms > (v.stood[e.k] || 0)) v.stood[e.k] = ms;
   }
 
+  // The time the server got the action reduce() is applying: every stay a move starts or ends counts from it, however
+  // the move is reached (a scene put up, a Fight, a group move), so a move queued while the server was down never
+  // counts the gap (#1024). Set and cleared by reduce(); a narrative record keeps the action's own `at`.
+  let receivedNow = null;
   const HANDLERS = {
     setTitle(s, a) { s.title = cleanTitle(a.title); },
     move(s, a, at, received) {
       if (!a.pc) return;
-      const stayAt = received || at;
+      const stayAt = received || receivedNow || at;
       const to = a.to;
       // #961: no Off-screen; an old page's 'off' leaves the PC not placed
       if (to === 'off' || (to && to.off)) {
@@ -772,7 +776,10 @@
     const s = clone(state);
     // typing a title is not play (D2)
     if (!s.startedAt && action.type !== 'setTitle') s.startedAt = at || null;
-    HANDLERS[action.type](s, remapAction(s.attached, action), at || null, received || at || null);
+    receivedNow = received || at || null;
+    try {
+      HANDLERS[action.type](s, remapAction(s.attached, action), at || null, received || at || null);
+    } finally { receivedNow = null; }
     Stage.settle(state, s);
     // a Fight from a scene: who could be seen there after the start itself (its own panel opened), which its joins ask
     if (action.type === 'fightStart' && !state.fight && s.fight && typeof s.fight.scene === 'string') s.fight.scenePrint = Stage.seenPrint(s, s.fight.scene);

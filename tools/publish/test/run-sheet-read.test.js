@@ -1364,7 +1364,7 @@ describe('a place from a scene note locations field', () => {
     write(dir, 'Locations/Named Place.md', '---\ntype: location\nname: The Named Place\n---\n');
     write(dir, 'Scenes/Scene_Dusk.md', `---\ntype: scene\nname: Dusk\n${fm}---\n\n**Situation:** s\n`);
     const planPath = path.join(dir, PLAN);
-    const plan = fs.readFileSync(planPath, 'utf8').replace('## Planned Scenes\n', `## Planned Scenes\n\n### [[Scene_Dusk]]\n${planPlace}**NPCs**\n- **[[Brother Ash]]:** x\n`);
+    const plan = fs.readFileSync(planPath, 'utf8').replace(/## Planned Scenes\r?\n/, `## Planned Scenes\n\n### [[Scene_Dusk]]\n${planPlace}**NPCs**\n- **[[Brother Ash]]:** x\n`);
     fs.writeFileSync(planPath, plan);
     return dir;
   };
