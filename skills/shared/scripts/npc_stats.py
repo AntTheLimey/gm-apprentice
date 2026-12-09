@@ -375,7 +375,7 @@ def classify(text: str, system: str | None = None,
 # suites read.
 STOCK_NAMED_RE = re.compile(r"\b(?:SRD|stock)\b", re.I)
 HAS_ACTION_RE = re.compile(
-    r"^[ \t]*(?:[-*+][ \t]+)?[*_]*Actions\b|Hit:|Attack Roll|to hit", re.I | re.M)
+    r"^[ \t]*(?:(?:[-*+]|#{1,6})[ \t]+)?[*_]*Actions\b|Hit:|Attack Roll|to hit", re.I | re.M)
 
 
 def stock_without_actions(text: str) -> bool:
@@ -383,8 +383,11 @@ def stock_without_actions(text: str) -> bool:
     holds no action of its own: numbers alone (`AC 17; HP 123`) do not make
     it a block, so `gma stat-fill` fills it, as the run sheet's
     `stock-no-actions` warning tells the GM to."""
-    return any(STOCK_NAMED_RE.search(block) and not HAS_ACTION_RE.search(block)
-               for block in _stat_sections(body_of(text)))
+    # the first stat section only: the one the run sheet reads and the fill
+    # writes into
+    found = _stat_sections(body_of(text))
+    return bool(found and STOCK_NAMED_RE.search(found[0])
+                and not HAS_ACTION_RE.search(found[0]))
 
 
 def _links(text: str) -> set[str]:

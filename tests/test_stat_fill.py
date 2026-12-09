@@ -70,6 +70,26 @@ class StockNoActionsTests(FillCase):
                         npc(case["stats"])),
                     case["stockNoActions"])
 
+    def test_a_filled_creature_with_no_actions_is_not_filled_twice(self):
+        v = self.vault({"Sea.md": npc("SRD Seahorse (AC 6; HP 3 in the pool).",
+                                      type_="creature")})
+        _c, first = self.run_cli(v, "Sea.md", "--write")
+        self.assertTrue(first[0].startswith("FILLED"), first)
+        once = self.read(v, "Sea.md")
+        _c, again = self.run_cli(v, "Sea.md", "--write")
+        self.assertTrue(again[0].startswith("UNCHANGED"), again)
+        self.assertEqual(self.read(v, "Sea.md"), once)
+
+    def test_a_riders_block_is_not_filled_from_the_mounts_section(self):
+        rider = ("**AC** 12 · **Initiative** +1 (11) · **HP** 9\n\n"
+                 "- Club. +4 to hit, *Hit:* 5 (1d6+2) damage\n\n#### Mounted Stats\n\n"
+                 "SRD Riding Horse")
+        v = self.vault({"R.md": npc(rider)})
+        before = self.read(v, "R.md")
+        _c, rows = self.run_cli(v, "R.md", "--write")
+        self.assertTrue(rows[0].startswith("UNCHANGED"), rows)
+        self.assertEqual(self.read(v, "R.md"), before)
+
     def test_numbers_beside_a_stock_name_and_no_action_are_filled(self):
         tuned = ("SRD **Young White Dragon** (CR 6; AC 17; HP 123; flies).\n\n"
                  "- **Hit Points** 183 (the SRD's 123 + 60).\n"

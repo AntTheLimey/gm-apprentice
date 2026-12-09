@@ -89,7 +89,7 @@ function lacks(name, nums) {
 
 // A `### Stats` that names a stock block (SRD or stock) and holds no action of its own.
 const STOCK_NAMED = /\b(?:SRD|stock)\b/i;
-const HAS_ACTION = /^[ \t]*(?:[-*+][ \t]+)?[*_]*Actions\b|Hit:|Attack Roll|to hit/im;
+const HAS_ACTION = /^[ \t]*(?:(?:[-*+]|#{1,6})[ \t]+)?[*_]*Actions\b|Hit:|Attack Roll|to hit/im;
 
 // A note's name as the fight row shows it: its frontmatter `name`, else its file name.
 const nameOf = (notePath, fm) => String(fm.name || path.posix.basename(notePath, '.md'));

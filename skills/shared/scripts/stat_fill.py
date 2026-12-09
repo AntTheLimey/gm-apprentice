@@ -544,6 +544,8 @@ def fill_one(batch: vw.Batch, rel: str, args: argparse.Namespace,
     creature = lookup(srd, wanted, exact)
     if creature is None:
         return f"NOT-FOUND\t{rel}\tno SRD creature named \"{wanted}\""
+    if "\n".join(stats_block(creature)) in text.replace("\r\n", "\n"):
+        return f"UNCHANGED\t{rel}\talready has the {creature.name} block"
     batch.put(rel, written(text, rel, creature,
                            words_beside(stock, creature) if stock else None,
                            exists))
