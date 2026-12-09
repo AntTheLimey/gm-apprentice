@@ -15,7 +15,7 @@ no rewriting, condensing or tone adjustment (the preserve-guard in
 `shared/content-fidelity.md`). Only add `[[wiki-links]]` to every
 entity reference. Rewrite it in the campaign voice only when
 the GM asks, with a `=== wrapup-add "<wrap-up>" --replace` block
-(body opens `## Narrative Recap`), shown in step 5b's review; the
+(body opens `## Narrative Recap`), quoted in the report after step 5b's write; the
 export stays in its note, so facts still
 trace to it. Skip Quick Bullets — `## Scenes` already covers
 them. Memorable Moments stays optional as usual. The export's
