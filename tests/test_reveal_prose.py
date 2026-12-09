@@ -37,7 +37,7 @@ class WrapupStep5cTests(unittest.TestCase):
 
     def test_step_sits_after_5b_and_before_6(self):
         at = self.text.index
-        self.assertLess(at("### 5b. Review and write"),
+        self.assertLess(at("### 5b. Write and report"),
                         at("### 5c. What came out tonight"))
         self.assertLess(at("### 5c. What came out tonight"),
                         at("### 6. Review (Reconcile)"))

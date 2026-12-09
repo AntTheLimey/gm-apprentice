@@ -533,7 +533,7 @@ with what the players still need; Pending Consequences are decisions
 whose effects haven't landed; Advancement records what the sheet or
 notes show, never awards.
 
-### 5b. Review and write
+### 5b. Write and report
 
 Run `vw batch --wrapup "<wrap-up>" <file1> <file2> ...` (a dry run). The dry run catches
 refusals and errors before anything is written; it is not a review,
