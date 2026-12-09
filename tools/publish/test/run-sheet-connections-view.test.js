@@ -27,7 +27,7 @@ async function noteOf(settings, rel = ASH) {
   made.push(vault);
   fs.writeFileSync(path.join(vault, PATRON), '---\nname: Secret Patron\ntype: npc\npublish: false\n---\n\nPays for everything.\n');
   const f = path.join(vault, ASH);
-  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, `---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n    description: ${SECRET_LINE}\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    tone: warm\n    description: Old friends.\n`));
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, `---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n    description: ${SECRET_LINE}\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    tone: warm\n    description: Old friends.\n`));
   if (settings) writeSettings(vault, settings);
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party: [], deps: { delayMs: 20, log: () => {} } });
@@ -65,7 +65,7 @@ describe('the run sheet draws a note\'s Connections with the site\'s renderer (#
   it('a private tie and a public one to the same note merge without the private tone or a hidden mark (reciprocal)', async () => {
     const vault = copyFixture('run-sheet-app');
     made.push(vault);
-    const put = (rel, tie) => { const f = path.join(vault, rel); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, `---\n${tie}`)); };
+    const put = (rel, tie) => { const f = path.join(vault, rel); fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, `---\n${tie}`)); };
     put(ASH, 'relationships:\n  - target: "[[Lucan Grey]]"\n    type: knows\n    tone: hostile\n    gm_only: true\n');
     put('Characters/NPCs/Lucan Grey.md', 'relationships:\n  - target: "[[Brother Ash]]"\n    type: knows\n');
     const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);

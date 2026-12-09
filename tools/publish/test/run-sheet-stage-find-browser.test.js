@@ -139,7 +139,7 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
     const run = await start({ edit: (v) => {
       fs.writeFileSync(path.join(v, PATRON), '---\nname: Secret Patron\ntype: npc\npublish: false\n---\n\nPays for everything.\n');
       const f = path.join(v, ASH);
-      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n'));
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n'));
     } });
     const gate = run.model.beats[0];
     await withPage({}, async (page) => {
@@ -184,7 +184,7 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
         writeSettings(v, { 'player_site.features.connections': mode });
         fs.writeFileSync(path.join(v, PATRON), '---\nname: Secret Patron\ntype: npc\npublish: false\n---\n\nPays for everything.\n');
         const f = path.join(v, ASH);
-        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    tone: hostile\n'));
+        fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Secret Patron]]"\n    type: employed_by\n    gm_only: true\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n    tone: hostile\n'));
       } });
       await withPage({}, async (page) => {
         await open(page, run);
@@ -213,7 +213,7 @@ describe('Find\'s keys and the note on the right (spec 5.10)', { skip: browserSk
   it('opening several notes in a row leaves the Connections script\'s observers and listeners where they were', async () => {
     const run = await start({ edit: (v) => {
       const f = path.join(v, ASH);
-      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n'));
+      fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/^---\r?\n/, '---\nrelationships:\n  - target: "[[Lucan Grey]]"\n    type: allied_with\n'));
     } });
     await withPage({}, async (page) => {
       await open(page, run);
