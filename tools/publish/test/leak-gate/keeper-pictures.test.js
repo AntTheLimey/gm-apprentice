@@ -245,4 +245,12 @@ describe('leak gate: Keeper pictures (#996)', () => {
       assert.deepEqual(gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE').map((f) => f.page), ['player_site.theme.page_banner']);
     }, vault(off(PLACE('Just words.')), KEEPER_PNG), { player });
   });
+  for (const [what, front] of [['a spaced, quoted map', '---\ntype: document\ndoc_type: " map "\n---\n'], ['a flow-style frontmatter', '---\n{type: document, doc_type: map}\n---\n']]) {
+    it(`a Keeper map with ${what}, in a folder the site never scans, is still known`, () => within((s) => {
+      assert.deepEqual(gate(s).findings.map(pick), [{ ...KEEPER_FINDING, text: 'images/locations/vault-plan.svg', note: '_archive/Maps/Map_Vault.md' }]);
+    }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[vault-plan.svg]]'), {
+      '_attachments/locations/vault-plan.svg': SVG(3),
+      '_archive/Maps/Map_Vault.md': `${front}\n![[vault-plan.svg]]\n`,
+    })));
+  }
 });
