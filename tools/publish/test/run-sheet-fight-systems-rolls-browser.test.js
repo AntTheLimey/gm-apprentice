@@ -8,7 +8,7 @@ const path = require('node:path');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 const {
-  shot, PROBE, SIZES, start, until, settled, q, tap, typeInto, named, order, text, texts, attrOf, fightOn, peek, addNew, fromOther, split, box, logOf, netLoft, sane, where, picked, openRunSheet, startFightHere,
+  shot, PROBE, SIZES, start, until, settled, q, tap, typeInto, named, order, text, texts, attrOf, fightOn, peek, addNew, fromOther, split, box, logOf, netLoft, sane, where, picked, openRunSheet, startFightHere, focusIs,
 } = require('./helpers/fight-systems-page');
 
 
@@ -652,11 +652,13 @@ describe('Tab, held rows and Same for all in CoC and GURPS (step 6b Task 23), by
   it('GURPS: a card\'s roll that comes back after the GM clicked into another box leaves focus in that box', async () => {
     const run = await start('gurps', { randomInt: () => 4 });
     const handlers = run.server.listeners('request');
-    let slow = 0;
+    // a gate on /api/roll: while it is up, each roll request waits (arrive says one came) until release() lets it on
+    let gate = null;
+    const release = () => { const g = gate; gate = null; if (g) g.held.splice(0).forEach((go) => go()); };
     run.server.removeAllListeners('request');
     run.server.on('request', (req, res) => {
       const go = () => handlers.forEach((h) => h.call(run.server, req, res));
-      if (slow && req.url === '/api/roll') setTimeout(go, slow); else go();
+      if (gate && req.url === '/api/roll') { gate.held.push(go); gate.arrive(); } else go();
     });
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await page.focusEvents();
@@ -672,14 +674,20 @@ describe('Tab, held rows and Same for all in CoC and GURPS (step 6b Task 23), by
       p = await typeInto(page, `[data-fhp="${b2}"]`, '9 imp vitals');
       const card = `#acting .fcard[data-fcrow="${b2}"]`;
       await until(page, `document.querySelector(${q(card)} + ' button.roll')`);
-      slow = 800;
-      await tap(page, `${card} button.roll`);
-      // while the dice are out, the GM goes on to the Add box
-      await tap(page, '#fAddName');
-      p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).cards[0].lines[0].result && p.saved === "Saved" && p.pending === 0`, 5000);
-      await page.sleep(150);
-      assert.strictEqual(await where(page), '#fAddName', 'focus stays where the GM put it');
-      slow = 0;
+      try {
+        let arrive;
+        const arrived = new Promise((r) => { arrive = r; });
+        gate = { held: [], arrive };
+        await tap(page, `${card} button.roll`);
+        // the roll is out and held at the server; while the dice are out, the GM goes on to the Add box
+        await Promise.race([arrived, page.sleep(3000).then(() => { throw new Error('the roll request never reached the gate'); })]);
+        await tap(page, '#fAddName');
+        await focusIs(page, '#fAddName');
+        release();
+        p = await until(page, `p.fight.rows.find((r) => r.id === ${q(b2)}).cards[0].lines[0].result && p.saved === "Saved" && p.pending === 0`, 5000);
+        await page.sleep(150);
+        assert.strictEqual(await where(page), '#fAddName', 'focus stays where the GM put it');
+      } finally { release(); }
     });
   });
 
