@@ -997,7 +997,9 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await tap(page, `#dAddRes [data-unadd="Factions/The Silent Order.md"]`);
       await page.waitFor(`!document.querySelector('#dAddRes [data-unadd]') && !(${D}.groups.Organisations || []).length`);
       assert.deepStrictEqual(await inKind(page, 'Organisations'), []);
-      // a reload keeps every group (the page asks the search what each is)
+      // a reload keeps every group (the page asks the search what each is). The removal's save first: a reload with a save
+      // still pending opens the page's "leave the page?" prompt, and the reload hangs behind it (#1042, macOS CI)
+      await settled(page);
       await page.reload();
       await ready(page);
       await choose(page, sc.key);
