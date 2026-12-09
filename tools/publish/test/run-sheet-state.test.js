@@ -585,6 +585,18 @@ describe('run sheet state', () => {
     assert.strictEqual(un.jots.length, 1);
   });
 
+  // #1028: tab B's delete reaches a restarted server before tab A replays the add it was answered for, but never saved
+  it('a jot removed before its add arrives stays removed when the add is replayed', () => {
+    const add = { type: 'jot', id: 'tabA-1', beat: null, spot: null, text: 'lost in the crash' };
+    const s = RS.reduce(fresh(), { type: 'unjot', id: 'tabB-1', jot: 'tabA-1' }, at(0));
+    const back = RS.reduce(s, add, at(1));
+    assert.deepStrictEqual(back.jots, [], 'the replayed add is dropped');
+    // the usual order is unchanged: an add, then its removal
+    const both = RS.reduce(RS.reduce(fresh(), add, at(0)), { type: 'unjot', id: 'tabB-1', jot: 'tabA-1' }, at(1));
+    assert.deepStrictEqual(both.jots, []);
+    assert.strictEqual(both.applied.filter((x) => x === 'tabA-1').length, 1, 'the add\'s id is kept once');
+  });
+
   it('long rest sets every vitals row to max', () => {
     const s = run([{ type: 'endSet', vitals: { [ADA]: { hp: 3, conditions: 'prone' } } }, { type: 'longRest' }]);
     const d = RS.derive(model, s);
