@@ -354,7 +354,15 @@ describe('a scene\'s details, in the spec\'s order (One run sheet, Task 5)', { s
       await tap(page, `#dNotes [data-unjot=${q(j.id)}]`);
       await page.waitFor(`document.querySelector('#dNotes [data-unjot=${q(j.id)}]').textContent.includes('Remove?')`);
       assert.ok((await serverState(run)).jots.some((x) => x.id === j.id), 'still there after one click');
+      // the arming lasts 4 s (ARM_MS): a long settle may outlast it, and then a click only arms again. So settle, and if
+      // the arming ran out meanwhile, arm again (the box is settled now) before the confirming click.
       await SP.settleOn(page, `#dNotes [data-unjot=${q(j.id)}]`);
+      const armed = () => page.evaluate(`(() => { const e = document.querySelector('#dNotes [data-unjot=${q(j.id)}]'); return !!e && e.textContent.includes('Remove?'); })()`);
+      if (!(await armed())) {
+        await tap(page, `#dNotes [data-unjot=${q(j.id)}]`);
+        await page.waitFor(`document.querySelector('#dNotes [data-unjot=${q(j.id)}]').textContent.includes('Remove?')`);
+        assert.ok((await serverState(run)).jots.some((x) => x.id === j.id), 'still there after the arming again');
+      }
       await tap(page, `#dNotes [data-unjot=${q(j.id)}]`);
       await settled(page);
       assert.ok(!(await serverState(run)).jots.some((x) => x.id === j.id));
