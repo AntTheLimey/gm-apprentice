@@ -153,6 +153,7 @@
     if (!d || !available()) return;
     ui.opener = opener;
     ui.row = rowOf(rowId);
+    ui.from = null; // set again when the list of PCs comes: a reopen never shows the last one's (#1051)
     const t = ++ui.ticket;
     // open at once; the list of PCs fills it when it comes
     d.innerHTML = '<div class="thd-top"><span class="note" role="status">Loading…</span><span class="sp"></span><button type="button" id="thClose">Close ✕</button></div>';
