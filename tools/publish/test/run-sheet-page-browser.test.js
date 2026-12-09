@@ -467,7 +467,13 @@ describe('the run sheet writes actions', { skip: browserSkip() }, () => {
         await until(page, "p.saved === 'Saved' && p.pending === 0 && window.StagePage.state().jots.length === 2", 20000);
         // a `saved` covering it may have gone out before the event stream was back: the next one clears it
         await SP.selectScene(page, b.key);
-        await tap(page, `#dPoints [data-pt=${JSON.stringify(b.points[0].key)}]`);
+        // the reconnect notice drawn under the top bar pushes the page down (--noteh): wait until the point box and the
+        // page's top offset hold still for 15 frames running, so nothing moves between the helper's check and the press
+        const ptSel = `#dPoints [data-pt=${JSON.stringify(b.points[0].key)}]`;
+        await page.waitFor(`new Promise((done) => { const at = () => { const e = document.querySelector(${JSON.stringify(ptSel)}); const r = e ? e.getBoundingClientRect() : null;
+          return r ? [r.top, r.left, r.height, getComputedStyle(document.documentElement).getPropertyValue('--noteh'), document.body.scrollHeight].join() : ''; };
+          let last = at(); let still = 0; const tick = () => { const now = at(); still = now && now === last ? still + 1 : 0; last = now; if (still >= 15) done(true); else requestAnimationFrame(tick); }; tick(); })`);
+        await tap(page, ptSel);
         const p = await until(page, "p.saved === 'Saved' && p.pending === 0 && p.answered.length === 0");
         assert.strictEqual(landed(await pageState(page)), 1);
         assert.deepStrictEqual(await jotsOf(page), ['Saved before the crash', 'Answered, never saved']);
