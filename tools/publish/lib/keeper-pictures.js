@@ -217,8 +217,9 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   for (const m of maps) {
     if (gmHalf.has(m)) {
       const twin = gmHalf.get(m);
-      // Only a twin the site publishes: an unpublished one is a Keeper map itself, and frees nothing
-      if (twin && shown(twin.rel)) {
+      // Only a player map the site publishes: an unpublished one is a Keeper map itself, and frees nothing; nor does a
+      // published GM half of another pair (it has a player_version of its own), whose pictures stay the Keeper's
+      if (twin && shown(twin.rel) && !gmHalf.has(twin)) {
         const own = new Set(picturesOf(m.frontmatter, '', identity, m.rel).map((p) => p.key));
         // The published twin's body pictures exempt what they show; its portrait never exempts the GM half's own portrait.
         for (const p of playersOf(twin)) {
@@ -237,7 +238,15 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
       for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel)) if (!seen.has(p.key)) addTo(soft, p.key, m.rel);
     }
   }
-  for (const p of players) if (!(keeper.get(p) || {}).samePlate) keeper.delete(p);
+  // Decided from the completed same-plate set: a plate a later map adds counts as much as one the first holder saw.
+  for (const p of players) {
+    if (!samePlate.has(p)) { keeper.delete(p); continue; }
+    const held = keeper.get(p);
+    if (held && !held.samePlate) {
+      held.samePlate = true;
+      held.reason = `${WHAT.portrait}: both halves of the map pair${held.twin ? ` (its player map is ${held.twin})` : ''} show the same plate`;
+    }
+  }
   return {
     has: (picture) => keeper.has(keyOf(picture)),
     why: (picture) => keeper.get(keyOf(picture)) || null,
