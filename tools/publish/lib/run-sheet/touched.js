@@ -28,15 +28,25 @@ function dayStart(playDate) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-// The notes touched at or after the start (UTC day) of `playDate`, newest first. `keep(rel)` says whether the note still
+// When the last wrap-up wrote (`wrapup_at`), or null.
+function wrapupAt(vaultPath) {
+  try {
+    const at = new Date(JSON.parse(fs.readFileSync(path.join(vaultPath, ...TOUCHED_FILE.split('/')), 'utf8')).wrapup_at);
+    return Number.isNaN(at.getTime()) ? null : at;
+  } catch { return null; }
+}
+
+// The notes touched at or after the later of the start (UTC day) of `playDate` and the last wrap-up's time, newest first. `keep(rel)` says whether the note still
 // exists and is an entity the page may name; no cap on the length.
 function touchedSince(vaultPath, playDate, keep) {
-  const from = dayStart(playDate);
-  if (!from) return [];
+  const day = dayStart(playDate);
+  if (!day) return [];
+  const wrapped = wrapupAt(vaultPath);
+  const from = wrapped && wrapped > day ? wrapped : day;
   return readLog(vaultPath)
     .filter(([rel, at]) => at >= from && keep(rel))
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
     .map(([rel, at]) => ({ note: rel, at: at.toISOString() }));
 }
 
-module.exports = { touchedSince, readLog, dayStart, TOUCHED_FILE };
+module.exports = { touchedSince, wrapupAt, readLog, dayStart, TOUCHED_FILE };

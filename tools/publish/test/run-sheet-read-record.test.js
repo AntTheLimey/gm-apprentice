@@ -1084,4 +1084,33 @@ describe('#1025: Touched since the last played session', () => {
     log(dir, { [npc('Odalys Venn')]: '2026-11-08T00:00:00Z' });
     assert.strictEqual(readRecord(dir, session()).record.names[npc('Odalys Venn')], 'Odalys Venn');
   });
+  it('counts only what was touched after the wrap-up wrote, when the log says when', () => {
+    const dir = open();
+    fs.mkdirSync(path.join(dir, '_meta'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '_meta', 'touched.json'), JSON.stringify({
+      version: 1,
+      wrapup_at: '2026-11-07T12:00:00Z',
+      notes: {
+        [npc('Sister Imry')]: '2026-11-06T09:00:00Z', // after the play day began, before the wrap-up: prep or wrap-up work
+        [npc('Odalys Venn')]: '2026-11-07T12:00:01Z',
+        [loc('Dock Row')]: '2026-11-09T08:00:00Z',
+      },
+    }));
+    assert.deepStrictEqual(listed(dir).notes.map((n) => n.note), [loc('Dock Row'), npc('Odalys Venn')]);
+    // an earlier wrapup_at than the play day changes nothing: the later of the two cuts
+    fs.writeFileSync(path.join(dir, '_meta', 'touched.json'), JSON.stringify({ version: 1, wrapup_at: '2026-11-01T00:00:00Z', notes: { [npc('Sister Imry')]: '2026-11-05T09:00:00Z' } }));
+    assert.deepStrictEqual(listed(dir).notes, []);
+  });
+  it('a played session whose Wrap-Up is deferred is the cutoff, not the last wrapped-up one', () => {
+    const dir = open();
+    put(dir, S15, '---\ntype: session\nsession_number: 15\nchapter: "[[Chapter 3]]"\nstatus: played\nplay_date: "2026-11-13"\n---\n\n# Session 15 - Next\n');
+    fs.mkdirSync(path.join(dir, '_meta'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '_meta', 'touched.json'), JSON.stringify({ version: 1, notes: {
+      [npc('Sister Imry')]: '2026-11-10T09:00:00Z', // before Session 15 was played
+      [npc('Odalys Venn')]: '2026-11-14T09:00:00Z',
+    } }));
+    const m = readRecord(dir, session({ number: 16, title: 'Session 16' })).record.touched;
+    assert.strictEqual(m.since, 'Session 15');
+    assert.deepStrictEqual(m.notes.map((n) => n.note), [npc('Odalys Venn')]);
+  });
 });

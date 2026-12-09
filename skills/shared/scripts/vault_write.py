@@ -345,7 +345,9 @@ def apply(batch: Batch,
         raise
     if commands is not None and changed:
         import touched_log
-        if not touched_log.skip_batch(commands):
+        if touched_log.skip_batch(commands):
+            touched_log.record_wrapup(batch.vault)
+        else:
             touched_log.record(batch.vault, batch.texts, changed)
     return changed
 
@@ -6812,6 +6814,10 @@ def build_parser() -> argparse.ArgumentParser:
                     "- for stdin")
     bt.add_argument("--write", action="store_true",
                     help="write it (default: preview)")
+    bt.add_argument("--wrapup", metavar="WRAPUP",
+                    help="this batch belongs to that Wrap-Up (a fix after "
+                    "the wrap-up, a small second batch): its notes are not "
+                    "logged as touched for the next night's prep")
     pick = bt.add_mutually_exclusive_group()
     pick.add_argument("--skip", metavar="N,M",
                       help="leave these blocks out, for later")
