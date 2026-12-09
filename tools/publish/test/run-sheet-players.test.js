@@ -1226,6 +1226,15 @@ describe('a person\'s name as the player site shows it (#981 review)', () => {
     assert.equal(shown(rereadAll({ [QUIET]: quiet('# Old Tom') })), 'Old Tom');
   });
 
+  it('hide.sections refused but hide.fields valid: the field exclusion is kept, name: stays hidden (CodeRabbit, #1032)', () => {
+    const oldTom = (t) => t.replace('name: Quiet Dead', 'name: Old Tom');
+    const m = rereadAll({ [QUIET]: oldTom }, '  hide:\n    sections: [Ferry, {a: 1}]\n    fields: [name]\n');
+    assert.equal(shown(m), 'Quiet Dead');
+    assert.ok(m.warnings.some((w) => w.kind === 'unreadable-settings'));
+    // the reverse: with no field exclusion the readable name still shows
+    assert.equal(shown(rereadAll({ [QUIET]: oldTom }, '  hide:\n    sections: [Ferry, {a: 1}]\n')), 'Old Tom');
+  });
+
   it('round 2: a secret inside a longer heading is no name, on word boundaries', () => {
     const cases = [['# Count Varga, the Ferryman', 'gm_aliases: [Count Varga]\n'], ['# The Ferryman (Count Varga)', 'gm_aliases: [Count Varga]\n'],
       ['# [[Count Varga]] the Ferryman', 'gm_aliases: [Count Varga]\n'], ['# [[Brother Venn]] (Count Varga)', 'gm_aliases: [Count Varga]\n'],

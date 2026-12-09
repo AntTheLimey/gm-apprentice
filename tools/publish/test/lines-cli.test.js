@@ -426,6 +426,23 @@ describe('lines: name', () => {
     assert.deepStrictEqual(answer({ op: 'name', text: own }), { name: '' });
     assert.deepStrictEqual(answer({ op: 'name', text: own, rel: 'NPCs/Ferryman.md' }), { name: 'Ferryman' });
   });
+  it('a secret an archived note declares is a secret in the name view too (CodeRabbit, #1032)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lines-name-'));
+    try {
+      fs.mkdirSync(path.join(dir, '_archive'));
+      fs.mkdirSync(path.join(dir, 'NPCs'));
+      fs.writeFileSync(path.join(dir, '_archive', 'Ferryman.md'), '---\ntype: npc\ngm_aliases: [Count Varga]\n---\n# Ferryman\n');
+      const text = '---\ntype: npc\n---\n# [[Count Varga]]\n';
+      const got = answer({ op: 'name', text, vault: dir, rel: 'NPCs/Other.md' });
+      assert.ok(!/varga/i.test(got.name), JSON.stringify(got));
+      // the reverse: a vault with no such declaration reads it as written
+      const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'lines-name-'));
+      try {
+        fs.mkdirSync(path.join(bare, 'NPCs'));
+        assert.deepStrictEqual(answer({ op: 'name', text, vault: bare, rel: 'NPCs/Other.md' }), { name: 'Count Varga' });
+      } finally { fs.rmSync(bare, { recursive: true, force: true }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
   it('with a vault, its hidden sections', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lines-name-'));
     try {
