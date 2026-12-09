@@ -37,6 +37,7 @@ Publish tool 1.71.3.
 - The chips over each Stage panel have a row of their own and no longer cover the portraits (#1033).
 - An End-of-night notice on a player's phone is sized to the screen instead of a word to a line (#1034).
 - A scene whose note and Plan both have a Starts it line opens with the Plan's line alone, as written, not both (#1036).
+- From review: a sheet heading hidden in a gm-only block no longer lets the file's name reach the players; a PC "on the road from" a place, in their note or the last Table Log, isn't put back there; a move made while the run sheet was stopped doesn't count the gap as time at the scene; a person shown on the players' screen can be revealed once you confirm them, even with `publish: false` (#986, #1011, #1024, #989).
 
 ## [1.13.1] - 2026-12-08
 
