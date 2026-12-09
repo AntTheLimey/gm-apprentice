@@ -548,7 +548,10 @@ function collectHidden({ configPath, outputDir = null }) {
     while (Array.isArray(v) && v.length === 1) v = v[0];
     if (Array.isArray(v) && v.length === 0) return [];
     const entry = normalizeEntry(Array.isArray(v) ? null : v);
-    return entry ? [entry.image, entry.link].filter(Boolean).map((x) => settingFile(String(x).replace(/\\/g, '/'))).filter(Boolean) : [];
+    // A link is placed only with a banner whose picture is found (build.js placeBanner returns before it otherwise).
+    const file = (x) => settingFile(String(x).replace(/\\/g, '/'));
+    const image = entry && entry.image ? file(entry.image) : null;
+    return image ? [image, entry.link ? file(entry.link) : null].filter(Boolean) : [];
   };
   // A page's own `banner:`, as the build shows it (build.js pageBannerHtml): its picture must be an attachment, a
   // name with a folder must lead to that attachment; else the page shows the site's banner (above) or none. Its link is
@@ -562,11 +565,17 @@ function collectHidden({ configPath, outputDir = null }) {
     if (linkFound && !linkFound.why) out.push(linkFound.name);
     return out;
   };
+  // The site's default page banner is shown only by a page with no usable banner of its own (build.js pageBannerHtml):
+  // none set, or one that names no attachment; `banner: false` shows none.
+  let defaultBannerUsed = false;
   for (const page of published) {
     const fm = publishedFrontmatter(page.sourceFrontmatter || page.frontmatter || {}, excludeFields, fieldOverrides[relOf(page)] || {});
-    if (page.outputPath && fm.banner) for (const name of pageBannerNames(fm.banner)) bannerUses.push({ page: page.outputPath, setting: null, name });
+    if (!page.outputPath) continue;
+    if (fm.banner) for (const name of pageBannerNames(fm.banner)) bannerUses.push({ page: page.outputPath, setting: null, name });
+    if (fm.banner === false) continue;
+    if (!fm.banner || pageBannerNames(fm.banner).length === 0) defaultBannerUsed = true;
   }
-  for (const name of bannerNames(playerConfig.page_banner)) bannerUses.push({ page: null, setting: 'player_site.theme.page_banner', name });
+  if (defaultBannerUsed) for (const name of bannerNames(playerConfig.page_banner)) bannerUses.push({ page: null, setting: 'player_site.theme.page_banner', name });
   for (const dir of Object.keys(DIR_LABELS)) {
     const configured = normalizeEntry((playerConfig.banners || {})[dir]);
     const entry = resolveBanner(dir, { vaultPath, folderMap: config.folderMap, banners: playerConfig.banners });

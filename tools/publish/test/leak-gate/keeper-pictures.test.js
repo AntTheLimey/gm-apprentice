@@ -223,4 +223,26 @@ describe('leak gate: Keeper pictures (#996)', () => {
       }, vault(PLACE('Just words.').replace('type: location\n', 'type: location\nbanner: "_attachments/locations/compound-plan.svg"\n')), { player });
     }
   });
+  it("a page banner whose picture is missing shows nothing, so its Keeper link is no finding", () => within((s) => {
+    assert.deepEqual(gate(s).findings, []);
+  }, vault(PLACE('Just words.')), { player: { theme: { page_banner: { image: 'missing.png', link: '_attachments/locations/compound-plan.svg' } } } }));
+
+  it('a page banner with a real picture still reports its Keeper link', () => within((s) => {
+    const found = gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE' && f.page === 'player_site.theme.page_banner');
+    assert.deepEqual(found.map((f) => f.text), ['compound-plan.svg'], JSON.stringify(found.map(pick)));
+  }, vault(PLACE('Just words.'), { '_attachments/locations/fine.png': Buffer.from('a fine picture') }), { player: { theme: { page_banner: { image: 'fine.png', link: '_attachments/locations/compound-plan.svg' } } } }));
+
+  it('a default page banner no rendered page uses is no finding; one a page uses is', () => {
+    const player = { theme: { page_banner: '_attachments/locations/keeper.png' } };
+    const off = (md) => md.replace('type: location\n', 'type: location\nbanner: false\n');
+    within((s) => {
+      assert.deepEqual(gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE'), []);
+    }, vault(off(PLACE('Just words.')), {
+      ...KEEPER_PNG,
+      'Documents/Maps/Map_Compound.md': PLAYER_MAP.replace('player_version: ""\n', 'player_version: ""\nbanner: false\n'),
+    }), { player });
+    within((s) => {
+      assert.deepEqual(gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE').map((f) => f.page), ['player_site.theme.page_banner']);
+    }, vault(off(PLACE('Just words.')), KEEPER_PNG), { player });
+  });
 });
