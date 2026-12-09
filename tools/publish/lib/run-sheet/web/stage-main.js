@@ -58,6 +58,17 @@
     return body;
   }
 
+  // The model and the state, read until both are one server's for one session: the table can switch sessions on the port
+  // between the two reads, and a page holding one session's heading with another's stateId saves under the wrong one (#1028)
+  async function readBoth() {
+    for (let i = 0; ; i++) {
+      const m = await getJson('/api/model');
+      const st = await getJson('/api/state');
+      if (m.stateId === st.stateId && m.serverId === st.serverId) return { m, st };
+      if (i >= 4) throw new Error('the server changed sessions while the page was reading it');
+    }
+  }
+
   // `of`: the id of the action the notice tells of; when the server (or a rebase) refuses that action, the notice goes with
   // it (PRENTICE FE review, M2: a refused Fight first said "Fight at X: 3 in.", then that it did not start)
   function note(text, { kind = '', id = null, of = null } = {}) {
@@ -267,8 +278,7 @@
       G.answered = [];
       G.switching = true;
       try {
-        const m = await getJson('/api/model');
-        const st = await getJson('/api/state');
+        const { m, st } = await readBoth();
         takeModel(m);
         G.stateId = st.stateId;
         G.serverId = st.serverId || G.serverId;
@@ -488,8 +498,8 @@
   async function start() {
     if (window.StageLayout) window.StageLayout.init();
     try {
-      takeModel(await getJson('/api/model'));
-      const st = await getJson('/api/state');
+      const { m, st } = await readBoth();
+      takeModel(m);
       G.stateId = st.stateId;
       G.state = st.state;
       G.rev = st.rev;
