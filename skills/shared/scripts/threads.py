@@ -22,8 +22,17 @@ import re
 from dataclasses import dataclass, replace
 
 from vaultlib import (ANY_LABEL_LINE_RE, BULLET_RE, GM_MARKER_RE,
-                      SECTION_HEADING_RE, atx_title, fence_step, find_section,
+                      SECTION_HEADING_RE, atx_title, find_section,
                       line_headings, marker_re, scan_body)
+from vaultlib import fence_step as _fence_step
+
+
+def fence_step(line: str, delim: str | None) -> tuple[str | None, bool]:
+    """vaultlib's fence walk with no list items read: a thread's fence runs
+    to its closer, every line in it the thread's, as the publish tool's
+    shared-thread reader has it (#631)."""
+    return _fence_step(line, delim, flat=True)
+
 
 SECTION = "Open Threads"
 DORMANT = "Dormant Threads"
