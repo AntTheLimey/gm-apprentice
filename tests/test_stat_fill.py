@@ -6,6 +6,7 @@ Run: python3 -m pytest tests/test_stat_fill.py
 
 import contextlib
 import io
+import json
 import shutil
 import sys
 import tempfile
@@ -54,6 +55,103 @@ class FillCase(unittest.TestCase):
 
     def read(self, vault: Path, rel: str) -> str:
         return (vault / rel).read_text(encoding="utf-8")
+
+
+class StockNoActionsTests(FillCase):
+    """#1044: stat-fill and the run sheet agree on a stock block with no action."""
+    CASES = json.loads((ROOT / "tests" / "fixtures" /
+                        "stock-no-actions.json").read_text(encoding="utf-8"))
+
+    def test_agrees_with_the_run_sheets_cases(self):
+        for case in self.CASES:
+            with self.subTest(case["why"]):
+                self.assertEqual(
+                    stat_fill.npc_stats.stock_without_actions(
+                        npc(case["stats"])),
+                    case["stockNoActions"])
+
+    def test_a_filled_creature_with_no_actions_is_not_filled_twice(self):
+        v = self.vault({"Sea.md": npc("SRD Seahorse (AC 6; HP 3 in the pool).",
+                                      type_="creature")})
+        _c, first = self.run_cli(v, "Sea.md", "--write")
+        self.assertTrue(first[0].startswith("FILLED"), first)
+        once = self.read(v, "Sea.md")
+        _c, again = self.run_cli(v, "Sea.md", "--write")
+        self.assertTrue(again[0].startswith("UNCHANGED"), again)
+        self.assertEqual(self.read(v, "Sea.md"), once)
+
+    def test_a_riders_block_is_not_filled_from_the_mounts_section(self):
+        rider = ("**AC** 12 · **Initiative** +1 (11) · **HP** 9\n\n"
+                 "- Club. +4 to hit, *Hit:* 5 (1d6+2) damage\n\n#### Mounted Stats\n\n"
+                 "SRD Riding Horse")
+        v = self.vault({"R.md": npc(rider)})
+        before = self.read(v, "R.md")
+        _c, rows = self.run_cli(v, "R.md", "--write")
+        self.assertTrue(rows[0].startswith("UNCHANGED"), rows)
+        self.assertEqual(self.read(v, "R.md"), before)
+
+    def test_numbers_beside_a_stock_name_and_no_action_are_filled(self):
+        tuned = ("SRD **Young White Dragon** (CR 6; AC 17; HP 123; flies).\n\n"
+                 "- **Hit Points** 183 (the SRD's 123 + 60).\n"
+                 "- ***Lair Actions*** (on initiative 20):\n"
+                 "  - ***Icefall.*** Icicles fall.")
+        v = self.vault({"Wyrm.md": npc(tuned, type_="creature")})
+        _code, rows = self.run_cli(v, "Wyrm.md", "--write")
+        self.assertTrue(rows[0].startswith("FILLED\tWyrm.md"), rows)
+        text = self.read(v, "Wyrm.md")
+        self.assertIn("***Cold Breath (Recharge 5–6).***", text)
+        self.assertIn("**Hit Points** 183", text)
+        self.assertIn("***Icefall.***", text)
+        self.assertLess(text.index("Cold Breath"), text.index("**Hit Points** 183"))
+        _code, again = self.run_cli(v, "Wyrm.md", "--write")
+        self.assertTrue(again[0].startswith("UNCHANGED"), again)
+
+
+    def test_the_gms_own_ac_and_hp_stay_what_the_run_sheet_reads(self):
+        # the run sheet reads the first AC and the last HP (dnd.js readNumbers)
+        import re
+        tuned = ("AC 19 (ice armour).\n\n"
+                 "SRD **Young White Dragon** (CR 6; AC 17; HP 123).\n\n"
+                 "Hit Points 183 (+60).")
+        v = self.vault({"Wyrm.md": npc(tuned, type_="creature")})
+        _code, rows = self.run_cli(v, "Wyrm.md", "--write")
+        self.assertTrue(rows[0].startswith("FILLED"), rows)
+        text = self.read(v, "Wyrm.md")
+        stats = text.split("### Stats")[1].split("### Playing Them")[0]
+        self.assertEqual(
+            re.search(r"\b(?:AC|Armor Class)[ \t*:]*(\d+)", stats).group(1), "19")
+        hps = re.findall(r"\b(?:HP|Hit Points)[ \t*:]*(\d+)", stats)
+        self.assertEqual(hps[-1], "183")
+        self.assertIn("***Cold Breath (Recharge 5–6).***", text)
+        _code, again = self.run_cli(v, "Wyrm.md", "--write")
+        self.assertTrue(again[0].startswith("UNCHANGED"), again)
+        self.assertEqual(self.read(v, "Wyrm.md"), text)
+
+    def test_a_gm_hp_written_before_the_stock_line_still_wins(self):
+        import re
+        tuned = ("HP 183 after the lair's boost.\n\n"
+                 "SRD **Young White Dragon** (CR 6; AC 17; HP 123).")
+        v = self.vault({"Wyrm.md": npc(tuned, type_="creature")})
+        self.run_cli(v, "Wyrm.md", "--write")
+        stats = self.read(v, "Wyrm.md").split("### Stats")[1]
+        hps = re.findall(r"\b(?:HP|Hit Points)[ \t*:]*(\d+)", stats)
+        self.assertEqual(hps[-1], "183")
+
+    def test_a_separate_sheet_outside_stats_keeps_the_note_unchanged(self):
+        sheet = ("### Character Sheet\n\nSTR 10 DEX 12 CON 11 INT 9 WIS 10 "
+                 "CHA 8\n\nHP 11\n\n")
+        text = npc("SRD Bandit (AC 12; HP 11)").replace(
+            "### Playing Them", sheet + "### Playing Them")
+        v = self.vault({"Bandit.md": text})
+        _c, rows = self.run_cli(v, "Bandit.md", "--write")
+        self.assertTrue(rows[0].startswith("UNCHANGED"), rows)
+        self.assertEqual(self.read(v, "Bandit.md"), text)
+
+    def test_srd_name_in_underscore_bold_fills(self):
+        v = self.vault({"G.md": npc("SRD __Guard__ (AC 16; HP 11)")})
+        _c, rows = self.run_cli(v, "G.md")
+        self.assertTrue(rows[0].startswith("FILLED"), rows)
+        self.assertTrue(rows[0].endswith("Guard"), rows)
 
 
 class LookupPickTests(FillCase):

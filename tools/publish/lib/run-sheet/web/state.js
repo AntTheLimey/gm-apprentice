@@ -675,6 +675,8 @@
     // the scene's beat first, as ▶ registers it: a carried-over scene never up is a panel the players have (Codex review)
     Stage.beatForFight(s, p.group, a.title, p.place, at);
     Show.SHOW_HANDLERS.openPanel(s, { group: p.group, place: typeof p.place === 'string' && p.place ? p.place : null }, at);
+    // a scene whose picture is off (its note's `no_picture`, #1041) is up without the place's picture, Fight or ▶
+    if (isObj(s.scenes) && isObj(s.scenes[p.group]) && s.scenes[p.group].pictureOff === true) Show.SHOW_HANDLERS.placeOff(s, { group: p.group, on: true }, at);
     // the scene is up now: its PC plan is spent as ▶ spends it (stage-state.js spendPlan), so the planned crew stands there
     Stage.spendPlan(s, p.group, p.companions, at);
   };

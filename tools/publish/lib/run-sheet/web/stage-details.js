@@ -138,7 +138,8 @@
       onScreen: typeof SC().onScreen === 'function' ? SC().onScreen(key) : SC().isUp(key),
       name: SC().name(key),
       alone: !!(c && c.alone),
-      pictureOff: !!(c && c.pictureOff),
+      // a scene not yet in the state reads its note's mark (`no_picture`, #1041): the first look is as the GM left it
+      pictureOff: c ? !!c.pictureOff : !!(m && m.pictureOff),
     };
   }
   function shownNow(v, note) {

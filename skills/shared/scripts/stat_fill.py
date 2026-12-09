@@ -238,11 +238,29 @@ def actions_block(c: Creature) -> list[str]:
     return out
 
 
-def stats_block(c: Creature) -> list[str]:
-    """The creature in the vault's Stats form, as lines."""
+_AC_RE = re.compile(r"\b(?:AC|Armor Class)[ \t*:]*(\d+)")
+
+
+def gm_ac(old: list[str]) -> str | None:
+    """The AC the GM's own lines give, as the run sheet reads it (dnd.js
+    readNumbers: the first AC in the block). The stock line and the
+    **As written:** copy of it are not the GM's. The HP needs nothing: the
+    run sheet reads the last one, and the GM's tuning is written after the
+    block."""
+    text = "\n".join(ln for ln in old if npc_stats._stock(ln) is None
+                     and not ln.lstrip().startswith("**As written:**"))
+    ac = _AC_RE.search(text)
+    return ac.group(1) if ac else None
+
+
+def stats_block(c: Creature, old: list[str] | None = None) -> list[str]:
+    """The creature in the vault's Stats form, as lines. `old` is the
+    section it replaces: the GM's own AC there wins over the SRD's in the
+    header, where the run sheet reads it first."""
+    ac = gm_ac(old or [])
     out = [f"**{c.name}**", ""]
     init = f" · **Initiative** {c.init}" if c.init else ""
-    out += [f"**AC** {c.ac}{init} · **HP** {c.hp} ({c.dice}) · "
+    out += [f"**AC** {ac or c.ac}{init} · **HP** {c.hp} ({c.dice}) · "
             f"**Speed** {c.speed}", "",
             "|     | Score | Mod | Save |", "|-----|-------|-----|------|"]
     for name, score in zip(ABILITIES, c.scores):
@@ -411,6 +429,16 @@ def _without_bare_heads(lines: list[str]) -> list[str]:
     return keep
 
 
+def section_lines(text: str, rel: str) -> list[str]:
+    """The lines under the note's first stat heading; none without one."""
+    doc = vw.parse(text)
+    gm_head, _opener, closer = vw.gm_region(doc, rel)
+    head, end = old_section(doc, rel, (gm_head.idx, closer))
+    if head is None:
+        return []
+    return [ln.rstrip("\r\n") for ln in doc.lines[head.idx + 1:end]]
+
+
 def written(text: str, rel: str, c: Creature, stock_words: str | None,
             exists: Callable[[str], bool] | None = None) -> str:
     """The note's text with the creature's block as its `### Stats`."""
@@ -421,12 +449,15 @@ def written(text: str, rel: str, c: Creature, stock_words: str | None,
     if head is not None:
         old = [ln.rstrip("\r\n") for ln in doc.lines[head.idx + 1:end]]
         verdict = npc_stats.classify(text, SYSTEM, exists)
-        if verdict is not None:
-            keep = (kept_lines(old, c) if verdict[0] == "stock"
-                    else kept_beside_placeholder(old))
+        # no verdict: numbers beside a stock name and no action (#1044)
+        if verdict is None or verdict[0] == "stock":
+            keep = kept_lines(old, c)
+        else:
+            keep = kept_beside_placeholder(old)
     elif stock_words:
         keep = [f"**As written:** {stock_words}"]
-    unit = ["### Stats", "", *stats_block(c)]
+    unit = ["### Stats", "",
+            *stats_block(c, old if head is not None else None)]
     if keep:
         unit += ["", *keep]
     if head is not None:
@@ -522,9 +553,11 @@ def fill_one(batch: vw.Batch, rel: str, args: argparse.Namespace,
         return f"NO-SRD\t{rel}\t{NO_SRD_LINE}"
     text = batch.read(rel)
     verdict = npc_stats.classify(text, system, exists)
-    if verdict is None:
+    if verdict is None and not npc_stats.stock_without_actions(
+            text, system):
         return f"UNCHANGED\t{rel}\talready has numbers"
-    if verdict[0] == "missing" and npc_stats.classify(text, system) is None:
+    if (verdict is not None and verdict[0] == "missing"
+            and npc_stats.classify(text, system) is None):
         # only an embed of a note that is not there: filling would drop it
         return f"UNCHANGED\t{rel}\t{verdict[1]}"
     if rel in major:
@@ -541,6 +574,9 @@ def fill_one(batch: vw.Batch, rel: str, args: argparse.Namespace,
     creature = lookup(srd, wanted, exact)
     if creature is None:
         return f"NOT-FOUND\t{rel}\tno SRD creature named \"{wanted}\""
+    if "\n".join(stats_block(creature, section_lines(text, rel))
+                  ) in text.replace("\r\n", "\n"):
+        return f"UNCHANGED\t{rel}\talready has the {creature.name} block"
     batch.put(rel, written(text, rel, creature,
                            words_beside(stock, creature) if stock else None,
                            exists))

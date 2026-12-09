@@ -1176,6 +1176,32 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       });
     });
 
+    // #1041: "No picture" is on the scene's note, so a fresh Stage (no state yet) starts the scene without a picture
+    it('a scene whose note says no_picture opens with no picture, and ▶ puts it up bare; one without the mark is unchanged', async () => {
+      const edit = (marked) => (vault) => {
+        pictures(vault);
+        write(vault, 'Chapters/Chapter 1/Scenes/Quiet Landing.md', `---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nlocations: ["[[The Landing]]"]\n${marked ? 'no_picture: true\n' : ''}---\n\nQuiet.\n`);
+      };
+      for (const marked of [true, false]) {
+        const run = await start('canticle', { edit: edit(marked) });
+        const sc = run.model.scenes.find((x) => x.sceneNote && /Quiet Landing\.md$/.test(x.sceneNote));
+        assert.strictEqual(sc.pictureOff, marked);
+        await withPage({}, async (page) => {
+          await open(page, run);
+          await choose(page, sc.key);
+          await page.waitFor(`!!document.getElementById(${marked ? '"dBackPlace"' : '"dNoPic"'})`);
+          assert.strictEqual((await page.evaluate(PROBE)).details.behind, marked ? null : 'Locations/The Landing.md');
+          await tap(page, '#dUp');
+          await page.waitFor(`!!document.querySelector('[data-down=${q(sc.key)}]')`);
+          await settled(page);
+          const st = await server(run);
+          assert.strictEqual(!!st.scenes[sc.key].pictureOff, marked);
+          assert.strictEqual(!!st.panels[sc.key].placeOff, marked, 'the players\' panel is without the place\'s picture only when the note says so');
+          assert.deepStrictEqual((await page.evaluate(PROBE)).errors, []);
+        });
+      }
+    });
+
     it('a person\'s portrait file is still offered when its note cannot go behind the scene', async () => {
       const run = await start('canticle', { edit: (vault) => { pictures(vault); write(vault, '_attachments/lamp-keeper.png', makePng(8, 8)); write(vault, 'Characters/NPCs/Lamp Keeper.md', '---\ntype: npc\nname: Lamp Keeper\nportrait: lamp-keeper.png\n---\n\n## Overview\n\nTends the light.\n'); } });
       const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');

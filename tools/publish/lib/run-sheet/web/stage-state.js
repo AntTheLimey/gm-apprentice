@@ -217,6 +217,8 @@
       for (const n of list(a.people)) add(c.people, n);
       for (const n of list(a.things)) add(c.things, n);
       if (str(a.backdrop)) c.backdrop = a.backdrop;
+      // the note says "No picture" (its `no_picture`, #1041): the scene starts with the picture off, as the GM left it
+      if (a.pictureOff === true) c.pictureOff = true;
       if (str(a.place)) c.place = a.place;
       // a carried-over scene's own name (cold drive D2): the vault's, so its beat and the record name it
       if (str(a.name) && !c.name) c.name = a.name.trim();
@@ -230,6 +232,7 @@
       // on the players' screen by it, nor its picture. Whoever the panel does not show is held hidden, as sceneAdd holds one
       // added while up: only Show reveals them (▶ and ↩ show the unhidden alone), never a rename or any other first edit
       if (!isUp(s, a.key)) return;
+      if (c.pictureOff) SH.placeOff(s, { group: a.key, on: true }, at); // taking a picture off is never a leak
       const panel = s.panels[a.key];
       const on = Array.isArray(panel.people) ? panel.people : [];
       for (const n of c.people) if (!on.includes(n)) add(c.hidden, n);

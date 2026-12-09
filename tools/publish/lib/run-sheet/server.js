@@ -40,7 +40,8 @@ const { readRecord } = require('./read-record');
 const { connectionsOf } = require('./connections');
 const { buildIndex, stemName, stemOf } = require('./notes');
 const { searchVault, pictureFiles, keeperNote } = require('./search');
-const { keeperPictures, pickable, listedPath } = require('./keeper-pictures');
+const { keeperPictures, pickable, listedPath, wrapPublishes } = require('./keeper-pictures');
+const { loadManifest } = require('../manifest');
 const { loadPublishConfig } = require('../config');
 const { tableLogOf, stateIdOf, listSessions, pickSession } = require('./sessions');
 const { readTableLog } = require('./table-log');
@@ -251,7 +252,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     // the site's own settings decide what a players' map shows; unreadable, no map is shown (as read.js has it)
     let config = null;
     try { config = loadPublishConfig(vaultPath, {}, () => {}, { quietStops: true, deps: vaultDeps }); } catch { config = null; }
-    const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config,
+    // the publish list as the site reads it; one that does not read leaves no Wrap-Up known to publish
+    let publishes = null;
+    if (config) { try { publishes = wrapPublishes({ config, manifest: loadManifest(vaultPath, { warn: () => {} }) }); } catch { publishes = null; } }
+    const keeper = keeperPictures({ notes: idx, shown: config && model ? model.showableMaps || [] : [], config, publishes,
       offered: model ? (model.showablePics || []).concat(Object.values(model.docNotes || {}).map((d) => d && d.portrait).filter(Boolean)) : [] });
     // the GM's never-show words (player_site.never_show), read with the same settings: the overlay refuses by them
     // and the campaign's picture (player_site.theme.campaign_image), for the players' screen with nothing up

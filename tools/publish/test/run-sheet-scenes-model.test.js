@@ -109,6 +109,85 @@ describe('model.scenes', () => {
     assert.ok(!chapel.things.some((t) => /The Gate\.md$/.test(t)));
   });
 
+  // #1041: "No picture" is a marker on the note (`no_picture`), so no inheritance brings a picture back
+  it('a hub scene marked no_picture shows no picture at any place, though it holds a backdrop (#1041)', () => {
+    const dir = hubVault();
+    write(dir, `${SCENES}/Dawn Camp.md`, readText(path.join(dir, `${SCENES}/Dawn Camp.md`)).replace('backdrop: "[[dawn.png]]"', 'backdrop: "[[dawn.png]]"\nno_picture: true'));
+    const m = sheet(dir);
+    const hub = m.beats.find((b) => b.title.startsWith('Dawn Camp'));
+    for (const place of [GATE_HOUSE, CHAPEL]) {
+      const s = m.scenes.find((x) => x.hub === hub.key && x.place === place);
+      assert.strictEqual(s.pictureOff, true, place);
+      assert.strictEqual(s.backdrop, '', `${place}: no backdrop comes back by inheritance`);
+    }
+  });
+
+  it('a hub place marked no_picture is bare alone; another place keeps the hub\'s backdrop; false overrides the hub (#1041)', () => {
+    const dir = hubVault();
+    const note = path.join(dir, `${SCENES}/Dawn Camp.md`);
+    write(dir, `${SCENES}/Dawn Camp.md`, readText(note).replace('    backdrop: "[[gatehouse.png]]"', '    backdrop: "[[gatehouse.png]]"\n    no_picture: true'));
+    let m = sheet(dir);
+    let hub = m.beats.find((b) => b.title.startsWith('Dawn Camp'));
+    const house = m.scenes.find((s) => s.hub === hub.key && s.place === GATE_HOUSE);
+    const chapel = m.scenes.find((s) => s.hub === hub.key && s.place === CHAPEL);
+    assert.strictEqual(house.pictureOff, true);
+    assert.strictEqual(house.backdrop, '');
+    assert.strictEqual(chapel.pictureOff, false);
+    assert.strictEqual(chapel.backdrop, 'dawn.png', 'ordinary inheritance when the GM has not chosen No picture');
+    // the hub's mark, then one place taking its picture back
+    const dir2 = hubVault();
+    write(dir2, `${SCENES}/Dawn Camp.md`, readText(path.join(dir2, `${SCENES}/Dawn Camp.md`)).replace('backdrop: "[[dawn.png]]"\nplaces:', 'backdrop: "[[dawn.png]]"\nno_picture: true\nplaces:').replace('    backdrop: "[[gatehouse.png]]"', '    backdrop: "[[gatehouse.png]]"\n    no_picture: false'));
+    m = sheet(dir2);
+    hub = m.beats.find((b) => b.title.startsWith('Dawn Camp'));
+    assert.strictEqual(m.scenes.find((s) => s.hub === hub.key && s.place === GATE_HOUSE).pictureOff, false);
+    assert.strictEqual(m.scenes.find((s) => s.hub === hub.key && s.place === GATE_HOUSE).backdrop, 'gatehouse.png');
+    assert.strictEqual(m.scenes.find((s) => s.hub === hub.key && s.place === CHAPEL).pictureOff, true);
+  });
+
+  it('a Plan that picks one place of a hub still reads that place\'s own no_picture (#1041)', () => {
+    const dir = hubVault();
+    const note = path.join(dir, `${SCENES}/Dawn Camp.md`);
+    write(dir, `${SCENES}/Dawn Camp.md`, readText(note).replace('    backdrop: "[[gatehouse.png]]"', '    backdrop: "[[gatehouse.png]]"\n    no_picture: true'));
+    editPlan(dir, (t) => t.replace('### [[Dawn Camp]] (hub)\n**[[The Gate House]]**', '### [[Dawn Camp]]\n**Place:** [[The Gate House]]\n**[[The Gate House]]**'));
+    const m = sheet(dir);
+    const beat = m.beats.find((b) => b.title.startsWith('Dawn Camp'));
+    assert.strictEqual(beat.spots.length, 1, 'one spot');
+    const one = m.scenes.find((s) => s.beat === beat.key);
+    assert.strictEqual(one.pictureOff, true);
+    assert.strictEqual(one.backdrop, '');
+    // another place's block never leaks in: the scene's own mark still decides when the place says nothing
+    const dir2 = hubVault();
+    write(dir2, `${SCENES}/Dawn Camp.md`, readText(path.join(dir2, `${SCENES}/Dawn Camp.md`)).replace('backdrop: "[[dawn.png]]"\nplaces:', 'backdrop: "[[dawn.png]]"\nno_picture: true\nplaces:'));
+    editPlan(dir2, (t) => t.replace('### [[Dawn Camp]] (hub)\n**[[The Gate House]]**', '### [[Dawn Camp]]\n**Place:** [[The Gate House]]\n**[[The Gate House]]**'));
+    const m2 = sheet(dir2);
+    assert.strictEqual(m2.scenes.find((s) => s.beat === m2.beats.find((b) => b.title.startsWith('Dawn Camp')).key).pictureOff, true);
+  });
+
+  it('a hub place that took its picture back (no_picture: false) shows its own place, not the hub\'s backdrop (#1041)', () => {
+    const dir = hubVault();
+    const note = path.join(dir, `${SCENES}/Dawn Camp.md`);
+    write(dir, `${SCENES}/Dawn Camp.md`, readText(note).replace('    backdrop: "[[gatehouse.png]]"', '    backdrop: ""\n    no_picture: false'));
+    const m = sheet(dir);
+    const hub = m.beats.find((b) => b.title.startsWith('Dawn Camp'));
+    const house = m.scenes.find((s) => s.hub === hub.key && s.place === GATE_HOUSE);
+    assert.strictEqual(house.pictureOff, false);
+    assert.strictEqual(house.backdrop, '', 'as in play, where Back to the place shows the place\'s own picture');
+    assert.strictEqual(m.scenes.find((s) => s.hub === hub.key && s.place === CHAPEL).backdrop, 'dawn.png', 'the other places still inherit');
+  });
+
+  it('a carried-over scene marked no_picture reads off; one without the mark is as it was (#1041)', () => {
+    const dir = copy();
+    write(dir, `${SCENES}/Quiet.md`, '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nbackdrop: "[[dawn.png]]"\nno_picture: true\n---\n\nQuiet.\n');
+    write(dir, `${SCENES}/Plain.md`, '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nbackdrop: "[[dawn.png]]"\n---\n\nPlain.\n');
+    const m = sheet(dir);
+    const quiet = m.scenes.find((s) => s.sceneNote === `${SCENES}/Quiet.md`);
+    const plain = m.scenes.find((s) => s.sceneNote === `${SCENES}/Plain.md`);
+    assert.strictEqual(quiet.pictureOff, true);
+    assert.strictEqual(quiet.backdrop, '');
+    assert.strictEqual(plain.pictureOff, false);
+    assert.strictEqual(plain.backdrop, 'dawn.png');
+  });
+
   it('handouts table rows join by scene', () => {
     const m = sheet(copy());
     const gate = entry(m, m.beats[0].key);

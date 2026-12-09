@@ -15,6 +15,16 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 - session-play asks once, as the night starts, "Open the run sheet?"; on a yes it starts the sheet, gives you the link and any warnings, and stops it when you ask. session-prep ends a full prep with "Plan's done. Want to see it on the run sheet?", so you can spot gaps while there's time to fix them (#1039).
 
+## [1.13.4] - 2026-12-09
+
+Publish tool 1.71.4.
+
+### Fixed
+
+- A picture a published Wrap-Up's recap shows (a scene picture, as the Story page shows it) can be put on the players' screen again; the Stage had held it as a Keeper picture. Only a picture the site really shows is freed: the Wrap-Up must publish by the site's own rules, its settings must read, and it must be the very file the site picks; pictures in a Wrap-Up's hidden parts, or that a withheld Plan or note also uses, stay held (#1043).
+- `gma stat-fill` fills a creature note that names a stock creature ("SRD **Young White Dragon**") with AC and HP but none of its actions, as the run sheet's warning says to, keeps your own tuning lines below the block and your own AC as the one the run sheet reads, and leaves a note with its own separate character sheet alone (#1044).
+- "No picture" on a scene sticks: it's saved on the scene's note (`no_picture`), so the scene stays bare on a fresh Stage, in a fight, and on the players' screen, instead of the place's or hub's picture coming back; Back to the place clears it. Wrap-up writes it with `scene-package --no-picture` / `--picture-back`, which replace `--clear-backdrop` (#1041).
+
 ## [1.13.3] - 2026-12-08
 
 Publish tool 1.71.3.
