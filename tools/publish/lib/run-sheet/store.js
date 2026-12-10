@@ -210,8 +210,13 @@ function createStore({
     try { moved = fs.readFileSync(aside, 'utf8'); } catch { moved = null; }
     if (seen === null || moved === seen) { fs.rmSync(aside, { force: true }); return; }
     // not the lock read: another start's. Back it goes, unless a third start already holds the name
-    try { fs.linkSync(aside, lockFile); } catch (err) { if (err.code !== 'EEXIST') throw err; }
-    fs.rmSync(aside, { force: true });
+    try {
+      fs.linkSync(aside, lockFile);
+      fs.rmSync(aside, { force: true });
+    } catch (err) {
+      if (err.code === 'EEXIST') fs.rmSync(aside, { force: true });
+      else fs.renameSync(aside, lockFile); // a disk without hard links: moved back by name, as createLock's fallback
+    }
     throw lockedError(readLock(file, { fs, nowMs }) || { pid: null, port: null });
   }
 

@@ -400,6 +400,25 @@ describe('run sheet state store', () => {
       await b.close();
     });
 
+    it('on a disk without hard links the winner\'s lock is still put back (#1049, CodeRabbit)', () => {
+      const dir = tmp();
+      writeLockFile(dir, { pid: 999999, port: 4322 }, 5 * 60 * 1000);
+      const other = JSON.stringify({ pid: 4242, port: null });
+      let raced = false;
+      const noLinks = {
+        ...fs,
+        linkSync: () => { const e = new Error('no links'); e.code = 'ENOTSUP'; throw e; },
+        renameSync: (a, b) => {
+          if (!raced && a === lockOf(dir)) { raced = true; fs.writeFileSync(lockOf(dir), other); }
+          return fs.renameSync(a, b);
+        },
+      };
+      const b = createStore({ file: fileIn(dir), stateId: ID, fs: noLinks });
+      assert.throws(() => b.load(), (e) => e.code === 'LOCKED');
+      assert.strictEqual(fs.readFileSync(lockOf(dir), 'utf8'), other);
+      assert.deepStrictEqual(fs.readdirSync(path.dirname(lockOf(dir))).filter((n) => n.includes('.stale-')), []);
+    });
+
     it('a stale lock is moved aside and taken, leaving nothing aside (#1049)', async () => {
       const dir = tmp();
       writeLockFile(dir, { pid: 999999, port: 4322 }, 5 * 60 * 1000);
