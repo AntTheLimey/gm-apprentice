@@ -344,9 +344,10 @@ MECHANICAL_RE = re.compile(
 GUESS_RE = re.compile(r"\(apprentice guess", re.IGNORECASE)
 GUARD_MARKER_RE = re.compile(
     r"\(apprentice guess\s*[-–—]\s*confirm\)", re.IGNORECASE)
-# An Open Questions item naming a value the vault doesn't record
-# (`- [ ] **Missing:** Georgiana's SAN after Vienna`): a fact for the GM
-# to supply, not an invented plot call, so it needs no guess marker.
+# An Open Questions item naming a value a planned scene turns on that the
+# vault doesn't record (`- [ ] **Missing:** the Count's POW, for the
+# opposed roll`): a fact for the GM to supply, not an invented plot call,
+# so it needs no guess marker. Never a PC's HP or SAN: players keep those.
 MISSING_ITEM_RE = re.compile(
     r"^(?:[-*]|\d+\.)\s+(?:\[[ xX]\]\s+)?\*\*Missing:\*\*")
 GUARD_SECTIONS: tuple[str, ...] = (
@@ -1679,7 +1680,8 @@ def check_hard_guard(rel: str, states: list[vl.LineState],
             "hard-guard", "ERROR", f"{rel}:{start}",
             f"hard-guard: Open Questions item lacks the "
             f"'(apprentice guess — confirm)' marker (or, for a value "
-            f"the vault doesn't record, a '**Missing:**' start): "
+            f"a planned scene turns on that the vault doesn't record, "
+            f"never a PC's HP or SAN, a '**Missing:**' start): "
             f"{joined!r}"))
     return findings
 

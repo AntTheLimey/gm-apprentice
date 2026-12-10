@@ -368,6 +368,67 @@ describe('run sheet state store', () => {
       await a.close();
     });
 
+    it('two starts on one stale lock: the one that lost the race is refused and the winner keeps its lock (#1049)', () => {
+      const dir = tmp();
+      writeLockFile(dir, { pid: 999999, port: 4322 }, 5 * 60 * 1000);
+      const other = JSON.stringify({ pid: 4242, port: null });
+      let raced = false;
+      // the other start takes the stale lock over between this start's read and its move
+      const spy = {
+        ...fs,
+        renameSync: (a, b) => {
+          if (!raced && a === lockOf(dir)) { raced = true; fs.writeFileSync(lockOf(dir), other); }
+          return fs.renameSync(a, b);
+        },
+      };
+      const b = createStore({ file: fileIn(dir), stateId: ID, fs: spy });
+      assert.throws(() => b.load(), (e) => e.code === 'LOCKED');
+      assert.ok(raced);
+      assert.strictEqual(fs.readFileSync(lockOf(dir), 'utf8'), other, 'the winner\'s lock is put back');
+      assert.deepStrictEqual(fs.readdirSync(path.dirname(lockOf(dir))).filter((n) => n.includes('.stale-')), [], 'nothing left aside');
+    });
+
+    it('the lock appears whole: never written in place, so no start reads it empty (#1049)', async () => {
+      const dir = tmp();
+      const direct = [];
+      const spy = { ...fs, writeFileSync: (f, ...rest) => { if (f === lockOf(dir)) direct.push(f); return fs.writeFileSync(f, ...rest); } };
+      const b = createStore({ file: fileIn(dir), stateId: ID, fs: spy });
+      assert.strictEqual(b.load(), null);
+      assert.deepStrictEqual(direct, []);
+      assert.strictEqual(JSON.parse(fs.readFileSync(lockOf(dir), 'utf8')).pid, process.pid);
+      assert.deepStrictEqual(fs.readdirSync(path.dirname(lockOf(dir))).filter((n) => n.includes('.new-')), [], 'no temp left');
+      await b.close();
+    });
+
+    it('on a disk without hard links the winner\'s lock is still put back (#1049, CodeRabbit)', () => {
+      const dir = tmp();
+      writeLockFile(dir, { pid: 999999, port: 4322 }, 5 * 60 * 1000);
+      const other = JSON.stringify({ pid: 4242, port: null });
+      let raced = false;
+      const noLinks = {
+        ...fs,
+        linkSync: () => { const e = new Error('no links'); e.code = 'ENOTSUP'; throw e; },
+        renameSync: (a, b) => {
+          if (!raced && a === lockOf(dir)) { raced = true; fs.writeFileSync(lockOf(dir), other); }
+          return fs.renameSync(a, b);
+        },
+      };
+      const b = createStore({ file: fileIn(dir), stateId: ID, fs: noLinks });
+      assert.throws(() => b.load(), (e) => e.code === 'LOCKED');
+      assert.strictEqual(fs.readFileSync(lockOf(dir), 'utf8'), other);
+      assert.deepStrictEqual(fs.readdirSync(path.dirname(lockOf(dir))).filter((n) => n.includes('.stale-')), []);
+    });
+
+    it('a stale lock is moved aside and taken, leaving nothing aside (#1049)', async () => {
+      const dir = tmp();
+      writeLockFile(dir, { pid: 999999, port: 4322 }, 5 * 60 * 1000);
+      const b = createStore({ file: fileIn(dir), stateId: ID });
+      assert.strictEqual(b.load(), null);
+      assert.strictEqual(JSON.parse(fs.readFileSync(lockOf(dir), 'utf8')).pid, process.pid);
+      assert.deepStrictEqual(fs.readdirSync(path.dirname(lockOf(dir))).filter((n) => n.includes('.stale-')), []);
+      await b.close();
+    });
+
     // #1028: both restarts read the same saved rev, so the second must start above every rev the first handed out
     it('two unclean restarts in a row from the same saved state never hand out a rev again', async () => {
       const dir = tmp();

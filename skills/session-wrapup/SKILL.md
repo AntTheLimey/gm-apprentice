@@ -247,7 +247,9 @@ template's labels (omit empty ones), under `### PC Carry-Forward`:
 send that heading with its parts, in a `wrapup-add` block of its own
 or before any `##`. Focus on player intent — stated plans, unfinished actions,
 shifted NPC ties, exclusive information — grounded in observable
-behaviour, not generated emotional analysis.
+behaviour, not generated emotional analysis. No PC figure (HP, wounds,
+SAN, Luck, pools, conditions) and no note that one is unrecorded:
+those are the players' own (step 3c.4).
 
 ### 3b. Character Story Entries
 
@@ -334,7 +336,8 @@ the narrative. Apply the house rules as you would the book.
    and no figure or `Condition` in the Current Status. Read the PC's note, and list in
    the report after 5b's write, as information, each figure in the Table Log's
    `Vitals at the end` that differs from the sheet's (`Sela: the Table
-   Log has HP 3/12 after the fight; her sheet has 8/12`). Never ask the
+   Log has HP 3/12 after the fight; her sheet has 8/12`); a figure the
+   sheet leaves blank is not mentioned, never "unrecorded". Never ask the
    GM about one, and put none on the Keeper Checklist or any other
    list. An ally or foe the Table Log's vitals name: its end vitals
    stay there, where the next run sheet reads them. Loot goes in the
