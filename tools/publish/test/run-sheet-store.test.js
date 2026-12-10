@@ -388,6 +388,18 @@ describe('run sheet state store', () => {
       assert.deepStrictEqual(fs.readdirSync(path.dirname(lockOf(dir))).filter((n) => n.includes('.stale-')), [], 'nothing left aside');
     });
 
+    it('the lock appears whole: never written in place, so no start reads it empty (#1049)', async () => {
+      const dir = tmp();
+      const direct = [];
+      const spy = { ...fs, writeFileSync: (f, ...rest) => { if (f === lockOf(dir)) direct.push(f); return fs.writeFileSync(f, ...rest); } };
+      const b = createStore({ file: fileIn(dir), stateId: ID, fs: spy });
+      assert.strictEqual(b.load(), null);
+      assert.deepStrictEqual(direct, []);
+      assert.strictEqual(JSON.parse(fs.readFileSync(lockOf(dir), 'utf8')).pid, process.pid);
+      assert.deepStrictEqual(fs.readdirSync(path.dirname(lockOf(dir))).filter((n) => n.includes('.new-')), [], 'no temp left');
+      await b.close();
+    });
+
     it('a stale lock is moved aside and taken, leaving nothing aside (#1049)', async () => {
       const dir = tmp();
       writeLockFile(dir, { pid: 999999, port: 4322 }, 5 * 60 * 1000);

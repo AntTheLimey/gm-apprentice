@@ -215,6 +215,21 @@ function createStore({
     throw lockedError(readLock(file, { fs, nowMs }) || { pid: null, port: null });
   }
 
+  // The lock appears whole: written to a temp file, then linked to its name (EEXIST when another start has
+  // it), so no start reads it empty (#1049). A disk without hard links falls back to an exclusive create.
+  function createLock() {
+    const tmp = `${lockFile.replace(/\.lock$/, '')}.new-${pid}.lock`;
+    fs.writeFileSync(tmp, lockText(null), 'utf8');
+    try {
+      fs.linkSync(tmp, lockFile);
+    } catch (err) {
+      if (err.code === 'EEXIST') throw err;
+      fs.writeFileSync(lockFile, lockText(null), { encoding: 'utf8', flag: 'wx' });
+    } finally {
+      try { fs.rmSync(tmp, { force: true }); } catch { /* a leftover temp is never read as the lock */ }
+    }
+  }
+
   function takeLock() {
     const read = readLockText(file, { fs, nowMs });
     const lock = read && read.lock;
@@ -224,7 +239,7 @@ function createStore({
     // the last start's rev stays in the lock until this start has written its own: a kill between keeps it (CodeRabbit, #1050)
     if (lock && Number.isInteger(lock.rev)) startRev = lock.rev;
     try {
-      fs.writeFileSync(lockFile, lockText(null), { encoding: 'utf8', flag: 'wx' });
+      createLock();
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
       throw lockedError(readLock(file, { fs, nowMs }) || { pid: null, port: null });
