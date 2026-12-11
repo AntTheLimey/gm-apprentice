@@ -173,6 +173,9 @@ describe('leak gate: Keeper pictures (#996)', () => {
       ['documents/maps/harbour-marked.html', 'images/locations/harbour-marked.png', 'Documents/Maps/Harbour Marked.md'],
       ['locations/compound.html', 'images/locations/harbour-marked.png', 'Documents/Maps/Harbour Marked.md'],
     ]);
+    // no player map is linked, so the fix names none
+    assert.match(found[1].reason, /the map is named "\(GM\)" and has no player map: move the embed into GM Notes or a gm-only block/);
+    assert.doesNotMatch(found[1].reason, /player map's picture/);
   }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[harbour-marked.png]]'), {
     '_attachments/locations/harbour-marked.png': Buffer.from('harbour, marked'),
     'Documents/Maps/Harbour Marked.md': '---\ntype: document\ndoc_type: map\nname: "Harbour (GM)"\nkeeper_overlay: false\n---\n\n![[harbour-marked.png]]\n',
