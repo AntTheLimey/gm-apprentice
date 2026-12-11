@@ -427,6 +427,8 @@ def nested_mapping(text: str, key: str) -> dict[str, str]:
 # --------------------------------------------------------------------------
 
 YAML_LINE_RE = re.compile(r"^\s*$|^\s*#|^[\w.-]+:|^\s*-\s|^\s+[^\s#:][^:]*:(\s|$)")
+MARGIN_ITEM_RE = re.compile(r"^-\s")
+LIST_KEY_RE = re.compile(r"^[\w.-]+:\s*(#.*)?$")
 
 
 def frontmatter_span(lines: list[str]) -> tuple[int, str | None]:
@@ -445,10 +447,21 @@ def frontmatter_span(lines: list[str]) -> tuple[int, str | None]:
         if stripped.startswith("---"):
             if stripped != "---":
                 return -1, f"malformed frontmatter delimiter {stripped!r}"
+            # A `- item` at the margin is YAML only as the list of the key
+            # above it (`tags:` then `- a`): an unclosed block followed by
+            # body bullets and a `---` rule is not frontmatter.
+            in_list = False
             for body_line in lines[1:i]:
-                if not YAML_LINE_RE.match(body_line.rstrip("\r\n")):
+                text = body_line.rstrip("\r\n")
+                if not YAML_LINE_RE.match(text) or (
+                        MARGIN_ITEM_RE.match(text) and not in_list):
                     return -1, ("frontmatter region does not look like "
                                 f"YAML ({body_line.rstrip()!r}) — refusing")
+                if not text.strip() or text.lstrip().startswith("#") \
+                        or text[:1].isspace():
+                    continue
+                in_list = bool(MARGIN_ITEM_RE.match(text)
+                               or LIST_KEY_RE.match(text))
             return i, None
     return -1, "unterminated frontmatter"
 

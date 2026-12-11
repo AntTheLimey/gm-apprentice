@@ -168,6 +168,22 @@ class FrontmatterEditorTests(unittest.TestCase):
         self.assertEqual(vl.frontmatter_span(text.splitlines(keepends=True)),
                          (6, None))
 
+    def test_frontmatter_span_refuses_an_unclosed_block_over_body_bullets(self):
+        # No closing `---`: the body's bullets and its `---` rule must not
+        # read as frontmatter (an edit would land in the body).
+        for nl in ("\n", "\r\n"):
+            text = nl.join(["---", "name: Quay", "type: location",
+                            "- a bullet", "- another", "---", "Prose.", ""])
+            close, err = vl.frontmatter_span(text.splitlines(keepends=True))
+            self.assertEqual(close, -1)
+            self.assertRegex(err, r"does not look like YAML \('- a bullet'\)")
+
+    def test_frontmatter_span_list_items_follow_their_key(self):
+        text = ("---\ntags:\n# a note\n- harbour\n  # inner\n- played\n"
+                "aliases:\n- Quay\n---\n")
+        self.assertEqual(vl.frontmatter_span(text.splitlines(keepends=True)),
+                         (8, None))
+
     def test_frontmatter_span_rejects_prose_in_the_region(self):
         text = "---\ntype: npc\n  some stray words\n---\n"
         idx, err = vl.frontmatter_span(text.splitlines(keepends=True))
