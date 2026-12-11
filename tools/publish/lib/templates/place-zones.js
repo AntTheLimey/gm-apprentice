@@ -3,6 +3,7 @@
 const { escapeHtml, relativeHref, publishedSource, encodeHref, relativePath, encodeImageUrl } = require('../processor');
 const { excerptFromMarkdown } = require('../excerpt');
 const { placeTree } = require('../place-tree');
+const { MAP_PAGE } = require('../scanner');
 
 // "Places Within": a card for each of `children` (pages), linking from `page`.
 function placeCardsHtml(children, page, publishConfig) {
@@ -37,23 +38,30 @@ function overviewChildren(overview, pages, parentOf) {
 //   <figure class="map-card" data-map-src="player picture" [data-map-interactive="true"]
 //           [data-gm-layer="GM picture" data-gm-kind="twin|overlay"]>   (the GM attributes: GM build only)
 // A GM-only map (no player half) is the GM build's alone; its one picture is data-map-src, and it is marked GM only.
-const PAGE = /\.html?$/i;
+// The file names a card shows for an entry: `main` (its own picture: the player half's, a GM-only map's), and `layer`
+// (the GM layer: GM build only, and only when both halves are one kind: two pictures, or two pages; there is no
+// overlaying a page, so a mixed pair shows the player half alone). The one rule: the build copies only these pages.
+function shownFiles(e) {
+  const gmOnly = !e.player;
+  const main = (gmOnly ? e.picture.gm : e.picture.player) || null;
+  const layerFits = e.interactive === MAP_PAGE.test(e.picture.gm || '');
+  return { main, layer: !gmOnly && e.gm && layerFits ? e.picture.gm || null : null };
+}
+
 function mapsSectionHtml(entries, { page, imageMap, useImage, heading = 'Maps' }) {
   if (!entries || !entries.length) return '';
   const dir = page.outputPath.substring(0, page.outputPath.lastIndexOf('/'));
   const urlOf = (name, files) => {
     const entry = name ? (files && files[name]) || (imageMap && imageMap[name]) || null : null;
     if (!entry) return null;
-    if (useImage && !PAGE.test(name)) useImage(name);
+    if (useImage && !MAP_PAGE.test(name)) useImage(name);
     return encodeImageUrl(relativePath(dir, 'images/' + entry.relPath));
   };
   const cards = entries.map((e) => {
     const gmOnly = !e.player;
-    const main = urlOf(gmOnly ? e.picture.gm : e.picture.player, e.files);
-    // The GM layer rides a card only when both halves are one kind: two pictures, or two pages (an interactive map's
-    // layer is the GM half's page, swapped in; there is no overlaying a page). A mixed pair shows the player half alone.
-    const layerFits = e.interactive === PAGE.test(e.picture.gm || '');
-    const layer = !gmOnly && e.gm && layerFits ? urlOf(e.picture.gm, e.files) : null;
+    const shown = shownFiles(e);
+    const main = urlOf(shown.main, e.files);
+    const layer = urlOf(shown.layer, e.files);
     const attrs = [
       main ? `data-map-src="${escapeHtml(main)}"` : '',
       e.interactive ? 'data-map-interactive="true"' : '',
@@ -72,4 +80,4 @@ function mapsSectionHtml(entries, { page, imageMap, useImage, heading = 'Maps' }
 </div>`;
 }
 
-module.exports = { placeCardsHtml, overviewChildren, mapsSectionHtml };
+module.exports = { placeCardsHtml, overviewChildren, mapsSectionHtml, shownFiles };

@@ -37,7 +37,7 @@ const FILES = {
 };
 const PICTURES = ['inn-player.png', 'inn-gm-secret.png', 'harbour.png', 'harbour-layer-secret.png', 'world.png', 'loose.png', 'secret-only.png'];
 
-function site({ gm = false, files = {}, attach = {} } = {}) {
+function site({ gm = false, files = {}, attach = {}, link = {} } = {}) {
   const gmRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-gm-'));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-'));
   const vault = path.join(root, 'vault');
@@ -49,6 +49,11 @@ function site({ gm = false, files = {}, attach = {} } = {}) {
   fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
   for (const name of PICTURES) fs.writeFileSync(path.join(vault, '_attachments', name), makePng(8, 8));
   for (const [name, body] of Object.entries(attach)) fs.writeFileSync(path.join(vault, '_attachments', name), body === null ? makePng(8, 8) : body);
+  for (const [name, target] of Object.entries(link)) {
+    const outside = path.join(root, target);
+    fs.writeFileSync(outside, '<!doctype html><title>outside the vault</title>');
+    fs.symlinkSync(outside, path.join(vault, '_attachments', name));
+  }
   writeNewConfig(vault, {
     version: 1,
     player_site: { folder_map: { Locations: 'locations', Documents: 'documents', ...(gm ? { _Campaign: 'campaign' } : {}) } },
@@ -234,4 +239,37 @@ test('player site: a GM half or GM-only map without publish: false gets no playe
   assert.ok(!/href="[^"]*(inn-plan-gm|secret-map)/.test(cellar), 'a link to a Keeper map must print as plain words');
   const gm = site({ gm: true, files: unflagged, attach: { 'cellar-gm.png': null } });
   assert.ok(gm.page('documents/inn-plan-gm.html'), 'the GM site keeps the GM half\'s page');
+});
+
+// The map pages a site copies are the ones its Maps zones show (place-zones.js shownFiles), and only from inside the
+// attachments folder.
+const PIER = (fm) => ({ 'Documents/Pier.md': map(`name: The Pier\nmap_of: "[[Harbour]]"\n${fm}`) });
+test('GM site: a mixed pair (picture and page) copies no GM page it does not show', () => {
+  const s = site({ gm: true, files: { ...PIER('portrait: pier.png\n'), 'Documents/Pier_GM.md': map('player_version: "[[Pier]]"\nportrait: pier-gm.html\n') },
+    attach: { 'pier.png': null, 'pier-gm.html': '<!doctype html><title>gm</title>' } });
+  assert.match(s.page('locations/harbour.html'), /data-map-src="\.\.\/images\/[^"]*pier\.png"/);
+  assert.ok(!/pier-gm\.html/.test(s.page('locations/harbour.html')));
+  assert.ok(!s.files.some((f) => /images.*pier-gm\.html/.test(f)), 'a page no zone shows was copied: ' + s.files.filter((f) => /pier/.test(f)));
+});
+
+test('--only sheets copies no map page', () => {
+  const s = site();
+  const vault = path.join(s.root, 'vault');
+  fs.writeFileSync(path.join(vault, 'Documents', 'Pier.md'), PIER('portrait: pier.html\n')['Documents/Pier.md']);
+  fs.writeFileSync(path.join(vault, '_attachments', 'pier.html'), '<!doctype html><title>pier</title>');
+  quiet(() => build({ configPath: path.join(s.root, 'vault.config.json'), only: 'sheets' }));
+  const files = fs.readdirSync(path.join(s.root, 'docs'), { recursive: true }).map(String);
+  assert.ok(!files.some((f) => /pier\.html$/.test(f)), String(files));
+});
+
+test('a map page that links outside the attachments folder is never copied', { skip: process.platform === 'win32' }, () => {
+  const s = site({ files: PIER('portrait: pier.html\n'), link: { 'pier.html': 'elsewhere.html' } });
+  assert.ok(!s.files.some((f) => /pier\.html$/.test(f) && /images/.test(f)), String(s.files));
+  for (const p of s.pages) assert.ok(!/data-map-src="[^"]*pier\.html/.test(p.html), p.name);
+});
+
+test('a player map page is copied when its zone shows it', () => {
+  const s = site({ files: PIER('portrait: pier.html\n'), attach: { 'pier.html': '<!doctype html><title>pier</title>' } });
+  assert.match(s.page('locations/harbour.html'), /data-map-src="\.\.\/images\/[^"]*pier\.html" data-map-interactive="true"/);
+  assert.ok(s.files.some((f) => /images.*pier\.html$/.test(f)), String(s.files));
 });

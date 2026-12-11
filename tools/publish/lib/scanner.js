@@ -399,6 +399,21 @@ function scanAttachments(config, deps, kinds) {
   return nfcLookupTable(map);
 }
 
+// The entries of a scanAttachments table whose real file is inside the attachments folder: a link that leads out of it
+// names a file that is none of the vault's attachments. (Map pages are scanned through it: a page is copied whole.)
+function insideAttachments(table, config) {
+  const fs = require('fs');
+  const real = (p) => { try { return fs.realpathSync(p); } catch (e) { return null; } };
+  const root = real(path.join(config.vaultPath, config.attachmentsDir || entry('vault.attachments').default));
+  const kept = Object.create(null);
+  for (const [key, e] of Object.entries(table)) {
+    const file = real(e.sourcePath);
+    if (root && file && file.startsWith(root + path.sep)) kept[key] = e;
+    else console.warn(`scanner: "${e.relPath}" leads outside the attachments folder, so it is not copied`);
+  }
+  return nfcLookupTable(kept);
+}
+
 // A PC's story is the note beside it named `<PC stem>_Story.md` (and typed
 // `character-story`). The one place that convention is written: the pairing below, the
 // build's story-companion verdict and the rename answer all go through these.
@@ -523,4 +538,4 @@ function scanAllNotes(vaultPath, deps) {
   return out;
 }
 
-module.exports = { MAP_PAGE, displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };
+module.exports = { MAP_PAGE, insideAttachments, displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };

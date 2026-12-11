@@ -4,7 +4,7 @@ const { hasSheetStructure } = require('./templates/sheet-parse');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { MAP_PAGE, scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
+const { MAP_PAGE, insideAttachments, scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
 const { optimizeImages, resolveImageConfig, imageCacheDir, ignoreCacheInGit, detectEncoder, CACHE_FOLDER } = require('./image-optimize');
 const { indexTextPath, writeIndexText } = require('./leak-gate/index-text');
 const { readStoryAddresses, writeStoryAddresses, movedSessions, sharedSessionNames } = require('./story-addresses');
@@ -17,6 +17,7 @@ const { noticeText } = require('./notice');
 const { parseNote } = require('./frontmatter');
 const { mapsOf, MAP_FAULT_WORDS } = require('./maps');
 const { placeTree } = require('./place-tree');
+const { shownFiles } = require('./templates/place-zones');
 const { gazetteerTemplate, GAZETTEER_ADDRESS } = require('./templates/gazetteer');
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 const { fontNamesOfFile, licenceOf } = require('./font-names');
@@ -1502,7 +1503,8 @@ function buildSite(options) {
   // Scanned here, not later, because the keep-list stability check below reads it.
   const imageMap = scanAttachments(scanConfig);
   // The interactive maps (`.html`) of the same attachments: copied beside the pictures, only those a map's entry shows.
-  const mapPages = scanAttachments(scanConfig, undefined, MAP_PAGE);
+  // A page whose real file is outside the attachments folder (a link out of it) is none of the vault's: never copied.
+  const mapPages = insideAttachments(scanAttachments(scanConfig, undefined, MAP_PAGE), scanConfig);
   const usedMapPages = new Set();
   // Each attachment's place under the attachments folder, as scanned: the image encoder later renames a picture it
   // encodes. A banner written with a folder must lead here (#362).
@@ -1824,13 +1826,15 @@ function buildSite(options) {
     const overviews = new Set(mapNotes.filter((n) => String(n.frontmatter.type || '').trim().toLowerCase() === 'campaign_overview').map((n) => n.rel));
     const found = mapsOf(mapNotes, { resolve: (t) => byRel.get(resolvePath(t)) || null, publishes: (n) => shownRels.has(n.rel) || overviews.has(n.rel), keeper: gm,
       rules: { excludeSections, excludeCallouts, excludeFields, fieldOverrides } });
-    // An interactive map's page is one of this site's files only when an entry shows it; mapsOf holds no GM half's page
-    // on a player site (a GM half is in no entry there), so the Keeper's page is never copied.
+    // An interactive map's page is one of this site's files only when a card shows it (place-zones.js shownFiles); mapsOf
+    // holds no GM half's page on a player site (a GM half is in no entry there), so the Keeper's page is never copied. A
+    // sheets-only build writes no Maps zone, so it copies none.
     for (const entries of found.byPlace.values()) {
       for (const e of entries) {
         e.files = {};
-        for (const name of [e.picture.player, e.picture.gm]) {
-          if (name && MAP_PAGE.test(name) && mapPages[name]) { e.files[name] = mapPages[name]; usedMapPages.add(name); }
+        const { main, layer } = shownFiles(e);
+        for (const name of [main, layer]) {
+          if (name && MAP_PAGE.test(name) && mapPages[name]) { e.files[name] = mapPages[name]; if (!onlySheets) usedMapPages.add(name); }
         }
       }
     }
