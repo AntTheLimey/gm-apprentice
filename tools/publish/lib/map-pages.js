@@ -29,7 +29,7 @@ function pathNamesOf(note) {
 
 // `table` with every path-named page of `notes` ({ frontmatter, markdown }) added under its file name: an .html file that
 // exists, whose real path (links followed) stays inside the vault; `sourcePath` is that real path. A path out of the vault
-// is refused. Keys are file names, so two DIFFERENT real files claiming one name (the player half's `maps/players/map.html`
+// is refused, and takes its name from every map (fail closed). Keys are file names, so two DIFFERENT real files claiming one name (the player half's `maps/players/map.html`
 // and the GM half's `maps/gm/map.html`, or either against a same-named page in the pictures folder) cannot be told apart
 // by any reader: the name is refused for every map, a warning naming both files, so a GM page is never served as a player
 // one. (One rule, fail closed, rather than keying by path through the run sheet, the build, the leak gate and the Keeper set.)
@@ -40,19 +40,31 @@ function withPathNamedPages(table, vaultPath, notes) {
   const real = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
   const claims = new Map(); // name -> Map(real file -> vault-relative as written)
   const claim = (name, file, shown) => { if (!claims.has(name)) claims.set(name, new Map()); claims.get(name).set(file, shown); };
+  // A path that opens no file inside the vault (missing, not a file, or out of the vault) gives its name no page at all:
+  // the readers look pages up by file name, so a same-named file elsewhere must never stand in for the one written.
+  const broken = new Map(); // name -> the path as written
   for (const note of notes || []) {
     if (!note || String(((note.frontmatter || {}).doc_type) || '').trim().toLowerCase() !== 'map') continue;
     for (const written of pathNamesOf(note)) {
       const rel = path.posix.normalize(written.replace(/^\.?\/+/, ''));
-      if (!rel || rel.startsWith('../') || path.isAbsolute(rel)) continue;
+      const name = canonicalNfc(path.posix.basename(rel));
+      if (!rel || rel === '.') continue;
+      if (rel.startsWith('../') || path.isAbsolute(rel)) { broken.set(name, written); continue; }
       const file = real(path.resolve(root, ...rel.split('/')));
-      try { if (!file || !fs.statSync(file).isFile()) continue; } catch { continue; }
-      if (!within(file)) continue;
-      claim(canonicalNfc(path.posix.basename(rel)), file, rel);
+      let ok = false;
+      try { ok = Boolean(file) && fs.statSync(file).isFile() && within(file); } catch { ok = false; }
+      if (!ok) { broken.set(name, written); continue; }
+      claim(name, file, rel);
     }
   }
-  if (!claims.size) return table;
+  if (!claims.size && !broken.size) return table;
   const out = Object.assign(Object.create(null), table);
+  for (const [name, written] of broken) {
+    if (!(name in out) && !claims.has(name)) continue;
+    delete out[name];
+    claims.delete(name);
+    console.warn(`map pages: "${written}" opens no file in the vault, so no map shows "${name}": fix the path`);
+  }
   for (const [name, files] of claims) {
     const held = name in out ? real(out[name].sourcePath) : null;
     if (held && !files.has(held)) files.set(held, out[name].relPath);

@@ -366,6 +366,7 @@ function scanAttachments(config, deps, kinds) {
   }
 
   const IMAGE_EXTS = kinds || /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const clashed = new Set();
 
   function walk(dir) {
     const entries = listing(rd, vaultPath, dir);
@@ -381,7 +382,10 @@ function scanAttachments(config, deps, kinds) {
         // other normal form still finds the file. sourcePath and relPath keep the filesystem's
         // own bytes — they name a real file and become the copied output path.
         const key = canonicalNfc(entry.name);
-        if (key in map) {
+        if (key in map && kinds === MAP_PAGE) {
+          // a map page is opened by its name: two files with one name cannot be told apart, so neither is any map's
+          clashed.add(key);
+        } else if (key in map) {
           console.warn(
             `scanner: attachment basename collision — "${entry.name}" found at both ` +
             `"${map[key].relPath}" and "${relPath}". The latter will be used.`
@@ -396,6 +400,10 @@ function scanAttachments(config, deps, kinds) {
   }
 
   walk(attachmentsPath);
+  for (const key of clashed) {
+    console.warn(`scanner: two map pages are named "${key}", so no map shows either: give each its own file name`);
+    delete map[key];
+  }
   return nfcLookupTable(map);
 }
 

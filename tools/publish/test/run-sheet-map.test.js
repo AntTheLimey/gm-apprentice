@@ -204,6 +204,39 @@ describe('a map page named by a vault path', () => {
     }
   });
 
+  it('an explicit path that names no file: no page, never a same-named file elsewhere', async () => {
+    for (const written of [`${DIR}/missing/map.html`, '../outside/map.html']) {
+      const vault = vaultWith(null);
+      fs.copyFileSync(path.join(MAPS, 'players-map.html'), path.join(vault, '_attachments', 'map.html'));
+      named(vault, written, `${DIR}/gm-map.html`);
+      const run = await start(vault);
+      for (const url of [pageUrl(NOTE, 'player')]) {
+        const r = await req(run.port, 'GET', url);
+        assert.strictEqual(r.status, 404, `${written}: ${url}`);
+        assert.doesNotMatch(r.text, /data-map=/, url);
+      }
+    }
+  });
+
+  it('two files with one name in the pictures folder: no page for a map', async () => {
+    const vault = vaultWith(null);
+    fs.mkdirSync(path.join(vault, '_attachments', 'a'), { recursive: true });
+    fs.mkdirSync(path.join(vault, '_attachments', 'b'), { recursive: true });
+    fs.copyFileSync(path.join(MAPS, 'players-map.html'), path.join(vault, '_attachments', 'a', 'map.html'));
+    fs.copyFileSync(path.join(MAPS, 'gm-map.html'), path.join(vault, '_attachments', 'b', 'map.html'));
+    named(vault, 'map.html', `${DIR}/gm-map.html`);
+    const run = await start(vault);
+    const st = (await req(run.port, 'GET', '/api/state')).json;
+    const a = await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: [{ id: 't-4', type: 'mapUp', up: true, note: NOTE }] } });
+    assert.strictEqual(a.status, 200, a.text);
+    assert.strictEqual((await req(run.port, 'GET', '/api/state')).json.state.mapUp, true);
+    for (const url of ['/players/map', pageUrl(NOTE, 'player')]) {
+      const r = await req(run.port, 'GET', url);
+      assert.strictEqual(r.status, 404, url);
+      assert.doesNotMatch(r.text, /data-map=/, url);
+    }
+  });
+
   it('a path that climbs out of the vault is refused', async () => {
     const vault = vaultWith(null);
     fs.writeFileSync(path.join(path.dirname(vault), 'outside.html'), '<!doctype html><body data-map="outside">x</body>');
