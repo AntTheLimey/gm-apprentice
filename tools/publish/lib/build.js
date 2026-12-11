@@ -1886,7 +1886,7 @@ function buildSite(options) {
         const overviewPage = overview ? pageOfRel.get(overview.rel) : null;
         gazetteerPlan = {
           name: publishConfig.gazetteer.name,
-          root: { title: String((overview && overview.frontmatter.campaign) || '').trim() || config.siteTitle || 'Campaign', outputPath: overviewPage ? overviewPage.outputPath : 'index.html', entries: rootEntries, children: top },
+          root: { title: (gm && String((overview && overview.frontmatter.campaign) || '').trim()) || config.siteTitle || 'Campaign', outputPath: overviewPage ? overviewPage.outputPath : 'index.html', entries: rootEntries, children: top },
         };
       }
     }

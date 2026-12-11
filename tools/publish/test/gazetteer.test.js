@@ -48,7 +48,7 @@ function site({ gm = false, files = {}, drop = [], settings = {}, extra = {} } =
   for (const name of PICTURES) fs.writeFileSync(path.join(vault, '_attachments', name), makePng(8, 8));
   writeNewConfig(vault, {
     version: 1,
-    player_site: { folder_map: { Locations: 'locations', Documents: 'documents', ...(gm ? { _Campaign: 'campaign' } : {}) }, ...settings },
+    player_site: { title: 'Salt Road', folder_map: { Locations: 'locations', Documents: 'documents', ...(gm ? { _Campaign: 'campaign' } : {}) }, ...settings },
     ...(gm ? { gm_site: { publish: true, folder: path.join(gmRoot, 'site') } } : {}),
     ...extra,
   });
@@ -217,4 +217,13 @@ test('a place unpublished by a folder rule or the publish list still lets its ch
   assert.match(html, /<h4><a href="\.\.\/locations\/annex\.html">Annex<\/a><\/h4>/);
   assert.ok(html.indexOf('Annex') > html.indexOf('Harbour'));
   assert.doesNotMatch(html, /Vault Wing/);
+});
+
+test('the player Gazetteer heading is the site title, never the unpublished Overview\'s campaign field', () => {
+  const overview = { '_Campaign/Overview.md': '---\ntype: campaign_overview\ncampaign: Zanzibar Quill\npublish: false\n---\n\n## Premise\n\nA coast.\n' };
+  const s = site({ files: overview, settings: { title: 'Coast Atlas' } });
+  const html = s.page('gazetteer/index.html');
+  assert.ok(html);
+  for (const f of s.htmls) assert.doesNotMatch(f.text, /Zanzibar Quill/, f.name);
+  assert.match(html, /<h2><a href="\.\.\/index\.html">Coast Atlas<\/a><\/h2>/);
 });
