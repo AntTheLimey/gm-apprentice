@@ -20,6 +20,8 @@ Publish tool 1.72.0.
 ### Changed
 
 - The update pairs each GM map with its player map (`map-player-version`), fills in the place a map shows where it can tell (`map-of`), and hangs every top-level place from the Campaign Overview (`location-root`).
+- Maps pair only through `player_version`, no longer by a "(GM)" name. A build stops on a vault not yet updated that
+  has a "(GM)" map: run the update.
 
 ## [1.13.7] - 2026-12-09
 

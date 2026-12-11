@@ -138,8 +138,9 @@ wiki-links; entity notes link back to sessions in their
   (rationale: `shared/content-fidelity.md`)
 - **A map filed twice:** when a GM map and the map players see are both
   Document notes (`doc_type: map`), set `player_version: "[[the player map]]"`
-  on the GM one. Name them `X (GM)` and `X` and the run sheet pairs them
-  without the field. Every map also names what it shows:
+  on the GM one: only that field pairs them (a name like `X (GM)` does
+  not, though it still keeps the map off the player site). Every map also
+  names what it shows:
   `map_of: "[[the place]]"`, or the Campaign Overview for a world map.
   A GM map whose picture is a see-through layer over the player map
   sets `keeper_overlay: true`.

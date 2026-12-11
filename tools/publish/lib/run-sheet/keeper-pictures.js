@@ -1,8 +1,8 @@
 'use strict';
 // The Keeper's pictures: the plates the players' screen and the Find box must never show.
 // The map rule is the shared one, lib/keeper-pictures.js (the leak check uses it too): the plate (portrait or embeds) of
-// a `doc_type: map` note that is a GM half (any `player_version`, `keeper_overlay: true`, or named `X (GM)` by file or `name:`) or a map the site does not
-// publish, minus the pictures a players' map shows in its player-visible parts. This file reads it with the index's
+// a `doc_type: map` note that is a GM half (any `player_version`, `keeper_overlay: true`, or named `X (GM)` by file or
+// `name:`) or a map the site does not publish, minus the pictures a players' map shows in its player-visible parts. This file reads it with the index's
 // picture identities and adds what only the Stage holds: the parts of a shown map the players do not read, pictures only
 // Keeper notes embed (withheld, reference, GM papers), a disguise's true face. It holds at least what the leak check does.
 //

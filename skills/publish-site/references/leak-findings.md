@@ -79,13 +79,17 @@ the GM's word, as above.
 A finding with the code `KEEPER_PICTURE` is a Keeper map's picture on the
 player site: `shown` is the picture's address, `page` the page that shows it
 (or the copied file itself) and `note` the Keeper map. A Keeper map is a
-`doc_type: map` note with a `player_version`, one named `X (GM)`, or one the
-site does not publish. `reason` says which, and what to change. Say exactly
+`doc_type: map` note with a `player_version`, one with `keeper_overlay: true`
+(a see-through GM layer), one named `X (GM)` (by file name or `name:`), or one
+the site does not publish. `reason` says which (a pair's GM half, an overlay,
+a GM-only map, a `player_version` that names no player map, or an unpublished
+map), and what to change. Say exactly
 which line or setting changes, and change it on the GM's yes:
 
 - **A page embeds it.** Point the embed at the player map's picture (the map
   `reason` names), or move it into the page's `## GM Notes` or a gm-only block.
-  A map named `X (GM)`: its player map is the one named `X`.
+  A map's player map is the one its `player_version` names; a GM-only map or
+  an overlay with none has no player picture, so move the embed instead.
 - **It is a page's `portrait:`** (the picture at the top of the page, and on its
   card in a listing). Replace the portrait with the player map's picture, or
   clear it.
