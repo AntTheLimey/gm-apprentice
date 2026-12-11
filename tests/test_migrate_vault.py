@@ -1440,6 +1440,71 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
         mv.find_run_sheet_map_setting(v)[0].apply(None)
         self.assertFalse((v / "_meta" / "publish-list.yaml").exists())
 
+    def test_unset_failure_tells_the_truth_and_a_rerun_finishes(self):
+        from vaultlib import SettingsUnavailable
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html",
+                            "label: Star Map"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "settings_unset",
+                               side_effect=SettingsUnavailable("locked")):
+            with self.assertRaises(mv.StepFailed) as caught:
+                item.apply(None)
+        self.assertNotIn("nothing was changed", str(caught.exception))
+        self.assertIn("run the update again", str(caught.exception))
+        self.assertTrue((v / "Documents" / "Star Map.md").is_file())
+        before = read(v, "Documents/Star Map.md")
+        # the re-run knows its own notes: no rename asked, only the setting goes
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+        self.assertFalse(again.holds_stamp)
+        again.apply(None)
+        self.assertEqual(read(v, "Documents/Star Map.md"), before)
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_a_same_named_note_of_another_map_still_needs_a_person(self):
+        v = self.map_vault(["players: maps/p.html", "label: Star Map"])
+        note(v, "Documents/Star Map.md", "type: document\ndoc_type: map\n"
+             "map_of: \"[[Campaign Overview]]\"\nportrait: other.html\n")
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(item.group, PERSON)
+
+    def test_failed_publish_list_keeps_the_setting(self):
+        v = self.map_vault(["players: maps/p.html"], site=True)
+        (v / "_meta" / "publish-list.yaml").write_text(
+            "publishing: []\nexcluded: []\nneeds_decision: []\n",
+            encoding="utf-8")
+        real = mv.ask_publish_tool
+        seen = []
+
+        def failing(vault, args, **kw):
+            if args[:2] == ["manifest", "apply"]:
+                seen.append(kw)
+                return mv.ToolAnswer(why="tool broke")
+            return real(vault, args, **kw)
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "ask_publish_tool", side_effect=failing):
+            with self.assertRaises(mv.StepFailed) as caught:
+                item.apply(None)
+        self.assertEqual(seen, [{"site_optional": True}])
+        self.assertIn("run the update again", str(caught.exception))
+        self.assertEqual(self.written(v, "players")[1], "file")
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+        again.apply(None)
+        self.assertIn("Documents/Map.md", read(v, "_meta/publish-list.yaml"))
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+
+    def test_notes_go_where_the_vault_files_its_documents(self):
+        v = self.map_vault(["players: maps/p.html"])
+        note(v, "Papers/Letter.md", "type: document\n")
+        note(v, "Papers/Deed.md", "type: document\n")
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertTrue(any("Papers/Map.md" in line for line in item.lines))
+        item.apply(None)
+        self.assertTrue((v / "Papers" / "Map.md").is_file())
+        self.assertFalse((v / "Documents").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

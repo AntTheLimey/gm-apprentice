@@ -23,7 +23,7 @@ from migrate_core import (CHOICE, PERSON, WILL, Check, Item, StepFailed,
 from schema_rules import system_id as _system_id
 from schema_rules import TEMPLATE_NAMES, nameless
 from template_compare import compare, summary
-from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ask_publish_tool,
+from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ToolAnswer, ask_publish_tool,
                          publish_list_sets,
                          unparseable_files, wrapup_filename_findings)
 from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnreadable, campaign_overview,
@@ -1636,12 +1636,27 @@ def _written_text(vault: Path, key: str) -> str | None:
     return value.strip()
 
 
+def _documents_folder(notes: list) -> str:
+    """The folder the vault files its Documents in, with a trailing `/`:
+    where most of its `type: document` notes are, else `Documents/`."""
+    count: dict[str, int] = {}
+    for n in notes:
+        if entity_type(n.fm) == "document":
+            parent = posixpath.dirname(n.rel)
+            count[parent] = count.get(parent, 0) + 1
+    if not count:
+        return "Documents/"
+    best = sorted(count.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    return f"{best}/" if best else ""
+
+
 def find_run_sheet_map_setting(vault: Path) -> list[Item]:
     """1.14.0: `vault.run_sheet.map` written in the vault's settings becomes
     a player map note `<label>.md` (`portrait` the `players` file, `map_of`
     the Campaign Overview) and, when `gm` names another file, `<label>
     (GM).md` (`player_version`, `keeper_overlay: false`, `portrait`, `map_of`)
-    in the Documents folder; the setting is then removed. No Campaign
+    in the folder the vault files Documents in; the setting is then removed
+    once every write (the publish list too) went through. No Campaign
     Overview, or a note already named so: a Needs-a-person row, nothing
     written."""
     name = "run-sheet-map-to-note"
@@ -1662,12 +1677,14 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
     if players and gm:
         halves.append((f"{label} (GM).md", gm))
 
-    def unset() -> str:
+    def unset(done: list[str] | None = None) -> str:
         try:
             settings_unset(vault, [f"{RUN_SHEET_MAP}.{k}"
                                    for k in RUN_SHEET_MAP_KEYS if written[k]])
         except SettingsUnavailable as e:
-            raise StepFailed(f"nothing was changed: {e}") from e
+            made = "; ".join(done or []) or "nothing was changed"
+            raise StepFailed(f"{made}; but {RUN_SHEET_MAP} could not be "
+                             f"removed ({e}): run the update again") from e
         return f"removed {RUN_SHEET_MAP} (the campaign map is a note now)"
 
     if not halves:      # a GM file with no players' file never showed
@@ -1682,24 +1699,41 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
                       f"has no Campaign Overview note to hang it from: make "
                       f"one (type: campaign_overview), then run the update "
                       f"again"], holds_stamp=True)]
-    taken = {n.stem.casefold(): n.rel for n in notes}
-    for file, _path in halves:
+    overview_note = next(n for n in notes if n.rel == top)
+    overview = _link_for(overview_note, notes)
+
+    def ours(n: _Note, path: str) -> bool:
+        # a note an earlier run of this update wrote: its map_of names the
+        # Overview and its portrait is the setting's file (a run that stopped
+        # before the setting went, so the re-run finishes rather than asks)
+        m = LINK_RE.search(str(n.fm.get("map_of") or ""))
+        return (m is not None and _resolve(m.group(1), notes) == [overview_note]
+                and str(n.fm.get("portrait") or "").strip() == path)
+
+    taken = {n.stem.casefold(): n for n in notes}
+    have: dict[str, str] = {}   # file -> rel of a note an earlier run made
+    for file, path in halves:
         stem = file.removesuffix(".md")
-        if stem.casefold() in taken:
-            return [Item(name, PERSON,
-                         [f"{taken[stem.casefold()]}\t{RUN_SHEET_MAP} names "
-                          f"a map called \"{stem}\", but a note has that "
-                          f"name already: rename one of them, then run the "
-                          f"update again"], holds_stamp=True)]
-    overview = _link_for(next(n for n in notes if n.rel == top), notes)
-    rels = [f"Documents/{file}" for file, _p in halves]
+        hit = taken.get(stem.casefold())
+        if hit is None:
+            continue
+        if hit.stem == stem and ours(hit, path):
+            have[file] = hit.rel
+            continue
+        return [Item(name, PERSON,
+                     [f"{hit.rel}\t{RUN_SHEET_MAP} names "
+                      f"a map called \"{stem}\", but a note has that "
+                      f"name already: rename one of them, then run the "
+                      f"update again"], holds_stamp=True)]
+    folder = _documents_folder(notes)
+    rels = [have.get(file) or f"{folder}{file}" for file, _p in halves]
     lines = [f"create {rel} (portrait: {path})"
-             for rel, (_f, path) in zip(rels, halves)]
+             for rel, (file, path) in zip(rels, halves) if file not in have]
     lines.append(f"remove {RUN_SHEET_MAP} (the campaign map is a note now)")
 
     def apply(_value: str | None) -> list[str]:
         player_rel = rels[0]
-        stem = player_rel.removeprefix("Documents/").removesuffix(".md")
+        stem = halves[0][0].removesuffix(".md")
         wanted: dict[str, list[tuple[str, str]]] = {
             player_rel: [("name", yaml_scalar(stem)),
                          ("map_of", overview),
@@ -1712,6 +1746,9 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
                 ("map_of", overview),
                 ("portrait", yaml_scalar(halves[1][1]))]
         done: list[str] = []
+        # an earlier run's notes are kept as they are
+        wanted = {rel: f for rel, f in wanted.items()
+                  if rel not in have.values()}
         for rel in wanted:
             target = vault / rel
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -1720,15 +1757,20 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
             done.append(f"created {rel}")
         done += _set_lines(vault, wanted)
         listed, _answer = publish_list_sets(vault)
-        if listed is not None:
-            answer = ask_publish_tool(
-                vault, ["manifest", "apply", "--publish", player_rel])
-            done.append(
-                f"put {player_rel} on the publish list"
-                if answer.data is not None and not answer.why else
-                f"could not put {player_rel} on the publish list "
-                f"({answer.why or 'no answer'}): add it so players see the map")
-        done.append(unset())
+        if listed is not None and player_rel not in listed.get(
+                "publishing", set()):
+            answer: ToolAnswer = ask_publish_tool(
+                vault, ["manifest", "apply", "--publish", player_rel],
+                site_optional=True)
+            if answer.data is None or answer.why:
+                # the setting stays, so the next run tries the list again
+                made = "; ".join(done) or "the map notes were already there"
+                raise StepFailed(
+                    f"{made}; but {player_rel} could not be put on the "
+                    f"publish list ({answer.why or 'no answer'}), so "
+                    f"{RUN_SHEET_MAP} was kept: run the update again")
+            done.append(f"put {player_rel} on the publish list")
+        done.append(unset(done))
         return done
     return [Item(name, WILL, lines, apply)]
 
@@ -1788,5 +1830,5 @@ VAULT_CHECKS: list[Check] = [
     Check("run-sheet-map-to-note", MAPS_RELEASE, 4,
           "the run sheet's old map setting", find_run_sheet_map_setting,
           asks_site=True, kind="bookkeeping",
-          plain=("Turned the run sheet's old map setting (vault.run_sheet.map) into a map note in Documents, plus a GM version when the setting had a separate GM file. The notes point at the map files where they already are; none was copied. On a vault with a publish list the players' map note was added to it. The setting was removed.")),
+          plain=("Turned the run sheet's old map setting (vault.run_sheet.map) into a map note in the folder your Documents live in, plus a GM version when the setting had a separate GM file. The notes point at the map files where they already are; none was copied. On a vault with a publish list the players' map note was added to it. The setting was removed.")),
 ]
