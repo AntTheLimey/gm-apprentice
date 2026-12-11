@@ -2845,6 +2845,7 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
 }
 .lightbox-close {
   position: absolute;
+  z-index: 1; /* above a zoomed map, which follows it */
   top: 1rem;
   right: 1rem;
   background: none;
@@ -2884,6 +2885,7 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
 .lightbox-overlay .lightbox-layer[hidden] { display: none; }
 .lightbox-gm-toggle {
   position: absolute;
+  z-index: 1;
   top: 1rem;
   left: 1rem;
   padding: var(--space-500) var(--space-1000);

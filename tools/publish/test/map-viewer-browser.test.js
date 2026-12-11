@@ -74,6 +74,9 @@ describe('Maps open full screen in a browser', { skip: browserSkip() }, () => {
       assert.ok(Math.abs(panned.x - (zoomed.x - 120)) < 3 && Math.abs(panned.y - (zoomed.y - 70)) < 3, `a drag pans (${zoomed.x},${zoomed.y} -> ${panned.x},${panned.y})`);
       assert.ok(await page.evaluate(`document.querySelector('.lightbox-overlay').classList.contains('open')`), 'a drag does not close the viewer');
       assert.equal(await page.evaluate(`document.querySelectorAll('.lightbox-gm-toggle').length`), 0, 'the player site has no GM toggle');
+      // zoomed far in, the map covers the corner, and Close still takes the click
+      for (let i = 0; i < 4; i++) await page.wheel(cx, cy, -300);
+      assert.ok(await page.evaluate(`(() => { const b = document.querySelector('.lightbox-close').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === document.querySelector('.lightbox-close'); })()`), 'Close sits above the zoomed map');
       await page.key('Escape');
       await page.waitFor(`!document.querySelector('.lightbox-overlay').classList.contains('open')`, 3000);
     });
@@ -134,6 +137,7 @@ describe('Maps open full screen in a browser', { skip: browserSkip() }, () => {
         }
         await page.key('Escape');
         await page.waitFor(`!document.querySelector('.lightbox-overlay iframe')`, 3000);
+        assert.ok(await page.evaluate(`document.activeElement === document.querySelector('.map-open')`), 'focus returns to the Open link');
       });
     }
   });
