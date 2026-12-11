@@ -348,3 +348,15 @@ describe('leak gate: Keeper pictures (#996)', () => {
     })));
   }
 });
+
+// A GM map gets no player page since 1.14.0 (publish-decision.js KEEPER_MAP), so no build reaches this reason; it stays
+// for a page the gate finds that the build did not make that way (a stale or hand-copied page). A synthetic built page.
+describe('leak gate: a Keeper map\'s own page', () => {
+  it('says to take the Keeper map off the publish list', () => {
+    const { keeperFix } = require('../../lib/leak-gate');
+    const why = { note: 'Documents/Maps/Map_Compound_Keeper.md', kind: 'pair', twin: 'Documents/Maps/Map_Compound.md' };
+    const pageNote = { rel: 'Documents/Maps/Map_Compound_Keeper.md', portraits: ['compound-plan.svg'] };
+    assert.equal(keeperFix({ why, page: 'documents/maps/map-compound-keeper.html', pageNote, name: 'compound-plan.svg' }),
+      'the Keeper map itself is on the publish list: take it off the list');
+  });
+});

@@ -482,4 +482,4 @@ function gateSummary(result) {
   };
 }
 
-module.exports = { runLeakGate, findingId, formatFindings, gateSummary, isPage };
+module.exports = { runLeakGate, findingId, formatFindings, gateSummary, isPage, keeperFix };
