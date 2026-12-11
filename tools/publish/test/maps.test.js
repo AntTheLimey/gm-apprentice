@@ -104,6 +104,14 @@ describe('mapsOf', () => {
     assert.strictEqual(e.picture.player, 'world.html');
     assert.strictEqual(e.interactive, true);
   });
+  it('with no portrait, the first picture in the body is the card picture, whichever way it is written', () => {
+    const p = map('Documents/Inn Plan.md', { map_of: '[[Inn]]' }, '![Ground floor](ground.png)\n\n![[upper.png]]\n');
+    const v = vault([overview, inn, p]);
+    for (const keeper of [true, false]) {
+      const [e] = mapsOf(v.notes, { ...v, keeper }).byPlace.get('Locations/Inn.md');
+      assert.strictEqual(e.picture.player, 'ground.png', keeper ? 'GM site' : 'player site');
+    }
+  });
   it('a non-map note is no map', () => {
     const v = vault([overview, inn, n('Documents/Letter.md', { doc_type: 'letter', map_of: '' })]);
     assert.deepStrictEqual(mapsOf(v.notes, v), { byPlace: new Map(), faults: [] });
