@@ -859,11 +859,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       if (!e || !e.player || !e.show || !e.shown || !e.shown.page) return null;
       const real = mapFileOf(vaultRoot, e.shown.page, fs);
       if (!real) return null;
-      // never any map's GM page (its own, or another map's GM half or GM-only map), by another name or a link
-      for (const x of mapEntries()) {
-        const gmPages = [x.page && x.page.gm, !x.player && x.page ? x.page.player : null].filter(Boolean);
-        if (gmPages.some((g) => mapFileOf(vaultRoot, g, fs) === real)) return null;
-      }
+      // never any map's GM page (its own, or another map's GM half or GM-only map), by another name or a link: every GM
+      // page any map note names (read.js gmMapPages, whatever the Stage lists), and every listed entry's GM page
+      const model = lastModel || loadModel().model;
+      const gmPages = [...((model && model.gmMapPages) || [])];
+      for (const x of mapEntries()) gmPages.push(x.page && x.page.gm, !x.player && x.page ? x.page.player : null);
+      if (gmPages.filter(Boolean).some((g) => mapFileOf(vaultRoot, g, fs) === real)) return null;
       const key = crypto.createHash('sha256').update(`${serverId}\nmap\n${e.note}`).digest('hex').slice(0, 12);
       return { note: e.note, key, players: e.shown.page, gm: (e.page && e.page.gm) || null };
     } catch { return null; }

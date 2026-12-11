@@ -37,6 +37,7 @@ const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gm
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
+const { pathNamesOf } = require('../map-pages');
 const { playerMapOf, GM_SUFFIX, gmNamed, overlayOn, picturesOf, playerPicturesOf, MAP_FILE } = require('../keeper-pictures');
 const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
@@ -725,7 +726,22 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const overviews = new Set(index.notes().filter((p) => low(fmOf(p).type) === 'campaign_overview'));
     const campaign = [...byPlace].filter(([p]) => overviews.has(p)).flatMap(([, list]) => list);
     campaign.sort((a, b) => Number(b.interactive) - Number(a.interactive));
-    return { mapGroups: out, campaignMaps: campaign };
+    // The GM's map pages (server.js shownMap refuses each as the players' page, by its real file): every `.html` any map
+    // note names that is not the players' (every GM half, GM-only map and map the site does not show, whole; a shown
+    // map's parts the players do not read), whether or not the Stage lists that note, so no grouping can let one out.
+    const gmMapPages = new Set();
+    for (const rel of allMaps) {
+      const body = index.read(rel).body || '';
+      const raw = picturesOf(fmOf(rel), body, null, rel, MAP_FILE).map((x) => x.key);
+      for (const name of pathNamesOf({ frontmatter: fmOf(rel), markdown: body })) raw.push(path.posix.basename(name));
+      const open = rules && shown.has(rel) && !gmHalves.has(rel) ? new Set(playerPicturesOf({ rel, frontmatter: fmOf(rel), markdown: body }, rules, null, MAP_FILE).map((x) => x.key)) : new Set();
+      for (const key of raw) {
+        if (!MAP_PAGE.test(key) || open.has(key)) continue;
+        const pg = index.mapPage(key);
+        if (pg) gmMapPages.add(pg);
+      }
+    }
+    return { mapGroups: out, campaignMaps: campaign, gmMapPages: [...gmMapPages].sort() };
   }
 
   // The index's answer, asked once per note (a picture that cannot be found is its warning).

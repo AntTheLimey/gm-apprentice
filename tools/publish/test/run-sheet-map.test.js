@@ -524,3 +524,36 @@ describe('a player map\'s page as the players see it (the player site\'s rule)',
     });
   }
 });
+
+describe('a page any GM map names is never the players\'', () => {
+  const up = async (run) => {
+    const st = (await req(run.port, 'GET', '/api/state')).json;
+    const r = await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: [{ id: `g-${Date.now()}`, type: 'mapUp', up: true, note: PLAYER_NOTE }] } });
+    assert.strictEqual(r.status, 200, r.text);
+    assert.strictEqual((await req(run.port, 'GET', '/api/state')).json.state.mapUp, true, 'the Show happened');
+  };
+  const doc = (vault, rel, fm, body = 'A map.\n') => fs.writeFileSync(path.join(vault, rel), `---\n${fm}type: document\ndoc_type: map\n---\n\n${body}`);
+  // the players' map shows shared.html, a GM page some GM map also names (outside the Stage's grouping)
+  const CASES = [
+    ['a GM-only map with no map_of', (v) => doc(v, 'Documents/Secret (GM).md', 'name: Secret (GM)\nportrait: shared.html\n')],
+    ['a second GM half of the same player map', (v) => {
+      doc(v, GM_NOTE, 'name: Star Map (GM)\nplayer_version: "[[Star Map]]"\nportrait: star-map-gm.html\n');
+      doc(v, 'Documents/Zz Star Map Copy.md', 'name: Zz Star Map Copy\nplayer_version: "[[Star Map]]"\nportrait: shared.html\n');
+    }],
+    ['a GM half\'s second embed', (v) => doc(v, GM_NOTE, 'name: Star Map (GM)\nplayer_version: "[[Star Map]]"\nportrait: star-map-gm.html\n', 'A map.\n\n![[shared.html]]\n')],
+  ];
+  for (const [what, add] of CASES) {
+    it(`${what}: refused`, async () => {
+      const vault = vaultWith(null);
+      fs.copyFileSync(path.join(vault, DIR, 'gm-map.html'), path.join(vault, '_attachments', 'star-map-gm.html'));
+      fs.copyFileSync(path.join(vault, DIR, 'gm-map.html'), path.join(vault, '_attachments', 'shared.html'));
+      doc(vault, PLAYER_NOTE, 'name: Star Map\nmap_of: "[[Campaign Overview]]"\nportrait: shared.html\n');
+      add(vault);
+      const run = await start(vault);
+      await up(run);
+      const r = await req(run.port, 'GET', '/players/map');
+      assert.strictEqual(r.status, 404);
+      assert.strictEqual(r.text, 'Not found');
+    });
+  }
+});
