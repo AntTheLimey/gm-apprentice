@@ -2372,7 +2372,7 @@ def _plan_map_player_version(vault: Path) -> dict[str, list[tuple[str, str]]]:
             fields.append(("player_version", f'"[[{byrel[pair].stem}]]"'))
             has_pv = True
         gm_half = has_pv or note.rel in partner
-        if gm_half and "keeper_overlay" not in note.fm:
+        if gm_half and effectively_empty(note.fm.get("keeper_overlay")):
             fields.append(("keeper_overlay", "false"))
         if fields:
             plan[note.rel] = fields

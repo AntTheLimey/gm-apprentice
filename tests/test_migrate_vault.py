@@ -1725,6 +1725,21 @@ class MapPlayerVersionTests(MapsRunMixin, unittest.TestCase):
         self.assertEqual(after.count("player_version"), 1)
         self.assertIn("keeper_overlay: false", after)
 
+    def test_blank_keeper_overlay_is_stamped_false(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md",
+                 'player_version: "[[Hold]]"\nkeeper_overlay:\n')
+        map_note(v, "Crypt (GM).md", 'keeper_overlay: ""\n')
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertIn("keeper_overlay: false\n", read(v, "Hold (GM).md"))
+        self.assertEqual(read(v, "Hold (GM).md").count("keeper_overlay"), 1)
+        self.assertEqual(read(v, "Crypt (GM).md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         "keeper_overlay: false\n---\n\n")
+        self.assertEqual(mv.find_map_player_version(v), [])
+
     def test_gm_half_with_overlay_set_is_left(self):
         v = maps_vault(self)
         map_note(v, "Hold.md")
