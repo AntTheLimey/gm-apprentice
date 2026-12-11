@@ -80,14 +80,17 @@
       frame.hidden = false;
       img.hidden = true;
       view.querySelector('#mapLay').hidden = true;
+      view.querySelector('#mapNone').hidden = true;
     } else {
       const lay = view.querySelector('#mapLay');
       const gmOn = cur.gm && imageLayer(e);
       const pic = gmOn && !e.overlay ? e.pic.gm : (e.player ? e.pic.player : e.pic.gm) || e.pic.gm;
-      if (pic) img.setAttribute('src', `/vault/${encodePath(pic)}`);
+      // no picture: the last map's is taken away, never left under this one's name
+      if (pic) img.setAttribute('src', `/vault/${encodePath(pic)}`); else img.removeAttribute('src');
+      view.querySelector('#mapNone').hidden = Boolean(pic);
       if (gmOn && e.overlay) { lay.setAttribute('src', `/vault/${encodePath(e.pic.gm)}`); lay.hidden = false; } else { lay.hidden = true; lay.removeAttribute('src'); }
       img.alt = titleOf(e);
-      img.hidden = false;
+      img.hidden = !pic;
       frame.hidden = true;
     }
     draw();
@@ -167,7 +170,7 @@
     view.className = 'mapview';
     view.id = 'mapView';
     view.hidden = true;
-    view.innerHTML = '<iframe id="mapFrame" title="Map"></iframe><img id="mapImg" class="mapimg" alt="" hidden><img id="mapLay" class="mapimg maplay" alt="" hidden>';
+    view.innerHTML = '<iframe id="mapFrame" title="Map"></iframe><img id="mapImg" class="mapimg" alt="" hidden><img id="mapLay" class="mapimg maplay" alt="" hidden><p id="mapNone" class="mapnone" hidden>This map has no picture or page the run sheet can find: check its portrait.</p>';
     ($('#read') || $('#grid')).after(view);
     view.querySelector('#mapFrame').addEventListener('load', hookFrame);
     // the Stage panel's line while a map is up, beside "Live: what the players see"
@@ -405,7 +408,8 @@
 .mapview .mapimg { display: block; width: 100%; height: 100%; object-fit: contain; }
 .mapview .maplay { position: absolute; inset: 0; pointer-events: none; }
 .mappick .sel { border-color: var(--lamp); }
-.mapview .mapimg[hidden], .mapview iframe[hidden] { display: none; }
+.mapview .mapimg[hidden], .mapview iframe[hidden], .mapview .mapnone[hidden] { display: none; }
+.mapview .mapnone { margin: 2em; color: var(--muted); }
 .mapbar .mt { font-weight: 600; }
 .mapbar .mtag { font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .mappick { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0006; }

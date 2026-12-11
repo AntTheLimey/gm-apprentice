@@ -403,6 +403,26 @@ describe('the Map', { skip: browserSkip() }, () => {
     });
   });
 
+  it('a campaign map with no picture the vault has: Map says so, never the last map\'s picture under its name', async () => {
+    const run = await start({ extra: {
+      'Documents/World Map.md': 'name: World Map\nmap_of: "[[Campaign Overview]]"\nportrait: gate-map.png\n',
+      'Documents/Lost Map.md': 'name: Lost Map\nmap_of: "[[Campaign Overview]]"\nportrait: no-such-map.png\n',
+    } });
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap") && document.querySelector("#mMap").textContent === "Map"');
+      await tap(page, '#mMap');
+      await page.waitFor('!!document.querySelector("#mapPick") && !document.querySelector("#mapPick").hidden');
+      await tap(page, '#mapPick [data-mappick="Documents/World Map.md"]');
+      await until(page, 'p.map.on && p.map.img === "/vault/_attachments/gate-map.png"');
+      await tap(page, '#mMap');
+      await page.waitFor('!document.querySelector("#mapPick").hidden');
+      await tap(page, '#mapPick [data-mappick="Documents/Lost Map.md"]');
+      await until(page, 'p.map.on && p.map.note === "Documents/Lost Map.md" && p.map.img === null && p.map.src === null');
+      assert.strictEqual(await page.evaluate('!document.getElementById("mapNone").hidden'), true);
+    });
+  });
+
   for (const kind of ['swap', 'overlay']) {
     it(`an image campaign map with a GM half (${kind}): Map mode's GM layer, as the Stage's, on this page only`, async () => {
       const run = await start({ images: kind });
