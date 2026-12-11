@@ -227,6 +227,23 @@ class MapSplitTests(unittest.TestCase):
         self.assertTrue((self.vault / "Documents/Quay map (GM).md").exists())
         self.assertFalse((self.vault / "Documents/Quay map.md").exists())
 
+    def test_wikilink_portrait_counts_as_filed(self):
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Reference/Quay.md", note("Quay", "reference", "![[quay-map.png]]\n"))
+        self.put("Documents/Old Quay.md", "---\nname: Old Quay\ntype: document\n"
+                 "doc_type: map\nportrait: \"[[quay-map.png]]\"\n---\n")
+        self.assertEqual(map_split.find_plates(self.vault), [])
+
+    def test_stub_included_section_plate_is_players_map(self):
+        self.put("_attachments/yard-plan.png", png(1500, 900))
+        self.put("Locations/Mill.md", "---\nname: Mill\ntype: location\n"
+                 "publish: stub\npublish_include_sections: [Overview]\n---\n\n"
+                 "## Overview\n\n![[yard-plan.png]]\n")
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fm("Documents/Yard plan.md")["map_of"], "[[Mill]]")
+        self.assertFalse((self.vault / "Documents/Yard plan (GM).md").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

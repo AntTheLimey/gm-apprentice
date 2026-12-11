@@ -169,11 +169,38 @@ def _stub_shown(note: Any) -> dict[int, bool] | None:
     return {n: k for (n, _line), k in zip(body, kept)}
 
 
-def _filed_pictures(notes: list[Any]) -> set[str]:
-    """The pictures map notes already show, so a second run files none
-    of them again."""
-    return {str(n.fm.get("portrait")).strip() for n in notes
-            if _is_map(n) and n.fm.get("portrait")}
+def _picture_target(raw: str) -> str:
+    """The file a portrait value names, however it is written: a path,
+    `[[name]]`, `![[name|alt]]` or `![alt](path)`."""
+    raw = raw.strip().strip("\"'").strip()
+    m = MD_EMBED_RE.fullmatch(raw)
+    if m:
+        return m.group(2).strip().strip("<>")
+    if raw.startswith("!"):
+        raw = raw[1:]
+    if raw.startswith("[[") and raw.endswith("]]"):
+        raw = raw[2:-2]
+    return re.split(r"[|#]", raw, maxsplit=1)[0].strip()
+
+
+def _filed_pictures(notes: list[Any], pics: dict[str, list[str]],
+                    vault: Path) -> set[str]:
+    """The pictures map notes already show (portrait and body embeds),
+    resolved as the plates are, so a second run files none of them again."""
+    filed: set[str] = set()
+    for n in notes:
+        if not _is_map(n):
+            continue
+        targets = [m.group(1) for m in EMBED_RE.finditer(n.text)]
+        targets += [m.group(2).strip().strip("<>")
+                    for m in MD_EMBED_RE.finditer(n.text)]
+        if n.fm.get("portrait"):
+            targets.append(_picture_target(str(n.fm["portrait"])))
+        for t in targets:
+            rel = _resolve(t, n.rel, pics, vault) if t else None
+            if rel is not None:
+                filed.add(rel)
+    return filed
 
 
 _ASK = object()
@@ -192,7 +219,7 @@ def find_plates(vault: Path, notes: list[str] | None = None,
     if published is _ASK:
         published = _published_notes(vault)
     all_notes = _notes(vault)
-    filed = _filed_pictures(all_notes)
+    filed = _filed_pictures(all_notes, pics, vault)
     plates: list[Plate] = []
     for note in all_notes:
         if _is_map(note) or (notes is not None and note.rel not in notes):
