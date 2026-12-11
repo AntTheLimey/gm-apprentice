@@ -1158,6 +1158,15 @@ class MapOfTests(MapsRunMixin, unittest.TestCase):
         self.assertIn('map_of: "[[The \\"Gate\\"]]"  # the place it shows\n', text)
         self.assertEqual(extract_frontmatter(text)["map_of"], '[[The "Gate"]]')
 
+    def test_map_of_keeps_the_template_comment_on_a_quoted_blank(self):
+        """The shipped template writes `map_of: ""  # ...`: the comment stays."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md", 'map_of: ""           # the place it shows\n')
+        note(v, "Ship.md", "type: location\n", "\n![[Hold]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertIn('map_of: "[[Ship]]"  # the place it shows\n',
+                      read(v, "Hold.md"))
+
     def test_map_of_from_embed(self):
         v = maps_vault(self)
         map_note(v, "Hold.md")

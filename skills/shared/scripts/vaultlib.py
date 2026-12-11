@@ -547,12 +547,13 @@ def set_key(fm: list[str], key: str, value: str, eol: str) -> str:
         m = pattern.match(line)
         if m:
             old = m.group(0)
-            # A blank value's trailing `# comment` (`map_of:  # the place`)
+            # A blank value's trailing `# comment` (`map_of: ""  # the place`)
             # is the GM's note on the field: it stays after the new value.
             rest = old[len(key) + 1:]
             at, _q = _yaml_line_comment(rest, "")
+            # `""` or `''` (the shipped templates' blank) counts as blank.
             note = f"  {rest[at:]}" if at is not None and \
-                not rest[:at].strip() else ""
+                rest[:at].strip() in ("", '""', "''") else ""
             # The pattern consumes everything up to the newline, so the
             # remainder is exactly this line's own EOL — empty only for a
             # file whose last line has none, where adding one would be a
