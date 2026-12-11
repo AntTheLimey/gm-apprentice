@@ -595,7 +595,7 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
     show the picture at all."""
     pics = vault_pictures(vault)
     place_of: dict[str, set[str]] = {}
-    public: set[str] = set()       # pictures a publishing map note shows
+    public: set[tuple[str, str]] = set()   # (picture, place) a publishing map shows
     for n in all_notes:
         if not is_map(n) or not n.fm.get("portrait"):
             continue
@@ -607,8 +607,8 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
             continue
         for hit in resolve_note_link(m.group(1).strip(), all_notes):
             place_of.setdefault(rel, set()).add(hit.rel)
-        if published is not None and vw.nfc(n.rel) in published:
-            public.add(rel)
+            if published is not None and vw.nfc(n.rel) in published:
+                public.add((rel, hit.rel))
     if not place_of:
         return
     for note in all_notes:
@@ -624,7 +624,7 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
                 rel = resolve_picture(m2.group(1), note.rel, pics, vault)
                 if rel is None or note.rel not in place_of.get(rel, ()):
                     continue
-                if rel in public or unseen(rel):
+                if (rel, note.rel) in public or unseen(rel):
                     removable.setdefault(note.rel, []).append(Plate(
                         note.rel, m2.group(0), rel, False, [], lineno,
                         line.strip() == m2.group(0)))

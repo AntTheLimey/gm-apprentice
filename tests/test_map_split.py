@@ -548,6 +548,25 @@ class MapSplitTests(unittest.TestCase):
         self.assertIn("See ![[quay-map.png]] here.", text)
         self.assertIn("![[quay-map.png]]", (self.vault / "Locations/Mill.md").read_text())
 
+    def test_a_public_map_of_another_place_does_not_free_the_embed(self):
+        self.shows = {"_attachments/quay-map.png"}
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Documents/Quay Map.md", "---\nname: Quay Map\ntype: document\n"
+                 "doc_type: map\nmap_of: \"[[Harrow Quay]]\"\n"
+                 "portrait: \"_attachments/quay-map.png\"\n---\n")
+        self.put("Documents/Mill Map.md", "---\nname: Mill Map\ntype: document\n"
+                 "doc_type: map\nmap_of: \"[[Mill]]\"\n"
+                 "portrait: \"_attachments/quay-map.png\"\n---\n")
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location", "![[quay-map.png]]\n"))
+        self.put("Locations/Mill.md", note("Mill", "location", "![[quay-map.png]]\n"))
+        everything = map_split._published_notes(self.vault)
+        map_split._published_notes = lambda v: everything - {"Documents/Quay Map.md"}
+        code, out = self.run_cli()
+        self.assertEqual(code, 0, out)
+        self.assertIn("WOULD-REMOVE\tLocations/Mill.md", out)
+        self.assertNotIn("WOULD-REMOVE\tLocations/Harrow Quay.md", out)
+        self.assertIn("Locations/Harrow Quay.md\tline", out)
+
     def test_repeated_run_creates_nothing(self):
         self.put("_attachments/town-map.png", png(1300, 900))
         self.put("Locations/Mill.md", note("Mill", "location", "![[town-map.png]]\n"))
