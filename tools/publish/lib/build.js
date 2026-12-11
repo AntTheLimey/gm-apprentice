@@ -14,6 +14,7 @@ const { nameList, gmAliasList, gmAliasRewriter, strippedLines, sectionWithholder
 const { pairHubs, isPlayedSession, REGISTRABLE_TYPES } = require('./session-hub');
 const { generateNav, pcTemplate, npcTemplate, creatureTemplate, locationTemplate, itemTemplate, factionTemplate, eventTemplate, heritageTemplate, worldDomainTemplate, wikiTemplate, sessionBodyHtml, indexTemplate, landingTemplate, fourOhFourTemplate, DIR_LABELS, getRenderer } = require('./templates/index');
 const { noticeText } = require('./notice');
+const { parseNote } = require('./frontmatter');
 const { mapsOf, MAP_FAULT_WORDS } = require('./maps');
 const { placeTree } = require('./place-tree');
 const { gazetteerTemplate, GAZETTEER_ADDRESS } = require('./templates/gazetteer');
@@ -1856,7 +1857,7 @@ function buildSite(options) {
       const readFields = (n) => {
         if (!fromDisk.has(n.rel)) {
           let fm = {};
-          try { fm = require('./frontmatter').parseNote(fs.readFileSync(sourceOf.get(n.rel), 'utf8')).data || {}; } catch (e) { /* unreadable: no parent known, so it hangs from the campaign */ }
+          try { fm = parseNote(fs.readFileSync(sourceOf.get(n.rel), 'utf8')).data || {}; } catch (e) { /* unreadable: no parent known, so it hangs from the campaign */ }
           fromDisk.set(n.rel, fm);
         }
         return fromDisk.get(n.rel);

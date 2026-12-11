@@ -18,6 +18,7 @@ const FILES = {
   'Locations/Fort_Gate.md': loc('Hidden_Fort'),
   'Walled/Old_Keep.md': loc('Overview'),
   'Locations/Keep_Yard.md': loc('Old_Keep'),
+  'Locations/Dock.md': loc('Locations/Harbour'),
 };
 
 function previews(gm = false) {
@@ -48,6 +49,8 @@ test('player cards never name an unpublished place; a published parent and the O
   assert.equal(partOf(cards['locations/keep-yard.html']), undefined);
   assert.equal(partOf(cards['locations/inn.html']), 'Harbour');
   assert.equal(partOf(cards['locations/harbour.html']), 'Overview');
+  // a path-form link to a published parent shows, as the page's crumb resolves it
+  assert.ok(partOf(cards['locations/dock.html']), 'a path-form parent link lost its row');
   // the unpublished Overview's `campaign:` is never read; only the link's own words show
   assert.doesNotMatch(JSON.stringify(cards), /Hidden Fort|Old Keep|Salt Road/);
 });
