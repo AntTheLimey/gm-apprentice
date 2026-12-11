@@ -84,4 +84,16 @@ describe('the Maps group', () => {
     // a scene with no place of its own gets the Plan's maps
     assert.deepEqual(model.mapGroups[''].plan.map((x) => x.player), ['Documents/Map of the Gate.md']);
   });
+
+  it('a Plan-linked interactive map with no place still has its page, so it opens', () => {
+    const v = mapVault();
+    fs.writeFileSync(path.join(v, '_attachments', 'loose.html'), '<!doctype html><body>LOOSE</body>');
+    fs.writeFileSync(path.join(v, 'Documents', 'Loose Sketch.md'), '---\nname: Loose Sketch\ntype: document\ndoc_type: map\nportrait: loose.html\n---\n\nNo place.\n');
+    const plan = path.join(v, PLAN);
+    fs.writeFileSync(plan, fs.readFileSync(plan, 'utf8').replace('the [[Map of the Gate]].', 'the [[Map of the Gate]] and [[Loose Sketch]].'));
+    const model = readRunSheet(v, PLAN, {});
+    const loose = model.mapGroups[''].plan.find((x) => x.note === 'Documents/Loose Sketch.md');
+    assert.ok(loose, 'listed from the Plan');
+    assert.deepEqual(loose.page, { player: '_attachments/loose.html', gm: null });
+  });
 });

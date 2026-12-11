@@ -37,7 +37,7 @@ const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gm
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
-const { playerMapOf, GM_SUFFIX, gmNamed, overlayOn } = require('../keeper-pictures');
+const { playerMapOf, GM_SUFFIX, gmNamed, overlayOn, picturesOf, MAP_FILE } = require('../keeper-pictures');
 const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
@@ -690,8 +690,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const gm = gmHalves.has(rel);
       const fm = fmOf(rel);
       const pic = portraitOf(rel);
+      const first = picturesOf(fm, index.read(rel).body || '', null, rel, MAP_FILE)[0];
+      const pg = first ? index.mapPage(first.key) : null;
       return { note: rel, title: String(fm.name || '').trim() || stemOf(rel), player: gm ? null : rel, gm: gm ? rel : null, overlay: false,
-        pic: { player: gm ? null : pic, gm: gm ? pic : null }, page: { player: null, gm: null }, show: !gm && shown.has(rel) };
+        pic: { player: gm ? null : pic, gm: gm ? pic : null }, page: { player: gm ? null : pg, gm: gm ? pg : null }, show: !gm && shown.has(rel) };
     }))];
     // the build's one parent rule (place-tree.js), by the run sheet's link lookup
     const parentOf = parentByField({ fieldsOf: fmOf, resolve: (t) => index.resolve(t) });

@@ -1087,8 +1087,10 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           for (const e of [].concat(g.place, g.plan, g.up)) if (e && e.note === note && e.page) rel = rel || e.page[half] || null;
         }
         const real = rel ? mapFileOf(vaultRoot, rel, fs) : null;
-        if (!real) { plain(res, 404, 'Not found'); return; }
-        const data = fs.readFileSync(real);
+        let data = null;
+        // a file gone between the check and the read is not found, never a throw
+        try { data = real ? fs.readFileSync(real) : null; } catch { data = null; }
+        if (!data) { plain(res, 404, 'Not found'); return; }
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length, 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP_MAP });
         res.end(data);
       },
