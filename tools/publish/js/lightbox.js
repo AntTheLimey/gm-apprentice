@@ -67,7 +67,8 @@
 
   var opener = null;
   function openMap(card) {
-    opener = card;
+    // Focus goes back to what opened it: an interactive card's Open link (the card itself takes no focus).
+    opener = (card.getAttribute('data-map-interactive') === 'true' && card.querySelector('.map-open')) || card;
     var src = card.getAttribute('data-map-src');
     var title = (card.querySelector('figcaption') || {}).textContent || '';
     resetView();

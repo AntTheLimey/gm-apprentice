@@ -64,7 +64,7 @@ describe('placeTree', () => {
 
 describe('Locations index on the place tree', () => {
   it('location index output unchanged for the benchmark campaign shape', () => {
-    const want = fs.readFileSync(path.join(__dirname, 'fixtures', 'place-tree', 'locations-index.html'), 'utf8');
+    const want = fs.readFileSync(path.join(__dirname, 'fixtures', 'place-tree', 'locations-index.html'), 'utf8').replace(/\r\n/g, '\n');
     assert.strictEqual(render(), want);
   });
   it('places in a parent cycle are listed, not dropped', () => {

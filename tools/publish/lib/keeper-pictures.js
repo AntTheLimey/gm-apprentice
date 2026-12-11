@@ -129,19 +129,20 @@ function imgSrcs(text) {
   return out;
 }
 function pictureRefs(text, kinds = PICTURE) {
+  // In source order, however each is written: the first one is a card's picture (maps.js).
   const out = [];
   const src = String(text || '');
-  for (const m of src.matchAll(EMBED)) out.push(m[1].trim());
-  const local = (raw) => {
+  for (const m of src.matchAll(EMBED)) out.push([m.index, m[1].trim()]);
+  const local = (at, raw) => {
     let r = String(raw || '').trim().replace(/^<|>$/g, '').split(/[?#]/)[0];
     if (!r || EXTERNAL.test(r)) return;
     try { r = decodeURIComponent(r); } catch { /* as written */ }
     // `../_attachments/x.png` from a note's folder: kept as written, the index finds it from the note's folder too
-    out.push(r);
+    out.push([at, r]);
   };
-  for (const m of src.matchAll(MD_IMAGE_STAGE)) local(m[1]);
-  for (const v of imgSrcs(src)) local(v);
-  return out.filter((n) => kinds.test(n));
+  for (const m of src.matchAll(MD_IMAGE_STAGE)) local(m.index, m[1]);
+  for (const v of imgSrcs(src)) local(src.indexOf(v), v);
+  return out.sort((a, b) => a[0] - b[0]).map(([, name]) => name).filter((n) => kinds.test(n));
 }
 
 // The pictures of a note: each `portrait:` entry, then each picture `markdown` shows. [{ keys, from }]: `keys` are the

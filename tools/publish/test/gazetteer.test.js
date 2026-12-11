@@ -32,9 +32,9 @@ const FILES = {
   'Documents/World.md': map('name: The Salt Coast\nmap_of: "[[Overview]]"\nportrait: world.png\n'),
   'Documents/Gate.md': map('name: Gate Plan\nmap_of: "[[Fort_Gate]]"\nportrait: gate.png\n'),
 };
-const PICTURES = ['inn.png', 'inn-gm-secret.png', 'tunnel-secret.png', 'world.png', 'gate.png'];
+const PICTURES = ['inn.png', 'inn-gm-secret.png', 'tunnel-secret.png', 'world.png', 'gate.png', 'world-gm.png'];
 
-function site({ gm = false, files = {}, drop = [], settings = {}, extra = {} } = {}) {
+function site({ gm = false, files = {}, drop = [], settings = {}, extra = {}, gmSettings = {} } = {}) {
   const gmRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-gm-'));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-'));
   const vault = path.join(root, 'vault');
@@ -49,7 +49,7 @@ function site({ gm = false, files = {}, drop = [], settings = {}, extra = {} } =
   writeNewConfig(vault, {
     version: 1,
     player_site: { title: 'Salt Road', folder_map: { Locations: 'locations', Documents: 'documents', ...(gm ? { _Campaign: 'campaign' } : {}) }, ...settings },
-    ...(gm ? { gm_site: { publish: true, folder: path.join(gmRoot, 'site') } } : {}),
+    ...(gm ? { gm_site: { publish: true, folder: path.join(gmRoot, 'site'), ...gmSettings } } : {}),
     ...extra,
   });
   const configPath = path.join(root, 'vault.config.json');
@@ -305,4 +305,20 @@ test('player site: the Locations index never names an unpublished parent place',
   assert.match(index, /fort-gate\.html/);
   assert.doesNotMatch(index, /Hidden[ _]Fort/i);
   assert.match(index, /gatehouse/i);
+});
+
+test('GM site, notes off: a world map GM layer from unpublished notes is copied', () => {
+  const s = site({
+    gm: true,
+    files: {
+      '_Campaign/Overview.md': '---\ntype: campaign_overview\ncampaign: Salt Road\npublish: false\n---\n\n## Premise\n\nA coast.\n',
+      'Documents/World_GM.md': map('player_version: "[[World]]"\nportrait: world-gm.png\npublish: false\n'),
+    },
+    gmSettings: { show: { notes: false } },
+  });
+  const html = s.page('gazetteer/index.html');
+  assert.ok(html);
+  const m = html.match(/data-gm-layer="\.\.\/images\/([^"]*world-gm\.png)"/);
+  assert.ok(m, 'no GM layer on the card');
+  assert.ok(s.names.includes('images/' + decodeURIComponent(m[1])), 'GM layer picture not copied');
 });
