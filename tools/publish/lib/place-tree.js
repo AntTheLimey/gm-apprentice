@@ -3,6 +3,7 @@
 //
 //   placeTree(places, { overview, parentOf, publishes }) -> { note: overview, children: TreeNode[] }
 //   placeChain(place, { parentOf })                      -> [place, parent, grandparent, ...]
+//   parentByField({ fieldsOf, resolve })                 -> parentOf: (note) -> the note its parent_location names
 //
 //   places     every place note, published or not (an unpublished one is walked through, never shown)
 //   overview   the campaign_overview note (the root), or null
@@ -12,6 +13,18 @@
 // A published place hangs from its nearest published ancestor among `places` (or the root when it reaches the
 // Overview or nothing). The walk is whole and stops where it meets a place it has seen, so it ends on any cycle however
 // long; a place inside a cycle hangs from the root. An unpublished place is in no node: a secrets guard only adds refusals.
+const { fieldTarget } = require('./wikilink');
+
+// The one parent rule: a place's parent is the note its `parent_location` link names, by the caller's link lookup
+// (`resolve(target)`: file name, path or alias -> the note, or null). `fieldsOf(note)` gives the note's frontmatter. The
+// site build and the run sheet both read a parent through this.
+function parentByField({ fieldsOf, resolve }) {
+  return (n) => {
+    const t = fieldTarget((fieldsOf(n) || {}).parent_location).trim();
+    return (t && resolve(t)) || null;
+  };
+}
+
 function placeChain(place, { parentOf }) {
   const out = [];
   const seen = new Set();
@@ -34,4 +47,4 @@ function placeTree(places, { overview = null, parentOf, publishes = () => true }
   return root;
 }
 
-module.exports = { placeTree, placeChain };
+module.exports = { placeTree, placeChain, parentByField };

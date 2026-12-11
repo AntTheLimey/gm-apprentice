@@ -16,7 +16,7 @@ const { generateNav, pcTemplate, npcTemplate, creatureTemplate, locationTemplate
 const { noticeText } = require('./notice');
 const { parseNote } = require('./frontmatter');
 const { mapsOf, MAP_FAULT_WORDS } = require('./maps');
-const { placeTree } = require('./place-tree');
+const { placeTree, parentByField } = require('./place-tree');
 const { shownFiles } = require('./templates/place-zones');
 const { gazetteerTemplate, GAZETTEER_ADDRESS } = require('./templates/gazetteer');
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
@@ -25,7 +25,7 @@ const { getsNoPage, decideNoPage, noPageFor, listedOnly } = require('./previews'
 const { runSteps } = require('./settings/steps');
 const { startNoteAudit, summaryLines, pageText, mainOf, MARK_RE } = require('./note-faults');
 const { ignoringMark } = require('./heading-key');
-const { linkText, parseWikilink, refTarget, fieldTarget } = require('./wikilink');
+const { linkText, parseWikilink, refTarget } = require('./wikilink');
 const { nameIn, fileLabel } = require('./settings');
 const { resolveConfig, loadPublishConfig, assertNoStops, vaultRelPath, scanConfigFor, loadVaultConfig, siteOff, outputFolderOf } = require('./config');
 const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
@@ -1872,10 +1872,7 @@ function buildSite(options) {
     };
     // A place's parent: the note its `parent_location` names, by the run sheet's link table (file name, path, aliases).
     // The one parent rule: the Gazetteer, the Locations index, "Places Within" and the Overview's page all read it.
-    const parentNote = (n) => {
-      const t = fieldTarget(fieldsOf(n).parent_location).trim();
-      return (t && byRel.get(resolvePath(t))) || null;
-    };
+    const parentNote = parentByField({ fieldsOf, resolve: (t) => byRel.get(resolvePath(t)) || null });
     // The Gazetteer: the place tree from the campaign down (place-tree.js), each node's maps, pruned to places that
     // list a map or have one below. A place hangs from its nearest published ancestor, so an unpublished place's name
     // is on no node. The campaign links to the landing page, or on the GM site to its Overview's own page.

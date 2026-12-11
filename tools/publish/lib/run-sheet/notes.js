@@ -7,7 +7,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { scanAllNotes, scanAttachments, displayTitleOf } = require('../scanner');
+const { scanAllNotes, scanAttachments, displayTitleOf, MAP_PAGE } = require('../scanner');
 const { parseNote } = require('../frontmatter');
 const { nameList, gmAliasList, gmAliasRewriter, noteSecretNames, plainMetaValue, publishedFrontmatter, portraitBasename, strippedLines, unmaskedNameUnread, gmAliasKey } = require('../processor');
 const { labelsForLinks } = require('../wikilink');
@@ -436,6 +436,17 @@ function buildIndex(vaultPath, { deps } = {}) {
     }
     return attachments;
   };
+  // Interactive map pages (`.html`, scanner MAP_PAGE) in the pictures folder, by name, as the site build finds them:
+  // found lazily, once; none when the folder cannot be listed.
+  let mapPages = null;
+  const mapPaged = () => {
+    if (mapPages) return mapPages;
+    try {
+      const values = readSettings({ vaultPath, deps }).values || {};
+      mapPages = scanAttachments({ vaultPath, attachmentsDir: values.vault && values.vault.attachments, excludeDirs: LEFT_OUT_DIRS }, deps, MAP_PAGE);
+    } catch (err) { mapPages = {}; }
+    return mapPages;
+  };
   // The vault's publish settings and the site's gm_aliases rewrite over every note (`nameView`), for the names the
   // players' screen shows: read once, null when the settings cannot be read.
   // `fallback` is what a note is read with when they cannot: the secret names (frontmatter, no settings needed), and
@@ -674,6 +685,11 @@ function buildIndex(vaultPath, { deps } = {}) {
         for (const [low, abs] of allPictures()) if (low.endsWith(tail)) add(abs);
       }
       return [...out];
+    },
+    // An interactive map page (`plate.html`) by its name, vault-relative, or null.
+    mapPage(name) {
+      const hit = typeof name === 'string' && MAP_PAGE.test(name) ? mapPaged()[name] : null;
+      return hit ? toPosix(path.relative(vaultPath, hit.sourcePath)) : null;
     },
     // The note's portrait picture, vault-relative, or null. A portrait the frontmatter names that no
     // picture the reader sees matches warns `no-portrait` on that note. `field` names another

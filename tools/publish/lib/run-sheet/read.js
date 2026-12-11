@@ -50,6 +50,7 @@ const { SIDES_SET } = require('./record');
 const { isSide } = require('./web/fight-math');
 const { mapsOf } = require('../maps');
 const { mapGroup } = require('./map-group');
+const { parentByField } = require('../place-tree');
 
 const toPosix = (p) => p.split(path.sep).join('/');
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
@@ -671,6 +672,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       gm: e.gm ? e.gm.rel : null,
       overlay: e.overlay,
       pic: { player: picOf(e.player, e.picture.player), gm: picOf(e.gm, e.picture.gm) },
+      // an interactive map's page per half (the GM page opens it at /map/page; the players get none yet)
+      page: { player: e.player ? index.mapPage(e.picture.player) : null, gm: e.gm ? index.mapPage(e.picture.gm) : null },
       show: Boolean(e.player && shown.has(e.player.rel) && !gmHalves.has(e.player.rel)),
     });
     const byPlace = new Map();
@@ -688,9 +691,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const fm = fmOf(rel);
       const pic = portraitOf(rel);
       return { note: rel, title: String(fm.name || '').trim() || stemOf(rel), player: gm ? null : rel, gm: gm ? rel : null, overlay: false,
-        pic: { player: gm ? null : pic, gm: gm ? pic : null }, show: !gm && shown.has(rel) };
+        pic: { player: gm ? null : pic, gm: gm ? pic : null }, page: { player: null, gm: null }, show: !gm && shown.has(rel) };
     }))];
-    const parentOf = (p) => { const t = fmTarget(fmOf(p).parent_location); return t ? index.resolve(t) : null; };
+    // the build's one parent rule (place-tree.js), by the run sheet's link lookup
+    const parentOf = parentByField({ fieldsOf: fmOf, resolve: (t) => index.resolve(t) });
     const out = {};
     const nothing = mapGroup(null, { byPlace, planMaps, parentOf });
     if (nothing.plan.length) out[''] = nothing;

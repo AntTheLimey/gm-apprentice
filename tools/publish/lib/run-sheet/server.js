@@ -1073,6 +1073,26 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     },
     // the GM page's Map mode: outside /players/, so the players' door never passes it
     { method: 'GET', path: '/map/gm', handle: (req, res) => sendMap(res, 'gm') },
+    // an interactive map from the Stage's Maps group (GM only: outside /players/): by its map note and half, never a path the
+    // request names; only a page the model's Maps group lists for that half
+    {
+      method: 'GET',
+      path: '/map/page',
+      handle: (req, res, u) => {
+        const note = u.query.get('note');
+        const half = u.query.get('half') === 'gm' ? 'gm' : 'player';
+        const model = lastModel || loadModel().model;
+        let rel = null;
+        for (const g of Object.values((model && model.mapGroups) || {})) {
+          for (const e of [].concat(g.place, g.plan, g.up)) if (e && e.note === note && e.page) rel = rel || e.page[half] || null;
+        }
+        const real = rel ? mapFileOf(vaultRoot, rel, fs) : null;
+        if (!real) { plain(res, 404, 'Not found'); return; }
+        const data = fs.readFileSync(real);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length, 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP_MAP });
+        res.end(data);
+      },
+    },
     // the GM's map's view, for the players' map to follow while it is up (GM only: outside /api/players/)
     { method: 'POST', path: '/api/map/view', handle: (req, res) => withJson(req, res, (msg) => json(res, 200, { sent: takeMapView(msg && msg.view) })) },
     { method: 'GET', path: '/api/hello', handle: (req, res) => json(res, 200, { app: 'run-sheet', session: label, serverId, pid: process.pid }) },

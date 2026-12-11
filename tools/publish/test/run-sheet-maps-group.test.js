@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { mapGroup } = require('../lib/run-sheet/map-group');
+const { parentByField } = require('../lib/place-tree');
 const { readRunSheet } = require('../lib/run-sheet/read');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
@@ -29,6 +30,14 @@ function mapVault() {
   fs.writeFileSync(path.join(v, 'Documents', 'Marches Map.md'), '---\nname: Marches Map\ntype: document\ndoc_type: map\nmap_of: "[[The Marches]]"\nportrait: gate-place.png\n---\n\nThe border country.\n');
   return v;
 }
+
+describe('the one parent rule', () => {
+  it('reads parent_location as a link through the caller\'s lookup; blank or unknown is none', () => {
+    const fields = { a: { parent_location: '[[B|the b]]' }, b: { parent_location: '' }, c: { parent_location: '[[Nowhere]]' }, d: {} };
+    const parentOf = parentByField({ fieldsOf: (n) => fields[n], resolve: (t) => ({ B: 'b' })[t] || null });
+    assert.deepEqual(['a', 'b', 'c', 'd'].map(parentOf), ['b', null, null, null]);
+  });
+});
 
 describe('the Maps group', () => {
   const e = (note) => ({ note });
