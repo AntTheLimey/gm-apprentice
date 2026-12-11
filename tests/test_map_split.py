@@ -384,6 +384,23 @@ class MapSplitTests(unittest.TestCase):
         self.assertIn("left in place: Documents/Quay map.md is not on the publish list", out)
         self.assertIn("![[quay-map.png]]", (self.vault / "Locations/Harrow Quay.md").read_text())
 
+    def test_an_unreadable_publish_list_keeps_the_shown_embed(self):
+        import vault_check
+        self.with_publish_list()
+
+        class Failed:
+            why = "manifest list timed out"
+        vault_check.publish_list_sets = lambda v: (None, Failed)
+        self.shows = {"_attachments/quay-map.png"}
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                                                   "![[quay-map.png]]\n"))
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("REMOVED", out)
+        self.assertIn("manifest list timed out", out)
+        self.assertIn("![[quay-map.png]]", (self.vault / "Locations/Harrow Quay.md").read_text())
+
     def test_hidden_drafts_are_said(self):
         self.with_publish_list(hides=True)
         self.shows = {"_attachments/quay-map.png"}

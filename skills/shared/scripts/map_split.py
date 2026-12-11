@@ -458,7 +458,20 @@ def split(vault: Path, notes: list[str] | str = "all",
             batch.create(rel, note_text(fields))
             batch.row("WOULD-CREATE", rel, "", f"GM map note ({gm})")
 
-    _plan_publish(vault, batch, publish, hides)
+    if not _plan_publish(vault, batch, publish, hides):
+        # the publish list could not be read: an embed whose map would
+        # need it stays, as the next build may not list the map
+        for note_rel, ps in list(removable.items()):
+            for p in ps:
+                if id(p) in needs_list:
+                    batch.row("WARNING", p.note_rel, f"line {p.lineno}",
+                              f"{p.embed_text} left in place: "
+                              f"{needs_list[id(p)]} may not publish")
+            kept = [p for p in ps if id(p) not in needs_list]
+            if kept:
+                removable[note_rel] = kept
+            else:
+                del removable[note_rel]
     _already_filed_embeds(vault, all_notes, removable, wanted, published,
                           unseen, batch)
 
@@ -541,15 +554,22 @@ def _hides_drafts(vault: Path) -> bool:
 
 
 def _plan_publish(vault: Path, batch: vw.Batch, rels: list[str],
-                  hides: bool) -> None:
+                  hides: bool) -> bool:
     """A players' map whose picture the site already shows must publish
     too: it goes on the publish list (when the vault keeps one), and a
-    WARNING says so when the site hides drafts, as the new note is one."""
+    WARNING says so when the site hides drafts, as the new note is one.
+    False when the publish list could not be read (not the same as a
+    vault with no list): then nothing is put on it."""
     batch.publish = []                                  # type: ignore[attr-defined]
     if not rels:
-        return
+        return True
     from vault_check import publish_list_sets
-    listed, _answer = publish_list_sets(vault)
+    listed, answer = publish_list_sets(vault)
+    if listed is None and answer is not None and answer.why:
+        for rel in rels:
+            batch.row("WARNING", rel, "", "the publish list could not be "
+                      f"read ({answer.why}): add it by hand")
+        return False
     if listed is not None:
         for rel in rels:
             batch.publish.append(rel)                   # type: ignore[attr-defined]
@@ -560,6 +580,7 @@ def _plan_publish(vault: Path, batch: vw.Batch, rels: list[str],
             batch.row("WARNING", rel, "", f"the players already see its "
                       f"picture, but {HIDE_DRAFTS} is on and the note is a "
                       f"DRAFT: set its canon_status so the site shows it")
+    return True
 
 
 def _already_filed_embeds(vault: Path, all_notes: list[Any],
