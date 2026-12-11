@@ -25,8 +25,8 @@ Publish tool 1.72.0.
 
 - The run sheet's Map button opens the campaign map note (a map whose `map_of` is the Campaign Overview); maps can be shown to the players from the Stage.
 - The update pairs each GM map with its player map (`map-player-version`), fills in the place a map shows where it can tell (`map-of`), and hangs every top-level place from the Campaign Overview (`location-root`).
-- The update turns a vault's old run sheet map setting (`vault.run_sheet.map`) into a campaign map note in Documents (`run-sheet-map-to-note`), points it at the map files where they are, adds the players' note to a publish list, and removes the setting.
-- A map's `.html` portrait or embed written as a vault path (like `_meta/tooling/star-map/star-map-player.html`) names that file, wherever it is in the vault; a bare file name is still found in the pictures folder.
+- Your run sheet map keeps working: the update makes it a campaign map note (`run-sheet-map-to-note`).
+- An interactive map can stay where its builder keeps it: name its page by its path in the vault.
 - Maps pair only through `player_version`, no longer by a "(GM)" name. A build stops on a vault not yet updated that
   has a "(GM)" map: run the update.
 
@@ -169,7 +169,7 @@ Publish tool 1.71.1.
 - The Stage panel is the players' screen itself, with your controls on each panel: take one down, or show a picture over everything, from what they actually see.
 - With nothing up, the players' screen shows the campaign's picture behind its name.
 - In a fight, the Stage panel shrinks to a small Preview so the order and the acting panel have the middle; +1 copies a foe's figures (stats and attacks, at full health, with no damage or statuses), and a foe or ally added by mistake can be removed.
-- Map mode: a vault with a campaign map note gets a full-screen Map on the switch. Show the players puts their copy over everything on their screen, following your camera, system and pick; a GM-only place never reaches them.
+- Map mode: a vault that names a map (`vault.run_sheet.map`, the GM's copy and the players' copy) gets a full-screen Map on the switch. Show the players puts their copy over everything on their screen, following your camera, system and pick; a GM-only place never reaches them.
 - Show over everything: every picture on the run sheet (a scene's details, the note on the right, Read, the pictures behind a scene, Find) has a small ⤢ that puts it over everything on the players' screen until you take it down from the live strip; the "⤢ Show to table" button on the note open on the right does the same. A picture the players may not see (a Keeper picture, a withheld person, a disguise's true face) gets a greyed ⤢ that says why. Shown past the grace time, it counts as a handout handed over, a person seen or a place shown.
 
 ### Changed
