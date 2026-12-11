@@ -246,8 +246,11 @@ describe('a map page named by a vault path', () => {
   });
 
   it('a path that climbs out of the vault is refused', async () => {
-    const vault = vaultWith(null);
-    fs.writeFileSync(path.join(path.dirname(vault), 'outside.html'), '<!doctype html><body data-map="outside">x</body>');
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-map-out-'));
+    made.push(parent);
+    const vault = path.join(parent, 'vault');
+    fs.renameSync(vaultWith(null), vault);
+    fs.writeFileSync(path.join(parent, 'outside.html'), '<!doctype html><body data-map="outside">x</body>');
     named(vault, '../outside.html', `${DIR}/gm-map.html`);
     const run = await start(vault);
     assert.strictEqual((await req(run.port, 'GET', pageUrl(NOTE, 'player'))).status, 404);
@@ -371,6 +374,31 @@ describe('Show the players: the players\' route and the mapUp action', () => {
     assert.match((await req(run.port, 'GET', '/players/map')).text, /OTHER/);
     assert.ok(a.map === true && b.map === true && a.mapKey && b.mapKey && a.mapKey !== b.mapKey);
     for (const v of [a, b]) assert.doesNotMatch(JSON.stringify(v), /Star Map|Other Map|\.html/);
+  });
+
+  it('a player page that is a GM page has no Show in the model, so the Stage never says it is up', async () => {
+    const v = vaultWith({ players: false });
+    fs.writeFileSync(path.join(v, PLAYER_NOTE), '---\nname: Star Map\ntype: document\ndoc_type: map\nmap_of: "[[Campaign Overview]]"\nportrait: star-map-gm.html\n---\n\nA map.\n');
+    fs.writeFileSync(path.join(v, GM_NOTE), '---\nname: Star Map (GM)\ntype: document\ndoc_type: map\nplayer_version: "[[Star Map]]"\nportrait: star-map-gm.html\n---\n\nA map.\n');
+    const run = await startDown(v);
+    const model = (await req(run.port, 'GET', '/api/model')).json;
+    const m = (model.model || model).campaignMaps.find((e) => e.note === PLAYER_NOTE);
+    assert.ok(m, 'listed');
+    assert.strictEqual(m.show, false);
+  });
+
+  it('a shown note that changes its page changes the view\'s key', async () => {
+    const vault = vaultWith(BOTH);
+    fs.writeFileSync(path.join(vault, '_attachments', 'other.html'), '<!doctype html><body data-map="other">OTHER</body>');
+    const run = await startDown(vault);
+    await send(run, [{ type: 'mapUp', up: true, note: PLAYER_NOTE }]);
+    const a = (await req(run.port, 'GET', '/api/players/view')).json;
+    const note = path.join(vault, PLAYER_NOTE);
+    fs.writeFileSync(note, fs.readFileSync(note, 'utf8').replace('portrait: star-map.html', 'portrait: other.html'));
+    await req(run.port, 'GET', '/api/model');
+    const b = (await req(run.port, 'GET', '/api/players/view')).json;
+    assert.match((await req(run.port, 'GET', '/players/map')).text, /OTHER/);
+    assert.ok(a.mapKey && b.mapKey && a.mapKey !== b.mapKey, 'the key stayed');
   });
 
   it('the players\' view says map only while it is up and the vault names one', async () => {

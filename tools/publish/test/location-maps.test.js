@@ -343,3 +343,29 @@ test('player site: a path-named page clashing with a same-named file in the pict
     assert.ok(s.warnings.some((w) => /two different files/.test(w) && /_meta\/x\/map\.html/.test(w)), `${pathHalf} by path: the clash was not warned`);
   }
 });
+
+test('player site: two same-named pages in the pictures folder stay refused when one half names its file by path', () => {
+  const files = {
+    '_attachments/gm/map.html': '<!doctype html><title>keeper secret</title>',
+    '_attachments/players/map.html': '<!doctype html><title>players pier</title>',
+    'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: map.html\n'),
+    'Documents/Pier_GM.md': map('player_version: "[[Pier]]"\nkeeper_overlay: false\nportrait: _attachments/gm/map.html\n'),
+  };
+  const s = site({ files });
+  assert.ok(!s.files.some((f) => /images.*map\.html$/.test(f)), 'a map.html was copied');
+  for (const p of s.pages) assert.ok(!/keeper secret/.test(p.html), p.name);
+});
+
+test('player site: a map page named in angle brackets with a space in its path is found', () => {
+  const files = {
+    '_meta/x/My Map.html': '<!doctype html><title>players pier</title>',
+    'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\n', '![map](<_meta/x/My Map.html>)'),
+  };
+  const s = site({ files });
+  assert.ok(s.files.some((f) => /images.*My Map\.html$/.test(f)), 'the page was not copied');
+});
+
+test('player site: a path that opens no file is warned even with no same-named page', () => {
+  const s = site({ files: { 'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: _meta/maps/missing.html\n') } });
+  assert.ok(s.warnings.some((w) => /_meta\/maps\/missing\.html/.test(w) && /opens no file/.test(w)), s.warnings.join('\n'));
+});

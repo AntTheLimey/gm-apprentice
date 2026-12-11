@@ -1629,11 +1629,14 @@ RUN_SHEET_MAP_KEYS = ("players", "gm", "label")
 _FILE_NAME_BAD_RE = re.compile(r'[\\/:*?"<>|#^\[\]]')
 
 
-def _written_text(vault: Path, key: str) -> str | None:
+def _written_text(vault: Path, key: str) -> tuple[bool, str | None]:
+    """Whether the file writes the key, and its text (None when blank)."""
     value, origin = settings_written(vault, f"{RUN_SHEET_MAP}.{key}")
-    if origin != "file" or not isinstance(value, str) or not value.strip():
-        return None
-    return value.strip()
+    if origin != "file":
+        return False, None
+    if not isinstance(value, str) or not value.strip():
+        return True, None
+    return True, value.strip()
 
 
 def _documents_folder(notes: list) -> str:
@@ -1673,13 +1676,15 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
     written."""
     name = "run-sheet-map-to-note"
     try:
-        written = {k: _written_text(vault, k) for k in RUN_SHEET_MAP_KEYS}
+        read = {k: _written_text(vault, k) for k in RUN_SHEET_MAP_KEYS}
     except SettingsUnavailable as e:
         return [Item(name, PERSON,
                      [f"(vault)\tcould not read {RUN_SHEET_MAP}, so the old "
                       f"run sheet map was not looked at: {e}"])]
-    if not any(written.values()):
+    present = [k for k in RUN_SHEET_MAP_KEYS if read[k][0]]
+    if not present:
         return []
+    written = {k: read[k][1] for k in RUN_SHEET_MAP_KEYS}
     players, gm = written["players"], written["gm"]
     label = _FILE_NAME_BAD_RE.sub(" ", written["label"] or "Map").strip() \
         or "Map"
@@ -1691,8 +1696,7 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
 
     def unset(done: list[str] | None = None) -> str:
         try:
-            settings_unset(vault, [f"{RUN_SHEET_MAP}.{k}"
-                                   for k in RUN_SHEET_MAP_KEYS if written[k]])
+            settings_unset(vault, [f"{RUN_SHEET_MAP}.{k}" for k in present])
         except SettingsUnavailable as e:
             made = "; ".join(done or []) or "nothing was changed"
             raise StepFailed(f"{made}; but {RUN_SHEET_MAP} could not be "
@@ -1761,14 +1765,24 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
         # an earlier run's notes are kept as they are
         wanted = {rel: f for rel, f in wanted.items()
                   if rel not in have.values()}
-        for rel in wanted:
+        # each note is written whole in one go, so a failed write leaves
+        # no half-made note for the next run to stumble on
+        for rel, fields in wanted.items():
             target = vault / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(
-                target, "---\ntype: document\ndoc_type: map\n---\n\n")
-            done.append(f"created {rel}")
-        done += _set_lines(vault, wanted)
-        listed, _answer = publish_list_sets(vault)
+                target, "---\ntype: document\ndoc_type: map\n"
+                + "".join(f"{k}: {val}\n" for k, val in fields)
+                + "---\n\n")
+            done.append(f"created {rel} ("
+                        + ", ".join(f"{k}: {val}" for k, val in fields) + ")")
+        listed, list_answer = publish_list_sets(vault)
+        if listed is None and list_answer.why:
+            made = "; ".join(done) or "the map notes were already there"
+            raise StepFailed(
+                f"{made}; but the publish list could not be read "
+                f"({list_answer.why}), so {RUN_SHEET_MAP} was kept: run the "
+                f"update again")
         if listed is not None and player_rel not in listed.get(
                 "publishing", set()):
             answer: ToolAnswer = ask_publish_tool(

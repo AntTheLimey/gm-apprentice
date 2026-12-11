@@ -71,6 +71,11 @@
       const fresh = f.cloneNode(false);
       fresh.addEventListener('load', displayOnly);
       f.replaceWith(fresh);
+      // the last map's view belongs to its frame: the new map waits for the GM's own view of it
+      goal = null;
+      clearTimeout(mapWait);
+      snap = true;
+      pickSeen = '';
     }
     if (mapBox && up && v.mapKey) mapBox.dataset.key = v.mapKey;
     if (mapBox && up && mapBox.hidden) {

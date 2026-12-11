@@ -6,13 +6,13 @@
 // file name, never over one already there; keeper-pictures and the leak rules read names, so they hold it as before.
 const fs = require('node:fs');
 const path = require('node:path');
-const { MAP_PAGE } = require('./scanner');
+const { MAP_PAGE, CLASHED } = require('./scanner');
 const { refTarget } = require('./wikilink');
 const { canonicalNfc, nfcLookupTable } = require('./unicode');
 
 const EXTERNAL = /^[a-z][a-z0-9+.-]*:/i;
 const EMBED = /!?\[\[([^\]|#^]+)(?:[#^][^\]|]*)?(?:\|[^\]]*)?\]\]/g;
-const MD_LINK = /!?\[[^\]]*\]\(\s*<?([^)>\s]+)>?[^)]*\)/g;
+const MD_LINK = /!?\[[^\]]*\]\(\s*(<[^>]+>|[^)\s]+)[^)]*\)/g;
 
 // The `.html` names a map note writes with a folder: its portrait entries, and its embeds and links.
 function pathNamesOf(note) {
@@ -22,7 +22,10 @@ function pathNamesOf(note) {
   for (const p of Array.isArray(portrait) ? portrait : [portrait]) if (typeof p === 'string') out.push(refTarget(p));
   const text = String(note.markdown || '');
   for (const m of text.matchAll(EMBED)) out.push(m[1]);
-  for (const m of text.matchAll(MD_LINK)) { try { out.push(decodeURIComponent(m[1])); } catch { out.push(m[1]); } }
+  for (const m of text.matchAll(MD_LINK)) {
+    const dest = m[1].replace(/^<|>$/g, '');
+    try { out.push(decodeURIComponent(dest)); } catch { out.push(dest); }
+  }
   return out.map((s) => String(s || '').trim().replace(/\\/g, '/').replace(/^<|>$/g, '').replace(/[?#].*$/, ''))
     .filter((s) => s.includes('/') && MAP_PAGE.test(s) && !EXTERNAL.test(s) && !s.includes('\0'));
 }
@@ -62,13 +65,15 @@ function withPathNamedPages(table, vaultPath, notes, { keepClashes = false } = {
   if (!claims.size && !broken.size) return table;
   const out = Object.assign(Object.create(null), table);
   for (const [name, written] of broken) {
-    if (!(name in out) && !claims.has(name)) continue;
     if (keepClashes) continue;
+    console.warn(`map pages: "${written}" opens no file in the vault, so no map shows "${name}": fix the path`);
     delete out[name];
     claims.delete(name);
-    console.warn(`map pages: "${written}" opens no file in the vault, so no map shows "${name}": fix the path`);
   }
+  // A name the pictures folder already refused (two files share it) stays refused: a path to one of them never restores it.
+  const refused = (table && CLASHED.get(table)) || new Set();
   for (const [name, files] of claims) {
+    if (refused.has(name) && !keepClashes) { delete out[name]; continue; }
     const held = name in out ? real(out[name].sourcePath) : null;
     if (held && !files.has(held)) files.set(held, out[name].relPath);
     if (files.size > 1 && keepClashes) {

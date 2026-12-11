@@ -340,6 +340,9 @@ function buildLinkMap(pages) {
 const MAP_PAGE = /\.html?$/i;
 
 // `keepClashes` (the leak gate): a map page name two files share keeps both, as `all` on its entry, rather than none.
+// scanAttachments' tables -> the map page names two files in the pictures folder share (refused).
+const CLASHED = new WeakMap();
+
 function scanAttachments(config, deps, kinds, { keepClashes = false } = {}) {
   const rd = readerFrom(deps);
   const { vaultPath, attachmentsDir, excludeDirs } = config;
@@ -407,7 +410,10 @@ function scanAttachments(config, deps, kinds, { keepClashes = false } = {}) {
     console.warn(`scanner: two map pages are named "${key}", so no map shows either: give each its own file name`);
     if (!keepClashes) delete map[key];
   }
-  return nfcLookupTable(map);
+  const table = nfcLookupTable(map);
+  // The refused names, so a page a map names by path never brings a clashed name back (map-pages.js).
+  if (clashed.size) CLASHED.set(table, clashed);
+  return table;
 }
 
 // The entries of a scanAttachments table whose real file is inside the vault: a link that leads out of the vault names a
@@ -423,7 +429,9 @@ function insideVault(table, config) {
     if (root && file && file.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) kept[key] = e;
     else console.warn(`scanner: "${e.relPath}" leads outside the vault, so it is not copied`);
   }
-  return nfcLookupTable(kept);
+  const out = nfcLookupTable(kept);
+  if (CLASHED.has(table)) CLASHED.set(out, CLASHED.get(table));
+  return out;
 }
 
 // A PC's story is the note beside it named `<PC stem>_Story.md` (and typed
@@ -550,4 +558,4 @@ function scanAllNotes(vaultPath, deps) {
   return out;
 }
 
-module.exports = { MAP_PAGE, insideVault, displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };
+module.exports = { CLASHED, MAP_PAGE, insideVault, displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };
