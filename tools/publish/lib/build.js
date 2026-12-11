@@ -1713,7 +1713,7 @@ function buildSite(options) {
   const noteExists = (name) => { const names = HIDDEN_NAMES.get(linkMap); const folded = (n) => foldName(canonicalNfc(n)); return names.has(folded(name)) || names.has(folded(path.posix.basename(name))); };
   publishConfig._hiddenNote = (name) => !linkMap[name] && !pageFor(name) && noteExists(name);
   publishConfig._connections = publishConfig.connections === 'off' ? null
-    : buildConnections({ pages, linkMap, backlinks, hubPairs: hubWrapUps, imageMap, extras: connectionExtras, pageFor, noteExists });
+    : buildConnections({ pages, linkMap, backlinks, hubPairs: hubWrapUps, imageMap, extras: connectionExtras, pageFor, noteExists, isOverviewRef: publishConfig._isOverviewRef });
   // The lists a session or chapter page gathers (who appeared, what happened, which sessions
   // a chapter holds). `for(page)` reads `connectionExtras` lazily, so filling it after the
   // index is built is sound; nothing asks for a model until a page renders.
@@ -2445,7 +2445,7 @@ function buildSite(options) {
     if (publishConfig.link_previews !== 'off') {
       const { cardFor } = require('./previews');
       const { usesCocFolio } = require('./templates/pc');
-      card = cardFor(shownPage, { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap, isOverviewRef: publishConfig._isOverviewRef });
+      card = cardFor(shownPage, { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
     }
     const { subtitleOf } = require('./search-index');
     // The Connections the page prints, as its own island holds them: the same data, so a tie to a name with no
@@ -2653,7 +2653,7 @@ function buildSite(options) {
     const { buildPreviews, onlyBuiltPages } = require('./previews');
     const { usesCocFolio } = require('./templates/pc');
     // A chapter note folded into its chapter page has no card: players never read the note.
-    const cards = buildPreviews(pages.filter((p) => !isFoldedChapterNote(p)), { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap, isOverviewRef: publishConfig._isOverviewRef });
+    const cards = buildPreviews(pages.filter((p) => !isFoldedChapterNote(p)), { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
     // A chapter wrap-up folded into its chapter page is that chapter's card: it says Chapter, not Session.
     for (const p of pages) if (isFolded(p) && p.foldedInto.kind === 'chapter' && cards[p.outputPath]) cards[p.outputPath].k = 'Chapter';
     // The cards are read for withheld names in their own right, whatever the pages print (and

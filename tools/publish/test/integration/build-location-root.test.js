@@ -52,12 +52,16 @@ describe('places rooted at an Overview the site does not publish', () => {
   });
   after(() => s.cleanup());
 
-  // The Overview has no page here: the crumb stays, worded by the link and never by the unpublished `campaign:`, and
-  // links to the home page (never to a page that is not there).
-  it('the campaign crumb links to the home page and never names the unpublished campaign', () => {
+  // The Overview has no page on the player site: there is no campaign crumb (Home already is the campaign), and the
+  // unpublished `campaign:` is never named. The GM site shows the campaign, linked to the Overview's page.
+  it('the player crumb has no campaign step and names no unpublished campaign', () => {
     const html = s.player.read('locations', 'calcutta.html');
-    assert.match(crumbsOf(html), /<a href="\.\.\/index\.html">Campaign Overview<\/a><span class="sep">&rsaquo;<\/span>Calcutta$/);
-    assert.doesNotMatch(html, /campaign-overview\.html|Canticle/);
+    assert.match(crumbsOf(html), /<a href="\.\.\/index\.html">Home<\/a><span class="sep">&rsaquo;<\/span><a href="index\.html">Locations<\/a><span class="sep">&rsaquo;<\/span>Calcutta$/);
+    assert.doesNotMatch(html, /campaign-overview\.html|Canticle|Campaign Overview/);
+  });
+  it('the GM site keeps the campaign crumb, linked to the Overview page', () => {
+    const html = s.gm.read('locations', 'calcutta.html');
+    assert.match(crumbsOf(html), /<a href="\.\.\/campaign-overview\.html">Canticle<\/a><span class="sep">&rsaquo;<\/span>Calcutta$/);
   });
 });
 

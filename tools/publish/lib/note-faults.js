@@ -1071,6 +1071,9 @@ function startNoteAudit(input) {
         const keptByFlag = record.why === 'WITHHELD';
         const settled = keptByFlag || !!(listed && listed.section === 'excluded' && reason && STAYS_HIDDEN.test(reason));
         const type = typeOfNote(record, readFile, input.vaultPath);
+        // The campaign Overview is normally unpublished, and every top-level place names it as its parent (1.14.0): a link
+        // to it is never a "no page" fault (the player site shows no crumb for it). A withheld Overview stays a fault.
+        if (String(type || '').trim().toLowerCase() === 'campaign_overview' && !isWithheld(record.frontmatter)) continue;
         const kind = kindOfType(type);
         // A note whose own page prints the name, and a note an index or listing page prints
         // it from, are both pages that name it; the second kind is said apart.

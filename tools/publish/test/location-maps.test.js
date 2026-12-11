@@ -130,11 +130,11 @@ test('player site: an unpublished Overview\'s world map shows on the home page, 
   for (const p of s.pages) assert.ok(!/data-gm-layer|-secret/.test(p.html), p.name);
 });
 
-test('the campaign crumb of a top place links to the home page when the Overview has no page', () => {
+test('a top place has no campaign crumb when the Overview has no page', () => {
   const html = site().page('locations/harbour.html');
   const crumbs = html.slice(html.indexOf('breadcrumb'));
-  // the unpublished Overview's `campaign:` is never read: the crumb is the link's own words
-  assert.match(crumbs, /<a href="\.\.\/index\.html">Overview<\/a>/);
+  // Home already is the campaign: no campaign step, and the unpublished `campaign:` is never read
+  assert.doesNotMatch(crumbs.slice(0, crumbs.indexOf('</nav>')), /Overview|Salt Road/);
   assert.doesNotMatch(html, /Salt Road/);
 });
 

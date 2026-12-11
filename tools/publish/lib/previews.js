@@ -67,15 +67,12 @@ function rowsFor(page, ctx) {
   });
 }
 
-// The parent a location's card names, as the page does: the link's own words when the site has the parent's page or the
-// parent is the Overview (which the player site may have no page for, and whose `campaign:` is never read here); else
-// nothing. A parent the site shows no page for is a place players are not told of, so its name is on no card (the page
-// drops that breadcrumb the same way).
+// The parent a location's card names, as the page does: the link's own words when the site has the parent's page; else
+// nothing. A parent the site shows no page for (an unpublished place, or an Overview with no page) is on no card: the
+// page drops that breadcrumb the same way.
 function publishedParentName(raw, ctx) {
   const ref = referenceOf(raw);
-  if (!ref || !ref.target) return '';
-  if (ctx.linkMap[ref.target]) return ref.label;
-  return ctx.isOverviewRef && ctx.isOverviewRef(raw) ? ref.label : '';
+  return ref && ref.target && ctx.linkMap[ref.target] ? ref.label : '';
 }
 
 function factsFor(page, ctx) {

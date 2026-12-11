@@ -227,3 +227,28 @@ test('the player Gazetteer heading is the site title, never the unpublished Over
   for (const f of s.htmls) assert.doesNotMatch(f.text, /Zanzibar Quill/, f.name);
   assert.match(html, /<h2><a href="\.\.\/index\.html">Coast Atlas<\/a><\/h2>/);
 });
+
+test('a link to an unpublished Overview (a parent, or in prose) is never a "named on published pages but no page" warning', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-warn-'));
+  const vault = path.join(root, 'vault');
+  const all = {
+    '_Campaign/Campaign_Overview.md': '---\ntype: campaign_overview\ncampaign: Salt Road\npublish: false\n---\n\nA coast.\n',
+    'Locations/Harbour.md': '---\ntype: location\nparent_location: "[[Campaign_Overview]]"\n---\n\nA harbour.\n',
+    'Locations/Quay.md': '---\ntype: location\nparent_location: "[[Campaign_Overview]]"\n---\n\nA quay, in the [[Campaign_Overview]].\n',
+  };
+  for (const [rel, text] of Object.entries(all)) {
+    fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+    fs.writeFileSync(path.join(vault, rel), text);
+  }
+  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Locations: 'locations' }, features: { connections: 'tree' } } });
+  const configPath = path.join(root, 'vault.config.json');
+  fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
+  const lines = [];
+  const saved = { log: console.log, warn: console.warn };
+  console.log = (m) => lines.push(String(m)); console.warn = (m) => lines.push(String(m));
+  try { build({ configPath }); } finally { Object.assign(console, saved); }
+  assert.ok(lines.length > 0);
+  const h = fs.readFileSync(path.join(root, 'docs', 'locations', 'harbour.html'), 'utf8');
+  assert.ok(!h.includes('Campaign Overview'));
+  assert.ok(!lines.some((l) => /named on published pages but|no page, so the name prints/.test(l)), lines.filter((l) => /WARNING/.test(l)).join('\n'));
+});

@@ -34,14 +34,13 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
   const isOverviewRef = publishConfig && publishConfig._isOverviewRef;
   const parentIsOverview = parentPage ? String(parentFm.type || '').trim().toLowerCase() === 'campaign_overview'
     : Boolean(parent && isOverviewRef && isOverviewRef(fm.parent_location));
-  const crumbs = generateBreadcrumbs(page.outputPath, parent ? {
+  // An Overview with no page on this site has no crumb: the home page already is the campaign.
+  const crumbs = generateBreadcrumbs(page.outputPath, parent && !(parentIsOverview && !parentPage) ? {
     page,
     parentLocation: campaignName || plainRefValue(fm.parent_location),
     // Breadcrumb hrefs are relative to the current page; linkMap holds the root-relative
     // output path, so make it relative or it resolves under the current dir and 404s.
-    // The Overview has no page on the player site: its crumb is the home page, which shows the campaign.
-    parentLocationHref: parentTarget ? encodeHref(relativeHref(page.outputPath, parentTarget))
-      : (parentIsOverview ? encodeHref(relativeHref(page.outputPath, 'index.html')) : null),
+    parentLocationHref: parentTarget ? encodeHref(relativeHref(page.outputPath, parentTarget)) : null,
   } : { page });
   const breadcrumbsHtml = renderBreadcrumbs(crumbs);
 

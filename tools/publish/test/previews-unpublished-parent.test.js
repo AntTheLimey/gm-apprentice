@@ -43,15 +43,15 @@ function previews(gm = false) {
 }
 const partOf = (card) => ((card.f || []).find(([l]) => l === 'Part of') || [])[1];
 
-test('player cards never name an unpublished place; a published parent and the Overview link words still show', () => {
+test('player cards never name an unpublished place; a published parent and a published parent still shows', () => {
   const cards = previews();
   assert.equal(partOf(cards['locations/fort-gate.html']), undefined);
   assert.equal(partOf(cards['locations/keep-yard.html']), undefined);
   assert.equal(partOf(cards['locations/inn.html']), 'Harbour');
-  assert.equal(partOf(cards['locations/harbour.html']), 'Overview');
+  assert.equal(partOf(cards['locations/harbour.html']), undefined);
   // a path-form link to a published parent shows, as the page's crumb resolves it
   assert.ok(partOf(cards['locations/dock.html']), 'a path-form parent link lost its row');
-  // the unpublished Overview's `campaign:` is never read; only the link's own words show
+  // the unpublished Overview's `campaign:` is never read; nothing shows (an Overview with no page has no row)
   assert.doesNotMatch(JSON.stringify(cards), /Hidden Fort|Old Keep|Salt Road/);
 });
 
