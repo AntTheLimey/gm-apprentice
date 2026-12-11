@@ -37,26 +37,30 @@ function overviewChildren(overview, pages, parentOf) {
 //   <figure class="map-card" data-map-src="player picture" [data-map-interactive="true"]
 //           [data-gm-layer="GM picture" data-gm-kind="twin|overlay"]>   (the GM attributes: GM build only)
 // A GM-only map (no player half) is the GM build's alone; its one picture is data-map-src, and it is marked GM only.
+const PAGE = /\.html?$/i;
 function mapsSectionHtml(entries, { page, imageMap, useImage }) {
   if (!entries || !entries.length) return '';
   const dir = page.outputPath.substring(0, page.outputPath.lastIndexOf('/'));
   const urlOf = (name, files) => {
     const entry = name ? (files && files[name]) || (imageMap && imageMap[name]) || null : null;
     if (!entry) return null;
-    if (useImage) useImage(name);
+    if (useImage && !PAGE.test(name)) useImage(name);
     return encodeImageUrl(relativePath(dir, 'images/' + entry.relPath));
   };
   const cards = entries.map((e) => {
     const gmOnly = !e.player;
     const main = urlOf(gmOnly ? e.picture.gm : e.picture.player, e.files);
-    const layer = !gmOnly && e.gm ? urlOf(e.picture.gm, e.files) : null;
+    // The GM layer rides a card only when both halves are one kind: two pictures, or two pages (an interactive map's
+    // layer is the GM half's page, swapped in; there is no overlaying a page). A mixed pair shows the player half alone.
+    const layerFits = e.interactive === PAGE.test(e.picture.gm || '');
+    const layer = !gmOnly && e.gm && layerFits ? urlOf(e.picture.gm, e.files) : null;
     const attrs = [
       main ? `data-map-src="${escapeHtml(main)}"` : '',
       e.interactive ? 'data-map-interactive="true"' : '',
-      layer ? `data-gm-layer="${escapeHtml(layer)}" data-gm-kind="${e.overlay ? 'overlay' : 'twin'}"` : '',
+      layer ? `data-gm-layer="${escapeHtml(layer)}" data-gm-kind="${e.overlay && !e.interactive ? 'overlay' : 'twin'}"` : '',
     ].filter(Boolean).join(' ');
     const thumb = main && !e.interactive ? `<img src="${escapeHtml(main)}" alt="${escapeHtml(e.title)}" loading="lazy">` : '';
-    const open = main && e.interactive ? `<a class="map-open" href="${escapeHtml(main)}">Open</a>` : '';
+    const open = main && e.interactive ? `<a class="map-open" href="${escapeHtml(main)}" rel="noopener">Open</a>` : '';
     const tag = gmOnly ? ' <span class="map-gm-only">GM only</span>' : '';
     return `<figure class="map-card"${attrs ? ' ' + attrs : ''}>
   ${thumb}${open}

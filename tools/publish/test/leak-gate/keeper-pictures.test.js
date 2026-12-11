@@ -72,7 +72,7 @@ describe('leak gate: Keeper pictures (#996)', () => {
     ...extra,
   });
 
-  it('a GM half\'s interactive page is never copied to the player site, and the player half\'s is', () => within((s) => {
+  it('regression guard: a GM half\'s interactive page is never copied to the player site, and the player half\'s is', () => within((s) => {
     const dir = path.join(s.outputDir, 'images', 'locations');
     assert.ok(fs.existsSync(path.join(dir, 'compound-player.html')), 'the player half\'s page ships');
     assert.ok(!fs.existsSync(path.join(dir, 'compound-gm.html')), 'the GM half\'s page does not');

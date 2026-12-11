@@ -98,23 +98,55 @@ describe('Maps open full screen in a browser', { skip: browserSkip() }, () => {
     });
   });
 
-  it('an interactive map opens in a sandboxed frame that runs its scripts and nothing of the site\'s', async () => {
-    for (const site of [s.player, s.gm]) {
+  it('an interactive map opens in a sandboxed frame; the GM site\'s toggle swaps the GM half\'s page in, the player site has none', async () => {
+    for (const [name, site] of [['player', s.player], ['gm', s.gm]]) {
       await withPage({ width: 1280, height: 800 }, async (page) => {
         await page.goto(url(path.join(site.dir, 'locations', 'star.html')));
         await page.waitFor(`document.readyState === 'complete' && Boolean(document.querySelector('.map-card .map-open'))`, 10000);
+        assert.equal(await page.evaluate(`document.querySelector('.map-open').getAttribute('rel')`), 'noopener');
+        assert.match(await page.evaluate(`document.querySelector('.map-open').getAttribute('href')`), /star-player\.html$/, 'the Open link points at the player page');
         await page.evaluate(`window.__said = []; addEventListener('message', (e) => window.__said.push(String(e.data)));`);
         await page.click('.map-card .map-open');
         await page.waitFor(`Boolean(document.querySelector('.lightbox-overlay iframe'))`, 5000);
         const f = await page.evaluate(`({ sandbox: document.querySelector('.lightbox-overlay iframe').getAttribute('sandbox'), src: document.querySelector('.lightbox-overlay iframe').getAttribute('src'), img: ${rectOf('.lightbox-map > img')}.shown })`);
         assert.equal(f.sandbox, 'allow-scripts');
-        assert.match(f.src, /star-player\.html$/, 'the player half\'s page opens, on either site');
+        assert.match(f.src, /star-player\.html$/, 'the player half\'s page opens first');
         assert.equal(f.img, false);
         await page.waitFor(`window.__said.includes('ran:player')`, 5000);
+        const toggles = await page.evaluate(`document.querySelectorAll('.lightbox-gm-toggle').length`);
+        if (name === 'player') assert.equal(toggles, 0, 'no toggle on the player site');
+        else {
+          assert.equal(toggles, 1);
+          await page.click('.lightbox-gm-toggle');
+          await page.waitFor(`window.__said.includes('ran:gm')`, 5000);
+          assert.match(await page.evaluate(`document.querySelector('.lightbox-overlay iframe').getAttribute('src')`), /star-gm-secret\.html$/);
+          await page.click('.lightbox-gm-toggle');
+          assert.match(await page.evaluate(`document.querySelector('.lightbox-overlay iframe').getAttribute('src')`), /star-player\.html$/, 'toggled off, the player page is back');
+        }
         await page.key('Escape');
         await page.waitFor(`!document.querySelector('.lightbox-overlay iframe')`, 3000);
       });
     }
+  });
+
+  it('a map card is reached by keyboard: Tab focuses it, Enter or Space opens it, Escape closes and gives focus back', async () => {
+    await withPage({ width: 1280, height: 800 }, async (page) => {
+      await page.goto(url(path.join(s.player.dir, 'locations', 'inn.html')));
+      await page.waitFor(`document.readyState === 'complete' && Boolean(document.querySelector('.map-card'))`, 10000);
+      for (const key of ['Enter', ' ']) {
+        let focused = false;
+        for (let i = 0; i < 60 && !focused; i++) {
+          await page.key('Tab');
+          focused = await page.evaluate(`document.activeElement === document.querySelector('.map-card')`);
+        }
+        assert.ok(focused, 'Tab reaches the card');
+        await page.key(key);
+        await page.waitFor(`document.querySelector('.lightbox-overlay').classList.contains('open')`, 3000);
+        await page.key('Escape');
+        await page.waitFor(`!document.querySelector('.lightbox-overlay').classList.contains('open')`, 3000);
+        assert.ok(await page.evaluate(`document.activeElement === document.querySelector('.map-card')`), 'focus returns to the card');
+      }
+    });
   });
 
   it('player site: no toggle, no GM picture or page anywhere, and only the player half\'s page is copied', () => {
@@ -126,5 +158,25 @@ describe('Maps open full screen in a browser', { skip: browserSkip() }, () => {
       assert.ok(!/data-gm-|gm-secret|lightbox-gm-toggle|layer-secret/.test(html), f);
     }
     assert.ok(s.gm.files().some((f) => /star-gm-secret\.html$/.test(f)), 'the GM site, which lays the GM layer on, has the GM half\'s page');
+  });
+});
+
+describe('A map pair of mixed kinds (a page and a picture)', () => {
+  it('shows the player half alone: no GM layer on the card, and the Open link names the player page', () => {
+    const b = buildBoth({
+      'Locations/Star.md': '---\ntype: location\n---\n\nA star.\n',
+      'Documents/Star_Map.md': map('name: Star map\nmap_of: "[[Star]]"\nportrait: star-player.html\n'),
+      'Documents/Star_Map_GM.md': map('player_version: "[[Star_Map]]"\nportrait: star-gm.png\npublish: false\n'),
+      '_attachments/star-player.html': PAGE_TEXT('player'),
+      '_attachments/star-gm.png': makePng(8, 8),
+    });
+    try {
+      for (const site of [b.player, b.gm]) {
+        const html = site.read('locations', 'star.html');
+        assert.match(html, /data-map-interactive="true"/);
+        assert.ok(!/data-gm-layer/.test(html), 'a page cannot take a picture as its layer');
+        assert.match(html, /class="map-open" href="[^"]*star-player\.html" rel="noopener"/);
+      }
+    } finally { b.cleanup(); }
   });
 });

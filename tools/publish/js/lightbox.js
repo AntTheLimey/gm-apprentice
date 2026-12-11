@@ -38,12 +38,12 @@
     if (toggle) { toggle.remove(); toggle = null; }
     if (frame) { frame.remove(); frame = null; }
     resetView();
+    if (opener) { opener.focus(); opener = null; }
   }
 
   // The GM layer (the GM site only: the card carries data-gm-layer only there) lies over the map at the map's own size,
   // or, for a twin, takes its place at that size.
-  function addToggle(kind, src) {
-    layer.src = src;
+  function addToggle(onChange) {
     toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'lightbox-gm-toggle';
@@ -53,13 +53,21 @@
       e.stopPropagation();
       var on = toggle.getAttribute('aria-pressed') !== 'true';
       toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
-      layer.hidden = !on;
-      img.style.visibility = on && kind === 'twin' ? 'hidden' : '';
+      onChange(on);
     });
     overlay.appendChild(toggle);
   }
+  function addPictureToggle(kind, src) {
+    layer.src = src;
+    addToggle(function(on) {
+      layer.hidden = !on;
+      img.style.visibility = on && kind === 'twin' ? 'hidden' : '';
+    });
+  }
 
+  var opener = null;
   function openMap(card) {
+    opener = card;
     var src = card.getAttribute('data-map-src');
     var title = (card.querySelector('figcaption') || {}).textContent || '';
     resetView();
@@ -73,15 +81,19 @@
       frame.src = src;
       overlay.appendChild(frame);
       overlay.classList.add('lightbox-is-page');
+      // The GM layer of an interactive map is the GM half's page: the toggle swaps the frame between the two pages.
+      var gmPage = card.getAttribute('data-gm-layer');
+      if (gmPage) addToggle(function(on) { frame.src = on ? gmPage : src; });
     } else {
       img.src = src;
       img.alt = title.trim();
       overlay.classList.add('lightbox-is-map');
       var gm = card.getAttribute('data-gm-layer');
-      if (gm) addToggle(card.getAttribute('data-gm-kind') === 'overlay' ? 'overlay' : 'twin', gm);
+      if (gm) addPictureToggle(card.getAttribute('data-gm-kind') === 'overlay' ? 'overlay' : 'twin', gm);
     }
     overlay.classList.add('open');
     document.body.style.overflow = 'hidden';
+    closeBtn.focus();
   }
 
   overlay.addEventListener('wheel', function(e) {
@@ -139,7 +151,18 @@
     e.preventDefault();
     openMap(card);
   });
-  document.querySelectorAll('.map-card[data-map-src]').forEach(function(card) { card.style.cursor = 'pointer'; });
+  // By keyboard too: a picture card takes focus and Enter or Space opens it (an interactive card has its Open link).
+  document.querySelectorAll('.map-card[data-map-src]').forEach(function(card) {
+    card.style.cursor = 'pointer';
+    if (card.getAttribute('data-map-interactive') === 'true') return;
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.addEventListener('keydown', function(e) {
+      if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      openMap(card);
+    });
+  });
 
   document.querySelectorAll('.content img:not(.story-figure img):not(.map-card img), .hero-banner-img, .hero-cinematic-img').forEach(function(el) {
     el.style.cursor = 'pointer';
