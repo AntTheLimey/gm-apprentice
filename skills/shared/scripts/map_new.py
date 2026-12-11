@@ -32,8 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import vault_write as vw  # noqa: E402
 import vaultlib as vl  # noqa: E402
 from ingest_images import slugify  # noqa: E402
-from migrate_vault import (_FILE_NAME_BAD_RE, _documents_folder,  # noqa: E402
-                           _link_for, _notes)
+from maplib import (FILE_NAME_BAD_RE, documents_folder,  # noqa: E402
+                    link_for, vault_notes)
 
 PICTURE_DIR = "_attachments/documents"
 RASTER = {".png", ".jpg", ".jpeg", ".webp"}
@@ -123,7 +123,7 @@ def _filed(batch: MapBatch, src: Path, stem: str) -> str:
         n += 1
 
 
-def _note(fields: list[tuple[str, str]]) -> str:
+def note_text(fields: list[tuple[str, str]]) -> str:
     lines = ["---"]
     lines += [f"{k}: {v}" for k, v in fields]
     lines += ["relationships: []", "---", ""]
@@ -140,12 +140,12 @@ def plan_map(vault: Path, of: str, player: Path | None, gm: Path | None,
                             "one: give --gm and --player")
     batch = MapBatch(vault)
     place_rel = batch.note_named(of, PLACE_TYPES, "--of")
-    notes = _notes(vault)
+    notes = vault_notes(vault)
     place = next(n for n in notes if n.rel == place_rel)
     if vl.entity_type(place.fm) not in PLACE_TYPES:
         raise vw.WriteError(f"--of: {place_rel} is not a Location or the "
                             f"Campaign Overview")
-    place_link = _link_for(place, notes)
+    place_link = link_for(place, notes)
     if player is not None:
         player = _picture(player, "--player")
     if gm is not None:
@@ -161,10 +161,10 @@ def plan_map(vault: Path, of: str, player: Path | None, gm: Path | None,
                 f"--overlay: the overlay is {gs[0]}x{gs[1]} but the "
                 f"players' map is {ps[0]}x{ps[1]}; an overlay must be the "
                 f"same size")
-    base = _FILE_NAME_BAD_RE.sub(" ", name or f"{place.name} Map").strip()
+    base = FILE_NAME_BAD_RE.sub(" ", name or f"{place.name} Map").strip()
     if not base:
         raise vw.WriteError("--name: not a usable name")
-    folder = _documents_folder(notes)
+    folder = documents_folder(notes)
     taken = {n.stem.casefold() for n in notes}
     halves: list[tuple[str, list[tuple[str, str]]]] = []
     stems = [base] if player else []
@@ -191,7 +191,7 @@ def plan_map(vault: Path, of: str, player: Path | None, gm: Path | None,
                    ("map_of", place_link), ("portrait", vl.yaml_scalar(pic))]
         halves.append((f"{folder}{base} (GM).md", fields))
     for rel, fields in halves:
-        batch.create(rel, _note(fields))
+        batch.create(rel, note_text(fields))
         batch.row("WOULD-CREATE", rel, "", "map note")
     return batch
 

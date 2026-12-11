@@ -47,8 +47,6 @@ PUBLISHED when written). It previews unless --write is given. Exit 2 on a refusa
 from __future__ import annotations
 
 import argparse
-import os
-import posixpath
 import re
 import sys
 from dataclasses import dataclass, field
@@ -58,14 +56,13 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import vault_write as vw  # noqa: E402
 import vaultlib as vl  # noqa: E402
-from map_new import _note, image_size  # noqa: E402
-from migrate_vault import (_FILE_NAME_BAD_RE, _documents_folder,  # noqa: E402
-                           _is_map, _link_for, _notes)
-from migrate_vault import _resolve as _resolve_note  # noqa: E402
+from map_new import image_size, note_text  # noqa: E402
+from maplib import (FILE_NAME_BAD_RE, MD_EMBED_RE,  # noqa: E402
+                    PLATE_EXTS, documents_folder, is_map, link_for,
+                    picture_target, resolve_note_link, resolve_picture,
+                    vault_pictures, vault_notes)
 
-PLATE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
 EMBED_RE = re.compile(r"!\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]*))?\]\]")
-MD_EMBED_RE = re.compile(r"!\[([^\]\n]*)\]\(([^)\n]+)\)")
 # Whole words only ("Mapalo", "planet", "flowchart", "faceplates" are not
 # maps); "floor" alone is a storey or a ballroom, so only "floor plan" counts,
 # through "plan".
@@ -142,38 +139,6 @@ def plate_reasons(name: str, alt: str, heading: str,
     return met
 
 
-def _pictures(vault: Path) -> dict[str, list[str]]:
-    """Every picture in the vault, by folded file name."""
-    found: dict[str, list[str]] = {}
-    for top, dirs, files in os.walk(vault):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
-        for n in files:
-            if Path(n).suffix.lower() in PLATE_EXTS:
-                rel = (Path(top) / n).relative_to(vault).as_posix()
-                found.setdefault(n.casefold(), []).append(rel)
-    return found
-
-
-def _resolve(target: str, note_rel: str, pics: dict[str, list[str]],
-             vault: Path) -> str | None:
-    """The picture an embed means, as Obsidian reads it: a path, else the
-    file of that name beside the note, else the shortest path."""
-    target = target.strip().replace("%20", " ")
-    if "/" in target:
-        rel = posixpath.normpath(target.lstrip("/"))
-        if (vault / rel).is_file():
-            return rel
-        near = posixpath.normpath(posixpath.join(
-            posixpath.dirname(note_rel), target))
-        return near if (vault / near).is_file() else None
-    hits = pics.get(target.casefold(), [])
-    if not hits:
-        return None
-    folder = posixpath.dirname(note_rel)
-    beside = [h for h in hits if posixpath.dirname(h) == folder]
-    return sorted(beside or hits, key=lambda r: (r.count("/"), len(r), r))[0]
-
-
 def _hidden_lines(text: str, sections: list[str] | None
                   ) -> dict[int, bool] | None:
     """Line number -> whether the players see that line; None when it
@@ -209,35 +174,21 @@ def _stub_shown(note: Any) -> dict[int, bool] | None:
     return {n: k for (n, _line), k in zip(body, kept)}
 
 
-def _picture_target(raw: str) -> str:
-    """The file a portrait value names, however it is written: a path,
-    `[[name]]`, `![[name|alt]]` or `![alt](path)`."""
-    raw = raw.strip().strip("\"'").strip()
-    m = MD_EMBED_RE.fullmatch(raw)
-    if m:
-        return m.group(2).strip().strip("<>")
-    if raw.startswith("!"):
-        raw = raw[1:]
-    if raw.startswith("[[") and raw.endswith("]]"):
-        raw = raw[2:-2]
-    return re.split(r"[|#]", raw, maxsplit=1)[0].strip()
-
-
 def _filed_pictures(notes: list[Any], pics: dict[str, list[str]],
                     vault: Path) -> set[str]:
     """The pictures map notes already show (portrait and body embeds),
     resolved as the plates are, so a second run files none of them again."""
     filed: set[str] = set()
     for n in notes:
-        if not _is_map(n):
+        if not is_map(n):
             continue
         targets = [m.group(1) for m in EMBED_RE.finditer(n.text)]
         targets += [m.group(2).strip().strip("<>")
                     for m in MD_EMBED_RE.finditer(n.text)]
         if n.fm.get("portrait"):
-            targets.append(_picture_target(str(n.fm["portrait"])))
+            targets.append(picture_target(str(n.fm["portrait"])))
         for t in targets:
-            rel = _resolve(t, n.rel, pics, vault) if t else None
+            rel = resolve_picture(t, n.rel, pics, vault) if t else None
             if rel is not None:
                 filed.add(rel)
     return filed
@@ -254,15 +205,15 @@ def find_plates(vault: Path, notes: list[str] | None = None,
     """Every map plate embedded in a note that is not a map, and not yet
     filed as one. Keeper whenever the players' site would not show the
     line, or that cannot be told (fail closed)."""
-    pics = _pictures(vault)
+    pics = vault_pictures(vault)
     sections = vl.hidden_sections(vault)
     if published is _ASK:
         published = _published_notes(vault)
-    all_notes = _notes(vault)
+    all_notes = vault_notes(vault)
     filed = _filed_pictures(all_notes, pics, vault)
     plates: list[Plate] = []
     for note in all_notes:
-        if _is_map(note) or (notes is not None and note.rel not in notes):
+        if is_map(note) or (notes is not None and note.rel not in notes):
             continue
         mode = vl.publish_mode(note.fm)
         whole_note_hidden = mode == "none" or published is None or (
@@ -289,7 +240,7 @@ def find_plates(vault: Path, notes: list[str] | None = None,
             for embed, target, alt in found:
                 if Path(target.strip()).suffix.lower() not in PLATE_EXTS:
                     continue
-                rel = _resolve(target, note.rel, pics, vault)
+                rel = resolve_picture(target, note.rel, pics, vault)
                 if rel is None or rel in filed:
                     continue
                 stem = Path(rel).stem
@@ -342,7 +293,7 @@ def map_name(stem: str, alt: str = "", note_name: str = "") -> str:
             words = (f"{note_name} map".split() if note_name else ["Map"])
         elif len(words) > 1 and MAP_WORD_RE.fullmatch(words[0]):
             words = words[1:] + [words[0].casefold()]
-    base = _FILE_NAME_BAD_RE.sub(" ", " ".join(words))
+    base = FILE_NAME_BAD_RE.sub(" ", " ".join(words))
     base = " ".join(base.split()) or "Map"
     return base[:1].upper() + base[1:]
 
@@ -382,10 +333,10 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
     plates = find_plates(vault, wanted, published)
     if published is None and plates:
         batch.row("WARNING", "", "", UNKNOWN_SITE)
-    all_notes = _notes(vault)
+    all_notes = vault_notes(vault)
     by_rel = {n.rel: n for n in all_notes}
     taken = {n.stem.casefold() for n in all_notes}
-    folder = _documents_folder(all_notes)
+    folder = documents_folder(all_notes)
 
     # One Document per picture, whichever notes embed it.
     by_image: dict[str, list[Plate]] = {}
@@ -403,7 +354,7 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
             batch.row("WARNING", image, "", f"found in {note.rel}, not a "
                       f"Location: filed with a blank map_of; set it by hand")
             return ""
-        return _link_for(note, all_notes)
+        return link_for(note, all_notes)
 
     keeper = {i: any(p.keeper for p in ps) for i, ps in by_image.items()}
     players = [i for i in by_image if not keeper[i]]
@@ -449,7 +400,7 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
             if (Path(player).name in site_shows if site_shows is not None
                     else any(p.shown for p in by_image[player])):
                 publish.append(rel)
-            batch.create(rel, _note([
+            batch.create(rel, note_text([
                 ("name", vl.yaml_scalar(name)), ("type", "document"),
                 ("canon_status", "DRAFT"), ("doc_type", "map"),
                 ("map_of", of), ("portrait", vl.yaml_scalar(player))]))
@@ -464,7 +415,7 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
             fields += [("keeper_overlay", "false"), ("map_of", of),
                        ("portrait", vl.yaml_scalar(gm))]
             rel = f"{folder}{name} (GM).md"
-            batch.create(rel, _note(fields))
+            batch.create(rel, note_text(fields))
             batch.row("WOULD-CREATE", rel, "", f"GM map note ({gm})")
 
     _plan_publish(vault, batch, publish)
@@ -541,23 +492,23 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
     """A picture that is already a map's picture, embedded in the Location
     that map's `map_of` names: the place page shows it in its Maps section,
     so the embed goes, as for a plate filed now."""
-    pics = _pictures(vault)
+    pics = vault_pictures(vault)
     place_of: dict[str, set[str]] = {}
     for n in all_notes:
-        if not _is_map(n) or not n.fm.get("portrait"):
+        if not is_map(n) or not n.fm.get("portrait"):
             continue
-        rel = _resolve(_picture_target(str(n.fm["portrait"])), n.rel,
+        rel = resolve_picture(picture_target(str(n.fm["portrait"])), n.rel,
                        pics, vault)
         target = str(n.fm.get("map_of") or "")
         m = re.search(r"\[\[([^\]|#]+)", target)
         if rel is None or not m:
             continue
-        for hit in _resolve_note(m.group(1).strip(), all_notes):
+        for hit in resolve_note_link(m.group(1).strip(), all_notes):
             place_of.setdefault(rel, set()).add(hit.rel)
     if not place_of:
         return
     for note in all_notes:
-        if _is_map(note) or vl.entity_type(note.fm) != "location":
+        if is_map(note) or vl.entity_type(note.fm) != "location":
             continue
         fence: str | None = None
         for lineno, line in vl.iter_body_lines(note.text):
@@ -565,7 +516,7 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
             if fence is not None or is_fence:
                 continue
             for m2 in EMBED_RE.finditer(line):
-                rel = _resolve(m2.group(1), note.rel, pics, vault)
+                rel = resolve_picture(m2.group(1), note.rel, pics, vault)
                 if rel is not None and note.rel in place_of.get(rel, ()):
                     removable.setdefault(note.rel, []).append(Plate(
                         note.rel, m2.group(0), rel, False, [], lineno,

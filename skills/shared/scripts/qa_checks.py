@@ -181,11 +181,11 @@ def check_maps(vault: Path) -> list[str]:
     One WARNING row per finding; a clean vault has none."""
     import map_split
     from map_new import PLACE_TYPES
-    from migrate_vault import _gm_base, _is_map, _link_for, _notes, _overlay_on
-    from migrate_vault import _resolve as resolve_link
+    from maplib import (gm_base, is_map, link_for, overlay_on,
+                        resolve_note_link, vault_notes)
 
-    notes = _notes(vault)
-    maps = [n for n in notes if _is_map(n)]
+    notes = vault_notes(vault)
+    maps = [n for n in notes if is_map(n)]
     rows: list[str] = []
 
     def link_body(value: Any) -> str:
@@ -195,7 +195,7 @@ def check_maps(vault: Path) -> list[str]:
 
     def opens(value: Any) -> list[Any]:
         body = link_body(value)
-        return resolve_link(body, notes) if body else []
+        return resolve_note_link(body, notes) if body else []
 
     for plate in map_split.find_plates(vault, published=None):
         where = next((n for n in notes if n.rel == plate.note_rel), None)
@@ -208,7 +208,7 @@ def check_maps(vault: Path) -> list[str]:
 
     byrel = {m.rel: m for m in maps}
     for m in maps:
-        gm_half = _gm_base(m) is not None or _overlay_on(
+        gm_half = gm_base(m) is not None or overlay_on(
             m.fm.get("keeper_overlay"))
         has_pv = not vaultlib.effectively_empty(m.fm.get("player_version"))
         partner = opens(m.fm.get("player_version")) if has_pv else []
@@ -247,19 +247,19 @@ def check_maps(vault: Path) -> list[str]:
                             f"is {mine[0].rel} but its player map "
                             f"{other.rel} is of {theirs[0].rel}; make them "
                             f"the same place")
-        base = _gm_base(m)
+        base = gm_base(m)
         if base is not None and not has_pv:
             from vaultlib import normalize
             likely = [o for o in maps if o.rel != m.rel
-                      and _gm_base(o) is None
+                      and gm_base(o) is None
                       and (normalize(o.stem) == normalize(base)
                            or normalize(o.name) == normalize(base))]
             if likely:
                 rows.append(f"WARNING\t{m.rel}\tgm-no-player-likely-partner: "
                             f"a GM map with no player_version, and "
                             f"{likely[0].rel} looks like its player map; set "
-                            f"player_version to {_link_for(likely[0], notes)}")
-        if gm_half and _overlay_on(m.fm.get("keeper_overlay")) \
+                            f"player_version to {link_for(likely[0], notes)}")
+        if gm_half and overlay_on(m.fm.get("keeper_overlay")) \
                 and len(partner) == 1:
             sizes = [_portrait_size(vault, x) for x in (m, partner[0])]
             if None not in sizes and sizes[0] != sizes[1]:
@@ -285,16 +285,16 @@ def check_maps(vault: Path) -> list[str]:
 
 
 def _portrait_size(vault: Path, note: Any) -> tuple[int, int] | None:
-    import map_split
+    from maplib import picture_target, resolve_picture, vault_pictures
     from map_new import image_size
     raw = note.fm.get("portrait")
     if isinstance(raw, list):
         raw = raw[0] if raw else None
     if not isinstance(raw, str) or not raw.strip():
         return None
-    target = map_split._picture_target(raw)
-    rel = map_split._resolve(target, note.rel, map_split._pictures(vault),
-                             vault) if target else None
+    target = picture_target(raw)
+    rel = resolve_picture(target, note.rel, vault_pictures(vault),
+                          vault) if target else None
     return image_size(vault / rel) if rel else None
 
 
