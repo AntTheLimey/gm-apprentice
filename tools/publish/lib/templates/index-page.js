@@ -8,7 +8,7 @@ const { isPlayedStatus } = require('../session-hub');
 const { pcEpithetText } = require('../pc-header-meta');
 const { isOutOfPlay, statusLabel } = require('../pc-status');
 const { kindLabel } = require('../kind-label');
-const { placeTree } = require('../place-tree');
+const { placeTree, placeChain } = require('../place-tree');
 const { titleParentOf } = require('./place-zones');
 
 const GENRE_SECTION_TITLES = {
@@ -267,8 +267,7 @@ function renderLocationsPage(pages, indexDir, imageMap = {}, publishConfig = nul
 
   const roots = buildLocationTree(pages, parentOf);
 
-  // Group ROOT cards: by the (unpublished) parent name if one was
-  // declared, else by location_type, else "Other" — same region
+  // Group ROOT cards: by their published parent's name (see below), else by location_type, else "Other" — same region
   // semantics as before, but only true roots get cards now.
   // A parent that is the campaign Overview counts as none: every top-level place names it (1.14.0), and grouping by
   // it would fold every region into one block.
@@ -276,13 +275,21 @@ function renderLocationsPage(pages, indexDir, imageMap = {}, publishConfig = nul
   const byRegion = Object.create(null);
   for (const node of roots) {
     const p = node.page;
-    const parentRef = p.frontmatter.parent_location && !isOverview(p.frontmatter.parent_location) ? p.frontmatter.parent_location : null;
     const locType = String(p.frontmatter.location_type || '').trim();
-    // NFC (#139): this is a grouping key built from an author-typed ref, so two spellings of
-    // one parent name would otherwise render as two separate regions with the same heading.
-    const region = parentRef
-      ? canonicalNfc(linkText(parentRef).words.trim())
-      : (locType || 'Other');
+    let region;
+    if (parentOf) {
+      // The build's one parent rule: a place groups under its nearest ancestor that has a page on this site (not the
+      // Overview), by that page's title. An unpublished parent is walked through and never named; with no published
+      // ancestor the place groups by its location_type, as under the Overview.
+      const home = placeChain(p, { parentOf }).slice(1)
+        .find((a) => a.outputPath && String((a.frontmatter || {}).type || '').trim().toLowerCase() !== 'campaign_overview');
+      region = home ? canonicalNfc(String(home.displayTitle || '').trim()) : (locType || 'Other');
+    } else {
+      const parentRef = p.frontmatter.parent_location && !isOverview(p.frontmatter.parent_location) ? p.frontmatter.parent_location : null;
+      // NFC (#139): this is a grouping key built from an author-typed ref, so two spellings of
+      // one parent name would otherwise render as two separate regions with the same heading.
+      region = parentRef ? canonicalNfc(linkText(parentRef).words.trim()) : (locType || 'Other');
+    }
     if (!byRegion[region]) byRegion[region] = [];
     byRegion[region].push(node);
   }

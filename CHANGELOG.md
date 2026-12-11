@@ -33,6 +33,7 @@ Publish tool 1.72.0.
 - On the player site, a place's trail no longer repeats the campaign when the Overview has no page.
 - A GM map (`player_version`, `keeper_overlay` or a "(GM)" name) never gets a player page, even without `publish: false`.
 - "Places Within", the Locations page and the Gazetteer read a place's parent the same way (by path or alias too).
+- The Locations list no longer names an unpublished parent place.
 
 ## [1.13.7] - 2026-12-09
 

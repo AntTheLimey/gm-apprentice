@@ -88,9 +88,11 @@ describe("a place whose parent is an ordinary place sharing the Overview's alias
   }, { sites: ['player'] });
   after(() => s.cleanup());
 
-  // the link opens the region, not the Overview: the listing groups the city under its region
-  it('the Locations listing groups it under that place, not by location_type', () => {
+  // the link opens the region, not the Overview; the region is unpublished, so the listing never names it and groups
+  // the city by its location_type (maps 1.14.0: an unpublished parent is walked through, never named)
+  it('the Locations listing never names the unpublished region, and groups the city by location_type', () => {
     const html = s.player.read('locations', 'index.html');
-    assert.match(html, /Atlas/);
+    assert.doesNotMatch(html, /Atlas/);
+    assert.match(html, /city/i);
   });
 });

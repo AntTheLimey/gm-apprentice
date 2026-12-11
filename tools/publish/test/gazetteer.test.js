@@ -296,3 +296,13 @@ test('a parent named by path or alias, or hidden, is read the same on every surf
     }
   }
 });
+
+// The Locations index groups a top-level place by its parent's name only when that parent is a published place: a
+// place under an unpublished one (Fort_Gate under Hidden_Fort) groups by its location_type, as under the Overview.
+test('player site: the Locations index never names an unpublished parent place', () => {
+  const s = site({ files: { 'Locations/Fort_Gate.md': loc('Hidden_Fort', 'location_type: gatehouse\n') } });
+  const index = s.page('locations/index.html');
+  assert.match(index, /fort-gate\.html/);
+  assert.doesNotMatch(index, /Hidden[ _]Fort/i);
+  assert.match(index, /gatehouse/i);
+});
