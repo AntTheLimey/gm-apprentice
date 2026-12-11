@@ -1381,6 +1381,25 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
                       (v / "_meta" / "vault-config.yaml").read_text("utf-8"))
         self.assertEqual(mv.find_run_sheet_map_setting(v), [])
 
+    def test_a_few_mistyped_documents_elsewhere_do_not_pick_the_folder(self):
+        # Seen on a real copy: three notes typed `document` in a lore folder
+        # outvoted a Documents folder whose notes are typed prop/reference.
+        v = self.map_vault(["players: maps/p.html", "label: Sky Chart"])
+        for i in range(3):
+            note(v, f"Lore/Odd {i}.md", "type: document\n")
+        note(v, "Documents/Letter.md", "type: prop\n")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertTrue((v / "Documents/Sky Chart.md").exists())
+        self.assertFalse((v / "Lore/Sky Chart.md").exists())
+
+    def test_maps_already_filed_pick_the_folder(self):
+        v = self.map_vault(["players: maps/p.html", "label: Sky Chart"])
+        note(v, "Documents/Maps/Old Map.md",
+             "type: document\ndoc_type: map\n")
+        note(v, "Documents/Letter.md", "type: document\n")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertTrue((v / "Documents/Maps/Sky Chart.md").exists())
+
     def test_players_only_makes_one_note_named_map(self):
         v = self.map_vault(["players: maps/p.html"])
         mv.find_run_sheet_map_setting(v)[0].apply(None)

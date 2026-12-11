@@ -1637,17 +1637,29 @@ def _written_text(vault: Path, key: str) -> str | None:
 
 
 def _documents_folder(notes: list) -> str:
-    """The folder the vault files its Documents in, with a trailing `/`:
-    where most of its `type: document` notes are, else `Documents/`."""
-    count: dict[str, int] = {}
-    for n in notes:
-        if entity_type(n.fm) == "document":
-            parent = posixpath.dirname(n.rel)
+    """The folder a new map note goes in, with a trailing `/`: where most of
+    the vault's map Documents are; else its top-level `Documents/` folder
+    when it has notes; else where most `type: document` notes are; else
+    `Documents/`. (A few mistyped notes elsewhere never outvote the folder
+    the vault plainly files Documents in.)"""
+    def busiest(rels: list[str]) -> str | None:
+        count: dict[str, int] = {}
+        for rel in rels:
+            parent = posixpath.dirname(rel)
             count[parent] = count.get(parent, 0) + 1
-    if not count:
+        if not count:
+            return None
+        best = sorted(count.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+        return f"{best}/" if best else ""
+
+    docs = [n for n in notes if entity_type(n.fm) == "document"]
+    maps = busiest([n.rel for n in docs
+                    if str(n.fm.get("doc_type") or "").strip() == "map"])
+    if maps is not None:
+        return maps
+    if any(n.rel.startswith("Documents/") for n in notes):
         return "Documents/"
-    best = sorted(count.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
-    return f"{best}/" if best else ""
+    return busiest([n.rel for n in docs]) or "Documents/"
 
 
 def find_run_sheet_map_setting(vault: Path) -> list[Item]:
