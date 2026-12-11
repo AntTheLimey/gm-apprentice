@@ -1495,6 +1495,48 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
         self.assertIn("Documents/Map.md", read(v, "_meta/publish-list.yaml"))
         self.assertEqual(self.written(v, "players"), (None, "default"))
 
+    def test_blank_written_keys_are_removed_too(self):
+        v = self.map_vault(["players: maps/p.html", 'gm: ""'])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertEqual(self.written(v, "gm"), (None, "default"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_all_blank_setting_is_removed(self):
+        v = self.map_vault(['players: ""', 'label: ""'])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        item.apply(None)
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+        self.assertEqual(self.written(v, "label"), (None, "default"))
+
+    def test_unreadable_publish_list_keeps_the_setting(self):
+        v = self.map_vault(["players: maps/p.html"], site=True)
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "publish_list_sets",
+                               return_value=(None, mv.ToolAnswer(why="timed out"))):
+            with self.assertRaises(mv.StepFailed) as caught:
+                item.apply(None)
+        self.assertIn("run the update again", str(caught.exception))
+        self.assertEqual(self.written(v, "players")[1], "file")
+
+    def test_a_failed_note_write_leaves_no_skeleton(self):
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        real = mv.write_text_atomic
+        calls = []
+
+        def second_fails(path, text, *a, **kw):
+            calls.append(path)
+            if len(calls) == 2:
+                raise OSError("disk full")
+            return real(path, text, *a, **kw)
+        with mock.patch.object(mv, "write_text_atomic", side_effect=second_fails):
+            with self.assertRaises(OSError):
+                item.apply(None)
+        self.assertIn("portrait:", read(v, "Documents/Map.md"))
+        self.assertFalse((v / "Documents" / "Map (GM).md").exists())
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+
     def test_notes_go_where_the_vault_files_its_documents(self):
         v = self.map_vault(["players: maps/p.html"])
         note(v, "Papers/Letter.md", "type: document\n")
