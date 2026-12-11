@@ -48,6 +48,8 @@ const { pcKeepList, storyMomentsOn } = require('../pc-prose');
 const { overviewView, houseRulesOf } = require('../shared-threads');
 const { SIDES_SET } = require('./record');
 const { isSide } = require('./web/fight-math');
+const { mapsOf } = require('../maps');
+const { mapGroup } = require('./map-group');
 
 const toPosix = (p) => p.split(path.sep).join('/');
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
@@ -640,12 +642,64 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const named = Boolean(own);
     return [m, { path: m, name: gmOwn || stemOf(m), named, playerName: own, type: low(mfm.type), docType: 'map', withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
+  // The Stage's Maps group (maps, 1.14.0): for each place, its own maps, the Plan's, then the nearest ancestor's
+  // (map-group.js), by mapsOf's halves (keeper: the GM's view holds GM halves and GM-only maps). Every map is listed to
+  // the GM whatever it publishes; `show` is the player half only, and only when it is a showable map: a GM half is
+  // never offered (the players' view still decides each Show, players.js overlayOf).
+  model.mapGroups = readMapGroups();
   // End of night (spec 5.7): the system's end-of-session step, and on a CoC campaign the House Rules' Luck line, read
   // from the Overview's player-safe published view (the House Rules page's own text), since a reminder may go up on
   // the players' screen. Added last: its words are no note paths.
   const rules = houseRulesFor(vaultPath, index, { deps, publishes: publishesToPlayers });
   model.endOfNight = endOfNightFor(system, { houseRules: rules.text, leaks: rules.leaks });
   return model;
+
+  function readMapGroups() {
+    const objs = new Map();
+    const objOf = (rel) => {
+      if (!rel || !index.has(rel)) return null;
+      if (!objs.has(rel)) objs.set(rel, { rel, frontmatter: fmOf(rel), markdown: isMap(rel) ? index.read(rel).body || '' : '' });
+      return objs.get(rel);
+    };
+    const found = mapsOf(allMaps.map(objOf), { resolve: (t) => objOf(index.resolve(t)), publishes: () => true, keeper: true });
+    const picOf = (n, key) => (n ? portraitOf(n.rel) || (key ? index.picture(key) : null) : null);
+    const shown = new Set(showableMaps);
+    const entryOf = (e) => ({
+      note: e.note.rel,
+      title: e.title,
+      player: e.player ? e.player.rel : null,
+      gm: e.gm ? e.gm.rel : null,
+      overlay: e.overlay,
+      pic: { player: picOf(e.player, e.picture.player), gm: picOf(e.gm, e.picture.gm) },
+      show: Boolean(e.player && shown.has(e.player.rel) && !gmHalves.has(e.player.rel)),
+    });
+    const byPlace = new Map();
+    const all = [];
+    for (const [placeRel, list] of found.byPlace) {
+      const out = list.map(entryOf);
+      byPlace.set(placeRel, out);
+      all.push(...out);
+    }
+    // a Plan-linked map with no place still shows, by itself: a GM half alone is GM-only
+    const planMaps = [...new Set(maps.map((rel) => {
+      const hit = all.find((e) => e.note === rel || e.player === rel || e.gm === rel);
+      if (hit) return hit;
+      const gm = gmHalves.has(rel);
+      const fm = fmOf(rel);
+      const pic = portraitOf(rel);
+      return { note: rel, title: String(fm.name || '').trim() || stemOf(rel), player: gm ? null : rel, gm: gm ? rel : null, overlay: false,
+        pic: { player: gm ? null : pic, gm: gm ? pic : null }, show: !gm && shown.has(rel) };
+    }))];
+    const parentOf = (p) => { const t = fmTarget(fmOf(p).parent_location); return t ? index.resolve(t) : null; };
+    const out = {};
+    const nothing = mapGroup(null, { byPlace, planMaps, parentOf });
+    if (nothing.plan.length) out[''] = nothing;
+    for (const p of locations) {
+      const g = mapGroup(p, { byPlace, planMaps, parentOf });
+      if (g.place.length || g.up.length) out[p] = g;
+    }
+    return out;
+  }
 
   // The index's answer, asked once per note (a picture that cannot be found is its warning).
   function portraitOf(p) {
