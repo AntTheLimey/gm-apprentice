@@ -24,9 +24,14 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
   // is the alias or the humanized target. Reused by the breadcrumb.
   const parent = referenceOf(fm.parent_location);
   const parentTarget = parent && parent.target && linkMap ? linkMap[parent.target] : null;
+  // A parent that is the campaign Overview (1.14.0 roots top-level places there) shows as the campaign's name.
+  const overviewNames = (publishConfig && publishConfig._overviewNames) || new Set();
+  const campaignName = publishConfig && publishConfig._campaignName;
+  const parentIsOverview = Boolean(parent && parent.target && campaignName
+    && overviewNames.has(canonicalNfc(String(parent.target).split('/').pop().replace(/_/g, ' ').trim()).toLowerCase()));
   const crumbs = generateBreadcrumbs(page.outputPath, parent ? {
     page,
-    parentLocation: plainRefValue(fm.parent_location),
+    parentLocation: parentIsOverview ? campaignName : plainRefValue(fm.parent_location),
     // Breadcrumb hrefs are relative to the current page; linkMap holds the root-relative
     // output path, so make it relative or it resolves under the current dir and 404s.
     parentLocationHref: parentTarget ? encodeHref(relativeHref(page.outputPath, parentTarget)) : null,

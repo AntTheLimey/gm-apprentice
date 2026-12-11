@@ -28,6 +28,9 @@ const TAB_OF_TYPE = {
 };
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const typeOf = (page) => String(((page && page.frontmatter) || {}).type || '');
+// The campaign Overview is listed by the campaign's name (its `campaign:`), as a place's "Part of" names it.
+const campaignOf = (page) => (typeOf(page).trim().toLowerCase() === 'campaign_overview' && typeof page.frontmatter.campaign === 'string'
+  ? page.frontmatter.campaign.trim() : '');
 const isSessionPage = (page) => typeOf(page) === 'session' || WRAP_UP_TYPES.has(typeOf(page));
 const isIndex = (page) => String(page.title).toLowerCase() === 'index';
 
@@ -333,7 +336,7 @@ function buildConnections({ pages, linkMap, backlinks, hubPairs, imageMap, extra
         items.set(key, {
           tab, group,
           item: other
-            ? { title: other.displayTitle || other.title, outputPath: other.outputPath, kind: kindLabel(typeOf(other)), tone: null, lines: [], own: 0, sessions: shared(page, other), image: imageOf(other) }
+            ? { title: campaignOf(other) || other.displayTitle || other.title, outputPath: other.outputPath, kind: kindLabel(typeOf(other)), tone: null, lines: [], own: 0, sessions: shared(page, other), image: imageOf(other) }
             : { title: printed(noPage.words) || noPage.name.replace(/_/g, ' '), outputPath: null, kind: '', tone: null, lines: [], own: 0, sessions: null, image: null, key: noPage.name },
         });
       }

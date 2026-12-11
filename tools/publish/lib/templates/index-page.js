@@ -288,10 +288,14 @@ function renderLocationsPage(pages, indexDir, imageMap = {}, publishConfig = nul
   // Group ROOT cards: by the (unpublished) parent name if one was
   // declared, else by location_type, else "Other" — same region
   // semantics as before, but only true roots get cards now.
+  // A parent that is the campaign Overview counts as none: every top-level place names it (1.14.0), and grouping by
+  // it would fold every region into one block.
+  const overviewNames = (publishConfig && publishConfig._overviewNames) || new Set();
+  const isOverview = (ref) => overviewNames.has(canonicalNfc(refTarget(ref).split('/').pop().replace(/_/g, ' ').trim()).toLowerCase());
   const byRegion = Object.create(null);
   for (const node of roots) {
     const p = node.page;
-    const parentRef = p.frontmatter.parent_location;
+    const parentRef = p.frontmatter.parent_location && !isOverview(p.frontmatter.parent_location) ? p.frontmatter.parent_location : null;
     const locType = String(p.frontmatter.location_type || '').trim();
     // NFC (#139): this is a grouping key built from an author-typed ref, so two spellings of
     // one parent name would otherwise render as two separate regions with the same heading.
