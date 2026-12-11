@@ -205,6 +205,48 @@ class MapNewTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(self.snapshot(), self.listing)
 
+    @unittest.skipIf(sys.platform == "win32", "symlinks need privileges on Windows")
+    def test_a_symlinked_picture_folder_is_refused(self):
+        outside = Path(tempfile.mkdtemp(prefix="map-outside-"))
+        self.addCleanup(shutil.rmtree, outside, ignore_errors=True)
+        (self.vault / "_attachments").mkdir()
+        (self.vault / "_attachments" / "documents").symlink_to(outside)
+        p = self.pic("q.png", png(4, 4))
+        code, out = self.run_main("--of", "Mill", "--player", str(p), "--write")
+        self.assertEqual(code, 2, out)
+        self.assertIn("leads outside the vault", out)
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertFalse((self.vault / "Documents").exists())
+
+    @unittest.skipIf(sys.platform == "win32", "symlinks need privileges on Windows")
+    def test_a_dangling_link_at_the_picture_path_is_refused(self):
+        outside = Path(tempfile.mkdtemp(prefix="map-outside-"))
+        self.addCleanup(shutil.rmtree, outside, ignore_errors=True)
+        d = self.vault / "_attachments" / "documents"
+        d.mkdir(parents=True)
+        (d / "mill-map.png").symlink_to(outside / "planted.png")
+        p = self.pic("q.png", png(4, 4))
+        code, out = self.run_main("--of", "Mill", "--player", str(p), "--write")
+        self.assertEqual(code, 2, out)
+        self.assertFalse((outside / "planted.png").exists())
+
+    def test_a_file_made_after_the_plan_is_kept(self):
+        from unittest import mock
+        p = self.pic("q.png", png(4, 4))
+        real = map_new.plan_map
+        dest = self.vault / "_attachments" / "documents" / "mill-map.png"
+
+        def plan_then_race(*a, **k):
+            batch = real(*a, **k)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(b"theirs")
+            return batch
+        with mock.patch.object(map_new, "plan_map", side_effect=plan_then_race):
+            code, out = self.run_main("--of", "Mill", "--player", str(p), "--write")
+        self.assertEqual(code, 2, out)
+        self.assertEqual(dest.read_bytes(), b"theirs")
+        self.assertFalse((self.vault / "Documents").exists())
+
     def test_overlay_mismatch_jpeg_and_webp(self):
         for ext, mk, mk2 in ((".jpg", jpeg, jpeg), (".webp", webp_x, webp_l)):
             p = self.pic("q" + ext, mk(10, 8))

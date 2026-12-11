@@ -23,6 +23,7 @@ players' picture.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import struct
 import sys
@@ -101,6 +102,34 @@ def _picture(path: Path, what: str) -> Path:
         raise vw.WriteError(f"{what}: {path.name} is not a picture "
                             f"({', '.join(sorted(PICTURE_EXTS))})")
     return path
+
+
+def _inside(vault: Path, path: Path) -> bool:
+    real, root = os.path.realpath(path), os.path.realpath(vault)
+    return real == root or real.startswith(root + os.sep)
+
+
+def copy_in(vault: Path, src: Path, rel: str) -> Path:
+    """Copy `src` to `rel` in the vault and return the new file. Refused
+    when the folder it lands in leads outside the vault (a symlinked
+    attachment folder) or anything is at `rel` already (a file made since
+    the plan, a dangling link): nothing is overwritten."""
+    dest = vault / rel
+    existing = dest.parent
+    while not existing.exists():
+        existing = existing.parent
+    if not _inside(vault, existing):
+        raise vw.WriteError(f"{rel}: its folder leads outside the vault")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not _inside(vault, dest.parent):
+        raise vw.WriteError(f"{rel}: its folder leads outside the vault")
+    try:
+        with src.open("rb") as fin, dest.open("xb") as fout:
+            shutil.copyfileobj(fin, fout)
+    except FileExistsError:
+        raise vw.WriteError(f"{rel}: something is there already; "
+                            f"nothing is overwritten") from None
+    return dest
 
 
 def _filed(batch: MapBatch, src: Path, stem: str) -> str:
@@ -237,10 +266,7 @@ def main(argv: list[str] | None = None) -> int:
             made: list[Path] = []
             try:
                 for src, rel in batch.copies:
-                    dest = args.vault / rel
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(src, dest)
-                    made.append(dest)
+                    made.append(copy_in(args.vault, src, rel))
                 vw.apply(batch)
             except BaseException:
                 for dest in made:
