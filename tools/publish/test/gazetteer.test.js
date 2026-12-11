@@ -263,3 +263,36 @@ test('a link to an unpublished Overview (a parent, or in prose) is never a "name
   assert.ok(!h.includes('Campaign Overview'));
   assert.ok(!lines.some((l) => /named on published pages but|no page, so the name prints/.test(l)), lines.filter((l) => /WARNING/.test(l)).join('\n'));
 });
+
+// One parent rule (build.js placeParentOf: the note resolver's file names, paths and aliases; through an unpublished
+// place to the nearest published one) for the Gazetteer, the Locations index, "Places Within" and the Overview's page.
+test('a parent named by path or alias, or hidden, is read the same on every surface', () => {
+  const files = {
+    'Locations/Harbour.md': '---\ntype: location\naliases: [Docks]\nparent_location: "[[Overview]]"\n---\n\nA harbour.\n',
+    'Locations/Quay.md': loc('Locations/Harbour|the waterfront'),
+    'Locations/Pier.md': loc('Docks'),
+    'Locations/Region.md': loc('Overview'),
+    'Locations/Vault.md': loc('Region', 'publish: false\n'),
+    'Locations/Room.md': loc('Vault'),
+    'Documents/Room_Map.md': map('name: Room Plan\nmap_of: "[[Room]]"\nportrait: gate.png\n'),
+  };
+  for (const gm of [false, true]) {
+    const s = site({ gm, files });
+    const harbour = s.page('locations/harbour.html');
+    const within = harbour.slice(harbour.indexOf('Places Within'));
+    for (const child of ['Quay', 'Pier', 'Inn']) assert.match(within, new RegExp(`<h4>${child}</h4>`), `${gm}: ${child}`);
+    const region = s.page('locations/region.html');
+    if (!gm) assert.match(region.slice(region.indexOf('Places Within')), /<h4>Room<\/h4>/, 'a child of an unpublished place hangs from its nearest published ancestor');
+    const index = s.page('locations/index.html');
+    for (const child of ['quay', 'pier']) {
+      assert.match(index, new RegExp(`${child}\\.html`));
+      assert.doesNotMatch(index, new RegExp(`<h3><a href="${child}\\.html"`), `${gm}: ${child} must nest under Harbour on the index`);
+    }
+    if (!gm) {
+      assert.doesNotMatch(index, /<h3><a href="room\.html"/, 'Room nests under Region on the index');
+      const gaz = s.page('gazetteer/index.html');
+      assert.ok(gaz.indexOf('Region') >= 0 && gaz.indexOf('Region') < gaz.indexOf('Room Plan'), 'Room sits under Region on the Gazetteer');
+      assert.doesNotMatch(gaz, /Vault/);
+    }
+  }
+});

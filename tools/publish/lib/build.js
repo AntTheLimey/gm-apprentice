@@ -25,7 +25,7 @@ const { getsNoPage, decideNoPage, noPageFor, listedOnly } = require('./previews'
 const { runSteps } = require('./settings/steps');
 const { startNoteAudit, summaryLines, pageText, mainOf, MARK_RE } = require('./note-faults');
 const { ignoringMark } = require('./heading-key');
-const { linkText, parseWikilink, refTarget } = require('./wikilink');
+const { linkText, parseWikilink, refTarget, fieldTarget } = require('./wikilink');
 const { nameIn, fileLabel } = require('./settings');
 const { resolveConfig, loadPublishConfig, assertNoStops, vaultRelPath, scanConfigFor, loadVaultConfig, siteOff, outputFolderOf } = require('./config');
 const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
@@ -1816,7 +1816,9 @@ function buildSite(options) {
   const mapsByPlace = new Map();
   let homeMapRels = [];
   let gazetteerPlan = null;
-  let parentPageOf = () => null;
+  // Each place page's (and the Overview page's) child places, by output path, and the one parent rule: set below.
+  const placeChildren = new Map();
+  let placeParentOf = () => null;
   {
     const mapNotes = (allNotes || []).map((n) => ({ rel: canonicalNfc(n.vaultPath + '.md'), frontmatter: n.frontmatter || {}, markdown: n.body || '', title: n.title }));
     const byRel = new Map(mapNotes.map((n) => [n.rel, n]));
@@ -1846,37 +1848,38 @@ function buildSite(options) {
       for (const f of found.faults) console.warn(`  WARNING: ${f.note.rel}: ${MAP_FAULT_WORDS[f.code] || f.code}${f.detail ? ` (${f.detail})` : ''}`);
       if (options.said) options.said.mapFaults = true;
     }
+    const pageOfRel = new Map(pages.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
+    const overview = mapNotes.find((n) => overviews.has(n.rel)) || null;
+    // A published page's fields as published; a note the site does not publish (only ever walked through) is read from
+    // the scanned corpus, whole, whatever kept it off (a folder rule, the publish list, a draft). The all-notes scan
+    // reads only some notes' fields, so it is the last resort.
+    const corpusByRel = new Map(corpus.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
+    // A note neither scanned nor read in full (a hidden folder's) has its fields read from its file, for its parent only.
+    const sourceOf = new Map(allNotes.map((n) => [canonicalNfc(n.vaultPath + '.md'), n.sourcePath]));
+    const fromDisk = new Map();
+    const readFields = (n) => {
+      if (!fromDisk.has(n.rel)) {
+        let fm = {};
+        try { fm = parseNote(fs.readFileSync(sourceOf.get(n.rel), 'utf8')).data || {}; } catch (e) { /* unreadable: no parent known, so it hangs from the campaign */ }
+        fromDisk.set(n.rel, fm);
+      }
+      return fromDisk.get(n.rel);
+    };
+    const fieldsOf = (n) => {
+      const held = pageOfRel.get(n.rel) || corpusByRel.get(n.rel);
+      if (held) return held.frontmatter || {};
+      return n.frontmatter && n.frontmatter.type ? n.frontmatter : readFields(n);
+    };
+    // A place's parent: the note its `parent_location` names, by the run sheet's link table (file name, path, aliases).
+    // The one parent rule: the Gazetteer, the Locations index, "Places Within" and the Overview's page all read it.
+    const parentNote = (n) => {
+      const t = fieldTarget(fieldsOf(n).parent_location).trim();
+      return (t && byRel.get(resolvePath(t))) || null;
+    };
     // The Gazetteer: the place tree from the campaign down (place-tree.js), each node's maps, pruned to places that
     // list a map or have one below. A place hangs from its nearest published ancestor, so an unpublished place's name
     // is on no node. The campaign links to the landing page, or on the GM site to its Overview's own page.
     if (found.byPlace.size) {
-      const pageOfRel = new Map(pages.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
-      const overview = mapNotes.find((n) => overviews.has(n.rel)) || null;
-      // A published page's fields as published; a note the site does not publish (only ever walked through) is read from
-      // the scanned corpus, whole, whatever kept it off (a folder rule, the publish list, a draft). The all-notes scan
-      // reads only some notes' fields, so it is the last resort.
-      const corpusByRel = new Map(corpus.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
-      // A note neither scanned nor read in full (a hidden folder's) has its fields read from its file, for its parent only.
-      const sourceOf = new Map(allNotes.map((n) => [canonicalNfc(n.vaultPath + '.md'), n.sourcePath]));
-      const fromDisk = new Map();
-      const readFields = (n) => {
-        if (!fromDisk.has(n.rel)) {
-          let fm = {};
-          try { fm = parseNote(fs.readFileSync(sourceOf.get(n.rel), 'utf8')).data || {}; } catch (e) { /* unreadable: no parent known, so it hangs from the campaign */ }
-          fromDisk.set(n.rel, fm);
-        }
-        return fromDisk.get(n.rel);
-      };
-      const fieldsOf = (n) => {
-        const held = pageOfRel.get(n.rel) || corpusByRel.get(n.rel);
-        if (held) return held.frontmatter || {};
-        return n.frontmatter && n.frontmatter.type ? n.frontmatter : readFields(n);
-      };
-      const parentNote = (n) => {
-        const ref = fieldsOf(n).parent_location;
-        const t = refTarget(Array.isArray(ref) ? ref[0] : ref || '').trim();
-        return (t && byRel.get(resolvePath(t))) || null;
-      };
       const places = mapNotes.filter((n) => shownRels.has(n.rel) && (fieldsOf(n).type === 'location' || found.byPlace.has(n.rel)));
       const tree = placeTree(places, { overview, parentOf: parentNote, publishes: (n) => shownRels.has(n.rel) });
       const grow = (n) => {
@@ -1896,13 +1899,21 @@ function buildSite(options) {
         };
       }
     }
-    // A place's parent page: the same note resolver the maps use, so a link names one note the same way here
-    const pageByRel = new Map(pages.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
-    parentPageOf = (p) => {
-      const ref = p.frontmatter.parent_location;
-      const t = refTarget(Array.isArray(ref) ? ref[0] : ref || '').trim();
-      return (t && pageByRel.get(resolvePath(t))) || null;
+    // The place tree over this site's place pages (place-tree.js): each place hangs from its nearest ancestor with a page,
+    // walking through a note the site does not publish (never shown). A parent is given as its page when the site has
+    // one, else as its note. "Places Within" on a place's page and on the Overview's page lists a node's children; the
+    // Locations index is built on the same parent rule.
+    const asNote = (x) => (!x ? null : byRel.get(x.rel) === x ? x : byRel.get(canonicalNfc(vaultRelPathOf(x))) || null);
+    placeParentOf = (x) => {
+      const n = asNote(x);
+      const up = n && parentNote(n);
+      return up ? pageOfRel.get(up.rel) || up : null;
     };
+    const overviewPlace = overview ? pageOfRel.get(overview.rel) || overview : null;
+    const placeTreeRoot = placeTree(pages.filter((p) => p.frontmatter.type === 'location'), { overview: overviewPlace, parentOf: placeParentOf });
+    const childrenOf = (node) => node.children.map((c) => c.note).sort((a, b) => a.displayTitle.localeCompare(b.displayTitle));
+    const walk = (node) => { if (node.note && node.note.outputPath) placeChildren.set(node.note.outputPath, childrenOf(node)); node.children.forEach(walk); };
+    walk(placeTreeRoot);
   }
   // The Gazetteer lives at gazetteer/index.html. It is written only when it lists a map; then anything else that would
   // put a file at that address (a page of the vault, an own_pages entry, a kept folder, a prop, the props page) would be
@@ -2321,7 +2332,7 @@ function buildSite(options) {
         break;
       case 'location':
         html = locationTemplate(page, processed, navFor, config, imageMap, {
-          pages, linkMap, publishConfig, maps: mapsFor(page), useImage: (name) => usedImages.add(name),
+          pages, linkMap, publishConfig, maps: mapsFor(page), useImage: (name) => usedImages.add(name), placesWithin: placeChildren.get(page.outputPath) || [],
         });
         break;
       case 'item':
@@ -2349,7 +2360,7 @@ function buildSite(options) {
             processed.html = sessionBodyHtml(page, { wrapUp, chapter, recapChars: publishConfig.limits.recap_chars });
           }
         }
-        html = wikiTemplate(page, processed, navFor, config, imageMap, { publishConfig, linkMap, pages, propHref: propHrefFor(propPlan, page, propBlocked), maps: mapsFor(page), useImage: (name) => usedImages.add(name), parentPageOf });
+        html = wikiTemplate(page, processed, navFor, config, imageMap, { publishConfig, linkMap, pages, propHref: propHrefFor(propPlan, page, propBlocked), maps: mapsFor(page), useImage: (name) => usedImages.add(name), placesWithin: placeChildren.get(page.outputPath) || [] });
         break;
       }
     }
@@ -3014,6 +3025,7 @@ function buildSite(options) {
         cocFolio: require('./templates/pc').usesCocFolio(publishConfig, sheetsOff),
         party: isParty ? partyBoard(`${dir}/index.html`) : undefined,
         threads: isParty ? partyThreads(dirPages) : null,
+        placeParentOf,
       }), `  wrote ${dir}/index.html${isParty && party.board ? ' (party board)' : ''}`);
       oldRosterRedirect();
     }

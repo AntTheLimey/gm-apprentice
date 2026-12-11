@@ -9,6 +9,7 @@ const { pcEpithetText } = require('../pc-header-meta');
 const { isOutOfPlay, statusLabel } = require('../pc-status');
 const { kindLabel } = require('../kind-label');
 const { placeTree } = require('../place-tree');
+const { titleParentOf } = require('./place-zones');
 
 const GENRE_SECTION_TITLES = {
   military: {
@@ -59,25 +60,12 @@ function buildPillFilters(pages, dir) {
   return pills;
 }
 
-// The listing's tree, by place-tree.js's one rule. `pages` are the published locations only, so a place whose parent is
-// not among them is a root, as before; nodes are { page, children }.
-function buildLocationTree(pages) {
-  // Keyed NFC and wrapped (#139): the parent_location ref read below is author-typed while
-  // these keys come from filenames, so a mismatch silently renders the child as a root
-  // sibling instead of nesting it.
-  const byTitle = {};
-  for (const p of pages) byTitle[canonicalNfc(p.title)] = p;
-  for (const p of pages) {
-    const display = canonicalNfc(p.displayTitle);
-    if (!(display in byTitle)) byTitle[display] = p;
-  }
-  const lookup = nfcLookupTable(byTitle);
-  const parentOf = (p) => {
-    const ref = p.frontmatter.parent_location;
-    return ref ? lookup[linkText(ref).key.trim()] || null : null;
-  };
+// The listing's tree, by place-tree.js's one rule. `pages` are the published locations only; nodes are { page, children }.
+// `parentOf` is the build's one parent rule (build.js placeParentOf: the note resolver, walking through an unpublished
+// place to the nearest published one). Left out (a template called on its own), a parent is found by title among `pages`.
+function buildLocationTree(pages, parentOf = null) {
   const asNodes = (n) => ({ page: n.note, children: n.children.map(asNodes) });
-  return placeTree(pages, { parentOf }).children.map(asNodes);
+  return placeTree(pages, { parentOf: parentOf || titleParentOf(pages) }).children.map(asNodes);
 }
 
 function renderLocationTreeHTML(nodes, depth, indexDir) {
@@ -173,8 +161,8 @@ function renderContextCaption(ancestors) {
   return `<p class="loc-context">${trail}</p>`;
 }
 
-function renderGroupedLocationsPage(pages, indexDir, imageMap, grouping) {
-  const roots = buildLocationTree(pages);
+function renderGroupedLocationsPage(pages, indexDir, imageMap, grouping, parentOf = null) {
+  const roots = buildLocationTree(pages, parentOf);
   const { sections, leftoverRoots } = partitionByPivot(roots, grouping.pivot);
 
   // One pivot is not a grouping — it's the same single deep tree with a new heading. Fall
@@ -270,14 +258,14 @@ function renderGroupedLocationsPage(pages, indexDir, imageMap, grouping) {
 </div>`;
 }
 
-function renderLocationsPage(pages, indexDir, imageMap = {}, publishConfig = null) {
+function renderLocationsPage(pages, indexDir, imageMap = {}, publishConfig = null, parentOf = null) {
   const grouping = resolveLocationGrouping(publishConfig);
   if (grouping) {
-    const grouped = renderGroupedLocationsPage(pages, indexDir, imageMap, grouping);
+    const grouped = renderGroupedLocationsPage(pages, indexDir, imageMap, grouping, parentOf);
     if (grouped) return grouped;
   }
 
-  const roots = buildLocationTree(pages);
+  const roots = buildLocationTree(pages, parentOf);
 
   // Group ROOT cards: by the (unpublished) parent name if one was
   // declared, else by location_type, else "Other" — same region
@@ -1077,7 +1065,7 @@ function indexTemplate(dir, label, allPages, navFor, config, publishConfig, imag
   } else if (isCreatures) {
     bodyContent = renderBestiary(pages, dir);
   } else if (isLocations) {
-    bodyContent = renderLocationsPage(pages, dir, imageMap, publishConfig);
+    bodyContent = renderLocationsPage(pages, dir, imageMap, publishConfig, opts.placeParentOf || null);
   } else if (isFactions) {
     bodyContent = renderFactions(pages, dir, imageMap, publishConfig.limits);
   } else if (isItems) {

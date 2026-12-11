@@ -5,7 +5,7 @@ const { generateBreadcrumbs, renderBreadcrumbs } = require('../breadcrumbs');
 const { getInitials } = require('./landing-data');
 const { excerptFromMarkdown } = require('../excerpt');
 const { canonicalNfc } = require('../unicode');
-const { placeCardsHtml, mapsSectionHtml } = require('./place-zones');
+const { placeCardsHtml, mapsSectionHtml, childPlaces } = require('./place-zones');
 
 // The ref is author-typed, the title comes from a filename: canonicalize both to NFC (#139)
 // or "Places Within", "Known Figures" and "What Happened Here" all vanish from an accented
@@ -78,10 +78,11 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
   const bodyContent = processedContent.html || '';
 
   // --- Zone 4: Sub-location cards ("Places Within") ---
-  const childLocations = (pages || []).filter(p =>
-    p.frontmatter.type === 'location' && matchesRef(p.frontmatter.parent_location, page.title)
-  );
-  const subLocationsHtml = placeCardsHtml(childLocations, page, publishConfig);
+  // The place tree's children of this place (build.js, place-tree.js): its nearest-published-ancestor rule and the build's
+  // one parent resolver, so this page, the Locations index, the Gazetteer and the Overview agree. Called on its own, the
+  // template reads the same tree over `pages` by title.
+  const within = (context || {}).placesWithin || childPlaces(page, pages, null);
+  const subLocationsHtml = placeCardsHtml(within, page, publishConfig);
 
   // --- Zone 4b: Maps (maps.js entries for this place; the player site's hold no GM picture) ---
   const mapsHtml = mapsSectionHtml((context || {}).maps, { page, imageMap, useImage: (context || {}).useImage });

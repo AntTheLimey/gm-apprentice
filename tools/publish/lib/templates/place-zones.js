@@ -2,10 +2,12 @@
 // The zones a place's page and the Campaign Overview's page share (maps, 1.14.0): "Places Within" cards and "Maps".
 const { escapeHtml, relativeHref, publishedSource, encodeHref, relativePath, encodeImageUrl } = require('../processor');
 const { excerptFromMarkdown } = require('../excerpt');
-const { placeTree } = require('../place-tree');
 const { MAP_PAGE } = require('../scanner');
+const { placeTree } = require('../place-tree');
+const { canonicalNfc, nfcLookupTable } = require('../unicode');
+const { linkText } = require('../wikilink');
 
-// "Places Within": a card for each of `children` (pages), linking from `page`.
+// "Places Within": a card for each of `children` (pages, the place tree's children of `page`: build.js), linking from `page`.
 function placeCardsHtml(children, page, publishConfig) {
   if (!children.length) return '';
   const cards = children.map((child) => {
@@ -23,12 +25,35 @@ function placeCardsHtml(children, page, publishConfig) {
 </div>`;
 }
 
-// The published places that hang straight from the Overview page (place-tree.js's one rule): a place whose parent is
-// the Overview, or none, or a place that is not published. `parentOf(page)` is the build's own resolver.
-function overviewChildren(overview, pages, parentOf) {
-  const places = pages.filter((p) => p.frontmatter.type === 'location');
-  return placeTree(places, { overview, parentOf }).children
-    .map((n) => n.note).sort((a, b) => a.displayTitle.localeCompare(b.displayTitle));
+// A parent by title among `pages` alone: for a template called without the build, which passes its one parent rule
+// (build.js placeParentOf) instead.
+function titleParentOf(pages) {
+  // Keyed NFC and wrapped (#139): the parent_location ref read below is author-typed while
+  // these keys come from filenames, so a mismatch silently renders the child as a root
+  // sibling instead of nesting it.
+  const byTitle = {};
+  for (const p of pages) byTitle[canonicalNfc(p.title)] = p;
+  for (const p of pages) {
+    const display = canonicalNfc(p.displayTitle);
+    if (!(display in byTitle)) byTitle[display] = p;
+  }
+  const lookup = nfcLookupTable(byTitle);
+  return (p) => {
+    const ref = p.frontmatter.parent_location;
+    return ref ? lookup[linkText(ref).key.trim()] || null : null;
+  };
+}
+
+// The places that hang straight from `page` in the place tree over `pages`' locations (place-tree.js), sorted by title.
+function childPlaces(page, pages, parentOf) {
+  const places = (pages || []).filter((p) => p.frontmatter.type === 'location');
+  const find = (node) => {
+    if (node.note === page) return node;
+    for (const c of node.children) { const hit = find(c); if (hit) return hit; }
+    return null;
+  };
+  const node = find(placeTree(places, { overview: places.includes(page) ? null : page, parentOf: parentOf || titleParentOf(places) }));
+  return node ? node.children.map((n) => n.note).sort((a, b) => a.displayTitle.localeCompare(b.displayTitle)) : [];
 }
 
 // "Maps": one figure per map entry (maps.js). `entries` come from mapsOf for this site, so on the player site no entry
@@ -80,4 +105,4 @@ function mapsSectionHtml(entries, { page, imageMap, useImage, heading = 'Maps' }
 </div>`;
 }
 
-module.exports = { placeCardsHtml, overviewChildren, mapsSectionHtml, shownFiles };
+module.exports = { placeCardsHtml, mapsSectionHtml, shownFiles, titleParentOf, childPlaces };
