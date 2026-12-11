@@ -648,6 +648,8 @@
   HANDLERS.mapUp = (s, a) => {
     s.mapUp = a.up === true && typeof a.note === 'string' && a.note.length > 0 && a.note.length <= 1000;
     s.mapNote = s.mapUp ? a.note : null;
+    // showing one map takes the other down: a picture up over everything would cover the map the GM just put up
+    if (s.mapUp) s.overlay = null;
   };
   // Fight where nobody stands (`panel: { group, place }`): the place goes up as its own panel in the same step as the start,
   // and only when the start is accepted (a losing start or a stale tab's puts nothing up) and the panel is neither up nor

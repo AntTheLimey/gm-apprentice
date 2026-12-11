@@ -26,7 +26,7 @@ after(async () => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 });
 
-async function start() {
+async function start({ campaign = false } = {}) {
   const v = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-maps-b-'));
   made.push(v);
   fs.cpSync(FIXTURE, v, { recursive: true });
@@ -42,6 +42,13 @@ async function start() {
   fs.writeFileSync(path.join(v, '_attachments', 'gate-sketch-gm.html'), '<!doctype html><body data-map="gm">GM-SKETCH</body>');
   fs.writeFileSync(path.join(v, 'Documents', SKETCH), '---\nname: Sketch of the Gate\ntype: document\ndoc_type: map\nmap_of: "[[The Gate]]"\nportrait: gate-sketch.html\n---\n\nA sketch.\n');
   fs.writeFileSync(path.join(v, 'Documents', 'Sketch of the Gate (GM).md'), '---\nname: Sketch of the Gate (GM)\ntype: document\ndoc_type: map\nplayer_version: "[[Sketch of the Gate]]"\nkeeper_overlay: false\nportrait: gate-sketch-gm.html\n---\n\nThe GM sketch.\n');
+  if (campaign) {
+    // an interactive campaign map, for Map mode's top bar button
+    fs.mkdirSync(path.join(v, '_Campaign'), { recursive: true });
+    fs.writeFileSync(path.join(v, '_Campaign', 'Campaign Overview.md'), '---\nname: The Test Campaign\ntype: campaign_overview\n---\n\nThe campaign.\n');
+    fs.writeFileSync(path.join(v, '_attachments', 'world-sketch.html'), '<!doctype html><body data-map="players">PLAYERS-WORLD</body>');
+    fs.writeFileSync(path.join(v, 'Documents', 'World Sketch.md'), '---\nname: World Sketch\ntype: document\ndoc_type: map\nmap_of: "[[Campaign Overview]]"\nportrait: world-sketch.html\n---\n\nThe world.\n');
+  }
   const picked = pickSession(listSessions(v), 'Session 02 - The Test', v);
   assert.ok(picked.session, picked.error);
   const t = createTableServer({ vaultPath: v, session: picked.session, deps: { delayMs: 20, log: () => {} } });
@@ -133,6 +140,40 @@ describe('the Stage\'s Maps group', { skip: browserSkip() }, () => {
       await tap(page, `${cardSel(note)} [data-mapshow]`);
       await until(page, 'p.map.up === false');
       assert.strictEqual((await body('/players/map')).status, 404);
+    });
+  });
+
+  it('showing an interactive map takes a picture already up over everything down, so the players see the map', async () => {
+    const run = await start({ campaign: true });
+    const model = (await (await fetch(`${run.base}/api/model`)).json()).model;
+    const gate = model.beats.find((b) => b.place === 'Locations/The Gate.md');
+    const note = 'Documents/World Sketch.md';
+    const stateNow = async (test) => {
+      let st;
+      for (let i = 0; i < 100; i++) {
+        st = (await (await fetch(`${run.base}/api/state`)).json()).state;
+        if (test(st)) return st;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return st;
+    };
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await selectScene(page, gate.key);
+      await page.waitFor(`!!document.querySelector(${q(`${cardSel(PLAYER)} .ovb[data-ovpic]:not([disabled])`)})`);
+      await tap(page, `${cardSel(PLAYER)} .ovb[data-ovpic]`);
+      assert.ok((await stateNow((s) => Boolean(s.overlay))).overlay, 'the picture is up');
+      // the picture covers the Stage, so the GM goes by the top bar's Map: the campaign map, then Show the players
+      await tap(page, '#mMap');
+      await until(page, `p.map.on && p.map.note === ${q(note)}`);
+      await tap(page, '#mapShow');
+      const st = await stateNow((s) => s.mapUp === true);
+      assert.strictEqual(st.mapUp, true);
+      assert.strictEqual(st.mapNote, note);
+      assert.strictEqual(st.overlay, null, 'the picture came down');
+      const view = await (await fetch(`${run.base}/api/players/view`)).json();
+      assert.strictEqual(view.map, true);
+      assert.ok(!view.overlay, 'nothing over the map on the players\' screen');
     });
   });
 });
