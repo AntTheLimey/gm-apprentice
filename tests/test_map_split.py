@@ -39,10 +39,12 @@ class MapSplitTests(unittest.TestCase):
         map_split._published_notes = lambda v: {
             p.relative_to(v).as_posix() for p in v.rglob("*.md")}
         self.addCleanup(setattr, map_split, "_published_notes", orig)
-        # The publish tool cannot say what the built site shows, unless a
-        # test says otherwise: the note-level rule decides.
+        # The built player site shows the pictures in self.shows (vault
+        # paths), as `leaks pictures` answers; None: it cannot be asked.
+        self.shows = set()
         orig_shows = map_split._site_shows
-        map_split._site_shows = lambda v: None
+        map_split._site_shows = lambda v: (None if self.shows is None
+                                           else set(self.shows))
         self.addCleanup(setattr, map_split, "_site_shows", orig_shows)
         (self.vault / "Documents").mkdir()
         (self.vault / "Documents" / "Letter.md").write_text(
@@ -66,6 +68,7 @@ class MapSplitTests(unittest.TestCase):
         return vl.extract_frontmatter((self.vault / rel).read_text())
 
     def test_plate_in_location_is_filed_and_removed(self):
+        self.shows = {"_attachments/quay-map.png"}
         self.put("_attachments/quay-map.png", png(2000, 1000))
         body = "Intro.\r\n\r\n![[quay-map.png]]\r\n\r\nMore.\r\n"
         self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
@@ -84,6 +87,7 @@ class MapSplitTests(unittest.TestCase):
         self.assertEqual(fm["doc_type"], "map")
         self.assertEqual(fm["canon_status"], "DRAFT")
         self.assertEqual(fm["portrait"], "_attachments/quay-map.png")
+        self.assertNotIn("publish", fm)
         self.assertEqual((self.vault / "Locations/Harrow Quay.md").read_bytes(),
                          before.replace(b"![[quay-map.png]]\r\n", b""))
 
@@ -291,6 +295,7 @@ class MapSplitTests(unittest.TestCase):
 
     def test_a_players_map_already_shown_goes_on_the_publish_list(self):
         asked = self.with_publish_list()
+        self.shows = {"_attachments/quay-map.png"}
         self.put("_attachments/quay-map.png", png(2000, 1000))
         self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
                                                    "![[quay-map.png]]\n"))
@@ -324,7 +329,7 @@ class MapSplitTests(unittest.TestCase):
         self.put("Scenes/Mill Race.md", "---\nname: Mill Race\ntype: scene\n"
                  "publish: false\n---\n\n![[map-mill-race-player-s4.jpg]]\n"
                  "\n![[map-mill-race-keeper-s4.jpg]]\n")
-        map_split._site_shows = lambda v: {"map-mill-race-player-s4.jpg"}
+        self.shows = {"_attachments/map-mill-race-player-s4.jpg"}
         code, out = self.run_cli("--write")
         self.assertEqual(code, 0, out)
         self.assertIn("PUBLISHED\tDocuments/Mill race map.md", out)
@@ -335,18 +340,158 @@ class MapSplitTests(unittest.TestCase):
         self.put("_attachments/quay-map.png", png(2000, 1000))
         self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
                                                    "![[quay-map.png]]\n"))
-        map_split._site_shows = lambda v: set()
+        self.shows = set()
         code, out = self.run_cli("--write")
         self.assertNotIn("PUBLISH", out)
         self.assertEqual(asked, [])
 
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_a_map_name_with_equals_goes_on_the_list_whole(self):
+        # The real publish tool, no mock: `--publish` takes the path whole.
+        self.shows = {"_attachments/quay-map.png"}
+        site = Path(tempfile.mkdtemp(prefix="map-split-site-"))
+        self.addCleanup(shutil.rmtree, site, ignore_errors=True)
+        (site / "vault.config.json").write_text("{}")
+        self.put("_meta/vault-config.yaml", "version: 1\nplayer_site:\n"
+                 f"  publish: true\n  folder: {site}\n")
+        self.put("_meta/publish-list.yaml", "publishing:\n  - Locations/Harrow Quay.md\n"
+                 "excluded: []\nneeds_decision: []\n")
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                                                   "![[quay-map.png|Deck=plan view]]\n"))
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("WARNING", out)
+        self.assertIn("PUBLISHED\tDocuments/Deck=plan view.md", out)
+        listing = (self.vault / "_meta/publish-list.yaml").read_text()
+        self.assertIn("Documents/Deck=plan view.md", listing)
+
     def test_hidden_drafts_are_said(self):
         self.with_publish_list(hides=True)
+        self.shows = {"_attachments/quay-map.png"}
         self.put("_attachments/quay-map.png", png(2000, 1000))
         self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
                                                    "![[quay-map.png]]\n"))
         code, out = self.run_cli()
         self.assertRegex(out, r"WARNING\tDocuments/Quay map.md\t.*hide.drafts is on")
+
+    # --- the players' half publishes only on the built site's word ---
+
+    def gm_notes_twins(self, hide="## GM Notes\n\n{embeds}"):
+        self.put("_attachments/map-mill-race-player-s4.jpg", png(2800, 1700))
+        self.put("_attachments/map-mill-race-keeper-s4.jpg", png(2800, 1700))
+        embeds = ("![[map-mill-race-player-s4.jpg]]\n\n"
+                  "![[map-mill-race-keeper-s4.jpg]]\n")
+        self.put("Locations/Mill.md", note("Mill", "location",
+                 "The mill.\n\n" + hide.format(embeds=embeds)))
+
+    def test_a_players_half_the_site_does_not_show_is_publish_false(self):
+        # No publish list, hide.drafts off: a DRAFT note would publish at the
+        # next build. Whether the site cannot be asked or says it does not
+        # show the picture, the players' note is filed `publish: false`.
+        for shows in (None, set()):
+            with self.subTest(shows=shows):
+                self.tearDown_vault()
+                self.shows = shows
+                self.gm_notes_twins()
+                code, out = self.run_cli("--write")
+                self.assertEqual(code, 0, out)
+                player = self.fm("Documents/Mill race map.md")
+                self.assertEqual(player["publish"], "false")
+                self.assertNotIn("PUBLISH", out)
+                self.assertNotIn("publish", self.fm("Documents/Mill race map (GM).md"))
+
+    def test_hidden_text_never_decides_publication(self):
+        # Obsidian comments and hidden callouts the local scan may miss: only
+        # the built site's answer opens a players' map up.
+        for hide in ("%%\n{embeds}%%\n",
+                     "> [!gm]- Keeper\n> {embeds}"):
+            with self.subTest(hide=hide):
+                self.tearDown_vault()
+                self.gm_notes_twins(hide)
+                code, out = self.run_cli("--write")
+                self.assertEqual(code, 0, out)
+                self.assertEqual(self.fm("Documents/Mill race map.md")["publish"], "false")
+                self.assertNotIn("PUBLISH", out)
+
+    def test_a_shown_players_half_publishes(self):
+        asked = self.with_publish_list()
+        self.shows = {"_attachments/map-mill-race-player-s4.jpg"}
+        self.gm_notes_twins()
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("publish", self.fm("Documents/Mill race map.md"))
+        self.assertIn("PUBLISHED\tDocuments/Mill race map.md", out)
+        self.assertEqual(len(asked), 1)
+
+    def test_a_same_named_picture_elsewhere_does_not_open_a_plate_up(self):
+        self.shows = {"Handouts/Old/map-mill-race-player-s4.jpg"}
+        self.put("Handouts/Old/map-mill-race-player-s4.jpg", png(10, 10))
+        self.gm_notes_twins()
+        self.run_cli("--write")
+        self.assertEqual(self.fm("Documents/Mill race map.md")["publish"], "false")
+
+    def tearDown_vault(self):
+        for child in list(self.vault.iterdir()):
+            if child.name != "Documents":
+                shutil.rmtree(child) if child.is_dir() else child.unlink()
+        for child in (self.vault / "Documents").iterdir():
+            if child.name != "Letter.md":
+                child.unlink()
+
+    # --- an embed leaves its place only when no player page loses it ---
+
+    def test_a_shown_embed_stays_when_its_new_map_does_not_publish(self):
+        self.with_publish_list(hides=True)
+        self.shows = {"_attachments/quay-map.png"}
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                                                   "![[quay-map.png]]\n"))
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("REMOVED", out)
+        self.assertIn("left in place", out)
+        self.assertIn("![[quay-map.png]]", (self.vault / "Locations/Harrow Quay.md").read_text())
+
+    def test_an_embed_stays_when_the_site_cannot_be_asked(self):
+        self.shows = None
+        self.put("_attachments/mill-plan.png", png(1500, 900))
+        self.put("Locations/Mill.md", note("Mill", "location",
+                 "## GM Notes\n\n![[mill-plan.png]]\n"))
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("![[mill-plan.png]]", (self.vault / "Locations/Mill.md").read_text())
+
+    def filed_quay(self):
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Documents/Quay Map.md", "---\nname: Quay Map\ntype: document\n"
+                 "canon_status: DRAFT\ndoc_type: map\nmap_of: \"[[Harrow Quay]]\"\n"
+                 "portrait: \"_attachments/quay-map.png\"\n---\n")
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                 "Intro.\n\n![[quay-map.png]]\n"))
+
+    def test_an_unpublished_filed_map_leaves_a_shown_embed_alone(self):
+        self.filed_quay()
+        self.shows = {"_attachments/quay-map.png"}
+        map_split._published_notes = lambda v: {"Locations/Harrow Quay.md"}
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("REMOVED", out)
+        self.assertIn("![[quay-map.png]]", (self.vault / "Locations/Harrow Quay.md").read_text())
+        # once the map note publishes, the embed goes
+        map_split._published_notes = lambda v: {"Locations/Harrow Quay.md", "Documents/Quay Map.md"}
+        code, out = self.run_cli("--write")
+        self.assertIn("REMOVED\tLocations/Harrow Quay.md", out)
+
+    def test_the_filed_sweep_honours_the_note_selection(self):
+        self.filed_quay()
+        self.put("_attachments/mill-plan.png", png(1500, 900))
+        self.put("Locations/Mill.md", note("Mill", "location", "![[mill-plan.png]]\n"))
+        before = (self.vault / "Locations/Harrow Quay.md").read_bytes()
+        code, out = self.run_cli("Locations/Mill.md", "--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Harrow Quay", out)
+        self.assertEqual((self.vault / "Locations/Harrow Quay.md").read_bytes(), before)
 
     def test_an_already_filed_picture_leaves_its_place(self):
         self.put("_attachments/quay-map.png", png(2000, 1000))

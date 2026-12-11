@@ -100,7 +100,6 @@ class Plate:
     lineno: int = 0
     whole_line: bool = False
     alt: str = ""
-    shown: bool = False     # the players' site already shows this line
 
 
 def has_gm_mark(stem: str) -> bool:
@@ -268,8 +267,7 @@ def find_plates(vault: Path, notes: list[str] | None = None,
                     whole_note_hidden or shown is not True))
                 plates.append(Plate(
                     note.rel, embed, rel, keeper, reasons, lineno,
-                    line.strip() == embed, alt,
-                    not whole_note_hidden and shown is True))
+                    line.strip() == embed, alt))
     return plates
 
 
@@ -376,7 +374,22 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
 
     removable: dict[str, list[Plate]] = {}
     publish: list[str] = []
-    site_shows = _site_shows(vault) if players else None
+    asked: list[set[str] | None] = []
+
+    def site_shows() -> set[str] | None:
+        if not asked:
+            asked.append(_site_shows(vault))
+        return asked[0]
+
+    def shown(image: str) -> bool:
+        seen = site_shows()
+        return seen is not None and vw.nfc(image) in seen
+
+    def unseen(image: str) -> bool:
+        seen = site_shows()
+        return seen is not None and vw.nfc(image) not in seen
+
+    hides = _hides_drafts(vault) if plates else False
     for player, gm in sorted(pairs, key=lambda t: t[0] or t[1] or ""):
         first = player or gm
         assert first is not None
@@ -390,21 +403,37 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
         if len(links) == 2 and not map_of and all(links.values()):
             batch.row("WARNING", first, "", "its GM and players' pictures "
                       "are in different places: blank map_of")
+        # A players' map publishes only when the built player site already
+        # shows that very picture (`leaks pictures`); any other one is
+        # `publish: false` until the GM opens it up (fail closed).
+        public = bool(player) and shown(player or "")
         for i, link in links.items():
-            if link and link == map_of:
+            if not (link and link == map_of):
+                continue
+            # The embed goes only when no player page loses the picture: its
+            # map publishes now, or the player site does not show it at all.
+            if (i == player and public and not hides) or unseen(i):
                 for p in by_image[i]:
                     removable.setdefault(p.note_rel, []).append(p)
+            else:
+                for p in by_image[i]:
+                    batch.row("WARNING", p.note_rel, f"line {p.lineno}",
+                              f"{p.embed_text} left in place: {LEFT_IN}")
         of = map_of or '""'
         if player:
             rel = f"{folder}{name}.md"
-            if (Path(player).name in site_shows if site_shows is not None
-                    else any(p.shown for p in by_image[player])):
+            fields = [("name", vl.yaml_scalar(name)), ("type", "document"),
+                      ("canon_status", "DRAFT")]
+            if public:
                 publish.append(rel)
-            batch.create(rel, note_text([
-                ("name", vl.yaml_scalar(name)), ("type", "document"),
-                ("canon_status", "DRAFT"), ("doc_type", "map"),
-                ("map_of", of), ("portrait", vl.yaml_scalar(player))]))
-            batch.row("WOULD-CREATE", rel, "", f"map note ({player})")
+            else:
+                fields.append(("publish", "false"))
+            fields += [("doc_type", "map"), ("map_of", of),
+                       ("portrait", vl.yaml_scalar(player))]
+            batch.create(rel, note_text(fields))
+            batch.row("WOULD-CREATE", rel, "", f"map note ({player})" + (
+                "" if public else "; publish: false, as the players' site "
+                "does not show this picture yet: the GM opens it up"))
         if gm:
             fields = [("name", vl.yaml_scalar(f"{name} (GM)")),
                       ("type", "document"), ("canon_status", "DRAFT"),
@@ -418,8 +447,9 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
             batch.create(rel, note_text(fields))
             batch.row("WOULD-CREATE", rel, "", f"GM map note ({gm})")
 
-    _plan_publish(vault, batch, publish)
-    _already_filed_embeds(vault, all_notes, by_rel, removable)
+    _plan_publish(vault, batch, publish, hides)
+    _already_filed_embeds(vault, all_notes, removable, wanted, published,
+                          unseen, batch)
 
     for note_rel, ps in sorted(removable.items()):
         text = batch.read(note_rel)
@@ -442,20 +472,22 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
 
 
 HIDE_DRAFTS = "player_site.hide.drafts"
+LEFT_IN = ("the players' site may show this picture here and its map note "
+           "does not publish (yet)")
 
 
 def _site_shows(vault: Path) -> set[str] | None:
-    """The picture file names the built player site shows, as its publish
-    tool reads them (`leaks pictures`: story pictures and every other route
-    included); None when it cannot answer (no built site, an older tool),
-    and the caller falls back to the note it found the plate in."""
+    """The pictures the built player site shows, by vault path, as its
+    publish tool reads them (`leaks pictures`: story pictures and every
+    other route included); None when it cannot answer (no built site, an
+    older tool), and then no players' map publishes."""
     from vault_check import ask_publish_tool
     answer = ask_publish_tool(vault, ["leaks", "pictures"])
     data = answer.data
     if answer.why or not isinstance(data, dict) or not isinstance(
             data.get("shown"), list):
         return None
-    return {str(x) for x in data["shown"]}
+    return {vw.nfc(str(x)) for x in data["shown"]}
 
 
 def _hides_drafts(vault: Path) -> bool:
@@ -465,7 +497,8 @@ def _hides_drafts(vault: Path) -> bool:
         return False
 
 
-def _plan_publish(vault: Path, batch: vw.Batch, rels: list[str]) -> None:
+def _plan_publish(vault: Path, batch: vw.Batch, rels: list[str],
+                  hides: bool) -> None:
     """A players' map whose picture the site already shows must publish
     too: it goes on the publish list (when the vault keeps one), and a
     WARNING says so when the site hides drafts, as the new note is one."""
@@ -479,7 +512,7 @@ def _plan_publish(vault: Path, batch: vw.Batch, rels: list[str]) -> None:
             batch.publish.append(rel)                   # type: ignore[attr-defined]
             batch.row("WOULD-PUBLISH", rel, "", "the players already see its "
                       "picture: put on the publish list")
-    if _hides_drafts(vault):
+    if hides:
         for rel in rels:
             batch.row("WARNING", rel, "", f"the players already see its "
                       f"picture, but {HIDE_DRAFTS} is on and the note is a "
@@ -487,13 +520,18 @@ def _plan_publish(vault: Path, batch: vw.Batch, rels: list[str]) -> None:
 
 
 def _already_filed_embeds(vault: Path, all_notes: list[Any],
-                          by_rel: dict[str, Any],
-                          removable: dict[str, list[Plate]]) -> None:
+                          removable: dict[str, list[Plate]],
+                          wanted: list[str] | None,
+                          published: set[str] | None,
+                          unseen: Any, batch: vw.Batch) -> None:
     """A picture that is already a map's picture, embedded in the Location
-    that map's `map_of` names: the place page shows it in its Maps section,
-    so the embed goes, as for a plate filed now."""
+    that map's `map_of` names (of the NOTEs asked about, when given): the
+    place page shows it in its Maps section, so the embed goes, as for a
+    plate filed now, when that map publishes or the player site does not
+    show the picture at all."""
     pics = vault_pictures(vault)
     place_of: dict[str, set[str]] = {}
+    public: set[str] = set()       # pictures a publishing map note shows
     for n in all_notes:
         if not is_map(n) or not n.fm.get("portrait"):
             continue
@@ -505,10 +543,13 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
             continue
         for hit in resolve_note_link(m.group(1).strip(), all_notes):
             place_of.setdefault(rel, set()).add(hit.rel)
+        if published is not None and vw.nfc(n.rel) in published:
+            public.add(rel)
     if not place_of:
         return
     for note in all_notes:
-        if is_map(note) or vl.entity_type(note.fm) != "location":
+        if is_map(note) or vl.entity_type(note.fm) != "location" or (
+                wanted is not None and note.rel not in wanted):
             continue
         fence: str | None = None
         for lineno, line in vl.iter_body_lines(note.text):
@@ -517,10 +558,15 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
                 continue
             for m2 in EMBED_RE.finditer(line):
                 rel = resolve_picture(m2.group(1), note.rel, pics, vault)
-                if rel is not None and note.rel in place_of.get(rel, ()):
+                if rel is None or note.rel not in place_of.get(rel, ()):
+                    continue
+                if rel in public or unseen(rel):
                     removable.setdefault(note.rel, []).append(Plate(
                         note.rel, m2.group(0), rel, False, [], lineno,
                         line.strip() == m2.group(0)))
+                else:
+                    batch.row("WARNING", note.rel, f"line {lineno}",
+                              f"{m2.group(0)} left in place: {LEFT_IN}")
 
 
 def _publish_now(vault: Path, batch: vw.Batch) -> None:
