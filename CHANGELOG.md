@@ -22,6 +22,7 @@ Publish tool 1.72.0.
 - The run sheet's Stage has a Maps group for the scene's place, with the GM layer on the GM's view; Show sends the players only the player map.
 - `gma map-new` files a map for a place, with a GM twin or overlay.
 - `gma map-split` files map pictures found inside notes as maps of their place.
+- campaign-qa checks maps: pictures still inside notes, maps with no place, broken or clashing map pages.
 
 ### Changed
 
