@@ -858,7 +858,12 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       const e = entryOf(st.mapNote);
       if (!e || !e.player || !e.show || !e.page || !e.page.player) return null;
       const real = mapFileOf(vaultRoot, e.page.player, fs);
-      if (!real || (e.page.gm && mapFileOf(vaultRoot, e.page.gm, fs) === real)) return null;
+      if (!real) return null;
+      // never any map's GM page (its own, or another map's GM half or GM-only map), by another name or a link
+      for (const x of mapEntries()) {
+        const gmPages = [x.page && x.page.gm, !x.player && x.page ? x.page.player : null].filter(Boolean);
+        if (gmPages.some((g) => mapFileOf(vaultRoot, g, fs) === real)) return null;
+      }
       const key = crypto.createHash('sha256').update(`${serverId}\nmap\n${e.note}`).digest('hex').slice(0, 12);
       return { note: e.note, key, players: e.page.player, gm: e.page.gm || null };
     } catch { return null; }

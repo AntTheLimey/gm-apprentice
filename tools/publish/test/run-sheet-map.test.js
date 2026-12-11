@@ -218,6 +218,15 @@ describe('Show the players: the players\' route and the mapUp action', () => {
     const r4 = await req(run4b.port, 'GET', '/players/map');
     assert.strictEqual(r4.status, 404);
     assert.doesNotMatch(r4.text, /Secret Base/);
+    // map A's player page is map B's GM-only page: refused
+    const v8 = vaultWith(BOTH);
+    fs.copyFileSync(path.join(v8, DIR, 'gm-map.html'), path.join(v8, '_attachments', 'b-gm.html'));
+    fs.writeFileSync(path.join(v8, 'Documents', 'B.md'), '---\nname: B (GM)\ntype: document\ndoc_type: map\nmap_of: "[[Campaign Overview]]"\nportrait: b-gm.html\n---\n\nA map.\n');
+    fs.writeFileSync(path.join(v8, PLAYER_NOTE), '---\nname: Star Map\ntype: document\ndoc_type: map\nmap_of: "[[Campaign Overview]]"\nportrait: b-gm.html\n---\n\nA map.\n');
+    const run8 = await start(v8);
+    const r8 = await req(run8.port, 'GET', '/players/map');
+    assert.strictEqual(r8.status, 404);
+    assert.doesNotMatch(r8.text, /Secret Base/);
     if (process.platform !== 'win32') {
       const v5 = vaultWith({ players: false });
       fs.symlinkSync(path.join(v5, '_attachments', 'star-map-gm.html'), path.join(v5, '_attachments', 'link.html'));
