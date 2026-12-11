@@ -40,16 +40,16 @@ function overviewChildren(overview, pages, parentOf) {
 function mapsSectionHtml(entries, { page, imageMap, useImage }) {
   if (!entries || !entries.length) return '';
   const dir = page.outputPath.substring(0, page.outputPath.lastIndexOf('/'));
-  const urlOf = (name) => {
-    const entry = name && imageMap ? imageMap[name] : null;
+  const urlOf = (name, files) => {
+    const entry = name ? (files && files[name]) || (imageMap && imageMap[name]) || null : null;
     if (!entry) return null;
     if (useImage) useImage(name);
     return encodeImageUrl(relativePath(dir, 'images/' + entry.relPath));
   };
   const cards = entries.map((e) => {
     const gmOnly = !e.player;
-    const main = urlOf(gmOnly ? e.picture.gm : e.picture.player);
-    const layer = !gmOnly && e.gm ? urlOf(e.picture.gm) : null;
+    const main = urlOf(gmOnly ? e.picture.gm : e.picture.player, e.files);
+    const layer = !gmOnly && e.gm ? urlOf(e.picture.gm, e.files) : null;
     const attrs = [
       main ? `data-map-src="${escapeHtml(main)}"` : '',
       e.interactive ? 'data-map-interactive="true"' : '',

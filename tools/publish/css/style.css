@@ -2826,6 +2826,7 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
 .lightbox-overlay.open {
   display: flex;
 }
+.lightbox-map { display: contents; }
 .lightbox-overlay img {
   max-width: 100%;
   max-height: 100%;
@@ -2852,6 +2853,50 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
 .lightbox-close:hover {
   opacity: 1;
 }
+/* A map from a map card: panned and zoomed by hand, so it fills the screen and the page does not scroll under it. */
+.lightbox-overlay.lightbox-is-map {
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  overflow: hidden;
+}
+.lightbox-overlay.lightbox-is-map .lightbox-map { position: relative; display: flex; }
+.lightbox-overlay.lightbox-is-map .lightbox-map > img:not(.lightbox-layer) { max-width: 96vw; max-height: 96vh; }
+.lightbox-overlay.lightbox-is-map img { user-select: none; -webkit-user-drag: none; cursor: inherit; }
+.lightbox-overlay .lightbox-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+}
+.lightbox-overlay .lightbox-layer[hidden] { display: none; }
+.lightbox-gm-toggle {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  padding: var(--space-500) var(--space-1000);
+  border: 1px solid var(--text-on-image);
+  border-radius: var(--radius-250);
+  background: rgba(0, 0, 0, 0.6);
+  color: var(--text-on-image);
+  cursor: pointer;
+}
+.lightbox-gm-toggle[aria-pressed="true"] {
+  background: var(--text-on-image);
+  color: #000;
+}
+.lightbox-overlay.lightbox-is-page { padding: var(--space-500); cursor: default; }
+.lightbox-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+  border-radius: var(--radius-250);
+}
+.lightbox-overlay.lightbox-is-page .lightbox-map { display: none; }
 
 /* ===== CAMPAIGN ROUTE MAP ===== */
 .route-map {

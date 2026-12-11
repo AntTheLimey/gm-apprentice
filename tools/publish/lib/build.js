@@ -4,7 +4,7 @@ const { hasSheetStructure } = require('./templates/sheet-parse');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
+const { MAP_PAGE, scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
 const { optimizeImages, resolveImageConfig, imageCacheDir, ignoreCacheInGit, detectEncoder, CACHE_FOLDER } = require('./image-optimize');
 const { indexTextPath, writeIndexText } = require('./leak-gate/index-text');
 const { readStoryAddresses, writeStoryAddresses, movedSessions, sharedSessionNames } = require('./story-addresses');
@@ -1493,6 +1493,9 @@ function buildSite(options) {
 
   // Scanned here, not later, because the keep-list stability check below reads it.
   const imageMap = scanAttachments(scanConfig);
+  // The interactive maps (`.html`) of the same attachments: copied beside the pictures, only those a map's entry shows.
+  const mapPages = scanAttachments(scanConfig, undefined, MAP_PAGE);
+  const usedMapPages = new Set();
   // Each attachment's place under the attachments folder, as scanned: the image encoder later renames a picture it
   // encodes. A banner written with a folder must lead here (#362).
   const attachmentsFolder = String(scanConfig.attachmentsDir || require('./settings/registry').entry('vault.attachments').default).replace(/\\/g, '/').replace(/^\.\/|\/+$/g, '');
@@ -2051,6 +2054,16 @@ function buildSite(options) {
     // The Overview counts as published for listing its maps only: its own page and fields publish as they always did.
     const overviews = new Set(mapNotes.filter((n) => String(n.frontmatter.type || '').trim().toLowerCase() === 'campaign_overview').map((n) => n.rel));
     const found = mapsOf(mapNotes, { resolve: (t) => byRel.get(resolvePath(t)) || null, publishes: (n) => shownRels.has(n.rel) || overviews.has(n.rel), keeper: gm });
+    // An interactive map's page is one of this site's files only when an entry shows it; mapsOf holds no GM half's page
+    // on a player site (a GM half is in no entry there), so the Keeper's page is never copied.
+    for (const entries of found.byPlace.values()) {
+      for (const e of entries) {
+        e.files = {};
+        for (const name of [e.picture.player, e.picture.gm]) {
+          if (name && MAP_PAGE.test(name) && mapPages[name]) { e.files[name] = mapPages[name]; usedMapPages.add(name); }
+        }
+      }
+    }
     for (const [rel, entries] of found.byPlace) mapsByPlace.set(rel, entries);
     homeMapRels = [...overviews].filter((rel) => !shownRels.has(rel));
     // Faults do not depend on the site: a caller building both sites in one run passes the same `options.said` object
@@ -2604,6 +2617,13 @@ function buildSite(options) {
     if (usedImages.has(basename)) filteredMap[basename] = entry;
   }
   copyImages(filteredMap);
+  if (writes !== 'none') {
+    for (const name of usedMapPages) {
+      const dest = path.join(outputDir, 'images', mapPages[name].relPath);
+      ensureDir(dest);
+      copyOut(mapPages[name].sourcePath, dest);
+    }
+  }
   if (writes !== 'none') {
     for (const key of bannerLinks) {
       const dest = path.join(outputDir, 'images', scannedRel.get(key));
@@ -3181,6 +3201,7 @@ function buildSite(options) {
       audit.readFileName(canonicalNfc(vaultRelPathOf({ sourcePath: entry.sourcePath })), `images/${entry.relPath}`);
     }
     for (const key of bannerLinks) audit.readFileName(canonicalNfc(vaultRelPathOf({ sourcePath: imageMap[key].sourcePath })), `images/${scannedRel.get(key)}`);
+    for (const name of usedMapPages) audit.readFileName(canonicalNfc(vaultRelPathOf({ sourcePath: mapPages[name].sourcePath })), `images/${mapPages[name].relPath}`);
     const vaultRoot = path.resolve(config.vaultPath);
     const there = (rel) => fs.existsSync(path.resolve(vaultRoot, rel));
     const rel = (p) => canonicalNfc(String(p).replace(/\\/g, '/'));

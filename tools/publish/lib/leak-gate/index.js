@@ -189,7 +189,7 @@ function keeperPictureFindings({ outputDir, hidden, files, images }) {
     if (enc && !taken.has(enc.toLowerCase())) put(`images/${enc}`, name);
   };
   for (const name of keeper.pictures) {
-    const entry = hidden.playerImages[name];
+    const entry = hidden.playerImages[name] || (hidden.mapPages || {})[name];
     if (entry) both(entry.relPath, name);
   }
   const ci = hidden.campaignImage;
@@ -197,7 +197,7 @@ function keeperPictureFindings({ outputDir, hidden, files, images }) {
   // By bytes: each Keeper picture's file, wherever the site has a copy of it.
   const bySize = new Map();
   for (const name of keeper.pictures) {
-    const entry = hidden.allImages[name] || hidden.playerImages[name];
+    const entry = hidden.allImages[name] || (hidden.mapPages || {})[name] || hidden.playerImages[name];
     if (!entry) continue;
     let size;
     try { size = fs.statSync(entry.sourcePath).size; } catch (e) { continue; }

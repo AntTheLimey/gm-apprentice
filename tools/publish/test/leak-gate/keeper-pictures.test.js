@@ -62,6 +62,29 @@ describe('leak gate: Keeper pictures (#996)', () => {
     assert.deepEqual(gate(s).findings, []);
   }, vault(PLACE('![[compound-plan-player.svg]]'))));
 
+  // An interactive map (maps, 1.14.0): the GM half's `.html` is a Keeper file like its plate.
+  const PAGE = (who) => `<!doctype html><title>${who}</title><p>${who}</p>\n`;
+  const interactive = (extra = {}) => vault(PLACE(''), {
+    '_attachments/locations/compound-gm.html': PAGE('gm'),
+    '_attachments/locations/compound-player.html': PAGE('player'),
+    'Documents/Maps/Map_Compound_Keeper.md': KEEPER_MAP.replace('compound-plan.svg', 'compound-gm.html').replace('![[compound-gm.html]]', ''),
+    'Documents/Maps/Map_Compound.md': PLAYER_MAP.replace('compound-plan-player.svg', 'compound-player.html').replace('![[compound-plan-player.svg]]', '').replace('portrait: "_attachments/locations/compound-player.html"', 'portrait: "_attachments/locations/compound-player.html"\nmap_of: "[[Compound]]"'),
+    ...extra,
+  });
+
+  it('a GM half\'s interactive page is never copied to the player site, and the player half\'s is', () => within((s) => {
+    const dir = path.join(s.outputDir, 'images', 'locations');
+    assert.ok(fs.existsSync(path.join(dir, 'compound-player.html')), 'the player half\'s page ships');
+    assert.ok(!fs.existsSync(path.join(dir, 'compound-gm.html')), 'the GM half\'s page does not');
+    assert.deepEqual(gate(s).findings, []);
+  }, interactive()));
+
+  it('a copy of a GM half\'s interactive page on the site is a finding of the file itself', () => within((s) => {
+    const dest = path.join(s.outputDir, 'images', 'locations', 'compound-gm.html');
+    fs.writeFileSync(dest, PAGE('gm'));
+    assert.deepEqual(gate(s).findings.map(pick), [{ ...KEEPER_FINDING, page: 'images/locations/compound-gm.html', text: 'images/locations/compound-gm.html' }]);
+  }, interactive()));
+
   it('a copy of the Keeper plate that no page links is a finding of the file itself', () => within((s) => {
     const dest = path.join(s.outputDir, 'images', 'locations', 'compound-plan.svg');
     fs.mkdirSync(path.dirname(dest), { recursive: true });

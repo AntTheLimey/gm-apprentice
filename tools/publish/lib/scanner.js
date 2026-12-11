@@ -335,7 +335,11 @@ function buildLinkMap(pages) {
   return nfcLookupTable(map, { foldCase: true });
 }
 
-function scanAttachments(config, deps) {
+// The interactive maps among the attachments: `.html` pages (maps, 1.14.0), scanned apart from the pictures so that no
+// `![[plan.html]]` embed ever reads one as a picture.
+const MAP_PAGE = /\.html?$/i;
+
+function scanAttachments(config, deps, kinds) {
   const rd = readerFrom(deps);
   const { vaultPath, attachmentsDir, excludeDirs } = config;
   const attachmentsPath = path.join(vaultPath, attachmentsDir || entry('vault.attachments').default);
@@ -361,7 +365,7 @@ function scanAttachments(config, deps) {
     return nfcLookupTable(map);
   }
 
-  const IMAGE_EXTS = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const IMAGE_EXTS = kinds || /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 
   function walk(dir) {
     const entries = listing(rd, vaultPath, dir);
@@ -519,4 +523,4 @@ function scanAllNotes(vaultPath, deps) {
   return out;
 }
 
-module.exports = { displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };
+module.exports = { MAP_PAGE, displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };

@@ -65,6 +65,9 @@ const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 const { readSwitch } = require('./settings/types');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+// What a map note can show: a picture, or an interactive page (`.html`, maps 1.14.0). A GM half's page is as much the
+// Keeper's as its plate: held here, the leak gate looks for its copies like any Keeper picture's.
+const MAP_FILE = new RegExp(`${PICTURE.source}|\\.html?$`, 'i');
 // A map named `X (GM)`: pairs nothing (only `player_version` pairs), but its pictures stay the Keeper's, and one with
 // neither `player_version` nor a `keeper_overlay` key is from before 1.14.0 (leak-gate/collect.js refuses the build).
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
@@ -181,7 +184,7 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
     const withhold = { excludeSections: strip.excludeSections, excludeCallouts: strip.excludeCallouts, frontmatter: fm };
     let md = String(n.markdown || '');
     if (publishMode(fm) === 'stub') md = stubCut(md, Array.isArray(fm.publish_include_sections) ? fm.publish_include_sections : [], withhold).text;
-    return picturesOf({ portrait: shownFm.portrait }, playerSafeMarkdown(md, withhold).text, identity, n.rel);
+    return picturesOf({ portrait: shownFm.portrait }, playerSafeMarkdown(md, withhold).text, identity, n.rel, MAP_FILE);
   };
 
   const keeper = new Map();
@@ -216,7 +219,7 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
       held: 'a map the player site does not publish',
     }[kind];
     // The portrait first: a map's plate is its portrait, when it names one.
-    const pics = picturesOf(m.frontmatter, m.markdown, identity, m.rel).sort((a, b) => (a.from === b.from ? 0 : a.from === 'portrait' ? -1 : 1));
+    const pics = picturesOf(m.frontmatter, m.markdown, identity, m.rel, MAP_FILE).sort((a, b) => (a.from === b.from ? 0 : a.from === 'portrait' ? -1 : 1));
     for (const { key, from } of pics) {
       addTo(hard, key, m.rel);
       if (keeper.has(key)) continue;
@@ -239,14 +242,14 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
       // Only a player map the site publishes: an unpublished one is a Keeper map itself, and frees nothing; nor does a
       // published GM half of another pair (it has a player_version of its own), whose pictures stay the Keeper's
       if (twin && shown(twin.rel) && !gmHalf.has(twin)) {
-        const own = new Set(picturesOf(m.frontmatter, '', identity, m.rel).map((p) => p.key));
+        const own = new Set(picturesOf(m.frontmatter, '', identity, m.rel, MAP_FILE).map((p) => p.key));
         // The published twin's body pictures exempt what they show; its portrait never exempts the GM half's own portrait.
         for (const p of playersOf(twin)) {
           if (p.from === 'portrait' && own.has(p.key)) { samePlate.add(p.key); if (!pairOf.has(p.key)) pairOf.set(p.key, { note: m.rel, twin: twin.rel }); }
           else if (!p.ambiguous) { players.add(p.key); addTo(twinFrees, p.key, m); }
         }
       }
-      for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel)) addTo(gmHolds, p.key, m);
+      for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel, MAP_FILE)) addTo(gmHolds, p.key, m);
       keep(m, twin ? 'pair' : isOverlay(m) ? 'overlay' : hasVersion(m) ? 'version' : 'gm-only', twin);
     } else if (!shown(m.rel)) {
       keep(m, 'held', null);
@@ -255,7 +258,7 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
       for (const p of read) if (!p.ambiguous) { players.add(p.key); (p.from === 'portrait' ? faces : embeds).add(p.key); }
       // what the note holds that the players do not read: GM Notes, gm-only blocks, hidden callouts, a dropped portrait
       const seen = new Set(read.filter((p) => !p.ambiguous).map((p) => p.key));
-      for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel)) if (!seen.has(p.key)) addTo(soft, p.key, m.rel);
+      for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel, MAP_FILE)) if (!seen.has(p.key)) addTo(soft, p.key, m.rel);
     }
   }
   // Decided from the completed same-plate set: a plate a later map adds counts as much as one the first holder saw.
@@ -280,4 +283,4 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   };
 }
 
-module.exports = { keeperPictures, playerMapOf, pictureRefs, picturesOf, PICTURE, GM_SUFFIX, gmNamed, overlayOn };
+module.exports = { keeperPictures, playerMapOf, pictureRefs, picturesOf, PICTURE, MAP_FILE, GM_SUFFIX, gmNamed, overlayOn };
