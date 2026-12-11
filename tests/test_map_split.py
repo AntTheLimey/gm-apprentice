@@ -348,12 +348,8 @@ class MapSplitTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_a_map_name_with_equals_goes_on_the_list_whole(self):
         # The real publish tool, no mock: `--publish` takes the path whole.
+        # A vault with a publish list and no site.
         self.shows = {"_attachments/quay-map.png"}
-        site = Path(tempfile.mkdtemp(prefix="map-split-site-"))
-        self.addCleanup(shutil.rmtree, site, ignore_errors=True)
-        (site / "vault.config.json").write_text("{}")
-        self.put("_meta/vault-config.yaml", "version: 1\nplayer_site:\n"
-                 f"  publish: true\n  folder: {site}\n")
         self.put("_meta/publish-list.yaml", "publishing:\n  - Locations/Harrow Quay.md\n"
                  "excluded: []\nneeds_decision: []\n")
         self.put("_attachments/quay-map.png", png(2000, 1000))
@@ -365,6 +361,22 @@ class MapSplitTests(unittest.TestCase):
         self.assertIn("PUBLISHED\tDocuments/Deck=plan view.md", out)
         listing = (self.vault / "_meta/publish-list.yaml").read_text()
         self.assertIn("Documents/Deck=plan view.md", listing)
+
+    def test_a_failed_list_call_is_never_published(self):
+        import vault_check
+        self.with_publish_list()
+
+        class Failed:
+            data, why = None, "tool broke"
+        vault_check.ask_publish_tool = lambda v, args, **k: Failed
+        self.shows = {"_attachments/quay-map.png"}
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                                                   "![[quay-map.png]]\n"))
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("PUBLISHED", out)
+        self.assertIn("WARNING\tDocuments/Quay map.md\t\tcould not be put on the publish list (tool broke)", out)
 
     def test_hidden_drafts_are_said(self):
         self.with_publish_list(hides=True)

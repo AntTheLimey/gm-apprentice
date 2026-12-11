@@ -579,6 +579,9 @@ def _publish_now(vault: Path, batch: vw.Batch) -> None:
         answer = ask_publish_tool(vault, ["manifest", "apply", "--publish",
                                           rel], site_optional=True)
         if answer.data is None or answer.why:
+            # never PUBLISHED for a note the list did not take
+            batch.rows = [r for r in batch.rows if not r.startswith(
+                f"WOULD-PUBLISH\t{rel}\t")]
             batch.row("WARNING", rel, "", "could not be put on the publish "
                       f"list ({answer.why or 'no answer'}): add it by hand")
 
