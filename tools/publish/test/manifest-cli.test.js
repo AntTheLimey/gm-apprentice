@@ -246,6 +246,37 @@ describe('manifest apply', () => {
     fs.rmSync(vault, { recursive: true, force: true });
   });
 
+  it('takes a --publish path whole, `=` and all (a note name may hold one)', async () => {
+    const vault = copyVault('auto-exclude');
+    const { configPath } = siteFor(vault);
+    try {
+      // a path whose prefix before `=` names another note publishes nothing
+      const refused = capture();
+      assert.strictEqual(await runManifest({ verb: 'apply', configPath, publish: ['Sessions/Played Session.md=x.md'] }, refused.deps), 1);
+      assert.deepStrictEqual(Object.keys(refused.writes), []);
+      assert.match(refused.text(), /no such file in the vault: Sessions\/Played Session\.md=x\.md/);
+      // a note whose name holds `=` is listed under its own name
+      fs.copyFileSync(path.join(vault, 'Sessions', 'Played Session.md'), path.join(vault, 'Sessions', 'Deck=Plan.md'));
+      const c = capture();
+      assert.strictEqual(await runManifest({ verb: 'apply', configPath, publish: ['Sessions/Deck=Plan.md'] }, c.deps), 0);
+      const list = readListText(c.writes[path.join(vault, '_meta', 'publish-list.yaml')]);
+      assert.deepStrictEqual(list.publishing, ['Sessions/Deck=Plan.md']);
+    } finally { fs.rmSync(vault, { recursive: true, force: true }); }
+  });
+
+  it('apply --vault works on a vault with no site (no config file)', async () => {
+    const vault = copyVault('auto-exclude');
+    try {
+      const c = capture();
+      const configPath = path.join(vault, 'no-such-site', 'vault.config.json');
+      assert.strictEqual(await runManifest({ verb: 'apply', configPath, vaultPath: vault, publish: ['Sessions/Played Session.md'] }, c.deps), 0);
+      const list = readListText(c.writes[path.join(vault, '_meta', 'publish-list.yaml')]);
+      assert.deepStrictEqual(list.publishing, ['Sessions/Played Session.md']);
+      // without --vault a missing config is still an error
+      await assert.rejects(() => runManifest({ verb: 'apply', configPath, publish: ['Sessions/Played Session.md'] }, capture().deps));
+    } finally { fs.rmSync(vault, { recursive: true, force: true }); }
+  });
+
   it('moves an entry out of its old section', async () => {
     const vault = copyVault('auto-exclude');
     fs.mkdirSync(path.join(vault, '_meta'), { recursive: true });

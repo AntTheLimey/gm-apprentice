@@ -30,7 +30,7 @@ gma <command> ... [options]
 | Argument | Value | Help |
 |---|---|---|
 | `--version` |  | print the plugin version |
-| `<command>` | `dnd-ddb`, `dnd-sheet`, `doctor`, `graph-check`, `gurps-check`, `gurps-skill-default`, `image`, `index-build`, `ingest-images`, `ingest-survey`, `links`, `migrate`, `moments`, `personal`, `plan-check`, `plans-index`, `prop-move`, `reconcile-promote`, `reconcile-scan`, `relink`, `reveal`, `reveal-scan`, `rules-lookup`, `scene-queue`, `schema-rules`, `section`, `session-context`, `stamp-entities`, `stat-fill`, `tones`, `update`, `vault-check`, `vault-scaffold`, `vault-search`, `vault-write`, `workaround`, `table`, `publish`, `tool`, `llms` | the command to run; each has its own --help |
+| `<command>` | `dnd-ddb`, `dnd-sheet`, `doctor`, `graph-check`, `gurps-check`, `gurps-skill-default`, `image`, `index-build`, `ingest-images`, `ingest-survey`, `links`, `map-new`, `map-split`, `migrate`, `moments`, `personal`, `plan-check`, `plans-index`, `prop-move`, `reconcile-promote`, `reconcile-scan`, `relink`, `reveal`, `reveal-scan`, `rules-lookup`, `scene-queue`, `schema-rules`, `section`, `session-context`, `stamp-entities`, `stat-fill`, `tones`, `update`, `vault-check`, `vault-scaffold`, `vault-search`, `vault-write`, `workaround`, `table`, `publish`, `tool`, `llms` | the command to run; each has its own --help |
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: gma llms -->
@@ -63,6 +63,8 @@ Example: `gma llms relink`
 | `ingest-images` | `gma llms ingest-images` | File and link vault-ingest image material. |
 | `ingest-survey` | `gma llms ingest-survey` | Classify vault-ingest source material. |
 | `links` | `gma llms links` | List a vault's broken links by kind, and fix them. |
+| `map-new` | `gma llms map-new` | File a map for a place: player picture, GM twin or overlay. |
+| `map-split` | `gma llms map-split` | File map pictures found inside notes as maps of their place. |
 | `migrate` | `gma llms migrate` | Bring a vault and its site up to the plugin's version. |
 | `moments` | `gma llms moments` | A wrap-up's Memorable Moments, as the Story page reads them. |
 | `personal` | `gma llms personal` | Where the GM's personal reference files live, and what is there. |

@@ -815,7 +815,7 @@ const REGISTRY = [
   { name: 'player_site.gazetteer', type: 'map', container: true },
   {
     name: 'player_site.gazetteer.name', type: 'text', default: 'Gazetteer', group: 'site',
-    does: 'The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `gazetteer/index.html`; a note of yours that lands at that address stops the build',
+    does: 'The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `maps/index.html`; a note of yours that lands at that address stops the build',
     left_out: '`Gazetteer`',
   },
 

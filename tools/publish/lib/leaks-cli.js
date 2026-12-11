@@ -11,6 +11,10 @@ const { runLeakGate, formatFindings, gateSummary, isPage } = require('./leak-gat
 const { wordsOf } = require('./leak-gate/text');
 const { HEADING_NOTE, settledHeadingGone } = require('./settled-headings');
 const { vaultSpelling } = require('./vault-reader');
+const { collectHidden } = require('./leak-gate/collect');
+const { readOutput } = require('./leak-gate/match');
+const { resolveImageConfig, OPTIMIZABLE_EXT } = require('./image-optimize');
+const { canonicalNfc } = require('./unicode');
 
 // The folder deploy uploads: the one wrangler.toml names, when the site has one, else the output folder.
 function gateFolderFor(configPath) {
@@ -88,6 +92,56 @@ function settleHeading(opts, configPath, out, err) {
     { settled: true, heading: record }, 0);
 }
 
+// `leaks pictures`: the vault pictures the built player site shows, by vault path (so a caller matches the exact file,
+// never another of the same name), story pictures, map plates and every other embed alike: a picture counts when a page,
+// stylesheet, SVG or data file of the built site names its address under images/ (or its re-encoded copy's) and the site
+// holds that file. A name inside a comment, a <code> or <pre> block, or another site's URL is not a picture shown.
+// Read-only; map-split asks it whether the players already see a plate. No built site: exit 2, and the caller decides
+// without it.
+const NOT_SHOWN_RE = /<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|<code\b[\s\S]*?<\/code>|<pre\b[\s\S]*?<\/pre>/gi;
+function namedImages(raw, outputDir) {
+  const named = new Set();
+  const text = String(raw).replace(NOT_SHOWN_RE, ' ');
+  for (const m of text.matchAll(/images\/[^"'\s()<>?#\\]+(?:'[^"\s()<>?#\\]*)*/g)) {
+    // the address as written up to the match: another host's (or a protocol-relative) URL is not this site's file,
+    // and one under another folder's images/ (a prop's assets/images/, say) is not the site's images/ folder
+    const before = text.slice(Math.max(0, m.index - 300), m.index);
+    const lead = before.split(/["'\s()<>,=]/).pop();
+    if (lead.includes('//') || !/^(?:\/|(?:\.\.?\/)*)$/.test(lead)) continue;
+    // an apostrophe ends the address unless it is inside double quotes (src="../images/Town's%20map.png")
+    let address = before.charAt(before.length - lead.length - 1) === '"' ? m[0] : m[0].split("'")[0];
+    try { address = decodeURIComponent(address); } catch (e) { /* as written */ }
+    const file = path.join(outputDir, ...address.split('/'));
+    if (!path.resolve(file).startsWith(path.resolve(outputDir, 'images') + path.sep) || !fs.existsSync(file)) continue;
+    // case kept: Map.png and map.png are two files on the host
+    named.add(canonicalNfc(address));
+  }
+  return named;
+}
+
+function shownPictures(configPath, outputDir, opts, out) {
+  const print = (lines, payload, rc) => { if (opts.json) out(JSON.stringify(payload, null, 2)); else lines.forEach((l) => out(l)); return rc; };
+  if (!fs.existsSync(path.join(outputDir, 'index.html'))) {
+    return print([`There is no built site in ${outputDir} to read. Build it first (gm-apprentice-publish build).`], { shown: null, missing: true }, 2);
+  }
+  // --vault: a working copy of the site's vault, so the paths are that copy's (vault_check passes it on every call)
+  const hidden = collectHidden({ configPath, outputDir, vaultPath: opts.vault || null });
+  const images = resolveImageConfig(hidden.images || {});
+  const named = new Set();
+  for (const file of readOutput(outputDir)) for (const a of namedImages(file.raw, outputDir)) named.add(a);
+  const shows = (rel) => {
+    const r = String(rel);
+    if (named.has(canonicalNfc(`images/${r}`))) return true;
+    return Boolean(images.optimize && OPTIMIZABLE_EXT.test(r) && named.has(canonicalNfc(`images/${r.replace(OPTIMIZABLE_EXT, `.${images.format}`)}`)));
+  };
+  const vaultRoot = path.resolve(hidden.vaultPath);
+  const shown = [...new Set(Object.values(hidden.playerImages || {})
+    .flatMap((e) => e.all || [e])
+    .filter((x) => shows(x.relPath))
+    .map((x) => path.relative(vaultRoot, x.sourcePath).split(path.sep).join('/')))].sort();
+  return print(shown.length ? shown : ['The player site shows no vault picture.'], { shown }, 0);
+}
+
 async function runLeaks(options, deps) {
   const opts = options || {};
   const out = (deps && deps.out) || console.log;
@@ -96,6 +150,7 @@ async function runLeaks(options, deps) {
   const outputDir = gateFolderFor(configPath);
   // A hiding-side settings fault (a never_show that is not a list) stops here too: the check would look for nothing.
   require('./config').assertNoStopsFor(configPath, 'leaks');
+  if (opts.verb === 'pictures') return shownPictures(configPath, outputDir, opts, out);
   const result = runLeakGate({ configPath, outputDir });
   const vaultPath = path.resolve(path.dirname(configPath), loadVaultConfig(configPath).vaultPath);
   const print = (lines, payload, rc) => { if (opts.json) out(JSON.stringify(payload, null, 2)); else lines.forEach((l) => out(l)); return rc; };

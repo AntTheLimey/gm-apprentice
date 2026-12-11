@@ -1916,7 +1916,7 @@ function buildSite(options) {
     const walk = (node) => { if (node.note && node.note.outputPath) placeChildren.set(node.note.outputPath, childrenOf(node)); node.children.forEach(walk); };
     walk(placeTreeRoot);
   }
-  // The Gazetteer lives at gazetteer/index.html. It is written only when it lists a map; then anything else that would
+  // The Gazetteer lives at maps/index.html. It is written only when it lists a map; then anything else that would
   // put a file at that address (a page of the vault, an own_pages entry, a kept folder, a prop, the props page) would be
   // overwritten or overwrite it, so the build stops, before anything is cleaned or written.
   if (gazetteerPlan) {

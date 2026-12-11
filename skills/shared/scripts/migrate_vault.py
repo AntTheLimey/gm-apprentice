@@ -12,7 +12,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Literal
 
 import links
 import relink
@@ -35,6 +35,9 @@ from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnread
                       SettingsUnavailable, settings_unset, settings_written,
                       vault_files, vault_layout,
                       wrapup_filename)
+from maplib import (FILE_NAME_BAD_RE, GM_SUFFIX_RE, VaultNote, documents_folder,
+                    gm_base, is_map, link_for, overlay_on, resolve_note_link,
+                    vault_notes)
 from vaultlib import (ARCHIVE_DIR, LINK_RE, agent_files, inside_spans, is_record_copy,
                       alias_split, link_aliases, link_lines, normalize,
                       yaml_scalar)
@@ -1391,109 +1394,25 @@ def find_gurps_unspent_row(vault: Path) -> list[Item]:
 # steps bring an older vault to that shape, each filling only blanks and
 # writing one frontmatter line per field (the rest of the note is untouched).
 MAPS_RELEASE = "1.14.0"
-GM_SUFFIX_RE = re.compile(r"\s*\(GM\)\s*$", re.I)
-
-
-class _Note(NamedTuple):
-    rel: str
-    fm: dict
-    text: str
-
-    @property
-    def stem(self) -> str:
-        return posixpath.basename(self.rel).removesuffix(".md")
-
-    @property
-    def name(self) -> str:
-        value = self.fm.get("name")
-        return value.strip() if isinstance(value, str) and value.strip() \
-            else self.stem
-
-    def names(self) -> set[str]:
-        """Every name a link or a comparison may use for this note."""
-        return {normalize(n) for n in
-                (self.stem, self.name, *link_aliases(self.fm))}
-
-
-def _notes(vault: Path) -> list[_Note]:
-    out = []
-    for rel, text in vault_files(vault, newline=""):
-        if is_record_copy(rel):
-            continue
-        fm = extract_frontmatter(text) or {}
-        out.append(_Note(rel, fm, text))
-    return out
-
-
-def _is_map(note: _Note) -> bool:
-    kind = note.fm.get("doc_type")
-    return (entity_type(note.fm) == "document" and isinstance(kind, str)
-            and kind.strip().casefold() == "map")
-
-
-def _gm_base(note: _Note) -> str | None:
-    """The name a `X (GM)` map pairs under (X), by file name or `name:`."""
-    for name in (note.stem, note.name):
-        base = GM_SUFFIX_RE.sub("", name)
-        if base != name and base.strip():
-            return base.strip()
-    return None
-
-
-def _overlay_on(value: object) -> bool:
-    """`keeper_overlay` switched on, as the publisher reads it (a switch
-    word: true, yes or on, any case)."""
-    return value is True or (isinstance(value, str) and
-                             value.strip().casefold() in ("true", "yes", "on"))
-
-
-def _maps(vault: Path) -> tuple[list[_Note], dict[str, str | None]]:
+def _maps(vault: Path) -> tuple[list[VaultNote], dict[str, str | None]]:
     """The map notes, and for each GM-named one (by path) its partner's
     path when exactly one other map is named X, else None."""
-    maps = [n for n in _notes(vault) if _is_map(n)]
+    maps = [n for n in vault_notes(vault) if is_map(n)]
     partner: dict[str, str | None] = {}
     for note in maps:
-        base = _gm_base(note)
+        base = gm_base(note)
         if base is None:
             continue
         # a Keeper map itself (an overlay, or one with its own player map)
         # is never a player map
         found = [m.rel for m in maps if m.rel != note.rel
-                 and _gm_base(m) is None
-                 and not _overlay_on(m.fm.get("keeper_overlay"))
+                 and gm_base(m) is None
+                 and not overlay_on(m.fm.get("keeper_overlay"))
                  and effectively_empty(m.fm.get("player_version"))
                  and (normalize(m.stem) == normalize(base)
                       or normalize(m.name) == normalize(base))]
         partner[note.rel] = found[0] if len(found) == 1 else None
     return maps, partner
-
-
-def _resolve(raw: str, notes: list[_Note]) -> list[_Note]:
-    """The notes a wikilink body may open, as the vault resolves links: a
-    path-style link by the note whose path ends with it, a bare one by
-    file name, else by `name:` or alias. Several answers leave it
-    ambiguous: the caller treats that as no answer."""
-    target = re.split(r"[#^]", alias_split(raw), maxsplit=1)[0]
-    target = target.strip().rstrip("/").removesuffix(".md")
-    if not target:
-        return []
-    want = normalize(target)
-    if "/" in target:
-        return [n for n in notes if normalize(n.rel.removesuffix(".md"))
-                == want or normalize(n.rel.removesuffix(".md")).endswith(
-                    "/" + want)]
-    by_stem = [n for n in notes if normalize(n.stem) == want]
-    return by_stem or [n for n in notes if want in n.names()]
-
-
-def _link_for(note: _Note, notes: list[_Note]) -> str:
-    """A link that opens `note` alone, quoted for YAML: its file name when
-    no other note shares it, else its full vault path (the publisher and
-    the run sheet look a link up by file name or full path, never by a
-    trailing part of the path)."""
-    if _resolve(note.stem, notes) == [note]:
-        return yaml_scalar(f"[[{note.stem}]]")
-    return yaml_scalar(f"[[{note.rel.removesuffix('.md')}]]")
 
 
 def _set_lines(vault: Path, wanted: dict[str, list[tuple[str, str]]]
@@ -1514,14 +1433,14 @@ def _set_lines(vault: Path, wanted: dict[str, list[tuple[str, str]]]
 def _plan_map_player_version(vault: Path) -> dict[str, list[tuple[str, str]]]:
     maps, partner = _maps(vault)
     byrel = {m.rel: m for m in maps}
-    notes = _notes(vault)
+    notes = vault_notes(vault)
     plan: dict[str, list[tuple[str, str]]] = {}
     for note in maps:
         fields: list[tuple[str, str]] = []
         has_pv = not effectively_empty(note.fm.get("player_version"))
         pair = partner.get(note.rel)
         if pair and not has_pv:
-            fields.append(("player_version", _link_for(byrel[pair], notes)))
+            fields.append(("player_version", link_for(byrel[pair], notes)))
             has_pv = True
         gm_half = has_pv or note.rel in partner
         if gm_half and effectively_empty(note.fm.get("keeper_overlay")):
@@ -1547,7 +1466,7 @@ def find_map_player_version(vault: Path) -> list[Item]:
 
 def _plan_map_of(vault: Path) -> dict[str, list[tuple[str, str]]]:
     maps, partner = _maps(vault)
-    notes = _notes(vault)
+    notes = vault_notes(vault)
     places = [n for n in notes if entity_type(n.fm) == "location"]
     plan: dict[str, list[tuple[str, str]]] = {}
     for note in maps:
@@ -1559,13 +1478,13 @@ def _plan_map_of(vault: Path) -> dict[str, list[tuple[str, str]]]:
         # a link counts when it opens this map alone, read as the vault
         # reads it (a folder in the link is kept; an ambiguous one is none)
         linking = [p for p in places if any(
-            _resolve(m.group(1), notes) == [note]
+            resolve_note_link(m.group(1), notes) == [note]
             for m in LINK_RE.finditer(p.text))]
         if not linking:
             base = normalize(GM_SUFFIX_RE.sub("", note.name))
             linking = [p for p in places if base in p.names()]
         if len(linking) == 1:
-            plan[note.rel] = [("map_of", _link_for(linking[0], notes))]
+            plan[note.rel] = [("map_of", link_for(linking[0], notes))]
     return plan
 
 
@@ -1589,7 +1508,7 @@ def find_location_root(vault: Path) -> list[Item]:
     `parent_location: "[[<Campaign Overview>]]"`, so places hang from the
     Overview. A parent that is set (even to a missing note) is kept. A vault
     with no Campaign Overview cannot be rooted: a Needs-a-person row."""
-    notes = _notes(vault)
+    notes = vault_notes(vault)
     bare = [n for n in notes if entity_type(n.fm) == "location"
             and effectively_empty(n.fm.get("parent_location"))]
     if not bare:
@@ -1603,10 +1522,10 @@ def find_location_root(vault: Path) -> list[Item]:
                       f"campaign_overview), then run the update again"],
                      # past the stamp the release gate would never look again
                      holds_stamp=True)]
-    link = _link_for(next(n for n in notes if n.rel == top), notes)
+    link = link_for(next(n for n in notes if n.rel == top), notes)
 
     def apply(_value: str | None) -> list[str]:
-        again = [n.rel for n in _notes(vault)
+        again = [n.rel for n in vault_notes(vault)
                  if entity_type(n.fm) == "location"
                  and effectively_empty(n.fm.get("parent_location"))]
         return _set_lines(vault, {rel: [("parent_location", link)]
@@ -1626,7 +1545,6 @@ def find_location_root(vault: Path) -> list[Item]:
 # (the setting meant "players see this"); the GM half never.
 RUN_SHEET_MAP = "vault.run_sheet.map"
 RUN_SHEET_MAP_KEYS = ("players", "gm", "label")
-_FILE_NAME_BAD_RE = re.compile(r'[\\/:*?"<>|#^\[\]]')
 
 
 def _written_text(vault: Path, key: str) -> tuple[bool, str | None]:
@@ -1637,20 +1555,6 @@ def _written_text(vault: Path, key: str) -> tuple[bool, str | None]:
     if not isinstance(value, str) or not value.strip():
         return True, None
     return True, value.strip()
-
-
-def _documents_folder(notes: list) -> str:
-    """The folder the vault files its Documents in, with a trailing `/`:
-    where most of its `type: document` notes are, else `Documents/`."""
-    count: dict[str, int] = {}
-    for n in notes:
-        if entity_type(n.fm) == "document":
-            parent = posixpath.dirname(n.rel)
-            count[parent] = count.get(parent, 0) + 1
-    if not count:
-        return "Documents/"
-    best = sorted(count.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
-    return f"{best}/" if best else ""
 
 
 def find_run_sheet_map_setting(vault: Path) -> list[Item]:
@@ -1674,7 +1578,7 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
         return []
     written = {k: read[k][1] for k in RUN_SHEET_MAP_KEYS}
     players, gm = written["players"], written["gm"]
-    label = _FILE_NAME_BAD_RE.sub(" ", written["label"] or "Map").strip() \
+    label = FILE_NAME_BAD_RE.sub(" ", written["label"] or "Map").strip() \
         or "Map"
     if gm == players:
         gm = None
@@ -1695,7 +1599,7 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
         return [Item(name, WILL, [f"remove {RUN_SHEET_MAP} (it named no "
                                   f"players' map, so it showed nothing)"],
                      lambda _v: [unset()])]
-    notes = _notes(vault)
+    notes = vault_notes(vault)
     top = campaign_overview((n.rel, n.fm) for n in notes)
     if top is None:
         return [Item(name, PERSON,
@@ -1704,14 +1608,14 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
                       f"one (type: campaign_overview), then run the update "
                       f"again"], holds_stamp=True)]
     overview_note = next(n for n in notes if n.rel == top)
-    overview = _link_for(overview_note, notes)
+    overview = link_for(overview_note, notes)
 
-    def ours(n: _Note, path: str) -> bool:
+    def ours(n: VaultNote, path: str) -> bool:
         # a note an earlier run of this update wrote: its map_of names the
         # Overview and its portrait is the setting's file (a run that stopped
         # before the setting went, so the re-run finishes rather than asks)
         m = LINK_RE.search(str(n.fm.get("map_of") or ""))
-        return (m is not None and _resolve(m.group(1), notes) == [overview_note]
+        return (m is not None and resolve_note_link(m.group(1), notes) == [overview_note]
                 and str(n.fm.get("portrait") or "").strip() == path)
 
     taken = {n.stem.casefold(): n for n in notes}
@@ -1729,7 +1633,7 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
                       f"a map called \"{stem}\", but a note has that "
                       f"name already: rename one of them, then run the "
                       f"update again"], holds_stamp=True)]
-    folder = _documents_folder(notes)
+    folder = documents_folder(notes)
     rels = [have.get(file) or f"{folder}{file}" for file, _p in halves]
     lines = [f"create {rel} (portrait: {path})"
              for rel, (file, path) in zip(rels, halves) if file not in have]

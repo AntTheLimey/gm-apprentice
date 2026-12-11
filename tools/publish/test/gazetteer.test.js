@@ -66,7 +66,7 @@ const order = (html, words) => words.map((w) => html.indexOf(w));
 const ascending = (xs) => xs.every((x, i) => x >= 0 && (i === 0 || x > xs[i - 1]));
 
 test('player site: the tree runs from the campaign down, places without maps only above one that has one', () => {
-  const html = site().page('gazetteer/index.html');
+  const html = site().page('maps/index.html');
   assert.ok(html, 'no gazetteer page');
   assert.match(html, /<h1 class="page-title">Gazetteer<\/h1>/);
   assert.match(html, /<h2><a href="\.\.\/index\.html">Salt Road<\/a><\/h2>/);
@@ -88,10 +88,10 @@ test('player site: no GM map, no GM picture and no unpublished place name anywhe
     assert.doesNotMatch(f.text, /Smugglers Tunnel|inn-gm-secret|tunnel-secret|data-gm-layer|data-gm-kind|GM only/, f.name);
   }
   // the unpublished place's name is not on the Gazetteer
-  assert.doesNotMatch(s.page('gazetteer/index.html'), /Hidden Fort/);
+  assert.doesNotMatch(s.page('maps/index.html'), /Hidden Fort/);
   assert.ok(!s.names.some((f) => /inn-gm-secret|tunnel-secret/.test(f)));
   // Cellar has only a GM-only map: no player entry, so it is not listed
-  assert.doesNotMatch(s.page('gazetteer/index.html'), /Cellar/);
+  assert.doesNotMatch(s.page('maps/index.html'), /Cellar/);
 });
 
 test('player site: the Find box has no GM map entry', () => {
@@ -102,15 +102,15 @@ test('player site: the Find box has no GM map entry', () => {
 
 test('the menu links the Gazetteer, under its setting name, only when a map is listed', () => {
   const s = site();
-  assert.match(s.page('index.html'), /<a href="gazetteer\/index\.html">Gazetteer<\/a>/);
+  assert.match(s.page('index.html'), /<a href="maps\/index\.html">Gazetteer<\/a>/);
   const none = site({ drop: ['Documents/Inn_Plan.md', 'Documents/Inn_Plan_GM.md', 'Documents/Cellar_Secret.md', 'Documents/World.md', 'Documents/Gate.md'] });
-  assert.equal(none.page('gazetteer/index.html'), null);
-  assert.doesNotMatch(none.page('index.html'), /gazetteer\//);
+  assert.equal(none.page('maps/index.html'), null);
+  assert.doesNotMatch(none.page('index.html'), /maps\//);
 });
 
 test('the name is a setting', () => {
   const s = site({ settings: { gazetteer: { name: 'Atlas of the Coast' } } });
-  const html = s.page('gazetteer/index.html');
+  const html = s.page('maps/index.html');
   assert.match(html, /<h1 class="page-title">Atlas of the Coast<\/h1>/);
   assert.match(html, /<title>Atlas of the Coast/);
   assert.match(s.page('index.html'), />Atlas of the Coast<\/a>/);
@@ -118,7 +118,7 @@ test('the name is a setting', () => {
 
 test('GM site: GM-only maps are listed, marked, and the campaign links to its Overview page', () => {
   const s = site({ gm: true });
-  const html = s.page('gazetteer/index.html');
+  const html = s.page('maps/index.html');
   assert.match(html, /Smugglers Tunnel/);
   assert.match(html, /map-gm-only">GM only</);
   assert.match(html, /data-gm-layer="[^"]*inn-gm-secret\.png"/);
@@ -126,37 +126,37 @@ test('GM site: GM-only maps are listed, marked, and the campaign links to its Ov
   assert.match(html, /Hidden Fort/);
 });
 
-test('a vault page at gazetteer/index.html stops the build with a clear error, and writes nothing', () => {
+test('a vault page at maps/index.html stops the build with a clear error, and writes nothing', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-clash-'));
   const vault = path.join(root, 'vault');
-  const all = { ...FILES, 'Gazetteer/Index.md': '---\ntype: document\n---\n\nMine.\n' };
+  const all = { ...FILES, 'Maps/Index.md': '---\ntype: document\n---\n\nMine.\n' };
   for (const [rel, text] of Object.entries(all)) {
     fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
     fs.writeFileSync(path.join(vault, rel), text);
   }
-  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Locations: 'locations', Documents: 'documents', Gazetteer: 'gazetteer' } } });
+  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Locations: 'locations', Documents: 'documents', Maps: 'maps' } } });
   const configPath = path.join(root, 'vault.config.json');
   fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
-  assert.throws(() => quiet(() => build({ configPath })), /gazetteer\/index\.html is the Gazetteer's address[\s\S]*Gazetteer\/Index\.md lands there[\s\S]*Nothing was written/);
+  assert.throws(() => quiet(() => build({ configPath })), /maps\/index\.html is the Gazetteer's address[\s\S]*Maps\/Index\.md lands there[\s\S]*Nothing was written/);
   assert.ok(!fs.existsSync(path.join(root, 'docs', 'index.html')));
 });
 
-test('a vault with no map may keep its own page at gazetteer/index.html', () => {
+test('a vault with no map may keep its own page at maps/index.html', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-own-'));
   const vault = path.join(root, 'vault');
-  const all = { '_Campaign/Overview.md': FILES['_Campaign/Overview.md'], 'Gazetteer/Index.md': '---\ntype: document\n---\n\nMine.\n' };
+  const all = { '_Campaign/Overview.md': FILES['_Campaign/Overview.md'], 'Maps/Index.md': '---\ntype: document\n---\n\nMine.\n' };
   for (const [rel, text] of Object.entries(all)) {
     fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
     fs.writeFileSync(path.join(vault, rel), text);
   }
-  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Gazetteer: 'gazetteer' } } });
+  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Maps: 'maps' } } });
   const configPath = path.join(root, 'vault.config.json');
   fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
   quiet(() => build({ configPath }));
-  assert.match(fs.readFileSync(path.join(root, 'docs', 'gazetteer', 'index.html'), 'utf8'), /Mine\./);
+  assert.match(fs.readFileSync(path.join(root, 'docs', 'maps', 'index.html'), 'utf8'), /Mine\./);
 });
 
-// Every route that can put a file at gazetteer/index.html stops the build, but only when the Gazetteer is written.
+// Every route that can put a file at maps/index.html stops the build, but only when the Gazetteer is written.
 function trial(files, player = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-route-'));
   const vault = path.join(root, 'vault');
@@ -172,44 +172,44 @@ function trial(files, player = {}) {
   return { root, run: () => quiet(() => build({ configPath })) };
 }
 const PROP_AT_GAZETTEER = {
-  'Documents/Atlas.md': '---\ntype: prop\nprop_file: atlas.html\nprop_address: gazetteer/index.html\n---\nAn atlas.\n',
+  'Documents/Atlas.md': '---\ntype: prop\nprop_file: atlas.html\nprop_address: maps/index.html\n---\nAn atlas.\n',
   'Documents/atlas.html': '<!doctype html><html><body><h1>Atlas</h1></body></html>',
 };
 
 test('own_pages, a kept folder, a prop address and the props address each stop the build when maps are listed', () => {
-  const stops = /gazetteer\/index\.html is the Gazetteer's address[\s\S]*Nothing was written/;
-  assert.throws(() => trial({}, { own_pages: ['gazetteer/index.html'] }).run(), /own_pages|own pages/i);
-  assert.throws(() => trial({}, { own_pages: ['gazetteer/index.html'] }).run(), stops);
-  assert.throws(() => trial({}, { keep: ['gazetteer'] }).run(), /kept/);
+  const stops = /maps\/index\.html is the Gazetteer's address[\s\S]*Nothing was written/;
+  assert.throws(() => trial({}, { own_pages: ['maps/index.html'] }).run(), /own_pages|own pages/i);
+  assert.throws(() => trial({}, { own_pages: ['maps/index.html'] }).run(), stops);
+  assert.throws(() => trial({}, { keep: ['maps'] }).run(), /kept/);
   assert.throws(() => trial(PROP_AT_GAZETTEER).run(), /prop/);
   assert.throws(() => trial(PROP_AT_GAZETTEER).run(), stops);
-  const props = { 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('prop_address: gazetteer/index.html\n', ''), 'Documents/atlas.html': PROP_AT_GAZETTEER['Documents/atlas.html'] };
-  assert.throws(() => trial(props, { props: { address: 'gazetteer/index.html' } }).run(), /props page there/);
+  const props = { 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('prop_address: maps/index.html\n', ''), 'Documents/atlas.html': PROP_AT_GAZETTEER['Documents/atlas.html'] };
+  assert.throws(() => trial(props, { props: { address: 'maps/index.html' } }).run(), /props page there/);
 });
 
 // Two addresses are one file when they match after NFC and case folding (props/address.js addressKey), as on a Mac or
 // Windows disk: every route is refused in any letter case.
 test('each route stops the build at the Gazetteer\'s address in any letter case', () => {
-  const stops = /gazetteer\/index\.html is the Gazetteer's address[\s\S]*Nothing was written/;
-  assert.throws(() => trial({}, { own_pages: ['Gazetteer/Index.html'] }).run(), stops);
-  assert.throws(() => trial({}, { keep: ['Gazetteer'] }).run(), stops);
-  assert.throws(() => trial({ ...PROP_AT_GAZETTEER, 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('gazetteer/index.html', 'Gazetteer/Index.html') }).run(), stops);
-  const props = { 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('prop_address: gazetteer/index.html\n', ''), 'Documents/atlas.html': PROP_AT_GAZETTEER['Documents/atlas.html'] };
-  assert.throws(() => trial(props, { props: { address: 'Gazetteer/Index.html' } }).run(), stops);
+  const stops = /maps\/index\.html is the Gazetteer's address[\s\S]*Nothing was written/;
+  assert.throws(() => trial({}, { own_pages: ['Maps/Index.html'] }).run(), stops);
+  assert.throws(() => trial({}, { keep: ['Maps'] }).run(), stops);
+  assert.throws(() => trial({ ...PROP_AT_GAZETTEER, 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('maps/index.html', 'Maps/Index.html') }).run(), stops);
+  const props = { 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('prop_address: maps/index.html\n', ''), 'Documents/atlas.html': PROP_AT_GAZETTEER['Documents/atlas.html'] };
+  assert.throws(() => trial(props, { props: { address: 'Maps/Index.html' } }).run(), stops);
 });
 
 test('with no map listed on the site, those same routes build as they did', () => {
   const noMaps = ['Documents/Inn_Plan.md', 'Documents/Inn_Plan_GM.md', 'Documents/Cellar_Secret.md', 'Documents/World.md', 'Documents/Gate.md'];
-  for (const player of [{ own_pages: ['gazetteer/index.html'] }, { keep: ['gazetteer'] }]) {
+  for (const player of [{ own_pages: ['maps/index.html'] }, { keep: ['maps'] }]) {
     const t = trial({}, player);
     for (const n of noMaps) fs.rmSync(path.join(t.root, 'vault', n));
     t.run();
     const home = fs.readFileSync(path.join(t.root, 'docs', 'index.html'), 'utf8');
     // the build wrote no Gazetteer: the menu does not link one
-    assert.doesNotMatch(home, /href="[^"]*gazetteer\/index\.html"/, JSON.stringify(player));
+    assert.doesNotMatch(home, /href="[^"]*maps\/index\.html"/, JSON.stringify(player));
   }
   // a GM-only map alone lists nothing on the player site
-  const t = trial({}, { own_pages: ['gazetteer/index.html'] });
+  const t = trial({}, { own_pages: ['maps/index.html'] });
   for (const n of noMaps.filter((x) => x !== 'Documents/Cellar_Secret.md')) fs.rmSync(path.join(t.root, 'vault', n));
   t.run();
   assert.ok(fs.existsSync(path.join(t.root, 'docs', 'index.html')));
@@ -222,7 +222,7 @@ test('a place unpublished by a folder rule or the publish list still lets its ch
     'Documents/Annex_Plan.md': map('name: Annex Plan\nmap_of: "[[Annex]]"\nportrait: gate.png\n'),
   };
   const s = site({ files, settings: { hide: { folders: ['_meta', '_Templates', 'Secret'] } } });
-  const html = s.page('gazetteer/index.html');
+  const html = s.page('maps/index.html');
   assert.match(html, /<h3><a href="\.\.\/locations\/harbour\.html">Harbour<\/a><\/h3>/);
   // Annex (child of the hidden Vault Wing, itself a child of Harbour) hangs from Harbour: a level below it
   assert.match(html, /<h4><a href="\.\.\/locations\/annex\.html">Annex<\/a><\/h4>/);
@@ -233,7 +233,7 @@ test('a place unpublished by a folder rule or the publish list still lets its ch
 test('the player Gazetteer heading is the site title, never the unpublished Overview\'s campaign field', () => {
   const overview = { '_Campaign/Overview.md': '---\ntype: campaign_overview\ncampaign: Zanzibar Quill\npublish: false\n---\n\n## Premise\n\nA coast.\n' };
   const s = site({ files: overview, settings: { title: 'Coast Atlas' } });
-  const html = s.page('gazetteer/index.html');
+  const html = s.page('maps/index.html');
   assert.ok(html);
   for (const f of s.htmls) assert.doesNotMatch(f.text, /Zanzibar Quill/, f.name);
   assert.match(html, /<h2><a href="\.\.\/index\.html">Coast Atlas<\/a><\/h2>/);
@@ -290,7 +290,7 @@ test('a parent named by path or alias, or hidden, is read the same on every surf
     }
     if (!gm) {
       assert.doesNotMatch(index, /<h3><a href="room\.html"/, 'Room nests under Region on the index');
-      const gaz = s.page('gazetteer/index.html');
+      const gaz = s.page('maps/index.html');
       assert.ok(gaz.indexOf('Region') >= 0 && gaz.indexOf('Region') < gaz.indexOf('Room Plan'), 'Room sits under Region on the Gazetteer');
       assert.doesNotMatch(gaz, /Vault/);
     }
@@ -316,9 +316,16 @@ test('GM site, notes off: a world map GM layer from unpublished notes is copied'
     },
     gmSettings: { show: { notes: false } },
   });
-  const html = s.page('gazetteer/index.html');
+  const html = s.page('maps/index.html');
   assert.ok(html);
   const m = html.match(/data-gm-layer="\.\.\/images\/([^"]*world-gm\.png)"/);
   assert.ok(m, 'no GM layer on the card');
   assert.ok(s.names.includes('images/' + decodeURIComponent(m[1])), 'GM layer picture not copied');
+});
+
+test('a prop at gazetteer/index.html (a GM\'s own Gazetteer prop) no longer clashes with the maps page', () => {
+  const t = trial({ ...PROP_AT_GAZETTEER, 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('maps/index.html', 'gazetteer/index.html') });
+  t.run();
+  assert.ok(fs.existsSync(path.join(t.root, 'docs', 'maps', 'index.html')));
+  assert.ok(fs.existsSync(path.join(t.root, 'docs', 'gazetteer', 'index.html')));
 });

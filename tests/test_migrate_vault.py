@@ -1381,6 +1381,25 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
                       (v / "_meta" / "vault-config.yaml").read_text("utf-8"))
         self.assertEqual(mv.find_run_sheet_map_setting(v), [])
 
+    def test_a_few_mistyped_documents_elsewhere_do_not_pick_the_folder(self):
+        # Seen on a real copy: three notes typed `document` in a lore folder
+        # outvoted a Documents folder whose notes are typed prop/reference.
+        v = self.map_vault(["players: maps/p.html", "label: Sky Chart"])
+        for i in range(3):
+            note(v, f"Lore/Odd {i}.md", "type: document\n")
+        note(v, "Documents/Letter.md", "type: prop\n")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertTrue((v / "Documents/Sky Chart.md").exists())
+        self.assertFalse((v / "Lore/Sky Chart.md").exists())
+
+    def test_maps_already_filed_pick_the_folder(self):
+        v = self.map_vault(["players: maps/p.html", "label: Sky Chart"])
+        note(v, "Documents/Maps/Old Map.md",
+             "type: document\ndoc_type: map\n")
+        note(v, "Documents/Letter.md", "type: document\n")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertTrue((v / "Documents/Maps/Sky Chart.md").exists())
+
     def test_players_only_makes_one_note_named_map(self):
         v = self.map_vault(["players: maps/p.html"])
         mv.find_run_sheet_map_setting(v)[0].apply(None)
@@ -1435,6 +1454,19 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
         self.assertIn("Documents/Map.md", listing)
         self.assertNotIn("Map (GM)", listing)
 
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_publish_list_with_no_site_gets_the_player_half(self):
+        # The real publish tool, no site: the list is still written.
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"])
+        (v / "_meta" / "publish-list.yaml").write_text(
+            "publishing: []\nexcluded: []\nneeds_decision: []\n",
+            encoding="utf-8")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        listing = read(v, "_meta/publish-list.yaml")
+        self.assertIn("Documents/Map.md", listing)
+        self.assertNotIn("Map (GM)", listing)
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
     def test_no_publish_list_writes_none(self):
         v = self.map_vault(["players: maps/p.html"])
         mv.find_run_sheet_map_setting(v)[0].apply(None)
@@ -1460,6 +1492,29 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
         again.apply(None)
         self.assertEqual(read(v, "Documents/Star Map.md"), before)
         self.assertEqual(self.written(v, "players"), (None, "default"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_a_rerun_keeps_its_notes_when_the_folder_choice_moves(self):
+        # The notes an earlier run made are found by name wherever they sit:
+        # a rerun after the folder rule would pick another folder (more maps
+        # filed elsewhere since) writes no second copy and rewrites nothing.
+        from vaultlib import SettingsUnavailable
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html",
+                            "label: Star Map"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "settings_unset",
+                               side_effect=SettingsUnavailable("locked")):
+            with self.assertRaises(mv.StepFailed):
+                item.apply(None)
+        for i in range(3):
+            note(v, f"Atlas/Map {i}.md", "type: document\ndoc_type: Map\n")
+        snap = {p: p.read_bytes() for p in v.rglob("*.md")}
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+        self.assertFalse(any(line.startswith("create") for line in again.lines))
+        again.apply(None)
+        self.assertEqual({p: p.read_bytes() for p in v.rglob("*.md")}, snap)
+        self.assertFalse((v / "Atlas" / "Star Map.md").exists())
         self.assertEqual(mv.find_run_sheet_map_setting(v), [])
 
     def test_a_same_named_note_of_another_map_still_needs_a_person(self):

@@ -219,6 +219,10 @@ NPCs met in play with no stat block, from `gma vault-check <vault>
 npc-stats --played`. Each offered as a build through ttrpg-expert, shown
 for the GM's yes.
 
+### Maps
+
+Map problems from `gma vault-check <vault> maps`: a map picture still inside a note (offer `gma map-split`), a map with no place or a `map_of` that opens no Location, a GM half out of step with its player half, an overlay of another size, a map page that opens no file or shares a name with another. Offer `gma map-split` or the `map_of` fix per finding.
+
 ### Open Spoilers — `references/checks/open-spoilers.md`
 
 Every `<!-- spoiler -->` marker still in the vault, listed for
