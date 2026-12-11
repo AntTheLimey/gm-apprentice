@@ -148,6 +148,37 @@ describe('the campaign map', () => {
   });
 });
 
+describe('a map page named by a vault path', () => {
+  const NOTE = 'Documents/Star Map.md';
+  const named = (vault, player, gm) => {
+    fs.writeFileSync(path.join(vault, NOTE), `---\nname: Star Map\ntype: document\ndoc_type: map\nmap_of: "[[Campaign Overview]]"\nportrait: ${player}\n---\n\nA map.\n`);
+    fs.writeFileSync(path.join(vault, 'Documents/Star Map (GM).md'), `---\nname: Star Map (GM)\ntype: document\ndoc_type: map\nplayer_version: "[[Star Map]]"\nkeeper_overlay: false\nportrait: ${gm}\n---\n\nA map.\n`);
+  };
+
+  it('both halves are served from _meta; the players get only the player half', async () => {
+    const vault = vaultWith(null);
+    named(vault, `${DIR}/players-map.html`, `${DIR}/gm-map.html`);
+    const run = await start(vault);
+    assert.deepStrictEqual((await req(run.port, 'GET', '/api/map')).json, { maps: [{ note: NOTE, title: 'Star Map', interactive: true }] });
+    assert.match((await req(run.port, 'GET', pageUrl(NOTE, 'player'))).text, /data-map="players"/);
+    assert.match((await req(run.port, 'GET', pageUrl(NOTE, 'gm'))).text, /data-map="gm"/);
+    assert.strictEqual((await req(run.port, 'GET', '/players/map')).status, 404, 'nothing until the GM puts it up');
+    const st = (await req(run.port, 'GET', '/api/state')).json;
+    await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: [{ id: 't-1', type: 'mapUp', up: true, note: NOTE }] } });
+    const players = await req(run.port, 'GET', '/players/map');
+    assert.match(players.text, /data-map="players"/);
+    assert.doesNotMatch(players.text, /data-map="gm"|Secret Base/);
+  });
+
+  it('a path that climbs out of the vault is refused', async () => {
+    const vault = vaultWith(null);
+    fs.writeFileSync(path.join(path.dirname(vault), 'outside.html'), '<!doctype html><body data-map="outside">x</body>');
+    named(vault, '../outside.html', `${DIR}/gm-map.html`);
+    const run = await start(vault);
+    assert.strictEqual((await req(run.port, 'GET', pageUrl(NOTE, 'player'))).status, 404);
+  });
+});
+
 describe('Show the players: the players\' route and the mapUp action', () => {
   const RS = require('../lib/run-sheet/web/state.js');
   const send = async (run, actions) => {

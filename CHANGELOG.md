@@ -26,6 +26,7 @@ Publish tool 1.72.0.
 - The run sheet's Map button opens the campaign map note (a map whose `map_of` is the Campaign Overview); maps can be shown to the players from the Stage.
 - The update pairs each GM map with its player map (`map-player-version`), fills in the place a map shows where it can tell (`map-of`), and hangs every top-level place from the Campaign Overview (`location-root`).
 - The update turns a vault's old run sheet map setting (`vault.run_sheet.map`) into a campaign map note in Documents (`run-sheet-map-to-note`), points it at the map files where they are, adds the players' note to a publish list, and removes the setting.
+- A map's `.html` portrait or embed written as a vault path (like `_meta/tooling/star-map/star-map-player.html`) names that file, wherever it is in the vault; a bare file name is still found in the pictures folder.
 - Maps pair only through `player_version`, no longer by a "(GM)" name. A build stops on a vault not yet updated that
   has a "(GM)" map: run the update.
 

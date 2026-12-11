@@ -4,6 +4,7 @@ const { hasSheetStructure } = require('./templates/sheet-parse');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { withPathNamedPages } = require('./map-pages');
 const { MAP_PAGE, insideVault, scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
 const { optimizeImages, resolveImageConfig, imageCacheDir, ignoreCacheInGit, detectEncoder, CACHE_FOLDER } = require('./image-optimize');
 const { indexTextPath, writeIndexText } = require('./leak-gate/index-text');
@@ -1505,7 +1506,7 @@ function buildSite(options) {
   // The interactive maps (`.html`) of the same attachments: copied beside the pictures, only those a map's entry shows.
   // A page whose real file is outside the vault (a link out of it) is none of the vault's: never copied. One elsewhere in
   // the vault (a link to it, its builder rewriting it in place) is the vault's; only a page a map's entry shows is copied.
-  const mapPages = insideVault(scanAttachments(scanConfig, undefined, MAP_PAGE), scanConfig);
+  let mapPages = insideVault(scanAttachments(scanConfig, undefined, MAP_PAGE), scanConfig);
   const usedMapPages = new Set();
   // Each attachment's place under the attachments folder, as scanned: the image encoder later renames a picture it
   // encodes. A banner written with a folder must lead here (#362).
@@ -1822,6 +1823,8 @@ function buildSite(options) {
   let placeParentOf = () => null;
   {
     const mapNotes = (allNotes || []).map((n) => ({ rel: canonicalNfc(n.vaultPath + '.md'), frontmatter: n.frontmatter || {}, markdown: n.body || '', title: n.title }));
+    // A page a map note names by a vault path (its portrait or embed written with a folder) joins the table under its file name.
+    mapPages = withPathNamedPages(mapPages, scanConfig.vaultPath, mapNotes);
     const byRel = new Map(mapNotes.map((n) => [n.rel, n]));
     const { resolve: resolvePath } = noteResolver(mapNotes.filter((n) => !isLeftOut(n.rel)).map((n) => ({ path: n.rel, stem: n.title, fm: n.frontmatter })));
     const shownRels = new Set(pages.map((p) => canonicalNfc(vaultRelPathOf(p))));

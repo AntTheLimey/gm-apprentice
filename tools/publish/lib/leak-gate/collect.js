@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { withPathNamedPages } = require('../map-pages');
 const { scanVaultReport, scanAllNotes, buildLinkMap, scanAttachments, MAP_PAGE, STORY_SUFFIX } = require('../scanner');
 const { resolveConfig, loadPublishConfig, loadVaultConfig, vaultRelPath, scanConfigFor } = require('../config');
 const { readSettings, forSite } = require('../settings');
@@ -611,7 +612,8 @@ function collectHidden({ configPath, outputDir = null }) {
   // Every attachment, the hidden folders' too: a Keeper picture's bytes, found wherever a copy of it lands on the site.
   const allImages = scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }));
   // The interactive maps (`.html`) of the vault, hidden folders' too: a GM half's page is a Keeper file, found by its bytes.
-  const mapPages = scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }), undefined, MAP_PAGE);
+  const mapPages = withPathNamedPages(scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }), undefined, MAP_PAGE), vaultPath,
+    notes.map((n) => ({ frontmatter: n.frontmatter || {}, markdown: n.body || '' })));
   // Each published page's note and the pictures its `portrait:` names, by the page's address: what a finding on it says
   // to change.
   const noteOfPage = new Map();

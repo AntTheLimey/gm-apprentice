@@ -7,6 +7,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { withPathNamedPages } = require('../map-pages');
 const { scanAllNotes, scanAttachments, displayTitleOf, MAP_PAGE } = require('../scanner');
 const { parseNote } = require('../frontmatter');
 const { nameList, gmAliasList, gmAliasRewriter, noteSecretNames, plainMetaValue, publishedFrontmatter, portraitBasename, strippedLines, unmaskedNameUnread, gmAliasKey } = require('../processor');
@@ -444,6 +445,9 @@ function buildIndex(vaultPath, { deps } = {}) {
     try {
       const values = readSettings({ vaultPath, deps }).values || {};
       mapPages = scanAttachments({ vaultPath, attachmentsDir: values.vault && values.vault.attachments, excludeDirs: LEFT_OUT_DIRS }, deps, MAP_PAGE);
+      // A page a map note names by a vault path (a folder in its portrait or embed) is that file, _meta and all.
+      const maps = [...byPath.values()].filter((pg) => !pg.unreadable).map((pg) => ({ frontmatter: pg.fm, markdown: pg.body }));
+      mapPages = withPathNamedPages(mapPages, vaultPath, maps);
     } catch (err) { mapPages = {}; }
     return mapPages;
   };

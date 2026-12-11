@@ -285,3 +285,25 @@ test('a player map page is copied when its zone shows it', () => {
   assert.match(s.page('locations/harbour.html'), /data-map-src="\.\.\/images\/[^"]*pier\.html" data-map-interactive="true"/);
   assert.ok(s.files.some((f) => /images.*pier\.html$/.test(f)), String(s.files));
 });
+
+// A map page named by a vault path (its portrait written with a folder) is that file, wherever in the vault, _meta too.
+test('player site: a page named by a vault path is copied for the player half and never the GM half', () => {
+  const files = {
+    '_meta/tooling/x/pier-player.html': '<!doctype html><title>players pier</title>',
+    '_meta/tooling/x/pier-keeper.html': '<!doctype html><title>keeper secret</title>',
+    'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: _meta/tooling/x/pier-player.html\n'),
+    'Documents/Pier_GM.md': map('player_version: "[[Pier]]"\nkeeper_overlay: false\nportrait: _meta/tooling/x/pier-keeper.html\n'),
+  };
+  const s = site({ files });
+  assert.match(s.page('locations/harbour.html'), /data-map-src="\.\.\/images\/[^"]*pier-player\.html"/);
+  assert.ok(s.files.some((f) => /images.*pier-player\.html$/.test(f)), 'the player page was not copied');
+  assert.ok(!s.files.some((f) => /pier-keeper/.test(f)), 'the GM page was copied');
+  for (const p of s.pages) assert.ok(!/pier-keeper|keeper secret/.test(p.html), p.name);
+  const gm = site({ gm: true, files });
+  assert.ok(gm.files.some((f) => /pier-keeper\.html$/.test(f)), 'the GM site keeps the GM layer');
+});
+
+test('player site: a page path that climbs out of the vault is refused', () => {
+  const s = site({ files: { 'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: ../outside.html\n') } });
+  assert.ok(!s.files.some((f) => /outside\.html/.test(f)));
+});
