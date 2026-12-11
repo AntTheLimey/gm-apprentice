@@ -149,6 +149,68 @@ class MapSplitTests(unittest.TestCase):
         finally:
             map_split._hidden_lines = orig
 
+    def test_publish_false_note_is_keeper(self):
+        self.put("_attachments/mill-plan.png", png(1500, 900))
+        self.put("Locations/Mill.md", "---\nname: Mill\ntype: location\n"
+                 "publish: false\n---\n\n![[mill-plan.png]]\n")
+        self.assertTrue(map_split.find_plates(self.vault)[0].keeper)
+
+    def test_stub_outside_included_section_is_keeper(self):
+        self.put("_attachments/mill-plan.png", png(1500, 900))
+        self.put("_attachments/yard-plan.png", png(1500, 900))
+        self.put("Locations/Mill.md", "---\nname: Mill\ntype: location\n"
+                 "publish: stub\npublish_include_sections: [Overview]\n---\n\n"
+                 "## Overview\n\n![[yard-plan.png]]\n\n## Inside\n\n"
+                 "![[mill-plan.png]]\n")
+        keeper = {p.image_rel: p.keeper for p in map_split.find_plates(self.vault)}
+        self.assertEqual(keeper, {"_attachments/yard-plan.png": False,
+                                  "_attachments/mill-plan.png": True})
+
+    def test_note_the_site_leaves_out_is_keeper(self):
+        self.put("_attachments/mill-plan.png", png(1500, 900))
+        self.put("Locations/Mill.md", note("Mill", "location", "![[mill-plan.png]]\n"))
+        orig = map_split._published_notes
+        map_split._published_notes = lambda _v: {"Locations/Other.md"}
+        try:
+            self.assertTrue(map_split.find_plates(self.vault)[0].keeper)
+            map_split._published_notes = lambda _v: {"Locations/Mill.md"}
+            self.assertFalse(map_split.find_plates(self.vault)[0].keeper)
+        finally:
+            map_split._published_notes = orig
+
+    def test_repeated_run_creates_nothing(self):
+        self.put("_attachments/town-map.png", png(1300, 900))
+        self.put("Locations/Mill.md", note("Mill", "location", "![[town-map.png]]\n"))
+        self.put("Locations/Quay.md", note("Quay", "location", "![[town-map.png]]\n"))
+        self.put("_attachments/deck.png", png(800, 600))
+        self.put("_attachments/deck-gm.png", png(800, 600))
+        self.put("Locations/Ship.md", note("Ship", "location",
+                 "![[deck.png]]\n![[deck-gm.png]]\n"))
+        self.assertEqual(self.run_cli("--write")[0], 0)
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("CREATED", out)
+        self.assertEqual(map_split.find_plates(self.vault), [])
+
+    def test_preview_writes_nothing(self):
+        self.put("_attachments/mill-plan.png", png(1500, 900))
+        self.put("Locations/Mill.md", note("Mill", "location", "![[mill-plan.png]]\n"))
+        snap = {p: p.read_bytes() for p in self.vault.rglob("*") if p.is_file()}
+        code, out = self.run_cli()
+        self.assertEqual(code, 0, out)
+        self.assertIn("WOULD-CREATE", out)
+        self.assertEqual({p: p.read_bytes() for p in self.vault.rglob("*")
+                          if p.is_file()}, snap)
+
+    def test_empty_gm_fence_goes_with_the_embed(self):
+        self.put("_attachments/mill-plan.png", png(1500, 900))
+        self.put("Locations/Mill.md", note("Mill", "location",
+                 "A.\n<!-- gm-only -->\n![[mill-plan.png]]\n<!-- /gm-only -->\n"
+                 "<!-- gm-only -->\nSecret.\n![[mill-plan.png]]\n<!-- /gm-only -->\nB.\n"))
+        self.run_cli("--write")
+        body = (self.vault / "Locations/Mill.md").read_text().split("---\n")[-1]
+        self.assertEqual(body, "\nA.\n<!-- gm-only -->\nSecret.\n<!-- /gm-only -->\nB.\n")
+
 
 if __name__ == "__main__":
     unittest.main()

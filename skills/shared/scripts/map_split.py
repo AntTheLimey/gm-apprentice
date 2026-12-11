@@ -14,7 +14,8 @@ it is at least 1200 px on its long side; a twin picture with a GM or
 Keeper marker in its name exists beside it.
 
 A plate is the GM's when it sits in a gm-only block or a hidden section
-(`## GM Notes`) or its name has a GM or Keeper marker; when that cannot be
+(`## GM Notes`), in a note the players' site leaves out (`publish:
+false`, a stub's dropped section, off the publish list), or its name has a GM or Keeper marker; when that cannot be
 told, it is taken as the GM's. A GM plate and a players' one whose names
 match without the marker are filed as a pair (`player_version`,
 `keeper_overlay: false`).
@@ -38,6 +39,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import vault_write as vw  # noqa: E402
@@ -145,14 +147,54 @@ def _hidden_lines(text: str, sections: list[str] | None
     return {s.lineno: s.published for s in states}
 
 
+def _published_notes(vault: Path) -> set[str] | None:
+    """The notes the vault's site publishes, as its publish tool answers
+    (publish list, left-out folders, drafts, `publish: false`); None when
+    it cannot be asked (no site, no node)."""
+    from tones import published_notes
+    return published_notes(vault)
+
+
+def _stub_shown(note: Any) -> dict[int, bool] | None:
+    """For a `publish: stub` note, line number -> whether the stub keeps
+    it; None when the publish tool cannot be asked."""
+    body = list(vl.iter_body_lines(note.text))
+    include = note.fm.get("publish_include_sections") or []
+    if not isinstance(include, list):
+        include = [include]
+    try:
+        kept = vl.stub_kept([line for _n, line in body], include)
+    except vl.PublishToolUnavailable:
+        return None
+    return {n: k for (n, _line), k in zip(body, kept)}
+
+
+def _filed_pictures(notes: list[Any]) -> set[str]:
+    """The pictures map notes already show, so a second run files none
+    of them again."""
+    return {str(n.fm.get("portrait")).strip() for n in notes
+            if _is_map(n) and n.fm.get("portrait")}
+
+
 def find_plates(vault: Path, notes: list[str] | None = None) -> list[Plate]:
-    """Every map plate embedded in a note that is not a map."""
+    """Every map plate embedded in a note that is not a map, and not yet
+    filed as one. Keeper whenever the players' site would not show the
+    line, or that cannot be told (fail closed)."""
     pics = _pictures(vault)
     sections = vl.hidden_sections(vault)
+    published = _published_notes(vault)
+    all_notes = _notes(vault)
+    filed = _filed_pictures(all_notes)
     plates: list[Plate] = []
-    for note in _notes(vault):
+    for note in all_notes:
         if _is_map(note) or (notes is not None and note.rel not in notes):
             continue
+        mode = vl.publish_mode(note.fm)
+        whole_note_hidden = mode == "none" or (
+            published is not None and vw.nfc(note.rel) not in published)
+        stub: dict[int, bool] | None = {}
+        if mode == "stub":
+            stub = _stub_shown(note)
         seen = None
         heading = ""
         fence: str | None = None
@@ -173,7 +215,7 @@ def find_plates(vault: Path, notes: list[str] | None = None) -> list[Plate]:
                 if Path(target.strip()).suffix.lower() not in PLATE_EXTS:
                     continue
                 rel = _resolve(target, note.rel, pics, vault)
-                if rel is None:
+                if rel is None or rel in filed:
                     continue
                 stem = Path(rel).stem
                 base = base_stem(stem)
@@ -188,7 +230,11 @@ def find_plates(vault: Path, notes: list[str] | None = None) -> list[Plate]:
                 if seen is None:
                     seen = _hidden_lines(note.text, sections)
                 shown = seen.get(lineno) if seen is not None else None
-                keeper = has_gm_mark(stem) or shown is not True
+                if stub is None or (mode == "stub"
+                                    and stub.get(lineno) is not True):
+                    shown = None
+                keeper = (has_gm_mark(stem) or whole_note_hidden
+                          or shown is not True)
                 plates.append(Plate(note.rel, embed, rel, keeper, reasons,
                                     lineno, line.strip() == embed))
     return plates
@@ -203,6 +249,23 @@ def _name(stem: str, taken: set[str]) -> str:
         name, n = f"{base} {n}", n + 1
     taken |= {name.casefold(), f"{name} (GM)".casefold()}
     return name
+
+
+_OPEN_GM = re.compile(r"<!--\s*gm-only\s*-->", re.I)
+_CLOSE_GM = re.compile(r"<!--\s*/gm-only\s*-->", re.I)
+
+
+def _empty_fences(lines: list[str], drop: set[int]) -> set[int]:
+    """The gm-only opener and closer lines left with nothing between them
+    once `drop` is gone."""
+    left = [i for i in range(len(lines)) if i not in drop]
+    out: set[int] = set()
+    for a, b in zip(left, left[1:]):
+        if (_OPEN_GM.fullmatch(lines[a].strip())
+                and _CLOSE_GM.fullmatch(lines[b].strip())
+                and any(a < d < b for d in drop)):
+            out |= {a, b}
+    return out
 
 
 def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
@@ -300,6 +363,7 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
                 batch.row("WARNING", note_rel, f"line {p.lineno}",
                           f"{p.embed_text} shares its line with other "
                           f"text: left in place")
+        drop |= _empty_fences(lines, drop)
         if drop:
             batch.put(note_rel, "".join(
                 ln for i, ln in enumerate(lines) if i not in drop))
