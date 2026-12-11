@@ -102,15 +102,19 @@ const NOT_SHOWN_RE = /<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|<code\b[\s\S]*?<\/code>|<
 function namedImages(raw, outputDir) {
   const named = new Set();
   const text = String(raw).replace(NOT_SHOWN_RE, ' ');
-  for (const m of text.matchAll(/images\/[^"'\s()<>?#\\]+/g)) {
-    // the address as written up to the match: another host's (or a protocol-relative) URL is not this site's file
-    const lead = text.slice(Math.max(0, m.index - 300), m.index).split(/["'\s()<>,=]/).pop();
-    if (lead.includes('//')) continue;
-    let address = m[0];
+  for (const m of text.matchAll(/images\/[^"'\s()<>?#\\]+(?:'[^"\s()<>?#\\]*)*/g)) {
+    // the address as written up to the match: another host's (or a protocol-relative) URL is not this site's file,
+    // and one under another folder's images/ (a prop's assets/images/, say) is not the site's images/ folder
+    const before = text.slice(Math.max(0, m.index - 300), m.index);
+    const lead = before.split(/["'\s()<>,=]/).pop();
+    if (lead.includes('//') || !/^(?:\/|(?:\.\.?\/)*)$/.test(lead)) continue;
+    // an apostrophe ends the address unless it is inside double quotes (src="../images/Town's%20map.png")
+    let address = before.charAt(before.length - lead.length - 1) === '"' ? m[0] : m[0].split("'")[0];
     try { address = decodeURIComponent(address); } catch (e) { /* as written */ }
     const file = path.join(outputDir, ...address.split('/'));
     if (!path.resolve(file).startsWith(path.resolve(outputDir, 'images') + path.sep) || !fs.existsSync(file)) continue;
-    named.add(canonicalNfc(address).toLowerCase());
+    // case kept: Map.png and map.png are two files on the host
+    named.add(canonicalNfc(address));
   }
   return named;
 }
@@ -126,7 +130,7 @@ function shownPictures(configPath, outputDir, opts, out) {
   const named = new Set();
   for (const file of readOutput(outputDir)) for (const a of namedImages(file.raw, outputDir)) named.add(a);
   const shows = (rel) => {
-    const r = String(rel).toLowerCase();
+    const r = String(rel);
     if (named.has(canonicalNfc(`images/${r}`))) return true;
     return Boolean(images.optimize && OPTIMIZABLE_EXT.test(r) && named.has(canonicalNfc(`images/${r.replace(OPTIMIZABLE_EXT, `.${images.format}`)}`)));
   };

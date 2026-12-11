@@ -451,6 +451,40 @@ describe('leaks pictures', () => {
     } finally { site.cleanup(); }
   });
 
+  it('reads a double-quoted address with an apostrophe whole, and keeps its case', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      const img = path.join(site.outputDir, 'images');
+      fs.copyFileSync(path.join(img, 'baker.png'), path.join(img, "Town's map.png"));
+      fs.writeFileSync(path.join(vaultOf(site), '_attachments', "Town's map.png"), 'png');
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../images/Town\'s%20map.png">');
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.ok(r.shown.includes("_attachments/Town's map.png"), r.shown.join(','));
+    } finally { site.cleanup(); }
+  });
+
+  it('a name in another case is not the vault file of that name', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      const img = path.join(site.outputDir, 'images');
+      for (const f of fs.readdirSync(img)) if (/^fisher\.png$/i.test(f)) fs.rmSync(path.join(img, f));
+      fs.copyFileSync(path.join(img, 'baker.png'), path.join(img, 'Fisher.png'));
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../images/Fisher.png">');
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.ok(!r.shown.includes('_attachments/fisher.png'), r.shown.join(','));
+    } finally { site.cleanup(); }
+  });
+
+  it('an address under another folder\'s images/ is not the site\'s picture', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      fs.copyFileSync(path.join(site.outputDir, 'images', 'baker.png'), path.join(site.outputDir, 'images', 'unused.png'));
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../props/x/assets/images/unused.png">');
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.deepEqual(r.shown, ['_attachments/baker.png']);
+    } finally { site.cleanup(); }
+  });
+
   it('names the exact file by vault path, not every picture of its name', async () => {
     const site = leakSite({
       '_meta/publish-list.yaml': 'publishing:\n  - NPCs/A.md\n',
