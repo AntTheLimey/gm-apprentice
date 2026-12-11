@@ -1440,6 +1440,13 @@ def _gm_base(note: _Note) -> str | None:
     return None
 
 
+def _overlay_on(value: object) -> bool:
+    """`keeper_overlay` switched on, as the publisher reads it (a switch
+    word: true, yes or on, any case)."""
+    return value is True or (isinstance(value, str) and
+                             value.strip().casefold() in ("true", "yes", "on"))
+
+
 def _maps(vault: Path) -> tuple[list[_Note], dict[str, str | None]]:
     """The map notes, and for each GM-named one (by path) its partner's
     path when exactly one other map is named X, else None."""
@@ -1449,8 +1456,12 @@ def _maps(vault: Path) -> tuple[list[_Note], dict[str, str | None]]:
         base = _gm_base(note)
         if base is None:
             continue
+        # a Keeper map itself (an overlay, or one with its own player map)
+        # is never a player map
         found = [m.rel for m in maps if m.rel != note.rel
                  and _gm_base(m) is None
+                 and not _overlay_on(m.fm.get("keeper_overlay"))
+                 and effectively_empty(m.fm.get("player_version"))
                  and (normalize(m.stem) == normalize(base)
                       or normalize(m.name) == normalize(base))]
         partner[note.rel] = found[0] if len(found) == 1 else None
@@ -1476,15 +1487,13 @@ def _resolve(raw: str, notes: list[_Note]) -> list[_Note]:
 
 
 def _link_for(note: _Note, notes: list[_Note]) -> str:
-    """The shortest link that opens `note` alone, quoted for YAML: its
-    file name when no other note shares it, else the fewest trailing
-    folders that make it unique (the full path at most)."""
-    parts = note.rel.removesuffix(".md").split("/")
-    for i in range(len(parts) - 1, -1, -1):
-        body = "/".join(parts[i:])
-        if _resolve(body, notes) == [note]:
-            return yaml_scalar(f"[[{body}]]")
-    return yaml_scalar(f"[[{'/'.join(parts)}]]")
+    """A link that opens `note` alone, quoted for YAML: its file name when
+    no other note shares it, else its full vault path (the publisher and
+    the run sheet look a link up by file name or full path, never by a
+    trailing part of the path)."""
+    if _resolve(note.stem, notes) == [note]:
+        return yaml_scalar(f"[[{note.stem}]]")
+    return yaml_scalar(f"[[{note.rel.removesuffix('.md')}]]")
 
 
 def _set_lines(vault: Path, wanted: dict[str, list[tuple[str, str]]]
@@ -1653,7 +1662,7 @@ VAULT_CHECKS: list[Check] = [
           plain=("Linked each GM map (named like \"Hold (GM)\") to the player map of the same name, and marked GM maps as full pictures rather than overlays (keeper_overlay: false). A GM map with no matching player map stays GM-only. Nothing else in the notes changed.")),
     Check("map-of", MAPS_RELEASE, 3, "which place a map shows",
           find_map_of, kind="bookkeeping",
-          plain=("Filled in map_of on maps whose place was clear: the one place note that links the map, or the one place with the map's name. A map with more than one candidate, or none, was left blank for campaign-qa to raise. GM maps were not given one; they follow their player map.")),
+          plain=("Filled in map_of on maps whose place was clear: the one place note that links the map, or the one place with the map's name. A map with more than one candidate, or none, was left blank for campaign-qa to raise. A GM map paired with a player map was not given one (it follows its player map); a GM-only map could be given its own place.")),
     Check("location-root", MAPS_RELEASE, 3, "places with no parent",
           find_location_root, kind="bookkeeping",
           plain=("Set parent_location on place notes that had none to your Campaign Overview, so every place hangs from the top of the tree. Places that already had a parent were left alone.")),

@@ -97,7 +97,7 @@ Template fields: `location_type`, `parent_location`, `atmosphere`,
 
 | Field | Status | Description |
 |-------|--------|-------------|
-| `parent_location` | Optional | `[[wiki-link]]` to the containing location — also the grouping key for the Locations listing page; entries without it group by `location_type`, else under "Other" |
+| `parent_location` | Optional | `[[wiki-link]]` to the containing location — also the grouping key for the Locations listing page; entries without it, or whose parent is the Campaign Overview (every top-level place), group by `location_type`, else under "Other" |
 | `atmosphere` | Optional | Tone or mood of the location (rendered as badge) |
 
 The parent location renders as a breadcrumb above the page title

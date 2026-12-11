@@ -387,7 +387,10 @@ class Cli(unittest.TestCase):
              f"./{SESSIONS}/Chapter_01_Session_02_Wrap_Up.md"],
             capture_output=True, text=True, check=False)
         self.assertEqual(ok.returncode, 0, ok.stderr)
-        self.assertIn("quick path: yes", ok.stdout.rstrip().splitlines()[-1])
+        self.assertEqual(
+            ok.stdout.rstrip().splitlines()[-1],
+            "quick path: yes, unless a DRAFT entity created or played this "
+            "session contradicts AUTHORITATIVE canon on the same facts")
         bad = subprocess.run([sys.executable, script, str(BENCH), "nope.md"],
                              capture_output=True, text=True, check=False)
         self.assertEqual(bad.returncode, 2)

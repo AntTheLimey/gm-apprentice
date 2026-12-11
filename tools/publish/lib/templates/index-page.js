@@ -284,8 +284,7 @@ function renderLocationsPage(pages, indexDir, imageMap = {}, publishConfig = nul
   // semantics as before, but only true roots get cards now.
   // A parent that is the campaign Overview counts as none: every top-level place names it (1.14.0), and grouping by
   // it would fold every region into one block.
-  const overviewNames = (publishConfig && publishConfig._overviewNames) || new Set();
-  const isOverview = (ref) => overviewNames.has(canonicalNfc(refTarget(ref).split('/').pop().replace(/_/g, ' ').trim()).toLowerCase());
+  const isOverview = (ref) => Boolean(publishConfig && publishConfig._isOverviewRef && publishConfig._isOverviewRef(ref));
   const byRegion = Object.create(null);
   for (const node of roots) {
     const p = node.page;

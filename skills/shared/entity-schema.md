@@ -321,9 +321,10 @@ Companion Convention in `shared/pc-body-structure.md`.
 
 **Location:** `location_type` (city, district, building, room,
 wilderness, ship), `parent_location` (wiki-link; groups the published
-Locations listing (a top-level place names the Campaign Overview),
-fallback `location_type`), `atmosphere` (a few words, shown as a
-badge: "damp, candlelit, watchful"), `portrait` (establishing shot)
+Locations listing under the parent; a top-level place names the
+Campaign Overview and groups by `location_type` instead), `atmosphere`
+(a few words, shown as a badge: "damp, candlelit, watchful"),
+`portrait` (establishing shot)
 
 **Faction/Organization:** `faction_type` (cult, guild, military, etc.;
 groups the Factions listing), `goals` (a list), `resources`,
