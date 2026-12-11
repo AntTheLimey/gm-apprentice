@@ -28,29 +28,43 @@ function pathNamesOf(note) {
 }
 
 // `table` with every path-named page of `notes` ({ frontmatter, markdown }) added under its file name: an .html file that
-// exists, whose real path (links followed) stays inside the vault. Anything else is left out (a path out of the vault is
-// refused). A name already in the table keeps its entry.
+// exists, whose real path (links followed) stays inside the vault; `sourcePath` is that real path. A path out of the vault
+// is refused. Keys are file names, so two DIFFERENT real files claiming one name (the player half's `maps/players/map.html`
+// and the GM half's `maps/gm/map.html`, or either against a same-named page in the pictures folder) cannot be told apart
+// by any reader: the name is refused for every map, a warning naming both files, so a GM page is never served as a player
+// one. (One rule, fail closed, rather than keying by path through the run sheet, the build, the leak gate and the Keeper set.)
 function withPathNamedPages(table, vaultPath, notes) {
   let root;
   try { root = fs.realpathSync(vaultPath); } catch { return table; }
-  const added = Object.create(null);
+  const within = (p) => p.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
+  const claims = new Map(); // name -> Map(real file -> vault-relative as written)
+  const claim = (name, file, shown) => { if (!claims.has(name)) claims.set(name, new Map()); claims.get(name).set(file, shown); };
   for (const note of notes || []) {
     if (!note || String(((note.frontmatter || {}).doc_type) || '').trim().toLowerCase() !== 'map') continue;
     for (const written of pathNamesOf(note)) {
       const rel = path.posix.normalize(written.replace(/^\.?\/+/, ''));
       if (!rel || rel.startsWith('../') || path.isAbsolute(rel)) continue;
-      let real;
-      try {
-        real = fs.realpathSync(path.resolve(root, ...rel.split('/')));
-        if (!fs.statSync(real).isFile()) continue;
-      } catch { continue; }
-      if (!real.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) continue;
-      const name = canonicalNfc(path.posix.basename(rel));
-      if (name in table || name in added) continue;
-      added[name] = { sourcePath: path.resolve(vaultPath, ...rel.split('/')), relPath: name };
+      const file = real(path.resolve(root, ...rel.split('/')));
+      try { if (!file || !fs.statSync(file).isFile()) continue; } catch { continue; }
+      if (!within(file)) continue;
+      claim(canonicalNfc(path.posix.basename(rel)), file, rel);
     }
   }
-  return Object.keys(added).length ? nfcLookupTable(Object.assign(Object.create(null), table, added), { foldCase: false }) : table;
+  if (!claims.size) return table;
+  const out = Object.assign(Object.create(null), table);
+  for (const [name, files] of claims) {
+    const held = name in out ? real(out[name].sourcePath) : null;
+    if (held && !files.has(held)) files.set(held, out[name].relPath);
+    if (files.size > 1) {
+      delete out[name];
+      console.warn(`map pages: "${name}" is two different files (${[...files.values()].join(', ')}), so no map shows it: give each map page its own file name`);
+    } else if (!held) {
+      const [file] = files.keys();
+      out[name] = { sourcePath: file, relPath: name };
+    }
+  }
+  return nfcLookupTable(out, { foldCase: false });
 }
 
 module.exports = { withPathNamedPages, pathNamesOf };

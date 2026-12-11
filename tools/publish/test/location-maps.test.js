@@ -307,3 +307,22 @@ test('player site: a page path that climbs out of the vault is refused', () => {
   const s = site({ files: { 'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: ../outside.html\n') } });
   assert.ok(!s.files.some((f) => /outside\.html/.test(f)));
 });
+
+test('player site: two pages with one file name in different folders show on no map (a GM page is never the player\'s)', () => {
+  for (const [first, second] of [['gm', 'players'], ['players', 'gm']]) {
+    const files = {
+      '_meta/gm/map.html': '<!doctype html><title>keeper secret</title>',
+      '_meta/players/map.html': '<!doctype html><title>players pier</title>',
+      [`Documents/Pier_${first}.md`]: first === 'gm'
+        ? map('player_version: "[[Pier_players]]"\nkeeper_overlay: false\nportrait: _meta/gm/map.html\n')
+        : map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: _meta/players/map.html\n'),
+      [`Documents/Pier_${second}.md`]: second === 'gm'
+        ? map('player_version: "[[Pier_players]]"\nkeeper_overlay: false\nportrait: _meta/gm/map.html\n')
+        : map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: _meta/players/map.html\n'),
+    };
+    const s = site({ files });
+    assert.ok(!s.files.some((f) => /images.*map\.html$/.test(f)), `${first} first: a map.html was copied`);
+    for (const p of s.pages) assert.ok(!/keeper secret/.test(p.html), p.name);
+    assert.ok(s.warnings.some((w) => /two different files/.test(w) && /gm\/map\.html/.test(w) && /players\/map\.html/.test(w)), 'the collision was not warned');
+  }
+});

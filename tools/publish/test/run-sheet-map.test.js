@@ -170,6 +170,23 @@ describe('a map page named by a vault path', () => {
     assert.doesNotMatch(players.text, /data-map="gm"|Secret Base/);
   });
 
+  it('two pages with one file name in different folders: no page, the GM page never the players\'', async () => {
+    const vault = vaultWith(null);
+    fs.mkdirSync(path.join(vault, '_meta/gm'), { recursive: true });
+    fs.mkdirSync(path.join(vault, '_meta/players'), { recursive: true });
+    fs.copyFileSync(path.join(MAPS, 'gm-map.html'), path.join(vault, '_meta/gm/map.html'));
+    fs.copyFileSync(path.join(MAPS, 'players-map.html'), path.join(vault, '_meta/players/map.html'));
+    named(vault, '_meta/players/map.html', '_meta/gm/map.html');
+    const run = await start(vault);
+    const st = (await req(run.port, 'GET', '/api/state')).json;
+    await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: [{ id: 't-2', type: 'mapUp', up: true, note: NOTE }] } });
+    for (const url of ['/players/map', pageUrl(NOTE, 'player'), pageUrl(NOTE, 'gm')]) {
+      const r = await req(run.port, 'GET', url);
+      assert.strictEqual(r.status, 404, url);
+      assert.doesNotMatch(r.text, /data-map=/, url);
+    }
+  });
+
   it('a path that climbs out of the vault is refused', async () => {
     const vault = vaultWith(null);
     fs.writeFileSync(path.join(path.dirname(vault), 'outside.html'), '<!doctype html><body data-map="outside">x</body>');

@@ -693,7 +693,11 @@ function buildIndex(vaultPath, { deps } = {}) {
     // An interactive map page (`plate.html`) by its name, vault-relative, or null.
     mapPage(name) {
       const hit = typeof name === 'string' && MAP_PAGE.test(name) ? mapPaged()[name] : null;
-      return hit ? toPosix(path.relative(vaultPath, hit.sourcePath)) : null;
+      if (!hit) return null;
+      // a path-named page's sourcePath is its real path: read against the vault's real root when the vault is reached through a link
+      let rel = toPosix(path.relative(vaultPath, hit.sourcePath));
+      if (rel.startsWith('../')) { try { rel = toPosix(path.relative(fs.realpathSync(vaultPath), hit.sourcePath)); } catch { /* as read */ } }
+      return rel;
     },
     // The note's portrait picture, vault-relative, or null. A portrait the frontmatter names that no
     // picture the reader sees matches warns `no-portrait` on that note. `field` names another
