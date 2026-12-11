@@ -155,3 +155,66 @@ test('a vault with no map may keep its own page at gazetteer/index.html', () => 
   quiet(() => build({ configPath }));
   assert.match(fs.readFileSync(path.join(root, 'docs', 'gazetteer', 'index.html'), 'utf8'), /Mine\./);
 });
+
+// Every route that can put a file at gazetteer/index.html stops the build, but only when the Gazetteer is written.
+function trial(files, player = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-route-'));
+  const vault = path.join(root, 'vault');
+  for (const [rel, text] of Object.entries({ ...FILES, ...files })) {
+    fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+    fs.writeFileSync(path.join(vault, rel), text);
+  }
+  fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+  for (const name of PICTURES) fs.writeFileSync(path.join(vault, '_attachments', name), makePng(8, 8));
+  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Locations: 'locations', Documents: 'documents' }, ...player } });
+  const configPath = path.join(root, 'vault.config.json');
+  fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
+  return { root, run: () => quiet(() => build({ configPath })) };
+}
+const PROP_AT_GAZETTEER = {
+  'Documents/Atlas.md': '---\ntype: prop\nprop_file: atlas.html\nprop_address: gazetteer/index.html\n---\nAn atlas.\n',
+  'Documents/atlas.html': '<!doctype html><html><body><h1>Atlas</h1></body></html>',
+};
+
+test('own_pages, a kept folder, a prop address and the props address each stop the build when maps are listed', () => {
+  const stops = /gazetteer\/index\.html is the Gazetteer's address[\s\S]*Nothing was written/;
+  assert.throws(() => trial({}, { own_pages: ['gazetteer/index.html'] }).run(), /own_pages|own pages/i);
+  assert.throws(() => trial({}, { own_pages: ['gazetteer/index.html'] }).run(), stops);
+  assert.throws(() => trial({}, { keep: ['gazetteer'] }).run(), /kept/);
+  assert.throws(() => trial(PROP_AT_GAZETTEER).run(), /prop/);
+  assert.throws(() => trial(PROP_AT_GAZETTEER).run(), stops);
+  const props = { 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('prop_address: gazetteer/index.html\n', ''), 'Documents/atlas.html': PROP_AT_GAZETTEER['Documents/atlas.html'] };
+  assert.throws(() => trial(props, { props: { address: 'gazetteer/index.html' } }).run(), /props page there/);
+});
+
+test('with no map listed on the site, those same routes build as they did', () => {
+  const noMaps = ['Documents/Inn_Plan.md', 'Documents/Inn_Plan_GM.md', 'Documents/Cellar_Secret.md', 'Documents/World.md', 'Documents/Gate.md'];
+  const gone = Object.fromEntries(noMaps.map((n) => [n, null]));
+  for (const player of [{ own_pages: ['gazetteer/index.html'] }, { keep: ['gazetteer'] }]) {
+    const t = trial({}, player);
+    for (const n of noMaps) fs.rmSync(path.join(t.root, 'vault', n));
+    t.run();
+    assert.ok(fs.existsSync(path.join(t.root, 'docs', 'index.html')));
+  }
+  assert.ok(gone);
+  // a GM-only map alone lists nothing on the player site
+  const t = trial({}, { own_pages: ['gazetteer/index.html'] });
+  for (const n of noMaps.filter((x) => x !== 'Documents/Cellar_Secret.md')) fs.rmSync(path.join(t.root, 'vault', n));
+  t.run();
+  assert.ok(fs.existsSync(path.join(t.root, 'docs', 'index.html')));
+});
+
+test('a place unpublished by a folder rule or the publish list still lets its children hang from the nearest published ancestor', () => {
+  const files = {
+    'Secret/Vault_Wing.md': loc('Harbour'),
+    'Locations/Annex.md': loc('Vault_Wing'),
+    'Documents/Annex_Plan.md': map('name: Annex Plan\nmap_of: "[[Annex]]"\nportrait: gate.png\n'),
+  };
+  const s = site({ files, settings: { hide: { folders: ['_meta', '_Templates', 'Secret'] } } });
+  const html = s.page('gazetteer/index.html');
+  assert.match(html, /<h3><a href="\.\.\/locations\/harbour\.html">Harbour<\/a><\/h3>/);
+  // Annex (child of the hidden Vault Wing, itself a child of Harbour) hangs from Harbour: a level below it
+  assert.match(html, /<h4><a href="\.\.\/locations\/annex\.html">Annex<\/a><\/h4>/);
+  assert.ok(html.indexOf('Annex') > html.indexOf('Harbour'));
+  assert.doesNotMatch(html, /Vault Wing/);
+});
