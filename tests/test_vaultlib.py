@@ -162,6 +162,12 @@ class FrontmatterEditorTests(unittest.TestCase):
         self.assertEqual(vl.frontmatter_span(text.splitlines(keepends=True)),
                          (5, None))
 
+    def test_frontmatter_span_accepts_an_unindented_block_list(self):
+        # PyYAML's default dump style: list items level with their key.
+        text = "---\ntype: location\ntags:\n- harbour\n- played\nname: Quay\n---\n"
+        self.assertEqual(vl.frontmatter_span(text.splitlines(keepends=True)),
+                         (6, None))
+
     def test_frontmatter_span_rejects_prose_in_the_region(self):
         text = "---\ntype: npc\n  some stray words\n---\n"
         idx, err = vl.frontmatter_span(text.splitlines(keepends=True))
