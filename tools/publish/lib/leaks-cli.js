@@ -92,10 +92,29 @@ function settleHeading(opts, configPath, out, err) {
     { settled: true, heading: record }, 0);
 }
 
-// `leaks pictures`: the vault pictures the built player site shows, by file name as the build keys them (scanner.js
-// scanAttachments), story pictures, map plates and every other embed alike: a picture counts when a page, stylesheet,
-// SVG or data file of the built site names its address under images/ (or its re-encoded copy's). Read-only; map-split
-// asks it whether the players already see a plate. No built site: exit 2, and the caller decides without it.
+// `leaks pictures`: the vault pictures the built player site shows, by vault path (so a caller matches the exact file,
+// never another of the same name), story pictures, map plates and every other embed alike: a picture counts when a page,
+// stylesheet, SVG or data file of the built site names its address under images/ (or its re-encoded copy's) and the site
+// holds that file. A name inside a comment, a <code> or <pre> block, or another site's URL is not a picture shown.
+// Read-only; map-split asks it whether the players already see a plate. No built site: exit 2, and the caller decides
+// without it.
+const NOT_SHOWN_RE = /<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|<code\b[\s\S]*?<\/code>|<pre\b[\s\S]*?<\/pre>/gi;
+function namedImages(raw, outputDir) {
+  const named = new Set();
+  const text = String(raw).replace(NOT_SHOWN_RE, ' ');
+  for (const m of text.matchAll(/images\/[^"'\s()<>?#\\]+/g)) {
+    // the address as written up to the match: another host's (or a protocol-relative) URL is not this site's file
+    const lead = text.slice(Math.max(0, m.index - 300), m.index).split(/["'\s()<>,=]/).pop();
+    if (lead.includes('//')) continue;
+    let address = m[0];
+    try { address = decodeURIComponent(address); } catch (e) { /* as written */ }
+    const file = path.join(outputDir, ...address.split('/'));
+    if (!path.resolve(file).startsWith(path.resolve(outputDir, 'images') + path.sep) || !fs.existsSync(file)) continue;
+    named.add(canonicalNfc(address).toLowerCase());
+  }
+  return named;
+}
+
 function shownPictures(configPath, outputDir, opts, out) {
   const print = (lines, payload, rc) => { if (opts.json) out(JSON.stringify(payload, null, 2)); else lines.forEach((l) => out(l)); return rc; };
   if (!fs.existsSync(path.join(outputDir, 'index.html'))) {
@@ -104,21 +123,17 @@ function shownPictures(configPath, outputDir, opts, out) {
   const hidden = collectHidden({ configPath, outputDir });
   const images = resolveImageConfig(hidden.images || {});
   const named = new Set();
-  for (const file of readOutput(outputDir)) {
-    for (const m of String(file.raw).matchAll(/images\/[^"'\s()<>?#\\]+/g)) {
-      let address = m[0];
-      try { address = decodeURIComponent(address); } catch (e) { /* as written */ }
-      named.add(canonicalNfc(address).toLowerCase());
-    }
-  }
+  for (const file of readOutput(outputDir)) for (const a of namedImages(file.raw, outputDir)) named.add(a);
   const shows = (rel) => {
     const r = String(rel).toLowerCase();
     if (named.has(canonicalNfc(`images/${r}`))) return true;
     return Boolean(images.optimize && OPTIMIZABLE_EXT.test(r) && named.has(canonicalNfc(`images/${r.replace(OPTIMIZABLE_EXT, `.${images.format}`)}`)));
   };
-  const shown = Object.entries(hidden.playerImages || {})
-    .filter(([, e]) => (e.all || [e]).some((x) => shows(x.relPath)))
-    .map(([name]) => name).sort();
+  const vaultRoot = path.resolve(hidden.vaultPath);
+  const shown = [...new Set(Object.values(hidden.playerImages || {})
+    .flatMap((e) => e.all || [e])
+    .filter((x) => shows(x.relPath))
+    .map((x) => path.relative(vaultRoot, x.sourcePath).split(path.sep).join('/')))].sort();
   return print(shown.length ? shown : ['The player site shows no vault picture.'], { shown }, 0);
 }
 

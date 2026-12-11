@@ -426,14 +426,44 @@ describe('leaks pictures', () => {
     const site = leakSite(FILES, SETTINGS);
     try {
       const first = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
-      assert.ok(first.shown.includes('baker.png'), first.shown.join(','));
-      assert.ok(!first.shown.includes('fisher.png'));
-      assert.ok(!first.shown.includes('unused.png'));
+      assert.ok(first.shown.includes('_attachments/baker.png'), first.shown.join(','));
+      assert.ok(!first.shown.includes('_attachments/fisher.png'));
+      assert.ok(!first.shown.includes('_attachments/unused.png'));
       // a picture another route puts on a page (a story page's scene picture, say) counts too
+      fs.copyFileSync(path.join(site.outputDir, 'images', 'baker.png'), path.join(site.outputDir, 'images', 'fisher.png'));
       leakInto(site.outputDir, 'npcs/a.html', '<img src="../images/fisher.png">');
       const r = await run(site, 'pictures', { json: true });
       assert.equal(r.rc, 0);
-      assert.ok(JSON.parse(r.out.join('')).shown.includes('fisher.png'));
+      assert.ok(JSON.parse(r.out.join('')).shown.includes('_attachments/fisher.png'));
+    } finally { site.cleanup(); }
+  });
+
+  it('counts only a file the site holds, named outside comments, code and other sites\' URLs', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      fs.copyFileSync(path.join(site.outputDir, 'images', 'baker.png'), path.join(site.outputDir, 'images', 'unused.png'));
+      // fisher.png: named, but the site holds no such file
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../images/fisher.png">'
+        + '<!-- ../images/unused.png --><code>images/unused.png</code><pre>images/unused.png</pre>'
+        + '<img src="https://elsewhere.example/images/unused.png"><img src="//cdn.example/images/unused.png">');
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.deepEqual(r.shown, ['_attachments/baker.png']);
+    } finally { site.cleanup(); }
+  });
+
+  it('names the exact file by vault path, not every picture of its name', async () => {
+    const site = leakSite({
+      '_meta/publish-list.yaml': 'publishing:\n  - NPCs/A.md\n',
+      'NPCs/A.md': '---\ntype: npc\n---\nThe baker.\n\n![[map.png]]\n',
+      '_attachments/one/map.png': 'png',
+      '_attachments/two/map.png': 'png',
+    }, SETTINGS);
+    try {
+      // the build copies one of the two; the answer names that one only
+      const copied = ['one', 'two'].filter((d) => fs.existsSync(path.join(site.outputDir, 'images', d, 'map.png')));
+      assert.equal(copied.length, 1);
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.deepEqual(r.shown, [`_attachments/${copied[0]}/map.png`]);
     } finally { site.cleanup(); }
   });
 
