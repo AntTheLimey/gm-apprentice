@@ -133,17 +133,19 @@ _CLASH_PAGE_RE = re.compile(
     r'^map pages: "(.+)" is two different files \((.+)\), so no map shows')
 
 
-def _map_page_problems(vault: Path, maps: list[Any]) -> list[tuple[str, str]]:
-    """(kind, text) for each broken or clashing map page, from the publish
-    tool; none when node or the tool cannot be had (the page check is
-    then skipped, never a guess)."""
+def _map_page_problems(vault: Path, maps: list[Any]
+                       ) -> tuple[list[tuple[str, str]], str | None]:
+    """((kind, text) for each broken or clashing map page, why the check
+    could not run or None), asked of the publish tool; never a guess."""
     import json
     import shutil
     import subprocess
     node = shutil.which("node")
     tool = vaultlib.PUBLISH_TOOL
-    if not node or tool is None or not tool.is_file():
-        return []
+    if not node:
+        return [], "node is not on PATH"
+    if tool is None or not tool.is_file():
+        return [], "the publish tool is not installed"
     pages = [{"name": p.name, "path": str(p), "rel": p.relative_to(vault).as_posix()}
              for p in (vault / "_attachments").rglob("*.htm*")
              if p.is_file()] if (vault / "_attachments").is_dir() else []
@@ -156,16 +158,18 @@ def _map_page_problems(vault: Path, maps: list[Any]) -> list[tuple[str, str]]:
                               "notes": notes}, default=str),
             capture_output=True, text=True, encoding="utf-8", timeout=60,
             check=False)
-        warned = json.loads(done.stdout) if done.returncode == 0 else []
+        if done.returncode != 0:
+            return [], "the publish tool failed"
+        warned = json.loads(done.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return []
+        return [], "the publish tool could not be asked"
     found: list[tuple[str, str]] = []
     for w in warned:
         if m := _BROKEN_PAGE_RE.match(w):
             found.append(("broken", m.group(1)))
         elif m := _CLASH_PAGE_RE.match(w):
             found.append(("clash", f"{m.group(1)}\t{m.group(2)}"))
-    return found
+    return found, None
 
 
 def check_maps(vault: Path) -> list[str]:
@@ -250,7 +254,12 @@ def check_maps(vault: Path) -> list[str]:
                 rows.append(f"WARNING\t{m.rel}\toverlay-size-differs: the "
                             f"overlay is {w[0]} but its player map is "
                             f"{w[1]}; an overlay must be the same size")
-    for kind, text in _map_page_problems(vault, maps):
+    problems, unasked = (_map_page_problems(vault, maps) if maps
+                         else ([], None))
+    if unasked:
+        rows.append(f"INFO\t(vault)\tthe map-page checks (broken or "
+                    f"clashing pages) could not run: {unasked}")
+    for kind, text in problems:
         if kind == "broken":
             rows.append(f"WARNING\t(vault)\tmap-page-broken: a map names "
                         f"the page {text} but it opens no file in the vault; "

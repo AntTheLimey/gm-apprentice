@@ -130,25 +130,40 @@ class QaMapsTests(Base):
         self.assertEqual(self.codes()[1], [])
 
 
-@unittest.skipUnless(
-    __import__("shutil").which("node") and qa_checks.vaultlib.PUBLISH_TOOL
-    and qa_checks.vaultlib.PUBLISH_TOOL.is_file(), "needs node and the tool")
 class QaMapPagesTests(Base):
+    def test_says_when_it_cannot_check_pages(self):
+        from unittest import mock
+        self.page_map("Star", "_meta/star.html")
+        with mock.patch("shutil.which", return_value=None):
+            rows = qa_checks.check_maps(self.vault)
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0].startswith("INFO\t(vault)\tthe map-page checks"))
+        self.assertIn("node is not on PATH", rows[0])
+
     def page_map(self, name, page):
         self.put(f"Documents/{name}.md", mapnote(
             name, f'map_of: "[[Quay]]"\nportrait: {page}\n'))
 
+    @unittest.skipUnless(shutil.which("node") and qa_checks.vaultlib.PUBLISH_TOOL
+                         and qa_checks.vaultlib.PUBLISH_TOOL.is_file(),
+                         "needs node and the tool")
     def test_broken_page(self):
         self.page_map("Star", "_meta/tooling/star.html")
         codes, rows = self.codes()
         self.assertEqual(codes, ["map-page-broken"])
         self.assertIn("_meta/tooling/star.html", rows[0])
 
+    @unittest.skipUnless(shutil.which("node") and qa_checks.vaultlib.PUBLISH_TOOL
+                         and qa_checks.vaultlib.PUBLISH_TOOL.is_file(),
+                         "needs node and the tool")
     def test_working_page_is_clean(self):
         self.put("_meta/tooling/star.html", "<html></html>")
         self.page_map("Star", "_meta/tooling/star.html")
         self.assertEqual(self.codes()[1], [])
 
+    @unittest.skipUnless(shutil.which("node") and qa_checks.vaultlib.PUBLISH_TOOL
+                         and qa_checks.vaultlib.PUBLISH_TOOL.is_file(),
+                         "needs node and the tool")
     def test_page_clash(self):
         self.put("maps/players/map.html", "<html>p</html>")
         self.put("maps/gm/map.html", "<html>g</html>")
