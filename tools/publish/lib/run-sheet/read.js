@@ -704,9 +704,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       if (hit) return hit;
       const gm = gmHalves.has(rel);
       const fm = fmOf(rel);
-      const pic = portraitOf(rel);
       const first = picturesOf(fm, index.read(rel).body || '', null, rel, MAP_FILE)[0];
       const pg = first ? index.mapPage(first.key) : null;
+      // no portrait: its first embedded picture, as picOf has it for a placed map (an .html one is its page)
+      const pic = portraitOf(rel) || (first && !MAP_PAGE.test(first.key) ? index.picture(first.key) : null);
       return withShow({ note: rel, title: String(fm.name || '').trim() || stemOf(rel), player: gm ? null : rel, gm: gm ? rel : null, overlay: false,
         pic: { player: gm ? null : pic, gm: gm ? pic : null }, page: { player: gm ? null : pg, gm: gm ? pg : null }, shown: shownOf(gm ? null : rel),
         interactive: !pic && Boolean(pg) });
