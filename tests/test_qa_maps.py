@@ -100,6 +100,13 @@ class QaMapsTests(Base):
                                                   'map_of: "[[Mill]]"\n'))
         self.assertEqual(self.codes()[0], ["map-of-unresolved"])
 
+    def test_map_of_ambiguous_names_the_fix(self):
+        self.put("Documents/Quay.md", mapnote("Quay", 'map_of: "[[Quay]]"\n'))
+        codes, rows = self.codes()
+        self.assertEqual(codes, ["map-of-unresolved"])
+        self.assertIn("ambiguous, it opens 2 notes", rows[0])
+        self.assertIn("write it as [[Locations/Quay]]", rows[0])
+
     def test_pair_place_disagrees(self):
         self.clean_pair()
         self.put("Documents/Quay map (GM).md", mapnote(
@@ -131,6 +138,15 @@ class QaMapsTests(Base):
 
 
 class QaMapPagesTests(Base):
+    def test_tool_failure_names_exit_and_error(self):
+        from unittest import mock
+        self.page_map("Star", "_meta/star.html")
+        done = mock.Mock(returncode=3, stdout="", stderr="boom " * 100)
+        with mock.patch("subprocess.run", return_value=done):
+            rows = qa_checks.check_maps(self.vault)
+        self.assertIn("failed (exit 3: boom boom", rows[0])
+        self.assertLess(len(rows[0]), 400)
+
     def test_says_when_it_cannot_check_pages(self):
         from unittest import mock
         self.page_map("Star", "_meta/star.html")

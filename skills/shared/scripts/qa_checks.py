@@ -159,7 +159,9 @@ def _map_page_problems(vault: Path, maps: list[Any]
             capture_output=True, text=True, encoding="utf-8", timeout=60,
             check=False)
         if done.returncode != 0:
-            return [], "the publish tool failed"
+            said = (done.stderr or "").strip()[:200]
+            return [], (f"the publish tool failed (exit {done.returncode}"
+                        f"{': ' + said if said else ''})")
         warned = json.loads(done.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return [], "the publish tool could not be asked"
@@ -215,10 +217,18 @@ def check_maps(vault: Path) -> list[str]:
                             f"Location (or the Campaign Overview)")
         else:
             hit = opens(m.fm.get("map_of"))
-            if len(hit) != 1 or vaultlib.entity_type(hit[0].fm) \
+            if len(hit) > 1:
+                places = [h for h in hit if vaultlib.entity_type(h.fm)
+                          in PLACE_TYPES]
+                path = (places[0].rel.removesuffix(".md") if len(places) == 1
+                        else "<the place's folder>/<its name>")
+                rows.append(f"WARNING\t{m.rel}\tmap-of-unresolved: map_of "
+                            f"[[{link_body(m.fm.get('map_of'))}]] is "
+                            f"ambiguous, it opens {len(hit)} notes; write it "
+                            f"as [[{path}]]")
+            elif len(hit) != 1 or vaultlib.entity_type(hit[0].fm) \
                     not in PLACE_TYPES:
                 why = ("opens no note" if not hit else
-                       "opens several notes" if len(hit) > 1 else
                        "opens a note that is not a Location or the "
                        "Campaign Overview")
                 rows.append(f"WARNING\t{m.rel}\tmap-of-unresolved: map_of "
