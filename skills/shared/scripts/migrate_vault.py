@@ -1662,7 +1662,7 @@ VAULT_CHECKS: list[Check] = [
           plain=("Linked each GM map (named like \"Hold (GM)\") to the player map of the same name, and marked GM maps as full pictures rather than overlays (keeper_overlay: false). A GM map with no matching player map stays GM-only. Nothing else in the notes changed.")),
     Check("map-of", MAPS_RELEASE, 3, "which place a map shows",
           find_map_of, kind="bookkeeping",
-          plain=("Filled in map_of on maps whose place was clear: the one place note that links the map, or the one place with the map's name. A map with more than one candidate, or none, was left blank for campaign-qa to raise. GM maps were not given one; they follow their player map.")),
+          plain=("Filled in map_of on maps whose place was clear: the one place note that links the map, or the one place with the map's name. A map with more than one candidate, or none, was left blank for campaign-qa to raise. A GM map paired with a player map was not given one (it follows its player map); a GM-only map could be given its own place.")),
     Check("location-root", MAPS_RELEASE, 3, "places with no parent",
           find_location_root, kind="bookkeeping",
           plain=("Set parent_location on place notes that had none to your Campaign Overview, so every place hangs from the top of the tree. Places that already had a parent were left alone.")),
