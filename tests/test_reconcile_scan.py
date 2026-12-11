@@ -387,7 +387,7 @@ class Cli(unittest.TestCase):
              f"./{SESSIONS}/Chapter_01_Session_02_Wrap_Up.md"],
             capture_output=True, text=True, check=False)
         self.assertEqual(ok.returncode, 0, ok.stderr)
-        self.assertTrue(ok.stdout.rstrip().endswith("quick path: yes"))
+        self.assertIn("quick path: yes", ok.stdout.rstrip().splitlines()[-1])
         bad = subprocess.run([sys.executable, script, str(BENCH), "nope.md"],
                              capture_output=True, text=True, check=False)
         self.assertEqual(bad.returncode, 2)

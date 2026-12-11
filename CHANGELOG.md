@@ -9,6 +9,18 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.14.0] - 2026-12-10
+
+Publish tool 1.72.0.
+
+### Added
+
+- Maps name the place they show (`map_of`) and may be a see-through GM layer (`keeper_overlay`).
+
+### Changed
+
+- The update pairs each GM map with its player map (`map-player-version`), fills in the place a map shows where it can tell (`map-of`), and hangs every top-level place from the Campaign Overview (`location-root`).
+
 ## [1.13.7] - 2026-12-09
 
 ### Fixed
