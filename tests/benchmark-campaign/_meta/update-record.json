@@ -296,7 +296,7 @@
       ],
       "asked": [],
       "left_open": [],
-      "backup": "/Users/antonypegg/.gm-apprentice/backups/benchmark-campaign-068343f8/20261211-015733.tar.gz"
+      "backup": "~/.gm-apprentice/backups/benchmark-campaign-068343f8/20261211-015733.tar.gz"
     },
     {
       "from": "1.13.7",
@@ -309,7 +309,7 @@
       "left_open": [
         "location-root"
       ],
-      "backup": "/Users/antonypegg/.gm-apprentice/backups/benchmark-campaign-068343f8/20261211-015737.tar.gz"
+      "backup": "~/.gm-apprentice/backups/benchmark-campaign-068343f8/20261211-015737.tar.gz"
     }
   ],
   "workarounds": [],
