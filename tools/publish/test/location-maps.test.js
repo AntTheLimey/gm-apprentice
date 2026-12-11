@@ -163,3 +163,23 @@ test('a GM-only map is on no player page or file, and shows marked on the GM sit
   assert.match(inn, /Hidden Vault <span class="map-gm-only">GM only<\/span>/);
   assert.match(inn, /data-map-src="\.\.\/images\/[^"]*secret-only\.png"/);
 });
+
+test('gm-publish build says each map fault once for both sites', () => {
+  const { spawnSync } = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-cli-'));
+  const vault = path.join(root, 'vault');
+  const gmSite = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-cli-gm-')), 'site');
+  for (const [rel, text] of Object.entries(FILES)) {
+    fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+    fs.writeFileSync(path.join(vault, rel), text);
+  }
+  fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+  for (const name of PICTURES) fs.writeFileSync(path.join(vault, '_attachments', name), makePng(8, 8));
+  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Locations: 'locations', Documents: 'documents' } }, gm_site: { publish: true, folder: gmSite } });
+  const configPath = path.join(root, 'vault.config.json');
+  fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
+  const r = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'gm-publish.js'), 'build', '--config', configPath], { encoding: 'utf8' });
+  const out = r.stdout + r.stderr;
+  if (!fs.existsSync(gmSite)) return assert.fail('both sites did not build: ' + out.slice(0, 600));
+  assert.equal((out.match(/Loose\.md: .*map_of/g) || []).length, 1, out);
+});

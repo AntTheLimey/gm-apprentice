@@ -1051,7 +1051,9 @@ if (command === 'build') {
       // build itself only reads the cache (#270).
       if (!onlyFlag) await require('../lib/fonts').prefetchForConfig(configPath);
       // A failed build stops here: the next site is not built.
-      for (const site of sites) build({ configPath, runSteps: true, site, only: onlyFlag });
+      // one `said` for the command: the map faults are said once, whichever site builds first
+      const said = {};
+      for (const site of sites) build({ configPath, runSteps: true, site, only: onlyFlag, said });
       if (sawWatch) console.log('build has no watch mode; built once.');
     } catch (err) {
       console.error(`Build failed: ${err.message}`);
