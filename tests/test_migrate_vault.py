@@ -1613,5 +1613,303 @@ class SharedThreadsTests(unittest.TestCase):
                       self.raw(v, WRAPS + "Chapter_01_Session_03_Wrap_Up.md"))
 
 
+# --- maps: GM/player halves, map_of, the place root (1.14.0) ---------------------
+
+def note(vault, rel, fm, body="\n"):
+    path = vault / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(f"---\n{fm}---\n{body}".encode("utf-8"))
+    return path
+
+
+def read(vault, rel):
+    return (vault / rel).read_bytes().decode("utf-8")
+
+
+def map_note(vault, rel, extra="", body="\n"):
+    return note(vault, rel, f"type: document\ndoc_type: map\n{extra}", body)
+
+
+class MapsRunMixin:
+    """Runs `migrate.py` for real, as a vault on 1.13.7 under a 1.14.0 plugin."""
+
+    def run_migrate(self, vault, command):
+        import contextlib
+        import io
+        import migrate
+        out = io.StringIO()
+        with mock.patch.object(migrate, "plugin_version",
+                               return_value=("1.14.0", "test")), \
+                contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(io.StringIO()):
+            migrate.main([str(vault), command])
+        return out.getvalue()
+
+    def plan_then_apply(self, vault, check_id, rel):
+        """The dry run names the item and touches nothing; apply then changes
+        `rel`. Returns the file before apply."""
+        before = read(vault, rel)
+        self.assertIn(check_id, self.run_migrate(vault, "plan"))
+        self.assertEqual(read(vault, rel), before)
+        self.run_migrate(vault, "apply")
+        return before
+
+
+def maps_vault(case):
+    vault = make_vault(case)
+    write_config(vault, '---\ngm_apprentice_version: "1.13.7"\n'
+                        'publish:\n  system: coc-7e\n---\n')
+    return vault
+
+
+class MapPlayerVersionTests(MapsRunMixin, unittest.TestCase):
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS
+                     if c.name == "map-player-version")
+        self.assertEqual((check.release, check.band, check.kind),
+                         ("1.14.0", 3, "bookkeeping"))
+        self.assertTrue(check.plain)
+
+    def test_gm_name_pair_gets_player_version(self):
+        v = maps_vault(self)
+        map_note(v, "Maps/Hold.md", "")
+        map_note(v, "Maps/Hold (GM).md", "")
+        before = self.plan_then_apply(v, "map-player-version",
+                                      "Maps/Hold (GM).md")
+        after = read(v, "Maps/Hold (GM).md")
+        self.assertIn('player_version: "[[Hold]]"\n', after)
+        self.assertIn("keeper_overlay: false\n", after)
+        self.assertEqual(after.splitlines()[:3], before.splitlines()[:3])
+        self.assertEqual(read(v, "Maps/Hold.md"),
+                         "---\ntype: document\ndoc_type: map\n---\n\n")
+
+    def test_blank_template_fields_are_filled_in_place(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md", "")
+        map_note(v, "Hold (GM).md", 'player_version: ""\nkeeper_overlay: false\n')
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertEqual(read(v, "Hold (GM).md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         'player_version: "[[Hold]]"\nkeeper_overlay: false\n'
+                         "---\n\n")
+
+    def test_gm_name_two_partners_untouched(self):
+        v = maps_vault(self)
+        map_note(v, "A/Hold.md")
+        map_note(v, "B/Hold.md")
+        map_note(v, "Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        after = read(v, "Hold (GM).md")
+        self.assertNotIn("player_version", after)
+        self.assertIn("keeper_overlay: false\n", after)
+
+    def test_gm_only_map_gets_overlay_false_only(self):
+        v = maps_vault(self)
+        map_note(v, "Crypt (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertEqual(read(v, "Crypt (GM).md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         "keeper_overlay: false\n---\n\n")
+
+    def test_existing_player_version_kept(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md", 'player_version: "[[Other]]"\n')
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        after = read(v, "Hold (GM).md")
+        self.assertIn('player_version: "[[Other]]"', after)
+        self.assertEqual(after.count("player_version"), 1)
+        self.assertIn("keeper_overlay: false", after)
+
+    def test_gm_half_with_overlay_set_is_left(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md",
+                 'player_version: "[[Hold]]"\nkeeper_overlay: true\n')
+        self.assertEqual(mv.find_map_player_version(v), [])
+
+    def test_crlf_kept(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        (v / "Hold (GM).md").write_bytes(
+            b"---\r\ntype: document\r\ndoc_type: map\r\n---\r\nbody\r\n")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertEqual(
+            (v / "Hold (GM).md").read_bytes(),
+            b'---\r\ntype: document\r\ndoc_type: map\r\n'
+            b'player_version: "[[Hold]]"\r\nkeeper_overlay: false\r\n'
+            b'---\r\nbody\r\n')
+
+    def test_rerun_is_noop(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md")
+        map_note(v, "Crypt (GM).md")
+        mv.find_map_player_version(v)[0].apply(None)
+        self.assertEqual(mv.find_map_player_version(v), [])
+
+    def test_non_map_documents_are_left(self):
+        v = maps_vault(self)
+        note(v, "Letter (GM).md", "type: document\ndoc_type: letter\n")
+        self.assertEqual(mv.find_map_player_version(v), [])
+
+
+class MapOfTests(MapsRunMixin, unittest.TestCase):
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS if c.name == "map-of")
+        self.assertEqual((check.release, check.band, check.kind),
+                         ("1.14.0", 3, "bookkeeping"))
+        self.assertTrue(check.plain)
+
+    def test_map_of_from_location_link(self):
+        v = maps_vault(self)
+        map_note(v, "Maps/Hold.md")
+        note(v, "Places/The Ship.md", "type: location\nname: The Ship\n",
+             "\nMap note: [[Hold]]\n")
+        self.plan_then_apply(v, "map-of", "Maps/Hold.md")
+        self.assertIn('map_of: "[[The Ship]]"\n', read(v, "Maps/Hold.md"))
+
+    def test_map_of_from_embed(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "Ship.md", "type: location\n", "\n![[Hold]]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertIn('map_of: "[[Ship]]"', read(v, "Hold.md"))
+
+    def test_map_of_from_exact_name(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md", 'map_of: ""\n')
+        note(v, "Places/Hold.md", "type: location\n")
+        # an alias of another place does not count
+        note(v, "Places/Other.md", "type: location\naliases: [Elsewhere]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertEqual(read(v, "Hold.md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         'map_of: "[[Hold]]"\n---\n\n')
+
+    def test_map_of_from_alias_and_gm_suffix(self):
+        v = maps_vault(self)
+        map_note(v, "Keep Plan (GM).md")
+        note(v, "Places/Castle.md", "type: location\naliases: [Keep Plan]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertIn('map_of: "[[Castle]]"', read(v, "Keep Plan (GM).md"))
+
+    def test_map_of_ambiguous_left_blank(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "A.md", "type: location\n", "\n[[Hold]]\n")
+        note(v, "B.md", "type: location\n", "\n[[Hold]]\n")
+        self.assertEqual(mv.find_map_of(v), [])
+
+    def test_map_of_none_left_blank(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "A.md", "type: location\n", "\nnothing here\n")
+        self.assertEqual(mv.find_map_of(v), [])
+
+    def test_map_of_never_on_gm_half(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md", 'player_version: "[[Hold]]"\n')
+        note(v, "Hold Keep.md", "type: location\naliases: [Hold]\n")
+        note(v, "Ship.md", "type: location\n", "\n[[Hold (GM)]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertNotIn("map_of", read(v, "Hold (GM).md"))
+        self.assertIn('map_of: "[[Hold Keep]]"', read(v, "Hold.md"))
+
+    def test_unpaired_gm_name_not_given_map_of_before_pairing_runs(self):
+        """The plan is made before map-player-version has written, so a GM
+        half with a partner is already a GM half."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md")
+        note(v, "Hold Keep.md", "type: location\naliases: [Hold]\n")
+        plan = mv.find_map_of(v)[0].lines
+        self.assertEqual(plan, ['set map_of: "[[Hold Keep]]" in Hold.md'])
+
+    def test_existing_map_of_kept(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md", 'map_of: "[[Elsewhere]]"\n')
+        note(v, "Hold Keep.md", "type: location\n", "\n[[Hold]]\n")
+        self.assertEqual(mv.find_map_of(v), [])
+
+    def test_rerun_is_noop(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "Ship.md", "type: location\n", "\n[[Hold]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertEqual(mv.find_map_of(v), [])
+
+
+class LocationRootTests(MapsRunMixin, unittest.TestCase):
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS if c.name == "location-root")
+        self.assertEqual((check.release, check.band, check.kind),
+                         ("1.14.0", 3, "bookkeeping"))
+        self.assertTrue(check.plain)
+
+    def vault_with_overview(self):
+        v = maps_vault(self)
+        note(v, "Campaign Overview.md", "type: campaign_overview\n")
+        return v
+
+    def test_location_root_set(self):
+        v = self.vault_with_overview()
+        note(v, "Places/Port.md", "type: location\nparent_location: \"\"\n")
+        note(v, "Places/Quay.md", "type: location\nname: Quay\n")
+        self.plan_then_apply(v, "location-root", "Places/Port.md")
+        self.assertEqual(read(v, "Places/Port.md"),
+                         "---\ntype: location\n"
+                         'parent_location: "[[Campaign Overview]]"\n---\n\n')
+        self.assertEqual(read(v, "Places/Quay.md"),
+                         "---\ntype: location\nname: Quay\n"
+                         'parent_location: "[[Campaign Overview]]"\n---\n\n')
+
+    def test_location_with_parent_untouched(self):
+        v = self.vault_with_overview()
+        note(v, "Port.md", 'type: location\nparent_location: "[[Coast]]"\n')
+        note(v, "Lost.md", 'type: location\nparent_location: "[[Nowhere]]"\n')
+        self.assertEqual(mv.find_location_root(v), [])
+
+    def test_overview_never_gets_a_parent(self):
+        v = self.vault_with_overview()
+        note(v, "Port.md", "type: location\n")
+        mv.find_location_root(v)[0].apply(None)
+        self.assertNotIn("parent_location", read(v, "Campaign Overview.md"))
+
+    def test_location_root_no_overview_needs_person(self):
+        v = maps_vault(self)
+        note(v, "Port.md", "type: location\n")
+        note(v, "Quay.md", "type: location\n")
+        (item,) = mv.find_location_root(v)
+        self.assertEqual((item.id, item.group), ("location-root", PERSON))
+        self.assertIsNone(item.apply)
+        self.assertEqual(read(v, "Port.md"), "---\ntype: location\n---\n\n")
+        self.assertIn("2 place", item.lines[0])
+
+    def test_overview_picked_as_vaultlib_picks_it(self):
+        v = maps_vault(self)
+        note(v, "Zeta/Overview.md", "type: campaign_overview\n")
+        note(v, "Alpha/Main Overview.md", "type: campaign_overview\n")
+        note(v, "Archive/Old Overview.md", "type: campaign_overview\n")
+        note(v, "Port.md", "type: location\n")
+        mv.find_location_root(v)[0].apply(None)
+        self.assertIn('"[[Main Overview]]"', read(v, "Port.md"))
+
+    def test_rerun_is_noop(self):
+        v = self.vault_with_overview()
+        note(v, "Port.md", "type: location\n")
+        mv.find_location_root(v)[0].apply(None)
+        self.assertEqual(mv.find_location_root(v), [])
+
+
 if __name__ == "__main__":
     unittest.main()

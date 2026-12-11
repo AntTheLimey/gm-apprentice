@@ -2271,6 +2271,196 @@ def find_gurps_unspent_row(vault: Path) -> list[Item]:
                   for rel in found], apply)]
 
 
+# --- maps: GM/player halves, map_of, and the place root -------------------------
+
+# 1.14.0: a map note is `type: document` with `doc_type: map`. A GM map names
+# the player map it overlays in `player_version`; `keeper_overlay` says its
+# picture is a see-through layer; `map_of` names the place a map shows. Three
+# steps bring an older vault to that shape, each filling only blanks and
+# writing one frontmatter line per field (the rest of the note is untouched).
+MAPS_RELEASE = "1.14.0"
+GM_SUFFIX_RE = re.compile(r"\s*\(GM\)\s*$", re.I)
+
+
+class _Note(NamedTuple):
+    rel: str
+    fm: dict
+    text: str
+
+    @property
+    def stem(self) -> str:
+        return posixpath.basename(self.rel).removesuffix(".md")
+
+    @property
+    def name(self) -> str:
+        value = self.fm.get("name")
+        return value.strip() if isinstance(value, str) and value.strip() \
+            else self.stem
+
+    def names(self) -> set[str]:
+        """Every name a link or a comparison may use for this note."""
+        return {normalize(n) for n in
+                (self.stem, self.name, *link_aliases(self.fm))}
+
+
+def _notes(vault: Path) -> list[_Note]:
+    out = []
+    for rel, text in vault_files(vault, newline=""):
+        if is_record_copy(rel):
+            continue
+        fm = extract_frontmatter(text) or {}
+        out.append(_Note(rel, fm, text))
+    return out
+
+
+def _is_map(note: _Note) -> bool:
+    kind = note.fm.get("doc_type")
+    return (entity_type(note.fm) == "document" and isinstance(kind, str)
+            and kind.strip().casefold() == "map")
+
+
+def _gm_base(note: _Note) -> str | None:
+    """The name a `X (GM)` map pairs under (X), by file name or `name:`."""
+    for name in (note.stem, note.name):
+        base = GM_SUFFIX_RE.sub("", name)
+        if base != name and base.strip():
+            return base.strip()
+    return None
+
+
+def _maps(vault: Path) -> tuple[list[_Note], dict[str, str | None]]:
+    """The map notes, and for each GM-named one (by path) its partner's
+    path when exactly one other map is named X, else None."""
+    maps = [n for n in _notes(vault) if _is_map(n)]
+    partner: dict[str, str | None] = {}
+    for note in maps:
+        base = _gm_base(note)
+        if base is None:
+            continue
+        found = [m.rel for m in maps if m.rel != note.rel
+                 and _gm_base(m) is None
+                 and (normalize(m.stem) == normalize(base)
+                      or normalize(m.name) == normalize(base))]
+        partner[note.rel] = found[0] if len(found) == 1 else None
+    return maps, partner
+
+
+def _set_lines(vault: Path, wanted: dict[str, list[tuple[str, str]]]
+               ) -> list[str]:
+    done = []
+    for rel, fields in wanted.items():
+        said: list[str] = []
+
+        def change(fm: list[str], eol: str) -> None:
+            for key, value in fields:
+                set_key(fm, key, value, eol)
+                said.append(f"{key}: {value}")
+        edit_frontmatter(vault / rel, change)
+        done.append(f"set {', '.join(said)} in {rel}")
+    return done
+
+
+def _plan_map_player_version(vault: Path) -> dict[str, list[tuple[str, str]]]:
+    maps, partner = _maps(vault)
+    byrel = {m.rel: m for m in maps}
+    plan: dict[str, list[tuple[str, str]]] = {}
+    for note in maps:
+        fields: list[tuple[str, str]] = []
+        has_pv = not effectively_empty(note.fm.get("player_version"))
+        pair = partner.get(note.rel)
+        if pair and not has_pv:
+            fields.append(("player_version", f'"[[{byrel[pair].stem}]]"'))
+            has_pv = True
+        gm_half = has_pv or note.rel in partner
+        if gm_half and "keeper_overlay" not in note.fm:
+            fields.append(("keeper_overlay", "false"))
+        if fields:
+            plan[note.rel] = fields
+    return plan
+
+
+def find_map_player_version(vault: Path) -> list[Item]:
+    """1.14.0: a map named `X (GM)` with no `player_version`, when exactly
+    one map `X` exists, gets `player_version: "[[X]]"`. Every GM half (one
+    with a `player_version`, or a `(GM)` map with no partner, which stays
+    GM-only) that has no `keeper_overlay` gets `keeper_overlay: false`."""
+    plan = _plan_map_player_version(vault)
+    if not plan:
+        return []
+    return [Item("map-player-version", WILL,
+                 [f"set {', '.join(f'{k}: {v}' for k, v in f)} in {rel}"
+                  for rel, f in plan.items()],
+                 lambda _v: _set_lines(vault, _plan_map_player_version(vault)))]
+
+
+def _plan_map_of(vault: Path) -> dict[str, list[tuple[str, str]]]:
+    maps, partner = _maps(vault)
+    notes = _notes(vault)
+    places = [n for n in notes if entity_type(n.fm) == "location"]
+    plan: dict[str, list[tuple[str, str]]] = {}
+    for note in maps:
+        if not effectively_empty(note.fm.get("map_of")):
+            continue
+        if (not effectively_empty(note.fm.get("player_version"))
+                or partner.get(note.rel)):
+            continue        # a GM half never gets map_of
+        names = note.names()
+        linking = [p for p in places if any(
+            normalize(link_name(m.group(1))) in names
+            for m in LINK_RE.finditer(p.text))]
+        if not linking:
+            base = normalize(GM_SUFFIX_RE.sub("", note.name))
+            linking = [p for p in places if base in p.names()]
+        if len(linking) == 1:
+            plan[note.rel] = [("map_of", f'"[[{linking[0].stem}]]"')]
+    return plan
+
+
+def find_map_of(vault: Path) -> list[Item]:
+    """1.14.0: a player map (or a GM-only one) with a blank `map_of` gets the
+    place that shows it: the one Location note that links or embeds the map,
+    else the one Location whose name or alias is the map's name (without a
+    trailing ` (GM)`). Two or more candidates, or none, leave it blank for
+    campaign-qa; a GM half is never given one."""
+    plan = _plan_map_of(vault)
+    if not plan:
+        return []
+    return [Item("map-of", WILL,
+                 [f"set {k}: {v} in {rel}"
+                  for rel, f in plan.items() for k, v in f],
+                 lambda _v: _set_lines(vault, _plan_map_of(vault)))]
+
+
+def find_location_root(vault: Path) -> list[Item]:
+    """1.14.0: every `type: location` note with no `parent_location` gets
+    `parent_location: "[[<Campaign Overview>]]"`, so places hang from the
+    Overview. A parent that is set (even to a missing note) is kept. A vault
+    with no Campaign Overview cannot be rooted: a Needs-a-person row."""
+    notes = _notes(vault)
+    bare = [n for n in notes if entity_type(n.fm) == "location"
+            and effectively_empty(n.fm.get("parent_location"))]
+    if not bare:
+        return []
+    top = campaign_overview((n.rel, n.fm) for n in notes)
+    if top is None:
+        return [Item("location-root", PERSON,
+                     [f"{bare[0].rel}\t{len(bare)} place note(s) have no "
+                      f"parent_location and the vault has no Campaign "
+                      f"Overview note to root them at: make one (type: "
+                      f"campaign_overview), then run the update again"])]
+    link = f'"[[{posixpath.basename(top).removesuffix(".md")}]]"'
+
+    def apply(_value: str | None) -> list[str]:
+        again = [n.rel for n in _notes(vault)
+                 if entity_type(n.fm) == "location"
+                 and effectively_empty(n.fm.get("parent_location"))]
+        return _set_lines(vault, {rel: [("parent_location", link)]
+                                  for rel in again})
+    return [Item("location-root", WILL,
+                 [f"set parent_location: {link} in {n.rel}" for n in bare],
+                 apply)]
+
+
 VAULT_CHECKS: list[Check] = [
     Check("skeleton", None, 3, "the vault skeleton", find_skeleton,
           kind="bookkeeping",
@@ -2349,4 +2539,13 @@ VAULT_CHECKS: list[Check] = [
           "a GURPS sheet's Unspent points row", find_gurps_unspent_row,
           kind="bookkeeping",
           plain=("Added an Unspent row (0) to the Points Summary of GURPS character sheets that had none, so the character points a night awards have a row to land on. Nothing else in the sheets changed.")),
+    Check("map-player-version", MAPS_RELEASE, 3, "GM maps and their player maps",
+          find_map_player_version, kind="bookkeeping",
+          plain=("Linked each GM map (named like \"Hold (GM)\") to the player map of the same name, and marked GM maps as full pictures rather than overlays (keeper_overlay: false). A GM map with no matching player map stays GM-only. Nothing else in the notes changed.")),
+    Check("map-of", MAPS_RELEASE, 3, "which place a map shows",
+          find_map_of, kind="bookkeeping",
+          plain=("Filled in map_of on maps whose place was clear: the one place note that links the map, or the one place with the map's name. A map with more than one candidate, or none, was left blank for campaign-qa to raise. GM maps were not given one; they follow their player map.")),
+    Check("location-root", MAPS_RELEASE, 3, "places with no parent",
+          find_location_root, kind="bookkeeping",
+          plain=("Set parent_location on place notes that had none to your Campaign Overview, so every place hangs from the top of the tree. Places that already had a parent were left alone.")),
 ]
