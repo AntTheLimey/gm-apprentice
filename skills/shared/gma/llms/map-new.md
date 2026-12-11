@@ -7,7 +7,7 @@ Use it when the GM hands over a map picture for a place. It needs the vault, a L
 - `--gm` alone files a GM-only map.
 - An `.html` picture makes an interactive map.
 
-Both notes are `canon_status: CANON`, so the players' map publishes once it is on the publish list.
+Both notes are `canon_status: DRAFT`, as the template has it; the GM raises them to CANON when the map is settled.
 
 <!-- BEGIN GENERATED: gma map-new -->
 File a map for a place: player picture, GM twin or overlay.

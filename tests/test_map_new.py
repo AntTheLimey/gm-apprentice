@@ -98,6 +98,8 @@ class MapNewTests(unittest.TestCase):
         b = self.fm("Documents/Harrow Quay Map (GM).md")
         self.assertEqual(a["name"], "Harrow Quay Map")
         self.assertEqual(a["doc_type"], "map")
+        self.assertEqual(a["canon_status"], "DRAFT")
+        self.assertEqual(b["canon_status"], "DRAFT")
         self.assertEqual(a["map_of"], "[[Harrow Quay]]")
         self.assertEqual(b["map_of"], "[[Harrow Quay]]")
         self.assertEqual(b["player_version"], "[[Harrow Quay Map]]")
@@ -176,6 +178,47 @@ class MapNewTests(unittest.TestCase):
         t = self.pic("notes.txt", b"hi")
         code, _ = self.run_main("--of", "Mill", "--player", str(t))
         self.assertEqual(code, 2)
+
+    def test_picture_name_collision_and_reuse(self):
+        a = self.pic("a.png", png(4, 4))
+        b = self.pic("b.png", png(6, 6))
+        d = self.vault / "_attachments/documents"
+        d.mkdir(parents=True)
+        (d / "mill-map.png").write_bytes(png(4, 4))      # same bytes: reused
+        batch = map_new.MapBatch(self.vault)
+        self.assertEqual(map_new._filed(batch, a, "Mill Map"),
+                         "_attachments/documents/mill-map.png")
+        self.assertEqual(batch.copies, [])
+        # different bytes: never overwritten
+        self.assertEqual(map_new._filed(batch, b, "Mill Map"),
+                         "_attachments/documents/mill-map-2.png")
+        self.assertEqual((d / "mill-map.png").read_bytes(), png(4, 4))
+        self.assertEqual(len(batch.copies), 1)
+
+    def test_apply_failure_removes_copied_pictures(self):
+        p = self.pic("q.png", png(4, 4))
+        from unittest import mock
+        with mock.patch.object(map_new.vw, "apply",
+                               side_effect=map_new.vw.WriteError("boom")):
+            code, _ = self.run_main("--of", "Mill", "--player", str(p),
+                                    "--write")
+        self.assertEqual(code, 2)
+        self.assertEqual(self.snapshot(), self.listing)
+
+    def test_overlay_mismatch_jpeg_and_webp(self):
+        for ext, mk, mk2 in ((".jpg", jpeg, jpeg), (".webp", webp_x, webp_l)):
+            p = self.pic("q" + ext, mk(10, 8))
+            g = self.pic("g" + ext, mk2(11, 8))
+            code, out = self.run_main("--of", "Mill", "--player", str(p),
+                                      "--gm", str(g), "--overlay")
+            self.assertEqual(code, 2, out)
+            self.assertIn("same size", out)
+
+    def test_lossy_webp_size(self):
+        body = (b"VP8 " + struct.pack("<I", 10) + b"\0\0\0" + b"\x9d\x01\x2a"
+                + struct.pack("<HH", 77, 33))
+        data = b"RIFF" + struct.pack("<I", 4 + len(body)) + b"WEBP" + body
+        self.assertEqual(map_new.image_size(self.pic("l.webp", data)), (77, 33))
 
     def test_image_sizes(self):
         for name, data in (("a.png", png(123, 45)), ("b.jpg", jpeg(123, 45)),

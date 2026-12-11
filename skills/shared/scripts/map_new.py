@@ -12,7 +12,7 @@ makes an interactive map. With `--player` the players' note is
 names the players' map, `keeper_overlay` says whether the GM picture is a
 see-through layer over the players' one, which `--overlay` sets and which must
 be the same pixel size). `--gm` alone files a GM-only map. Both notes carry
-`map_of`, and both are `canon_status: CANON` so the players' one publishes.
+`map_of`, and both are `canon_status: DRAFT`, as the template has it.
 
 Rows as every vault command: WOULD-CREATE / CREATED. It previews unless
 --write is given. Exit 2 for a place that is not a Location or the Campaign
@@ -178,12 +178,12 @@ def plan_map(vault: Path, of: str, player: Path | None, gm: Path | None,
         pic = _filed(batch, player, base)
         halves.append((f"{folder}{base}.md", [
             ("name", vl.yaml_scalar(base)), ("type", "document"),
-            ("canon_status", "CANON"), ("doc_type", "map"),
+            ("canon_status", "DRAFT"), ("doc_type", "map"),
             ("map_of", place_link), ("portrait", vl.yaml_scalar(pic))]))
     if gm is not None:
         pic = _filed(batch, gm, f"{base} gm")
         fields = [("name", vl.yaml_scalar(f"{base} (GM)")),
-                  ("type", "document"), ("canon_status", "CANON"),
+                  ("type", "document"), ("canon_status", "DRAFT"),
                   ("doc_type", "map")]
         if player is not None:
             fields.append(("player_version", vl.yaml_scalar(f"[[{base}]]")))
