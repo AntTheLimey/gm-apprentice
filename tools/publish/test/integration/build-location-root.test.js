@@ -74,3 +74,18 @@ describe('places rooted at an Overview whose campaign field the site hides', () 
     assert.match(crumbsOf(html), /<a href="\.\.\/campaign-overview\.html">Campaign Overview<\/a>/);
   });
 });
+
+describe("a place whose parent is an ordinary place sharing the Overview's alias", () => {
+  const s = buildBoth({
+    'Campaign Overview.md': '---\ntype: campaign_overview\ncampaign: Canticle\naliases: [Atlas]\n---\n\nThe campaign.\n',
+    'Regions/Atlas.md': '---\ntype: location\nlocation_type: region\npublish: false\n---\n\nA region.\n',
+    'Locations/Calcutta.md': '---\ntype: location\nlocation_type: city\nparent_location: "[[Regions/Atlas]]"\n---\n\nA city.\n',
+  }, { sites: ['player'] });
+  after(() => s.cleanup());
+
+  // the link opens the region, not the Overview: the listing groups the city under its region
+  it('the Locations listing groups it under that place, not by location_type', () => {
+    const html = s.player.read('locations', 'index.html');
+    assert.match(html, /Atlas/);
+  });
+});

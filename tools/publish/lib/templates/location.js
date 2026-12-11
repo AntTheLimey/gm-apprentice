@@ -25,15 +25,11 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
   const parent = referenceOf(fm.parent_location);
   const parentTarget = parent && parent.target && linkMap ? linkMap[parent.target] : null;
   // A parent that is the campaign Overview (1.14.0 roots top-level places there) shows as the campaign's name.
-  const overviewNames = (publishConfig && publishConfig._overviewNames) || new Set();
-  // The campaign's name comes from the Overview's published page, its fields as the site shows them: a hidden
-  // `campaign:` (or an Overview the site does not publish) leaves the link's own words.
   const parentPage = parentTarget ? (pages || []).find((p) => p.outputPath === parentTarget) : null;
   const parentFm = (parentPage && parentPage.frontmatter) || {};
   const campaignName = String(parentFm.type || '').trim().toLowerCase() === 'campaign_overview'
     && typeof parentFm.campaign === 'string' && parentFm.campaign.trim() ? parentFm.campaign.trim() : null;
-  const parentIsOverview = Boolean(parent && parent.target && campaignName
-    && overviewNames.has(canonicalNfc(String(parent.target).split('/').pop().replace(/_/g, ' ').trim()).toLowerCase()));
+  const parentIsOverview = Boolean(campaignName);
   const crumbs = generateBreadcrumbs(page.outputPath, parent ? {
     page,
     parentLocation: parentIsOverview ? campaignName : plainRefValue(fm.parent_location),
