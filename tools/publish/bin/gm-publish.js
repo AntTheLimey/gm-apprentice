@@ -348,7 +348,7 @@ an error.
   --keep-build <dir>     move-check: build into this new or empty folder and leave it there
 `,
   leaks: `
-gm-apprentice-publish leaks <list|check|accept|prune|settle|pictures> [--config <path>] [--json]
+gm-apprentice-publish leaks <list|check|accept|prune|settle|pictures> [--config <path>] [--vault <dir>] [--json]
 
 The leak check reads the built player site (the folder deploy uploads) for
 hidden text and secret names: any hidden sentence, list item or table cell of
@@ -373,14 +373,18 @@ without deploying.
   leaks prune                Remove accepted findings that are no longer needed
                              (--also <dir>: and that this other built folder does not need either)
   leaks pictures             Print the vault pictures the built player site
-                             shows (by file name; --json: { shown }); read-only
+                             shows, by vault path: a file the site holds and a
+                             page or data file names (--json: { shown });
+                             read-only
   leaks settle <note> <heading>
                              Settle a Keeper-looking heading that vault_check
                              gm-leak flags and the GM means for players: it is
                              written to the accepted list and not flagged again
                              while the note's path and the heading stay the
                              same (needs no built site)
-  --vault <dir>              settle: the vault (default: the one the config names)
+  --vault <dir>              settle: the vault (default: the one the config names);
+                             pictures: accepted and not used (the pictures are
+                             those of the vault the config names)
   --config <path>            Path to vault.config.json (default: ./vault.config.json)
   --json                     Print the result as JSON
   --help, -h                 Show this help
