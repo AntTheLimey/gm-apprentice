@@ -530,7 +530,12 @@ function collectHidden({ configPath, outputDir = null }) {
   const legacy = keeperNotes.filter((n) => isMapFm(n.frontmatter) && gmNamed(n.rel, n.frontmatter)
     && !n.frontmatter.player_version && !Object.prototype.hasOwnProperty.call(n.frontmatter, 'keeper_overlay'));
   if (legacy.length) {
-    throw new Error(legacy.map((n) => `${n.rel} looks like a GM map from before 1.14.0; run the update (\`gma migrate\`) before building`).join('\n'));
+    // The update leaves a record copy alone (an archived note, a QA report, a Midwife draft: migrate_vault.py
+    // is_record_copy), so for one of those the fix is by hand.
+    const recordCopy = (rel) => ['_QA', '_archive', '_midwife'].includes(rel.split('/')[0]) && rel.includes('/');
+    throw new Error(legacy.map((n) => (recordCopy(n.rel)
+      ? `${n.rel} looks like a GM map from before 1.14.0, and the update leaves this folder alone: set \`keeper_overlay: false\` in it by hand (its pictures stay the Keeper's) before building`
+      : `${n.rel} looks like a GM map from before 1.14.0; run the update (\`gma migrate\`) before building`)).join('\n'));
   }
   const keeper = keeperPictures({
     notes: keeperNotes, shown: (rel) => shownRels.has(rel), rules: { excludeSections, excludeCallouts, excludeFields, fieldOverrides },
