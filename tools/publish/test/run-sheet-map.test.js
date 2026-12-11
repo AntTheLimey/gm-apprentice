@@ -89,6 +89,16 @@ function req(port, method, url, { headers = {}, body } = {}) {
   });
 }
 
+// Show the players a map through the GM's real action, and check it went up before any refusal is read as one
+async function upNow(run, note) {
+  const st = (await req(run.port, 'GET', '/api/state')).json;
+  const r = await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: [{ id: `u-${Date.now()}-${Math.random()}`, type: 'mapUp', up: true, note }] } });
+  assert.strictEqual(r.status, 200, r.text);
+  const now = (await req(run.port, 'GET', '/api/state')).json.state;
+  assert.strictEqual(now.mapUp, true, 'the Show happened');
+  assert.strictEqual(now.mapNote, note);
+}
+
 const BOTH = {};
 const pageUrl = (note, half) => `/map/page?note=${encodeURIComponent(note)}&half=${half}`;
 
@@ -178,8 +188,7 @@ describe('a map page named by a vault path', () => {
     fs.copyFileSync(path.join(MAPS, 'players-map.html'), path.join(vault, '_meta/players/map.html'));
     named(vault, '_meta/players/map.html', '_meta/gm/map.html');
     const run = await start(vault);
-    const st = (await req(run.port, 'GET', '/api/state')).json;
-    await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: [{ id: 't-2', type: 'mapUp', up: true, note: NOTE }] } });
+    await upNow(run, NOTE);
     for (const url of ['/players/map', pageUrl(NOTE, 'player'), pageUrl(NOTE, 'gm')]) {
       const r = await req(run.port, 'GET', url);
       assert.strictEqual(r.status, 404, url);
@@ -194,8 +203,7 @@ describe('a map page named by a vault path', () => {
       fs.copyFileSync(path.join(MAPS, 'players-map.html'), path.join(vault, '_attachments', 'map.html'));
       named(vault, pathHalf === 'player' ? `${DIR}/map.html` : 'map.html', pathHalf === 'gm' ? `${DIR}/map.html` : 'map.html');
       const run = await start(vault);
-      const st = (await req(run.port, 'GET', '/api/state')).json;
-      await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: [{ id: 't-3', type: 'mapUp', up: true, note: NOTE }] } });
+      await upNow(run, NOTE);
       for (const url of ['/players/map', pageUrl(NOTE, 'player'), pageUrl(NOTE, 'gm')]) {
         const r = await req(run.port, 'GET', url);
         assert.strictEqual(r.status, 404, `${pathHalf} by path: ${url}`);
@@ -282,16 +290,29 @@ describe('Show the players: the players\' route and the mapUp action', () => {
 
   it('the players\' route serves their copy only, never the GM\'s, and no path a request names', async () => {
     // every run here has the map up, so a 404 below is the path's refusal, not the map being down
-    const start = async (vault) => { const r = await startDown(vault); await send(r, [{ type: 'mapUp', up: true, note: PLAYER_NOTE }]); return r; };
+    const start = async (vault) => { const r = await startDown(vault); await upNow(r, PLAYER_NOTE); return r; };
     const run = await start(vaultWith(BOTH));
     const r = await req(run.port, 'GET', '/players/map');
     assert.strictEqual(r.status, 200);
     assert.match(r.text, /data-map="players"/);
     assert.doesNotMatch(r.text, /Secret Base/);
-    for (const url of ['/players/map?f=gm-map.html', '/players/map/../../map/gm', '/players/map/%2e%2e/gm', `/players/${DIR}/gm-map.html`, '/players/../map/gm',
-      '/players/%2e%2e/_meta/tooling/map/gm-map.html', '/players/map/gm', '/players/gm-map.html']) {
+    // the routes as they are: the players' one ignores any query (always their copy), and nothing under /players/ opens the
+    // GM's route or a page by path
+    const gmPage = `map/page?note=${encodeURIComponent(PLAYER_NOTE)}&half=gm`;
+    for (const url of [`/players/map?note=${encodeURIComponent(GM_NOTE)}&half=gm`, '/players/map?half=gm', '/players/map?f=star-map-gm.html']) {
       const x = await req(run.port, 'GET', url);
+      assert.strictEqual(x.status, 200, url);
+      assert.match(x.text, /data-map="players"/, url);
       assert.doesNotMatch(x.text, /data-map="gm"|Secret Base/, `${url} gave the GM's map`);
+    }
+    // a climb out of /players/ is the server's Forbidden; anything else under it is no page
+    for (const [url, status, text] of [[`/players/${gmPage}`, 404, 'Not found'], [`/players/map/../${gmPage}`, 404, 'Not found'],
+      [`/players/map/%2e%2e/${gmPage}`, 404, 'Not found'], [`/players/%2e%2e/${gmPage}`, 403, 'Forbidden'], ['/players/map/page', 404, 'Not found'],
+      ['/players/vault/_attachments/star-map-gm.html', 404, 'Not found'], [`/players/${DIR}/gm-map.html`, 404, 'Not found'],
+      ['/players/_attachments/star-map-gm.html', 404, 'Not found'], ['/players/star-map-gm.html', 404, 'Not found']]) {
+      const x = await req(run.port, 'GET', url);
+      assert.strictEqual(x.status, status, url);
+      assert.strictEqual(x.text, text, url);
     }
     // a GM-only campaign map is never up: refused, and the players' view never says map
     const v2 = vaultWith({ players: false });
