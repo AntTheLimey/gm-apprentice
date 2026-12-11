@@ -38,6 +38,7 @@ const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
 const { pathNamesOf } = require('../map-pages');
+const { mapFileOf } = require('./map-file');
 const { playerMapOf, GM_SUFFIX, gmNamed, overlayOn, picturesOf, playerPicturesOf, MAP_FILE } = require('../keeper-pictures');
 const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
@@ -740,6 +741,14 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         if (!MAP_PAGE.test(key) || open.has(key)) continue;
         const pg = index.mapPage(key);
         if (pg) gmMapPages.add(pg);
+      }
+    }
+    // a player page that is one of those GM pages (by its real file) is never Show'n (server.js shownMap refuses it): no
+    // Show for it, so the Stage never says it is up
+    const gmFiles = new Set([...gmMapPages].map((g) => mapFileOf(vaultPath, g)).filter(Boolean));
+    if (gmFiles.size) {
+      for (const e of new Set([...all, ...planMaps, ...campaign])) {
+        if (e.show && e.shown && e.shown.page && gmFiles.has(mapFileOf(vaultPath, e.shown.page))) e.show = false;
       }
     }
     return { mapGroups: out, campaignMaps: campaign, gmMapPages: [...gmMapPages].sort() };

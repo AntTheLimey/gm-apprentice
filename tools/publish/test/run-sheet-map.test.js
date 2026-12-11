@@ -376,6 +376,17 @@ describe('Show the players: the players\' route and the mapUp action', () => {
     for (const v of [a, b]) assert.doesNotMatch(JSON.stringify(v), /Star Map|Other Map|\.html/);
   });
 
+  it('a player page that is a GM page has no Show in the model, so the Stage never says it is up', async () => {
+    const v = vaultWith({ players: false });
+    fs.writeFileSync(path.join(v, PLAYER_NOTE), '---\nname: Star Map\ntype: document\ndoc_type: map\nmap_of: "[[Campaign Overview]]"\nportrait: star-map-gm.html\n---\n\nA map.\n');
+    fs.writeFileSync(path.join(v, GM_NOTE), '---\nname: Star Map (GM)\ntype: document\ndoc_type: map\nplayer_version: "[[Star Map]]"\nportrait: star-map-gm.html\n---\n\nA map.\n');
+    const run = await startDown(v);
+    const model = (await req(run.port, 'GET', '/api/model')).json;
+    const m = (model.model || model).campaignMaps.find((e) => e.note === PLAYER_NOTE);
+    assert.ok(m, 'listed');
+    assert.strictEqual(m.show, false);
+  });
+
   it('a shown note that changes its page changes the view\'s key', async () => {
     const vault = vaultWith(BOTH);
     fs.writeFileSync(path.join(vault, '_attachments', 'other.html'), '<!doctype html><body data-map="other">OTHER</body>');
