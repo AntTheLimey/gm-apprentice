@@ -7,7 +7,7 @@ const { generateBreadcrumbs, renderBreadcrumbs } = require('../breadcrumbs');
 const { escapeHtml, relativeHref, encodeHref } = require('../processor');
 const { mapsSectionHtml } = require('./place-zones');
 
-const ADDRESS = 'gazetteer/index.html';
+const ADDRESS = 'maps/index.html';
 
 function nodeHtml(node, depth, ctx) {
   const level = Math.min(depth + 2, 6);
