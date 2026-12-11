@@ -1908,12 +1908,15 @@ function buildSite(options) {
   // put a file at that address (a page of the vault, an own_pages entry, a kept folder, a prop, the props page) would be
   // overwritten or overwrite it, so the build stops, before anything is cleaned or written.
   if (gazetteerPlan) {
-    const owner = pages.find((p) => p.outputPath === GAZETTEER_ADDRESS && !isFolded(p));
-    const prop = propPlan && propPlan.props.find((p) => p.ships && p.files.some((f) => f.out === GAZETTEER_ADDRESS));
-    const kept = keptDirs.find((d) => d.replace(/\/+$/, '').toLowerCase() === GAZETTEER_ADDRESS.split('/')[0]);
+    // One file in any letter case or normal form (props/address.js addressKey), as the site's disk may read it.
+    const { addressKey } = require('./props/address');
+    const isGaz = (a) => typeof a === 'string' && addressKey(a) === addressKey(GAZETTEER_ADDRESS);
+    const owner = pages.find((p) => isGaz(p.outputPath) && !isFolded(p));
+    const prop = propPlan && propPlan.props.find((p) => p.ships && p.files.some((f) => isGaz(f.out)));
+    const kept = keptDirs.find((d) => addressKey(d.replace(/\/+$/, '')) === addressKey(GAZETTEER_ADDRESS.split('/')[0]));
     const by = owner ? `${vaultRelPathOf(owner)} lands there`
-      : (publishConfig.own_pages || []).includes(GAZETTEER_ADDRESS) ? `${nm('player_site.own_pages')} lists it`
-        : collection && collection.address === GAZETTEER_ADDRESS ? `${nm('player_site.props.address')} puts the props page there`
+      : (publishConfig.own_pages || []).some(isGaz) ? `${nm('player_site.own_pages')} lists it`
+        : collection && isGaz(collection.address) ? `${nm('player_site.props.address')} puts the props page there`
           : prop ? `the prop ${prop.rel || 'note'} is shipped there`
             : kept ? `its folder is kept (${nm('player_site.keep')}), so what is in it is yours`
               : null;

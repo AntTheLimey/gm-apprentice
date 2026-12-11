@@ -187,16 +187,27 @@ test('own_pages, a kept folder, a prop address and the props address each stop t
   assert.throws(() => trial(props, { props: { address: 'gazetteer/index.html' } }).run(), /props page there/);
 });
 
+// Two addresses are one file when they match after NFC and case folding (props/address.js addressKey), as on a Mac or
+// Windows disk: every route is refused in any letter case.
+test('each route stops the build at the Gazetteer\'s address in any letter case', () => {
+  const stops = /gazetteer\/index\.html is the Gazetteer's address[\s\S]*Nothing was written/;
+  assert.throws(() => trial({}, { own_pages: ['Gazetteer/Index.html'] }).run(), stops);
+  assert.throws(() => trial({}, { keep: ['Gazetteer'] }).run(), stops);
+  assert.throws(() => trial({ ...PROP_AT_GAZETTEER, 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('gazetteer/index.html', 'Gazetteer/Index.html') }).run(), stops);
+  const props = { 'Documents/Atlas.md': PROP_AT_GAZETTEER['Documents/Atlas.md'].replace('prop_address: gazetteer/index.html\n', ''), 'Documents/atlas.html': PROP_AT_GAZETTEER['Documents/atlas.html'] };
+  assert.throws(() => trial(props, { props: { address: 'Gazetteer/Index.html' } }).run(), stops);
+});
+
 test('with no map listed on the site, those same routes build as they did', () => {
   const noMaps = ['Documents/Inn_Plan.md', 'Documents/Inn_Plan_GM.md', 'Documents/Cellar_Secret.md', 'Documents/World.md', 'Documents/Gate.md'];
-  const gone = Object.fromEntries(noMaps.map((n) => [n, null]));
   for (const player of [{ own_pages: ['gazetteer/index.html'] }, { keep: ['gazetteer'] }]) {
     const t = trial({}, player);
     for (const n of noMaps) fs.rmSync(path.join(t.root, 'vault', n));
     t.run();
-    assert.ok(fs.existsSync(path.join(t.root, 'docs', 'index.html')));
+    const home = fs.readFileSync(path.join(t.root, 'docs', 'index.html'), 'utf8');
+    // the build wrote no Gazetteer: the menu does not link one
+    assert.doesNotMatch(home, /href="[^"]*gazetteer\/index\.html"/, JSON.stringify(player));
   }
-  assert.ok(gone);
   // a GM-only map alone lists nothing on the player site
   const t = trial({}, { own_pages: ['gazetteer/index.html'] });
   for (const n of noMaps.filter((x) => x !== 'Documents/Cellar_Secret.md')) fs.rmSync(path.join(t.root, 'vault', n));
