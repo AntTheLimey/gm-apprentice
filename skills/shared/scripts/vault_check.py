@@ -2019,8 +2019,8 @@ SHARED_THREADS_TOOL = "1.70.3"
 def shared_threads_tool_too_old(vault: Path) -> tuple[Path, str] | None:
     """(site, why) when the vault's site builds with a publish tool older
     than SHARED_THREADS_TOOL (or one whose version cannot be read); None
-    when it has no site or no tool, or a new enough one. The update's
-    shared-threads check and `vw threads move` both wait on it."""
+    when it has no site or no tool, or a new enough one. `vw threads move`
+    waits on it."""
     return _site_tool_too_old(
         vault, SHARED_THREADS_TOOL,
         "shared threads wait, since an older tool would drop moved threads "
@@ -3129,8 +3129,8 @@ GM_AFTER_POSSESSIVE = frozenset((
 # (filed with `publish: false`; the player site does not page them). Flagging
 # their (correctly) Keeper-facing headings would bury the findings that
 # matter. Play Notes or an Export without `publish: false` in a vault with no
-# publish list would publish; the update's `play-records-publish` check marks
-# those older notes (#692). A Table Log never publishes, whatever `publish:`
+# publish list would publish (the floor's update marked older ones `publish:
+# false`, #692). A Table Log never publishes, whatever `publish:`
 # says (the tool's TABLE_LOG verdict), so the tool's answer always skips it.
 GM_LEAK_SKIP_TYPES = {"session-plan", *PLAY_RECORD_TYPES, "plan", "meta"}
 
