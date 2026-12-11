@@ -29,6 +29,10 @@ Publish tool 1.72.0.
 ### Fixed
 
 - Places whose parents name each other in a loop show on the Locations page instead of vanishing.
+- Link previews no longer name a place's parent when that parent has no page on the site.
+- On the player site, a place's trail no longer repeats the campaign when the Overview has no page.
+- A GM map (`player_version`, `keeper_overlay` or a "(GM)" name) never gets a player page, even without `publish: false`.
+- "Places Within", the Locations page and the Gazetteer read a place's parent the same way (by path or alias too).
 
 ## [1.13.7] - 2026-12-09
 
