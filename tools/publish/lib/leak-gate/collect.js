@@ -42,7 +42,7 @@ const { pathProblem } = require('../props/files');
 const { buildConnections } = require('../connections');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads } = require('../shared-threads');
 const { sitePathOf } = require('../templates/four-oh-four');
-const { keeperPictures, GM_SUFFIX } = require('../keeper-pictures');
+const { keeperPictures, gmNamed } = require('../keeper-pictures');
 const { addressKey: addressKeyOf } = require('../props/address');
 const { normalizeEntry, resolveBanner, bannerAttachment, oneBanner } = require('../banners');
 const { DIR_LABELS } = require('../templates/base');
@@ -527,7 +527,7 @@ function collectHidden({ configPath, outputDir = null }) {
   // A GM map from before 1.14.0 (named `X (GM)`, with neither `player_version` nor a `keeper_overlay` key) refuses the
   // build: only `player_version` pairs a map now, and the update writes it. This is how a vault not yet updated fails
   // closed (the update gives every `(GM)` map a `keeper_overlay`); it pairs nothing.
-  const legacy = keeperNotes.filter((n) => isMapFm(n.frontmatter) && GM_SUFFIX.test(n.rel.split('/').pop().replace(/\.md$/i, ''))
+  const legacy = keeperNotes.filter((n) => isMapFm(n.frontmatter) && gmNamed(n.rel, n.frontmatter)
     && !n.frontmatter.player_version && !Object.prototype.hasOwnProperty.call(n.frontmatter, 'keeper_overlay'));
   if (legacy.length) {
     throw new Error(legacy.map((n) => `${n.rel} looks like a GM map from before 1.14.0; run the update (\`gma migrate\`) before building`).join('\n'));

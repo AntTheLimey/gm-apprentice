@@ -37,7 +37,7 @@ const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gm
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
-const { playerMapOf, GM_SUFFIX } = require('../keeper-pictures');
+const { playerMapOf, GM_SUFFIX, gmNamed, overlayOn } = require('../keeper-pictures');
 const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
@@ -423,7 +423,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     warnings.push({ kind: 'map-list', note: null, text: 'the publish list could not be read: no map can be Shown' });
   }
   // A GM half also by its `(GM)` name or `keeper_overlay: true`: it pairs nothing then, but is never Shown.
-  const gmHalves = new Set([...allMaps.filter((g) => GM_SUFFIX.test(stemOf(g)) || fmOf(g).keeper_overlay === true), ...[...playerFor].filter(([, v]) => v).map(([g]) => g)]);
+  const gmHalves = new Set([...allMaps.filter((g) => gmNamed(g, fmOf(g)) || overlayOn(fmOf(g).keeper_overlay)), ...[...playerFor].filter(([, v]) => v).map(([g]) => g)]);
   // A folder player_site.folder_map leaves out is not published, as the scanner says (a vault with no map set,
   // no site set up, leaves each map to its own publish rule).
   const folderMap = publishConfig.folder_map && typeof publishConfig.folder_map === 'object' ? publishConfig.folder_map : {};

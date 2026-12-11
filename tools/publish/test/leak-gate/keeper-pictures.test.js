@@ -154,6 +154,35 @@ describe('leak gate: Keeper pictures (#996)', () => {
     'Documents/Maps/Harbour (GM).md': '---\ntype: document\ndoc_type: map\n---\n\nThe harbour, marked.\n',
   })));
 
+  // PR A review 9: the update reads a `name: "X (GM)"` too, so the refusal and the hold do.
+  it('a legacy GM map named "(GM)" by its name: field alone refuses the build', () => within((s) => {
+    assert.throws(() => gate(s), /Documents\/Maps\/Harbour Marked\.md looks like a GM map from before 1\.14\.0/);
+  }, vault(PLACE('![[compound-plan-player.svg]]'), {
+    'Documents/Maps/Harbour Marked.md': '---\ntype: document\ndoc_type: map\nname: "Harbour (GM)"\n---\n\nThe harbour, marked.\n',
+  })));
+
+  it('a published map named "(GM)" by its name: field holds its pictures', () => within((s) => {
+    const found = gate(s).findings;
+    assert.deepEqual(found.map((f) => [f.page, f.text, f.note]), [
+      ['documents/maps/harbour-marked.html', 'images/locations/harbour-marked.png', 'Documents/Maps/Harbour Marked.md'],
+      ['locations/compound.html', 'images/locations/harbour-marked.png', 'Documents/Maps/Harbour Marked.md'],
+    ]);
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[harbour-marked.png]]'), {
+    '_attachments/locations/harbour-marked.png': Buffer.from('harbour, marked'),
+    'Documents/Maps/Harbour Marked.md': '---\ntype: document\ndoc_type: map\nname: "Harbour (GM)"\nkeeper_overlay: false\n---\n\n![[harbour-marked.png]]\n',
+    '_meta/publish-list.yaml': listFileText({ publishing: ['Documents/Maps/Map_Compound.md', 'Locations/Compound.md', 'Documents/Maps/Harbour Marked.md'], excluded: ['Documents/Maps/Map_Compound_Keeper.md — the Keeper copy'] }),
+  })));
+
+  // PR A review 10: a hand-quoted keeper_overlay reads as a string; a hold reads it as on.
+  it('a published map with keeper_overlay: "true" (quoted) holds its pictures', () => within((s) => {
+    const found = gate(s).findings;
+    assert.deepEqual(found.map((f) => [f.page, f.text]), [['documents/maps/traps.html', 'images/locations/traps.png'], ['locations/compound.html', 'images/locations/traps.png']]);
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[traps.png]]'), {
+    '_attachments/locations/traps.png': Buffer.from('traps'),
+    'Documents/Maps/Traps.md': '---\ntype: document\ndoc_type: map\nkeeper_overlay: "True"\n---\n\n![[traps.png]]\n',
+    '_meta/publish-list.yaml': listFileText({ publishing: ['Documents/Maps/Map_Compound.md', 'Locations/Compound.md', 'Documents/Maps/Traps.md'], excluded: ['Documents/Maps/Map_Compound_Keeper.md — the Keeper copy'] }),
+  })));
+
   for (const [what, fm] of [['paired', 'player_version: "[[Harbour]]"\nkeeper_overlay: false\n'], ['GM-only', 'keeper_overlay: false\n']]) {
     it(`a migrated GM map (${what}) builds`, () => within((s) => {
       assert.deepEqual(gate(s).findings, []);

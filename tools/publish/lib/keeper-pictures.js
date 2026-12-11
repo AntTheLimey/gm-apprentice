@@ -37,7 +37,7 @@
 // A Keeper picture is a picture of a Keeper map: an entry of its `portrait:` field (a name or a list of them), or a
 // picture its body shows (`![[plan.svg]]`, `![](_attachments/plan.svg)`, `<img src="plan.svg">`). A Keeper map is a
 // `doc_type: map` note that is
-//   - a GM half: it has a `player_version` (whatever it names), `keeper_overlay: true`, or is named `X (GM)` (a name
+//   - a GM half: it has a `player_version` (whatever it names), `keeper_overlay: true`, or is named `X (GM)` (file or `name:`; a name
 //     pairs nothing since 1.14.0, but still holds the map's pictures: a hold fails closed); published or not, since a Keeper
 //     plate is the Keeper's even if it was put on the publish list by mistake; or
 //   - any other map the player site does not publish (withheld, excluded, `publish: false`, a hidden folder).
@@ -67,6 +67,11 @@ const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 // A map named `X (GM)`: pairs nothing (only `player_version` pairs), but its pictures stay the Keeper's, and one with
 // neither `player_version` nor a `keeper_overlay` key is from before 1.14.0 (leak-gate/collect.js refuses the build).
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
+// A map is GM-named by its file name or by its `name:` field (the update reads both), so a hold fails closed either way.
+const gmNamed = (rel, fm) => GM_SUFFIX.test(String(rel || '').split('/').pop().replace(/\.md$/i, ''))
+  || (typeof (fm || {}).name === 'string' && GM_SUFFIX.test(fm.name));
+// `keeper_overlay` as a hold reads it: true, or a hand-quoted "true" (or yes/on), so a quoted value fails closed.
+const overlayOn = (v) => v === true || (typeof v === 'string' && /^(true|yes|on)$/i.test(v.trim()));
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const IMG_SRC = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
@@ -163,7 +168,7 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   const isMap = (n) => Boolean(n) && low(n.frontmatter.doc_type) === 'map';
   const versionTarget = (n) => linkTarget(n.frontmatter.player_version);
   const hasVersion = (n) => Boolean(n.frontmatter.player_version);
-  const isOverlay = (n) => n.frontmatter.keeper_overlay === true;
+  const isOverlay = (n) => overlayOn(n.frontmatter.keeper_overlay);
   const maps = all.filter(isMap);
   // What a map shows players, as the build makes its page: its portrait unless a hidden field takes it (the site's
   // exclude_fields, the note's publish_exclude_fields), and its body cut to a stub's included sections (publish: stub)
@@ -192,7 +197,7 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
     const twin = playerMapOf(m, { versionTarget, resolve, isMap });
     // a `player_version` that is there but names nothing (`[""]`) still marks a GM half, as does a `(GM)` name: a hold
     // fails closed
-    if (twin || hasVersion(m) || isOverlay(m) || GM_SUFFIX.test(stemOf(m))) gmHalf.set(m, twin);
+    if (twin || hasVersion(m) || isOverlay(m) || gmNamed(m.key, m.frontmatter)) gmHalf.set(m, twin);
   }
   // An overlay with no player map to lay over: its pictures stay the Keeper's, and the GM is told.
   const warnings = [];
@@ -273,4 +278,4 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   };
 }
 
-module.exports = { keeperPictures, playerMapOf, pictureRefs, GM_SUFFIX };
+module.exports = { keeperPictures, playerMapOf, pictureRefs, GM_SUFFIX, gmNamed, overlayOn };

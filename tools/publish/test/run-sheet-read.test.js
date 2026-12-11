@@ -236,7 +236,8 @@ describe('run sheet reader', () => {
       write(dir, 'Documents/Map of the Gate (GM).md', mapNote('Map of the Gate (GM)', 'keeper_overlay: false\n'));
       const m = readRunSheet(dir, PLAN, { party: PARTY });
       assert.deepStrictEqual(m.mapPairs, []);
-      assert.ok(!m.maps.includes('Documents/Map of the Gate (GM).md'));
+      assert.ok(m.showableMaps.includes('Documents/Map of the Gate.md'), JSON.stringify(m.showableMaps));
+      assert.ok(!m.showableMaps.includes('Documents/Map of the Gate (GM).md'), JSON.stringify(m.showableMaps));
     });
 
     it('an unlinked twin is paired by its player_version', () => {
@@ -297,6 +298,17 @@ describe('run sheet reader', () => {
       assert.ok(m.showableMaps.includes('Documents/Map of the Gate.md'), JSON.stringify(m.showableMaps));
       assert.ok(!m.showableMaps.includes('Documents/Lone Traps.md'), JSON.stringify(m.showableMaps));
     });
+
+    // PR A review 9 and 10: a "(GM)" name: field, and a hand-quoted keeper_overlay, hold a map off the Show list
+    for (const [file, name, extra] of [['Harbour Marked', 'Harbour (GM)', 'keeper_overlay: false\n'], ['Quoted Traps', 'Quoted Traps', 'keeper_overlay: "true"\n']]) {
+      it(`a map named ${name} with ${extra.trim()} is never a Showable map`, () => {
+        const dir = copy();
+        write(dir, `Documents/${file}.md`, mapNote(name, extra));
+        const m = readRunSheet(dir, PLAN, { party: PARTY });
+        assert.ok(m.showableMaps.includes('Documents/Map of the Gate.md'), JSON.stringify(m.showableMaps));
+        assert.ok(!m.showableMaps.includes(`Documents/${file}.md`), JSON.stringify(m.showableMaps));
+      });
+    }
 
     it('maps keeps its strings, a lone map is not paired, a broken link does not throw', () => {
       const dir = copy();

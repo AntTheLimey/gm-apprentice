@@ -1,7 +1,7 @@
 'use strict';
 // The Keeper's pictures: the plates the players' screen and the Find box must never show.
 // The map rule is the shared one, lib/keeper-pictures.js (the leak check uses it too): the plate (portrait or embeds) of
-// a `doc_type: map` note that is a GM half (any `player_version`, or named `X (GM)`) or a map the site does not
+// a `doc_type: map` note that is a GM half (any `player_version`, `keeper_overlay: true`, or named `X (GM)` by file or `name:`) or a map the site does not
 // publish, minus the pictures a players' map shows in its player-visible parts. This file reads it with the index's
 // picture identities and adds what only the Stage holds: the parts of a shown map the players do not read, pictures only
 // Keeper notes embed (withheld, reference, GM papers), a disguise's true face. It holds at least what the leak check does.
@@ -25,17 +25,15 @@
 
 const { isWithheld } = require('../processor');
 const { splitGm } = require('./beats');
-const { keeperPictures: mapPlates, pictureRefs } = require('../keeper-pictures');
+const { keeperPictures: mapPlates, pictureRefs, gmNamed, overlayOn } = require('../keeper-pictures');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { WRAP_UP_TYPES } = require('../shared-lists');
 const { mapFolder } = require('../scanner');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
-const GM_SUFFIX = /\s*\(GM\)\s*$/i;
 // Plans, sessions, wrap-ups, chapters and the campaign note are the Keeper's own papers.
 const GM_PAPERS = /^(plan|session|wrap|chapter|campaign)/;
 const lc = (v) => String(v == null ? '' : v).trim().toLowerCase();
-const stemOf = (p) => String(p || '').split('/').pop().replace(/\.md$/i, '');
 
 // The files an embed in note `from` names, as the index's identities (notes.js `picturesFor`: by vault path, by path
 // from the note's folder, else by name), so a Keeper hold covers every file the embed could open.
@@ -58,7 +56,7 @@ const isMap = (fm) => lc(fm.doc_type) === 'map';
 const keeperNote = (fm, p = '') => {
   const f = fm || {};
   return isWithheld(f) || lc(f.type) === 'reference' || GM_PAPERS.test(lc(f.type))
-    || (isMap(f) && (Boolean(f.player_version) || f.keeper_overlay === true || GM_SUFFIX.test(stemOf(p))));
+    || (isMap(f) && (Boolean(f.player_version) || overlayOn(f.keeper_overlay) || gmNamed(p, f)));
 };
 
 // The one place that decides whether a picture is the Keeper's by where it is embedded: only in Keeper notes.
