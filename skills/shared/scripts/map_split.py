@@ -8,12 +8,19 @@ embedded pictures (`![[harbour-plan.png]]`) that look like map plates, and
 files each as a map Document, as `gma map-new` does: `<Name>.md` for the
 players, `<Name> (GM).md` for the GM's, both `canon_status: DRAFT`. The
 picture stays where it is. A plate looks like a map when two or more of
-these hold (`plate_reasons`): its file name or alt text says map, plan,
-chart, deck, floor, layout or plate; it sits under a heading that does;
-it is at least 1200 px on its long side; a twin picture with a GM or
-Keeper marker in its name exists beside it.
+these hold (`plate_reasons`), one of them a word: its file name says map,
+plan, chart, deck, layout or plate; so does its alt text; so does the
+heading it sits under; so does the text on its line (`**Deck plan:**
+![[...]]`); the note is a Location; it is at least 2000 px on its long
+side; a twin picture with a GM, Keeper or players marker in its name
+exists. A picture whose file name says scene or portrait is an
+illustration, never a plate (AI scene art is often 1536 px and shows a
+map on a table).
 
-A plate is the GM's when it sits in a gm-only block or a hidden section
+A picture marked for the players (`-player`, `-players`) whose GM-marked
+twin exists is the players' half wherever it sits: the GM drew it for
+them, and the new note is a DRAFT the site does not publish until the GM
+says so. Otherwise a plate is the GM's when it sits in a gm-only block or a hidden section
 (`## GM Notes`), in a note the players' site leaves out (`publish:
 false`, a stub's dropped section, off the publish list), or its name has a GM or Keeper marker; when that cannot be
 told (no site to ask, say), it is taken as the GM's, with one WARNING. A GM plate and a players' one whose names
@@ -51,21 +58,30 @@ from migrate_vault import (_FILE_NAME_BAD_RE, _documents_folder,  # noqa: E402
 PLATE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
 EMBED_RE = re.compile(r"!\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]*))?\]\]")
 MD_EMBED_RE = re.compile(r"!\[([^\]\n]*)\]\(([^)\n]+)\)")
-MAP_WORD_RE = re.compile(r"(?<![a-z])(?:map|plan|chart|deck|floor|layout|plate)",
-                         re.I)
+# Whole words only ("Mapalo", "planet", "flowchart", "faceplates" are not
+# maps); "floor" alone is a storey or a ballroom, so only "floor plan" counts,
+# through "plan".
+MAP_WORD_RE = re.compile(
+    r"(?<![a-z])(?:map|plan|chart|deck|layout|plate)s?(?![a-z])", re.I)
+# A picture named as an illustration is never a plate.
+ART_WORD_RE = re.compile(r"(?<![a-z])(?:scene|portrait)s?(?![a-z])", re.I)
+PLAYER_MARK_RE = re.compile(r"(?<![a-z])players?(?![a-z])", re.I)
 GM_MARK_RE = re.compile(r"[\s_\-.]*[(\[]?\b(?:gm|keeper)\b[)\]]?[\s_\-.]*",
                         re.I)
-BIG_SIDE = 1200
+BIG_SIDE = 2000
+WORD_REASONS = ("name", "alt", "heading", "caption")
 NEEDED = 2
 
 # The recogniser, as data: (reason, test). A test takes the plate's facts.
 # Tuning it (Task D4) is a change to this table and NEEDED.
 RULES: list[tuple[str, str]] = [
-    ("name", "file or alt text says map, plan, chart, deck, floor, layout "
-             "or plate"),
+    ("name", "file name says map, plan, chart, deck, layout or plate"),
+    ("alt", "alt text says so"),
     ("heading", "under a heading that says so"),
+    ("caption", "the text on its line says so"),
+    ("place", "the note is a Location"),
     ("size", f"at least {BIG_SIDE} px on its long side"),
-    ("twin", "a twin picture with a GM or Keeper marker exists"),
+    ("twin", "a twin picture with a GM, Keeper or players marker exists"),
 ]
 
 
@@ -78,28 +94,43 @@ class Plate:
     score_reasons: list[str] = field(default_factory=list)
     lineno: int = 0
     whole_line: bool = False
+    alt: str = ""
 
 
 def has_gm_mark(stem: str) -> bool:
     return bool(re.search(r"(?<![a-z])(?:gm|keeper)(?![a-z])", stem, re.I))
 
 
+def has_player_mark(stem: str) -> bool:
+    return bool(PLAYER_MARK_RE.search(stem))
+
+
 def base_stem(stem: str) -> str:
-    """A picture's name without its GM or Keeper marker, folded."""
-    return " ".join(re.split(r"[\s_\-]+", GM_MARK_RE.sub(" ", stem))
-                    ).strip().casefold()
+    """A picture's name without its GM, Keeper or players marker, folded."""
+    return " ".join(re.split(r"[\s_\-]+", PLAYER_MARK_RE.sub(
+        " ", GM_MARK_RE.sub(" ", stem)))).strip().casefold()
 
 
 def plate_reasons(name: str, alt: str, heading: str,
-                  size: tuple[int, int] | None, twin: bool) -> list[str]:
-    """Which RULES a picture meets, by reason name."""
+                  size: tuple[int, int] | None, twin: bool,
+                  caption: str = "", place: bool = False) -> list[str]:
+    """Which RULES a picture meets, by reason name; empty when it is not a
+    plate (fewer than NEEDED, no word among them, or named as art)."""
+    if ART_WORD_RE.search(name):
+        return []
     facts = {
-        "name": bool(MAP_WORD_RE.search(name) or MAP_WORD_RE.search(alt)),
+        "name": bool(MAP_WORD_RE.search(name)),
+        "alt": bool(MAP_WORD_RE.search(alt)),
         "heading": bool(MAP_WORD_RE.search(heading)),
+        "caption": bool(MAP_WORD_RE.search(caption)),
+        "place": place,
         "size": size is not None and max(size) >= BIG_SIDE,
         "twin": twin,
     }
-    return [reason for reason, _why in RULES if facts[reason]]
+    met = [reason for reason, _why in RULES if facts[reason]]
+    if len(met) < NEEDED or not any(r in WORD_REASONS for r in met):
+        return []
+    return met
 
 
 def _pictures(vault: Path) -> dict[str, list[str]]:
@@ -254,13 +285,16 @@ def find_plates(vault: Path, notes: list[str] | None = None,
                     continue
                 stem = Path(rel).stem
                 base = base_stem(stem)
-                twin = any(
+                gm_twin = any(
                     has_gm_mark(Path(r).stem) != has_gm_mark(stem)
                     and base_stem(Path(r).stem) == base
                     for rs in pics.values() for r in rs if r != rel)
-                reasons = plate_reasons(stem, alt, heading,
-                                        image_size(vault / rel), twin)
-                if len(reasons) < NEEDED:
+                caption = re.sub(r"[*_>#|:\-\u2014]", " ",
+                                 line.replace(embed, " "))
+                reasons = plate_reasons(
+                    stem, alt, heading, image_size(vault / rel), gm_twin,
+                    caption, vl.entity_type(note.fm) == "location")
+                if not reasons:
                     continue
                 if seen is None:
                     seen = _hidden_lines(note.text, sections)
@@ -268,17 +302,43 @@ def find_plates(vault: Path, notes: list[str] | None = None,
                 if stub is None or (mode == "stub"
                                     and stub.get(lineno) is not True):
                     shown = None
-                keeper = (has_gm_mark(stem) or whole_note_hidden
-                          or shown is not True)
+                for_players = (has_player_mark(stem) and gm_twin
+                               and not has_gm_mark(stem))
+                keeper = has_gm_mark(stem) or (not for_players and (
+                    whole_note_hidden or shown is not True))
                 plates.append(Plate(note.rel, embed, rel, keeper, reasons,
-                                    lineno, line.strip() == embed))
+                                    lineno, line.strip() == embed, alt))
     return plates
 
 
-def _name(stem: str, taken: set[str]) -> str:
-    base = _FILE_NAME_BAD_RE.sub(" ", " ".join(
-        re.split(r"[\s_\-]+", GM_MARK_RE.sub(" ", stem)))).strip() or "Map"
-    base = base[:1].upper() + base[1:]
+# File-name tokens that say when, not what: ch3, s09, session17, 2026.
+_NOISE_RE = re.compile(r"(?:ch|chapter|s|sc|session|v)?\d+[a-z]?", re.I)
+_GENERIC = {"image", "img", "pasted", "untitled", "picture", "screenshot"}
+
+
+def map_name(stem: str, alt: str = "", note_name: str = "") -> str:
+    """A readable map name: alt text that says something, else the file
+    name without markers and date-like tokens, its leading map word moved
+    to the end ("map-hunt-camp-session17" -> "Hunt camp map"); a generic
+    file name ("image.png") with no alt takes the note's name."""
+    alt = " ".join(alt.split())
+    if len(alt.split()) >= 2 and re.search(r"[a-z]", alt, re.I):
+        words = alt.split()
+    else:
+        words = [w for w in re.split(r"[\s_\-]+", PLAYER_MARK_RE.sub(
+            " ", GM_MARK_RE.sub(" ", stem))) if w and not _NOISE_RE.fullmatch(w)]
+        if not words or all(w.casefold() in _GENERIC for w in words):
+            words = (f"{note_name} map".split() if note_name else ["Map"])
+        elif len(words) > 1 and MAP_WORD_RE.fullmatch(words[0]):
+            words = words[1:] + [words[0].casefold()]
+    base = _FILE_NAME_BAD_RE.sub(" ", " ".join(words))
+    base = " ".join(base.split()) or "Map"
+    return base[:1].upper() + base[1:]
+
+
+def _name(stem: str, taken: set[str], alt: str = "",
+          note_name: str = "") -> str:
+    base = map_name(stem, alt, note_name)
     name, n = base, 2
     while {name.casefold(), f"{name} (GM)".casefold()} & taken:
         name, n = f"{base} {n}", n + 1
@@ -356,7 +416,10 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
     for player, gm in sorted(pairs, key=lambda t: t[0] or t[1] or ""):
         first = player or gm
         assert first is not None
-        name = _name(Path(first).stem, taken)
+        src = by_image[first][0]
+        src_note = by_rel[src.note_rel]
+        name = _name(Path(first).stem, taken, src.alt,
+                     str(src_note.fm.get("name") or Path(src.note_rel).stem))
         links = {i: place_of(i) for i in (player, gm) if i}
         places = set(links.values())
         map_of = places.pop() if len(places) == 1 else ""

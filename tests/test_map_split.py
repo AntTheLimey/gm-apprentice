@@ -94,7 +94,7 @@ class MapSplitTests(unittest.TestCase):
         plates = map_split.find_plates(self.vault)
         self.assertEqual(len(plates), 1)
         self.assertTrue(plates[0].keeper)
-        self.assertEqual(plates[0].score_reasons, ["name", "size"])
+        self.assertEqual(plates[0].score_reasons, ["name", "place"])
         self.run_cli("--write")
         fm = self.fm("Documents/Mill plan (GM).md")
         self.assertEqual(fm["map_of"], "[[Mill]]")
@@ -182,6 +182,88 @@ class MapSplitTests(unittest.TestCase):
             self.assertFalse(map_split.find_plates(self.vault)[0].keeper)
         finally:
             map_split._published_notes = orig
+
+    # --- recogniser classes found on real-vault copies (fixtures invented) ---
+
+    def svg(self, rel):
+        self.put(rel, '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+
+    def test_small_or_svg_plan_in_a_location_is_a_plate(self):
+        # Miss class: a map-named picture in a Location with no size to read.
+        self.svg("_attachments/reef-system-map.svg")
+        self.put("_attachments/manor-floor-plan.webp", b"RIFF")
+        self.put("Locations/Reef.md", note("Reef", "location",
+                 "![[reef-system-map.svg|640]]\n\n"
+                 "![[manor-floor-plan.webp|Floor plan of the manor]]\n"))
+        reasons = {Path(p.image_rel).name: p.score_reasons
+                   for p in map_split.find_plates(self.vault)}
+        self.assertEqual(reasons, {"reef-system-map.svg": ["name", "place"],
+                                   "manor-floor-plan.webp": ["name", "alt", "place"]})
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fm("Documents/Reef system map.md")["map_of"], "[[Reef]]")
+        self.assertTrue((self.vault / "Documents/Floor plan of the manor.md").exists())
+
+    def test_caption_on_the_line_counts(self):
+        # Miss class: a GM note's "**Deck plan:** ![[...]]" with an svg.
+        self.svg("_attachments/Brig_Deck_Plan.svg")
+        self.put("Sessions/Plan 7.md", note("Plan 7", "session_plan",
+                 "> **Deck plan:** ![[Brig_Deck_Plan.svg]] - table-ready.\n"))
+        (plate,) = map_split.find_plates(self.vault)
+        self.assertEqual(plate.score_reasons, ["name", "caption"])
+
+    def test_a_word_is_needed(self):
+        self.put("_attachments/harbour.png", png(2400, 1600))
+        self.put("Locations/Harbour.md", note("Harbour", "location",
+                 "![[harbour.png]]\n"))
+        self.assertEqual(map_split.find_plates(self.vault), [])
+
+    def test_scene_art_and_storeys_are_not_plates(self):
+        # False-positive classes: scene art showing a map on a table, a
+        # ballroom floor, a "2nd Floor" heading over a street view (1536 px).
+        self.put("_attachments/s11-scene-the-captains-map.png", png(1536, 1024))
+        self.put("_attachments/s09-scene-the-ballroom-floor.png", png(1536, 1024))
+        self.put("_attachments/image.png", png(1024, 1536))
+        self.put("Sessions/Wrap.md", note("Wrap", "session_wrapup",
+                 "![[s11-scene-the-captains-map.png]]\n\n"
+                 "![[s09-scene-the-ballroom-floor.png]]\n\n"
+                 "## Lodgings, 2nd Floor\n\n![[image.png]]\n"))
+        self.assertEqual(map_split.find_plates(self.vault), [])
+
+    def test_player_marked_twin_in_a_hidden_note_is_the_players_half(self):
+        # Miss class: `-player-` / `-keeper-` twins in an unpublished scene
+        # were both filed as GM maps and never paired.
+        self.put("_attachments/map-mill-race-player-session4.jpg", png(2800, 1700))
+        self.put("_attachments/map-mill-race-keeper-session4.jpg", png(2800, 1700))
+        self.put("Scenes/Mill Race.md", "---\nname: Mill Race\ntype: scene\n"
+                 "publish: false\n---\n\n![[map-mill-race-player-session4.jpg]]\n"
+                 "\n![[map-mill-race-keeper-session4.jpg]]\n")
+        keeper = {Path(p.image_rel).name: p.keeper
+                  for p in map_split.find_plates(self.vault)}
+        self.assertEqual(keeper, {"map-mill-race-player-session4.jpg": False,
+                                  "map-mill-race-keeper-session4.jpg": True})
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        gm = self.fm("Documents/Mill race map (GM).md")
+        self.assertEqual(gm["player_version"], "[[Mill race map]]")
+        player = self.fm("Documents/Mill race map.md")
+        self.assertEqual(player["canon_status"], "DRAFT")
+
+    def test_player_mark_without_a_gm_twin_stays_closed(self):
+        self.put("_attachments/yard-plan-player.png", png(2400, 1600))
+        self.put("Scenes/Yard.md", "---\nname: Yard\ntype: scene\n"
+                 "publish: false\n---\n\n![[yard-plan-player.png]]\n")
+        self.assertTrue(map_split.find_plates(self.vault)[0].keeper)
+
+    def test_map_names_read_well(self):
+        name = map_split.map_name
+        self.assertEqual(name("map-hunt-camp-keeper-session17"), "Hunt camp map")
+        self.assertEqual(name("ch2-s04-harbour-chart"), "Harbour chart")
+        self.assertEqual(name("Brig_Deck_Plan"), "Brig Deck Plan")
+        self.assertEqual(name("quay-map", "810"), "Quay map")
+        self.assertEqual(name("x", "Floor plan of the manor"), "Floor plan of the manor")
+        self.assertEqual(name("image", "", "Rooke Lodgings"), "Rooke Lodgings map")
+        self.assertEqual(name("Pasted image 20240101"), "Map")
 
     def test_repeated_run_creates_nothing(self):
         self.put("_attachments/town-map.png", png(1300, 900))

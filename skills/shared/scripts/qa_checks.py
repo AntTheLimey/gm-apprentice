@@ -198,10 +198,13 @@ def check_maps(vault: Path) -> list[str]:
         return resolve_link(body, notes) if body else []
 
     for plate in map_split.find_plates(vault, published=None):
+        where = next((n for n in notes if n.rel == plate.note_rel), None)
+        at_place = where is not None and entity_type(where.fm) == "location"
         rows.append(f"WARNING\t{plate.note_rel}\tplate-in-note: "
                     f"{Path(plate.image_rel).name} looks like a map and sits "
-                    f"inside this note; gma map-split files it as a map of "
-                    f"this place")
+                    f"inside this note; gma map-split files it as a map "
+                    + ("of this place" if at_place else
+                       "(this note is not a place: set its map_of after)"))
 
     byrel = {m.rel: m for m in maps}
     for m in maps:
