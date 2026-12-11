@@ -21,7 +21,7 @@ from migrate_core import CHOICE, PERSON, WILL, StepFailed  # noqa: E402
 sys.path.insert(0, str(SCRIPTS.parent.parent.parent / "scripts"))
 import template_history as th  # noqa: E402
 from migrate import FLOOR  # noqa: E402
-from vaultlib import parse_version  # noqa: E402
+from vaultlib import extract_frontmatter, parse_version  # noqa: E402
 from layouts import write_config  # noqa: E402
 
 SHARED = SCRIPTS.parent
@@ -1007,6 +1007,17 @@ class MapPlayerVersionTests(MapsRunMixin, unittest.TestCase):
         self.assertNotIn("player_version", after)
         self.assertIn("keeper_overlay: false\n", after)
 
+    def test_player_version_link_names_the_folder_when_the_stem_is_shared(self):
+        """PR A review 2: a map Hold beside a non-map note Hold elsewhere:
+        a bare [[Hold]] would be ambiguous, so the link keeps its folder."""
+        v = maps_vault(self)
+        map_note(v, "A/Hold.md")
+        note(v, "B/Hold.md", "type: location\n")
+        map_note(v, "Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertIn('player_version: "[[A/Hold]]"\n', read(v, "Hold (GM).md"))
+
     def test_gm_only_map_gets_overlay_false_only(self):
         v = maps_vault(self)
         map_note(v, "Crypt (GM).md")
@@ -1091,6 +1102,36 @@ class MapOfTests(MapsRunMixin, unittest.TestCase):
         self.plan_then_apply(v, "map-of", "Maps/Hold.md")
         self.assertIn('map_of: "[[The Ship]]"\n', read(v, "Maps/Hold.md"))
 
+    def test_map_of_follows_a_folder_link_to_its_own_map_only(self):
+        """PR A review 2: [[A/Harbour]] opens A/Harbour.md alone; the other
+        Harbour map is no map of that place."""
+        v = maps_vault(self)
+        map_note(v, "A/Harbour.md")
+        map_note(v, "B/Harbour.md")
+        note(v, "Places/Quay.md", "type: location\n", "\nMap: [[A/Harbour]]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertIn('map_of: "[[Quay]]"', read(v, "A/Harbour.md"))
+        self.assertNotIn("map_of", read(v, "B/Harbour.md"))
+
+    def test_map_of_link_names_the_folder_when_the_place_stem_is_shared(self):
+        v = maps_vault(self)
+        map_note(v, "Maps/Hold.md")
+        note(v, "North/Ship.md", "type: location\n", "\n![[Hold]]\n")
+        note(v, "South/Ship.md", "type: location\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertIn('map_of: "[[North/Ship]]"\n', read(v, "Maps/Hold.md"))
+
+    def test_map_of_escapes_a_quote_in_the_place_name(self):
+        """PR A review 3: a file name with a double quote stays valid YAML."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md", "map_of:   # the place it shows\n")
+        note(v, 'The "Gate".md', "type: location\n", "\n![[Hold]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        text = read(v, "Hold.md")
+        self.assertIn('map_of: "[[The \\"Gate\\"]]"  # the place it shows\n', text)
+        self.assertEqual(extract_frontmatter(text)["map_of"], '[[The "Gate"]]')
+
     def test_map_of_from_embed(self):
         v = maps_vault(self)
         map_note(v, "Hold.md")
@@ -1109,7 +1150,8 @@ class MapOfTests(MapsRunMixin, unittest.TestCase):
         item.apply(None)
         self.assertEqual(read(v, "Hold.md"),
                          "---\ntype: document\ndoc_type: map\n"
-                         'map_of: "[[Hold]]"\n---\n\n')
+                         # the place shares the map's stem: the link keeps its folder
+                         'map_of: "[[Places/Hold]]"\n---\n\n')
 
     def test_map_of_from_alias_and_gm_suffix(self):
         v = maps_vault(self)
@@ -1211,6 +1253,21 @@ class LocationRootTests(MapsRunMixin, unittest.TestCase):
         self.assertIsNone(item.apply)
         self.assertEqual(read(v, "Port.md"), "---\ntype: location\n---\n\n")
         self.assertIn("2 place", item.lines[0])
+
+    def test_no_overview_holds_the_stamp(self):
+        """PR A review 4: the release gate would never look again past the
+        stamp, so the person row holds it until there is an Overview."""
+        from vaultlib import read_stamp
+        v = maps_vault(self)
+        note(v, "Port.md", "type: location\n")
+        (item,) = mv.find_location_root(v)
+        self.assertTrue(item.holds_stamp)
+        self.run_migrate(v, "apply")
+        self.assertEqual(read_stamp(v), "1.13.7")
+        note(v, "Campaign Overview.md", "type: campaign_overview\n")
+        self.run_migrate(v, "apply")
+        self.assertEqual(read_stamp(v), "1.14.0")
+        self.assertIn('parent_location: "[[Campaign Overview]]"', read(v, "Port.md"))
 
     def test_overview_picked_as_vaultlib_picks_it(self):
         v = maps_vault(self)

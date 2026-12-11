@@ -24,7 +24,7 @@ from schema_rules import system_id as _system_id
 from schema_rules import TEMPLATE_NAMES, nameless
 from template_compare import compare, summary
 from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ask_publish_tool,
-                         publish_list_sets, shared_threads_tool_too_old,
+                         publish_list_sets,
                          unparseable_files, wrapup_filename_findings)
 from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnreadable, campaign_overview,
                       delete_key, effectively_empty, opens_a_block, entity_type, extract_frontmatter, is_active_pc, out_of_play,
@@ -36,7 +36,8 @@ from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnread
                       vault_files, vault_layout,
                       wrapup_filename)
 from vaultlib import (ARCHIVE_DIR, LINK_RE, agent_files, inside_spans, is_record_copy,
-                      link_aliases, link_lines, link_name, normalize)
+                      alias_split, link_aliases, link_lines, normalize,
+                      yaml_scalar)
 
 SHARED = Path(__file__).resolve().parent.parent
 TEMPLATES = SHARED / "templates"
@@ -1456,6 +1457,36 @@ def _maps(vault: Path) -> tuple[list[_Note], dict[str, str | None]]:
     return maps, partner
 
 
+def _resolve(raw: str, notes: list[_Note]) -> list[_Note]:
+    """The notes a wikilink body may open, as the vault resolves links: a
+    path-style link by the note whose path ends with it, a bare one by
+    file name, else by `name:` or alias. Several answers leave it
+    ambiguous: the caller treats that as no answer."""
+    target = re.split(r"[#^]", alias_split(raw), maxsplit=1)[0]
+    target = target.strip().rstrip("/").removesuffix(".md")
+    if not target:
+        return []
+    want = normalize(target)
+    if "/" in target:
+        return [n for n in notes if normalize(n.rel.removesuffix(".md"))
+                == want or normalize(n.rel.removesuffix(".md")).endswith(
+                    "/" + want)]
+    by_stem = [n for n in notes if normalize(n.stem) == want]
+    return by_stem or [n for n in notes if want in n.names()]
+
+
+def _link_for(note: _Note, notes: list[_Note]) -> str:
+    """The shortest link that opens `note` alone, quoted for YAML: its
+    file name when no other note shares it, else the fewest trailing
+    folders that make it unique (the full path at most)."""
+    parts = note.rel.removesuffix(".md").split("/")
+    for i in range(len(parts) - 1, -1, -1):
+        body = "/".join(parts[i:])
+        if _resolve(body, notes) == [note]:
+            return yaml_scalar(f"[[{body}]]")
+    return yaml_scalar(f"[[{'/'.join(parts)}]]")
+
+
 def _set_lines(vault: Path, wanted: dict[str, list[tuple[str, str]]]
                ) -> list[str]:
     done = []
@@ -1474,13 +1505,14 @@ def _set_lines(vault: Path, wanted: dict[str, list[tuple[str, str]]]
 def _plan_map_player_version(vault: Path) -> dict[str, list[tuple[str, str]]]:
     maps, partner = _maps(vault)
     byrel = {m.rel: m for m in maps}
+    notes = _notes(vault)
     plan: dict[str, list[tuple[str, str]]] = {}
     for note in maps:
         fields: list[tuple[str, str]] = []
         has_pv = not effectively_empty(note.fm.get("player_version"))
         pair = partner.get(note.rel)
         if pair and not has_pv:
-            fields.append(("player_version", f'"[[{byrel[pair].stem}]]"'))
+            fields.append(("player_version", _link_for(byrel[pair], notes)))
             has_pv = True
         gm_half = has_pv or note.rel in partner
         if gm_half and effectively_empty(note.fm.get("keeper_overlay")):
@@ -1515,15 +1547,16 @@ def _plan_map_of(vault: Path) -> dict[str, list[tuple[str, str]]]:
         if (not effectively_empty(note.fm.get("player_version"))
                 or partner.get(note.rel)):
             continue        # a GM half never gets map_of
-        names = note.names()
+        # a link counts when it opens this map alone, read as the vault
+        # reads it (a folder in the link is kept; an ambiguous one is none)
         linking = [p for p in places if any(
-            normalize(link_name(m.group(1))) in names
+            _resolve(m.group(1), notes) == [note]
             for m in LINK_RE.finditer(p.text))]
         if not linking:
             base = normalize(GM_SUFFIX_RE.sub("", note.name))
             linking = [p for p in places if base in p.names()]
         if len(linking) == 1:
-            plan[note.rel] = [("map_of", f'"[[{linking[0].stem}]]"')]
+            plan[note.rel] = [("map_of", _link_for(linking[0], notes))]
     return plan
 
 
@@ -1558,8 +1591,10 @@ def find_location_root(vault: Path) -> list[Item]:
                      [f"{bare[0].rel}\t{len(bare)} place note(s) have no "
                       f"parent_location and the vault has no Campaign "
                       f"Overview note to root them at: make one (type: "
-                      f"campaign_overview), then run the update again"])]
-    link = f'"[[{posixpath.basename(top).removesuffix(".md")}]]"'
+                      f"campaign_overview), then run the update again"],
+                     # past the stamp the release gate would never look again
+                     holds_stamp=True)]
+    link = _link_for(next(n for n in notes if n.rel == top), notes)
 
     def apply(_value: str | None) -> list[str]:
         again = [n.rel for n in _notes(vault)
