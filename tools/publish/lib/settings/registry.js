@@ -480,8 +480,8 @@ const REGISTRY = [
     guards: true, legacyKind: 'list', legacyMerge: 'union', group: 'published',
     does: 'Fields in the block at the top of a note (between its `---` lines) that are never shown',
     left_out: '`secrets`, `current_plan`, `plan_progress`, `gm_notes`, `prep_notes`, `reliability`, `voice`',
-    // Entries put in the default after vaults began owning their lists: the update offers each to a list the
-    // vault owns (migrate_site.find_hide_additions), since a list the GM owns replaces the default.
+    // Entries put in the default after vaults began owning their lists. A list the GM owns replaces the
+    // default, so an entry added later reaches that vault only if it adds it itself.
     added: [{ entry: 'voice', since: '1.11.2', why: FIELD_WHYS.voice }],
     whys: FIELD_WHYS,
   },
