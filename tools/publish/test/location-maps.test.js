@@ -107,6 +107,10 @@ test('the Overview page lists the world map and the top places, and none of its 
   assert.match(ov.html, /<h2>Places Within<\/h2>/);
   assert.match(ov.html, /<h4>Harbour<\/h4>/);
   assert.ok(!/<h4>Inn<\/h4>/.test(ov.html), 'a place under another place hangs from it, not from the Overview');
+  // the zones add no field of the Overview's own: its `current_arc` is in no zone
+  const zones = ov.html.slice(ov.html.indexOf('<div class="place-maps">'));
+  assert.ok(zones.length < ov.html.length, 'the Maps zone is on the page');
+  assert.doesNotMatch(zones, /THE-HIDDEN-ARC/);
 });
 
 test('a map page is titled by its name:, and title: still wins', () => {

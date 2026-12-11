@@ -13,7 +13,14 @@ const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
 
 const map = (fm) => `---\ntype: document\ndoc_type: map\n${fm}---\n\nA map.\n`;
-const PAGE_TEXT = (who) => `<!doctype html><title>${who}</title><script>parent.postMessage('ran:${who}', '*');</script><p>${who}</p>`;
+// The page says it ran, then what it could reach: a sandbox without allow-same-origin gives it an opaque origin, so
+// the parent's document, its storage and its cookies are closed to it (a file:// page outside a sandbox may use storage).
+const PROBE = `const r = [];
+for (const [k, f] of [['parent', () => parent.document.title], ['storage', () => localStorage.getItem('x')], ['cookie', () => document.cookie]]) {
+  try { f(); r.push(k + ':open'); } catch (e) { r.push(k + ':closed'); }
+}
+parent.postMessage('reach:' + r.join(','), '*');`;
+const PAGE_TEXT = (who) => `<!doctype html><title>${who}</title><script>parent.postMessage('ran:${who}', '*');${PROBE}</script><p>${who}</p>`;
 const VAULT = {
   'Locations/Inn.md': '---\ntype: location\n---\n\nAn inn.\n',
   'Locations/Harbour.md': '---\ntype: location\n---\n\nA harbour.\n',
@@ -112,7 +119,9 @@ describe('Maps open full screen in a browser', { skip: browserSkip() }, () => {
         assert.equal(f.sandbox, 'allow-scripts');
         assert.match(f.src, /star-player\.html$/, 'the player half\'s page opens first');
         assert.equal(f.img, false);
-        await page.waitFor(`window.__said.includes('ran:player')`, 5000);
+        await page.waitFor(`window.__said.includes('ran:player') && window.__said.some((m) => m.startsWith('reach:'))`, 5000);
+        // at run time, not only by its attribute: the frame's page reaches none of the site's document, storage or cookies
+        assert.equal(await page.evaluate(`window.__said.find((m) => m.startsWith('reach:'))`), 'reach:parent:closed,storage:closed,cookie:closed');
         const toggles = await page.evaluate(`document.querySelectorAll('.lightbox-gm-toggle').length`);
         if (name === 'player') assert.equal(toggles, 0, 'no toggle on the player site');
         else {
