@@ -246,8 +246,11 @@ describe('a map page named by a vault path', () => {
   });
 
   it('a path that climbs out of the vault is refused', async () => {
-    const vault = vaultWith(null);
-    fs.writeFileSync(path.join(path.dirname(vault), 'outside.html'), '<!doctype html><body data-map="outside">x</body>');
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-map-out-'));
+    made.push(parent);
+    const vault = path.join(parent, 'vault');
+    fs.renameSync(vaultWith(null), vault);
+    fs.writeFileSync(path.join(parent, 'outside.html'), '<!doctype html><body data-map="outside">x</body>');
     named(vault, '../outside.html', `${DIR}/gm-map.html`);
     const run = await start(vault);
     assert.strictEqual((await req(run.port, 'GET', pageUrl(NOTE, 'player'))).status, 404);
