@@ -376,6 +376,20 @@ describe('Show the players: the players\' route and the mapUp action', () => {
     for (const v of [a, b]) assert.doesNotMatch(JSON.stringify(v), /Star Map|Other Map|\.html/);
   });
 
+  it('a shown note that changes its page changes the view\'s key', async () => {
+    const vault = vaultWith(BOTH);
+    fs.writeFileSync(path.join(vault, '_attachments', 'other.html'), '<!doctype html><body data-map="other">OTHER</body>');
+    const run = await startDown(vault);
+    await send(run, [{ type: 'mapUp', up: true, note: PLAYER_NOTE }]);
+    const a = (await req(run.port, 'GET', '/api/players/view')).json;
+    const note = path.join(vault, PLAYER_NOTE);
+    fs.writeFileSync(note, fs.readFileSync(note, 'utf8').replace('portrait: star-map.html', 'portrait: other.html'));
+    await req(run.port, 'GET', '/api/model');
+    const b = (await req(run.port, 'GET', '/api/players/view')).json;
+    assert.match((await req(run.port, 'GET', '/players/map')).text, /OTHER/);
+    assert.ok(a.mapKey && b.mapKey && a.mapKey !== b.mapKey, 'the key stayed');
+  });
+
   it('the players\' view says map only while it is up and the vault names one', async () => {
     const run = await start(vaultWith(BOTH));
     assert.strictEqual((await req(run.port, 'GET', '/api/players/view')).json.map, undefined);

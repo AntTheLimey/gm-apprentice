@@ -865,7 +865,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       const gmPages = [...((model && model.gmMapPages) || [])];
       for (const x of mapEntries()) gmPages.push(x.page && x.page.gm, !x.player && x.page ? x.page.player : null);
       if (gmPages.filter(Boolean).some((g) => mapFileOf(vaultRoot, g, fs) === real)) return null;
-      const key = crypto.createHash('sha256').update(`${serverId}\nmap\n${e.note}`).digest('hex').slice(0, 12);
+      const key = crypto.createHash('sha256').update(`${serverId}\nmap\n${e.note}\n${e.shown.page}`).digest('hex').slice(0, 12);
       return { note: e.note, key, players: e.shown.page, gm: (e.page && e.page.gm) || null };
     } catch { return null; }
   }
