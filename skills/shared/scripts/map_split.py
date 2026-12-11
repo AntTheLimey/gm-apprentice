@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""File the map pictures found inside notes as maps of their place.
+
+    map_split.py VAULT [NOTE ...] [--write]
+
+Reads every note that is not itself a map (or only the NOTEs given) for
+embedded pictures (`![[harbour-plan.png]]`) that look like map plates, and
+files each as a map Document, as `gma map-new` does: `<Name>.md` for the
+players, `<Name> (GM).md` for the GM's, both `canon_status: DRAFT`. The
+picture stays where it is. A plate looks like a map when two or more of
+these hold (`plate_reasons`): its file name or alt text says map, plan,
+chart, deck, floor, layout or plate; it sits under a heading that does;
+it is at least 1200 px on its long side; a twin picture with a GM or
+Keeper marker in its name exists beside it.
+
+A plate is the GM's when it sits in a gm-only block or a hidden section
+(`## GM Notes`) or its name has a GM or Keeper marker; when that cannot be
+told, it is taken as the GM's. A GM plate and a players' one whose names
+match without the marker are filed as a pair (`player_version`,
+`keeper_overlay: false`).
+
+`map_of` is the note the plate was found in when that is a Location, and
+the embed line is then taken out of the Location (the place page lists its
+maps). A picture embedded in two or more notes, or in a note that is not a
+Location, is filed once with a blank `map_of` and a WARNING row, for the
+GM (campaign-qa reports a blank `map_of` too).
+
+Rows: WOULD-CREATE / WOULD-REMOVE / WARNING (CREATED / REMOVED when
+written). It previews unless --write is given. Exit 2 on a refusal.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import posixpath
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import vault_write as vw  # noqa: E402
+import vaultlib as vl  # noqa: E402
+from map_new import _note, image_size  # noqa: E402
+from migrate_vault import (_FILE_NAME_BAD_RE, _documents_folder,  # noqa: E402
+                           _is_map, _link_for, _notes)
+
+PLATE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
+EMBED_RE = re.compile(r"!\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]*))?\]\]")
+MD_EMBED_RE = re.compile(r"!\[([^\]\n]*)\]\(([^)\n]+)\)")
+MAP_WORD_RE = re.compile(r"(?<![a-z])(?:map|plan|chart|deck|floor|layout|plate)",
+                         re.I)
+GM_MARK_RE = re.compile(r"[\s_\-.]*[(\[]?\b(?:gm|keeper)\b[)\]]?[\s_\-.]*",
+                        re.I)
+BIG_SIDE = 1200
+NEEDED = 2
+
+# The recogniser, as data: (reason, test). A test takes the plate's facts.
+# Tuning it (Task D4) is a change to this table and NEEDED.
+RULES: list[tuple[str, str]] = [
+    ("name", "file or alt text says map, plan, chart, deck, floor, layout "
+             "or plate"),
+    ("heading", "under a heading that says so"),
+    ("size", f"at least {BIG_SIDE} px on its long side"),
+    ("twin", "a twin picture with a GM or Keeper marker exists"),
+]
+
+
+@dataclass
+class Plate:
+    note_rel: str
+    embed_text: str
+    image_rel: str
+    keeper: bool
+    score_reasons: list[str] = field(default_factory=list)
+    lineno: int = 0
+    whole_line: bool = False
+
+
+def has_gm_mark(stem: str) -> bool:
+    return bool(re.search(r"(?<![a-z])(?:gm|keeper)(?![a-z])", stem, re.I))
+
+
+def base_stem(stem: str) -> str:
+    """A picture's name without its GM or Keeper marker, folded."""
+    return " ".join(re.split(r"[\s_\-]+", GM_MARK_RE.sub(" ", stem))
+                    ).strip().casefold()
+
+
+def plate_reasons(name: str, alt: str, heading: str,
+                  size: tuple[int, int] | None, twin: bool) -> list[str]:
+    """Which RULES a picture meets, by reason name."""
+    facts = {
+        "name": bool(MAP_WORD_RE.search(name) or MAP_WORD_RE.search(alt)),
+        "heading": bool(MAP_WORD_RE.search(heading)),
+        "size": size is not None and max(size) >= BIG_SIDE,
+        "twin": twin,
+    }
+    return [reason for reason, _why in RULES if facts[reason]]
+
+
+def _pictures(vault: Path) -> dict[str, list[str]]:
+    """Every picture in the vault, by folded file name."""
+    found: dict[str, list[str]] = {}
+    for top, dirs, files in os.walk(vault):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for n in files:
+            if Path(n).suffix.lower() in PLATE_EXTS:
+                rel = (Path(top) / n).relative_to(vault).as_posix()
+                found.setdefault(n.casefold(), []).append(rel)
+    return found
+
+
+def _resolve(target: str, note_rel: str, pics: dict[str, list[str]],
+             vault: Path) -> str | None:
+    """The picture an embed means, as Obsidian reads it: a path, else the
+    file of that name beside the note, else the shortest path."""
+    target = target.strip().replace("%20", " ")
+    if "/" in target:
+        rel = posixpath.normpath(target.lstrip("/"))
+        if (vault / rel).is_file():
+            return rel
+        near = posixpath.normpath(posixpath.join(
+            posixpath.dirname(note_rel), target))
+        return near if (vault / near).is_file() else None
+    hits = pics.get(target.casefold(), [])
+    if not hits:
+        return None
+    folder = posixpath.dirname(note_rel)
+    beside = [h for h in hits if posixpath.dirname(h) == folder]
+    return sorted(beside or hits, key=lambda r: (r.count("/"), len(r), r))[0]
+
+
+def _hidden_lines(text: str, sections: list[str] | None
+                  ) -> dict[int, bool] | None:
+    """Line number -> whether the players see that line; None when it
+    cannot be told (the caller then takes every plate as the GM's)."""
+    if sections is None:
+        return None
+    try:
+        states, _problems = vl.scan_body(text, sections)
+    except vl.PublishToolUnavailable:
+        return None
+    return {s.lineno: s.published for s in states}
+
+
+def find_plates(vault: Path, notes: list[str] | None = None) -> list[Plate]:
+    """Every map plate embedded in a note that is not a map."""
+    pics = _pictures(vault)
+    sections = vl.hidden_sections(vault)
+    plates: list[Plate] = []
+    for note in _notes(vault):
+        if _is_map(note) or (notes is not None and note.rel not in notes):
+            continue
+        seen = None
+        heading = ""
+        fence: str | None = None
+        for lineno, line in vl.iter_body_lines(note.text):
+            fence, is_fence = vl.fence_step(line, fence)
+            if fence is not None or is_fence:
+                continue
+            hm = vl.HEADING_RE.match(line)
+            if hm:
+                heading = hm.group(2)
+                continue
+            found = [(m.group(0), m.group(1), m.group(2) or "")
+                     for m in EMBED_RE.finditer(line)]
+            found += [(m.group(0), m.group(2).strip().strip("<>"),
+                       m.group(1)) for m in MD_EMBED_RE.finditer(line)
+                      if "://" not in m.group(2)]
+            for embed, target, alt in found:
+                if Path(target.strip()).suffix.lower() not in PLATE_EXTS:
+                    continue
+                rel = _resolve(target, note.rel, pics, vault)
+                if rel is None:
+                    continue
+                stem = Path(rel).stem
+                base = base_stem(stem)
+                twin = any(
+                    has_gm_mark(Path(r).stem) != has_gm_mark(stem)
+                    and base_stem(Path(r).stem) == base
+                    for rs in pics.values() for r in rs if r != rel)
+                reasons = plate_reasons(stem, alt, heading,
+                                        image_size(vault / rel), twin)
+                if len(reasons) < NEEDED:
+                    continue
+                if seen is None:
+                    seen = _hidden_lines(note.text, sections)
+                shown = seen.get(lineno) if seen is not None else None
+                keeper = has_gm_mark(stem) or shown is not True
+                plates.append(Plate(note.rel, embed, rel, keeper, reasons,
+                                    lineno, line.strip() == embed))
+    return plates
+
+
+def _name(stem: str, taken: set[str]) -> str:
+    base = _FILE_NAME_BAD_RE.sub(" ", " ".join(
+        re.split(r"[\s_\-]+", GM_MARK_RE.sub(" ", stem)))).strip() or "Map"
+    base = base[:1].upper() + base[1:]
+    name, n = base, 2
+    while {name.casefold(), f"{name} (GM)".casefold()} & taken:
+        name, n = f"{base} {n}", n + 1
+    taken |= {name.casefold(), f"{name} (GM)".casefold()}
+    return name
+
+
+def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
+    """The map notes the plates make and the embeds taken out, to apply."""
+    batch = vw.Batch(vault)
+    wanted = None if notes == "all" else [batch.resolve(n) for n in notes]
+    plates = find_plates(vault, wanted)
+    all_notes = _notes(vault)
+    by_rel = {n.rel: n for n in all_notes}
+    taken = {n.stem.casefold() for n in all_notes}
+    folder = _documents_folder(all_notes)
+
+    # One Document per picture, whichever notes embed it.
+    by_image: dict[str, list[Plate]] = {}
+    for p in plates:
+        by_image.setdefault(p.image_rel, []).append(p)
+
+    def place_of(image: str) -> str:
+        sources = sorted({p.note_rel for p in by_image[image]})
+        if len(sources) > 1:
+            batch.row("WARNING", image, "", "embedded in " + ", ".join(
+                sources) + ": filed with a blank map_of; set it by hand")
+            return ""
+        note = by_rel[sources[0]]
+        if vl.entity_type(note.fm) != "location":
+            batch.row("WARNING", image, "", f"found in {note.rel}, not a "
+                      f"Location: filed with a blank map_of; set it by hand")
+            return ""
+        return _link_for(note, all_notes)
+
+    keeper = {i: any(p.keeper for p in ps) for i, ps in by_image.items()}
+    players = [i for i in by_image if not keeper[i]]
+    gms = [i for i in by_image if keeper[i]]
+
+    def key(i: str) -> str:
+        return base_stem(Path(i).stem)
+    pairs: list[tuple[str | None, str | None]] = []
+    used: set[str] = set()
+    for g in gms:
+        match = [p for p in players if key(p) == key(g)]
+        rivals = [o for o in gms if key(o) == key(g)]
+        if len(match) == 1 and len(rivals) == 1 and match[0] not in used:
+            used.add(match[0])
+            pairs.append((match[0], g))
+        else:
+            pairs.append((None, g))
+    pairs += [(p, None) for p in players if p not in used]
+
+    removable: dict[str, list[Plate]] = {}
+    for player, gm in sorted(pairs, key=lambda t: t[0] or t[1] or ""):
+        first = player or gm
+        assert first is not None
+        name = _name(Path(first).stem, taken)
+        links = {i: place_of(i) for i in (player, gm) if i}
+        places = set(links.values())
+        map_of = places.pop() if len(places) == 1 else ""
+        if len(links) == 2 and not map_of and all(links.values()):
+            batch.row("WARNING", first, "", "its GM and players' pictures "
+                      "are in different places: blank map_of")
+        for i, link in links.items():
+            if link and link == map_of:
+                for p in by_image[i]:
+                    removable.setdefault(p.note_rel, []).append(p)
+        of = map_of or '""'
+        if player:
+            rel = f"{folder}{name}.md"
+            batch.create(rel, _note([
+                ("name", vl.yaml_scalar(name)), ("type", "document"),
+                ("canon_status", "DRAFT"), ("doc_type", "map"),
+                ("map_of", of), ("portrait", vl.yaml_scalar(player))]))
+            batch.row("WOULD-CREATE", rel, "", f"map note ({player})")
+        if gm:
+            fields = [("name", vl.yaml_scalar(f"{name} (GM)")),
+                      ("type", "document"), ("canon_status", "DRAFT"),
+                      ("doc_type", "map")]
+            if player:
+                fields.append(("player_version",
+                               vl.yaml_scalar(f"[[{name}]]")))
+            fields += [("keeper_overlay", "false"), ("map_of", of),
+                       ("portrait", vl.yaml_scalar(gm))]
+            rel = f"{folder}{name} (GM).md"
+            batch.create(rel, _note(fields))
+            batch.row("WOULD-CREATE", rel, "", f"GM map note ({gm})")
+
+    for note_rel, ps in sorted(removable.items()):
+        text = batch.read(note_rel)
+        lines = text.splitlines(keepends=True)
+        drop = set()
+        for p in ps:
+            if p.whole_line and lines[p.lineno - 1].strip() == p.embed_text:
+                drop.add(p.lineno - 1)
+                batch.row("WOULD-REMOVE", note_rel, f"line {p.lineno}",
+                          p.embed_text)
+            else:
+                batch.row("WARNING", note_rel, f"line {p.lineno}",
+                          f"{p.embed_text} shares its line with other "
+                          f"text: left in place")
+        if drop:
+            batch.put(note_rel, "".join(
+                ln for i, ln in enumerate(lines) if i not in drop))
+    return batch
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="gma map-split",
+                                 description=__doc__.split("\n\n")[0])
+    ap.add_argument("vault", type=Path, help="the vault folder")
+    ap.add_argument("notes", nargs="*", metavar="NOTE",
+                    help="only these notes, by vault path (default: all)")
+    ap.add_argument("--write", action="store_true",
+                    help="write the map notes and take the embeds out "
+                         "(default: preview)")
+    ap.epilog = 'Example: gma map-split "<vault>" --write'
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    vl.utf8_output()
+    args = build_parser().parse_args(argv)
+    if not args.vault.is_dir():
+        print(f"error: not a directory: {args.vault}", file=sys.stderr)
+        return 2
+    try:
+        batch = split(args.vault, args.notes or "all")
+        if args.write:
+            vw.apply(batch)
+    except (vw.WriteError, OSError) as e:
+        print(f"ERROR\t{e}")
+        print("# nothing written")
+        return 2
+    out = vw.emit(batch, args.write)
+    if args.write:
+        out = re.sub(r"(?m)^WOULD-REMOVE\t", "REMOVED\t", out)
+    sys.stdout.write(out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,27 @@
+# gma map-split
+
+Use it when a vault keeps its map pictures inside place or reference notes. It finds the embedded pictures that look like maps and files each as a map Document of its place, the way `gma map-new` does. Preview first and show the GM the rows; `--write` writes the notes.
+
+- A picture counts as a map when two or more hold: its name or alt text says map, plan, chart, deck, floor, layout or plate; a heading above it does; it is at least 1200 px on its long side; a GM or Keeper twin of it exists.
+- A picture in a gm-only block, a hidden section such as `## GM Notes`, or with GM or Keeper in its name becomes a GM map. When that cannot be told, it is taken as the GM's.
+- A GM picture and a players' one with the same name apart from the marker become a pair.
+- A picture found in a Location is a map of that Location, and its embed line comes out of the Location: the place page lists its maps.
+- A picture in two notes, or in a note that is not a Location, is filed once with a blank `map_of` and a WARNING row; set it by hand.
+
+The pictures stay where they are. The notes are `canon_status: DRAFT`.
+
+<!-- BEGIN GENERATED: gma map-split -->
+File map pictures found inside notes as maps of their place.
+
+```text
+gma map-split <vault> [<NOTE> ...] [options]
+```
+
+| Argument | Value | Help |
+|---|---|---|
+| `<vault>` |  | the vault folder |
+| `<NOTE>` |  | only these notes, by vault path (default: all) |
+| `--write` |  | write the map notes and take the embeds out (default: preview) |
+
+Example: `gma map-split "<vault>" --write`
+<!-- END GENERATED -->
