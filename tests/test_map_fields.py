@@ -31,7 +31,7 @@ def validate(extra: str) -> tuple[int, str]:
 class MapFieldTests(unittest.TestCase):
     def test_keeper_overlay_values(self):
         self.assertIn("keeper_overlay", validate("keeper_overlay: maybe\n")[1])
-        for value in ("true", "false"):
+        for value in ("true", "false", "True", "FALSE"):
             code, out = validate(f"keeper_overlay: {value}\n")
             self.assertEqual(code, 0, out)
             self.assertIn("Validated 1 files", out)

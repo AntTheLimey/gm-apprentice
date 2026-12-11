@@ -164,6 +164,9 @@ VALUE_ALIASES: dict[str, dict[str, dict[str, str]]] = {
     "scene": {"status": {"ready": "planned", "modified": "played",
                          "cut": "dropped", "skipped": "dropped"}},
     "chapter": {"status": dict(_ontology()["chapter_status"]["aliases"])},
+    # YAML's own spellings of a boolean, as the publisher reads them
+    "document": {"keeper_overlay": {"True": "true", "TRUE": "true",
+                                    "False": "false", "FALSE": "false"}},
 }
 # A checked field that also takes the words of a site setting (compared
 # trimmed and lower-cased, as the publish tool does): a word the GM added
