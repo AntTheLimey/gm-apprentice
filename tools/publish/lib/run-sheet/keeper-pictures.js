@@ -58,7 +58,7 @@ const isMap = (fm) => lc(fm.doc_type) === 'map';
 const keeperNote = (fm, p = '') => {
   const f = fm || {};
   return isWithheld(f) || lc(f.type) === 'reference' || GM_PAPERS.test(lc(f.type))
-    || (isMap(f) && (Boolean(f.player_version) || GM_SUFFIX.test(stemOf(p))));
+    || (isMap(f) && (Boolean(f.player_version) || f.keeper_overlay === true || GM_SUFFIX.test(stemOf(p))));
 };
 
 // The one place that decides whether a picture is the Keeper's by where it is embedded: only in Keeper notes.

@@ -42,7 +42,7 @@ const { pathProblem } = require('../props/files');
 const { buildConnections } = require('../connections');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads } = require('../shared-threads');
 const { sitePathOf } = require('../templates/four-oh-four');
-const { keeperPictures } = require('../keeper-pictures');
+const { keeperPictures, GM_SUFFIX } = require('../keeper-pictures');
 const { addressKey: addressKeyOf } = require('../props/address');
 const { normalizeEntry, resolveBanner, bannerAttachment, oneBanner } = require('../banners');
 const { DIR_LABELS } = require('../templates/base');
@@ -524,9 +524,18 @@ function collectHidden({ configPath, outputDir = null }) {
     const frontmatter = note.frontmatter || {};
     keeperNotes.push({ rel, frontmatter, markdown: isMapFm(frontmatter) ? String(note.body || '') : '' });
   }
+  // A GM map from before 1.14.0 (named `X (GM)`, with neither `player_version` nor a `keeper_overlay` key) refuses the
+  // build: only `player_version` pairs a map now, and the update writes it. This is how a vault not yet updated fails
+  // closed (the update gives every `(GM)` map a `keeper_overlay`); it pairs nothing.
+  const legacy = keeperNotes.filter((n) => isMapFm(n.frontmatter) && GM_SUFFIX.test(n.rel.split('/').pop().replace(/\.md$/i, ''))
+    && !n.frontmatter.player_version && !Object.prototype.hasOwnProperty.call(n.frontmatter, 'keeper_overlay'));
+  if (legacy.length) {
+    throw new Error(legacy.map((n) => `${n.rel} looks like a GM map from before 1.14.0; run the update (\`gma migrate\`) before building`).join('\n'));
+  }
   const keeper = keeperPictures({
     notes: keeperNotes, shown: (rel) => shownRels.has(rel), rules: { excludeSections, excludeCallouts, excludeFields, fieldOverrides },
   });
+  for (const w of keeper.warnings) warnings.push(`Leak check: ${w}.`);
   // The banners the player site shows, at their source (a banner's picture may be pasted in as SVG, or re-encoded under
   // images/banners/, so its address says nothing): each published page's `banner:` (and its link), the default page
   // banner, each section's banner (its setting or its folder's _banner file) and the landing banner. Each is

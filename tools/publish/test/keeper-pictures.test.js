@@ -38,14 +38,45 @@ describe('keeperPictures', () => {
     assert.deepEqual(k.pictures, ['compound.svg']);
   });
 
-  it('a map named "X (GM)" beside "X" is a Keeper map, by name alone', () => {
+  it('a map named "X (GM)" beside "X" pairs by its player_version', () => {
     const notes = [
       note('Maps/Harbour.md', MAP(), '![[harbour.png]]\n'),
-      note('Maps/Harbour (GM).md', MAP(), '![[harbour-marked.png]]\n'),
+      note('Maps/Harbour (GM).md', MAP({ player_version: '[[Harbour]]', keeper_overlay: false }), '![[harbour-marked.png]]\n'),
     ];
     const k = keeperPictures({ notes, shown: () => true });
     assert.deepEqual(k.pictures, ['harbour-marked.png']);
     assert.match(k.why('harbour-marked.png').reason, /its player map is Maps\/Harbour\.md/);
+  });
+
+  it('a name pair alone no longer pairs, but the "(GM)" map stays the Keeper\'s even when published', () => {
+    const notes = [
+      note('Maps/Hold.md', MAP(), '![[hold.png]]\n'),
+      note('Maps/Hold (GM).md', MAP({ keeper_overlay: false }), '![[hold-marked.png]]\n'),
+    ];
+    const k = keeperPictures({ notes, shown: () => true });
+    assert.deepEqual(k.pictures, ['hold-marked.png']);
+    assert.equal(k.why('hold-marked.png').kind, 'gm-only');
+    assert.equal(k.why('hold-marked.png').twin, null);
+  });
+
+  it('an overlay (keeper_overlay: true) is a Keeper map: its pictures are the Keeper\'s, paired or published', () => {
+    const notes = [
+      note('Maps/Keep.md', MAP(), '![[keep.png]]\n'),
+      note('Maps/Keep Overlay.md', MAP({ keeper_overlay: true, player_version: '[[Keep]]', portrait: 'keep-traps.png' }), '![[keep-traps-2.png]]\n'),
+    ];
+    const k = keeperPictures({ notes, shown: () => true });
+    assert.deepEqual(k.pictures, ['keep-traps-2.png', 'keep-traps.png']);
+    assert.equal(k.why('keep-traps.png').kind, 'pair');
+    assert.deepEqual(k.warnings, []);
+  });
+
+  it('an overlay with no player map warns, and stays the Keeper\'s', () => {
+    const notes = [note('Maps/Lone Overlay.md', MAP({ keeper_overlay: true, portrait: 'lone.png' }), '')];
+    const k = keeperPictures({ notes, shown: () => true });
+    assert.deepEqual(k.pictures, ['lone.png']);
+    assert.equal(k.why('lone.png').kind, 'overlay');
+    assert.equal(k.warnings.length, 1);
+    assert.match(k.warnings[0], /Maps\/Lone Overlay\.md is a Keeper overlay \(keeper_overlay: true\) with no player map/);
   });
 
   it('a map the site does not publish, with no twin, is a Keeper map', () => {
@@ -232,16 +263,15 @@ describe('playerMapOf', () => {
     versionTarget: (g) => versions[g] || '',
     resolve: (t) => (maps.has(t) ? t : null),
     isMap: (n) => n === 'Map_A' || n === 'Map_A (GM)',
-    stemOf: (n) => n,
   });
   it('its player_version when that names another map', () => {
     assert.equal(playerMapOf('Map_A (GM)', deps({ 'Map_A (GM)': 'Map_A' })), 'Map_A');
   });
-  it('else the X (GM) name pair', () => {
-    assert.equal(playerMapOf('Map_A (GM)', deps({})), 'Map_A');
+  it('a name pair alone no longer pairs', () => {
+    assert.equal(playerMapOf('Map_A (GM)', deps({})), null);
   });
-  it('a player_version naming itself or no map falls back to the name, else none', () => {
-    assert.equal(playerMapOf('Map_A (GM)', deps({ 'Map_A (GM)': 'Map_A (GM)' })), 'Map_A');
+  it('a player_version naming itself or no map is no pair', () => {
+    assert.equal(playerMapOf('Map_A (GM)', deps({ 'Map_A (GM)': 'Map_A (GM)' })), null);
     assert.equal(playerMapOf('Map_A', deps({ Map_A: 'Plain' })), null);
   });
 
