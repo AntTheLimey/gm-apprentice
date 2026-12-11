@@ -144,7 +144,78 @@ describe('leak gate: Keeper pictures (#996)', () => {
     '_attachments/locations/harbour.png': Buffer.from('harbour'),
     '_attachments/locations/harbour-marked.png': Buffer.from('harbour, marked'),
     'Documents/Maps/Harbour.md': '---\ntype: document\ndoc_type: map\n---\n\n![[harbour.png]]\n',
-    'Documents/Maps/Harbour (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[harbour-marked.png]]\n',
+    'Documents/Maps/Harbour (GM).md': '---\ntype: document\ndoc_type: map\nplayer_version: "[[Harbour]]"\nkeeper_overlay: false\n---\n\n![[harbour-marked.png]]\n',
+  })));
+
+  it('a legacy GM map (named "(GM)", no player_version, no keeper_overlay) refuses the build', () => within((s) => {
+    assert.throws(() => gate(s), /Documents\/Maps\/Harbour \(GM\)\.md looks like a GM map from before 1\.14\.0; run the update \(`gma migrate`\) before building/);
+  }, vault(PLACE('![[compound-plan-player.svg]]'), {
+    'Documents/Maps/Harbour.md': '---\ntype: document\ndoc_type: map\n---\n\nThe harbour.\n',
+    'Documents/Maps/Harbour (GM).md': '---\ntype: document\ndoc_type: map\n---\n\nThe harbour, marked.\n',
+  })));
+
+  it('an archived legacy GM map refuses the build with a by-hand fix, since the update skips that folder', () => within((s) => {
+    assert.throws(() => gate(s), /_archive\/Maps\/Harbour \(GM\)\.md looks like a GM map from before 1\.14\.0, and the update leaves this folder alone: set `keeper_overlay: false` in it by hand/);
+  }, vault(PLACE('![[compound-plan-player.svg]]'), {
+    '_archive/Maps/Harbour (GM).md': '---\ntype: document\ndoc_type: map\n---\n\nThe harbour, marked.\n',
+  })));
+
+  // PR A review 9: the update reads a `name: "X (GM)"` too, so the refusal and the hold do.
+  it('a legacy GM map named "(GM)" by its name: field alone refuses the build', () => within((s) => {
+    assert.throws(() => gate(s), /Documents\/Maps\/Harbour Marked\.md looks like a GM map from before 1\.14\.0/);
+  }, vault(PLACE('![[compound-plan-player.svg]]'), {
+    'Documents/Maps/Harbour Marked.md': '---\ntype: document\ndoc_type: map\nname: "Harbour (GM)"\n---\n\nThe harbour, marked.\n',
+  })));
+
+  it('a published map named "(GM)" by its name: field holds its pictures', () => within((s) => {
+    const found = gate(s).findings;
+    assert.deepEqual(found.map((f) => [f.page, f.text, f.note]), [
+      ['documents/maps/harbour-marked.html', 'images/locations/harbour-marked.png', 'Documents/Maps/Harbour Marked.md'],
+      ['locations/compound.html', 'images/locations/harbour-marked.png', 'Documents/Maps/Harbour Marked.md'],
+    ]);
+    // no player map is linked, so the fix names none
+    assert.match(found[1].reason, /the map is named "\(GM\)" and has no player map: move the embed into GM Notes or a gm-only block/);
+    assert.doesNotMatch(found[1].reason, /player map's picture/);
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[harbour-marked.png]]'), {
+    '_attachments/locations/harbour-marked.png': Buffer.from('harbour, marked'),
+    'Documents/Maps/Harbour Marked.md': '---\ntype: document\ndoc_type: map\nname: "Harbour (GM)"\nkeeper_overlay: false\n---\n\n![[harbour-marked.png]]\n',
+    '_meta/publish-list.yaml': listFileText({ publishing: ['Documents/Maps/Map_Compound.md', 'Locations/Compound.md', 'Documents/Maps/Harbour Marked.md'], excluded: ['Documents/Maps/Map_Compound_Keeper.md — the Keeper copy'] }),
+  })));
+
+  // PR A review 10: a hand-quoted keeper_overlay reads as a string; a hold reads it as on.
+  it('a published map with keeper_overlay: "true" (quoted) holds its pictures', () => within((s) => {
+    const found = gate(s).findings;
+    assert.deepEqual(found.map((f) => [f.page, f.text]), [['documents/maps/traps.html', 'images/locations/traps.png'], ['locations/compound.html', 'images/locations/traps.png']]);
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[traps.png]]'), {
+    '_attachments/locations/traps.png': Buffer.from('traps'),
+    'Documents/Maps/Traps.md': '---\ntype: document\ndoc_type: map\nkeeper_overlay: "True"\n---\n\n![[traps.png]]\n',
+    '_meta/publish-list.yaml': listFileText({ publishing: ['Documents/Maps/Map_Compound.md', 'Locations/Compound.md', 'Documents/Maps/Traps.md'], excluded: ['Documents/Maps/Map_Compound_Keeper.md — the Keeper copy'] }),
+  })));
+
+  for (const [what, fm] of [['paired', 'player_version: "[[Harbour]]"\nkeeper_overlay: false\n'], ['GM-only', 'keeper_overlay: false\n']]) {
+    it(`a migrated GM map (${what}) builds`, () => within((s) => {
+      assert.deepEqual(gate(s).findings, []);
+    }, vault(PLACE('![[compound-plan-player.svg]]'), {
+      'Documents/Maps/Harbour.md': '---\ntype: document\ndoc_type: map\n---\n\nThe harbour.\n',
+      'Documents/Maps/Harbour (GM).md': `---\ntype: document\ndoc_type: map\n${fm}---\n\nThe harbour, marked.\n`,
+    })));
+  }
+
+  it('an overlay embedded on a published Location page is refused, naming the picture', () => within((s) => {
+    const found = gate(s).findings;
+    assert.deepEqual(found.map((f) => [f.code, f.page, f.text, f.note]), [['KEEPER_PICTURE', 'locations/compound.html', 'images/locations/compound-traps.png', 'Documents/Maps/Compound Traps.md']]);
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[compound-traps.png]]'), {
+    '_attachments/locations/compound-traps.png': Buffer.from('traps'),
+    'Documents/Maps/Compound Traps.md': '---\ntype: document\ndoc_type: map\nkeeper_overlay: true\nplayer_version: "[[Map_Compound]]"\nportrait: "_attachments/locations/compound-traps.png"\n---\n\nTraps.\n',
+  })));
+
+  it('an overlay with no player map warns and stays the Keeper\'s', () => within((s) => {
+    const result = gate(s);
+    assert.deepEqual(result.findings.map((f) => [f.page, f.note]), [['locations/compound.html', 'Documents/Maps/Lone Traps.md']]);
+    assert.ok(result.warnings.some((w) => /Documents\/Maps\/Lone Traps\.md is a Keeper overlay \(keeper_overlay: true\) with no player map/.test(w)), result.warnings.join('\n'));
+  }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[lone-traps.png]]'), {
+    '_attachments/locations/lone-traps.png': Buffer.from('traps'),
+    'Documents/Maps/Lone Traps.md': '---\ntype: document\ndoc_type: map\nkeeper_overlay: true\nportrait: "_attachments/locations/lone-traps.png"\n---\n\nTraps.\n',
   })));
 
   it("a stub player map's sections it does not publish do not let the location show the Keeper plate", () => within((s) => {

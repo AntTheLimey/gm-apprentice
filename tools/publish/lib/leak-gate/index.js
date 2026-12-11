@@ -170,7 +170,8 @@ function keeperFix({ why, page, pageNote, name, campaignImage, portraitOwners = 
       : 'find what puts it on this page (a theme setting, a step after the build) and stop it';
   }
   if (why.kind === 'pair') return `point the embed at the player map's picture (${why.twin}), or move it into GM Notes or a gm-only block`;
-  if (why.kind === 'gm-name') return 'the map is named "(GM)": point the embed at its player map\'s picture (the same name without "(GM)"), or move it into GM Notes or a gm-only block';
+  if (why.kind === 'overlay') return "move the embed into GM Notes or a gm-only block: the map is a Keeper overlay (keeper_overlay: true)";
+  if (why.kind === 'gm-only') return 'the map is named "(GM)" and has no player map: move the embed into GM Notes or a gm-only block';
   if (why.kind === 'version') return "point the embed at the player map's picture, or move it into GM Notes or a gm-only block; the map's player_version names no player map";
   return 'move the embed into GM Notes or a gm-only block, publish the map if the players have it, or accept it';
 }

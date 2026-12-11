@@ -42,7 +42,7 @@ const { pathProblem } = require('../props/files');
 const { buildConnections } = require('../connections');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads } = require('../shared-threads');
 const { sitePathOf } = require('../templates/four-oh-four');
-const { keeperPictures } = require('../keeper-pictures');
+const { keeperPictures, gmNamed } = require('../keeper-pictures');
 const { addressKey: addressKeyOf } = require('../props/address');
 const { normalizeEntry, resolveBanner, bannerAttachment, oneBanner } = require('../banners');
 const { DIR_LABELS } = require('../templates/base');
@@ -524,9 +524,23 @@ function collectHidden({ configPath, outputDir = null }) {
     const frontmatter = note.frontmatter || {};
     keeperNotes.push({ rel, frontmatter, markdown: isMapFm(frontmatter) ? String(note.body || '') : '' });
   }
+  // A GM map from before 1.14.0 (named `X (GM)`, with neither `player_version` nor a `keeper_overlay` key) refuses the
+  // build: only `player_version` pairs a map now, and the update writes it. This is how a vault not yet updated fails
+  // closed (the update gives every `(GM)` map a `keeper_overlay`); it pairs nothing.
+  const legacy = keeperNotes.filter((n) => isMapFm(n.frontmatter) && gmNamed(n.rel, n.frontmatter)
+    && !n.frontmatter.player_version && !Object.prototype.hasOwnProperty.call(n.frontmatter, 'keeper_overlay'));
+  if (legacy.length) {
+    // The update leaves a record copy alone (an archived note, a QA report, a Midwife draft: migrate_vault.py
+    // is_record_copy), so for one of those the fix is by hand.
+    const recordCopy = (rel) => ['_QA', '_archive', '_midwife'].includes(rel.split('/')[0]) && rel.includes('/');
+    throw new Error(legacy.map((n) => (recordCopy(n.rel)
+      ? `${n.rel} looks like a GM map from before 1.14.0, and the update leaves this folder alone: set \`keeper_overlay: false\` in it by hand (its pictures stay the Keeper's) before building`
+      : `${n.rel} looks like a GM map from before 1.14.0; run the update (\`gma migrate\`) before building`)).join('\n'));
+  }
   const keeper = keeperPictures({
     notes: keeperNotes, shown: (rel) => shownRels.has(rel), rules: { excludeSections, excludeCallouts, excludeFields, fieldOverrides },
   });
+  for (const w of keeper.warnings) warnings.push(`Leak check: ${w}.`);
   // The banners the player site shows, at their source (a banner's picture may be pasted in as SVG, or re-encoded under
   // images/banners/, so its address says nothing): each published page's `banner:` (and its link), the default page
   // banner, each section's banner (its setting or its folder's _banner file) and the landing banner. Each is

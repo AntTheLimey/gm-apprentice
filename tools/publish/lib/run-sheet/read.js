@@ -37,7 +37,7 @@ const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gm
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
-const { playerMapOf, GM_SUFFIX } = require('../keeper-pictures');
+const { playerMapOf, GM_SUFFIX, gmNamed, overlayOn } = require('../keeper-pictures');
 const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
@@ -385,9 +385,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   const places = uniq(linked).filter((p) => low(fmOf(p).type) === 'location');
   const maps = uniq(linked).filter((p) => low(fmOf(p).doc_type) === 'map');
 
-  // Map pairs: a GM map and the map players see. The GM map's `player_version` names it, else the
-  // `X (GM)` / `X` name pair; a twin the Plan does not link is found in the index. A map with no
-  // partner is not listed, and a broken `player_version` link is no pair (and no throw).
+  // Map pairs: a GM map and the map players see. The GM map's `player_version` names it (a name pair
+  // pairs nothing since 1.14.0); a twin the Plan does not link is found in the index. A map with no
+  // partner is not listed, and a broken `player_version` link is simply no pair (and no throw).
   const isMap = (p) => p !== null && index.has(p) && low(fmOf(p).doc_type) === 'map';
   const mapPairs = [];
   const pairSeen = new Set();
@@ -397,7 +397,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     mapPairs.push({ gm, player });
   };
   const allMaps = index.notes().filter(isMap);
-  // A GM map's player map: its `player_version` when that resolves to a map, else the name pair. A
+  // A GM map's player map: its `player_version` when that resolves to a map. A
   // `player_version` that names no note, or a note that is no map, warns on a GM map the Plan links: the
   // GM asked for a pair the sheet cannot make from it.
   const playerVersionWarning = (gm) => {
@@ -406,10 +406,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     if (!t || (isMap(named) && named !== gm)) return;
     const why = named === gm ? 'is this map itself' : named !== null ? 'is not a map (no doc_type: map)'
       : ((index.linkProblem(t) || {}).text || `[[${t}]] matches no note in the vault`).replace(`[[${t}]] `, '');
-    warnings.push({ kind: 'map-pair', note: gm, text: `its player_version [[${t}]] ${why}; the sheet pairs it by name if it can` });
+    warnings.push({ kind: 'map-pair', note: gm, text: `its player_version [[${t}]] ${why}` });
   };
   // The one pairing rule, which the leak check's Keeper pictures use too (keeper-pictures.js).
-  const playerOf = (gm) => playerMapOf(gm, { versionTarget: (g) => fmTarget(fmOf(g).player_version), resolve: (t) => index.resolve(t), isMap, stemOf });
+  const playerOf = (gm) => playerMapOf(gm, { versionTarget: (g) => fmTarget(fmOf(g).player_version), resolve: (t) => index.resolve(t), isMap });
   const playerFor = new Map(allMaps.map((g) => [g, playerOf(g)]));
 
   // The maps the GM may Show the players: every map the player site would publish, bar the GM half of a pair.
@@ -422,7 +422,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     manifestRead = false;
     warnings.push({ kind: 'map-list', note: null, text: 'the publish list could not be read: no map can be Shown' });
   }
-  const gmHalves = new Set([...allMaps.filter((g) => GM_SUFFIX.test(stemOf(g))), ...[...playerFor].filter(([, v]) => v).map(([g]) => g)]);
+  // A GM half also by its `(GM)` name or `keeper_overlay: true`: it pairs nothing then, but is never Shown.
+  const gmHalves = new Set([...allMaps.filter((g) => gmNamed(g, fmOf(g)) || overlayOn(fmOf(g).keeper_overlay)), ...[...playerFor].filter(([, v]) => v).map(([g]) => g)]);
   // A folder player_site.folder_map leaves out is not published, as the scanner says (a vault with no map set,
   // no site set up, leaves each map to its own publish rule).
   const folderMap = publishConfig.folder_map && typeof publishConfig.folder_map === 'object' ? publishConfig.folder_map : {};

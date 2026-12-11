@@ -19,7 +19,7 @@ const { getsNoPage, decideNoPage, noPageFor, listedOnly } = require('./previews'
 const { runSteps } = require('./settings/steps');
 const { startNoteAudit, summaryLines, pageText, mainOf, MARK_RE } = require('./note-faults');
 const { ignoringMark } = require('./heading-key');
-const { linkText, parseWikilink } = require('./wikilink');
+const { linkText, parseWikilink, refTarget } = require('./wikilink');
 const { nameIn, fileLabel } = require('./settings');
 const { resolveConfig, loadPublishConfig, assertNoStops, vaultRelPath, scanConfigFor, loadVaultConfig, siteOff, outputFolderOf } = require('./config');
 const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
@@ -1327,6 +1327,24 @@ function buildSite(options) {
   // take too, so all three pair on the same frontmatter (#276).
   const allNotes = scanAllNotes(config.vaultPath);   // read once: the pairing and the note-faults audit both take it
   rememberHiddenNames(linkMap, allNotes);
+  // Whether a parent_location link opens the campaign Overview, resolved as a link is: a path-style link by the note
+  // whose path ends with it, a bare one by file name first, then by name: or alias when no note has that file name.
+  // The Locations listing reads a top-level place whose parent is the Overview as having no parent, so the regions
+  // stay grouped by location_type.
+  {
+    const key = (v) => canonicalNfc(String(v).replace(/_/g, ' ').trim()).toLowerCase();
+    const notesHere = allNotes || [];
+    const overviews = notesHere.filter((n) => String((n.frontmatter || {}).type || '').trim().toLowerCase() === 'campaign_overview');
+    const stems = new Set(notesHere.map((n) => key(path.posix.basename(n.vaultPath))));
+    publishConfig._isOverviewRef = (ref) => {
+      const target = key(refTarget(ref).replace(/\.md$/i, ''));
+      if (!target || !overviews.length) return false;
+      if (target.includes('/')) return overviews.some((n) => key(n.vaultPath) === target || key(n.vaultPath).endsWith('/' + target));
+      if (stems.has(target)) return overviews.some((n) => key(path.posix.basename(n.vaultPath)) === target);
+      return overviews.some((n) => [(n.frontmatter || {}).name, ...[].concat((n.frontmatter || {}).aliases || [])]
+        .some((v) => typeof v === 'string' && v.trim() && key(v) === target));
+    };
+  }
   // The GM site follows the player site: names are withheld, and hub bodies give way to Wrap-Ups, by what the player
   // site publishes; the GM site then keeps those names, marked.
   const onPlayerSite = gm ? new Set(playerPublished) : null;

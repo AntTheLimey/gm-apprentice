@@ -231,19 +231,21 @@ describe('run sheet reader', () => {
       assert.deepStrictEqual(m.mapPairs, [{ gm: 'Documents/Cellar Plan (GM).md', player: 'Documents/Cellar Sketch.md' }]);
     });
 
-    it('maps pair by name when the field is absent', () => {
+    it('a name pair alone no longer pairs: the GM map is still no Showable map', () => {
       const dir = copy();
-      write(dir, 'Documents/Map of the Gate (GM).md', mapNote('Map of the Gate (GM)'));
+      write(dir, 'Documents/Map of the Gate (GM).md', mapNote('Map of the Gate (GM)', 'keeper_overlay: false\n'));
       const m = readRunSheet(dir, PLAN, { party: PARTY });
-      assert.deepStrictEqual(m.mapPairs, [{ gm: 'Documents/Map of the Gate (GM).md', player: 'Documents/Map of the Gate.md' }]);
+      assert.deepStrictEqual(m.mapPairs, []);
+      assert.ok(m.showableMaps.includes('Documents/Map of the Gate.md'), JSON.stringify(m.showableMaps));
+      assert.ok(!m.showableMaps.includes('Documents/Map of the Gate (GM).md'), JSON.stringify(m.showableMaps));
     });
 
-    it('an unlinked twin is paired', () => {
+    it('an unlinked twin is paired by its player_version', () => {
       const dir = copy();
-      write(dir, 'Documents/Map of the Gate (GM).md', mapNote('Map of the Gate (GM)'));
+      write(dir, 'Documents/Map of the Gate (GM).md', mapNote('Map of the Gate (GM)', 'player_version: "[[Map of the Gate]]"\n'));
       const m = readRunSheet(dir, PLAN, { party: PARTY });
       assert.ok(!m.maps.includes('Documents/Map of the Gate (GM).md'));
-      assert.strictEqual(m.mapPairs.length, 1);
+      assert.deepStrictEqual(m.mapPairs, [{ gm: 'Documents/Map of the Gate (GM).md', player: 'Documents/Map of the Gate.md' }]);
       // and the GM map links its player map while the Plan names only the GM map
       write(dir, 'Documents/Cellar Plan (GM).md', mapNote('Cellar Plan (GM)', 'player_version: "[[Cellar Sketch]]"\n'));
       write(dir, 'Documents/Cellar Sketch.md', mapNote('Cellar Sketch'));
@@ -252,16 +254,7 @@ describe('run sheet reader', () => {
       assert.deepStrictEqual(m2.mapPairs.map((p) => p.gm), ['Documents/Map of the Gate (GM).md', 'Documents/Cellar Plan (GM).md']);
     });
 
-    it('a player_version that is not a map falls back to the name pair', () => {
-      const dir = copy();
-      write(dir, 'Documents/Foo (GM).md', mapNote('Foo (GM)', 'player_version: "[[Nowhere]]"\n'));
-      write(dir, 'Documents/Foo.md', mapNote('Foo'));
-      withPlanLine(dir, 'See [[Foo (GM)]].');
-      const m = readRunSheet(dir, PLAN, { party: PARTY });
-      assert.deepStrictEqual(m.mapPairs, [{ gm: 'Documents/Foo (GM).md', player: 'Documents/Foo.md' }]);
-    });
-
-    it('a player_version that names no note, or no map, warns on the GM map and falls back (I4)', () => {
+    it('a player_version that names no note, or no map, warns on the GM map and is no pair (I4)', () => {
       const dir = copy();
       write(dir, 'Documents/Lone (GM).md', mapNote('Lone (GM)', 'player_version: "[[Cellar Sketchh]]"\n'));
       withPlanLine(dir, 'See [[Lone (GM)]].');
@@ -271,25 +264,51 @@ describe('run sheet reader', () => {
         && /player_version \[\[Cellar Sketchh\]\] matches no note in the vault/.test(w.text)), JSON.stringify(m.warnings));
       write(dir, 'Documents/Cellar Sketch.md', '---\ntype: document\n---\n\nNot a map.\n');
       write(dir, 'Documents/Lone (GM).md', mapNote('Lone (GM)', 'player_version: "[[Cellar Sketch]]"\n'));
-      m = readRunSheet(dir, PLAN, { party: PARTY });
-      assert.ok(m.warnings.some((w) => w.kind === 'map-pair' && w.note === 'Documents/Lone (GM).md'
-        && /player_version \[\[Cellar Sketch\]\] is not a map \(no doc_type: map\)/.test(w.text)), JSON.stringify(m.warnings));
-      // the name pair still stands in
       write(dir, 'Documents/Lone.md', mapNote('Lone'));
       m = readRunSheet(dir, PLAN, { party: PARTY });
-      assert.deepStrictEqual(m.mapPairs, [{ gm: 'Documents/Lone (GM).md', player: 'Documents/Lone.md' }]);
-      assert.ok(m.warnings.some((w) => w.kind === 'map-pair'));
+      assert.ok(m.warnings.some((w) => w.kind === 'map-pair' && w.note === 'Documents/Lone (GM).md'
+        && /player_version \[\[Cellar Sketch\]\] is not a map \(no doc_type: map\)$/.test(w.text)), JSON.stringify(m.warnings));
+      // the name pair no longer stands in
+      assert.deepStrictEqual(m.mapPairs, []);
     });
 
-    it('a player_version naming the GM map itself warns and falls back to the name pair (PR #799 review)', () => {
+    it('a player_version naming the GM map itself warns and is no pair (PR #799 review)', () => {
       const dir = copy();
       write(dir, 'Documents/Foo (GM).md', mapNote('Foo (GM)', 'player_version: "[[Foo (GM)]]"\n'));
       write(dir, 'Documents/Foo.md', mapNote('Foo'));
       withPlanLine(dir, 'See [[Foo (GM)]].');
       const m = readRunSheet(dir, PLAN, { party: PARTY });
-      assert.deepStrictEqual(m.mapPairs, [{ gm: 'Documents/Foo (GM).md', player: 'Documents/Foo.md' }]);
+      assert.deepStrictEqual(m.mapPairs, []);
       assert.ok(m.warnings.some((w) => w.kind === 'map-pair' && w.note === 'Documents/Foo (GM).md' && /player_version \[\[Foo \(GM\)\]\] is this map itself/.test(w.text)), JSON.stringify(m.warnings));
     });
+
+    it('an overlay (keeper_overlay: true) is never a Showable map, paired or not', () => {
+      const dir = copy();
+      write(dir, 'Documents/Gate Traps.md', mapNote('Gate Traps', 'keeper_overlay: true\nplayer_version: "[[Map of the Gate]]"\n'));
+      withPlanLine(dir, 'See [[Gate Traps]].');
+      const m = readRunSheet(dir, PLAN, { party: PARTY });
+      assert.deepStrictEqual(m.mapPairs, [{ gm: 'Documents/Gate Traps.md', player: 'Documents/Map of the Gate.md' }]);
+      assert.ok(!(m.showableMaps || []).includes('Documents/Gate Traps.md'));
+    });
+
+    it('a lone overlay (keeper_overlay: true, no player_version, no "(GM)" name) is never a Showable map', () => {
+      const dir = copy();
+      write(dir, 'Documents/Lone Traps.md', mapNote('Lone Traps', 'keeper_overlay: true\n'));
+      const m = readRunSheet(dir, PLAN, { party: PARTY });
+      assert.ok(m.showableMaps.includes('Documents/Map of the Gate.md'), JSON.stringify(m.showableMaps));
+      assert.ok(!m.showableMaps.includes('Documents/Lone Traps.md'), JSON.stringify(m.showableMaps));
+    });
+
+    // PR A review 9 and 10: a "(GM)" name: field, and a hand-quoted keeper_overlay, hold a map off the Show list
+    for (const [file, name, extra] of [['Harbour Marked', 'Harbour (GM)', 'keeper_overlay: false\n'], ['Quoted Traps', 'Quoted Traps', 'keeper_overlay: "true"\n']]) {
+      it(`a map named ${name} with ${extra.trim()} is never a Showable map`, () => {
+        const dir = copy();
+        write(dir, `Documents/${file}.md`, mapNote(name, extra));
+        const m = readRunSheet(dir, PLAN, { party: PARTY });
+        assert.ok(m.showableMaps.includes('Documents/Map of the Gate.md'), JSON.stringify(m.showableMaps));
+        assert.ok(!m.showableMaps.includes(`Documents/${file}.md`), JSON.stringify(m.showableMaps));
+      });
+    }
 
     it('maps keeps its strings, a lone map is not paired, a broken link does not throw', () => {
       const dir = copy();

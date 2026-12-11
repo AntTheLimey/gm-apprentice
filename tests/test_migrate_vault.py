@@ -21,7 +21,7 @@ from migrate_core import CHOICE, PERSON, WILL, StepFailed  # noqa: E402
 sys.path.insert(0, str(SCRIPTS.parent.parent.parent / "scripts"))
 import template_history as th  # noqa: E402
 from migrate import FLOOR  # noqa: E402
-from vaultlib import parse_version  # noqa: E402
+from vaultlib import extract_frontmatter, parse_version  # noqa: E402
 from layouts import write_config  # noqa: E402
 
 SHARED = SCRIPTS.parent
@@ -915,702 +915,409 @@ class SmallCheckTests(unittest.TestCase):
         self.assertNotIn("run the migration", item.lines[0])
 
 
+# --- maps: GM/player halves, map_of, the place root (1.14.0) ---------------------
 
-ST_OVERVIEW = """---
-type: campaign_overview
----
-
-# The Lantern Road
-
-## Current Arc
-
-The caravan is at Harrow Ford.
-
-## GM Notes
-
-Secret.
-"""
+def note(vault, rel, fm, body="\n"):
+    path = vault / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(f"---\n{fm}---\n{body}".encode("utf-8"))
+    return path
 
 
-def st_pc(*threads):
-    lines = "".join(f"- {t}\n" for t in threads)
-    return ("---\ntype: pc\n---\n\n# PC\n\n## Current Status\n\n"
-            f"**Location:** Harrow Ford\n**Open threads:**\n{lines}"
-            "\n## Notes\n\nNothing.\n")
+def read(vault, rel):
+    return (vault / rel).read_bytes().decode("utf-8")
 
 
-def st_wrap(n, carries=True, ch="Chapter 1 - Harbour"):
-    body = ("### What Carries Forward\n\n#### Unresolved Threads\n\n"
-            "- **The missing ledger** — the toll keeper wants it back\n\n"
-            if carries else "### Other\n\n- nothing\n\n")
-    return (f"---\ntype: session_wrap\nsession_number: {n}\n"
-            f'session: "[[Session {n:02d}]]"\n'
-            f'chapter: "[[{ch}]]"\n---\n\n# Wrap-Up\n\n'
-            f"## GM Notes\n\n{body}")
+def map_note(vault, rel, extra="", body="\n"):
+    return note(vault, rel, f"type: document\ndoc_type: map\n{extra}", body)
 
 
-def st_session(n, ch="Chapter 1 - Harbour"):
-    return (f"---\ntype: session\nsession_number: {n}\nstatus: played\n"
-            f'play_date: "2026-01-{n:02d}"\nchapter: "[[{ch}]]"\n---\n\n'
-            f"# Session {n}\n")
+class MapsRunMixin:
+    """Runs `migrate.py` for real, as a vault on 1.13.7 under a 1.14.0 plugin."""
+
+    def run_migrate(self, vault, command):
+        import contextlib
+        import io
+        import migrate
+        out = io.StringIO()
+        with mock.patch.object(migrate, "plugin_version",
+                               return_value=("1.14.0", "test")), \
+                contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(io.StringIO()):
+            migrate.main([str(vault), command])
+        return out.getvalue()
+
+    def plan_then_apply(self, vault, check_id, rel):
+        """The dry run names the item and touches nothing; apply then changes
+        `rel`. Returns the file before apply."""
+        before = read(vault, rel)
+        self.assertIn(check_id, self.run_migrate(vault, "plan"))
+        self.assertEqual(read(vault, rel), before)
+        self.run_migrate(vault, "apply")
+        return before
 
 
-def st_raw_pc(block):
-    return ("---\ntype: pc\n---\n\n# PC\n\n## Current Status\n\n"
-            f"**Open threads:**\n{block}\n## Notes\n\nNothing.\n")
+def maps_vault(case):
+    vault = make_vault(case)
+    write_config(vault, '---\ngm_apprentice_version: "1.13.7"\n'
+                        'publish:\n  system: coc-7e\n---\n')
+    return vault
 
 
-LEDGER = "**The missing ledger** — the toll keeper wants it back"
-WRAPS = "Chapters/Chapter 1 - Harbour/"
+class MapPlayerVersionTests(MapsRunMixin, unittest.TestCase):
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS
+                     if c.name == "map-player-version")
+        self.assertEqual((check.release, check.band, check.kind),
+                         ("1.14.0", 3, "bookkeeping"))
+        self.assertTrue(check.plain)
 
+    def test_gm_name_pair_gets_player_version(self):
+        v = maps_vault(self)
+        map_note(v, "Maps/Hold.md", "")
+        map_note(v, "Maps/Hold (GM).md", "")
+        before = self.plan_then_apply(v, "map-player-version",
+                                      "Maps/Hold (GM).md")
+        after = read(v, "Maps/Hold (GM).md")
+        self.assertIn('player_version: "[[Hold]]"\n', after)
+        self.assertIn("keeper_overlay: false\n", after)
+        self.assertEqual(after.splitlines()[:3], before.splitlines()[:3])
+        self.assertEqual(read(v, "Maps/Hold.md"),
+                         "---\ntype: document\ndoc_type: map\n---\n\n")
 
-class SharedThreadsTests(unittest.TestCase):
-    def vault(self, notes):
-        vault = make_vault(self)
-        for rel, text in notes.items():
-            path = vault / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(text.encode("utf-8"))
-        return vault
-
-    def raw(self, vault, rel):
-        return (vault / rel).read_bytes().decode("utf-8")
-
-    def test_the_check_is_registered(self):
-        (check,) = [c for c in mv.VAULT_CHECKS if c.name == "shared-threads"]
-        self.assertEqual(
-            (check.release, check.band, check.asks_site, check.kind),
-            ("1.12.3", 4, True, "bookkeeping"))
-
-    def test_a_site_on_an_older_publish_tool_waits(self):
-        # An older tool would drop a moved thread from the PC's page: nothing
-        # moves, and the stamp waits until the tool is updated.
-        notes = {
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc(LEDGER), "PCs/B.md": st_pc(LEDGER),
-        }
-        for installed, moves in (("1.70.2", False), ("1.70.3", True),
-                                 ("1.71.0", True)):
-            with self.subTest(installed=installed):
-                v = self.vault(notes)
-                site = Path(tempfile.mkdtemp(prefix="migv-site-"))
-                self.addCleanup(shutil.rmtree, site, ignore_errors=True)
-                pkg = site / "node_modules" / "gm-apprentice-publish"
-                pkg.mkdir(parents=True)
-                (pkg / "package.json").write_text(json.dumps(
-                    {"version": installed}), encoding="utf-8")
-                write_config(v, "---\npublish:\n  system: coc-7e\n"
-                             f"  site: true\n  site_dir: {site.as_posix()}\n"
-                             "---\n")
-                (item,) = mv.find_shared_threads(v)
-                if moves:
-                    self.assertEqual(item.group, WILL)
-                    continue
-                self.assertEqual(item.group, PERSON)
-                self.assertTrue(item.holds_stamp)
-                self.assertIn("1.70.2, older than 1.70.3: update the site's "
-                              "publish tool first", item.lines[0])
-                self.assertIn(LEDGER, self.raw(v, "PCs/A.md"))
-
-    def test_identical_bullets_move_once_with_holders(self):
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/Corwin_Hale.md": st_pc(LEDGER, "Corwin's own"),
-            "PCs/Ines_Marlowe.md": st_pc("Ines's own", LEDGER + "  "),
-            "PCs/Odo_Vane.md": st_pc("Odo's own"),
-            WRAPS + "Chapter_01_Session_02_Wrap_Up.md": st_wrap(2),
-            WRAPS + "Session 02.md": st_session(2),
-        })
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual((item.id, item.group), ("shared-threads", WILL))
-        self.assertEqual(len(item.lines), 1)
-        self.assertIn("The missing ledger", item.lines[0])
+    def test_blank_template_fields_are_filled_in_place(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md", "")
+        map_note(v, "Hold (GM).md", 'player_version: ""\nkeeper_overlay: false\n')
+        (item,) = mv.find_map_player_version(v)
         item.apply(None)
-        overview = self.raw(v, "Campaign Overview.md")
-        self.assertEqual(overview.count("The missing ledger"), 1)
-        self.assertIn(f"- {LEDGER} — since Session 2; involves "
-                      "[[Corwin_Hale]], [[Ines_Marlowe]]", overview)
-        self.assertLess(overview.index("## Open Threads"),
-                        overview.index("## GM Notes"))
-        for rel, own in (("PCs/Corwin_Hale.md", "Corwin's own"),
-                         ("PCs/Ines_Marlowe.md", "Ines's own")):
-            text = self.raw(v, rel)
-            self.assertNotIn("missing ledger", text)
-            self.assertIn(f"- {own}\n", text)
-        self.assertEqual(mv.find_shared_threads(v), [])
+        self.assertEqual(read(v, "Hold (GM).md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         'player_version: "[[Hold]]"\nkeeper_overlay: false\n'
+                         "---\n\n")
 
-    def test_no_since_without_a_close_match(self):
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc("Find the lamp-lighter"),
-            "PCs/B.md": st_pc("Find the lamp-lighter"),
-        })
-        (item,) = mv.find_shared_threads(v)
+    def test_gm_name_two_partners_untouched(self):
+        v = maps_vault(self)
+        map_note(v, "A/Hold.md")
+        map_note(v, "B/Hold.md")
+        map_note(v, "Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
         item.apply(None)
-        self.assertIn("- Find the lamp-lighter — involves [[A]], [[B]]",
-                      self.raw(v, "Campaign Overview.md"))
+        after = read(v, "Hold (GM).md")
+        self.assertNotIn("player_version", after)
+        self.assertIn("keeper_overlay: false\n", after)
 
-    def test_single_sheet_bullet_stays(self):
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc(LEDGER),
-            "PCs/B.md": st_pc("**The missing ledger** — someone wants it"),
-        })
-        self.assertEqual(mv.find_shared_threads(v), [])
-
-    def test_struck_bullet_closed_into_latest_wrapup(self):
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc("~~Pay the ferrywoman~~", "Still open"),
-            WRAPS + "Chapter_01_Session_02_Wrap_Up.md": st_wrap(2),
-            WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3),
-        })
-        (item,) = mv.find_shared_threads(v)
-        self.assertIn("Pay the ferrywoman", item.lines[0])
+    def test_player_version_link_names_the_folder_when_the_stem_is_shared(self):
+        """PR A review 2: a map Hold beside a non-map note Hold elsewhere:
+        a bare [[Hold]] would be ambiguous, so the link keeps its folder."""
+        v = maps_vault(self)
+        map_note(v, "A/Hold.md")
+        note(v, "B/Hold.md", "type: location\n")
+        map_note(v, "Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
         item.apply(None)
-        latest = self.raw(v, WRAPS + "Chapter_01_Session_03_Wrap_Up.md")
-        self.assertIn("#### Resolved Threads\n\n- Pay the ferrywoman — "
-                      "closed: struck through before the update (A)\n",
-                      latest)
-        self.assertNotIn("Resolved", self.raw(
-            v, WRAPS + "Chapter_01_Session_02_Wrap_Up.md"))
-        pc = self.raw(v, "PCs/A.md")
-        self.assertNotIn("ferrywoman", pc)
-        self.assertIn("- Still open\n", pc)
+        self.assertIn('player_version: "[[A/Hold]]"\n', read(v, "Hold (GM).md"))
 
-    def test_struck_bullet_with_no_wrapup_stays_with_a_notice(self):
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc("~~Pay the ferrywoman~~"),
-            WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3, False),
-        })
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual(item.group, PERSON)
-        self.assertTrue(item.notice)
-        self.assertIn("What Carries Forward", item.lines[0])
-        bare = self.vault({"PCs/A.md": st_pc("~~Paid~~")})
-        (item,) = mv.find_shared_threads(bare)
-        self.assertEqual(item.group, PERSON)
-        self.assertIn("no Wrap-Up", item.lines[0])
-
-    def test_no_overview_leaves_duplicates(self):
-        v = self.vault({
-            "PCs/A.md": st_pc(LEDGER),
-            "PCs/B.md": st_pc(LEDGER),
-        })
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual(item.group, PERSON)
-        self.assertTrue(item.notice)
-        self.assertIn("no Campaign Overview to hold shared threads",
-                      item.lines[0])
-        self.assertIn(LEDGER, self.raw(v, "PCs/A.md"))
-
-    def test_out_of_play_pc_does_not_count(self):
-        gone = st_pc(LEDGER).replace("type: pc\n",
-                                     "type: pc\nstatus: dead\n")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc(LEDGER),
-            "PCs/B.md": gone,
-        })
-        self.assertEqual(mv.find_shared_threads(v), [])
-
-    def test_nothing_to_do_returns_no_items(self):
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc("One"),
-            "PCs/B.md": st_pc("Two"),
-            WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3),
-        })
-        self.assertEqual(mv.find_shared_threads(v), [])
-        self.assertEqual(mv.find_shared_threads(make_vault(self)), [])
-
-    def test_gm_only_bullets_never_move(self):
-        fenced = st_raw_pc(f"<!-- gm-only -->\n- {LEDGER}\n<!-- /gm-only -->\n")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": fenced,
-            "PCs/B.md": fenced,
-        })
-        self.assertEqual(mv.find_shared_threads(v), [])
-        struck = st_raw_pc("<!-- gm-only -->\n- ~~Secret done~~\n"
-                           "<!-- /gm-only -->\n")
-        v = self.vault({"PCs/A.md": struck,
-                        WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3)})
-        self.assertEqual(mv.find_shared_threads(v), [])
-
-    def test_wrapped_bullets_compare_and_move_whole(self):
-        one = st_raw_pc("- **Ledger** — the keeper\n  wants it back\n")
-        other = st_raw_pc("- **Ledger** — the keeper\n  burned it\n")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": one,
-            "PCs/B.md": other,
-        })
-        self.assertEqual(mv.find_shared_threads(v), [])
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": one,
-            "PCs/B.md": one,
-        })
-        (item,) = mv.find_shared_threads(v)
+    def test_player_version_link_is_the_full_path_when_the_stem_is_shared(self):
+        """The publisher and run sheet look a link up by file name or full
+        path only, so a shared stem gets the whole path, not a tail."""
+        v = maps_vault(self)
+        map_note(v, "Maps/Harbor/Hold.md")
+        note(v, "People/Hold.md", "type: npc\n")
+        map_note(v, "Maps/Harbor/Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
         item.apply(None)
-        self.assertIn("- **Ledger** — the keeper wants it back — involves "
-                      "[[A]], [[B]]", self.raw(v, "Campaign Overview.md"))
-        for rel in ("PCs/A.md", "PCs/B.md"):
-            self.assertNotIn("wants it back", self.raw(v, rel))
-            self.assertNotIn("Ledger", self.raw(v, rel))
+        self.assertIn('player_version: "[[Maps/Harbor/Hold]]"\n',
+                      read(v, "Maps/Harbor/Hold (GM).md"))
 
-    def test_an_archived_overview_is_never_the_one(self):
-        live = "_campaign/Campaign Overview.md"
-        v = self.vault({
-            "_archive/Campaign Overview.md": ST_OVERVIEW,
-            live: ST_OVERVIEW,
-            "PCs/A.md": st_pc(LEDGER), "PCs/B.md": st_pc(LEDGER),
-        })
-        (item,) = mv.find_shared_threads(v)
+    def test_keeper_overlay_map_is_no_player_map(self):
+        """A map that is itself a Keeper map (an overlay, or one with its
+        own player_version) is never written as a GM map's player map."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md", "keeper_overlay: true\n")
+        map_note(v, "Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
         item.apply(None)
-        self.assertIn("missing ledger", self.raw(v, live))
-        self.assertEqual(self.raw(v, "_archive/Campaign Overview.md"),
-                         ST_OVERVIEW)
+        self.assertNotIn("player_version", read(v, "Hold (GM).md"))
+        map_note(v, "Crypt.md", 'player_version: "[[Elsewhere]]"\n')
+        map_note(v, "Crypt (GM).md")
+        mv.find_map_player_version(v)[0].apply(None)
+        self.assertNotIn("player_version", read(v, "Crypt (GM).md"))
 
-    def test_inline_open_threads_are_left_alone(self):
-        # `**Open threads:** None.` is no thread; real inline text is one
-        # GM's prose, never judged word for word: neither moves.
-        for inline in ("None.", "The ferrywoman is owed"):
-            with self.subTest(inline=inline):
-                pc = st_raw_pc("").replace(
-                    "**Open threads:**", f"**Open threads:** {inline}")
-                self.assertIn(f"**Open threads:** {inline}", pc)
-                v = self.vault({"Campaign Overview.md": ST_OVERVIEW,
-                                "PCs/A.md": pc, "PCs/B.md": pc})
-                self.assertEqual(mv.find_shared_threads(v), [])
-                self.assertEqual(mv._shared_threads_plan(v), ({}, [], []))
-        struck = st_raw_pc("").replace("**Open threads:**",
-                                       "**Open threads:** ~~Paid~~")
-        v = self.vault({"PCs/A.md": struck,
-                        WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3)})
-        self.assertEqual(mv.find_shared_threads(v), [])
-
-    def test_wrap_variants_of_one_thread_are_one_group(self):
-        # The same words wrapped differently on two pairs of sheets: one
-        # Overview entry naming all four, every copy gone.
-        one = st_raw_pc("- **Ledger** — the keeper wants\n  it back\n")
-        other = st_raw_pc("- **Ledger** — the keeper\n  wants it back\n")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": one, "PCs/B.md": one,
-            "PCs/C.md": other, "PCs/D.md": other,
-        })
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual(len(item.lines), 1)
+    def test_gm_only_map_gets_overlay_false_only(self):
+        v = maps_vault(self)
+        map_note(v, "Crypt (GM).md")
+        (item,) = mv.find_map_player_version(v)
         item.apply(None)
-        overview = self.raw(v, "Campaign Overview.md")
-        self.assertEqual(overview.count("**Ledger**"), 1)
-        self.assertIn("- **Ledger** — the keeper wants it back — involves "
-                      "[[A]], [[B]], [[C]], [[D]]", overview)
-        for rel in ("PCs/A.md", "PCs/B.md", "PCs/C.md", "PCs/D.md"):
-            self.assertNotIn("Ledger", self.raw(v, rel))
-        # A hidden copy among the variants still holds the whole group.
-        hidden = st_raw_pc("<!-- gm-only -->\n- **Ledger** — the keeper\n"
-                           "  wants it back\n<!-- /gm-only -->\n")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": one, "PCs/B.md": one, "PCs/C.md": hidden,
-        })
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual(item.group, PERSON)
-        self.assertIn("Ledger", self.raw(v, "PCs/A.md"))
+        self.assertEqual(read(v, "Crypt (GM).md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         "keeper_overlay: false\n---\n\n")
 
-    def test_struck_wrapped_bullet_closes_whole(self):
-        v = self.vault({
-            "PCs/A.md": st_raw_pc("- ~~Pay the\n  ferrywoman~~\n- Open\n"),
-            WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3),
-        })
-        (item,) = mv.find_shared_threads(v)
+    def test_existing_player_version_kept(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md", 'player_version: "[[Other]]"\n')
+        (item,) = mv.find_map_player_version(v)
         item.apply(None)
-        self.assertIn("- Pay the ferrywoman — closed: struck through",
-                      self.raw(v, WRAPS + "Chapter_01_Session_03_Wrap_Up.md"))
-        pc = self.raw(v, "PCs/A.md")
-        self.assertNotIn("ferrywoman", pc)
-        self.assertIn("- Open\n", pc)
+        after = read(v, "Hold (GM).md")
+        self.assertIn('player_version: "[[Other]]"', after)
+        self.assertEqual(after.count("player_version"), 1)
+        self.assertIn("keeper_overlay: false", after)
 
-    def test_blank_line_continuation_is_part_of_the_bullet(self):
-        a = st_raw_pc("- First\n- **Ledger** — keeper\n\n"
-                      "  Para A about ledger\n- Third\n")
-        b = st_raw_pc("- **Ledger** — keeper\n\n  Para B different\n")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": a,
-            "PCs/B.md": b,
-        })
-        self.assertEqual(mv.find_shared_threads(v), [])
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": a,
-            "PCs/B.md": st_raw_pc("- **Ledger** — keeper\n\n"
-                                  "  Para A about ledger\n"),
-        })
-        (item,) = mv.find_shared_threads(v)
+    def test_blank_keeper_overlay_is_stamped_false(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md",
+                 'player_version: "[[Hold]]"\nkeeper_overlay:\n')
+        map_note(v, "Crypt (GM).md", 'keeper_overlay: ""\n')
+        (item,) = mv.find_map_player_version(v)
         item.apply(None)
-        self.assertIn("- **Ledger** — keeper Para A about ledger — involves "
-                      "[[A]], [[B]]", self.raw(v, "Campaign Overview.md"))
-        pc = self.raw(v, "PCs/A.md")
-        self.assertNotIn("Para A", pc)
-        self.assertIn("- First\n- Third\n", pc)
-        self.assertNotIn("Para A", self.raw(v, "PCs/B.md"))
+        self.assertIn("keeper_overlay: false\n", read(v, "Hold (GM).md"))
+        self.assertEqual(read(v, "Hold (GM).md").count("keeper_overlay"), 1)
+        self.assertEqual(read(v, "Crypt (GM).md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         "keeper_overlay: false\n---\n\n")
+        self.assertEqual(mv.find_map_player_version(v), [])
 
-    def test_lazy_line_is_part_of_the_bullet(self):
-        a = st_raw_pc("- First\n- **Ledger** — keeper\nwants it back\n"
-                      "- Third\n")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": a,
-            "PCs/B.md": st_raw_pc("- **Ledger** — keeper\nburned it\n"),
-        })
-        self.assertEqual(mv.find_shared_threads(v), [])
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": a,
-            "PCs/B.md": st_raw_pc("- **Ledger** — keeper\nwants it back\n"),
-        })
-        (item,) = mv.find_shared_threads(v)
-        item.apply(None)
-        self.assertIn("- **Ledger** — keeper wants it back — involves "
-                      "[[A]], [[B]]", self.raw(v, "Campaign Overview.md"))
-        pc = self.raw(v, "PCs/A.md")
-        self.assertNotIn("wants it back", pc)
-        self.assertIn("- First\n- Third\n", pc)
-        self.assertNotIn("wants it back", self.raw(v, "PCs/B.md"))
-
-    HIDING_FORMS = {
-        "spoiler fence": ("<!-- spoiler -->", "<!-- /spoiler -->"),
-        "%% comment": ("%%", "%%"),
-        "HTML comment": ("<!--", "-->"),
-    }
-
-    def assert_balanced(self, text):
-        self.assertEqual(text.count("<!--"), text.count("-->"), text)
-        self.assertEqual(text.count("%%") % 2, 0, text)
-        self.assertEqual(text.count("<!-- spoiler -->"),
-                         text.count("<!-- /spoiler -->"), text)
-
-    def test_hidden_bullets_never_move(self):
-        # A bullet in a spoiler fence, a %% comment or an HTML comment is
-        # the GM's own: never moved, nothing said about it.
-        for form, (opener, closer) in self.HIDING_FORMS.items():
-            with self.subTest(form):
-                block = (f"{opener}\n- Reveal: the abbot is the cultist\n"
-                         f"- {LEDGER}\n- The bell\n{closer}\n")
-                v = self.vault({
-                    "Campaign Overview.md": ST_OVERVIEW,
-                    "PCs/A.md": st_raw_pc("- Own\n\n" + block),
-                    "PCs/B.md": st_raw_pc(block),
-                })
-                self.assertEqual(mv.find_shared_threads(v), [])
-
-    def test_a_copy_next_to_hidden_text_holds_the_group(self):
-        # One copy sits next to a comment: no copy moves (the shared line
-        # would show players the hidden one's words) and the GM is told.
-        # A gm-only or spoiler marker line is read exactly, so a bullet
-        # beside one is not held (test_lazy_spoiler_marker_is_not_joined).
-        for form in ("%% comment", "HTML comment"):
-            opener, closer = self.HIDING_FORMS[form]
-            with self.subTest(form):
-                notes = {
-                    "Campaign Overview.md": ST_OVERVIEW,
-                    "PCs/A.md": st_raw_pc(f"- {LEDGER}\n{opener}\nGM aside"
-                                          f"\n{closer}\n"),
-                    "PCs/B.md": st_raw_pc(f"- {LEDGER}\n"),
-                }
-                v = self.vault(notes)
-                (item,) = mv.find_shared_threads(v)
-                self.assertEqual(item.group, PERSON)
-                self.assertTrue(item.notice)
-                self.assertEqual(item.lines, [
-                    'PCs/A.md\t"The missing ledger" on A left on the sheet: '
-                    "it sits next to hidden text",
-                    "The missing ledger\tleft on B as well: the copy on A "
-                    "is in or next to hidden text, so none moved"])
-                for rel in ("PCs/A.md", "PCs/B.md", "Campaign Overview.md"):
-                    self.assertEqual(self.raw(v, rel), notes[rel])
-
-    def test_struck_bullet_next_to_hidden_text_stays(self):
-        notes = {
-            "PCs/A.md": st_raw_pc("- ~~Pay the ferrywoman~~\n%%\nshe lied"
-                                  "\n%%\n"),
-            WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3),
-        }
-        v = self.vault(notes)
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual(item.group, PERSON)
-        self.assertIn("next to hidden text", item.lines[0])
-        self.assertEqual(self.raw(v, "PCs/A.md"), notes["PCs/A.md"])
-
-    def test_lazy_spoiler_marker_is_not_joined(self):
-        # The opener under a bullet is not its lazy line: the bullet moves
-        # alone and the fence stays whole on each sheet.
-        block = (f"- {LEDGER}\n<!-- spoiler -->\n- Reveal\n"
-                 "<!-- /spoiler -->\n")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_raw_pc(block),
-            "PCs/B.md": st_raw_pc(block),
-        })
-        (item,) = mv.find_shared_threads(v)
-        item.apply(None)
-        over = self.raw(v, "Campaign Overview.md")
-        self.assertIn(f"- {LEDGER} — involves [[A]], [[B]]\n", over)
-        self.assertNotIn("spoiler", over)
-        for rel in ("PCs/A.md", "PCs/B.md"):
-            pc = self.raw(v, rel)
-            self.assertIn("**Open threads:**\n<!-- spoiler -->\n- Reveal\n"
-                          "<!-- /spoiler -->\n", pc)
-            self.assert_balanced(pc)
-
-    def test_lazy_callout_is_not_joined(self):
-        block = f"- {LEDGER}\n> [!note] see story\n"
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_raw_pc(block),
-            "PCs/B.md": st_raw_pc(block),
-        })
-        (item,) = mv.find_shared_threads(v)
-        item.apply(None)
-        over = self.raw(v, "Campaign Overview.md")
-        self.assertIn(f"- {LEDGER} — involves [[A]], [[B]]\n", over)
-        self.assertNotIn("see story", over)
-        for rel in ("PCs/A.md", "PCs/B.md"):
-            self.assertIn("**Open threads:**\n> [!note] see story\n",
-                          self.raw(v, rel))
-
-    def test_a_move_never_splits_a_hidden_block(self):
-        # A public duplicate beside a hidden block moves; the block, and
-        # every opener and closer in it, stays on the sheet.
-        for form, (opener, closer) in self.HIDING_FORMS.items():
-            with self.subTest(form):
-                block = (f"- {LEDGER}\n\n{opener}\n- Reveal\n{closer}\n\n"
-                         "- The bell\n")
-                v = self.vault({
-                    "Campaign Overview.md": ST_OVERVIEW,
-                    "PCs/A.md": st_raw_pc(block),
-                    "PCs/B.md": st_raw_pc(block),
-                })
-                for item in mv.find_shared_threads(v):
-                    if item.apply:
-                        item.apply(None)
-                over = self.raw(v, "Campaign Overview.md")
-                self.assertIn(f"- {LEDGER} — involves", over)
-                self.assertIn("- The bell — involves", over)
-                self.assertNotIn("Reveal", over)
-                self.assert_balanced(over)
-                for rel in ("PCs/A.md", "PCs/B.md"):
-                    pc = self.raw(v, rel)
-                    self.assertIn(f"{opener}\n- Reveal\n{closer}\n", pc)
-                    self.assertNotIn(LEDGER, pc)
-                    self.assert_balanced(pc)
-
-    def test_template_placeholder_is_not_a_thread(self):
-        holder = st_pc("{unresolved, forward-looking item}")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": holder,
-            "PCs/B.md": holder,
-        })
-        self.assertEqual(mv.find_shared_threads(v), [])
-
-    def test_since_reads_the_current_chapter_only(self):
-        fog = "Chapters/Chapter 2 - Fog/"
-        notes = {
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc(LEDGER),
-            "PCs/B.md": st_pc(LEDGER),
-            WRAPS + "Chapter_01_Session_01_Wrap_Up.md": st_wrap(1),
-            WRAPS + "Session 01.md": st_session(1),
-            fog + "Chapter_02_Session_03_Wrap_Up.md":
-                st_wrap(3, ch="Chapter 2 - Fog"),
-            fog + "Session 03.md": st_session(3, ch="Chapter 2 - Fog"),
-        }
-        v = self.vault(notes)
-        (item,) = mv.find_shared_threads(v)
-        self.assertIn("(since Session 3)", item.lines[0])
-        # No session note: no current chapter, so no since.
-        v = self.vault({k: t for k, t in notes.items()
-                        if not k.endswith(("Session 01.md", "Session 03.md"))})
-        (item,) = mv.find_shared_threads(v)
-        self.assertNotIn("since", item.lines[0])
-
-    def test_nested_bullets_belong_to_their_parent(self):
-        nested = st_raw_pc("- Find the lamp-lighter\n  - ask the ferrywoman\n")
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": nested,
-            "PCs/B.md": st_pc("ask the ferrywoman"),
-        })
-        self.assertEqual(mv.find_shared_threads(v), [])
-        v = self.vault({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": nested,
-            "PCs/B.md": nested,
-        })
-        (item,) = mv.find_shared_threads(v)
-        item.apply(None)
-        self.assertIn("- Find the lamp-lighter; ask the ferrywoman — "
-                      "involves [[A]], [[B]]",
-                      self.raw(v, "Campaign Overview.md"))
-        self.assertNotIn("ferrywoman", self.raw(v, "PCs/A.md"))
-
-    def test_overview_fenced_end_to_end_leaves_duplicates(self):
-        fenced = ("---\ntype: campaign_overview\n---\n<!-- gm-only -->\n"
-                  "# Secret\n\n## Current Arc\n\nHidden.\n")
-        v = self.vault({
-            "Campaign Overview.md": fenced,
-            "PCs/A.md": st_pc(LEDGER),
-            "PCs/B.md": st_pc(LEDGER),
-        })
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual(item.group, PERSON)
-        self.assertIn("no place outside a GM-only fence", item.lines[0])
-        self.assertIn(LEDGER, self.raw(v, "PCs/A.md"))
-
-    def test_a_fenced_copy_holds_the_group_and_names_the_others(self):
-        notes = {
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_raw_pc(f"<!-- gm-only -->\n- {LEDGER}\n"
-                                  "<!-- /gm-only -->\n"),
-            "PCs/B.md": st_raw_pc(f"- {LEDGER}\n"),
-            "PCs/C.md": st_raw_pc(f"- {LEDGER}\n"),
-        }
-        v = self.vault(notes)
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual(item.group, PERSON)
-        self.assertEqual(item.lines, [
-            "The missing ledger\tleft on B and C as well: the copy on A is "
-            "in or next to hidden text, so none moved"])
-
-    def test_copies_of_a_shared_thread_widen_its_involves(self):
-        # The entry names A and B; C holds a copy too (and A does).
-        overview = ST_OVERVIEW.replace(
-            "## GM Notes", f"## Open Threads\n\n- {LEDGER} — since Session "
-            "2; involves [[A]], [[B]]\n\n## GM Notes")
-        v = self.vault({
-            "Campaign Overview.md": overview,
-            "PCs/A.md": st_pc(LEDGER),
-            "PCs/C.md": st_pc("C's own", LEDGER),
-        })
-        (item,) = mv.find_shared_threads(v)
-        item.apply(None)
-        self.assertIn(f"- {LEDGER} — since Session 2; involves [[A]], [[B]], "
-                      "[[C]]\n", self.raw(v, "Campaign Overview.md"))
-        for rel in ("PCs/A.md", "PCs/C.md"):
-            self.assertNotIn("missing ledger", self.raw(v, rel))
-
-    def test_a_hidden_shared_copy_is_not_shared(self):
-        overview = ST_OVERVIEW.replace(
-            "## GM Notes", f"## Open Threads\n\n<!-- gm-only -->\n- {LEDGER} "
-            "— involves [[A]], [[B]]\n<!-- /gm-only -->\n\n## GM Notes")
-        notes = {
-            "Campaign Overview.md": overview,
-            "PCs/A.md": st_pc(LEDGER),
-            "PCs/B.md": st_pc(LEDGER),
-            "PCs/C.md": st_pc(LEDGER),
-        }
-        v = self.vault(notes)
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual(item.group, PERSON)
-        self.assertEqual(item.lines, [
-            "The missing ledger\tleft on A, B and C: a hidden copy is in the "
-            "Overview's Open Threads"])
-        for rel, text in notes.items():
-            self.assertEqual(self.raw(v, rel), text)
-
-    def test_copies_of_an_already_shared_thread_go(self):
-        # Any case of the heading; one copy or several.
-        for heading in ("## Open Threads", "## Open threads"):
-            with self.subTest(heading):
-                overview = ST_OVERVIEW.replace(
-                    "## GM Notes", f"{heading}\n\n- {LEDGER} — involves "
-                    "the party\n\n## GM Notes")
-                v = self.vault({
-                    "Campaign Overview.md": overview,
-                    "PCs/A.md": st_pc(LEDGER, "A's own"),
-                    "PCs/B.md": st_pc(LEDGER),
-                    "PCs/C.md": st_pc("C's own", LEDGER),
-                })
-                (item,) = mv.find_shared_threads(v)
-                self.assertEqual(item.group, WILL)
-                self.assertEqual(item.lines, [
-                    'move "The missing ledger" from A, B and C: already in the '
-                    "Campaign Overview's Open Threads"])
-                item.apply(None)
-                self.assertEqual(self.raw(v, "Campaign Overview.md"),
-                                 overview)
-                for rel in ("PCs/A.md", "PCs/B.md", "PCs/C.md"):
-                    self.assertNotIn("missing ledger", self.raw(v, rel))
-                self.assertIn("- A's own", self.raw(v, "PCs/A.md"))
-                self.assertEqual(mv.find_shared_threads(v), [])
-                one = self.vault({
-                    "Campaign Overview.md": overview,
-                    "PCs/A.md": st_pc(LEDGER),
-                })
-                (item,) = mv.find_shared_threads(one)
-                item.apply(None)
-                self.assertNotIn("missing ledger", self.raw(one, "PCs/A.md"))
-
-    def test_shared_threads_report_without_struck(self):
-        # The report names the Resolved Threads move only when this run
-        # moved a struck-through thread.
-        import update
-        (check,) = [c for c in mv.VAULT_CHECKS if c.name == "shared-threads"]
-
-        def report(notes):
-            v = self.vault(notes)
-            (item,) = mv.find_shared_threads(v)
-            did: dict[str, None] = {}
-            update._did(check, item.apply(None), did)
-            return " ".join(did)
-
-        dupes = {"Campaign Overview.md": ST_OVERVIEW,
-                 "PCs/A.md": st_pc(LEDGER), "PCs/B.md": st_pc(LEDGER)}
-        said = report(dupes)
-        self.assertIn("Open Threads", said)
-        self.assertNotIn("Resolved Threads", said)
-        said = report({
-            **dupes, "PCs/A.md": st_pc(LEDGER, "~~Done~~"),
-            WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3)})
-        self.assertIn("Open Threads", said)
-        self.assertIn("Resolved Threads", said)
-        said = report({
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc("~~Done~~"),
-            WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3)})
-        self.assertNotIn("Moved threads", said)
-        self.assertIn("Resolved Threads", said)
-
-    def test_shared_threads_plain_is_its_parts(self):
-        # One wording of each sentence, so the two cannot drift apart.
-        (check,) = [c for c in mv.VAULT_CHECKS if c.name == "shared-threads"]
-        self.assertEqual(check.plain,
-                         " ".join(said for _prefix, said in check.plain_when))
+    def test_gm_half_with_overlay_set_is_left(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md",
+                 'player_version: "[[Hold]]"\nkeeper_overlay: true\n')
+        self.assertEqual(mv.find_map_player_version(v), [])
 
     def test_crlf_kept(self):
-        notes = {
-            "Campaign Overview.md": ST_OVERVIEW,
-            "PCs/A.md": st_pc(LEDGER, "~~Done~~"),
-            "PCs/B.md": st_pc(LEDGER),
-            WRAPS + "Chapter_01_Session_03_Wrap_Up.md": st_wrap(3),
-        }
-        v = self.vault({k: t.replace("\n", "\r\n") for k, t in notes.items()})
-        (item,) = mv.find_shared_threads(v)
-        self.assertEqual(len(item.lines), 2)
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        (v / "Hold (GM).md").write_bytes(
+            b"---\r\ntype: document\r\ndoc_type: map\r\n---\r\nbody\r\n")
+        (item,) = mv.find_map_player_version(v)
         item.apply(None)
-        for rel in notes:
-            text = self.raw(v, rel)
-            self.assertNotIn("\n", text.replace("\r\n", ""), rel)
-        self.assertIn("## Open Threads\r\n",
-                      self.raw(v, "Campaign Overview.md"))
-        self.assertIn("closed: struck through before the update (A)\r\n",
-                      self.raw(v, WRAPS + "Chapter_01_Session_03_Wrap_Up.md"))
+        self.assertEqual(
+            (v / "Hold (GM).md").read_bytes(),
+            b'---\r\ntype: document\r\ndoc_type: map\r\n'
+            b'player_version: "[[Hold]]"\r\nkeeper_overlay: false\r\n'
+            b'---\r\nbody\r\n')
+
+    def test_rerun_is_noop(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md")
+        map_note(v, "Crypt (GM).md")
+        mv.find_map_player_version(v)[0].apply(None)
+        self.assertEqual(mv.find_map_player_version(v), [])
+
+    def test_non_map_documents_are_left(self):
+        v = maps_vault(self)
+        note(v, "Letter (GM).md", "type: document\ndoc_type: letter\n")
+        self.assertEqual(mv.find_map_player_version(v), [])
+
+
+class MapOfTests(MapsRunMixin, unittest.TestCase):
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS if c.name == "map-of")
+        self.assertEqual((check.release, check.band, check.kind),
+                         ("1.14.0", 3, "bookkeeping"))
+        self.assertTrue(check.plain)
+
+    def test_map_of_from_location_link(self):
+        v = maps_vault(self)
+        map_note(v, "Maps/Hold.md")
+        note(v, "Places/The Ship.md", "type: location\nname: The Ship\n",
+             "\nMap note: [[Hold]]\n")
+        self.plan_then_apply(v, "map-of", "Maps/Hold.md")
+        self.assertIn('map_of: "[[The Ship]]"\n', read(v, "Maps/Hold.md"))
+
+    def test_map_of_follows_a_folder_link_to_its_own_map_only(self):
+        """PR A review 2: [[A/Harbour]] opens A/Harbour.md alone; the other
+        Harbour map is no map of that place."""
+        v = maps_vault(self)
+        map_note(v, "A/Harbour.md")
+        map_note(v, "B/Harbour.md")
+        note(v, "Places/Quay.md", "type: location\n", "\nMap: [[A/Harbour]]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertIn('map_of: "[[Quay]]"', read(v, "A/Harbour.md"))
+        self.assertNotIn("map_of", read(v, "B/Harbour.md"))
+
+    def test_map_of_link_names_the_folder_when_the_place_stem_is_shared(self):
+        v = maps_vault(self)
+        map_note(v, "Maps/Hold.md")
+        note(v, "North/Ship.md", "type: location\n", "\n![[Hold]]\n")
+        note(v, "South/Ship.md", "type: location\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertIn('map_of: "[[North/Ship]]"\n', read(v, "Maps/Hold.md"))
+
+    def test_map_of_escapes_a_quote_in_the_place_name(self):
+        """PR A review 3: a file name with a double quote stays valid YAML."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md", "map_of:   # the place it shows\n")
+        note(v, 'The "Gate".md', "type: location\n", "\n![[Hold]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        text = read(v, "Hold.md")
+        self.assertIn('map_of: "[[The \\"Gate\\"]]"  # the place it shows\n', text)
+        self.assertEqual(extract_frontmatter(text)["map_of"], '[[The "Gate"]]')
+
+    def test_map_of_keeps_the_template_comment_on_a_quoted_blank(self):
+        """The shipped template writes `map_of: ""  # ...`: the comment stays."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md", 'map_of: ""           # the place it shows\n')
+        note(v, "Ship.md", "type: location\n", "\n![[Hold]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertIn('map_of: "[[Ship]]"  # the place it shows\n',
+                      read(v, "Hold.md"))
+
+    def test_map_of_from_embed(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "Ship.md", "type: location\n", "\n![[Hold]]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertIn('map_of: "[[Ship]]"', read(v, "Hold.md"))
+
+    def test_map_of_from_exact_name(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md", 'map_of: ""\n')
+        note(v, "Places/Hold.md", "type: location\n")
+        # an alias of another place does not count
+        note(v, "Places/Other.md", "type: location\naliases: [Elsewhere]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertEqual(read(v, "Hold.md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         # the place shares the map's stem: the link keeps its folder
+                         'map_of: "[[Places/Hold]]"\n---\n\n')
+
+    def test_map_of_from_alias_and_gm_suffix(self):
+        v = maps_vault(self)
+        map_note(v, "Keep Plan (GM).md")
+        note(v, "Places/Castle.md", "type: location\naliases: [Keep Plan]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertIn('map_of: "[[Castle]]"', read(v, "Keep Plan (GM).md"))
+
+    def test_map_of_ambiguous_left_blank(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "A.md", "type: location\n", "\n[[Hold]]\n")
+        note(v, "B.md", "type: location\n", "\n[[Hold]]\n")
+        self.assertEqual(mv.find_map_of(v), [])
+
+    def test_map_of_none_left_blank(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "A.md", "type: location\n", "\nnothing here\n")
+        self.assertEqual(mv.find_map_of(v), [])
+
+    def test_map_of_never_on_gm_half(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md", 'player_version: "[[Hold]]"\n')
+        note(v, "Hold Keep.md", "type: location\naliases: [Hold]\n")
+        note(v, "Ship.md", "type: location\n", "\n[[Hold (GM)]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertNotIn("map_of", read(v, "Hold (GM).md"))
+        self.assertIn('map_of: "[[Hold Keep]]"', read(v, "Hold.md"))
+
+    def test_unpaired_gm_name_not_given_map_of_before_pairing_runs(self):
+        """The plan is made before map-player-version has written, so a GM
+        half with a partner is already a GM half."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md")
+        note(v, "Hold Keep.md", "type: location\naliases: [Hold]\n")
+        plan = mv.find_map_of(v)[0].lines
+        self.assertEqual(plan, ['set map_of: "[[Hold Keep]]" in Hold.md'])
+
+    def test_existing_map_of_kept(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md", 'map_of: "[[Elsewhere]]"\n')
+        note(v, "Hold Keep.md", "type: location\n", "\n[[Hold]]\n")
+        self.assertEqual(mv.find_map_of(v), [])
+
+    def test_rerun_is_noop(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "Ship.md", "type: location\n", "\n[[Hold]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertEqual(mv.find_map_of(v), [])
+
+
+class LocationRootTests(MapsRunMixin, unittest.TestCase):
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS if c.name == "location-root")
+        self.assertEqual((check.release, check.band, check.kind),
+                         ("1.14.0", 3, "bookkeeping"))
+        self.assertTrue(check.plain)
+
+    def vault_with_overview(self):
+        v = maps_vault(self)
+        note(v, "Campaign Overview.md", "type: campaign_overview\n")
+        return v
+
+    def test_location_root_set(self):
+        v = self.vault_with_overview()
+        note(v, "Places/Port.md", "type: location\nparent_location: \"\"\n")
+        note(v, "Places/Quay.md", "type: location\nname: Quay\n")
+        self.plan_then_apply(v, "location-root", "Places/Port.md")
+        self.assertEqual(read(v, "Places/Port.md"),
+                         "---\ntype: location\n"
+                         'parent_location: "[[Campaign Overview]]"\n---\n\n')
+        self.assertEqual(read(v, "Places/Quay.md"),
+                         "---\ntype: location\nname: Quay\n"
+                         'parent_location: "[[Campaign Overview]]"\n---\n\n')
+
+    def test_location_with_parent_untouched(self):
+        v = self.vault_with_overview()
+        note(v, "Port.md", 'type: location\nparent_location: "[[Coast]]"\n')
+        note(v, "Lost.md", 'type: location\nparent_location: "[[Nowhere]]"\n')
+        self.assertEqual(mv.find_location_root(v), [])
+
+    def test_overview_never_gets_a_parent(self):
+        v = self.vault_with_overview()
+        note(v, "Port.md", "type: location\n")
+        mv.find_location_root(v)[0].apply(None)
+        self.assertNotIn("parent_location", read(v, "Campaign Overview.md"))
+
+    def test_location_root_no_overview_needs_person(self):
+        v = maps_vault(self)
+        note(v, "Port.md", "type: location\n")
+        note(v, "Quay.md", "type: location\n")
+        (item,) = mv.find_location_root(v)
+        self.assertEqual((item.id, item.group), ("location-root", PERSON))
+        self.assertIsNone(item.apply)
+        self.assertEqual(read(v, "Port.md"), "---\ntype: location\n---\n\n")
+        self.assertIn("2 place", item.lines[0])
+
+    def test_no_overview_holds_the_stamp(self):
+        """PR A review 4: the release gate would never look again past the
+        stamp, so the person row holds it until there is an Overview."""
+        from vaultlib import read_stamp
+        v = maps_vault(self)
+        note(v, "Port.md", "type: location\n")
+        (item,) = mv.find_location_root(v)
+        self.assertTrue(item.holds_stamp)
+        self.run_migrate(v, "apply")
+        self.assertEqual(read_stamp(v), "1.13.7")
+        note(v, "Campaign Overview.md", "type: campaign_overview\n")
+        self.run_migrate(v, "apply")
+        self.assertEqual(read_stamp(v), "1.14.0")
+        self.assertIn('parent_location: "[[Campaign Overview]]"', read(v, "Port.md"))
+
+    def test_overview_picked_as_vaultlib_picks_it(self):
+        v = maps_vault(self)
+        note(v, "Zeta/Overview.md", "type: campaign_overview\n")
+        note(v, "Alpha/Main Overview.md", "type: campaign_overview\n")
+        note(v, "Archive/Old Overview.md", "type: campaign_overview\n")
+        note(v, "Port.md", "type: location\n")
+        mv.find_location_root(v)[0].apply(None)
+        self.assertIn('"[[Main Overview]]"', read(v, "Port.md"))
+
+    def test_rerun_is_noop(self):
+        v = self.vault_with_overview()
+        note(v, "Port.md", "type: location\n")
+        mv.find_location_root(v)[0].apply(None)
+        self.assertEqual(mv.find_location_root(v), [])
 
 
 if __name__ == "__main__":

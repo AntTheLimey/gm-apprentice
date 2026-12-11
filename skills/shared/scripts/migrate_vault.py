@@ -24,7 +24,7 @@ from schema_rules import system_id as _system_id
 from schema_rules import TEMPLATE_NAMES, nameless
 from template_compare import compare, summary
 from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ask_publish_tool,
-                         publish_list_sets, shared_threads_tool_too_old,
+                         publish_list_sets,
                          unparseable_files, wrapup_filename_findings)
 from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnreadable, campaign_overview,
                       delete_key, effectively_empty, opens_a_block, entity_type, extract_frontmatter, is_active_pc, out_of_play,
@@ -36,7 +36,8 @@ from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnread
                       vault_files, vault_layout,
                       wrapup_filename)
 from vaultlib import (ARCHIVE_DIR, LINK_RE, agent_files, inside_spans, is_record_copy,
-                      link_aliases, link_lines, link_name, normalize)
+                      alias_split, link_aliases, link_lines, normalize,
+                      yaml_scalar)
 
 SHARED = Path(__file__).resolve().parent.parent
 TEMPLATES = SHARED / "templates"
@@ -941,290 +942,19 @@ def _frontmatter_lines(text: str) -> list[str] | None:
     return None if error else lines[1:end]
 
 
-def _notes_with(vault: Path, drop: Callable[[list[str], str], bool]
-                ) -> list[str]:
-    """The notes `drop(frontmatter, rel)` says hold something to remove.
-    `_Templates/` is never walked: the `templates` check refreshes it."""
-    found = []
-    for rel, text in vault_files(vault, newline=""):
-        fm = _frontmatter_lines(text)
-        if fm is not None and drop(fm, rel):
-            found.append(rel)
-    return found
-
-
-def _fm_type(fm: list[str]) -> str:
-    return entity_type(extract_frontmatter("".join(["---\n", *fm, "---\n"]))
-                       or {})
-
-
 # --- scaffold notes made before play -------------------------------------------
-
-# 1.12.52 (#717): the-midwife's adventure brief and `_World/` notes were written
-# with no `createdSession`, so `vault-check stale-drafts` could not date them
-# and reconcile never took them to canon. From 1.12.52 their templates carry
-# `createdSession: ""` (made before play). An older DRAFT of those two types
-# with no `createdSession` key and no `asOfSession` value (nothing at the
-# table touched it) gets the blank one; a note with either is left alone.
-SCAFFOLD_TYPES = frozenset({"adventure-brief", "world_domain"})
-CREATED_KEY_RE = re.compile(r"""^["']?createdSession["']?[ \t]*:""")
-
-
-def _unstamped_scaffold(fm: list[str], _rel: str) -> bool:
-    if _fm_type(fm) not in SCAFFOLD_TYPES:
-        return False
-    vals = extract_frontmatter("".join(["---\n", *fm, "---\n"])) or {}
-    return (vals.get("canon_status") == "DRAFT"
-            and vals.get("source") != "play"
-            and not any(CREATED_KEY_RE.match(line) for line in fm)
-            and effectively_empty(vals.get("asOfSession")))
-
-
-def find_scaffold_pre_play(vault: Path) -> list[Item]:
-    """1.12.52: a DRAFT adventure brief or world note with no
-    `createdSession` gets `createdSession: ""`, the stamp for a note made
-    before play, so stale-drafts can date it and reconcile can promote it."""
-    found = _notes_with(vault, _unstamped_scaffold)
-    if not found:
-        return []
-
-    def apply(_value: str | None) -> list[str]:
-        done = []
-        for rel in found:
-            def change(fm: list[str], eol: str, rel: str = rel) -> None:
-                if _unstamped_scaffold(fm, rel):
-                    set_key(fm, "createdSession", '""', eol)
-            edit_frontmatter(vault / rel, change)
-            done.append(f'stamped createdSession: "" (made before play) in {rel}')
-        return done
-
-    return [Item("scaffold-pre-play", WILL,
-                 [f'stamp {rel} as made before play (createdSession: "")'
-                  for rel in found], apply)]
 
 
 # --- the adventure brief's adventure_shape field ------------------------------
 
-# 1.12.70 (#735). 1.12.68 shipped it marked 1.12.63, so a vault already
-# past 1.12.63 never ran it (#745). The brief's `adventure_shape` took one of five words
-# (linear, branching, hub-and-spoke, open-node, sandbox). It could not say
-# what a GM chose ("a fixed spine with session 2 open"), so it misstated it,
-# and it was read as the GM's decision. The shape is the brief's
-# `### Adventure Shape` section, in the GM's words. The line goes as
-# bookkeeping when the field is empty or the brief has that section written;
-# a word in the field with no section to hold it is asked first.
-SHAPE_KEY = "adventure_shape"
-SHAPE_HEADING_RE = re.compile(r"^(#{2,3})[ \t]+Adventure Shape[ \t]*$", re.M)
-
-
-def _shape_field(fm: list[str], _rel: str) -> bool:
-    return (_fm_type(fm) == "adventure-brief"
-            and any(line.startswith(f"{SHAPE_KEY}:") for line in fm)
-            and not opens_a_block(fm, SHAPE_KEY))
-
-
-def _shape_written(text: str) -> bool:
-    """Whether the brief's Adventure Shape section holds the GM's words
-    (not only the template's {hint} or a comment)."""
-    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
-    m = SHAPE_HEADING_RE.search(text)
-    if not m:
-        return False
-    rest = text[m.end():]
-    stop = re.search(rf"^#{{1,{len(m.group(1))}}}[ \t]", rest, re.M)
-    body = re.sub(r"<!--.*?-->", "", rest[:stop.start()] if stop else rest, flags=re.S)
-    return any(line.strip() and not re.fullmatch(r"\{.*\}", line.strip(), re.S)
-               for line in body.splitlines())
-
-
-def _shape_kinds(vault: Path) -> tuple[list[str], dict[str, str]]:
-    """(briefs whose line goes as bookkeeping, {brief: its word} for those
-    with a word and no Adventure Shape writing to hold it)."""
-    plain: list[str] = []
-    asked: dict[str, str] = {}
-    for rel in _notes_with(vault, _shape_field):
-        text = (vault / rel).read_text(encoding="utf-8")
-        value = (extract_frontmatter(text) or {}).get(SHAPE_KEY)
-        word = "" if effectively_empty(value) else str(value).strip()
-        if word and not _shape_written(text):
-            asked[rel] = word
-        else:
-            plain.append(rel)
-    return plain, asked
-
-
-def _drop_shape(vault: Path, rels: list[str]) -> list[str]:
-    done = []
-    for rel in rels:
-        said: list[str] = []
-
-        def change(fm: list[str], _eol: str) -> None:
-            if _shape_field(fm, rel):
-                gone = delete_key(fm, SHAPE_KEY)
-                if gone:
-                    said.append(gone)
-        edit_frontmatter(vault / rel, change)
-        done += [f"removed {line.strip()} from {rel}" for line in said]
-    return done
-
-
-def find_adventure_shape(vault: Path) -> list[Item]:
-    """1.12.70: the adventure brief's `adventure_shape` line is removed.
-    The brief's `### Adventure Shape` section holds the shape."""
-    plain, asked = _shape_kinds(vault)
-    items: list[Item] = []
-    if plain:
-        items.append(Item(
-            "adventure-shape", WILL,
-            [f"remove {SHAPE_KEY} from {rel} (its Adventure Shape section "
-             f"says the shape)" for rel in plain],
-            lambda _v: _drop_shape(vault, _shape_kinds(vault)[0])))
-    if asked:
-        items.append(Item(
-            "adventure-shape-word", CHOICE,
-            [f"remove {SHAPE_KEY}: {word} from {rel} (the brief has no "
-             f"Adventure Shape section written; write the shape there in "
-             f"your own words first if you want it kept)"
-             for rel, word in asked.items()],
-            lambda _v: _drop_shape(vault, [r for r in _shape_kinds(vault)[1]
-                                           if r in asked]),
-            kind="removes"))
-    return items
-
 
 # --- a scene note's scene_type field ------------------------------------------
-
-# 1.12.85 (#759). A scene note's `scene_type` named one of eight words
-# (investigation, social, combat, chase, transition, horror, downtime, other)
-# that nothing read: the frontmatter check only rejected a word off the list.
-# It mixed a tone (horror) with what the players do, and any scene can turn
-# into any of them. The line goes, value and all, as bookkeeping; the scene's
-# prose says what it is. A value written as a block is left alone (one line
-# cannot be cut from it safely).
-SCENE_TYPE_KEY = "scene_type"
-
-
-def _scene_type_field(fm: list[str], _rel: str) -> bool:
-    return (_fm_type(fm) == "scene"
-            and any(line.startswith(f"{SCENE_TYPE_KEY}:") for line in fm)
-            and not opens_a_block(fm, SCENE_TYPE_KEY))
-
-
-def _drop_scene_type(vault: Path) -> list[str]:
-    done = []
-    for rel in _notes_with(vault, _scene_type_field):
-        said: list[str] = []
-
-        def change(fm: list[str], _eol: str) -> None:
-            if _scene_type_field(fm, rel):
-                gone = delete_key(fm, SCENE_TYPE_KEY)
-                if gone:
-                    said.append(gone)
-        edit_frontmatter(vault / rel, change)
-        done += [f"removed {line.strip()} from {rel}" for line in said]
-    return done
-
-
-def find_scene_type(vault: Path) -> list[Item]:
-    """1.12.85: a scene note's `scene_type` line is removed."""
-    found = _notes_with(vault, _scene_type_field)
-    if not found:
-        return []
-    return [Item("scene-type", WILL,
-                 [f"remove {SCENE_TYPE_KEY} from {rel}" for rel in found],
-                 lambda _v: _drop_scene_type(vault))]
 
 
 # --- play records off a site with no publish list -----------------------------
 
-# 1.12.39 (#692): the player site holds Play Notes and Export notes back by
-# type only through a publish list. With no list, one without `publish:`
-# publishes the raw table record. From 1.12.38 the writers file them with
-# `publish: false`; older and hand-written ones get it here. A vault with a
-# list is left alone: an unlisted note is already off, and `publish: false`
-# would beat a GM who listed one on purpose. Both spellings of each type.
-PLAY_RECORD_SPELLINGS = frozenset(
-    set(PLAY_RECORD_TYPES) | {t.replace("-", "_")
-                                      for t in PLAY_RECORD_TYPES})
-PUBLISH_KEY_RE = re.compile(r"""^(["']?)publish\1[ \t]*:""")
-
-
-def _unmarked_play_record(fm: list[str], _rel: str) -> bool:
-    """A play record whose frontmatter has no top-level `publish:` key."""
-    return (_fm_type(fm) in PLAY_RECORD_SPELLINGS
-            and not any(PUBLISH_KEY_RE.match(line) for line in fm))
-
-
-def find_play_records_publish(vault: Path) -> list[Item]:
-    """1.12.39: on a vault with no publish list, `publish: false` is added
-    to each Play Notes and Export note that has no `publish:` key, so the
-    player site keeps the table record off. While the publish tool cannot
-    say whether there is a list, nothing changes and the stamp waits."""
-    found = _notes_with(vault, _unmarked_play_record)
-    if not found:
-        return []
-    sets, answer = publish_list_sets(vault)
-    if sets is not None:
-        return []
-    if answer.why:
-        return [Item("play-records-publish-wait", PERSON,
-                     [f"(vault)\tcould not ask the publish tool whether the "
-                      f"vault has a publish list ({answer.why}), so "
-                      f"{len(found)} play record note(s) without publish: "
-                      f"false were left as they are; run the update again "
-                      f"once it can be asked"], holds_stamp=True)]
-
-    def apply(_value: str | None) -> list[str]:
-        done = []
-        for rel in found:
-            def change(fm: list[str], eol: str, rel: str = rel) -> None:
-                if _unmarked_play_record(fm, rel):
-                    set_key(fm, "publish", "false", eol)
-            edit_frontmatter(vault / rel, change)
-            done.append(f"added publish: false to {rel}")
-        return done
-
-    return [Item("play-records-publish", WILL,
-                 [f"add publish: false to {rel}, so the player site keeps "
-                  f"this table record off" for rel in found], apply)]
-
 
 # --- the PC roster note ------------------------------------------------------
-
-# 1.12.71 (#729): the PC roster note (`_Campaign/Player Characters.md`) is
-# retired. Every PC's player and status are on the PC's own note
-# (`player_name`, `status`), which the session skills read with `vault-check
-# active-pcs --all`, and the site makes its party page itself.
-# `player-characters` is the type's older name. A record copy (`_archive/`,
-# `_QA/`, `_midwife/`) is a record: neither deleted nor rewritten.
-ROSTER_TYPES = frozenset({"pc_roster", "player-characters"})
-TEMPLATE_DIRS = ("_Templates", "_templates")
-ACTIVE_PCS = "gma vault-check <vault> active-pcs --all"
-
-
-def _is_roster(text: str) -> bool:
-    kind = entity_type(extract_frontmatter(text) or {})
-    return kind.strip().lower() in ROSTER_TYPES
-
-
-def _roster_files(vault: Path) -> list[tuple[str, bool]]:
-    """(vault-relative path, is a template) of every file of a roster type:
-    the notes (not the `_inbox/` staging area, not a record copy) and the
-    vault's `_Templates/` copy, if it keeps one."""
-    found = [(rel, False) for rel, text in vault_files(vault)
-             if not is_record_copy(rel) and _is_roster(text)]
-    # By the names the folder has on disk: on a disk blind to case the two
-    # spellings are one folder.
-    for root in sorted(d for d in vault.iterdir()
-                       if d.is_dir() and d.name in TEMPLATE_DIRS):
-        for path in sorted(root.rglob("*.md")):
-            try:
-                text = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                continue
-            if _is_roster(text):
-                found.append((path.relative_to(vault).as_posix(), True))
-    return found
 
 
 def _body(text: str) -> str:
@@ -1234,39 +964,12 @@ def _body(text: str) -> str:
     return "".join(lines[close + 1:]) if close > 0 else text
 
 
-# The heading the scaffold seeded ("# Player Characters"), the note's own
-# name, or a template's placeholder: a heading that says nothing of a PC.
-SEEDED_HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*#*$")
-PLACEHOLDER_HEADING_RE = re.compile(r"^(\{\{.*\}\}|<%.*%>)$")
-
-
-def _roster_written(text: str, stem: str = "") -> bool:
-    """Whether a roster note holds writing: anything past its frontmatter
-    beyond the one heading the scaffold seeded ("Player Characters", the
-    note's own name `stem`, or a template's placeholder). A heading that
-    links a PC or says anything else is writing. HTML comments are not."""
-    body = re.sub(r"<!--.*?-->", "", _body(text), flags=re.S)
-    lines = [line.strip() for line in body.splitlines() if line.strip()]
-    if not lines:
-        return False
-    m = SEEDED_HEADING_RE.match(lines[0])
-    if len(lines) > 1 or not m:
-        return True
-    said = m.group(1).strip()
-    return not (normalize(said) in {"player characters", normalize(stem)}
-                or PLACEHOLDER_HEADING_RE.match(said))
-
-
 def _fold(name: str) -> frozenset[str]:
     """A name's words, in any script, case and accents set aside: "José
     Ruiz", "jose ruiz" and "李华" each fold to their words."""
     bare = "".join(c for c in unicodedata.normalize("NFKD", normalize(name))
                    if not unicodedata.combining(c))
     return frozenset(re.findall(r"[^\W_]+", bare))
-
-
-def _is_pc(fm: dict) -> bool:
-    return entity_type(fm).strip().lower() == "pc"
 
 
 def _note_names(vault: Path, skip: set[str]) -> set[str]:
@@ -1288,13 +991,6 @@ def _names_of(rel: str, fm: dict) -> list[str]:
 
 
 ONE_LINK_RE = re.compile(r"""^(["']?)\[\[[^\[\]]+\]\]\1$""")
-TABLE_SEPARATOR_RE = re.compile(r"^\s*\|?\s*:?-{3,}")
-
-
-PC_COLUMNS = frozenset({"character", "characters", "pc", "pcs",
-                        "investigator", "investigators", "name"})
-HEADING_LINK_RE = re.compile(r"^#{2,6}\s+\[\[([^\[\]]+?)\]\]\s*$")
-LIST_LINK_RE = re.compile(r"^\s*[-*+]\s+(?:\*\*)?\[\[([^\[\]]+?)\]\]")
 
 
 def _cells(row: str) -> list[str]:
@@ -1309,122 +1005,6 @@ def _cells(row: str) -> list[str]:
     inner = inner[:-1] if inner.endswith("|") else inner
     return [re.sub(r"\0(\d+)\0", lambda m: held[int(m.group(1))], c).strip()
             for c in inner.split("|")]
-
-
-def _cell_name(cell: str) -> str:
-    """The PC a cell names: its first link's target, else its words."""
-    m = LINK_RE.search(cell)
-    if m:
-        return link_name(m.group(1).replace("\\|", "|"))
-    return re.sub(r"[*_`]", "", cell).strip()
-
-
-def _named_pcs(text: str) -> list[str]:
-    """The PCs a roster note names, by the shapes a roster names them in:
-    the cell under a table's Character (PC, Investigator, Name) header, a
-    heading that is one link, and a list item that opens with a link. Any
-    other link (an NPC in prose, a Player or Replaced column) names no PC,
-    and a table with no such header names none: a guess at its column
-    would hold the update on a player's name."""
-    names: list[str] = []
-    body = [ll.line.rstrip("\r\n") for ll in link_lines(text)
-            if not ll.in_frontmatter and not ll.in_code]
-    column: int | None = None
-    in_table = False
-    for i, line in enumerate(body):
-        if not line.lstrip().startswith("|"):
-            in_table = False
-            m = HEADING_LINK_RE.match(line) or LIST_LINK_RE.match(line)
-            if m:
-                names.append(link_name(m.group(1).replace("\\|", "|")))
-            continue
-        if TABLE_SEPARATOR_RE.match(line):
-            continue
-        if not in_table:
-            in_table = True
-            column = None
-            if i + 1 < len(body) and TABLE_SEPARATOR_RE.match(body[i + 1]):
-                heads = [re.sub(r"[*_`]", "", c).strip().lower()
-                         for c in _cells(line)]
-                column = next((n for n, h in enumerate(heads)
-                               if h in PC_COLUMNS), None)
-            continue
-        cells = _cells(line)
-        if column is not None and column < len(cells):
-            names.append(_cell_name(cells[column]))
-    return list(dict.fromkeys(n for n in names if n.strip()))
-
-
-# A Character cell still waiting for its PC ("TBD", "—", "(none yet)").
-PLACEHOLDER_WORDS = frozenset({"tbd", "tba", "tbc", "none", "yet", "n", "a",
-                               "na", "unknown", "vacant", "pending"})
-
-
-PC_FIELDS = ("player_name", "status")
-
-
-def _pc_notes(vault: Path) -> list[tuple[str, dict, set[str], list[frozenset[str]]]]:
-    """(path, frontmatter, its `normalize`d names, their folded words) of
-    every PC note: the live ones and the archived (`_archive/`: an archived
-    PC has a note). A QA report or a Midwife draft is no PC's note."""
-    out = []
-    for rel, text in vault_files(vault):
-        if is_record_copy(rel) and rel.split("/", 1)[0] != ARCHIVE_DIR:
-            continue
-        fm = extract_frontmatter(text) or {}
-        if not _is_pc(fm):
-            continue
-        names = _names_of(rel, fm)
-        out.append((rel, fm, {normalize(n) for n in names},
-                    [w for w in (_fold(n) for n in names) if w]))
-    return out
-
-
-def _roster_pcs(vault: Path, rel: str, text: str) -> tuple[list[str], list[str]]:
-    """(the PCs the roster note names, `_named_pcs`, that no PC note
-    stands for; what the GM should know before it is deleted). A name is a
-    PC note's when it is one of the note's names; one that only shares
-    words with a PC note's name ("Bo" for "Bo Reyes") is taken as that PC
-    and said, and so is a name only a note of another type answers to. A
-    PC note it is taken for that has no player_name or status is said: the
-    roster may be the only place they are written. A placeholder names no
-    one."""
-    pcs = _pc_notes(vault)
-    known = _note_names(vault, {rel})
-    missing: list[str] = []
-    said: list[str] = []
-    matched: dict[str, str] = {}   # PC note -> the roster's name for it
-    for name in _named_pcs(text):
-        words = _fold(name)
-        if not words or words <= PLACEHOLDER_WORDS:
-            continue
-        exact = [p for p in pcs if normalize(name) in p[2]]
-        partial = [p for p in pcs if any(w <= words or words <= w for w in p[3])]
-        if exact or len(partial) == 1:
-            pc = (exact or partial)[0][0]
-            matched.setdefault(pc, name)
-            if not exact:
-                said.append(f'{rel}: takes "{name}" to be the PC {pc} (the '
-                            f'names only partly match); if that is wrong, '
-                            f'answer leave and make {name}\'s PC note')
-        elif partial:
-            said.append(f'{rel}: takes "{name}" to be one of the PCs '
-                        f'{", ".join(p[0] for p in partial)} (the names only '
-                        f'partly match); if none is, answer leave and make '
-                        f'{name}\'s PC note')
-        elif normalize(name) in known:
-            said.append(f'{rel}: names "{name}", whose note is not a PC '
-                        f'note (type: pc); what the roster says of them goes '
-                        f'with it')
-        else:
-            missing.append(name)
-    for pc, name in matched.items():
-        fm = next(p[1] for p in pcs if p[0] == pc)
-        lacks = [f for f in PC_FIELDS if not _value_set(fm.get(f))]
-        if lacks:
-            said.append(f"{pc} has no {' or '.join(lacks)}: copy what {rel} "
-                        f"says of {name} there first, or it goes with it")
-    return missing, said
 
 
 def _value_set(value: object) -> bool:
@@ -1589,39 +1169,6 @@ def _drop_fm_links(rel: str, text: str, match: links.Match
     return npc_merge.join_frontmatter(text, blocks, close), done, left
 
 
-def _agent_lines(vault: Path, gone: list[str]) -> list[str]:
-    """PERSON rows for each line of the vault's own agent files (CLAUDE.md,
-    AGENTS.md at its root) that points the agent at a roster note going,
-    outside the plugin's managed block: the GM's prose is theirs to change."""
-    import agent_block
-
-    match = _roster_match(vault, gone)
-    # A link, or the note's path ("_Campaign/Player Characters.md"); the bare
-    # words "Player Characters" also name a folder or a heading.
-    words = {r for r in gone if "/" in r} | {r[:-3] for r in gone if "/" in r}
-    rows = []
-    for name in agent_files(vault):
-        try:
-            text = (vault / name).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
-            continue
-        managed = False
-        for lineno, line in enumerate(text.splitlines(), 1):
-            bare = line.lstrip("﻿").strip()
-            if bare.startswith(agent_block.BEGIN_PREFIX):
-                managed = True
-            if managed:
-                managed = bare != agent_block.END
-                continue
-            linked = any(match(m.group(1)) is True for m in LINK_RE.finditer(line))
-            if linked or any(w in line for w in words):
-                rows.append(f"{name}:{lineno}\ttells the vault's agent to read "
-                            f"the PC roster note, which this update deletes; "
-                            f"change it to run `{ACTIVE_PCS}` instead "
-                            f"(\"{bare[:80]}\")")
-    return rows
-
-
 def _fm_edits(vault: Path, gone: list[str], write: bool) -> list[str]:
     """Every frontmatter value outside a record copy that links the notes
     in `gone`, taken out (`write`) or, for the preview, said as it will be.
@@ -1695,356 +1242,7 @@ def _links_in(plan: links.Plan, rel: str) -> str:
     return f"{count} link{'s' if count != 1 else ''}"
 
 
-class _Rosters(NamedTuple):
-    empty: list[str]                # notes holding no writing
-    written: list[str]              # notes holding writing, every PC with a note
-    missing: dict[str, list[str]]   # note -> the PCs it names with no note
-    said: list[str]                 # what the GM should know before `written` go
-    templates: list[str]            # `_Templates/` copies holding no writing
-    written_templates: list[str]    # `_Templates/` copies holding writing
-    texts: dict[str, str]           # each written note's and copy's text as read
-
-
-def _roster_kinds(vault: Path) -> _Rosters:
-    """The roster notes and `_Templates/` copies, by what the update does
-    with each (`_Rosters`)."""
-    r = _Rosters([], [], {}, [], [], [], {})
-    for rel, template in _roster_files(vault):
-        text = (vault / rel).read_text(encoding="utf-8")
-        if not _roster_written(text, Path(rel).stem):
-            (r.templates if template else r.empty).append(rel)
-            continue
-        r.texts[rel] = text
-        if template:
-            # A copy the GM wrote in (the plugin never shipped one) names
-            # no PC of the campaign: asked about, never held.
-            r.written_templates.append(rel)
-            continue
-        lost, said = _roster_pcs(vault, rel, text)
-        if lost:
-            r.missing[rel] = lost
-        else:
-            r.written.append(rel)
-            r.said.extend(said)
-    return r
-
-
-def _delete_lines(rels: list[str], why: str, sure: bool = True) -> list[str]:
-    """`sure`: every PC's player and status are on the PC notes (nothing
-    said says otherwise)."""
-    held = ("; each PC's player and status are on the PC's own note"
-            if sure else "")
-    return [f"delete {rel} ({why}{held})" for rel in rels]
-
-
-def _unlink_lines(vault: Path, gone: list[str]) -> list[str]:
-    """The preview of what deleting `gone` does to other notes: body links
-    turned to plain words, frontmatter values taken out."""
-    plan = _roster_unlink(vault, gone)
-    body = [] if plan is None else [
-        f"turn {_links_in(plan, rel)} to the PC roster into plain words in "
-        f"{rel}" for rel in sorted(plan.texts)]
-    return body + _fm_edits(vault, gone, write=False)
-
-
-def find_pc_roster_retired(vault: Path) -> list[Item]:
-    """1.12.71: the PC roster note (`type: pc_roster` or
-    `player-characters`) goes. One holding nothing but the heading the
-    scaffold seeded is deleted, with any `_Templates/` copy holding no
-    more. One holding writing (or a copy that does) is a question: its
-    text goes, and the PC notes hold each PC's player and status; the
-    question says first a roster name taken for a PC by part of its name,
-    a name only a note of another type answers to, and a PC note with no
-    player_name or status. One naming a PC that has no note waits, holding
-    the stamp, until the PC notes are made. Every link to a note deleted
-    becomes plain words (its display text, else the name), a frontmatter
-    value linking it is taken out, and it comes off the publish list. A
-    line of the vault's own agent files that sends the agent to the roster
-    is said, for the GM to change."""
-    r = _roster_kinds(vault)
-    if not (r.empty or r.written or r.missing or r.templates
-            or r.written_templates):
-        return []
-    items: list[Item] = []
-
-    if r.empty or r.templates:
-        def apply_empty(_value: str | None) -> list[str]:
-            now = _roster_kinds(vault)
-            done = _retire(vault, now.empty)
-            for rel in now.templates:
-                (vault / rel).unlink()
-                done.append(f"deleted {rel}")
-            return done
-        items.append(Item(
-            "pc-roster-retired", WILL,
-            _delete_lines(r.empty, "the PC roster note; it holds no writing")
-            + _delete_lines(r.templates, "the PC roster's template; it holds "
-                                         "no writing")
-            + _unlink_lines(vault, r.empty), apply_empty))
-
-    if r.written or r.written_templates:
-        asked = r.written + r.written_templates
-        seen = dict(r.texts)
-
-        def apply_written(_value: str | None) -> list[str]:
-            # Only the text the GM was shown goes: one changed since is
-            # asked about again (gma update's answer names it, texts_sha).
-            for rel in asked:
-                try:
-                    now_text: str | None = (vault / rel).read_text(encoding="utf-8")
-                except (OSError, UnicodeDecodeError):
-                    now_text = None
-                if now_text is not None and now_text != seen[rel]:
-                    raise StepFailed(f"{rel} changed since you were asked; "
-                                     f"nothing was deleted, run the update "
-                                     f"again to see it as it is now")
-            now = _roster_kinds(vault)
-            done = _retire(vault, [x for x in now.written if x in r.written])
-            for rel in now.written_templates:
-                if rel in r.written_templates:
-                    (vault / rel).unlink()
-                    done.append(f"deleted {rel}")
-            return done
-        lines = (r.said
-                 + _delete_lines(r.written, "the PC roster note and the text "
-                                            "in it", sure=not r.said)
-                 + _delete_lines(r.written_templates, "the PC roster's "
-                                 "template and the text in it", sure=False)
-                 + _unlink_lines(vault, r.written))
-        shown = "\0".join(lines) + "".join(
-            f"\0{rel}\0{seen[rel]}" for rel in sorted(seen))
-        # Silence is not an answer (`leave` is): past the stamp the release
-        # gate would never offer this again.
-        items.append(Item(
-            "pc-roster-written", CHOICE, lines, apply_written, kind="removes",
-            holds_stamp=True,
-            detail={"texts_sha": hashlib.sha256(shown.encode("utf-8")).hexdigest()}))
-
-    if r.missing:
-        items.append(Item(
-            "pc-roster-pcs-missing", PERSON,
-            [f"{rel}\tnames {name}, who has no PC note; make the PC's note "
-             f"(with player_name and status) before the roster note can go"
-             for rel, names in r.missing.items() for name in names],
-            holds_stamp=True))
-
-    agents = _agent_lines(vault, r.empty + r.written)
-    if agents:
-        items.append(Item("pc-roster-agent-files", PERSON, agents, notice=True))
-    return items
-
-
 # --- shared threads ------------------------------------------------------------
-
-# 1.12.3: before the shared list, a thread several PCs shared was written
-# word for word on each PC's Open threads. It moves to the Campaign
-# Overview's `## Open Threads` once, naming those PCs; a bullet struck
-# through whole is closed into the latest Wrap-Up. The editing is
-# threads.py's, as `vw threads` uses it.
-STRUCK_EVIDENCE = "struck through before the update"
-NO_OVERVIEW = "no Campaign Overview to hold shared threads"
-def _struck(bullet: str) -> str | None:
-    """The text of a bullet struck through whole (`~~text~~`), else None."""
-    b = bullet.strip()
-    inner = b[2:-2]
-    if len(b) > 4 and b[:2] == b[-2:] == "~~" and "~~" not in inner:
-        return inner.strip()
-    return None
-
-
-def _shared_threads_plan(vault: Path) -> tuple[
-        dict[str, str], list[tuple[str, str]], list[str]]:
-    """(new text by note, (verb, what) per change, person rows): every edit
-    worked out in memory, so a move or close that cannot be made is a
-    person row before anything is written."""
-    import session_context as sc
-
-    files = list(sc.vault_files(vault))
-    gone = out_of_play(vault)
-    pcs = [rel for rel, _t, fm in files if is_active_pc(rel, fm, gone)]
-    overview = campaign_overview((rel, fm) for rel, _t, fm in files)
-    wraps = sorted((sc.campaign_order(rel, fm), rel) for rel, _t, fm in files
-                   if entity_type(fm) in WRAP_UP_TYPES)
-    wrapup = wraps[-1][1] if wraps else None
-
-    texts: dict[str, str] = {}
-
-    def text(rel: str) -> str:
-        if rel not in texts:
-            texts[rel] = _read(vault / rel)
-        return texts[rel]
-
-    # A thread is its whole bullet, wrapped lines and nested bullets
-    # included; a template placeholder is none (see th.pc_thread_items).
-    # One in or next to hidden text is never touched: one wholly hidden
-    # is the GM's secret and is passed over; one that would otherwise
-    # move or close is left with a notice. A group with any hidden copy
-    # stays whole: moving the others would show its words to players.
-    # Copies are grouped by their words on one line, whitespace collapsed
-    # (the text the shared entry gets), so a wrap variant joins its group.
-    holders: dict[str, list[tuple[str, th.PcThread]]] = {}
-    struck: list[tuple[str, th.PcThread, str]] = []
-    lines: list[tuple[str, str]] = []
-    left: list[str] = []
-
-    def near_hidden(rel: str, item: th.PcThread) -> None:
-        if not item.fenced:
-            left.append(f'{rel}\t"{th.lead(item.text)}" on '
-                        f"{Path(rel).stem} left on the sheet: it sits "
-                        f"next to hidden text")
-
-    for rel in pcs:
-        for item in th.pc_thread_items(text(rel)):
-            if item.keep is not None:
-                # Inline text on the label line is one GM's prose, not a
-                # list item: never judged word for word, never moved or
-                # closed here (`vw threads` may take it when asked).
-                continue
-            inner = _struck(item.text)
-            if inner is not None:
-                if item.hidden:
-                    near_hidden(rel, item)
-                else:
-                    struck.append((rel, item, inner))
-            else:
-                holders.setdefault(" ".join(item.text.split()),
-                                   []).append((rel, item))
-
-    drop: dict[str, list[th.PcThread]] = {}
-    # A hidden shared entry shares nothing with players: a group matching
-    # only one is not shared, and is left with a notice.
-    entries = th.shared_threads(text(overview)) if overview else []
-    shared = {" ".join(t.text.split()) for t in entries if not t.hidden}
-    hidden_shared = {" ".join(t.text.split()) for t in entries if t.hidden}
-    # `since` reads the current chapter's Wrap-Ups, as `--threads` does;
-    # with no current chapter there is no since.
-    current, _notes = sc.select_session(files, None)
-    chapter = current["chapter"] if current else None
-    wrap_ups = sc.wrap_up_threads(files, chapter) if chapter else []
-    def stems_of(rels: list[str]) -> str:
-        stems = [Path(rel).stem for rel in rels]
-        return (" and ".join(stems) if len(stems) < 3
-                else ", ".join(stems[:-1]) + " and " + stems[-1])
-
-    for where in holders.values():
-        rels = sorted({rel for rel, _t in where})
-        thread = where[0][1].text
-        name = th.lead(thread)
-        # A copy of a thread already shared word for word is a duplicate:
-        # it goes, one copy or several.
-        flat = " ".join(thread.split())
-        already = flat in shared
-        if len(rels) < 2 and not already:
-            continue
-        if not already and flat in hidden_shared:
-            left.append(f"{name}\tleft on {stems_of(rels)}: a hidden copy "
-                        f"is in the Overview's Open Threads")
-            continue
-        if any(item.hidden for _r, item in where):
-            for rel, item in where:
-                if item.hidden:
-                    near_hidden(rel, item)
-            public = sorted({rel for rel, item in where if not item.hidden})
-            if public:
-                hidden = sorted({rel for rel, item in where if item.hidden})
-                left.append(
-                    f"{name}\tleft on {stems_of(public)} as well: the copy "
-                    f"on {stems_of(hidden)} is in or next to hidden text, "
-                    f"so none moved")
-            continue
-        if already and overview is not None:
-            # The entry comes to involve every holder (a party one stays).
-            texts[overview] = th.widen_shared(
-                text(overview), thread, [Path(rel).stem for rel in rels])
-            for rel, item in where:
-                drop.setdefault(rel, []).append(item)
-            lines.append(("move", f'"{name}" from {stems_of(rels)}: already '
-                          f"in the Campaign Overview's Open Threads"))
-            continue
-        if overview is None:
-            left.append(f"{name}\t{NO_OVERVIEW}; left on each PC's sheet")
-            continue
-        hits, mark = sc.match_sessions(thread, wrap_ups)
-        since = f"Session {min(hits)}" if hits and mark == "=" else None
-        stems = [Path(rel).stem for rel in rels]
-        try:
-            texts[overview] = th.insert_shared(
-                text(overview), th.format_shared(thread, since, stems))
-        except ValueError:
-            left.append(f"{name}\tleft on each PC's sheet: the Campaign "
-                        f"Overview has no place outside a GM-only fence for "
-                        f"Open Threads")
-            continue
-        for rel, item in where:
-            drop.setdefault(rel, []).append(item)
-        lines.append(("move", f'"{name}" from {" and ".join(stems)} to the '
-                      f"Campaign Overview's Open Threads"
-                      + (f" (since {since})" if since else "")))
-    for rel, item, inner in struck:
-        name = th.lead(inner)
-        if wrapup is None:
-            left.append(f'{rel}\tstruck-through thread "{name}" left on '
-                        f"the sheet: no Wrap-Up to record it in")
-            continue
-        try:
-            texts[wrapup] = th.append_resolved(
-                text(wrapup), th.format_resolved(
-                    inner, STRUCK_EVIDENCE, Path(rel).stem))
-        except KeyError:
-            left.append(f'{rel}\tstruck-through thread "{name}" left on '
-                        f"the sheet: the latest Wrap-Up ({wrapup}) has no "
-                        f"What Carries Forward to record it in")
-            continue
-        drop.setdefault(rel, []).append(item)
-        lines.append(("close", f'"{name}" (struck through) on '
-                      f"{Path(rel).stem} into {wrapup}'s Resolved Threads"))
-    for rel, items in drop.items():
-        for item in sorted(items, key=lambda t: t.start, reverse=True):
-            texts[rel] = th.remove_pc_thread(texts[rel], item)
-    changed = {rel: t for rel, t in texts.items()
-               if t != _read(vault / rel)}
-    return changed, lines, left
-
-
-def find_shared_threads(vault: Path) -> list[Item]:
-    """1.12.3: a thread written word for word on two or more active PCs'
-    Open threads moves to the Campaign Overview's Open Threads once, with
-    those PCs as `involves` and its first-seen session as `since` when a
-    Wrap-Up of the current chapter matches it closely; a PC's word-for-word
-    copy of a thread already there just comes off. A thread is the
-    whole bullet (see `threads.pc_thread_items`); one in or next to
-    hidden text is never touched. A bullet struck through whole is closed
-    into the latest Wrap-Up's Resolved Threads. One that cannot be moved
-    or closed stays where it is, and the GM is told (and, for a group held
-    back by a hidden copy, which public copies stayed). While the site's
-    publish tool is too old to show a moved thread on PC pages, nothing
-    moves and the stamp waits."""
-    old_tool = shared_threads_tool_too_old(vault)
-    if old_tool is not None:
-        site, why = old_tool
-        return [Item("shared-threads-wait", PERSON,
-                     [f"{site.as_posix()}\t{why}"], holds_stamp=True)]
-    changed, lines, left = _shared_threads_plan(vault)
-    items = []
-    if changed:
-        def apply(_value: str | None) -> list[str]:
-            # Worked out again: a note may have changed since the find.
-            fresh, done, _left = _shared_threads_plan(vault)
-            for rel, text in fresh.items():
-                write_text_atomic(vault / rel, text)
-            return [f"{verb}d {what}" for verb, what in done]
-        items.append(Item("shared-threads", WILL,
-                          [f"{verb} {what}" for verb, what in lines], apply))
-    if left:
-        items.append(Item("shared-threads-left", PERSON, left, notice=True))
-    return items
-
-
-# What the shared-threads check did, by the start of its apply lines
-# ("moved", "closed"; see find_shared_threads).
-SHARED_THREADS_SAID = (
-    ("moved ", "Moved threads that sat word for word on several PC sheets into the Campaign Overview's Open Threads, once each with the PCs they involve (copies of one already there came off)."),
-    ("closed ", "Struck-through threads went to the latest Wrap-Up's Resolved Threads."))
 
 
 # --- D&D PC Background sections -----------------------------------------------
@@ -2066,92 +1264,6 @@ GM_OPEN, GM_CLOSE = "<!-- gm-only -->", "<!-- /gm-only -->"
 # players' screen as "someone". Its `name:` is filled with what the GM's
 # screens already call it (vaultlib.fill_name); a note with a name or a
 # heading is left alone.
-
-
-def _nameless_notes(vault: Path) -> tuple[list[tuple[str, str, str]],
-                                          list[tuple[str, str]]]:
-    """(the nameless entity notes to fill, as (rel, name, where the name
-    came from); those left to the GM, as (rel, why): its name may be a
-    secret, its frontmatter cannot be edited safely, or it is not UTF-8).
-    A note the site's build cannot parse is in neither: its name would
-    change nothing until it parses, and `vault-check frontmatter` names it
-    (as that check skips it)."""
-    fill: list[tuple[str, str, str]] = []
-    by_hand: list[tuple[str, str]] = []
-    found = [rel for rel, text in vault_files(vault, newline="")
-             if nameless(rel, text)]
-    if not found:
-        return fill, by_hand
-    broken, _why = unparseable_files(ask_publish_tool(vault, ["explain", "--all"]))
-    broken = broken or {}
-    sections = hidden_sections(vault)
-    for rel in found:
-        if unicodedata.normalize("NFC", rel) in broken:
-            continue
-        try:
-            text = (vault / rel).read_bytes().decode("utf-8")
-        except UnicodeDecodeError:
-            by_hand.append((rel, NOT_UTF8))
-            continue
-        except OSError:
-            continue
-        done = name_fill(rel, text, sections,
-                         sections_read=sections is not None)
-        if done.new is not None and done.name and done.source:
-            fill.append((rel, done.name, done.source))
-        else:
-            by_hand.append((rel, done.why or UNEDITABLE))
-    return fill, by_hand
-
-
-def find_entity_name(vault: Path) -> list[Item]:
-    """1.12.193: every entity note with no name (its `name:` is not a
-    non-blank string and no `# heading` names it) gets `name:`: what the
-    run sheet's GM screens already call it (vaultlib.fill_name). A place
-    goes by its first alias, else a folder note's folder, else its file's
-    name; a person, and any other note, by its file's name alone
-    (`Roy's_Register.md` is "Roy's Register"). Nothing else in the note
-    changes; line endings are kept. Left to the GM, on a Needs-a-person
-    row that says why: a note whose name may be a secret (an
-    unmasked_name, unseen_as or gm_aliases; or hidden GM text, the vault's
-    own hidden sections included, with a `# heading` in it, or with the
-    name itself, for a person or an alias fill; or a vault whose own hidden
-    sections could not be read), one the line editor cannot edit safely,
-    and one that is not UTF-8. A note that cannot be read when the step
-    runs is passed over, never stopping it. A second run finds nothing to
-    fill."""
-    fill, by_hand = _nameless_notes(vault)
-    items = []
-    sections = hidden_sections(vault) if fill else []
-    read = sections is not None
-
-    def apply(_value: str | None) -> list[str]:
-        done = []
-        for rel, _name, _source in fill:
-            path = vault / rel
-            try:
-                text = _read(path)
-            except StepFailed:
-                continue        # gone or changed since it was found
-            new = (name_fill(rel, text, sections, sections_read=read)
-                   if nameless(rel, text) else None)
-            if new is None or new.new is None:
-                continue        # changed since it was found: left as it is
-            write_text_atomic(path, new.new)
-            done.append(f'set name: "{new.name}" in {rel}')
-        return done
-
-    if fill:
-        items.append(Item("entity-name", WILL,
-                          [f'set name: "{name}" in {rel} (from {source})'
-                           for rel, name, source in fill], apply))
-    if by_hand:
-        items.append(Item("entity-name", PERSON,
-                          [f"{rel}\tthis note has no name, and {why}: name it "
-                           f"yourself (add name:), or the run sheet has no "
-                           f"name of its own for it"
-                           for rel, why in by_hand]))
-    return items
 
 
 # --- the run sheet's one_section setting, retired -------------------------------
@@ -2271,6 +1383,239 @@ def find_gurps_unspent_row(vault: Path) -> list[Item]:
                   for rel in found], apply)]
 
 
+# --- maps: GM/player halves, map_of, and the place root -------------------------
+
+# 1.14.0: a map note is `type: document` with `doc_type: map`. A GM map names
+# the player map it overlays in `player_version`; `keeper_overlay` says its
+# picture is a see-through layer; `map_of` names the place a map shows. Three
+# steps bring an older vault to that shape, each filling only blanks and
+# writing one frontmatter line per field (the rest of the note is untouched).
+MAPS_RELEASE = "1.14.0"
+GM_SUFFIX_RE = re.compile(r"\s*\(GM\)\s*$", re.I)
+
+
+class _Note(NamedTuple):
+    rel: str
+    fm: dict
+    text: str
+
+    @property
+    def stem(self) -> str:
+        return posixpath.basename(self.rel).removesuffix(".md")
+
+    @property
+    def name(self) -> str:
+        value = self.fm.get("name")
+        return value.strip() if isinstance(value, str) and value.strip() \
+            else self.stem
+
+    def names(self) -> set[str]:
+        """Every name a link or a comparison may use for this note."""
+        return {normalize(n) for n in
+                (self.stem, self.name, *link_aliases(self.fm))}
+
+
+def _notes(vault: Path) -> list[_Note]:
+    out = []
+    for rel, text in vault_files(vault, newline=""):
+        if is_record_copy(rel):
+            continue
+        fm = extract_frontmatter(text) or {}
+        out.append(_Note(rel, fm, text))
+    return out
+
+
+def _is_map(note: _Note) -> bool:
+    kind = note.fm.get("doc_type")
+    return (entity_type(note.fm) == "document" and isinstance(kind, str)
+            and kind.strip().casefold() == "map")
+
+
+def _gm_base(note: _Note) -> str | None:
+    """The name a `X (GM)` map pairs under (X), by file name or `name:`."""
+    for name in (note.stem, note.name):
+        base = GM_SUFFIX_RE.sub("", name)
+        if base != name and base.strip():
+            return base.strip()
+    return None
+
+
+def _overlay_on(value: object) -> bool:
+    """`keeper_overlay` switched on, as the publisher reads it (a switch
+    word: true, yes or on, any case)."""
+    return value is True or (isinstance(value, str) and
+                             value.strip().casefold() in ("true", "yes", "on"))
+
+
+def _maps(vault: Path) -> tuple[list[_Note], dict[str, str | None]]:
+    """The map notes, and for each GM-named one (by path) its partner's
+    path when exactly one other map is named X, else None."""
+    maps = [n for n in _notes(vault) if _is_map(n)]
+    partner: dict[str, str | None] = {}
+    for note in maps:
+        base = _gm_base(note)
+        if base is None:
+            continue
+        # a Keeper map itself (an overlay, or one with its own player map)
+        # is never a player map
+        found = [m.rel for m in maps if m.rel != note.rel
+                 and _gm_base(m) is None
+                 and not _overlay_on(m.fm.get("keeper_overlay"))
+                 and effectively_empty(m.fm.get("player_version"))
+                 and (normalize(m.stem) == normalize(base)
+                      or normalize(m.name) == normalize(base))]
+        partner[note.rel] = found[0] if len(found) == 1 else None
+    return maps, partner
+
+
+def _resolve(raw: str, notes: list[_Note]) -> list[_Note]:
+    """The notes a wikilink body may open, as the vault resolves links: a
+    path-style link by the note whose path ends with it, a bare one by
+    file name, else by `name:` or alias. Several answers leave it
+    ambiguous: the caller treats that as no answer."""
+    target = re.split(r"[#^]", alias_split(raw), maxsplit=1)[0]
+    target = target.strip().rstrip("/").removesuffix(".md")
+    if not target:
+        return []
+    want = normalize(target)
+    if "/" in target:
+        return [n for n in notes if normalize(n.rel.removesuffix(".md"))
+                == want or normalize(n.rel.removesuffix(".md")).endswith(
+                    "/" + want)]
+    by_stem = [n for n in notes if normalize(n.stem) == want]
+    return by_stem or [n for n in notes if want in n.names()]
+
+
+def _link_for(note: _Note, notes: list[_Note]) -> str:
+    """A link that opens `note` alone, quoted for YAML: its file name when
+    no other note shares it, else its full vault path (the publisher and
+    the run sheet look a link up by file name or full path, never by a
+    trailing part of the path)."""
+    if _resolve(note.stem, notes) == [note]:
+        return yaml_scalar(f"[[{note.stem}]]")
+    return yaml_scalar(f"[[{note.rel.removesuffix('.md')}]]")
+
+
+def _set_lines(vault: Path, wanted: dict[str, list[tuple[str, str]]]
+               ) -> list[str]:
+    done = []
+    for rel, fields in wanted.items():
+        said: list[str] = []
+
+        def change(fm: list[str], eol: str) -> None:
+            for key, value in fields:
+                set_key(fm, key, value, eol)
+                said.append(f"{key}: {value}")
+        edit_frontmatter(vault / rel, change)
+        done.append(f"set {', '.join(said)} in {rel}")
+    return done
+
+
+def _plan_map_player_version(vault: Path) -> dict[str, list[tuple[str, str]]]:
+    maps, partner = _maps(vault)
+    byrel = {m.rel: m for m in maps}
+    notes = _notes(vault)
+    plan: dict[str, list[tuple[str, str]]] = {}
+    for note in maps:
+        fields: list[tuple[str, str]] = []
+        has_pv = not effectively_empty(note.fm.get("player_version"))
+        pair = partner.get(note.rel)
+        if pair and not has_pv:
+            fields.append(("player_version", _link_for(byrel[pair], notes)))
+            has_pv = True
+        gm_half = has_pv or note.rel in partner
+        if gm_half and effectively_empty(note.fm.get("keeper_overlay")):
+            fields.append(("keeper_overlay", "false"))
+        if fields:
+            plan[note.rel] = fields
+    return plan
+
+
+def find_map_player_version(vault: Path) -> list[Item]:
+    """1.14.0: a map named `X (GM)` with no `player_version`, when exactly
+    one map `X` exists, gets `player_version: "[[X]]"`. Every GM half (one
+    with a `player_version`, or a `(GM)` map with no partner, which stays
+    GM-only) that has no `keeper_overlay` gets `keeper_overlay: false`."""
+    plan = _plan_map_player_version(vault)
+    if not plan:
+        return []
+    return [Item("map-player-version", WILL,
+                 [f"set {', '.join(f'{k}: {v}' for k, v in f)} in {rel}"
+                  for rel, f in plan.items()],
+                 lambda _v: _set_lines(vault, _plan_map_player_version(vault)))]
+
+
+def _plan_map_of(vault: Path) -> dict[str, list[tuple[str, str]]]:
+    maps, partner = _maps(vault)
+    notes = _notes(vault)
+    places = [n for n in notes if entity_type(n.fm) == "location"]
+    plan: dict[str, list[tuple[str, str]]] = {}
+    for note in maps:
+        if not effectively_empty(note.fm.get("map_of")):
+            continue
+        if (not effectively_empty(note.fm.get("player_version"))
+                or partner.get(note.rel)):
+            continue        # a GM half never gets map_of
+        # a link counts when it opens this map alone, read as the vault
+        # reads it (a folder in the link is kept; an ambiguous one is none)
+        linking = [p for p in places if any(
+            _resolve(m.group(1), notes) == [note]
+            for m in LINK_RE.finditer(p.text))]
+        if not linking:
+            base = normalize(GM_SUFFIX_RE.sub("", note.name))
+            linking = [p for p in places if base in p.names()]
+        if len(linking) == 1:
+            plan[note.rel] = [("map_of", _link_for(linking[0], notes))]
+    return plan
+
+
+def find_map_of(vault: Path) -> list[Item]:
+    """1.14.0: a player map (or a GM-only one) with a blank `map_of` gets the
+    place that shows it: the one Location note that links or embeds the map,
+    else the one Location whose name or alias is the map's name (without a
+    trailing ` (GM)`). Two or more candidates, or none, leave it blank for
+    campaign-qa; a GM half is never given one."""
+    plan = _plan_map_of(vault)
+    if not plan:
+        return []
+    return [Item("map-of", WILL,
+                 [f"set {k}: {v} in {rel}"
+                  for rel, f in plan.items() for k, v in f],
+                 lambda _v: _set_lines(vault, _plan_map_of(vault)))]
+
+
+def find_location_root(vault: Path) -> list[Item]:
+    """1.14.0: every `type: location` note with no `parent_location` gets
+    `parent_location: "[[<Campaign Overview>]]"`, so places hang from the
+    Overview. A parent that is set (even to a missing note) is kept. A vault
+    with no Campaign Overview cannot be rooted: a Needs-a-person row."""
+    notes = _notes(vault)
+    bare = [n for n in notes if entity_type(n.fm) == "location"
+            and effectively_empty(n.fm.get("parent_location"))]
+    if not bare:
+        return []
+    top = campaign_overview((n.rel, n.fm) for n in notes)
+    if top is None:
+        return [Item("location-root", PERSON,
+                     [f"{bare[0].rel}\t{len(bare)} place note(s) have no "
+                      f"parent_location and the vault has no Campaign "
+                      f"Overview note to root them at: make one (type: "
+                      f"campaign_overview), then run the update again"],
+                     # past the stamp the release gate would never look again
+                     holds_stamp=True)]
+    link = _link_for(next(n for n in notes if n.rel == top), notes)
+
+    def apply(_value: str | None) -> list[str]:
+        again = [n.rel for n in _notes(vault)
+                 if entity_type(n.fm) == "location"
+                 and effectively_empty(n.fm.get("parent_location"))]
+        return _set_lines(vault, {rel: [("parent_location", link)]
+                                  for rel in again})
+    return [Item("location-root", WILL,
+                 [f"set parent_location: {link} in {n.rel}" for n in bare],
+                 apply)]
+
+
 VAULT_CHECKS: list[Check] = [
     Check("skeleton", None, 3, "the vault skeleton", find_skeleton,
           kind="bookkeeping",
@@ -2304,43 +1649,6 @@ VAULT_CHECKS: list[Check] = [
           choices=("wrapup-filenames",),
           kind="bookkeeping",
           plain=("Renamed wrap-up notes to the current naming pattern and updated every link to them.")),
-    # A moved thread shows on PC pages only from publish tool 1.70.3, so it
-    # waits for the repin: band 4, asks_site.
-    Check("shared-threads", "1.12.3", 4, "shared threads", find_shared_threads,
-          asks_site=True, kind="bookkeeping",
-          plain=" ".join(said for _prefix, said in SHARED_THREADS_SAID),
-          plain_when=SHARED_THREADS_SAID),
-    # Whether the vault has a publish list is the site's publish tool's
-    # answer, so it waits for the repin: band 4, asks_site.
-    Check("play-records-publish", "1.12.39", 4,
-          "play records off the player site", find_play_records_publish,
-          asks_site=True, kind="bookkeeping",
-          plain=("Marked older Play Notes and Export notes publish: false, so a site with no publish list no longer shows your raw table records to the players.")),
-    Check("scaffold-pre-play", "1.12.52", 3,
-          "scaffold notes made before play", find_scaffold_pre_play,
-          kind="bookkeeping",
-          plain=("Marked the adventure brief and world notes the Midwife wrote before play as made before play, so the stale-draft check can date them and the next reconcile promotes them. Until it runs, an old one may show as a stale draft made before play.")),
-    Check("adventure-shape", "1.12.70", 3,
-          "the adventure brief's adventure_shape field", find_adventure_shape,
-          choices=("adventure-shape-word",), kind="bookkeeping",
-          plain=("Removed the adventure brief's adventure_shape field, a one-word label that could not say what you chose; the brief's Adventure Shape section keeps the shape in your words."),
-          ask=("Removes the adventure brief's one-word adventure_shape field; the brief has no Adventure Shape section written, so the word is not kept anywhere."),
-          left=("Kept the adventure_shape line in your brief; nothing reads it.")),
-    # The site's publish tool before 1.70.27 hangs the party board on the
-    # roster note's page, so the note goes only after the repin: band 4,
-    # asks_site.
-    Check("pc-roster-retired", "1.12.71", 4, "the PC roster note",
-          find_pc_roster_retired, asks_site=True,
-          choices=("pc-roster-written",), kind="bookkeeping",
-          plain=("Deleted the PC roster note (Player Characters) and turned any links to it into plain words: each PC's player and status are on the PC's own note, which the skills read, and the site makes its party page itself."),
-          ask=("Deletes the PC roster note and the text you wrote in it, and turns the links to it into plain words: each PC's player and status are on the PC's own note, which the skills read, and the site makes its party page itself."),
-          left=("Kept your PC roster note; the skills no longer read it, and the site no longer hangs the party board on it.")),
-    Check("scene-type", "1.12.85", 3, "a scene note's scene_type field",
-          find_scene_type, kind="bookkeeping",
-          plain=("Removed the scene_type line from your scene notes: nothing read it, and a scene's own words say what it is. Nothing else in the notes changed.")),
-    Check("entity-name", "1.12.193", 3, "an entity note with no name",
-          find_entity_name, kind="bookkeeping",
-          plain=("Gave the person, place and other entity notes that had no name (no name: and no # heading) the name the run sheet already showed you for each: a place its first alias, else its folder's name for an index note, else its file's name; anyone or anything else its file's name, underscores as spaces. The run sheet can now show those notes by name to the players, except a note marked withheld, which still shows only its withheld word. A note whose name may be a secret (a disguise, or hidden GM text that may name it) or that could not be changed safely was left alone: name it yourself. Nothing else in the notes changed.")),
     Check("run-sheet-one-section-retired", None, 2,
           "the run sheet's retired one-section setting",
           find_run_sheet_one_section_retired, kind="bookkeeping",
@@ -2349,4 +1657,13 @@ VAULT_CHECKS: list[Check] = [
           "a GURPS sheet's Unspent points row", find_gurps_unspent_row,
           kind="bookkeeping",
           plain=("Added an Unspent row (0) to the Points Summary of GURPS character sheets that had none, so the character points a night awards have a row to land on. Nothing else in the sheets changed.")),
+    Check("map-player-version", MAPS_RELEASE, 3, "GM maps and their player maps",
+          find_map_player_version, kind="bookkeeping",
+          plain=("Linked each GM map (named like \"Hold (GM)\") to the player map of the same name, and marked GM maps as full pictures rather than overlays (keeper_overlay: false). A GM map with no matching player map stays GM-only. Nothing else in the notes changed.")),
+    Check("map-of", MAPS_RELEASE, 3, "which place a map shows",
+          find_map_of, kind="bookkeeping",
+          plain=("Filled in map_of on maps whose place was clear: the one place note that links the map, or the one place with the map's name. A map with more than one candidate, or none, was left blank for campaign-qa to raise. A GM map paired with a player map was not given one (it follows its player map); a GM-only map could be given its own place.")),
+    Check("location-root", MAPS_RELEASE, 3, "places with no parent",
+          find_location_root, kind="bookkeeping",
+          plain=("Set parent_location on place notes that had none to your Campaign Overview, so every place hangs from the top of the tree. Places that already had a parent were left alone.")),
 ]
