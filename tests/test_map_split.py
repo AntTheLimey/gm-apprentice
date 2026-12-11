@@ -265,6 +265,79 @@ class MapSplitTests(unittest.TestCase):
         self.assertEqual(name("image", "", "Rooke Lodgings"), "Rooke Lodgings map")
         self.assertEqual(name("Pasted image 20240101"), "Map")
 
+    # --- coordinator rulings after the real-vault read-through ---
+
+    def with_publish_list(self, hides=False):
+        import vault_check
+        asked = []
+        sets = {"publishing": set(), "excluded": set(), "needs_decision": set()}
+        o_sets, o_ask, o_hides = (vault_check.publish_list_sets,
+                                  vault_check.ask_publish_tool, map_split._hides_drafts)
+        vault_check.publish_list_sets = lambda v: (sets, None)
+
+        class Answer:
+            data, why = {"ok": True}, None
+        vault_check.ask_publish_tool = lambda v, args, **k: (asked.append(args), Answer)[1]
+        map_split._hides_drafts = lambda v: hides
+        self.addCleanup(setattr, vault_check, "publish_list_sets", o_sets)
+        self.addCleanup(setattr, vault_check, "ask_publish_tool", o_ask)
+        self.addCleanup(setattr, map_split, "_hides_drafts", o_hides)
+        return asked
+
+    def test_a_players_map_already_shown_goes_on_the_publish_list(self):
+        asked = self.with_publish_list()
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                                                   "![[quay-map.png]]\n"))
+        code, out = self.run_cli()
+        self.assertIn("WOULD-PUBLISH\tDocuments/Quay map.md", out)
+        self.assertEqual(asked, [])
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("PUBLISHED\tDocuments/Quay map.md", out)
+        self.assertEqual(asked, [["manifest", "apply", "--publish",
+                                  "Documents/Quay map.md"]])
+
+    def test_a_plate_the_site_does_not_show_is_not_published(self):
+        asked = self.with_publish_list()
+        self.put("_attachments/map-mill-race-player-s4.jpg", png(2800, 1700))
+        self.put("_attachments/map-mill-race-keeper-s4.jpg", png(2800, 1700))
+        self.put("Scenes/Mill Race.md", "---\nname: Mill Race\ntype: scene\n"
+                 "publish: false\n---\n\n![[map-mill-race-player-s4.jpg]]\n"
+                 "\n![[map-mill-race-keeper-s4.jpg]]\n")
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("PUBLISH", out)
+        self.assertEqual(asked, [])
+
+    def test_hidden_drafts_are_said(self):
+        self.with_publish_list(hides=True)
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                                                   "![[quay-map.png]]\n"))
+        code, out = self.run_cli()
+        self.assertRegex(out, r"WARNING\tDocuments/Quay map.md\t.*hide.drafts is on")
+
+    def test_an_already_filed_picture_leaves_its_place(self):
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Documents/Quay Map.md", "---\nname: Quay Map\ntype: document\n"
+                 "doc_type: map\nmap_of: \"[[Harrow Quay]]\"\n"
+                 "portrait: \"_attachments/quay-map.png\"\n---\n")
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                 "Intro.\n\n![[quay-map.png]]\n\nSee ![[quay-map.png]] here.\n"))
+        self.put("Locations/Mill.md", note("Mill", "location", "![[quay-map.png]]\n"))
+        code, out = self.run_cli()
+        self.assertIn("WOULD-REMOVE\tLocations/Harrow Quay.md\tline", out)
+        self.assertIn("shares its line with other text", out)
+        self.assertNotIn("Locations/Mill.md", out)
+        self.assertIn("![[quay-map.png]]\n\nSee", (self.vault / "Locations/Harrow Quay.md").read_text())
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        text = (self.vault / "Locations/Harrow Quay.md").read_text()
+        self.assertNotIn("Intro.\n\n![[quay-map.png]]", text)
+        self.assertIn("See ![[quay-map.png]] here.", text)
+        self.assertIn("![[quay-map.png]]", (self.vault / "Locations/Mill.md").read_text())
+
     def test_repeated_run_creates_nothing(self):
         self.put("_attachments/town-map.png", png(1300, 900))
         self.put("Locations/Mill.md", note("Mill", "location", "![[town-map.png]]\n"))
