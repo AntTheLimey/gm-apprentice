@@ -187,6 +187,23 @@ describe('a map page named by a vault path', () => {
     }
   });
 
+  it('a path-named page clashing with a same-named file in the pictures folder: no page, either way round', async () => {
+    for (const pathHalf of ['player', 'gm']) {
+      const vault = vaultWith(null);
+      fs.copyFileSync(path.join(MAPS, 'gm-map.html'), path.join(vault, DIR, 'map.html'));
+      fs.copyFileSync(path.join(MAPS, 'players-map.html'), path.join(vault, '_attachments', 'map.html'));
+      named(vault, pathHalf === 'player' ? `${DIR}/map.html` : 'map.html', pathHalf === 'gm' ? `${DIR}/map.html` : 'map.html');
+      const run = await start(vault);
+      const st = (await req(run.port, 'GET', '/api/state')).json;
+      await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: [{ id: 't-3', type: 'mapUp', up: true, note: NOTE }] } });
+      for (const url of ['/players/map', pageUrl(NOTE, 'player'), pageUrl(NOTE, 'gm')]) {
+        const r = await req(run.port, 'GET', url);
+        assert.strictEqual(r.status, 404, `${pathHalf} by path: ${url}`);
+        assert.doesNotMatch(r.text, /data-map=/, url);
+      }
+    }
+  });
+
   it('a path that climbs out of the vault is refused', async () => {
     const vault = vaultWith(null);
     fs.writeFileSync(path.join(path.dirname(vault), 'outside.html'), '<!doctype html><body data-map="outside">x</body>');

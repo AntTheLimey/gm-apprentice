@@ -326,3 +326,20 @@ test('player site: two pages with one file name in different folders show on no 
     assert.ok(s.warnings.some((w) => /two different files/.test(w) && /gm\/map\.html/.test(w) && /players\/map\.html/.test(w)), 'the collision was not warned');
   }
 });
+
+test('player site: a path-named page clashing with a same-named file in the pictures folder shows on no map', () => {
+  const player = 'name: The Pier\nmap_of: "[[Harbour]]"\n';
+  const gm = 'player_version: "[[Pier]]"\nkeeper_overlay: false\n';
+  // [which half is named by a path, which by the bare name in the pictures folder]
+  for (const pathHalf of ['gm', 'players']) {
+    const files = {
+      '_meta/x/map.html': '<!doctype html><title>keeper secret</title>',
+      'Documents/Pier.md': map(`${player}portrait: ${pathHalf === 'players' ? '_meta/x/map.html' : 'map.html'}\n`),
+      'Documents/Pier_GM.md': map(`${gm}portrait: ${pathHalf === 'gm' ? '_meta/x/map.html' : 'map.html'}\n`),
+    };
+    const s = site({ files, attach: { 'map.html': '<!doctype html><title>other page</title>' } });
+    assert.ok(!s.files.some((f) => /images.*map\.html$/.test(f)), `${pathHalf} by path: a map.html was copied`);
+    for (const p of s.pages) assert.ok(!/keeper secret|other page/.test(p.html), p.name);
+    assert.ok(s.warnings.some((w) => /two different files/.test(w) && /_meta\/x\/map\.html/.test(w)), `${pathHalf} by path: the clash was not warned`);
+  }
+});
