@@ -326,8 +326,12 @@ def _empty_fences(lines: list[str], drop: set[int]) -> set[int]:
     return out
 
 
-def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
-    """The map notes the plates make and the embeds taken out, to apply."""
+def split(vault: Path, notes: list[str] | str = "all",
+          hold: bool = False) -> vw.Batch:
+    """The map notes the plates make and the embeds taken out, to apply.
+    `hold`: an embed whose taking out needs its map on the publish list
+    waits (with every other of its note's) in `batch.held`, for
+    `take_out_held` once the list has taken the map."""
     batch = vw.Batch(vault)
     wanted = None if notes == "all" else [batch.resolve(n) for n in notes]
     published = _published_notes(vault)
@@ -376,6 +380,7 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
     pairs += [(p, None) for p in players if p not in used]
 
     removable: dict[str, list[Plate]] = {}
+    needs_list: dict[int, str] = {}   # id(plate) -> the map it waits for
     publish: list[str] = []
     asked: list[set[str] | None] = []
 
@@ -410,6 +415,7 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
         # shows that very picture (`leaks pictures`); any other one is
         # `publish: false` until the GM opens it up (fail closed).
         public = bool(player) and shown(player or "")
+        player_rel = f"{folder}{name}.md"
         for i, link in links.items():
             if not (link and link == map_of):
                 continue
@@ -418,13 +424,15 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
             if (i == player and public and not hides) or unseen(i):
                 for p in by_image[i]:
                     removable.setdefault(p.note_rel, []).append(p)
+                    if i == player and not unseen(i):
+                        needs_list[id(p)] = player_rel
             else:
                 for p in by_image[i]:
                     batch.row("WARNING", p.note_rel, f"line {p.lineno}",
                               f"{p.embed_text} left in place: {LEFT_IN}")
         of = map_of or '""'
         if player:
-            rel = f"{folder}{name}.md"
+            rel = player_rel
             fields = [("name", vl.yaml_scalar(name)), ("type", "document"),
                       ("canon_status", "DRAFT")]
             if public:
@@ -454,6 +462,39 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
     _already_filed_embeds(vault, all_notes, removable, wanted, published,
                           unseen, batch)
 
+    listed = set(getattr(batch, "publish", []))
+    held: dict[str, list[tuple[Plate, str | None]]] = {}
+    if hold:
+        for note_rel, ps in list(removable.items()):
+            waits = [(p, needs_list.get(id(p))) for p in ps]
+            if any(w in listed for _p, w in waits):
+                held[note_rel] = [(p, w if w in listed else None)
+                                  for p, w in waits]
+                del removable[note_rel]
+    batch.held = held                                   # type: ignore[attr-defined]
+    _take_out(batch, removable)
+    return batch
+
+
+def take_out_held(vault: Path, batch: vw.Batch, listed: set[str]) -> None:
+    """The held embeds out, now the publish list has taken `listed`: one
+    whose map it did not take stays, with a WARNING."""
+    later = vw.Batch(vault)
+    removable: dict[str, list[Plate]] = {}
+    for note_rel, waits in getattr(batch, "held", {}).items():
+        for p, w in waits:
+            if w is None or w in listed:
+                removable.setdefault(note_rel, []).append(p)
+            else:
+                later.row("WARNING", note_rel, f"line {p.lineno}",
+                          f"{p.embed_text} left in place: {w} is not on "
+                          f"the publish list")
+    _take_out(later, removable)
+    vw.apply(later)
+    batch.rows += later.rows
+
+
+def _take_out(batch: vw.Batch, removable: dict[str, list[Plate]]) -> None:
     for note_rel, ps in sorted(removable.items()):
         text = batch.read(note_rel)
         lines = text.splitlines(keepends=True)
@@ -471,7 +512,6 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
         if drop:
             batch.put(note_rel, "".join(
                 ln for i, ln in enumerate(lines) if i not in drop))
-    return batch
 
 
 HIDE_DRAFTS = "player_site.hide.drafts"
@@ -572,9 +612,11 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
                               f"{m2.group(0)} left in place: {LEFT_IN}")
 
 
-def _publish_now(vault: Path, batch: vw.Batch) -> None:
-    """Put the players' maps planned for it on the publish list."""
+def _publish_now(vault: Path, batch: vw.Batch) -> set[str]:
+    """Put the players' maps planned for it on the publish list; the ones
+    it took."""
     from vault_check import ask_publish_tool
+    took: set[str] = set()
     for rel in getattr(batch, "publish", []):
         answer = ask_publish_tool(vault, ["manifest", "apply", "--publish",
                                           rel], site_optional=True)
@@ -584,6 +626,9 @@ def _publish_now(vault: Path, batch: vw.Batch) -> None:
                 f"WOULD-PUBLISH\t{rel}\t")]
             batch.row("WARNING", rel, "", "could not be put on the publish "
                       f"list ({answer.why or 'no answer'}): add it by hand")
+        else:
+            took.add(rel)
+    return took
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -606,10 +651,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: not a directory: {args.vault}", file=sys.stderr)
         return 2
     try:
-        batch = split(args.vault, args.notes or "all")
+        batch = split(args.vault, args.notes or "all", hold=args.write)
         if args.write:
+            # the map notes first, then the list, then the embeds that
+            # needed the list (a failed list call keeps them)
             vw.apply(batch)
-            _publish_now(args.vault, batch)
+            take_out_held(args.vault, batch, _publish_now(args.vault, batch))
     except (vw.WriteError, OSError) as e:
         print(f"ERROR\t{e}")
         print("# nothing written")

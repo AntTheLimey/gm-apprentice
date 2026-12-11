@@ -307,6 +307,8 @@ class MapSplitTests(unittest.TestCase):
         self.assertIn("PUBLISHED\tDocuments/Quay map.md", out)
         self.assertEqual(asked, [["manifest", "apply", "--publish",
                                   "Documents/Quay map.md"]])
+        self.assertIn("REMOVED\tLocations/Harrow Quay.md", out)
+        self.assertNotIn("![[", (self.vault / "Locations/Harrow Quay.md").read_text())
 
     def test_a_plate_the_site_does_not_show_is_not_published(self):
         asked = self.with_publish_list()
@@ -377,6 +379,10 @@ class MapSplitTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("PUBLISHED", out)
         self.assertIn("WARNING\tDocuments/Quay map.md\t\tcould not be put on the publish list (tool broke)", out)
+        # the embed stays: its map is not on the list
+        self.assertNotIn("REMOVED", out)
+        self.assertIn("left in place: Documents/Quay map.md is not on the publish list", out)
+        self.assertIn("![[quay-map.png]]", (self.vault / "Locations/Harrow Quay.md").read_text())
 
     def test_hidden_drafts_are_said(self):
         self.with_publish_list(hides=True)
