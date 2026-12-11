@@ -1822,7 +1822,8 @@ function buildSite(options) {
     const shownRels = new Set(pages.map((p) => canonicalNfc(vaultRelPathOf(p))));
     // The Overview counts as published for listing its maps only: its own page and fields publish as they always did.
     const overviews = new Set(mapNotes.filter((n) => String(n.frontmatter.type || '').trim().toLowerCase() === 'campaign_overview').map((n) => n.rel));
-    const found = mapsOf(mapNotes, { resolve: (t) => byRel.get(resolvePath(t)) || null, publishes: (n) => shownRels.has(n.rel) || overviews.has(n.rel), keeper: gm });
+    const found = mapsOf(mapNotes, { resolve: (t) => byRel.get(resolvePath(t)) || null, publishes: (n) => shownRels.has(n.rel) || overviews.has(n.rel), keeper: gm,
+      rules: { excludeSections, excludeCallouts, excludeFields, fieldOverrides } });
     // An interactive map's page is one of this site's files only when an entry shows it; mapsOf holds no GM half's page
     // on a player site (a GM half is in no entry there), so the Keeper's page is never copied.
     for (const entries of found.byPlace.values()) {

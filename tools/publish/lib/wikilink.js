@@ -149,6 +149,11 @@ function refTarget(value) {
   return canonicalNfc(parseWikilink(String(value == null ? '' : value).replace(/\[\[|\]\]/g, '')).raw.trim());
 }
 
+// A link field (`player_version`, `map_of`, `parent_location`): its target, the first entry's for a list; '' for none.
+function fieldTarget(value) {
+  return refTarget(Array.isArray(value) ? value[0] : value);
+}
+
 // A frontmatter value that names a note (`location`, `first_appearance`, a relationship's
 // `target`), read for a page that prints it outside the note's own page: an index card, the
 // landing page, the timeline, Connections. The ONE reader for those, so each
@@ -276,4 +281,4 @@ function splitTableRow(line) {
   return out;
 }
 
-module.exports = { splitTableRow, WIKILINK_SOURCE, wikilinkRe, wikilinkSpans, replaceWikilinks, replaceLooseLabelled, removeEmbeds, parseWikilink, firstWikilinkTarget, refTarget, linkText, labelsForLinks, labelsForLinksFully };
+module.exports = { splitTableRow, WIKILINK_SOURCE, wikilinkRe, wikilinkSpans, replaceWikilinks, replaceLooseLabelled, removeEmbeds, parseWikilink, firstWikilinkTarget, refTarget, fieldTarget, linkText, labelsForLinks, labelsForLinksFully };

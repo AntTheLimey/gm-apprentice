@@ -37,7 +37,7 @@ const FILES = {
 };
 const PICTURES = ['inn-player.png', 'inn-gm-secret.png', 'harbour.png', 'harbour-layer-secret.png', 'world.png', 'loose.png', 'secret-only.png'];
 
-function site({ gm = false, files = {} } = {}) {
+function site({ gm = false, files = {}, attach = {} } = {}) {
   const gmRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-gm-'));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-'));
   const vault = path.join(root, 'vault');
@@ -48,6 +48,7 @@ function site({ gm = false, files = {} } = {}) {
   }
   fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
   for (const name of PICTURES) fs.writeFileSync(path.join(vault, '_attachments', name), makePng(8, 8));
+  for (const [name, body] of Object.entries(attach)) fs.writeFileSync(path.join(vault, '_attachments', name), body === null ? makePng(8, 8) : body);
   writeNewConfig(vault, {
     version: 1,
     player_site: { folder_map: { Locations: 'locations', Documents: 'documents', ...(gm ? { _Campaign: 'campaign' } : {}) } },
@@ -185,3 +186,23 @@ test('gm-publish build says each map fault once for both sites', () => {
   if (!fs.existsSync(gmSite)) return assert.fail('both sites did not build: ' + out.slice(0, 600));
   assert.equal((out.match(/Loose\.md: .*map_of/g) || []).length, 1, out);
 });
+
+// A player map's picture is what its page shows players: never a picture from its GM Notes, a gm-only block or a
+// portrait a hidden field takes (keeper-pictures.js's playersOf rule), on any page or among the copied files.
+for (const [what, fm, body] of [
+  ['its GM Notes section', '', '## GM Notes\n\n![[pier-secret.png]]\n'],
+  ['a gm-only block', '', '<!-- gm-only -->\n![[pier-secret.png]]\n<!-- /gm-only -->\n'],
+  ['a portrait a hidden field takes', 'portrait: pier-secret.png\npublish_exclude_fields: [portrait]\n', ''],
+  ['an interactive page in a gm-only block', '', '<!-- gm-only -->\n![[pier-secret.html]]\n<!-- /gm-only -->\n'],
+]) {
+  test(`player site: a player map's picture is never one from ${what}`, () => {
+    const s = site({
+      files: { 'Documents/Pier.md': map(`name: The Pier\nmap_of: "[[Harbour]]"\n${fm}`, `${body}\n## Map\n\n![[pier.png]]\n`) },
+      attach: { 'pier-secret.png': null, 'pier.png': null, 'pier-secret.html': '<!doctype html><title>secret</title>' },
+    });
+    const harbour = s.page('locations/harbour.html');
+    assert.match(harbour, /data-map-src="\.\.\/images\/[^"]*pier\.png"/);
+    for (const p of s.pages) assert.ok(!/data-map-src="[^"]*pier-secret/.test(p.html), p.name);
+    assert.ok(!s.files.some((f) => /pier-secret/.test(f)), `${what}: its picture was copied: ${s.files.filter((f) => /pier/.test(f))}`);
+  });
+}

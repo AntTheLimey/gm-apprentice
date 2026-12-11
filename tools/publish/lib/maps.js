@@ -1,41 +1,45 @@
 'use strict';
 // Maps per place (maps, 1.14.0): the one rule for which maps belong to which place, and which half is whose.
 //
-//   mapsOf(notes, { resolve, publishes, keeper }) -> { byPlace: Map<placeKey, MapEntry[]>, faults: Fault[] }
+//   mapsOf(notes, { resolve, publishes, keeper, rules }) -> { byPlace: Map<placeKey, MapEntry[]>, faults: Fault[] }
 //
 //   notes      every note of the vault, as { rel, frontmatter, markdown }
 //   resolve    (target) -> the note a link target names, or null
 //   publishes  (note) -> true when the site being built shows it
 //   keeper     true for the GM site; left out (a player site), GM halves and GM-only maps are in no entry at all
+//   rules      the player site's strip rules (keeper-pictures.js keeperPictures' `rules`): on a player site a player
+//              half's picture is read from what its page shows players (playerPicturesOf), never its GM Notes, gm-only
+//              blocks or a portrait a hidden field takes
 //
 //   MapEntry = { note, title, place, player, gm, overlay, picture: { player, gm }, interactive }
 //     note      the entry's own note: its player half, else its GM-only map
 //     place     the place note its `map_of` names; placeKey = that note's `rel`
 //     player    the player half or null; gm the GM half or null (always null unless `keeper`)
 //     overlay   the GM half is a see-through layer (`keeper_overlay`) over the player half
-//     picture   each half's picture: its `portrait`, else its first embed (keeper-pictures.js picturesOf), as a file name
+//     picture   each half's picture: its `portrait`, else its first embed (keeper-pictures.js picturesOf; on a player site
+//               playerPicturesOf), as a file name
 //     interactive  the entry's picture is an `.html` page
 //   Fault = { code, note, detail }: map-of-blank, map-of-unresolved, overlay-no-base, pair-place-disagrees
 //
 // Halves pair by `player_version` only (keeper-pictures.js playerMapOf). A GM half (a `player_version`,
 // `keeper_overlay`, or a "(GM)" name: gmNamed) takes its place from its player half; a GM-only map carries its own
 // `map_of`. An entry is listed only when its note AND its place publish (fail closed).
-const { refTarget } = require('./wikilink');
+const { fieldTarget } = require('./wikilink');
 const { canonicalNfc } = require('./unicode');
-const { playerMapOf, picturesOf, gmNamed, overlayOn, PICTURE } = require('./keeper-pictures');
+const { playerMapOf, picturesOf, playerPicturesOf, gmNamed, overlayOn, MAP_FILE } = require('./keeper-pictures');
+const { MAP_PAGE } = require('./scanner');
 
-const MAP_PICTURE = new RegExp(`${PICTURE.source}|\\.html?$`, 'i');
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
 const isMap = (n) => Boolean(n) && low((n.frontmatter || {}).doc_type) === 'map';
-const linkOf = (v) => refTarget(Array.isArray(v) ? v[0] : v).trim();
+const linkOf = (v) => fieldTarget(v).trim();
 const stem = (rel) => String(rel || '').replace(/\\/g, '/').split('/').pop().replace(/\.md$/i, '');
-const pictureOf = (n) => {
-  if (!n) return null;
-  const first = picturesOf(n.frontmatter || {}, n.markdown || '', null, n.rel, MAP_PICTURE)[0];
-  return first ? first.key : null;
-};
-
-function mapsOf(notes, { resolve, publishes, keeper = false }) {
+function mapsOf(notes, { resolve, publishes, keeper = false, rules = null }) {
+  // The GM site shows a map whole; a player site shows what the map's page shows players.
+  const pictureOf = (n) => {
+    if (!n) return null;
+    const first = (keeper ? picturesOf(n.frontmatter || {}, n.markdown || '', null, n.rel, MAP_FILE) : playerPicturesOf(n, rules))[0];
+    return first ? first.key : null;
+  };
   const byPlace = new Map();
   const faults = [];
   const fault = (code, note, detail = '') => faults.push({ code, note, detail });
@@ -89,7 +93,7 @@ function mapsOf(notes, { resolve, publishes, keeper = false }) {
       gm: shownGm,
       overlay: Boolean(player && shownGm && overlayOn(fmOf(shownGm).keeper_overlay)),
       picture,
-      interactive: Boolean(own && /\.html?$/i.test(own)),
+      interactive: Boolean(own && MAP_PAGE.test(own)),
     };
     const key = where.place.rel;
     if (!byPlace.has(key)) byPlace.set(key, []);

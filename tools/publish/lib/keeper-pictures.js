@@ -58,16 +58,17 @@
 // (none of the three vaults has one; a face players met before they learned the name is theirs).
 const path = require('path');
 const { canonicalNfc } = require('./unicode');
-const { refTarget } = require('./wikilink');
+const { refTarget, fieldTarget } = require('./wikilink');
 const { playerSafeMarkdown, stubCut, publishMode, publishedFrontmatter } = require('./processor');
 const { entry } = require('./settings/registry');
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 const { readSwitch } = require('./settings/types');
+const { MAP_PAGE } = require('./scanner');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 // What a map note can show: a picture, or an interactive page (`.html`, maps 1.14.0). A GM half's page is as much the
 // Keeper's as its plate: held here, the leak gate looks for its copies like any Keeper picture's.
-const MAP_FILE = new RegExp(`${PICTURE.source}|\\.html?$`, 'i');
+const MAP_FILE = new RegExp(`${PICTURE.source}|${MAP_PAGE.source}`, 'i');
 // A map named `X (GM)`: pairs nothing (only `player_version` pairs), but its pictures stay the Keeper's, and one with
 // neither `player_version` nor a `keeper_overlay` key is from before 1.14.0 (leak-gate/collect.js refuses the build).
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
@@ -85,8 +86,6 @@ const keyOf = (picture) => {
   return canonicalNfc(path.posix.basename(p));
 };
 
-// A frontmatter link field (`"[[X]]"`, `[[X|label]]`, a list of them, or a bare name) as one target, or ''.
-const linkTarget = (value) => refTarget(Array.isArray(value) ? value[0] : value);
 
 // The player map a GM map names: its `player_version` when that resolves to another map; null otherwise (a name pair
 // `X (GM)` / `X` pairs nothing since 1.14.0: the update writes the `player_version`). The one pairing rule: the run
@@ -158,8 +157,26 @@ function picturesOf(frontmatter, markdown, identity = null, rel = '', kinds = PI
   return out;
 }
 
+// The player site's strip rules, the settings' defaults for any left out.
+const stripRules = (rules) => ({ excludeSections: entry('player_site.hide.sections').default, excludeCallouts: false, excludeFields: [], fieldOverrides: {}, ...(rules || {}) });
+
+// What a map shows players, as the build makes its page: its portrait unless a hidden field takes it (the site's
+// exclude_fields, the note's publish_exclude_fields), and its body cut to a stub's included sections (publish: stub)
+// and then by the strip chain. [{ key, from, ambiguous }]. The one reader: maps.js takes a player map's picture from it.
+//   n      { rel, frontmatter, markdown }
+//   rules  keeperPictures' `rules`
+function playerPicturesOf(n, rules = null, identity = null, kinds = MAP_FILE) {
+  const strip = stripRules(rules);
+  const fm = n.frontmatter || {};
+  const shownFm = publishedFrontmatter(fm, strip.excludeFields, strip.fieldOverrides[n.rel] || {});
+  const withhold = { excludeSections: strip.excludeSections, excludeCallouts: strip.excludeCallouts, frontmatter: fm };
+  let md = String(n.markdown || '');
+  if (publishMode(fm) === 'stub') md = stubCut(md, Array.isArray(fm.publish_include_sections) ? fm.publish_include_sections : [], withhold).text;
+  return picturesOf({ portrait: shownFm.portrait }, playerSafeMarkdown(md, withhold).text, identity, n.rel, kinds);
+}
+
 function keeperPictures({ notes, shown, rules = null, identity = null }) {
-  const strip = { excludeSections: entry('player_site.hide.sections').default, excludeCallouts: false, excludeFields: [], fieldOverrides: {}, ...(rules || {}) };
+  const strip = stripRules(rules);
   // In path order, as the run sheet reads them: a name two notes share resolves the same way in both.
   // `rel` stays as the caller wrote it (the caller's index is keyed by it: a macOS file name may be decomposed); `key` is
   // its composed form, which the link table and the order use.
@@ -171,21 +188,11 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   const { resolve: resolvePath } = noteResolver(all.filter((n) => !isLeftOut(n.key)).map((n) => ({ path: n.key, stem: stemOf(n), fm: n.frontmatter })));
   const resolve = (target) => byRel.get(resolvePath(target)) || null;
   const isMap = (n) => Boolean(n) && low(n.frontmatter.doc_type) === 'map';
-  const versionTarget = (n) => linkTarget(n.frontmatter.player_version);
+  const versionTarget = (n) => fieldTarget(n.frontmatter.player_version);
   const hasVersion = (n) => Boolean(n.frontmatter.player_version);
   const isOverlay = (n) => overlayOn(n.frontmatter.keeper_overlay);
   const maps = all.filter(isMap);
-  // What a map shows players, as the build makes its page: its portrait unless a hidden field takes it (the site's
-  // exclude_fields, the note's publish_exclude_fields), and its body cut to a stub's included sections (publish: stub)
-  // and then by the strip chain. [{ key, from }]
-  const playersOf = (n) => {
-    const fm = n.frontmatter;
-    const shownFm = publishedFrontmatter(fm, strip.excludeFields, strip.fieldOverrides[n.rel] || {});
-    const withhold = { excludeSections: strip.excludeSections, excludeCallouts: strip.excludeCallouts, frontmatter: fm };
-    let md = String(n.markdown || '');
-    if (publishMode(fm) === 'stub') md = stubCut(md, Array.isArray(fm.publish_include_sections) ? fm.publish_include_sections : [], withhold).text;
-    return picturesOf({ portrait: shownFm.portrait }, playerSafeMarkdown(md, withhold).text, identity, n.rel, MAP_FILE);
-  };
+  const playersOf = (n) => playerPicturesOf(n, strip, identity);
 
   const keeper = new Map();
   const players = new Set();
@@ -283,4 +290,4 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   };
 }
 
-module.exports = { keeperPictures, playerMapOf, pictureRefs, picturesOf, PICTURE, MAP_FILE, GM_SUFFIX, gmNamed, overlayOn };
+module.exports = { keeperPictures, playerPicturesOf, playerMapOf, pictureRefs, picturesOf, PICTURE, MAP_FILE, GM_SUFFIX, gmNamed, overlayOn };
