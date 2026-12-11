@@ -231,7 +231,8 @@ async function runApply(options, deps, survey) {
   const entries = entriesOf(survey.manifest);
 
   const moves = [
-    ...(options.publish || []).map((a) => Object.assign(splitReason(a), { section: 'publishing' })),
+    // A path to publish is taken whole: a note's name may hold `=` (only --exclude carries a reason).
+    ...(options.publish || []).map((a) => ({ rel: canonicalPath(String(a).trim()), annotation: null, section: 'publishing' })),
     ...(options.exclude || []).map((a) => Object.assign(splitReason(a), { section: 'excluded' })),
     ...(options.decide || []).map((a) => ({ rel: canonicalPath(String(a).trim()), annotation: null, section: 'needsDecision' })),
   ];
