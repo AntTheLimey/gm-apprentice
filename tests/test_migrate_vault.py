@@ -1481,6 +1481,29 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
         self.assertEqual(self.written(v, "players"), (None, "default"))
         self.assertEqual(mv.find_run_sheet_map_setting(v), [])
 
+    def test_a_rerun_keeps_its_notes_when_the_folder_choice_moves(self):
+        # The notes an earlier run made are found by name wherever they sit:
+        # a rerun after the folder rule would pick another folder (more maps
+        # filed elsewhere since) writes no second copy and rewrites nothing.
+        from vaultlib import SettingsUnavailable
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html",
+                            "label: Star Map"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "settings_unset",
+                               side_effect=SettingsUnavailable("locked")):
+            with self.assertRaises(mv.StepFailed):
+                item.apply(None)
+        for i in range(3):
+            note(v, f"Atlas/Map {i}.md", "type: document\ndoc_type: Map\n")
+        snap = {p: p.read_bytes() for p in v.rglob("*.md")}
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+        self.assertFalse(any(line.startswith("create") for line in again.lines))
+        again.apply(None)
+        self.assertEqual({p: p.read_bytes() for p in v.rglob("*.md")}, snap)
+        self.assertFalse((v / "Atlas" / "Star Map.md").exists())
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
     def test_a_same_named_note_of_another_map_still_needs_a_person(self):
         v = self.map_vault(["players: maps/p.html", "label: Star Map"])
         note(v, "Documents/Star Map.md", "type: document\ndoc_type: map\n"
