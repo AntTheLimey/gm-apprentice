@@ -3,7 +3,7 @@
 // may hold only what its page shows: prose comes through publishedSource, fields from the
 // frontmatter the build has already filtered. Never page.markdown, never sourceFrontmatter.
 const path = require('path');
-const { publishedSource, portraitBasename, plainRefValue, valueText, playerSafeMarkdown } = require('./processor');
+const { publishedSource, portraitBasename, plainRefValue, referenceOf, valueText, playerSafeMarkdown } = require('./processor');
 const { entry } = require('./settings/registry');
 const { createMarks, sanitize, unmark } = require('./gm-marks');
 const { excerptFromMarkdown } = require('./excerpt');
@@ -62,8 +62,20 @@ function rowsFor(page, ctx) {
     if (fm.type === 'session' && field === 'in_game_date') {
       return [label, shownInGameDate(fm, ctx && ctx.hubWrapUps && ctx.hubWrapUps.get(page))];
     }
+    if (fm.type === 'location' && field === 'parent_location' && ctx && ctx.linkMap) return [label, publishedParentName(fm[field], ctx)];
     return [label, how === 'ref' ? plainRefValue(fm[field]) : headerValueText(field, fm[field])];
   });
+}
+
+// The parent a location's card names, as the page does: the parent's name when the site has its page; the campaign's name
+// when the parent is the Overview (which the player site has no page for); else nothing. A parent the site shows no page
+// for is a place players are not told of, so its name is on no card (the page drops that breadcrumb the same way).
+function publishedParentName(raw, ctx) {
+  const ref = referenceOf(raw);
+  if (!ref || !ref.target) return '';
+  if (ctx.linkMap[ref.target]) return ref.label;
+  const key = canonicalNfc(String(ref.target).split('/').pop().replace(/_/g, ' ').trim()).toLowerCase();
+  return ctx.overviewNames && ctx.overviewNames.has(key) && ctx.campaignName ? ctx.campaignName : '';
 }
 
 function factsFor(page, ctx) {
