@@ -170,7 +170,8 @@ function keeperFix({ why, page, pageNote, name, campaignImage, portraitOwners = 
       : 'find what puts it on this page (a theme setting, a step after the build) and stop it';
   }
   if (why.kind === 'pair') return `point the embed at the player map's picture (${why.twin}), or move it into GM Notes or a gm-only block`;
-  if (why.kind === 'gm-name') return 'the map is named "(GM)": point the embed at its player map\'s picture (the same name without "(GM)"), or move it into GM Notes or a gm-only block';
+  if (why.kind === 'overlay') return "move the embed into GM Notes or a gm-only block: the map is a Keeper overlay (keeper_overlay: true)";
+  if (why.kind === 'gm-only') return 'the map is named "(GM)" and has no player map: move the embed into GM Notes or a gm-only block';
   if (why.kind === 'version') return "point the embed at the player map's picture, or move it into GM Notes or a gm-only block; the map's player_version names no player map";
   return 'move the embed into GM Notes or a gm-only block, publish the map if the players have it, or accept it';
 }
@@ -188,21 +189,24 @@ function keeperPictureFindings({ outputDir, hidden, files, images }) {
     if (enc && !taken.has(enc.toLowerCase())) put(`images/${enc}`, name);
   };
   for (const name of keeper.pictures) {
-    const entry = hidden.playerImages[name];
-    if (entry) both(entry.relPath, name);
+    const entry = hidden.playerImages[name] || (hidden.mapPages || {})[name];
+    // a clashed map page name: every file it could be
+    if (entry) for (const e of entry.all || [entry]) both(e.relPath, name);
   }
   const ci = hidden.campaignImage;
   if (ci && !EXTERNAL.test(String(ci)) && keeper.has(String(ci))) both(path.posix.basename(String(ci).replace(/\\/g, '/')), path.posix.basename(String(ci).replace(/\\/g, '/')));
   // By bytes: each Keeper picture's file, wherever the site has a copy of it.
   const bySize = new Map();
   for (const name of keeper.pictures) {
-    const entry = hidden.allImages[name] || hidden.playerImages[name];
+    const entry = hidden.allImages[name] || (hidden.mapPages || {})[name] || hidden.playerImages[name];
     if (!entry) continue;
-    let size;
-    try { size = fs.statSync(entry.sourcePath).size; } catch (e) { continue; }
-    if (!size) continue;
-    if (!bySize.has(size)) bySize.set(size, []);
-    bySize.get(size).push({ name, source: entry.sourcePath, hash: null });
+    for (const e of entry.all || [entry]) {
+      let size;
+      try { size = fs.statSync(e.sourcePath).size; } catch (err) { continue; }
+      if (!size) continue;
+      if (!bySize.has(size)) bySize.set(size, []);
+      bySize.get(size).push({ name, source: e.sourcePath, hash: null });
+    }
   }
   const sha = (file) => crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
   if (bySize.size) {
@@ -481,4 +485,4 @@ function gateSummary(result) {
   };
 }
 
-module.exports = { runLeakGate, findingId, formatFindings, gateSummary, isPage };
+module.exports = { runLeakGate, findingId, formatFindings, gateSummary, isPage, keeperFix };

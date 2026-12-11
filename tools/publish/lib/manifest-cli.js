@@ -106,7 +106,10 @@ function surveyVault(options, deps) {
   // options.vaultPath (`--vault`) reads another vault through this site's rules —
   // vault_check asks about the vault it is checking, which need not be the one the
   // site's own vaultPath names (a working copy, say).
-  const rawConfig = loadVaultConfig(configPath, deps, { requireVaultPath: !options.vaultPath });
+  // `apply --vault` on a vault with no site (no config file): the list is the vault's own file, written through the
+  // default rules, as `manifest list` reads it with no site.
+  const siteless = options.verb === 'apply' && options.vaultPath && !deps.config && !fs.existsSync(configPath);
+  const rawConfig = siteless ? {} : loadVaultConfig(configPath, deps, { requireVaultPath: !options.vaultPath });
   const vaultPath = options.vaultPath ? path.resolve(options.vaultPath)
     : deps.config ? rawConfig.vaultPath : path.resolve(configDir, rawConfig.vaultPath);
   const { config, publishConfig } = deps.publishConfig
@@ -231,7 +234,8 @@ async function runApply(options, deps, survey) {
   const entries = entriesOf(survey.manifest);
 
   const moves = [
-    ...(options.publish || []).map((a) => Object.assign(splitReason(a), { section: 'publishing' })),
+    // A path to publish is taken whole: a note's name may hold `=` (only --exclude carries a reason).
+    ...(options.publish || []).map((a) => ({ rel: canonicalPath(String(a).trim()), annotation: null, section: 'publishing' })),
     ...(options.exclude || []).map((a) => Object.assign(splitReason(a), { section: 'excluded' })),
     ...(options.decide || []).map((a) => ({ rel: canonicalPath(String(a).trim()), annotation: null, section: 'needsDecision' })),
   ];
@@ -282,6 +286,11 @@ async function runApply(options, deps, survey) {
     if (entries.has(rel) && !exists(path.join(vaultPath, rel))) { entries.delete(rel); pruned++; }
   }
 
+  // No list yet and nothing to put on one: writing an empty list would make one, which withholds every page left off it.
+  if (!survey.manifest && moves.length === 0 && pruned === 0) {
+    out('manifest: no publish list and nothing to change; nothing was written');
+    return 0;
+  }
   mkdir(path.dirname(manifestPath));
   // The accepted leak findings ride along; a vault whose file holds only them (no list yet) keeps them too.
   writeFile(manifestPath, listText({ ...listOf(entries), accepted: (loadPublishList(vaultPath, { warn: () => {} }) || {}).accepted || [] }));

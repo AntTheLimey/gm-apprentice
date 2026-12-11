@@ -791,6 +791,18 @@ class ListTests(ScriptCase):
         self.assertIn('participants:\n  - "[[Ada Vane]]"\n',
                       self.fm_block())
 
+    def test_a_scalar_over_a_block_list_is_refused(self):
+        # `tags:` with its items at the margin (Obsidian's shape): a scalar
+        # written over the key line would leave `- old` under it
+        note = self.note("Locations/Margin.md", fm(
+            "---", "type: location", "canon_status: DRAFT", "tags:",
+            "- old", "---", "", "# Margin"))
+        before = note.read_text(encoding="utf-8")
+        out = self.run_script("Locations/Margin.md", "--set", "tags=new",
+                              "--write", rc=1)
+        self.assertNotIn("STAMPED", out)
+        self.assertEqual(note.read_text(encoding="utf-8"), before)
+
     def test_add_to_text_is_refused(self):
         self.run_script(self.REL, "--set", "scene_type=combat", "--write")
         before = self.scene.read_text(encoding="utf-8")

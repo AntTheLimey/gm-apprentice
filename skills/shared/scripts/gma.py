@@ -54,6 +54,8 @@ COMMANDS: dict[str, Command] = {
     "ingest-images": Command("ingest_images", "File and link vault-ingest image material."),
     "ingest-survey": Command("ingest_survey", "Classify vault-ingest source material."),
     "links": Command("links", "List a vault's broken links by kind, and fix them."),
+    "map-new": Command("map_new", "File a map for a place: player picture, GM twin or overlay."),
+    "map-split": Command("map_split", "File map pictures found inside notes as maps of their place."),
     "migrate": Command("migrate", "Bring a vault and its site up to the plugin's version."),
     "moments": Command("moments", "A wrap-up's Memorable Moments, as the Story page reads them."),
     "personal": Command("personal_home", "Where the GM's personal reference files live, and what is there."),

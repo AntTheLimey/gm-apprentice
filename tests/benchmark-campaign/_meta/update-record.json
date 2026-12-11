@@ -2,13 +2,13 @@
   "templates": {
     "_Template_Location.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.14.0",
       "decision": null,
       "file_sha": "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6",
-      "shipped_sha": "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It is the plugin's 1.12.1 text."
+      "shipped_sha": "6709c4cc8754ab3a2a0ec2234054b1ca4e962f22f70039f34d8f72fb6be9267a",
+      "plugin": "1.14.0",
+      "on": "2026-12-10",
+      "why": "It is the plugin's 1.14.0 text."
     },
     "_Template_Item.md": {
       "state": "plugin",
@@ -22,13 +22,13 @@
     },
     "_Template_Creature.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
-      "file_sha": "2343ae3b78a03e5221f186c144df06bbb81d1d855466103a9afd03acc26b25e7",
-      "shipped_sha": "2343ae3b78a03e5221f186c144df06bbb81d1d855466103a9afd03acc26b25e7",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It is the plugin's 1.12.1 text."
+      "file_sha": "dcbdd42e8bde9187386bcd20ab682fdc846540167fb84349cf70b351a196ec15",
+      "shipped_sha": "dcbdd42e8bde9187386bcd20ab682fdc846540167fb84349cf70b351a196ec15",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It was 1.12.110's text, unedited, so it was updated to 1.13.7."
     },
     "_Template_Organization.md": {
       "state": "plugin",
@@ -52,13 +52,13 @@
     },
     "_Template_Event.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
       "file_sha": "526a7788c339755c41305750b71187a1bef78eadff0d7fea25d14bec89384265",
-      "shipped_sha": "526a7788c339755c41305750b71187a1bef78eadff0d7fea25d14bec89384265",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It is the plugin's 1.12.1 text."
+      "shipped_sha": "201fef02eb94a48c434c3fc6ace02ee8cea384afff2f0939b55c5c07020cd2fc",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It is the plugin's 1.13.7 text."
     },
     "_Template_Clue.md": {
       "state": "plugin",
@@ -72,13 +72,13 @@
     },
     "_Template_Document.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.14.0",
       "decision": null,
-      "file_sha": "d7a80349cdf5643982ab4a24636c5b8953a1a8752155850bfa21d00a78700b15",
-      "shipped_sha": "d7a80349cdf5643982ab4a24636c5b8953a1a8752155850bfa21d00a78700b15",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It is the plugin's 1.12.1 text."
+      "file_sha": "c25622ce24b59a91ce263d0df018e4daaf9ccda0fcca72f0aa75f2c831e218a5",
+      "shipped_sha": "c25622ce24b59a91ce263d0df018e4daaf9ccda0fcca72f0aa75f2c831e218a5",
+      "plugin": "1.14.0",
+      "on": "2026-12-10",
+      "why": "It was 1.13.7's text, unedited, so it was updated to 1.14.0."
     },
     "_Template_Prop.md": {
       "state": "plugin",
@@ -102,53 +102,53 @@
     },
     "_Template_World_Domain.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
-      "file_sha": "0e15e6043927591c0bf7ed9cd786e6b1913a4776def00fb430f3f9cf8fc2eabc",
-      "shipped_sha": "0e15e6043927591c0bf7ed9cd786e6b1913a4776def00fb430f3f9cf8fc2eabc",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It is the plugin's 1.12.1 text."
+      "file_sha": "8e1fbafb40232848e1f327107194ea41bac2fe581318c56982089151a4b47e42",
+      "shipped_sha": "8e1fbafb40232848e1f327107194ea41bac2fe581318c56982089151a4b47e42",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It was 1.12.33's text, unedited, so it was updated to 1.13.7."
     },
     "_Template_Plan.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
       "file_sha": "0bcadfbfabab9ae2ead919acb6b5b27db54cebe65fcbfab5c68761712d9ba958",
-      "shipped_sha": "0bcadfbfabab9ae2ead919acb6b5b27db54cebe65fcbfab5c68761712d9ba958",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It is the plugin's 1.12.1 text."
+      "shipped_sha": "81563aee293408480deb68dcb637e702d2204efaddcaf55a73c40ce0dbfdb174",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It is the plugin's 1.13.7 text."
     },
     "_Template_Session.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
-      "file_sha": "ebac23739e5fda65fc84c37c0948db352ee0af2af8b4d8ee71ca67b0b22b33f7",
-      "shipped_sha": "ebac23739e5fda65fc84c37c0948db352ee0af2af8b4d8ee71ca67b0b22b33f7",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It is the plugin's 1.12.1 text."
+      "file_sha": "c34b82c1e487d86993309f6ebe49d161425b5b3c7839fad2092aa799286244da",
+      "shipped_sha": "c34b82c1e487d86993309f6ebe49d161425b5b3c7839fad2092aa799286244da",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It was 1.12.37's text, unedited, so it was updated to 1.13.7."
     },
     "_Template_Session_Plan.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
-      "file_sha": "555cd6c96a4b889e782a02bb7dac33829439d51619f8585654fc7d37c438edb5",
-      "shipped_sha": "555cd6c96a4b889e782a02bb7dac33829439d51619f8585654fc7d37c438edb5",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It is the plugin's 1.12.1 text."
+      "file_sha": "18008e681140ad656775809b11187389a132d43077a5b2bc8e4d1f9164a677ef",
+      "shipped_sha": "18008e681140ad656775809b11187389a132d43077a5b2bc8e4d1f9164a677ef",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It was 1.12.10's text, unedited, so it was updated to 1.13.7."
     },
     "_Template_Scene.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
-      "file_sha": "9434058a8a6361b0ab1f80ba850252337c32b5c12e54d46d0ac1173011a17bc2",
-      "shipped_sha": "9434058a8a6361b0ab1f80ba850252337c32b5c12e54d46d0ac1173011a17bc2",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It is the plugin's 1.12.1 text."
+      "file_sha": "583ac734e8406a1a039a339fbe6c8e18b6e6cf3f61914bd3852235abb7b391fe",
+      "shipped_sha": "583ac734e8406a1a039a339fbe6c8e18b6e6cf3f61914bd3852235abb7b391fe",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It was 1.12.205's text, unedited, so it was updated to 1.13.7."
     },
     "_Template_Chapter.md": {
       "state": "plugin",
@@ -162,33 +162,33 @@
     },
     "_Template_NPC.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
-      "file_sha": "a9976ae52a10a18e8e9f9cbcea5e88695a63ab0c2a67ba48a1ecd0b288dd0b1e",
-      "shipped_sha": "a9976ae52a10a18e8e9f9cbcea5e88695a63ab0c2a67ba48a1ecd0b288dd0b1e",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It was 1.10.122's text, unedited, so it was updated to 1.12.1."
+      "file_sha": "c09af02e30939c54f2dd303662b9963b6ab9a0df72ec6fe97a0b2d9e92fac70c",
+      "shipped_sha": "c09af02e30939c54f2dd303662b9963b6ab9a0df72ec6fe97a0b2d9e92fac70c",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It was 1.12.100's text, unedited, so it was updated to 1.13.7."
     },
     "_Template_Campaign_Overview.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
-      "file_sha": "bde3182f77669e96659d53b05773d900ff4484994ba57c6a43bf82c4f9e4beee",
-      "shipped_sha": "bde3182f77669e96659d53b05773d900ff4484994ba57c6a43bf82c4f9e4beee",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It was 1.11.1's text, unedited, so it was updated to 1.12.1."
+      "file_sha": "924be5d3813ff20dee7e8e55dc3f3fdfd76615935536aa48b509d24353e5caee",
+      "shipped_sha": "924be5d3813ff20dee7e8e55dc3f3fdfd76615935536aa48b509d24353e5caee",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It was 1.12.2's text, unedited, so it was updated to 1.13.7."
     },
     "_Template_Session_WrapUp.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
-      "file_sha": "f77623c34099cdf6423d26dee7f3b78e3d0d47bd0a2fd23cbadbf0886b93f157",
-      "shipped_sha": "f77623c34099cdf6423d26dee7f3b78e3d0d47bd0a2fd23cbadbf0886b93f157",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It was 1.10.113's text, unedited, so it was updated to 1.12.1."
+      "file_sha": "b93ccbaa091a47466d9ebeae9ad05782b6d752453a50c45eb9bcfef2d290d034",
+      "shipped_sha": "2d2c10758152fb9e5998bdeb05c827e9cf3c063ff860d0f58f7062ff956e5a51",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It was 1.12.2's text, unedited, so it was updated to 1.13.7."
     },
     "character-story.md": {
       "state": "plugin",
@@ -202,13 +202,33 @@
     },
     "pc-coc-7e.md": {
       "state": "plugin",
-      "matches": "1.12.1",
+      "matches": "1.13.7",
       "decision": null,
-      "file_sha": "ff92b872f8b0dabd9f1b253f61e64248fa988b7a4df5c3a76f70d56831cd624d",
-      "shipped_sha": "ff92b872f8b0dabd9f1b253f61e64248fa988b7a4df5c3a76f70d56831cd624d",
-      "plugin": "1.12.1",
-      "on": "2026-11-08",
-      "why": "It was 1.11.1's text, unedited, so it was updated to 1.12.1."
+      "file_sha": "9d6fae4325eb0bb3e834e8c9ab00b10ee0a93f1a6581a7b26fd7cc76658e537d",
+      "shipped_sha": "9d6fae4325eb0bb3e834e8c9ab00b10ee0a93f1a6581a7b26fd7cc76658e537d",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "It was 1.12.2's text, unedited, so it was updated to 1.13.7."
+    },
+    "_Template_Adventure_Brief.md": {
+      "state": "plugin",
+      "matches": "1.13.7",
+      "decision": null,
+      "file_sha": "7e86cd2c49bb8b6443c3c05905ccbd26d22e59a0bfb347033fc2dca25f69ae8c",
+      "shipped_sha": "7e86cd2c49bb8b6443c3c05905ccbd26d22e59a0bfb347033fc2dca25f69ae8c",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "The vault had no copy, so the plugin's 1.13.7 text was copied in."
+    },
+    "_Template_Image_Guidance.md": {
+      "state": "plugin",
+      "matches": "1.13.7",
+      "decision": null,
+      "file_sha": "ce4f3616fd37dc91fdb7099fee66b7e47a815035e09a02b1490e705fc6ed36fb",
+      "shipped_sha": "ce4f3616fd37dc91fdb7099fee66b7e47a815035e09a02b1490e705fc6ed36fb",
+      "plugin": "1.13.7",
+      "on": "2026-12-10",
+      "why": "The vault had no copy, so the plugin's 1.13.7 text was copied in."
     }
   },
   "answers": {
@@ -253,6 +273,43 @@
       ],
       "left_open": [],
       "backup": "~/.gm-apprentice/backups/benchmark-campaign-2b41f8ec/20261109-001442.tar.gz"
+    },
+    {
+      "from": "1.12.1",
+      "to": "1.13.7",
+      "on": "2026-12-10",
+      "did": [
+        "Added the folders and setup files your vault was missing; nothing already there was touched.",
+        "Updated the NPC template to 1.13.7 (it was 1.12.100's text, unedited).",
+        "Updated the Creature template to 1.13.7 (it was 1.12.110's text, unedited).",
+        "Updated the Document template to 1.13.7 (it was 1.12.100's text, unedited).",
+        "Updated the World Domain template to 1.13.7 (it was 1.12.33's text, unedited).",
+        "Added the missing Adventure Brief template.",
+        "Updated the Campaign Overview template to 1.13.7 (it was 1.12.2's text, unedited).",
+        "Updated the Session template to 1.13.7 (it was 1.12.37's text, unedited).",
+        "Updated the Session Plan template to 1.13.7 (it was 1.12.10's text, unedited).",
+        "Updated the Scene template to 1.13.7 (it was 1.12.205's text, unedited).",
+        "Updated the Session Wrap-Up template to 1.13.7 (it was 1.12.2's text, unedited).",
+        "Added the missing Image Guidance template.",
+        "Updated the Call of Cthulhu character sheet template to 1.13.7 (it was 1.12.2's text, unedited).",
+        "Marked the adventure brief and world notes the Midwife wrote before play as made before play, so the stale-draft check can date them and the next reconcile promotes them. Until it runs, an old one may show as a stale draft made before play."
+      ],
+      "asked": [],
+      "left_open": [],
+      "backup": "~/.gm-apprentice/backups/benchmark-campaign-068343f8/20261211-015733.tar.gz"
+    },
+    {
+      "from": "1.13.7",
+      "to": "1.14.0",
+      "on": "2026-12-10",
+      "did": [
+        "Updated the Document template to 1.14.0 (it was 1.13.7's text, unedited)."
+      ],
+      "asked": [],
+      "left_open": [
+        "location-root"
+      ],
+      "backup": "~/.gm-apprentice/backups/benchmark-campaign-068343f8/20261211-015737.tar.gz"
     }
   ],
   "workarounds": [],

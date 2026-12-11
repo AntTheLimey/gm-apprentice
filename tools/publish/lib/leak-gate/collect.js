@@ -6,7 +6,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { scanVaultReport, scanAllNotes, buildLinkMap, scanAttachments, STORY_SUFFIX } = require('../scanner');
+const { withPathNamedPages } = require('../map-pages');
+const { scanVaultReport, scanAllNotes, buildLinkMap, scanAttachments, MAP_PAGE, STORY_SUFFIX } = require('../scanner');
 const { resolveConfig, loadPublishConfig, loadVaultConfig, vaultRelPath, scanConfigFor } = require('../config');
 const { readSettings, forSite } = require('../settings');
 const { loadManifest } = require('../manifest');
@@ -42,7 +43,7 @@ const { pathProblem } = require('../props/files');
 const { buildConnections } = require('../connections');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads } = require('../shared-threads');
 const { sitePathOf } = require('../templates/four-oh-four');
-const { keeperPictures } = require('../keeper-pictures');
+const { keeperPictures, gmNamed } = require('../keeper-pictures');
 const { addressKey: addressKeyOf } = require('../props/address');
 const { normalizeEntry, resolveBanner, bannerAttachment, oneBanner } = require('../banners');
 const { DIR_LABELS } = require('../templates/base');
@@ -111,18 +112,18 @@ const HELD_FIELD = 'a field of an unpublished prop';
 const clip = (s, max = 160) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 // `outputDir`, when given, is the built site: a made page the build could not write there (a link on its path) is no
-// shipping prop's.
-function collectHidden({ configPath, outputDir = null }) {
+// shipping prop's. `vaultPath`, when given, reads that vault (a working copy) through the site's rules.
+function collectHidden({ configPath, outputDir = null, vaultPath: givenVault = null }) {
   const resolvedConfig = path.resolve(configPath || './vault.config.json');
   const siteDir = path.dirname(resolvedConfig);
   const rawConfig = loadVaultConfig(resolvedConfig);
-  const vaultPath = path.resolve(siteDir, rawConfig.vaultPath);
+  const vaultPath = givenVault ? path.resolve(givenVault) : path.resolve(siteDir, rawConfig.vaultPath);
   rawConfig.vaultPath = vaultPath;
   const player = forSite(readSettings({ vaultPath, siteConfig: rawConfig, siteDir }), 'player');
   const keptBy = player.vault.kept_by;
   // The GM's own words that must never reach players (player_site.never_show): looked for on every kind of vault.
   const neverShow = (player.site.never_show || []).filter((w) => typeof w === 'string' && w.trim());
-  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, allImages: {}, noteOfPage: new Map(), bannerUses: [], campaignImage: null, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
+  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, allImages: {}, mapPages: {}, noteOfPage: new Map(), bannerUses: [], campaignImage: null, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
   if (keptBy === 'player') return empty;
 
   const quiet = () => {};
@@ -524,9 +525,23 @@ function collectHidden({ configPath, outputDir = null }) {
     const frontmatter = note.frontmatter || {};
     keeperNotes.push({ rel, frontmatter, markdown: isMapFm(frontmatter) ? String(note.body || '') : '' });
   }
+  // A GM map from before 1.14.0 (named `X (GM)`, with neither `player_version` nor a `keeper_overlay` key) refuses the
+  // build: only `player_version` pairs a map now, and the update writes it. This is how a vault not yet updated fails
+  // closed (the update gives every `(GM)` map a `keeper_overlay`); it pairs nothing.
+  const legacy = keeperNotes.filter((n) => isMapFm(n.frontmatter) && gmNamed(n.rel, n.frontmatter)
+    && !n.frontmatter.player_version && !Object.prototype.hasOwnProperty.call(n.frontmatter, 'keeper_overlay'));
+  if (legacy.length) {
+    // The update leaves a record copy alone (an archived note, a QA report, a Midwife draft: migrate_vault.py
+    // is_record_copy), so for one of those the fix is by hand.
+    const recordCopy = (rel) => ['_QA', '_archive', '_midwife'].includes(rel.split('/')[0]) && rel.includes('/');
+    throw new Error(legacy.map((n) => (recordCopy(n.rel)
+      ? `${n.rel} looks like a GM map from before 1.14.0, and the update leaves this folder alone: set \`keeper_overlay: false\` in it by hand (its pictures stay the Keeper's) before building`
+      : `${n.rel} looks like a GM map from before 1.14.0; run the update (\`gma migrate\`) before building`)).join('\n'));
+  }
   const keeper = keeperPictures({
     notes: keeperNotes, shown: (rel) => shownRels.has(rel), rules: { excludeSections, excludeCallouts, excludeFields, fieldOverrides },
   });
+  for (const w of keeper.warnings) warnings.push(`Leak check: ${w}.`);
   // The banners the player site shows, at their source (a banner's picture may be pasted in as SVG, or re-encoded under
   // images/banners/, so its address says nothing): each published page's `banner:` (and its link), the default page
   // banner, each section's banner (its setting or its folder's _banner file) and the landing banner. Each is
@@ -596,6 +611,10 @@ function collectHidden({ configPath, outputDir = null }) {
 
   // Every attachment, the hidden folders' too: a Keeper picture's bytes, found wherever a copy of it lands on the site.
   const allImages = scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }));
+  // The interactive maps (`.html`) of the vault, hidden folders' too: a GM half's page is a Keeper file, found by its bytes.
+  // A name two files share (one in a hidden folder the build never sees, say) keeps every file: each is a Keeper candidate.
+  const mapPages = withPathNamedPages(scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }), undefined, MAP_PAGE, { keepClashes: true }), vaultPath,
+    notes.map((n) => ({ frontmatter: n.frontmatter || {}, markdown: n.body || '' })), { keepClashes: true });
   // Each published page's note and the pictures its `portrait:` names, by the page's address: what a finding on it says
   // to change.
   const noteOfPage = new Map();
@@ -613,7 +632,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const { ownFileOf } = require('../templates/own-page');
   const ownCopies = new Map((playerConfig.own_pages || []).map((address) => [canonicalNfc(ownFileOf(address)), canonicalNfc(address)]));
   return {
-    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, allImages, noteOfPage, bannerUses, campaignImage: (playerConfig.theme || {}).campaign_image || null, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
+    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, allImages, mapPages, noteOfPage, bannerUses, campaignImage: (playerConfig.theme || {}).campaign_image || null, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
     propOwner, propFiles: new Set(propOwner.keys()), madeFiles, stateFiles, heldProps, heldNotePages, heldTitles, plannedTitles, sealedOn,
     keeps: (rel) => taken.keeps(rel),
     // The path the site is served under ('/', or '/campaign/' on a project site): a rooted link is read below it.

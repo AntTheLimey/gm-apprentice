@@ -14,6 +14,7 @@ Usage:
   vault_check.py VAULT tables [--folder SUB] [--file REL ...] [--newer-than REL]
   vault_check.py VAULT timeline [--order]
   vault_check.py VAULT stories
+  vault_check.py VAULT maps   (map pictures in notes, maps with no place, broken pages)
   vault_check.py VAULT report-new --mode M --scope S
   vault_check.py VAULT report-stats --file _QA/REPORT.md
   vault_check.py VAULT read-aloud
@@ -1066,8 +1067,8 @@ MIGRATION_HINT = ("run campaign-organizer's migration workflow "
 # X.Y.Z it is X.(Y-1).0, and FLOOR_HOP is the newest release of that minor,
 # whose own update takes anything the floor refuses (or names the release
 # before it). A minor bump moves both and deletes `dead_checks`.
-MOVED_FLOOR = "1.12.0"       # the oldest stamp the update accepts
-FLOOR_HOP = "1.12.205"         # the release a vault below the floor updates with first
+MOVED_FLOOR = "1.13.0"       # the oldest stamp the update accepts
+FLOOR_HOP = "1.13.7"         # the release a vault below the floor updates with first
 HOP_SOURCE = ("https://github.com/AntTheLimey/gm-apprentice/archive/refs/"
               "tags/v{hop}.tar.gz")
 MOVED_TOOL = "1.27.0"        # the oldest site publish tool it accepts
@@ -2019,8 +2020,8 @@ SHARED_THREADS_TOOL = "1.70.3"
 def shared_threads_tool_too_old(vault: Path) -> tuple[Path, str] | None:
     """(site, why) when the vault's site builds with a publish tool older
     than SHARED_THREADS_TOOL (or one whose version cannot be read); None
-    when it has no site or no tool, or a new enough one. The update's
-    shared-threads check and `vw threads move` both wait on it."""
+    when it has no site or no tool, or a new enough one. `vw threads move`
+    waits on it."""
     return _site_tool_too_old(
         vault, SHARED_THREADS_TOOL,
         "shared threads wait, since an older tool would drop moved threads "
@@ -3129,8 +3130,8 @@ GM_AFTER_POSSESSIVE = frozenset((
 # (filed with `publish: false`; the player site does not page them). Flagging
 # their (correctly) Keeper-facing headings would bury the findings that
 # matter. Play Notes or an Export without `publish: false` in a vault with no
-# publish list would publish; the update's `play-records-publish` check marks
-# those older notes (#692). A Table Log never publishes, whatever `publish:`
+# publish list would publish (the floor's update marked older ones `publish:
+# false`, #692). A Table Log never publishes, whatever `publish:`
 # says (the tool's TABLE_LOG verdict), so the tool's answer always skips it.
 GM_LEAK_SKIP_TYPES = {"session-plan", *PLAY_RECORD_TYPES, "plan", "meta"}
 
@@ -6178,7 +6179,7 @@ def build_parser() -> argparse.ArgumentParser:
                                         "npc-stats", "sessions",
                                         "gm-leak", "pc-body", "wrapup",
                                         "site-faults", "settings",
-                                        "version", "active-pcs", "voices", "stories",
+                                        "version", "active-pcs", "voices", "stories", "maps",
                                         "report-new", "report-stats", "all"], help="the check to run")
     ap.add_argument("names", nargs="*", metavar="NAME",
                     help="voices only: the characters to read, by name, alias or [[link]]")
@@ -6352,6 +6353,9 @@ def _main(argv: list[str] | None) -> int:
         return 0
     if args.command == "stories":
         emit("stories", qa_checks.check_stories(args.vault))
+        return 0
+    if args.command == "maps":
+        emit("maps", qa_checks.check_maps(args.vault))
         return 0
     if args.command == "timeline" and args.order:
         # The dates are the tool the vault's site builds with (as for the

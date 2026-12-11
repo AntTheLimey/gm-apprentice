@@ -3,6 +3,7 @@ const { baseShell, bodyHook, cssPath, rootPath, clientScripts, canonStatusBadge,
 const { orderedSessions } = require('../story-spine');
 const { generateBreadcrumbs, renderBreadcrumbs } = require('../breadcrumbs');
 const { propLinkHtml } = require('./prop-bar');
+const { placeCardsHtml, mapsSectionHtml } = require('./place-zones');
 
 function wikiTemplate(page, processedContent, navFor, config, imageMap, context) {
   const fm = page.frontmatter;
@@ -40,7 +41,13 @@ function wikiTemplate(page, processedContent, navFor, config, imageMap, context)
 
   // A prop note links its prop under the title (`propHref`: relative, encoded).
   const propLink = (context || {}).propHref ? `\n${propLinkHtml(context.propHref)}` : '';
-  const bodyHtml = `<h1 class="page-title">${escapeHtml(page.displayTitle)}${canonStatusBadge(fm)}</h1>${propLink}\n${portrait}\n${badges}\n${bodyHook(processedContent.html)}\n${graphHtml}`;
+  // The Campaign Overview's page adds its maps (the world map) and the places that hang from it: nothing of its own
+  // fields, which the published view above has already cut.
+  const overviewZones = fm.type === 'campaign_overview'
+    ? [mapsSectionHtml((context || {}).maps, { page, imageMap, useImage: (context || {}).useImage }),
+      placeCardsHtml((context || {}).placesWithin || [], page, publishConfig)].filter(Boolean).join('\n')
+    : '';
+  const bodyHtml = `<h1 class="page-title">${escapeHtml(page.displayTitle)}${canonStatusBadge(fm)}</h1>${propLink}\n${portrait}\n${badges}\n${bodyHook(processedContent.html)}${overviewZones ? '\n' + overviewZones : ''}\n${graphHtml}`;
   const mainContent = storyNav ? `${storyNav}\n${bodyHtml}\n${storyNav}` : bodyHtml;
 
   return baseShell({

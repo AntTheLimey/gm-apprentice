@@ -16,7 +16,7 @@ after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true 
 const NOTES = {
   'Maps/Vault_Map.md': '---\ntype: document\ndoc_type: map\nplayer_version: "[[Vault_Map_Players]]"\nportrait: keeper-plate.png\n---\n\n![[both.png]]\n',
   'Maps/Vault_Map_Players.md': '---\ntype: document\ndoc_type: map\nportrait: players-plate.png\n---\n\n![[both.png]]\n\n<!--gm-only-->\n![[fenced.png]]\n<!--/gm-only-->\n',
-  'Maps/Cave (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[cave-gm.png]]\n',
+  'Maps/Cave (GM).md': '---\ntype: document\ndoc_type: map\nplayer_version: "[[Cave]]"\nkeeper_overlay: false\n---\n\n![[cave-gm.png]]\n',
   'Maps/Cave.md': '---\ntype: document\ndoc_type: map\n---\n\n![[cave.png]]\n',
   'Maps/Unpublished.md': '---\ntype: document\ndoc_type: map\n---\n\n![[unpub.png]]\n',
   'NPCs/Hero.md': '---\ntype: npc\nportrait: hero.png\n---\n\n# Hero\n',
@@ -24,7 +24,7 @@ const NOTES = {
 Object.assign(NOTES, {
   'Maps/Stub.md': '---\ntype: document\ndoc_type: map\npublish: stub\npublish_include_sections: [Overview]\n---\n\n## Overview\n\n![[stub-open.png]]\n\n## Rest\n\n![[stub-cut.png]]\n',
   'Maps/Sections.md': '---\ntype: document\ndoc_type: map\nportrait: face-hidden.png\npublish_exclude_fields: [portrait]\n---\n\n## Notes\n\n![[sec-open.png]]\n\n## Secrets\n\n![[sec-hidden.png]]\n\n> [!gm]\n> ![[callout.png]]\n',
-  'Maps/Copy (GM).md': '---\ntype: document\ndoc_type: map\nportrait: copied.png\n---\n\nKeeper.\n',
+  'Maps/Copy (GM).md': '---\ntype: document\ndoc_type: map\nplayer_version: "[[Copy]]"\nkeeper_overlay: false\nportrait: copied.png\n---\n\nKeeper.\n',
   'Maps/Copy.md': '---\ntype: document\ndoc_type: map\nportrait: copied.png\n---\n\nPlayers.\n',
 });
 Object.assign(NOTES, {
@@ -37,6 +37,7 @@ Object.assign(NOTES, {
   'Notes/Ref2.md': '---\ntype: reference\n---\n\n![alt text](../_attachments/md-img.png "title") <img src="_attachments/html%2Dimg.png" width="40"> ![web](https://example.com/web.png)\n',
   'Maps/Md_Map (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![k](_attachments/map-md.png)\n',
   'Maps/Disguised (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[innocent.png]]\n',
+  'Maps/Traps.md': '---\ntype: document\ndoc_type: map\nkeeper_overlay: true\n---\n\n![[cave-traps.png]]\n',
   'Plans/Plan.md': '---\ntype: plan\n---\n\n![[plan-only.png]]\n',
   'NPCs/Masked.md': '---\ntype: npc\nunmasked_name: The Count\nportrait: mask-face.png\nunmasked_portrait: mask-true.png\n---\n\nA guest.\n',
   'Sessions/S3_Wrap_Up.md': '---\ntype: session_wrap\n---\n\n## Narrative Recap\n\nSomething white woke.\n\n![[wrap-recap.png]]\n\n<!--gm-only-->\n![[wrap-fenced.png]]\n<!--/gm-only-->\n\n## Secrets\n\n![[wrap-secret.png]]\n',
@@ -44,7 +45,7 @@ Object.assign(NOTES, {
 });
 const CONFIG = { exclude_sections: ['Secrets'], exclude_callouts: ['gm'] };
 const SHOWN = ['Maps/Vault_Map_Players.md', 'Maps/Cave.md', 'Maps/Stub.md', 'Maps/Sections.md', 'Maps/Copy.md'];
-const PICS = ['wrap-recap', 'wrap-fenced', 'wrap-secret', 'wrap-unpub', 'innocent', 'npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero', 'mask-face', 'mask-true'];
+const PICS = ['cave-traps', 'wrap-recap', 'wrap-fenced', 'wrap-secret', 'wrap-unpub', 'innocent', 'npc-face', 'npc-true', 'md-img', 'html-img', 'map-md', 'hidden-face', 'ref-only', 'ref-and-npc', 'withheld-body', 'scene-only', 'plan-only', 'stub-open', 'stub-cut', 'sec-open', 'sec-hidden', 'callout', 'face-hidden', 'copied', 'keeper-plate', 'players-plate', 'both', 'fenced', 'cave-gm', 'cave', 'unpub', 'hero', 'mask-face', 'mask-true'];
 function vault() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-keeper-'));
   made.push(dir);
@@ -91,6 +92,13 @@ describe('keeperPictures', () => {
   it('reads a shown map as the site does: stub cut, excluded sections, callouts, a dropped portrait', () => {
     for (const n of ['stub-open', 'sec-open']) assert.ok(!k.has(pic(n)), n);
     for (const n of ['stub-cut', 'sec-hidden', 'callout', 'face-hidden']) assert.ok(k.has(pic(n)), n);
+  });
+  it('a lone overlay half (no player_version, no "(GM)" name) is never pickable: its picture is held even where the site would publish it', () => {
+    const k2 = keeperPictures({ notes: buildIndex(vault()), shown: [...SHOWN, 'Maps/Traps.md'], config: CONFIG });
+    assert.ok(k.has(pic('cave-traps')) && k2.has(pic('cave-traps')));
+    let view = null;
+    forPlayers({ notes: {}, beats: [] }, {}, { keeper: k2, picture: (p) => p, picId: (p) => p, expose: (v) => { view = v; } });
+    assert.equal(view.backdrop(pic('cave-traps')), null);
   });
   it('a twin\'s portrait naming the Keeper half\'s file does not free it', () => {
     assert.ok(k.has(pic('copied')));

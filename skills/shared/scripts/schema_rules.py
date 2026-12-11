@@ -156,6 +156,7 @@ CHECKED_VALUES: dict[str, dict[str, frozenset[str]]] = {
     "world_domain": {"status": frozenset(WORLD_DOMAIN_STATUS)},
     "plan": {"plan_type": frozenset(PLAN_TYPES)},
     "prop": {"prop_kind": PROP_KINDS, "show_sealed": PROP_SHOW_SEALED},
+    "document": {"keeper_overlay": frozenset({"true", "false"})},
 }
 # Another spelling a checked field accepts: spelling -> the value it means.
 VALUE_ALIASES: dict[str, dict[str, dict[str, str]]] = {
@@ -163,6 +164,9 @@ VALUE_ALIASES: dict[str, dict[str, dict[str, str]]] = {
     "scene": {"status": {"ready": "planned", "modified": "played",
                          "cut": "dropped", "skipped": "dropped"}},
     "chapter": {"status": dict(_ontology()["chapter_status"]["aliases"])},
+    # YAML's own spellings of a boolean, as the publisher reads them
+    "document": {"keeper_overlay": {"True": "true", "TRUE": "true",
+                                    "False": "false", "FALSE": "false"}},
 }
 # A checked field that also takes the words of a site setting (compared
 # trimmed and lower-cased, as the publish tool does): a word the GM added

@@ -40,7 +40,7 @@ Usage:
   gm-apprentice-publish sheet set [options]  Write named vitals (hp=41 hit-dice=1/5) or an award (xp=+300) into one PC's sheet
   gm-apprentice-publish update-pin [options] Repoint this site at the newest installed build tool
   gm-apprentice-publish manifest <cmd>       Compare the publish manifest with the vault, or update it
-  gm-apprentice-publish leaks <cmd>          Check the built player site for hidden text (list, check, accept, prune, settle)
+  gm-apprentice-publish leaks <cmd>          Check the built player site for hidden text (list, check, accept, prune, settle, pictures)
   gm-apprentice-publish props pages <address>...  Count a prop page's printed pages (headless Chrome; --note: before it publishes)
   gm-apprentice-publish props read-state <file>   Print what a container's state script sets (--json: { global, items })
   gm-apprentice-publish props links <file>...     Print the local files a page or stylesheet names, as the build reads them
@@ -348,7 +348,7 @@ an error.
   --keep-build <dir>     move-check: build into this new or empty folder and leave it there
 `,
   leaks: `
-gm-apprentice-publish leaks <list|check|accept|prune|settle> [--config <path>] [--json]
+gm-apprentice-publish leaks <list|check|accept|prune|settle|pictures> [--config <path>] [--vault <dir>] [--json]
 
 The leak check reads the built player site (the folder deploy uploads) for
 hidden text and secret names: any hidden sentence, list item or table cell of
@@ -372,13 +372,19 @@ without deploying.
                              accepting needs the site's tool at 1.30.0 or later)
   leaks prune                Remove accepted findings that are no longer needed
                              (--also <dir>: and that this other built folder does not need either)
+  leaks pictures             Print the vault pictures the built player site
+                             shows, by vault path: a file the site holds and a
+                             page or data file names (--json: { shown });
+                             read-only
   leaks settle <note> <heading>
                              Settle a Keeper-looking heading that vault_check
                              gm-leak flags and the GM means for players: it is
                              written to the accepted list and not flagged again
                              while the note's path and the heading stay the
                              same (needs no built site)
-  --vault <dir>              settle: the vault (default: the one the config names)
+  --vault <dir>              settle, pictures: the vault (default: the one the
+                             config names), such as a working copy; pictures
+                             are named by their path in it
   --config <path>            Path to vault.config.json (default: ./vault.config.json)
   --json                     Print the result as JSON
   --help, -h                 Show this help
@@ -1051,7 +1057,9 @@ if (command === 'build') {
       // build itself only reads the cache (#270).
       if (!onlyFlag) await require('../lib/fonts').prefetchForConfig(configPath);
       // A failed build stops here: the next site is not built.
-      for (const site of sites) build({ configPath, runSteps: true, site, only: onlyFlag });
+      // one `said` for the command: the map faults are said once, whichever site builds first
+      const said = {};
+      for (const site of sites) build({ configPath, runSteps: true, site, only: onlyFlag, said });
       if (sawWatch) console.log('build has no watch mode; built once.');
     } catch (err) {
       console.error(`Build failed: ${err.message}`);
@@ -1416,15 +1424,15 @@ if (command === 'manifest') {
 
 if (command === 'leaks') {
   const verb = args[1];
-  if (!['list', 'check', 'accept', 'prune', 'settle'].includes(verb)) {
-    console.error(verb ? `Error: Unknown leaks command: ${verb}` : 'Error: leaks needs a command (list, check, accept, prune or settle)');
+  if (!['list', 'check', 'accept', 'prune', 'settle', 'pictures'].includes(verb)) {
+    console.error(verb ? `Error: Unknown leaks command: ${verb}` : 'Error: leaks needs a command (list, check, accept, prune, settle or pictures)');
     printSubcommandHelp('leaks');
     process.exit(1);
   }
   const rest = args.slice(2);
   const positional = [];
   if (verb === 'accept' || verb === 'settle') { while (rest.length && !rest[0].startsWith('--')) positional.push(rest.shift()); }
-  const parsed = parseSubcommandArgs(rest, { '--json': 'json' }, verb === 'accept' ? { '--page': 'page', '--note': 'note' } : verb === 'settle' ? { '--vault': 'vault' } : {},
+  const parsed = parseSubcommandArgs(rest, { '--json': 'json' }, verb === 'accept' ? { '--page': 'page', '--note': 'note' } : verb === 'settle' || verb === 'pictures' ? { '--vault': 'vault' } : {},
     verb === 'prune' ? { '--also': 'also' } : {});
   if (verb === 'settle' && (parsed.error || positional.length !== 2)) {
     console.error(`Error: ${parsed.error || 'leaks settle needs a note and its heading'}`);

@@ -209,31 +209,9 @@
                 "null"
               ],
               "properties": {
-                "players": {
-                  "description": "The players' copy of a map the run sheet can show, an HTML file in the vault. Set, the run sheet has a Map button, and the GM can put this file up on the players' screen. It is the only file the players' screen is ever given",
-                  "type": [
-                    "string",
-                    "number",
-                    "null"
-                  ]
-                },
-                "gm": {
-                  "description": "The GM's own copy of that map (it may hold secrets), shown in the run sheet's Map mode. Never sent to the players' screen",
-                  "type": [
-                    "string",
-                    "number",
-                    "null"
-                  ]
-                },
-                "label": {
-                  "description": "The Map button's name on the run sheet, like `Star Map`",
-                  "default": "Map",
-                  "type": [
-                    "string",
-                    "number",
-                    "null"
-                  ]
-                }
+                "players": {},
+                "gm": {},
+                "label": {}
               }
             },
             "one_section": {}
@@ -833,7 +811,7 @@
           }
         },
         "menu_extra": {
-          "description": "Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning",
+          "description": "Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning",
           "default": [],
           "type": [
             "array",
@@ -1526,7 +1504,7 @@
                   ]
                 },
                 "link": {
-                  "description": "Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner",
+                  "description": "Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner",
                   "type": [
                     "string",
                     "number",
@@ -1704,6 +1682,23 @@
             },
             "intro": {
               "description": "A paragraph under the title. Plain text, shown as written",
+              "type": [
+                "string",
+                "number",
+                "null"
+              ]
+            }
+          }
+        },
+        "gazetteer": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "name": {
+              "description": "The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `maps/index.html`; a note of yours that lands at that address stops the build",
+              "default": "Gazetteer",
               "type": [
                 "string",
                 "number",
@@ -2302,7 +2297,7 @@
           }
         },
         "menu_extra": {
-          "description": "Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning",
+          "description": "Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning",
           "type": [
             "array",
             "null"
@@ -2825,7 +2820,7 @@
                   ]
                 },
                 "link": {
-                  "description": "Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner",
+                  "description": "Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner",
                   "type": [
                     "string",
                     "number",
@@ -2960,6 +2955,22 @@
             },
             "intro": {
               "description": "A paragraph under the title. Plain text, shown as written",
+              "type": [
+                "string",
+                "number",
+                "null"
+              ]
+            }
+          }
+        },
+        "gazetteer": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "name": {
+              "description": "The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `maps/index.html`; a note of yours that lands at that address stops the build",
               "type": [
                 "string",
                 "number",

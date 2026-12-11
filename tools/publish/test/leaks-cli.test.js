@@ -412,3 +412,117 @@ describe('leaks prune --also (Ruling 37)', () => {
     } finally { site.cleanup(); }
   });
 });
+
+describe('leaks pictures', () => {
+  const FILES = {
+    '_meta/publish-list.yaml': 'publishing:\n  - NPCs/A.md\n',
+    'NPCs/A.md': '---\ntype: npc\n---\nThe baker.\n\n![[baker.png]]\n',
+    'NPCs/B.md': '---\ntype: npc\n---\nA fisher.\n\n![[fisher.png]]\n',
+    '_attachments/baker.png': 'png',
+    '_attachments/fisher.png': 'png',
+    '_attachments/unused.png': 'png',
+  };
+  it('names the pictures the built site shows, from any page, and nothing it does not', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      const first = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.ok(first.shown.includes('_attachments/baker.png'), first.shown.join(','));
+      assert.ok(!first.shown.includes('_attachments/fisher.png'));
+      assert.ok(!first.shown.includes('_attachments/unused.png'));
+      // a picture another route puts on a page (a story page's scene picture, say) counts too
+      fs.copyFileSync(path.join(site.outputDir, 'images', 'baker.png'), path.join(site.outputDir, 'images', 'fisher.png'));
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../images/fisher.png">');
+      const r = await run(site, 'pictures', { json: true });
+      assert.equal(r.rc, 0);
+      assert.ok(JSON.parse(r.out.join('')).shown.includes('_attachments/fisher.png'));
+    } finally { site.cleanup(); }
+  });
+
+  it('counts only a file the site holds, named outside comments, code and other sites\' URLs', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      fs.copyFileSync(path.join(site.outputDir, 'images', 'baker.png'), path.join(site.outputDir, 'images', 'unused.png'));
+      // fisher.png: named, but the site holds no such file
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../images/fisher.png">'
+        + '<!-- ../images/unused.png --><code>images/unused.png</code><pre>images/unused.png</pre>'
+        + '<img src="https://elsewhere.example/images/unused.png"><img src="//cdn.example/images/unused.png">');
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.deepEqual(r.shown, ['_attachments/baker.png']);
+    } finally { site.cleanup(); }
+  });
+
+  it('reads a double-quoted address with an apostrophe whole, and keeps its case', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      const img = path.join(site.outputDir, 'images');
+      fs.copyFileSync(path.join(img, 'baker.png'), path.join(img, "Town's map.png"));
+      fs.writeFileSync(path.join(vaultOf(site), '_attachments', "Town's map.png"), 'png');
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../images/Town\'s%20map.png">');
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.ok(r.shown.includes("_attachments/Town's map.png"), r.shown.join(','));
+    } finally { site.cleanup(); }
+  });
+
+  it('a name in another case is not the vault file of that name', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      const img = path.join(site.outputDir, 'images');
+      for (const f of fs.readdirSync(img)) if (/^fisher\.png$/i.test(f)) fs.rmSync(path.join(img, f));
+      fs.copyFileSync(path.join(img, 'baker.png'), path.join(img, 'Fisher.png'));
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../images/Fisher.png">');
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.ok(!r.shown.includes('_attachments/fisher.png'), r.shown.join(','));
+    } finally { site.cleanup(); }
+  });
+
+  it('an address under another folder\'s images/ is not the site\'s picture', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      fs.copyFileSync(path.join(site.outputDir, 'images', 'baker.png'), path.join(site.outputDir, 'images', 'unused.png'));
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../props/x/assets/images/unused.png">');
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.deepEqual(r.shown, ['_attachments/baker.png']);
+    } finally { site.cleanup(); }
+  });
+
+  it('names the exact file by vault path, not every picture of its name', async () => {
+    const site = leakSite({
+      '_meta/publish-list.yaml': 'publishing:\n  - NPCs/A.md\n',
+      'NPCs/A.md': '---\ntype: npc\n---\nThe baker.\n\n![[map.png]]\n',
+      '_attachments/one/map.png': 'png',
+      '_attachments/two/map.png': 'png',
+    }, SETTINGS);
+    try {
+      // the build copies one of the two; the answer names that one only
+      const copied = ['one', 'two'].filter((d) => fs.existsSync(path.join(site.outputDir, 'images', d, 'map.png')));
+      assert.equal(copied.length, 1);
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.deepEqual(r.shown, [`_attachments/${copied[0]}/map.png`]);
+    } finally { site.cleanup(); }
+  });
+
+  it('--vault reads a working copy: its pictures, by their paths in it', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    const copy = fs.mkdtempSync(path.join(require('os').tmpdir(), 'leaks-copy-'));
+    try {
+      fs.cpSync(vaultOf(site), copy, { recursive: true });
+      const same = JSON.parse((await run(site, 'pictures', { json: true, vault: copy })).out.join(''));
+      assert.deepEqual(same.shown, ['_attachments/baker.png']);
+      // the copy's baker.png sits elsewhere: the site's file is not that one
+      fs.mkdirSync(path.join(copy, '_attachments', 'old'));
+      fs.renameSync(path.join(copy, '_attachments', 'baker.png'), path.join(copy, '_attachments', 'old', 'baker.png'));
+      const moved = JSON.parse((await run(site, 'pictures', { json: true, vault: copy })).out.join(''));
+      assert.deepEqual(moved.shown, []);
+    } finally { site.cleanup(); fs.rmSync(copy, { recursive: true, force: true }); }
+  });
+
+  it('with no built site it says so and exits 2', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      fs.rmSync(path.join(site.outputDir, 'index.html'));
+      const r = await run(site, 'pictures', { json: true });
+      assert.equal(r.rc, 2);
+      assert.equal(JSON.parse(r.out.join('')).shown, null);
+    } finally { site.cleanup(); }
+  });
+});

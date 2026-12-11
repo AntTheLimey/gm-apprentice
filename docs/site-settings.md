@@ -158,9 +158,6 @@ the index; the site does not use them.
 | `vault.run_sheet.own_colours.neutral` | The neutral parties' colour on the run sheet when `vault.run_sheet.side_colours` is `own`. One colour, used in both light and dark mode | A colour like #646870 | `#646870` |
 | `vault.run_sheet.counts_after_seconds` | How long something must stay on the players' screen before the record counts it as shown | A whole number from 0 to 60 | `5` |
 | `vault.run_sheet.row_damage_box` | Whether each fight row on the run sheet keeps the type-in damage box (`-12`, `9 cut skull`, `f-3`) beside its HP. Off, damage and healing go in the acting panel's Damage / healing controls | A switch | Off |
-| `vault.run_sheet.map.players` | The players' copy of a map the run sheet can show, an HTML file in the vault. Set, the run sheet has a Map button, and the GM can put this file up on the players' screen. It is the only file the players' screen is ever given | A path in the vault, like `_meta/tooling/star-map/star-map-player.html` | No Map button |
-| `vault.run_sheet.map.gm` | The GM's own copy of that map (it may hold secrets), shown in the run sheet's Map mode. Never sent to the players' screen | A path in the vault, like `_meta/tooling/star-map/star-map.html` | The players' copy |
-| `vault.run_sheet.map.label` | The Map button's name on the run sheet, like `Star Map` | Text | `Map` |
 | `vault.stale_after_sessions` | How many sessions a draft note, or a character's open thread, can go untouched before the checks call it stale | A whole number, 1 or more | `3` |
 | `vault.name_match` | How alike two note names must be, from `0` (anything) to `1` (identical), before the name check lists them as too close. The check's `--threshold` option overrides it for one run | A number from 0 to 1 | `0.85` |
 | `vault.voices` | Whether the skills keep a short voice for the campaign and each storied character, draft missing ones for the GM to approve, and write story prose in them. Off, story prose takes its tone from the genre, as before | A switch | On |
@@ -194,9 +191,10 @@ Where a table says "A switch", see "On and off" above.
 | `player_site.before_build` | Commands the publish tool runs, in order, in the site folder, before it builds. A command that fails stops the build and nothing is published | A list of commands | None |
 | `player_site.after_build` | Commands the publish tool runs, in order, in the site folder, after every page is written (image tidying, extra pages). A command that fails stops the build and nothing is published | A list of commands | None |
 | `player_site.own_pages` | Pages of your own that an after_build step puts on the site, each by its address on the site (`map/index.html`). Each is shown under the site's menu bar, your page in a frame filling the window below it, with no change to your page: it moves to `<name>.own.html` beside the address. Add its menu entry with `player_site.menu_extra` | A list of addresses on the site | None |
-| `player_site.menu_extra` | Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning | A list of entries, each with `label`, `link`, and optionally `group` | No extra entries |
+| `player_site.menu_extra` | Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning | A list of entries, each with `label`, `link`, and optionally `group` | No extra entries |
 | `vault.system`<br>was `publish.system`, `system` | The game system, which decides how a character sheet is drawn. `coc-7e-regency` changes two things from `coc-7e`: the Regency skill list on every sheet, and the masthead label "Regency Cthulhu" for a PC with no era | `coc-7e` (Call of Cthulhu), `coc-7e-regency` (Regency Cthulhu), `gurps-4e` (GURPS), `dnd-5e-2024` (D&D 5e 2024), `pf2e` (Pathfinder), `fitd` (Forged in the Dark); the short names `coc`, `coc7e`, `cthulhu`, `regency-cthulhu`, `gurps`, `gurps4e`, `dnd`, `dnd-5e`, `dnd5e`, `5e`, `d&d`, `pathfinder`, `pathfinder-2e`, `pf2`, `pf2e-remaster`, `blades` and `bitd` work too | A plain character page with no system's sheet |
 | `vault.setting_year`<br>was `setting_year` | An in-game year, shown on the landing page when the campaign overview gives no current date, and on a Call of Cthulhu sheet beside its era. | A year | Nothing shown |
+| `player_site.gazetteer.name` | The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `maps/index.html`; a note of yours that lands at that address stops the build | Text | `Gazetteer` |
 
 <!-- /settings:site -->
 
@@ -245,11 +243,11 @@ gm-apprentice-publish settings add player_site.after_build "node tools/add-props
 ### Extra menu entries
 
 `player_site.menu_extra` adds your own entries to the site's menu, such as
-a gazetteer you built by hand. Each has a `label`, a `link` and, if you
+a page of tables you built by hand. Each has a `label`, a `link` and, if you
 like, a `group`. Ask the apprentice, or run:
 
 ```text
-gm-apprentice-publish settings add player_site.menu_extra label=Gazetteer link=gazetteer/index.html group=World --vault <vault>
+gm-apprentice-publish settings add player_site.menu_extra label=Tables link=tables/index.html group=World --vault <vault>
 ```
 
 Take one out by its label:
@@ -428,7 +426,7 @@ The apprentice does the setting up and writes the switch for you.
 | `player_site.landing.explore_descriptions`<br>was `publish.landing.explore_descriptions` | Your own line under each card in the "Explore the World" row | `characters`, `locations`, `story`, `factions`, `items`, `creatures`, `events`, each a sentence | The genre's lines, or plain ones |
 | `player_site.landing.banner.title` | The heading of a banner between the top of the landing page and "Latest Session". Plain text, shown as written. A banner shows when it has a title, text or picture | Text | No banner |
 | `player_site.landing.banner.text` | The words in the banner, under its heading. Plain text, shown as written | Text | No words |
-| `player_site.landing.banner.link` | Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner | Text | Not a link |
+| `player_site.landing.banner.link` | Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner | Text | Not a link |
 | `player_site.landing.banner.image` | A picture at the top of the banner. A file that is missing from the vault, or outside it, is reported and the banner shows without it | A picture's path in the vault, or a web address | No picture |
 | `player_site.landing.hero.layout` | How the top of the landing page is laid out. `card`: the campaign picture, title, tagline and dates in a rounded box. `full-bleed`: the picture runs edge to edge under the menu, with the title, tagline and dates over it on a shade of the hero colour; the menu sits over the picture on the landing page only | `card` or `full-bleed` | `card` |
 | `player_site.landing.hero.focus` | With a `full-bleed` hero, the part of the picture kept in view when it is cropped to fill the width, as CSS writes a position (`20% center` keeps the left fifth in view) | A picture position: one to four of left, right, top, bottom, center, a percentage or a length (`20% center`) | The middle of the picture |

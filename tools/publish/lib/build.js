@@ -4,7 +4,8 @@ const { hasSheetStructure } = require('./templates/sheet-parse');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
+const { withPathNamedPages } = require('./map-pages');
+const { MAP_PAGE, insideVault, scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
 const { optimizeImages, resolveImageConfig, imageCacheDir, ignoreCacheInGit, detectEncoder, CACHE_FOLDER } = require('./image-optimize');
 const { indexTextPath, writeIndexText } = require('./leak-gate/index-text');
 const { readStoryAddresses, writeStoryAddresses, movedSessions, sharedSessionNames } = require('./story-addresses');
@@ -14,12 +15,18 @@ const { nameList, gmAliasList, gmAliasRewriter, strippedLines, sectionWithholder
 const { pairHubs, isPlayedSession, REGISTRABLE_TYPES } = require('./session-hub');
 const { generateNav, pcTemplate, npcTemplate, creatureTemplate, locationTemplate, itemTemplate, factionTemplate, eventTemplate, heritageTemplate, worldDomainTemplate, wikiTemplate, sessionBodyHtml, indexTemplate, landingTemplate, fourOhFourTemplate, DIR_LABELS, getRenderer } = require('./templates/index');
 const { noticeText } = require('./notice');
+const { parseNote } = require('./frontmatter');
+const { mapsOf, MAP_FAULT_WORDS } = require('./maps');
+const { placeTree, parentByField } = require('./place-tree');
+const { shownFiles } = require('./templates/place-zones');
+const { gazetteerTemplate, GAZETTEER_ADDRESS } = require('./templates/gazetteer');
+const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 const { fontNamesOfFile, licenceOf } = require('./font-names');
 const { getsNoPage, decideNoPage, noPageFor, listedOnly } = require('./previews');
 const { runSteps } = require('./settings/steps');
 const { startNoteAudit, summaryLines, pageText, mainOf, MARK_RE } = require('./note-faults');
 const { ignoringMark } = require('./heading-key');
-const { linkText, parseWikilink } = require('./wikilink');
+const { linkText, parseWikilink, refTarget } = require('./wikilink');
 const { nameIn, fileLabel } = require('./settings');
 const { resolveConfig, loadPublishConfig, assertNoStops, vaultRelPath, scanConfigFor, loadVaultConfig, siteOff, outputFolderOf } = require('./config');
 const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
@@ -1327,6 +1334,24 @@ function buildSite(options) {
   // take too, so all three pair on the same frontmatter (#276).
   const allNotes = scanAllNotes(config.vaultPath);   // read once: the pairing and the note-faults audit both take it
   rememberHiddenNames(linkMap, allNotes);
+  // Whether a parent_location link opens the campaign Overview, resolved as a link is: a path-style link by the note
+  // whose path ends with it, a bare one by file name first, then by name: or alias when no note has that file name.
+  // The Locations listing reads a top-level place whose parent is the Overview as having no parent, so the regions
+  // stay grouped by location_type.
+  {
+    const key = (v) => canonicalNfc(String(v).replace(/_/g, ' ').trim()).toLowerCase();
+    const notesHere = allNotes || [];
+    const overviews = notesHere.filter((n) => String((n.frontmatter || {}).type || '').trim().toLowerCase() === 'campaign_overview');
+    const stems = new Set(notesHere.map((n) => key(path.posix.basename(n.vaultPath))));
+    publishConfig._isOverviewRef = (ref) => {
+      const target = key(refTarget(ref).replace(/\.md$/i, ''));
+      if (!target || !overviews.length) return false;
+      if (target.includes('/')) return overviews.some((n) => key(n.vaultPath) === target || key(n.vaultPath).endsWith('/' + target));
+      if (stems.has(target)) return overviews.some((n) => key(path.posix.basename(n.vaultPath)) === target);
+      return overviews.some((n) => [(n.frontmatter || {}).name, ...[].concat((n.frontmatter || {}).aliases || [])]
+        .some((v) => typeof v === 'string' && v.trim() && key(v) === target));
+    };
+  }
   // The GM site follows the player site: names are withheld, and hub bodies give way to Wrap-Ups, by what the player
   // site publishes; the GM site then keeps those names, marked.
   const onPlayerSite = gm ? new Set(playerPublished) : null;
@@ -1478,6 +1503,11 @@ function buildSite(options) {
 
   // Scanned here, not later, because the keep-list stability check below reads it.
   const imageMap = scanAttachments(scanConfig);
+  // The interactive maps (`.html`) of the same attachments: copied beside the pictures, only those a map's entry shows.
+  // A page whose real file is outside the vault (a link out of it) is none of the vault's: never copied. One elsewhere in
+  // the vault (a link to it, its builder rewriting it in place) is the vault's; only a page a map's entry shows is copied.
+  let mapPages = insideVault(scanAttachments(scanConfig, undefined, MAP_PAGE), scanConfig);
+  const usedMapPages = new Set();
   // Each attachment's place under the attachments folder, as scanned: the image encoder later renames a picture it
   // encodes. A banner written with a folder must lead here (#362).
   const attachmentsFolder = String(scanConfig.attachmentsDir || require('./settings/registry').entry('vault.attachments').default).replace(/\\/g, '/').replace(/^\.\/|\/+$/g, '');
@@ -1687,7 +1717,7 @@ function buildSite(options) {
   const noteExists = (name) => { const names = HIDDEN_NAMES.get(linkMap); const folded = (n) => foldName(canonicalNfc(n)); return names.has(folded(name)) || names.has(folded(path.posix.basename(name))); };
   publishConfig._hiddenNote = (name) => !linkMap[name] && !pageFor(name) && noteExists(name);
   publishConfig._connections = publishConfig.connections === 'off' ? null
-    : buildConnections({ pages, linkMap, backlinks, hubPairs: hubWrapUps, imageMap, extras: connectionExtras, pageFor, noteExists });
+    : buildConnections({ pages, linkMap, backlinks, hubPairs: hubWrapUps, imageMap, extras: connectionExtras, pageFor, noteExists, isOverviewRef: publishConfig._isOverviewRef });
   // The lists a session or chapter page gathers (who appeared, what happened, which sessions
   // a chapter holds). `for(page)` reads `connectionExtras` lazily, so filling it after the
   // index is built is sound; nothing asks for a model until a page renders.
@@ -1781,6 +1811,128 @@ function buildSite(options) {
     const shownPages = new Set([...pages, ...listedOnlyPages]);
     const listed = containerItems({ props: propPlan.props, isShown: (pg) => shownPages.has(pg), excludeFields, fieldOverrides, site });
     for (const r of planStatePictures(propPlan, stateFieldsOfListed(listed, { props: propPlan.props, site }))) console.warn(`  WARNING: ${r.rel}: ${r.detail} — ${r.fix}`);
+  }
+
+  // The maps each place shows on this site (maps.js): the GM site adds the GM halves, the player site never has one in
+  // an entry. Keyed by the place note's vault path (NFC). Faults carry GM text, so they are build warnings only.
+  const mapsByPlace = new Map();
+  let homeMapRels = [];
+  let gazetteerPlan = null;
+  // Each place page's (and the Overview page's) child places, by output path, and the one parent rule: set below.
+  const placeChildren = new Map();
+  let placeParentOf = () => null;
+  {
+    const mapNotes = (allNotes || []).map((n) => ({ rel: canonicalNfc(n.vaultPath + '.md'), frontmatter: n.frontmatter || {}, markdown: n.body || '', title: n.title }));
+    // A page a map note names by a vault path (its portrait or embed written with a folder) joins the table under its file name.
+    mapPages = withPathNamedPages(mapPages, scanConfig.vaultPath, mapNotes);
+    const byRel = new Map(mapNotes.map((n) => [n.rel, n]));
+    const { resolve: resolvePath } = noteResolver(mapNotes.filter((n) => !isLeftOut(n.rel)).map((n) => ({ path: n.rel, stem: n.title, fm: n.frontmatter })));
+    const shownRels = new Set(pages.map((p) => canonicalNfc(vaultRelPathOf(p))));
+    // The Overview counts as published for listing its maps only: its own page and fields publish as they always did.
+    const overviews = new Set(mapNotes.filter((n) => String(n.frontmatter.type || '').trim().toLowerCase() === 'campaign_overview').map((n) => n.rel));
+    const found = mapsOf(mapNotes, { resolve: (t) => byRel.get(resolvePath(t)) || null, publishes: (n) => shownRels.has(n.rel) || overviews.has(n.rel), keeper: gm,
+      rules: { excludeSections, excludeCallouts, excludeFields, fieldOverrides } });
+    // An interactive map's page is one of this site's files only when a card shows it (place-zones.js shownFiles); mapsOf
+    // holds no GM half's page on a player site (a GM half is in no entry there), so the Keeper's page is never copied. A
+    // sheets-only build writes no Maps zone, so it copies none.
+    for (const entries of found.byPlace.values()) {
+      for (const e of entries) {
+        e.files = {};
+        const { main, layer } = shownFiles(e);
+        for (const name of [main, layer]) {
+          if (name && MAP_PAGE.test(name) && mapPages[name]) { e.files[name] = mapPages[name]; if (!onlySheets) usedMapPages.add(name); }
+        }
+      }
+    }
+    for (const [rel, entries] of found.byPlace) mapsByPlace.set(rel, entries);
+    homeMapRels = [...overviews].filter((rel) => !shownRels.has(rel));
+    // Faults do not depend on the site: a caller building both sites in one run passes the same `options.said` object
+    // to each build, and whichever builds first says them; with none, every build says them.
+    if (!(options.said && options.said.mapFaults)) {
+      for (const f of found.faults) console.warn(`  WARNING: ${f.note.rel}: ${MAP_FAULT_WORDS[f.code] || f.code}${f.detail ? ` (${f.detail})` : ''}`);
+      if (options.said) options.said.mapFaults = true;
+    }
+    const pageOfRel = new Map(pages.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
+    const overview = mapNotes.find((n) => overviews.has(n.rel)) || null;
+    // A published page's fields as published; a note the site does not publish (only ever walked through) is read from
+    // the scanned corpus, whole, whatever kept it off (a folder rule, the publish list, a draft). The all-notes scan
+    // reads only some notes' fields, so it is the last resort.
+    const corpusByRel = new Map(corpus.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
+    // A note neither scanned nor read in full (a hidden folder's) has its fields read from its file, for its parent only.
+    const sourceOf = new Map(allNotes.map((n) => [canonicalNfc(n.vaultPath + '.md'), n.sourcePath]));
+    const fromDisk = new Map();
+    const readFields = (n) => {
+      if (!fromDisk.has(n.rel)) {
+        let fm = {};
+        try { fm = parseNote(fs.readFileSync(sourceOf.get(n.rel), 'utf8')).data || {}; } catch (e) { /* unreadable: no parent known, so it hangs from the campaign */ }
+        fromDisk.set(n.rel, fm);
+      }
+      return fromDisk.get(n.rel);
+    };
+    const fieldsOf = (n) => {
+      const held = pageOfRel.get(n.rel) || corpusByRel.get(n.rel);
+      if (held) return held.frontmatter || {};
+      return n.frontmatter && n.frontmatter.type ? n.frontmatter : readFields(n);
+    };
+    // A place's parent: the note its `parent_location` names, by the run sheet's link table (file name, path, aliases).
+    // The one parent rule: the Gazetteer, the Locations index, "Places Within" and the Overview's page all read it.
+    const parentNote = parentByField({ fieldsOf, resolve: (t) => byRel.get(resolvePath(t)) || null });
+    // The Gazetteer: the place tree from the campaign down (place-tree.js), each node's maps, pruned to places that
+    // list a map or have one below. A place hangs from its nearest published ancestor, so an unpublished place's name
+    // is on no node. The campaign links to the landing page, or on the GM site to its Overview's own page.
+    if (found.byPlace.size) {
+      const places = mapNotes.filter((n) => shownRels.has(n.rel) && (fieldsOf(n).type === 'location' || found.byPlace.has(n.rel)));
+      const tree = placeTree(places, { overview, parentOf: parentNote, publishes: (n) => shownRels.has(n.rel) });
+      const grow = (n) => {
+        const page = pageOfRel.get(n.note.rel);
+        const children = n.children.map(grow).filter(Boolean)
+          .sort((a, b) => a.title.localeCompare(b.title));
+        const entries = found.byPlace.get(n.note.rel) || [];
+        return page && (entries.length || children.length) ? { title: page.displayTitle, outputPath: page.outputPath, entries, children } : null;
+      };
+      const top = tree.children.map(grow).filter(Boolean).sort((a, b) => a.title.localeCompare(b.title));
+      const rootEntries = [...overviews].flatMap((rel) => found.byPlace.get(rel) || []);
+      if (top.length || rootEntries.length) {
+        const overviewPage = overview ? pageOfRel.get(overview.rel) : null;
+        gazetteerPlan = {
+          name: publishConfig.gazetteer.name,
+          root: { title: (gm && String((overview && overview.frontmatter.campaign) || '').trim()) || config.siteTitle || 'Campaign', outputPath: overviewPage ? overviewPage.outputPath : 'index.html', entries: rootEntries, children: top },
+        };
+      }
+    }
+    // The place tree over this site's place pages (place-tree.js): each place hangs from its nearest ancestor with a page,
+    // walking through a note the site does not publish (never shown). A parent is given as its page when the site has
+    // one, else as its note. "Places Within" on a place's page and on the Overview's page lists a node's children; the
+    // Locations index is built on the same parent rule.
+    const asNote = (x) => (!x ? null : byRel.get(x.rel) === x ? x : byRel.get(canonicalNfc(vaultRelPathOf(x))) || null);
+    placeParentOf = (x) => {
+      const n = asNote(x);
+      const up = n && parentNote(n);
+      return up ? pageOfRel.get(up.rel) || up : null;
+    };
+    const overviewPlace = overview ? pageOfRel.get(overview.rel) || overview : null;
+    const placeTreeRoot = placeTree(pages.filter((p) => p.frontmatter.type === 'location'), { overview: overviewPlace, parentOf: placeParentOf });
+    const childrenOf = (node) => node.children.map((c) => c.note).sort((a, b) => a.displayTitle.localeCompare(b.displayTitle));
+    const walk = (node) => { if (node.note && node.note.outputPath) placeChildren.set(node.note.outputPath, childrenOf(node)); node.children.forEach(walk); };
+    walk(placeTreeRoot);
+  }
+  // The Gazetteer lives at maps/index.html. It is written only when it lists a map; then anything else that would
+  // put a file at that address (a page of the vault, an own_pages entry, a kept folder, a prop, the props page) would be
+  // overwritten or overwrite it, so the build stops, before anything is cleaned or written.
+  if (gazetteerPlan) {
+    // One file in any letter case or normal form (props/address.js addressKey), as the site's disk may read it.
+    const { addressKey } = require('./props/address');
+    const isGaz = (a) => typeof a === 'string' && addressKey(a) === addressKey(GAZETTEER_ADDRESS);
+    const owner = pages.find((p) => isGaz(p.outputPath) && !isFolded(p));
+    const prop = propPlan && propPlan.props.find((p) => p.ships && p.files.some((f) => isGaz(f.out)));
+    const kept = keptDirs.find((d) => addressKey(d.replace(/\/+$/, '')) === addressKey(GAZETTEER_ADDRESS.split('/')[0]));
+    const by = owner ? `${vaultRelPathOf(owner)} lands there`
+      : (publishConfig.own_pages || []).some(isGaz) ? `${nm('player_site.own_pages')} lists it`
+        : collection && isGaz(collection.address) ? `${nm('player_site.props.address')} puts the props page there`
+          : prop ? `the prop ${prop.rel || 'note'} is shipped there`
+            : kept ? `its folder is kept (${nm('player_site.keep')}), so what is in it is yours`
+              : null;
+    if (by) throw new Error(`${GAZETTEER_ADDRESS} is the Gazetteer's address (the page listing every map), but ${by}. Move that to another address. Nothing was written.`);
   }
 
   cleanOutput();
@@ -1910,8 +2062,11 @@ function buildSite(options) {
     }
     menuExtra.push({ label: item.label, href: read.href, external: read.kind === 'outside', group: item.group || null });
   }
-  const navFor = generateNav(pages, { hasStory, timelineHref, merged: chaptersMerged ? ['chapters'] : [], extra: menuExtra, collection: collection ? { href: collection.address, label: collection.title } : null,
-    houseRules: houseRulesMd ? { href: 'house-rules.html', label: 'House Rules' } : null });
+  // The menu links the Gazetteer only when it lists a map (gazetteerPlan).
+  const navOptions = { hasStory, timelineHref, merged: chaptersMerged ? ['chapters'] : [], extra: menuExtra, collection: collection ? { href: collection.address, label: collection.title } : null,
+    houseRules: houseRulesMd ? { href: 'house-rules.html', label: 'House Rules' } : null,
+    gazetteer: gazetteerPlan ? { href: GAZETTEER_ADDRESS, label: gazetteerPlan.name } : null };
+  const navFor = generateNav(pages, navOptions);
   // The props page's link from a page at `out`, for its bar: relative, encoded; null when the site has none.
   const collectionHrefFrom = (out) => (collection ? encodeHref(relativeHref(out, collection.address)) : null);
 
@@ -2022,6 +2177,10 @@ function buildSite(options) {
     const says = warn && isFolded(from) ? warn : () => {};
     return from ? pageBannerHtml(from, { ...fx, warn: says }, unit.outputPath) : '';
   }
+
+  // The maps of an Overview with no page on this site, for the home page
+  const homeMaps = () => ({ entries: homeMapRels.flatMap((rel) => mapsByPlace.get(rel) || []), useImage: (name) => usedImages.add(name) });
+  const mapsFor = (page) => mapsByPlace.get(canonicalNfc(vaultRelPathOf(page))) || [];
 
   function renderPage(page, fx) {
     const usedImages = fx.usedImages;
@@ -2174,7 +2333,7 @@ function buildSite(options) {
         break;
       case 'location':
         html = locationTemplate(page, processed, navFor, config, imageMap, {
-          pages, linkMap, publishConfig,
+          pages, linkMap, publishConfig, maps: mapsFor(page), useImage: (name) => usedImages.add(name), placesWithin: placeChildren.get(page.outputPath) || [],
         });
         break;
       case 'item':
@@ -2202,7 +2361,7 @@ function buildSite(options) {
             processed.html = sessionBodyHtml(page, { wrapUp, chapter, recapChars: publishConfig.limits.recap_chars });
           }
         }
-        html = wikiTemplate(page, processed, navFor, config, imageMap, { publishConfig, linkMap, pages, propHref: propHrefFor(propPlan, page, propBlocked) });
+        html = wikiTemplate(page, processed, navFor, config, imageMap, { publishConfig, linkMap, pages, propHref: propHrefFor(propPlan, page, propBlocked), maps: mapsFor(page), useImage: (name) => usedImages.add(name), placesWithin: placeChildren.get(page.outputPath) || [] });
         break;
       }
     }
@@ -2306,7 +2465,7 @@ function buildSite(options) {
     if (publishConfig.link_previews !== 'off') {
       const { cardFor } = require('./previews');
       const { usesCocFolio } = require('./templates/pc');
-      card = cardFor(shownPage, { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts });
+      card = cardFor(shownPage, { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
     }
     const { subtitleOf } = require('./search-index');
     // The Connections the page prints, as its own island holds them: the same data, so a tie to a name with no
@@ -2514,7 +2673,7 @@ function buildSite(options) {
     const { buildPreviews, onlyBuiltPages } = require('./previews');
     const { usesCocFolio } = require('./templates/pc');
     // A chapter note folded into its chapter page has no card: players never read the note.
-    const cards = buildPreviews(pages.filter((p) => !isFoldedChapterNote(p)), { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts });
+    const cards = buildPreviews(pages.filter((p) => !isFoldedChapterNote(p)), { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
     // A chapter wrap-up folded into its chapter page is that chapter's card: it says Chapter, not Session.
     for (const p of pages) if (isFolded(p) && p.foldedInto.kind === 'chapter' && cards[p.outputPath]) cards[p.outputPath].k = 'Chapter';
     // The cards are read for withheld names in their own right, whatever the pages print (and
@@ -2551,11 +2710,27 @@ function buildSite(options) {
     : '';
   // The party page lists every shared thread, the ones on no PC page too: their pictures are copied with the rest.
   for (const e of partyShared) resolveImageEmbeds(e.text, imageMap, 'characters/pcs/index.html', usedImages, { warn: false });
+  // The Gazetteer and the home page are written after the copy: their map pictures are registered here, as each card
+  // shows them (place-zones.js shownFiles), so a layer only they show is copied too.
+  if (!onlySheets) {
+    const listed = gazetteerPlan ? [...mapsByPlace.values()].flat() : homeMapRels.flatMap((rel) => mapsByPlace.get(rel) || []);
+    for (const e of listed) {
+      const { main, layer } = shownFiles(e);
+      for (const name of [main, layer]) if (name && !MAP_PAGE.test(name) && imageMap[name]) usedImages.add(name);
+    }
+  }
   const filteredMap = {};
   for (const [basename, entry] of Object.entries(imageMap)) {
     if (usedImages.has(basename)) filteredMap[basename] = entry;
   }
   copyImages(filteredMap);
+  if (writes !== 'none') {
+    for (const name of usedMapPages) {
+      const dest = path.join(outputDir, 'images', mapPages[name].relPath);
+      ensureDir(dest);
+      copyOut(mapPages[name].sourcePath, dest);
+    }
+  }
   if (writes !== 'none') {
     for (const key of bannerLinks) {
       const dest = path.join(outputDir, 'images', scannedRel.get(key));
@@ -2860,6 +3035,7 @@ function buildSite(options) {
         cocFolio: require('./templates/pc').usesCocFolio(publishConfig, sheetsOff),
         party: isParty ? partyBoard(`${dir}/index.html`) : undefined,
         threads: isParty ? partyThreads(dirPages) : null,
+        placeParentOf,
       }), `  wrote ${dir}/index.html${isParty && party.board ? ' (party board)' : ''}`);
       oldRosterRedirect();
     }
@@ -3047,6 +3223,11 @@ function buildSite(options) {
       emit('house-rules.html', houseRulesTemplate(houseRulesHtml, navFor, config, publishConfig), '  wrote house-rules.html');
     }
 
+    // The Gazetteer: every map by place, when the site lists at least one.
+    if (gazetteerPlan) {
+      emit(GAZETTEER_ADDRESS, gazetteerTemplate(gazetteerPlan, navFor, config, publishConfig, { imageMap, useImage: (name) => usedImages.add(name) }), `  wrote ${GAZETTEER_ADDRESS}`);
+    }
+
     // The props page. One set in a kept folder replaces the file there, and the build says so.
     if (collectionBuilt) {
       resolveCollection();
@@ -3066,7 +3247,7 @@ function buildSite(options) {
 
     // Landing page
     resolveLandingBanner();
-    emit('index.html', landingTemplate(pages, navFor, config, publishConfig, imageMap, corpus, hubWrapUps, storyPagesFor(spine)), '  wrote index.html');
+    emit('index.html', landingTemplate(pages, navFor, config, publishConfig, imageMap, corpus, hubWrapUps, storyPagesFor(spine), homeMaps()), '  wrote index.html');
   }
   let characterStories = [];
 
@@ -3133,6 +3314,7 @@ function buildSite(options) {
       audit.readFileName(canonicalNfc(vaultRelPathOf({ sourcePath: entry.sourcePath })), `images/${entry.relPath}`);
     }
     for (const key of bannerLinks) audit.readFileName(canonicalNfc(vaultRelPathOf({ sourcePath: imageMap[key].sourcePath })), `images/${scannedRel.get(key)}`);
+    for (const name of usedMapPages) audit.readFileName(canonicalNfc(vaultRelPathOf({ sourcePath: mapPages[name].sourcePath })), `images/${mapPages[name].relPath}`);
     const vaultRoot = path.resolve(config.vaultPath);
     const there = (rel) => fs.existsSync(path.resolve(vaultRoot, rel));
     const rel = (p) => canonicalNfc(String(p).replace(/\\/g, '/'));
