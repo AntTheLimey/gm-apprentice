@@ -13,33 +13,35 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "skills" / "shared" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
+import vaultlib  # noqa: E402
 
-def validate(extra: str) -> str:
-    vault = Path(tempfile.mkdtemp(prefix="map-fields-"))
-    note = vault / "Documents" / "Map.md"
-    note.parent.mkdir(parents=True)
-    note.write_text("---\nname: Map\ntype: document\ncanon_status: DRAFT\n"
-                    f"doc_type: map\n{extra}---\n\n# Map\n", encoding="utf-8")
-    result = subprocess.run(
-        [sys.executable, str(ROOT / "scripts" / "validate_schema.py"), str(vault)],
-        capture_output=True, text=True)
-    return result.stdout + result.stderr
+
+def validate(extra: str) -> tuple[int, str]:
+    with tempfile.TemporaryDirectory(prefix="map-fields-") as tmp:
+        note = Path(tmp) / "Documents" / "Map.md"
+        note.parent.mkdir(parents=True)
+        note.write_text("---\nname: Map\ntype: document\ncanon_status: DRAFT\n"
+                        f"doc_type: map\n{extra}---\n\n# Map\n", encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "validate_schema.py"), tmp],
+            capture_output=True, text=True)
+    return result.returncode, result.stdout + result.stderr
 
 
 class MapFieldTests(unittest.TestCase):
     def test_keeper_overlay_values(self):
-        self.assertIn("keeper_overlay", validate("keeper_overlay: maybe\n"))
+        self.assertIn("keeper_overlay", validate("keeper_overlay: maybe\n")[1])
         for value in ("true", "false"):
-            self.assertNotIn("keeper_overlay", validate(f"keeper_overlay: {value}\n"))
+            code, out = validate(f"keeper_overlay: {value}\n")
+            self.assertEqual(code, 0, out)
+            self.assertIn("Validated 1 files", out)
+            self.assertNotIn("keeper_overlay", out)
 
     def test_document_template_has_map_fields(self):
         text = (SCRIPTS.parent / "templates" / "document.md").read_text(encoding="utf-8")
-        front = text.split("---")[1]
-        lines = {line.split(":")[0]: line.split(":", 1)[1].split("#")[0].strip()
-                 for line in front.splitlines()
-                 if line and not line.startswith((" ", "#")) and ":" in line}
-        self.assertEqual(lines["map_of"], '""')
-        self.assertEqual(lines["keeper_overlay"], "false")
+        fm = vaultlib.extract_frontmatter(text)
+        self.assertEqual(fm["map_of"], "")
+        self.assertEqual(fm["keeper_overlay"], "false")
 
 
 if __name__ == "__main__":
