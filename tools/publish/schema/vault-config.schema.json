@@ -1697,7 +1697,7 @@
           ],
           "properties": {
             "name": {
-              "description": "The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `gazetteer/index.html`; a note of yours that lands at that address stops the build",
+              "description": "The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `maps/index.html`; a note of yours that lands at that address stops the build",
               "default": "Gazetteer",
               "type": [
                 "string",
@@ -2970,7 +2970,7 @@
           ],
           "properties": {
             "name": {
-              "description": "The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `gazetteer/index.html`; a note of yours that lands at that address stops the build",
+              "description": "The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `maps/index.html`; a note of yours that lands at that address stops the build",
               "type": [
                 "string",
                 "number",
