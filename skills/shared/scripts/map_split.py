@@ -19,26 +19,29 @@ map on a table).
 
 A picture marked for the players (`-player`, `-players`) whose GM-marked
 twin exists is the players' half wherever it sits: the GM drew it for
-them, and the new note is a DRAFT the site does not publish until the GM
-says so. Otherwise a plate is the GM's when it sits in a gm-only block or a hidden section
-(`## GM Notes`), in a note the players' site leaves out (`publish:
-false`, a stub's dropped section, off the publish list), or its name has a GM or Keeper marker; when that cannot be
-told (no site to ask, say), it is taken as the GM's, with one WARNING. A GM plate and a players' one whose names
-match without the marker are filed as a pair (`player_version`,
-`keeper_overlay: false`).
+them. Otherwise a plate is the GM's when it sits in a gm-only block or a
+hidden section (`## GM Notes`), in a note the players' site leaves out
+(`publish: false`, a stub's dropped section, off the publish list), or its
+name has a GM or Keeper marker; when that cannot be told (no site to ask,
+say), it is taken as the GM's, with one WARNING. A GM plate and a players'
+one whose names match without the marker are filed as a pair
+(`player_version`, `keeper_overlay: false`).
+
+A players' map publishes only when the built player site already shows
+that very picture (the publish tool's `leaks pictures`, by vault path): it
+goes on the publish list when the vault keeps one (a WARNING when the site
+hides drafts). Any other players' map is filed `publish: false`, and the
+GM opens it up.
 
 `map_of` is the note the plate was found in when that is a Location, and
 the embed line is then taken out of the Location (the place page lists its
-maps). A picture embedded in two or more notes, or in a note that is not a
+maps), when no player page loses the picture: its map publishes now, or
+the player site does not show it at all; else it stays, with a WARNING. A
+picture embedded in two or more notes, or in a note that is not a
 Location, is filed once with a blank `map_of` and a WARNING row, for the
-GM (campaign-qa reports a blank `map_of` too).
-
-A players' map whose picture the site already shows (the publish tool's
-`leaks pictures` over the built site; else the note it was found in
-publishes that line) publishes too: it goes
-on the publish list when the vault keeps one (a WARNING when the site
-hides drafts). A picture that is already a map's picture, embedded in the
-Location its `map_of` names, has the embed taken out the same way.
+GM (campaign-qa reports a blank `map_of` too). A picture that is already a
+map's picture, embedded in the Location its `map_of` names (of the NOTEs
+given), has the embed taken out by the same rule.
 
 Rows: WOULD-CREATE / WOULD-REMOVE / WOULD-PUBLISH / WARNING (CREATED / REMOVED /
 PUBLISHED when written). It previews unless --write is given. Exit 2 on a refusal.
