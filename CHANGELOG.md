@@ -23,6 +23,10 @@ Publish tool 1.72.0.
 - Maps pair only through `player_version`, no longer by a "(GM)" name. A build stops on a vault not yet updated that
   has a "(GM)" map: run the update.
 
+### Fixed
+
+- Places whose parents name each other in a loop show on the Locations page instead of vanishing.
+
 ## [1.13.7] - 2026-12-09
 
 ### Fixed

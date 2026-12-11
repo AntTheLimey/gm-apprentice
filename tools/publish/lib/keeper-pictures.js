@@ -118,7 +118,7 @@ function imgSrcs(text) {
   for (const m of text.matchAll(IMG_SRC)) out.add(m[1] ?? m[2] ?? m[3]);
   return out;
 }
-function pictureRefs(text) {
+function pictureRefs(text, kinds = PICTURE) {
   const out = [];
   const src = String(text || '');
   for (const m of src.matchAll(EMBED)) out.push(m[1].trim());
@@ -131,14 +131,15 @@ function pictureRefs(text) {
   };
   for (const m of src.matchAll(MD_IMAGE_STAGE)) local(m[1]);
   for (const v of imgSrcs(src)) local(v);
-  return out.filter((n) => PICTURE.test(n));
+  return out.filter((n) => kinds.test(n));
 }
 
 // The pictures of a note: each `portrait:` entry, then each picture `markdown` shows. [{ keys, from }]: `keys` are the
 // picture identities one reference could mean (one, by file name, unless `identity` says more: the Stage's index names a
 // bare embed as every file it could open); more than one makes the reference `ambiguous`.
 //   identity.body(name, rel) -> keys; identity.portrait(rel, frontmatter) -> keys (the Stage's index reads both)
-function picturesOf(frontmatter, markdown, identity = null, rel = '') {
+//   kinds  the file names that count as pictures (maps.js adds `.html`, an interactive map)
+function picturesOf(frontmatter, markdown, identity = null, rel = '', kinds = PICTURE) {
   const out = [];
   const push = (keys, from) => { for (const key of keys) out.push({ key, from, ambiguous: keys.length > 1 }); };
   if (identity && identity.portrait) {
@@ -147,10 +148,10 @@ function picturesOf(frontmatter, markdown, identity = null, rel = '') {
     const portrait = (frontmatter || {}).portrait;
     for (const p of Array.isArray(portrait) ? portrait : [portrait]) {
       const t = typeof p === 'string' ? refTarget(p).trim().replace(/^<|>$/g, '') : '';
-      if (t && !EXTERNAL.test(t) && PICTURE.test(t.replace(/[?#].*$/, ''))) push([keyOf(t)], 'portrait');
+      if (t && !EXTERNAL.test(t) && kinds.test(t.replace(/[?#].*$/, ''))) push([keyOf(t)], 'portrait');
     }
   }
-  for (const name of pictureRefs(markdown)) push(identity && identity.body ? identity.body(name, rel) : [keyOf(name)], 'body');
+  for (const name of pictureRefs(markdown, kinds)) push(identity && identity.body ? identity.body(name, rel) : [keyOf(name)], 'body');
   return out;
 }
 
@@ -279,4 +280,4 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   };
 }
 
-module.exports = { keeperPictures, playerMapOf, pictureRefs, GM_SUFFIX, gmNamed, overlayOn };
+module.exports = { keeperPictures, playerMapOf, pictureRefs, picturesOf, PICTURE, GM_SUFFIX, gmNamed, overlayOn };

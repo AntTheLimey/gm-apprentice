@@ -1,0 +1,101 @@
+'use strict';
+// Maps per place (maps, 1.14.0): the one rule for which maps belong to which place, and which half is whose.
+//
+//   mapsOf(notes, { resolve, publishes, keeper }) -> { byPlace: Map<placeKey, MapEntry[]>, faults: Fault[] }
+//
+//   notes      every note of the vault, as { rel, frontmatter, markdown }
+//   resolve    (target) -> the note a link target names, or null
+//   publishes  (note) -> true when the site being built shows it
+//   keeper     true for the GM site; left out (a player site), GM halves and GM-only maps are in no entry at all
+//
+//   MapEntry = { note, title, place, player, gm, overlay, picture: { player, gm }, interactive }
+//     note      the entry's own note: its player half, else its GM-only map
+//     place     the place note its `map_of` names; placeKey = that note's `rel`
+//     player    the player half or null; gm the GM half or null (always null unless `keeper`)
+//     overlay   the GM half is a see-through layer (`keeper_overlay`) over the player half
+//     picture   each half's picture: its `portrait`, else its first embed (keeper-pictures.js picturesOf), as a file name
+//     interactive  the entry's picture is an `.html` page
+//   Fault = { code, note, detail }: map-of-blank, map-of-unresolved, overlay-no-base, pair-place-disagrees
+//
+// Halves pair by `player_version` only (keeper-pictures.js playerMapOf). A GM half (a `player_version`,
+// `keeper_overlay`, or a "(GM)" name: gmNamed) takes its place from its player half; a GM-only map carries its own
+// `map_of`. An entry is listed only when its note AND its place publish (fail closed).
+const { refTarget } = require('./wikilink');
+const { canonicalNfc } = require('./unicode');
+const { playerMapOf, picturesOf, gmNamed, overlayOn, PICTURE } = require('./keeper-pictures');
+
+const MAP_PICTURE = new RegExp(`${PICTURE.source}|\\.html?$`, 'i');
+const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
+const isMap = (n) => Boolean(n) && low((n.frontmatter || {}).doc_type) === 'map';
+const linkOf = (v) => refTarget(Array.isArray(v) ? v[0] : v).trim();
+const stem = (rel) => String(rel || '').replace(/\\/g, '/').split('/').pop().replace(/\.md$/i, '');
+const pictureOf = (n) => {
+  if (!n) return null;
+  const first = picturesOf(n.frontmatter || {}, n.markdown || '', null, n.rel, MAP_PICTURE)[0];
+  return first ? first.key : null;
+};
+
+function mapsOf(notes, { resolve, publishes, keeper = false }) {
+  const byPlace = new Map();
+  const faults = [];
+  const fault = (code, note, detail = '') => faults.push({ code, note, detail });
+  const maps = (notes || []).filter(isMap);
+  const fmOf = (n) => n.frontmatter || {};
+  const isGm = (n) => Boolean(fmOf(n).player_version) || overlayOn(fmOf(n).keeper_overlay) || gmNamed(n.rel, fmOf(n));
+  const versionTarget = (n) => linkOf(fmOf(n).player_version);
+  const twinOf = new Map();
+  for (const m of maps.filter(isGm)) twinOf.set(m, playerMapOf(m, { versionTarget, resolve, isMap }));
+  const gmOf = new Map();
+  for (const [gm, twin] of twinOf) if (twin && !gmOf.has(twin)) gmOf.set(twin, gm);
+
+  const placeOf = (n) => {
+    const raw = fmOf(n).map_of;
+    const t = linkOf(raw);
+    if (!t) return { blank: true };
+    return { place: resolve(t) || null, target: t };
+  };
+
+  const entries = [];
+  for (const m of maps) {
+    if (isGm(m)) {
+      if (twinOf.get(m)) continue; // listed with its player half
+      if (overlayOn(fmOf(m).keeper_overlay)) fault('overlay-no-base', m, 'keeper_overlay names no player map');
+      entries.push({ player: null, gm: m });
+    } else {
+      entries.push({ player: m, gm: gmOf.get(m) || null });
+    }
+  }
+
+  for (const { player, gm } of entries) {
+    const note = player || gm;
+    const where = placeOf(note);
+    if (where.blank) { fault('map-of-blank', note); continue; }
+    if (!where.place) { fault('map-of-unresolved', note, where.target); continue; }
+    if (player && gm && linkOf(fmOf(gm).map_of)) {
+      const own = resolve(linkOf(fmOf(gm).map_of));
+      if (own !== where.place) fault('pair-place-disagrees', gm, linkOf(fmOf(gm).map_of));
+    }
+    if (!publishes(where.place)) continue;
+    if (!keeper && !player) continue;
+    if (!publishes(note)) continue;
+    const shownGm = keeper ? gm : null;
+    const picture = { player: pictureOf(player), gm: pictureOf(shownGm) };
+    const own = picture.player || picture.gm;
+    const entry = {
+      note,
+      title: String(fmOf(note).name || '').trim() || stem(note.rel),
+      place: where.place,
+      player,
+      gm: shownGm,
+      overlay: Boolean(player && shownGm && overlayOn(fmOf(shownGm).keeper_overlay)),
+      picture,
+      interactive: Boolean(own && /\.html?$/i.test(own)),
+    };
+    const key = where.place.rel;
+    if (!byPlace.has(key)) byPlace.set(key, []);
+    byPlace.get(key).push(entry);
+  }
+  return { byPlace, faults };
+}
+
+module.exports = { mapsOf };

@@ -8,6 +8,7 @@ const { isPlayedStatus } = require('../session-hub');
 const { pcEpithetText } = require('../pc-header-meta');
 const { isOutOfPlay, statusLabel } = require('../pc-status');
 const { kindLabel } = require('../kind-label');
+const { placeTree } = require('../place-tree');
 
 const GENRE_SECTION_TITLES = {
   military: {
@@ -58,32 +59,25 @@ function buildPillFilters(pages, dir) {
   return pills;
 }
 
+// The listing's tree, by place-tree.js's one rule. `pages` are the published locations only, so a place whose parent is
+// not among them is a root, as before; nodes are { page, children }.
 function buildLocationTree(pages) {
-  const nodes = pages.map(p => ({ page: p, children: [] }));
   // Keyed NFC and wrapped (#139): the parent_location ref read below is author-typed while
   // these keys come from filenames, so a mismatch silently renders the child as a root
   // sibling instead of nesting it.
   const byTitle = {};
-  for (const n of nodes) byTitle[canonicalNfc(n.page.title)] = n;
-  for (const n of nodes) {
-    const display = canonicalNfc(n.page.displayTitle);
-    if (!(display in byTitle)) byTitle[display] = n;
+  for (const p of pages) byTitle[canonicalNfc(p.title)] = p;
+  for (const p of pages) {
+    const display = canonicalNfc(p.displayTitle);
+    if (!(display in byTitle)) byTitle[display] = p;
   }
   const lookup = nfcLookupTable(byTitle);
-  const roots = [];
-  for (const n of nodes) {
-    const parentRef = n.page.frontmatter.parent_location;
-    if (parentRef) {
-      const parentTitle = linkText(parentRef).key.trim();
-      const parentNode = lookup[parentTitle];
-      if (parentNode && parentNode !== n) {
-        parentNode.children.push(n);
-        continue;
-      }
-    }
-    roots.push(n);
-  }
-  return roots;
+  const parentOf = (p) => {
+    const ref = p.frontmatter.parent_location;
+    return ref ? lookup[linkText(ref).key.trim()] || null : null;
+  };
+  const asNodes = (n) => ({ page: n.note, children: n.children.map(asNodes) });
+  return placeTree(pages, { parentOf }).children.map(asNodes);
 }
 
 function renderLocationTreeHTML(nodes, depth, indexDir) {
