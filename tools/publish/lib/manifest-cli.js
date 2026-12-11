@@ -286,6 +286,11 @@ async function runApply(options, deps, survey) {
     if (entries.has(rel) && !exists(path.join(vaultPath, rel))) { entries.delete(rel); pruned++; }
   }
 
+  // No list yet and nothing to put on one: writing an empty list would make one, which withholds every page left off it.
+  if (!survey.manifest && moves.length === 0 && pruned === 0) {
+    out('manifest: no publish list and nothing to change; nothing was written');
+    return 0;
+  }
   mkdir(path.dirname(manifestPath));
   // The accepted leak findings ride along; a vault whose file holds only them (no list yet) keeps them too.
   writeFile(manifestPath, listText({ ...listOf(entries), accepted: (loadPublishList(vaultPath, { warn: () => {} }) || {}).accepted || [] }));

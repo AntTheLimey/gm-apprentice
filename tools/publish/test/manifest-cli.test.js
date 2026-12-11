@@ -277,6 +277,16 @@ describe('manifest apply', () => {
     } finally { fs.rmSync(vault, { recursive: true, force: true }); }
   });
 
+  it('apply --prune with no list and nothing to change writes no list', async () => {
+    const vault = copyVault('auto-exclude');
+    try {
+      const c = capture();
+      const configPath = path.join(vault, 'no-such-site', 'vault.config.json');
+      assert.strictEqual(await runManifest({ verb: 'apply', configPath, vaultPath: vault, prune: true }, c.deps), 0);
+      assert.deepStrictEqual(Object.keys(c.writes), []);
+    } finally { fs.rmSync(vault, { recursive: true, force: true }); }
+  });
+
   it('moves an entry out of its old section', async () => {
     const vault = copyVault('auto-exclude');
     fs.mkdirSync(path.join(vault, '_meta'), { recursive: true });
