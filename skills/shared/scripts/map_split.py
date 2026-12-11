@@ -33,7 +33,9 @@ maps). A picture embedded in two or more notes, or in a note that is not a
 Location, is filed once with a blank `map_of` and a WARNING row, for the
 GM (campaign-qa reports a blank `map_of` too).
 
-A players' map whose picture the site already shows publishes too: it goes
+A players' map whose picture the site already shows (the publish tool's
+`leaks pictures` over the built site; else the note it was found in
+publishes that line) publishes too: it goes
 on the publish list when the vault keeps one (a WARNING when the site
 hides drafts). A picture that is already a map's picture, embedded in the
 Location its `map_of` names, has the embed taken out the same way.
@@ -423,6 +425,7 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
 
     removable: dict[str, list[Plate]] = {}
     publish: list[str] = []
+    site_shows = _site_shows(vault) if players else None
     for player, gm in sorted(pairs, key=lambda t: t[0] or t[1] or ""):
         first = player or gm
         assert first is not None
@@ -443,7 +446,8 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
         of = map_of or '""'
         if player:
             rel = f"{folder}{name}.md"
-            if any(p.shown for p in by_image[player]):
+            if (Path(player).name in site_shows if site_shows is not None
+                    else any(p.shown for p in by_image[player])):
                 publish.append(rel)
             batch.create(rel, _note([
                 ("name", vl.yaml_scalar(name)), ("type", "document"),
@@ -487,6 +491,20 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
 
 
 HIDE_DRAFTS = "player_site.hide.drafts"
+
+
+def _site_shows(vault: Path) -> set[str] | None:
+    """The picture file names the built player site shows, as its publish
+    tool reads them (`leaks pictures`: story pictures and every other route
+    included); None when it cannot answer (no built site, an older tool),
+    and the caller falls back to the note it found the plate in."""
+    from vault_check import ask_publish_tool
+    answer = ask_publish_tool(vault, ["leaks", "pictures"])
+    data = answer.data
+    if answer.why or not isinstance(data, dict) or not isinstance(
+            data.get("shown"), list):
+        return None
+    return {str(x) for x in data["shown"]}
 
 
 def _hides_drafts(vault: Path) -> bool:

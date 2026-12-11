@@ -39,6 +39,11 @@ class MapSplitTests(unittest.TestCase):
         map_split._published_notes = lambda v: {
             p.relative_to(v).as_posix() for p in v.rglob("*.md")}
         self.addCleanup(setattr, map_split, "_published_notes", orig)
+        # The publish tool cannot say what the built site shows, unless a
+        # test says otherwise: the note-level rule decides.
+        orig_shows = map_split._site_shows
+        map_split._site_shows = lambda v: None
+        self.addCleanup(setattr, map_split, "_site_shows", orig_shows)
         (self.vault / "Documents").mkdir()
         (self.vault / "Documents" / "Letter.md").write_text(
             note("Letter", "document", "Text.\n"))
@@ -307,6 +312,31 @@ class MapSplitTests(unittest.TestCase):
                  "\n![[map-mill-race-keeper-s4.jpg]]\n")
         code, out = self.run_cli("--write")
         self.assertEqual(code, 0, out)
+        self.assertNotIn("PUBLISH", out)
+        self.assertEqual(asked, [])
+
+    def test_the_built_site_decides_when_the_tool_answers(self):
+        # A players' picture in a note that does not publish, which the site
+        # shows by another route (a played scene's story picture).
+        asked = self.with_publish_list()
+        self.put("_attachments/map-mill-race-player-s4.jpg", png(2800, 1700))
+        self.put("_attachments/map-mill-race-keeper-s4.jpg", png(2800, 1700))
+        self.put("Scenes/Mill Race.md", "---\nname: Mill Race\ntype: scene\n"
+                 "publish: false\n---\n\n![[map-mill-race-player-s4.jpg]]\n"
+                 "\n![[map-mill-race-keeper-s4.jpg]]\n")
+        map_split._site_shows = lambda v: {"map-mill-race-player-s4.jpg"}
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertIn("PUBLISHED\tDocuments/Mill race map.md", out)
+        self.assertEqual(len(asked), 1)
+
+    def test_a_tool_that_says_not_shown_overrules_the_note(self):
+        asked = self.with_publish_list()
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                                                   "![[quay-map.png]]\n"))
+        map_split._site_shows = lambda v: set()
+        code, out = self.run_cli("--write")
         self.assertNotIn("PUBLISH", out)
         self.assertEqual(asked, [])
 
