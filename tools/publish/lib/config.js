@@ -233,6 +233,8 @@ function loadPublishConfig(vaultPath, jsonConfigFallback = {}, warn = console.wa
     value: { title: bannerText(pp.title), address: bannerText(pp.address), cover: bannerText(pp.cover), intro: bannerText(pp.intro) },
     enumerable: false,
   });
+  // The Gazetteer's name: the page of every map, and its menu link. Not listed, like the props page's texts.
+  Object.defineProperty(merged, 'gazetteer', { value: { name: bannerText(p.gazetteer.name) }, enumerable: false });
   const latestProps = merged.landing.latest_props;
   delete merged.landing.latest_props;
   Object.defineProperty(merged.landing, 'latest_props', { value: Number.isInteger(latestProps) ? latestProps : 0, enumerable: false });

@@ -74,6 +74,12 @@ function generateNavGroups(pages, options = {}) {
     built[at].links.push({ label: options.houseRules.label, href: options.houseRules.href });
   }
 
+  // The Gazetteer page (`options.gazetteer`: { href, label }, set only when it lists a map) closes the World group.
+  if (options.gazetteer) {
+    const at = NAV_GROUPS.findIndex(g => g.name === 'World');
+    built[at].links.push({ label: options.gazetteer.label, href: options.gazetteer.href });
+  }
+
   // The GM's own entries (`player_site.menu_extra`, already resolved by the build) join their group after
   // its own links. A group of the menu with no page of its own is shown when an entry names it; a name that is
   // none of the four makes a group after them. An entry with no group is not a group's: renderTopNav stands it alone.

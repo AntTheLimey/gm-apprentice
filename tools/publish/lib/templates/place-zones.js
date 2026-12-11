@@ -38,7 +38,7 @@ function overviewChildren(overview, pages, parentOf) {
 //           [data-gm-layer="GM picture" data-gm-kind="twin|overlay"]>   (the GM attributes: GM build only)
 // A GM-only map (no player half) is the GM build's alone; its one picture is data-map-src, and it is marked GM only.
 const PAGE = /\.html?$/i;
-function mapsSectionHtml(entries, { page, imageMap, useImage }) {
+function mapsSectionHtml(entries, { page, imageMap, useImage, heading = 'Maps' }) {
   if (!entries || !entries.length) return '';
   const dir = page.outputPath.substring(0, page.outputPath.lastIndexOf('/'));
   const urlOf = (name, files) => {
@@ -68,8 +68,7 @@ function mapsSectionHtml(entries, { page, imageMap, useImage }) {
 </figure>`;
   }).join('\n');
   return `<div class="place-maps">
-  <h2>Maps</h2>
-  <div class="map-grid">${cards}</div>
+  ${heading ? `<h2>${escapeHtml(heading)}</h2>\n  ` : ''}<div class="map-grid">${cards}</div>
 </div>`;
 }
 

@@ -1,0 +1,157 @@
+'use strict';
+// The Gazetteer (maps, 1.14.0): one page listing every map by place, from the campaign down, on both sites.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { build } = require('../lib/build');
+const { writeNewConfig } = require('./helpers/settings-files');
+const { makePng } = require('./helpers/make-png');
+
+function quiet(run) {
+  const saved = { log: console.log, warn: console.warn, error: console.error };
+  console.log = () => {}; console.warn = () => {}; console.error = () => {}; console.error = () => {};
+  try { return run(); } finally { Object.assign(console, saved); }
+}
+
+const map = (fm) => `---\ntype: document\ndoc_type: map\n${fm}---\n\nBody.\n`;
+const loc = (parent, extra = '') => `---\ntype: location\n${parent ? `parent_location: "[[${parent}]]"\n` : ''}${extra}---\n\nA place.\n`;
+const FILES = {
+  '_Campaign/Overview.md': '---\ntype: campaign_overview\ncampaign: Salt Road\n---\n\n## Premise\n\nA coast.\n',
+  'Locations/Harbour.md': loc('Overview'),
+  'Locations/Inn.md': loc('Harbour'),
+  'Locations/Cellar.md': loc('Inn'),
+  'Locations/Lighthouse.md': loc('Overview'),
+  'Locations/Quiet_Hill.md': loc('Overview'),
+  'Locations/Hidden_Fort.md': loc('Overview', 'publish: false\n'),
+  'Locations/Fort_Gate.md': loc('Hidden_Fort'),
+  'Documents/Inn_Plan.md': map('name: Inn ground floor\nmap_of: "[[Inn]]"\nportrait: inn.png\n'),
+  'Documents/Inn_Plan_GM.md': map('player_version: "[[Inn_Plan]]"\nportrait: inn-gm-secret.png\npublish: false\n'),
+  'Documents/Cellar_Secret.md': map('name: Smugglers Tunnel\nmap_of: "[[Cellar]]"\nkeeper_overlay: true\nportrait: tunnel-secret.png\npublish: false\n'),
+  'Documents/World.md': map('name: The Salt Coast\nmap_of: "[[Overview]]"\nportrait: world.png\n'),
+  'Documents/Gate.md': map('name: Gate Plan\nmap_of: "[[Fort_Gate]]"\nportrait: gate.png\n'),
+};
+const PICTURES = ['inn.png', 'inn-gm-secret.png', 'tunnel-secret.png', 'world.png', 'gate.png'];
+
+function site({ gm = false, files = {}, drop = [], settings = {}, extra = {} } = {}) {
+  const gmRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-gm-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-'));
+  const vault = path.join(root, 'vault');
+  const all = { ...FILES, ...files };
+  for (const d of drop) delete all[d];
+  for (const [rel, text] of Object.entries(all)) {
+    fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+    fs.writeFileSync(path.join(vault, rel), text);
+  }
+  fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+  for (const name of PICTURES) fs.writeFileSync(path.join(vault, '_attachments', name), makePng(8, 8));
+  writeNewConfig(vault, {
+    version: 1,
+    player_site: { folder_map: { Locations: 'locations', Documents: 'documents', ...(gm ? { _Campaign: 'campaign' } : {}) }, ...settings },
+    ...(gm ? { gm_site: { publish: true, folder: path.join(gmRoot, 'site') } } : {}),
+    ...extra,
+  });
+  const configPath = path.join(root, 'vault.config.json');
+  fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
+  quiet(() => build(gm ? { configPath, site: 'gm' } : { configPath }));
+  const docs = gm ? path.join(gmRoot, 'site') : path.join(root, 'docs');
+  const names = fs.readdirSync(docs, { recursive: true }).map(String).map((f) => f.split(path.sep).join('/'));
+  const text = (f) => fs.readFileSync(path.join(docs, f), 'utf8');
+  const htmls = names.filter((f) => /\.(html|json)$/.test(f)).map((f) => ({ name: f, text: text(f) }));
+  return { names, text, htmls, page: (f) => (names.includes(f) ? text(f) : null), configPath };
+}
+
+const order = (html, words) => words.map((w) => html.indexOf(w));
+const ascending = (xs) => xs.every((x, i) => x >= 0 && (i === 0 || x > xs[i - 1]));
+
+test('player site: the tree runs from the campaign down, places without maps only above one that has one', () => {
+  const html = site().page('gazetteer/index.html');
+  assert.ok(html, 'no gazetteer page');
+  assert.match(html, /<h1 class="page-title">Gazetteer<\/h1>/);
+  assert.match(html, /<h2><a href="\.\.\/index\.html">Salt Road<\/a><\/h2>/);
+  assert.match(html, /The Salt Coast/);
+  assert.match(html, /<h3><a href="\.\.\/locations\/harbour\.html">Harbour<\/a><\/h3>/);
+  assert.match(html, /<h4><a href="\.\.\/locations\/inn\.html">Inn<\/a><\/h4>/);
+  assert.ok(ascending(order(html, ['Salt Road', 'The Salt Coast', 'Harbour', 'Inn ground floor'])));
+  assert.match(html, /data-map-src="\.\.\/images\/[^"]*inn\.png"/);
+  // Harbour has no map of its own but a descendant does; Lighthouse and Quiet Hill have none anywhere below
+  assert.doesNotMatch(html, /Lighthouse|Quiet Hill/);
+  // Fort Gate is published; its parent is not, so it hangs from the campaign, and the parent's name is nowhere
+  assert.match(html, /<h3><a href="\.\.\/locations\/fort-gate\.html">Fort Gate<\/a><\/h3>/);
+  assert.match(html, /Gate Plan/);
+});
+
+test('player site: no GM map, no GM picture and no unpublished place name anywhere', () => {
+  const s = site();
+  for (const f of s.htmls) {
+    assert.doesNotMatch(f.text, /Smugglers Tunnel|inn-gm-secret|tunnel-secret|data-gm-layer|data-gm-kind|GM only/, f.name);
+  }
+  // the unpublished place's name is not on the Gazetteer
+  assert.doesNotMatch(s.page('gazetteer/index.html'), /Hidden Fort/);
+  assert.ok(!s.names.some((f) => /inn-gm-secret|tunnel-secret/.test(f)));
+  // Cellar has only a GM-only map: no player entry, so it is not listed
+  assert.doesNotMatch(s.page('gazetteer/index.html'), /Cellar/);
+});
+
+test('player site: the Find box has no GM map entry', () => {
+  const s = site();
+  const idx = s.text('search-index.json');
+  assert.doesNotMatch(idx, /Smugglers Tunnel|tunnel-secret|inn-gm-secret/);
+});
+
+test('the menu links the Gazetteer, under its setting name, only when a map is listed', () => {
+  const s = site();
+  assert.match(s.page('index.html'), /<a href="gazetteer\/index\.html">Gazetteer<\/a>/);
+  const none = site({ drop: ['Documents/Inn_Plan.md', 'Documents/Inn_Plan_GM.md', 'Documents/Cellar_Secret.md', 'Documents/World.md', 'Documents/Gate.md'] });
+  assert.equal(none.page('gazetteer/index.html'), null);
+  assert.doesNotMatch(none.page('index.html'), /gazetteer\//);
+});
+
+test('the name is a setting', () => {
+  const s = site({ settings: { gazetteer: { name: 'Atlas of the Coast' } } });
+  const html = s.page('gazetteer/index.html');
+  assert.match(html, /<h1 class="page-title">Atlas of the Coast<\/h1>/);
+  assert.match(html, /<title>Atlas of the Coast/);
+  assert.match(s.page('index.html'), />Atlas of the Coast<\/a>/);
+});
+
+test('GM site: GM-only maps are listed, marked, and the campaign links to its Overview page', () => {
+  const s = site({ gm: true });
+  const html = s.page('gazetteer/index.html');
+  assert.match(html, /Smugglers Tunnel/);
+  assert.match(html, /map-gm-only">GM only</);
+  assert.match(html, /data-gm-layer="[^"]*inn-gm-secret\.png"/);
+  assert.match(html, /<h2><a href="\.\.\/campaign\/overview\.html">Salt Road<\/a><\/h2>/);
+  assert.match(html, /Hidden Fort/);
+});
+
+test('a vault page at gazetteer/index.html stops the build with a clear error, and writes nothing', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-clash-'));
+  const vault = path.join(root, 'vault');
+  const all = { ...FILES, 'Gazetteer/Index.md': '---\ntype: document\n---\n\nMine.\n' };
+  for (const [rel, text] of Object.entries(all)) {
+    fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+    fs.writeFileSync(path.join(vault, rel), text);
+  }
+  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Locations: 'locations', Documents: 'documents', Gazetteer: 'gazetteer' } } });
+  const configPath = path.join(root, 'vault.config.json');
+  fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
+  assert.throws(() => quiet(() => build({ configPath })), /gazetteer\/index\.html is the Gazetteer's address[\s\S]*Gazetteer\/Index\.md lands there[\s\S]*Nothing was written/);
+  assert.ok(!fs.existsSync(path.join(root, 'docs', 'index.html')));
+});
+
+test('a vault with no map may keep its own page at gazetteer/index.html', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gaz-own-'));
+  const vault = path.join(root, 'vault');
+  const all = { '_Campaign/Overview.md': FILES['_Campaign/Overview.md'], 'Gazetteer/Index.md': '---\ntype: document\n---\n\nMine.\n' };
+  for (const [rel, text] of Object.entries(all)) {
+    fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+    fs.writeFileSync(path.join(vault, rel), text);
+  }
+  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Gazetteer: 'gazetteer' } } });
+  const configPath = path.join(root, 'vault.config.json');
+  fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
+  quiet(() => build({ configPath }));
+  assert.match(fs.readFileSync(path.join(root, 'docs', 'gazetteer', 'index.html'), 'utf8'), /Mine\./);
+});

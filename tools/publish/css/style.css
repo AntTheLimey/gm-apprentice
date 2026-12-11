@@ -2598,6 +2598,15 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
   gap: var(--space-1000);
 }
+/* The Gazetteer: places nested under the campaign, each with its maps */
+.gazetteer-place .gazetteer-place {
+  margin-left: var(--space-1000);
+  padding-left: var(--space-1000);
+  border-left: 1px solid var(--color-border, rgba(128, 128, 128, 0.3));
+}
+.gazetteer-place .place-maps {
+  margin: var(--space-1000) 0;
+}
 .map-card {
   margin: 0;
 }

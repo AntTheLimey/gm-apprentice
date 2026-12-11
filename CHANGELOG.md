@@ -18,6 +18,7 @@ Publish tool 1.72.0.
 - Maps name the place they show (`map_of`) and may be a see-through GM layer (`keeper_overlay`).
 - A place's page shows its maps; the Overview shows the world map and the top places. A map is titled by its `name:`, and a map that names no place is a build warning.
 - Maps open full screen with pan and zoom; the GM site can lay the GM layer on, and an interactive (`.html`) map opens in a sandboxed frame.
+- A Gazetteer page lists every map by place, from the campaign down, at `gazetteer/index.html`; its name is a setting (`player_site.gazetteer.name`). The build stops if a page of yours is already at that address.
 
 ### Changed
 

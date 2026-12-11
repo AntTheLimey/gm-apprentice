@@ -15,6 +15,8 @@ const { pairHubs, isPlayedSession, REGISTRABLE_TYPES } = require('./session-hub'
 const { generateNav, pcTemplate, npcTemplate, creatureTemplate, locationTemplate, itemTemplate, factionTemplate, eventTemplate, heritageTemplate, worldDomainTemplate, wikiTemplate, sessionBodyHtml, indexTemplate, landingTemplate, fourOhFourTemplate, DIR_LABELS, getRenderer } = require('./templates/index');
 const { noticeText } = require('./notice');
 const { mapsOf, MAP_FAULT_WORDS } = require('./maps');
+const { placeTree } = require('./place-tree');
+const { gazetteerTemplate, GAZETTEER_ADDRESS } = require('./templates/gazetteer');
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 const { fontNamesOfFile, licenceOf } = require('./font-names');
 const { getsNoPage, decideNoPage, noPageFor, listedOnly } = require('./previews');
@@ -1801,6 +1803,16 @@ function buildSite(options) {
     for (const r of planStatePictures(propPlan, stateFieldsOfListed(listed, { props: propPlan.props, site }))) console.warn(`  WARNING: ${r.rel}: ${r.detail} — ${r.fix}`);
   }
 
+  // The Gazetteer lives at gazetteer/index.html. A page of the vault (or an own_pages entry) already there would be
+  // overwritten, so the build stops, before anything is cleaned or written. A vault with no map has no Gazetteer.
+  if (allNotes.some((n) => String((n.frontmatter || {}).doc_type || '').trim().toLowerCase() === 'map')) {
+    const owner = pages.find((p) => p.outputPath === GAZETTEER_ADDRESS && !isFolded(p));
+    const ownPage = (publishConfig.own_pages || []).includes(GAZETTEER_ADDRESS);
+    if (owner || ownPage) {
+      throw new Error(`${GAZETTEER_ADDRESS} is the Gazetteer's address (the page listing every map), but ${owner ? `${vaultRelPathOf(owner)} lands there` : `${nm('player_site.own_pages')} lists it`}. Move that page to another address (a note's \`output_path\` or folder_map entry, or another own_pages address). Nothing was written.`);
+    }
+  }
+
   cleanOutput();
   // A prop file is never written through a link in the site folder (a kept folder can hold
   // one): such a file is not written, and its note does not link it. In memory (the doctor)
@@ -1928,8 +1940,10 @@ function buildSite(options) {
     }
     menuExtra.push({ label: item.label, href: read.href, external: read.kind === 'outside', group: item.group || null });
   }
-  const navFor = generateNav(pages, { hasStory, timelineHref, merged: chaptersMerged ? ['chapters'] : [], extra: menuExtra, collection: collection ? { href: collection.address, label: collection.title } : null,
-    houseRules: houseRulesMd ? { href: 'house-rules.html', label: 'House Rules' } : null });
+  // `gazetteer` is set once the maps are read (below): the menu links the Gazetteer only when it lists a map.
+  const navOptions = { hasStory, timelineHref, merged: chaptersMerged ? ['chapters'] : [], extra: menuExtra, collection: collection ? { href: collection.address, label: collection.title } : null,
+    houseRules: houseRulesMd ? { href: 'house-rules.html', label: 'House Rules' } : null, gazetteer: null };
+  const navFor = generateNav(pages, navOptions);
   // The props page's link from a page at `out`, for its bar: relative, encoded; null when the site has none.
   const collectionHrefFrom = (out) => (collection ? encodeHref(relativeHref(out, collection.address)) : null);
 
@@ -2045,6 +2059,7 @@ function buildSite(options) {
   // an entry. Keyed by the place note's vault path (NFC). Faults carry GM text, so they are build warnings only.
   const mapsByPlace = new Map();
   let homeMapRels = [];
+  let gazetteerPlan = null;
   let parentPageOf = () => null;
   {
     const mapNotes = (allNotes || []).map((n) => ({ rel: canonicalNfc(n.vaultPath + '.md'), frontmatter: n.frontmatter || {}, markdown: n.body || '', title: n.title }));
@@ -2071,6 +2086,39 @@ function buildSite(options) {
     if (!(options.said && options.said.mapFaults)) {
       for (const f of found.faults) console.warn(`  WARNING: ${f.note.rel}: ${MAP_FAULT_WORDS[f.code] || f.code}${f.detail ? ` (${f.detail})` : ''}`);
       if (options.said) options.said.mapFaults = true;
+    }
+    // The Gazetteer: the place tree from the campaign down (place-tree.js), each node's maps, pruned to places that
+    // list a map or have one below. A place hangs from its nearest published ancestor, so an unpublished place's name
+    // is on no node. The campaign links to the landing page, or on the GM site to its Overview's own page.
+    if (found.byPlace.size) {
+      const pageOfRel = new Map(pages.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
+      const overview = mapNotes.find((n) => overviews.has(n.rel)) || null;
+      // A page's fields as published; an unpublished note (only ever walked through) keeps what the scan read of it.
+      const fieldsOf = (n) => (pageOfRel.get(n.rel) || n).frontmatter || {};
+      const parentNote = (n) => {
+        const ref = fieldsOf(n).parent_location;
+        const t = refTarget(Array.isArray(ref) ? ref[0] : ref || '').trim();
+        return (t && byRel.get(resolvePath(t))) || null;
+      };
+      const places = mapNotes.filter((n) => shownRels.has(n.rel) && (fieldsOf(n).type === 'location' || found.byPlace.has(n.rel)));
+      const tree = placeTree(places, { overview, parentOf: parentNote, publishes: (n) => shownRels.has(n.rel) });
+      const grow = (n) => {
+        const page = pageOfRel.get(n.note.rel);
+        const children = n.children.map(grow).filter(Boolean)
+          .sort((a, b) => a.title.localeCompare(b.title));
+        const entries = found.byPlace.get(n.note.rel) || [];
+        return page && (entries.length || children.length) ? { title: page.displayTitle, outputPath: page.outputPath, entries, children } : null;
+      };
+      const top = tree.children.map(grow).filter(Boolean).sort((a, b) => a.title.localeCompare(b.title));
+      const rootEntries = [...overviews].flatMap((rel) => found.byPlace.get(rel) || []);
+      if (top.length || rootEntries.length) {
+        const overviewPage = overview ? pageOfRel.get(overview.rel) : null;
+        gazetteerPlan = {
+          name: publishConfig.gazetteer.name,
+          root: { title: String((overview && overview.frontmatter.campaign) || '').trim() || config.siteTitle || 'Campaign', outputPath: overviewPage ? overviewPage.outputPath : 'index.html', entries: rootEntries, children: top },
+        };
+        navOptions.gazetteer = { href: GAZETTEER_ADDRESS, label: gazetteerPlan.name };
+      }
     }
     // A place's parent page: the same note resolver the maps use, so a link names one note the same way here
     const pageByRel = new Map(pages.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
@@ -3113,6 +3161,11 @@ function buildSite(options) {
     // The House Rules page: the Overview's `## House Rules` section, as players see it, whenever it holds a rule.
     if (houseRulesMd) {
       emit('house-rules.html', houseRulesTemplate(houseRulesHtml, navFor, config, publishConfig), '  wrote house-rules.html');
+    }
+
+    // The Gazetteer: every map by place, when the site lists at least one.
+    if (gazetteerPlan) {
+      emit(GAZETTEER_ADDRESS, gazetteerTemplate(gazetteerPlan, navFor, config, publishConfig, { imageMap, useImage: (name) => usedImages.add(name) }), `  wrote ${GAZETTEER_ADDRESS}`);
     }
 
     // The props page. One set in a kept folder replaces the file there, and the build says so.

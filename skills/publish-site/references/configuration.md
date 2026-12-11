@@ -102,7 +102,7 @@ the site.
 ### Extra menu entries
 
 ```bash
-gma publish settings add player_site.menu_extra label=Gazetteer link=gazetteer/index.html group=World --config <dir>/vault.config.json
+gma publish settings add player_site.menu_extra label=Tables link=tables/index.html group=World --config <dir>/vault.config.json
 ```
 
 One entry a call. `link` is a note's name, a page on the site or a web
