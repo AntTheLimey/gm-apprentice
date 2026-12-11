@@ -123,8 +123,7 @@ def documents_folder(notes: list[VaultNote]) -> str:
         return f"{best}/" if best else ""
 
     docs = [n for n in notes if entity_type(n.fm) == "document"]
-    maps = busiest([n.rel for n in docs
-                    if str(n.fm.get("doc_type") or "").strip() == "map"])
+    maps = busiest([n.rel for n in docs if is_map(n)])
     if maps is not None:
         return maps
     if any(n.rel.startswith("Documents/") for n in notes):
