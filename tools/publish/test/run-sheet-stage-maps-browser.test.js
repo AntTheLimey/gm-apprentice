@@ -12,7 +12,7 @@ const { createTableServer, listenLocal } = require('../lib/run-sheet/server');
 const { listSessions, pickSession } = require('../lib/run-sheet/sessions');
 const { browserSkip } = require('./helpers/browser');
 const { withPage } = require('./helpers/cdp');
-const { q, openRunSheet, selectScene, tap } = require('./helpers/stage-page');
+const { q, until, openRunSheet, selectScene, tap } = require('./helpers/stage-page');
 
 const FIXTURE = path.join(__dirname, 'fixtures', 'run-sheet-players');
 const PLAYER = 'Documents/Map of the Gate.md';
@@ -97,7 +97,7 @@ describe('the Stage\'s Maps group', { skip: browserSkip() }, () => {
     });
   });
 
-  it('an interactive map opens whole in a sandboxed frame, the GM layer swapping in its GM page; never Shown yet', async () => {
+  it('an interactive map opens in Map mode, the GM layer swapping in its GM page; Show puts its player half up', async () => {
     const run = await start();
     const model = (await (await fetch(`${run.base}/api/model`)).json()).model;
     const gate = model.beats.find((b) => b.place === 'Locations/The Gate.md');
@@ -106,24 +106,33 @@ describe('the Stage\'s Maps group', { skip: browserSkip() }, () => {
       await openRunSheet(page, run);
       await selectScene(page, gate.key);
       await page.waitFor(`!!document.querySelector(${q(`${cardSel(note)} [data-mapopen]`)})`);
-      assert.strictEqual(await page.evaluate(`document.querySelectorAll(${q(`${cardSel(note)} [data-ovpic]`)}).length`), 0, 'no Show for an interactive map');
-      assert.strictEqual(await page.evaluate(`document.querySelector(${q(`${cardSel(note)} .ovb`)}).disabled`), true);
       await tap(page, `${cardSel(note)} [data-mapopen]`);
-      await page.waitFor('!!document.querySelector("#mapsPage iframe")');
-      const src = () => page.evaluate('document.querySelector("#mapsPage iframe").getAttribute("src")');
+      // the one map view (Map mode), the grid gone
+      await until(page, `p.map.on && p.map.note === ${q(note)}`);
+      assert.strictEqual(await page.evaluate('document.getElementById("grid").hidden'), true);
+      const src = () => page.evaluate('document.querySelector("#mapFrame").getAttribute("src")');
       assert.strictEqual(await src(), `/map/page?note=${encodeURIComponent(note)}&half=player`);
-      assert.strictEqual(await page.evaluate('document.querySelector("#mapsPage iframe").getAttribute("sandbox")'), 'allow-scripts');
       const body = async (u) => { const r = await fetch(`${run.base}${u}`); return { status: r.status, text: await r.text(), csp: r.headers.get('content-security-policy') }; };
       const pl = await body(await src());
       assert.ok(pl.text.includes('PLAYERS-SKETCH') && pl.csp.includes("frame-ancestors 'self'"));
-      await tap(page, '#mapsPageGm');
-      await page.waitFor(`document.querySelector("#mapsPage iframe").getAttribute("src").endsWith("half=gm")`);
+      await tap(page, '#mapGm');
+      await page.waitFor(`document.querySelector("#mapFrame").getAttribute("src").endsWith("half=gm")`);
       assert.ok((await body(await src())).text.includes('GM-SKETCH'));
-      // the route serves only a page the Maps group lists, by note and half: never a path asked for
+      // the route serves only a page the model lists, by note and half: never a path asked for
       assert.strictEqual((await body(`/map/page?note=${encodeURIComponent('_attachments/gate-sketch-gm.html')}&half=gm`)).status, 404);
       assert.strictEqual((await body(`/map/page?note=${encodeURIComponent(PLAYER)}&half=gm`)).status, 404);
+      // Show the players: the player half's page, never the GM's, though the GM is looking at his
+      await tap(page, '#mapShow');
+      await until(page, `p.map.up === true && p.map.upNote === ${q(note)}`);
+      const shown = await body('/players/map');
+      assert.ok(shown.text.includes('PLAYERS-SKETCH') && !shown.text.includes('GM-SKETCH'));
+      // Esc: back to the Stage; the card's Show is pressed while it is up, and takes it down
       await page.key('Escape');
-      await page.waitFor('!document.querySelector("#mapsPage")');
+      await until(page, '!p.map.on');
+      await page.waitFor(`document.querySelector(${q(`${cardSel(note)} [data-mapshow]`)}).getAttribute("aria-pressed") === "true"`);
+      await tap(page, `${cardSel(note)} [data-mapshow]`);
+      await until(page, 'p.map.up === false');
+      assert.strictEqual((await body('/players/map')).status, 404);
     });
   });
 });

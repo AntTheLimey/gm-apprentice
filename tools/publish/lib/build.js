@@ -4,7 +4,7 @@ const { hasSheetStructure } = require('./templates/sheet-parse');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { MAP_PAGE, insideAttachments, scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
+const { MAP_PAGE, insideVault, scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
 const { optimizeImages, resolveImageConfig, imageCacheDir, ignoreCacheInGit, detectEncoder, CACHE_FOLDER } = require('./image-optimize');
 const { indexTextPath, writeIndexText } = require('./leak-gate/index-text');
 const { readStoryAddresses, writeStoryAddresses, movedSessions, sharedSessionNames } = require('./story-addresses');
@@ -1503,8 +1503,9 @@ function buildSite(options) {
   // Scanned here, not later, because the keep-list stability check below reads it.
   const imageMap = scanAttachments(scanConfig);
   // The interactive maps (`.html`) of the same attachments: copied beside the pictures, only those a map's entry shows.
-  // A page whose real file is outside the attachments folder (a link out of it) is none of the vault's: never copied.
-  const mapPages = insideAttachments(scanAttachments(scanConfig, undefined, MAP_PAGE), scanConfig);
+  // A page whose real file is outside the vault (a link out of it) is none of the vault's: never copied. One elsewhere in
+  // the vault (a link to it, its builder rewriting it in place) is the vault's; only a page a map's entry shows is copied.
+  const mapPages = insideVault(scanAttachments(scanConfig, undefined, MAP_PAGE), scanConfig);
   const usedMapPages = new Set();
   // Each attachment's place under the attachments folder, as scanned: the image encoder later renames a picture it
   // encodes. A banner written with a folder must lead here (#362).

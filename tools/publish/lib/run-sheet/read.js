@@ -647,7 +647,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
   // (map-group.js), by mapsOf's halves (keeper: the GM's view holds GM halves and GM-only maps). Every map is listed to
   // the GM whatever it publishes; `show` is the player half only, and only when it is a showable map: a GM half is
   // never offered (the players' view still decides each Show, players.js overlayOf).
-  model.mapGroups = readMapGroups();
+  Object.assign(model, readMapGroups());
   // End of night (spec 5.7): the system's end-of-session step, and on a CoC campaign the House Rules' Luck line, read
   // from the Overview's player-safe published view (the House Rules page's own text), since a reminder may go up on
   // the players' screen. Added last: its words are no note paths.
@@ -672,9 +672,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       gm: e.gm ? e.gm.rel : null,
       overlay: e.overlay,
       pic: { player: picOf(e.player, e.picture.player), gm: picOf(e.gm, e.picture.gm) },
-      // an interactive map's page per half (the GM page opens it at /map/page; the players get none yet)
+      // an interactive map's page per half (the GM page opens it at /map/page; Show the players serves the player half's)
       page: { player: e.player ? index.mapPage(e.picture.player) : null, gm: e.gm ? index.mapPage(e.picture.gm) : null },
       show: Boolean(e.player && shown.has(e.player.rel) && !gmHalves.has(e.player.rel)),
+      interactive: e.interactive,
     });
     const byPlace = new Map();
     const all = [];
@@ -693,7 +694,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const first = picturesOf(fm, index.read(rel).body || '', null, rel, MAP_FILE)[0];
       const pg = first ? index.mapPage(first.key) : null;
       return { note: rel, title: String(fm.name || '').trim() || stemOf(rel), player: gm ? null : rel, gm: gm ? rel : null, overlay: false,
-        pic: { player: gm ? null : pic, gm: gm ? pic : null }, page: { player: gm ? null : pg, gm: gm ? pg : null }, show: !gm && shown.has(rel) };
+        pic: { player: gm ? null : pic, gm: gm ? pic : null }, page: { player: gm ? null : pg, gm: gm ? pg : null }, show: !gm && shown.has(rel),
+        interactive: !pic && Boolean(pg) };
     }))];
     // the build's one parent rule (place-tree.js), by the run sheet's link lookup
     const parentOf = parentByField({ fieldsOf: fmOf, resolve: (t) => index.resolve(t) });
@@ -704,7 +706,13 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const g = mapGroup(p, { byPlace, planMaps, parentOf });
       if (g.place.length || g.up.length) out[p] = g;
     }
-    return out;
+    // The campaign maps (Map mode): the maps whose `map_of` names the Campaign Overview, as mapsOf resolves any place
+    // (the run sheet's link lookup, then the note's type), interactive ones first. Several are legal (a 2D world map
+    // and a 3D one); none, no Map button.
+    const overviews = new Set(index.notes().filter((p) => low(fmOf(p).type) === 'campaign_overview'));
+    const campaign = [...byPlace].filter(([p]) => overviews.has(p)).flatMap(([, list]) => list);
+    campaign.sort((a, b) => Number(b.interactive) - Number(a.interactive));
+    return { mapGroups: out, campaignMaps: campaign };
   }
 
   // The index's answer, asked once per note (a picture that cannot be found is its warning).

@@ -51,6 +51,7 @@ function site({ gm = false, files = {}, attach = {}, link = {} } = {}) {
   for (const [name, body] of Object.entries(attach)) fs.writeFileSync(path.join(vault, '_attachments', name), body === null ? makePng(8, 8) : body);
   for (const [name, target] of Object.entries(link)) {
     const outside = path.join(root, target);
+    fs.mkdirSync(path.dirname(outside), { recursive: true });
     fs.writeFileSync(outside, '<!doctype html><title>outside the vault</title>');
     fs.symlinkSync(outside, path.join(vault, '_attachments', name));
   }
@@ -266,10 +267,17 @@ test('--only sheets copies no map page', () => {
   assert.ok(!files.some((f) => /pier\.html$/.test(f)), String(files));
 });
 
-test('a map page that links outside the attachments folder is never copied', { skip: process.platform === 'win32' }, () => {
+test('a map page that links outside the vault is never copied', { skip: process.platform === 'win32' }, () => {
   const s = site({ files: PIER('portrait: pier.html\n'), link: { 'pier.html': 'elsewhere.html' } });
   assert.ok(!s.files.some((f) => /pier\.html$/.test(f) && /images/.test(f)), String(s.files));
   for (const p of s.pages) assert.ok(!/data-map-src="[^"]*pier\.html/.test(p.html), p.name);
+});
+
+test('a map page that links elsewhere inside the vault is copied (a builder rewrites it in place)', { skip: process.platform === 'win32' }, () => {
+  const s = site({ files: PIER('portrait: pier.html\n'), link: { 'pier.html': 'vault/_meta/tooling/star-map/pier.html', 'unused.html': 'vault/_meta/tooling/star-map/unused.html' } });
+  assert.match(s.page('locations/harbour.html'), /data-map-src="\.\.\/images\/[^"]*pier\.html"/);
+  assert.ok(s.files.some((f) => /images.*pier\.html$/.test(f)), String(s.files));
+  assert.ok(!s.files.some((f) => /unused\.html$/.test(f)), 'only the page a published map note names is copied');
 });
 
 test('a player map page is copied when its zone shows it', () => {

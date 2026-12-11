@@ -149,7 +149,7 @@ body.offline .conn { display: block; }
 .ovl .ovc { position: absolute; bottom: 2vh; left: 0; right: 0; text-align: center; font-size: 28px; color: #fff; text-shadow: 0 2px 6px #000; }
 @keyframes ovin { from { opacity: 0; } to { opacity: 1; } }
 /* == map == */
-/* the Map over everything (the GM's Show the players, vault.run_sheet.map): the players' copy, full screen; a picture shown
+/* the Map over everything (the GM's Show the players): the map's player half's page, full screen; a picture shown
    over everything still goes over it, and "Not connected" stays in sight */
 .mapup { position: fixed; inset: 0; z-index: 40; background: #000; }
 .mapup[hidden] { display: none; }

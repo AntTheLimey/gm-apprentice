@@ -1,27 +1,48 @@
-// The Map (vault.run_sheet.map): a third mode on the top bar's switch, Stage | Read | <label>, only when the vault names a
-// map. Map mode fills the whole page under the top bar (the Wings and the Reference Panel go with the rest of the grid):
-// the GM's own copy of the map (`/map/gm`, the players' copy when there is no GM copy), in a frame that is loaded once and
-// kept, so the GM's place on the map survives a trip to Stage or Read. A part of stage-main.js.
+// Map mode: the one way an interactive map opens on the GM page, full screen under the top bar (the Wings and the
+// Reference Panel go with the rest of the grid). It opens a map note: a campaign map (one whose `map_of` is the Campaign
+// Overview: the top bar's Map button, Stage | Read | <its name>) or one from the Stage's Maps group (its Open). An
+// interactive map's page comes from `/map/page?note=&half=` (the GM's route, by note and half, never a path), in one frame
+// that is kept loaded, so the GM's place on the map survives a trip to Stage or Read; GM layer swaps in the GM half's page.
+// An image map shows its picture whole. The Map button opens the one interactive campaign map; several campaign maps (or
+// none interactive but more than one) get a short picker, interactive first; no campaign map, no Map button. A part of
+// stage-main.js.
 //
-// Show the players (one toggle in the top bar while in Map): the players' copy goes up over everything on the players' screen
-// (the `mapUp` action; /players/map only ever serves their copy). Leaving Map mode leaves it up: the toggle, or the Stage
-// panel's "Map up · Take down", takes it down.
+// Show the players (in the top bar while an interactive map with a player half is open, or a Maps group card's Show): that
+// map's player half's page goes up over everything on the players' screen (the `mapUp` action with its note;
+// /players/map only ever serves the player half's page of the map that is up). A GM-only map is never Shown. Leaving Map
+// mode leaves it up: the toggle, or the Stage panel's "<map> up · Take down", takes it down.
 //
 // While it is up, the players' map follows the GM's (`POST /api/map/view`, about twenty times a second while it changes,
-// and once when it goes up): the map's own window.__map (the star map's: mode(), current(), camera, controls, ships) is
-// read through the frame (same origin), and its mode, system, camera, the GM's pick and the crew's ship's button are
-// sent. A map without __map is shown, never followed.
+// and once when it goes up) when the GM has that same map open: the map's own window.__map (the star map's: mode(),
+// current(), camera, controls, ships) is read through the frame (same origin), and its mode, system, camera, the GM's pick
+// and the crew's ship's button are sent. A map without __map is shown, never followed.
 (function () {
   'use strict';
   const P = window.StagePage;
   if (!P) return;
   const $ = (s) => document.querySelector(s);
-  let info = null; // { label, gm } from GET /api/map, or null: no Map
+  let maps = []; // the campaign maps from GET /api/map: { note, title, interactive }, interactive first
+  let label = null; // the Map button's name, or null: no campaign map, no button
   let on = false;
   let view = null;
+  let cur = null; // the map open in the view: { note, gm } (gm: its GM layer is on)
   const S = () => P.state() || {};
   const isUp = () => S().mapUp === true;
-  const setUp = (up) => P.dispatch({ type: 'mapUp', up });
+  const upNote = () => (isUp() ? S().mapNote || null : null);
+  const setUp = (up, note) => P.dispatch(up ? { type: 'mapUp', up: true, note } : { type: 'mapUp', up: false });
+  const encodePath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
+
+  // a map note's entry in the model: the Maps group's and the campaign maps' (read.js), or null
+  function entryOf(note) {
+    const m = P.model() || {};
+    for (const g of Object.values(m.mapGroups || {})) for (const e of [].concat(g.place, g.plan, g.up)) if (e && e.note === note) return e;
+    return (m.campaignMaps || []).find((e) => e && e.note === note) || null;
+  }
+  const titleOf = (e) => (e && e.title) || String((e && e.note) || '').split('/').pop().replace(/\.md$/i, '');
+  // an entry's page for the GM's view: the player half's, or the GM half's with its GM layer on (or a GM-only map)
+  const halfOf = (e, gm) => (!e || !e.page ? null : e.page.player && !(gm && e.page.gm) ? 'player' : e.page.gm ? 'gm' : null);
+  // a map that may go up on the players' screen: an interactive one with a player half the players may be shown
+  const showable = (e) => Boolean(e && e.player && e.show && e.page && e.page.player);
 
   // in Map, Map is pressed and the other two not; leaving, only Map lets go (stage-read.js presses the one clicked)
   function pills(map) {
@@ -34,11 +55,39 @@
     }
   }
 
-  function enter() {
-    if (!view) return;
-    on = true;
+  // open a map note in the view (Map mode): its interactive page in the frame, else its picture
+  function open(note, opts = {}) {
+    const e = entryOf(note);
+    if (!view || !e) return;
+    cur = { note, gm: Boolean(opts.gm) };
+    pick(false);
+    load();
+    enter();
+  }
+  function load() {
+    const e = cur && entryOf(cur.note);
+    if (!e) return;
     const frame = view.querySelector('#mapFrame');
-    if (!frame.getAttribute('src')) frame.setAttribute('src', '/map/gm');
+    const img = view.querySelector('#mapImg');
+    const half = halfOf(e, cur.gm);
+    if (half) {
+      const src = `/map/page?note=${encodeURIComponent(e.note)}&half=${half}`;
+      if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
+      frame.title = titleOf(e);
+      frame.hidden = false;
+      img.hidden = true;
+    } else {
+      const pic = (e.player ? e.pic.player : e.pic.gm) || e.pic.gm;
+      if (pic) img.setAttribute('src', `/vault/${encodePath(pic)}`);
+      img.alt = titleOf(e);
+      img.hidden = false;
+      frame.hidden = true;
+    }
+    draw();
+  }
+  function enter() {
+    if (!view || !cur) return;
+    on = true;
     $('#grid').hidden = true;
     const read = $('#read');
     if (read) read.hidden = true;
@@ -53,24 +102,56 @@
     on = false;
     view.hidden = true;
     $('#mapBar').hidden = true;
+    pick(false);
     pills(false);
     P.probe();
+  }
+
+  // the Map button: the one interactive campaign map, or the only campaign map; else the picker. A campaign map opens
+  // on the GM's own copy (its GM half, when it has one); a Maps group card's Open on the player half
+  function mapButton() {
+    const live = maps.filter((m) => entryOf(m.note));
+    const inter = live.filter((m) => m.interactive);
+    const one = inter.length === 1 ? inter[0] : live.length === 1 ? live[0] : null;
+    if (one) open(one.note, { gm: true });
+    else pick(!($('#mapPick') && !$('#mapPick').hidden));
+  }
+  function pick(show) {
+    const el = $('#mapPick');
+    if (!el) return;
+    if (show) {
+      el.innerHTML = maps.map((m) => `<button type="button" class="pill" data-mappick="${P.esc(m.note)}">${P.esc(m.title)}${m.interactive ? '' : ' <span class="mk">picture</span>'}</button>`).join('');
+      const b = $('#mMap').getBoundingClientRect();
+      el.style.left = `${Math.round(b.left)}px`;
+      el.style.top = `${Math.round(b.bottom + 4)}px`;
+    }
+    el.hidden = !show;
   }
 
   async function init() {
     const group = $('#topTools .mode');
     if (!group || !$('#grid')) return;
-    try { info = (await P.getJson('/api/map')).map || null; } catch (e) { info = null; }
-    if (!info) { P.probe(); return; }
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'pill';
-    b.id = 'mMap';
-    b.setAttribute('aria-pressed', 'false');
-    b.title = info.gm ? 'Your own copy of the map, full screen' : "The players' map, full screen";
-    b.textContent = info.label;
-    group.append(b);
-    // the toggle sits in the top bar beside the switch, in Map mode only: the map's own panels keep its corners
+    try { maps = (await P.getJson('/api/map')).maps || []; } catch (e) { maps = []; }
+    if (!Array.isArray(maps)) maps = [];
+    const inter = maps.filter((m) => m.interactive);
+    label = !maps.length ? null : String((inter.length === 1 ? inter[0] : maps.length === 1 ? maps[0] : { title: 'Map' }).title || 'Map').slice(0, 40);
+    if (label) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pill';
+      b.id = 'mMap';
+      b.setAttribute('aria-pressed', 'false');
+      b.title = 'The campaign map, full screen';
+      b.textContent = label;
+      group.append(b);
+      b.addEventListener('click', mapButton);
+      const pk = document.createElement('div');
+      pk.className = 'mappick';
+      pk.id = 'mapPick';
+      pk.hidden = true;
+      document.body.append(pk);
+    }
+    // the map's bar sits in the top bar beside the switch, in Map mode only: the map's own panels keep its corners
     const bar = document.createElement('span');
     bar.className = 'mapbar';
     bar.id = 'mapBar';
@@ -80,18 +161,37 @@
     view.className = 'mapview';
     view.id = 'mapView';
     view.hidden = true;
-    view.innerHTML = `<iframe id="mapFrame" title="${P.esc(info.label)}"></iframe>`;
+    view.innerHTML = '<iframe id="mapFrame" title="Map"></iframe><img id="mapImg" class="mapimg" alt="" hidden>';
     ($('#read') || $('#grid')).after(view);
     view.querySelector('#mapFrame').addEventListener('load', hookFrame);
-    b.addEventListener('click', enter);
-    // the Stage panel's line while the map is up, beside "Live: what the players see"
+    // the Stage panel's line while a map is up, beside "Live: what the players see"
     // (its own element on the line's right: stage-screen.js rewrites the line's words)
     const top = $('#stageTop');
     if (top) { const m = document.createElement('span'); m.className = 'maplive'; m.id = 'mapLive'; m.hidden = true; top.prepend(m); }
     document.addEventListener('click', (e) => {
-      const t = e.target.closest && e.target.closest('#mapShow, #mapDown');
-      if (t) setUp(t.id === 'mapShow' ? !isUp() : false);
+      const t = e.target.closest && e.target.closest('#mapShow, #mapDown, #mapGm, [data-mappick], [data-mapopen], [data-mapshow]');
+      if (!t) {
+        if (!(e.target.closest && e.target.closest('#mMap, #mapPick'))) pick(false);
+        return;
+      }
+      if (t.id === 'mapShow') setUp(!(cur && upNote() === cur.note), cur && cur.note);
+      else if (t.id === 'mapDown') setUp(false);
+      else if (t.id === 'mapGm') { if (cur) { cur.gm = !cur.gm; load(); } }
+      else if (t.dataset.mappick) open(t.dataset.mappick, { gm: true });
+      else if (t.dataset.mapopen) open(t.dataset.mapopen);
+      else if (t.dataset.mapshow) setUp(upNote() !== t.dataset.mapshow, t.dataset.mapshow);
     });
+    // Esc: a picker open closes; in Map mode, back to the Stage
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const pk = $('#mapPick');
+      if (pk && !pk.hidden) { pick(false); e.preventDefault(); return; }
+      if (!on) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const st = $('#mStage');
+      if (st) st.click(); else leave();
+    }, true);
     draw();
     setInterval(sync, SYNC_MS);
     for (const id of ['#mStage', '#mRead']) { const x = $(id); if (x) x.addEventListener('click', leave); }
@@ -233,7 +333,8 @@
     return Object.keys(out).length ? out : null;
   }
   function sync() {
-    const up = isUp();
+    // only the map that is up, open here in its frame, drives the players'
+    const up = isUp() && Boolean(cur) && upNote() === cur.note && Boolean(halfOf(entryOf(cur.note), cur.gm));
     if (up && !wasUp) lastSent = ''; // once on show, whether or not it moved
     wasUp = up;
     if (!up) return;
@@ -259,30 +360,65 @@
       .finally(() => { if (stall) clearTimeout(stall); posting = false; });
   }
 
-  // the toggle on the map, and the Stage panel's line: drawn only when they change, so a press is never eaten by a redraw
+  // the map's bar, and the Stage panel's line: drawn only when they change, so a press is never eaten by a redraw; a Maps
+  // group card's Show is pressed while its map is up
   function draw() {
     if (!view) return;
-    const up = isUp();
-    const bar = up ? `<span class="live"><span class="dot"></span>On the players' screen</span><button type="button" class="pill on" id="mapShow" aria-pressed="true" title="Take the map off the players' screen">Take the map down</button>`
-      : `<button type="button" class="pill primary" id="mapShow" aria-pressed="false" title="Put the players' copy of the map up over everything on their screen">Show the players</button>`;
+    const e = cur && entryOf(cur.note);
+    let bar = '';
+    if (e) {
+      bar = `<span class="mt">${P.esc(titleOf(e))}</span>`;
+      if (e.page && e.page.player && e.page.gm) {
+        bar += `<button type="button" class="pill${cur.gm ? ' on' : ''}" id="mapGm" aria-pressed="${cur.gm}" title="The GM layer (this page only: never the players')">GM layer</button>`;
+      }
+      if (!e.player) bar += '<span class="mtag">GM only</span>';
+      else if (showable(e)) {
+        bar += upNote() === e.note
+          ? `<span class="live"><span class="dot"></span>On the players' screen</span><button type="button" class="pill on" id="mapShow" aria-pressed="true" title="Take the map off the players' screen">Take the map down</button>`
+          : `<button type="button" class="pill primary" id="mapShow" aria-pressed="false" title="Put the players' half of this map up over everything on their screen">Show the players</button>`;
+      }
+    }
     const el = $('#mapBar');
     if (el.dataset.h !== bar) { el.innerHTML = bar; el.dataset.h = bar; }
     const m = $('#mapLive');
+    const shownE = upNote() ? entryOf(upNote()) : null;
     if (m) {
-      const h = up ? `${P.esc(info.label)} up · <button type="button" class="lk" id="mapDown" title="Take the map off the players' screen">Take down</button>` : '';
+      const h = shownE ? `${P.esc(titleOf(shownE))} up · <button type="button" class="lk" id="mapDown" title="Take the map off the players' screen">Take down</button>` : '';
       if (m.dataset.h !== h) { m.innerHTML = h; m.dataset.h = h; }
-      m.hidden = !up;
+      m.hidden = !shownE;
+    }
+    for (const b of document.querySelectorAll('[data-mapshow]')) {
+      const val = upNote() === b.dataset.mapshow;
+      b.classList.toggle('on', val);
+      b.setAttribute('aria-pressed', String(val));
     }
   }
+
+  const css = document.createElement('style');
+  css.textContent = `
+.mapview .mapimg { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mapview .mapimg[hidden], .mapview iframe[hidden] { display: none; }
+.mapbar .mt { font-weight: 600; }
+.mapbar .mtag { font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.mappick { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px #0006; }
+.mappick[hidden] { display: none; }
+.mappick .mk { font-size: 11px; opacity: .7; }
+`;
+  document.head.appendChild(css);
 
   P.parts.push({
     name: 'map',
     render() { draw(); },
     probe() {
       const frame = view && view.querySelector('#mapFrame');
-      return { map: info ? { label: info.label, gm: info.gm, on, up: isUp(), src: frame ? frame.getAttribute('src') : null } : null };
+      const img = view && view.querySelector('#mapImg');
+      return {
+        map: view ? { label, on, up: isUp(), note: cur ? cur.note : null, upNote: upNote(),
+          src: frame && !frame.hidden ? frame.getAttribute('src') : null, img: img && !img.hidden ? img.getAttribute('src') : null } : null,
+      };
     },
   });
+  window.StageMap = { open };
   // after stage-read.js has put #read in, so the map's view goes after it
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

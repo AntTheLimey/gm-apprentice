@@ -39,8 +39,10 @@
       pins: [],
       // the one picture over everything on the players' screen ({ pic, note }, show.js overlay), or null
       overlay: null,
-      // the Map (vault.run_sheet.map) up over everything on the players' screen: their copy of it, until the GM takes it down
+      // an interactive map up over everything on the players' screen (the player half's page of the map note `mapNote`, a
+      // campaign map or one of the Stage's Maps group), until the GM takes it down
       mapUp: false,
+      mapNote: null,
       // the notes whose rows the players saw by name in a fight that has ended (final review, ledger 86): a foe
       // starts seen from it, never an inferred ally (re-review)
       seenEver: {},
@@ -640,9 +642,13 @@
     },
   };
   Object.assign(HANDLERS, Fight.FIGHT_HANDLERS, Show.SHOW_HANDLERS, Stage.STAGE_HANDLERS);
-  // Show the players the Map, or take it down (stage-map.js): only ever their copy, which players.js lets up only while the
-  // vault names one. Leaving the GM's Map mode leaves it up.
-  HANDLERS.mapUp = (s, a) => { s.mapUp = a.up === true; };
+  // Show the players an interactive map (its note), or take it down (stage-map.js): only ever its player half's page, which
+  // the server lets up only for a map the GM's page lists with a player half that may be shown. Leaving the GM's Map mode
+  // leaves it up.
+  HANDLERS.mapUp = (s, a) => {
+    s.mapUp = a.up === true && typeof a.note === 'string' && a.note.length > 0 && a.note.length <= 1000;
+    s.mapNote = s.mapUp ? a.note : null;
+  };
   // Fight where nobody stands (`panel: { group, place }`): the place goes up as its own panel in the same step as the start,
   // and only when the start is accepted (a losing start or a stale tab's puts nothing up) and the panel is neither up nor
   // switched off as it stands now (show.js fightMayOpen: off means off)
