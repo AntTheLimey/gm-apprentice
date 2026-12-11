@@ -139,7 +139,10 @@ wiki-links; entity notes link back to sessions in their
 - **A map filed twice:** when a GM map and the map players see are both
   Document notes (`doc_type: map`), set `player_version: "[[the player map]]"`
   on the GM one. Name them `X (GM)` and `X` and the run sheet pairs them
-  without the field.
+  without the field. Every map also names what it shows:
+  `map_of: "[[the place]]"`, or the Campaign Overview for a world map.
+  A GM map whose picture is a see-through layer over the player map
+  sets `keeper_overlay: true`.
 - **One note per character:** an NPC who becomes a PC gets a PC
   note (`entity-new --type pc --from-npc "<NPC note>"`, which may keep
   the NPC's name), then `gma vault-write <vault> npc-merge

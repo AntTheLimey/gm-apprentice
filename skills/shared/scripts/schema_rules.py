@@ -156,6 +156,7 @@ CHECKED_VALUES: dict[str, dict[str, frozenset[str]]] = {
     "world_domain": {"status": frozenset(WORLD_DOMAIN_STATUS)},
     "plan": {"plan_type": frozenset(PLAN_TYPES)},
     "prop": {"prop_kind": PROP_KINDS, "show_sealed": PROP_SHOW_SEALED},
+    "document": {"keeper_overlay": frozenset({"true", "false"})},
 }
 # Another spelling a checked field accepts: spelling -> the value it means.
 VALUE_ALIASES: dict[str, dict[str, dict[str, str]]] = {

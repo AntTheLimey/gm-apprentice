@@ -21,7 +21,8 @@
    "dcbdd42e8bde9187386bcd20ab682fdc846540167fb84349cf70b351a196ec15": null
   },
   "_Template_Document.md": {
-   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": null,
+   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": "1.13.7",
+   "cdce147e59d2cb933cd84cf5b890bebdbf0a0c60caab9efa37919ecec7309822": null,
    "d7a80349cdf5643982ab4a24636c5b8953a1a8752155850bfa21d00a78700b15": "1.12.100"
   },
   "_Template_Event.md": {
@@ -42,7 +43,8 @@
    "2555b0c10bdd1a48fb78f5729f3c36589f7d1940b62219e5a475bb737d6799ea": null
   },
   "_Template_Location.md": {
-   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": null
+   "6709c4cc8754ab3a2a0ec2234054b1ca4e962f22f70039f34d8f72fb6be9267a": null,
+   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": "1.13.7"
   },
   "_Template_NPC.md": {
    "8182e942f417117636d51748f1e32ede343a67753fab952c395e419dec4d31b9": "1.12.110",
@@ -124,7 +126,8 @@
    "dcbdd42e8bde9187386bcd20ab682fdc846540167fb84349cf70b351a196ec15": null
   },
   "_Template_Document.md": {
-   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": null,
+   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": "1.13.7",
+   "cdce147e59d2cb933cd84cf5b890bebdbf0a0c60caab9efa37919ecec7309822": null,
    "d7a80349cdf5643982ab4a24636c5b8953a1a8752155850bfa21d00a78700b15": "1.12.100"
   },
   "_Template_Event.md": {
@@ -145,7 +148,8 @@
    "2555b0c10bdd1a48fb78f5729f3c36589f7d1940b62219e5a475bb737d6799ea": null
   },
   "_Template_Location.md": {
-   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": null
+   "6709c4cc8754ab3a2a0ec2234054b1ca4e962f22f70039f34d8f72fb6be9267a": null,
+   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": "1.13.7"
   },
   "_Template_NPC.md": {
    "44e1dfc1f0090da3706e0810ea5927503b36131345eb8e29f215926225041461": null,
@@ -227,7 +231,8 @@
    "82c40cfba8819987e8a4941e823ebaa6fec9f593da7e98f3205fad3a5109ebab": "1.12.110"
   },
   "_Template_Document.md": {
-   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": null,
+   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": "1.13.7",
+   "cdce147e59d2cb933cd84cf5b890bebdbf0a0c60caab9efa37919ecec7309822": null,
    "d7a80349cdf5643982ab4a24636c5b8953a1a8752155850bfa21d00a78700b15": "1.12.100"
   },
   "_Template_Event.md": {
@@ -248,7 +253,8 @@
    "2555b0c10bdd1a48fb78f5729f3c36589f7d1940b62219e5a475bb737d6799ea": null
   },
   "_Template_Location.md": {
-   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": null
+   "6709c4cc8754ab3a2a0ec2234054b1ca4e962f22f70039f34d8f72fb6be9267a": null,
+   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": "1.13.7"
   },
   "_Template_NPC.md": {
    "83fc97703fb329bb9b712606a5956f22362f7c67b37aa189d0dfc3bb18a4de18": "1.12.100",
@@ -329,7 +335,8 @@
    "5dd6f92528b0dcaf1487487983407b67b26e879b39d49e8aaa10f01df4354eb0": null
   },
   "_Template_Document.md": {
-   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": null,
+   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": "1.13.7",
+   "cdce147e59d2cb933cd84cf5b890bebdbf0a0c60caab9efa37919ecec7309822": null,
    "d7a80349cdf5643982ab4a24636c5b8953a1a8752155850bfa21d00a78700b15": "1.12.100"
   },
   "_Template_Event.md": {
@@ -350,7 +357,8 @@
    "2555b0c10bdd1a48fb78f5729f3c36589f7d1940b62219e5a475bb737d6799ea": null
   },
   "_Template_Location.md": {
-   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": null
+   "6709c4cc8754ab3a2a0ec2234054b1ca4e962f22f70039f34d8f72fb6be9267a": null,
+   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": "1.13.7"
   },
   "_Template_NPC.md": {
    "50e8ed197d305ead7b362eca0789b2d85ce53f5886f7f46f7a500b98adc1ddd5": null,
@@ -434,7 +442,8 @@
    "a4c73f0f20021ea7acbd8503d44f1bc3981a85f65d8415a2ef73be888f237780": "1.12.110"
   },
   "_Template_Document.md": {
-   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": null,
+   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": "1.13.7",
+   "cdce147e59d2cb933cd84cf5b890bebdbf0a0c60caab9efa37919ecec7309822": null,
    "d7a80349cdf5643982ab4a24636c5b8953a1a8752155850bfa21d00a78700b15": "1.12.100"
   },
   "_Template_Event.md": {
@@ -455,7 +464,8 @@
    "2555b0c10bdd1a48fb78f5729f3c36589f7d1940b62219e5a475bb737d6799ea": null
   },
   "_Template_Location.md": {
-   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": null
+   "6709c4cc8754ab3a2a0ec2234054b1ca4e962f22f70039f34d8f72fb6be9267a": null,
+   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": "1.13.7"
   },
   "_Template_NPC.md": {
    "ad6c6e5eb94b8111fef3c23c329c9cd3e50066dbbb49a32dcabb5eb9cdf255f7": "1.12.110",
@@ -536,7 +546,8 @@
    "e50f3baa66694d675c4ba100904d2c15638c39b9dd5c6a84001b66695055dd19": null
   },
   "_Template_Document.md": {
-   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": null,
+   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": "1.13.7",
+   "cdce147e59d2cb933cd84cf5b890bebdbf0a0c60caab9efa37919ecec7309822": null,
    "d7a80349cdf5643982ab4a24636c5b8953a1a8752155850bfa21d00a78700b15": "1.12.100"
   },
   "_Template_Event.md": {
@@ -557,7 +568,8 @@
    "2555b0c10bdd1a48fb78f5729f3c36589f7d1940b62219e5a475bb737d6799ea": null
   },
   "_Template_Location.md": {
-   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": null
+   "6709c4cc8754ab3a2a0ec2234054b1ca4e962f22f70039f34d8f72fb6be9267a": null,
+   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": "1.13.7"
   },
   "_Template_NPC.md": {
    "1ee7abf649c633ef8c2bc2bf8590201a613f48f4143d6bbbfcce4d4f0d922318": "1.12.110",
@@ -641,7 +653,8 @@
    "f917b28695719a621d31359e0cb5c308ec12e2f67750e3aa18e4a8d3aa83c6a0": null
   },
   "_Template_Document.md": {
-   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": null,
+   "a5f4cffbada9bea72a597fe2aa1ccdf2beece400b0bf1f4412b9a3330a246ae2": "1.13.7",
+   "cdce147e59d2cb933cd84cf5b890bebdbf0a0c60caab9efa37919ecec7309822": null,
    "d7a80349cdf5643982ab4a24636c5b8953a1a8752155850bfa21d00a78700b15": "1.12.100"
   },
   "_Template_Event.md": {
@@ -662,7 +675,8 @@
    "2555b0c10bdd1a48fb78f5729f3c36589f7d1940b62219e5a475bb737d6799ea": null
   },
   "_Template_Location.md": {
-   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": null
+   "6709c4cc8754ab3a2a0ec2234054b1ca4e962f22f70039f34d8f72fb6be9267a": null,
+   "edd1d0e2b88fe22fc41eb12a6bc26762fc1775127e236551b86c591622295db6": "1.13.7"
   },
   "_Template_NPC.md": {
    "2f1e9cf18af0c7e75bc2c09f1f9c19f07e4f056ea9080c59343ef4b60f22d992": null,

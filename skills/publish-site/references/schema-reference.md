@@ -286,7 +286,8 @@ false clue would publish as "misleading".
 
 <!-- generated:fields-document (scripts/gen_field_lists.py) -->
 Template fields: `doc_type`, `author`, `date`, `condition`,
-`current_holder`, `portrait`, `player_version`.
+`current_holder`, `portrait`, `player_version`, `map_of`,
+`keeper_overlay` (false/true).
 <!-- /generated:fields-document -->
 
 Badges rendered: `document_type`, `author`, `classification`,
