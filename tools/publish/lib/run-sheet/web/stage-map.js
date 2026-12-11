@@ -3,8 +3,9 @@
 // Overview: the top bar's Map button, Stage | Read | <its name>) or one from the Stage's Maps group (its Open). An
 // interactive map's page comes from `/map/page?note=&half=` (the GM's route, by note and half, never a path), in one frame
 // that is kept loaded, so the GM's place on the map survives a trip to Stage or Read; GM layer swaps in the GM half's page.
-// An image map shows its picture whole. The Map button opens the one interactive campaign map; several campaign maps (or
-// none interactive but more than one) get a short picker, interactive first; no campaign map, no Map button. A part of
+// An image map shows its picture whole, its GM layer (a GM half's picture) laid over it or swapped in, as the Stage's Maps
+// card has it, on this page only. The Map button opens the one campaign map; two or more get a short picker, interactive
+// first and that one picked (Enter opens it), so none is out of reach; no campaign map, no Map button. A part of
 // stage-main.js.
 //
 // Show the players (in the top bar while an interactive map with a player half is open, or a Maps group card's Show): that
@@ -41,6 +42,8 @@
   const titleOf = (e) => (e && e.title) || String((e && e.note) || '').split('/').pop().replace(/\.md$/i, '');
   // an entry's page for the GM's view: the player half's, or the GM half's with its GM layer on (or a GM-only map)
   const halfOf = (e, gm) => (!e || !e.page ? null : e.page.player && !(gm && e.page.gm) ? 'player' : e.page.gm ? 'gm' : null);
+  // an image map with a GM half whose picture can lie over or stand in for the player half's (the Stage card's GM layer)
+  const imageLayer = (e) => Boolean(e && e.player && e.gm && e.pic && e.pic.player && e.pic.gm && !(e.page && (e.page.player || e.page.gm)));
   // a map that may go up on the players' screen: one whose player half shows the players a page (read.js `shown`)
   const showable = (e) => Boolean(e && e.player && e.show && e.shown && e.shown.page);
 
@@ -76,14 +79,19 @@
       frame.title = titleOf(e);
       frame.hidden = false;
       img.hidden = true;
+      view.querySelector('#mapLay').hidden = true;
     } else {
-      const pic = (e.player ? e.pic.player : e.pic.gm) || e.pic.gm;
+      const lay = view.querySelector('#mapLay');
+      const gmOn = cur.gm && imageLayer(e);
+      const pic = gmOn && !e.overlay ? e.pic.gm : (e.player ? e.pic.player : e.pic.gm) || e.pic.gm;
       if (pic) img.setAttribute('src', `/vault/${encodePath(pic)}`);
+      if (gmOn && e.overlay) { lay.setAttribute('src', `/vault/${encodePath(e.pic.gm)}`); lay.hidden = false; } else { lay.hidden = true; lay.removeAttribute('src'); }
       img.alt = titleOf(e);
       img.hidden = false;
       frame.hidden = true;
     }
     draw();
+    if (on) P.probe();
   }
   function enter() {
     if (!view || !cur) return;
@@ -107,25 +115,24 @@
     P.probe();
   }
 
-  // the Map button: the one interactive campaign map, or the only campaign map; else the picker. A campaign map opens
-  // on the GM's own copy (its GM half, when it has one); a Maps group card's Open on the player half
+  // the Map button: the only campaign map; two or more, the picker (the first, interactive ones first, picked). A campaign
+  // map opens on the GM's own copy (its GM half, when it has one); a Maps group card's Open on the player half
   function mapButton() {
     const live = maps.filter((m) => entryOf(m.note));
-    const inter = live.filter((m) => m.interactive);
-    const one = inter.length === 1 ? inter[0] : live.length === 1 ? live[0] : null;
-    if (one) open(one.note, { gm: true });
+    if (live.length === 1) open(live[0].note, { gm: true });
     else pick(!($('#mapPick') && !$('#mapPick').hidden));
   }
   function pick(show) {
     const el = $('#mapPick');
     if (!el) return;
     if (show) {
-      el.innerHTML = maps.map((m) => `<button type="button" class="pill" data-mappick="${P.esc(m.note)}">${P.esc(m.title)}${m.interactive ? '' : ' <span class="mk">picture</span>'}</button>`).join('');
+      el.innerHTML = maps.map((m, i) => `<button type="button" class="pill${i ? '' : ' sel'}" data-mappick="${P.esc(m.note)}"${i ? '' : ' aria-current="true"'}>${P.esc(m.title)}${m.interactive ? '' : ' <span class="mk">picture</span>'}</button>`).join('');
       const b = $('#mMap').getBoundingClientRect();
       el.style.left = `${Math.round(b.left)}px`;
       el.style.top = `${Math.round(b.bottom + 4)}px`;
     }
     el.hidden = !show;
+    if (show) { const first = el.querySelector('[data-mappick]'); if (first) first.focus(); }
   }
 
   async function init() {
@@ -133,8 +140,7 @@
     if (!group || !$('#grid')) return;
     try { maps = (await P.getJson('/api/map')).maps || []; } catch (e) { maps = []; }
     if (!Array.isArray(maps)) maps = [];
-    const inter = maps.filter((m) => m.interactive);
-    label = !maps.length ? null : String((inter.length === 1 ? inter[0] : maps.length === 1 ? maps[0] : { title: 'Map' }).title || 'Map').slice(0, 40);
+    label = !maps.length ? null : String((maps.length === 1 ? maps[0] : { title: 'Map' }).title || 'Map').slice(0, 40);
     if (label) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -161,7 +167,7 @@
     view.className = 'mapview';
     view.id = 'mapView';
     view.hidden = true;
-    view.innerHTML = '<iframe id="mapFrame" title="Map"></iframe><img id="mapImg" class="mapimg" alt="" hidden>';
+    view.innerHTML = '<iframe id="mapFrame" title="Map"></iframe><img id="mapImg" class="mapimg" alt="" hidden><img id="mapLay" class="mapimg maplay" alt="" hidden>';
     ($('#read') || $('#grid')).after(view);
     view.querySelector('#mapFrame').addEventListener('load', hookFrame);
     // the Stage panel's line while a map is up, beside "Live: what the players see"
@@ -368,7 +374,7 @@
     let bar = '';
     if (e) {
       bar = `<span class="mt">${P.esc(titleOf(e))}</span>`;
-      if (e.page && e.page.player && e.page.gm) {
+      if ((e.page && e.page.player && e.page.gm) || imageLayer(e)) {
         bar += `<button type="button" class="pill${cur.gm ? ' on' : ''}" id="mapGm" aria-pressed="${cur.gm}" title="The GM layer (this page only: never the players')">GM layer</button>`;
       }
       if (!e.player) bar += '<span class="mtag">GM only</span>';
@@ -397,6 +403,8 @@
   const css = document.createElement('style');
   css.textContent = `
 .mapview .mapimg { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mapview .maplay { position: absolute; inset: 0; pointer-events: none; }
+.mappick .sel { border-color: var(--lamp); }
 .mapview .mapimg[hidden], .mapview iframe[hidden] { display: none; }
 .mapbar .mt { font-weight: 600; }
 .mapbar .mtag { font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
@@ -414,7 +422,8 @@
       const img = view && view.querySelector('#mapImg');
       return {
         map: view ? { label, on, up: isUp(), note: cur ? cur.note : null, upNote: upNote(),
-          src: frame && !frame.hidden ? frame.getAttribute('src') : null, img: img && !img.hidden ? img.getAttribute('src') : null } : null,
+          src: frame && !frame.hidden ? frame.getAttribute('src') : null, img: img && !img.hidden ? img.getAttribute('src') : null,
+          lay: (() => { const l = view.querySelector('#mapLay'); return l && !l.hidden ? l.getAttribute('src') : null; })() } : null,
       };
     },
   });

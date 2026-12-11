@@ -46,9 +46,13 @@ async function start(withMap) {
     doc('Documents/Star Map (GM).md', 'name: Star Map (GM)\nplayer_version: "[[Star Map]]"\nportrait: star-map-gm.html\n');
   }
   if (withMap && withMap.extra) for (const [rel, fm] of Object.entries(withMap.extra)) doc(rel, fm);
-  if (withMap === 'images') {
+  if (withMap === 'images' || (withMap && withMap.images)) {
     for (const f of ['Documents/Star Map.md', 'Documents/Star Map (GM).md']) fs.rmSync(path.join(vault, f));
     doc('Documents/World Map.md', 'name: World Map\nmap_of: "[[Campaign Overview]]"\nportrait: gate-map.png\n');
+  }
+  // an image campaign map with a GM half: `images: 'swap'` its own copy, `images: 'overlay'` a see-through layer
+  if (withMap && withMap.images) {
+    doc('Documents/World Map (GM).md', `name: World Map (GM)\nplayer_version: "[[World Map]]"\nkeeper_overlay: ${withMap.images === 'overlay'}\nportrait: gate-gm-secret.png\n`);
   }
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   assert.ok(picked.session, picked.error);
@@ -376,4 +380,53 @@ describe('the Map', { skip: browserSkip() }, () => {
       assert.match(await page.evaluate('document.getElementById("mapBar").textContent'), /GM only/);
     });
   });
+
+  it('two campaign maps, one interactive: Map always offers the picker, the interactive one first and picked', async () => {
+    const run = await start({ extra: { 'Documents/World Map.md': 'name: World Map\nmap_of: "[[Campaign Overview]]"\nportrait: gate-map.png\n' } });
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap") && document.querySelector("#mMap").textContent === "Map"');
+      await tap(page, '#mMap');
+      await page.waitFor('!!document.querySelector("#mapPick") && !document.querySelector("#mapPick").hidden');
+      await until(page, '!p.map.on');
+      const names = await page.evaluate('Array.from(document.querySelectorAll("#mapPick [data-mappick]"), (b) => b.dataset.mappick)');
+      assert.deepStrictEqual(names, ['Documents/Star Map.md', 'Documents/World Map.md']);
+      assert.strictEqual(await page.evaluate('document.activeElement && document.activeElement.dataset.mappick'), 'Documents/Star Map.md', 'the interactive one is picked');
+      assert.strictEqual(await page.evaluate('document.querySelector("#mapPick [data-mappick]").getAttribute("aria-current")'), 'true');
+      // Enter opens the picked one; the other is one press away
+      await page.key('Enter');
+      await until(page, 'p.map.on && p.map.note === "Documents/Star Map.md"');
+      await tap(page, '#mMap');
+      await page.waitFor('!document.querySelector("#mapPick").hidden');
+      await tap(page, '#mapPick [data-mappick="Documents/World Map.md"]');
+      await until(page, 'p.map.on && p.map.note === "Documents/World Map.md" && p.map.img === "/vault/_attachments/gate-map.png"');
+    });
+  });
+
+  for (const kind of ['swap', 'overlay']) {
+    it(`an image campaign map with a GM half (${kind}): Map mode's GM layer, as the Stage's, on this page only`, async () => {
+      const run = await start({ images: kind });
+      await withPage({ width: 1449, height: 900 }, async (page) => {
+        await openRunSheet(page, run);
+        await page.waitFor('!!document.querySelector("#mMap") && document.querySelector("#mMap").textContent === "World Map"');
+        await tap(page, '#mMap');
+        // a campaign map opens on the GM's own copy: its GM layer on
+        await until(page, 'p.map.on && p.map.img !== null');
+        await page.waitFor('!!document.getElementById("mapGm") && document.getElementById("mapGm").getAttribute("aria-pressed") === "true"');
+        const on = kind === 'swap'
+          ? { img: '/vault/_attachments/gate-gm-secret.png', lay: null }
+          : { img: '/vault/_attachments/gate-map.png', lay: '/vault/_attachments/gate-gm-secret.png' };
+        await until(page, `p.map.img === ${q(on.img)} && p.map.lay === ${on.lay === null ? 'null' : q(on.lay)}`);
+        await tap(page, '#mapGm');
+        await until(page, 'p.map.img === "/vault/_attachments/gate-map.png" && p.map.lay === null');
+        assert.strictEqual(await page.evaluate('document.getElementById("mapGm").getAttribute("aria-pressed")'), 'false');
+        await tap(page, '#mapGm');
+        await until(page, `p.map.img === ${q(on.img)}`);
+        // never on the players' screen: a picture map has no Show in Map mode, and nothing went up
+        assert.strictEqual(await page.evaluate('!!document.getElementById("mapShow")'), false);
+        const st = (await (await fetch(`${run.base}/api/state`)).json()).state;
+        assert.ok(!st.overlay && st.mapUp === false);
+      });
+    });
+  }
 });
