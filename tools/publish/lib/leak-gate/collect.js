@@ -612,8 +612,9 @@ function collectHidden({ configPath, outputDir = null }) {
   // Every attachment, the hidden folders' too: a Keeper picture's bytes, found wherever a copy of it lands on the site.
   const allImages = scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }));
   // The interactive maps (`.html`) of the vault, hidden folders' too: a GM half's page is a Keeper file, found by its bytes.
-  const mapPages = withPathNamedPages(scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }), undefined, MAP_PAGE), vaultPath,
-    notes.map((n) => ({ frontmatter: n.frontmatter || {}, markdown: n.body || '' })));
+  // A name two files share (one in a hidden folder the build never sees, say) keeps every file: each is a Keeper candidate.
+  const mapPages = withPathNamedPages(scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }), undefined, MAP_PAGE, { keepClashes: true }), vaultPath,
+    notes.map((n) => ({ frontmatter: n.frontmatter || {}, markdown: n.body || '' })), { keepClashes: true });
   // Each published page's note and the pictures its `portrait:` names, by the page's address: what a finding on it says
   // to change.
   const noteOfPage = new Map();

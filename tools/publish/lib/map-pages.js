@@ -33,7 +33,9 @@ function pathNamesOf(note) {
 // and the GM half's `maps/gm/map.html`, or either against a same-named page in the pictures folder) cannot be told apart
 // by any reader: the name is refused for every map, a warning naming both files, so a GM page is never served as a player
 // one. (One rule, fail closed, rather than keying by path through the run sheet, the build, the leak gate and the Keeper set.)
-function withPathNamedPages(table, vaultPath, notes) {
+// `keepClashes` (the leak gate, which holds every file a Keeper name could be): a clashed or broken name keeps every file
+// it points at, as `all` on its entry, instead of being dropped.
+function withPathNamedPages(table, vaultPath, notes, { keepClashes = false } = {}) {
   let root;
   try { root = fs.realpathSync(vaultPath); } catch { return table; }
   const within = (p) => p.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
@@ -61,6 +63,7 @@ function withPathNamedPages(table, vaultPath, notes) {
   const out = Object.assign(Object.create(null), table);
   for (const [name, written] of broken) {
     if (!(name in out) && !claims.has(name)) continue;
+    if (keepClashes) continue;
     delete out[name];
     claims.delete(name);
     console.warn(`map pages: "${written}" opens no file in the vault, so no map shows "${name}": fix the path`);
@@ -68,7 +71,11 @@ function withPathNamedPages(table, vaultPath, notes) {
   for (const [name, files] of claims) {
     const held = name in out ? real(out[name].sourcePath) : null;
     if (held && !files.has(held)) files.set(held, out[name].relPath);
-    if (files.size > 1) {
+    if (files.size > 1 && keepClashes) {
+      const all = [...files].map(([file, rel]) => ({ sourcePath: file, relPath: rel }));
+      for (const e of (out[name] && out[name].all) || []) if (!all.some((x) => real(x.sourcePath) === real(e.sourcePath))) all.push(e);
+      out[name] = { sourcePath: all[0].sourcePath, relPath: all[0].relPath, all };
+    } else if (files.size > 1) {
       delete out[name];
       console.warn(`map pages: "${name}" is two different files (${[...files.values()].join(', ')}), so no map shows it: give each map page its own file name`);
     } else if (!held) {

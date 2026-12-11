@@ -85,6 +85,17 @@ describe('leak gate: Keeper pictures (#996)', () => {
     assert.deepEqual(gate(s).findings.map(pick), [{ ...KEEPER_FINDING, page: 'images/locations/compound-gm.html', text: 'images/locations/compound-gm.html' }]);
   }, interactive()));
 
+  it('a GM page in a hidden folder sharing its name with another page: the gate still finds the GM page\'s bytes', () => within((s) => {
+    const dest = path.join(s.outputDir, 'images', 'stray.html');
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, PAGE('gm'));
+    const found = gate(s).findings.map(pick);
+    assert.ok(found.some((f) => f.code === 'KEEPER_PICTURE' && f.page === 'images/stray.html'), JSON.stringify(found));
+  }, interactive({
+    '_attachments/gm/compound-gm.html': PAGE('gm'),
+    '_attachments/locations/compound-gm.html': PAGE('an old player copy'),
+  }), { player: { hide: { folders: ['_attachments/gm'] } } }));
+
   it('a copy of the Keeper plate that no page links is a finding of the file itself', () => within((s) => {
     const dest = path.join(s.outputDir, 'images', 'locations', 'compound-plan.svg');
     fs.mkdirSync(path.dirname(dest), { recursive: true });

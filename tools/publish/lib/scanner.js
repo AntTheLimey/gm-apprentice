@@ -339,7 +339,8 @@ function buildLinkMap(pages) {
 // `![[plan.html]]` embed ever reads one as a picture.
 const MAP_PAGE = /\.html?$/i;
 
-function scanAttachments(config, deps, kinds) {
+// `keepClashes` (the leak gate): a map page name two files share keeps both, as `all` on its entry, rather than none.
+function scanAttachments(config, deps, kinds, { keepClashes = false } = {}) {
   const rd = readerFrom(deps);
   const { vaultPath, attachmentsDir, excludeDirs } = config;
   const attachmentsPath = path.join(vaultPath, attachmentsDir || entry('vault.attachments').default);
@@ -385,6 +386,8 @@ function scanAttachments(config, deps, kinds) {
         if (key in map && kinds === MAP_PAGE) {
           // a map page is opened by its name: two files with one name cannot be told apart, so neither is any map's
           clashed.add(key);
+          map[key].all = (map[key].all || [{ sourcePath: map[key].sourcePath, relPath: map[key].relPath }]).concat([{ sourcePath: full, relPath }]);
+          continue;
         } else if (key in map) {
           console.warn(
             `scanner: attachment basename collision — "${entry.name}" found at both ` +
@@ -402,7 +405,7 @@ function scanAttachments(config, deps, kinds) {
   walk(attachmentsPath);
   for (const key of clashed) {
     console.warn(`scanner: two map pages are named "${key}", so no map shows either: give each its own file name`);
-    delete map[key];
+    if (!keepClashes) delete map[key];
   }
   return nfcLookupTable(map);
 }
