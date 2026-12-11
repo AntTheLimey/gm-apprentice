@@ -26,7 +26,7 @@
 // `map_of`. An entry is listed only when its note AND its place publish (fail closed).
 const { fieldTarget } = require('./wikilink');
 const { canonicalNfc } = require('./unicode');
-const { playerMapOf, picturesOf, playerPicturesOf, gmNamed, overlayOn, MAP_FILE } = require('./keeper-pictures');
+const { playerMapOf, picturesOf, playerPicturesOf, isKeeperMap, overlayOn, MAP_FILE } = require('./keeper-pictures');
 const { MAP_PAGE } = require('./scanner');
 
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
@@ -45,7 +45,7 @@ function mapsOf(notes, { resolve, publishes, keeper = false, rules = null }) {
   const fault = (code, note, detail = '') => faults.push({ code, note, detail });
   const maps = (notes || []).filter(isMap);
   const fmOf = (n) => n.frontmatter || {};
-  const isGm = (n) => Boolean(fmOf(n).player_version) || overlayOn(fmOf(n).keeper_overlay) || gmNamed(n.rel, fmOf(n));
+  const isGm = (n) => isKeeperMap(fmOf(n), n.rel);
   const versionTarget = (n) => linkOf(fmOf(n).player_version);
   const twinOf = new Map();
   for (const m of maps.filter(isGm)) twinOf.set(m, playerMapOf(m, { versionTarget, resolve, isMap }));

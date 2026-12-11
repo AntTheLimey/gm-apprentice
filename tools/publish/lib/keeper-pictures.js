@@ -77,6 +77,14 @@ const gmNamed = (rel, fm) => GM_SUFFIX.test(String(rel || '').split('/').pop().r
   || (typeof (fm || {}).name === 'string' && GM_SUFFIX.test(fm.name));
 // `keeper_overlay` as a hold reads it: true, or a hand-quoted "true" (a switch word, settings/types.js), so a quoted value fails closed.
 const overlayOn = (v) => readSwitch(v) === true;
+// A GM half or a GM-only map, by its own fields: a `doc_type: map` with a `player_version` (whatever it names),
+// `keeper_overlay` on, or a "(GM)" name. The one rule: maps.js lists it as the GM's, the player site gives it no page
+// (publish-decision.js KEEPER_MAP).
+const isKeeperMap = (fm, rel) => {
+  const f = fm || {};
+  return canonicalNfc(String(f.doc_type == null ? '' : f.doc_type)).trim().toLowerCase() === 'map'
+    && (Boolean(f.player_version) || overlayOn(f.keeper_overlay) || gmNamed(rel, f));
+};
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const IMG_SRC = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
@@ -290,4 +298,4 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   };
 }
 
-module.exports = { keeperPictures, playerPicturesOf, playerMapOf, pictureRefs, picturesOf, PICTURE, MAP_FILE, GM_SUFFIX, gmNamed, overlayOn };
+module.exports = { keeperPictures, playerPicturesOf, isKeeperMap, playerMapOf, pictureRefs, picturesOf, PICTURE, MAP_FILE, GM_SUFFIX, gmNamed, overlayOn };

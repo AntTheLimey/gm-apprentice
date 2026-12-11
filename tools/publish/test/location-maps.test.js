@@ -61,7 +61,7 @@ function site({ gm = false, files = {}, attach = {} } = {}) {
   const pages = fs.readdirSync(docs, { recursive: true }).filter((f) => String(f).endsWith('.html'))
     .map((f) => ({ name: String(f).split(path.sep).join('/'), html: fs.readFileSync(path.join(docs, String(f)), 'utf8') }));
   const files_ = fs.readdirSync(docs, { recursive: true }).map(String);
-  return { pages, warnings, files: files_, page: (name) => (pages.find((p) => p.name === name) || {}).html };
+  return { root, pages, warnings, files: files_, page: (name) => (pages.find((p) => p.name === name) || {}).html };
 }
 
 test('player site: a place page shows the player picture and no GM or overlay picture anywhere', () => {
@@ -206,3 +206,32 @@ for (const [what, fm, body] of [
     assert.ok(!s.files.some((f) => /pier-secret/.test(f)), `${what}: its picture was copied: ${s.files.filter((f) => /pier/.test(f))}`);
   });
 }
+
+// A GM half or a GM-only map is the Keeper's whatever its `publish:` says: the player site gives it no page, search
+// entry, preview or link (a link to it prints as plain words, as to any unpublished note). The GM site keeps its page.
+test('player site: a GM half or GM-only map without publish: false gets no player page', () => {
+  const unflagged = {
+    'Documents/Inn_Plan_GM.md': map('player_version: "[[Inn_Plan]]"\nportrait: inn-gm-secret.png\n', 'Smugglers below.'),
+    'Documents/Harbour_Overlay_GM.md': map('player_version: "[[Harbour_Overlay]]"\nkeeper_overlay: true\nportrait: harbour-layer-secret.png\n'),
+    'Documents/Secret_Map.md': map('name: Hidden Vault\nkeeper_overlay: true\nmap_of: "[[Inn]]"\nportrait: secret-only.png\n'),
+    'Documents/Cellar (GM).md': map('name: Cellar Secrets\nportrait: cellar-gm.png\n'),
+    'Locations/Cellar.md': '---\ntype: location\nparent_location: "[[Inn]]"\n---\n\nSee [[Inn_Plan_GM]] and [[Secret_Map]].\n',
+  };
+  const s = site({ files: unflagged, attach: { 'cellar-gm.png': null } });
+  const names = s.pages.map((p) => p.name);
+  for (const gone of ['documents/inn-plan-gm.html', 'documents/harbour-overlay-gm.html', 'documents/secret-map.html', 'documents/cellar-gm.html']) {
+    assert.ok(!names.includes(gone), `${gone} got a player page: ${names}`);
+  }
+  for (const p of s.pages) assert.ok(!/Smugglers below|Hidden Vault|Cellar Secrets|inn-gm-secret|harbour-layer-secret|secret-only|cellar-gm/.test(p.html), p.name);
+  assert.ok(!s.files.some((f) => /inn-gm-secret|harbour-layer-secret|secret-only|cellar-gm/.test(f)), 'a Keeper picture was copied');
+  const docs = path.dirname(path.join(s.root, 'docs', 'x'));
+  for (const f of ['search-index.json', 'previews.json']) {
+    const text = fs.existsSync(path.join(docs, f)) ? fs.readFileSync(path.join(docs, f), 'utf8') : '';
+    assert.ok(!/inn-plan-gm|harbour-overlay-gm|secret-map|cellar-gm|Hidden Vault|Smugglers/i.test(text), `${f} names a Keeper map`);
+  }
+  const cellar = s.page('locations/cellar.html');
+  assert.match(cellar, /Inn_Plan_GM|Inn Plan GM/);
+  assert.ok(!/href="[^"]*(inn-plan-gm|secret-map)/.test(cellar), 'a link to a Keeper map must print as plain words');
+  const gm = site({ gm: true, files: unflagged, attach: { 'cellar-gm.png': null } });
+  assert.ok(gm.page('documents/inn-plan-gm.html'), 'the GM site keeps the GM half\'s page');
+});
