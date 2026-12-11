@@ -62,6 +62,7 @@ const { refTarget } = require('./wikilink');
 const { playerSafeMarkdown, stubCut, publishMode, publishedFrontmatter } = require('./processor');
 const { entry } = require('./settings/registry');
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
+const { readSwitch } = require('./settings/types');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 // A map named `X (GM)`: pairs nothing (only `player_version` pairs), but its pictures stay the Keeper's, and one with
@@ -70,8 +71,8 @@ const GM_SUFFIX = /\s*\(GM\)\s*$/i;
 // A map is GM-named by its file name or by its `name:` field (the update reads both), so a hold fails closed either way.
 const gmNamed = (rel, fm) => GM_SUFFIX.test(String(rel || '').split('/').pop().replace(/\.md$/i, ''))
   || (typeof (fm || {}).name === 'string' && GM_SUFFIX.test(fm.name));
-// `keeper_overlay` as a hold reads it: true, or a hand-quoted "true" (or yes/on), so a quoted value fails closed.
-const overlayOn = (v) => v === true || (typeof v === 'string' && /^(true|yes|on)$/i.test(v.trim()));
+// `keeper_overlay` as a hold reads it: true, or a hand-quoted "true" (a switch word, settings/types.js), so a quoted value fails closed.
+const overlayOn = (v) => readSwitch(v) === true;
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const IMG_SRC = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
