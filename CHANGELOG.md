@@ -9,7 +9,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
-## [1.14.0] - 2026-12-10
+## [1.14.0] - 2026-12-11
 
 Publish tool 1.72.0.
 
