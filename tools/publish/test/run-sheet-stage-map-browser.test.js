@@ -339,6 +339,34 @@ describe('the Map', { skip: browserSkip() }, () => {
     });
   });
 
+  it('another map put up from elsewhere starts the players\' frame afresh: the last map\'s view is never laid on it', async () => {
+    const run = await start({ extra: { 'Documents/Other Map.md': 'name: Other Map\nmap_of: "[[Campaign Overview]]"\nportrait: other-map.html\n' } });
+    fs.copyFileSync(path.join(run.vault, DIR, 'players-map.html'), path.join(run.vault, '_attachments', 'other-map.html'));
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      await tap(page, '#mMap');
+      await page.waitFor('!!document.querySelector("#mapPick") && !document.querySelector("#mapPick").hidden');
+      await tap(page, '#mapPick [data-mappick="Documents/Star Map.md"]');
+      await until(page, 'p.map.on && p.map.note === "Documents/Star Map.md"');
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === true');
+      const players = await page.newTab(`${run.base}/players?probe=1`);
+      await players.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "players" && f.shown; })()`);
+      await page.click('#mapFrame');
+      await players.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.x === 1; })()`);
+      await players.evaluate('(() => { window.__old = document.querySelector("#mapFrame").contentWindow; return true; })()');
+      // the other map put up by its note (a Stage card's Show), the GM's view still on the first
+      const st = await page.evaluate('fetch("/api/state").then((r) => r.json())');
+      const ok = await page.evaluate(`fetch("/api/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stateId: ${JSON.stringify(st.stateId)}, base: ${st.rev}, actions: [{ id: "t-other", type: "mapUp", up: true, note: "Documents/Other Map.md" }] }) }).then((r) => r.status)`);
+      assert.strictEqual(ok, 200);
+      await players.waitFor(`(() => { const f = document.querySelector("#mapFrame"); return !!f && f.contentWindow !== window.__old && !!f.contentWindow.__map; })()`);
+      await new Promise((r) => setTimeout(r, 1200));
+      const x = await players.evaluate(`(() => { const f = ${frameOf('#mapFrame')}; return f && f.x; })()`);
+      assert.strictEqual(x, 0, 'the first map\'s view was laid on the other');
+    });
+  });
+
   it('no campaign map note: no Map button', async () => {
     const run = await start(false);
     await withPage({ width: 1449, height: 900 }, async (page) => {
