@@ -23,7 +23,7 @@ from migrate_core import (CHOICE, PERSON, WILL, Check, Item, StepFailed,
 from schema_rules import system_id as _system_id
 from schema_rules import TEMPLATE_NAMES, nameless
 from template_compare import compare, summary
-from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ask_publish_tool,
+from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ToolAnswer, ask_publish_tool,
                          publish_list_sets,
                          unparseable_files, wrapup_filename_findings)
 from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnreadable, campaign_overview,
@@ -1616,6 +1616,179 @@ def find_location_root(vault: Path) -> list[Item]:
                  apply)]
 
 
+# --- the run sheet's map setting, turned into a map note ------------------------
+
+# 1.14.0: Map mode opens the map Document whose `map_of` is the Campaign
+# Overview, so `vault.run_sheet.map` (a players' and a GM's HTML file) is
+# retired. Its files become a note pair in the vault's Documents folder, the
+# notes pointing at the files where they are (never copied), and the setting
+# is taken out. A vault with a publish list gets the player half added to it
+# (the setting meant "players see this"); the GM half never.
+RUN_SHEET_MAP = "vault.run_sheet.map"
+RUN_SHEET_MAP_KEYS = ("players", "gm", "label")
+_FILE_NAME_BAD_RE = re.compile(r'[\\/:*?"<>|#^\[\]]')
+
+
+def _written_text(vault: Path, key: str) -> tuple[bool, str | None]:
+    """Whether the file writes the key, and its text (None when blank)."""
+    value, origin = settings_written(vault, f"{RUN_SHEET_MAP}.{key}")
+    if origin != "file":
+        return False, None
+    if not isinstance(value, str) or not value.strip():
+        return True, None
+    return True, value.strip()
+
+
+def _documents_folder(notes: list) -> str:
+    """The folder the vault files its Documents in, with a trailing `/`:
+    where most of its `type: document` notes are, else `Documents/`."""
+    count: dict[str, int] = {}
+    for n in notes:
+        if entity_type(n.fm) == "document":
+            parent = posixpath.dirname(n.rel)
+            count[parent] = count.get(parent, 0) + 1
+    if not count:
+        return "Documents/"
+    best = sorted(count.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
+    return f"{best}/" if best else ""
+
+
+def find_run_sheet_map_setting(vault: Path) -> list[Item]:
+    """1.14.0: `vault.run_sheet.map` written in the vault's settings becomes
+    a player map note `<label>.md` (`portrait` the `players` file, `map_of`
+    the Campaign Overview) and, when `gm` names another file, `<label>
+    (GM).md` (`player_version`, `keeper_overlay: false`, `portrait`, `map_of`)
+    in the folder the vault files Documents in; the setting is then removed
+    once every write (the publish list too) went through. No Campaign
+    Overview, or a note already named so: a Needs-a-person row, nothing
+    written."""
+    name = "run-sheet-map-to-note"
+    try:
+        read = {k: _written_text(vault, k) for k in RUN_SHEET_MAP_KEYS}
+    except SettingsUnavailable as e:
+        return [Item(name, PERSON,
+                     [f"(vault)\tcould not read {RUN_SHEET_MAP}, so the old "
+                      f"run sheet map was not looked at: {e}"])]
+    present = [k for k in RUN_SHEET_MAP_KEYS if read[k][0]]
+    if not present:
+        return []
+    written = {k: read[k][1] for k in RUN_SHEET_MAP_KEYS}
+    players, gm = written["players"], written["gm"]
+    label = _FILE_NAME_BAD_RE.sub(" ", written["label"] or "Map").strip() \
+        or "Map"
+    if gm == players:
+        gm = None
+    halves = [(f"{label}.md", players)] if players else []
+    if players and gm:
+        halves.append((f"{label} (GM).md", gm))
+
+    def unset(done: list[str] | None = None) -> str:
+        try:
+            settings_unset(vault, [f"{RUN_SHEET_MAP}.{k}" for k in present])
+        except SettingsUnavailable as e:
+            made = "; ".join(done or []) or "nothing was changed"
+            raise StepFailed(f"{made}; but {RUN_SHEET_MAP} could not be "
+                             f"removed ({e}): run the update again") from e
+        return f"removed {RUN_SHEET_MAP} (the campaign map is a note now)"
+
+    if not halves:      # a GM file with no players' file never showed
+        return [Item(name, WILL, [f"remove {RUN_SHEET_MAP} (it named no "
+                                  f"players' map, so it showed nothing)"],
+                     lambda _v: [unset()])]
+    notes = _notes(vault)
+    top = campaign_overview((n.rel, n.fm) for n in notes)
+    if top is None:
+        return [Item(name, PERSON,
+                     [f"(vault)\t{RUN_SHEET_MAP} names a map, but the vault "
+                      f"has no Campaign Overview note to hang it from: make "
+                      f"one (type: campaign_overview), then run the update "
+                      f"again"], holds_stamp=True)]
+    overview_note = next(n for n in notes if n.rel == top)
+    overview = _link_for(overview_note, notes)
+
+    def ours(n: _Note, path: str) -> bool:
+        # a note an earlier run of this update wrote: its map_of names the
+        # Overview and its portrait is the setting's file (a run that stopped
+        # before the setting went, so the re-run finishes rather than asks)
+        m = LINK_RE.search(str(n.fm.get("map_of") or ""))
+        return (m is not None and _resolve(m.group(1), notes) == [overview_note]
+                and str(n.fm.get("portrait") or "").strip() == path)
+
+    taken = {n.stem.casefold(): n for n in notes}
+    have: dict[str, str] = {}   # file -> rel of a note an earlier run made
+    for file, path in halves:
+        stem = file.removesuffix(".md")
+        hit = taken.get(stem.casefold())
+        if hit is None:
+            continue
+        if hit.stem == stem and ours(hit, path):
+            have[file] = hit.rel
+            continue
+        return [Item(name, PERSON,
+                     [f"{hit.rel}\t{RUN_SHEET_MAP} names "
+                      f"a map called \"{stem}\", but a note has that "
+                      f"name already: rename one of them, then run the "
+                      f"update again"], holds_stamp=True)]
+    folder = _documents_folder(notes)
+    rels = [have.get(file) or f"{folder}{file}" for file, _p in halves]
+    lines = [f"create {rel} (portrait: {path})"
+             for rel, (file, path) in zip(rels, halves) if file not in have]
+    lines.append(f"remove {RUN_SHEET_MAP} (the campaign map is a note now)")
+
+    def apply(_value: str | None) -> list[str]:
+        player_rel = rels[0]
+        stem = halves[0][0].removesuffix(".md")
+        wanted: dict[str, list[tuple[str, str]]] = {
+            player_rel: [("name", yaml_scalar(stem)),
+                         ("map_of", overview),
+                         ("portrait", yaml_scalar(halves[0][1]))]}
+        if len(halves) == 2:
+            wanted[rels[1]] = [
+                ("name", yaml_scalar(f"{stem} (GM)")),
+                ("player_version", yaml_scalar(f"[[{stem}]]")),
+                ("keeper_overlay", "false"),
+                ("map_of", overview),
+                ("portrait", yaml_scalar(halves[1][1]))]
+        done: list[str] = []
+        # an earlier run's notes are kept as they are
+        wanted = {rel: f for rel, f in wanted.items()
+                  if rel not in have.values()}
+        # each note is written whole in one go, so a failed write leaves
+        # no half-made note for the next run to stumble on
+        for rel, fields in wanted.items():
+            target = vault / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            write_text_atomic(
+                target, "---\ntype: document\ndoc_type: map\n"
+                + "".join(f"{k}: {val}\n" for k, val in fields)
+                + "---\n\n")
+            done.append(f"created {rel} ("
+                        + ", ".join(f"{k}: {val}" for k, val in fields) + ")")
+        listed, list_answer = publish_list_sets(vault)
+        if listed is None and list_answer.why:
+            made = "; ".join(done) or "the map notes were already there"
+            raise StepFailed(
+                f"{made}; but the publish list could not be read "
+                f"({list_answer.why}), so {RUN_SHEET_MAP} was kept: run the "
+                f"update again")
+        if listed is not None and player_rel not in listed.get(
+                "publishing", set()):
+            answer: ToolAnswer = ask_publish_tool(
+                vault, ["manifest", "apply", "--publish", player_rel],
+                site_optional=True)
+            if answer.data is None or answer.why:
+                # the setting stays, so the next run tries the list again
+                made = "; ".join(done) or "the map notes were already there"
+                raise StepFailed(
+                    f"{made}; but {player_rel} could not be put on the "
+                    f"publish list ({answer.why or 'no answer'}), so "
+                    f"{RUN_SHEET_MAP} was kept: run the update again")
+            done.append(f"put {player_rel} on the publish list")
+        done.append(unset(done))
+        return done
+    return [Item(name, WILL, lines, apply)]
+
+
 VAULT_CHECKS: list[Check] = [
     Check("skeleton", None, 3, "the vault skeleton", find_skeleton,
           kind="bookkeeping",
@@ -1666,4 +1839,10 @@ VAULT_CHECKS: list[Check] = [
     Check("location-root", MAPS_RELEASE, 3, "places with no parent",
           find_location_root, kind="bookkeeping",
           plain=("Set parent_location on place notes that had none to your Campaign Overview, so every place hangs from the top of the tree. Places that already had a parent were left alone.")),
+    # A map note only opens in a publish tool that has the new Map mode:
+    # band 4, asks_site.
+    Check("run-sheet-map-to-note", MAPS_RELEASE, 4,
+          "the run sheet's old map setting", find_run_sheet_map_setting,
+          asks_site=True, kind="bookkeeping",
+          plain=("Turned the run sheet's old map setting (vault.run_sheet.map) into a map note in the folder your Documents live in, plus a GM version when the setting had a separate GM file. The notes point at the map files where they already are; none was copied. On a vault with a publish list the players' map note was added to it. The setting was removed.")),
 ]

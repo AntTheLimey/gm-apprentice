@@ -52,7 +52,7 @@
     }
   }
 
-  // The Map over everything (view.map, the GM's Show the players): their copy of it (/players/map) in a frame of its own
+  // An interactive map over everything (view.map, the GM's Show the players): its player half's page (/players/map) in a frame of its own
   // beside the screen, so a redraw of the panels never reloads it; loaded the first time it goes up and kept, hidden, after.
   let mapBox = null;
   function drawMap(v) {
@@ -65,6 +65,19 @@
       document.body.append(mapBox);
       mapBox.querySelector('iframe').addEventListener('load', displayOnly);
     }
+    // another map put up (its key changed): the frame loads it afresh
+    if (mapBox && up && v.mapKey && mapBox.dataset.key && mapBox.dataset.key !== v.mapKey) {
+      const f = mapBox.querySelector('iframe');
+      const fresh = f.cloneNode(false);
+      fresh.addEventListener('load', displayOnly);
+      f.replaceWith(fresh);
+      // the last map's view belongs to its frame: the new map waits for the GM's own view of it
+      goal = null;
+      clearTimeout(mapWait);
+      snap = true;
+      pickSeen = '';
+    }
+    if (mapBox && up && v.mapKey) mapBox.dataset.key = v.mapKey;
     if (mapBox && up && mapBox.hidden) {
       // shown again: a frame that loaded no map (the file was missing the first time: the error page) is made afresh, so
       // the GM fixing the file and pressing Show the players works; a healthy one is kept (a redraw never gets here)

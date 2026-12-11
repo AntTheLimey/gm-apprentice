@@ -4,7 +4,8 @@ const { hasSheetStructure } = require('./templates/sheet-parse');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { MAP_PAGE, insideAttachments, scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
+const { withPathNamedPages } = require('./map-pages');
+const { MAP_PAGE, insideVault, scanVaultReport, warnScanReport, buildLinkMap, scanAttachments, scanAllNotes, pcLiveKey, STORY_SUFFIX, slugify, folderMapEntry } = require('./scanner');
 const { optimizeImages, resolveImageConfig, imageCacheDir, ignoreCacheInGit, detectEncoder, CACHE_FOLDER } = require('./image-optimize');
 const { indexTextPath, writeIndexText } = require('./leak-gate/index-text');
 const { readStoryAddresses, writeStoryAddresses, movedSessions, sharedSessionNames } = require('./story-addresses');
@@ -16,7 +17,7 @@ const { generateNav, pcTemplate, npcTemplate, creatureTemplate, locationTemplate
 const { noticeText } = require('./notice');
 const { parseNote } = require('./frontmatter');
 const { mapsOf, MAP_FAULT_WORDS } = require('./maps');
-const { placeTree } = require('./place-tree');
+const { placeTree, parentByField } = require('./place-tree');
 const { shownFiles } = require('./templates/place-zones');
 const { gazetteerTemplate, GAZETTEER_ADDRESS } = require('./templates/gazetteer');
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
@@ -25,7 +26,7 @@ const { getsNoPage, decideNoPage, noPageFor, listedOnly } = require('./previews'
 const { runSteps } = require('./settings/steps');
 const { startNoteAudit, summaryLines, pageText, mainOf, MARK_RE } = require('./note-faults');
 const { ignoringMark } = require('./heading-key');
-const { linkText, parseWikilink, refTarget, fieldTarget } = require('./wikilink');
+const { linkText, parseWikilink, refTarget } = require('./wikilink');
 const { nameIn, fileLabel } = require('./settings');
 const { resolveConfig, loadPublishConfig, assertNoStops, vaultRelPath, scanConfigFor, loadVaultConfig, siteOff, outputFolderOf } = require('./config');
 const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
@@ -1503,8 +1504,9 @@ function buildSite(options) {
   // Scanned here, not later, because the keep-list stability check below reads it.
   const imageMap = scanAttachments(scanConfig);
   // The interactive maps (`.html`) of the same attachments: copied beside the pictures, only those a map's entry shows.
-  // A page whose real file is outside the attachments folder (a link out of it) is none of the vault's: never copied.
-  const mapPages = insideAttachments(scanAttachments(scanConfig, undefined, MAP_PAGE), scanConfig);
+  // A page whose real file is outside the vault (a link out of it) is none of the vault's: never copied. One elsewhere in
+  // the vault (a link to it, its builder rewriting it in place) is the vault's; only a page a map's entry shows is copied.
+  let mapPages = insideVault(scanAttachments(scanConfig, undefined, MAP_PAGE), scanConfig);
   const usedMapPages = new Set();
   // Each attachment's place under the attachments folder, as scanned: the image encoder later renames a picture it
   // encodes. A banner written with a folder must lead here (#362).
@@ -1821,6 +1823,8 @@ function buildSite(options) {
   let placeParentOf = () => null;
   {
     const mapNotes = (allNotes || []).map((n) => ({ rel: canonicalNfc(n.vaultPath + '.md'), frontmatter: n.frontmatter || {}, markdown: n.body || '', title: n.title }));
+    // A page a map note names by a vault path (its portrait or embed written with a folder) joins the table under its file name.
+    mapPages = withPathNamedPages(mapPages, scanConfig.vaultPath, mapNotes);
     const byRel = new Map(mapNotes.map((n) => [n.rel, n]));
     const { resolve: resolvePath } = noteResolver(mapNotes.filter((n) => !isLeftOut(n.rel)).map((n) => ({ path: n.rel, stem: n.title, fm: n.frontmatter })));
     const shownRels = new Set(pages.map((p) => canonicalNfc(vaultRelPathOf(p))));
@@ -1872,10 +1876,7 @@ function buildSite(options) {
     };
     // A place's parent: the note its `parent_location` names, by the run sheet's link table (file name, path, aliases).
     // The one parent rule: the Gazetteer, the Locations index, "Places Within" and the Overview's page all read it.
-    const parentNote = (n) => {
-      const t = fieldTarget(fieldsOf(n).parent_location).trim();
-      return (t && byRel.get(resolvePath(t))) || null;
-    };
+    const parentNote = parentByField({ fieldsOf, resolve: (t) => byRel.get(resolvePath(t)) || null });
     // The Gazetteer: the place tree from the campaign down (place-tree.js), each node's maps, pruned to places that
     // list a map or have one below. A place hangs from its nearest published ancestor, so an unpublished place's name
     // is on no node. The campaign links to the landing page, or on the GM site to its Overview's own page.

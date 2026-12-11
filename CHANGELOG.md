@@ -19,10 +19,14 @@ Publish tool 1.72.0.
 - A place's page shows its maps; the Overview shows the world map and the top places. A map is titled by its `name:`, and a map that names no place is a build warning.
 - Maps open full screen with pan and zoom; the GM site can lay the GM layer on, and an interactive (`.html`) map opens in a sandboxed frame.
 - A Gazetteer page lists every map by place, from the campaign down, at `gazetteer/index.html`; its name is a setting (`player_site.gazetteer.name`). The build stops if a page of yours is already at that address.
+- The run sheet's Stage has a Maps group for the scene's place, with the GM layer on the GM's view; Show sends the players only the player map.
 
 ### Changed
 
+- The run sheet's Map button opens the campaign map note (a map whose `map_of` is the Campaign Overview); maps can be shown to the players from the Stage.
 - The update pairs each GM map with its player map (`map-player-version`), fills in the place a map shows where it can tell (`map-of`), and hangs every top-level place from the Campaign Overview (`location-root`).
+- Your run sheet map keeps working: the update makes it a campaign map note (`run-sheet-map-to-note`).
+- An interactive map can stay where its builder keeps it: name its page by its path in the vault.
 - Maps pair only through `player_version`, no longer by a "(GM)" name. A build stops on a vault not yet updated that
   has a "(GM)" map: run the update.
 

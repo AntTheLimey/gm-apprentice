@@ -23,6 +23,8 @@ import template_history as th  # noqa: E402
 from migrate import FLOOR  # noqa: E402
 from vaultlib import extract_frontmatter, parse_version  # noqa: E402
 from layouts import write_config  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from migrate_helpers import NEEDS_NODE  # noqa: E402
 
 SHARED = SCRIPTS.parent
 
@@ -1318,6 +1320,232 @@ class LocationRootTests(MapsRunMixin, unittest.TestCase):
         note(v, "Port.md", "type: location\n")
         mv.find_location_root(v)[0].apply(None)
         self.assertEqual(mv.find_location_root(v), [])
+
+
+@NEEDS_NODE
+class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
+    """`run-sheet-map-to-note`: the old `vault.run_sheet.map` setting becomes
+    a campaign map note (pair) in Documents."""
+
+    def map_vault(self, lines, overview=True, site=False):
+        vault = Path(tempfile.mkdtemp(prefix="mig-rsmap-")) / "Vault"
+        self.addCleanup(shutil.rmtree, vault.parent, ignore_errors=True)
+        (vault / "_meta").mkdir(parents=True)
+        (vault / "_meta" / "vault-config.yaml").write_text(
+            "version: 1\nvault:\n  system: coc-7e\n  run_sheet:\n"
+            "    row_damage_box: true\n    map:\n"
+            + "".join(f"      {line}\n" for line in lines), encoding="utf-8")
+        if overview:
+            note(vault, "Campaign Overview.md", "type: campaign_overview\n")
+        if site:
+            folder = vault.parent / "site"
+            folder.mkdir()
+            (folder / "vault.config.json").write_text("{}", encoding="utf-8")
+            with (vault / "_meta" / "vault-config.yaml").open("a") as f:
+                f.write(f"player_site:\n  publish: true\n  folder: {folder}\n")
+        return vault
+
+    def written(self, vault, key):
+        from vaultlib import settings_written
+        return settings_written(vault, f"vault.run_sheet.map.{key}")
+
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS
+                     if c.name == "run-sheet-map-to-note")
+        self.assertEqual((check.release, check.band, check.kind,
+                          check.asks_site),
+                         ("1.14.0", 4, "bookkeeping", True))
+        self.assertTrue(check.plain)
+
+    def test_setting_becomes_two_notes_and_is_removed(self):
+        v = self.map_vault(["players: _meta/tooling/x/p.html",
+                            "gm: _meta/tooling/x/g.html",
+                            "label: Star Map"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual((item.id, item.group), ("run-sheet-map-to-note", WILL))
+        item.apply(None)
+        self.assertEqual(read(v, "Documents/Star Map.md"),
+                         '---\ntype: document\ndoc_type: map\n'
+                         'name: "Star Map"\nmap_of: "[[Campaign Overview]]"\n'
+                         'portrait: "_meta/tooling/x/p.html"\n---\n\n')
+        self.assertEqual(read(v, "Documents/Star Map (GM).md"),
+                         '---\ntype: document\ndoc_type: map\n'
+                         'name: "Star Map (GM)"\n'
+                         'player_version: "[[Star Map]]"\n'
+                         'keeper_overlay: false\n'
+                         'map_of: "[[Campaign Overview]]"\n'
+                         'portrait: "_meta/tooling/x/g.html"\n---\n\n')
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+        self.assertEqual(self.written(v, "label"), (None, "default"))
+        self.assertIn("row_damage_box",
+                      (v / "_meta" / "vault-config.yaml").read_text("utf-8"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_players_only_makes_one_note_named_map(self):
+        v = self.map_vault(["players: maps/p.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertEqual(sorted(p.name for p in (v / "Documents").iterdir()),
+                         ["Map.md"])
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+
+    def test_gm_path_same_as_players_makes_one_note(self):
+        v = self.map_vault(["players: maps/p.html", "gm: maps/p.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertEqual(sorted(p.name for p in (v / "Documents").iterdir()),
+                         ["Map.md"])
+        self.assertNotIn("player_version", read(v, "Documents/Map.md"))
+
+    def test_name_clash_needs_a_person(self):
+        v = self.map_vault(["players: maps/p.html", "label: Star Map"])
+        note(v, "Elsewhere/Star Map.md", "type: document\n")
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual((item.id, item.group), ("run-sheet-map-to-note", PERSON))
+        self.assertIsNone(item.apply)
+        self.assertTrue(item.holds_stamp)
+        self.assertFalse((v / "Documents" / "Star Map.md").exists())
+        self.assertEqual(self.written(v, "players")[1], "file")
+
+    def test_no_overview_needs_a_person_and_holds_the_stamp(self):
+        v = self.map_vault(["players: maps/p.html"], overview=False)
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(item.group, PERSON)
+        self.assertTrue(item.holds_stamp)
+        self.assertFalse((v / "Documents").exists())
+        self.assertEqual(self.written(v, "players")[1], "file")
+
+    def test_no_setting_no_items(self):
+        v = self.map_vault(["players: maps/p.html"])
+        (v / "_meta" / "vault-config.yaml").write_text(
+            "version: 1\nvault:\n  system: coc-7e\n", encoding="utf-8")
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_label_is_made_safe_for_a_file_name(self):
+        v = self.map_vault(["players: maps/p.html", "label: 'A/B: Map'"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertTrue((v / "Documents" / "A B  Map.md").is_file())
+
+    def test_publish_list_gets_the_player_half_only(self):
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"],
+                           site=True)
+        (v / "_meta" / "publish-list.yaml").write_text(
+            "publishing: []\nexcluded: []\nneeds_decision: []\n",
+            encoding="utf-8")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        listing = read(v, "_meta/publish-list.yaml")
+        self.assertIn("Documents/Map.md", listing)
+        self.assertNotIn("Map (GM)", listing)
+
+    def test_no_publish_list_writes_none(self):
+        v = self.map_vault(["players: maps/p.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertFalse((v / "_meta" / "publish-list.yaml").exists())
+
+    def test_unset_failure_tells_the_truth_and_a_rerun_finishes(self):
+        from vaultlib import SettingsUnavailable
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html",
+                            "label: Star Map"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "settings_unset",
+                               side_effect=SettingsUnavailable("locked")):
+            with self.assertRaises(mv.StepFailed) as caught:
+                item.apply(None)
+        self.assertNotIn("nothing was changed", str(caught.exception))
+        self.assertIn("run the update again", str(caught.exception))
+        self.assertTrue((v / "Documents" / "Star Map.md").is_file())
+        before = read(v, "Documents/Star Map.md")
+        # the re-run knows its own notes: no rename asked, only the setting goes
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+        self.assertFalse(again.holds_stamp)
+        again.apply(None)
+        self.assertEqual(read(v, "Documents/Star Map.md"), before)
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_a_same_named_note_of_another_map_still_needs_a_person(self):
+        v = self.map_vault(["players: maps/p.html", "label: Star Map"])
+        note(v, "Documents/Star Map.md", "type: document\ndoc_type: map\n"
+             "map_of: \"[[Campaign Overview]]\"\nportrait: other.html\n")
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(item.group, PERSON)
+
+    def test_failed_publish_list_keeps_the_setting(self):
+        v = self.map_vault(["players: maps/p.html"], site=True)
+        (v / "_meta" / "publish-list.yaml").write_text(
+            "publishing: []\nexcluded: []\nneeds_decision: []\n",
+            encoding="utf-8")
+        real = mv.ask_publish_tool
+        seen = []
+
+        def failing(vault, args, **kw):
+            if args[:2] == ["manifest", "apply"]:
+                seen.append(kw)
+                return mv.ToolAnswer(why="tool broke")
+            return real(vault, args, **kw)
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "ask_publish_tool", side_effect=failing):
+            with self.assertRaises(mv.StepFailed) as caught:
+                item.apply(None)
+        self.assertEqual(seen, [{"site_optional": True}])
+        self.assertIn("run the update again", str(caught.exception))
+        self.assertEqual(self.written(v, "players")[1], "file")
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+        again.apply(None)
+        self.assertIn("Documents/Map.md", read(v, "_meta/publish-list.yaml"))
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+
+    def test_blank_written_keys_are_removed_too(self):
+        v = self.map_vault(["players: maps/p.html", 'gm: ""'])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertEqual(self.written(v, "gm"), (None, "default"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_all_blank_setting_is_removed(self):
+        v = self.map_vault(['players: ""', 'label: ""'])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        item.apply(None)
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+        self.assertEqual(self.written(v, "label"), (None, "default"))
+
+    def test_unreadable_publish_list_keeps_the_setting(self):
+        v = self.map_vault(["players: maps/p.html"], site=True)
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "publish_list_sets",
+                               return_value=(None, mv.ToolAnswer(why="timed out"))):
+            with self.assertRaises(mv.StepFailed) as caught:
+                item.apply(None)
+        self.assertIn("run the update again", str(caught.exception))
+        self.assertEqual(self.written(v, "players")[1], "file")
+
+    def test_a_failed_note_write_leaves_no_skeleton(self):
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        real = mv.write_text_atomic
+        calls = []
+
+        def second_fails(path, text, *a, **kw):
+            calls.append(path)
+            if len(calls) == 2:
+                raise OSError("disk full")
+            return real(path, text, *a, **kw)
+        with mock.patch.object(mv, "write_text_atomic", side_effect=second_fails):
+            with self.assertRaises(OSError):
+                item.apply(None)
+        self.assertIn("portrait:", read(v, "Documents/Map.md"))
+        self.assertFalse((v / "Documents" / "Map (GM).md").exists())
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+
+    def test_notes_go_where_the_vault_files_its_documents(self):
+        v = self.map_vault(["players: maps/p.html"])
+        note(v, "Papers/Letter.md", "type: document\n")
+        note(v, "Papers/Deed.md", "type: document\n")
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertTrue(any("Papers/Map.md" in line for line in item.lines))
+        item.apply(None)
+        self.assertTrue((v / "Papers" / "Map.md").is_file())
+        self.assertFalse((v / "Documents").exists())
 
 
 if __name__ == "__main__":

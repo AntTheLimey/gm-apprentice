@@ -55,7 +55,7 @@ const SHOW = require('./web/show');
 const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
 const { readSettings } = require('../settings/read');
-const { readMapSetting, mapFileOf, cleanView, namesWhole, CSP_MAP } = require('./map-file');
+const { mapFileOf, cleanView, namesWhole, CSP_MAP } = require('./map-file');
 const { siteFileNamedBy, siteToolOlderThan } = require('../settings/site-tool');
 const { SITE_TOOL_FROM } = require('./side-colours');
 const os = require('node:os');
@@ -167,7 +167,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   const playersClients = new Set();
   const players = { view: null, json: null, pics: new Map(), before: new Map(), truths: new Map() };
   // the Map's sync (takeMapView): the GM's map's last view sent, and the players' copy's text it is checked against
-  const mapSync = { view: null, json: null, file: null, mtime: 0, text: '' };
+  const mapSync = { note: null, view: null, json: null, file: null, mtime: 0, text: '' };
   const notices = [];
   let lastModel = null;
   let lastIndex = null;
@@ -212,7 +212,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     let view;
     try {
       const model = lastModel || loadModel().model;
-      view = buildPlayers(model, store.get().state, { ...guardsOf(model), picId, map: Boolean(mapNow()) });
+      const shown = shownMap();
+      view = buildPlayers(model, store.get().state, { ...guardsOf(model), picId, map: shown ? shown.key : false });
     } catch (err) {
       const error = String((err && err.message) || err).split('\n')[0];
       if (status.players !== 'failing' || status.playersError !== error) {
@@ -230,7 +231,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
       broadcast('players-ok', {});
     }
     // the map taken down: its last view is forgotten, so the next Show the players sends the GM's view afresh
-    if (store.get().state.mapUp !== true) mapSync.json = null;
+    // (and so is one of another map: the GM put a different map up)
+    const upNote = store.get().state.mapUp === true ? store.get().state.mapNote : null;
+    if (upNote !== mapSync.note) Object.assign(mapSync, { note: upNote, json: null, view: null });
     const text = JSON.stringify(view);
     // the Unmask allowances belong to this build, kept or not: masked again with the same words and picture on screen, the
     // old allowance must not stay live (#1016)
@@ -665,8 +668,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   }
 
   // What the players' view draws over the panels, for the grace clocks (show.js visibleNotes): the overlay only when
-  // players.js draws it (a withheld person with Unmask off is refused, and draws nothing), the Map only when the vault
-  // has one set. Judged on the state the action just made. Anything that fails leaves the default (drawn): the panels'
+  // players.js draws it (a withheld person with Unmask off is refused, and draws nothing), the Map only when its map may
+  // go up. Judged on the state the action just made. Anything that fails leaves the default (drawn): the panels'
   // clocks wait, the safe side.
   function coversNow(s) {
     const out = {};
@@ -676,7 +679,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         out.overlay = backdropJudge(model, s, guardsOf(model))(null, { overlay: s.overlay }) === 'itself';
       }
     } catch { /* drawn, by default */ }
-    try { if (s && s.mapUp === true) out.map = Boolean(mapNow()); } catch { /* drawn, by default */ }
+    try { if (s && s.mapUp === true) out.map = Boolean(shownMap(s)); } catch { /* drawn, by default */ }
     return out;
   }
   const reduceHere = (s, a, at, received) => reduce(s, a, at, received, { cover: coversNow });
@@ -835,10 +838,36 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     res.end(data);
   }
   const vaultFiles = serve.handler(vaultRoot, { notFound: NO_PAGE });
-  // The Map (vault.run_sheet.map, map-file.js), read each time it is asked for, so a setting added mid-session works on
-  // a reload. `which`: 'gm' (the GM page's Map mode: the GM's copy, else the players') or 'players' (only ever theirs).
-  function mapNow() {
-    try { return readMapSetting(readSettings({ vaultPath: vaultRoot, deps: vaultDeps }).values || {}); } catch { return null; }
+  // The interactive maps the GM's page lists (map-file.js serves them): the Stage's Maps group and the campaign maps (the
+  // maps whose `map_of` is the Campaign Overview: Map mode), from the model, so a map note added mid-session is there on
+  // a reload. Never a path a request names: a map is asked for by its note.
+  function mapEntries(model = lastModel || loadModel().model) {
+    const out = [];
+    for (const g of Object.values((model && model.mapGroups) || {})) out.push(...[].concat(g.place, g.plan, g.up));
+    out.push(...((model && model.campaignMaps) || []));
+    return out.filter((e) => e && typeof e.note === 'string');
+  }
+  const entryOf = (note) => (typeof note === 'string' ? mapEntries().find((e) => e.note === note) || null : null);
+  // The map up on the players' screen (Show the players: the state's mapNote), as { note, key, players, gm }: its player
+  // half's page and its GM half's (only to refuse it), or null. Only a map with a player half the players may be shown
+  // (the Maps group's `show`, as a picture's ⤢ has it) and a player page that is not the GM's own file: a GM-only map, a
+  // GM half, or a page the vault has lost is never up.
+  function shownMap(st = store.get().state) {
+    try {
+      if (!st || st.mapUp !== true) return null;
+      const e = entryOf(st.mapNote);
+      if (!e || !e.player || !e.show || !e.shown || !e.shown.page) return null;
+      const real = mapFileOf(vaultRoot, e.shown.page, fs);
+      if (!real) return null;
+      // never any map's GM page (its own, or another map's GM half or GM-only map), by another name or a link: every GM
+      // page any map note names (read.js gmMapPages, whatever the Stage lists), and every listed entry's GM page
+      const model = lastModel || loadModel().model;
+      const gmPages = [...((model && model.gmMapPages) || [])];
+      for (const x of mapEntries()) gmPages.push(x.page && x.page.gm, !x.player && x.page ? x.page.player : null);
+      if (gmPages.filter(Boolean).some((g) => mapFileOf(vaultRoot, g, fs) === real)) return null;
+      const key = crypto.createHash('sha256').update(`${serverId}\nmap\n${e.note}\n${e.shown.page}`).digest('hex').slice(0, 12);
+      return { note: e.note, key, players: e.shown.page, gm: (e.page && e.page.gm) || null };
+    } catch { return null; }
   }
   // The GM's map's view while the players' map is up (stage-map.js sends it as it moves): kept in memory, never in the
   // state or the log, and sent to the players' stream as `map`. A view inside a system the players' copy never names (one
@@ -846,7 +875,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   function playersNames(m, name) {
     const real = m ? mapFileOf(vaultRoot, m.players, fs) : null;
     if (!real) return false;
-    // the players' copy set to the GM's own file: nothing is the players' to see, so nothing syncs (review r4)
+    // the player page the GM's own file: nothing is the players' to see, so nothing syncs (review r4)
     if (m.gm && mapFileOf(vaultRoot, m.gm, fs) === real) return false;
     const mtime = fs.statSync(real).mtimeMs;
     if (mapSync.file !== real || mapSync.mtime !== mtime) Object.assign(mapSync, { file: real, mtime, text: fs.readFileSync(real, 'utf8') });
@@ -865,7 +894,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // it no longer passes is dropped, so a screen that joins is never sent a system or place the file has lost
   function replayView() {
     if (!mapSync.json || store.get().state.mapUp !== true) return null;
-    const m = mapNow();
+    const m = shownMap();
     let ok = false;
     try { ok = Boolean(m) && viewPasses(m, mapSync.view); } catch { ok = false; }
     // a view the players' copy no longer passes is not sent, but kept: the file put back, the next screen gets it again
@@ -874,8 +903,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     return mapSync.json;
   }
   function takeMapView(v) {
-    const m = mapNow();
-    if (!m || store.get().state.mapUp !== true) return false;
+    const m = shownMap();
+    if (!m) return false;
     const view = cleanView(v);
     if (!viewPasses(m, view)) return false;
     const text = JSON.stringify(view);
@@ -885,28 +914,17 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     for (const r of playersClients) r.write(`event: map\ndata: ${text}\n\n`);
     return true;
   }
-  function sendMap(res, which) {
-    const m = mapNow();
-    // the players' copy only while the GM has it up (Show the players): a player at the door can't open it before then
-    if (which === 'players' && store.get().state.mapUp !== true) {
-      plain(res, 404, 'Not found');
-      return;
-    }
-    const rel = m ? (which === 'gm' ? m.gm || m.players : m.players) : null;
-    let real = rel ? mapFileOf(vaultRoot, rel, fs) : null;
-    // the players' copy set to the very file the GM's is (by another name or a link): a misconfig never serves the GM's
-    if (real && which === 'players' && m.gm && mapFileOf(vaultRoot, m.gm, fs) === real) {
-      log(`run sheet: the players' map ${rel} is the GM's map file; it was not served to the players.`);
-      real = null;
-      plain(res, 404, 'Not found');
-      return;
-    }
-    if (!real) {
+  // An interactive map's page: `rel` (a page the model lists, never a path the request names) as an .html file inside the
+  // vault, with the map's own CSP; anything else, or a file gone between the check and the read, is not found.
+  function sendPage(res, rel) {
+    const real = rel ? mapFileOf(vaultRoot, rel, fs) : null;
+    let data = null;
+    try { data = real ? fs.readFileSync(real) : null; } catch { data = null; }
+    if (!data) {
       if (rel) log(`run sheet: the map ${rel} was not served (not an .html file inside the vault).`);
       plain(res, 404, 'Not found');
       return;
     }
-    const data = fs.readFileSync(real);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length, 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP_MAP });
     res.end(data);
   }
@@ -1052,8 +1070,16 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         json(res, 200, { weapons: got.weapons, levels, ...(got.why ? { why: got.why } : {}) });
       },
     },
-    // the Map: whether there is one, its button's name and whether the GM has a copy of his own (never a path)
-    { method: 'GET', path: '/api/map', handle: (req, res) => { const m = mapNow(); json(res, 200, { map: m ? { label: m.label, gm: Boolean(m.gm) } : null }); } },
+    // the campaign maps (Map mode's button and picker), interactive first: each by its note, never a page's path
+    {
+      method: 'GET',
+      path: '/api/map',
+      handle: (req, res) => {
+        const model = lastModel || loadModel().model;
+        const maps = ((model && model.campaignMaps) || []).map((e) => ({ note: e.note, title: e.title, interactive: Boolean(e.interactive) }));
+        json(res, 200, { maps });
+      },
+    },
     // a map's "Open note" link (obsidian://open?...&file=Locations/X, a vault path without .md): the note it names, as the
     // GM page's notes are keyed ({ path }), or 404 when the vault has no such note (GM only: outside /api/players/)
     {
@@ -1071,8 +1097,18 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         else json(res, 404, { error: 'no such note' });
       },
     },
-    // the GM page's Map mode: outside /players/, so the players' door never passes it
-    { method: 'GET', path: '/map/gm', handle: (req, res) => sendMap(res, 'gm') },
+    // an interactive map, opened on the GM page (Map mode: a campaign map, or one from the Stage's Maps group), GM only
+    // (outside /players/): by its map note and half, never a path the request names; only a page the model lists for that
+    // half of that note
+    {
+      method: 'GET',
+      path: '/map/page',
+      handle: (req, res, u) => {
+        const e = entryOf(u.query.get('note'));
+        const half = u.query.get('half') === 'gm' ? 'gm' : 'player';
+        sendPage(res, e && e.page ? e.page[half] || null : null);
+      },
+    },
     // the GM's map's view, for the players' map to follow while it is up (GM only: outside /api/players/)
     { method: 'POST', path: '/api/map/view', handle: (req, res) => withJson(req, res, (msg) => json(res, 200, { sent: takeMapView(msg && msg.view) })) },
     { method: 'GET', path: '/api/hello', handle: (req, res) => json(res, 200, { app: 'run-sheet', session: label, serverId, pid: process.pid }) },
@@ -1360,8 +1396,9 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     // --- the players' half: their page, their view, their stream, their pictures. Nothing else. ---
     { method: 'GET', path: '/players', handle: (req, res) => playersFiles({ method: 'GET', url: '/players.html' }, res) },
     // listed before `/players/`, which would take it otherwise
-    // the players' copy of the Map, and nothing else: the one path the vault names, never one the request names
-    { method: 'GET', path: '/players/map', handle: (req, res) => sendMap(res, 'players') },
+    // the player half's page of the map the GM has up (Show the players), and nothing else: never a GM page, never a path
+    // the request names; nothing while no map is up
+    { method: 'GET', path: '/players/map', handle: (req, res) => { const m = shownMap(); if (m) sendPage(res, m.players); else plain(res, 404, 'Not found'); } },
     { method: 'GET', prefix: '/players/pic/', handle: (req, res, u) => playersPicture(res, u.raw.slice('/players/pic/'.length)) },
     { method: 'GET', prefix: '/players/', handle: (req, res, u) => playersFiles({ method: 'GET', url: u.raw.slice('/players'.length) }, res) },
     {

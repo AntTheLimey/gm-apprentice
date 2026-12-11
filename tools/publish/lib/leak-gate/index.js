@@ -190,7 +190,8 @@ function keeperPictureFindings({ outputDir, hidden, files, images }) {
   };
   for (const name of keeper.pictures) {
     const entry = hidden.playerImages[name] || (hidden.mapPages || {})[name];
-    if (entry) both(entry.relPath, name);
+    // a clashed map page name: every file it could be
+    if (entry) for (const e of entry.all || [entry]) both(e.relPath, name);
   }
   const ci = hidden.campaignImage;
   if (ci && !EXTERNAL.test(String(ci)) && keeper.has(String(ci))) both(path.posix.basename(String(ci).replace(/\\/g, '/')), path.posix.basename(String(ci).replace(/\\/g, '/')));
@@ -199,11 +200,13 @@ function keeperPictureFindings({ outputDir, hidden, files, images }) {
   for (const name of keeper.pictures) {
     const entry = hidden.allImages[name] || (hidden.mapPages || {})[name] || hidden.playerImages[name];
     if (!entry) continue;
-    let size;
-    try { size = fs.statSync(entry.sourcePath).size; } catch (e) { continue; }
-    if (!size) continue;
-    if (!bySize.has(size)) bySize.set(size, []);
-    bySize.get(size).push({ name, source: entry.sourcePath, hash: null });
+    for (const e of entry.all || [entry]) {
+      let size;
+      try { size = fs.statSync(e.sourcePath).size; } catch (err) { continue; }
+      if (!size) continue;
+      if (!bySize.has(size)) bySize.set(size, []);
+      bySize.get(size).push({ name, source: e.sourcePath, hash: null });
+    }
   }
   const sha = (file) => crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
   if (bySize.size) {

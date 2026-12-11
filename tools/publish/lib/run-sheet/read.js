@@ -25,7 +25,7 @@ const { foesFor } = require('./foes');
 const { systemFor } = require('./systems');
 const { readTableLog, VITALS } = require('./table-log');
 const { orderedSessions } = require('../story-spine');
-const { displayTitleOf, mapFolder, matchExcludedDir, buildLinkMap } = require('../scanner');
+const { displayTitleOf, mapFolder, matchExcludedDir, buildLinkMap, MAP_PAGE } = require('../scanner');
 const { secretNamesOf, publicWordsOf, findSecretNames } = require('../note-faults');
 const { loadPublishConfig } = require('../config');
 const { unmaskedPlayAsOf } = require('./people-from-notes');
@@ -37,7 +37,9 @@ const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gm
 const { canonicalNfc } = require('../unicode');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
-const { playerMapOf, GM_SUFFIX, gmNamed, overlayOn } = require('../keeper-pictures');
+const { pathNamesOf } = require('../map-pages');
+const { mapFileOf } = require('./map-file');
+const { playerMapOf, GM_SUFFIX, gmNamed, overlayOn, picturesOf, playerPicturesOf, MAP_FILE } = require('../keeper-pictures');
 const { tableLogOf, isPlayed } = require('./sessions');
 const { readCast, readGroups } = require('./cast');
 const { readCompanions } = require('./companions');
@@ -48,6 +50,9 @@ const { pcKeepList, storyMomentsOn } = require('../pc-prose');
 const { overviewView, houseRulesOf } = require('../shared-threads');
 const { SIDES_SET } = require('./record');
 const { isSide } = require('./web/fight-math');
+const { mapsOf } = require('../maps');
+const { mapGroup } = require('./map-group');
+const { parentByField } = require('../place-tree');
 
 const toPosix = (p) => p.split(path.sep).join('/');
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
@@ -640,12 +645,114 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const named = Boolean(own);
     return [m, { path: m, name: gmOwn || stemOf(m), named, playerName: own, type: low(mfm.type), docType: 'map', withheld: isWithheld(mfm), portrait: portraitOf(m) }];
   }));
+  // The Stage's Maps group (maps, 1.14.0): for each place, its own maps, the Plan's, then the nearest ancestor's
+  // (map-group.js), by mapsOf's halves (keeper: the GM's view holds GM halves and GM-only maps). Every map is listed to
+  // the GM whatever it publishes; `show` is the player half only, and only when it is a showable map: a GM half is
+  // never offered (the players' view still decides each Show, players.js overlayOf).
+  Object.assign(model, readMapGroups());
   // End of night (spec 5.7): the system's end-of-session step, and on a CoC campaign the House Rules' Luck line, read
   // from the Overview's player-safe published view (the House Rules page's own text), since a reminder may go up on
   // the players' screen. Added last: its words are no note paths.
   const rules = houseRulesFor(vaultPath, index, { deps, publishes: publishesToPlayers });
   model.endOfNight = endOfNightFor(system, { houseRules: rules.text, leaks: rules.leaks });
   return model;
+
+  function readMapGroups() {
+    const objs = new Map();
+    const objOf = (rel) => {
+      if (!rel || !index.has(rel)) return null;
+      if (!objs.has(rel)) objs.set(rel, { rel, frontmatter: fmOf(rel), markdown: isMap(rel) ? index.read(rel).body || '' : '' });
+      return objs.get(rel);
+    };
+    const found = mapsOf(allMaps.map(objOf), { resolve: (t) => objOf(index.resolve(t)), publishes: () => true, keeper: true });
+    const picOf = (n, key) => (n ? portraitOf(n.rel) || (key ? index.picture(key) : null) : null);
+    const shown = new Set(showableMaps);
+    // What a player map shows the players, as the player site makes its page (keeper-pictures.js playerPicturesOf, with
+    // the site's own strip rules, as the Keeper set reads a shown map): its picture or page, never one its GM Notes, a
+    // gm-only block or a hidden field holds. The raw picture above stays the GM's own view; Show and /players/map use
+    // this alone. With the settings unread nothing is shown (no map is showable then either).
+    const rules = strict ? { excludeSections: strict.exclude_sections, excludeCallouts: strict.exclude_callouts, excludeFields: strict.exclude_fields || [], fieldOverrides: (strict.overrides || {}).fields || {} } : null;
+    const shownOf = (rel) => {
+      if (!rel || !rules || !shown.has(rel) || gmHalves.has(rel) || !index.has(rel)) return { pic: null, page: null };
+      const first = playerPicturesOf({ rel, frontmatter: fmOf(rel), markdown: index.read(rel).body || '' }, rules, null, MAP_FILE)[0];
+      if (!first) return { pic: null, page: null };
+      if (MAP_PAGE.test(first.key)) return { pic: null, page: index.mapPage(first.key) };
+      return { pic: (first.from === 'portrait' ? portraitOf(rel) : null) || index.picture(first.key), page: null };
+    };
+    const entryOf = (e) => ({
+      note: e.note.rel,
+      title: e.title,
+      player: e.player ? e.player.rel : null,
+      gm: e.gm ? e.gm.rel : null,
+      overlay: e.overlay,
+      pic: { player: picOf(e.player, e.picture.player), gm: picOf(e.gm, e.picture.gm) },
+      // an interactive map's page per half (the GM page opens it at /map/page; Show the players serves the player half's)
+      page: { player: e.player ? index.mapPage(e.picture.player) : null, gm: e.gm ? index.mapPage(e.picture.gm) : null },
+      shown: shownOf(e.player ? e.player.rel : null),
+      interactive: e.interactive,
+    });
+    const withShow = (x) => Object.assign(x, { show: Boolean(x.player && (x.shown.pic || x.shown.page)) });
+    const byPlace = new Map();
+    const all = [];
+    for (const [placeRel, list] of found.byPlace) {
+      const out = list.map((e) => withShow(entryOf(e)));
+      byPlace.set(placeRel, out);
+      all.push(...out);
+    }
+    // a Plan-linked map with no place still shows, by itself: a GM half alone is GM-only
+    const planMaps = [...new Set(maps.map((rel) => {
+      const hit = all.find((e) => e.note === rel || e.player === rel || e.gm === rel);
+      if (hit) return hit;
+      const gm = gmHalves.has(rel);
+      const fm = fmOf(rel);
+      const first = picturesOf(fm, index.read(rel).body || '', null, rel, MAP_FILE)[0];
+      const pg = first ? index.mapPage(first.key) : null;
+      // no portrait: its first embedded picture, as picOf has it for a placed map (an .html one is its page)
+      const pic = portraitOf(rel) || (first && !MAP_PAGE.test(first.key) ? index.picture(first.key) : null);
+      return withShow({ note: rel, title: String(fm.name || '').trim() || stemOf(rel), player: gm ? null : rel, gm: gm ? rel : null, overlay: false,
+        pic: { player: gm ? null : pic, gm: gm ? pic : null }, page: { player: gm ? null : pg, gm: gm ? pg : null }, shown: shownOf(gm ? null : rel),
+        interactive: !pic && Boolean(pg) });
+    }))];
+    // the build's one parent rule (place-tree.js), by the run sheet's link lookup
+    const parentOf = parentByField({ fieldsOf: fmOf, resolve: (t) => index.resolve(t) });
+    const out = {};
+    const nothing = mapGroup(null, { byPlace, planMaps, parentOf });
+    if (nothing.plan.length) out[''] = nothing;
+    for (const p of locations) {
+      const g = mapGroup(p, { byPlace, planMaps, parentOf });
+      if (g.place.length || g.up.length) out[p] = g;
+    }
+    // The campaign maps (Map mode): the maps whose `map_of` names the Campaign Overview, as mapsOf resolves any place
+    // (the run sheet's link lookup, then the note's type), interactive ones first. Several are legal (a 2D world map
+    // and a 3D one); none, no Map button.
+    const overviews = new Set(index.notes().filter((p) => low(fmOf(p).type) === 'campaign_overview'));
+    const campaign = [...byPlace].filter(([p]) => overviews.has(p)).flatMap(([, list]) => list);
+    campaign.sort((a, b) => Number(b.interactive) - Number(a.interactive));
+    // The GM's map pages (server.js shownMap refuses each as the players' page, by its real file): every `.html` any map
+    // note names that is not the players' (every GM half, GM-only map and map the site does not show, whole; a shown
+    // map's parts the players do not read), whether or not the Stage lists that note, so no grouping can let one out.
+    const gmMapPages = new Set();
+    for (const rel of allMaps) {
+      const body = index.read(rel).body || '';
+      const raw = picturesOf(fmOf(rel), body, null, rel, MAP_FILE).map((x) => x.key);
+      for (const name of pathNamesOf({ frontmatter: fmOf(rel), markdown: body })) raw.push(path.posix.basename(name));
+      const open = rules && shown.has(rel) && !gmHalves.has(rel) ? new Set(playerPicturesOf({ rel, frontmatter: fmOf(rel), markdown: body }, rules, null, MAP_FILE).map((x) => x.key)) : new Set();
+      for (const key of raw) {
+        if (!MAP_PAGE.test(key) || open.has(key)) continue;
+        const pg = index.mapPage(key);
+        if (pg) gmMapPages.add(pg);
+      }
+    }
+    // a player page that is one of those GM pages (by its real file) is never Show'n (server.js shownMap refuses it): no
+    // Show for it, so the Stage never says it is up
+    const gmFiles = new Set([...gmMapPages].map((g) => mapFileOf(vaultPath, g)).filter(Boolean));
+    if (gmFiles.size) {
+      for (const e of new Set([...all, ...planMaps, ...campaign])) {
+        if (e.show && e.shown && e.shown.page && gmFiles.has(mapFileOf(vaultPath, e.shown.page))) e.show = false;
+      }
+    }
+    return { mapGroups: out, campaignMaps: campaign, gmMapPages: [...gmMapPages].sort() };
+  }
 
   // The index's answer, asked once per note (a picture that cannot be found is its warning).
   function portraitOf(p) {

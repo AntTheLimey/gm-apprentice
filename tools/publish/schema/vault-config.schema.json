@@ -209,31 +209,9 @@
                 "null"
               ],
               "properties": {
-                "players": {
-                  "description": "The players' copy of a map the run sheet can show, an HTML file in the vault. Set, the run sheet has a Map button, and the GM can put this file up on the players' screen. It is the only file the players' screen is ever given",
-                  "type": [
-                    "string",
-                    "number",
-                    "null"
-                  ]
-                },
-                "gm": {
-                  "description": "The GM's own copy of that map (it may hold secrets), shown in the run sheet's Map mode. Never sent to the players' screen",
-                  "type": [
-                    "string",
-                    "number",
-                    "null"
-                  ]
-                },
-                "label": {
-                  "description": "The Map button's name on the run sheet, like `Star Map`",
-                  "default": "Map",
-                  "type": [
-                    "string",
-                    "number",
-                    "null"
-                  ]
-                }
+                "players": {},
+                "gm": {},
+                "label": {}
               }
             },
             "one_section": {}

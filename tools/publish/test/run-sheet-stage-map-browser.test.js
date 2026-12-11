@@ -1,6 +1,8 @@
 'use strict';
-// The Map (vault.run_sheet.map), in a real browser against the real server, by real input only (helpers/cdp.js):
-// - the switch reads Stage | Read | Star Map; Map shows the GM's copy full screen (no Wings, no Reference Panel);
+// The Map (the campaign map note: a map whose `map_of` is the Campaign Overview), in a real browser against the real
+// server, by real input only (helpers/cdp.js):
+// - the switch reads Stage | Read | Star Map (the note's name); Map shows the GM's copy full screen (no Wings, no Reference
+//   Panel);
 // - Show the players puts the players' copy up over everything on /players; leaving Map leaves it up, and the Stage panel's
 //   "Map up · Take down" takes it down;
 // - while it is up, the GM's moves on his map reach the players' map;
@@ -33,9 +35,24 @@ async function start(withMap) {
   fs.cpSync(FIXTURE, vault, { recursive: true });
   fs.mkdirSync(path.join(vault, DIR), { recursive: true });
   for (const f of ['gm-map.html', 'players-map.html']) fs.copyFileSync(path.join(MAPS, f), path.join(vault, DIR, f));
+  fs.mkdirSync(path.join(vault, '_Campaign'), { recursive: true });
+  fs.writeFileSync(path.join(vault, '_Campaign', 'Campaign Overview.md'), '---\nname: The Test Campaign\ntype: campaign_overview\n---\n\nThe campaign.\n');
+  const doc = (rel, fm) => fs.writeFileSync(path.join(vault, rel), `---\n${fm}type: document\ndoc_type: map\n---\n\nA map.\n`);
   if (withMap) {
-    const cfg = path.join(vault, '_meta', 'vault-config.yaml');
-    fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/^vault:\n/m, `vault:\n  run_sheet:\n    map:\n      label: Star Map\n      gm: ${DIR}/gm-map.html\n      players: ${DIR}/players-map.html\n`));
+    // the pages in the pictures folder, the map notes naming them; `withMap` may add more campaign maps
+    fs.copyFileSync(path.join(vault, DIR, 'players-map.html'), path.join(vault, '_attachments', 'star-map.html'));
+    fs.copyFileSync(path.join(vault, DIR, 'gm-map.html'), path.join(vault, '_attachments', 'star-map-gm.html'));
+    doc('Documents/Star Map.md', 'name: Star Map\nmap_of: "[[Campaign Overview]]"\nportrait: star-map.html\n');
+    doc('Documents/Star Map (GM).md', 'name: Star Map (GM)\nplayer_version: "[[Star Map]]"\nportrait: star-map-gm.html\n');
+  }
+  if (withMap && withMap.extra) for (const [rel, fm] of Object.entries(withMap.extra)) doc(rel, fm);
+  if (withMap === 'images' || (withMap && withMap.images)) {
+    for (const f of ['Documents/Star Map.md', 'Documents/Star Map (GM).md']) fs.rmSync(path.join(vault, f));
+    doc('Documents/World Map.md', 'name: World Map\nmap_of: "[[Campaign Overview]]"\nportrait: gate-map.png\n');
+  }
+  // an image campaign map with a GM half: `images: 'swap'` its own copy, `images: 'overlay'` a see-through layer
+  if (withMap && withMap.images) {
+    doc('Documents/World Map (GM).md', `name: World Map (GM)\nplayer_version: "[[World Map]]"\nkeeper_overlay: ${withMap.images === 'overlay'}\nportrait: gate-gm-secret.png\n`);
   }
   const picked = pickSession(listSessions(vault), 'Session 02 - The Test', vault);
   assert.ok(picked.session, picked.error);
@@ -289,9 +306,10 @@ describe('the Map', { skip: browserSkip() }, () => {
 
   it('a players\' map frame that loaded an error page is made afresh the next time the map is shown', async () => {
     const run = await start(true);
-    const file = path.join(run.vault, DIR, 'players-map.html');
+    const file = path.join(run.vault, '_attachments', 'star-map.html');
     const text = fs.readFileSync(file, 'utf8');
-    fs.rmSync(file);
+    // a broken page (the builder mid-write): it loads, but no map in it
+    fs.writeFileSync(file, '<!doctype html><body>Not a map yet</body>');
     await withPage({ width: 1449, height: 900 }, async (page) => {
       await openRunSheet(page, run);
       await page.waitFor('!!document.querySelector("#mMap")');
@@ -321,12 +339,142 @@ describe('the Map', { skip: browserSkip() }, () => {
     });
   });
 
-  it('no Map in the vault: no Map button', async () => {
+  it('another map put up from elsewhere starts the players\' frame afresh: the last map\'s view is never laid on it', async () => {
+    const run = await start({ extra: { 'Documents/Other Map.md': 'name: Other Map\nmap_of: "[[Campaign Overview]]"\nportrait: other-map.html\n' } });
+    fs.copyFileSync(path.join(run.vault, DIR, 'players-map.html'), path.join(run.vault, '_attachments', 'other-map.html'));
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      await tap(page, '#mMap');
+      await page.waitFor('!!document.querySelector("#mapPick") && !document.querySelector("#mapPick").hidden');
+      await tap(page, '#mapPick [data-mappick="Documents/Star Map.md"]');
+      await until(page, 'p.map.on && p.map.note === "Documents/Star Map.md"');
+      await tap(page, '#mapShow');
+      await until(page, 'p.map.up === true');
+      const players = await page.newTab(`${run.base}/players?probe=1`);
+      await players.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "players" && f.shown; })()`);
+      await page.click('#mapFrame');
+      await players.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.x === 1; })()`);
+      await players.evaluate('(() => { window.__old = document.querySelector("#mapFrame").contentWindow; return true; })()');
+      // the other map put up by its note (a Stage card's Show), the GM's view still on the first
+      const st = await page.evaluate('fetch("/api/state").then((r) => r.json())');
+      const ok = await page.evaluate(`fetch("/api/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stateId: ${JSON.stringify(st.stateId)}, base: ${st.rev}, actions: [{ id: "t-other", type: "mapUp", up: true, note: "Documents/Other Map.md" }] }) }).then((r) => r.status)`);
+      assert.strictEqual(ok, 200);
+      await players.waitFor(`(() => { const f = document.querySelector("#mapFrame"); return !!f && f.contentWindow !== window.__old && !!f.contentWindow.__map; })()`);
+      await new Promise((r) => setTimeout(r, 1200));
+      const x = await players.evaluate(`(() => { const f = ${frameOf('#mapFrame')}; return f && f.x; })()`);
+      assert.strictEqual(x, 0, 'the first map\'s view was laid on the other');
+    });
+  });
+
+  it('no campaign map note: no Map button', async () => {
     const run = await start(false);
     await withPage({ width: 1449, height: 900 }, async (page) => {
       await openRunSheet(page, run);
-      await until(page, 'p.map === null');
+      await until(page, 'p.map && p.map.label === null');
       assert.strictEqual(await page.evaluate('!!document.getElementById("mMap")'), false);
     });
   });
+
+  it('an Overview with only an image map: Map shows its picture full screen, with no Show of its own', async () => {
+    const run = await start('images');
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap") && document.querySelector("#mMap").textContent === "World Map"');
+      await tap(page, '#mMap');
+      await until(page, 'p.map.on && p.map.img === "/vault/_attachments/gate-map.png" && p.map.src === null');
+      assert.strictEqual(await page.evaluate('document.getElementById("grid").hidden'), true);
+      assert.strictEqual(await page.evaluate('!!document.getElementById("mapShow")'), false);
+    });
+  });
+
+  it('several campaign maps: Map offers a short picker, interactive first; a GM-only map has no Show', async () => {
+    const run = await start({ extra: {
+      'Documents/World Map.md': 'name: World Map\nmap_of: "[[Campaign Overview]]"\nportrait: gate-map.png\n',
+      'Documents/Hidden Lanes.md': 'name: Hidden Lanes (GM)\nmap_of: "[[Campaign Overview]]"\nportrait: star-map-gm.html\n',
+    } });
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap") && document.querySelector("#mMap").textContent === "Map"');
+      await tap(page, '#mMap');
+      await page.waitFor('!!document.querySelector("#mapPick") && !document.querySelector("#mapPick").hidden');
+      const names = await page.evaluate('Array.from(document.querySelectorAll("#mapPick [data-mappick]"), (b) => b.dataset.mappick)');
+      assert.deepStrictEqual(names.slice(-1), ['Documents/World Map.md'], 'the image map comes last');
+      assert.deepStrictEqual(names.slice(0, 2).sort(), ['Documents/Hidden Lanes.md', 'Documents/Star Map.md']);
+      await tap(page, '#mapPick [data-mappick="Documents/Hidden Lanes.md"]');
+      await until(page, 'p.map.on && p.map.note === "Documents/Hidden Lanes.md"');
+      await page.waitFor(`(() => { const f = ${frameOf('#mapFrame')}; return !!f && f.copy === "gm"; })()`);
+      assert.strictEqual(await page.evaluate('!!document.getElementById("mapShow")'), false, 'a GM-only map is never Shown');
+      assert.match(await page.evaluate('document.getElementById("mapBar").textContent'), /GM only/);
+    });
+  });
+
+  it('two campaign maps, one interactive: Map always offers the picker, the interactive one first and picked', async () => {
+    const run = await start({ extra: { 'Documents/World Map.md': 'name: World Map\nmap_of: "[[Campaign Overview]]"\nportrait: gate-map.png\n' } });
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap") && document.querySelector("#mMap").textContent === "Map"');
+      await tap(page, '#mMap');
+      await page.waitFor('!!document.querySelector("#mapPick") && !document.querySelector("#mapPick").hidden');
+      await until(page, '!p.map.on');
+      const names = await page.evaluate('Array.from(document.querySelectorAll("#mapPick [data-mappick]"), (b) => b.dataset.mappick)');
+      assert.deepStrictEqual(names, ['Documents/Star Map.md', 'Documents/World Map.md']);
+      assert.strictEqual(await page.evaluate('document.activeElement && document.activeElement.dataset.mappick'), 'Documents/Star Map.md', 'the interactive one is picked');
+      assert.strictEqual(await page.evaluate('document.querySelector("#mapPick [data-mappick]").getAttribute("aria-current")'), 'true');
+      // Enter opens the picked one; the other is one press away
+      await page.key('Enter');
+      await until(page, 'p.map.on && p.map.note === "Documents/Star Map.md"');
+      await tap(page, '#mMap');
+      await page.waitFor('!document.querySelector("#mapPick").hidden');
+      await tap(page, '#mapPick [data-mappick="Documents/World Map.md"]');
+      await until(page, 'p.map.on && p.map.note === "Documents/World Map.md" && p.map.img === "/vault/_attachments/gate-map.png"');
+    });
+  });
+
+  it('a campaign map with no picture the vault has: Map says so, never the last map\'s picture under its name', async () => {
+    const run = await start({ extra: {
+      'Documents/World Map.md': 'name: World Map\nmap_of: "[[Campaign Overview]]"\nportrait: gate-map.png\n',
+      'Documents/Lost Map.md': 'name: Lost Map\nmap_of: "[[Campaign Overview]]"\nportrait: no-such-map.png\n',
+    } });
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap") && document.querySelector("#mMap").textContent === "Map"');
+      await tap(page, '#mMap');
+      await page.waitFor('!!document.querySelector("#mapPick") && !document.querySelector("#mapPick").hidden');
+      await tap(page, '#mapPick [data-mappick="Documents/World Map.md"]');
+      await until(page, 'p.map.on && p.map.img === "/vault/_attachments/gate-map.png"');
+      await tap(page, '#mMap');
+      await page.waitFor('!document.querySelector("#mapPick").hidden');
+      await tap(page, '#mapPick [data-mappick="Documents/Lost Map.md"]');
+      await until(page, 'p.map.on && p.map.note === "Documents/Lost Map.md" && p.map.img === null && p.map.src === null');
+      assert.strictEqual(await page.evaluate('!document.getElementById("mapNone").hidden'), true);
+    });
+  });
+
+  for (const kind of ['swap', 'overlay']) {
+    it(`an image campaign map with a GM half (${kind}): Map mode's GM layer, as the Stage's, on this page only`, async () => {
+      const run = await start({ images: kind });
+      await withPage({ width: 1449, height: 900 }, async (page) => {
+        await openRunSheet(page, run);
+        await page.waitFor('!!document.querySelector("#mMap") && document.querySelector("#mMap").textContent === "World Map"');
+        await tap(page, '#mMap');
+        // a campaign map opens on the GM's own copy: its GM layer on
+        await until(page, 'p.map.on && p.map.img !== null');
+        await page.waitFor('!!document.getElementById("mapGm") && document.getElementById("mapGm").getAttribute("aria-pressed") === "true"');
+        const on = kind === 'swap'
+          ? { img: '/vault/_attachments/gate-gm-secret.png', lay: null }
+          : { img: '/vault/_attachments/gate-map.png', lay: '/vault/_attachments/gate-gm-secret.png' };
+        await until(page, `p.map.img === ${q(on.img)} && p.map.lay === ${on.lay === null ? 'null' : q(on.lay)}`);
+        await tap(page, '#mapGm');
+        await until(page, 'p.map.img === "/vault/_attachments/gate-map.png" && p.map.lay === null');
+        assert.strictEqual(await page.evaluate('document.getElementById("mapGm").getAttribute("aria-pressed")'), 'false');
+        await tap(page, '#mapGm');
+        await until(page, `p.map.img === ${q(on.img)}`);
+        // never on the players' screen: a picture map has no Show in Map mode, and nothing went up
+        assert.strictEqual(await page.evaluate('!!document.getElementById("mapShow")'), false);
+        const st = (await (await fetch(`${run.base}/api/state`)).json()).state;
+        assert.ok(!st.overlay && st.mapUp === false);
+      });
+    });
+  }
 });

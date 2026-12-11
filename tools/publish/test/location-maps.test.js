@@ -51,6 +51,7 @@ function site({ gm = false, files = {}, attach = {}, link = {} } = {}) {
   for (const [name, body] of Object.entries(attach)) fs.writeFileSync(path.join(vault, '_attachments', name), body === null ? makePng(8, 8) : body);
   for (const [name, target] of Object.entries(link)) {
     const outside = path.join(root, target);
+    fs.mkdirSync(path.dirname(outside), { recursive: true });
     fs.writeFileSync(outside, '<!doctype html><title>outside the vault</title>');
     fs.symlinkSync(outside, path.join(vault, '_attachments', name));
   }
@@ -266,14 +267,105 @@ test('--only sheets copies no map page', () => {
   assert.ok(!files.some((f) => /pier\.html$/.test(f)), String(files));
 });
 
-test('a map page that links outside the attachments folder is never copied', { skip: process.platform === 'win32' }, () => {
+test('a map page that links outside the vault is never copied', { skip: process.platform === 'win32' }, () => {
   const s = site({ files: PIER('portrait: pier.html\n'), link: { 'pier.html': 'elsewhere.html' } });
   assert.ok(!s.files.some((f) => /pier\.html$/.test(f) && /images/.test(f)), String(s.files));
   for (const p of s.pages) assert.ok(!/data-map-src="[^"]*pier\.html/.test(p.html), p.name);
+});
+
+test('a map page that links elsewhere inside the vault is copied (a builder rewrites it in place)', { skip: process.platform === 'win32' }, () => {
+  const s = site({ files: PIER('portrait: pier.html\n'), link: { 'pier.html': 'vault/_meta/tooling/star-map/pier.html', 'unused.html': 'vault/_meta/tooling/star-map/unused.html' } });
+  assert.match(s.page('locations/harbour.html'), /data-map-src="\.\.\/images\/[^"]*pier\.html"/);
+  assert.ok(s.files.some((f) => /images.*pier\.html$/.test(f)), String(s.files));
+  assert.ok(!s.files.some((f) => /unused\.html$/.test(f)), 'only the page a published map note names is copied');
 });
 
 test('a player map page is copied when its zone shows it', () => {
   const s = site({ files: PIER('portrait: pier.html\n'), attach: { 'pier.html': '<!doctype html><title>pier</title>' } });
   assert.match(s.page('locations/harbour.html'), /data-map-src="\.\.\/images\/[^"]*pier\.html" data-map-interactive="true"/);
   assert.ok(s.files.some((f) => /images.*pier\.html$/.test(f)), String(s.files));
+});
+
+// A map page named by a vault path (its portrait written with a folder) is that file, wherever in the vault, _meta too.
+test('player site: a page named by a vault path is copied for the player half and never the GM half', () => {
+  const files = {
+    '_meta/tooling/x/pier-player.html': '<!doctype html><title>players pier</title>',
+    '_meta/tooling/x/pier-keeper.html': '<!doctype html><title>keeper secret</title>',
+    'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: _meta/tooling/x/pier-player.html\n'),
+    'Documents/Pier_GM.md': map('player_version: "[[Pier]]"\nkeeper_overlay: false\nportrait: _meta/tooling/x/pier-keeper.html\n'),
+  };
+  const s = site({ files });
+  assert.match(s.page('locations/harbour.html'), /data-map-src="\.\.\/images\/[^"]*pier-player\.html"/);
+  assert.ok(s.files.some((f) => /images.*pier-player\.html$/.test(f)), 'the player page was not copied');
+  assert.ok(!s.files.some((f) => /pier-keeper/.test(f)), 'the GM page was copied');
+  for (const p of s.pages) assert.ok(!/pier-keeper|keeper secret/.test(p.html), p.name);
+  const gm = site({ gm: true, files });
+  assert.ok(gm.files.some((f) => /pier-keeper\.html$/.test(f)), 'the GM site keeps the GM layer');
+});
+
+test('player site: a page path that climbs out of the vault is refused', () => {
+  const s = site({ files: { 'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: ../outside.html\n') } });
+  assert.ok(!s.files.some((f) => /outside\.html/.test(f)));
+});
+
+test('player site: two pages with one file name in different folders show on no map (a GM page is never the player\'s)', () => {
+  for (const [first, second] of [['gm', 'players'], ['players', 'gm']]) {
+    const files = {
+      '_meta/gm/map.html': '<!doctype html><title>keeper secret</title>',
+      '_meta/players/map.html': '<!doctype html><title>players pier</title>',
+      [`Documents/Pier_${first}.md`]: first === 'gm'
+        ? map('player_version: "[[Pier_players]]"\nkeeper_overlay: false\nportrait: _meta/gm/map.html\n')
+        : map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: _meta/players/map.html\n'),
+      [`Documents/Pier_${second}.md`]: second === 'gm'
+        ? map('player_version: "[[Pier_players]]"\nkeeper_overlay: false\nportrait: _meta/gm/map.html\n')
+        : map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: _meta/players/map.html\n'),
+    };
+    const s = site({ files });
+    assert.ok(!s.files.some((f) => /images.*map\.html$/.test(f)), `${first} first: a map.html was copied`);
+    for (const p of s.pages) assert.ok(!/keeper secret/.test(p.html), p.name);
+    assert.ok(s.warnings.some((w) => /two different files/.test(w) && /gm\/map\.html/.test(w) && /players\/map\.html/.test(w)), 'the collision was not warned');
+  }
+});
+
+test('player site: a path-named page clashing with a same-named file in the pictures folder shows on no map', () => {
+  const player = 'name: The Pier\nmap_of: "[[Harbour]]"\n';
+  const gm = 'player_version: "[[Pier]]"\nkeeper_overlay: false\n';
+  // [which half is named by a path, which by the bare name in the pictures folder]
+  for (const pathHalf of ['gm', 'players']) {
+    const files = {
+      '_meta/x/map.html': '<!doctype html><title>keeper secret</title>',
+      'Documents/Pier.md': map(`${player}portrait: ${pathHalf === 'players' ? '_meta/x/map.html' : 'map.html'}\n`),
+      'Documents/Pier_GM.md': map(`${gm}portrait: ${pathHalf === 'gm' ? '_meta/x/map.html' : 'map.html'}\n`),
+    };
+    const s = site({ files, attach: { 'map.html': '<!doctype html><title>other page</title>' } });
+    assert.ok(!s.files.some((f) => /images.*map\.html$/.test(f)), `${pathHalf} by path: a map.html was copied`);
+    for (const p of s.pages) assert.ok(!/keeper secret|other page/.test(p.html), p.name);
+    assert.ok(s.warnings.some((w) => /two different files/.test(w) && /_meta\/x\/map\.html/.test(w)), `${pathHalf} by path: the clash was not warned`);
+  }
+});
+
+test('player site: two same-named pages in the pictures folder stay refused when one half names its file by path', () => {
+  const files = {
+    '_attachments/gm/map.html': '<!doctype html><title>keeper secret</title>',
+    '_attachments/players/map.html': '<!doctype html><title>players pier</title>',
+    'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: map.html\n'),
+    'Documents/Pier_GM.md': map('player_version: "[[Pier]]"\nkeeper_overlay: false\nportrait: _attachments/gm/map.html\n'),
+  };
+  const s = site({ files });
+  assert.ok(!s.files.some((f) => /images.*map\.html$/.test(f)), 'a map.html was copied');
+  for (const p of s.pages) assert.ok(!/keeper secret/.test(p.html), p.name);
+});
+
+test('player site: a map page named in angle brackets with a space in its path is found', () => {
+  const files = {
+    '_meta/x/My Map.html': '<!doctype html><title>players pier</title>',
+    'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\n', '![map](<_meta/x/My Map.html>)'),
+  };
+  const s = site({ files });
+  assert.ok(s.files.some((f) => /images.*My Map\.html$/.test(f)), 'the page was not copied');
+});
+
+test('player site: a path that opens no file is warned even with no same-named page', () => {
+  const s = site({ files: { 'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: _meta/maps/missing.html\n') } });
+  assert.ok(s.warnings.some((w) => /_meta\/maps\/missing\.html/.test(w) && /opens no file/.test(w)), s.warnings.join('\n'));
 });
