@@ -34,6 +34,11 @@ class MapSplitTests(unittest.TestCase):
     def setUp(self):
         self.vault = Path(tempfile.mkdtemp(prefix="map-split-"))
         self.addCleanup(shutil.rmtree, self.vault, ignore_errors=True)
+        # A site that publishes every note, unless a test says otherwise.
+        orig = map_split._published_notes
+        map_split._published_notes = lambda v: {
+            p.relative_to(v).as_posix() for p in v.rglob("*.md")}
+        self.addCleanup(setattr, map_split, "_published_notes", orig)
         (self.vault / "Documents").mkdir()
         (self.vault / "Documents" / "Letter.md").write_text(
             note("Letter", "document", "Text.\n"))
@@ -210,6 +215,17 @@ class MapSplitTests(unittest.TestCase):
         self.run_cli("--write")
         body = (self.vault / "Locations/Mill.md").read_text().split("---\n")[-1]
         self.assertEqual(body, "\nA.\n<!-- gm-only -->\nSecret.\n<!-- /gm-only -->\nB.\n")
+
+    def test_no_site_answer_files_gm_maps(self):
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Locations/Quay.md", note("Quay", "location", "![[quay-map.png]]\n"))
+        map_split._published_notes = lambda _v: None
+        self.assertTrue(map_split.find_plates(self.vault)[0].keeper)
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count("could not tell what the players' site shows"), 1)
+        self.assertTrue((self.vault / "Documents/Quay map (GM).md").exists())
+        self.assertFalse((self.vault / "Documents/Quay map.md").exists())
 
 
 if __name__ == "__main__":

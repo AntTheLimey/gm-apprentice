@@ -16,7 +16,7 @@ Keeper marker in its name exists beside it.
 A plate is the GM's when it sits in a gm-only block or a hidden section
 (`## GM Notes`), in a note the players' site leaves out (`publish:
 false`, a stub's dropped section, off the publish list), or its name has a GM or Keeper marker; when that cannot be
-told, it is taken as the GM's. A GM plate and a players' one whose names
+told (no site to ask, say), it is taken as the GM's, with one WARNING. A GM plate and a players' one whose names
 match without the marker are filed as a pair (`player_version`,
 `keeper_overlay: false`).
 
@@ -176,13 +176,21 @@ def _filed_pictures(notes: list[Any]) -> set[str]:
             if _is_map(n) and n.fm.get("portrait")}
 
 
-def find_plates(vault: Path, notes: list[str] | None = None) -> list[Plate]:
+_ASK = object()
+UNKNOWN_SITE = ("could not tell what the players' site shows (no site, or its "
+                "publish tool could not be asked): every map is filed as a GM "
+                "map; re-file one for players with gma map-new")
+
+
+def find_plates(vault: Path, notes: list[str] | None = None,
+                published: Any = _ASK) -> list[Plate]:
     """Every map plate embedded in a note that is not a map, and not yet
     filed as one. Keeper whenever the players' site would not show the
     line, or that cannot be told (fail closed)."""
     pics = _pictures(vault)
     sections = vl.hidden_sections(vault)
-    published = _published_notes(vault)
+    if published is _ASK:
+        published = _published_notes(vault)
     all_notes = _notes(vault)
     filed = _filed_pictures(all_notes)
     plates: list[Plate] = []
@@ -190,8 +198,8 @@ def find_plates(vault: Path, notes: list[str] | None = None) -> list[Plate]:
         if _is_map(note) or (notes is not None and note.rel not in notes):
             continue
         mode = vl.publish_mode(note.fm)
-        whole_note_hidden = mode == "none" or (
-            published is not None and vw.nfc(note.rel) not in published)
+        whole_note_hidden = mode == "none" or published is None or (
+            vw.nfc(note.rel) not in published)
         stub: dict[int, bool] | None = {}
         if mode == "stub":
             stub = _stub_shown(note)
@@ -272,7 +280,10 @@ def split(vault: Path, notes: list[str] | str = "all") -> vw.Batch:
     """The map notes the plates make and the embeds taken out, to apply."""
     batch = vw.Batch(vault)
     wanted = None if notes == "all" else [batch.resolve(n) for n in notes]
-    plates = find_plates(vault, wanted)
+    published = _published_notes(vault)
+    plates = find_plates(vault, wanted, published)
+    if published is None and plates:
+        batch.row("WARNING", "", "", UNKNOWN_SITE)
     all_notes = _notes(vault)
     by_rel = {n.rel: n for n in all_notes}
     taken = {n.stem.casefold() for n in all_notes}
