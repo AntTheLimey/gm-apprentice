@@ -264,6 +264,19 @@ describe('manifest apply', () => {
     } finally { fs.rmSync(vault, { recursive: true, force: true }); }
   });
 
+  it('apply --vault works on a vault with no site (no config file)', async () => {
+    const vault = copyVault('auto-exclude');
+    try {
+      const c = capture();
+      const configPath = path.join(vault, 'no-such-site', 'vault.config.json');
+      assert.strictEqual(await runManifest({ verb: 'apply', configPath, vaultPath: vault, publish: ['Sessions/Played Session.md'] }, c.deps), 0);
+      const list = readListText(c.writes[path.join(vault, '_meta', 'publish-list.yaml')]);
+      assert.deepStrictEqual(list.publishing, ['Sessions/Played Session.md']);
+      // without --vault a missing config is still an error
+      await assert.rejects(() => runManifest({ verb: 'apply', configPath, publish: ['Sessions/Played Session.md'] }, capture().deps));
+    } finally { fs.rmSync(vault, { recursive: true, force: true }); }
+  });
+
   it('moves an entry out of its old section', async () => {
     const vault = copyVault('auto-exclude');
     fs.mkdirSync(path.join(vault, '_meta'), { recursive: true });

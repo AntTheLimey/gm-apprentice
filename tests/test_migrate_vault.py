@@ -1454,6 +1454,19 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
         self.assertIn("Documents/Map.md", listing)
         self.assertNotIn("Map (GM)", listing)
 
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_publish_list_with_no_site_gets_the_player_half(self):
+        # The real publish tool, no site: the list is still written.
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"])
+        (v / "_meta" / "publish-list.yaml").write_text(
+            "publishing: []\nexcluded: []\nneeds_decision: []\n",
+            encoding="utf-8")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        listing = read(v, "_meta/publish-list.yaml")
+        self.assertIn("Documents/Map.md", listing)
+        self.assertNotIn("Map (GM)", listing)
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
     def test_no_publish_list_writes_none(self):
         v = self.map_vault(["players: maps/p.html"])
         mv.find_run_sheet_map_setting(v)[0].apply(None)
