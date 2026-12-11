@@ -15,14 +15,13 @@ const { pairHubs, isPlayedSession, REGISTRABLE_TYPES } = require('./session-hub'
 const { generateNav, pcTemplate, npcTemplate, creatureTemplate, locationTemplate, itemTemplate, factionTemplate, eventTemplate, heritageTemplate, worldDomainTemplate, wikiTemplate, sessionBodyHtml, indexTemplate, landingTemplate, fourOhFourTemplate, DIR_LABELS, getRenderer } = require('./templates/index');
 const { noticeText } = require('./notice');
 const { mapsOf, MAP_FAULT_WORDS } = require('./maps');
-const mapFaultsSaid = new Set();   // the vaults whose map faults a player build has said, in this process
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 const { fontNamesOfFile, licenceOf } = require('./font-names');
 const { getsNoPage, decideNoPage, noPageFor, listedOnly } = require('./previews');
 const { runSteps } = require('./settings/steps');
 const { startNoteAudit, summaryLines, pageText, mainOf, MARK_RE } = require('./note-faults');
 const { ignoringMark } = require('./heading-key');
-const { linkText, parseWikilink } = require('./wikilink');
+const { linkText, parseWikilink, refTarget } = require('./wikilink');
 const { nameIn, fileLabel } = require('./settings');
 const { resolveConfig, loadPublishConfig, assertNoStops, vaultRelPath, scanConfigFor, loadVaultConfig, siteOff, outputFolderOf } = require('./config');
 const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
@@ -2043,6 +2042,7 @@ function buildSite(options) {
   // an entry. Keyed by the place note's vault path (NFC). Faults carry GM text, so they are build warnings only.
   const mapsByPlace = new Map();
   let homeMapRels = [];
+  let parentPageOf = () => null;
   {
     const mapNotes = (allNotes || []).map((n) => ({ rel: canonicalNfc(n.vaultPath + '.md'), frontmatter: n.frontmatter || {}, markdown: n.body || '', title: n.title }));
     const byRel = new Map(mapNotes.map((n) => [n.rel, n]));
@@ -2053,12 +2053,19 @@ function buildSite(options) {
     const found = mapsOf(mapNotes, { resolve: (t) => byRel.get(resolvePath(t)) || null, publishes: (n) => shownRels.has(n.rel) || overviews.has(n.rel), keeper: gm });
     for (const [rel, entries] of found.byPlace) mapsByPlace.set(rel, entries);
     homeMapRels = [...overviews].filter((rel) => !shownRels.has(rel));
-    // Faults do not depend on the site: the player build says them, and a GM build of the same vault in this process
-    // (the player build ran first) does not say them again.
-    if (!(gm && mapFaultsSaid.has(config.vaultPath))) {
+    // Faults do not depend on the site: a caller building both sites in one run passes the same `options.said` object
+    // to each build, and whichever builds first says them; with none, every build says them.
+    if (!(options.said && options.said.mapFaults)) {
       for (const f of found.faults) console.warn(`  WARNING: ${f.note.rel}: ${MAP_FAULT_WORDS[f.code] || f.code}${f.detail ? ` (${f.detail})` : ''}`);
+      if (options.said) options.said.mapFaults = true;
     }
-    if (!gm) mapFaultsSaid.add(config.vaultPath);
+    // A place's parent page: the same note resolver the maps use, so a link names one note the same way here
+    const pageByRel = new Map(pages.map((p) => [canonicalNfc(vaultRelPathOf(p)), p]));
+    parentPageOf = (p) => {
+      const ref = p.frontmatter.parent_location;
+      const t = refTarget(Array.isArray(ref) ? ref[0] : ref || '').trim();
+      return (t && pageByRel.get(resolvePath(t))) || null;
+    };
   }
   // The maps of an Overview with no page on this site, for the home page
   const homeMaps = () => ({ entries: homeMapRels.flatMap((rel) => mapsByPlace.get(rel) || []), useImage: (name) => usedImages.add(name) });
@@ -2243,7 +2250,7 @@ function buildSite(options) {
             processed.html = sessionBodyHtml(page, { wrapUp, chapter, recapChars: publishConfig.limits.recap_chars });
           }
         }
-        html = wikiTemplate(page, processed, navFor, config, imageMap, { publishConfig, linkMap, pages, propHref: propHrefFor(propPlan, page, propBlocked), maps: mapsFor(page), useImage: (name) => usedImages.add(name) });
+        html = wikiTemplate(page, processed, navFor, config, imageMap, { publishConfig, linkMap, pages, propHref: propHrefFor(propPlan, page, propBlocked), maps: mapsFor(page), useImage: (name) => usedImages.add(name), parentPageOf });
         break;
       }
     }

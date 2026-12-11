@@ -3,8 +3,6 @@
 const { escapeHtml, relativeHref, publishedSource, encodeHref, relativePath, encodeImageUrl } = require('../processor');
 const { excerptFromMarkdown } = require('../excerpt');
 const { placeTree } = require('../place-tree');
-const { canonicalNfc } = require('../unicode');
-const { refTarget } = require('../wikilink');
 
 // "Places Within": a card for each of `children` (pages), linking from `page`.
 function placeCardsHtml(children, page, publishConfig) {
@@ -25,19 +23,9 @@ function placeCardsHtml(children, page, publishConfig) {
 }
 
 // The published places that hang straight from the Overview page (place-tree.js's one rule): a place whose parent is
-// the Overview, or none, or a place that is not published.
-function overviewChildren(overview, pages) {
+// the Overview, or none, or a place that is not published. `parentOf(page)` is the build's own resolver.
+function overviewChildren(overview, pages, parentOf) {
   const places = pages.filter((p) => p.frontmatter.type === 'location');
-  const lookup = new Map();
-  const names = (p) => [p.title, p.displayTitle, p.frontmatter.name, ...[].concat(p.frontmatter.aliases || [])];
-  const add = (p) => { for (const n of names(p)) if (typeof n === 'string' && n.trim()) { const k = canonicalNfc(n.replace(/_/g, ' ').trim()).toLowerCase(); if (!lookup.has(k)) lookup.set(k, p); } };
-  places.forEach(add);
-  add(overview);
-  const parentOf = (p) => {
-    const ref = p.frontmatter.parent_location;
-    const t = ref ? refTarget(Array.isArray(ref) ? ref[0] : ref) : '';
-    return t ? lookup.get(canonicalNfc(String(t).split('/').pop().replace(/_/g, ' ').trim()).toLowerCase()) || null : null;
-  };
   return placeTree(places, { overview, parentOf }).children
     .map((n) => n.note).sort((a, b) => a.displayTitle.localeCompare(b.displayTitle));
 }

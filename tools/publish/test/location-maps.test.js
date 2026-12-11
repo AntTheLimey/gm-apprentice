@@ -32,9 +32,10 @@ const FILES = {
   'Documents/Harbour_Overlay.md': map('name: Harbour\nmap_of: "[[Harbour]]"\nportrait: harbour.png\n'),
   'Documents/Harbour_Overlay_GM.md': map('player_version: "[[Harbour_Overlay]]"\nkeeper_overlay: true\nportrait: harbour-layer-secret.png\npublish: false\n'),
   'Documents/World.md': map('name: The Salt Coast\nmap_of: "[[Overview]]"\nportrait: world.png\n'),
+  'Documents/Secret_Map.md': map('name: Hidden Vault\nkeeper_overlay: true\nmap_of: "[[Inn]]"\nportrait: secret-only.png\npublish: false\n'),
   'Documents/Loose.md': map('name: Loose Map\nportrait: loose.png\n'),
 };
-const PICTURES = ['inn-player.png', 'inn-gm-secret.png', 'harbour.png', 'harbour-layer-secret.png', 'world.png', 'loose.png'];
+const PICTURES = ['inn-player.png', 'inn-gm-secret.png', 'harbour.png', 'harbour-layer-secret.png', 'world.png', 'loose.png', 'secret-only.png'];
 
 function site({ gm = false, files = {} } = {}) {
   const gmRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-gm-'));
@@ -148,6 +149,17 @@ test('each map fault is said once per build run, though both sites build', () =>
   writeNewConfig(vault, { version: 1, player_site: { folder_map: { Locations: 'locations', Documents: 'documents' } }, gm_site: { publish: true, folder: gmSite } });
   const configPath = path.join(root, 'vault.config.json');
   fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
-  const warnings = quiet(() => { build({ configPath }); build({ configPath, site: 'gm' }); });
+  const said = {};
+  const warnings = quiet(() => { build({ configPath, said }); build({ configPath, site: 'gm', said }); });
   assert.equal(warnings.filter((w) => /Loose\.md/.test(w) && /map_of/.test(w)).length, 1, warnings.join('\n'));
+});
+
+test('a GM-only map is on no player page or file, and shows marked on the GM site', () => {
+  const player = site();
+  for (const p of player.pages) assert.ok(!/secret-only|Hidden Vault|map-gm-only/.test(p.html), p.name);
+  assert.ok(!player.files.some((f) => /secret-only/.test(f)));
+  const gm = site({ gm: true });
+  const inn = gm.page('locations/inn.html');
+  assert.match(inn, /Hidden Vault <span class="map-gm-only">GM only<\/span>/);
+  assert.match(inn, /data-map-src="\.\.\/images\/[^"]*secret-only\.png"/);
 });

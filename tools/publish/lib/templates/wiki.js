@@ -45,7 +45,7 @@ function wikiTemplate(page, processedContent, navFor, config, imageMap, context)
   // fields, which the published view above has already cut.
   const overviewZones = fm.type === 'campaign_overview'
     ? [mapsSectionHtml((context || {}).maps, { page, imageMap, useImage: (context || {}).useImage }),
-      placeCardsHtml(overviewChildren(page, pages), page, publishConfig)].filter(Boolean).join('\n')
+      placeCardsHtml(overviewChildren(page, pages, (context || {}).parentPageOf), page, publishConfig)].filter(Boolean).join('\n')
     : '';
   const bodyHtml = `<h1 class="page-title">${escapeHtml(page.displayTitle)}${canonStatusBadge(fm)}</h1>${propLink}\n${portrait}\n${badges}\n${bodyHook(processedContent.html)}${overviewZones ? '\n' + overviewZones : ''}\n${graphHtml}`;
   const mainContent = storyNav ? `${storyNav}\n${bodyHtml}\n${storyNav}` : bodyHtml;
