@@ -382,9 +382,9 @@ without deploying.
                              written to the accepted list and not flagged again
                              while the note's path and the heading stay the
                              same (needs no built site)
-  --vault <dir>              settle: the vault (default: the one the config names);
-                             pictures: accepted and not used (the pictures are
-                             those of the vault the config names)
+  --vault <dir>              settle, pictures: the vault (default: the one the
+                             config names), such as a working copy; pictures
+                             are named by their path in it
   --config <path>            Path to vault.config.json (default: ./vault.config.json)
   --json                     Print the result as JSON
   --help, -h                 Show this help

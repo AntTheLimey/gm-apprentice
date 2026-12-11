@@ -467,6 +467,21 @@ describe('leaks pictures', () => {
     } finally { site.cleanup(); }
   });
 
+  it('--vault reads a working copy: its pictures, by their paths in it', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    const copy = fs.mkdtempSync(path.join(require('os').tmpdir(), 'leaks-copy-'));
+    try {
+      fs.cpSync(vaultOf(site), copy, { recursive: true });
+      const same = JSON.parse((await run(site, 'pictures', { json: true, vault: copy })).out.join(''));
+      assert.deepEqual(same.shown, ['_attachments/baker.png']);
+      // the copy's baker.png sits elsewhere: the site's file is not that one
+      fs.mkdirSync(path.join(copy, '_attachments', 'old'));
+      fs.renameSync(path.join(copy, '_attachments', 'baker.png'), path.join(copy, '_attachments', 'old', 'baker.png'));
+      const moved = JSON.parse((await run(site, 'pictures', { json: true, vault: copy })).out.join(''));
+      assert.deepEqual(moved.shown, []);
+    } finally { site.cleanup(); fs.rmSync(copy, { recursive: true, force: true }); }
+  });
+
   it('with no built site it says so and exits 2', async () => {
     const site = leakSite(FILES, SETTINGS);
     try {

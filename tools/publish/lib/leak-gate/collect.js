@@ -112,12 +112,12 @@ const HELD_FIELD = 'a field of an unpublished prop';
 const clip = (s, max = 160) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
 // `outputDir`, when given, is the built site: a made page the build could not write there (a link on its path) is no
-// shipping prop's.
-function collectHidden({ configPath, outputDir = null }) {
+// shipping prop's. `vaultPath`, when given, reads that vault (a working copy) through the site's rules.
+function collectHidden({ configPath, outputDir = null, vaultPath: givenVault = null }) {
   const resolvedConfig = path.resolve(configPath || './vault.config.json');
   const siteDir = path.dirname(resolvedConfig);
   const rawConfig = loadVaultConfig(resolvedConfig);
-  const vaultPath = path.resolve(siteDir, rawConfig.vaultPath);
+  const vaultPath = givenVault ? path.resolve(givenVault) : path.resolve(siteDir, rawConfig.vaultPath);
   rawConfig.vaultPath = vaultPath;
   const player = forSite(readSettings({ vaultPath, siteConfig: rawConfig, siteDir }), 'player');
   const keptBy = player.vault.kept_by;

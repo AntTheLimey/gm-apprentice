@@ -120,7 +120,8 @@ function shownPictures(configPath, outputDir, opts, out) {
   if (!fs.existsSync(path.join(outputDir, 'index.html'))) {
     return print([`There is no built site in ${outputDir} to read. Build it first (gm-apprentice-publish build).`], { shown: null, missing: true }, 2);
   }
-  const hidden = collectHidden({ configPath, outputDir });
+  // --vault: a working copy of the site's vault, so the paths are that copy's (vault_check passes it on every call)
+  const hidden = collectHidden({ configPath, outputDir, vaultPath: opts.vault || null });
   const images = resolveImageConfig(hidden.images || {});
   const named = new Set();
   for (const file of readOutput(outputDir)) for (const a of namedImages(file.raw, outputDir)) named.add(a);
