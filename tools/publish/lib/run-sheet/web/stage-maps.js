@@ -5,7 +5,7 @@
 //
 // Each map shows its player half's picture. "GM layer" (on a map with a GM half, this page only) lays the GM overlay over
 // it, or swaps in the GM's own copy; a GM-only map shows its own picture, marked GM only. ⤢ Show (stage-overlay.js's
-// `.ovb[data-ovpic]`, the players' view deciding) sends the player half's picture and note only: a GM half's file is never
+// `.ovb[data-ovpic]`, the players' view deciding) sends the picture the player half shows the players (read.js `shown`, the player site's rule) and its note only: a GM half's file is never
 // on a Show button, and the pictures here get no ⤢ of their own (stage-overlay.js NEVER holds #dMaps).
 (function () {
   'use strict';
@@ -23,7 +23,7 @@
   // the players' screen; a GM-only map, or one the player site does not show, has none.
   function pageCard(e) {
     const up = (P.state() || {}).mapUp === true && (P.state() || {}).mapNote === e.note;
-    const show = e.player && e.show && e.page.player
+    const show = e.player && e.show && e.shown && e.shown.page
       ? `<button type="button" class="ovb mshow${up ? ' on' : ''}" data-mapshow="${esc(e.note)}" aria-pressed="${up}" title="Put this map up on the players' screen (its players' half), or take it down">⤢</button>`
       : `<button type="button" class="ovb mno" disabled title="${e.player ? 'Not on the player site: never shown to the players' : 'GM only: never shown to the players'}">⤢</button>`;
     return `<div class="mcard mpage${e.player ? '' : ' gmonly'}" data-map="${esc(e.note)}"><div class="mpic"><span class="none">Interactive map</span></div>`
@@ -43,8 +43,8 @@
     }
     const layer = e.gm && e.player
       ? `<button type="button" class="pill mgl${gmOn ? ' on' : ''}" data-mapgm="${esc(e.note)}" aria-pressed="${gmOn}" title="${gmOn ? 'Hide the GM layer (this page only)' : 'Show the GM layer here (this page only: never the players\')'}">GM layer</button>` : '';
-    const show = e.player && e.pic.player && e.show
-      ? `<button type="button" class="ovb" data-ovpic="${esc(e.pic.player)}" data-ovnote="${esc(e.player)}" disabled title="Checking whether the players may see this…">⤢</button>`
+    const show = e.player && e.show && e.shown && e.shown.pic
+      ? `<button type="button" class="ovb" data-ovpic="${esc(e.shown.pic)}" data-ovnote="${esc(e.player)}" disabled title="Checking whether the players may see this…">⤢</button>`
       : `<button type="button" class="ovb mno" disabled title="${e.player ? (e.pic.player ? 'Not on the player site: never shown to the players' : 'No picture to show') : 'GM only: never shown to the players'}">⤢</button>`;
     return `<div class="mcard${e.player ? '' : ' gmonly'}" data-map="${esc(e.note)}"><div class="mpic">${pics || '<span class="none">No picture</span>'}</div>`
       + `<div class="mrow"><span class="mt">${esc(e.title || stem(e.note))}</span>${e.player ? '' : '<span class="mtag">GM only</span>'}${layer}${show}</div></div>`;

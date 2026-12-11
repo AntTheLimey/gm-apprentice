@@ -476,3 +476,51 @@ describe('the players\' map follows the GM\'s', () => {
     assert.strictEqual(passes('/players/map'), true);
   });
 });
+
+describe('a player map\'s page as the players see it (the player site\'s rule)', () => {
+  const send = async (run, note) => {
+    const st = (await req(run.port, 'GET', '/api/state')).json;
+    const r = await req(run.port, 'POST', '/api/actions', { body: { stateId: st.stateId, base: st.rev, actions: [{ id: `p-${Date.now()}`, type: 'mapUp', up: true, note }] } });
+    assert.strictEqual(r.status, 200, r.text);
+    const after = (await req(run.port, 'GET', '/api/state')).json.state;
+    assert.strictEqual(after.mapUp, true, 'the Show happened');
+    assert.strictEqual(after.mapNote, note);
+  };
+  // a player map with no portrait: its body is all it shows
+  const withBody = (body) => {
+    const vault = vaultWith(null);
+    fs.copyFileSync(path.join(vault, DIR, 'gm-map.html'), path.join(vault, '_attachments', 'smugglers.html'));
+    fs.copyFileSync(path.join(vault, DIR, 'players-map.html'), path.join(vault, '_attachments', 'harbour.html'));
+    fs.writeFileSync(path.join(vault, PLAYER_NOTE), `---\nname: Star Map\ntype: document\ndoc_type: map\nmap_of: "[[Campaign Overview]]"\n---\n\n${body}`);
+    return vault;
+  };
+  const entry = async (run) => (await req(run.port, 'GET', '/api/model')).json.model.campaignMaps.find((e) => e.note === PLAYER_NOTE);
+  const HIDDEN = [
+    ['GM Notes', 'A map.\n\n## GM Notes\n\n![[smugglers.html]]\n'],
+    ['a gm-only block', 'A map.\n\n<!-- gm-only -->\n![[smugglers.html]]\n<!-- /gm-only -->\n'],
+  ];
+  for (const [where, body] of HIDDEN) {
+    it(`a page only in ${where} is never offered and never served to the players`, async () => {
+      const run = await start(withBody(body));
+      const e = await entry(run);
+      assert.strictEqual(e.show, false, 'no Show offered');
+      assert.strictEqual(e.shown.page, null);
+      await send(run, PLAYER_NOTE);
+      const r = await req(run.port, 'GET', '/players/map');
+      assert.strictEqual(r.status, 404);
+      assert.strictEqual(r.text, 'Not found');
+      // the GM's own view of the note keeps the page
+      assert.match((await req(run.port, 'GET', pageUrl(PLAYER_NOTE, 'player'))).text, /data-map="gm"/);
+    });
+    it(`a page in ${where} ahead of the players' own: the players get theirs`, async () => {
+      const run = await start(withBody(`${body}\n## The Map\n\n![[harbour.html]]\n`.replace('<!-- /gm-only -->\n\n## The Map', '<!-- /gm-only -->\n\n![[harbour.html]]\n\n## The Map')));
+      const e = await entry(run);
+      assert.strictEqual(e.show, true);
+      await send(run, PLAYER_NOTE);
+      const r = await req(run.port, 'GET', '/players/map');
+      assert.strictEqual(r.status, 200);
+      assert.match(r.text, /data-map="players"/);
+      assert.doesNotMatch(r.text, /data-map="gm"|Secret Base/);
+    });
+  }
+});

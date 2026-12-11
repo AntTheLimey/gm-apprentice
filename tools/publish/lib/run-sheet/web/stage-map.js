@@ -41,8 +41,8 @@
   const titleOf = (e) => (e && e.title) || String((e && e.note) || '').split('/').pop().replace(/\.md$/i, '');
   // an entry's page for the GM's view: the player half's, or the GM half's with its GM layer on (or a GM-only map)
   const halfOf = (e, gm) => (!e || !e.page ? null : e.page.player && !(gm && e.page.gm) ? 'player' : e.page.gm ? 'gm' : null);
-  // a map that may go up on the players' screen: an interactive one with a player half the players may be shown
-  const showable = (e) => Boolean(e && e.player && e.show && e.page && e.page.player);
+  // a map that may go up on the players' screen: one whose player half shows the players a page (read.js `shown`)
+  const showable = (e) => Boolean(e && e.player && e.show && e.shown && e.shown.page);
 
   // in Map, Map is pressed and the other two not; leaving, only Map lets go (stage-read.js presses the one clicked)
   function pills(map) {

@@ -856,8 +856,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
     try {
       if (!st || st.mapUp !== true) return null;
       const e = entryOf(st.mapNote);
-      if (!e || !e.player || !e.show || !e.page || !e.page.player) return null;
-      const real = mapFileOf(vaultRoot, e.page.player, fs);
+      if (!e || !e.player || !e.show || !e.shown || !e.shown.page) return null;
+      const real = mapFileOf(vaultRoot, e.shown.page, fs);
       if (!real) return null;
       // never any map's GM page (its own, or another map's GM half or GM-only map), by another name or a link
       for (const x of mapEntries()) {
@@ -865,7 +865,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
         if (gmPages.some((g) => mapFileOf(vaultRoot, g, fs) === real)) return null;
       }
       const key = crypto.createHash('sha256').update(`${serverId}\nmap\n${e.note}`).digest('hex').slice(0, 12);
-      return { note: e.note, key, players: e.page.player, gm: e.page.gm || null };
+      return { note: e.note, key, players: e.shown.page, gm: (e.page && e.page.gm) || null };
     } catch { return null; }
   }
   // The GM's map's view while the players' map is up (stage-map.js sends it as it moves): kept in memory, never in the
