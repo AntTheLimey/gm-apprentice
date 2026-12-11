@@ -1018,6 +1018,32 @@ class MapPlayerVersionTests(MapsRunMixin, unittest.TestCase):
         item.apply(None)
         self.assertIn('player_version: "[[A/Hold]]"\n', read(v, "Hold (GM).md"))
 
+    def test_player_version_link_is_the_full_path_when_the_stem_is_shared(self):
+        """The publisher and run sheet look a link up by file name or full
+        path only, so a shared stem gets the whole path, not a tail."""
+        v = maps_vault(self)
+        map_note(v, "Maps/Harbor/Hold.md")
+        note(v, "People/Hold.md", "type: npc\n")
+        map_note(v, "Maps/Harbor/Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertIn('player_version: "[[Maps/Harbor/Hold]]"\n',
+                      read(v, "Maps/Harbor/Hold (GM).md"))
+
+    def test_keeper_overlay_map_is_no_player_map(self):
+        """A map that is itself a Keeper map (an overlay, or one with its
+        own player_version) is never written as a GM map's player map."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md", "keeper_overlay: true\n")
+        map_note(v, "Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertNotIn("player_version", read(v, "Hold (GM).md"))
+        map_note(v, "Crypt.md", 'player_version: "[[Elsewhere]]"\n')
+        map_note(v, "Crypt (GM).md")
+        mv.find_map_player_version(v)[0].apply(None)
+        self.assertNotIn("player_version", read(v, "Crypt (GM).md"))
+
     def test_gm_only_map_gets_overlay_false_only(self):
         v = maps_vault(self)
         map_note(v, "Crypt (GM).md")
