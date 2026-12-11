@@ -38,6 +38,23 @@ describe('keeperPictures', () => {
     assert.deepEqual(k.pictures, ['compound.svg']);
   });
 
+  // PR A review 1: a broken player_version resolves no twin, so nothing frees the GM half's pictures, not even a
+  // published map of the same stem that shares its portrait or embeds its plate.
+  for (const version of ['[[Nowhere]]', '[[Hold Notes]]']) {
+    it(`a GM half whose player_version (${version}) resolves no map keeps a picture a published map shares`, () => {
+      const notes = [
+        note('Maps/Hold.md', MAP({ portrait: 'marked.png' }), '![[marked-2.png]]\n'),
+        note('Maps/Hold (GM).md', MAP({ portrait: 'marked.png', player_version: version, keeper_overlay: false }), '![[marked-2.png]]\n'),
+        note('Notes/Hold Notes.md', { type: 'note' }, ''),
+      ];
+      const k = keeperPictures({ notes, shown: shownOnly('Maps/Hold.md') });
+      assert.equal(k.has('marked.png'), true);
+      assert.equal(k.has('marked-2.png'), true);
+      assert.equal(k.detail.faces.has('marked.png'), false);
+      assert.equal(k.detail.embeds.has('marked-2.png'), false);
+    });
+  }
+
   it('a map named "X (GM)" beside "X" pairs by its player_version', () => {
     const notes = [
       note('Maps/Harbour.md', MAP(), '![[harbour.png]]\n'),

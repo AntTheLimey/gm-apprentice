@@ -221,6 +221,10 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   // A player map whose portrait names its GM half's own plate (the Keeper note copied, its portrait left as it was):
   // that plate stays the Keeper's, and the player map's page showing it is a finding.
   const samePlate = new Set();
+  // A GM half's pictures are the Keeper's whatever its player_version resolves to: only its own resolved, published twin
+  // frees one (what the twin's player-visible body shows), never another map that happens to show the same file.
+  const gmHolds = new Map(); // key -> GM halves whose pictures include it
+  const twinFrees = new Map(); // key -> GM halves whose published twin's body shows it
   const pairOf = new Map(); // a same plate's map pair: the GM half and its player map, for the finding
   for (const m of maps) {
     if (gmHalf.has(m)) {
@@ -232,9 +236,10 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
         // The published twin's body pictures exempt what they show; its portrait never exempts the GM half's own portrait.
         for (const p of playersOf(twin)) {
           if (p.from === 'portrait' && own.has(p.key)) { samePlate.add(p.key); if (!pairOf.has(p.key)) pairOf.set(p.key, { note: m.rel, twin: twin.rel }); }
-          else if (!p.ambiguous) players.add(p.key);
+          else if (!p.ambiguous) { players.add(p.key); addTo(twinFrees, p.key, m); }
         }
       }
+      for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel)) addTo(gmHolds, p.key, m);
       keep(m, twin ? 'pair' : isOverlay(m) ? 'overlay' : hasVersion(m) ? 'version' : 'gm-only', twin);
     } else if (!shown(m.rel)) {
       keep(m, 'held', null);
@@ -247,6 +252,8 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
     }
   }
   // Decided from the completed same-plate set: a plate a later map adds counts as much as one the first holder saw.
+  const gmKept = (k) => gmHolds.has(k) && !gmHolds.get(k).every((m) => (twinFrees.get(k) || []).includes(m));
+  for (const k of [...players]) if (gmKept(k) && !samePlate.has(k)) { players.delete(k); embeds.delete(k); faces.delete(k); }
   for (const p of players) {
     if (!samePlate.has(p)) { keeper.delete(p); continue; }
     const held = keeper.get(p);
