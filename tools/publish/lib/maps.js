@@ -28,6 +28,7 @@ const { fieldTarget } = require('./wikilink');
 const { canonicalNfc } = require('./unicode');
 const { playerMapOf, picturesOf, playerPicturesOf, isKeeperMap, overlayOn, MAP_FILE } = require('./keeper-pictures');
 const { MAP_PAGE } = require('./scanner');
+const { cutValueComments } = require('./frontmatter');
 
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
 const isMap = (n) => Boolean(n) && low((n.frontmatter || {}).doc_type) === 'map';
@@ -87,7 +88,8 @@ function mapsOf(notes, { resolve, publishes, keeper = false, rules = null }) {
     const own = picture.player || picture.gm;
     const entry = {
       note,
-      title: String(fmOf(note).name || '').trim() || stem(note.rel),
+      // the name as the site shows it: a `%% comment %%` or `<!-- -->` in it is the GM's, never a title
+      title: String(cutValueComments(fmOf(note).name || '') || '').trim() || stem(note.rel),
       place: where.place,
       player,
       gm: shownGm,

@@ -35,6 +35,13 @@ describe('mapsOf', () => {
     assert.deepStrictEqual(pe.picture, { player: 'inn.png', gm: null });
     assert.ok(!JSON.stringify(pe.picture).includes('inn-gm'));
   });
+  it('a hidden comment in the name never reaches the title', () => {
+    const p = map('Documents/Harbour.md', { map_of: '[[Inn]]', name: 'Harbour %% hidden tunnel below chapel %% map', portrait: 'h.png' });
+    const v = vault([overview, inn, p]);
+    const [e] = mapsOf(v.notes, v).byPlace.get('Locations/Inn.md');
+    assert.ok(!e.title.includes('tunnel'), e.title);
+    assert.ok(e.title.startsWith('Harbour'));
+  });
   it('GM-only map lists its own place', () => {
     const g = map('Documents/Vault (GM).md', { map_of: '[[Inn]]' }, 'Plan: ![[vault.webp]]');
     const v = vault([overview, inn, g]);
