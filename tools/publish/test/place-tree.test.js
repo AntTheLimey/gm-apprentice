@@ -40,10 +40,20 @@ describe('placeTree', () => {
     assert.deepStrictEqual(names(tree), [['A', []], ['B', []], ['Self', []]]);
     assert.deepStrictEqual(placeChain(a, { parentOf }).map((n) => n.rel), ['A', 'B']);
   });
-  it('a chain longer than 12 stops', () => {
+  it('a long chain is walked whole, so a deep place still finds its nearest published ancestor', () => {
     const list = Array.from({ length: 20 }, (_, i) => note(`P${i}`, i ? `P${i - 1}` : null));
     const { parentOf } = world(list);
-    assert.strictEqual(placeChain(list[19], { parentOf }).length, 12);
+    assert.strictEqual(placeChain(list[19], { parentOf }).length, 20);
+    const tree = placeTree(list, { overview, parentOf, publishes: (n) => n === list[0] || n === list[19] });
+    assert.deepStrictEqual(names(tree), [['P0', [['P19', []]]]]);
+  });
+  it('a cycle longer than 12 places keeps every place', () => {
+    const list = Array.from({ length: 15 }, (_, i) => note(`C${i}`, `C${(i + 1) % 15}`));
+    const { parentOf } = world(list);
+    const tree = placeTree(list, { overview, parentOf });
+    const all = []; const walk = (n) => { for (const c of n.children) { all.push(c.note.rel); walk(c); } };
+    walk(tree);
+    assert.deepStrictEqual(all.sort(), list.map((n) => n.rel).sort());
   });
   it('a place whose chain reaches the Overview hangs from the root', () => {
     const top = note('Top', 'Overview');

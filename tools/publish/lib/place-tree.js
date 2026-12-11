@@ -10,13 +10,12 @@
 //   publishes  (note) -> true when the site shows it; left out, every place shows
 //
 // A published place hangs from its nearest published ancestor among `places` (or the root when it reaches the
-// Overview or nothing). The walk is cycle-safe and stops after 12 steps, as run-sheet/read-record.js's chain does; a
-// place inside a cycle hangs from the root. An unpublished place is in no node: a secrets guard only adds refusals.
-const CAP = 12;
-
+// Overview or nothing). The walk is whole and stops where it meets a place it has seen, so it ends on any cycle however
+// long; a place inside a cycle hangs from the root. An unpublished place is in no node: a secrets guard only adds refusals.
 function placeChain(place, { parentOf }) {
   const out = [];
-  for (let c = place; c && !out.includes(c) && out.length < CAP; c = parentOf(c)) out.push(c);
+  const seen = new Set();
+  for (let c = place; c && !seen.has(c); c = parentOf(c)) { seen.add(c); out.push(c); }
   return out;
 }
 
