@@ -35,7 +35,9 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
     parentLocation: parentIsOverview ? campaignName : plainRefValue(fm.parent_location),
     // Breadcrumb hrefs are relative to the current page; linkMap holds the root-relative
     // output path, so make it relative or it resolves under the current dir and 404s.
-    parentLocationHref: parentTarget ? encodeHref(relativeHref(page.outputPath, parentTarget)) : null,
+    // The Overview has no page on the player site: its crumb is the home page, which shows the campaign.
+    parentLocationHref: parentTarget ? encodeHref(relativeHref(page.outputPath, parentTarget))
+      : (parentIsOverview ? encodeHref(relativeHref(page.outputPath, 'index.html')) : null),
   } : { page });
   const breadcrumbsHtml = renderBreadcrumbs(crumbs);
 

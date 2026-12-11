@@ -15,6 +15,7 @@ const { pairHubs, isPlayedSession, REGISTRABLE_TYPES } = require('./session-hub'
 const { generateNav, pcTemplate, npcTemplate, creatureTemplate, locationTemplate, itemTemplate, factionTemplate, eventTemplate, heritageTemplate, worldDomainTemplate, wikiTemplate, sessionBodyHtml, indexTemplate, landingTemplate, fourOhFourTemplate, DIR_LABELS, getRenderer } = require('./templates/index');
 const { noticeText } = require('./notice');
 const { mapsOf, MAP_FAULT_WORDS } = require('./maps');
+const mapFaultsSaid = new Set();   // the vaults whose map faults a player build has said, in this process
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 const { fontNamesOfFile, licenceOf } = require('./font-names');
 const { getsNoPage, decideNoPage, noPageFor, listedOnly } = require('./previews');
@@ -2041,15 +2042,26 @@ function buildSite(options) {
   // The maps each place shows on this site (maps.js): the GM site adds the GM halves, the player site never has one in
   // an entry. Keyed by the place note's vault path (NFC). Faults carry GM text, so they are build warnings only.
   const mapsByPlace = new Map();
+  let homeMapRels = [];
   {
     const mapNotes = (allNotes || []).map((n) => ({ rel: canonicalNfc(n.vaultPath + '.md'), frontmatter: n.frontmatter || {}, markdown: n.body || '', title: n.title }));
     const byRel = new Map(mapNotes.map((n) => [n.rel, n]));
     const { resolve: resolvePath } = noteResolver(mapNotes.filter((n) => !isLeftOut(n.rel)).map((n) => ({ path: n.rel, stem: n.title, fm: n.frontmatter })));
     const shownRels = new Set(pages.map((p) => canonicalNfc(vaultRelPathOf(p))));
-    const found = mapsOf(mapNotes, { resolve: (t) => byRel.get(resolvePath(t)) || null, publishes: (n) => shownRels.has(n.rel), keeper: gm });
+    // The Overview counts as published for listing its maps only: its own page and fields publish as they always did.
+    const overviews = new Set(mapNotes.filter((n) => String(n.frontmatter.type || '').trim().toLowerCase() === 'campaign_overview').map((n) => n.rel));
+    const found = mapsOf(mapNotes, { resolve: (t) => byRel.get(resolvePath(t)) || null, publishes: (n) => shownRels.has(n.rel) || overviews.has(n.rel), keeper: gm });
     for (const [rel, entries] of found.byPlace) mapsByPlace.set(rel, entries);
-    for (const f of found.faults) console.warn(`  WARNING: ${f.note.rel}: ${MAP_FAULT_WORDS[f.code] || f.code}${f.detail ? ` (${f.detail})` : ''}`);
+    homeMapRels = [...overviews].filter((rel) => !shownRels.has(rel));
+    // Faults do not depend on the site: the player build says them, and a GM build of the same vault in this process
+    // (the player build ran first) does not say them again.
+    if (!(gm && mapFaultsSaid.has(config.vaultPath))) {
+      for (const f of found.faults) console.warn(`  WARNING: ${f.note.rel}: ${MAP_FAULT_WORDS[f.code] || f.code}${f.detail ? ` (${f.detail})` : ''}`);
+    }
+    if (!gm) mapFaultsSaid.add(config.vaultPath);
   }
+  // The maps of an Overview with no page on this site, for the home page
+  const homeMaps = () => ({ entries: homeMapRels.flatMap((rel) => mapsByPlace.get(rel) || []), useImage: (name) => usedImages.add(name) });
   const mapsFor = (page) => mapsByPlace.get(canonicalNfc(vaultRelPathOf(page))) || [];
 
   function renderPage(page, fx) {
@@ -3095,7 +3107,7 @@ function buildSite(options) {
 
     // Landing page
     resolveLandingBanner();
-    emit('index.html', landingTemplate(pages, navFor, config, publishConfig, imageMap, corpus, hubWrapUps, storyPagesFor(spine)), '  wrote index.html');
+    emit('index.html', landingTemplate(pages, navFor, config, publishConfig, imageMap, corpus, hubWrapUps, storyPagesFor(spine), homeMaps()), '  wrote index.html');
   }
   let characterStories = [];
 

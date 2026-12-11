@@ -49,7 +49,7 @@ function site({ gm = false, files = {} } = {}) {
   for (const name of PICTURES) fs.writeFileSync(path.join(vault, '_attachments', name), makePng(8, 8));
   writeNewConfig(vault, {
     version: 1,
-    player_site: { folder_map: { Locations: 'locations', Documents: 'documents', _Campaign: 'campaign' } },
+    player_site: { folder_map: { Locations: 'locations', Documents: 'documents', ...(gm ? { _Campaign: 'campaign' } : {}) } },
     ...(gm ? { gm_site: { publish: true, folder: path.join(gmRoot, 'site') } } : {}),
   });
   const configPath = path.join(root, 'vault.config.json');
@@ -116,4 +116,38 @@ test('a map naming no place warns once per note, and the warning is never page t
   const mine = s.warnings.filter((w) => /Loose\.md/.test(w) && /map_of/.test(w));
   assert.equal(mine.length, 1, s.warnings.join('\n'));
   for (const p of s.pages) assert.ok(!/has no `map_of`/.test(p.html), p.name);
+});
+
+test('player site: an unpublished Overview\'s world map shows on the home page, with no GM picture', () => {
+  const s = site();
+  assert.ok(!s.pages.some((p) => /overview\.html$/.test(p.name)), 'the Overview must stay unpublished');
+  const home = s.page('index.html');
+  assert.match(home, /<h2>Maps<\/h2>/);
+  assert.match(home, /data-map-src="images\/[^"]*world\.png"/);
+  assert.match(home, /The Salt Coast/);
+  assert.ok(!/THE-HIDDEN-ARC/.test(home));
+  for (const p of s.pages) assert.ok(!/data-gm-layer|-secret/.test(p.html), p.name);
+});
+
+test('the campaign crumb of a top place links to the home page when the Overview has no page', () => {
+  const html = site().page('locations/harbour.html');
+  const crumbs = html.slice(html.indexOf('breadcrumb'));
+  assert.match(crumbs, /<a href="\.\.\/index\.html">Salt Road<\/a>/);
+});
+
+test('each map fault is said once per build run, though both sites build', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-once-'));
+  const vault = path.join(root, 'vault');
+  const gmSite = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-once-gm-')), 'site');
+  for (const [rel, text] of Object.entries(FILES)) {
+    fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+    fs.writeFileSync(path.join(vault, rel), text);
+  }
+  fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+  for (const name of PICTURES) fs.writeFileSync(path.join(vault, '_attachments', name), makePng(8, 8));
+  writeNewConfig(vault, { version: 1, player_site: { folder_map: { Locations: 'locations', Documents: 'documents' } }, gm_site: { publish: true, folder: gmSite } });
+  const configPath = path.join(root, 'vault.config.json');
+  fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
+  const warnings = quiet(() => { build({ configPath }); build({ configPath, site: 'gm' }); });
+  assert.equal(warnings.filter((w) => /Loose\.md/.test(w) && /map_of/.test(w)).length, 1, warnings.join('\n'));
 });
