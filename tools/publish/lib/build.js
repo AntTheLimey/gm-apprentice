@@ -2709,6 +2709,15 @@ function buildSite(options) {
     : '';
   // The party page lists every shared thread, the ones on no PC page too: their pictures are copied with the rest.
   for (const e of partyShared) resolveImageEmbeds(e.text, imageMap, 'characters/pcs/index.html', usedImages, { warn: false });
+  // The Gazetteer and the home page are written after the copy: their map pictures are registered here, as each card
+  // shows them (place-zones.js shownFiles), so a layer only they show is copied too.
+  if (!onlySheets) {
+    const listed = gazetteerPlan ? [...mapsByPlace.values()].flat() : homeMapRels.flatMap((rel) => mapsByPlace.get(rel) || []);
+    for (const e of listed) {
+      const { main, layer } = shownFiles(e);
+      for (const name of [main, layer]) if (name && !MAP_PAGE.test(name) && imageMap[name]) usedImages.add(name);
+    }
+  }
   const filteredMap = {};
   for (const [basename, entry] of Object.entries(imageMap)) {
     if (usedImages.has(basename)) filteredMap[basename] = entry;
