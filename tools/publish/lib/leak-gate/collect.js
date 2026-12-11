@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { scanVaultReport, scanAllNotes, buildLinkMap, scanAttachments, STORY_SUFFIX } = require('../scanner');
+const { scanVaultReport, scanAllNotes, buildLinkMap, scanAttachments, MAP_PAGE, STORY_SUFFIX } = require('../scanner');
 const { resolveConfig, loadPublishConfig, loadVaultConfig, vaultRelPath, scanConfigFor } = require('../config');
 const { readSettings, forSite } = require('../settings');
 const { loadManifest } = require('../manifest');
@@ -122,7 +122,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const keptBy = player.vault.kept_by;
   // The GM's own words that must never reach players (player_site.never_show): looked for on every kind of vault.
   const neverShow = (player.site.never_show || []).filter((w) => typeof w === 'string' && w.trim());
-  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, allImages: {}, noteOfPage: new Map(), bannerUses: [], campaignImage: null, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
+  const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, allImages: {}, mapPages: {}, noteOfPage: new Map(), bannerUses: [], campaignImage: null, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
   if (keptBy === 'player') return empty;
 
   const quiet = () => {};
@@ -610,6 +610,8 @@ function collectHidden({ configPath, outputDir = null }) {
 
   // Every attachment, the hidden folders' too: a Keeper picture's bytes, found wherever a copy of it lands on the site.
   const allImages = scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }));
+  // The interactive maps (`.html`) of the vault, hidden folders' too: a GM half's page is a Keeper file, found by its bytes.
+  const mapPages = scanAttachments(Object.assign({}, config, { vaultPath, excludeDirs: [] }), undefined, MAP_PAGE);
   // Each published page's note and the pictures its `portrait:` names, by the page's address: what a finding on it says
   // to change.
   const noteOfPage = new Map();
@@ -627,7 +629,7 @@ function collectHidden({ configPath, outputDir = null }) {
   const { ownFileOf } = require('../templates/own-page');
   const ownCopies = new Map((playerConfig.own_pages || []).map((address) => [canonicalNfc(ownFileOf(address)), canonicalNfc(address)]));
   return {
-    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, allImages, noteOfPage, bannerUses, campaignImage: (playerConfig.theme || {}).campaign_image || null, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
+    vaultPath, siteDir, keptBy, neverShow, ownCopies, keeper, playerImages, allImages, mapPages, noteOfPage, bannerUses, campaignImage: (playerConfig.theme || {}).campaign_image || null, images: playerConfig.images, pieces, visible, warnings, notes, published, publishedRels, linkMap, outOf,
     propOwner, propFiles: new Set(propOwner.keys()), madeFiles, stateFiles, heldProps, heldNotePages, heldTitles, plannedTitles, sealedOn,
     keeps: (rel) => taken.keeps(rel),
     // The path the site is served under ('/', or '/campaign/' on a project site): a rooted link is read below it.

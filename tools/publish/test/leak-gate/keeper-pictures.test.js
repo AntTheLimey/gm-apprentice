@@ -62,6 +62,29 @@ describe('leak gate: Keeper pictures (#996)', () => {
     assert.deepEqual(gate(s).findings, []);
   }, vault(PLACE('![[compound-plan-player.svg]]'))));
 
+  // An interactive map (maps, 1.14.0): the GM half's `.html` is a Keeper file like its plate.
+  const PAGE = (who) => `<!doctype html><title>${who}</title><p>${who}</p>\n`;
+  const interactive = (extra = {}) => vault(PLACE(''), {
+    '_attachments/locations/compound-gm.html': PAGE('gm'),
+    '_attachments/locations/compound-player.html': PAGE('player'),
+    'Documents/Maps/Map_Compound_Keeper.md': KEEPER_MAP.replace('compound-plan.svg', 'compound-gm.html').replace('![[compound-gm.html]]', ''),
+    'Documents/Maps/Map_Compound.md': PLAYER_MAP.replace('compound-plan-player.svg', 'compound-player.html').replace('![[compound-plan-player.svg]]', '').replace('portrait: "_attachments/locations/compound-player.html"', 'portrait: "_attachments/locations/compound-player.html"\nmap_of: "[[Compound]]"'),
+    ...extra,
+  });
+
+  it('regression guard: a GM half\'s interactive page is never copied to the player site, and the player half\'s is', () => within((s) => {
+    const dir = path.join(s.outputDir, 'images', 'locations');
+    assert.ok(fs.existsSync(path.join(dir, 'compound-player.html')), 'the player half\'s page ships');
+    assert.ok(!fs.existsSync(path.join(dir, 'compound-gm.html')), 'the GM half\'s page does not');
+    assert.deepEqual(gate(s).findings, []);
+  }, interactive()));
+
+  it('a copy of a GM half\'s interactive page on the site is a finding of the file itself', () => within((s) => {
+    const dest = path.join(s.outputDir, 'images', 'locations', 'compound-gm.html');
+    fs.writeFileSync(dest, PAGE('gm'));
+    assert.deepEqual(gate(s).findings.map(pick), [{ ...KEEPER_FINDING, page: 'images/locations/compound-gm.html', text: 'images/locations/compound-gm.html' }]);
+  }, interactive()));
+
   it('a copy of the Keeper plate that no page links is a finding of the file itself', () => within((s) => {
     const dest = path.join(s.outputDir, 'images', 'locations', 'compound-plan.svg');
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -111,10 +134,10 @@ describe('leak gate: Keeper pictures (#996)', () => {
     assert.match(found[1].reason, /it is the portrait: of Locations\/Compound\.md, shown on its card here: replace or clear that portrait/);
   }, vault(`---\ntype: location\nportrait: compound-plan.svg\n---\n\nA walled compound by the river.\n`)));
 
-  it('the Keeper twin on the publish list is a finding on its own page that says to take it off', () => within((s) => {
-    const found = gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE');
-    assert.deepEqual(found.map((f) => f.page), ['documents/maps/map-compound-keeper.html']);
-    assert.match(found[0].reason, /the Keeper map itself is on the publish list: take it off the list/);
+  // maps 1.14.0: a GM half gets no player page, whatever the publish list says (publish-decision.js KEEPER_MAP)
+  it('the Keeper twin on the publish list gets no page, so its plate is on no page', () => within((s) => {
+    assert.ok(!fs.existsSync(path.join(s.outputDir, 'documents', 'maps', 'map-compound-keeper.html')));
+    assert.deepEqual(gate(s).findings.filter((f) => f.code === 'KEEPER_PICTURE'), []);
   }, vault(PLACE('![[compound-plan-player.svg]]'), {
     'Documents/Maps/Map_Compound_Keeper.md': KEEPER_MAP.replace('publish: false\n', ''),
     '_meta/publish-list.yaml': listFileText({ publishing: ['Documents/Maps/Map_Compound.md', 'Documents/Maps/Map_Compound_Keeper.md', 'Locations/Compound.md'] }),
@@ -169,13 +192,13 @@ describe('leak gate: Keeper pictures (#996)', () => {
 
   it('a published map named "(GM)" by its name: field holds its pictures', () => within((s) => {
     const found = gate(s).findings;
+    // the map itself gets no page (KEEPER_MAP); the page embedding its picture is the finding
     assert.deepEqual(found.map((f) => [f.page, f.text, f.note]), [
-      ['documents/maps/harbour-marked.html', 'images/locations/harbour-marked.png', 'Documents/Maps/Harbour Marked.md'],
       ['locations/compound.html', 'images/locations/harbour-marked.png', 'Documents/Maps/Harbour Marked.md'],
     ]);
     // no player map is linked, so the fix names none
-    assert.match(found[1].reason, /the map is named "\(GM\)" and has no player map: move the embed into GM Notes or a gm-only block/);
-    assert.doesNotMatch(found[1].reason, /player map's picture/);
+    assert.match(found[0].reason, /the map is named "\(GM\)" and has no player map: move the embed into GM Notes or a gm-only block/);
+    assert.doesNotMatch(found[0].reason, /player map's picture/);
   }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[harbour-marked.png]]'), {
     '_attachments/locations/harbour-marked.png': Buffer.from('harbour, marked'),
     'Documents/Maps/Harbour Marked.md': '---\ntype: document\ndoc_type: map\nname: "Harbour (GM)"\nkeeper_overlay: false\n---\n\n![[harbour-marked.png]]\n',
@@ -185,7 +208,7 @@ describe('leak gate: Keeper pictures (#996)', () => {
   // PR A review 10: a hand-quoted keeper_overlay reads as a string; a hold reads it as on.
   it('a published map with keeper_overlay: "true" (quoted) holds its pictures', () => within((s) => {
     const found = gate(s).findings;
-    assert.deepEqual(found.map((f) => [f.page, f.text]), [['documents/maps/traps.html', 'images/locations/traps.png'], ['locations/compound.html', 'images/locations/traps.png']]);
+    assert.deepEqual(found.map((f) => [f.page, f.text]), [['locations/compound.html', 'images/locations/traps.png']]);
   }, vault(PLACE('![[compound-plan-player.svg]]\n\n![[traps.png]]'), {
     '_attachments/locations/traps.png': Buffer.from('traps'),
     'Documents/Maps/Traps.md': '---\ntype: document\ndoc_type: map\nkeeper_overlay: "True"\n---\n\n![[traps.png]]\n',
@@ -324,4 +347,16 @@ describe('leak gate: Keeper pictures (#996)', () => {
       '_archive/Maps/Map_Vault.md': `${front}\n![[vault-plan.svg]]\n`,
     })));
   }
+});
+
+// A GM map gets no player page since 1.14.0 (publish-decision.js KEEPER_MAP), so no build reaches this reason; it stays
+// for a page the gate finds that the build did not make that way (a stale or hand-copied page). A synthetic built page.
+describe('leak gate: a Keeper map\'s own page', () => {
+  it('says to take the Keeper map off the publish list', () => {
+    const { keeperFix } = require('../../lib/leak-gate');
+    const why = { note: 'Documents/Maps/Map_Compound_Keeper.md', kind: 'pair', twin: 'Documents/Maps/Map_Compound.md' };
+    const pageNote = { rel: 'Documents/Maps/Map_Compound_Keeper.md', portraits: ['compound-plan.svg'] };
+    assert.equal(keeperFix({ why, page: 'documents/maps/map-compound-keeper.html', pageNote, name: 'compound-plan.svg' }),
+      'the Keeper map itself is on the publish list: take it off the list');
+  });
 });

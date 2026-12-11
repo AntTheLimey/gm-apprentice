@@ -8,6 +8,8 @@ const { isPlayedStatus } = require('../session-hub');
 const { pcEpithetText } = require('../pc-header-meta');
 const { isOutOfPlay, statusLabel } = require('../pc-status');
 const { kindLabel } = require('../kind-label');
+const { placeTree, placeChain } = require('../place-tree');
+const { titleParentOf } = require('./place-zones');
 
 const GENRE_SECTION_TITLES = {
   military: {
@@ -58,32 +60,12 @@ function buildPillFilters(pages, dir) {
   return pills;
 }
 
-function buildLocationTree(pages) {
-  const nodes = pages.map(p => ({ page: p, children: [] }));
-  // Keyed NFC and wrapped (#139): the parent_location ref read below is author-typed while
-  // these keys come from filenames, so a mismatch silently renders the child as a root
-  // sibling instead of nesting it.
-  const byTitle = {};
-  for (const n of nodes) byTitle[canonicalNfc(n.page.title)] = n;
-  for (const n of nodes) {
-    const display = canonicalNfc(n.page.displayTitle);
-    if (!(display in byTitle)) byTitle[display] = n;
-  }
-  const lookup = nfcLookupTable(byTitle);
-  const roots = [];
-  for (const n of nodes) {
-    const parentRef = n.page.frontmatter.parent_location;
-    if (parentRef) {
-      const parentTitle = linkText(parentRef).key.trim();
-      const parentNode = lookup[parentTitle];
-      if (parentNode && parentNode !== n) {
-        parentNode.children.push(n);
-        continue;
-      }
-    }
-    roots.push(n);
-  }
-  return roots;
+// The listing's tree, by place-tree.js's one rule. `pages` are the published locations only; nodes are { page, children }.
+// `parentOf` is the build's one parent rule (build.js placeParentOf: the note resolver, walking through an unpublished
+// place to the nearest published one). Left out (a template called on its own), a parent is found by title among `pages`.
+function buildLocationTree(pages, parentOf = null) {
+  const asNodes = (n) => ({ page: n.note, children: n.children.map(asNodes) });
+  return placeTree(pages, { parentOf: parentOf || titleParentOf(pages) }).children.map(asNodes);
 }
 
 function renderLocationTreeHTML(nodes, depth, indexDir) {
@@ -179,8 +161,8 @@ function renderContextCaption(ancestors) {
   return `<p class="loc-context">${trail}</p>`;
 }
 
-function renderGroupedLocationsPage(pages, indexDir, imageMap, grouping) {
-  const roots = buildLocationTree(pages);
+function renderGroupedLocationsPage(pages, indexDir, imageMap, grouping, parentOf = null) {
+  const roots = buildLocationTree(pages, parentOf);
   const { sections, leftoverRoots } = partitionByPivot(roots, grouping.pivot);
 
   // One pivot is not a grouping — it's the same single deep tree with a new heading. Fall
@@ -276,17 +258,16 @@ function renderGroupedLocationsPage(pages, indexDir, imageMap, grouping) {
 </div>`;
 }
 
-function renderLocationsPage(pages, indexDir, imageMap = {}, publishConfig = null) {
+function renderLocationsPage(pages, indexDir, imageMap = {}, publishConfig = null, parentOf = null) {
   const grouping = resolveLocationGrouping(publishConfig);
   if (grouping) {
-    const grouped = renderGroupedLocationsPage(pages, indexDir, imageMap, grouping);
+    const grouped = renderGroupedLocationsPage(pages, indexDir, imageMap, grouping, parentOf);
     if (grouped) return grouped;
   }
 
-  const roots = buildLocationTree(pages);
+  const roots = buildLocationTree(pages, parentOf);
 
-  // Group ROOT cards: by the (unpublished) parent name if one was
-  // declared, else by location_type, else "Other" — same region
+  // Group ROOT cards: by their published parent's name (see below), else by location_type, else "Other" — same region
   // semantics as before, but only true roots get cards now.
   // A parent that is the campaign Overview counts as none: every top-level place names it (1.14.0), and grouping by
   // it would fold every region into one block.
@@ -294,13 +275,21 @@ function renderLocationsPage(pages, indexDir, imageMap = {}, publishConfig = nul
   const byRegion = Object.create(null);
   for (const node of roots) {
     const p = node.page;
-    const parentRef = p.frontmatter.parent_location && !isOverview(p.frontmatter.parent_location) ? p.frontmatter.parent_location : null;
     const locType = String(p.frontmatter.location_type || '').trim();
-    // NFC (#139): this is a grouping key built from an author-typed ref, so two spellings of
-    // one parent name would otherwise render as two separate regions with the same heading.
-    const region = parentRef
-      ? canonicalNfc(linkText(parentRef).words.trim())
-      : (locType || 'Other');
+    let region;
+    if (parentOf) {
+      // The build's one parent rule: a place groups under its nearest ancestor that has a page on this site (not the
+      // Overview), by that page's title. An unpublished parent is walked through and never named; with no published
+      // ancestor the place groups by its location_type, as under the Overview.
+      const home = placeChain(p, { parentOf }).slice(1)
+        .find((a) => a.outputPath && String((a.frontmatter || {}).type || '').trim().toLowerCase() !== 'campaign_overview');
+      region = home ? canonicalNfc(String(home.displayTitle || '').trim()) : (locType || 'Other');
+    } else {
+      const parentRef = p.frontmatter.parent_location && !isOverview(p.frontmatter.parent_location) ? p.frontmatter.parent_location : null;
+      // NFC (#139): this is a grouping key built from an author-typed ref, so two spellings of
+      // one parent name would otherwise render as two separate regions with the same heading.
+      region = parentRef ? canonicalNfc(linkText(parentRef).words.trim()) : (locType || 'Other');
+    }
     if (!byRegion[region]) byRegion[region] = [];
     byRegion[region].push(node);
   }
@@ -1083,7 +1072,7 @@ function indexTemplate(dir, label, allPages, navFor, config, publishConfig, imag
   } else if (isCreatures) {
     bodyContent = renderBestiary(pages, dir);
   } else if (isLocations) {
-    bodyContent = renderLocationsPage(pages, dir, imageMap, publishConfig);
+    bodyContent = renderLocationsPage(pages, dir, imageMap, publishConfig, opts.placeParentOf || null);
   } else if (isFactions) {
     bodyContent = renderFactions(pages, dir, imageMap, publishConfig.limits);
   } else if (isItems) {

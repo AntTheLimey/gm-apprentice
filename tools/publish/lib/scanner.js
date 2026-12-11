@@ -269,8 +269,11 @@ function warnScanReport(report) {
 // through linkKeys, so a pairing link resolves exactly as the same link in a page body.
 // A page's display title: its `title:` (a YAML number, `title: 1984`, is the title as a string; a labelled link
 // prints its label wherever the title goes, wikilink.js), else the file name with `_` as spaces.
+// A map (`doc_type: map`) with no `title:` is titled by its `name:`, the name its place's Maps list shows.
 function displayTitleOf(frontmatter, baseName) {
-  const t = frontmatter && frontmatter.title;
+  const fm = frontmatter || {};
+  const isMap = String(fm.doc_type || '').trim().toLowerCase() === 'map';
+  const t = fm.title || (isMap && typeof fm.name === 'string' ? fm.name.trim() : '');
   return (t ? labelsForLinks(String(t)) : '') || String(baseName).replace(/_/g, ' ');
 }
 
@@ -332,7 +335,11 @@ function buildLinkMap(pages) {
   return nfcLookupTable(map, { foldCase: true });
 }
 
-function scanAttachments(config, deps) {
+// The interactive maps among the attachments: `.html` pages (maps, 1.14.0), scanned apart from the pictures so that no
+// `![[plan.html]]` embed ever reads one as a picture.
+const MAP_PAGE = /\.html?$/i;
+
+function scanAttachments(config, deps, kinds) {
   const rd = readerFrom(deps);
   const { vaultPath, attachmentsDir, excludeDirs } = config;
   const attachmentsPath = path.join(vaultPath, attachmentsDir || entry('vault.attachments').default);
@@ -358,7 +365,7 @@ function scanAttachments(config, deps) {
     return nfcLookupTable(map);
   }
 
-  const IMAGE_EXTS = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const IMAGE_EXTS = kinds || /\.(jpe?g|png|webp|gif|svg|avif)$/i;
 
   function walk(dir) {
     const entries = listing(rd, vaultPath, dir);
@@ -390,6 +397,21 @@ function scanAttachments(config, deps) {
 
   walk(attachmentsPath);
   return nfcLookupTable(map);
+}
+
+// The entries of a scanAttachments table whose real file is inside the attachments folder: a link that leads out of it
+// names a file that is none of the vault's attachments. (Map pages are scanned through it: a page is copied whole.)
+function insideAttachments(table, config) {
+  const fs = require('fs');
+  const real = (p) => { try { return fs.realpathSync(p); } catch (e) { return null; } };
+  const root = real(path.join(config.vaultPath, config.attachmentsDir || entry('vault.attachments').default));
+  const kept = Object.create(null);
+  for (const [key, e] of Object.entries(table)) {
+    const file = real(e.sourcePath);
+    if (root && file && file.startsWith(root + path.sep)) kept[key] = e;
+    else console.warn(`scanner: "${e.relPath}" leads outside the attachments folder, so it is not copied`);
+  }
+  return nfcLookupTable(kept);
 }
 
 // A PC's story is the note beside it named `<PC stem>_Story.md` (and typed
@@ -516,4 +538,4 @@ function scanAllNotes(vaultPath, deps) {
   return out;
 }
 
-module.exports = { displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };
+module.exports = { MAP_PAGE, insideAttachments, displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };

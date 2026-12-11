@@ -365,7 +365,7 @@ const REGISTRY = [
   },
   {
     name: 'player_site.menu_extra', type: 'listOfMaps', fields: { label: { required: true }, link: { required: true }, group: {} }, same: 'label', default: [], group: 'site',
-    does: "Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning",
+    does: "Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning",
     left_out: 'No extra entries',
   },
 
@@ -730,7 +730,7 @@ const REGISTRY = [
   },
   {
     name: 'player_site.landing.banner.link', type: 'text', group: 'landing',
-    does: 'Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner',
+    does: 'Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner',
     left_out: 'Not a link',
   },
   {
@@ -812,6 +812,14 @@ const REGISTRY = [
     name: 'player_site.landing.latest_props_title', type: 'text', group: 'props',
     does: "The heading of the landing page's newest-props box. Empty: \"Latest from <props page title>\"",
     left_out: '`Latest from` and the props page title',
+  },
+
+  // The Gazetteer: one page listing every map by place
+  { name: 'player_site.gazetteer', type: 'map', container: true },
+  {
+    name: 'player_site.gazetteer.name', type: 'text', default: 'Gazetteer', group: 'site',
+    does: 'The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `gazetteer/index.html`; a note of yours that lands at that address stops the build',
+    left_out: '`Gazetteer`',
   },
 
   // Limits

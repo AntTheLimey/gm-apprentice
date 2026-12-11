@@ -310,7 +310,7 @@ takes one entry a call, each part written `name=value`; `remove` takes the
 entry's label:
 
 ```bash
-node "$TOOL" settings add player_site.menu_extra label=Gazetteer link=gazetteer/index.html group=World
+node "$TOOL" settings add player_site.menu_extra label=Tables link=tables/index.html group=World
 node "$TOOL" settings remove player_site.menu_extra Gazetteer
 ```
 

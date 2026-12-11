@@ -16,12 +16,24 @@ Publish tool 1.72.0.
 ### Added
 
 - Maps name the place they show (`map_of`) and may be a see-through GM layer (`keeper_overlay`).
+- A place's page shows its maps; the Overview shows the world map and the top places. A map is titled by its `name:`, and a map that names no place is a build warning.
+- Maps open full screen with pan and zoom; the GM site can lay the GM layer on, and an interactive (`.html`) map opens in a sandboxed frame.
+- A Gazetteer page lists every map by place, from the campaign down, at `gazetteer/index.html`; its name is a setting (`player_site.gazetteer.name`). The build stops if a page of yours is already at that address.
 
 ### Changed
 
 - The update pairs each GM map with its player map (`map-player-version`), fills in the place a map shows where it can tell (`map-of`), and hangs every top-level place from the Campaign Overview (`location-root`).
 - Maps pair only through `player_version`, no longer by a "(GM)" name. A build stops on a vault not yet updated that
   has a "(GM)" map: run the update.
+
+### Fixed
+
+- Places whose parents name each other in a loop show on the Locations page instead of vanishing.
+- Link previews no longer name a place's parent when that parent has no page on the site.
+- On the player site, a place's trail no longer repeats the campaign when the Overview has no page.
+- A GM map (`player_version`, `keeper_overlay` or a "(GM)" name) never gets a player page, even without `publish: false`.
+- "Places Within", the Locations page and the Gazetteer read a place's parent the same way (by path or alias too).
+- The Locations list no longer names an unpublished parent place.
 
 ## [1.13.7] - 2026-12-09
 

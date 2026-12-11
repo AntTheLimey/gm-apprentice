@@ -2586,6 +2586,44 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
   margin-bottom: var(--space-1000);
 }
 
+/* Maps on a place's page and the Overview */
+.place-maps {
+  margin: var(--space-2000) 0;
+}
+.place-maps h2 {
+  margin-bottom: var(--space-1000);
+}
+.map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-1000);
+}
+/* The Gazetteer: places nested under the campaign, each with its maps */
+.gazetteer-place .gazetteer-place {
+  margin-left: var(--space-1000);
+  padding-left: var(--space-1000);
+  border-left: 1px solid var(--color-border, rgba(128, 128, 128, 0.3));
+}
+.gazetteer-place .place-maps {
+  margin: var(--space-1000) 0;
+}
+.map-card {
+  margin: 0;
+}
+.map-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-250);
+}
+.map-card figcaption {
+  margin-top: 0.5rem;
+}
+.map-gm-only {
+  font-size: 0.8em;
+  opacity: 0.7;
+}
+
 /* Who's here / Known figures */
 .whos-here {
   margin: var(--space-2000) 0;
@@ -2797,6 +2835,7 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
 .lightbox-overlay.open {
   display: flex;
 }
+.lightbox-map { display: contents; }
 .lightbox-overlay img {
   max-width: 100%;
   max-height: 100%;
@@ -2806,6 +2845,7 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
 }
 .lightbox-close {
   position: absolute;
+  z-index: 1; /* above a zoomed map, which follows it */
   top: 1rem;
   right: 1rem;
   background: none;
@@ -2823,6 +2863,51 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
 .lightbox-close:hover {
   opacity: 1;
 }
+/* A map from a map card: panned and zoomed by hand, so it fills the screen and the page does not scroll under it. */
+.lightbox-overlay.lightbox-is-map {
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  overflow: hidden;
+}
+.lightbox-overlay.lightbox-is-map .lightbox-map { position: relative; display: flex; }
+.lightbox-overlay.lightbox-is-map .lightbox-map > img:not(.lightbox-layer) { max-width: 96vw; max-height: 96vh; }
+.lightbox-overlay.lightbox-is-map img { user-select: none; -webkit-user-drag: none; cursor: inherit; }
+.lightbox-overlay .lightbox-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+}
+.lightbox-overlay .lightbox-layer[hidden] { display: none; }
+.lightbox-gm-toggle {
+  position: absolute;
+  z-index: 1;
+  top: 1rem;
+  left: 1rem;
+  padding: var(--space-500) var(--space-1000);
+  border: 1px solid var(--text-on-image);
+  border-radius: var(--radius-250);
+  background: rgba(0, 0, 0, 0.6);
+  color: var(--text-on-image);
+  cursor: pointer;
+}
+.lightbox-gm-toggle[aria-pressed="true"] {
+  background: var(--text-on-image);
+  color: #000;
+}
+.lightbox-overlay.lightbox-is-page { padding: var(--space-500); cursor: default; }
+.lightbox-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+  border-radius: var(--radius-250);
+}
+.lightbox-overlay.lightbox-is-page .lightbox-map { display: none; }
 
 /* ===== CAMPAIGN ROUTE MAP ===== */
 .route-map {

@@ -5,6 +5,7 @@ const { generateBreadcrumbs, renderBreadcrumbs } = require('../breadcrumbs');
 const { getInitials } = require('./landing-data');
 const { excerptFromMarkdown } = require('../excerpt');
 const { canonicalNfc } = require('../unicode');
+const { placeCardsHtml, mapsSectionHtml, childPlaces } = require('./place-zones');
 
 // The ref is author-typed, the title comes from a filename: canonicalize both to NFC (#139)
 // or "Places Within", "Known Figures" and "What Happened Here" all vanish from an accented
@@ -24,15 +25,19 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
   // is the alias or the humanized target. Reused by the breadcrumb.
   const parent = referenceOf(fm.parent_location);
   const parentTarget = parent && parent.target && linkMap ? linkMap[parent.target] : null;
-  // A parent that is the campaign Overview (1.14.0 roots top-level places there) shows as the campaign's name.
+  // A parent that is the campaign Overview (1.14.0 roots top-level places there) shows as the campaign's name, read from
+  // the Overview's published fields only; with none (no page, or the field hidden) it shows as the link's own words.
   const parentPage = parentTarget ? (pages || []).find((p) => p.outputPath === parentTarget) : null;
   const parentFm = (parentPage && parentPage.frontmatter) || {};
   const campaignName = String(parentFm.type || '').trim().toLowerCase() === 'campaign_overview'
     && typeof parentFm.campaign === 'string' && parentFm.campaign.trim() ? parentFm.campaign.trim() : null;
-  const parentIsOverview = Boolean(campaignName);
-  const crumbs = generateBreadcrumbs(page.outputPath, parent ? {
+  const isOverviewRef = publishConfig && publishConfig._isOverviewRef;
+  const parentIsOverview = parentPage ? String(parentFm.type || '').trim().toLowerCase() === 'campaign_overview'
+    : Boolean(parent && isOverviewRef && isOverviewRef(fm.parent_location));
+  // An Overview with no page on this site has no crumb: the home page already is the campaign.
+  const crumbs = generateBreadcrumbs(page.outputPath, parent && !(parentIsOverview && !parentPage) ? {
     page,
-    parentLocation: parentIsOverview ? campaignName : plainRefValue(fm.parent_location),
+    parentLocation: campaignName || plainRefValue(fm.parent_location),
     // Breadcrumb hrefs are relative to the current page; linkMap holds the root-relative
     // output path, so make it relative or it resolves under the current dir and 404s.
     parentLocationHref: parentTarget ? encodeHref(relativeHref(page.outputPath, parentTarget)) : null,
@@ -73,25 +78,14 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
   const bodyContent = processedContent.html || '';
 
   // --- Zone 4: Sub-location cards ("Places Within") ---
-  const childLocations = (pages || []).filter(p =>
-    p.frontmatter.type === 'location' && matchesRef(p.frontmatter.parent_location, page.title)
-  );
-  let subLocationsHtml = '';
-  if (childLocations.length > 0) {
-    const cards = childLocations.map(child => {
-      const href = encodeHref(relativeHref(page.outputPath, child.outputPath));
-      const excerpt = excerptFromMarkdown(publishedSource(child),
-        { excludeSections: (publishConfig && publishConfig.exclude_sections) || [] });
-      return `<a class="entity-card" href="${href}">
-  <h4>${escapeHtml(child.displayTitle)}</h4>
-  ${excerpt ? `<div class="card-excerpt">${escapeHtml(excerpt)}</div>` : ''}
-</a>`;
-    }).join('\n');
-    subLocationsHtml = `<div class="sub-locations">
-  <h2>Places Within</h2>
-  <div class="card-grid">${cards}</div>
-</div>`;
-  }
+  // The place tree's children of this place (build.js, place-tree.js): its nearest-published-ancestor rule and the build's
+  // one parent resolver, so this page, the Locations index, the Gazetteer and the Overview agree. Called on its own, the
+  // template reads the same tree over `pages` by title.
+  const within = (context || {}).placesWithin || childPlaces(page, pages, null);
+  const subLocationsHtml = placeCardsHtml(within, page, publishConfig);
+
+  // --- Zone 4b: Maps (maps.js entries for this place; the player site's hold no GM picture) ---
+  const mapsHtml = mapsSectionHtml((context || {}).maps, { page, imageMap, useImage: (context || {}).useImage });
 
   // --- Zone 5: Who's Here ("Known Figures") ---
   const locNPCs = (pages || []).filter(p =>
@@ -143,7 +137,7 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
 
   const graphHtml = connectionsSection(page, publishConfig);
 
-  const mainContent = [heroBanner, pullQuote, bodyHook(bodyContent), subLocationsHtml, whosHereHtml, timelineHtml, graphHtml]
+  const mainContent = [heroBanner, pullQuote, bodyHook(bodyContent), subLocationsHtml, mapsHtml, whosHereHtml, timelineHtml, graphHtml]
     .filter(Boolean).join('\n');
 
   return baseShell({
