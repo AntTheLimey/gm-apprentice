@@ -1334,12 +1334,6 @@ function buildSite(options) {
     .flatMap((n) => [path.posix.basename(n.vaultPath), (n.frontmatter || {}).name, ...[].concat((n.frontmatter || {}).aliases || [])])
     .filter((v) => typeof v === 'string' && v.trim())
     .map((v) => canonicalNfc(v.replace(/_/g, ' ').trim()).toLowerCase()));
-  // and the campaign's name (the Overview's `campaign:`), which a place's breadcrumb shows for it
-  publishConfig._campaignName = (allNotes || [])
-    .filter((n) => String((n.frontmatter || {}).type || '').trim().toLowerCase() === 'campaign_overview'
-      && typeof (n.frontmatter || {}).campaign === 'string' && n.frontmatter.campaign.trim())
-    .sort((a, b) => (a.vaultPath < b.vaultPath ? -1 : a.vaultPath > b.vaultPath ? 1 : 0))
-    .map((n) => n.frontmatter.campaign.trim())[0] || null;
   // The GM site follows the player site: names are withheld, and hub bodies give way to Wrap-Ups, by what the player
   // site publishes; the GM site then keeps those names, marked.
   const onPlayerSite = gm ? new Set(playerPublished) : null;

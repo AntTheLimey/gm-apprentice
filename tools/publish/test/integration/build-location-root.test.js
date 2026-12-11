@@ -59,3 +59,18 @@ describe('places rooted at an Overview the site does not publish', () => {
     assert.doesNotMatch(html, /campaign-overview\.html/);
   });
 });
+
+describe('places rooted at an Overview whose campaign field the site hides', () => {
+  const s = buildBoth({
+    'Campaign Overview.md': '---\ntype: campaign_overview\ncampaign: Hiddenword\n---\n\nThe campaign.\n',
+    'Locations/Calcutta.md': '---\ntype: location\nlocation_type: city\nparent_location: "[[Campaign Overview]]"\n---\n\nA city.\n',
+  }, { player: { hide: { fields: ['campaign'] } }, sites: ['player'] });
+  after(() => s.cleanup());
+
+  // the trail reads the Overview's published fields: a hidden campaign name is never printed
+  it('the trail names the Overview by its link, never the hidden campaign name', () => {
+    const html = s.player.read('locations', 'calcutta.html');
+    assert.doesNotMatch(html, /Hiddenword/);
+    assert.match(crumbsOf(html), /<a href="\.\.\/campaign-overview\.html">Campaign Overview<\/a>/);
+  });
+});
