@@ -1,0 +1,119 @@
+'use strict';
+// Maps on a place's page and on the Campaign Overview's page (maps, 1.14.0): the player site shows the player picture
+// and no GM one anywhere; the GM site adds the GM layer for the viewer; a map page is titled by its `name:`; a map that
+// names no place is a build warning, once, and never page text.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { build } = require('../lib/build');
+const { displayTitleOf } = require('../lib/scanner');
+const { writeNewConfig } = require('./helpers/settings-files');
+const { makePng } = require('./helpers/make-png');
+
+function quiet(run) {
+  const warnings = [];
+  const saved = { log: console.log, warn: console.warn, error: console.error };
+  console.log = () => {};
+  console.warn = (...a) => { warnings.push(a.join(' ')); };
+  console.error = () => {};
+  try { run(); } finally { Object.assign(console, saved); }
+  return warnings;
+}
+
+const map = (fm, body = '') => `---\ntype: document\ndoc_type: map\n${fm}---\n\n${body}\n`;
+const FILES = {
+  '_Campaign/Overview.md': '---\ntype: campaign_overview\ncampaign: Salt Road\ncurrent_arc: THE-HIDDEN-ARC\n---\n\n## Premise\n\nA coast.\n',
+  'Locations/Harbour.md': '---\ntype: location\nparent_location: "[[Overview]]"\n---\n\nA harbour town.\n',
+  'Locations/Inn.md': '---\ntype: location\nparent_location: "[[Harbour]]"\n---\n\nAn inn.\n',
+  'Documents/Inn_Plan.md': map('name: The Inn, ground floor\nmap_of: "[[Inn]]"\nportrait: inn-player.png\n'),
+  'Documents/Inn_Plan_GM.md': map('player_version: "[[Inn_Plan]]"\nportrait: inn-gm-secret.png\npublish: false\n'),
+  'Documents/Harbour_Overlay.md': map('name: Harbour\nmap_of: "[[Harbour]]"\nportrait: harbour.png\n'),
+  'Documents/Harbour_Overlay_GM.md': map('player_version: "[[Harbour_Overlay]]"\nkeeper_overlay: true\nportrait: harbour-layer-secret.png\npublish: false\n'),
+  'Documents/World.md': map('name: The Salt Coast\nmap_of: "[[Overview]]"\nportrait: world.png\n'),
+  'Documents/Loose.md': map('name: Loose Map\nportrait: loose.png\n'),
+};
+const PICTURES = ['inn-player.png', 'inn-gm-secret.png', 'harbour.png', 'harbour-layer-secret.png', 'world.png', 'loose.png'];
+
+function site({ gm = false, files = {} } = {}) {
+  const gmRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-gm-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'loc-maps-'));
+  const vault = path.join(root, 'vault');
+  const all = { ...FILES, ...files };
+  for (const [rel, text] of Object.entries(all)) {
+    fs.mkdirSync(path.dirname(path.join(vault, rel)), { recursive: true });
+    fs.writeFileSync(path.join(vault, rel), text);
+  }
+  fs.mkdirSync(path.join(vault, '_attachments'), { recursive: true });
+  for (const name of PICTURES) fs.writeFileSync(path.join(vault, '_attachments', name), makePng(8, 8));
+  writeNewConfig(vault, {
+    version: 1,
+    player_site: { folder_map: { Locations: 'locations', Documents: 'documents', _Campaign: 'campaign' } },
+    ...(gm ? { gm_site: { publish: true, folder: path.join(gmRoot, 'site') } } : {}),
+  });
+  const configPath = path.join(root, 'vault.config.json');
+  fs.writeFileSync(configPath, JSON.stringify({ vaultPath: './vault' }));
+  const warnings = quiet(() => build(gm ? { configPath, site: 'gm' } : { configPath }));
+  const docs = gm ? path.join(gmRoot, 'site') : path.join(root, 'docs');
+  const pages = fs.readdirSync(docs, { recursive: true }).filter((f) => String(f).endsWith('.html'))
+    .map((f) => ({ name: String(f).split(path.sep).join('/'), html: fs.readFileSync(path.join(docs, String(f)), 'utf8') }));
+  const files_ = fs.readdirSync(docs, { recursive: true }).map(String);
+  return { pages, warnings, files: files_, page: (name) => (pages.find((p) => p.name === name) || {}).html };
+}
+
+test('player site: a place page shows the player picture and no GM or overlay picture anywhere', () => {
+  const s = site();
+  const inn = s.page('locations/inn.html');
+  assert.match(inn, /<h2>Maps<\/h2>/);
+  assert.match(inn, /data-map-src="\.\.\/images\/[^"]*inn-player\.png"/);
+  assert.match(inn, /The Inn, ground floor/);
+  const harbour = s.page('locations/harbour.html');
+  assert.match(harbour, /data-map-src="\.\.\/images\/[^"]*harbour\.png"/);
+  for (const p of s.pages) {
+    const hit = /[\s\S]{80}(inn-gm-secret|harbour-layer-secret|data-gm-layer|data-gm-kind)[\s\S]{40}/.exec(p.html);
+    assert.ok(!hit, p.name + ' ' + (hit && hit[0]));
+  }
+  assert.ok(!s.files.some((f) => /inn-gm-secret|harbour-layer-secret/.test(f)), 'a GM picture was copied to the player site');
+});
+
+test('GM site: the pair carries its twin or overlay picture as data-gm-layer', () => {
+  const s = site({ gm: true });
+  const inn = s.page('locations/inn.html');
+  assert.match(inn, /<figure class="map-card" data-map-src="\.\.\/images\/[^"]*inn-player\.png" data-gm-layer="\.\.\/images\/[^"]*inn-gm-secret\.png" data-gm-kind="twin"/);
+  const harbour = s.page('locations/harbour.html');
+  assert.match(harbour, /data-gm-layer="\.\.\/images\/[^"]*harbour-layer-secret\.png" data-gm-kind="overlay"/);
+  assert.ok(s.files.some((f) => /inn-gm-secret/.test(f)), 'the GM picture must ship on the GM site');
+});
+
+test('a place whose maps do not publish has no Maps zone', () => {
+  const s = site({ files: { 'Documents/Inn_Plan.md': map('name: The Inn, ground floor\nmap_of: "[[Inn]]"\nportrait: inn-player.png\npublish: false\n') } });
+  assert.ok(!/<h2>Maps<\/h2>/.test(s.page('locations/inn.html')));
+});
+
+test('the Overview page lists the world map and the top places, and none of its own GM fields', () => {
+  const s = site({ gm: true });
+  const ov = s.pages.find((p) => /overview\.html$/.test(p.name));
+  assert.ok(ov, 'the Overview has a page on the GM site');
+  assert.match(ov.html, /<h2>Maps<\/h2>/);
+  assert.match(ov.html, /The Salt Coast/);
+  assert.match(ov.html, /<h2>Places Within<\/h2>/);
+  assert.match(ov.html, /<h4>Harbour<\/h4>/);
+  assert.ok(!/<h4>Inn<\/h4>/.test(ov.html), 'a place under another place hangs from it, not from the Overview');
+});
+
+test('a map page is titled by its name:, and title: still wins', () => {
+  assert.equal(displayTitleOf({ doc_type: 'map', name: 'The Salt Coast' }, 'World'), 'The Salt Coast');
+  assert.equal(displayTitleOf({ doc_type: 'map', name: 'A', title: 'B' }, 'World'), 'B');
+  assert.equal(displayTitleOf({ doc_type: 'Map ', name: 'A' }, 'World'), 'A');
+  assert.equal(displayTitleOf({ name: 'A' }, 'World'), 'World');
+  const s = site();
+  assert.match(s.page('documents/inn-plan.html'), /<h1 class="page-title">The Inn, ground floor/);
+});
+
+test('a map naming no place warns once per note, and the warning is never page text', () => {
+  const s = site();
+  const mine = s.warnings.filter((w) => /Loose\.md/.test(w) && /map_of/.test(w));
+  assert.equal(mine.length, 1, s.warnings.join('\n'));
+  for (const p of s.pages) assert.ok(!/has no `map_of`/.test(p.html), p.name);
+});

@@ -16,6 +16,7 @@ Publish tool 1.72.0.
 ### Added
 
 - Maps name the place they show (`map_of`) and may be a see-through GM layer (`keeper_overlay`).
+- A place's page shows its maps; the Overview shows the world map and the top places. A map is titled by its `name:`, and a map that names no place is a build warning.
 
 ### Changed
 

@@ -98,4 +98,12 @@ function mapsOf(notes, { resolve, publishes, keeper = false }) {
   return { byPlace, faults };
 }
 
-module.exports = { mapsOf };
+// What each fault says, for the build's warnings. Faults carry GM text (a place's name): they go to the log, never a page.
+const MAP_FAULT_WORDS = {
+  'map-of-blank': 'this map has no `map_of`, so it shows on no place\'s page',
+  'map-of-unresolved': 'this map\'s `map_of` names no note, so it shows on no place\'s page',
+  'overlay-no-base': 'this map has `keeper_overlay` but no `player_version` naming the map it lies over',
+  'pair-place-disagrees': 'this GM map\'s `map_of` names a different place than its player map; the player map\'s place is used',
+};
+
+module.exports = { mapsOf, MAP_FAULT_WORDS };

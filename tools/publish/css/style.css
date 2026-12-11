@@ -2586,6 +2586,35 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
   margin-bottom: var(--space-1000);
 }
 
+/* Maps on a place's page and the Overview */
+.place-maps {
+  margin: var(--space-2000) 0;
+}
+.place-maps h2 {
+  margin-bottom: var(--space-1000);
+}
+.map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-1000);
+}
+.map-card {
+  margin: 0;
+}
+.map-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+.map-card figcaption {
+  margin-top: 0.5rem;
+}
+.map-gm-only {
+  font-size: 0.8em;
+  opacity: 0.7;
+}
+
 /* Who's here / Known figures */
 .whos-here {
   margin: var(--space-2000) 0;

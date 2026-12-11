@@ -14,6 +14,8 @@ const { nameList, gmAliasList, gmAliasRewriter, strippedLines, sectionWithholder
 const { pairHubs, isPlayedSession, REGISTRABLE_TYPES } = require('./session-hub');
 const { generateNav, pcTemplate, npcTemplate, creatureTemplate, locationTemplate, itemTemplate, factionTemplate, eventTemplate, heritageTemplate, worldDomainTemplate, wikiTemplate, sessionBodyHtml, indexTemplate, landingTemplate, fourOhFourTemplate, DIR_LABELS, getRenderer } = require('./templates/index');
 const { noticeText } = require('./notice');
+const { mapsOf, MAP_FAULT_WORDS } = require('./maps');
+const { noteResolver, isLeftOut } = require('./run-sheet/notes');
 const { fontNamesOfFile, licenceOf } = require('./font-names');
 const { getsNoPage, decideNoPage, noPageFor, listedOnly } = require('./previews');
 const { runSteps } = require('./settings/steps');
@@ -2036,6 +2038,20 @@ function buildSite(options) {
     return from ? pageBannerHtml(from, { ...fx, warn: says }, unit.outputPath) : '';
   }
 
+  // The maps each place shows on this site (maps.js): the GM site adds the GM halves, the player site never has one in
+  // an entry. Keyed by the place note's vault path (NFC). Faults carry GM text, so they are build warnings only.
+  const mapsByPlace = new Map();
+  {
+    const mapNotes = (allNotes || []).map((n) => ({ rel: canonicalNfc(n.vaultPath + '.md'), frontmatter: n.frontmatter || {}, markdown: n.body || '', title: n.title }));
+    const byRel = new Map(mapNotes.map((n) => [n.rel, n]));
+    const { resolve: resolvePath } = noteResolver(mapNotes.filter((n) => !isLeftOut(n.rel)).map((n) => ({ path: n.rel, stem: n.title, fm: n.frontmatter })));
+    const shownRels = new Set(pages.map((p) => canonicalNfc(vaultRelPathOf(p))));
+    const found = mapsOf(mapNotes, { resolve: (t) => byRel.get(resolvePath(t)) || null, publishes: (n) => shownRels.has(n.rel), keeper: gm });
+    for (const [rel, entries] of found.byPlace) mapsByPlace.set(rel, entries);
+    for (const f of found.faults) console.warn(`  WARNING: ${f.note.rel}: ${MAP_FAULT_WORDS[f.code] || f.code}${f.detail ? ` (${f.detail})` : ''}`);
+  }
+  const mapsFor = (page) => mapsByPlace.get(canonicalNfc(vaultRelPathOf(page))) || [];
+
   function renderPage(page, fx) {
     const usedImages = fx.usedImages;
     const bannerHtml = pageBannerHtml(page, fx);
@@ -2187,7 +2203,7 @@ function buildSite(options) {
         break;
       case 'location':
         html = locationTemplate(page, processed, navFor, config, imageMap, {
-          pages, linkMap, publishConfig,
+          pages, linkMap, publishConfig, maps: mapsFor(page), useImage: (name) => usedImages.add(name),
         });
         break;
       case 'item':
@@ -2215,7 +2231,7 @@ function buildSite(options) {
             processed.html = sessionBodyHtml(page, { wrapUp, chapter, recapChars: publishConfig.limits.recap_chars });
           }
         }
-        html = wikiTemplate(page, processed, navFor, config, imageMap, { publishConfig, linkMap, pages, propHref: propHrefFor(propPlan, page, propBlocked) });
+        html = wikiTemplate(page, processed, navFor, config, imageMap, { publishConfig, linkMap, pages, propHref: propHrefFor(propPlan, page, propBlocked), maps: mapsFor(page), useImage: (name) => usedImages.add(name) });
         break;
       }
     }

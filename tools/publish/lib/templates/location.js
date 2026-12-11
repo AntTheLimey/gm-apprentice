@@ -5,6 +5,7 @@ const { generateBreadcrumbs, renderBreadcrumbs } = require('../breadcrumbs');
 const { getInitials } = require('./landing-data');
 const { excerptFromMarkdown } = require('../excerpt');
 const { canonicalNfc } = require('../unicode');
+const { placeCardsHtml, mapsSectionHtml } = require('./place-zones');
 
 // The ref is author-typed, the title comes from a filename: canonicalize both to NFC (#139)
 // or "Places Within", "Known Figures" and "What Happened Here" all vanish from an accented
@@ -75,22 +76,10 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
   const childLocations = (pages || []).filter(p =>
     p.frontmatter.type === 'location' && matchesRef(p.frontmatter.parent_location, page.title)
   );
-  let subLocationsHtml = '';
-  if (childLocations.length > 0) {
-    const cards = childLocations.map(child => {
-      const href = encodeHref(relativeHref(page.outputPath, child.outputPath));
-      const excerpt = excerptFromMarkdown(publishedSource(child),
-        { excludeSections: (publishConfig && publishConfig.exclude_sections) || [] });
-      return `<a class="entity-card" href="${href}">
-  <h4>${escapeHtml(child.displayTitle)}</h4>
-  ${excerpt ? `<div class="card-excerpt">${escapeHtml(excerpt)}</div>` : ''}
-</a>`;
-    }).join('\n');
-    subLocationsHtml = `<div class="sub-locations">
-  <h2>Places Within</h2>
-  <div class="card-grid">${cards}</div>
-</div>`;
-  }
+  const subLocationsHtml = placeCardsHtml(childLocations, page, publishConfig);
+
+  // --- Zone 4b: Maps (maps.js entries for this place; the player site's hold no GM picture) ---
+  const mapsHtml = mapsSectionHtml((context || {}).maps, { page, imageMap, useImage: (context || {}).useImage });
 
   // --- Zone 5: Who's Here ("Known Figures") ---
   const locNPCs = (pages || []).filter(p =>
@@ -142,7 +131,7 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
 
   const graphHtml = connectionsSection(page, publishConfig);
 
-  const mainContent = [heroBanner, pullQuote, bodyHook(bodyContent), subLocationsHtml, whosHereHtml, timelineHtml, graphHtml]
+  const mainContent = [heroBanner, pullQuote, bodyHook(bodyContent), subLocationsHtml, mapsHtml, whosHereHtml, timelineHtml, graphHtml]
     .filter(Boolean).join('\n');
 
   return baseShell({

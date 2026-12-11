@@ -269,8 +269,11 @@ function warnScanReport(report) {
 // through linkKeys, so a pairing link resolves exactly as the same link in a page body.
 // A page's display title: its `title:` (a YAML number, `title: 1984`, is the title as a string; a labelled link
 // prints its label wherever the title goes, wikilink.js), else the file name with `_` as spaces.
+// A map (`doc_type: map`) with no `title:` is titled by its `name:`, the name its place's Maps list shows.
 function displayTitleOf(frontmatter, baseName) {
-  const t = frontmatter && frontmatter.title;
+  const fm = frontmatter || {};
+  const isMap = String(fm.doc_type || '').trim().toLowerCase() === 'map';
+  const t = fm.title || (isMap && typeof fm.name === 'string' ? fm.name.trim() : '');
   return (t ? labelsForLinks(String(t)) : '') || String(baseName).replace(/_/g, ' ');
 }
 
