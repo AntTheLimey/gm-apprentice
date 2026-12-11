@@ -412,3 +412,38 @@ describe('leaks prune --also (Ruling 37)', () => {
     } finally { site.cleanup(); }
   });
 });
+
+describe('leaks pictures', () => {
+  const FILES = {
+    '_meta/publish-list.yaml': 'publishing:\n  - NPCs/A.md\n',
+    'NPCs/A.md': '---\ntype: npc\n---\nThe baker.\n\n![[baker.png]]\n',
+    'NPCs/B.md': '---\ntype: npc\n---\nA fisher.\n\n![[fisher.png]]\n',
+    '_attachments/baker.png': 'png',
+    '_attachments/fisher.png': 'png',
+    '_attachments/unused.png': 'png',
+  };
+  it('names the pictures the built site shows, from any page, and nothing it does not', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      const first = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.ok(first.shown.includes('baker.png'), first.shown.join(','));
+      assert.ok(!first.shown.includes('fisher.png'));
+      assert.ok(!first.shown.includes('unused.png'));
+      // a picture another route puts on a page (a story page's scene picture, say) counts too
+      leakInto(site.outputDir, 'npcs/a.html', '<img src="../images/fisher.png">');
+      const r = await run(site, 'pictures', { json: true });
+      assert.equal(r.rc, 0);
+      assert.ok(JSON.parse(r.out.join('')).shown.includes('fisher.png'));
+    } finally { site.cleanup(); }
+  });
+
+  it('with no built site it says so and exits 2', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      fs.rmSync(path.join(site.outputDir, 'index.html'));
+      const r = await run(site, 'pictures', { json: true });
+      assert.equal(r.rc, 2);
+      assert.equal(JSON.parse(r.out.join('')).shown, null);
+    } finally { site.cleanup(); }
+  });
+});
