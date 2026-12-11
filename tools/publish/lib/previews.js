@@ -67,15 +67,15 @@ function rowsFor(page, ctx) {
   });
 }
 
-// The parent a location's card names, as the page does: the parent's name when the site has its page; the campaign's name
-// when the parent is the Overview (which the player site has no page for); else nothing. A parent the site shows no page
-// for is a place players are not told of, so its name is on no card (the page drops that breadcrumb the same way).
+// The parent a location's card names, as the page does: the link's own words when the site has the parent's page or the
+// parent is the Overview (which the player site may have no page for, and whose `campaign:` is never read here); else
+// nothing. A parent the site shows no page for is a place players are not told of, so its name is on no card (the page
+// drops that breadcrumb the same way).
 function publishedParentName(raw, ctx) {
   const ref = referenceOf(raw);
   if (!ref || !ref.target) return '';
   if (ctx.linkMap[ref.target]) return ref.label;
-  const key = canonicalNfc(String(ref.target).split('/').pop().replace(/_/g, ' ').trim()).toLowerCase();
-  return ctx.overviewNames && ctx.overviewNames.has(key) && ctx.campaignName ? ctx.campaignName : '';
+  return ctx.isOverviewRef && ctx.isOverviewRef(raw) ? ref.label : '';
 }
 
 function factsFor(page, ctx) {

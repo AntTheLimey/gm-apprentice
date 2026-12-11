@@ -133,7 +133,9 @@ test('player site: an unpublished Overview\'s world map shows on the home page, 
 test('the campaign crumb of a top place links to the home page when the Overview has no page', () => {
   const html = site().page('locations/harbour.html');
   const crumbs = html.slice(html.indexOf('breadcrumb'));
-  assert.match(crumbs, /<a href="\.\.\/index\.html">Salt Road<\/a>/);
+  // the unpublished Overview's `campaign:` is never read: the crumb is the link's own words
+  assert.match(crumbs, /<a href="\.\.\/index\.html">Overview<\/a>/);
+  assert.doesNotMatch(html, /Salt Road/);
 });
 
 test('each map fault is said once per build run, though both sites build', () => {

@@ -23,6 +23,6 @@ function pages() {
     loc('Self', 'Self', 'room'),
   ]);
 }
-const render = (opts = null) => renderLocationsPage(pages(), 'locations', {}, opts || { _overviewNames: new Set(['benchmark overview']) });
+const render = (opts = null) => renderLocationsPage(pages(), 'locations', {}, opts || { _isOverviewRef: (ref) => /\[\[Benchmark Overview\]\]/.test(String(ref)) });
 module.exports = { render };
 if (require.main === module) process.stdout.write(render());

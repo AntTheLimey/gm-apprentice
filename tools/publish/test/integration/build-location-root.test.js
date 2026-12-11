@@ -52,11 +52,12 @@ describe('places rooted at an Overview the site does not publish', () => {
   });
   after(() => s.cleanup());
 
-  // a parent with no page is left out of the breadcrumb, as for any place (breadcrumbs.js): never a broken link
-  it('the campaign is never a broken link', () => {
+  // The Overview has no page here: the crumb stays, worded by the link and never by the unpublished `campaign:`, and
+  // links to the home page (never to a page that is not there).
+  it('the campaign crumb links to the home page and never names the unpublished campaign', () => {
     const html = s.player.read('locations', 'calcutta.html');
-    assert.match(crumbsOf(html), /<a href="index\.html">Locations<\/a><span class="sep">&rsaquo;<\/span>Calcutta$/);
-    assert.doesNotMatch(html, /campaign-overview\.html/);
+    assert.match(crumbsOf(html), /<a href="\.\.\/index\.html">Campaign Overview<\/a><span class="sep">&rsaquo;<\/span>Calcutta$/);
+    assert.doesNotMatch(html, /campaign-overview\.html|Canticle/);
   });
 });
 

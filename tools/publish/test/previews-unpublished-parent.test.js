@@ -1,6 +1,6 @@
 'use strict';
 // A place's link-preview card says "Part of <parent>" only for a parent the site shows: an unpublished place's name
-// is on no card (the page drops that crumb the same way), and the campaign's own parent shows as the campaign's name.
+// is on no card (the page drops that crumb the same way), and the Overview's own parent shows as the campaign's name.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -42,13 +42,14 @@ function previews(gm = false) {
 }
 const partOf = (card) => ((card.f || []).find(([l]) => l === 'Part of') || [])[1];
 
-test('player cards never name an unpublished place; a published parent and the campaign still show', () => {
+test('player cards never name an unpublished place; a published parent and the Overview link words still show', () => {
   const cards = previews();
   assert.equal(partOf(cards['locations/fort-gate.html']), undefined);
   assert.equal(partOf(cards['locations/keep-yard.html']), undefined);
   assert.equal(partOf(cards['locations/inn.html']), 'Harbour');
-  assert.equal(partOf(cards['locations/harbour.html']), 'Salt Road');
-  assert.doesNotMatch(JSON.stringify(cards), /Hidden Fort|Old Keep|Overview/);
+  assert.equal(partOf(cards['locations/harbour.html']), 'Overview');
+  // the unpublished Overview's `campaign:` is never read; only the link's own words show
+  assert.doesNotMatch(JSON.stringify(cards), /Hidden Fort|Old Keep|Salt Road/);
 });
 
 test('the GM site keeps the names', () => {

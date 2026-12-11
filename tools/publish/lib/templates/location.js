@@ -25,15 +25,18 @@ function locationTemplate(page, processedContent, navFor, config, imageMap, cont
   // is the alias or the humanized target. Reused by the breadcrumb.
   const parent = referenceOf(fm.parent_location);
   const parentTarget = parent && parent.target && linkMap ? linkMap[parent.target] : null;
-  // A parent that is the campaign Overview (1.14.0 roots top-level places there) shows as the campaign's name.
+  // A parent that is the campaign Overview (1.14.0 roots top-level places there) shows as the campaign's name, read from
+  // the Overview's published fields only; with none (no page, or the field hidden) it shows as the link's own words.
   const parentPage = parentTarget ? (pages || []).find((p) => p.outputPath === parentTarget) : null;
   const parentFm = (parentPage && parentPage.frontmatter) || {};
   const campaignName = String(parentFm.type || '').trim().toLowerCase() === 'campaign_overview'
     && typeof parentFm.campaign === 'string' && parentFm.campaign.trim() ? parentFm.campaign.trim() : null;
-  const parentIsOverview = Boolean(campaignName);
+  const isOverviewRef = publishConfig && publishConfig._isOverviewRef;
+  const parentIsOverview = parentPage ? String(parentFm.type || '').trim().toLowerCase() === 'campaign_overview'
+    : Boolean(parent && isOverviewRef && isOverviewRef(fm.parent_location));
   const crumbs = generateBreadcrumbs(page.outputPath, parent ? {
     page,
-    parentLocation: parentIsOverview ? campaignName : plainRefValue(fm.parent_location),
+    parentLocation: campaignName || plainRefValue(fm.parent_location),
     // Breadcrumb hrefs are relative to the current page; linkMap holds the root-relative
     // output path, so make it relative or it resolves under the current dir and 404s.
     // The Overview has no page on the player site: its crumb is the home page, which shows the campaign.
