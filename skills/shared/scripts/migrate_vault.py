@@ -1572,7 +1572,9 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
     except SettingsUnavailable as e:
         return [Item(name, PERSON,
                      [f"(vault)\tcould not read {RUN_SHEET_MAP}, so the old "
-                      f"run sheet map was not looked at: {e}"])]
+                      f"run sheet map was not looked at: {e}"],
+                     # a stamp now would skip this conversion for good
+                     holds_stamp=True)]
     present = [k for k in RUN_SHEET_MAP_KEYS if read[k][0]]
     if not present:
         return []
@@ -1582,6 +1584,15 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
         or "Map"
     if gm == players:
         gm = None
+
+    def vault_path(path: str | None) -> str | None:
+        # the setting named a path from the vault's root; a map note's bare
+        # file name is looked up in the pictures folder, so a root file is
+        # written `./name`
+        if path is None or "/" in path.replace("\\", "/"):
+            return path
+        return f"./{path}"
+    players, gm = vault_path(players), vault_path(gm)
     halves = [(f"{label}.md", players)] if players else []
     if players and gm:
         halves.append((f"{label} (GM).md", gm))
@@ -1599,6 +1610,19 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
         return [Item(name, WILL, [f"remove {RUN_SHEET_MAP} (it named no "
                                   f"players' map, so it showed nothing)"],
                      lambda _v: [unset()])]
+    if players and gm:
+        # map pages are looked up by file name: two files named alike open
+        # neither, so the setting stays until one is renamed
+        names = [unicodedata.normalize("NFC", p.replace("\\", "/")
+                                       .rsplit("/", 1)[-1])
+                 for p in (players, gm)]
+        if names[0] == names[1]:
+            return [Item(name, PERSON,
+                         [f"(vault)\t{RUN_SHEET_MAP} names two map pages "
+                          f"with one file name, {names[0]} ({players} and "
+                          f"{gm}): rename one of the files, change the "
+                          f"setting to match, then run the update again"],
+                         holds_stamp=True)]
     notes = vault_notes(vault)
     top = campaign_overview((n.rel, n.fm) for n in notes)
     if top is None:
@@ -1664,6 +1688,10 @@ def find_run_sheet_map_setting(vault: Path) -> list[Item]:
             target.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(
                 target, "---\ntype: document\ndoc_type: map\n"
+                # the players' half was already shown to them; the GM's
+                # half is kept off a player site as every new map note is
+                + ("canon_status: AUTHORITATIVE\n" if rel == player_rel
+                   else "canon_status: DRAFT\n")
                 + "".join(f"{k}: {val}\n" for k, val in fields)
                 + "---\n\n")
             done.append(f"created {rel} ("

@@ -1366,10 +1366,12 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
         item.apply(None)
         self.assertEqual(read(v, "Documents/Star Map.md"),
                          '---\ntype: document\ndoc_type: map\n'
+                         'canon_status: AUTHORITATIVE\n'
                          'name: "Star Map"\nmap_of: "[[Campaign Overview]]"\n'
                          'portrait: "_meta/tooling/x/p.html"\n---\n\n')
         self.assertEqual(read(v, "Documents/Star Map (GM).md"),
                          '---\ntype: document\ndoc_type: map\n'
+                         'canon_status: DRAFT\n'
                          'name: "Star Map (GM)"\n'
                          'player_version: "[[Star Map]]"\n'
                          'keeper_overlay: false\n'
@@ -1429,6 +1431,43 @@ class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
         (item,) = mv.find_run_sheet_map_setting(v)
         self.assertEqual(item.group, PERSON)
         self.assertTrue(item.holds_stamp)
+        self.assertFalse((v / "Documents").exists())
+        self.assertEqual(self.written(v, "players")[1], "file")
+
+    def test_unreadable_setting_holds_the_stamp(self):
+        from vaultlib import SettingsUnavailable
+        v = self.map_vault(["players: maps/p.html"])
+        with mock.patch.object(mv, "settings_written",
+                               side_effect=SettingsUnavailable("timed out")):
+            (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(item.group, PERSON)
+        self.assertTrue(item.holds_stamp)
+
+    def test_a_root_file_is_written_as_a_vault_path(self):
+        # the old setting read a bare name from the vault's root; a map
+        # note's bare name is looked up in the pictures folder
+        v = self.map_vault(["players: world.html", "gm: world-gm.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertIn('portrait: "./world.html"', read(v, "Documents/Map.md"))
+        self.assertIn('portrait: "./world-gm.html"',
+                      read(v, "Documents/Map (GM).md"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_notes_carry_canon_status(self):
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertIn("canon_status: AUTHORITATIVE\n", read(v, "Documents/Map.md"))
+        self.assertIn("canon_status: DRAFT\n", read(v, "Documents/Map (GM).md"))
+
+    def test_halves_sharing_a_file_name_need_a_person(self):
+        # the map-page lookup is by file name: two files named alike open
+        # neither, so the setting stays until the GM renames one
+        v = self.map_vault(["players: player/world.html",
+                            "gm: keeper/world.html"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(item.group, PERSON)
+        self.assertTrue(item.holds_stamp)
+        self.assertIn("world.html", item.lines[0])
         self.assertFalse((v / "Documents").exists())
         self.assertEqual(self.written(v, "players")[1], "file")
 
