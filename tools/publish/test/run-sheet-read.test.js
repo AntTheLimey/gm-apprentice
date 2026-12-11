@@ -290,6 +290,14 @@ describe('run sheet reader', () => {
       assert.ok(!(m.showableMaps || []).includes('Documents/Gate Traps.md'));
     });
 
+    it('a lone overlay (keeper_overlay: true, no player_version, no "(GM)" name) is never a Showable map', () => {
+      const dir = copy();
+      write(dir, 'Documents/Lone Traps.md', mapNote('Lone Traps', 'keeper_overlay: true\n'));
+      const m = readRunSheet(dir, PLAN, { party: PARTY });
+      assert.ok(m.showableMaps.includes('Documents/Map of the Gate.md'), JSON.stringify(m.showableMaps));
+      assert.ok(!m.showableMaps.includes('Documents/Lone Traps.md'), JSON.stringify(m.showableMaps));
+    });
+
     it('maps keeps its strings, a lone map is not paired, a broken link does not throw', () => {
       const dir = copy();
       let m = readRunSheet(dir, PLAN, { party: PARTY });

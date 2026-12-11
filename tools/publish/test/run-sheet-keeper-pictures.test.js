@@ -37,7 +37,7 @@ Object.assign(NOTES, {
   'Notes/Ref2.md': '---\ntype: reference\n---\n\n![alt text](../_attachments/md-img.png "title") <img src="_attachments/html%2Dimg.png" width="40"> ![web](https://example.com/web.png)\n',
   'Maps/Md_Map (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![k](_attachments/map-md.png)\n',
   'Maps/Disguised (GM).md': '---\ntype: document\ndoc_type: map\n---\n\n![[innocent.png]]\n',
-  'Maps/Traps.md': '---\ntype: document\ndoc_type: map\nkeeper_overlay: true\nplayer_version: "[[Cave]]"\n---\n\n![[cave-traps.png]]\n',
+  'Maps/Traps.md': '---\ntype: document\ndoc_type: map\nkeeper_overlay: true\n---\n\n![[cave-traps.png]]\n',
   'Plans/Plan.md': '---\ntype: plan\n---\n\n![[plan-only.png]]\n',
   'NPCs/Masked.md': '---\ntype: npc\nunmasked_name: The Count\nportrait: mask-face.png\nunmasked_portrait: mask-true.png\n---\n\nA guest.\n',
   'Sessions/S3_Wrap_Up.md': '---\ntype: session_wrap\n---\n\n## Narrative Recap\n\nSomething white woke.\n\n![[wrap-recap.png]]\n\n<!--gm-only-->\n![[wrap-fenced.png]]\n<!--/gm-only-->\n\n## Secrets\n\n![[wrap-secret.png]]\n',
@@ -93,7 +93,7 @@ describe('keeperPictures', () => {
     for (const n of ['stub-open', 'sec-open']) assert.ok(!k.has(pic(n)), n);
     for (const n of ['stub-cut', 'sec-hidden', 'callout', 'face-hidden']) assert.ok(k.has(pic(n)), n);
   });
-  it('an overlay half is never pickable: its picture is held even where the site would publish it', () => {
+  it('a lone overlay half (no player_version, no "(GM)" name) is never pickable: its picture is held even where the site would publish it', () => {
     const k2 = keeperPictures({ notes: buildIndex(vault()), shown: [...SHOWN, 'Maps/Traps.md'], config: CONFIG });
     assert.ok(k.has(pic('cave-traps')) && k2.has(pic('cave-traps')));
     let view = null;
