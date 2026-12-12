@@ -21,6 +21,8 @@ for (const [k, f] of [['parent', () => parent.document.title], ['storage', () =>
 }
 parent.postMessage('reach:' + r.join(','), '*');`;
 const PAGE_TEXT = (who) => `<!doctype html><title>${who}</title><script>parent.postMessage('ran:${who}', '*');${PROBE}</script><p>${who}</p>`;
+// A viewBox and no width or height: the picture has an aspect but no size of its own.
+const svg = (w, h, fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${fill}"/><circle cx="${w / 2}" cy="${h / 2}" r="${w / 4}" fill="#fff"/></svg>`;
 const VAULT = {
   'Locations/Inn.md': '---\ntype: location\n---\n\nAn inn.\n',
   'Locations/Harbour.md': '---\ntype: location\n---\n\nA harbour.\n',
@@ -31,6 +33,11 @@ const VAULT = {
   'Documents/Harbour_Chart_GM.md': map('player_version: "[[Harbour_Chart]]"\nkeeper_overlay: true\nportrait: harbour-layer-secret.png\npublish: false\n'),
   'Documents/Star_Map.md': map('name: Star map\nmap_of: "[[Star]]"\nportrait: star-player.html\n'),
   'Documents/Star_Map_GM.md': map('player_version: "[[Star_Map]]"\nportrait: star-gm-secret.html\npublish: false\n'),
+  'Locations/Cove.md': '---\ntype: location\n---\n\nA cove.\n',
+  'Documents/Cove_Chart.md': map('name: Cove chart\nmap_of: "[[Cove]]"\nportrait: cove.svg\n'),
+  'Documents/Cove_Chart_GM.md': map('player_version: "[[Cove_Chart]]"\nkeeper_overlay: true\nportrait: cove-layer-secret.svg\npublish: false\n'),
+  '_attachments/cove.svg': svg(900, 1400, '#246'),
+  '_attachments/cove-layer-secret.svg': svg(900, 1400, '#a42'),
   '_attachments/inn-player.png': makePng(1600, 1200),
   '_attachments/inn-gm-secret.png': makePng(800, 600),
   '_attachments/harbour.png': makePng(1600, 1200),
@@ -105,6 +112,54 @@ describe('Maps open full screen in a browser', { skip: browserSkip() }, () => {
       const on = await page.evaluate(`({ layer: ${rectOf('.lightbox-layer')}, base: ${rectOf('.lightbox-map > img:not(.lightbox-layer)')} })`);
       assert.ok(on.layer.shown && on.base.vis === 'visible', 'the map stays under the layer');
       assert.ok(Math.abs(on.layer.w - on.base.w) < 1 && Math.abs(on.layer.h - on.base.h) < 1);
+    });
+  });
+
+  // The picture as drawn: an img is object-fit: contain, so its box may be larger than what it shows.
+  const drawnOf = (sel, aspect) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); const r = e.getBoundingClientRect(); const a = ${aspect}; const f = getComputedStyle(e).objectFit; let w = r.width, h = r.height; if (f === 'contain') { if (w / h > a) w = h * a; else h = w / a; } return { x: r.x + (r.width - w) / 2, y: r.y + (r.height - h) / 2, w, h }; })()`;
+
+  it('a map that is an SVG with only a viewBox opens full screen, fitted to the window with its aspect kept', async () => {
+    await withPage({ width: 1280, height: 800 }, async (page) => {
+      await open(page, s.player, 'locations/cove.html', '.map-card img');
+      await page.waitFor(`document.querySelector('.lightbox-map > img').complete && document.querySelector('.lightbox-map > img').getBoundingClientRect().width > 0`, 5000);
+      const d = await page.evaluate(drawnOf('.lightbox-map > img', 900 / 1400));
+      assert.ok(d.w > 400 && d.h > 700, `the map has a real size (${d.w}x${d.h})`);
+      assert.ok(d.h <= 0.96 * 800 + 1 && d.w <= 0.96 * 1280 + 1, `it fits the window (${d.w}x${d.h})`);
+      assert.ok(Math.abs(d.w / d.h - 900 / 1400) < 0.01, `its aspect is kept (${d.w}x${d.h})`);
+      assert.ok(d.h > 0.9 * 800 - 1, `the tall map fills the height (${d.h})`);
+      // pan and zoom work on it
+      const cx = d.x + d.w / 2; const cy = d.y + d.h / 2;
+      await page.wheel(cx, cy, -300);
+      const z = await page.evaluate(drawnOf('.lightbox-map > img', 900 / 1400));
+      assert.ok(z.w > d.w * 1.3, `the wheel zooms (${d.w} -> ${z.w})`);
+      await page.drag(cx, cy, cx - 100, cy - 60);
+      const p = await page.evaluate(drawnOf('.lightbox-map > img', 900 / 1400));
+      assert.ok(Math.abs(p.x - (z.x - 100)) < 3 && Math.abs(p.y - (z.y - 60)) < 3, 'a drag pans');
+    });
+  });
+
+  it('GM site: the layer lies exactly over the drawn picture, for a viewBox-only SVG and for a raster map', async () => {
+    const cases = [['cove', 900 / 1400, 'drawn'], ['harbour', 1600 / 1200, 'drawn']];
+    for (const [name, aspect] of cases) {
+      await withPage({ width: 1280, height: 800 }, async (page) => {
+        await open(page, s.gm, `locations/${name}.html`, '.map-card img');
+        await page.waitFor(`document.querySelector('.lightbox-map > img').complete && document.querySelector('.lightbox-map > img').getBoundingClientRect().width > 0`, 5000);
+        await page.click('.lightbox-gm-toggle');
+        await page.waitFor(`!document.querySelector('.lightbox-layer').hidden && document.querySelector('.lightbox-layer').complete`, 5000);
+        const b = await page.evaluate(drawnOf('.lightbox-map > img:not(.lightbox-layer)', aspect));
+        const l = await page.evaluate(drawnOf('.lightbox-layer', aspect));
+        for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(b[k] - l[k]) < 1, `${name}: layer ${k} ${l[k]} vs picture ${b[k]}`);
+        assert.ok(b.w > 300, `${name}: sized (${b.w})`);
+      });
+    }
+  });
+
+  it('a raster map keeps its size: as large as the window allows, never larger than the picture says', async () => {
+    await withPage({ width: 1280, height: 800 }, async (page) => {
+      await open(page, s.player, 'locations/inn.html', '.map-card img');
+      await page.waitFor(`document.querySelector('.lightbox-map > img').complete`, 5000);
+      const r = await page.evaluate(rectOf('.lightbox-map > img'));
+      assert.ok(Math.abs(r.h - 768) < 1 && Math.abs(r.w - 1024) < 1, `1600x1200 at 1280x800 fills 96vh (${r.w}x${r.h})`);
     });
   });
 
