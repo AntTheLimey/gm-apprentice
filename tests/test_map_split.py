@@ -560,6 +560,20 @@ class MapSplitTests(unittest.TestCase):
         self.assertIn("See ![[quay-map.png]] here.", text)
         self.assertIn("![[quay-map.png]]", (self.vault / "Locations/Mill.md").read_text())
 
+    def test_an_already_filed_picture_leaves_its_place_as_a_markdown_embed(self):
+        self.shows = {"_attachments/quay-map.png"}
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Documents/Quay Map.md", "---\nname: Quay Map\ntype: document\n"
+                 "doc_type: map\nmap_of: \"[[Harrow Quay]]\"\n"
+                 "portrait: \"_attachments/quay-map.png\"\n---\n")
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                 "Intro.\n\n![The quay](../_attachments/quay-map.png)\n"))
+        code, out = self.run_cli()
+        self.assertIn("WOULD-REMOVE\tLocations/Harrow Quay.md", out)
+        code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("quay-map.png", (self.vault / "Locations/Harrow Quay.md").read_text())
+
     def test_a_public_map_of_another_place_does_not_free_the_embed(self):
         self.shows = {"_attachments/quay-map.png"}
         self.put("_attachments/quay-map.png", png(2000, 1000))

@@ -634,17 +634,23 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
             fence, is_fence = vl.fence_step(line, fence)
             if fence is not None or is_fence:
                 continue
-            for m2 in EMBED_RE.finditer(line):
-                rel = resolve_picture(m2.group(1), note.rel, pics, vault)
+            # both embed kinds, as find_plates reads them
+            found = [(m2.group(0), m2.group(1))
+                     for m2 in EMBED_RE.finditer(line)]
+            found += [(m2.group(0), m2.group(2).strip().strip("<>"))
+                      for m2 in MD_EMBED_RE.finditer(line)
+                      if "://" not in m2.group(2)]
+            for embed, target in found:
+                rel = resolve_picture(target, note.rel, pics, vault)
                 if rel is None or note.rel not in place_of.get(rel, ()):
                     continue
                 if (rel, note.rel) in public or unseen(rel):
                     removable.setdefault(note.rel, []).append(Plate(
-                        note.rel, m2.group(0), rel, False, [], lineno,
-                        line.strip() == m2.group(0)))
+                        note.rel, embed, rel, False, [], lineno,
+                        line.strip() == embed))
                 else:
                     batch.row("WARNING", note.rel, f"line {lineno}",
-                              f"{m2.group(0)} left in place: {LEFT_IN}")
+                              f"{embed} left in place: {LEFT_IN}")
 
 
 def _publish_now(vault: Path, batch: vw.Batch) -> set[str]:
