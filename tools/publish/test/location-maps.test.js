@@ -369,3 +369,13 @@ test('player site: a path that opens no file is warned even with no same-named p
   const s = site({ files: { 'Documents/Pier.md': map('name: The Pier\nmap_of: "[[Harbour]]"\nportrait: _meta/maps/missing.html\n') } });
   assert.ok(s.warnings.some((w) => /_meta\/maps\/missing\.html/.test(w) && /opens no file/.test(w)), s.warnings.join('\n'));
 });
+
+
+test('shownFiles, a pair whose player half has no picture: the GM site shows the full GM twin; an overlay needs a base', () => {
+  const { shownFiles } = require('../lib/templates/place-zones');
+  const twin = { player: {}, gm: {}, overlay: false, interactive: false, picture: { player: null, gm: 'gm.png' } };
+  assert.deepStrictEqual(shownFiles(twin), { main: 'gm.png', layer: null });
+  assert.deepStrictEqual(shownFiles({ ...twin, overlay: true }), { main: null, layer: 'gm.png' });
+  // the player site's entries carry no GM half
+  assert.deepStrictEqual(shownFiles({ ...twin, gm: null, picture: { player: null, gm: null } }), { main: null, layer: null });
+});

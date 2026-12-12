@@ -68,8 +68,11 @@ function childPlaces(page, pages, parentOf) {
 // overlaying a page, so a mixed pair shows the player half alone). The one rule: the build copies only these pages.
 function shownFiles(e) {
   const gmOnly = !e.player;
-  const main = (gmOnly ? e.picture.gm : e.picture.player) || null;
   const layerFits = e.interactive === MAP_PAGE.test(e.picture.gm || '');
+  // a pair whose player half has no picture: the GM build (the only one an entry's `gm` reaches) shows the full GM twin
+  // as the map; an overlay is nothing without a base under it
+  if (!gmOnly && !e.picture.player && e.gm && !e.overlay && layerFits && e.picture.gm) return { main: e.picture.gm, layer: null };
+  const main = (gmOnly ? e.picture.gm : e.picture.player) || null;
   return { main, layer: !gmOnly && e.gm && layerFits ? e.picture.gm || null : null };
 }
 
