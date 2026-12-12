@@ -138,6 +138,20 @@ describe('Maps open full screen in a browser', { skip: browserSkip() }, () => {
     });
   });
 
+  it('a tall viewBox-only SVG map: a click in a side gutter closes the viewer, a click on the drawn map does not', async () => {
+    await withPage({ width: 1280, height: 800 }, async (page) => {
+      await open(page, s.player, 'locations/cove.html', '.map-card img');
+      await page.waitFor(`document.querySelector('.lightbox-map > img').complete && document.querySelector('.lightbox-map > img').getBoundingClientRect().width > 0`, 5000);
+      const d = await page.evaluate(drawnOf('.lightbox-map > img', 900 / 1400));
+      assert.ok(d.x > 100, `the map leaves a gutter (${d.x})`);
+      await page.click(`.lightbox-map > img`);
+      assert.ok(await page.evaluate(`document.querySelector('.lightbox-overlay').classList.contains('open')`), 'a click on the drawn map (the img centre) does not close it');
+      // the gutter lies inside the img box but outside the drawn map
+      await page.clickAt(d.x / 2, 400);
+      await page.waitFor(`!document.querySelector('.lightbox-overlay').classList.contains('open')`, 3000);
+    });
+  });
+
   it('GM site: the layer lies exactly over the drawn picture, for a viewBox-only SVG and for a raster map', async () => {
     const cases = [['cove', 900 / 1400, 'drawn'], ['harbour', 1600 / 1200, 'drawn']];
     for (const [name, aspect] of cases) {
