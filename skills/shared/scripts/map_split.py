@@ -351,8 +351,14 @@ def split(vault: Path, notes: list[str] | str = "all",
     for p in plates:
         by_image.setdefault(p.image_rel, []).append(p)
 
+    # the place is read from every note embedding the picture, not only
+    # the notes asked about: a picture two places hold has no one place
+    everywhere = plates if wanted is None else find_plates(vault, None,
+                                                           published)
+
     def place_of(image: str) -> str:
-        sources = sorted({p.note_rel for p in by_image[image]})
+        sources = sorted({p.note_rel for p in everywhere
+                          if p.image_rel == image})
         if len(sources) > 1:
             batch.row("WARNING", image, "", "embedded in " + ", ".join(
                 sources) + ": filed with a blank map_of; set it by hand")
