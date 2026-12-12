@@ -454,6 +454,14 @@ describe('leaks pictures', () => {
     } finally { site.cleanup(); }
   });
 
+  it('names the pictures shown on a vault kept by a player, whose leak check is skipped', async () => {
+    const site = leakSite(FILES, { ...SETTINGS, vault: { kept_by: 'player' }, gm: { publish: false } });
+    try {
+      const r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.ok(r.shown.includes('_attachments/baker.png'), JSON.stringify(r));
+    } finally { site.cleanup(); }
+  });
+
   it('counts only a file the site holds, named outside comments, code and other sites\' URLs', async () => {
     const site = leakSite(FILES, SETTINGS);
     try {

@@ -124,11 +124,12 @@ function collectHidden({ configPath, outputDir = null, vaultPath: givenVault = n
   // The GM's own words that must never reach players (player_site.never_show): looked for on every kind of vault.
   const neverShow = (player.site.never_show || []).filter((w) => typeof w === 'string' && w.trim());
   const empty = { sitePath: '/', vaultPath, siteDir, keptBy, neverShow, ownCopies: new Map(), keeper: keeperPictures({ notes: [], shown: () => false }), playerImages: {}, allImages: {}, mapPages: {}, noteOfPage: new Map(), bannerUses: [], campaignImage: null, pieces: [], visible: [], warnings: [], notes: [], published: [], publishedRels: new Set(), linkMap: {}, outOf: () => [], propOwner: new Map(), propFiles: new Set(), madeFiles: new Set(), stateFiles: new Set(), heldProps: [], heldNotePages: [], heldTitles: [], plannedTitles: [], sealedOn: new Map(), collectionAddress: null, siteTakes: () => false, keeps: () => false };
-  if (keptBy === 'player') return empty;
-
   const quiet = () => {};
   const { config } = resolveConfig(rawConfig, vaultPath, quiet, { quietStops: true, siteDir });
   const playerConfig = loadPublishConfig(vaultPath, rawConfig, quiet, { quietStops: true, siteDir, site: 'player' });
+  // A vault kept by a player holds nothing hidden, so the leak check skips it; `leaks pictures` still reads the player
+  // site's attachments from here.
+  if (keptBy === 'player') return { ...empty, playerImages: scanAttachments(scanConfigFor(Object.assign({}, config, { vaultPath }), playerConfig)) };
   const manifest = loadManifest(vaultPath, { warn: quiet });
   const relOf = (page) => vaultRelPath(vaultPath, page.sourcePath);
 
