@@ -38,7 +38,7 @@ class FenceReaderTests(unittest.TestCase):
                 self.assertEqual(qa.tally_findings(body)["findings_total"], 0)
 
     def test_drop_settled_leaves_a_fenced_block_alone(self) -> None:
-        example = "### Keeper Checklist\n- [x] done"
+        example = "### Prep Checklist\n- [x] done"
         for shape in (NESTED, MIXED):
             with self.subTest(shape=shape[0]):
                 text = wrap(shape, example)

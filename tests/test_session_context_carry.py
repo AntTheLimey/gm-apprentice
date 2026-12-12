@@ -64,7 +64,7 @@ The party left the inn.
 
 - **In-game date:** 3 May
 
-### Keeper Checklist
+### Prep Checklist
 
 - [ ] Decide what the clerk saw.
   He was at the window.
@@ -103,7 +103,7 @@ OLD_SHAPE = """<!-- gm-only -->
 
 - **Ferrante** owes them.
 
-### Keeper Checklist
+### Prep Checklist
 
 - [ ] **Theatre door.** Liesel has the key.
 
@@ -272,7 +272,7 @@ class PausedScenesTests(unittest.TestCase):
         (vault / CH2 / "Scenes" / "Down the Mill Cellar.md").write_text(
             PAUSED, encoding="utf-8")
         out = run(vault, "--carry").stdout
-        after = out.split("===== Keeper Checklist", 1)[1]
+        after = out.split("===== Prep Checklist", 1)[1]
         self.assertIn("===== Paused Scenes =====\n[[Down the Mill Cellar]] "
                       "(paused after [[Session 05 - Beneath the Mill]])",
                       after)

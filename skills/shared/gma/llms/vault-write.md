@@ -61,7 +61,7 @@ Several writes at once: put this as a '=== wrapup-add ...' block in `gma vault-w
 <!-- END GENERATED -->
 
 <!-- BEGIN GENERATED: gma vault-write wrapup-settle -->
-tick Keeper Checklist items and strike answered questions (stdin rows)
+tick Prep Checklist items and strike answered questions (stdin rows)
 
 ```text
 gma vault-write <vault> wrapup-settle <wrapup> [options]
@@ -69,12 +69,12 @@ gma vault-write <vault> wrapup-settle <wrapup> [options]
 
 ```text
 stdin: one tab-separated row per item: SECTION, LEAD, RULING.
-SECTION is the title, any case, of the Wrap-Up's ### Keeper
+SECTION is the title, any case, of the Wrap-Up's ### Prep
 Checklist or a ### heading starting Open Questions (the ones
 the bundle leaves settled items out of; any other is
 refused). LEAD names one top-level list item: its text
 (bold markers and a leading [ ] dropped) starts with LEAD, or
-its bold lead is LEAD. In Keeper Checklist the item becomes
+its bold lead is LEAD. In Prep Checklist the item becomes
 '- [x] ~~item~~ — RULING'; under Open Questions
 '~~item~~ — answered: RULING'. Nested lines stay. An item
 already ticked or struck is refused.

@@ -1,0 +1,86 @@
+"""Update step `prep-checklist` (#1008): a Wrap-Up's `### Keeper Checklist`
+heading becomes `### Prep Checklist`. Only that heading line, only in
+Wrap-Up notes; the items under it, and the line endings, stay."""
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent
+                       / "skills" / "shared" / "scripts"))
+
+import migrate_vault as mv  # noqa: E402
+from migrate_core import WILL  # noqa: E402
+
+WRAP = "Chapters/Chapter 1/Sessions/Chapter_01_Session_07_Wrap_Up.md"
+ITEMS = ("- [ ] Write the harbour scene\n- [x] Decide on the ledger\n"
+         "- ~~Handout: the map~~\n")
+
+
+def wrap(heading="### Keeper Checklist", kind="session_wrap", eol="\n",
+         tail="\n## Handoff\n\nThe Keeper Checklist is below.\n"):
+    text = (f"---\ntype: {kind}\n---\n# Session 7\n\n## GM Notes\n\n"
+            f"{heading}\n\n{ITEMS}{tail}")
+    return text.replace("\n", eol)
+
+
+def make_vault(case, notes):
+    vault = Path(tempfile.mkdtemp(prefix="mig-prepcl-"))
+    case.addCleanup(shutil.rmtree, vault, ignore_errors=True)
+    for rel, text in notes.items():
+        path = vault / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+    return vault
+
+
+def read(vault, rel=WRAP):
+    return (vault / rel).read_bytes().decode("utf-8")
+
+
+class PrepChecklistTests(unittest.TestCase):
+    def test_the_check_is_declared(self):
+        check = next(c for c in mv.VAULT_CHECKS if c.name == "prep-checklist")
+        self.assertEqual((check.band, check.kind), (3, "bookkeeping"))
+
+    def test_a_legacy_wrapup_heading_is_renamed_and_items_kept(self):
+        v = make_vault(self, {WRAP: wrap()})
+        (item,) = mv.find_prep_checklist(v)
+        self.assertEqual((item.id, item.group), ("prep-checklist", WILL))
+        item.apply(None)
+        self.assertEqual(read(v), wrap("### Prep Checklist"))
+
+    def test_a_second_run_changes_nothing(self):
+        v = make_vault(self, {WRAP: wrap()})
+        mv.find_prep_checklist(v)[0].apply(None)
+        after = read(v)
+        self.assertEqual(mv.find_prep_checklist(v), [])
+        self.assertEqual(read(v), after)
+
+    def test_case_and_trailing_spaces_match_and_crlf_is_kept(self):
+        v = make_vault(self, {WRAP: wrap("### keeper CHECKLIST  ", eol="\r\n")})
+        mv.find_prep_checklist(v)[0].apply(None)
+        self.assertEqual(read(v), wrap("### Prep Checklist  ", eol="\r\n"))
+
+    def test_a_note_that_is_not_a_wrapup_is_untouched(self):
+        rel = "Notes/Scene.md"
+        v = make_vault(self, {rel: wrap(kind="scene")})
+        self.assertEqual(mv.find_prep_checklist(v), [])
+        self.assertEqual(read(v, rel), wrap(kind="scene"))
+
+    def test_other_heading_levels_and_body_text_are_left_alone(self):
+        for heading in ("## Keeper Checklist", "#### Keeper Checklist",
+                        "### Keeper Checklist items", "Keeper Checklist"):
+            v = make_vault(self, {WRAP: wrap(heading)})
+            self.assertEqual(mv.find_prep_checklist(v), [], heading)
+            self.assertEqual(read(v), wrap(heading))
+
+    def test_a_heading_inside_a_code_fence_is_left_alone(self):
+        text = wrap("```\n### Keeper Checklist\n```")
+        v = make_vault(self, {WRAP: text})
+        self.assertEqual(mv.find_prep_checklist(v), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -106,7 +106,7 @@ players still need.}
 - **Faction posture:**
 - **Ticking clocks:**
 
-### Keeper Checklist
+### Prep Checklist
 
 - [ ] {forward-looking GM decisions and prep tasks only: scenes to
   write, GM decisions, rules to review, handouts to build, and any

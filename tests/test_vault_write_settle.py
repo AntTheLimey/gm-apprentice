@@ -32,7 +32,7 @@ canon_status: DRAFT
 
 ## GM Notes
 
-### Keeper Checklist
+### Prep Checklist
 
 - [ ] **Bell** — decide who rang it
   - nested detail stays
@@ -46,7 +46,7 @@ canon_status: DRAFT
    - maybe Anne
 
 ```
-### Keeper Checklist
+### Prep Checklist
 - [ ] Bell fake
 ```
 
@@ -81,11 +81,11 @@ class SettleTests(unittest.TestCase):
 
     def test_settle_checklist_item(self):
         vault = self.vault()
-        code, out = self.settle(vault, ("keeper checklist", "Bell", "the sexton"))
+        code, out = self.settle(vault, ("prep checklist", "Bell", "the sexton"))
         self.assertEqual(code, 0, out)
         self.assertIn("- [x] ~~**Bell** — decide who rang it~~ — the sexton",
                       self.read(vault))
-        self.assertIn("SETTLED\t" + WRAPUP + "\t§keeper checklist", out)
+        self.assertIn("SETTLED\t" + WRAPUP + "\t§prep checklist", out)
 
     def test_settle_numbered_question(self):
         vault = self.vault()
@@ -97,7 +97,7 @@ class SettleTests(unittest.TestCase):
 
     def test_settle_keeps_nested_lines(self):
         vault = self.vault()
-        self.settle(vault, ("Keeper Checklist", "Bell", "x"),
+        self.settle(vault, ("Prep Checklist", "Bell", "x"),
                     ("Open Questions for Reconcile", "Who owns", "Anne"))
         text = self.read(vault)
         self.assertIn("— x\n  - nested detail stays\n", text)
@@ -105,17 +105,17 @@ class SettleTests(unittest.TestCase):
 
     def test_settle_already_settled_errors(self):
         vault = self.vault()
-        self.settle(vault, ("Keeper Checklist", "Bell", "x"))
+        self.settle(vault, ("Prep Checklist", "Bell", "x"))
         before = self.read(vault)
-        code, out = self.settle(vault, ("Keeper Checklist", "Bell", "y"))
+        code, out = self.settle(vault, ("Prep Checklist", "Bell", "y"))
         self.assertEqual(code, 1)
         self.assertIn("already settled", out)
         self.assertEqual(self.read(vault), before)
 
     def test_settle_two_matches_errors(self):
         vault = self.vault()
-        code, out = self.settle(vault, ("Keeper Checklist", "Bell", "x"),
-                                ("Keeper Checklist", "Letter", "y"))
+        code, out = self.settle(vault, ("Prep Checklist", "Bell", "x"),
+                                ("Prep Checklist", "Letter", "y"))
         self.assertEqual(code, 1)
         self.assertIn("2 items match", out)
         self.assertEqual(self.read(vault), NOTE)  # the good row wrote nothing
@@ -123,8 +123,8 @@ class SettleTests(unittest.TestCase):
     def test_settle_no_section_or_match_errors(self):
         vault = self.vault()
         for cols, why in ((("Nope", "Bell", "x"), "no section"),
-                          (("Keeper Checklist", "Zzz", "x"), "no item"),
-                          (("Keeper Checklist", "Bell fake", "x"), "no item")):
+                          (("Prep Checklist", "Zzz", "x"), "no item"),
+                          (("Prep Checklist", "Bell fake", "x"), "no item")):
             code, out = self.settle(vault, cols)
             self.assertEqual(code, 1)
             self.assertIn(why, out)
@@ -132,13 +132,13 @@ class SettleTests(unittest.TestCase):
 
     def test_settle_lead_by_bold_lead(self):
         vault = self.vault()
-        code, _ = self.settle(vault, ("Keeper Checklist", "Letter: who wrote", "w"))
+        code, _ = self.settle(vault, ("Prep Checklist", "Letter: who wrote", "w"))
         self.assertEqual(code, 0)
         self.assertIn("~~Letter: who wrote it~~ — w", self.read(vault))
 
     def test_settle_crlf(self):
         vault = self.vault(NOTE.replace("\n", "\r\n"))
-        code, out = self.settle(vault, ("Keeper Checklist", "Bell", "x"),
+        code, out = self.settle(vault, ("Prep Checklist", "Bell", "x"),
                                 ("Open Questions for Reconcile", "Who owns", "Anne"))
         self.assertEqual(code, 0, out)
         text = self.read(vault)
@@ -147,7 +147,7 @@ class SettleTests(unittest.TestCase):
         self.assertIn("— x\r\n", text)
 
     def test_only_the_sections_the_bundle_drops_are_settled(self):
-        # `--brief` leaves out settled items of `### Keeper Checklist` and
+        # `--brief` leaves out settled items of `### Prep Checklist` and
         # `### Open Questions…` only: anything else settled would stay in
         # the bundle, struck through.
         note = NOTE.replace(
@@ -161,7 +161,7 @@ class SettleTests(unittest.TestCase):
             with self.subTest(section=section):
                 code, out = self.settle(vault, (section, lead, "x"))
                 self.assertEqual(code, 1, out)
-                self.assertIn("only ### Keeper Checklist and ### Open "
+                self.assertIn("only ### Prep Checklist and ### Open "
                               "Questions", out)
         self.assertEqual(self.read(vault), note)
 
@@ -179,19 +179,19 @@ class SettleTests(unittest.TestCase):
         note = NOTE.replace("- [ ] Letter: who burned it",
                             "- [ ] ~50 cultists at the mill")
         vault = self.vault(note)
-        code, out = self.settle(vault, ("Keeper Checklist", "~50 cultists",
+        code, out = self.settle(vault, ("Prep Checklist", "~50 cultists",
                                         "fewer"))
         self.assertEqual(code, 0, out)
         # Escaped, so the strike's own tildes do not open a code fence.
         self.assertIn("- [x] ~~\\~50 cultists at the mill~~ — fewer",
                       self.read(vault))
-        code, out = self.settle(vault, ("Keeper Checklist", "50 cultists",
+        code, out = self.settle(vault, ("Prep Checklist", "50 cultists",
                                         "again"))
         self.assertEqual(code, 1)
 
     def test_settle_preview_writes_nothing(self):
         vault = self.vault()
-        code, out = self.settle(vault, ("Keeper Checklist", "Bell", "x"),
+        code, out = self.settle(vault, ("Prep Checklist", "Bell", "x"),
                                 write=False)
         self.assertEqual(code, 0)
         self.assertIn("WOULD-SETTLE", out)

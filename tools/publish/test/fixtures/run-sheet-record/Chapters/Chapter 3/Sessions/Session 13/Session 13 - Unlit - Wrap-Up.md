@@ -48,7 +48,7 @@ They left her at [[The Salt Inn]] with a promise to come back.
 - **Active threats:** A watcher on Dock Row.
 - **Ticking clocks:** The Harbour Festival opens in five days.
 
-### Keeper Checklist
+### Prep Checklist
 
 - [ ] Decide who snuffed the lamp.
 

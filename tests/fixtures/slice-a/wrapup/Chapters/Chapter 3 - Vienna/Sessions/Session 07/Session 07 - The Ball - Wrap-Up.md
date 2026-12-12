@@ -12,7 +12,7 @@ canon_status: AUTHORITATIVE
 
 The party danced, and the Archduke noticed which of them could not.
 
-## Keeper Checklist
+## Prep Checklist
 
 - [ ] Decide whether the Archduke acts on what he saw.
 

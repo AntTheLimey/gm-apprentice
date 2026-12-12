@@ -8,7 +8,7 @@ publish: false
 
 The GM said never publish this file.
 
-## Keeper Checklist
+## Prep Checklist
 
 Nothing here reaches a reader, so nothing here is a finding.
 
