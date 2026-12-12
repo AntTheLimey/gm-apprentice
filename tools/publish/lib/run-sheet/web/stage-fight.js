@@ -109,15 +109,16 @@
     const scenePrint = window.RunSheetStage.seenPrint(SP.state(), key);
     const id = SP.nextId();
     // no beat given: only PCs, ticked below by where they stand; the beat's foes are the GM's to ask for
-    // a companion planned for the scene stands there once the accepted start puts the scene up (the plan is spent), so it is
-    // placed here as the plan's PCs are ticked below (#990)
     const party = new Set(list(model.companions).map((c) => c.note));
-    const placing = Object.fromEntries(w.pcs.filter((n) => party.has(n)).map((n) => [n, key]));
-    const built = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id, positions: placing });
     const planned = new Set(w.pcs);
-    for (const r of built.rows) if (r.kind === 'pc') r.in = w.pcsShown && (r.group === key || planned.has(r.note));
-    // the party's companions standing there came in ticked (#990); they go with the PCs switch, as the party does
-    for (const r of built.rows) if (r.kind !== 'pc' && party.has(r.note)) r.in = r.in && w.pcsShown;
+    const build = (positions) => {
+      const b = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id, positions });
+      for (const r of b.rows) if (r.kind === 'pc') r.in = w.pcsShown && (r.group === key || planned.has(r.note));
+      // the party's companions standing there came in ticked (#990); they go with the PCs switch, as the party does
+      for (const r of b.rows) if (r.kind !== 'pc' && party.has(r.note)) r.in = r.in && w.pcsShown;
+      return b;
+    };
+    let built = build({});
     const held = [...new Set(built.rows.filter((r) => r.kind === 'pc' && r.in && r.group && r.group !== 'off').map((r) => r.group))];
     const groups = [key].concat(held.filter((g) => g !== key));
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in && r.group === key);
@@ -132,6 +133,10 @@
     // `downs`: the take-downs this page has seen of it, so the server keeps down one taken down since (Sol review, C1)
     // `companions`: which notes are the party's companions, so the plan the panel spends places them as ▶ does
     const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place, downs: S.downsOf(asked), companions: list(model.companions).map((c) => c.note) } : null;
+    // a companion planned for the scene stands there only when this start puts the scene up and spends the plan (`panel`,
+    // the one rule the PCs follow): then it is placed for the rows, as the plan's PCs are ticked (#990)
+    const placing = panel ? Object.fromEntries(w.pcs.filter((n) => party.has(n)).map((n) => [n, key])) : {};
+    if (Object.keys(placing).length) built = build(placing);
     const begin = { type: 'fightStart', beat: beatOf(key), scene: key, scenePrint, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) };
     SP.dispatch(begin);
     const f = SP.state().fight;

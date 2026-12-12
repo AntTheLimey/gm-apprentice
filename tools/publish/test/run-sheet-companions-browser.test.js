@@ -220,6 +220,26 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
     });
   });
 
+  // #990 review: a panel already open means the start spends no plan, so a planned companion is not put in the fight
+  it('Fight here on a scene whose panel is open but not spent leaves the planned companion out of the fight', async () => {
+    const run = await start(null, 'Session 02 - The Test');
+    const beat = run.model.beats.find((b) => /Midnight Peal/.test(b.title));
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await selectScene(page, beat.key);
+      for (const n of [ADA, LUCAN]) { await tap(page, chip(n)); await settled(page); }
+      // the panel comes up on its own (a backdrop shown, as the GM did) without the plan being spent: set up as the repo's
+      // other stage tests set a panel switch
+      await page.evaluate(`window.StagePage.dispatch(${q({ type: 'openPanel', group: beat.key, place: null })})`);
+      await settled(page);
+      await tap(page, '#dFight');
+      const p = await until(page, 'p.fight && p.stageFight && p.stageFight.fighting && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0');
+      const s = await getState(run);
+      assert.ok(!s.positions[LUCAN] || s.positions[LUCAN].beat !== beat.key, 'the plan was not spent: he stands nowhere here');
+      assert.strictEqual(p.fight.rows.filter((r) => r.name === 'Lucan Grey' && r.in).length, 0, q(p.fight.rows.map((r) => [r.name, r.in])));
+    });
+  });
+
   // The old page's Here strip kept focus on a chip through the redraw its Enter caused (#982); the Stage's crew row does
   // too, so a keyboard user places one after another (a bug found porting this test).
   it('the keyboard places companions from the crew row with focus kept; All here takes every companion along', async () => {
