@@ -145,6 +145,12 @@ class QaMapsTests(Base):
             "Quay map (GM)", 'player_version: "[[Quay map (GM)]]"\n'))
         codes, rows = self.codes()
         self.assertEqual(sorted(codes), ["map-of-blank", "player-version-unresolved"])
+        # a GM map naming another GM map has no players' map either
+        self.put("Documents/Quay map (GM).md", mapnote(
+            "Quay map (GM)", 'player_version: "[[Crypt (GM)]]"\n'))
+        self.put("Documents/Crypt (GM).md", mapnote("Crypt (GM)", 'map_of: "[[Quay]]"\n'))
+        codes, rows = self.codes()
+        self.assertEqual(sorted(codes), ["map-of-blank", "player-version-unresolved"])
 
     def test_likely_partner_skips_keeper_maps_and_asks_when_several(self):
         self.put("Documents/Quay map (GM).md", mapnote(

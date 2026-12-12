@@ -241,12 +241,16 @@ def check_maps(vault: Path) -> list[str]:
             m.fm.get("keeper_overlay"))
         has_pv = not vaultlib.effectively_empty(m.fm.get("player_version"))
         partner = opens(m.fm.get("player_version")) if has_pv else []
-        partner = [p for p in partner if p.rel in byrel and p.rel != m.rel]
+        # a players' map: another map, not itself a GM half
+        partner = [p for p in partner if p.rel in byrel and p.rel != m.rel
+                   and gm_base(p) is None
+                   and not overlay_on(p.fm.get("keeper_overlay"))]
         if has_pv and len(partner) != 1:
+            opened = ("no players' map" if not partner
+                      else f"{len(partner)} players' maps")
             rows.append(f"WARNING\t{m.rel}\tplayer-version-unresolved: "
                         f"player_version {m.fm.get('player_version')!r} "
-                        f"opens {'no map' if not partner else f'{len(partner)} maps'}"
-                        f"; set it to the one players' map")
+                        f"opens {opened}; set it to the one players' map")
         if vaultlib.effectively_empty(m.fm.get("map_of")):
             if len(partner) != 1:
                 rows.append(f"WARNING\t{m.rel}\tmap-of-blank: no map_of, so "
