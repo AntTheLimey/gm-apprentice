@@ -216,6 +216,23 @@ class BothChecksAgree(unittest.TestCase):
         self.assertFalse(sr.is_schema_type("handout"))
 
 
+class MapPagePortrait(unittest.TestCase):
+    BASE = {"name": "Star Map", "type": "document", "canon_status": "DRAFT",
+            "doc_type": "map", "map_of": "[[Overview]]"}
+
+    def errors(self, **fm):
+        return [m for lv, m in sr.frontmatter_findings({**self.BASE, **fm})
+                if lv == "ERROR"]
+
+    def test_a_map_page_portrait_may_be_any_vault_path(self):
+        self.assertEqual(self.errors(
+            portrait="_meta/tooling/star-map/star-map-player.html"), [])
+
+    def test_other_portraits_still_need_attachments(self):
+        self.assertTrue(self.errors(portrait="_meta/tooling/star.png"))
+        self.assertTrue(self.errors(doc_type="letter",
+                                    portrait="_meta/tooling/x.html"))
+
 class NoSecondCopy(unittest.TestCase):
     def test_vault_check_keeps_no_value_table_of_its_own(self):
         for name in ("ENUM_CHECKS", "STATUS_BY_TYPE"):

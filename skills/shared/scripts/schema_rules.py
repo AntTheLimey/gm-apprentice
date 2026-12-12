@@ -466,7 +466,11 @@ def frontmatter_findings(fm: dict, setting: Callable[[str], Iterable[object]] | 
         elif etype not in PORTRAIT_TYPES:
             found.append(("ERROR", f"portrait is not taken by type '{etype}' — only by: "
                                    f"{', '.join(sorted(PORTRAIT_TYPES))}"))
-        elif not portrait.startswith("_attachments/"):
+        elif not portrait.startswith("_attachments/") and not (
+                # a map page is found by its vault path (the star map's
+                # lives under _meta/tooling/)
+                portrait.lower().endswith(".html")
+                and str(fm.get("doc_type") or "").strip().lower() == "map"):
             found.append(("ERROR", f"portrait '{portrait}' must start with '_attachments/'"))
     for scope in ("*", etype):
         for old, new, since in DEPRECATED_FIELDS.get(scope, []):
@@ -683,7 +687,7 @@ def show(etype: str) -> str | None:
     lines.append("run `show` alone for the fields any type takes")
     rules = []
     if etype in PORTRAIT_TYPES:
-        rules.append("portrait is a path under _attachments/")
+        rules.append("portrait is a path under _attachments/ (a map page's .html may be any vault path)")
     if etype == "plan":
         rules.append("leads_to is a list of [[links]]")
     rules += [f"{field} {alias} = {value}"
