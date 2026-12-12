@@ -572,6 +572,31 @@ class MapSplitTests(unittest.TestCase):
         self.assertNotIn("WOULD-REMOVE\tLocations/Harrow Quay.md", out)
         self.assertIn("Locations/Harrow Quay.md\tline", out)
 
+    def test_an_ambiguous_map_of_keeps_the_embeds(self):
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Documents/Quay Map.md", "---\nname: Quay Map\ntype: document\n"
+                 "doc_type: map\nmap_of: \"[[Harrow Quay]]\"\n"
+                 "portrait: \"_attachments/quay-map.png\"\n---\n")
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location", "![[quay-map.png]]\n"))
+        self.put("Old/Harrow Quay.md", note("Harrow Quay", "location", "![[quay-map.png]]\n"))
+        code, out = self.run_cli()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("WOULD-REMOVE", out)
+
+    def test_a_failed_embed_removal_reports_the_notes_written(self):
+        from unittest import mock
+        self.shows = {"_attachments/quay-map.png"}
+        self.put("_attachments/quay-map.png", png(2000, 1000))
+        self.put("Locations/Harrow Quay.md", note("Harrow Quay", "location",
+                                                   "![[quay-map.png]]\n"))
+        with mock.patch.object(map_split, "take_out_held",
+                               side_effect=map_split.vw.WriteError("boom")):
+            code, out = self.run_cli("--write")
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("nothing written", out)
+        self.assertIn("CREATED\tDocuments/Quay map.md", out)
+        self.assertTrue((self.vault / "Documents/Quay map.md").exists())
+
     def test_repeated_run_creates_nothing(self):
         self.put("_attachments/town-map.png", png(1300, 900))
         self.put("Locations/Mill.md", note("Mill", "location", "![[town-map.png]]\n"))

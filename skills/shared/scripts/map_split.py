@@ -607,7 +607,12 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
         m = re.search(r"\[\[([^\]|#]+)", target)
         if rel is None or not m:
             continue
-        for hit in resolve_note_link(m.group(1).strip(), all_notes):
+        hits = resolve_note_link(m.group(1).strip(), all_notes)
+        if len(hits) > 1:
+            batch.row("WARNING", n.rel, "", f"map_of {m.group(0)}]] opens "
+                      f"{len(hits)} notes: its embeds are left in place")
+            continue
+        for hit in hits:
             place_of.setdefault(rel, set()).add(hit.rel)
             if published is not None and vw.nfc(n.rel) in published:
                 public.add((rel, hit.rel))
@@ -673,14 +678,27 @@ def main(argv: list[str] | None = None) -> int:
     if not args.vault.is_dir():
         print(f"error: not a directory: {args.vault}", file=sys.stderr)
         return 2
+    written, listed = False, None
     try:
         batch = split(args.vault, args.notes or "all", hold=args.write)
         if args.write:
             # the map notes first, then the list, then the embeds that
             # needed the list (a failed list call keeps them)
             vw.apply(batch)
-            take_out_held(args.vault, batch, _publish_now(args.vault, batch))
+            written = True
+            listed = _publish_now(args.vault, batch)
+            take_out_held(args.vault, batch, listed)
     except (vw.WriteError, OSError) as e:
+        if written:
+            out = re.sub(r"(?m)^WOULD-REMOVE\t.*\n", "", vw.emit(batch, True))
+            out = re.sub(r"(?m)^WOULD-PUBLISH\t" if listed is not None
+                         else r"(?m)^WOULD-PUBLISH\t.*\n",
+                         "PUBLISHED\t" if listed is not None else "", out)
+            sys.stdout.write(out)
+            print(f"ERROR\t{e}")
+            print("# the map notes above were written; taking the embeds "
+                  "out failed: run map-split again")
+            return 2
         print(f"ERROR\t{e}")
         print("# nothing written")
         return 2
