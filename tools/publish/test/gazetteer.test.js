@@ -116,6 +116,12 @@ test('the name is a setting', () => {
   assert.match(s.page('index.html'), />Atlas of the Coast<\/a>/);
 });
 
+test('a blank name is the default Gazetteer', () => {
+  const s = site({ settings: { gazetteer: { name: '   ' } } });
+  assert.match(s.page('maps/index.html'), /<h1 class="page-title">Gazetteer<\/h1>/);
+  assert.match(s.page('index.html'), />Gazetteer<\/a>/);
+});
+
 test('GM site: GM-only maps are listed, marked, and the campaign links to its Overview page', () => {
   const s = site({ gm: true });
   const html = s.page('maps/index.html');

@@ -234,7 +234,7 @@ function loadPublishConfig(vaultPath, jsonConfigFallback = {}, warn = console.wa
     enumerable: false,
   });
   // The Gazetteer's name: the page of every map, and its menu link. Not listed, like the props page's texts.
-  Object.defineProperty(merged, 'gazetteer', { value: { name: bannerText(p.gazetteer.name) }, enumerable: false });
+  Object.defineProperty(merged, 'gazetteer', { value: { name: bannerText(p.gazetteer.name) || entry('player_site.gazetteer.name').default }, enumerable: false });
   const latestProps = merged.landing.latest_props;
   delete merged.landing.latest_props;
   Object.defineProperty(merged.landing, 'latest_props', { value: Number.isInteger(latestProps) ? latestProps : 0, enumerable: false });
