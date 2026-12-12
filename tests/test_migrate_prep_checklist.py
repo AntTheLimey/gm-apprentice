@@ -84,3 +84,58 @@ class PrepChecklistTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SETTINGS = "_meta/vault-config.yaml"
+
+
+def owned_list(*sections):
+    entries = ", ".join(f'"{s}"' for s in sections)
+    return f"player_site:\n  hide:\n    sections: [{entries}]\n"
+
+
+class OwnedHideList(unittest.TestCase):
+    """A hidden sections list of the vault's own that names the old heading
+    gets the new one first, so a checklist outside a hidden section never
+    publishes after the rename (PRENTICE review, 1.14.1)."""
+
+    def hidden(self, vault, name="player_site.hide.sections"):
+        value, origin = mv.settings_written(vault, name)
+        self.assertEqual(origin, "file")
+        return [str(v) for v in value]
+
+    def test_an_owned_list_naming_the_old_heading_gets_the_new_one(self):
+        loose = wrap().replace("## GM Notes\n\n", "")
+        v = make_vault(self, {WRAP: loose,
+                              SETTINGS: owned_list("GM Notes", "Keeper Checklist")})
+        [item] = mv.find_prep_checklist(v)
+        self.assertTrue(any("player_site.hide.sections" in line for line in item.lines), item.lines)
+        item.apply(None)
+        self.assertEqual(self.hidden(v), ["GM Notes", "Keeper Checklist", "Prep Checklist"])
+        self.assertIn("### Prep Checklist", read(v))
+        self.assertEqual(mv.find_prep_checklist(v), [])
+
+    def test_with_no_wrapups_yet_the_list_still_gets_it(self):
+        v = make_vault(self, {SETTINGS: owned_list("keeper checklist")})
+        [item] = mv.find_prep_checklist(v)
+        item.apply(None)
+        self.assertEqual(self.hidden(v), ["keeper checklist", "Prep Checklist"])
+
+    def test_a_list_without_the_old_heading_is_left_alone(self):
+        v = make_vault(self, {WRAP: wrap(), SETTINGS: owned_list("GM Notes")})
+        [item] = mv.find_prep_checklist(v)
+        item.apply(None)
+        self.assertEqual(self.hidden(v), ["GM Notes"])
+
+    def test_a_failed_list_write_renames_no_heading(self):
+        v = make_vault(self, {WRAP: wrap(), SETTINGS: owned_list("Keeper Checklist")})
+        [item] = mv.find_prep_checklist(v)
+        real = mv.settings_add
+
+        def refuse(*_a, **_k):
+            raise mv.SettingsUnavailable("refused")
+        mv.settings_add = refuse
+        self.addCleanup(setattr, mv, "settings_add", real)
+        with self.assertRaises(mv.StepFailed):
+            item.apply(None)
+        self.assertEqual(read(v), wrap())
