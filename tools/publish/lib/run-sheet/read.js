@@ -703,15 +703,25 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
     const planMaps = [...new Set(maps.map((rel) => {
       const hit = all.find((e) => e.note === rel || e.player === rel || e.gm === rel);
       if (hit) return hit;
-      const gm = gmHalves.has(rel);
+      const isGmHalf = gmHalves.has(rel);
+      // both halves of a pair with no place, by the one pairing rule: the Plan may link either
+      const twin = isGmHalf ? playerFor.get(rel) : null;
+      const player = isGmHalf ? (twin && !gmHalves.has(twin) ? twin : null) : rel;
+      const gm = isGmHalf ? rel : (allMaps.find((g) => g !== rel && playerFor.get(g) === rel) || null);
       const fm = fmOf(rel);
-      const first = picturesOf(fm, index.read(rel).body || '', null, rel, MAP_FILE)[0];
-      const pg = first ? index.mapPage(first.key) : null;
-      // no portrait: its first embedded picture, as picOf has it for a placed map (an .html one is its page)
-      const pic = portraitOf(rel) || (first && !MAP_PAGE.test(first.key) ? index.picture(first.key) : null);
-      return withShow({ note: rel, title: String(fm.name || '').trim() || stemOf(rel), player: gm ? null : rel, gm: gm ? rel : null, overlay: false,
-        pic: { player: gm ? null : pic, gm: gm ? pic : null }, page: { player: gm ? null : pg, gm: gm ? pg : null }, shown: shownOf(gm ? null : rel),
-        interactive: !pic && Boolean(pg) });
+      const view = (n) => {
+        if (!n) return { pic: null, pg: null };
+        const first = picturesOf(fmOf(n), index.read(n).body || '', null, n, MAP_FILE)[0];
+        // no portrait: its first embedded picture, as picOf has it for a placed map (an .html one is its page)
+        return { pic: portraitOf(n) || (first && !MAP_PAGE.test(first.key) ? index.picture(first.key) : null),
+          pg: first ? index.mapPage(first.key) : null };
+      };
+      const p = view(player);
+      const g = view(gm);
+      const own = isGmHalf ? g : p;
+      return withShow({ note: rel, title: String(fm.name || '').trim() || stemOf(rel), player, gm, overlay: Boolean(gm && player && overlayOn(fmOf(gm).keeper_overlay)),
+        pic: { player: p.pic, gm: g.pic }, page: { player: p.pg, gm: g.pg }, shown: shownOf(player),
+        interactive: !own.pic && Boolean(own.pg) });
     }))];
     // the build's one parent rule (place-tree.js), by the run sheet's link lookup
     const parentOf = parentByField({ fieldsOf: fmOf, resolve: (t) => index.resolve(t) });

@@ -97,6 +97,19 @@ describe('the Maps group', () => {
     assert.deepEqual(loose.page, { player: '_attachments/loose.html', gm: null });
   });
 
+  it('a Plan-linked GM map with no place keeps its player half', () => {
+    const v = mapVault();
+    fs.writeFileSync(path.join(v, 'Documents', 'Loose Sketch.md'), '---\nname: Loose Sketch\ntype: document\ndoc_type: map\nportrait: gate-place.png\n---\n');
+    fs.writeFileSync(path.join(v, 'Documents', 'Loose Sketch (GM).md'), '---\nname: Loose Sketch (GM)\ntype: document\ndoc_type: map\nplayer_version: "[[Loose Sketch]]"\nportrait: gate-gm-secret.png\n---\n');
+    const plan = path.join(v, PLAN);
+    fs.writeFileSync(plan, fs.readFileSync(plan, 'utf8').replace('the [[Map of the Gate]].', 'the [[Map of the Gate]] and [[Loose Sketch (GM)]].'));
+    const model = readRunSheet(v, PLAN, {});
+    const loose = model.mapGroups[''].plan.find((x) => x.gm === 'Documents/Loose Sketch (GM).md');
+    assert.ok(loose, 'listed from the Plan');
+    assert.equal(loose.player, 'Documents/Loose Sketch.md');
+    assert.match(JSON.stringify(loose.pic.player), /gate-place\.png/);
+  });
+
   it('a Plan-linked map with no place and only an embedded picture has that picture', () => {
     const v = mapVault();
     fs.writeFileSync(path.join(v, 'Documents', 'Loose Sketch.md'), '---\nname: Loose Sketch\ntype: document\ndoc_type: map\n---\n\n![[gate-place.png]]\n');
