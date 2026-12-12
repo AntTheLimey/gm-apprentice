@@ -29,12 +29,12 @@ after(async () => {
   for (const d of made) fs.rmSync(d, { recursive: true, force: true });
 });
 
-async function start(edit) {
+async function start(edit, session = SESSION) {
   const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-comp-page-'));
   made.push(vault);
   fs.cpSync(FIXTURE, vault, { recursive: true });
   if (edit) edit(vault);
-  const picked = pickSession(listSessions(vault), SESSION, vault);
+  const picked = pickSession(listSessions(vault), session, vault);
   assert.ok(picked.session, picked.error);
   const t = createTableServer({ vaultPath: vault, session: picked.session, party: [ADA, BEN], deps: { delayMs: 20, log: () => {} } });
   const port = await listenLocal(t.server, 0);
@@ -160,6 +160,63 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
       const seen = await tilesOf(players);
       assert.strictEqual(seen.party.length, 1, 'one party tile, still unnamed');
       assert.strictEqual(seen.text.split('\n').filter((l) => l === 'Lucan Grey').length, 1, 'named once: the order row, never a tile as well');
+    });
+  });
+
+  // #990 review: with the PCs switch off the party is benched whole; the scene's own people never bring the companion back
+  it('Fight here with the PCs switch off benches the companion once, though the scene lists him among its people', async () => {
+    const run = await start(null, 'Session 02 - The Test');
+    const beat = run.model.beats.find((b) => /Lamplit Vigil/.test(b.title));
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await selectScene(page, beat.key);
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      for (const n of [ADA, LUCAN]) { await tap(page, chip(n)); await settled(page); }
+      await page.evaluate(`window.StagePage.dispatch(${q({ type: 'panelPart', group: beat.key, part: 'pcs', on: false })})`);
+      await settled(page);
+      await tap(page, '#dFight');
+      const p = await until(page, 'p.fight && p.stageFight && p.stageFight.fighting && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0');
+      const lucan = p.fight.rows.filter((r) => r.name.startsWith('Lucan Grey'));
+      assert.strictEqual(lucan.length, 1, q(p.fight.rows.map((r) => [r.name, r.in])));
+      assert.strictEqual(lucan[0].in, false, 'benched with the PCs');
+    });
+  });
+
+  it('Fight here with the PCs switch on counts the companion in the notice, once', async () => {
+    const run = await start(null, 'Session 02 - The Test');
+    const beat = run.model.beats.find((b) => /Lamplit Vigil/.test(b.title));
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await selectScene(page, beat.key);
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      for (const n of [ADA, LUCAN]) { await tap(page, chip(n)); await settled(page); }
+      await tap(page, '#dFight');
+      const p = await until(page, 'p.fight && p.stageFight && p.stageFight.fighting && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0');
+      assert.strictEqual(p.fight.rows.filter((r) => r.name.startsWith('Lucan Grey')).length, 1);
+      const text = await page.evaluate('document.body.innerText');
+      const line = text.split('\n').find((l) => l.startsWith('Fight at ')) || '';
+      assert.match(line, /Lucan Grey/, line);
+      assert.doesNotMatch(line, /left out: [^.]*Lucan/, line);
+    });
+  });
+
+  // #990 review: planned for a scene not yet up, both are placed by the start itself
+  it('Fight here on a scene not up takes the companion planned there with the PC', async () => {
+    const run = await start(null, 'Session 02 - The Test');
+    const beat = run.model.beats.find((b) => /Midnight Peal/.test(b.title));
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await selectScene(page, beat.key);
+      for (const n of [ADA, LUCAN]) { await tap(page, chip(n)); await settled(page); }
+      await tap(page, '#dFight');
+      const p = await until(page, 'p.fight && p.stageFight && p.stageFight.fighting && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0');
+      const ada = p.fight.rows.filter((r) => r.name === 'Ada Moss');
+      const lucan = p.fight.rows.filter((r) => r.name === 'Lucan Grey');
+      assert.ok(ada.length === 1 && ada[0].in, 'the PC');
+      assert.strictEqual(lucan.length, 1, q(p.fight.rows.map((r) => [r.name, r.in])));
+      assert.strictEqual(lucan[0].in, true);
     });
   });
 
