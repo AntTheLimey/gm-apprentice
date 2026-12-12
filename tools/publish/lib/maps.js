@@ -49,7 +49,11 @@ function mapsOf(notes, { resolve, publishes, keeper = false, rules = null }) {
   const isGm = (n) => isKeeperMap(fmOf(n), n.rel);
   const versionTarget = (n) => linkOf(fmOf(n).player_version);
   const twinOf = new Map();
-  for (const m of maps.filter(isGm)) twinOf.set(m, playerMapOf(m, { versionTarget, resolve, isMap }));
+  for (const m of maps.filter(isGm)) {
+    // a twin that is itself a GM map is no player half: the GM map stays on its own
+    const twin = playerMapOf(m, { versionTarget, resolve, isMap });
+    twinOf.set(m, twin && !isGm(twin) ? twin : null);
+  }
   const gmOf = new Map();
   for (const [gm, twin] of twinOf) if (twin && !gmOf.has(twin)) gmOf.set(twin, gm);
 

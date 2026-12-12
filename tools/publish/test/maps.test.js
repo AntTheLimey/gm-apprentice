@@ -51,6 +51,13 @@ describe('mapsOf', () => {
     assert.strictEqual(e.picture.gm, 'vault.webp');
     assert.strictEqual(mapsOf(v.notes, v).byPlace.size, 0);
   });
+  it('a GM map whose player_version names another GM map stays listed', () => {
+    const a = map('Documents/Crypt (GM).md', { map_of: '[[Inn]]', player_version: '[[Vault (GM)]]', portrait: 'c.png' });
+    const b = map('Documents/Vault (GM).md', { map_of: '[[Inn]]', portrait: 'v.png' });
+    const v = vault([overview, inn, a, b]);
+    const got = mapsOf(v.notes, { ...v, keeper: true }).byPlace.get('Locations/Inn.md');
+    assert.deepStrictEqual(got.map((e) => [e.player, e.gm]).sort(), [[null, a], [null, b]].sort());
+  });
   it('blank map_of is a fault and in no place', () => {
     const p = map('Documents/Lost.md', { map_of: '' });
     const v = vault([overview, inn, p]);
