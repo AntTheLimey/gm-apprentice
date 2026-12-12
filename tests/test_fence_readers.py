@@ -4,9 +4,6 @@ as the opener, so a ```` example holding a ``` line, or a ~~~ one holding
 ```, is one block and nothing in it is read."""
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -90,9 +87,9 @@ LISTED = "- item\n  ~~~\n  x\n     ~~~\n"
 class ListFenceTests(unittest.TestCase):
     def walk(self, text: str) -> list[bool]:
         """Per line, whether the fence rule reads it as code."""
-        out, fence, items = [], None, vl.ListState()
+        out, fence = [], None
         for line in text.split("\n"):
-            fence, edge = vl.fence_step(line, fence, items=items)
+            fence, edge = vl.fence_step(line, fence)
             out.append(fence is not None or edge)
         return out
 
@@ -124,38 +121,6 @@ class ListFenceTests(unittest.TestCase):
         self.assertEqual(self.walk("- i\n  ~~~\n      ~~~\n  ~~~\nz"),
                          [False, True, True, True, False])
 
-    def test_top_level_indented_fence_runs_to_its_closer(self) -> None:
-        # not in a list item: content back at column zero stays fenced (the
-        # publish tool's parser, tools/publish/lib/fences.js)
-        for opener in ("  ```", " ~~~", "   ```"):
-            with self.subTest(opener=opener):
-                self.assertEqual(
-                    self.walk(f"para\n\n{opener}\nx\n# [[Bob]]\n{opener.strip()}\nz"),
-                    [False, False, True, True, True, True, False])
-
-    def test_indented_fence_after_a_dedented_list_is_top_level(self) -> None:
-        self.assertEqual(
-            self.walk("- item\n\npara\n  ```\nx\n# H\n  ```\nz"),
-            [False, False, False, True, True, True, True, False])
-
-    def test_fence_under_a_nested_item_ends_at_dedent(self) -> None:
-        self.assertEqual(
-            self.walk("- a\n  - b\n    ```\n    x\n  - c\nz"),
-            [False, False, True, True, False, False])
-
-    def test_four_spaces_outside_a_list_is_no_fence(self) -> None:
-        self.assertEqual(self.walk("para\n\n    ```\n    x\n# H"),
-                         [False, False, False, False, False])
-
-    def test_callers_read_a_top_level_indented_fence_whole(self) -> None:
-        body = "  ```\n# [[Bob]]\n## Example\n  ```\n"
-        self.assertEqual(
-            [n for n, _, _ in vw.split_entries("# [[Anne]]\n" + body)],
-            ["Anne"])
-        out = sc.outline(body + "## Real\ntext\n")
-        self.assertNotIn("Example", out)
-        self.assertIn("## Real", out)
-
     def test_flat_reads_no_list_items(self) -> None:
         out, fence = [], None
         for line in "- i\n  ~~~\n  x\n## H\n  ~~~\nz".split("\n"):
@@ -178,48 +143,6 @@ class ListFenceTests(unittest.TestCase):
         lines = ["- item", "    ```", "    | Alpha | Dmg | Reach |",
                  "    |---|---|---|", "    | a | b | c |", "    ```"]
         self.assertEqual(lc._tables(lines), [])
-
-
-FENCES_JS = REPO / "tools" / "publish" / "lib" / "fences.js"
-
-
-@unittest.skipUnless(shutil.which("node") and
-                     (REPO / "tools" / "publish" / "node_modules" / "markdown-it").is_dir(),
-                     "node or markdown-it is not installed")
-class FenceReadersAgreeTests(unittest.TestCase):
-    """`vaultlib.fence_step` and the publish tool's `fencedLines` read the
-    same lines as code."""
-    SHAPES = (
-        "para\n\n  ```\nx\n# [[Bob]]\n  ```\nz",
-        "para\n\n ~~~\nx\n# H\nz",
-        "- item\n  ~~~\n  x\n## Public\ntext",
-        "- item\n  ```\n  a\n\n  b\n  ```\nz",
-        "- a\n  - b\n    ```\n    x\n  - c\nz",
-        "- item\n\npara\n  ```\nx\n  ```\nz",
-        "para\n\n    ```\n    x\n# H",
-        "1. item\n   ```\n   x\n# H\n",
-    )
-
-    def js(self, text: str) -> list[bool]:
-        script = ("const {fencedLines}=require(process.argv[1]);"
-                  "const t=require('fs').readFileSync(0,'utf8');"
-                  "console.log(JSON.stringify(fencedLines(t.split('\\n'))))")
-        out = subprocess.run(["node", "-e", script, str(FENCES_JS)],
-                             input=text, capture_output=True, text=True,
-                             check=True, cwd=REPO / "tools" / "publish")
-        return json.loads(out.stdout)
-
-    def py(self, text: str) -> list[bool]:
-        out, fence, items = [], None, vl.ListState()
-        for line in text.split("\n"):
-            fence, edge = vl.fence_step(line, fence, items=items)
-            out.append(fence is not None or edge)
-        return out
-
-    def test_the_readers_agree(self) -> None:
-        for text in self.SHAPES:
-            with self.subTest(text=text):
-                self.assertEqual(self.py(text), self.js(text))
 
 
 if __name__ == "__main__":

@@ -517,9 +517,8 @@ def tally_findings(body: str) -> dict[str, int]:
         block = None
 
     fence: str | None = None
-    items = vaultlib.ListState()
     for line in body.splitlines():
-        fence, edge = vaultlib.fence_step(line, fence, items=items)
+        fence, edge = vaultlib.fence_step(line, fence)
         if fence is not None or edge:
             continue
         if re.match(r"##\s", line):

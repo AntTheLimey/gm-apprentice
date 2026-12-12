@@ -13,7 +13,7 @@ import difflib
 import re
 from dataclasses import asdict, dataclass, field
 
-from vaultlib import ListState, fence_step
+from vaultlib import fence_step
 
 FIELD_RE = re.compile(r"^([A-Za-z_][\w-]*)[ \t]*:")
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
@@ -84,9 +84,8 @@ def _parts(text: str) -> _Parts:
     current = PREAMBLE
     levels: dict[str, int] = {}
     fence: str | None = None
-    items = ListState()
     for line in lines[start:]:
-        fence, toggled = fence_step(line, fence, items=items)
+        fence, toggled = fence_step(line, fence)
         fenced = fence is not None or toggled
         heading = None if fenced else HEADING_RE.match(line)
         if heading:

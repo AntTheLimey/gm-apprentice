@@ -679,10 +679,9 @@ def _paragraphs(lines: list[str], start: int, end: int,
     paras: list[tuple[str, int]] = []
     cur: list[str] = []
     fence: str | None = None
-    items = vl.ListState()
     for i in range(start, end):
         ln = lines[i]
-        fence, is_fence_line = vl.fence_step(ln, fence, items=items)
+        fence, is_fence_line = vl.fence_step(ln, fence)
         if (is_fence_line or fence is not None
                 or vl.SECTION_HEADING_RE.match(ln) or not ln.strip()):
             if cur:

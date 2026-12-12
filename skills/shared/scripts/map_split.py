@@ -227,9 +227,8 @@ def find_plates(vault: Path, notes: list[str] | None = None,
         seen = None
         heading = ""
         fence: str | None = None
-        items = vl.ListState()
         for lineno, line in vl.iter_body_lines(note.text):
-            fence, is_fence = vl.fence_step(line, fence, items=items)
+            fence, is_fence = vl.fence_step(line, fence)
             if fence is not None or is_fence:
                 continue
             hm = vl.HEADING_RE.match(line)
@@ -631,9 +630,8 @@ def _already_filed_embeds(vault: Path, all_notes: list[Any],
                 wanted is not None and note.rel not in wanted):
             continue
         fence: str | None = None
-        items = vl.ListState()
         for lineno, line in vl.iter_body_lines(note.text):
-            fence, is_fence = vl.fence_step(line, fence, items=items)
+            fence, is_fence = vl.fence_step(line, fence)
             if fence is not None or is_fence:
                 continue
             # both embed kinds, as find_plates reads them

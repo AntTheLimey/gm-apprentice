@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from vaultlib import ListState, fence_step  # noqa: E402
+from vaultlib import fence_step  # noqa: E402
 
 BOLD_LINE = re.compile(r"^\*\*([^*:]+):\*\*\s*(.*)$")
 
@@ -52,14 +52,13 @@ def read_tables(lines: list[str], second: dict | None = None) -> dict[tuple[str,
     closed: set = set()
     in_fm = bool(lines) and lines[0].lstrip("\ufeff").strip() == "---"
     fence: str | None = None
-    items = ListState()
     for i, raw in enumerate(lines):
         s = raw.strip()
         if in_fm:
             if i > 0 and s == "---":
                 in_fm = False
             continue
-        fence, is_fence_line = fence_step(raw, fence, items=items)
+        fence, is_fence_line = fence_step(raw, fence)
         if is_fence_line or fence is not None:
             continue
         m = HEADING.match(s)
@@ -149,7 +148,6 @@ class Note:
         `under`, the first one beneath that `## ` heading (any case) and no other."""
         in_fm = bool(self.lines) and self.lines[0].lstrip("\ufeff").strip() == "---"
         fence: str | None = None
-        items = ListState()
         h2 = ""
         for i, raw in enumerate(self.lines):
             s = raw.strip()
@@ -157,7 +155,7 @@ class Note:
                 if i > 0 and s == "---":
                     in_fm = False
                 continue
-            fence, is_fence_line = fence_step(raw, fence, items=items)
+            fence, is_fence_line = fence_step(raw, fence)
             if is_fence_line or fence is not None:
                 continue
             heading = HEADING.match(s)
