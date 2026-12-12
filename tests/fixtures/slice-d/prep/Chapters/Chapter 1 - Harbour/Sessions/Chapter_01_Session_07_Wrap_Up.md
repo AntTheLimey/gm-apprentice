@@ -45,7 +45,7 @@ The bay was sterile. Keep this recap line.
 
 Day 12. Keep this.
 
-### Keeper Checklist
+### Prep Checklist
 
 - Keep this.
 

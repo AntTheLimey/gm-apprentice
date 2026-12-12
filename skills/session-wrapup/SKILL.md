@@ -132,14 +132,14 @@ story entries and NPC passages, Step 3c `## Current Status`, and
 timeline summary lines. Write them faithful to the notes (or recap and
 carry-forward): no embellishment, invent nothing the session
 didn't produce. The synthesized GM Notes sections (What Carries
-Forward, World State, Keeper Checklist, Quality Notes) are
+Forward, World State, Prep Checklist, Quality Notes) are
 grounded too: each claim traces to the Play Notes, the plan or a
 named vault file; mark anything uncertain `<!-- UNVERIFIED (S{n}): … -->`
 for reconcile, tagged with this session (`Ch{c} S{n}` if it has a
 chapter). Everything
 else that moves existing text keeps it verbatim. Voices shape the
 recap, Story entries and NPC passages; records stay plain
-(Campaign Log, timeline, Carry-Forward, Keeper Checklist,
+(Campaign Log, timeline, Carry-Forward, Prep Checklist,
 `## Current Status`, entity Overviews). A GM correction of voiced
 prose: replace it, then offer to fold the lesson into the voice
 (`shared/voice.md`).
@@ -198,7 +198,7 @@ Read the PC roster and the session's Plan for planned-vs-actual.
 `gma plan-check <plan> --inventory` gives per-section status and
 word counts but not scene titles — open the plan body for those.
 What the last session left open (for What Carries Forward and the
-Keeper Checklist) comes from `gma session-context <vault> --carry --before "<session index>"` (it also prints the Overview's House Rules); don't read that Wrap-Up.
+Prep Checklist) comes from `gma session-context <vault> --carry --before "<session index>"` (it also prints the Overview's House Rules); don't read that Wrap-Up.
 
 **gmassistant.app export:** if the session has an Export, or (an
 older vault) its Play Notes contain a `## Memorable Moments` heading,
@@ -338,7 +338,7 @@ the narrative. Apply the house rules as you would the book.
    `Vitals at the end` that differs from the sheet's (`Sela: the Table
    Log has HP 3/12 after the fight; her sheet has 8/12`); a figure the
    sheet leaves blank is not mentioned, never "unrecorded". Never ask the
-   GM about one, and put none on the Keeper Checklist or any other
+   GM about one, and put none on the Prep Checklist or any other
    list. An ally or foe the Table Log's vitals name: its end vitals
    stay there, where the next run sheet reads them. Loot goes in the
    `Carrying` of whoever got it, from the Play Notes (and an older
@@ -500,14 +500,14 @@ presents the three-state prompts.
 
 ### 5. Remaining GM Notes
 
-Fill What Carries Forward, World State, Keeper Checklist, Quality
+Fill What Carries Forward, World State, Prep Checklist, Quality
 Notes and Handoff to session-prep (the section session-prep reads
 first) per the template. In What Carries Forward, `[[link]]` every
 person, place, group or thing a bullet names that has a note, as the
 recap does. When the bullet calls it something else, keep its words
 as the link's text ("the van" → `[[Apex Bio Cleaning Van|the van]]`):
 the run sheet joins threads by the notes they link, and matches the
-Keeper Checklist by the words shown. A thread the Table Log's
+Prep Checklist by the words shown. A thread the Table Log's
 `Threads in play tonight` names, still open, that the notes bear out:
 keep it in Unresolved Threads in its own words (that is what keeps it
 from reading as quiet), and the Handoff may name it for weaving into

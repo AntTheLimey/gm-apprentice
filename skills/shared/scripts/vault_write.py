@@ -1444,14 +1444,14 @@ def cmd_wrapup_add(batch: Batch, args: argparse.Namespace, text: str) -> None:
 SETTLE_ITEM_RE = re.compile(
     r"^(?P<indent>[ \t]*)(?P<mark>[-*+]|\d+[.)])[ \t]+"
     r"(?P<box>\[[ xX]\][ \t]+)?(?P<text>.*)$")
-KEEPER_CHECKLIST = "keeper checklist"
+PREP_CHECKLIST = "prep checklist"
 
 
 def settle_section(lines: list[str], title: str) -> tuple[int, int]:
     """(first line, end) of the body of the heading, outside a code fence,
     whose title equals `title` in any case. The body runs to the next
     heading of any level. Only the sections `--brief` drops settled items
-    from are settled (`session_context.SETTLED_HEADING_RE`: `### Keeper
+    from are settled (`session_context.SETTLED_HEADING_RE`: `### Prep
     Checklist`, a `###` heading starting `Open Questions`): one settled
     anywhere else would stay in the bundle, struck through."""
     import session_context as sc   # it imports this module at its top
@@ -1465,11 +1465,11 @@ def settle_section(lines: list[str], title: str) -> tuple[int, int]:
             end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
             return idx + 1, end
     if named:
-        raise WriteError(f"'{title}' is not settled here: only ### Keeper "
+        raise WriteError(f"'{title}' is not settled here: only ### Prep "
                          f"Checklist and ### Open Questions\u2026 sections "
                          f"are, the ones the bundle leaves settled items "
                          f"out of")
-    raise WriteError(f"no section titled '{title}' (only ### Keeper "
+    raise WriteError(f"no section titled '{title}' (only ### Prep "
                      f"Checklist and ### Open Questions\u2026 settle)")
 
 
@@ -1519,7 +1519,7 @@ def settle_one(lines: list[str], section: str, lead: str,
     box = (m["box"] or "").strip()
     if box.lower() == "[x]" or text.startswith("~~"):
         raise WriteError(f"'{section}': '{lead}' is already settled")
-    checklist = section.strip().casefold() == KEEPER_CHECKLIST
+    checklist = section.strip().casefold() == PREP_CHECKLIST
     ruling = " ".join(ruling.split())
     cr = "\r" if lines[i].endswith("\r") else ""
     tick = "[x] " if checklist or box else ""
@@ -6358,16 +6358,16 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--after", help="the heading a new section goes after")
     add.add_argument("--write", action="store_true", help="write it (default: preview)")
     settle = sub.add_parser(
-        "wrapup-settle", help="tick Keeper Checklist items and strike "
+        "wrapup-settle", help="tick Prep Checklist items and strike "
         "answered questions (stdin rows)",
         formatter_class=raw, description=(
             "stdin: one tab-separated row per item: SECTION, LEAD, RULING.\n"
-            "SECTION is the title, any case, of the Wrap-Up's ### Keeper\n"
+            "SECTION is the title, any case, of the Wrap-Up's ### Prep\n"
             "Checklist or a ### heading starting Open Questions (the ones\n"
             "the bundle leaves settled items out of; any other is\n"
             "refused). LEAD names one top-level list item: its text\n"
             "(bold markers and a leading [ ] dropped) starts with LEAD, or\n"
-            "its bold lead is LEAD. In Keeper Checklist the item becomes\n"
+            "its bold lead is LEAD. In Prep Checklist the item becomes\n"
             "'- [x] ~~item~~ \u2014 RULING'; under Open Questions\n"
             "'~~item~~ \u2014 answered: RULING'. Nested lines stay. An item\n"
             "already ticked or struck is refused."))

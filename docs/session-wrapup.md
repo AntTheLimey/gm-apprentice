@@ -33,7 +33,7 @@ When your site shows Memorable Moments as cards on its Story pages (a site is on
 session-wrapup natively supports [gmassistant.app](https://gmassistant.app) session exports as play notes. Detection is automatic — if your notes contain a `## Memorable Moments` heading, they're treated as a GM-Assistant export and wrap-up switches to a passthrough path:
 
 - The export's `## Summary` is adopted as the narrative recap verbatim — no rewriting, no condensing, no tone changes. Wiki-links are added to entity references, nothing else is touched.
-- The structured `## NPCs`, `## Locations`, and `## Items` sections drive entity creation and updates directly, instead of extracting entities from raw notes. Each entry is compared against your existing vault to decide new vs. update. Where an export description contradicts the vault, clear prep gives way to what played without asking you: the old text is struck through as superseded and noted in Quality Notes. Anything earlier play established (text naming an earlier session, an Event note, an ingested note), or anything it can't place as prep, is flagged CONFLICT for your review. Hidden text is left alone. A PC's details are never changed: the question goes in the Keeper Checklist for you to ask the player. A name spelled differently keeps the vault's spelling.
+- The structured `## NPCs`, `## Locations`, and `## Items` sections drive entity creation and updates directly, instead of extracting entities from raw notes. Each entry is compared against your existing vault to decide new vs. update. Where an export description contradicts the vault, clear prep gives way to what played without asking you: the old text is struck through as superseded and noted in Quality Notes. Anything earlier play established (text naming an earlier session, an Event note, an ingested note), or anything it can't place as prep, is flagged CONFLICT for your review. Hidden text is left alone. A PC's details are never changed: the question goes in the Prep Checklist for you to ask the player. A name spelled differently keeps the vault's spelling.
 - The `## Scenes` breakdown serves as the session's scene-by-scene record, so quick bullets aren't regenerated.
 
 Everything else works as normal: new entities are created as DRAFT, templates are respected, and the wrap-up file remains the single source of truth that session-prep reads later.
@@ -79,7 +79,7 @@ Claude produces a structured package:
 - New entity files for any NPCs, locations, or items that appeared during play
 - Updates to existing entity files showing what changed
 - A carry-forward summary (cliffhangers, consequences, ticking clocks)
-- A keeper checklist of things to prepare for next time
+- A prep checklist of things to prepare for next time
 - At the review, a short list of what the session did to your threads: ended, left behind, back in play, or not a thread at all. You strike any it got wrong. Threads the party left behind wait on a dormant list in the Campaign Overview (never published) until the party comes back that way, or you want one to come back and bite them
 - If a scene stopped part-way, a short snapshot of where everyone stood, written into that scene's file so the next session can pick it up
 

@@ -23,7 +23,7 @@ confirmation, re-run with `wrapup --fix` (`FIXED` rows apply
 them).
 The steps below cover what the script leaves as judgment calls:
 dateless Reconciliation Context, unreconciled promotion, Section
-order drift, Keeper Checklist semantics, PC Carry-Forward format,
+order drift, Prep Checklist semantics, PC Carry-Forward format,
 and the filename rename, which `gma relink` does on the GM's yes
 (the migration offers it too).
 
@@ -67,7 +67,7 @@ treat it as drift. A recap under another title is still renamed to
 `## Narrative Recap`; a second recap-titled section
 (`## What Happened` beside the recap) is noted at INFO and left
 alone. The one heading that moves is one the template keeps under
-GM Notes (`## World State`, `## Keeper Checklist`,
+GM Notes (`## World State`, `## Prep Checklist`,
 `## Skipped Prep`, and close variants such as `## World State:`).
 As an H2 outside the fence that is a slip, and it publishes Keeper
 content.
@@ -105,10 +105,10 @@ calls:
 - **Section order drift** inside `## GM Notes` vs. the template
   — Info, opt-in; reorder whole sections only, never their
   contents.
-- **Keeper Checklist semantics** — a checklist of already-done
+- **Prep Checklist semantics** — a checklist of already-done
   `- [x]` bookkeeping (ingest-era logs) rather than
   forward-looking GM tasks — Info; offer to retitle the old list
-  (e.g. `### Ingest Log`) so `### Keeper Checklist` keeps one
+  (e.g. `### Ingest Log`) so `### Prep Checklist` keeps one
   meaning. Never delete the old content.
 - **PC Carry-Forward format drift** — flat bullet lists instead
   of `#### [[PC Name]] (Player)` blocks — Info, opt-in; the fix

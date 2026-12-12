@@ -33,7 +33,7 @@ content unchanged. Protected (edit-safety) and excluded-from-publish
 published*; `## GM Notes` is protected *and excluded*.
 
 `## GM Notes` is the single heading for whole-section GM-only
-content — Keeper Checklist, World State, Source References,
+content — Prep Checklist, World State, Source References,
 tactical notes and the like nest under it as subsections, never
 as a new top-level heading. The publish tool's section filter is
 heading-level-aware, so anything under an excluded `## GM Notes`

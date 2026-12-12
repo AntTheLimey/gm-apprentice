@@ -55,7 +55,7 @@ Dormant Threads list; `--threads` carries that list too, and `--prep`
 only the entries whose names (never a PC's) the last Wrap-Up (its
 Resolved Threads left out, and not when it parked them) or the upcoming
 Plan mention. The brief leaves out the
-Keeper Checklist items and Open Questions already settled.
+Prep Checklist items and Open Questions already settled.
 
 `--arcs` replaces the default bundle with each active PC's durable
 arc material instead: `## Background` and `## GM Notes` (the
@@ -88,7 +88,7 @@ outline line was printed.
 `--carry` is session-wrapup's: from the Wrap-Up before session INDEX
 (chapter, then session order; the latest without --before) it prints
 only the Handoff, Unresolved Threads, Player-Stated Intentions,
-Pending Consequences and open Keeper Checklist items, then a
+Pending Consequences and open Prep Checklist items, then a
 `Paused Scenes` block naming each paused scene and the session it
 paused after.
 
@@ -279,7 +279,7 @@ _ANY_MARKER_RE = marker_re()
 # The sections `--brief` leaves settled items out of, and the only ones
 # `vw wrapup-settle` settles.
 SETTLED_HEADING_RE = re.compile(
-    r"^###\s+(?:Keeper Checklist|Open Questions\b.*?)\s*$")
+    r"^###\s+(?:Prep Checklist|Open Questions\b.*?)\s*$")
 _ITEM_RE = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$")
 
 
@@ -289,7 +289,7 @@ def _is_settled(text: str) -> bool:
 
 
 def _drop_settled(text: str) -> str:
-    """`text` with the settled items of its `### Keeper Checklist` and
+    """`text` with the settled items of its `### Prep Checklist` and
     `### Open Questions…` blocks left out: an item ticked (`- [x]`) or
     struck through (`~~`), with the nested and wrapped lines under it. A
     block that held items and now holds nothing but blanks reads
@@ -1810,7 +1810,7 @@ def carry_report(files, before: str | None) -> tuple[str | None, str]:
     """(error, report): what the Wrap-Up ahead of the session note `before`
     (vault-relative, `.md` optional, or its file name alone) carries
     forward: its Handoff, Unresolved Threads, Player-Stated Intentions,
-    Pending Consequences and open Keeper Checklist items. With no
+    Pending Consequences and open Prep Checklist items. With no
     `before`, the latest Wrap-Up's."""
     limit = (float("inf"), float("inf"))
     target_ck = None
@@ -1863,10 +1863,10 @@ def carry_report(files, before: str | None) -> tuple[str | None, str]:
         out.append(f"\n===== {hit[1] if hit else name} =====\n"
                    f"{body or '(none found)'}")
     checklist = next((b for b in blocks
-                      if _heading_key(b[1]).startswith("keeper checklist")),
+                      if _heading_key(b[1]).startswith("prep checklist")),
                      None)
     items = _open_items(checklist[2]) if checklist else ""
-    out.append(f"\n===== Keeper Checklist (open items) =====\n"
+    out.append(f"\n===== Prep Checklist (open items) =====\n"
                f"{items or '(none found)'}")
     return None, "\n".join(out)
 
@@ -2254,7 +2254,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--carry", action="store_true",
         help="print only what the previous Wrap-Up carries forward: its "
              "Handoff to session-prep, Unresolved Threads, Player-Stated "
-             "Intentions, Pending Consequences and open Keeper Checklist "
+             "Intentions, Pending Consequences and open Prep Checklist "
              "items. Runs on a vault kept by a player too.")
     ap.add_argument(
         "--before", metavar="INDEX",

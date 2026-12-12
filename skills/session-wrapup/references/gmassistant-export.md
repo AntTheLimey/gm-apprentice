@@ -46,7 +46,7 @@ on, the wrap-up adds each one's tag.
     contradicted by what the players saw: leave it.
   - A PC's details are the player's: never change them and never
     ask. List the export's version beside the sheet's in the report,
-    as information; nothing goes on the Keeper Checklist.
+    as information; nothing goes on the Prep Checklist.
 - Names: in block text, write the export's spellings as they come;
   the batch puts the vault's in. Block headers and note paths use the
   vault's names (from `resolve`): the block leaves them alone. One `=== names --wrapup "<wrap-up>"` block, a row

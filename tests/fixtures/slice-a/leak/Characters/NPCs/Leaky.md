@@ -11,7 +11,7 @@ A dockside fixer with too many friends.
 
 He owes the harbourmaster a favour.
 
-## Keeper Checklist
+## Prep Checklist
 
 - Do not let the players meet him before Session 4.
 

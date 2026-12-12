@@ -169,7 +169,7 @@ it `?`: the GM would rather add one back than prune a long list.
      live Wrap-Up line on no list goes onto the shared list.
    - **New this session**: what wrap-up added, so the GM can strike
      one that is not a thread.
-   - **Answered**: Keeper Checklist items and open questions this
+   - **Answered**: Prep Checklist items and open questions this
      reconcile settled, each with the ruling.
    - Last line: "Everything else stays (N threads)." Never list the
      keeps; never ask the GM to review the whole list.
