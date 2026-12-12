@@ -141,6 +141,23 @@ test('the GM site frames its own page too, its GM band in the site page above th
   } finally { s.cleanup(); }
 });
 
+test('the GM site does not inherit the player site\'s own_pages: no warning, no dead menu link, the player site still frames the page (#1061)', () => {
+  const s = scratch({});
+  const gmDir = path.join(s.root, 'site-gm');
+  writeNewConfig(path.join(s.root, 'vault'), { version: 1, vault: { system: 'dnd-5e-2024' },
+    player_site: { title: 'T', hide: { folders: ['_meta', '_Templates'] }, folder_map: { 'Characters/PCs': 'characters/pcs', Creatures: 'creatures', Items: 'items' },
+      after_build: [step('map/index.html')], own_pages: ['map/index.html'], menu_extra: [{ label: 'Star Map', link: 'map/index.html', group: 'World' }] },
+    gm_site: { publish: true, folder: gmDir } });
+  try {
+    const log = console.log; const warn = console.warn; const warnings = []; console.log = () => {}; console.warn = (...a) => warnings.push(a.join(' '));
+    try { build({ configPath: s.configPath, runSteps: true, site: 'player' }); build({ configPath: s.configPath, runSteps: true, site: 'gm' }); } finally { console.log = log; console.warn = warn; }
+    assert.deepEqual(warnings.filter((w) => /own_pages/.test(w)), []);
+    assert.match(s.read('map', 'index.html'), /<iframe class="own-page-frame"/, 'the player site frames the page');
+    assert.equal(fs.existsSync(path.join(gmDir, 'map', 'index.html')), false, 'the GM site has no such page');
+    assert.doesNotMatch(fs.readFileSync(path.join(gmDir, 'index.html'), 'utf8'), /map\/index\.html/, 'and no menu link to it');
+  } finally { s.cleanup(); }
+});
+
 test('atlas.htm and atlas.html each keep a copy of their own', () => {
   const s = scratch({ after_build: [step('atlas.htm'), step('atlas.html')], own_pages: ['atlas.htm', 'atlas.html'] });
   try {

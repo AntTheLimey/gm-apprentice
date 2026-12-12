@@ -796,7 +796,7 @@
           }
         },
         "own_pages": {
-          "description": "Pages of your own that an after_build step puts on the site, each by its address on the site (`map/index.html`). Each is shown under the site's menu bar, your page in a frame filling the window below it, with no change to your page: it moves to `<name>.own.html` beside the address. Add its menu entry with `player_site.menu_extra`",
+          "description": "Pages of your own that an after_build step puts on the site, each by its address on the site (`map/index.html`). Each is shown under the site's menu bar, your page in a frame filling the window below it, with no change to your page: it moves to `<name>.own.html` beside the address. Add its menu entry with `player_site.menu_extra`. The GM site does not take these: its own are `gm_site.own_pages`, with the `gm_site.after_build` step that writes them",
           "default": [],
           "type": [
             "array",
@@ -2283,7 +2283,7 @@
           }
         },
         "own_pages": {
-          "description": "Pages of your own that an after_build step puts on the site, each by its address on the site (`map/index.html`). Each is shown under the site's menu bar, your page in a frame filling the window below it, with no change to your page: it moves to `<name>.own.html` beside the address. Add its menu entry with `player_site.menu_extra`",
+          "description": "Pages of your own that an after_build step puts on the site, each by its address on the site (`map/index.html`). Each is shown under the site's menu bar, your page in a frame filling the window below it, with no change to your page: it moves to `<name>.own.html` beside the address. Add its menu entry with `player_site.menu_extra`. The GM site does not take these: its own are `gm_site.own_pages`, with the `gm_site.after_build` step that writes them",
           "type": [
             "array",
             "null"

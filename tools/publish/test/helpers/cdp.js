@@ -366,14 +366,23 @@ async function withPage({ width = 1449, height = 762, chrome = findChrome(), ste
           // A real click on an element: scrolls it into view first (scrollIntoView, as a hand would scroll),
           // then clicks its centre, or `offsetX`/`offsetY` from its top-left corner. Throws if the point is
           // still outside the viewport. Returns { x, y, inView, hit }: `hit` is false when something else
-          // covers the point (the cover gets the click, as it would under a hand; no error).
-          async click(selector, { holdMs = 90, offsetX, offsetY } = {}) {
-            await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); })()`);
-            const r = await page.box(selector);
-            const x = r.left + (offsetX === undefined ? r.width / 2 : offsetX);
-            const y = r.top + (offsetY === undefined ? r.height / 2 : offsetY);
-            const at = await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); const top = document.elementFromPoint(${x}, ${y});
-              return { inView: ${x} >= 0 && ${y} >= 0 && ${x} < innerWidth && ${y} < innerHeight, hit: Boolean(top) && (top === e || e.contains(top)) }; })()`);
+          // covers the point for the whole `settleMs` wait (the cover gets the click, as it would under a hand; no error).
+          async click(selector, { holdMs = 90, offsetX, offsetY, settleMs = 2500 } = {}) {
+            // A box can still be moving under load (a redraw, a notice drawn over it): the point is measured again,
+            // for up to `settleMs`, until the element is the topmost thing there (#1059). One that never gets
+            // there is clicked as it stands and reports hit false, the same as before.
+            const deadline = Date.now() + settleMs;
+            let x; let y; let at;
+            for (;;) {
+              await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); })()`);
+              const r = await page.box(selector);
+              x = r.left + (offsetX === undefined ? r.width / 2 : offsetX);
+              y = r.top + (offsetY === undefined ? r.height / 2 : offsetY);
+              at = await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); const top = document.elementFromPoint(${x}, ${y});
+                return { inView: ${x} >= 0 && ${y} >= 0 && ${x} < innerWidth && ${y} < innerHeight, hit: Boolean(top) && (top === e || e.contains(top)) }; })()`);
+              if (at.hit || Date.now() >= deadline) break;
+              await sleep(50);
+            }
             if (!at.inView) throw new Error(`click ${selector}: the point (${x}, ${y}) is outside the viewport`);
             await page.clickAt(x, y, { holdMs });
             return { x, y, ...at };

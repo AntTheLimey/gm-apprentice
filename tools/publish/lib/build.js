@@ -2054,7 +2054,13 @@ function buildSite(options) {
   // names a note with no page is left out, with a warning, and prints nothing. The labels of the rest are
   // texts the note audit reads.
   const menuExtra = [];
+  // The GM site leaves out an inherited entry that links to a player own page this site does not have (#1061): the
+  // page is no more there than its after_build step, so the link would be dead. Entries set under gm_site are kept.
+  const ownHere = new Set((publishConfig.own_pages || []).map((a) => addressOf(a, true)));
+  const missingPlayerOwn = (link) => gm && (publishConfig.origins || {})['gm_site.menu_extra'] !== 'file'
+    && (playerConfig.own_pages || []).some((a) => addressOf(a, true) === addressOf(String(link).trim().replace(/[?#][\s\S]*$/, ''), true) && !ownHere.has(addressOf(a, true)));
   for (const item of publishConfig.menu_extra || []) {
+    if (missingPlayerOwn(item.link)) continue;
     const read = resolveSiteLink(item.link, { linkMap, pages, ...siteLinks });
     if (read.kind === 'none') {
       console.warn(`  WARNING: ${nm('player_site.menu_extra')} entry "${item.label}" links to "${item.link}", which is a note the site makes no page of, or an address the site cannot link to — it is left out of the menu`);
