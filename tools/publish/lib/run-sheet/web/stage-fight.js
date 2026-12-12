@@ -112,6 +112,9 @@
     const built = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id });
     const planned = new Set(w.pcs);
     for (const r of built.rows) if (r.kind === 'pc') r.in = w.pcsShown && (r.group === key || planned.has(r.note));
+    // the party's companions standing there came in ticked (#990); they go with the PCs switch, as the party does
+    const party = new Set(list(model.companions).map((c) => c.note));
+    for (const r of built.rows) if (r.kind === 'ally' && party.has(r.note)) r.in = r.in && w.pcsShown;
     const held = [...new Set(built.rows.filter((r) => r.kind === 'pc' && r.in && r.group && r.group !== 'off').map((r) => r.group))];
     const groups = [key].concat(held.filter((g) => g !== key));
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in && r.group === key);

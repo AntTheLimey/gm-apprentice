@@ -134,6 +134,35 @@ describe('the party\'s companions in a browser', { skip: browserSkip() }, () => 
     });
   });
 
+  // #990: Fight here takes the companions standing with the party as ally rows, ticked in; the players see him once
+  it('Fight here brings the companion standing with the party in as a ticked ally row, once on the players\' screen', async () => {
+    const run = await start();
+    const beat = run.model.beats.find((b) => b.title === 'Ashfall Reckoning');
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await selectScene(page, beat.key);
+      await tap(page, '#dUp');
+      await page.waitFor('!!document.querySelector("#dDown")');
+      for (const n of [ADA, LUCAN]) { await tap(page, chip(n)); await settled(page); }
+      const players = await page.newTab(`${run.base}/players?probe=1`);
+      await players.waitFor('Boolean(document.querySelector(".tile.comp"))');
+      await tap(page, '#dFight');
+      const p = await until(page, 'p.fight && p.stageFight && p.stageFight.fighting && p.fight.rows.length > 0 && p.saved === "Saved" && p.pending === 0');
+      const lucan = p.fight.rows.filter((r) => r.name === 'Lucan Grey');
+      assert.strictEqual(lucan.length, 1, q(p.fight.rows.map((r) => r.name)));
+      assert.strictEqual(lucan[0].kind, 'ally');
+      assert.strictEqual(lucan[0].in, true);
+      assert.strictEqual(lucan[0].seen, true);
+      assert.ok(p.fight.rows.some((r) => r.name === 'Ada Moss' && r.in), 'the PC is ticked as before');
+      // the players' screen: he is the party row or an order row, never a tile as well
+      await settled(page);
+      await players.waitFor('document.body.innerText.includes("Lucan Grey")');
+      const seen = await tilesOf(players);
+      assert.strictEqual(seen.party.length, 1, 'one party tile, still unnamed');
+      assert.strictEqual(seen.text.split('\n').filter((l) => l === 'Lucan Grey').length, 1, 'named once: the order row, never a tile as well');
+    });
+  });
+
   // The old page's Here strip kept focus on a chip through the redraw its Enter caused (#982); the Stage's crew row does
   // too, so a keyboard user places one after another (a bug found porting this test).
   it('the keyboard places companions from the crew row with focus kept; All here takes every companion along', async () => {

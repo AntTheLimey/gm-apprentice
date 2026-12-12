@@ -940,6 +940,23 @@
     });
   }
 
+  // The party's companions standing where `stands` says (#990): each an ally row, ticked in and seen as an ally from the
+  // GM's own words starts, unless the GM set its side otherwise tonight. A companion is a note of the cast (its own stats
+  // when it has a foe line, else a bare ally); one whose note is in `skip` already has a row and is left out.
+  function companionRows(ctx, stands, skip) {
+    const out = [];
+    for (const comp of ctx.model.companions || []) {
+      if (!comp || !comp.note || skip.has(comp.note) || !stands(comp.note)) continue;
+      skip.add(comp.note);
+      const c = castOf(ctx.model, comp.note);
+      const base = (c && c.foe) || { key: `cast.${comp.note}`, note: comp.note, name: (c && c.name) || comp.name, ac: null, hp: null, init: null };
+      const foe = { ...base, ally: true };
+      delete foe.allyBy;
+      out.push(foeRowFrom(ctx, foe, { copy: 1, in: true }));
+    }
+    return out;
+  }
+
   // The rows for a new fight on a beat (decision 13). `groups` is the page's focused group(s), used when no
   // PC stands in the beat (a contingency, an improvised beat); `positions` maps a PC note to its group id
   // and defaults to the state's positions. `at` is Fight here's place (a beat's or a hub spot's key): a
@@ -966,6 +983,16 @@
     const fightGroups = held.length ? held : placeFight ? [placeAt] : (groups && groups.length ? groups.slice() : [beatKey]);
     ctx.foeGroup = fightGroups[0];
     const foes = beat ? beatFoes(ctx, beat) : [];
+    // the party's companions standing where the PCs are ticked (#990), unless the beat already lists them
+    const placeBeat = beat || (placeAt ? ctx.byKey.get(placeAt) : null);
+    const standsHere = (note) => {
+      const g = ctx.groupOf(note);
+      if (!placed(g)) return false;
+      if (placeAt) return g === placeAt || Boolean(placeBeat && placeBeat.key === placeAt && ctx.inBeat(note, placeBeat));
+      if (beat && ctx.inBeat(note, beat)) return true;
+      return Boolean(groups && groups.includes(g));
+    };
+    rows.push(...companionRows(ctx, standsHere, new Set(foes.map((x) => x.foe.note).filter(Boolean))).map((r) => ({ ...r, id: id() })));
     const copies = numberCopies(foes, new Map());
     const foeRows = foes.map((x, i) => ({ ...foeRowFrom(ctx, x.foe, { copy: copies[i], in: x.on }), id: id() }));
     rows.push(...foeRows);
@@ -1085,7 +1112,9 @@
     // A group or a beat: its PCs and the beat's foes and allies.
     let beat = null;
     let pcsIn = [];
+    let compAt = () => false;
     if (add && add.group) {
+      compAt = (n) => ctx.groupOf(n) === add.group;
       beat = ctx.beats.find((b) => b.key === add.group || (b.spots || []).some((s) => s.key === add.group)) || null;
       pcsIn = (model.pcs || []).filter((p) => ctx.groupOf(p.note) === add.group);
       addGroup(add.group);
@@ -1093,6 +1122,7 @@
       beat = ctx.byKey.get(add.beat) || null;
       // `foesOnly` (the Stage's "+ the planned foes"): the beat's foes and allies alone, no PCs and no groups
       pcsIn = beat && !add.foesOnly ? (model.pcs || []).filter((p) => ctx.inBeat(p.note, beat)) : [];
+      compAt = (n) => Boolean(beat) && !add.foesOnly && ctx.inBeat(n, beat);
       if (!add.foesOnly) {
         const gs = [...new Set(pcsIn.map((p) => ctx.groupOf(p.note)))];
         (gs.length ? gs : [add.beat]).forEach(addGroup);
@@ -1135,8 +1165,17 @@
       const notes = new Set(beatFoes(ctx, beat).map((x) => x.foe.note));
       const known = new Set((fight.thresholds || []).map((t) => t.key));
       out.thresholds = thresholdsOf(beat, have.concat(built).filter((r) => notes.has(r.note))).filter((t) => !known.has(t.key));
-      lairIfNew();
     }
+    // the companions standing there come in as the PCs do (#990): a row already in the fight is ticked in, a note the
+    // beat's foes just made a row for is left alone
+    const madeNotes = new Set(out.rows.map((r) => r.note).filter(Boolean));
+    for (const comp of model.companions || []) {
+      if (!comp || !comp.note || madeNotes.has(comp.note) || !compAt(comp.note)) continue;
+      const r = have.find((x) => x.note === comp.note && x.kind !== 'lair');
+      if (r) tickIn(r);
+    }
+    out.rows.push(...companionRows(ctx, (n) => compAt(n) && !have.some((x) => x.note === n), madeNotes).map((r) => ({ ...r, id: id() })));
+    if (beat) lairIfNew();
     return out;
   }
 
