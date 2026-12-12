@@ -466,13 +466,14 @@ def comment_walk(lines: list[str]) -> list[Walk]:
     no `%%` comment, so the lead's writer reads them here (#738). A `%%` in
     an inline code span is literal, as the publish tool reads it."""
     fence: str | None = None
+    items = vl.ListState()
     html = pct = False
     out: list[Walk] = []
     for raw in lines:
         line = raw.rstrip("\r\n")
         inside = html or pct
         if not inside:
-            delim, flag = vl.fence_step(line, fence)
+            delim, flag = vl.fence_step(line, fence, items=items)
             if fence is not None or flag:
                 fence = delim
                 out.append(Walk(False, False, True,
@@ -632,11 +633,12 @@ def tool_reading(lines: list[str], rel: str) -> list[tuple[str | None, bool]]:
                          f"the note reads ({e}); nothing written") from e
     out: list[tuple[str | None, bool]] = []
     fence: str | None = None
+    items = vl.ListState()
     for kept in cut:
         if kept is None:
             out.append((None, False))
             continue
-        fence, flag = vl.fence_step(kept, fence)
+        fence, flag = vl.fence_step(kept, fence, items=items)
         out.append((kept, fence is not None or flag))
     return out
 
@@ -1479,9 +1481,10 @@ def settle_items(lines: list[str], start: int,
     its top indent, outside a code fence; nested items are left out."""
     found = []
     delim: str | None = None
+    items = vl.ListState()
     for i in range(start, end):
         line = lines[i].rstrip("\r")
-        delim, is_fence = vl.fence_step(line, delim)
+        delim, is_fence = vl.fence_step(line, delim, items=items)
         if is_fence or delim is not None:
             continue
         m = SETTLE_ITEM_RE.match(line)
@@ -1600,8 +1603,9 @@ def split_entries(text: str, noun: str = "PC"
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     raw: list[tuple[str, list[str]]] = []
     fence: str | None = None
+    items = vl.ListState()
     for line in lines:
-        fence, edge = vl.fence_step(line, fence)
+        fence, edge = vl.fence_step(line, fence, items=items)
         m = None if fence is not None or edge else PC_LINE_RE.match(line)
         if m:
             raw.append((m.group(1).strip(), []))
@@ -3313,8 +3317,9 @@ def dated_campaign(batch: Batch, timeline: str) -> bool:
     A note this batch has written is read as written; an example in a
     code fence is no entry."""
     fence: str | None = None
+    items = vl.ListState()
     for line in timeline.splitlines():
-        fence, edge = vl.fence_step(line, fence)
+        fence, edge = vl.fence_step(line, fence, items=items)
         if fence is not None or edge:
             continue
         dated = ENTRY_DATE_RE.match(line)
@@ -3689,8 +3694,9 @@ def export_entries(text: str) -> list[tuple[str, str]]:
     section: str | None = None
     headed: set[str] = set()
     fence: str | None = None
+    items = vl.ListState()
     for line in text.splitlines():
-        fence, edge = vl.fence_step(line, fence)
+        fence, edge = vl.fence_step(line, fence, items=items)
         if fence is not None or edge:
             continue
         head = re.match(r"^(#{1,6})\s+(.*?)\s*$", line)
@@ -5957,8 +5963,9 @@ def paused_body(snapshot: str, batch: Batch, rel: str,
     headings outside code fences demoted to ###."""
     out: list[str] = []
     fence: str | None = None
+    items = vl.ListState()
     for n, line in enumerate(snapshot.strip().splitlines(), 1):
-        fence, is_fence = vl.fence_step(line, fence)
+        fence, is_fence = vl.fence_step(line, fence, items=items)
         if fence is None and not is_fence and vl.PAUSED_END_RE.match(line):
             batch.row("WARNING", rel, "", f"snapshot line {n} is an end "
                       f"marker ({vl.PAUSED_END}); dropped, the section "

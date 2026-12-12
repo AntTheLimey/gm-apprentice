@@ -25,7 +25,7 @@ from template_compare import compare, summary
 from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ToolAnswer, ask_publish_tool,
                          publish_list_sets,
                          unparseable_files, wrapup_filename_findings)
-from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnreadable, campaign_overview,
+from vaultlib import (ListState, WRAP_UP_TYPES, find_section_lines, fence_step, StateUnreadable, campaign_overview,
                       delete_key, effectively_empty, opens_a_block, entity_type, extract_frontmatter, is_active_pc, out_of_play,
                       set_key, frontmatter_span, name_fill, NOT_UTF8, UNEDITABLE,
                       hidden_sections,
@@ -1028,9 +1028,10 @@ def _with_unspent_row(text: str) -> str | None:
     unspent points somewhere, and a second row would disagree)."""
     lines = text.split("\n")
     fence: str | None = None
+    items = ListState()
     live: list[int] = []            # the lines outside code fences
     for i, ln in enumerate(lines):
-        fence, is_fence_line = fence_step(ln, fence)
+        fence, is_fence_line = fence_step(ln, fence, items=items)
         if not is_fence_line and fence is None:
             live.append(i)
     rows = [i for i in live if _TABLE_ROW_RE.match(lines[i])]
@@ -1102,9 +1103,10 @@ def _with_prep_checklist(text: str) -> str | None:
     stay as they are."""
     lines = text.split("\n")
     fence: str | None = None
+    items = ListState()
     changed = False
     for i, ln in enumerate(lines):
-        fence, is_fence_line = fence_step(ln, fence)
+        fence, is_fence_line = fence_step(ln, fence, items=items)
         if is_fence_line or fence is not None:
             continue
         m = _OLD_CHECKLIST_RE.match(ln)

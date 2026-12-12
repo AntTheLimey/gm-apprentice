@@ -84,7 +84,7 @@ from dnd_note import (BARE, HALF, HEADING, PLACEHOLDER, REASONED, SEPARATOR, YES
 from dnd_sheet import to_weight  # noqa: E402
 from dnd_background import MEMORY, clean_text, memory_entries, memory_from, plan_background  # noqa: E402
 from migrate_core import StepFailed, write_text_atomic  # noqa: E402
-from vaultlib import (SettingsUnavailable, cli_name, find_vault, entity_type, extract_frontmatter, fence_step,  # noqa: E402
+from vaultlib import (ListState, SettingsUnavailable, cli_name, find_vault, entity_type, extract_frontmatter, fence_step,  # noqa: E402
                       frontmatter_span, is_unchecked_source, set_key, settings, settings_file,
                       vault_files, yaml_scalar)
 
@@ -573,13 +573,14 @@ def find_table(lines: list[str], h2: str, h3: str) -> Table | None:
     header_at = -1
     in_fm = bool(lines) and lines[0].lstrip("\ufeff").strip() == "---"
     fence: str | None = None
+    items = ListState()
     for i, raw in enumerate(lines):
         s = raw.strip()
         if in_fm:
             if i > 0 and s == "---":
                 in_fm = False
             continue
-        fence, is_fence_line = fence_step(raw, fence)
+        fence, is_fence_line = fence_step(raw, fence, items=items)
         if is_fence_line or fence is not None:
             continue
         m = HEADING.match(s)

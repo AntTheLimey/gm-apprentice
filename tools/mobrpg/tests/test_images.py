@@ -618,6 +618,34 @@ def test_push_still_uploads_a_different_picture(tmp_path, monkeypatch, capsys):
     assert "same picture" not in capsys.readouterr().out
 
 
+def _animated(second, fmt="GIF"):
+    from PIL import Image, ImageDraw
+    first = Image.new("RGB", (200, 150), "white")
+    ImageDraw.Draw(first).rectangle((20, 30, 120, 90), fill="navy")
+    other = Image.new("RGB", (200, 150), "white")
+    ImageDraw.Draw(other).rectangle(second, fill="crimson")
+    buf = io.BytesIO()
+    first.save(buf, fmt, save_all=True, append_images=[other], duration=100, loop=0)
+    return buf.getvalue()
+
+
+def test_an_animation_sharing_a_first_frame_is_not_the_same_picture():
+    pytest.importorskip("PIL")
+    one = _animated((100, 60, 180, 130))
+    other = _animated((10, 100, 60, 140))
+    assert one != other
+    assert images.same_picture(one, other) is False
+
+
+def test_push_uploads_an_animation_whose_first_frame_is_held(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("PIL")
+    held = _picture([((20, 30, 120, 90), "navy")], "GIF")   # the still: frame 0 of the animation
+    rc, puts = _push_one(tmp_path, monkeypatch, _animated((100, 60, 180, 130)), held)
+    out = capsys.readouterr().out
+    assert rc == 0 and len(puts) == 1
+    assert "same picture" not in out
+
+
 def test_push_says_so_when_it_cannot_compare_by_appearance(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(images, "_look", lambda data: (_ for _ in ()).throw(ImportError("PIL")))
     rc, puts = _push_one(tmp_path, monkeypatch, b"local-bytes", b"remote-bytes")

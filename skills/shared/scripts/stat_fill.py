@@ -243,12 +243,14 @@ _AC_RE = re.compile(r"\b(?:AC|Armor Class)[ \t*:]*(\d+)")
 
 def gm_ac(old: list[str]) -> str | None:
     """The AC the GM's own lines give, as the run sheet reads it (dnd.js
-    readNumbers: the first AC in the block). The stock line and the
-    **As written:** copy of it are not the GM's. The HP needs nothing: the
+    readNumbers: the first AC in the block). The stock line is the GM's
+    too: the stock reference itself holds only a creature's name, so an AC
+    on that line is the GM's tuning. The **As written:** copy of it is not
+    (it repeats the line the block replaces). The HP needs nothing: the
     run sheet reads the last one, and the GM's tuning is written after the
     block."""
-    text = "\n".join(ln for ln in old if npc_stats._stock(ln) is None
-                     and not ln.lstrip().startswith("**As written:**"))
+    text = "\n".join(ln for ln in old
+                     if not ln.lstrip().startswith("**As written:**"))
     ac = _AC_RE.search(text)
     return ac.group(1) if ac else None
 

@@ -459,8 +459,9 @@ def body_units(body: str, keep_with_parent: set[str]
             unit.pop()
         head = f"'{'#' * level} {title}'"
         fence: str | None = None
+        items = vl.ListState()
         for at, line in enumerate(unit):
-            fence, is_fence_line = vl.fence_step(line, fence)
+            fence, is_fence_line = vl.fence_step(line, fence, items=items)
             if is_fence_line or fence is not None or at == 0:
                 continue
             if INDENTED_HEADING_RE.match(line):

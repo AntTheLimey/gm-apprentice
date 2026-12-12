@@ -120,7 +120,7 @@ from schema_rules import (SESSION_PLAYED, chapter_key, chapter_of,
                           wikilink_target)
 from threads import (DORMANT, _hidden_lines, has_pc_threads, lead,
                      pc_thread_items, shared_threads)
-from vaultlib import (GM_MARKER_RE, is_active_pc, marker_re,  # noqa: F401
+from vaultlib import (ListState, GM_MARKER_RE, is_active_pc, marker_re,  # noqa: F401
                       is_out_of_play, out_of_play,
                       report_unreadable_settings, setting_or_builtin,
                       SKIP_DIRS, WRAP_UP_TYPES, body_of, campaign_overview,
@@ -298,9 +298,10 @@ def _drop_settled(text: str) -> str:
     out: list[str] = []
     i, n = 0, len(lines)
     fence: str | None = None
+    items = ListState()
     while i < n:
         line = lines[i]
-        fence, edge = fence_step(line, fence)
+        fence, edge = fence_step(line, fence, items=items)
         if fence is not None or edge or not SETTLED_HEADING_RE.match(line):
             out.append(line)
             i += 1
@@ -310,12 +311,13 @@ def _drop_settled(text: str) -> str:
         block: list[str] = []
         dropped = False
         inner: str | None = None
+        inner_items = ListState()
         while j < n:
             cur = lines[j]
             hm = _ANY_HEADING_RE.match(cur)
             if inner is None and hm and len(hm.group(1)) <= 3:
                 break
-            inner, edge = fence_step(cur, inner)
+            inner, edge = fence_step(cur, inner, items=inner_items)
             fenced = inner is not None or edge
             im = None if fenced else _ITEM_RE.match(cur)
             if im and _is_settled(im.group(2)):
@@ -391,10 +393,11 @@ def _stub_provenance(body: str) -> str:
     i = 0
     n = len(lines)
     fence: str | None = None
+    items = ListState()
     recon_level = 0
     while i < n:
         line = lines[i]
-        fence, edge = fence_step(line, fence)
+        fence, edge = fence_step(line, fence, items=items)
         if fence is not None or edge:
             out.append(line)
             i += 1
@@ -428,10 +431,11 @@ def _stub_provenance(body: str) -> str:
         j = i + 1
         collected: list[str] = []
         inner_fence: str | None = None
+        inner_items = ListState()
         depth = 0
         crossed = False   # a hidden span ran past the block's own end
         while j < n:
-            inner_fence, edge = fence_step(lines[j], inner_fence)
+            inner_fence, edge = fence_step(lines[j], inner_fence, items=inner_items)
             if inner_fence is not None or edge:
                 collected.append(lines[j])
                 j += 1
@@ -483,9 +487,10 @@ def outline(body: str) -> str:
     reader deciding whether to open the file."""
     lines = body.splitlines()
     fence: str | None = None
+    items = ListState()
     heads: list[tuple[int, int, str]] = []
     for i, line in enumerate(lines):
-        fence, edge = fence_step(line, fence)
+        fence, edge = fence_step(line, fence, items=items)
         if fence is not None or edge:
             continue
         m = _OUTLINE_HEADING_RE.match(line)
@@ -794,11 +799,12 @@ def _scene_note_text(files, name: str, chapter: str | None = None) -> str:
     def strip_markers(part: str) -> str:
         kept: list[str] = []
         fence: str | None = None
+        items = ListState()
         blanks = 0
         for line in part.splitlines():
             if GM_MARKER_RE.fullmatch(line.strip()):
                 continue
-            fence, edge = fence_step(line, fence)
+            fence, edge = fence_step(line, fence, items=items)
             if fence is not None or edge:
                 blanks = 0  # fenced text stays exactly as written
             elif line == "":
