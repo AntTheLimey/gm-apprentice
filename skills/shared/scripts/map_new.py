@@ -56,10 +56,13 @@ def image_size(path: Path) -> tuple[int, int] | None:
     try:
         with path.open("rb") as f:
             head = f.read(32)
-            if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+            if (head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR"
+                    and len(head) >= 24):
                 return struct.unpack(">II", head[16:24])
             if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
                 kind = head[12:16]
+                if len(head) < {b"VP8L": 25}.get(kind, 30):
+                    return None     # cut short: no size to read
                 if kind == b"VP8X":
                     return (1 + int.from_bytes(head[24:27], "little"),
                             1 + int.from_bytes(head[27:30], "little"))
@@ -123,12 +126,18 @@ def copy_in(vault: Path, src: Path, rel: str) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not _inside(vault, dest.parent):
         raise vw.WriteError(f"{rel}: its folder leads outside the vault")
-    try:
-        with src.open("rb") as fin, dest.open("xb") as fout:
-            shutil.copyfileobj(fin, fout)
-    except FileExistsError:
-        raise vw.WriteError(f"{rel}: something is there already; "
-                            f"nothing is overwritten") from None
+    with src.open("rb") as fin:
+        try:
+            fout = dest.open("xb")
+        except FileExistsError:
+            raise vw.WriteError(f"{rel}: something is there already; "
+                                f"nothing is overwritten") from None
+        try:
+            with fout:
+                shutil.copyfileobj(fin, fout)
+        except BaseException:
+            dest.unlink(missing_ok=True)
+            raise
     return dest
 
 
@@ -194,13 +203,13 @@ def plan_map(vault: Path, of: str, player: Path | None, gm: Path | None,
     if not base:
         raise vw.WriteError("--name: not a usable name")
     folder = documents_folder(notes)
-    taken = {n.stem.casefold() for n in notes}
+    taken = {vw.nfc(n.stem).casefold() for n in notes}
     halves: list[tuple[str, list[tuple[str, str]]]] = []
     stems = [base] if player else []
     if gm is not None:
         stems.append(f"{base} (GM)")
     for stem in stems:
-        if stem.casefold() in taken:
+        if vw.nfc(stem).casefold() in taken:
             raise vw.WriteError(f"a note called \"{stem}\" already exists: "
                                 f"give --name another name")
     if player is not None:
@@ -268,10 +277,16 @@ def main(argv: list[str] | None = None) -> int:
                 for src, rel in batch.copies:
                     made.append(copy_in(args.vault, src, rel))
                 vw.apply(batch)
+            except vw.RestoreFailed:
+                raise           # notes left changed may need the pictures
             except BaseException:
                 for dest in made:
                     dest.unlink(missing_ok=True)
                 raise
+    except vw.RestoreFailed as e:
+        print(f"ERROR\t{e}")
+        print("# files were left changed: restore them from the list above")
+        return 2
     except (vw.WriteError, OSError) as e:
         print(f"ERROR\t{e}")
         print("# nothing written")

@@ -271,5 +271,48 @@ class MapNewTests(unittest.TestCase):
         self.assertIsNone(map_new.image_size(self.pic("e.png", b"nope")))
 
 
+    def test_truncated_headers_read_as_no_size(self):
+        full = png(5, 5)
+        self.assertIsNone(map_new.image_size(self.pic("t.png", full[:20])))
+        body = b"VP8 " + struct.pack("<I", 10) + b"\0\0\0\x9d\x01"
+        data = b"RIFF" + struct.pack("<I", 4 + len(body)) + b"WEBP" + body
+        self.assertIsNone(map_new.image_size(self.pic("t.webp", data)))
+
+    def test_a_failed_copy_leaves_no_partial_picture(self):
+        from unittest import mock
+        p = self.pic("q.png", png(4, 4))
+        with mock.patch.object(map_new.shutil, "copyfileobj",
+                               side_effect=OSError("disk full")):
+            code, _ = self.run_main("--of", "Mill", "--player", str(p),
+                                    "--write")
+        self.assertEqual(code, 2)
+        self.assertEqual(self.snapshot(), self.listing)
+
+    def test_a_failed_restore_keeps_pictures_and_says_so(self):
+        from unittest import mock
+        p = self.pic("q.png", png(4, 4))
+        with mock.patch.object(map_new.vw, "apply", side_effect=map_new.vw.
+                               RestoreFailed("boom; could not restore: x.md")):
+            code, out = self.run_main("--of", "Mill", "--player", str(p),
+                                      "--write")
+        self.assertEqual(code, 2)
+        self.assertNotIn("nothing written", out)
+        self.assertIn("left changed", out)
+        self.assertTrue((self.vault / "_attachments/documents/mill-map.png")
+                        .exists())
+
+    def test_taken_name_compares_unicode_forms(self):
+        import unicodedata
+        p = self.pic("q.png", png(4, 4))
+        (self.vault / "Documents").mkdir(exist_ok=True)
+        (self.vault / "Documents" / unicodedata.normalize(
+            "NFD", "Caf\u00e9 Map.md")).write_text(
+            NOTE.format(n="Cafe", t="document"), encoding="utf-8")
+        code, out = self.run_main("--of", "Mill", "--player", str(p),
+                                  "--name", "Caf\u00e9 Map")
+        self.assertEqual(code, 2, out)
+        self.assertIn("a note called", out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -303,9 +303,11 @@ def _name(stem: str, taken: set[str], alt: str = "",
           note_name: str = "") -> str:
     base = map_name(stem, alt, note_name)
     name, n = base, 2
-    while {name.casefold(), f"{name} (GM)".casefold()} & taken:
+    def forms(nm: str) -> set[str]:
+        return {vw.nfc(nm).casefold(), vw.nfc(f"{nm} (GM)").casefold()}
+    while forms(name) & {vw.nfc(t) for t in taken}:
         name, n = f"{base} {n}", n + 1
-    taken |= {name.casefold(), f"{name} (GM)".casefold()}
+    taken |= forms(name)
     return name
 
 
@@ -340,7 +342,7 @@ def split(vault: Path, notes: list[str] | str = "all",
         batch.row("WARNING", "", "", UNKNOWN_SITE)
     all_notes = vault_notes(vault)
     by_rel = {n.rel: n for n in all_notes}
-    taken = {n.stem.casefold() for n in all_notes}
+    taken = {vw.nfc(n.stem).casefold() for n in all_notes}
     folder = documents_folder(all_notes)
 
     # One Document per picture, whichever notes embed it.

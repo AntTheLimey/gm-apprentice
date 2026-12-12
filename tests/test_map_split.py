@@ -274,6 +274,11 @@ class MapSplitTests(unittest.TestCase):
         self.assertEqual(name("image", "", "Rooke Lodgings"), "Rooke Lodgings map")
         self.assertEqual(name("Pasted image 20240101"), "Map")
 
+    def test_name_steps_past_a_taken_name_in_another_unicode_form(self):
+        import unicodedata
+        taken = {unicodedata.normalize("NFD", "Caf\u00e9").casefold()}
+        self.assertEqual(map_split._name("caf\u00e9", taken), "Caf\u00e9 2")
+
     # --- coordinator rulings after the real-vault read-through ---
 
     def with_publish_list(self, hides=False):
