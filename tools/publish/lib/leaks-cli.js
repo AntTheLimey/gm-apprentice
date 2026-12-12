@@ -99,7 +99,10 @@ function settleHeading(opts, configPath, out, err) {
 // Read-only; map-split asks it whether the players already see a plate. No built site: exit 2, and the caller decides
 // without it.
 const NOT_SHOWN_RE = /<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|<code\b[\s\S]*?<\/code>|<pre\b[\s\S]*?<\/pre>/gi;
-function namedImages(raw, outputDir) {
+// A page or stylesheet reads a relative address from its own folder (`rel`, its path in the site); a script or data file
+// names site-root addresses, so those keep the root.
+const OWN_FOLDER = /\.(?:html?|css|svg)$/i;
+function namedImages(raw, outputDir, rel = '') {
   const named = new Set();
   const text = String(raw).replace(NOT_SHOWN_RE, ' ');
   for (const m of text.matchAll(/images\/[^"'\s()<>?#\\]+(?:'[^"\s()<>?#\\]*)*/g)) {
@@ -111,10 +114,12 @@ function namedImages(raw, outputDir) {
     // an apostrophe ends the address unless it is inside double quotes (src="../images/Town's%20map.png")
     let address = before.charAt(before.length - lead.length - 1) === '"' ? m[0] : m[0].split("'")[0];
     try { address = decodeURIComponent(address); } catch (e) { /* as written */ }
-    const file = path.join(outputDir, ...address.split('/'));
-    if (!path.resolve(file).startsWith(path.resolve(outputDir, 'images') + path.sep) || !fs.existsSync(file)) continue;
+    const from = lead.startsWith('/') || !OWN_FOLDER.test(rel) ? outputDir
+      : path.join(outputDir, ...path.posix.dirname(rel).split('/'));
+    const file = path.resolve(from, ...(lead.startsWith('/') ? [] : lead.split('/').filter(Boolean)), ...address.split('/'));
+    if (!file.startsWith(path.resolve(outputDir, 'images') + path.sep) || !fs.existsSync(file)) continue;
     // case kept: Map.png and map.png are two files on the host
-    named.add(canonicalNfc(address));
+    named.add(canonicalNfc(path.relative(path.resolve(outputDir), file).split(path.sep).join('/')));
   }
   return named;
 }
@@ -128,7 +133,7 @@ function shownPictures(configPath, outputDir, opts, out) {
   const hidden = collectHidden({ configPath, outputDir, vaultPath: opts.vault || null });
   const images = resolveImageConfig(hidden.images || {});
   const named = new Set();
-  for (const file of readOutput(outputDir)) for (const a of namedImages(file.raw, outputDir)) named.add(a);
+  for (const file of readOutput(outputDir)) for (const a of namedImages(file.raw, outputDir, file.rel)) named.add(a);
   const shows = (rel) => {
     const r = String(rel);
     if (named.has(canonicalNfc(`images/${r}`))) return true;

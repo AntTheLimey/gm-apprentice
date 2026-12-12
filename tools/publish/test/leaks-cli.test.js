@@ -438,6 +438,22 @@ describe('leaks pictures', () => {
     } finally { site.cleanup(); }
   });
 
+  it('reads a page\'s relative address from the page\'s own folder', async () => {
+    const site = leakSite(FILES, SETTINGS);
+    try {
+      fs.copyFileSync(path.join(site.outputDir, 'images', 'baker.png'), path.join(site.outputDir, 'images', 'fisher.png'));
+      // extras/images/fisher.png is not the site's images/fisher.png
+      const page = path.join(site.outputDir, 'extras', 'page.html');
+      fs.mkdirSync(path.dirname(page), { recursive: true });
+      fs.writeFileSync(page, '<main><img src="images/fisher.png"></main>');
+      let r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.ok(!r.shown.includes('_attachments/fisher.png'), r.shown.join(','));
+      fs.writeFileSync(page, '<main><img src="../images/fisher.png"></main>');
+      r = JSON.parse((await run(site, 'pictures', { json: true })).out.join(''));
+      assert.ok(r.shown.includes('_attachments/fisher.png'), r.shown.join(','));
+    } finally { site.cleanup(); }
+  });
+
   it('counts only a file the site holds, named outside comments, code and other sites\' URLs', async () => {
     const site = leakSite(FILES, SETTINGS);
     try {
