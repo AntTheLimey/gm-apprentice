@@ -116,21 +116,41 @@ def check_stories(vault: Path) -> list[str]:
 _MAP_PAGES_JS = r"""
 const lib = process.argv[1];
 const { withPathNamedPages, pathNamesOf } = require(lib + '/map-pages.js');
+const { scanAttachments, MAP_PAGE, CLASHED } = require(lib + '/scanner.js');
+const { refTarget } = require(lib + '/wikilink.js');
+const { canonicalNfc } = require(lib + '/unicode.js');
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
-const table = Object.create(null);
-for (const f of input.pages) table[f.name] = { sourcePath: f.path, relPath: f.rel };
+const warnings = [];
+console.warn = (m) => warnings.push(String(m));
+// the publisher's own pictures-folder scan, so two pages sharing a name are told
+const scanned = scanAttachments({ vaultPath: input.vault, attachmentsDir: '_attachments', excludeDirs: [] },
+  undefined, MAP_PAGE);
+const clashed = CLASHED.get(scanned) || new Set();
+const table = Object.assign(Object.create(null), scanned);
+if (clashed.size) CLASHED.set(table, clashed);
 for (const n of input.notes) for (const w of pathNamesOf(n)) {
   const name = w.split('/').pop();
   if (!(name in table)) table[name] = { sourcePath: '/nonexistent/map-page', relPath: name };
 }
-const warnings = [];
-console.warn = (m) => warnings.push(String(m));
-withPathNamedPages(table, input.vault, input.notes);
-process.stdout.write(JSON.stringify(warnings));
+const out = withPathNamedPages(table, input.vault, input.notes);
+// a bare page name is looked up in the pictures folder: one that opens nothing there is broken
+for (const n of input.notes) {
+  const fm = n.frontmatter || {};
+  const said = [];
+  for (const p of Array.isArray(fm.portrait) ? fm.portrait : [fm.portrait]) if (typeof p === 'string') said.push(refTarget(p));
+  for (const m of String(n.markdown || '').matchAll(/!?\[\[([^\]|#^]+)/g)) said.push(m[1]);
+  for (const raw of said) {
+    const name = canonicalNfc(String(raw || '').trim());
+    if (!name || name.includes('/') || !MAP_PAGE.test(name) || clashed.has(name) || name in out) continue;
+    warnings.push(`map pages: "${name}" opens no file in the vault`);
+  }
+}
+process.stdout.write(JSON.stringify([...new Set(warnings)]));
 """
 _BROKEN_PAGE_RE = re.compile(r'^map pages: "(.+)" opens no file in the vault')
 _CLASH_PAGE_RE = re.compile(
     r'^map pages: "(.+)" is two different files \((.+)\), so no map shows')
+_CLASH_SCAN_RE = re.compile(r'^scanner: two map pages are named "(.+)", so')
 
 
 def _map_page_problems(vault: Path, maps: list[Any]
@@ -146,16 +166,12 @@ def _map_page_problems(vault: Path, maps: list[Any]
         return [], "node is not on PATH"
     if tool is None or not tool.is_file():
         return [], "the publish tool is not installed"
-    pages = [{"name": p.name, "path": str(p), "rel": p.relative_to(vault).as_posix()}
-             for p in (vault / "_attachments").rglob("*.htm*")
-             if p.is_file()] if (vault / "_attachments").is_dir() else []
     notes = [{"frontmatter": m.fm, "markdown": vaultlib.body_of(m.text)}
              for m in maps]
     try:
         done = subprocess.run(
             [node, "-e", _MAP_PAGES_JS, "--", str(tool.parent.parent / "lib")],
-            input=json.dumps({"vault": str(vault), "pages": pages,
-                              "notes": notes}, default=str),
+            input=json.dumps({"vault": str(vault), "notes": notes}, default=str),
             capture_output=True, text=True, encoding="utf-8", timeout=60,
             check=False)
         if done.returncode != 0:
@@ -171,6 +187,8 @@ def _map_page_problems(vault: Path, maps: list[Any]
             found.append(("broken", m.group(1)))
         elif m := _CLASH_PAGE_RE.match(w):
             found.append(("clash", f"{m.group(1)}\t{m.group(2)}"))
+        elif m := _CLASH_SCAN_RE.match(w):
+            found.append(("clash", f"{m.group(1)}\ttwo files in _attachments/"))
     return found, None
 
 
@@ -182,7 +200,7 @@ def check_maps(vault: Path) -> list[str]:
     import map_split
     from map_new import PLACE_TYPES
     from maplib import (gm_base, is_map, link_for, overlay_on,
-                        resolve_note_link, vault_notes)
+                        resolve_note_link, vault_notes, vault_pictures)
 
     notes = vault_notes(vault)
     maps = [n for n in notes if is_map(n)]
@@ -207,14 +225,20 @@ def check_maps(vault: Path) -> list[str]:
                        "(this note is not a place: set its map_of after)"))
 
     byrel = {m.rel: m for m in maps}
+    pics: dict[str, list[str]] | None = None   # built once, when an overlay needs it
     for m in maps:
         gm_half = gm_base(m) is not None or overlay_on(
             m.fm.get("keeper_overlay"))
         has_pv = not vaultlib.effectively_empty(m.fm.get("player_version"))
         partner = opens(m.fm.get("player_version")) if has_pv else []
         partner = [p for p in partner if p.rel in byrel]
+        if has_pv and len(partner) != 1:
+            rows.append(f"WARNING\t{m.rel}\tplayer-version-unresolved: "
+                        f"player_version {m.fm.get('player_version')!r} "
+                        f"opens {'no map' if not partner else f'{len(partner)} maps'}"
+                        f"; set it to the one players' map")
         if vaultlib.effectively_empty(m.fm.get("map_of")):
-            if not has_pv:
+            if len(partner) != 1:
                 rows.append(f"WARNING\t{m.rel}\tmap-of-blank: no map_of, so "
                             f"no place shows this map; set map_of to the "
                             f"Location (or the Campaign Overview)")
@@ -252,16 +276,25 @@ def check_maps(vault: Path) -> list[str]:
             from vaultlib import normalize
             likely = [o for o in maps if o.rel != m.rel
                       and gm_base(o) is None
+                      and not overlay_on(o.fm.get("keeper_overlay"))
                       and (normalize(o.stem) == normalize(base)
                            or normalize(o.name) == normalize(base))]
-            if likely:
+            if len(likely) > 1:
+                rows.append(f"WARNING\t{m.rel}\tgm-no-player-likely-partner: "
+                            f"a GM map with no player_version, and "
+                            f"{len(likely)} maps look like its player map "
+                            f"({', '.join(o.rel for o in likely)}); ask the GM "
+                            f"which, then set player_version to it")
+            elif likely:
                 rows.append(f"WARNING\t{m.rel}\tgm-no-player-likely-partner: "
                             f"a GM map with no player_version, and "
                             f"{likely[0].rel} looks like its player map; set "
                             f"player_version to {link_for(likely[0], notes)}")
         if gm_half and overlay_on(m.fm.get("keeper_overlay")) \
                 and len(partner) == 1:
-            sizes = [_portrait_size(vault, x) for x in (m, partner[0])]
+            if pics is None:
+                pics = vault_pictures(vault)
+            sizes = [_portrait_size(vault, x, pics) for x in (m, partner[0])]
             if None not in sizes and sizes[0] != sizes[1]:
                 w = [f"{s[0]}x{s[1]}" for s in sizes if s]
                 rows.append(f"WARNING\t{m.rel}\toverlay-size-differs: the "
@@ -284,8 +317,9 @@ def check_maps(vault: Path) -> list[str]:
     return rows
 
 
-def _portrait_size(vault: Path, note: Any) -> tuple[int, int] | None:
-    from maplib import picture_target, resolve_picture, vault_pictures
+def _portrait_size(vault: Path, note: Any,
+                   pics: dict[str, list[str]]) -> tuple[int, int] | None:
+    from maplib import picture_target, resolve_picture
     from map_new import image_size
     raw = note.fm.get("portrait")
     if isinstance(raw, list):
@@ -293,7 +327,7 @@ def _portrait_size(vault: Path, note: Any) -> tuple[int, int] | None:
     if not isinstance(raw, str) or not raw.strip():
         return None
     target = picture_target(raw)
-    rel = resolve_picture(target, note.rel, vault_pictures(vault),
+    rel = resolve_picture(target, note.rel, pics,
                           vault) if target else None
     return image_size(vault / rel) if rel else None
 

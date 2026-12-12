@@ -136,6 +136,24 @@ class QaMapsTests(Base):
             self.put(f"Documents/{n}.md", mapnote(n, 'map_of: "[[The World]]"\n'))
         self.assertEqual(self.codes()[1], [])
 
+    def test_player_version_that_opens_no_map_is_said(self):
+        self.put("Documents/Quay map (GM).md", mapnote(
+            "Quay map (GM)", 'player_version: "[[Nowhere]]"\n'))
+        codes, rows = self.codes()
+        self.assertEqual(sorted(codes), ["map-of-blank", "player-version-unresolved"])
+
+    def test_likely_partner_skips_keeper_maps_and_asks_when_several(self):
+        self.put("Documents/Quay map (GM).md", mapnote(
+            "Quay map (GM)", 'map_of: "[[Quay]]"\n'))
+        self.put("Documents/Quay map.md", mapnote(
+            "Quay map", 'map_of: "[[Quay]]"\nkeeper_overlay: true\n'))
+        self.assertEqual(self.codes()[1], [])
+        self.put("Documents/Quay map.md", mapnote("Quay map", 'map_of: "[[Quay]]"\n'))
+        self.put("Old/Quay map.md", mapnote("Quay map", 'map_of: "[[Quay]]"\n'))
+        codes, rows = self.codes()
+        self.assertEqual(codes, ["gm-no-player-likely-partner"])
+        self.assertIn("2 maps look like its player map", rows[0])
+
 
 class QaMapPagesTests(Base):
     def test_tool_failure_names_exit_and_error(self):
@@ -188,6 +206,25 @@ class QaMapPagesTests(Base):
         codes, rows = self.codes()
         self.assertEqual(codes, ["map-page-clash"])
         self.assertIn("maps/gm/map.html", rows[0])
+
+    @unittest.skipUnless(shutil.which("node") and qa_checks.vaultlib.PUBLISH_TOOL
+                         and qa_checks.vaultlib.PUBLISH_TOOL.is_file(),
+                         "needs node and the tool")
+    def test_bare_page_name_that_opens_nothing_is_broken(self):
+        self.page_map("Star", "plan.html")
+        codes, rows = self.codes()
+        self.assertEqual(codes, ["map-page-broken"])
+        self.assertIn("plan.html", rows[0])
+
+    @unittest.skipUnless(shutil.which("node") and qa_checks.vaultlib.PUBLISH_TOOL
+                         and qa_checks.vaultlib.PUBLISH_TOOL.is_file(),
+                         "needs node and the tool")
+    def test_two_attachment_pages_with_one_name_clash(self):
+        self.put("_attachments/a/plan.html", "<html>a</html>")
+        self.put("_attachments/b/plan.html", "<html>b</html>")
+        self.page_map("Star", "plan.html")
+        codes, rows = self.codes()
+        self.assertEqual(codes, ["map-page-clash"])
 
     def test_plate_finder_is_asked_without_the_site(self):
         # the check never reaches for the players' site
