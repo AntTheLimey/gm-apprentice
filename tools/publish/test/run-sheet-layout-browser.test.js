@@ -198,10 +198,21 @@ describe('real-input page helpers', { skip: browserSkip() }, () => {
       await page.goto(URL_);
       await page.waitFor('document.getElementById("b")');
       await page.evaluate('document.getElementById("cover").style.display = "block"');
-      const r = await page.click('#b');
+      const r = await page.click('#b', { settleMs: 0 });
       assert.strictEqual(r.hit, false);
       assert.deepStrictEqual(await page.evaluate('window.hits.cover'), 1);
       assert.strictEqual((await page.evaluate('window.log')).length, 0);
+    });
+  });
+
+  it('a click waits for a cover that goes away, then lands on the element (#1059)', async () => {
+    await withPage({ width: 600, height: 400 }, async (page) => {
+      await page.goto(URL_);
+      await page.waitFor('document.getElementById("b")');
+      await page.evaluate('document.getElementById("cover").style.display = "block"; setTimeout(() => { document.getElementById("cover").style.display = "none"; }, 500)');
+      const r = await page.click('#b');
+      assert.strictEqual(r.hit, true);
+      assert.deepStrictEqual(await page.evaluate('window.hits.cover'), 0);
     });
   });
 });
