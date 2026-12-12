@@ -108,6 +108,10 @@ describe('the Maps group', () => {
     assert.ok(loose, 'listed from the Plan');
     assert.equal(loose.player, 'Documents/Loose Sketch.md');
     assert.match(JSON.stringify(loose.pic.player), /gate-place\.png/);
+    // the Plan linking both halves lists the pair once
+    fs.writeFileSync(plan, fs.readFileSync(plan, 'utf8').replace('[[Loose Sketch (GM)]].', '[[Loose Sketch (GM)]] and [[Loose Sketch]].'));
+    const both = readRunSheet(v, PLAN, {}).mapGroups[''].plan.filter((x) => x.gm === 'Documents/Loose Sketch (GM).md' || x.player === 'Documents/Loose Sketch.md');
+    assert.equal(both.length, 1, JSON.stringify(both.map((x) => [x.player, x.gm])));
   });
 
   it('a Plan-linked map with no place and only an embedded picture has that picture', () => {

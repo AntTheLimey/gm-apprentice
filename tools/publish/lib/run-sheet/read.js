@@ -700,8 +700,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       all.push(...out);
     }
     // a Plan-linked map with no place still shows, by itself: a GM half alone is GM-only
+    const loose = []; // the placeless entries made here, so a Plan linking both halves of a pair lists it once
     const planMaps = [...new Set(maps.map((rel) => {
-      const hit = all.find((e) => e.note === rel || e.player === rel || e.gm === rel);
+      const hit = [...all, ...loose].find((e) => e.note === rel || e.player === rel || e.gm === rel);
       if (hit) return hit;
       const isGmHalf = gmHalves.has(rel);
       // both halves of a pair with no place, by the one pairing rule: the Plan may link either
@@ -719,9 +720,11 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       const p = view(player);
       const g = view(gm);
       const own = isGmHalf ? g : p;
-      return withShow({ note: rel, title: String(fm.name || '').trim() || stemOf(rel), player, gm, overlay: Boolean(gm && player && overlayOn(fmOf(gm).keeper_overlay)),
+      const made = withShow({ note: rel, title: String(fm.name || '').trim() || stemOf(rel), player, gm, overlay: Boolean(gm && player && overlayOn(fmOf(gm).keeper_overlay)),
         pic: { player: p.pic, gm: g.pic }, page: { player: p.pg, gm: g.pg }, shown: shownOf(player),
         interactive: !own.pic && Boolean(own.pg) });
+      loose.push(made);
+      return made;
     }))];
     // the build's one parent rule (place-tree.js), by the run sheet's link lookup
     const parentOf = parentByField({ fieldsOf: fmOf, resolve: (t) => index.resolve(t) });
