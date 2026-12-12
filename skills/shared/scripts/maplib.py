@@ -89,9 +89,10 @@ def resolve_note_link(raw: str, notes: list[VaultNote]) -> list[VaultNote]:
         return []
     want = normalize(target)
     if "/" in target:
-        return [n for n in notes if normalize(n.rel.removesuffix(".md"))
-                == want or normalize(n.rel.removesuffix(".md")).endswith(
-                    "/" + want)]
+        exact = [n for n in notes
+                 if normalize(n.rel.removesuffix(".md")) == want]
+        return exact or [n for n in notes if normalize(
+            n.rel.removesuffix(".md")).endswith("/" + want)]
     by_stem = [n for n in notes if normalize(n.stem) == want]
     return by_stem or [n for n in notes if want in n.names()]
 
