@@ -38,7 +38,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dnd_note import PLACEHOLDER  # noqa: E402
-from vaultlib import fence_step, frontmatter_span, get_key, set_key, yaml_scalar  # noqa: E402
+from vaultlib import fence_step, frontmatter_span, get_key, opens_a_block, set_key, yaml_scalar  # noqa: E402
 
 PARTS = ("backstory", "appearance", "facts", "traits", "ideals", "bonds", "flaws")
 FACTS = ("Age", "Height", "Weight", "Eyes", "Hair", "Skin", "Faith")
@@ -429,7 +429,10 @@ def plan_background(text: str, player_text: PlayerText, last: dict[str, tuple[st
         close, err = frontmatter_span(lines)
         if err is None:
             fm = lines[1:close]
-            if get_key(fm, "gender") in BLANK_VALUES:
+            if get_key(fm, "gender") is not None and opens_a_block(fm, "gender"):
+                # one line is replaced: the list under it would be left behind
+                rows.append(("CHECK", "Frontmatter / gender", "gender holds a list; it was left as it is"))
+            elif get_key(fm, "gender") in BLANK_VALUES:
                 set_key(fm, "gender", yaml_scalar(" ".join(clean_text(gender).split())), eol)
                 lines[1:close] = fm
                 rows.append(("WRITE", "Frontmatter / gender", "from D&D Beyond"))

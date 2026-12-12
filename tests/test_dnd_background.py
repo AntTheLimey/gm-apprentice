@@ -681,3 +681,10 @@ def test_question_and_comma_runs_print_as_typed_on_the_site():
         pytest.skip("node or the publish tool's markdown-it is not available")
     src = "Really???? a,, b,,, c ??? d ?????! e, f"
     assert " ".join(render_site(from_plain(src)).split()) == src
+
+
+def test_a_gender_list_is_left_alone():
+    text = note().replace("gender:\n", "gender:\n- she\n- they\n", 1)
+    plan = synced(text, BACKGROUND)
+    assert "gender:\n- she\n- they\n" in plan.text and "Female" not in plan.text
+    assert ("CHECK", "Frontmatter / gender") in rows_of(plan)
