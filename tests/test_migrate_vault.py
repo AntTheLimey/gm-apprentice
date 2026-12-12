@@ -584,6 +584,19 @@ class TemplateTests(unittest.TestCase):
                       "needs fetch-depth: 0 so the tags come with it")
         self.skipTest("no release tags in this checkout")
 
+    def require_recorded_tags(self, history, tags):
+        """Fail with the fix when the history records a release this checkout
+        has no tag for: a fork that merged upstream commits lacks the upstream
+        release tags, and every other failure here would only list them."""
+        tags = {t.removeprefix("v") for t in tags}
+        missing = sorted({last for names in history.values() for hashes in names.values()
+                          for last in hashes.values() if last is not None and last not in tags},
+                         key=parse_version)
+        if missing:
+            self.fail(f"release(s) {', '.join(missing)} in template-history.json have no tag in "
+                      f"this checkout. A fork that merged upstream needs the upstream tags: "
+                      f"git fetch upstream --tags && git push origin --tags")
+
     # Rebuilding the history from every release tag takes ~10 s. CI sets CI
     # and its checkout fetches tags (fetch-depth: 0), so it runs there on
     # every change; locally it runs when asked for:
@@ -595,12 +608,14 @@ class TemplateTests(unittest.TestCase):
         history = json.loads(mv.HISTORY.read_text(encoding="utf-8"))
         tags = th.release_tags()
         self.require_tags(tags)
+        self.require_recorded_tags(history, tags)
         self.assertEqual(th.expire(th.build(tags), FLOOR), history)
 
     def test_every_recorded_release_is_a_tag_at_or_above_the_floor(self):
         history = json.loads(mv.HISTORY.read_text(encoding="utf-8"))
         tags = {t.removeprefix("v") for t in th.release_tags()}
         self.require_tags(tags)
+        self.require_recorded_tags(history, tags)
         for system, names in history.items():
             for name, hashes in names.items():
                 self.assertIsInstance(hashes, dict, f"{system}/{name}")
