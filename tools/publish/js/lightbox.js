@@ -146,10 +146,23 @@
   overlay.addEventListener('pointerup', endPan);
   overlay.addEventListener('pointercancel', endPan);
 
+  // An unsized map's img box is the window, with the picture fitted inside it: a click in the empty part of the box is a
+  // click on the backdrop.
+  function outsideDrawn(e) {
+    if (!mapBox.classList.contains('lightbox-unsized') || (e.target !== img && e.target !== layer)) return false;
+    if (!img.naturalWidth || !img.naturalHeight) return false;
+    var r = img.getBoundingClientRect();
+    var a = img.naturalWidth / img.naturalHeight;
+    var w = Math.min(r.width, r.height * a);
+    var h = w / a;
+    var x = r.left + (r.width - w) / 2;
+    var y = r.top + (r.height - h) / 2;
+    return e.clientX < x || e.clientX > x + w || e.clientY < y || e.clientY > y + h;
+  }
   closeBtn.addEventListener('click', close);
   overlay.addEventListener('click', function(e) {
     if (justPanned) { justPanned = false; return; }
-    if (e.target === overlay) close();
+    if (e.target === overlay || outsideDrawn(e)) close();
   });
   document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape' && overlay.classList.contains('open')) close();
