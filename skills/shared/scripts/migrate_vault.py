@@ -1128,7 +1128,8 @@ def find_prep_checklist(vault: Path) -> list[Item]:
         except SettingsUnavailable as e:
             return [Item("prep-checklist", PERSON,
                          [f"(vault)\tcould not read {name}, so the Keeper "
-                          f"Checklist was not renamed: {e}"])]
+                          f"Checklist was not renamed: {e}"],
+                         holds_stamp=True)]
         named = {str(v).strip().casefold() for v in value or []
                  if isinstance(v, str)} if origin == "file" else set()
         if "keeper checklist" in named and "prep checklist" not in named:

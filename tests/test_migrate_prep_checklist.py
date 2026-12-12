@@ -88,8 +88,6 @@ class PrepChecklistTests(unittest.TestCase):
         self.assertEqual(mv.find_prep_checklist(v), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 SETTINGS = "_meta/vault-config.yaml"
@@ -145,3 +143,21 @@ class OwnedHideList(unittest.TestCase):
         with self.assertRaises(mv.StepFailed):
             item.apply(None)
         self.assertEqual(read(v), wrap())
+
+
+class UnreadableSettings(unittest.TestCase):
+    def test_an_unreadable_list_holds_the_stamp_so_the_step_runs_again(self):
+        v = make_vault(self, {WRAP: wrap()})
+        real = mv.settings_written
+
+        def fail(*_a, **_k):
+            raise mv.SettingsUnavailable("down")
+        mv.settings_written = fail
+        self.addCleanup(setattr, mv, "settings_written", real)
+        [item] = mv.find_prep_checklist(v)
+        self.assertTrue(item.holds_stamp)
+        self.assertEqual(read(v), wrap())
+
+
+if __name__ == "__main__":
+    unittest.main()
