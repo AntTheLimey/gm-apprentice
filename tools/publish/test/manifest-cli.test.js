@@ -269,9 +269,12 @@ describe('manifest apply', () => {
     try {
       const c = capture();
       const configPath = path.join(vault, 'no-such-site', 'vault.config.json');
-      assert.strictEqual(await runManifest({ verb: 'apply', configPath, vaultPath: vault, publish: ['Sessions/Played Session.md'] }, c.deps), 0);
+      // no --config typed: the vault's own list, never a config in the working folder
+      assert.strictEqual(await runManifest({ verb: 'apply', configPath: null, vaultPath: vault, publish: ['Sessions/Played Session.md'] }, c.deps), 0);
       const list = readListText(c.writes[path.join(vault, '_meta', 'publish-list.yaml')]);
       assert.deepStrictEqual(list.publishing, ['Sessions/Played Session.md']);
+      // a --config typed that is not there is an error, never the defaults
+      await assert.rejects(() => runManifest({ verb: 'apply', configPath, vaultPath: vault, publish: ['Sessions/Played Session.md'] }, capture().deps));
       // without --vault a missing config is still an error
       await assert.rejects(() => runManifest({ verb: 'apply', configPath, publish: ['Sessions/Played Session.md'] }, capture().deps));
     } finally { fs.rmSync(vault, { recursive: true, force: true }); }
@@ -281,8 +284,7 @@ describe('manifest apply', () => {
     const vault = copyVault('auto-exclude');
     try {
       const c = capture();
-      const configPath = path.join(vault, 'no-such-site', 'vault.config.json');
-      assert.strictEqual(await runManifest({ verb: 'apply', configPath, vaultPath: vault, prune: true }, c.deps), 0);
+      assert.strictEqual(await runManifest({ verb: 'apply', configPath: null, vaultPath: vault, prune: true }, c.deps), 0);
       assert.deepStrictEqual(Object.keys(c.writes), []);
     } finally { fs.rmSync(vault, { recursive: true, force: true }); }
   });

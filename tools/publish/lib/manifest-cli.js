@@ -108,7 +108,9 @@ function surveyVault(options, deps) {
   // site's own vaultPath names (a working copy, say).
   // `apply --vault` on a vault with no site (no config file): the list is the vault's own file, written through the
   // default rules, as `manifest list` reads it with no site.
-  const siteless = options.verb === 'apply' && options.vaultPath && !deps.config && !fs.existsSync(configPath);
+  // No --config typed (null): a config left in the working folder is no site of this vault's; a --config typed that is
+  // missing is an error, from loadVaultConfig.
+  const siteless = options.verb === 'apply' && options.vaultPath && !deps.config && !options.configPath;
   const rawConfig = siteless ? {} : loadVaultConfig(configPath, deps, { requireVaultPath: !options.vaultPath });
   const vaultPath = options.vaultPath ? path.resolve(options.vaultPath)
     : deps.config ? rawConfig.vaultPath : path.resolve(configDir, rawConfig.vaultPath);
