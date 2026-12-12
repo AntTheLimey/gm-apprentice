@@ -157,6 +157,12 @@ const addressOf = (text, exact = false) => {
   return exact ? at : at.toLowerCase();
 };
 
+// A written link's address as the resolver reads it: percent-escapes decoded as a browser would, the query and
+// heading off, NFC; null when an escape is malformed.
+const linkAddressOf = (text) => {
+  try { return canonicalNfc(decodeURIComponent(String(text).trim()).trim().replace(/[?#][\s\S]*$/, '')); } catch (e) { return null; }
+};
+
 // A link is read in this order: (1) an address the site serves besides its pages (`addresses`: each shipping prop's
 // files, the props page), spelled exactly, stands in the site's spelling; (2) a note's name, as always; (3) an address
 // inside a kept folder (`kept`) stands as written when it names a file (any ending but .md, which names a note) or a
@@ -2057,8 +2063,11 @@ function buildSite(options) {
   // The GM site leaves out an inherited entry that links to a player own page this site does not have (#1061): the
   // page is no more there than its after_build step, so the link would be dead. Entries set under gm_site are kept.
   const ownHere = new Set((publishConfig.own_pages || []).map((a) => addressOf(a, true)));
-  const missingPlayerOwn = (link) => gm && (publishConfig.origins || {})['gm_site.menu_extra'] !== 'file'
-    && (playerConfig.own_pages || []).some((a) => addressOf(a, true) === addressOf(String(link).trim().replace(/[?#][\s\S]*$/, ''), true) && !ownHere.has(addressOf(a, true)));
+  const missingPlayerOwn = (link) => {
+    if (!gm || (publishConfig.origins || {})['gm_site.menu_extra'] === 'file') return false;
+    const bare = linkAddressOf(link);
+    return bare !== null && (playerConfig.own_pages || []).some((a) => addressOf(a, true) === addressOf(bare, true) && !ownHere.has(addressOf(a, true)));
+  };
   for (const item of publishConfig.menu_extra || []) {
     if (missingPlayerOwn(item.link)) continue;
     const read = resolveSiteLink(item.link, { linkMap, pages, ...siteLinks });
