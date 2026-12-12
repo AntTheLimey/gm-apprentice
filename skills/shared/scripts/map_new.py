@@ -179,7 +179,9 @@ def plan_map(vault: Path, of: str, player: Path | None, gm: Path | None,
     batch = MapBatch(vault)
     place_rel = batch.note_named(of, PLACE_TYPES, "--of")
     notes = vault_notes(vault)
-    place = next(n for n in notes if n.rel == place_rel)
+    place = next((n for n in notes if n.rel == place_rel), None)
+    if place is None:
+        raise vw.WriteError(f"--of: {place_rel} could not be read as a note")
     if vl.entity_type(place.fm) not in PLACE_TYPES:
         raise vw.WriteError(f"--of: {place_rel} is not a Location or the "
                             f"Campaign Overview")

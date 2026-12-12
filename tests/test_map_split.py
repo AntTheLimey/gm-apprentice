@@ -274,6 +274,11 @@ class MapSplitTests(unittest.TestCase):
         self.assertEqual(name("image", "", "Rooke Lodgings"), "Rooke Lodgings map")
         self.assertEqual(name("Pasted image 20240101"), "Map")
 
+    def test_an_underscored_gm_marker_strips_as_a_hyphened_one(self):
+        self.assertEqual(map_split.base_stem("Ship_Deck_GM"), map_split.base_stem("Ship_Deck"))
+        self.assertEqual(map_split.base_stem("Ship-Deck-GM"), map_split.base_stem("Ship-Deck"))
+        self.assertEqual(map_split.base_stem("Gemma_Plan"), "gemma plan")
+
     def test_name_steps_past_a_taken_name_in_another_unicode_form(self):
         import unicodedata
         taken = {unicodedata.normalize("NFD", "Caf\u00e9").casefold()}
@@ -349,8 +354,10 @@ class MapSplitTests(unittest.TestCase):
                                                    "![[quay-map.png]]\n"))
         self.shows = set()
         code, out = self.run_cli("--write")
+        self.assertEqual(code, 0, out)
         self.assertNotIn("PUBLISH", out)
         self.assertEqual(asked, [])
+        self.assertEqual(self.fm("Documents/Quay map.md").get("publish"), "false")
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_a_map_name_with_equals_goes_on_the_list_whole(self):

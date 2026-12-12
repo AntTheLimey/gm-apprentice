@@ -82,10 +82,15 @@ class MapNewTests(unittest.TestCase):
 
     def test_preview_writes_nothing(self):
         p = self.pic("q.png", png(10, 8))
+        before = self.contents()
         code, out = self.run_main("--of", "Harrow Quay", "--player", str(p))
         self.assertEqual(code, 0)
         self.assertIn("WOULD-CREATE", out)
         self.assertEqual(self.snapshot(), self.listing)
+        self.assertEqual(self.contents(), before)
+
+    def contents(self):
+        return {rel: (self.vault / rel).read_bytes() for rel in self.snapshot()}
 
     def test_write_player_and_gm_twin(self):
         p = self.pic("q.png", png(10, 8))
@@ -312,6 +317,14 @@ class MapNewTests(unittest.TestCase):
                                   "--name", "Caf\u00e9 Map")
         self.assertEqual(code, 2, out)
         self.assertIn("a note called", out)
+
+
+    def test_a_place_the_note_list_does_not_hold_is_refused(self):
+        from unittest import mock
+        p = self.pic("q.png", png(4, 4))
+        with mock.patch.object(map_new, "vault_notes", return_value=[]):
+            code, out = self.run_main("--of", "Mill", "--player", str(p))
+        self.assertEqual(code, 2, out)
 
 
 if __name__ == "__main__":

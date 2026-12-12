@@ -74,8 +74,9 @@ MAP_WORD_RE = re.compile(
 # A picture named as an illustration is never a plate.
 ART_WORD_RE = re.compile(r"(?<![a-z])(?:scene|portrait)s?(?![a-z])", re.I)
 PLAYER_MARK_RE = re.compile(r"(?<![a-z])players?(?![a-z])", re.I)
-GM_MARK_RE = re.compile(r"[\s_\-.]*[(\[]?\b(?:gm|keeper)\b[)\]]?[\s_\-.]*",
-                        re.I)
+GM_MARK_RE = re.compile(
+    r"[\s_\-.]*[(\[]?(?<![a-z0-9])(?:gm|keeper)(?![a-z0-9])[)\]]?[\s_\-.]*",
+    re.I)
 BIG_SIDE = 2000
 WORD_REASONS = ("name", "alt", "heading", "caption")
 NEEDED = 2
