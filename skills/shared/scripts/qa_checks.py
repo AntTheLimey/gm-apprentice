@@ -123,7 +123,7 @@ const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const warnings = [];
 console.warn = (m) => warnings.push(String(m));
 // the publisher's own pictures-folder scan, so two pages sharing a name are told
-const scanned = scanAttachments({ vaultPath: input.vault, attachmentsDir: '_attachments', excludeDirs: [] },
+const scanned = scanAttachments({ vaultPath: input.vault, attachmentsDir: input.attachments, excludeDirs: [] },
   undefined, MAP_PAGE);
 const clashed = CLASHED.get(scanned) || new Set();
 const table = Object.assign(Object.create(null), scanned);
@@ -153,6 +153,15 @@ _CLASH_PAGE_RE = re.compile(
 _CLASH_SCAN_RE = re.compile(r'^scanner: two map pages are named "(.+)", so')
 
 
+def _attachments_folder(vault: Path) -> str:
+    """The vault's pictures folder, as the publisher reads it."""
+    try:
+        got = vaultlib.settings(vault).get("vault.attachments")
+    except vaultlib.SettingsUnavailable:
+        got = None
+    return got if isinstance(got, str) and got.strip() else "_attachments"
+
+
 def _map_page_problems(vault: Path, maps: list[Any]
                        ) -> tuple[list[tuple[str, str]], str | None]:
     """((kind, text) for each broken or clashing map page, why the check
@@ -171,7 +180,8 @@ def _map_page_problems(vault: Path, maps: list[Any]
     try:
         done = subprocess.run(
             [node, "-e", _MAP_PAGES_JS, "--", str(tool.parent.parent / "lib")],
-            input=json.dumps({"vault": str(vault), "notes": notes}, default=str),
+            input=json.dumps({"vault": str(vault), "notes": notes,
+                              "attachments": _attachments_folder(vault)}, default=str),
             capture_output=True, text=True, encoding="utf-8", timeout=60,
             check=False)
         if done.returncode != 0:
@@ -231,7 +241,7 @@ def check_maps(vault: Path) -> list[str]:
             m.fm.get("keeper_overlay"))
         has_pv = not vaultlib.effectively_empty(m.fm.get("player_version"))
         partner = opens(m.fm.get("player_version")) if has_pv else []
-        partner = [p for p in partner if p.rel in byrel]
+        partner = [p for p in partner if p.rel in byrel and p.rel != m.rel]
         if has_pv and len(partner) != 1:
             rows.append(f"WARNING\t{m.rel}\tplayer-version-unresolved: "
                         f"player_version {m.fm.get('player_version')!r} "

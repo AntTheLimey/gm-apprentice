@@ -141,6 +141,10 @@ class QaMapsTests(Base):
             "Quay map (GM)", 'player_version: "[[Nowhere]]"\n'))
         codes, rows = self.codes()
         self.assertEqual(sorted(codes), ["map-of-blank", "player-version-unresolved"])
+        self.put("Documents/Quay map (GM).md", mapnote(
+            "Quay map (GM)", 'player_version: "[[Quay map (GM)]]"\n'))
+        codes, rows = self.codes()
+        self.assertEqual(sorted(codes), ["map-of-blank", "player-version-unresolved"])
 
     def test_likely_partner_skips_keeper_maps_and_asks_when_several(self):
         self.put("Documents/Quay map (GM).md", mapnote(
@@ -224,6 +228,18 @@ class QaMapPagesTests(Base):
         self.put("_attachments/b/plan.html", "<html>b</html>")
         self.page_map("Star", "plan.html")
         codes, rows = self.codes()
+        self.assertEqual(codes, ["map-page-clash"])
+
+    @unittest.skipUnless(shutil.which("node") and qa_checks.vaultlib.PUBLISH_TOOL
+                         and qa_checks.vaultlib.PUBLISH_TOOL.is_file(),
+                         "needs node and the tool")
+    def test_pages_are_read_from_the_vaults_own_pictures_folder(self):
+        from unittest import mock
+        self.put("Media/a/plan.html", "<html>a</html>")
+        self.put("Media/b/plan.html", "<html>b</html>")
+        self.page_map("Star", "plan.html")
+        with mock.patch.object(qa_checks, "_attachments_folder", return_value="Media"):
+            codes, rows = self.codes()
         self.assertEqual(codes, ["map-page-clash"])
 
     def test_plate_finder_is_asked_without_the_site(self):
