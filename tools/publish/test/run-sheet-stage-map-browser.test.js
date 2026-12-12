@@ -367,6 +367,32 @@ describe('the Map', { skip: browserSkip() }, () => {
     });
   });
 
+  it('a page with no panel is watched only while the frame holds it: another map stops the wait', async () => {
+    const run = await start({ extra: { 'Documents/Bare Map.md': 'name: Bare Map\nmap_of: "[[Campaign Overview]]"\nportrait: bare-map.html\n' } });
+    fs.writeFileSync(path.join(run.vault, '_attachments', 'bare-map.html'), '<!doctype html><body>No panel here</body>');
+    await withPage({ width: 1449, height: 900 }, async (page) => {
+      await openRunSheet(page, run);
+      await page.waitFor('!!document.querySelector("#mMap")');
+      const pickMap = async (note) => {
+        await tap(page, '#mMap');
+        await page.waitFor('!!document.querySelector("#mapPick") && !document.querySelector("#mapPick").hidden');
+        await tap(page, `#mapPick [data-mappick=${JSON.stringify(note)}]`);
+      };
+      await pickMap('Documents/Bare Map.md');
+      await page.waitFor('(() => { const d = document.querySelector("#mapFrame").contentDocument; return !!d && !!d.body && /No panel/.test(d.body.textContent); })()');
+      // count the wait's looks for the panel on this page's document
+      await page.evaluate(`(() => { const d = document.querySelector("#mapFrame").contentDocument; const qs = d.querySelector.bind(d); window.__polls = 0;
+        d.querySelector = (s) => { if (s === '#panel') window.__polls += 1; return qs(s); }; return true; })()`);
+      await page.waitFor('window.__polls >= 1');
+      await pickMap('Documents/Star Map.md');
+      await page.waitFor('(() => { const f = document.querySelector("#mapFrame"); return !!f.contentWindow && !!f.contentWindow.__map; })()');
+      await new Promise((r) => setTimeout(r, 700));
+      const settled = await page.evaluate('window.__polls');
+      await new Promise((r) => setTimeout(r, 1600));
+      assert.strictEqual(await page.evaluate('window.__polls'), settled, 'the old page is still being watched');
+    });
+  });
+
   it('no campaign map note: no Map button', async () => {
     const run = await start(false);
     await withPage({ width: 1449, height: 900 }, async (page) => {
