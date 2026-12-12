@@ -253,7 +253,7 @@ gm-apprentice-publish settings add player_site.menu_extra label=Tables link=tabl
 Take one out by its label:
 
 ```text
-gm-apprentice-publish settings remove player_site.menu_extra Gazetteer --vault <vault>
+gm-apprentice-publish settings remove player_site.menu_extra Tables --vault <vault>
 ```
 
 ## What gets published
