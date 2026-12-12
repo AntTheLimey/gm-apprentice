@@ -281,7 +281,14 @@
     };
     const watch = () => {
       const panel = d.querySelector('#panel');
-      if (!panel) { setTimeout(watch, 500); return; }
+      if (!panel) {
+        // a page with no panel (yet): try again while it is still the frame's page; one navigated away from stops
+        const frame = view && view.querySelector('#mapFrame');
+        let current = false;
+        try { current = Boolean(frame) && frame.contentDocument === d; } catch (e) { current = false; }
+        if (current) setTimeout(watch, 500);
+        return;
+      }
       new w.MutationObserver(look).observe(panel, { childList: true, subtree: true, characterData: true });
       look();
     };
