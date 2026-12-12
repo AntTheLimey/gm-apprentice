@@ -280,6 +280,27 @@ describe('manifest apply', () => {
     } finally { fs.rmSync(vault, { recursive: true, force: true }); }
   });
 
+  it('the command: apply --vault with no --config ignores a config in the working folder; a typed missing one errors', () => {
+    const { spawnSync } = require('child_process');
+    const vault = copyVault('auto-exclude');
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'manifest-cwd-'));
+    try {
+      // another site's config, unreadable: loading it would stop the command
+      fs.writeFileSync(path.join(cwd, 'vault.config.json'), '{ not json');
+      const bin = path.join(__dirname, '..', 'bin', 'gm-publish.js');
+      const apply = (...extra) => spawnSync(process.execPath, [bin, 'manifest', 'apply', '--vault', vault,
+        '--publish', 'Sessions/Played Session.md', ...extra], { cwd, encoding: 'utf8' });
+      const ok = apply();
+      assert.strictEqual(ok.status, 0, ok.stderr + ok.stdout);
+      const list = readListText(fs.readFileSync(path.join(vault, '_meta', 'publish-list.yaml'), 'utf8'));
+      assert.deepStrictEqual(list.publishing, ['Sessions/Played Session.md']);
+      assert.notStrictEqual(apply('--config', path.join(cwd, 'no-such', 'vault.config.json')).status, 0);
+    } finally {
+      fs.rmSync(vault, { recursive: true, force: true });
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('apply --prune with no list and nothing to change writes no list', async () => {
     const vault = copyVault('auto-exclude');
     try {
