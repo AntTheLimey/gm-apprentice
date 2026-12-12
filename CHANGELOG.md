@@ -20,6 +20,7 @@ Publish tool 1.72.1.
 
 ### Fixed
 
+- A map that is an SVG with no width or height (only a `viewBox`) opens full screen at window size instead of an empty overlay, with the GM layer lined up over it (#1062).
 - A build with a GM site no longer warns that the GM site has no page for one of the player site's own pages (#1061).
 - A flaky fight test waits for its target before a real click (#1059).
 - A D&D character page's Long rest and Undo are now tested by real clicks on a built page (#1007).
