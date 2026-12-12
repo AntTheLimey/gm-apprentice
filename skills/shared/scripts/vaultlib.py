@@ -1177,10 +1177,35 @@ class _ListFence(str):
 
 
 _LIST_FENCE_RE = re.compile(r"^( *)(`{3,}|~{3,})(.*)$")
+_LIST_MARKER_RE = re.compile(r"^( *)(?:[-*+]|\d{1,9}[.)])(?: {1,4}(?=\S)|\s*$)")
 
 
-def fence_step(line: str, fence_delim: str | None,
-               flat: bool = False) -> tuple[str | None, bool]:
+class ListState:
+    """The list items open at the line a walk has reached, for `fence_step`:
+    one content column per open item, outermost first. A walk makes one and
+    passes it to every step. Without it a step cannot tell whether a fence
+    indented one to three spaces sits in a list item, and reads it as one."""
+
+    def __init__(self) -> None:
+        self.cols: list[int] = []
+
+    def see(self, line: str) -> bool:
+        """Take the next line outside a fence; whether it sits inside an
+        open item (indented to the item's content column or past it)."""
+        if not line.strip():
+            return bool(self.cols)
+        indent = len(line) - len(line.lstrip(" "))
+        while self.cols and indent < self.cols[-1]:
+            self.cols.pop()
+        inside = bool(self.cols)
+        m = _LIST_MARKER_RE.match(line)
+        if m:
+            self.cols.append(m.end())
+        return inside
+
+
+def fence_step(line: str, fence_delim: str | None, flat: bool = False,
+               items: ListState | None = None) -> tuple[str | None, bool]:
     """One step of the code-fence walk. Given a line and the delimiter of
     the fence currently open (None outside one), return (new delimiter,
     whether this line opens or closes a fence). A closing fence must use the
@@ -1189,13 +1214,17 @@ def fence_step(line: str, fence_delim: str | None,
     A line inside a fence is code whenever the returned delimiter is not None
     or the flag is set.
 
-    A fence opened at an indent of one or more spaces is read as the
-    content of a list item whose indent is the opener's, as the publish
-    tool's parser (markdown-it, `lib/fences.js`) reads it: its closer may
-    sit up to three spaces past the item, and the item's end, a line
-    indented less than the item, ends the fence with no closer. A blank
-    line does not end it. An opener at column zero is a top-level fence
-    and runs to its closer or the end of the note.
+    A fence opened inside a list item is read as the publish tool's parser
+    (markdown-it, `lib/fences.js`) reads it: its closer may sit up to three
+    spaces past the item, and the item's end, a line indented less than the
+    item, ends the fence with no closer. A blank line does not end it. A
+    top-level fence, at column zero or indented up to three spaces, runs to
+    its closer or the end of the note; four spaces with no list item is
+    code, not a fence.
+
+    `items` is the walk's `ListState`, which says whether an opener is in
+    a list item. A step without one reads every indented opener as in an
+    item.
 
     `flat=True` reads no list items: a fence indents at most three spaces
     and only its closer ends it. The thread readers use it, as the publish
@@ -1203,10 +1232,13 @@ def fence_step(line: str, fence_delim: str | None,
     belongs to the thread (#631)."""
     if flat:
         return _flat_step(line, fence_delim)
+    inside = True
     if fence_delim is not None:
         item = getattr(fence_delim, "item", 0)
         if item and line.strip() and len(line) - len(line.lstrip(" ")) < min(item, 3):
             fence_delim = None
+    if fence_delim is None and items is not None:
+        inside = items.see(line)
     m = _LIST_FENCE_RE.match(line)
     indent = len(m.group(1)) if m else 0
     if not m:
@@ -1216,6 +1248,8 @@ def fence_step(line: str, fence_delim: str | None,
         if delim[0] != "`" or "`" not in info:
             if not indent:
                 return delim, True
+            if not inside:
+                return (delim, True) if indent <= 3 else (None, False)
             opened = _ListFence(delim)
             opened.item = indent
             return opened, True
@@ -1252,9 +1286,10 @@ def _paused_end_line(lines: list[str], first: int) -> int | None:
     """Index of the `<!-- /paused -->` line outside code fences between
     `first` and the next `## ` heading, or None."""
     fence: str | None = None
+    items = ListState()
     for j in range(first, len(lines)):
         bare = lines[j].rstrip("\r\n")
-        fence, is_fence = fence_step(bare, fence)
+        fence, is_fence = fence_step(bare, fence, items=items)
         if is_fence or fence is not None:
             continue
         if PAUSED_END_RE.match(bare):
@@ -1274,11 +1309,12 @@ def paused_span(lines: list[str]) -> tuple[int, int] | None:
     after its last non-blank line before the next `## ` heading, gm-only
     or spoiler marker, or the end."""
     fence: str | None = None
+    items = ListState()
     start: int | None = None
     last = 0
     for i, line in enumerate(lines):
         bare = line.rstrip("\r\n")
-        fence, is_fence = fence_step(bare, fence)
+        fence, is_fence = fence_step(bare, fence, items=items)
         if is_fence or fence is not None:
             if start is not None:
                 last = i + 1
@@ -1328,9 +1364,10 @@ def line_headings(lines: list[str]) -> list[tuple[int, int, str]]:
     `lines`, which the caller split on "\n" only (so a CRLF note keeps its
     "\r" and U+2028 is not a line break)."""
     fence_delim: str | None = None
+    items = ListState()
     heads: list[tuple[int, int, str]] = []
     for i, line in enumerate(lines):
-        fence_delim, is_fence_line = fence_step(line, fence_delim)
+        fence_delim, is_fence_line = fence_step(line, fence_delim, items=items)
         if is_fence_line or fence_delim is not None:
             continue
         m = SECTION_HEADING_RE.match(line)
@@ -1741,8 +1778,9 @@ def _notes_h1(lines: list[str]) -> str:
     backtick in a backtick opener's info is no fence, as the run sheet's
     parser reads it (#999)."""
     fence: str | None = None
+    items = ListState()
     for line in lines:
-        fence, edge = fence_step(line, fence)
+        fence, edge = fence_step(line, fence, items=items)
         if fence is not None or edge:
             continue
         m = _NOTES_H1_RE.match(line)
@@ -3644,13 +3682,14 @@ def build_lines(text: str, exclude_sections: Iterable[str] = (), *,
                                     excludes))
     states: list[BuildLine] = []
     fence_delim: str | None = None
+    items = ListState()
     for i, (written, kept) in enumerate(zip(body, cut)):
         lineno = start + i + 1
         if kept is None:
             states.append(BuildLine(lineno, written, "", True, None, False,
                                     None))
             continue
-        fence_delim, is_fence_line = fence_step(kept, fence_delim)
+        fence_delim, is_fence_line = fence_step(kept, fence_delim, items=items)
         in_code = fence_delim is not None or is_fence_line
         hm = None if in_code else HEADING_RE.match(kept)
         states.append(BuildLine(

@@ -52,7 +52,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent
                        / "skills" / "shared" / "scripts"))
-from vaultlib import fence_step  # noqa: E402
+from vaultlib import ListState, fence_step  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 SYSTEMS_REL = Path("skills/ttrpg-expert/systems")
@@ -274,9 +274,10 @@ def _tables(lines: list[str]) -> list[tuple[int, list[str], list[list[str]]]]:
     """
     found = []
     fence: str | None = None
+    items = ListState()
     i = 0
     while i < len(lines):
-        fence, edge = fence_step(lines[i], fence)
+        fence, edge = fence_step(lines[i], fence, items=items)
         if edge:
             i += 1
             continue

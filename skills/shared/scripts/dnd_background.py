@@ -38,7 +38,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dnd_note import PLACEHOLDER  # noqa: E402
-from vaultlib import fence_step, frontmatter_span, get_key, opens_a_block, set_key, yaml_scalar  # noqa: E402
+from vaultlib import ListState, fence_step, frontmatter_span, get_key, opens_a_block, set_key, yaml_scalar  # noqa: E402
 
 PARTS = ("backstory", "appearance", "facts", "traits", "ideals", "bonds", "flaws")
 FACTS = ("Age", "Height", "Weight", "Eyes", "Hair", "Skin", "Faith")
@@ -189,13 +189,14 @@ def _subsections(lines: list[str]) -> dict[str, tuple[int, int]]:
     heads: list[tuple[int, int, str]] = []
     in_fm = bool(lines) and lines[0].lstrip("\ufeff").strip() == "---"
     fence: str | None = None
+    items = ListState()
     for i, raw in enumerate(lines):
         s = raw.strip()
         if in_fm:
             if i > 0 and s == "---":
                 in_fm = False
             continue
-        fence, is_fence_line = fence_step(raw, fence)
+        fence, is_fence_line = fence_step(raw, fence, items=items)
         if is_fence_line or fence is not None:
             continue
         m = TITLE.match(s)
@@ -214,8 +215,9 @@ def _subsections(lines: list[str]) -> dict[str, tuple[int, int]]:
 def _facts_line(lines: list[str], start: int, end: int) -> int:
     """Index of the facts line within lines[start:end], -1 when there is none."""
     fence: str | None = None
+    items = ListState()
     for i in range(start, end):
-        fence, is_fence_line = fence_step(lines[i], fence)
+        fence, is_fence_line = fence_step(lines[i], fence, items=items)
         if not is_fence_line and fence is None and FACTS_LINE.match(lines[i].strip()):
             return i
     return -1
@@ -243,8 +245,9 @@ def note_parts(text: str) -> dict[str, Span | None]:
     if "personality" in subs:
         head, end = subs["personality"]
         fence: str | None = None
+        items = ListState()
         for i in range(head + 1, end):
-            fence, is_fence_line = fence_step(lines[i], fence)
+            fence, is_fence_line = fence_step(lines[i], fence, items=items)
             m = BULLET.match(lines[i].rstrip("\r\n")) if not is_fence_line and fence is None else None
             if m and parts[m.group(1).lower()] is None:
                 parts[m.group(1).lower()] = Span(i, i + 1, m.group(2))
