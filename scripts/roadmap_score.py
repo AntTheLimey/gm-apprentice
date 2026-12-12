@@ -38,6 +38,7 @@ def main() -> int:
     for item, s in wrong:
         print(f"{item.get('title', '?')}: {item.get('score')} -> {s}")
     if check:
+        print(f"{len(wrong)} score(s) to set; {len(items)} items")
         return 1 if wrong else 0
     if wrong:
         project_id = gh("project", "view", PROJECT, "--owner", OWNER, "--format", "json")["id"]
@@ -46,7 +47,7 @@ def main() -> int:
         for item, s in wrong:
             gh("project", "item-edit", "--id", item["id"], "--project-id", project_id,
                "--field-id", field_id, "--number", str(s))
-    print(f"{len(wrong)} score(s) {'to set' if check else 'set'}; {len(items)} items")
+    print(f"{len(wrong)} score(s) set; {len(items)} items")
     return 0
 
 
