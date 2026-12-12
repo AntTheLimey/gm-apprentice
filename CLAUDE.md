@@ -85,19 +85,21 @@ licensed reference files — see copyright rules above).
 
 ## Roadmap workflow
 
-**Before planning new work**, read `ROADMAP.md` to check current priorities
-and see if the work is already listed.
+The roadmap is the GitHub project **The Apprentice**
+(<https://github.com/users/AntTheLimey/projects/2>); `ROADMAP.md` holds only its
+scoring rules. **Before planning new work**, check the project's Roadmap view
+(Pin, then Score) and the open issues.
 
-**If work isn't listed but should be**, add it using the formula:
+**If work isn't listed but should be**, dupe-search, then file it as an issue
+(label `idea` when no bug is behind it), set Impact, Urgency, Effort and Stage
+on its project item, and run `python3 scripts/roadmap_score.py`:
 
 ```text
 Score = (Impact × 2 + Urgency) / Effort
 ```
 
-Keep the list sorted by score (highest first).
-
-**When completing work**, strike through the item with `~~` on both sides
-and move it to the "Completed" section with a PR number or commit SHA.
+**An item is done when its main thing ships**; a leftover becomes its own
+issue. Closing the issue (a PR's closing keyword) marks the item Done.
 
 ## Commit conventions
 
