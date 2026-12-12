@@ -109,10 +109,21 @@ describe('a D&D live sheet\'s Long rest, pressed in a browser', { skip: browserS
       // Undo: rest again, then take it back, and the figures from before the rest return, saved too
       await press(sel('hp'));
       await enter(7, 'damage');
+      // spend a slot, a Hit Die and 3 points of Lay on Hands again, so an Undo that restores only the hit points fails
+      await tab('spells');
+      await press(`#tab-spells ${sel('slot:1st')} .dnd5e-mark:not(.is-spent)`);
+      await tab('sheet');
+      await tab('combat');
+      await press(`#tab-combat ${sel('hd:hit dice')} .dnd5e-mark:not(.is-spent)`);
+      await tab('sheet');
+      await press(`#tab-sheet ${sel('class:lay on hands')}`);
+      await enter(3, 'spend');
       const before = await figures();
+      assert.deepEqual({ hp: before.hp, hd: before.hd, slot1: before.slot1, loh: before.loh }, { hp: 37, hd: 4, slot1: 3, loh: 22 }, 'the figures before the second rest are spent');
       await press('[data-act="open"][data-arg="long"]');
       await press('[data-act="longrest"]');
-      assert.equal((await figures()).hp, 44);
+      const rested2 = await figures();
+      assert.deepEqual({ hp: rested2.hp, hd: rested2.hd, slot1: rested2.slot1, loh: rested2.loh }, { hp: 44, hd: 5, slot1: 4, loh: 25 });
       await press('[data-act="undo"]');
       assert.deepEqual(await figures(), before);
       assert.match(await text('.dnd5e-said'), /Undone/);

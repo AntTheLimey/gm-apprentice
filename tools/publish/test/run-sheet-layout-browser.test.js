@@ -213,6 +213,8 @@ describe('real-input page helpers', { skip: browserSkip() }, () => {
       const r = await page.click('#b');
       assert.strictEqual(r.hit, true);
       assert.deepStrictEqual(await page.evaluate('window.hits.cover'), 0);
+      // the button itself heard the whole press, not just a hit test that passed
+      assert.deepStrictEqual((await page.evaluate('window.log')).map((e) => e.t), ['mousedown', 'mouseup', 'click'], 'the button got the press, the release and the click');
     });
   });
 });
