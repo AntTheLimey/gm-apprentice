@@ -58,12 +58,12 @@ decision rather than pure score.
 | Item | Impact | Urgency | Effort | Score | Status | Notes |
 |------|:------:|:-------:|:------:|:-----:|--------|-------|
 | 📌 1. Reference data read by code: creatures and the D&D rules (#785, #1060) | 3 | 3 | L (3) | 3.0 | Next (pinned) | Owner's next work: one data file per system, read by code; #1060's thin D&D rules done inside it. [details](#reference-data-read-by-code) |
+| Wrap-up: notes filled from templates by the tool (left from fewer turns) | 3 | 2 | M (2) | 4.0 | Idea | About 20 of a wrap-up's 35 calls gather context; a tool filling notes from templates could cut them. [details](#fewer-turns-in-prep-and-wrap-up) |
 | Run sheet: a co-pilot chat panel that can read and write the vault (#992) | 3 | 2 | XL (4) | 2.0 | Next | Raised in the Stage design. The run sheet and maps it waited on shipped. |
 | Session prep: a step that weaves threads into scenes (#1009) | 5 | 3 | L (3) | 4.3 | Next | A session-prep skill change, so it needs an A/B proof. [details](#weave-threads-into-scenes) |
-| 📌 2. Fewer turns in prep and wrap-up: measure, then batch writes or fewer reads | 4 | 2 | L (3) | 3.3 | Next (pinned) | Plan in one call and batched wrap-up writes shipped (1.12.11, 1.12.12); left: wrap-up's other turns. [details](#fewer-turns-in-prep-and-wrap-up) |
-| 📌 3. Install in the desktop apps and ChatGPT desktop (Phase 2) | 3 | 5 | M (2) | 5.5 | Next (pinned) | Waits for fewer turns (Ant, 2026-11-08); also one `npx skills` rerun under sandbox home limits. [details](#install-anywhere) |
-| 📌 4. Image generation: the agent's own image tool if it has one, else a GM-configured provider (Google Gemini first) | 5 | 3 | XL (4) | 3.3 | Next (pinned) | Steps 1 to 3 shipped (1.12.6, 1.12.7, 1.12.10). Left: step 4, an OpenAI-shaped API; later #651, #652. [details](#image-generation) |
-| 📌 Forged in the Dark character sheet: parity with GURPS, CoC and D&D | 4 | 3 | XL (4) | 2.8 | Pinned, after 1-4 | His next primary system: Blades follows Canticle. The page is a static sheet; bring it to parity. [details](#forged-in-the-dark-sheet) |
+| 📌 2. Install in the desktop apps and ChatGPT desktop (Phase 2) | 3 | 5 | M (2) | 5.5 | Next (pinned) | Fewer turns, which it waited on, is done; also one `npx skills` rerun under sandbox home limits. [details](#install-anywhere) |
+| 📌 3. Image generation: the agent's own image tool if it has one, else a GM-configured provider (Google Gemini first) | 5 | 3 | XL (4) | 3.3 | Next (pinned) | Steps 1 to 3 shipped (1.12.6, 1.12.7, 1.12.10). Left: step 4, an OpenAI-shaped API; later #651, #652. [details](#image-generation) |
+| 📌 Forged in the Dark character sheet: parity with GURPS, CoC and D&D | 4 | 3 | XL (4) | 2.8 | Pinned, after 1-3 | His next primary system: Blades follows Canticle. The page is a static sheet; bring it to parity. [details](#forged-in-the-dark-sheet) |
 | Validation loops for entity creation | 3 | 2 | S (1) | 8.0 | In progress | Check shipped in 1.8.4 and wired into three skills; left: a before/after benchmark of entity quality. [details](#validation-loops-for-entity-creation) |
 | "Why" reasoning on rigid skill directives | 3 | 2 | S (1) | 8.0 | Idea | Give key bare directives their reason, so models comply; benchmark before and after. [details](#why-reasoning-on-rigid-skill-directives) |
 | Document/enforce global session numbering scheme | 3 | 2 | S (1) | 8.0 | Idea | Say whether `session_number` is global or per chapter; campaign-qa already assumes global. [details](#session-numbering-scheme) |
@@ -339,6 +339,7 @@ Make first-run publish-site smooth for imminent non-technical testers. Spec: `do
 
 ## Completed
 
+- ~~Fewer turns in prep and wrap-up: measure, then batch writes or fewer reads~~ — the Plan in one call (1.12.11: turns 15.8 to 11.7, net of overhead -43%, judges 12-6) and wrap-up writes in one batch (1.12.12: calls 52.7 to 35.3, net -40%, judges 6-0); the wrap-up opening bundle was parked for worse quality (branch `wrapup-bundle`); closed 2026-12-12 ([details](#fewer-turns-in-prep-and-wrap-up))
 - ~~Install with `npx skills` (Phase 1 of install anywhere)~~ — skills install with `npx skills add AntTheLimey/gm-apprentice` and as a Codex plugin (1.12.0), tested end to end in Codex and Cursor on all five GM tasks (1.12.1)
 - ~~GM site: inherits `player_site.own_pages` but not the after_build steps that write them (#1061)~~ — the GM site keeps its own own_pages and drops a menu link to a player own page it lacks (1.14.1)
 - ~~Flaky: the GURPS typed-roll subtest in the run sheet fight browser test (#1059)~~ — a real click waits until its element is topmost at the point (1.14.1)
