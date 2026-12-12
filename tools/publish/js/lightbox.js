@@ -21,7 +21,18 @@
   }
   function resetView() { view = { s: 1, x: 0, y: 0 }; mapBox.style.transform = ''; }
 
+  // A picture with no size of its own (an SVG with only a viewBox) would collapse to nothing in the flex box: it is given
+  // the window to fit into instead.
+  mapBox.classList.remove('lightbox-unsized');
+  img.addEventListener('load', function() {
+    // Judged by the box it was given, since a browser may invent a natural size for it.
+    if (!img.getAttribute('src') || !overlay.classList.contains('open')) return;
+    var r = img.getBoundingClientRect();
+    mapBox.classList.toggle('lightbox-unsized', !r.width || !r.height);
+  });
+
   function open(src, alt) {
+    mapBox.classList.remove('lightbox-unsized');
     img.src = src;
     img.alt = alt || '';
     overlay.classList.add('open');
