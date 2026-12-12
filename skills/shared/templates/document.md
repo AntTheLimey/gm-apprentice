@@ -15,6 +15,8 @@ condition: ""         # pristine, water-stained, torn, partly burned…
 current_holder: ""    # "[[Who has it now]]"
 portrait: ""          # a scan or prop image, if you have one
 player_version: ""    # on a GM map, "[[the map players see]]"
+map_of: ""           # on a map: "[[the place it shows]]", or the Campaign Overview for a world map
+keeper_overlay: false # on a GM map: true when its picture is a see-through layer over the player map
 relationships: []
 ---
 

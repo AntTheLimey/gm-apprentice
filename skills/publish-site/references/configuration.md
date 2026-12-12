@@ -102,12 +102,12 @@ the site.
 ### Extra menu entries
 
 ```bash
-gma publish settings add player_site.menu_extra label=Gazetteer link=gazetteer/index.html group=World --config <dir>/vault.config.json
+gma publish settings add player_site.menu_extra label=Tables link=tables/index.html group=World --config <dir>/vault.config.json
 ```
 
 One entry a call. `link` is a note's name, a page on the site or a web
 address; a link to a note with no page is left out of the menu, with a
-build warning. `settings remove player_site.menu_extra Gazetteer`
+build warning. `settings remove player_site.menu_extra Tables`
 takes one out by its label.
 
 ### A page of your own under the site's menu

@@ -10,7 +10,7 @@
 // disguised person, anything leaves with × (a corner badge on hover); + Add anyone or anything… at the foot, a floating
 // list: tonight's cast and PCs at once, the vault's hits after, then "+ <typed>", someone new); Points to land
 // (#dPoints); the picture behind (#dBehind: the scene's own pictures first, "Find another picture…" over the whole
-// vault, the current one outlined, Back to the place); Threads here (#dThreads); the prep text, all open (#dPrep: the
+// vault, the current one outlined, Back to the place); Maps (#dMaps, stage-maps.js); Threads here (#dThreads); the prep text, all open (#dPrep: the
 // place's own, then the beat's When, Who, If they…, ...); Treasure (#dTreasure, read-only); GM notes (#dGm, a closed
 // fold); Notes (n) (#dNotes, a closed fold of tonight's notes under this scene, each with ✕, two clicks). The players'
 // preview is not here: the Stage panel above draws the scene as it will go up.
@@ -408,6 +408,8 @@
   const pointsHtml = (v) => (window.StagePoints && typeof window.StagePoints.blockHtml === 'function' ? window.StagePoints.blockHtml(v) : pointsBlock(v));
   // Threads here: stage-threads.js's (Task 8) once it is there; until then an empty mount
   const threadsHtml = (v) => (window.StageThreads && typeof window.StageThreads.hereHtml === 'function' ? window.StageThreads.hereHtml(v) : '<div class="dthreads" id="dThreads" hidden></div>');
+  // Maps (maps, 1.14.0): stage-maps.js's group for the scene's place, none until it is there
+  const mapsHtml = (v) => (window.StageMaps && typeof window.StageMaps.blockHtml === 'function' ? window.StageMaps.blockHtml(v) : '');
   // Treasure (2.2): a plain read-only list, the scene's own Treasure block, then each foe's hoard under its name
   function treasureBlock(v) {
     const own = (v.m && v.m.treasure) || [];
@@ -478,7 +480,7 @@
       const v = view(key);
       const current = v.pictureOff ? null : v.backdrop || v.place || null;
       // Who's here and Points to land straight under the header (C1); the Stage panel above is the players' preview
-      h = header(v) + whosHere(v) + pointsHtml(v) + behindRow(v, current) + threadsHtml(v) + prepText(v)
+      h = header(v) + whosHere(v) + pointsHtml(v) + behindRow(v, current) + mapsHtml(v) + threadsHtml(v) + prepText(v)
         + treasureBlock(v) + gmNotesBlock(v) + notesBlock(v);
     }
     if (el.dataset.drawn === h) return;

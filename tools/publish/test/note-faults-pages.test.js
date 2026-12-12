@@ -593,7 +593,8 @@ describe('a labelled link never prints its target, whatever prints the field', (
       else if (list) lines.push(`${field}:\n  - "${link}"`);
       else lines.push(`${field}: "${link}"`);
       files[`${folder}/Case${n}.md`] = `---\n${lines.join('\n')}\n---\n\nOpen body.\n`;
-      wanted.push({ name, label, what: `${type}.${field}`, printsLabel: field !== 'relationships' });
+      // A place's parent with no page is walked through and never named (maps 1.14.0), label and all, like a relationship.
+      wanted.push({ name, label, what: `${type}.${field}`, printsLabel: field !== 'relationships' && !(type === 'location' && field === 'parent_location') });
     });
     const { configPath, root } = site(files);
     fromBuild(configPath);

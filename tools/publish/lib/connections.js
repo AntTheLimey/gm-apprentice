@@ -28,6 +28,9 @@ const TAB_OF_TYPE = {
 };
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const typeOf = (page) => String(((page && page.frontmatter) || {}).type || '');
+// The campaign Overview is listed by the campaign's name (its `campaign:`), as a place's "Part of" names it.
+const campaignOf = (page) => (typeOf(page).trim().toLowerCase() === 'campaign_overview' && typeof page.frontmatter.campaign === 'string'
+  ? page.frontmatter.campaign.trim() : '');
 const isSessionPage = (page) => typeOf(page) === 'session' || WRAP_UP_TYPES.has(typeOf(page));
 const isIndex = (page) => String(page.title).toLowerCase() === 'index';
 
@@ -231,7 +234,7 @@ function eventTies(fm, resolve, { self, typeOf, isIndex }) {
 // has no page is the Keeper's side of the story, so it is left off the page. A tie to a name with no note at all (a red
 // link) is still printed as plain text: nothing hid it. `pageFor(name)`: the output path of the page a name spelled in
 // another letter case, or with underscores, belongs to (build.js foldedPagePath), so such a tie is that page's.
-function buildConnections({ pages, linkMap, backlinks, hubPairs, imageMap, extras, noteExists, pageFor }) {
+function buildConnections({ pages, linkMap, backlinks, hubPairs, imageMap, extras, noteExists, pageFor, isOverviewRef = null }) {
   const byPath = new Map(pages.map((p) => [p.outputPath, p]));
   // What a target names: its page when it has one, else the words to call it by (its
   // label, or its name with underscores read as spaces: wikilink.js linkText).
@@ -333,7 +336,7 @@ function buildConnections({ pages, linkMap, backlinks, hubPairs, imageMap, extra
         items.set(key, {
           tab, group,
           item: other
-            ? { title: other.displayTitle || other.title, outputPath: other.outputPath, kind: kindLabel(typeOf(other)), tone: null, lines: [], own: 0, sessions: shared(page, other), image: imageOf(other) }
+            ? { title: campaignOf(other) || other.displayTitle || other.title, outputPath: other.outputPath, kind: kindLabel(typeOf(other)), tone: null, lines: [], own: 0, sessions: shared(page, other), image: imageOf(other) }
             : { title: printed(noPage.words) || noPage.name.replace(/_/g, ' '), outputPath: null, kind: '', tone: null, lines: [], own: 0, sessions: null, image: null, key: noPage.name },
         });
       }
@@ -373,7 +376,9 @@ function buildConnections({ pages, linkMap, backlinks, hubPairs, imageMap, extra
     // A parent with no page stays in Places, as a name with no link.
     if (typeOf(page) === 'location' && typeof page.frontmatter.parent_location === 'string') {
       const parent = resolve(page.frontmatter.parent_location);
-      if (parent.page !== page && !parent.hidden && (parent.page || parent.name)) open(add(parent.page, parent, 'places', 'Part of'));
+      // An Overview with no page on this site is not a place to name: the home page is the campaign.
+      const noOverview = !parent.page && isOverviewRef && isOverviewRef(page.frontmatter.parent_location);
+      if (parent.page !== page && !parent.hidden && !noOverview && (parent.page || parent.name)) open(add(parent.page, parent, 'places', 'Part of'));
     }
     for (const extra of (extras && extras.get(page)) || []) {
       if (extra.page && extra.page !== page) open(add(extra.page, null, tabOf(extra.page), printed(extra.group)));

@@ -456,8 +456,9 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
     ...(coverPic && coverPic.ok ? { cover: picOf(coverPic.pic) } : {}),
     ...(rem && typeof rem.text === 'string' && rem.text ? { reminder: { text: rem.text } } : {}),
     ...(over && over.ok ? { overlay: { pic: picOf(over.pic, over.unmaskedBy || null), caption: over.caption } } : {}),
-    // the Map over everything (vault.run_sheet.map): only a flag; the page asks /players/map, which serves only their copy
-    ...(map === true && st.mapUp === true ? { map: true } : {}),
+    // an interactive map over everything (Show the players): a flag, and a key that changes with the map (a hash: never its
+    // note or page) so the screen loads the new one; the page asks /players/map, which serves only its player half's page
+    ...(typeof map === 'string' && map && st.mapUp === true ? { map: true, mapKey: map } : {}),
   };
 
   // The running fight's order as the players know it (decision 7): ticked rows only, in the GM's order.

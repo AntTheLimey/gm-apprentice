@@ -36,6 +36,10 @@ The world in broad strokes — era, geography, atmosphere, tone. Not
 exhaustive worldbuilding, just enough to orient someone picking this
 up cold.
 
+## House Rules
+
+{Standing changes to the game's rules for this campaign, one bullet each, as you'd say it at the table.}
+
 ## Key Themes
 
 - Theme 1
@@ -47,6 +51,8 @@ up cold.
 What's happening right now in the story? Where did the last session
 leave things? What's the active tension? This is the section the GM
 reads first when sitting down to prep.
+
+## Open Threads
 
 ## Key Factions
 

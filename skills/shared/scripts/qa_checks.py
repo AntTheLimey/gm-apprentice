@@ -106,6 +106,248 @@ def check_stories(vault: Path) -> list[str]:
 
 
 # --------------------------------------------------------------------------
+# maps
+# --------------------------------------------------------------------------
+
+# Asks the publish tool's own map-page rule (lib/map-pages.js) which pages
+# the maps name that open no file in the vault, and which file name two
+# different pages share. Every name a map writes with a folder is seeded in
+# the table first, so a broken one is told even when no page holds its name.
+_MAP_PAGES_JS = r"""
+const lib = process.argv[1];
+const { withPathNamedPages, pathNamesOf } = require(lib + '/map-pages.js');
+const { scanAttachments, MAP_PAGE, CLASHED } = require(lib + '/scanner.js');
+const { refTarget } = require(lib + '/wikilink.js');
+const { canonicalNfc } = require(lib + '/unicode.js');
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const warnings = [];
+console.warn = (m) => warnings.push(String(m));
+// the publisher's own pictures-folder scan, so two pages sharing a name are told
+const scanned = scanAttachments({ vaultPath: input.vault, attachmentsDir: input.attachments, excludeDirs: [] },
+  undefined, MAP_PAGE);
+const clashed = CLASHED.get(scanned) || new Set();
+const table = Object.assign(Object.create(null), scanned);
+if (clashed.size) CLASHED.set(table, clashed);
+for (const n of input.notes) for (const w of pathNamesOf(n)) {
+  const name = w.split('/').pop();
+  if (!(name in table)) table[name] = { sourcePath: '/nonexistent/map-page', relPath: name };
+}
+const out = withPathNamedPages(table, input.vault, input.notes);
+// a bare page name is looked up in the pictures folder: one that opens nothing there is broken
+for (const n of input.notes) {
+  const fm = n.frontmatter || {};
+  const said = [];
+  for (const p of Array.isArray(fm.portrait) ? fm.portrait : [fm.portrait]) if (typeof p === 'string') said.push(refTarget(p));
+  for (const m of String(n.markdown || '').matchAll(/!?\[\[([^\]|#^]+)/g)) said.push(m[1]);
+  for (const raw of said) {
+    const name = canonicalNfc(String(raw || '').trim());
+    if (!name || name.includes('/') || !MAP_PAGE.test(name) || clashed.has(name) || name in out) continue;
+    warnings.push(`map pages: "${name}" opens no file in the vault`);
+  }
+}
+process.stdout.write(JSON.stringify([...new Set(warnings)]));
+"""
+_BROKEN_PAGE_RE = re.compile(r'^map pages: "(.+)" opens no file in the vault')
+_CLASH_PAGE_RE = re.compile(
+    r'^map pages: "(.+)" is two different files \((.+)\), so no map shows')
+_CLASH_SCAN_RE = re.compile(r'^scanner: two map pages are named "(.+)", so')
+
+
+def _attachments_folder(vault: Path) -> str:
+    """The vault's pictures folder, as the publisher reads it."""
+    try:
+        got = vaultlib.settings(vault).get("vault.attachments")
+    except vaultlib.SettingsUnavailable:
+        got = None
+    return got if isinstance(got, str) and got.strip() else "_attachments"
+
+
+def _map_page_problems(vault: Path, maps: list[Any]
+                       ) -> tuple[list[tuple[str, str]], str | None]:
+    """((kind, text) for each broken or clashing map page, why the check
+    could not run or None), asked of the publish tool; never a guess."""
+    import json
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    tool = vaultlib.PUBLISH_TOOL
+    if not node:
+        return [], "node is not on PATH"
+    if tool is None or not tool.is_file():
+        return [], "the publish tool is not installed"
+    notes = [{"frontmatter": m.fm, "markdown": vaultlib.body_of(m.text)}
+             for m in maps]
+    folder = _attachments_folder(vault)
+    try:
+        done = subprocess.run(
+            [node, "-e", _MAP_PAGES_JS, "--", str(tool.parent.parent / "lib")],
+            input=json.dumps({"vault": str(vault), "notes": notes,
+                              "attachments": folder}, default=str),
+            capture_output=True, text=True, encoding="utf-8", timeout=60,
+            check=False)
+        if done.returncode != 0:
+            said = (done.stderr or "").strip()[:200]
+            return [], (f"the publish tool failed (exit {done.returncode}"
+                        f"{': ' + said if said else ''})")
+        warned = json.loads(done.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return [], "the publish tool could not be asked"
+    found: list[tuple[str, str]] = []
+    for w in warned:
+        if m := _BROKEN_PAGE_RE.match(w):
+            found.append(("broken", m.group(1)))
+        elif m := _CLASH_PAGE_RE.match(w):
+            found.append(("clash", f"{m.group(1)}\t{m.group(2)}"))
+        elif m := _CLASH_SCAN_RE.match(w):
+            found.append(("clash", f"{m.group(1)}\ttwo files in {folder.rstrip('/')}/"))
+    return found, None
+
+
+def check_maps(vault: Path) -> list[str]:
+    """Map problems the GM can fix: plates still inside notes, maps with no
+    place or a place that does not open, GM halves out of step with their
+    player halves, an overlay of another size, broken or clashing pages.
+    One WARNING row per finding; a clean vault has none."""
+    import map_split
+    from map_new import PLACE_TYPES
+    from maplib import (gm_base, is_map, link_for, overlay_on,
+                        resolve_note_link, vault_notes, vault_pictures)
+
+    notes = vault_notes(vault)
+    maps = [n for n in notes if is_map(n)]
+    rows: list[str] = []
+
+    def link_body(value: Any) -> str:
+        text = value if isinstance(value, str) else ""
+        found = vaultlib.LINK_RE.search(text)
+        return (found.group(1) if found else text).strip()
+
+    def opens(value: Any) -> list[Any]:
+        body = link_body(value)
+        return resolve_note_link(body, notes) if body else []
+
+    for plate in map_split.find_plates(vault, published=None):
+        where = next((n for n in notes if n.rel == plate.note_rel), None)
+        at_place = where is not None and entity_type(where.fm) == "location"
+        rows.append(f"WARNING\t{plate.note_rel}\tplate-in-note: "
+                    f"{Path(plate.image_rel).name} looks like a map and sits "
+                    f"inside this note; gma map-split files it as a map "
+                    + ("of this place" if at_place else
+                       "(this note is not a place: set its map_of after)"))
+
+    byrel = {m.rel: m for m in maps}
+    pics: dict[str, list[str]] | None = None   # built once, when an overlay needs it
+    for m in maps:
+        gm_half = gm_base(m) is not None or overlay_on(
+            m.fm.get("keeper_overlay"))
+        has_pv = not vaultlib.effectively_empty(m.fm.get("player_version"))
+        partner = opens(m.fm.get("player_version")) if has_pv else []
+        # a players' map: another map, not itself a GM half
+        partner = [p for p in partner if p.rel in byrel and p.rel != m.rel
+                   and gm_base(p) is None
+                   and not overlay_on(p.fm.get("keeper_overlay"))]
+        if has_pv and len(partner) != 1:
+            opened = ("no players' map" if not partner
+                      else f"{len(partner)} players' maps")
+            rows.append(f"WARNING\t{m.rel}\tplayer-version-unresolved: "
+                        f"player_version {m.fm.get('player_version')!r} "
+                        f"opens {opened}; set it to the one players' map")
+        if vaultlib.effectively_empty(m.fm.get("map_of")):
+            if len(partner) != 1:
+                rows.append(f"WARNING\t{m.rel}\tmap-of-blank: no map_of, so "
+                            f"no place shows this map; set map_of to the "
+                            f"Location (or the Campaign Overview)")
+        else:
+            hit = opens(m.fm.get("map_of"))
+            if len(hit) > 1:
+                places = [h for h in hit if vaultlib.entity_type(h.fm)
+                          in PLACE_TYPES]
+                path = (places[0].rel.removesuffix(".md") if len(places) == 1
+                        else "<the place's folder>/<its name>")
+                rows.append(f"WARNING\t{m.rel}\tmap-of-unresolved: map_of "
+                            f"[[{link_body(m.fm.get('map_of'))}]] is "
+                            f"ambiguous, it opens {len(hit)} notes; write it "
+                            f"as [[{path}]]")
+            elif len(hit) != 1 or vaultlib.entity_type(hit[0].fm) \
+                    not in PLACE_TYPES:
+                why = ("opens no note" if not hit else
+                       "opens a note that is not a Location or the "
+                       "Campaign Overview")
+                rows.append(f"WARNING\t{m.rel}\tmap-of-unresolved: map_of "
+                            f"{m.fm.get('map_of')!r} {why}; set it to a "
+                            f"Location or the Campaign Overview")
+        if len(partner) == 1:
+            other = partner[0]
+            mine, theirs = (opens(m.fm.get("map_of")),
+                            opens(other.fm.get("map_of")))
+            if len(mine) == 1 and len(theirs) == 1 \
+                    and mine[0].rel != theirs[0].rel:
+                rows.append(f"WARNING\t{m.rel}\tpair-place-disagrees: map_of "
+                            f"is {mine[0].rel} but its player map "
+                            f"{other.rel} is of {theirs[0].rel}; make them "
+                            f"the same place")
+        base = gm_base(m)
+        if base is not None and not has_pv:
+            from vaultlib import normalize
+            likely = [o for o in maps if o.rel != m.rel
+                      and gm_base(o) is None
+                      and not overlay_on(o.fm.get("keeper_overlay"))
+                      and (normalize(o.stem) == normalize(base)
+                           or normalize(o.name) == normalize(base))]
+            if len(likely) > 1:
+                rows.append(f"WARNING\t{m.rel}\tgm-no-player-likely-partner: "
+                            f"a GM map with no player_version, and "
+                            f"{len(likely)} maps look like its player map "
+                            f"({', '.join(o.rel for o in likely)}); ask the GM "
+                            f"which, then set player_version to it")
+            elif likely:
+                rows.append(f"WARNING\t{m.rel}\tgm-no-player-likely-partner: "
+                            f"a GM map with no player_version, and "
+                            f"{likely[0].rel} looks like its player map; set "
+                            f"player_version to {link_for(likely[0], notes)}")
+        if gm_half and overlay_on(m.fm.get("keeper_overlay")) \
+                and len(partner) == 1:
+            if pics is None:
+                pics = vault_pictures(vault)
+            sizes = [_portrait_size(vault, x, pics) for x in (m, partner[0])]
+            if None not in sizes and sizes[0] != sizes[1]:
+                w = [f"{s[0]}x{s[1]}" for s in sizes if s]
+                rows.append(f"WARNING\t{m.rel}\toverlay-size-differs: the "
+                            f"overlay is {w[0]} but its player map is "
+                            f"{w[1]}; an overlay must be the same size")
+    problems, unasked = (_map_page_problems(vault, maps) if maps
+                         else ([], None))
+    if unasked:
+        rows.append(f"INFO\t(vault)\tthe map-page checks (broken or "
+                    f"clashing pages) could not run: {unasked}")
+    for kind, text in problems:
+        if kind == "broken":
+            rows.append(f"WARNING\t(vault)\tmap-page-broken: a map names "
+                        f"the page {text} but it opens no file in the vault; "
+                        f"fix the path")
+        else:
+            rows.append(f"WARNING\t(vault)\tmap-page-clash: {text} are "
+                        f"different files with one name; give each map page "
+                        f"its own file name")
+    return rows
+
+
+def _portrait_size(vault: Path, note: Any,
+                   pics: dict[str, list[str]]) -> tuple[int, int] | None:
+    from maplib import picture_target, resolve_picture
+    from map_new import image_size
+    raw = note.fm.get("portrait")
+    if isinstance(raw, list):
+        raw = raw[0] if raw else None
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    target = picture_target(raw)
+    rel = resolve_picture(target, note.rel, pics,
+                          vault) if target else None
+    return image_size(vault / rel) if rel else None
+
+
+# --------------------------------------------------------------------------
 # timeline --order
 # --------------------------------------------------------------------------
 

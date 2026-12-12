@@ -82,8 +82,8 @@ command an entry is added one at a time, each part as `name=value`, and
 taken out by its `label`:
 
 ```text
-gm-apprentice-publish settings add player_site.menu_extra label=Gazetteer link=gazetteer/index.html group=World --vault <vault>
-gm-apprentice-publish settings remove player_site.menu_extra Gazetteer --vault <vault>
+gm-apprentice-publish settings add player_site.menu_extra label=Tables link=tables/index.html group=World --vault <vault>
+gm-apprentice-publish settings remove player_site.menu_extra Tables --vault <vault>
 ```
 
 A list of words, such as the statuses under `vault.statuses`, is read by

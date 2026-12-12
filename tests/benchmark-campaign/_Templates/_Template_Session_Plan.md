@@ -12,23 +12,34 @@ tags: []
      [bracket]. Keep every "##" section heading, and always keep
      "## GM Notes"; leave a section's body empty if you have nothing for
      it ("N/A" is worse than empty). Inside a scene, delete any label you
-     do not need. Only two scene labels are required: **Situation:** and
-     **Starts it:**; the rest are tools, used where they earn their place.
+     do not need. Two scene labels are required: **Situation:** and
+     **Starts it:**. Two more are expected, because the run sheet is
+     built from them: **Place:** on every scene (a link, or plain words
+     when no location note fits) and an **NPCs** block on any scene with
+     people in it. The rest are tools, used where they earn their place.
+     One-line labels (Situation, Place, Starts it, Entities, Handouts)
+     are **X:** or - **X:**. Block labels (NPCs, Where they can go,
+     Points to land, If the players..., Treasure, Complications) are
+     **X** or **X:** at the left margin, never bulleted: the sheet does
+     not read a bulleted block. Never put a parenthesis inside the bold
+     (**NPCs**, not **NPCs (who is here)**). **Place:** is one link,
+     which may be followed by words ([[Location]], the yard), or plain
+     words when no location note fits.
      Write for a Keeper who has forgotten the prep conversation: name the
      document, the person and the reason in the line that uses them.
      Keep Previously On + Active Threads + NPC Quick Reference + World
      State under about 1,000 words combined, so the first scene comes
-     fast. Full guidance: the gm-apprentice plugin's
-     session-prep/references/session-templates.md. -->
+     fast. Full guidance: the gm-apprentice plugin's session-prep
+     skill, SKILL.md, Plan shape. -->
 
 ## Session Intent
 
-[What you want this session to be about, and whose moment it is. One or
-two sentences, in your words.]
+[What's on the table this session and where the pressure is, in a line,
+in your words.]
 
 ## Session Overview
 
-[What this session is about dramatically, in a short synopsis.]
+[The situation going in, in a short synopsis: what's on the table, never what the players will do.]
 
 ## GM Notes
 
@@ -44,7 +55,7 @@ two sentences, in your words.]
 [What follows from last session.]
 
 #### Salvageable Prep
-[Unplayed prep: dropped / recycled / must-happen.]
+[Unplayed prep: dropped / recycled / still on the table.]
 
 #### GM Decisions
 [Resolved decisions with outcomes, one at a time.]
@@ -78,10 +89,11 @@ clocks. Bullets, two lines each.]
 Checklists for improvisation, not prose to read. Every line is a bullet,
 a table row or a one-line label; the only prose is the read-aloud quote.
 
+<!-- scene-skeleton -->
 ### Scene 1: [Title]
-**Type:** investigation | social | combat | chase | transition | horror | downtime | other
 **Situation:** *(required)* One line. What is happening when the scene
 opens — a thing in motion, not a theme.
+**Place:** [[Location]]
 **Starts it:** *(required)* One line. The named NPC or household schedule
 that brings the PCs here in the first sixty seconds, and what they want
 from *this* PC.
@@ -92,20 +104,34 @@ from *this* PC.
 **Points to land**
 - [ ] A fact you must convey however the improv goes.
 **If the players...**
+
 | Do | Then |
 |---|---|
 | A choice the table may make | What the situation does in reply |
 | Nobody engages by [time] | What the NPCs do on their own |
+
+**Treasure**
+- An item the scene holds, one per bullet.
 **Complications**
 - A curveball to drop when the scene sags.
 
 > Read-aloud: 2–4 sentences of objective sensory description addressed to
 > the table. Never names one PC or dictates a feeling.
+<!-- /scene-skeleton -->
 
-<!-- Add Scene 2, Scene 3 ... with the same structure. A routing or hub
-     scene (a menu of where the party is and what is available, not a
-     scene) needs neither required label. Mark it with "(routing)" or
-     "(hub)" in its title, `Scene 0`, or `**Type:** transition`. -->
+<!-- Add Scene 2, Scene 3 ... with the same structure. A hub is any scene
+     holding a **Where they can go** block: a menu of where the party can
+     stand and what leads on, not a scene. It needs no Situation, Starts
+     it, Place or NPCs, and "(hub)" in its title is optional. -->
+
+<!-- hub-skeleton -->
+### Scene 0: [Title] (hub)
+**Where they can go**
+- **[[Location]]:** what is there, who is there ([[NPC]]), what changes when they arrive.
+- **Plain name:** the same, when no location note fits.
+- [what draws them there] — Scene 3
+- [[Scene note]] — a lead to a scene that has its own Place.
+<!-- /hub-skeleton -->
 
 ### [[Scene Note Title]]
 **Purpose:** A scene already written as a scene note: one line on why.
@@ -147,7 +173,7 @@ none, write "No handouts or props."]
 
 ## Spotlight Forecast
 
-[Per-PC role and moment; none left blank.]
+[Per-PC hook on the table: a place, person or thread that pulls on them; none left blank.]
 
 ## Open Questions
 
@@ -156,8 +182,9 @@ a scene's shape, or what the players can discover. Each carries 2–3
 seeds. A player decision belongs in a scene's `Do | Then` table.
 Bookkeeping is never a question: put its default where it applies (a
 placeholder title in frontmatter), with no note that it was defaulted.
-A value an entity or PC sheet doesn't record is the exception: list it
-here for the GM as `- [ ] **Missing:** {value, whose sheet}`, never
+A value an entity or PC sheet doesn't record, that a planned scene turns
+on, is the exception (never a PC's HP, wounds, SAN, Luck or pools: the
+players keep those): list it here for the GM as `- [ ] **Missing:** {value, whose sheet}`, never
 guessed; it needs no guess marker. If a run without the GM had to
 guess, the guess lives here, labelled **(apprentice guess — confirm)**,
 never in settled plan content.
@@ -168,12 +195,3 @@ never in settled plan content.
 
 [Missing entities, stale files, structural issues. Handouts go in
 Handouts & Props.]
-
-## Planned vs Played
-
-[Filled in after the session by session-wrapup. Leave blank during prep.]
-
-| Planned Scene | Status | Notes |
-|---------------|--------|-------|
-| [Scene Title] | Played / Paused / Dropped | Brief note |
-| [Unplanned] [Title] | Played | Origin and note |

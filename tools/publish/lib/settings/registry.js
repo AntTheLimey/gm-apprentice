@@ -149,23 +149,20 @@ const REGISTRY = [
     does: 'Whether each fight row on the run sheet keeps the type-in damage box (`-12`, `9 cut skull`, `f-3`) beside its HP. Off, damage and healing go in the acting panel\'s Damage / healing controls',
     left_out: 'Off',
   },
-  // A map the run sheet can show (its Map mode, and over everything on the players' screen): two HTML files in the vault,
-  // the GM's and the players' (map-file.js). Only `players` is needed; without it there is no Map button.
+  // Retired in 1.14.0: Map mode opens the campaign map note (a map Document whose `map_of` is the Campaign Overview). The
+  // update turns these three into that note and removes them (run-sheet-map-to-note).
   { name: 'vault.run_sheet.map', type: 'map', container: true },
   {
-    name: 'vault.run_sheet.map.players', type: 'text', shape: 'a path in the vault, like `_meta/tooling/star-map/star-map-player.html`', group: 'vault',
-    does: "The players' copy of a map the run sheet can show, an HTML file in the vault. Set, the run sheet has a Map button, and the GM can put this file up on the players' screen. It is the only file the players' screen is ever given",
-    left_out: 'No Map button',
+    name: 'vault.run_sheet.map.players', type: 'any', retired: true, group: 'vault',
+    retiredSays: 'is no longer used: the campaign map is a note now; the update makes it and removes this',
   },
   {
-    name: 'vault.run_sheet.map.gm', type: 'text', shape: 'a path in the vault, like `_meta/tooling/star-map/star-map.html`', group: 'vault',
-    does: "The GM's own copy of that map (it may hold secrets), shown in the run sheet's Map mode. Never sent to the players' screen",
-    left_out: "The players' copy",
+    name: 'vault.run_sheet.map.gm', type: 'any', retired: true, group: 'vault',
+    retiredSays: 'is no longer used: the campaign map is a note now; the update makes it and removes this',
   },
   {
-    name: 'vault.run_sheet.map.label', type: 'text', default: 'Map', group: 'vault',
-    does: "The Map button's name on the run sheet, like `Star Map`",
-    left_out: '`Map`',
+    name: 'vault.run_sheet.map.label', type: 'any', retired: true, group: 'vault',
+    retiredSays: 'is no longer used: the campaign map is a note now; the update makes it and removes this',
   },
   // Retired with the old run sheet page (one run sheet): the Stage has no sections to show one at a time. The update
   // takes it out of a vault that still writes it (run-sheet-one-section-retired).
@@ -365,7 +362,7 @@ const REGISTRY = [
   },
   {
     name: 'player_site.menu_extra', type: 'listOfMaps', fields: { label: { required: true }, link: { required: true }, group: {} }, same: 'label', default: [], group: 'site',
-    does: "Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning",
+    does: "Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning",
     left_out: 'No extra entries',
   },
 
@@ -480,8 +477,8 @@ const REGISTRY = [
     guards: true, legacyKind: 'list', legacyMerge: 'union', group: 'published',
     does: 'Fields in the block at the top of a note (between its `---` lines) that are never shown',
     left_out: '`secrets`, `current_plan`, `plan_progress`, `gm_notes`, `prep_notes`, `reliability`, `voice`',
-    // Entries put in the default after vaults began owning their lists: the update offers each to a list the
-    // vault owns (migrate_site.find_hide_additions), since a list the GM owns replaces the default.
+    // Entries put in the default after vaults began owning their lists. A list the GM owns replaces the
+    // default, so an entry added later reaches that vault only if it adds it itself.
     added: [{ entry: 'voice', since: '1.11.2', why: FIELD_WHYS.voice }],
     whys: FIELD_WHYS,
   },
@@ -730,7 +727,7 @@ const REGISTRY = [
   },
   {
     name: 'player_site.landing.banner.link', type: 'text', group: 'landing',
-    does: 'Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`gazetteer/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner',
+    does: 'Makes the whole banner a link. It is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). A link to a note that has no page is left out, with a warning; a link with nothing else set shows no banner',
     left_out: 'Not a link',
   },
   {
@@ -812,6 +809,14 @@ const REGISTRY = [
     name: 'player_site.landing.latest_props_title', type: 'text', group: 'props',
     does: "The heading of the landing page's newest-props box. Empty: \"Latest from <props page title>\"",
     left_out: '`Latest from` and the props page title',
+  },
+
+  // The Gazetteer: one page listing every map by place
+  { name: 'player_site.gazetteer', type: 'map', container: true },
+  {
+    name: 'player_site.gazetteer.name', type: 'text', default: 'Gazetteer', group: 'site',
+    does: 'The name of the page listing every map by place, and of its link in the menu. Plain text, shown as written. The page is at `maps/index.html`; a note of yours that lands at that address stops the build',
+    left_out: '`Gazetteer`',
   },
 
   // Limits

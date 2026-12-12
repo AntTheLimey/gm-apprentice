@@ -11,7 +11,7 @@ gm_aliases: []        # secret names: links resolve, never published
 withheld: false       # true: this note's own name is a secret; the site build looks for it in published text
 tags: []
 location_type: ""     # city, district, building, room, wilderness, ship…
-parent_location: ""   # "[[The place this sits inside]]"
+parent_location: ""   # "[[The place this sits inside]]", or the Campaign Overview for a top-level place
 atmosphere: ""        # a few words, shown as a badge: "damp, candlelit, watchful"
 portrait: ""          # establishing shot
 relationships:

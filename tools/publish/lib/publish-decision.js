@@ -23,7 +23,7 @@
 //
 //   directory checks → IMAGE_GUIDANCE → NO_TYPE → TABLE_LOG → PREP_TYPE → STORY_COMPANION → DRAFT_EXCLUDED →
 //   AUTO_EXCLUDED_* → MANIFEST_EXCLUDED/NEEDS_DECISION → WITHHELD → MANIFEST_UNLISTED →
-//   PUBLISH_FALSE/NONE →
+//   PUBLISH_FALSE/NONE → KEEPER_MAP →
 //   SUPERSEDED_NO_TARGET → OK
 //
 // SUPERSEDED_NO_TARGET sits last, immediately before OK, and that placement is
@@ -37,6 +37,7 @@ const { getCanonStatus } = require('./templates/base');
 const { entry } = require('./settings');
 const { chapterStatusOf } = require('./shared-lists');
 const { canonicalNfc } = require('./unicode');
+const { isKeeperMap } = require('./keeper-pictures');
 
 // The values that keep a note off a player site are listed once, in excluding-values.js.
 const { AUTO_EXCLUDE_STATUS, AUTO_EXCLUDE_STAGE, AUTO_EXCLUDE_SOURCE, PREP_TYPES, TABLE_LOG_TYPES, DRAFT, ruleValue, hiddenFolderReason } = require('./excluding-values');
@@ -257,6 +258,12 @@ function decidePage(page, options) {
       : verdict('exclude', 'PUBLISH_FALSE', 'publish: false');
   }
 
+  // A GM half (a `player_version`, `keeper_overlay`, or a "(GM)" name) or a GM-only map is the Keeper's map whatever its
+  // `publish:` says: the player site never gives it a page. The GM site shows it (decideGmPage).
+  if (!opts.keeperMapsShow && isKeeperMap(frontmatter, rel)) {
+    return verdict('exclude', 'KEEPER_MAP', 'a GM map (player_version, keeper_overlay or a "(GM)" name) never publishes to the player site');
+  }
+
   // Ambiguous, not withheld: the page publishes, and the GM is asked which entity
   // replaced it so the link map can redirect. Last, so it can never outrank a real
   // exclusion.
@@ -326,6 +333,15 @@ function decideGmPage(page, options) {
   }
 
   const player = decidePage(page, { ...opts, publishConfig: opts.playerConfig });
+  if (player.code === 'KEEPER_MAP') {
+    // The GM's own map: on the GM site it is judged as any other note is.
+    const asNote = decidePage(page, { ...opts, publishConfig: opts.playerConfig, keeperMapsShow: true });
+    if (publishesPage(asNote)) return { bucket: 'publish', code: 'GM_SHOWN', reason: player.reason, outputPath: asNote.outputPath, player };
+    if (NOTE_CODES.has(asNote.code) && (show.has('notes') || playNotes)) {
+      return { bucket: 'publish', code: 'GM_SHOWN', reason: asNote.reason, outputPath: asNote.outputPath, player };
+    }
+    return { ...asNote, player };
+  }
   if (publishesPage(player)) return { ...player, player };
   if (NOTE_CODES.has(player.code) && (show.has('notes') || playNotes)) {
     return { bucket: 'publish', code: 'GM_SHOWN', reason: player.reason, outputPath: player.outputPath, player };

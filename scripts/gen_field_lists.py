@@ -70,8 +70,9 @@ STORY = Entry("character-story", "Character Story", ["character-story"], notes={
     tail=", plus universal fields only. Body is append-only session sections; "
          "see the Story Companion Convention in `shared/pc-body-structure.md`.")
 LOCATION = Entry("location", "Location", ["location"], notes={
-    "parent_location": "wiki-link; groups the published Locations listing, "
-                       "fallback `location_type`"})
+    "parent_location": "wiki-link; groups the published Locations listing "
+                       "under the parent; a top-level place names the Campaign "
+                       "Overview and groups by `location_type` instead"})
 FACTION = Entry("faction", "Faction/Organization", ["faction", "organization"], notes={
     "faction_type": "cult, guild, military, etc.; groups the Factions listing",
     "goals": "a list",

@@ -329,6 +329,10 @@ def _plan_set(fm: list[str], key: str, value: str | list[str],
     if isinstance(value, list):
         return _plan_set_list(fm, key, value, eol, link)
     if not dot:
+        # one line is replaced: a block's items under it would be left behind
+        if get_key(fm, key) is not None and opens_a_block(fm, key):
+            return (f"refusing --set {key} — it holds a list or block; "
+                    f"set it as a list ({key}=[...])"), True
         return set_key(fm, key, yaml_value_for_cli(value), eol), False
     try:
         return set_nested_key(fm, parent, child, yaml_value_for_cli(value),

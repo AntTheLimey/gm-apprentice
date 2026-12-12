@@ -13,13 +13,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent
 
 import migrate  # noqa: E402
 import migrate_site as ms  # noqa: E402
+import migrate_vault as mv  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 
 # (registry, name, the fields of the registered check that are pinned)
 REGISTERED = [
-    (ms.SITE_CHECKS, "hide-sections-dormant",
-     {"release": "1.12.8", "band": 2, "choices": ("hide-add:",)}),
+    (mv.VAULT_CHECKS, "map-player-version", {"release": "1.14.0", "band": 3}),
+    (mv.VAULT_CHECKS, "map-of", {"release": "1.14.0", "band": 3}),
+    (mv.VAULT_CHECKS, "location-root", {"release": "1.14.0", "band": 3}),
 ]
 
 

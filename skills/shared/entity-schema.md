@@ -321,9 +321,10 @@ Companion Convention in `shared/pc-body-structure.md`.
 
 **Location:** `location_type` (city, district, building, room,
 wilderness, ship), `parent_location` (wiki-link; groups the published
-Locations listing, fallback `location_type`), `atmosphere` (a few
-words, shown as a badge: "damp, candlelit, watchful"), `portrait`
-(establishing shot)
+Locations listing under the parent; a top-level place names the
+Campaign Overview and groups by `location_type` instead), `atmosphere`
+(a few words, shown as a badge: "damp, candlelit, watchful"),
+`portrait` (establishing shot)
 
 **Faction/Organization:** `faction_type` (cult, guild, military, etc.;
 groups the Factions listing), `goals` (a list), `resources`,
@@ -353,8 +354,11 @@ spell, tome), `author` (wiki-link: who wrote it, or as the PCs
 believe), `date` (when written), `condition` (pristine, water-stained,
 torn, partly burned), `current_holder` (wiki-link: who has it now),
 `portrait` (a scan or prop image, if you have one), `player_version`
-(on a GM map, wiki-link: the map players see). The text goes in the
-body under `## The Text`; an older `content` field moves there.
+(on a GM map, wiki-link: the map players see), `map_of` (on a map:
+wiki-link: the place it shows, or the Campaign Overview for a world
+map), `keeper_overlay` (on a GM map: true when its picture is a
+see-through layer over the player map). The text goes in the body
+under `## The Text`; an older `content` field moves there.
 
 **Prop:** `prop_kind` (document, object, diagram, supplied,
 container), `prop_file` (a hand-made page, PDF or picture beside the

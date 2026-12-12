@@ -1,5 +1,6 @@
 const { escapeHtml, plainMetaValue, encodeHref, encodeAddress, encodeImageUrl, campaignImageSrc } = require('../processor');
 const { refTarget, linkText } = require('../wikilink');
+const { mapsSectionHtml } = require('./place-zones');
 const { baseShell, cssPath, rootPath, DIR_LABELS, portraitImg, canonStatusBadge, clientScripts, noPreviewAttr } = require('./base');
 const {
   getLatestSession, getLatestWrapUp, extractRecap, extractRecapHtml, getInitials, getPCs,
@@ -40,7 +41,7 @@ function resolveSessionLink(link, pages) {
 // recap takes its Wrap-Up from it rather than pairing on the reduced frontmatter.
 // `storyPages` (story-spine.js storyPagesFor): page -> its Story page's outputPath, so "Read full session" goes
 // where players read the session. Absent, the link goes to the wrap-up or the session note.
-function landingTemplate(pages, navFor, config, publishConfig, imageMap, corpus, pairs, storyPages) {
+function landingTemplate(pages, navFor, config, publishConfig, imageMap, corpus, pairs, storyPages, maps) {
   const outputPath = 'index.html';
   const theme = (publishConfig && publishConfig.theme) || {};
   const campaignImage = theme.campaign_image || null;
@@ -318,7 +319,11 @@ function landingTemplate(pages, navFor, config, publishConfig, imageMap, corpus,
     ].join('\n');
   }
 
-  const content = [heroZone, bannerZone, recapZone, teamZone, memoriamZone, quickLinkZone, npcZone, locationZone, eventZone, timelineZone, propsZone, exploreZone]
+  // The maps of the Overview, which has no page here: the world map shows on the home page (the build passes none when
+  // the Overview has a page of its own).
+  const mapsZone = mapsSectionHtml(maps && maps.entries, { page: { outputPath }, imageMap, useImage: maps && maps.useImage });
+
+  const content = [heroZone, bannerZone, recapZone, teamZone, memoriamZone, quickLinkZone, mapsZone, npcZone, locationZone, eventZone, timelineZone, propsZone, exploreZone]
     .filter(Boolean)
     .join('\n');
 

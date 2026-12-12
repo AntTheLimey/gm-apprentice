@@ -25,9 +25,10 @@
 //   why(picture)  { note, reason, kind, from, twin } for a Keeper picture, else null:
 //                   note    the Keeper map it is the picture of
 //                   kind    'pair' (the GM half of a pair: its `player_version` names its player map, `twin`),
-//                           'gm-name' (named `X (GM)`, with no player map found), 'version' (a `player_version` that
-//                           names no player map: a broken link, a picture, a note that is no map), or 'held' (an
-//                           unpaired map the player site does not publish)
+//                           'overlay' (`keeper_overlay: true`, with no player map found), 'version' (a `player_version`
+//                           that names no player map: a broken link, a picture, a note that is no map), 'gm-only' (named
+//                           `X (GM)` with neither: a GM-only map), or 'held' (an unpaired map the player site does not
+//                           publish)
 //                   from    'portrait' (its `portrait:`, the map's plate) or 'body' (a picture its body shows)
 //                   samePlate  true when its player map's `portrait:` names this same plate (both halves show it)
 //                   reason  the two in words
@@ -36,7 +37,8 @@
 // A Keeper picture is a picture of a Keeper map: an entry of its `portrait:` field (a name or a list of them), or a
 // picture its body shows (`![[plan.svg]]`, `![](_attachments/plan.svg)`, `<img src="plan.svg">`). A Keeper map is a
 // `doc_type: map` note that is
-//   - a GM half: it has a `player_version` (whatever it names), or is named `X (GM)`; published or not, since a Keeper
+//   - a GM half: it has a `player_version` (whatever it names), `keeper_overlay: true`, or is named `X (GM)` (file or `name:`; a name
+//     pairs nothing since 1.14.0, but still holds the map's pictures: a hold fails closed); published or not, since a Keeper
 //     plate is the Keeper's even if it was put on the publish list by mistake; or
 //   - any other map the player site does not publish (withheld, excluded, `publish: false`, a hidden folder).
 // A picture that a map players may see shows them (a published map that is no GM half, or a GM map's own player twin
@@ -56,14 +58,33 @@
 // (none of the three vaults has one; a face players met before they learned the name is theirs).
 const path = require('path');
 const { canonicalNfc } = require('./unicode');
-const { refTarget } = require('./wikilink');
+const { refTarget, fieldTarget } = require('./wikilink');
 const { playerSafeMarkdown, stubCut, publishMode, publishedFrontmatter } = require('./processor');
 const { entry } = require('./settings/registry');
 const { noteResolver, isLeftOut } = require('./run-sheet/notes');
+const { readSwitch } = require('./settings/types');
+const { MAP_PAGE } = require('./scanner');
 
 const PICTURE = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
-// A map named `X (GM)` is the GM half of the map `X` (the run sheet's map pairs, run-sheet/read.js, read it too).
+// What a map note can show: a picture, or an interactive page (`.html`, maps 1.14.0). A GM half's page is as much the
+// Keeper's as its plate: held here, the leak gate looks for its copies like any Keeper picture's.
+const MAP_FILE = new RegExp(`${PICTURE.source}|${MAP_PAGE.source}`, 'i');
+// A map named `X (GM)`: pairs nothing (only `player_version` pairs), but its pictures stay the Keeper's, and one with
+// neither `player_version` nor a `keeper_overlay` key is from before 1.14.0 (leak-gate/collect.js refuses the build).
 const GM_SUFFIX = /\s*\(GM\)\s*$/i;
+// A map is GM-named by its file name or by its `name:` field (the update reads both), so a hold fails closed either way.
+const gmNamed = (rel, fm) => GM_SUFFIX.test(String(rel || '').split('/').pop().replace(/\.md$/i, ''))
+  || (typeof (fm || {}).name === 'string' && GM_SUFFIX.test(fm.name));
+// `keeper_overlay` as a hold reads it: true, or a hand-quoted "true" (a switch word, settings/types.js), so a quoted value fails closed.
+const overlayOn = (v) => readSwitch(v) === true;
+// A GM half or a GM-only map, by its own fields: a `doc_type: map` with a `player_version` (whatever it names),
+// `keeper_overlay` on, or a "(GM)" name. The one rule: maps.js lists it as the GM's, the player site gives it no page
+// (publish-decision.js KEEPER_MAP).
+const isKeeperMap = (fm, rel) => {
+  const f = fm || {};
+  return canonicalNfc(String(f.doc_type == null ? '' : f.doc_type)).trim().toLowerCase() === 'map'
+    && (Boolean(f.player_version) || overlayOn(f.keeper_overlay) || gmNamed(rel, f));
+};
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const IMG_SRC = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 const low = (s) => canonicalNfc(String(s == null ? '' : s)).trim().toLowerCase();
@@ -73,22 +94,17 @@ const keyOf = (picture) => {
   return canonicalNfc(path.posix.basename(p));
 };
 
-// A frontmatter link field (`"[[X]]"`, `[[X|label]]`, a list of them, or a bare name) as one target, or ''.
-const linkTarget = (value) => refTarget(Array.isArray(value) ? value[0] : value);
 
-// The player map a GM map names: its `player_version` when that resolves to another map, else, for a map named `X (GM)`,
-// the note `X` (which the caller checks is a map). Null when it names none. The one pairing rule: the run sheet's map
-// pairs (run-sheet/read.js) use it too.
+// The player map a GM map names: its `player_version` when that resolves to another map; null otherwise (a name pair
+// `X (GM)` / `X` pairs nothing since 1.14.0: the update writes the `player_version`). The one pairing rule: the run
+// sheet's map pairs (run-sheet/read.js) use it too.
 //   versionTarget(gm) -> its `player_version` link target, '' for none
 //   resolve(target)   -> the note a link target names, or null
 //   isMap(note)       -> true for a `doc_type: map` note
-//   stemOf(gm)        -> its file name without .md
-function playerMapOf(gm, { versionTarget, resolve, isMap, stemOf }) {
+function playerMapOf(gm, { versionTarget, resolve, isMap }) {
   const t = versionTarget(gm);
   const named = t ? resolve(t) : null;
-  if (isMap(named) && named !== gm) return named;
-  const stem = stemOf(gm);
-  return GM_SUFFIX.test(stem) ? resolve(stem.replace(GM_SUFFIX, '')) : null;
+  return isMap(named) && named !== gm ? named : null;
 }
 
 // The picture names a text embeds, in every syntax a note is read in: `![[wikilink]]`, `![alt](path)` and `<img src>`,
@@ -112,27 +128,29 @@ function imgSrcs(text) {
   for (const m of text.matchAll(IMG_SRC)) out.add(m[1] ?? m[2] ?? m[3]);
   return out;
 }
-function pictureRefs(text) {
+function pictureRefs(text, kinds = PICTURE) {
+  // In source order, however each is written: the first one is a card's picture (maps.js).
   const out = [];
   const src = String(text || '');
-  for (const m of src.matchAll(EMBED)) out.push(m[1].trim());
-  const local = (raw) => {
+  for (const m of src.matchAll(EMBED)) out.push([m.index, m[1].trim()]);
+  const local = (at, raw) => {
     let r = String(raw || '').trim().replace(/^<|>$/g, '').split(/[?#]/)[0];
     if (!r || EXTERNAL.test(r)) return;
     try { r = decodeURIComponent(r); } catch { /* as written */ }
     // `../_attachments/x.png` from a note's folder: kept as written, the index finds it from the note's folder too
-    out.push(r);
+    out.push([at, r]);
   };
-  for (const m of src.matchAll(MD_IMAGE_STAGE)) local(m[1]);
-  for (const v of imgSrcs(src)) local(v);
-  return out.filter((n) => PICTURE.test(n));
+  for (const m of src.matchAll(MD_IMAGE_STAGE)) local(m.index, m[1]);
+  for (const v of imgSrcs(src)) local(src.indexOf(v), v);
+  return out.sort((a, b) => a[0] - b[0]).map(([, name]) => name).filter((n) => kinds.test(n));
 }
 
 // The pictures of a note: each `portrait:` entry, then each picture `markdown` shows. [{ keys, from }]: `keys` are the
 // picture identities one reference could mean (one, by file name, unless `identity` says more: the Stage's index names a
 // bare embed as every file it could open); more than one makes the reference `ambiguous`.
 //   identity.body(name, rel) -> keys; identity.portrait(rel, frontmatter) -> keys (the Stage's index reads both)
-function picturesOf(frontmatter, markdown, identity = null, rel = '') {
+//   kinds  the file names that count as pictures (maps.js adds `.html`, an interactive map)
+function picturesOf(frontmatter, markdown, identity = null, rel = '', kinds = PICTURE) {
   const out = [];
   const push = (keys, from) => { for (const key of keys) out.push({ key, from, ambiguous: keys.length > 1 }); };
   if (identity && identity.portrait) {
@@ -141,15 +159,33 @@ function picturesOf(frontmatter, markdown, identity = null, rel = '') {
     const portrait = (frontmatter || {}).portrait;
     for (const p of Array.isArray(portrait) ? portrait : [portrait]) {
       const t = typeof p === 'string' ? refTarget(p).trim().replace(/^<|>$/g, '') : '';
-      if (t && !EXTERNAL.test(t) && PICTURE.test(t.replace(/[?#].*$/, ''))) push([keyOf(t)], 'portrait');
+      if (t && !EXTERNAL.test(t) && kinds.test(t.replace(/[?#].*$/, ''))) push([keyOf(t)], 'portrait');
     }
   }
-  for (const name of pictureRefs(markdown)) push(identity && identity.body ? identity.body(name, rel) : [keyOf(name)], 'body');
+  for (const name of pictureRefs(markdown, kinds)) push(identity && identity.body ? identity.body(name, rel) : [keyOf(name)], 'body');
   return out;
 }
 
+// The player site's strip rules, the settings' defaults for any left out.
+const stripRules = (rules) => ({ excludeSections: entry('player_site.hide.sections').default, excludeCallouts: false, excludeFields: [], fieldOverrides: {}, ...(rules || {}) });
+
+// What a map shows players, as the build makes its page: its portrait unless a hidden field takes it (the site's
+// exclude_fields, the note's publish_exclude_fields), and its body cut to a stub's included sections (publish: stub)
+// and then by the strip chain. [{ key, from, ambiguous }]. The one reader: maps.js takes a player map's picture from it.
+//   n      { rel, frontmatter, markdown }
+//   rules  keeperPictures' `rules`
+function playerPicturesOf(n, rules = null, identity = null, kinds = MAP_FILE) {
+  const strip = stripRules(rules);
+  const fm = n.frontmatter || {};
+  const shownFm = publishedFrontmatter(fm, strip.excludeFields, strip.fieldOverrides[n.rel] || {});
+  const withhold = { excludeSections: strip.excludeSections, excludeCallouts: strip.excludeCallouts, frontmatter: fm };
+  let md = String(n.markdown || '');
+  if (publishMode(fm) === 'stub') md = stubCut(md, Array.isArray(fm.publish_include_sections) ? fm.publish_include_sections : [], withhold).text;
+  return picturesOf({ portrait: shownFm.portrait }, playerSafeMarkdown(md, withhold).text, identity, n.rel, kinds);
+}
+
 function keeperPictures({ notes, shown, rules = null, identity = null }) {
-  const strip = { excludeSections: entry('player_site.hide.sections').default, excludeCallouts: false, excludeFields: [], fieldOverrides: {}, ...(rules || {}) };
+  const strip = stripRules(rules);
   // In path order, as the run sheet reads them: a name two notes share resolves the same way in both.
   // `rel` stays as the caller wrote it (the caller's index is keyed by it: a macOS file name may be decomposed); `key` is
   // its composed form, which the link table and the order use.
@@ -161,20 +197,11 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   const { resolve: resolvePath } = noteResolver(all.filter((n) => !isLeftOut(n.key)).map((n) => ({ path: n.key, stem: stemOf(n), fm: n.frontmatter })));
   const resolve = (target) => byRel.get(resolvePath(target)) || null;
   const isMap = (n) => Boolean(n) && low(n.frontmatter.doc_type) === 'map';
-  const versionTarget = (n) => linkTarget(n.frontmatter.player_version);
+  const versionTarget = (n) => fieldTarget(n.frontmatter.player_version);
   const hasVersion = (n) => Boolean(n.frontmatter.player_version);
+  const isOverlay = (n) => overlayOn(n.frontmatter.keeper_overlay);
   const maps = all.filter(isMap);
-  // What a map shows players, as the build makes its page: its portrait unless a hidden field takes it (the site's
-  // exclude_fields, the note's publish_exclude_fields), and its body cut to a stub's included sections (publish: stub)
-  // and then by the strip chain. [{ key, from }]
-  const playersOf = (n) => {
-    const fm = n.frontmatter;
-    const shownFm = publishedFrontmatter(fm, strip.excludeFields, strip.fieldOverrides[n.rel] || {});
-    const withhold = { excludeSections: strip.excludeSections, excludeCallouts: strip.excludeCallouts, frontmatter: fm };
-    let md = String(n.markdown || '');
-    if (publishMode(fm) === 'stub') md = stubCut(md, Array.isArray(fm.publish_include_sections) ? fm.publish_include_sections : [], withhold).text;
-    return picturesOf({ portrait: shownFm.portrait }, playerSafeMarkdown(md, withhold).text, identity, n.rel);
-  };
+  const playersOf = (n) => playerPicturesOf(n, strip, identity);
 
   const keeper = new Map();
   const players = new Set();
@@ -188,21 +215,27 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   const addTo = (map, key, rel) => { if (!map.has(key)) map.set(key, []); map.get(key).push(rel); };
   const gmHalf = new Map();
   for (const m of maps) {
-    const named = playerMapOf(m, { versionTarget, resolve, isMap, stemOf });
-    const twin = isMap(named) && named !== m ? named : null;
-    // a `player_version` that is there but names nothing (`[""]`) still marks a GM half: a hold fails closed
-    if (twin || hasVersion(m) || GM_SUFFIX.test(stemOf(m))) gmHalf.set(m, twin);
+    const twin = playerMapOf(m, { versionTarget, resolve, isMap });
+    // a `player_version` that is there but names nothing (`[""]`) still marks a GM half, as does a `(GM)` name: a hold
+    // fails closed
+    if (twin || hasVersion(m) || isOverlay(m) || gmNamed(m.key, m.frontmatter)) gmHalf.set(m, twin);
+  }
+  // An overlay with no player map to lay over: its pictures stay the Keeper's, and the GM is told.
+  const warnings = [];
+  for (const [m, twin] of gmHalf) {
+    if (!twin && isOverlay(m)) warnings.push(`${m.rel} is a Keeper overlay (keeper_overlay: true) with no player map: set its player_version to the map it lays over; its pictures stay the Keeper's`);
   }
   const WHAT = { portrait: "the Keeper map's plate (its portrait)", body: 'a picture the Keeper map shows' };
   const keep = (m, kind, twin) => {
     const why = {
       pair: `the Keeper half of a map pair (its player map is ${twin && twin.rel})`,
-      'gm-name': 'a Keeper map (named "(GM)")',
+      overlay: 'a Keeper overlay (keeper_overlay: true, no player map found)',
+      'gm-only': 'a GM-only map (named "(GM)")',
       version: 'a Keeper map (its player_version names no player map)',
       held: 'a map the player site does not publish',
     }[kind];
     // The portrait first: a map's plate is its portrait, when it names one.
-    const pics = picturesOf(m.frontmatter, m.markdown, identity, m.rel).sort((a, b) => (a.from === b.from ? 0 : a.from === 'portrait' ? -1 : 1));
+    const pics = picturesOf(m.frontmatter, m.markdown, identity, m.rel, MAP_FILE).sort((a, b) => (a.from === b.from ? 0 : a.from === 'portrait' ? -1 : 1));
     for (const { key, from } of pics) {
       addTo(hard, key, m.rel);
       if (keeper.has(key)) continue;
@@ -214,6 +247,10 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
   // A player map whose portrait names its GM half's own plate (the Keeper note copied, its portrait left as it was):
   // that plate stays the Keeper's, and the player map's page showing it is a finding.
   const samePlate = new Set();
+  // A GM half's pictures are the Keeper's whatever its player_version resolves to: only its own resolved, published twin
+  // frees one (what the twin's player-visible body shows), never another map that happens to show the same file.
+  const gmHolds = new Map(); // key -> GM halves whose pictures include it
+  const twinFrees = new Map(); // key -> GM halves whose published twin's body shows it
   const pairOf = new Map(); // a same plate's map pair: the GM half and its player map, for the finding
   for (const m of maps) {
     if (gmHalf.has(m)) {
@@ -221,14 +258,15 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
       // Only a player map the site publishes: an unpublished one is a Keeper map itself, and frees nothing; nor does a
       // published GM half of another pair (it has a player_version of its own), whose pictures stay the Keeper's
       if (twin && shown(twin.rel) && !gmHalf.has(twin)) {
-        const own = new Set(picturesOf(m.frontmatter, '', identity, m.rel).map((p) => p.key));
+        const own = new Set(picturesOf(m.frontmatter, '', identity, m.rel, MAP_FILE).map((p) => p.key));
         // The published twin's body pictures exempt what they show; its portrait never exempts the GM half's own portrait.
         for (const p of playersOf(twin)) {
           if (p.from === 'portrait' && own.has(p.key)) { samePlate.add(p.key); if (!pairOf.has(p.key)) pairOf.set(p.key, { note: m.rel, twin: twin.rel }); }
-          else if (!p.ambiguous) players.add(p.key);
+          else if (!p.ambiguous) { players.add(p.key); addTo(twinFrees, p.key, m); }
         }
       }
-      keep(m, twin ? 'pair' : GM_SUFFIX.test(stemOf(m)) ? 'gm-name' : 'version', twin);
+      for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel, MAP_FILE)) addTo(gmHolds, p.key, m);
+      keep(m, twin ? 'pair' : isOverlay(m) ? 'overlay' : hasVersion(m) ? 'version' : 'gm-only', twin);
     } else if (!shown(m.rel)) {
       keep(m, 'held', null);
     } else {
@@ -236,10 +274,12 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
       for (const p of read) if (!p.ambiguous) { players.add(p.key); (p.from === 'portrait' ? faces : embeds).add(p.key); }
       // what the note holds that the players do not read: GM Notes, gm-only blocks, hidden callouts, a dropped portrait
       const seen = new Set(read.filter((p) => !p.ambiguous).map((p) => p.key));
-      for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel)) if (!seen.has(p.key)) addTo(soft, p.key, m.rel);
+      for (const p of picturesOf(m.frontmatter, m.markdown, identity, m.rel, MAP_FILE)) if (!seen.has(p.key)) addTo(soft, p.key, m.rel);
     }
   }
   // Decided from the completed same-plate set: a plate a later map adds counts as much as one the first holder saw.
+  const gmKept = (k) => gmHolds.has(k) && !gmHolds.get(k).every((m) => (twinFrees.get(k) || []).includes(m));
+  for (const k of [...players]) if (gmKept(k) && !samePlate.has(k)) { players.delete(k); embeds.delete(k); faces.delete(k); }
   for (const p of players) {
     if (!samePlate.has(p)) { keeper.delete(p); continue; }
     const held = keeper.get(p);
@@ -254,8 +294,9 @@ function keeperPictures({ notes, shown, rules = null, identity = null }) {
     has: (picture) => keeper.has(keyOf(picture)),
     why: (picture) => keeper.get(keyOf(picture)) || null,
     pictures: [...keeper.keys()].sort(),
+    warnings,
     detail: { hard, soft, embeds, faces },
   };
 }
 
-module.exports = { keeperPictures, playerMapOf, pictureRefs, GM_SUFFIX };
+module.exports = { keeperPictures, playerPicturesOf, isKeeperMap, playerMapOf, pictureRefs, picturesOf, PICTURE, MAP_FILE, GM_SUFFIX, gmNamed, overlayOn };

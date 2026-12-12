@@ -265,34 +265,6 @@ def find_publish_site(vault: Path) -> list[Item]:
     return [Item("publish-site", WILL, [row], apply)]
 
 
-SITE_HOST = "site-host"
-
-
-_KV_PLACEHOLDER = "PUT-YOUR-KV-NAMESPACE-ID-HERE"
-
-
-def _has_real_kv_id(site: Path) -> bool:
-    """Whether the site folder's wrangler.toml names an INBOX KV namespace
-    that is not the scaffold's placeholder: the publish tool's own test of
-    a site wired to Cloudflare (lib/backend-flags.js hasRealKvId)."""
-    try:
-        text = (site / "wrangler.toml").read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return False
-    inbox = False
-    for line in text.splitlines():
-        t = line.strip()
-        if t == "[[kv_namespaces]]":
-            inbox = False
-        elif re.match(r'binding\s*=\s*"INBOX"', t):
-            inbox = True
-        elif inbox:
-            m = re.match(r'id\s*=\s*"([^"]+)"', t)
-            if m:
-                return m.group(1) != _KV_PLACEHOLDER
-    return False
-
-
 def _site_folder(vault: Path) -> Path | None:
     """The folder `player_site.folder` names, whether or not the site switch
     is on (a site switched off keeps its folder, and may be switched on)."""
@@ -301,58 +273,6 @@ def _site_folder(vault: Path) -> Path | None:
         return None
     site = Path(str(folder)).expanduser()
     return site if site.is_absolute() else vault / site
-
-
-def _host_evidence(vault: Path, now: Any) -> tuple[str, str] | None:
-    """(host, what shows it) for a site whose host is not written, or None.
-    A GitHub Pages address decides first: a KV store only says the live
-    features were wired, not where the site is served."""
-    url = str(now.get("player_site.url") or "")
-    if re.match(r"https?://[^/]*\.github\.io(?:[:/]|$)", url, re.I):
-        return "github-pages", f"player_site.url is a github.io address ({url})"
-    if now.written("player_site.cloudflare_project") and now.get("player_site.cloudflare_project"):
-        return "cloudflare-pages", "player_site.cloudflare_project is set"
-    if re.match(r"https?://[^/]*\.pages\.dev(?:[:/]|$)", url, re.I):
-        return "cloudflare-pages", f"player_site.url is a pages.dev address ({url})"
-    site = _site_folder(vault)
-    if site is not None and _has_real_kv_id(site):
-        return "cloudflare-pages", "wrangler.toml in the site folder names a KV store"
-    return None
-
-
-def find_site_host(vault: Path) -> list[Item]:
-    """The host setting used to fall back to GitHub Pages and now falls back
-    to Cloudflare Pages, so no site may be left to the fallback. A vault with
-    a site and no readable `player_site.host` gets it written: cloudflare-pages
-    where the site shows Cloudflare evidence (a project name, a pages.dev
-    address, a wrangler.toml with a real KV store), github-pages otherwise,
-    which is where it has deployed. A value the tool cannot read (a typo) is
-    treated as not written, and the row names it. Written and readable, or no
-    site: nothing. Run once, in the release that changed the fallback."""
-    now = vault_settings(vault)
-    origin = now.origins["player_site.host"]
-    if origin not in ("default", "fault"):
-        return []
-    # A site switched off but still naming its folder counts: switched on
-    # later, it would otherwise land on the new fallback.
-    if _site_folder(vault) is None:
-        return []
-    found = _host_evidence(vault, now)
-    host, why = found or ("github-pages", "no sign of a Cloudflare deploy, so it has deployed through GitHub Pages")
-    where = settings_file(vault)
-    unreadable = ""
-    if origin == "fault":
-        raw = settings_raw(vault, "player_site.host")
-        unreadable = f"; the value written now ({raw!r}) is not a host the tool reads"
-
-    def apply(_value: str | None) -> list[str]:
-        _set_settings(vault, [("player_site.host", host)])
-        return [f"wrote player_site.host: {host}"]
-
-    return [Item(SITE_HOST, WILL,
-                 [f"write player_site.host: {host} in {where} ({why}{unreadable}); "
-                  "a site with no host written now defaults to Cloudflare Pages"],
-                 apply)]
 
 
 LEAK_NOTE = ("these sections no longer publish; if one was meant for "
@@ -441,92 +361,7 @@ def _set_settings(vault: Path, pairs: list[tuple[str, object]]) -> None:
         raise StepFailed(str(e)) from e
 
 
-# The two lists the vault file holds in plain sight.
-EXCLUDE_LISTS = ("player_site.hide.sections", "player_site.hide.fields")
-# Where a "no" to an entry is written down, so the build stops warning.
-DECLINED = "player_site.hide.declined"
-
-
-def find_hide_additions(vault: Path, since: str) -> list[Item]:
-    """An entry put in a built-in hide list in release `since` reaches a
-    vault that owns its list only when the GM says yes: the list the vault
-    owns replaces the built-in one, so without this step the entry would
-    publish. One item per entry missing from a list the vault owns; none for
-    a vault with no list of its own (the built-in list, which holds the
-    entry, is what it uses). A site is not needed: a list the vault owns
-    that lacks the entry would publish it the day a site is set up. A no is
-    recorded with the tool (`settings add player_site.hide.declined`), so
-    the build stops warning about the entry; an entry already declined is
-    not offered again."""
-    now = vault_settings(vault)
-    items: list[Item] = []
-    declined = now.get(DECLINED)
-    declined = declined if isinstance(declined, list) else []
-    for name in EXCLUDE_LISTS:
-        if now.origins[name] != "file":
-            continue
-        has = now.get(name)
-        has = has if isinstance(has, list) else []
-        # As the build compares: a heading by its bare title, a field exactly.
-        key = (_bare_section_title if name == "player_site.hide.sections"
-               else (lambda x: x))
-        held = {key(x) for x in [*has, *declined] if isinstance(x, str)}
-        for added in settings_added(name):
-            entry = added["entry"]
-            if added["since"] != since or key(entry) in held:
-                continue
-
-            def apply(_value: str | None, name: str = name,
-                      entry: str = entry) -> list[str]:
-                return _add_entry(vault, name, entry,
-                                  f"added {entry} to {name}")
-
-            def decline(entry: str = entry) -> list[str]:
-                return _add_entry(vault, DECLINED, entry,
-                                  f"recorded {entry} in {DECLINED}")
-
-            # Held: silence is not an answer, and once the vault is
-            # stamped the release gate would never offer this again.
-            items.append(Item(
-                f"hide-add:{entry}", CHOICE,
-                [f"add {entry} to the details your site hides ({name}), "
-                 f"so the site never shows it: {entry} is {added['why']}"],
-                apply, holds_stamp=True, on_leave=decline))
-    return items
-
-
-def _add_entry(vault: Path, name: str, entry: str, done: str) -> list[str]:
-    """One `settings add`; a refusal stops the step with the tool's reason."""
-    try:
-        settings_add(vault, name, [entry])
-    except SettingsUnavailable as e:
-        if not e.refused:
-            raise
-        raise StepFailed(str(e)) from e
-    return [done]
-
-
 AFTER_BUILD = "player_site.after_build"
-CREDIT = "player_site.credit"
-
-
-def find_site_credit(vault: Path) -> list[Item]:
-    """The site's pages gained a credit to GM-Apprentice, on unless turned
-    off. Players see it, so the GM of a vault with a site is told once,
-    unless the vault already says either way."""
-    if _site_folder(vault) is None:
-        return []
-    if vault_settings(vault).origins[CREDIT] != "default":
-        return []
-    pages = ("your site's pages now credit GM-Apprentice, from the next build:"
-             if vault_settings(vault).get("player_site.publish") is not False
-             else "your player site is off; if you turn it on, its pages credit GM-Apprentice:")
-    return [Item("site-credit", PERSON,
-                 [f"{pages} a small raven in the header, \"Powered by "
-                  "GM-Apprentice\" at the end of each page and a line in the "
-                  "phone menu, linked to gmapprentice.com; to take them out, "
-                  f"turn {CREDIT} off or ask me to"],
-                 notice=True)]
 
 
 SITE_CHECKS: list[Check] = [
@@ -543,21 +378,6 @@ SITE_CHECKS: list[Check] = [
           find_publish_site,
           kind="bookkeeping",
           plain=("Wrote down whether this vault has a site, which it had only implied.")),
-    Check(SITE_HOST, "1.12.21", 2, "the site's host written down",
-          find_site_host,
-          kind="bookkeeping",
-          plain=("Wrote down where your site is hosted (GitHub Pages, or Cloudflare Pages where it shows signs of it), so the new default of Cloudflare Pages does not move it.")),
-    Check("hide-sections-dormant", "1.12.8", 2, "the dormant threads list kept off the site",
-          lambda v: find_hide_additions(v, "1.12.8"), asks_site=True,
-          choices=("hide-add:",),
-          kind="asks",
-          plain=("Added Dormant Threads to the headings your site hides, so the threads you have parked for the GM never show on the site."),
-          ask=("Adds Dormant Threads to the headings your site hides, so the threads you have parked for the GM never show on the site."),
-          left=("Kept your list of hidden headings without Dormant Threads, so your parked threads can show on your site. Your answer is recorded in player_site.hide.declined, so the build does not warn about it.")),
-    Check("site-credit", "1.12.132", 2, "the credit on the site",
-          find_site_credit,
-          kind="bookkeeping",
-          plain=("Told you about the credit to GM-Apprentice your site's pages now carry.")),
     Check("gm-leak", None, 4, "sections the site withholds are nested under "
           "GM Notes", find_gm_leak, asks_site=True,
           kind="bookkeeping",

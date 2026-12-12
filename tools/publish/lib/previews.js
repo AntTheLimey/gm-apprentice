@@ -3,7 +3,7 @@
 // may hold only what its page shows: prose comes through publishedSource, fields from the
 // frontmatter the build has already filtered. Never page.markdown, never sourceFrontmatter.
 const path = require('path');
-const { publishedSource, portraitBasename, plainRefValue, valueText, playerSafeMarkdown } = require('./processor');
+const { publishedSource, portraitBasename, plainRefValue, referenceOf, valueText, playerSafeMarkdown } = require('./processor');
 const { entry } = require('./settings/registry');
 const { createMarks, sanitize, unmark } = require('./gm-marks');
 const { excerptFromMarkdown } = require('./excerpt');
@@ -62,8 +62,17 @@ function rowsFor(page, ctx) {
     if (fm.type === 'session' && field === 'in_game_date') {
       return [label, shownInGameDate(fm, ctx && ctx.hubWrapUps && ctx.hubWrapUps.get(page))];
     }
+    if (fm.type === 'location' && field === 'parent_location' && ctx && ctx.linkMap) return [label, publishedParentName(fm[field], ctx)];
     return [label, how === 'ref' ? plainRefValue(fm[field]) : headerValueText(field, fm[field])];
   });
+}
+
+// The parent a location's card names, as the page does: the link's own words when the site has the parent's page; else
+// nothing. A parent the site shows no page for (an unpublished place, or an Overview with no page) is on no card: the
+// page drops that breadcrumb the same way.
+function publishedParentName(raw, ctx) {
+  const ref = referenceOf(raw);
+  return ref && ref.target && ctx.linkMap[ref.target] ? ref.label : '';
 }
 
 function factsFor(page, ctx) {

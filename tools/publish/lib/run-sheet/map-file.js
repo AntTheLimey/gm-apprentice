@@ -1,23 +1,11 @@
 'use strict';
-// The run sheet's Map (vault.run_sheet.map): two HTML files in the vault, the GM's copy (it may hold secrets) and the
-// players' copy. The GM page shows the GM's in its Map mode (the players' when there is no GM copy); the players' screen
-// is only ever given the players' copy, by its one configured path (never a path a request names).
+// The run sheet's interactive maps: a map note's page per half (an .html file in the vault, found through the pictures
+// folder, wherever its real file is in the vault). The GM page opens either half by note (/map/page); the players' screen
+// is only ever given the player half's page of the map the GM has up (never a GM page, never a path a request names).
 const nodeFs = require('node:fs');
 const path = require('node:path');
-const { getPath } = require('../settings/types');
 
 const HTML = /\.html?$/i;
-const clean = (v) => (typeof v === 'string' && v.trim() ? v.trim().replace(/\\/g, '/').replace(/^\.\//, '') : null);
-
-// { label, players, gm } from the settings' values, or null when the players' copy is not set (no Map at all).
-function readMapSetting(values) {
-  const m = getPath(values, ['vault', 'run_sheet', 'map']);
-  if (!m || typeof m !== 'object') return null;
-  const players = clean(m.players);
-  if (!players) return null;
-  const label = typeof m.label === 'string' && m.label.trim() ? m.label.trim().slice(0, 40) : 'Map';
-  return { label, players, gm: clean(m.gm) };
-}
 
 const within = (child, parent) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 
@@ -100,4 +88,4 @@ function namesWhole(text, name) {
   return text.includes(plain) || text.includes(ascii);
 }
 
-module.exports = { readMapSetting, mapFileOf, cleanView, namesWhole, CSP_MAP };
+module.exports = { mapFileOf, cleanView, namesWhole, CSP_MAP };

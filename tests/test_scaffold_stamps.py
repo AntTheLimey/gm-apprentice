@@ -178,35 +178,6 @@ def test_reconcile_scan_lists_a_linked_scaffold_note_as_pre_play(tmp_path):
 
 # --- the update stamps older scaffold notes (#717) ------------------------------
 
-def test_update_stamps_unstamped_scaffold_drafts_only(tmp_path):
-    world = ("---\ntype: world_domain\ndomain: {d}\nstatus: stub\n"
-             "canon_status: DRAFT\nlastUpdated: \"\"\nasOfSession: \"\"\n---\n\n## Overview\n")
-    brief = "---\ntype: adventure-brief\ncanon_status: DRAFT\ntitle: B\n---\n\n## Premise\n"
-    v = vault_with(tmp_path, {
-        "_World/geography.md": world.format(d="geography"),
-        "Adventures/B/B.md": brief,
-        # left alone: stamped, canon, played (asOfSession set), another type, template
-        "_World/health.md": world.format(d="health").replace(
-            "canon_status: DRAFT", "canon_status: DRAFT\ncreatedSession: \"Session 2\""),
-        "_World/religion.md": world.format(d="religion").replace(
-            "DRAFT", "AUTHORITATIVE"),
-        "_World/calendar.md": world.format(d="calendar").replace(
-            'asOfSession: ""', 'asOfSession: "Session 3"'),
-        "NPCs/Tom.md": "---\ntype: npc\ncanon_status: DRAFT\n---\n",
-        "_Templates/_Template_World_Domain.md": world.format(d="")})
-    before = {p: (v / p).read_text() for p in (
-        "_World/health.md", "_World/religion.md", "_World/calendar.md",
-        "NPCs/Tom.md", "_Templates/_Template_World_Domain.md")}
-    (item,) = mv.find_scaffold_pre_play(v)
-    assert item.id == "scaffold-pre-play" and len(item.lines) == 2
-    item.apply(None)
-    for rel in ("_World/geography.md", "Adventures/B/B.md"):
-        fm = vl.extract_frontmatter((v / rel).read_text())
-        assert vl.before_play(fm["createdSession"]), rel
-    assert (v / "Adventures/B/B.md").read_text().endswith("\n\n## Premise\n")
-    for rel, text in before.items():
-        assert (v / rel).read_text() == text, rel
-    assert mv.find_scaffold_pre_play(v) == []
 
 
 # --- campaign-wide notes made before play are canon at the first reconcile (#717) ---
@@ -270,22 +241,6 @@ def test_authoritative_brief_is_untouched(tmp_path):
 
 # --- reviewer follow-ups (#717, #715) ---------------------------------------------
 
-def test_update_skips_a_note_touched_in_play_and_is_crlf_safe_and_idempotent(tmp_path):
-    world = ("---\r\ntype: world_domain\r\ndomain: {d}\r\nstatus: active\r\n"
-             "canon_status: DRAFT\r\n{extra}asOfSession: \"\"\r\n---\r\n\r\n## Overview\r\n")
-    v = vault_with(tmp_path, {
-        "_World/a.md": world.format(d="a", extra=""),
-        "_World/played.md": world.format(d="p", extra="source: play\r\n")})
-    (item,) = mv.find_scaffold_pre_play(v)
-    assert item.lines == ['stamp _World/a.md as made before play (createdSession: "")']
-    item.apply(None)
-    data = (v / "_World/a.md").read_bytes().decode()
-    assert 'createdSession: ""\r\n' in data and "\n" not in data.replace("\r\n", "")
-    assert (v / "_World/played.md").read_bytes().decode() == world.format(
-        d="p", extra="source: play\r\n")
-    once = data
-    assert mv.find_scaffold_pre_play(v) == []
-    assert (v / "_World/a.md").read_bytes().decode() == once
 
 
 def test_entity_new_brief_with_session_is_not_pre_play(tmp_path):

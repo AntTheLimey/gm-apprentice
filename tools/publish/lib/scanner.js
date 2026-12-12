@@ -269,8 +269,11 @@ function warnScanReport(report) {
 // through linkKeys, so a pairing link resolves exactly as the same link in a page body.
 // A page's display title: its `title:` (a YAML number, `title: 1984`, is the title as a string; a labelled link
 // prints its label wherever the title goes, wikilink.js), else the file name with `_` as spaces.
+// A map (`doc_type: map`) with no `title:` is titled by its `name:`, the name its place's Maps list shows.
 function displayTitleOf(frontmatter, baseName) {
-  const t = frontmatter && frontmatter.title;
+  const fm = frontmatter || {};
+  const isMap = String(fm.doc_type || '').trim().toLowerCase() === 'map';
+  const t = fm.title || (isMap && typeof fm.name === 'string' ? fm.name.trim() : '');
   return (t ? labelsForLinks(String(t)) : '') || String(baseName).replace(/_/g, ' ');
 }
 
@@ -332,7 +335,15 @@ function buildLinkMap(pages) {
   return nfcLookupTable(map, { foldCase: true });
 }
 
-function scanAttachments(config, deps) {
+// The interactive maps among the attachments: `.html` pages (maps, 1.14.0), scanned apart from the pictures so that no
+// `![[plan.html]]` embed ever reads one as a picture.
+const MAP_PAGE = /\.html?$/i;
+
+// `keepClashes` (the leak gate): a map page name two files share keeps both, as `all` on its entry, rather than none.
+// scanAttachments' tables -> the map page names two files in the pictures folder share (refused).
+const CLASHED = new WeakMap();
+
+function scanAttachments(config, deps, kinds, { keepClashes = false } = {}) {
   const rd = readerFrom(deps);
   const { vaultPath, attachmentsDir, excludeDirs } = config;
   const attachmentsPath = path.join(vaultPath, attachmentsDir || entry('vault.attachments').default);
@@ -358,7 +369,8 @@ function scanAttachments(config, deps) {
     return nfcLookupTable(map);
   }
 
-  const IMAGE_EXTS = /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const IMAGE_EXTS = kinds || /\.(jpe?g|png|webp|gif|svg|avif)$/i;
+  const clashed = new Set();
 
   function walk(dir) {
     const entries = listing(rd, vaultPath, dir);
@@ -374,7 +386,12 @@ function scanAttachments(config, deps) {
         // other normal form still finds the file. sourcePath and relPath keep the filesystem's
         // own bytes — they name a real file and become the copied output path.
         const key = canonicalNfc(entry.name);
-        if (key in map) {
+        if (key in map && kinds === MAP_PAGE) {
+          // a map page is opened by its name: two files with one name cannot be told apart, so neither is any map's
+          clashed.add(key);
+          map[key].all = (map[key].all || [{ sourcePath: map[key].sourcePath, relPath: map[key].relPath }]).concat([{ sourcePath: full, relPath }]);
+          continue;
+        } else if (key in map) {
           console.warn(
             `scanner: attachment basename collision — "${entry.name}" found at both ` +
             `"${map[key].relPath}" and "${relPath}". The latter will be used.`
@@ -389,7 +406,32 @@ function scanAttachments(config, deps) {
   }
 
   walk(attachmentsPath);
-  return nfcLookupTable(map);
+  for (const key of clashed) {
+    console.warn(`scanner: two map pages are named "${key}", so no map shows either: give each its own file name`);
+    if (!keepClashes) delete map[key];
+  }
+  const table = nfcLookupTable(map);
+  // The refused names, so a page a map names by path never brings a clashed name back (map-pages.js).
+  if (clashed.size) CLASHED.set(table, clashed);
+  return table;
+}
+
+// The entries of a scanAttachments table whose real file is inside the vault: a link that leads out of the vault names a
+// file that is none of the vault's. (Map pages are scanned through it: a page is copied whole. A map page may live
+// anywhere in the vault, its builder rewriting it in place, with a link to it in the attachments folder.)
+function insideVault(table, config) {
+  const fs = require('fs');
+  const real = (p) => { try { return fs.realpathSync(p); } catch (e) { return null; } };
+  const root = real(config.vaultPath);
+  const kept = Object.create(null);
+  for (const [key, e] of Object.entries(table)) {
+    const file = real(e.sourcePath);
+    if (root && file && file.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) kept[key] = e;
+    else console.warn(`scanner: "${e.relPath}" leads outside the vault, so it is not copied`);
+  }
+  const out = nfcLookupTable(kept);
+  if (CLASHED.has(table)) CLASHED.set(out, CLASHED.get(table));
+  return out;
 }
 
 // A PC's story is the note beside it named `<PC stem>_Story.md` (and typed
@@ -516,4 +558,4 @@ function scanAllNotes(vaultPath, deps) {
   return out;
 }
 
-module.exports = { displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };
+module.exports = { CLASHED, MAP_PAGE, insideVault, displayTitleOf, scanAllNotes, slugify, pcLiveKey, storyPathOf, storyOwnerPath, isStoryCompanion, STORY_SUFFIX, scanVault, scanVaultReport, warnScanReport, buildLinkMap, linkKeys, mapFolder, folderMapEntry, scanAttachments, pairStoryFiles, dirIsExcluded, matchExcludedDir };

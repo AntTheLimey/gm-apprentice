@@ -6,8 +6,8 @@ chapter: "[[Chapter C - Title]]"
 campaign: "[[Campaign Overview]]"  # or the campaign's plain name — match the vault
 play_date: null                # real-world date played, "YYYY-MM-DD"
 in_game_date: null             # fictional date at session end; timeline
-                               # format — a non-Earth calendar keeps the
-                               # world's own format
+                               # story's own form ("Day 2", "May 1814");
+                               # a non-Earth calendar keeps its own
 source_document: "[[]]"        # wiki-link to the Play Notes file
 canon_status: DRAFT            # reconcile promotes to AUTHORITATIVE
 created_by: session-wrapup
@@ -62,7 +62,8 @@ section when the Play Notes already carry a scene list.}
 - **Relationships:** {shifted NPC ties}
 - **Advancement:** {XP/points recorded on the sheet this session
   (unspent total); if none is recorded, say so and leave it for the GM}
-- **Resources:** {money, gear, condition changes}
+- **Resources:** {money, gear; never HP, SAN or other figures, which
+  the players keep}
 
 ### What Carries Forward
 
@@ -72,7 +73,11 @@ person, the reason — these bullets are read cold by session-prep.}
 
 #### Unresolved Threads
 
-{Cliffhangers and live threads.}
+{A thread is active when it is a question or an obligation that can plausibly bear on the sessions ahead, given where the party is at the end of this session. Not threads: finished or overtaken, an event, colour, one session's business, a copy, on the wrong sheet. A loose end the party left behind this session goes here too; Reconcile parks it. Where play stopped goes in the Handoff; what happened goes in the recap.}
+
+#### Resolved Threads
+
+{Written by `vw threads close`: each thread closed this session, with the line that closes it.}
 
 #### Player-Stated Intentions
 
