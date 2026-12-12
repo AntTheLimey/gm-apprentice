@@ -247,6 +247,8 @@ class QaMapPagesTests(Base):
         with mock.patch.object(qa_checks, "_attachments_folder", return_value="Media"):
             codes, rows = self.codes()
         self.assertEqual(codes, ["map-page-clash"])
+        self.assertIn("two files in Media/", rows[0])
+        self.assertNotIn("_attachments", rows[0])
 
     def test_plate_finder_is_asked_without_the_site(self):
         # the check never reaches for the players' site

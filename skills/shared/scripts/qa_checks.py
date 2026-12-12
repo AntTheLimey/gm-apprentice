@@ -177,11 +177,12 @@ def _map_page_problems(vault: Path, maps: list[Any]
         return [], "the publish tool is not installed"
     notes = [{"frontmatter": m.fm, "markdown": vaultlib.body_of(m.text)}
              for m in maps]
+    folder = _attachments_folder(vault)
     try:
         done = subprocess.run(
             [node, "-e", _MAP_PAGES_JS, "--", str(tool.parent.parent / "lib")],
             input=json.dumps({"vault": str(vault), "notes": notes,
-                              "attachments": _attachments_folder(vault)}, default=str),
+                              "attachments": folder}, default=str),
             capture_output=True, text=True, encoding="utf-8", timeout=60,
             check=False)
         if done.returncode != 0:
@@ -198,7 +199,7 @@ def _map_page_problems(vault: Path, maps: list[Any]
         elif m := _CLASH_PAGE_RE.match(w):
             found.append(("clash", f"{m.group(1)}\t{m.group(2)}"))
         elif m := _CLASH_SCAN_RE.match(w):
-            found.append(("clash", f"{m.group(1)}\ttwo files in _attachments/"))
+            found.append(("clash", f"{m.group(1)}\ttwo files in {folder.rstrip('/')}/"))
     return found, None
 
 
