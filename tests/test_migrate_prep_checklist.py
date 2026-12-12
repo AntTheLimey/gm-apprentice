@@ -69,9 +69,15 @@ class PrepChecklistTests(unittest.TestCase):
         self.assertEqual(mv.find_prep_checklist(v), [])
         self.assertEqual(read(v, rel), wrap(kind="scene"))
 
-    def test_other_heading_levels_and_body_text_are_left_alone(self):
-        for heading in ("## Keeper Checklist", "#### Keeper Checklist",
-                        "### Keeper Checklist items", "Keeper Checklist"):
+    def test_every_heading_level_is_renamed(self):
+        for hashes in ("#", "##", "####", "######"):
+            v = make_vault(self, {WRAP: wrap(f"{hashes} Keeper Checklist")})
+            mv.find_prep_checklist(v)[0].apply(None)
+            self.assertEqual(read(v), wrap(f"{hashes} Prep Checklist"), hashes)
+
+    def test_body_text_and_longer_headings_are_left_alone(self):
+        for heading in ("### Keeper Checklist items", "Keeper Checklist",
+                        "####### Keeper Checklist"):
             v = make_vault(self, {WRAP: wrap(heading)})
             self.assertEqual(mv.find_prep_checklist(v), [], heading)
             self.assertEqual(read(v), wrap(heading))

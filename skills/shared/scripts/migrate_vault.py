@@ -1090,13 +1090,14 @@ def find_gurps_unspent_row(vault: Path) -> list[Item]:
 
 PREP_CHECKLIST_RELEASE = "1.14.1"
 PREP_CHECKLIST_LISTS = ("player_site.hide.sections",)   # one list serves both sites
-_OLD_CHECKLIST_RE = re.compile(r"^(###[ \t]+)keeper[ \t]+checklist([ \t]*\r?)$",
+_OLD_CHECKLIST_RE = re.compile(r"^(#{1,6}[ \t]+)keeper[ \t]+checklist([ \t]*\r?)$",
                                re.IGNORECASE)
 
 
 def _with_prep_checklist(text: str) -> str | None:
-    """`text` with each `### Keeper Checklist` heading (outside code fences)
-    renamed `### Prep Checklist`; None when it has none. Only the heading
+    """`text` with each `Keeper Checklist` heading, at any level (the older
+    wrap-up shape has it at `##`), outside code fences, renamed `Prep
+    Checklist` at the same level; None when it has none. Only the heading
     line changes: items, ticks and strikes under it, and the line endings,
     stay as they are."""
     lines = text.split("\n")
