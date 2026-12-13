@@ -5,7 +5,7 @@
     "type": "spell-lookup",
     "query": "What does Shield do in D&D 5e 2024? Reply using: **Name** (Level School) — Source / Cast: time (components) | Range | Duration / Prereqs / Effect in 1-2 sentences / Note: 2 sentences max if advice requested, omit otherwise.",
     "skill_entry": "skills/ttrpg-expert/SKILL.md",
-    "ground_truth": ["skills/ttrpg-expert/systems/dnd-5e-2024/spells.md", "skills/ttrpg-expert/systems/dnd-5e-2024/spells-1.md"]
+    "ground_truth": ["skills/ttrpg-expert/systems/dnd-5e-2024/spells.md", "skills/ttrpg-expert/systems/dnd-5e-2024/spells-1-g-u.md"]
   },
   {
     "id": 2,
@@ -13,7 +13,7 @@
     "type": "spell-browse",
     "query": "What 3rd-level Wizard spells are available in D&D 5e 2024? Reply as a compact list: Name (School) — one-line effect summary per spell.",
     "skill_entry": "skills/ttrpg-expert/SKILL.md",
-    "ground_truth": ["skills/ttrpg-expert/systems/dnd-5e-2024/spells.md", "skills/ttrpg-expert/systems/dnd-5e-2024/spells-3.md"]
+    "ground_truth": ["skills/ttrpg-expert/systems/dnd-5e-2024/spells.md", "skills/ttrpg-expert/systems/dnd-5e-2024/spells-3-a-l.md", "skills/ttrpg-expert/systems/dnd-5e-2024/spells-3-m-w.md"]
   },
   {
     "id": 3,
@@ -37,7 +37,7 @@
     "type": "monster-lookup",
     "query": "What's the stat block for a Young Red Dragon in D&D 5e 2024? Reply using: **Name** (CR Type, Size) — Source / AC | HP (dice) | Speed / Saves | Senses | Immunities / Attacks with to-hit and damage dice / Lair Actions if any / Tactics: 1-2 sentences.",
     "skill_entry": "skills/ttrpg-expert/SKILL.md",
-    "ground_truth": ["skills/ttrpg-expert/systems/dnd-5e-2024/monsters.md", "skills/ttrpg-expert/systems/dnd-5e-2024/monsters-cr5-10.md"]
+    "ground_truth": ["skills/ttrpg-expert/systems/dnd-5e-2024/monsters.md", "skills/ttrpg-expert/systems/dnd-5e-2024/monsters-cr10-12.md"]
   },
   {
     "id": 6,
@@ -45,6 +45,6 @@
     "type": "monster-browse",
     "query": "I need CR 1-2 undead for a graveyard encounter in D&D 5e 2024. Reply using: **Name** (CR Type, Size) — Source / AC | HP (dice) | Speed / Saves | Senses | Immunities / Attacks with to-hit and damage dice / Lair Actions if any / Tactics: 1-2 sentences.",
     "skill_entry": "skills/ttrpg-expert/SKILL.md",
-    "ground_truth": ["skills/ttrpg-expert/systems/dnd-5e-2024/monsters.md", "skills/ttrpg-expert/systems/dnd-5e-2024/monsters-cr0-1.md", "skills/ttrpg-expert/systems/dnd-5e-2024/monsters-cr2-4.md"]
+    "ground_truth": ["skills/ttrpg-expert/systems/dnd-5e-2024/monsters.md", "skills/ttrpg-expert/systems/dnd-5e-2024/monsters-cr1.md", "skills/ttrpg-expert/systems/dnd-5e-2024/monsters-cr2-a-g.md", "skills/ttrpg-expert/systems/dnd-5e-2024/monsters-cr2-m-w.md"]
   }
 ]
