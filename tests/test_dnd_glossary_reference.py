@@ -210,6 +210,20 @@ class Lookup(unittest.TestCase):
         self.assertIn("conditions-rules.md", first)
         self.assertIn("rules-glossary", out)
 
+    def test_the_condition_routing_returns_the_full_glossary_rule(self):
+        """SKILL.md's "Conditions / rules" row, run with its own flags,
+        must reach the SRD text, not only the one-line summary."""
+        skill = (ROOT / "skills" / "ttrpg-expert" / "SKILL.md").read_text(
+            encoding="utf-8")
+        dnd = skill[skill.index("(`systems/dnd-5e-2024/`)"):]
+        row = re.search(r"(?m)^\| Conditions / rules \|.*$", dnd)
+        self.assertTrue(row, "no Conditions / rules row")
+        kind = row.group(0).split("|")[-2].strip(" `")
+        out = lookup("Prone", *(["--kind", kind] if kind else []))
+        self.assertIn("An attack roll against you has Advantage if the "
+                      "attacker is within 5 feet of you. Otherwise, that "
+                      "attack roll has Disadvantage.", out)
+
     def test_a_glossary_term_is_an_exact_match_of_kind_rule(self):
         out = lookup("Flying", "--kind", "rule")
         self.assertIn("match: exact (1)", out)

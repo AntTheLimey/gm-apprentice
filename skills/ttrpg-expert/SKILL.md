@@ -196,7 +196,7 @@ investigation. No keyword or tag → base files only.
 | Equipment / weapons / armour | `equipment.md` | item |
 | Classes | `classes.md` | class |
 | Feats | `feats.md` | feat |
-| Conditions / rules | `conditions-rules.md` | condition |
+| Conditions / rules | `conditions-rules.md`; no `--kind`, so the full `rules-glossary-*.md` record comes too | |
 | Rules glossary (terms, actions, conditions) | `rules-glossary-*.md` | rule |
 | Combat / actions | `rules-reference.md` | |
 | Converting an old-layout PC note | `sheet-conversion.md` | |
