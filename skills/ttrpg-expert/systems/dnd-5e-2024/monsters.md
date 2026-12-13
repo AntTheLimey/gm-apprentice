@@ -3,7 +3,7 @@
 
 330 creatures from SRD 5.2.1 (235 monsters, 95 animals). CR-grouped index for encounter building; each creature is a full stat block in the file named.
 
-**Detail files:** `monsters-cr0-0.25.md`, `monsters-cr0.5.md`, `monsters-cr1.md`, `monsters-cr2-a-g.md`, `monsters-cr2-m-w.md`, `monsters-cr3.md`, `monsters-cr4.md`, `monsters-cr5-a-o.md`, `monsters-cr5-r-x.md`, `monsters-cr6-7.md`, `monsters-cr8-9.md`, `monsters-cr10-12.md`, `monsters-cr13-14.md`, `monsters-cr15-17.md`, `monsters-cr19-22.md`, `monsters-cr23-30.md`, `animals-a-g.md`, `animals-h-w.md`
+**Detail files:** `monsters-cr0-0.25.md`, `monsters-cr0.5.md`, `monsters-cr1.md`, `monsters-cr2-a-g.md`, `monsters-cr2-m-w.md`, `monsters-cr3.md`, `monsters-cr4.md`, `monsters-cr5-a-n.md`, `monsters-cr5-o-x.md`, `monsters-cr6-7.md`, `monsters-cr8-9.md`, `monsters-cr10-12.md`, `monsters-cr13-14.md`, `monsters-cr15-17.md`, `monsters-cr19-22.md`, `monsters-cr23-30.md`, `animals-a-g.md`, `animals-h-w.md`
 **Index line:** Name | Type | Size | file
 **Block format:** `**Name** | Type | Size | CR (XP)`, then `AC | HP | Init | Speed`, the six scores, Saves and Senses, Skills, defences, Gear, Languages; then traits (`Name: text`), `Multiattack:`, actions (`- Name: text`), bonus actions (`- [B]`), reactions (`- [R]`) and legendary actions (`- [L]`), each with the SRD's full text. An attack's roll and first damage are compact (`+4, 1d6+2 piercing`); reach 5 ft. is left unsaid.
 **Size codes:** T, S, M, L, H, G (Tiny to Gargantuan); M/S = Medium or Small
@@ -280,31 +280,31 @@ Always include Tactics (1–2 sentences). For browse queries, use the standard t
 
 ## CR 5 (1,800 XP)
 
-- **Air Elemental** | Elemental | L | `monsters-cr5-a-o.md`
-- **Barbed Devil** | Fiend | M | `monsters-cr5-a-o.md`
-- **Bulette** | Monstrosity | L | `monsters-cr5-a-o.md`
-- **Earth Elemental** | Elemental | L | `monsters-cr5-a-o.md`
-- **Fire Elemental** | Elemental | L | `monsters-cr5-a-o.md`
-- **Flesh Golem** | Construct | M | `monsters-cr5-a-o.md`
+- **Air Elemental** | Elemental | L | `monsters-cr5-a-n.md`
+- **Barbed Devil** | Fiend | M | `monsters-cr5-a-n.md`
+- **Bulette** | Monstrosity | L | `monsters-cr5-a-n.md`
+- **Earth Elemental** | Elemental | L | `monsters-cr5-a-n.md`
+- **Fire Elemental** | Elemental | L | `monsters-cr5-a-n.md`
+- **Flesh Golem** | Construct | M | `monsters-cr5-a-n.md`
 - **Giant Crocodile** | Beast | H | `animals-a-g.md`
 - **Giant Shark** | Beast | H | `animals-a-g.md`
-- **Gladiator** | Humanoid | M/S | `monsters-cr5-a-o.md`
-- **Gorgon** | Construct | L | `monsters-cr5-a-o.md`
-- **Half-Dragon** | Dragon | M | `monsters-cr5-a-o.md`
-- **Hill Giant** | Giant | H | `monsters-cr5-a-o.md`
-- **Night Hag** | Fiend | M | `monsters-cr5-a-o.md`
-- **Otyugh** | Aberration | L | `monsters-cr5-a-o.md`
-- **Roper** | Aberration | L | `monsters-cr5-r-x.md`
-- **Salamander** | Elemental | L | `monsters-cr5-r-x.md`
-- **Shambling Mound** | Plant | L | `monsters-cr5-r-x.md`
+- **Gladiator** | Humanoid | M/S | `monsters-cr5-a-n.md`
+- **Gorgon** | Construct | L | `monsters-cr5-a-n.md`
+- **Half-Dragon** | Dragon | M | `monsters-cr5-a-n.md`
+- **Hill Giant** | Giant | H | `monsters-cr5-a-n.md`
+- **Night Hag** | Fiend | M | `monsters-cr5-a-n.md`
+- **Otyugh** | Aberration | L | `monsters-cr5-o-x.md`
+- **Roper** | Aberration | L | `monsters-cr5-o-x.md`
+- **Salamander** | Elemental | L | `monsters-cr5-o-x.md`
+- **Shambling Mound** | Plant | L | `monsters-cr5-o-x.md`
 - **Triceratops** | Beast | H | `animals-h-w.md`
-- **Troll** | Giant | L | `monsters-cr5-r-x.md`
-- **Unicorn** | Celestial | L | `monsters-cr5-r-x.md`
-- **Vampire Spawn** | Undead | M/S | `monsters-cr5-r-x.md`
-- **Water Elemental** | Elemental | L | `monsters-cr5-r-x.md`
-- **Werebear** | Monstrosity | M/S | `monsters-cr5-r-x.md`
-- **Wraith** | Undead | M/S | `monsters-cr5-r-x.md`
-- **Xorn** | Elemental | M | `monsters-cr5-r-x.md`
+- **Troll** | Giant | L | `monsters-cr5-o-x.md`
+- **Unicorn** | Celestial | L | `monsters-cr5-o-x.md`
+- **Vampire Spawn** | Undead | M/S | `monsters-cr5-o-x.md`
+- **Water Elemental** | Elemental | L | `monsters-cr5-o-x.md`
+- **Werebear** | Monstrosity | M/S | `monsters-cr5-o-x.md`
+- **Wraith** | Undead | M/S | `monsters-cr5-o-x.md`
+- **Xorn** | Elemental | M | `monsters-cr5-o-x.md`
 
 ## CR 6 (2,300 XP)
 

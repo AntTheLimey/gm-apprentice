@@ -22,12 +22,13 @@ block with no blank line inside it, in the shape `gma stat-fill`,
     - [B] Bonus Action / - [R] Reaction / - [L] Legendary Action: full text
     Legendary Action Uses: 3 (4 in Lair). ...
 
-Nothing is summarised: every trait and action keeps the SRD's own words,
-riders included. Monster files hold whole CR groups, packed in CR order to
+Nothing is summarised: an attack's roll and first damage are condensed, and
+Spellcasting is rebuilt from the PDF; every other word is the SRD's, riders
+included. Monster files hold whole CR groups, packed in CR order to
 stay under 25 KB (a CR group too big alone is split between first letters);
 animal files are cut between first letters. `--fixture FILE` also writes, for
 each creature, each entry's section, name and the sha256 of its normalised
-SRD words, which tests/test_dnd_creatures_reference.py checks the committed
+text, compact attack figures included, which tests/test_dnd_creatures_reference.py checks the committed
 blocks against. An unchanged SRD gives byte-identical files. The SRD 5.2.1 is
 CC-BY 4.0 (see ATTRIBUTION.md).
 
@@ -40,6 +41,9 @@ has faults the generator absorbs, each checked against the PDF:
     (legendary_uses: 3, or 3 (4 in Lair))
   - `Hitom` for `*Hit or Miss:*`, `1e/Day` for `1/Day`, a 5etools tag
     `Cover|XPHB|Total Cover` and the like (TEXT_FIXES)
+  - the hags' Coven Magic trait is missing (PDF_TRAITS)
+  - wrong words or figures in one entry, such as the Awakened Tree's Slam
+    dice (ENTRY_FIXES)
 """
 
 import argparse
@@ -113,9 +117,25 @@ PDF_REACTIONS = {
     "Giant Octopus": [("Ink Cloud (1/Day)", "*Trigger:* The octopus takes damage while underwater. *Response:* The octopus releases ink that fills a 10-foot Cube centered on itself, and the octopus moves up to its Swim Speed. The Cube is Heavily Obscured for 1 minute or until a strong current or similar effect disperses the ink.")],
     "Octopus": [("Ink Cloud (1/Day)", "*Trigger:* A creature ends its turn within 5 feet of the octopus while underwater. *Response:* The octopus releases ink that fills a 5-foot Cube centered on itself, and the octopus moves up to its Swim Speed. The Cube is Heavily Obscured for 1 minute or until a strong current or similar effect disperses the ink.")],
 }
-# Words the transcription has wrong outside spellcasting, by creature and
-# entry: (its words, the PDF's).
+# Traits the transcription drops: (the trait it follows, or None for first;
+# name; the PDF's text in the transcription's style).
+COVEN_MAGIC = ("While within 30 feet of at least two hag allies, the hag can "
+               "cast one of the following spells, requiring no Material "
+               "components, using the spell's normal casting time, and using "
+               "Intelligence as the spellcasting ability (spell save DC {dc}): "
+               "*Augury*, *Find Familiar*, *Identify*, *Locate Object*, "
+               "*Scrying*, or *Unseen Servant*. The hag must finish a Long Rest "
+               "before using this trait to cast that spell again.")
+PDF_TRAITS = {
+    "Green Hag": [("Amphibious", "Coven Magic", COVEN_MAGIC.format(dc=11))],
+    "Sea Hag": [("Amphibious", "Coven Magic", COVEN_MAGIC.format(dc=11))],
+    "Night Hag": [(None, "Coven Magic", COVEN_MAGIC.format(dc=14))],
+}
+# Words and figures the transcription has wrong outside spellcasting, by
+# creature and entry: (its words, the PDF's).
 ENTRY_FIXES = {
+    ("Awakened Tree", "Slam"): [("13 (2d8 + 4)", "14 (3d6 + 4)")],
+    ("Axe Beak", "Beak"): [("5 (1d6 + 2)", "6 (1d8 + 2)")],
     ("Adult Black Dragon", "Pounce"): [
         ("The dragon can move up to", "The dragon moves up to")],
     ("Basilisk", "Petrifying Gaze (Recharge 4-6)"): [
@@ -426,6 +446,20 @@ def apply_pdf(creatures, spellcasting):
             if entry in have:
                 raise SourceError(f"{name} already has the reaction {entry}")
         by_name[name]["reactions"] = by_name[name]["reactions"] + reactions
+    for name, traits in PDF_TRAITS.items():
+        if name not in by_name:
+            raise SourceError(f"PDF_TRAITS names {name}, not in the SRD")
+        have = by_name[name]["traits"]
+        for after, entry, text in traits:
+            names = [n for n, _t in have]
+            if entry in names:
+                raise SourceError(f"{name} already has the trait {entry}")
+            if after is not None and after not in names:
+                raise SourceError(f"{name} has no trait {after} to put "
+                                  f"{entry} after")
+            at = 0 if after is None else names.index(after) + 1
+            have = have[:at] + [(entry, text)] + have[at:]
+        by_name[name]["traits"] = have
 
 
 def apply_figures(m, figures):
@@ -485,10 +519,10 @@ def compact_attack(text):
 
 
 def render_entry(name, text):
-    """`Name: text` with an attack's head compacted; the words hashed for
-    the fixture are the tail, which ends the line."""
+    """(`Name: text` with an attack's head compacted, the text after the
+    name, which the fixture hashes, compact figures included)."""
     head, tail = compact_attack(text)
-    return f"{name}: {head}{tail}" if head else f"{name}: {tail}", tail
+    return f"{name}: {head}{tail}", f"{head}{tail}"
 
 
 def spell_header(text):
@@ -548,14 +582,15 @@ def format_block(m):
         if key == "legendary" and m["legendary"]:
             out.append(legendary_uses(m))
         for name, text in m[key]:
-            line, tail = render_entry(name, text)
+            line, body = render_entry(name, text)
             if key == "actions" and name == "Spellcasting":
                 line = f"- {spell_header(text)}: {text}"
+                body = text
             elif key != "traits" and not (key == "actions"
                                           and name == "Multiattack"):
                 line = PREFIX.get(key, "- ") + line
             out.append(line)
-            entries.append([key, name, len(norm(tail)), words_hash(tail)])
+            entries.append([key, name, len(norm(body)), words_hash(body)])
     for line in out:
         if not line.strip():
             raise SourceError(f"{m['name']}: a blank line in its block")

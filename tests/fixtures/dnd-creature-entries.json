@@ -39,8 +39,8 @@
   [
    "actions",
    "Tentacle",
-   93,
-   "9cc872e4f4234ddf"
+   118,
+   "613bb0b51d97a8eb"
   ],
   [
    "actions",
@@ -89,8 +89,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "d62b01cde122cf71"
   ],
   [
    "actions",
@@ -139,8 +139,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   36,
+   "660bd1c9ffb9e3b8"
   ],
   [
    "actions",
@@ -189,8 +189,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "de24fb6621a0edaa"
   ],
   [
    "actions",
@@ -251,8 +251,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   36,
+   "660bd1c9ffb9e3b8"
   ],
   [
    "actions",
@@ -307,8 +307,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "431858f7e5c649f5"
   ],
   [
    "actions",
@@ -369,8 +369,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "e675f235e1259c8e"
   ],
   [
    "actions",
@@ -431,8 +431,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   32,
+   "bc690e04cd50cc61"
   ],
   [
    "actions",
@@ -481,8 +481,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "2d2be0e81c1dd47b"
   ],
   [
    "actions",
@@ -531,8 +531,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "ce2b0eab32973b9c"
   ],
   [
    "actions",
@@ -593,8 +593,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "4bf3e52058ccd81c"
   ],
   [
    "actions",
@@ -637,8 +637,8 @@
   [
    "actions",
    "Thunderous Slam",
-   0,
-   "e3b0c44298fc1c14"
+   21,
+   "814138c8055f20a2"
   ],
   [
    "actions",
@@ -651,14 +651,14 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "942b329ee7401158"
   ],
   [
    "actions",
    "Claws",
-   176,
-   "518188a63ceedf98"
+   189,
+   "b0d6427e3cd5f486"
   ]
  ],
  "Ancient Black Dragon": [
@@ -683,8 +683,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "f7b69c6bf0bf03d8"
   ],
   [
    "actions",
@@ -733,8 +733,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   36,
+   "8d9af6336dc5052a"
   ],
   [
    "actions",
@@ -783,8 +783,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "c608b2ce861ad17d"
   ],
   [
    "actions",
@@ -845,8 +845,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   35,
+   "84ac2fbc4c34295d"
   ],
   [
    "actions",
@@ -901,8 +901,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "beb5bfdd97e2be99"
   ],
   [
    "actions",
@@ -963,8 +963,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "9f54fb27b8a79aa2"
   ],
   [
    "actions",
@@ -1025,8 +1025,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   32,
+   "23d4c8e7edb9e2d6"
   ],
   [
    "actions",
@@ -1075,8 +1075,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "9f865c7f795f7b67"
   ],
   [
    "actions",
@@ -1125,8 +1125,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "7cfa0290747e9867"
   ],
   [
    "actions",
@@ -1187,8 +1187,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "960bc5b3ddfb5904"
   ],
   [
    "actions",
@@ -1225,24 +1225,24 @@
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "0b5b21c41abe5909"
   ]
  ],
  "Animated Flying Sword": [
   [
    "actions",
    "Slash",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "86d855f6a29955d9"
   ]
  ],
  "Animated Rug of Smothering": [
   [
    "actions",
    "Smother",
-   398,
-   "9b4635da41f77dd9"
+   414,
+   "d875fa61d5603d74"
   ]
  ],
  "Ankheg": [
@@ -1255,8 +1255,8 @@
   [
    "actions",
    "Bite",
-   71,
-   "267de2c7ababd5eb"
+   136,
+   "dfad8337c4a8d418"
   ],
   [
    "actions",
@@ -1275,8 +1275,8 @@
   [
    "actions",
    "Tail",
-   57,
-   "3655a8f77d2ad892"
+   83,
+   "0f10a72701a087d8"
   ]
  ],
  "Ape": [
@@ -1289,14 +1289,14 @@
   [
    "actions",
    "Fist",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "8e04a9a6f2c5f712"
   ],
   [
    "actions",
    "Rock (Recharge 6)",
-   0,
-   "e3b0c44298fc1c14"
+   27,
+   "73d355cdadf393e8"
   ]
  ],
  "Archelon": [
@@ -1315,8 +1315,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "a985ad32f4906d55"
   ]
  ],
  "Archmage": [
@@ -1335,8 +1335,8 @@
   [
    "actions",
    "Arcane Burst",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "1134f38df1eefc23"
   ],
   [
    "actions",
@@ -1373,14 +1373,14 @@
   [
    "actions",
    "Shortsword",
-   70,
-   "833133b6d666c427"
+   92,
+   "673d1030b9a4601c"
   ],
   [
    "actions",
    "Light Crossbow",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "5ba6477392e1331b"
   ],
   [
    "bonus",
@@ -1393,24 +1393,24 @@
   [
    "actions",
    "Rake",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "c0d4b4855c428267"
   ]
  ],
  "Awakened Tree": [
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "074c867c9f188611"
   ]
  ],
  "Axe Beak": [
   [
    "actions",
    "Beak",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "86d855f6a29955d9"
   ]
  ],
  "Azer Sentinel": [
@@ -1429,8 +1429,8 @@
   [
    "actions",
    "Burning Hammer",
-   0,
-   "e3b0c44298fc1c14"
+   24,
+   "a61c99cc1a3fecd7"
   ]
  ],
  "Baboon": [
@@ -1443,16 +1443,16 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "3fc8f26643f2042b"
   ]
  ],
  "Badger": [
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "d42f0eccfed7d529"
   ]
  ],
  "Balor": [
@@ -1489,14 +1489,14 @@
   [
    "actions",
    "Flame Whip",
-   119,
-   "c642f508427c0f8c"
+   146,
+   "e552b7e794a5938a"
   ],
   [
    "actions",
    "Lightning Blade",
-   61,
-   "c711a68c699f2b2a"
+   94,
+   "88a8e69a50db0995"
   ],
   [
    "bonus",
@@ -1509,14 +1509,14 @@
   [
    "actions",
    "Scimitar",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "1f1760824f8c8128"
   ],
   [
    "actions",
    "Light Crossbow",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "2c0f58b0df2c0215"
   ]
  ],
  "Bandit Captain": [
@@ -1529,14 +1529,14 @@
   [
    "actions",
    "Scimitar",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "914bfc364c457a44"
   ],
   [
    "actions",
    "Pistol",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "ca355e9fc42fa388"
   ],
   [
    "reactions",
@@ -1573,28 +1573,28 @@
   [
    "actions",
    "Claws",
-   84,
-   "9c2fea1e7a9f4792"
+   97,
+   "623bfea50f55458b"
   ],
   [
    "actions",
    "Tail",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "e180284f6dfe60a3"
   ],
   [
    "actions",
    "Hurl Flame",
-   70,
-   "3630726afd39cfc9"
+   88,
+   "c43aa80eee799cfc"
   ]
  ],
  "Basilisk": [
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "9992d5808259b274"
   ],
   [
    "bonus",
@@ -1607,8 +1607,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "cc45f905aacd5487"
   ]
  ],
  "Bearded Devil": [
@@ -1627,14 +1627,14 @@
   [
    "actions",
    "Beard",
-   114,
-   "ba7a4b6627554bc1"
+   127,
+   "d0c8c2cc0b4e9650"
   ],
   [
    "actions",
    "Infernal Glaive",
-   403,
-   "c3bb4e31e6d2f6ec"
+   426,
+   "447fd6308ca33a5f"
   ]
  ],
  "Behir": [
@@ -1647,8 +1647,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   37,
+   "5409157e3b6a3cb3"
   ],
   [
    "actions",
@@ -1679,8 +1679,8 @@
   [
    "actions",
    "Greataxe",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "b8dcc25d24695d46"
   ]
  ],
  "Black Bear": [
@@ -1693,8 +1693,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "699b9d9c10c877ea"
   ]
  ],
  "Black Dragon Wyrmling": [
@@ -1713,8 +1713,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   20,
+   "6da2007e7ebe6231"
   ],
   [
    "actions",
@@ -1745,8 +1745,8 @@
   [
    "actions",
    "Dissolving Pseudopod",
-   162,
-   "f8ea43e75dfd5303"
+   180,
+   "c30ef36747319843"
   ],
   [
    "reactions",
@@ -1759,8 +1759,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "a608e1be01f0cd95"
   ],
   [
    "bonus",
@@ -1779,8 +1779,8 @@
   [
    "actions",
    "Beak",
-   42,
-   "6a086ba2d7f0b820"
+   55,
+   "f54bf672f7bf89a2"
   ]
  ],
  "Blue Dragon Wyrmling": [
@@ -1793,8 +1793,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "34c9df3b7bc6d4fd"
   ],
   [
    "actions",
@@ -1813,8 +1813,8 @@
   [
    "actions",
    "Gore",
-   159,
-   "0a3033faabc2475d"
+   172,
+   "ec83d560f22d0afc"
   ]
  ],
  "Bone Devil": [
@@ -1839,22 +1839,22 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "78c028f485055067"
   ],
   [
    "actions",
    "Infernal Sting",
-   108,
-   "f82b2e4b49bcfcc6"
+   140,
+   "e1a3a582f0cdc12e"
   ]
  ],
  "Brass Dragon Wyrmling": [
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "b52c4bc79fae3d01"
   ],
   [
    "actions",
@@ -1885,8 +1885,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "4dd80682dd947c3b"
   ],
   [
    "actions",
@@ -1911,14 +1911,14 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "1ae38fa7239da461"
   ],
   [
    "actions",
    "Claw",
-   58,
-   "084872f00fd70f76"
+   71,
+   "4ab460eeb51c9ad5"
   ]
  ],
  "Bugbear Stalker": [
@@ -1937,14 +1937,14 @@
   [
    "actions",
    "Javelin",
-   0,
-   "e3b0c44298fc1c14"
+   36,
+   "49be0c05b6aa6ab6"
   ],
   [
    "actions",
    "Morningstar",
-   0,
-   "e3b0c44298fc1c14"
+   68,
+   "067477f5dac56f71"
   ],
   [
    "bonus",
@@ -1963,14 +1963,14 @@
   [
    "actions",
    "Grab",
-   72,
-   "c84808969fbce251"
+   97,
+   "87c9bddf4edff444"
   ],
   [
    "actions",
    "Light Hammer",
-   0,
-   "e3b0c44298fc1c14"
+   84,
+   "4360b008489b4097"
   ]
  ],
  "Bulette": [
@@ -1983,8 +1983,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "bc24e5aab3764c07"
   ],
   [
    "actions",
@@ -2003,8 +2003,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "07ef9bed10464047"
   ]
  ],
  "Cat": [
@@ -2017,8 +2017,8 @@
   [
    "actions",
    "Scratch",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "0285b510a3bbcf99"
   ]
  ],
  "Centaur Trooper": [
@@ -2031,14 +2031,14 @@
   [
    "actions",
    "Pike",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "712f512b65091cf6"
   ],
   [
    "actions",
    "Longbow",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "99728ab14b81a75c"
   ],
   [
    "bonus",
@@ -2069,8 +2069,8 @@
   [
    "actions",
    "Chain",
-   138,
-   "2947b2213a589092"
+   160,
+   "b02ce057735a6438"
   ],
   [
    "actions",
@@ -2095,20 +2095,20 @@
   [
    "actions",
    "Bite",
-   61,
-   "3dbe16b5b34d84b0"
+   74,
+   "4ceb4417487b36f5"
   ],
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "3f230a299d3d48ef"
   ],
   [
    "actions",
    "Ram",
-   59,
-   "43290381b6fa9ec0"
+   76,
+   "5884dd3e65347ac7"
   ],
   [
    "actions",
@@ -2139,8 +2139,8 @@
   [
    "actions",
    "Pincer",
-   90,
-   "7c9f5a3953f28cb9"
+   116,
+   "4fdc4a3907183ee4"
   ],
   [
    "actions",
@@ -2183,8 +2183,8 @@
   [
    "actions",
    "Slam",
-   72,
-   "bc3cf36c395641cb"
+   97,
+   "d4bfd6637eac670e"
   ],
   [
    "bonus",
@@ -2209,14 +2209,14 @@
   [
    "actions",
    "Attach",
-   427,
-   "30ceb4dd46c4c3f0"
+   440,
+   "1cf9818926bb097e"
   ],
   [
    "actions",
    "Tail",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "f6d3d9c700fcd3ee"
   ],
   [
    "bonus",
@@ -2241,14 +2241,14 @@
   [
    "actions",
    "Thunderous Mace",
-   0,
-   "e3b0c44298fc1c14"
+   36,
+   "1225b12b9bf6c917"
   ],
   [
    "actions",
    "Thundercloud",
-   64,
-   "ab81b4083ad38197"
+   87,
+   "fe2d2be36ac886c7"
   ],
   [
    "actions",
@@ -2267,8 +2267,8 @@
   [
    "actions",
    "Petrifying Bite",
-   313,
-   "147677f9cec3d61d"
+   326,
+   "4dff5c9e235d4fca"
   ]
  ],
  "Commoner": [
@@ -2281,16 +2281,16 @@
   [
    "actions",
    "Club",
-   0,
-   "e3b0c44298fc1c14"
+   15,
+   "6469eb461de7d416"
   ]
  ],
  "Constrictor Snake": [
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "1abd210231f8407f"
   ],
   [
    "actions",
@@ -2303,8 +2303,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "b52c4bc79fae3d01"
   ],
   [
    "actions",
@@ -2329,8 +2329,8 @@
   [
    "actions",
    "Bite",
-   66,
-   "bd24ee46f9ad6309"
+   80,
+   "70f75a552da06619"
   ],
   [
    "actions",
@@ -2361,8 +2361,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "53b9d7a89de21be9"
   ]
  ],
  "Crocodile": [
@@ -2375,24 +2375,24 @@
   [
    "actions",
    "Bite",
-   119,
-   "d33ab0bec6df71a8"
+   132,
+   "51025cd6bf6ecea4"
   ]
  ],
  "Cultist": [
   [
    "actions",
    "Ritual Sickle",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "493a4f49a71b3d79"
   ]
  ],
  "Cultist Fanatic": [
   [
    "actions",
    "Pact Blade",
-   0,
-   "e3b0c44298fc1c14"
+   24,
+   "14323f1e7b231f81"
   ],
   [
    "actions",
@@ -2411,8 +2411,8 @@
   [
    "actions",
    "Crush",
-   541,
-   "d7a6a605bdbb9a28"
+   557,
+   "0b9fb1ad7f0810ec"
   ],
   [
    "actions",
@@ -2431,8 +2431,8 @@
   [
    "actions",
    "Bite",
-   347,
-   "b5e9e6af21ecf87b"
+   360,
+   "5c2042371d540558"
   ]
  ],
  "Deer": [
@@ -2445,8 +2445,8 @@
   [
    "actions",
    "Ram",
-   0,
-   "e3b0c44298fc1c14"
+   15,
+   "6469eb461de7d416"
   ]
  ],
  "Deva": [
@@ -2471,8 +2471,8 @@
   [
    "actions",
    "Holy Mace",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "63812766631c78dc"
   ],
   [
    "actions",
@@ -2497,8 +2497,8 @@
   [
    "actions",
    "Bite",
-   58,
-   "084872f00fd70f76"
+   72,
+   "f291019d213eab97"
   ]
  ],
  "Djinni": [
@@ -2529,14 +2529,14 @@
   [
    "actions",
    "Storm Blade",
-   43,
-   "3e24c65cd4d0138b"
+   52,
+   "957e0f7d3f2013ba"
   ],
   [
    "actions",
    "Storm Bolt",
-   76,
-   "b898c36e024143e7"
+   87,
+   "6f57e957e19db9c6"
   ],
   [
    "actions",
@@ -2561,8 +2561,8 @@
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   60,
+   "572efd41b291f99a"
   ],
   [
    "actions",
@@ -2587,8 +2587,8 @@
   [
    "actions",
    "Hooves",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "770426895466775a"
   ]
  ],
  "Dragon Turtle": [
@@ -2607,14 +2607,14 @@
   [
    "actions",
    "Bite",
-   52,
-   "00c5d83572f5232a"
+   83,
+   "21a12307bed013dd"
   ],
   [
    "actions",
    "Tail",
-   57,
-   "3655a8f77d2ad892"
+   84,
+   "b448370e228a0c18"
   ],
   [
    "actions",
@@ -2627,8 +2627,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "1f1760824f8c8128"
   ],
   [
    "actions",
@@ -2665,14 +2665,14 @@
   [
    "actions",
    "Foreleg",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "aa1ada7ead23e05b"
   ],
   [
    "actions",
    "Poison Burst",
-   0,
-   "e3b0c44298fc1c14"
+   21,
+   "9b64e67404a7d4ac"
   ],
   [
    "bonus",
@@ -2691,14 +2691,14 @@
   [
    "actions",
    "Vine Staff",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "7672eb96d4c671f6"
   ],
   [
    "actions",
    "Verdant Wisp",
-   0,
-   "e3b0c44298fc1c14"
+   20,
+   "d70eed17014aadbb"
   ],
   [
    "actions",
@@ -2729,14 +2729,14 @@
   [
    "actions",
    "Vine Lash",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "50d4e73d3e749def"
   ],
   [
    "actions",
    "Thorn Burst",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "dc67df159feddf7a"
   ],
   [
    "actions",
@@ -2761,8 +2761,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "4bcd8675e670ddf5"
   ],
   [
    "actions",
@@ -2781,8 +2781,8 @@
   [
    "actions",
    "Talons",
-   19,
-   "53fbb14969586a55"
+   28,
+   "3729477662466aba"
   ]
  ],
  "Earth Elemental": [
@@ -2807,14 +2807,14 @@
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "876574209402376e"
   ],
   [
    "actions",
    "Rock Launch",
-   58,
-   "084872f00fd70f76"
+   83,
+   "59d0b0f2a6339664"
   ]
  ],
  "Efreeti": [
@@ -2845,14 +2845,14 @@
   [
    "actions",
    "Heated Blade",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "409520aab6a3d988"
   ],
   [
    "actions",
    "Hurl Flame",
-   0,
-   "e3b0c44298fc1c14"
+   18,
+   "97f6b12ef5c96d18"
   ],
   [
    "actions",
@@ -2871,8 +2871,8 @@
   [
    "actions",
    "Gore",
-   128,
-   "1d8e0f83eabd689b"
+   141,
+   "cde081691794fe35"
   ],
   [
    "bonus",
@@ -2885,8 +2885,8 @@
   [
    "actions",
    "Ram",
-   160,
-   "bd07889816898c58"
+   176,
+   "a748081875e37c9a"
   ]
  ],
  "Erinyes": [
@@ -2917,8 +2917,8 @@
   [
    "actions",
    "Withering Sword",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "3b308916c012a20c"
   ],
   [
    "actions",
@@ -2955,14 +2955,14 @@
   [
    "actions",
    "Bite",
-   70,
-   "cb7d1bc8df705d09"
+   92,
+   "d8275b6c4f699f97"
   ],
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "6525dfd3ea5e4d57"
   ],
   [
    "actions",
@@ -2987,14 +2987,14 @@
   [
    "actions",
    "Battleaxe",
-   58,
-   "084872f00fd70f76"
+   71,
+   "2a83174ad440abd8"
   ],
   [
    "actions",
    "Morningstar",
-   78,
-   "e5a52563ada41cc1"
+   91,
+   "5d87f410f9f128d1"
   ]
  ],
  "Fire Elemental": [
@@ -3031,8 +3031,8 @@
   [
    "actions",
    "Burn",
-   55,
-   "1dc543971505349c"
+   64,
+   "009019dd38cc12d4"
   ]
  ],
  "Fire Giant": [
@@ -3045,14 +3045,14 @@
   [
    "actions",
    "Flame Sword",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "a27d8c4e5d05ca38"
   ],
   [
    "actions",
    "Hammer Throw",
-   123,
-   "384e069f9ba02f6a"
+   160,
+   "e3002588813496ec"
   ]
  ],
  "Flesh Golem": [
@@ -3095,8 +3095,8 @@
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   28,
+   "deb76e360c1f705d"
   ]
  ],
  "Flying Snake": [
@@ -3109,8 +3109,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   19,
+   "f835561bb5fbaea1"
   ]
  ],
  "Frog": [
@@ -3129,8 +3129,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "d3f0f98b194cb5a9"
   ]
  ],
  "Frost Giant": [
@@ -3143,14 +3143,14 @@
   [
    "actions",
    "Frost Axe",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "8ea7d701a79e1d70"
   ],
   [
    "actions",
    "Great Bow",
-   59,
-   "24269c1125842857"
+   93,
+   "ab5cceefa7744877"
   ],
   [
    "bonus",
@@ -3175,8 +3175,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "6525dfd3ea5e4d57"
   ]
  ],
  "Gelatinous Cube": [
@@ -3195,8 +3195,8 @@
   [
    "actions",
    "Pseudopod",
-   0,
-   "e3b0c44298fc1c14"
+   9,
+   "d1ed1e3ef266a24d"
   ],
   [
    "actions",
@@ -3215,14 +3215,14 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   24,
+   "ca0df4cf56e91b68"
   ],
   [
    "actions",
    "Claw",
-   155,
-   "778cbf00aec4cf7d"
+   168,
+   "e489f6c7346ac6d6"
   ]
  ],
  "Ghost": [
@@ -3247,8 +3247,8 @@
   [
    "actions",
    "Withering Touch",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "5e008b25f6b14cd4"
   ],
   [
    "actions",
@@ -3279,14 +3279,14 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   24,
+   "418878ded8e24400"
   ],
   [
    "actions",
    "Claw",
-   167,
-   "3fff12689ee973d8"
+   180,
+   "2bd3c9fd229d667f"
   ]
  ],
  "Giant Ape": [
@@ -3299,8 +3299,8 @@
   [
    "actions",
    "Fist",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "1fd8f11ac22d4fce"
   ],
   [
    "actions",
@@ -3319,16 +3319,16 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "ce4ee17edb97c5a1"
   ]
  ],
  "Giant Bat": [
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "941885f1aef27ce7"
   ]
  ],
  "Giant Boar": [
@@ -3341,16 +3341,16 @@
   [
    "actions",
    "Gore",
-   158,
-   "b352cba20896259b"
+   171,
+   "8c1873f4c481fa61"
   ]
  ],
  "Giant Centipede": [
   [
    "actions",
    "Bite",
-   71,
-   "ed69787182aa3996"
+   84,
+   "7e4e029b6d29f3c8"
   ]
  ],
  "Giant Constrictor Snake": [
@@ -3363,8 +3363,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "0a3d391e0286a49e"
   ],
   [
    "actions",
@@ -3383,8 +3383,8 @@
   [
    "actions",
    "Claw",
-   89,
-   "2e9d266edf9ee13b"
+   105,
+   "6b9fb5706b3d1e4b"
   ]
  ],
  "Giant Crocodile": [
@@ -3403,14 +3403,14 @@
   [
    "actions",
    "Bite",
-   154,
-   "af5cb1f657d8ceea"
+   168,
+   "aafb7331c8bb0d20"
   ],
   [
    "actions",
    "Tail",
-   58,
-   "084872f00fd70f76"
+   83,
+   "6a3fd4a4abbecef1"
   ]
  ],
  "Giant Eagle": [
@@ -3423,16 +3423,16 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "dcd7e6d4f4786288"
   ]
  ],
  "Giant Elk": [
   [
    "actions",
    "Ram",
-   159,
-   "265f13054786e107"
+   194,
+   "7947cec7a29ac751"
   ]
  ],
  "Giant Fire Beetle": [
@@ -3445,8 +3445,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   6,
+   "4f54c310b151d8e0"
   ]
  ],
  "Giant Frog": [
@@ -3465,8 +3465,8 @@
   [
    "actions",
    "Bite",
-   72,
-   "4bde0758b5ae598d"
+   85,
+   "40e55919a0c9a6e7"
   ],
   [
    "actions",
@@ -3479,16 +3479,16 @@
   [
    "actions",
    "Ram",
-   161,
-   "5c74fa1f16c45ba2"
+   177,
+   "64f01073fc01eb5b"
   ]
  ],
  "Giant Hyena": [
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "9026b25126bb3731"
   ],
   [
    "bonus",
@@ -3507,8 +3507,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "1abd210231f8407f"
   ]
  ],
  "Giant Octopus": [
@@ -3521,8 +3521,8 @@
   [
    "actions",
    "Tentacles",
-   140,
-   "edecca9e39231583"
+   165,
+   "31175e2097da23e5"
   ],
   [
    "reactions",
@@ -3541,8 +3541,8 @@
   [
    "actions",
    "Talons",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "b52c4bc79fae3d01"
   ],
   [
    "actions",
@@ -3561,8 +3561,8 @@
   [
    "actions",
    "Bite",
-   19,
-   "e3a7c41e4d771af3"
+   28,
+   "d90962e96db60701"
   ]
  ],
  "Giant Scorpion": [
@@ -3575,14 +3575,14 @@
   [
    "actions",
    "Claw",
-   88,
-   "92a11848bad87bb9"
+   104,
+   "60290719814753b5"
   ],
   [
    "actions",
    "Sting",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "87cb111a42ce075c"
   ]
  ],
  "Giant Seahorse": [
@@ -3595,8 +3595,8 @@
   [
    "actions",
    "Ram",
-   95,
-   "dc09874b1c0bc845"
+   111,
+   "c59ed3a87ba1ce8f"
   ],
   [
    "bonus",
@@ -3621,8 +3621,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   63,
+   "d03cafc175956e20"
   ]
  ],
  "Giant Spider": [
@@ -3641,8 +3641,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "ac515957285f49dc"
   ],
   [
    "actions",
@@ -3667,8 +3667,8 @@
   [
    "actions",
    "Bite",
-   72,
-   "c84808969fbce251"
+   94,
+   "c6b781227eb119d0"
   ],
   [
    "actions",
@@ -3681,8 +3681,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "8311d1be18391586"
   ]
  ],
  "Giant Vulture": [
@@ -3695,8 +3695,8 @@
   [
    "actions",
    "Gouge",
-   59,
-   "ed92578454195a40"
+   72,
+   "28a4f4488c0efa2a"
   ]
  ],
  "Giant Wasp": [
@@ -3709,16 +3709,16 @@
   [
    "actions",
    "Sting",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "3aac0e57e70bdca5"
   ]
  ],
  "Giant Weasel": [
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "a608e1be01f0cd95"
   ]
  ],
  "Giant Wolf Spider": [
@@ -3731,8 +3731,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "243f09bc670ea15f"
   ]
  ],
  "Gibbering Mouther": [
@@ -3751,8 +3751,8 @@
   [
    "actions",
    "Bite",
-   170,
-   "7c1e4154350ad62c"
+   182,
+   "7d6b7ee4f6b3639b"
   ],
   [
    "actions",
@@ -3783,8 +3783,8 @@
   [
    "actions",
    "Pincer",
-   91,
-   "a4d207f77eb4e348"
+   114,
+   "24b7ba386193508c"
   ],
   [
    "actions",
@@ -3809,8 +3809,8 @@
   [
    "actions",
    "Spear",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "1ccab753aabb2d2c"
   ],
   [
    "actions",
@@ -3829,14 +3829,14 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "b33a8d6e5ed3523b"
   ],
   [
    "actions",
    "Bone Bow",
-   0,
-   "e3b0c44298fc1c14"
+   27,
+   "fe5bfa3c6dd7786d"
   ],
   [
    "bonus",
@@ -3849,8 +3849,8 @@
   [
    "actions",
    "Ram",
-   89,
-   "640be042300285ea"
+   102,
+   "d5070efe0a9273f4"
   ]
  ],
  "Goblin Boss": [
@@ -3863,14 +3863,14 @@
   [
    "actions",
    "Scimitar",
-   49,
-   "9bfc9c8906204df1"
+   62,
+   "9679462daa609097"
   ],
   [
    "actions",
    "Shortbow",
-   49,
-   "73e5dd08cc9c0ffd"
+   74,
+   "322e34db1f902660"
   ],
   [
    "bonus",
@@ -3889,8 +3889,8 @@
   [
    "actions",
    "Dagger",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "023f6e1039a0eb4f"
   ],
   [
    "bonus",
@@ -3903,14 +3903,14 @@
   [
    "actions",
    "Scimitar",
-   49,
-   "9bfc9c8906204df1"
+   62,
+   "9679462daa609097"
   ],
   [
    "actions",
    "Shortbow",
-   49,
-   "73e5dd08cc9c0ffd"
+   74,
+   "322e34db1f902660"
   ],
   [
    "bonus",
@@ -3935,8 +3935,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "e186150857f0b28c"
   ],
   [
    "actions",
@@ -3955,8 +3955,8 @@
   [
    "actions",
    "Gore",
-   127,
-   "20576d821c9bb0ee"
+   141,
+   "e75ae0f672cce176"
   ],
   [
    "actions",
@@ -3987,8 +3987,8 @@
   [
    "actions",
    "Pseudopod",
-   162,
-   "f8ea43e75dfd5303"
+   171,
+   "3b0e96161bf672d4"
   ]
  ],
  "Green Dragon Wyrmling": [
@@ -4007,8 +4007,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "a270779bcfe12e2e"
   ],
   [
    "actions",
@@ -4026,6 +4026,12 @@
   ],
   [
    "traits",
+   "Coven Magic",
+   316,
+   "b3a9d03227c73acd"
+  ],
+  [
+   "traits",
    "Mimicry",
    135,
    "b435058d09488c26"
@@ -4039,8 +4045,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "68cc839607266cca"
   ],
   [
    "actions",
@@ -4059,14 +4065,14 @@
   [
    "actions",
    "Beak",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "40eeca6dcdf5e2c9"
   ],
   [
    "actions",
    "Tentacles",
-   92,
-   "1d35db1260212d59"
+   106,
+   "93d68552ffb04e18"
   ]
  ],
  "Griffon": [
@@ -4079,24 +4085,24 @@
   [
    "actions",
    "Rend",
-   103,
-   "67ca296d2985f3c8"
+   116,
+   "cc46835aaf6e53c3"
   ]
  ],
  "Grimlock": [
   [
    "actions",
    "Bone Cudgel",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "67083c6e7dd3f4b6"
   ]
  ],
  "Guard": [
   [
    "actions",
    "Spear",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "692151f5d1b6ff77"
   ]
  ],
  "Guard Captain": [
@@ -4109,14 +4115,14 @@
   [
    "actions",
    "Javelin",
-   0,
-   "e3b0c44298fc1c14"
+   35,
+   "73508e7e8e65b5f3"
   ],
   [
    "actions",
    "Longsword",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "4afdaed3136f8015"
   ]
  ],
  "Guardian Naga": [
@@ -4135,8 +4141,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   33,
+   "f0981eb2b0c1275a"
   ],
   [
    "actions",
@@ -4167,8 +4173,8 @@
   [
    "actions",
    "Claw",
-   54,
-   "d46d070c12fa1d6c"
+   76,
+   "ab2e6a86931f1505"
   ],
   [
    "actions",
@@ -4187,8 +4193,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "cfb1d92dd5ff263a"
   ],
   [
    "actions",
@@ -4201,8 +4207,8 @@
   [
    "actions",
    "Talons",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "22fffb813055beb1"
   ]
  ],
  "Hell Hound": [
@@ -4221,8 +4227,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   20,
+   "468693f980c03520"
   ],
   [
    "actions",
@@ -4259,8 +4265,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "b6f4b2d07c0b2e6a"
   ],
   [
    "bonus",
@@ -4279,14 +4285,14 @@
   [
    "actions",
    "Tree Club",
-   58,
-   "084872f00fd70f76"
+   83,
+   "6a3fd4a4abbecef1"
   ],
   [
    "actions",
    "Trash Lob",
-   59,
-   "ed92578454195a40"
+   88,
+   "1e6d01ff726ea63a"
   ]
  ],
  "Hippogriff": [
@@ -4305,8 +4311,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "9bbe34f5ea25b023"
   ]
  ],
  "Hippopotamus": [
@@ -4325,8 +4331,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "5b2dba5ad2446a53"
   ]
  ],
  "Hobgoblin Captain": [
@@ -4345,14 +4351,14 @@
   [
    "actions",
    "Greatsword",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "5aac161ef0a6f296"
   ],
   [
    "actions",
    "Longbow",
-   0,
-   "e3b0c44298fc1c14"
+   35,
+   "c2c8c27d1f3ef4ab"
   ]
  ],
  "Hobgoblin Warrior": [
@@ -4365,14 +4371,14 @@
   [
    "actions",
    "Longsword",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "b99818619d3a9fcb"
   ],
   [
    "actions",
    "Longbow",
-   0,
-   "e3b0c44298fc1c14"
+   35,
+   "8a09e291f96ca64b"
   ]
  ],
  "Homunculus": [
@@ -4385,8 +4391,8 @@
   [
    "actions",
    "Bite",
-   289,
-   "fcb6c897359b4aea"
+   299,
+   "a6e0a079cc224d01"
   ]
  ],
  "Horned Devil": [
@@ -4411,14 +4417,14 @@
   [
    "actions",
    "Searing Fork",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "ecb0bdc5a7707c5e"
   ],
   [
    "actions",
    "Hurl Flame",
-   70,
-   "3630726afd39cfc9"
+   89,
+   "b1817b5b96c1a21a"
   ],
   [
    "actions",
@@ -4437,8 +4443,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   62,
+   "5b6ac815888bc7da"
   ]
  ],
  "Hydra": [
@@ -4469,8 +4475,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "830f6cdab93296b4"
   ]
  ],
  "Hyena": [
@@ -4483,8 +4489,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   12,
+   "e526a22889fbe875"
   ]
  ],
  "Ice Devil": [
@@ -4509,14 +4515,14 @@
   [
    "actions",
    "Ice Spear",
-   208,
-   "5ee25c1f5ccc5c45"
+   251,
+   "218922e6e4969057"
   ],
   [
    "actions",
    "Tail",
-   0,
-   "e3b0c44298fc1c14"
+   33,
+   "bcb92d1c13752654"
   ],
   [
    "actions",
@@ -4535,8 +4541,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   20,
+   "e28c981f5218dee2"
   ],
   [
    "actions",
@@ -4561,8 +4567,8 @@
   [
    "actions",
    "Sting",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "bae14e01d59f5a11"
   ],
   [
    "actions",
@@ -4593,8 +4599,8 @@
   [
    "actions",
    "Restless Touch",
-   114,
-   "80a508b28e96e00c"
+   126,
+   "7d6a0f0c704de202"
   ],
   [
    "actions",
@@ -4631,8 +4637,8 @@
   [
    "actions",
    "Wind Swipe",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "5602c16b6b44f797"
   ],
   [
    "actions",
@@ -4669,14 +4675,14 @@
   [
    "actions",
    "Bladed Arm",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "fc69af3b77976373"
   ],
   [
    "actions",
    "Fiery Bolt",
-   0,
-   "e3b0c44298fc1c14"
+   19,
+   "c466a86f61febdb9"
   ],
   [
    "actions",
@@ -4689,8 +4695,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "3fc8f26643f2042b"
   ]
  ],
  "Killer Whale": [
@@ -4703,8 +4709,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "e94a6c8c443c810b"
   ]
  ],
  "Knight": [
@@ -4717,14 +4723,14 @@
   [
    "actions",
    "Greatsword",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "31f0a9d8690d9cfa"
   ],
   [
    "actions",
    "Heavy Crossbow",
-   0,
-   "e3b0c44298fc1c14"
+   36,
+   "ef8ba748ed8701b5"
   ],
   [
    "reactions",
@@ -4749,8 +4755,8 @@
   [
    "actions",
    "Dagger",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "023f6e1039a0eb4f"
   ]
  ],
  "Kraken": [
@@ -4781,8 +4787,8 @@
   [
    "actions",
    "Tentacle",
-   112,
-   "2eb6d1c9e18d795b"
+   139,
+   "e3abfc15f2bc4ecd"
   ],
   [
    "actions",
@@ -4825,8 +4831,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "53e1f6b2a1d06970"
   ],
   [
    "actions",
@@ -4857,8 +4863,8 @@
   [
    "actions",
    "Vile Slime",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "cd0d68c4a414ab96"
   ]
  ],
  "Lich": [
@@ -4883,14 +4889,14 @@
   [
    "actions",
    "Eldritch Burst",
-   0,
-   "e3b0c44298fc1c14"
+   32,
+   "74d97b354f3ed2b4"
   ],
   [
    "actions",
    "Paralyzing Touch",
-   67,
-   "64d1e9737b1fe606"
+   77,
+   "3479bd2139040826"
   ],
   [
    "actions",
@@ -4945,8 +4951,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "9bbe34f5ea25b023"
   ],
   [
    "actions",
@@ -4965,8 +4971,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "d42f0eccfed7d529"
   ]
  ],
  "Mage": [
@@ -4979,8 +4985,8 @@
   [
    "actions",
    "Arcane Burst",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "621ffc985798cb0c"
   ],
   [
    "actions",
@@ -5011,8 +5017,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   20,
+   "48bfc13b5c623dd6"
   ],
   [
    "actions",
@@ -5031,8 +5037,8 @@
   [
    "actions",
    "Touch",
-   81,
-   "9ce0bae226fa533d"
+   90,
+   "909fa1a90da71187"
   ],
   [
    "bonus",
@@ -5051,8 +5057,8 @@
   [
    "actions",
    "Gore",
-   127,
-   "b8c172b2f6d5ba22"
+   151,
+   "03c4aa7d35b79bb8"
   ],
   [
    "bonus",
@@ -5071,14 +5077,14 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "9bbe34f5ea25b023"
   ],
   [
    "actions",
    "Tail Spike",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "a1d6fa59ed4173c2"
   ]
  ],
  "Marilith": [
@@ -5109,8 +5115,8 @@
   [
    "actions",
    "Pact Blade",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "30214e40018933bc"
   ],
   [
    "actions",
@@ -5135,8 +5141,8 @@
   [
    "actions",
    "Bite",
-   59,
-   "43290381b6fa9ec0"
+   72,
+   "8b4f8521c44d9abf"
   ]
  ],
  "Medusa": [
@@ -5149,20 +5155,20 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "58a6538aeffbbecd"
   ],
   [
    "actions",
    "Snake Hair",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "e3718208c2c7a26a"
   ],
   [
    "actions",
    "Poison Ray",
-   0,
-   "e3b0c44298fc1c14"
+   21,
+   "8005203aa76e94ca"
   ],
   [
    "bonus",
@@ -5181,8 +5187,8 @@
   [
    "actions",
    "Ocean Spear",
-   150,
-   "ff3b8412431fe1ad"
+   190,
+   "94d4b09b116cc0b8"
   ]
  ],
  "Merrow": [
@@ -5201,20 +5207,20 @@
   [
    "actions",
    "Bite",
-   66,
-   "d986fa47ac3cac7e"
+   79,
+   "51defe71fe41dab9"
   ],
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "c84ea87623e5f5a9"
   ],
   [
    "actions",
    "Harpoon",
-   89,
-   "0da0a68983d5c117"
+   123,
+   "fcec546854391608"
   ]
  ],
  "Mimic": [
@@ -5227,14 +5233,14 @@
   [
    "actions",
    "Bite",
-   71,
-   "326f8f75efdd5a7c"
+   128,
+   "c62e56781b1d1a62"
   ],
   [
    "actions",
    "Pseudopod",
-   123,
-   "d19b5546d6ea0583"
+   146,
+   "8f431ba3fdd7ac0f"
   ],
   [
    "bonus",
@@ -5247,28 +5253,28 @@
   [
    "actions",
    "Gore",
-   162,
-   "d5d04cb4dc0c4317"
+   175,
+   "88483f86edfc00db"
   ],
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   17,
+   "eb7c925fe4843d87"
   ]
  ],
  "Minotaur of Baphomet": [
   [
    "actions",
    "Abyssal Glaive",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "d13bb4d14a90c503"
   ],
   [
    "actions",
    "Gore (Recharge 5-6)",
-   163,
-   "a635704886c6c15b"
+   176,
+   "122e43936a290ca4"
   ]
  ],
  "Mule": [
@@ -5281,8 +5287,8 @@
   [
    "actions",
    "Hooves",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "07ef9bed10464047"
   ]
  ],
  "Mummy": [
@@ -5295,8 +5301,8 @@
   [
    "actions",
    "Rotting Fist",
-   250,
-   "5ff98cc67fba7a93"
+   278,
+   "1c4e2cf6f51b596c"
   ],
   [
    "actions",
@@ -5333,14 +5339,14 @@
   [
    "actions",
    "Rotting Fist",
-   228,
-   "2e4e1b394660bff7"
+   256,
+   "a27ce5606f9a1046"
   ],
   [
    "actions",
    "Channel Negative Energy",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "857986164e2f54ee"
   ],
   [
    "actions",
@@ -5401,8 +5407,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   33,
+   "74551e24692be199"
   ],
   [
    "actions",
@@ -5426,6 +5432,12 @@
  "Night Hag": [
   [
    "traits",
+   "Coven Magic",
+   316,
+   "b0f0c5f5c72ba48a"
+  ],
+  [
+   "traits",
    "Magic Resistance",
    67,
    "8e175a4506e578ad"
@@ -5445,8 +5457,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "2854428110c76deb"
   ],
   [
    "actions",
@@ -5483,8 +5495,8 @@
   [
    "actions",
    "Hooves",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "7ef39f08896f90f9"
   ],
   [
    "actions",
@@ -5497,8 +5509,8 @@
   [
    "actions",
    "Rapier",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "97e6e1091e0cdced"
   ],
   [
    "reactions",
@@ -5523,8 +5535,8 @@
   [
    "actions",
    "Pseudopod",
-   0,
-   "e3b0c44298fc1c14"
+   9,
+   "d1ed1e3ef266a24d"
   ],
   [
    "reactions",
@@ -5549,8 +5561,8 @@
   [
    "actions",
    "Tentacles",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "6925f7c3dce2687f"
   ],
   [
    "reactions",
@@ -5563,14 +5575,14 @@
   [
    "actions",
    "Greatclub",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "f416352ab8d8daa0"
   ],
   [
    "actions",
    "Javelin",
-   0,
-   "e3b0c44298fc1c14"
+   35,
+   "c3362909d669b0f5"
   ]
  ],
  "Ogre Zombie": [
@@ -5583,8 +5595,8 @@
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "f416352ab8d8daa0"
   ]
  ],
  "Oni": [
@@ -5603,14 +5615,14 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "3ffa76e32a34d20f"
   ],
   [
    "actions",
    "Nightmare Ray",
-   67,
-   "087112fe33ba0f07"
+   88,
+   "e920c5f133e10f36"
   ],
   [
    "actions",
@@ -5641,14 +5653,14 @@
   [
    "actions",
    "Bite",
-   279,
-   "3e19a92de1153f92"
+   292,
+   "34f58632411cf25c"
   ],
   [
    "actions",
    "Tentacle",
-   93,
-   "894d90a9506afc37"
+   115,
+   "c84f92beb6ea4b47"
   ],
   [
    "actions",
@@ -5667,8 +5679,8 @@
   [
    "actions",
    "Talons",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "84dd785639b0b454"
   ]
  ],
  "Owlbear": [
@@ -5681,16 +5693,16 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "7f3bb560bbc49ba0"
   ]
  ],
  "Panther": [
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "914bfc364c457a44"
   ],
   [
    "bonus",
@@ -5703,8 +5715,8 @@
   [
    "actions",
    "Hooves",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "26640858641a0f7d"
   ]
  ],
  "Phase Spider": [
@@ -5735,8 +5747,8 @@
   [
    "actions",
    "Bite",
-   148,
-   "37ea6173c07284e9"
+   171,
+   "758edf3b296bed60"
   ],
   [
    "bonus",
@@ -5755,8 +5767,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   59,
+   "c55e6f9412b90093"
   ]
  ],
  "Pirate": [
@@ -5769,8 +5781,8 @@
   [
    "actions",
    "Dagger",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "13f67954ef7d1e4c"
   ],
   [
    "actions",
@@ -5789,14 +5801,14 @@
   [
    "actions",
    "Rapier",
-   72,
-   "c2ab23c460c1babd"
+   85,
+   "77932c2ac7e16ee2"
   ],
   [
    "actions",
    "Pistol",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "dd1a3e87549109cb"
   ],
   [
    "bonus",
@@ -5845,20 +5857,20 @@
   [
    "actions",
    "Bite",
-   324,
-   "3f3c69e6e78e56c0"
+   347,
+   "1b286ed20bee8f55"
   ],
   [
    "actions",
    "Devilish Claw",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "e9189f9b1f4a4269"
   ],
   [
    "actions",
    "Fiery Mace",
-   0,
-   "e3b0c44298fc1c14"
+   27,
+   "bf9cee7080f14782"
   ],
   [
    "actions",
@@ -5895,8 +5907,8 @@
   [
    "actions",
    "Radiant Sword",
-   0,
-   "e3b0c44298fc1c14"
+   33,
+   "ebb1b6a99fc655e2"
   ],
   [
    "actions",
@@ -5927,8 +5939,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "0a3d391e0286a49e"
   ]
  ],
  "Polar Bear": [
@@ -5941,16 +5953,16 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "228147b4dcd07c9c"
   ]
  ],
  "Pony": [
   [
    "actions",
    "Hooves",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "07ef9bed10464047"
   ]
  ],
  "Priest": [
@@ -5963,14 +5975,14 @@
   [
    "actions",
    "Mace",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "1af65e9c6e60dd95"
   ],
   [
    "actions",
    "Radiant Flame",
-   0,
-   "e3b0c44298fc1c14"
+   21,
+   "a8eb6661a76ea4ac"
   ],
   [
    "actions",
@@ -5989,14 +6001,14 @@
   [
    "actions",
    "Mace",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "088ffbcf5e3ce23b"
   ],
   [
    "actions",
    "Radiant Flame",
-   0,
-   "e3b0c44298fc1c14"
+   20,
+   "e1b39a6b0f839611"
   ],
   [
    "actions",
@@ -6027,8 +6039,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "3f25fca80fc0dce2"
   ],
   [
    "actions",
@@ -6047,8 +6059,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "1abd210231f8407f"
   ]
  ],
  "Purple Worm": [
@@ -6067,14 +6079,14 @@
   [
    "actions",
    "Bite",
-   120,
-   "ec9bb05843fad829"
+   143,
+   "47d5d0ae076f42c1"
   ],
   [
    "actions",
    "Tail Stinger",
-   0,
-   "e3b0c44298fc1c14"
+   33,
+   "742902983fb09f6f"
   ],
   [
    "bonus",
@@ -6093,8 +6105,8 @@
   [
    "actions",
    "Rend",
-   68,
-   "0a74ab6814467fd0"
+   81,
+   "d8aef2c982f7243f"
   ],
   [
    "actions",
@@ -6137,8 +6149,8 @@
   [
    "actions",
    "Cursed Touch",
-   95,
-   "2307a753f99474b3"
+   121,
+   "042a250f63c26282"
   ],
   [
    "actions",
@@ -6163,8 +6175,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "d42f0eccfed7d529"
   ]
  ],
  "Raven": [
@@ -6177,8 +6189,8 @@
   [
    "actions",
    "Beak",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "cc45f905aacd5487"
   ]
  ],
  "Red Dragon Wyrmling": [
@@ -6191,8 +6203,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   21,
+   "3e4d906d8ac578e2"
   ],
   [
    "actions",
@@ -6217,8 +6229,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "3dd322a2500f2b50"
   ]
  ],
  "Remorhaz": [
@@ -6231,8 +6243,8 @@
   [
    "actions",
    "Bite",
-   120,
-   "1e28a189d89e9c76"
+   151,
+   "402a06a98a2d3f3e"
   ],
   [
    "bonus",
@@ -6245,16 +6257,16 @@
   [
    "actions",
    "Gore",
-   161,
-   "10fdc430d1ff6231"
+   174,
+   "a7c3854a46c17dc5"
   ]
  ],
  "Riding Horse": [
   [
    "actions",
    "Hooves",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "7fb6c8a5d227d8fc"
   ]
  ],
  "Roc": [
@@ -6267,14 +6279,14 @@
   [
    "actions",
    "Beak",
-   0,
-   "e3b0c44298fc1c14"
+   24,
+   "e93fd11c6bf6327c"
   ],
   [
    "actions",
    "Talons",
-   133,
-   "99f818caa1288bc4"
+   147,
+   "5ed9684d6112c5f0"
   ],
   [
    "bonus",
@@ -6299,14 +6311,14 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "29cce023f2b37e8c"
   ],
   [
    "actions",
    "Tentacle",
-   321,
-   "c6460ccc44906bde"
+   331,
+   "1f5546d2ef5780aa"
   ],
   [
    "actions",
@@ -6331,8 +6343,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "97e6e1091e0cdced"
   ],
   [
    "actions",
@@ -6369,8 +6381,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "352482198d1b2ecb"
   ],
   [
    "bonus",
@@ -6407,8 +6419,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "1f1760824f8c8128"
   ],
   [
    "bonus",
@@ -6433,8 +6445,8 @@
   [
    "actions",
    "Flame Spear",
-   82,
-   "3d15da244c0d6fdf"
+   123,
+   "808e9f23729d8ce2"
   ],
   [
    "actions",
@@ -6453,8 +6465,8 @@
   [
    "actions",
    "Hooves",
-   92,
-   "10fee0c93f70098b"
+   108,
+   "1716f1a14e639503"
   ],
   [
    "actions",
@@ -6467,8 +6479,8 @@
   [
    "actions",
    "Sting",
-   0,
-   "e3b0c44298fc1c14"
+   19,
+   "fe9e390399290c5e"
   ]
  ],
  "Scout": [
@@ -6481,14 +6493,14 @@
   [
    "actions",
    "Shortsword",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "b33a8d6e5ed3523b"
   ],
   [
    "actions",
    "Longbow",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "99728ab14b81a75c"
   ]
  ],
  "Sea Hag": [
@@ -6500,6 +6512,12 @@
   ],
   [
    "traits",
+   "Coven Magic",
+   316,
+   "b3a9d03227c73acd"
+  ],
+  [
+   "traits",
    "Vile Appearance",
    225,
    "56a7bbf6a5b87f47"
@@ -6507,8 +6525,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "bc0a10cb3893c029"
   ],
   [
    "actions",
@@ -6553,8 +6571,8 @@
   [
    "actions",
    "Draining Swipe",
-   146,
-   "97534f596455a172"
+   159,
+   "68beb7d6f32b0b38"
   ],
   [
    "bonus",
@@ -6579,8 +6597,8 @@
   [
    "actions",
    "Charged Tendril",
-   93,
-   "989d1768f86b39c8"
+   130,
+   "f33fc6b0f2301f41"
   ],
   [
    "actions",
@@ -6617,8 +6635,8 @@
   [
    "actions",
    "Fist",
-   0,
-   "e3b0c44298fc1c14"
+   33,
+   "1c876d8bc63e546b"
   ],
   [
    "reactions",
@@ -6645,8 +6663,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "5571dc413d27942d"
   ],
   [
    "actions",
@@ -6665,14 +6683,14 @@
   [
    "actions",
    "Shortsword",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "941885f1aef27ce7"
   ],
   [
    "actions",
    "Shortbow",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "1466dd0aa468ded7"
   ]
  ],
  "Solar": [
@@ -6709,8 +6727,8 @@
   [
    "actions",
    "Flying Sword",
-   106,
-   "9063794d24155bed"
+   151,
+   "23d984f08bf3b3b9"
   ],
   [
    "actions",
@@ -6759,8 +6777,8 @@
   [
    "actions",
    "Life Drain",
-   80,
-   "cc5f45004ca975b9"
+   92,
+   "bf91aea272e7914d"
   ]
  ],
  "Sphinx of Lore": [
@@ -6785,8 +6803,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "8676ad5ca911f235"
   ],
   [
    "actions",
@@ -6835,8 +6853,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "0f9641db9221b7d4"
   ],
   [
    "actions",
@@ -6873,8 +6891,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "96bdd1ccdc9744ca"
   ],
   [
    "reactions",
@@ -6899,8 +6917,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   19,
+   "b93fa28d7e6bc71c"
   ]
  ],
  "Spirit Naga": [
@@ -6919,14 +6937,14 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "93ded0d584e698d3"
   ],
   [
    "actions",
    "Necrotic Ray",
-   0,
-   "e3b0c44298fc1c14"
+   21,
+   "408274aaaeaceea9"
   ],
   [
    "actions",
@@ -6939,14 +6957,14 @@
   [
    "actions",
    "Needle Sword",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "3e3a152ed4526e5a"
   ],
   [
    "actions",
    "Enchanting Bow",
-   67,
-   "b58d677134fff5a2"
+   89,
+   "38bf40e6030899b4"
   ],
   [
    "actions",
@@ -6965,14 +6983,14 @@
   [
    "actions",
    "Shortsword",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "2e918b1f51fc8b2c"
   ],
   [
    "actions",
    "Hand Crossbow",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "d7a1b063d7639104"
   ],
   [
    "bonus",
@@ -6997,8 +7015,8 @@
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   19,
+   "6bfb76b69d32ef3c"
   ],
   [
    "actions",
@@ -7011,8 +7029,8 @@
   [
    "actions",
    "Proboscis",
-   260,
-   "db9a2cf5fc540020"
+   273,
+   "f1e8ded4cee72bff"
   ]
  ],
  "Stone Giant": [
@@ -7025,14 +7043,14 @@
   [
    "actions",
    "Stone Club",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "0f425e021aabad1c"
   ],
   [
    "actions",
    "Boulder",
-   58,
-   "084872f00fd70f76"
+   86,
+   "6c1bb1982817eb84"
   ],
   [
    "reactions",
@@ -7063,14 +7081,14 @@
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "addbe8021c3ff6f2"
   ],
   [
    "actions",
    "Force Bolt",
-   0,
-   "e3b0c44298fc1c14"
+   20,
+   "f6f267f296faed39"
   ],
   [
    "bonus",
@@ -7095,14 +7113,14 @@
   [
    "actions",
    "Storm Sword",
-   0,
-   "e3b0c44298fc1c14"
+   35,
+   "85d312b6ff05ed74"
   ],
   [
    "actions",
    "Thunderbolt",
-   78,
-   "88df4df79e119d1f"
+   104,
+   "1918756998197d98"
   ],
   [
    "actions",
@@ -7133,8 +7151,8 @@
   [
    "actions",
    "Fiendish Touch",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "c6d840d705422961"
   ],
   [
    "actions",
@@ -7165,8 +7183,8 @@
   [
    "actions",
    "Bites",
-   40,
-   "16f282b9527e1026"
+   52,
+   "696a4932b90147ca"
   ]
  ],
  "Swarm of Crawling Claws": [
@@ -7179,8 +7197,8 @@
   [
    "actions",
    "Swarm of Grasping Hands",
-   101,
-   "1680bf0def767736"
+   114,
+   "0612c652ad6da589"
   ]
  ],
  "Swarm of Insects": [
@@ -7199,8 +7217,8 @@
   [
    "actions",
    "Bites",
-   39,
-   "eda5401cc21a19e1"
+   50,
+   "40c16aee23edf514"
   ]
  ],
  "Swarm of Piranhas": [
@@ -7219,8 +7237,8 @@
   [
    "actions",
    "Bites",
-   41,
-   "5f95a87d8320adc9"
+   103,
+   "2c1750d72a3da2a4"
   ]
  ],
  "Swarm of Rats": [
@@ -7233,8 +7251,8 @@
   [
    "actions",
    "Bites",
-   40,
-   "16f282b9527e1026"
+   52,
+   "cd5d927362a13fd4"
   ]
  ],
  "Swarm of Ravens": [
@@ -7247,8 +7265,8 @@
   [
    "actions",
    "Beaks",
-   40,
-   "16f282b9527e1026"
+   53,
+   "f0badb845e43c17a"
   ],
   [
    "actions",
@@ -7267,8 +7285,8 @@
   [
    "actions",
    "Bites",
-   62,
-   "b50cff96c7897f88"
+   75,
+   "ee386daa976a5232"
   ]
  ],
  "Tarrasque": [
@@ -7305,20 +7323,20 @@
   [
    "actions",
    "Bite",
-   113,
-   "b43015b8049ae56d"
+   138,
+   "400022da41b63be5"
   ],
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   24,
+   "ffc5d3f39e884c4f"
   ],
   [
    "actions",
    "Tail",
-   57,
-   "3655a8f77d2ad892"
+   84,
+   "a1ec0c1ac403785a"
   ],
   [
    "actions",
@@ -7349,8 +7367,8 @@
   [
    "actions",
    "Rend",
-   58,
-   "084872f00fd70f76"
+   71,
+   "046c8461744df163"
   ],
   [
    "bonus",
@@ -7369,14 +7387,14 @@
   [
    "actions",
    "Mace",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "0b5b21c41abe5909"
   ],
   [
    "actions",
    "Heavy Crossbow",
-   0,
-   "e3b0c44298fc1c14"
+   27,
+   "fe78e1c30be49035"
   ]
  ],
  "Tough Boss": [
@@ -7395,14 +7413,14 @@
   [
    "actions",
    "Warhammer",
-   91,
-   "ebe25a0aca9179dc"
+   107,
+   "27fc5a3882699e1e"
   ],
   [
    "actions",
    "Heavy Crossbow",
-   0,
-   "e3b0c44298fc1c14"
+   27,
+   "793165460e225bdf"
   ]
  ],
  "Treant": [
@@ -7421,14 +7439,14 @@
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   17,
+   "6032152e0374d95c"
   ],
   [
    "actions",
    "Hail of Bark",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "759624111c3b35a2"
   ],
   [
    "actions",
@@ -7447,8 +7465,8 @@
   [
    "actions",
    "Gore",
-   155,
-   "1158370937f90767"
+   169,
+   "78dd483d83de25d1"
   ]
  ],
  "Troll": [
@@ -7473,8 +7491,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "fb62331034256b30"
   ],
   [
    "bonus",
@@ -7499,8 +7517,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "c84ea87623e5f5a9"
   ]
  ],
  "Tyrannosaurus Rex": [
@@ -7513,14 +7531,14 @@
   [
    "actions",
    "Bite",
-   158,
-   "71d42f6299b0035f"
+   182,
+   "69836ffcb6b39f3b"
   ],
   [
    "actions",
    "Tail",
-   57,
-   "3655a8f77d2ad892"
+   83,
+   "2d2a8095d563fb4d"
   ]
  ],
  "Unicorn": [
@@ -7545,14 +7563,14 @@
   [
    "actions",
    "Hooves",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "8eec1210842bcc65"
   ],
   [
    "actions",
    "Radiant Horn",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "b1a93034da47eef2"
   ],
   [
    "actions",
@@ -7613,8 +7631,8 @@
   [
    "actions",
    "Grave Strike (Vampire Form Only)",
-   88,
-   "f794173d093ab500"
+   115,
+   "608a5d551fa515b4"
   ],
   [
    "actions",
@@ -7663,8 +7681,8 @@
   [
    "actions",
    "Umbral Dagger",
-   163,
-   "06a5de89f5a04d7e"
+   208,
+   "976509076ba2d51c"
   ],
   [
    "bonus",
@@ -7695,8 +7713,8 @@
   [
    "actions",
    "Claw",
-   89,
-   "656480b75d62f7f4"
+   102,
+   "885bb0f2d1621172"
   ],
   [
    "actions",
@@ -7715,8 +7733,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "ba5efda9cdbf7cdd"
   ]
  ],
  "Violet Fungus": [
@@ -7729,8 +7747,8 @@
   [
    "actions",
    "Rotting Touch",
-   0,
-   "e3b0c44298fc1c14"
+   21,
+   "eff2e25be0058460"
   ]
  ],
  "Vrock": [
@@ -7755,8 +7773,8 @@
   [
    "actions",
    "Shred",
-   0,
-   "e3b0c44298fc1c14"
+   22,
+   "4f353138b28eee5a"
   ],
   [
    "actions",
@@ -7781,24 +7799,24 @@
   [
    "actions",
    "Beak",
-   0,
-   "e3b0c44298fc1c14"
+   12,
+   "033486a71433c987"
   ]
  ],
  "Warhorse": [
   [
    "actions",
    "Hooves",
-   162,
-   "c638e961f40507cc"
+   178,
+   "abe777ffede25667"
   ]
  ],
  "Warhorse Skeleton": [
   [
    "actions",
    "Hooves",
-   129,
-   "2775125f4d7c6aa8"
+   145,
+   "2d6b2bb4f4f11a16"
   ]
  ],
  "Warrior Infantry": [
@@ -7811,8 +7829,8 @@
   [
    "actions",
    "Spear",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "692151f5d1b6ff77"
   ]
  ],
  "Warrior Veteran": [
@@ -7825,14 +7843,14 @@
   [
    "actions",
    "Greatsword",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "bc0a10cb3893c029"
   ],
   [
    "actions",
    "Heavy Crossbow",
-   0,
-   "e3b0c44298fc1c14"
+   27,
+   "b2777049c23cc48c"
   ],
   [
    "reactions",
@@ -7863,8 +7881,8 @@
   [
    "actions",
    "Slam",
-   59,
-   "43290381b6fa9ec0"
+   75,
+   "f41370e31c9fe90f"
   ],
   [
    "actions",
@@ -7877,8 +7895,8 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   10,
+   "40ee15e8f81d3d1b"
   ]
  ],
  "Werebear": [
@@ -7891,20 +7909,20 @@
   [
    "actions",
    "Bite (Bear or Hybrid Form Only)",
-   254,
-   "0eb850165d243f39"
+   268,
+   "e285d94ac785bf31"
   ],
   [
    "actions",
    "Handaxe (Humanoid or Hybrid Form Only)",
-   0,
-   "e3b0c44298fc1c14"
+   34,
+   "645f918f8ca92759"
   ],
   [
    "actions",
    "Rend (Bear or Hybrid Form Only)",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "2854428110c76deb"
   ],
   [
    "bonus",
@@ -7923,20 +7941,20 @@
   [
    "actions",
    "Gore (Boar or Hybrid Form Only)",
-   254,
-   "e0a71f6abe6bd05d"
+   267,
+   "af1f2b471ef7df25"
   ],
   [
    "actions",
    "Javelin (Humanoid or Hybrid Form Only)",
-   0,
-   "e3b0c44298fc1c14"
+   35,
+   "a6a2d446608f0de1"
   ],
   [
    "actions",
    "Tusk (Boar or Hybrid Form Only)",
-   163,
-   "e8273184ae69f0c9"
+   176,
+   "bf1368daaab22cd0"
   ],
   [
    "bonus",
@@ -7955,20 +7973,20 @@
   [
    "actions",
    "Bite (Rat or Hybrid Form Only)",
-   252,
-   "99c80692bf2da563"
+   265,
+   "cdad70d15f33904c"
   ],
   [
    "actions",
    "Scratch",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "914bfc364c457a44"
   ],
   [
    "actions",
    "Hand Crossbow (Humanoid or Hybrid Form Only)",
-   0,
-   "e3b0c44298fc1c14"
+   25,
+   "c00052fa7f432129"
   ],
   [
    "bonus",
@@ -7987,20 +8005,20 @@
   [
    "actions",
    "Bite (Tiger or Hybrid Form Only)",
-   256,
-   "d6471ba7b55ff0f0"
+   269,
+   "4d23cce38d5cd707"
   ],
   [
    "actions",
    "Scratch",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "bc0a10cb3893c029"
   ],
   [
    "actions",
    "Longbow (Humanoid or Hybrid Form Only)",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "c1dd62d9fa49402e"
   ],
   [
    "bonus",
@@ -8031,20 +8049,20 @@
   [
    "actions",
    "Bite (Wolf or Hybrid Form Only)",
-   254,
-   "b8d231d2f609487a"
+   267,
+   "ff897e9044f3a09a"
   ],
   [
    "actions",
    "Scratch",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "bc0a10cb3893c029"
   ],
   [
    "actions",
    "Longbow (Humanoid or Hybrid Form Only)",
-   0,
-   "e3b0c44298fc1c14"
+   26,
+   "c1dd62d9fa49402e"
   ],
   [
    "bonus",
@@ -8069,8 +8087,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   20,
+   "85ca8595eb3a552a"
   ],
   [
    "actions",
@@ -8095,14 +8113,14 @@
   [
    "actions",
    "Necrotic Sword",
-   0,
-   "e3b0c44298fc1c14"
+   24,
+   "d0e9f6b906515526"
   ],
   [
    "actions",
    "Necrotic Bow",
-   0,
-   "e3b0c44298fc1c14"
+   37,
+   "3fe1d192ba4fda00"
   ],
   [
    "actions",
@@ -8133,8 +8151,8 @@
   [
    "actions",
    "Shock",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "1cf6e05ae5f5f6a8"
   ],
   [
    "bonus",
@@ -8159,8 +8177,8 @@
   [
    "actions",
    "Bite",
-   58,
-   "084872f00fd70f76"
+   71,
+   "6d8bdeee6b071014"
   ],
   [
    "actions",
@@ -8179,16 +8197,16 @@
   [
    "actions",
    "Bite",
-   59,
-   "43290381b6fa9ec0"
+   72,
+   "f98f487ad6dfb154"
   ]
  ],
  "Worg": [
   [
    "actions",
    "Bite",
-   84,
-   "d33e33aa02203dd4"
+   97,
+   "a10fd503f6312de0"
   ]
  ],
  "Wraith": [
@@ -8207,8 +8225,8 @@
   [
    "actions",
    "Life Drain",
-   80,
-   "cc5f45004ca975b9"
+   93,
+   "58dc202b353d46b1"
   ],
   [
    "actions",
@@ -8227,14 +8245,14 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "523c77893f79e899"
   ],
   [
    "actions",
    "Sting",
-   68,
-   "9ada1578aef54811"
+   99,
+   "ad3418e22bdfdf92"
   ]
  ],
  "Xorn": [
@@ -8259,14 +8277,14 @@
   [
    "actions",
    "Bite",
-   0,
-   "e3b0c44298fc1c14"
+   13,
+   "39a073521f332d1c"
   ],
   [
    "actions",
    "Claw",
-   0,
-   "e3b0c44298fc1c14"
+   14,
+   "3959a4b18cf47229"
   ],
   [
    "bonus",
@@ -8291,8 +8309,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   29,
+   "d0070c21b9501fe5"
   ],
   [
    "actions",
@@ -8311,8 +8329,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   35,
+   "6d44bfa694437aaa"
   ],
   [
    "actions",
@@ -8331,8 +8349,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "724f6d64c6672a0f"
   ],
   [
    "actions",
@@ -8363,8 +8381,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "a499afb125b6f723"
   ],
   [
    "actions",
@@ -8389,8 +8407,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "724f6d64c6672a0f"
   ],
   [
    "actions",
@@ -8421,8 +8439,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   24,
+   "05650762c66f52da"
   ],
   [
    "actions",
@@ -8453,8 +8471,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   31,
+   "c68f2189f77c6638"
   ],
   [
    "actions",
@@ -8473,8 +8491,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   30,
+   "6d6534e1c5643d81"
   ],
   [
    "actions",
@@ -8493,8 +8511,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   23,
+   "a24b9bf5fe7ef59d"
   ],
   [
    "actions",
@@ -8525,8 +8543,8 @@
   [
    "actions",
    "Rend",
-   0,
-   "e3b0c44298fc1c14"
+   29,
+   "7e2583e0a32c45b9"
   ],
   [
    "actions",
@@ -8545,8 +8563,8 @@
   [
    "actions",
    "Slam",
-   0,
-   "e3b0c44298fc1c14"
+   16,
+   "f32ea07956774616"
   ]
  ]
 }

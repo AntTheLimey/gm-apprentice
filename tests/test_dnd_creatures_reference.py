@@ -98,6 +98,27 @@ def entries(lines):
     return out
 
 
+def fixture_mismatches(got):
+    """(creature, section, entry) of every entry whose words differ from
+    the fixture's hash; a creature whose entries differ in name or order
+    is one ("creature", "", "") item."""
+    want = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    if sorted(got) != sorted(want):
+        return [("creatures", "", "")]
+    bad = []
+    for name, lines in got.items():
+        have = entries(lines)
+        if [e[:2] for e in have] != [w[:2] for w in want[name]]:
+            bad.append((name, "", ""))
+            continue
+        for (key, entry, text), (_k, _e, size, digest) in zip(
+                have, want[name]):
+            words = norm(text)
+            if (len(words), words_hash(text)) != (size, digest):
+                bad.append((name, key, entry))
+    return bad
+
+
 class CreatureFiles(unittest.TestCase):
     def test_animals_are_split_by_letter_and_no_animals_md_remains(self):
         self.assertFalse((DND / "animals.md").exists())
@@ -255,25 +276,33 @@ class CreatureBlocks(unittest.TestCase):
             for bad in ("|XPHB|", "Hitom", "1e/Day", "DM's", " x 3"):
                 self.assertNotIn(bad, block, name)
 
-    def test_every_entry_ends_with_its_source_words(self):
-        """Runs in CI: each trait and action, in order, ends with the
-        SRD's words for it (after an attack's compact roll and damage), so
-        a dropped rider or entry fails."""
-        want = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    def test_every_entry_matches_its_fixture_hash(self):
+        """Runs in CI: each trait and action, in order, hashes to the
+        generator's fixture, its compact attack roll and damage included,
+        so a dropped rider or entry or a changed die fails."""
+        self.assertEqual(fixture_mismatches(all_blocks()), [])
+
+    def test_a_changed_attack_die_fails_the_fixture(self):
         got = all_blocks()
-        self.assertEqual(sorted(got), sorted(want))
-        for name, lines in got.items():
-            have = entries(lines)
-            self.assertEqual([e[:2] for e in have],
-                             [w[:2] for w in want[name]], name)
-            for (key, entry, text), (_k, _e, size, digest) in zip(
-                    have, want[name]):
-                words = norm(text)
-                self.assertGreaterEqual(len(words), size, (name, entry))
-                tail = words[len(words) - size:]
-                self.assertEqual(
-                    hashlib.sha256(tail.encode()).hexdigest()[:16], digest,
-                    (name, key, entry))
+        tree = got["Awakened Tree"]
+        slam = next(i for i, l in enumerate(tree) if l.startswith("- Slam:"))
+        got["Awakened Tree"] = (tree[:slam]
+                                + [tree[slam].replace("3d6+4", "2d8+4")]
+                                + tree[slam + 1:])
+        self.assertNotEqual(got["Awakened Tree"], tree)
+        self.assertEqual(fixture_mismatches(got),
+                         [("Awakened Tree", "actions", "Slam")])
+
+    def test_the_sweep_against_the_pdf_is_mended(self):
+        """Figures and a trait the transcription has wrong, against the
+        SRD 5.2.1 PDF."""
+        self.assertIn("- Slam: +6, reach 10 ft., 3d6+4 bludgeoning.",
+                      self.blocks["Awakened Tree"])
+        self.assertIn("- Beak: +4, 1d8+2 slashing.", self.blocks["Axe Beak"])
+        for hag, dc in (("Green Hag", 11), ("Sea Hag", 11), ("Night Hag", 14)):
+            self.assertIn("\nCoven Magic: While within 30 feet of at least "
+                          "two hag allies,", self.blocks[hag])
+            self.assertIn(f"(spell save DC {dc}): *Augury*", self.blocks[hag])
 
 
 class Lookup(unittest.TestCase):
@@ -295,7 +324,7 @@ def enricher():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod.ENTRY_FIXES, mod.FIELD_FIXES = {}, {}
-    mod.SAVE_FIXES, mod.PDF_REACTIONS = {}, {}
+    mod.SAVE_FIXES, mod.PDF_REACTIONS, mod.PDF_TRAITS = {}, {}, {}
     return mod
 
 
@@ -328,6 +357,19 @@ class MendsFailLoudly(unittest.TestCase):
         c = creature(reactions=[("Parry", "The thing parries.")])
         with self.assertRaisesRegex(mod.SourceError, "already has"):
             mod.apply_pdf([c], {})
+
+    def test_a_pdf_trait_already_there_or_with_no_anchor_fails(self):
+        mod = enricher()
+        mod.PDF_TRAITS = {"Thing": [("Amphibious", "Coven Magic", "x")]}
+        with self.assertRaisesRegex(mod.SourceError, "no trait Amphibious"):
+            mod.apply_pdf([creature()], {})
+        had = creature(traits=[("Amphibious", "a"), ("Coven Magic", "b")])
+        with self.assertRaisesRegex(mod.SourceError, "already has"):
+            mod.apply_pdf([had], {})
+        ok = creature(traits=[("Amphibious", "a"), ("Mimicry", "m")])
+        mod.apply_pdf([ok], {})
+        self.assertEqual([n for n, _t in ok["traits"]],
+                         ["Amphibious", "Coven Magic", "Mimicry"])
 
     def test_a_spell_dc_with_nowhere_to_go_fails(self):
         mod = enricher()

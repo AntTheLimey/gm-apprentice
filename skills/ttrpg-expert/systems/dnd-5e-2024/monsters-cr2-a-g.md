@@ -30,7 +30,7 @@ STR 19 DEX 6 CON 15 INT 10 WIS 10 CHA 7
 Senses: Passive Perception 10
 Resistances: Bludgeoning, Piercing | Vulnerabilities: Fire
 Languages: Common plus one other language
-- Slam: +6, reach 10 ft., 2d8+4 bludgeoning.
+- Slam: +6, reach 10 ft., 3d6+4 bludgeoning.
 
 **Azer Sentinel** | Elemental | M | CR 2 (450 XP)
 AC 17 | HP 39 (6d8+12) | Init +1 (11) | Speed 30 ft.

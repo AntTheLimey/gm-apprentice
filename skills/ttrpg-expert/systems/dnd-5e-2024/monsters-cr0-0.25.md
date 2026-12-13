@@ -146,7 +146,7 @@ Immunities: Poison, Psychic; Charmed, Deafened, Exhaustion, Frightened, Paralyze
 AC 11 | HP 19 (3d10+3) | Init +1 (11) | Speed 50 ft.
 STR 14 DEX 12 CON 12 INT 2 WIS 10 CHA 5
 Senses: Passive Perception 10
-- Beak: +4, 1d6+2 slashing.
+- Beak: +4, 1d8+2 slashing.
 
 **Blink Dog** | Fey | M | CR 1/4 (50 XP)
 AC 13 | HP 22 (4d8+4) | Init +3 (13) | Speed 40 ft.

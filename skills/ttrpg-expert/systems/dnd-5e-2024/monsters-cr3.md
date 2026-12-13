@@ -84,6 +84,7 @@ Senses: darkvision 60 ft.; Passive Perception 14
 Skills: Arcana +5, Deception +4, Perception +4, Stealth +3
 Languages: Common, Elvish, Sylvan
 Amphibious: The hag can breathe air and water.
+Coven Magic: While within 30 feet of at least two hag allies, the hag can cast one of the following spells, requiring no Material components, using the spell's normal casting time, and using Intelligence as the spellcasting ability (spell save DC 11): *Augury*, *Find Familiar*, *Identify*, *Locate Object*, *Scrying*, or *Unseen Servant*. The hag must finish a Long Rest before using this trait to cast that spell again.
 Mimicry: The hag can mimic animal sounds and humanoid voices. A creature that hears the sounds can tell they are imitations only with a successful DC 14 Wisdom (Insight) check.
 Multiattack: The hag makes two Claw attacks.
 - Claw: +6, 1d8+4 slashing + 1d6 poison.
