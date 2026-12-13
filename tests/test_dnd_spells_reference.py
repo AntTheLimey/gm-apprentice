@@ -221,6 +221,23 @@ class Generator(unittest.TestCase):
                 mod.main(["srd-spells.py", str(src), str(out)])
             self.assertFalse(out.exists())
 
+    def test_a_heading_the_parser_cannot_see_fails_before_writing(self):
+        """`# Alarm` or an indented heading hides the spell from the
+        heading scan as well; only the fixed SRD count catches it."""
+        spec = importlib.util.spec_from_file_location("srd_spells", GENERATOR)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        text = SRC.read_text(encoding="utf-8")
+        for broken in ("\n# Alarm\n", "\n #### Alarm\n"):
+            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / "07_Spells.md"
+                src.write_text(text.replace("\n#### Alarm\n", broken),
+                               encoding="utf-8")
+                out = Path(tmp) / "out"
+                with self.assertRaisesRegex(Exception, "339"):
+                    mod.main(["srd-spells.py", str(src), str(out)])
+                self.assertFalse(out.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

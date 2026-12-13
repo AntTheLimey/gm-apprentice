@@ -13,7 +13,7 @@ Conditions, damage types, cover, rest, travel, environmental hazards, poisons, a
 | **Frightened** | Disadv on ability checks and attacks while source of fear is in line of sight. Can't willingly move closer to source. |
 | **Grappled** | Speed 0 (can't increase). Disadv on attacks against anyone but the grappler. Grappler can drag or carry you (each foot costs it 1 extra unless you're Tiny or 2+ sizes smaller). Escape: action, STR (Athletics) or DEX (Acrobatics) check vs the grapple's escape DC. Also ends if the grappler is Incapacitated or you end up beyond its range. |
 | **Incapacitated** | Can't take actions, Bonus Actions, or Reactions. Concentration breaks. Can't speak. Disadv on Initiative. |
-| **Invisible** | Adv on Initiative. Unaffected by effects that need to see you, unless their creator can somehow see you; gear is hidden too. Attacks against have Disadv; own attacks have Adv, except against a creature that can see you. |
+| **Invisible** | Adv on Initiative. Unaffected by effects that need to see you, unless their creator can somehow see you; gear is hidden too. Attacks against have Disadv and own attacks have Adv; a creature that can see you loses both. |
 | **Paralyzed** | Incapacitated. Speed 0. Auto-fail STR and DEX saves. Attacks against have Adv. Hits within 5 ft are Critical Hits. |
 | **Petrified** | Turned to stone (with nonmagical gear); weight x10; stops aging. Incapacitated. Speed 0. Attacks against have Adv. Auto-fail STR and DEX saves. Resistance to all damage. Immune to the Poisoned condition. |
 | **Poisoned** | Disadv on attack rolls and ability checks. |

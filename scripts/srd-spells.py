@@ -186,6 +186,11 @@ def parse(text):
     return spells
 
 
+# SRD 5.2.1 holds 339 spells. A count fixed here, not read from the input, so a
+# heading the transcription loses or mangles cannot shrink what the check expects.
+SPELL_COUNT = 339
+
+
 def check_complete(lines, spells):
     """Every heading under Spell Descriptions but the `### A Spells` letter
     headings must be a spell this run emits; a heading at a level the parser
@@ -193,6 +198,9 @@ def check_complete(lines, spells):
     heads = [clean_name(l.lstrip("#")) for l in lines[1:]
              if re.match(r"#{2,6} ", l) and not LETTER_HEAD.match(l)]
     lost = sorted(set(heads) - {s.name for s in spells})
+    if len(spells) != SPELL_COUNT:
+        raise ValueError(f"{len(spells)} spells, SRD 5.2.1 has {SPELL_COUNT}; "
+                         f"not emitted: {', '.join(lost) or 'none found by heading'}")
     if lost or len(heads) != len(spells):
         raise ValueError(f"{len(spells)} spells for {len(heads)} headings; "
                          f"not emitted: {', '.join(lost) or 'none'}")

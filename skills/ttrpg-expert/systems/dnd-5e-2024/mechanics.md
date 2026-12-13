@@ -145,13 +145,13 @@ Subclass chosen at level 3 (standardised in 2024 revision).
 | Condition | Key Effect |
 |-----------|-----------|
 | Blinded | Can't see; attacks against have Adv, own attacks have Disadv |
-| Charmed | Can't attack or harm charmer; charmer has Adv on social checks |
+| Charmed | Can't attack the charmer or target it with damaging abilities or magical effects; charmer has Adv on social checks |
 | Deafened | Can't hear; auto-fails hearing checks |
 | Exhaustion | Cumulative levels: -2/level on D20 Tests, -5 ft Speed/level; 6 = death. Long Rest removes 1 level |
 | Frightened | Disadv on checks/attacks while source in sight; can't willingly move closer |
 | Grappled | Speed 0; Disadv on attacks except vs grappler; escape = action, check vs escape DC; ends if grappler Incapacitated or target out of range |
 | Incapacitated | No actions, Bonus Actions or Reactions; Concentration breaks; can't speak; Disadv on Initiative |
-| Invisible | Adv on Initiative; effects that need sight can't target you; attacks against have Disadv, own attacks have Adv (not vs those who see you) |
+| Invisible | Adv on Initiative; effects that need sight don't affect you unless their creator can see you; attacks against have Disadv and own attacks have Adv, neither with a creature that can see you |
 | Paralyzed | Incapacitated; Speed 0; auto-fail STR/DEX saves; attacks have Adv; hits in 5 ft are Critical |
 | Petrified | Turned to stone; Incapacitated; Speed 0; weight x10; attacks have Adv; auto-fail STR/DEX saves; resistant all damage; immune to Poisoned |
 | Poisoned | Disadv on attack rolls and ability checks |
