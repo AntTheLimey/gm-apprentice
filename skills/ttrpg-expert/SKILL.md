@@ -189,8 +189,8 @@ investigation. No keyword or tag → base files only.
 
 | Request | File | kind |
 |---------|------|------|
-| Monsters (by CR) | `monsters.md` index (names each creature's file) → `monsters-cr*.md` (big CRs split by letter, e.g. `monsters-cr2-a-g.md`) | monster |
-| Animals / beasts | `monsters.md` index → `animals-a-g.md`, `animals-h-w.md` | monster |
+| Monsters (by CR) | `monsters.md` index (names each creature's file) → `monsters-cr*.md` (a big CR split by letter) | monster |
+| Animals / beasts | `monsters.md` index (names each creature's file) → `animals-*.md` (by letter) | monster |
 | Spells (by level) | `spells.md` index → `spells-cantrips.md`, `spells-{1-9}[-a-z].md` (big levels split by letter, e.g. `spells-2-a-g.md`) | spell |
 | Magic items | `magic-items.md` index → `magic-items-{category}.md` | item |
 | Equipment / weapons / armour | `equipment.md` | item |

@@ -48,7 +48,7 @@ STR 15 DEX 16 CON 14 INT 14 WIS 11 CHA 14
 Saves: STR +4, DEX +5, WIS +2 | Senses: Passive Perception 10
 Skills: Athletics +4, Deception +4
 Gear: Pistol, Scimitar, Studded Leather Armor
-Languages: Common, Thieves' cant
+Languages: Common, Thieves' Cant
 Multiattack: The bandit makes two attacks, using Scimitar and Pistol in any combination.
 - Scimitar: +5, 1d6+3 slashing.
 - Pistol: +5, range 30/90 ft., 1d10+3 piercing.

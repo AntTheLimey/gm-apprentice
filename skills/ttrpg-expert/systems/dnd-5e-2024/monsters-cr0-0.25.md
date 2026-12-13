@@ -58,7 +58,7 @@ AC 12 | HP 11 (2d8+2) | Init +1 (11) | Speed 30 ft.
 STR 11 DEX 12 CON 12 INT 10 WIS 10 CHA 10
 Senses: Passive Perception 10
 Gear: Leather Armor, Light Crossbow, Scimitar
-Languages: Common, Thieves' cant
+Languages: Common, Thieves' Cant
 - Scimitar: +3, 1d6+1 slashing.
 - Light Crossbow: +3, range 80/320 ft., 1d8+1 piercing.
 

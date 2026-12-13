@@ -144,9 +144,11 @@ FIELD_FIXES = {
     ("Mage", "languages"): ("Common and any three languages",
                             "Common plus three other languages"),
     ("Panther", "skills"): ("Stealth +6", "Stealth +7"),
+    **{(name, "languages"): ("Thieves' cant", "Thieves' Cant")
+       for name in ("Assassin", "Bandit Captain", "Bandit")},
 }
-# Saving throws the transcription has wrong.
-SAVE_FIXES = {"Swarm of Rats": {"DEX": 2}}
+# Saving throws the transcription has wrong: ability: (its, the PDF's).
+SAVE_FIXES = {"Swarm of Rats": {"DEX": (0, 2)}}
 # The transcription's `Javelin x 6`; the PDF prints `Javelins (6)`.
 GEAR_COUNT = re.compile(r"\b([A-Z][A-Za-z ]*?) x (\d+)\b")
 # Spellcasting entries in the PDF's words (`scripts/srd521_spellcasting.py`).
@@ -406,13 +408,23 @@ def apply_pdf(creatures, spellcasting):
             raise SourceError(f"{name}: its {key} lacks {old!r}")
         by_name[name][key] = by_name[name][key].replace(old, new)
     for name, saves in SAVE_FIXES.items():
-        by_name[name]["saves"].update(saves)
+        c = by_name[name]
+        for ability, (old, new) in saves.items():
+            had = c["saves"].get(ability, (c["stats"][ability] - 10) // 2)
+            if had != old:
+                raise SourceError(f"{name}: its {ability} save is {had:+d}, "
+                                  f"not {old:+d}")
+            c["saves"][ability] = new
     for c in creatures:
         if c.get("gear"):
             c["gear"] = GEAR_COUNT.sub(r"\1s (\2)", c["gear"])
     for name, reactions in PDF_REACTIONS.items():
         if name not in by_name:
             raise SourceError(f"PDF_REACTIONS names {name}, not in the SRD")
+        have = {entry for entry, _text in by_name[name]["reactions"]}
+        for entry, _text in reactions:
+            if entry in have:
+                raise SourceError(f"{name} already has the reaction {entry}")
         by_name[name]["reactions"] = by_name[name]["reactions"] + reactions
 
 
@@ -427,11 +439,19 @@ def apply_figures(m, figures):
     m["speed"] = fig["speed"]
     if fig.get("spell_dc"):
         dc = fig["spell_dc"]
-        m["actions"] = [
-            (n, re.sub(r"as the spellcasting ability:",
-                       f"as the spellcasting ability (spell save DC {dc}):", t))
-            if n == "Spellcasting" and "spell save DC" not in t else (n, t)
-            for n, t in m["actions"]]
+        anchor = "as the spellcasting ability:"
+        mended = []
+        for n, t in m["actions"]:
+            if n == "Spellcasting" and "spell save DC" not in t:
+                if anchor not in t:
+                    raise SourceError(f"{m['name']}: its Spellcasting has no "
+                                      f"{anchor!r} to put DC {dc} after")
+                t = t.replace(anchor, f"as the spellcasting ability (spell "
+                                      f"save DC {dc}):")
+            mended.append((n, t))
+        if not any(n == "Spellcasting" for n, _t in mended):
+            raise SourceError(f"{m['name']}: a spell DC but no Spellcasting")
+        m["actions"] = mended
 
 
 # --- one block -------------------------------------------------------------
@@ -529,13 +549,10 @@ def format_block(m):
             out.append(legendary_uses(m))
         for name, text in m[key]:
             line, tail = render_entry(name, text)
-            if key == "traits":
-                pass
-            elif key == "actions" and name == "Multiattack":
-                pass
-            elif key == "actions" and name == "Spellcasting":
+            if key == "actions" and name == "Spellcasting":
                 line = f"- {spell_header(text)}: {text}"
-            else:
+            elif key != "traits" and not (key == "actions"
+                                          and name == "Multiattack"):
                 line = PREFIX.get(key, "- ") + line
             out.append(line)
             entries.append([key, name, len(norm(tail)), words_hash(tail)])

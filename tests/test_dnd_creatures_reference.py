@@ -208,6 +208,7 @@ class CreatureBlocks(unittest.TestCase):
     def test_the_bandit_captain_shows_its_skills_gear_and_parry(self):
         block = self.blocks["Bandit Captain"]
         self.assertIn("\nSkills: Athletics +4, Deception +4\n", block)
+        self.assertIn("\nLanguages: Common, Thieves' Cant\n", block)
         self.assertIn("\nGear: Pistol, Scimitar, Studded Leather Armor\n", block)
         self.assertIn("- [R] Parry: *Trigger:* The bandit is hit by a melee "
                       "attack roll while holding a weapon.", block)
@@ -285,6 +286,62 @@ class Lookup(unittest.TestCase):
             capture_output=True, text=True, check=True).stdout
         for line in lines:
             self.assertIn(line, out)
+
+
+def enricher():
+    """A fresh copy of the generator, so a test can swap its mend tables."""
+    spec = importlib.util.spec_from_file_location("srd_monster_enricher",
+                                                  GENERATOR)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.ENTRY_FIXES, mod.FIELD_FIXES = {}, {}
+    mod.SAVE_FIXES, mod.PDF_REACTIONS = {}, {}
+    return mod
+
+
+def creature(**over):
+    c = {"name": "Thing", "stats": dict.fromkeys(
+             ("STR", "DEX", "CON", "INT", "WIS", "CHA"), 10),
+         "saves": {}, "traits": [], "actions": [], "bonus": [],
+         "reactions": [], "legendary": []}
+    c.update(over)
+    return c
+
+
+class MendsFailLoudly(unittest.TestCase):
+    """A mend whose target has changed upstream stops the generator rather
+    than writing a wrong or doubled block."""
+
+    def test_a_save_fix_checks_the_value_it_replaces(self):
+        mod = enricher()
+        mod.SAVE_FIXES = {"Thing": {"DEX": (0, 2)}}
+        c = creature(saves={"DEX": 2})
+        with self.assertRaisesRegex(mod.SourceError, "DEX save is \\+2"):
+            mod.apply_pdf([c], {})
+        c = creature()
+        mod.apply_pdf([c], {})
+        self.assertEqual(c["saves"], {"DEX": 2})
+
+    def test_a_pdf_reaction_already_in_the_transcription_fails(self):
+        mod = enricher()
+        mod.PDF_REACTIONS = {"Thing": [("Parry", "*Trigger:* ...")]}
+        c = creature(reactions=[("Parry", "The thing parries.")])
+        with self.assertRaisesRegex(mod.SourceError, "already has"):
+            mod.apply_pdf([c], {})
+
+    def test_a_spell_dc_with_nowhere_to_go_fails(self):
+        mod = enricher()
+        figures = {"thing": {"size": "Medium", "init": "+0", "init_score": 10,
+                             "speed": "30 ft.", "spell_dc": "13"}}
+        odd = creature(actions=[("Spellcasting", "The thing casts a spell.")])
+        with self.assertRaisesRegex(mod.SourceError, "no 'as the spell"):
+            mod.apply_figures(odd, figures)
+        with self.assertRaisesRegex(mod.SourceError, "no Spellcasting"):
+            mod.apply_figures(creature(), figures)
+        ok = creature(actions=[("Spellcasting", "The thing casts, using Wisdom "
+                                "as the spellcasting ability: x")])
+        mod.apply_figures(ok, figures)
+        self.assertIn("(spell save DC 13):", ok["actions"][0][1])
 
 
 @unittest.skipUnless(SRC.exists(), "SRD transcription not checked out")

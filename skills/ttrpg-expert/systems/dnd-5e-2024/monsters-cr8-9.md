@@ -16,7 +16,7 @@ Saves: DEX +7, INT +6 | Senses: Passive Perception 16
 Skills: Acrobatics +7, Perception +6, Stealth +10
 Resistances: Poison
 Gear: Light Crossbow, Shortsword, Studded Leather Armor
-Languages: Common, Thieves' cant
+Languages: Common, Thieves' Cant
 Evasion: If the assassin is subjected to an effect that allows it to make a Dexterity saving throw to take only half damage, the assassin instead takes no damage if it succeeds on the save and only half damage if it fails. It can't use this trait if it has the Incapacitated condition.
 Multiattack: The assassin makes three attacks, using Shortsword or Light Crossbow in any combination.
 - Shortsword: +7, 1d6+4 piercing + 5d6 poison, and the target has the Poisoned condition until the start of the assassin's next turn.
