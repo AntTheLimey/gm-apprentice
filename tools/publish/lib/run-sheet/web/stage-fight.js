@@ -181,7 +181,9 @@
     const unmasked = (note) => { const u = isObj(SP.state().unmask) ? SP.state().unmask[note] : null; return u ? (u.on ? u.name : null) : ((g.carried && g.carried[note]) || null); };
     const nameIn = (r) => FM.gmName(r, unmasked, FM.copiesOf(g.rows, r)) || nameOf(r.note || '');
     const ids = new Set(joined);
-    const names = built.rows.filter((r) => (r.kind === 'pc' || party.has(r.note)) && r.in).map((r) => r.name)
+    // a companion goes by the name the fight screen gives it (unmasked tonight, numbered), as the scene's people do
+    const inFight = (r) => g.rows.find((x) => x.id === r.id) || r;
+    const names = built.rows.filter((r) => (r.kind === 'pc' || party.has(r.note)) && r.in).map((r) => (r.kind === 'pc' ? r.name : nameIn(inFight(r))))
       .concat(g.rows.filter((r) => ids.has(r.id) && r.kind !== 'lair' && r.in).map(nameIn));
     // everyone in the fight, by name, as the prototype said it (P2 stage-fight.js:116); a long list wraps inside the
     // notices bar, which the page measures (stage-main.js), so it never pushes the columns off the screen (FV C9)

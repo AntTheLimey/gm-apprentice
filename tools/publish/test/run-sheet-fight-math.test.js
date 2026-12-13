@@ -2080,3 +2080,32 @@ test('Add of a group brings its standing companion; a row already there is ticke
   const elsewhere = M.joinRows({ model: withDog, derived: derivedOf(), state: stand(at('b1')), fight, add: { group: 'b2.spot.a' }, idBase: 'j' });
   assert.ok(!elsewhere.rows.some((x) => x.note === dog));
 });
+
+// #990 review (CodeRabbit): a contingency listing a creature companion already in the fight under another key makes no
+// second row; a statless NPC companion standing at a place that lists it among its people joins ticked in, seen, ally.
+test('a contingency listing the companion under its own key adds no second row of a creature companion in the fight', () => {
+  const s = stand(at('b1'));
+  const started = M.rowsForFight({ model: withDog, derived: derivedOf(), state: s, beatKey: 'b1', idBase: 'a1' });
+  assert.equal(started.rows.filter((x) => x.note === dog).length, 1);
+  const cont = { key: 'b3', title: 'Contingency', spots: [], contingency: true, foes: [{ key: 'b3.foe.dog', note: dog, name: 'Ash Hound', ally: false, ac: 11, hp: 13, init: 2 }, { ...imp, key: 'b3.foe.imp' }] };
+  const fight = { rows: started.rows, groups: ['b1'], thresholds: [] };
+  const j = M.joinRows({ model: withDog, derived: derivedOf({ beats: [gate, hub, cont] }), state: s, fight, add: { beat: 'b3' }, idBase: 'j' });
+  assert.equal(j.rows.filter((x) => x.note === dog).length, 0);
+  assert.equal(j.rows.filter((x) => x.note === 'Creatures/Imp.md').length, 1, 'a non-companion foe still joins');
+});
+
+test('a statless NPC companion standing at a place that lists it among its people joins ticked in, seen, as an ally', () => {
+  const npcDog = 'NPCs/Hand.md';
+  const mdl = { ...model, companions: [{ note: npcDog, name: 'Old Hand' }], cast: model.cast.concat({ note: npcDog, name: 'Old Hand', type: 'npc', foe: null }) };
+  const yard = { key: 'b9', title: 'The Yard', spots: [], foes: [], placeBeat: true, who: [{ note: npcDog }] };
+  const s = { ...here, positions: { ...here.positions, [npcDog]: { beat: 'b9', spot: null, companion: true } } };
+  const d = derivedOf({ beats: [gate, hub, yard] });
+  const j = M.joinRows({ model: mdl, derived: d, state: s, fight: { rows: [], groups: ['b1'], thresholds: [] }, add: { group: 'b9' }, idBase: 'j' });
+  const r = j.rows.find((x) => x.note === npcDog);
+  assert.ok(r, 'a row');
+  assert.equal(j.rows.filter((x) => x.note === npcDog).length, 1);
+  assert.ok(r.in && r.seen && r.kind === 'ally', JSON.stringify([r.in, r.seen, r.kind]));
+  const f = M.rowsForFight({ model: mdl, derived: d, state: s, beatKey: 'b9', idBase: 'a' });
+  const r2 = f.rows.find((x) => x.note === npcDog);
+  assert.ok(r2 && r2.in && r2.seen && r2.kind === 'ally', 'a new fight there too');
+});
