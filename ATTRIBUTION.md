@@ -46,8 +46,10 @@ available at
 https://creativecommons.org/licenses/by/4.0/legalcode.
 
 Content derived from the SRD 5.2.1 includes: spell indexes and
-descriptions, magic item indexes and descriptions, and full
-monster stat blocks (ability scores, attacks, damage dice, save
+full spell text (`spells.md` and `spells-*.md` in
+`skills/ttrpg-expert/systems/dnd-5e-2024/`, regenerated from the SRD
+transcription by `scripts/srd-spells.py`), magic item indexes and descriptions,
+and full monster stat blocks (ability scores, attacks, damage dice, save
 DCs, traits, legendary actions) for 235 creatures, and the same
 compact blocks for 94 animals. Their Initiative, size and Speed
 figures, and three spell save DCs, come from the official PDF
