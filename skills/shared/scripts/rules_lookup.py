@@ -102,6 +102,7 @@ KIND_BY_STEM: dict[str, str] = {
     "classes": "class",
     "ancestries": "ancestry",
     "conditions": "condition",
+    "rules-glossary": "rule",
 }
 
 # The argument a user or a skill might type -> the system slug: the game
@@ -294,6 +295,10 @@ def system_slug(rel_parts: tuple[str, ...]) -> str:
     return rel_parts[0]
 
 
+# A creature index row: `- **Wolf** | Beast | M | `animals-h-w.md``.
+POINTER_ROW_RE = re.compile(r"^- \*\*[^*]+\*\* \| .+ \| `[^`]+\.md`\s*$")
+
+
 def parse_file(path: Path, system: str, rel: str) -> list[Record]:
     """One pass over one file, emitting every record shape it contains."""
     kind = kind_for_stem(path.stem)
@@ -324,7 +329,9 @@ def parse_file(path: Path, system: str, rel: str) -> list[Record]:
         if line.strip().startswith("|"):
             cells = split_cells(line)
             if is_separator_row(cells):
-                if pending_header:
+                # A table with a blank header row is a layout grid (the
+                # glossary's list of actions), not rows of named records.
+                if pending_header and any(pending_header):
                     headers = [c.strip("*").strip() for c in pending_header]
                     in_table = True
                 pending_header = None
@@ -348,8 +355,10 @@ def parse_file(path: Path, system: str, rel: str) -> list[Record]:
             continue
 
         lead = BOLD_LEAD_RE.match(line)
+        if kind == "monster" and POINTER_ROW_RE.match(line):
+            continue  # an index row points at a stat block; it is not one
         if lead and LEAD_TAIL_RE.match(lead.group("rest")):
-            block = _bold_block(lines, i)
+            block = _bold_block(lines, i, None if kind == "monster" else 12)
             add(clean_name(lead.group(1)), i + 1, "block", "\n".join(block))
 
     return records
@@ -364,19 +373,22 @@ def _stops_block(line: str) -> bool:
     return bool(lead and LEAD_TAIL_RE.match(lead.group("rest")))
 
 
-def _bold_block(lines: list[str], start: int) -> list[str]:
+def _bold_block(lines: list[str], start: int, cap: int | None) -> list[str]:
     """Lead line plus continuations: to a blank line, the next record, or
-    12 lines, whichever comes first."""
+    `cap` lines, whichever comes first. A creature's stat block has no cap:
+    it holds no blank line, and a big one runs past 12 lines."""
     block = [lines[start].rstrip()]
     for line in lines[start + 1:]:
-        if len(block) >= 12 or not line.strip() or _stops_block(line):
+        if (cap is not None and len(block) >= cap) or not line.strip() \
+                or _stops_block(line):
             break
         block.append(line.rstrip())
     return block
 
 
 def _h3_body(lines: list[str], start: int) -> list[str]:
-    """Body of a `### Title` record, or empty if the heading only
+    """Body of a `### Title` record: the whole record, to the next heading
+    or fence, blank lines and tables included. Empty if the heading only
     introduces a table or another heading."""
     first = start + 1
     while first < len(lines) and not lines[first].strip():
@@ -390,10 +402,6 @@ def _h3_body(lines: list[str], start: int) -> list[str]:
     body: list[str] = []
     for line in lines[first:]:
         if HEADING_RE.match(line) or FENCE_RE.match(line):
-            break
-        if line.strip().startswith("|"):
-            break
-        if not line.strip() and len(body) >= 15:
             break
         body.append(line.rstrip())
     while body and not body[-1]:

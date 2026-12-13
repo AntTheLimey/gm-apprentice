@@ -189,14 +189,15 @@ investigation. No keyword or tag → base files only.
 
 | Request | File | kind |
 |---------|------|------|
-| Monsters (by CR) | `monsters.md` index → `monsters-cr{0-1,2-3,4,5-10,11-16,17-plus}.md` | monster |
-| Animals / beasts | `animals.md` | monster |
-| Spells (by level) | `spells.md` index → `spells-cantrips.md`, `spells-{1-9}.md` | spell |
+| Monsters (by CR) | `monsters.md` index (names each creature's file) → `monsters-cr*.md` (a big CR split by letter) | monster |
+| Animals / beasts | `monsters.md` index (names each creature's file) → `animals-*.md` (by letter) | monster |
+| Spells (by level) | `spells.md` index → `spells-cantrips.md`, `spells-{1-9}[-a-z].md` (big levels split by letter, e.g. `spells-2-a-g.md`) | spell |
 | Magic items | `magic-items.md` index → `magic-items-{category}.md` | item |
 | Equipment / weapons / armour | `equipment.md` | item |
 | Classes | `classes.md` | class |
 | Feats | `feats.md` | feat |
-| Conditions / rules | `conditions-rules.md` | condition |
+| Conditions / rules | `conditions-rules.md`; no `--kind`, so the full `rules-glossary-*.md` record comes too | |
+| Rules glossary (terms, actions, conditions) | `rules-glossary-*.md` | rule |
 | Combat / actions | `rules-reference.md` | |
 | Converting an old-layout PC note | `sheet-conversion.md` | |
 | Syncing a PC from D&D Beyond | `character-sheet.md`, "D&D Beyond sync" | |

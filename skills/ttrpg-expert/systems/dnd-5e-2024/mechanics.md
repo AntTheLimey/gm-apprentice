@@ -145,20 +145,20 @@ Subclass chosen at level 3 (standardised in 2024 revision).
 | Condition | Key Effect |
 |-----------|-----------|
 | Blinded | Can't see; attacks against have Adv, own attacks have Disadv |
-| Charmed | Can't attack charmer; charmer has Adv on social checks |
+| Charmed | Can't attack the charmer or target it with damaging abilities or magical effects; charmer has Adv on social checks |
 | Deafened | Can't hear; auto-fails hearing checks |
 | Exhaustion | Cumulative levels: -2/level on D20 Tests, -5 ft Speed/level; 6 = death. Long Rest removes 1 level |
 | Frightened | Disadv on checks/attacks while source in sight; can't willingly move closer |
-| Grappled | Speed 0; ends if grappler Incapacitated or target moved out of range |
-| Incapacitated | Can't take actions or reactions; Disadv on Initiative |
-| Invisible | Can't be seen; attacks against have Disadv, own attacks have Adv |
-| Paralyzed | Incapacitated; auto-fail STR/DEX saves; attacks have Adv; hits in 5 ft are Critical |
-| Petrified | Incapacitated; weight x10; immune poison/disease; resistant all damage |
+| Grappled | Speed 0; Disadv on attacks except vs grappler; escape = action, check vs escape DC; ends if grappler Incapacitated or target out of range |
+| Incapacitated | No actions, Bonus Actions or Reactions; Concentration breaks; can't speak; Disadv on Initiative |
+| Invisible | Adv on Initiative; effects that need sight don't affect you unless their creator can see you; attacks against have Disadv and own attacks have Adv, neither with a creature that can see you |
+| Paralyzed | Incapacitated; Speed 0; auto-fail STR/DEX saves; attacks have Adv; hits in 5 ft are Critical |
+| Petrified | Turned to stone; Incapacitated; Speed 0; weight x10; attacks have Adv; auto-fail STR/DEX saves; resistant all damage; immune to Poisoned |
 | Poisoned | Disadv on attack rolls and ability checks |
-| Prone | Disadv on attacks; melee in 5 ft has Adv; ranged has Disadv. Costs half move to stand |
+| Prone | Disadv on attacks; attacks from within 5 ft have Adv, from farther have Disadv. Costs half move to stand |
 | Restrained | Speed 0; attacks against have Adv; own attacks have Disadv; DEX saves at Disadv |
 | Stunned | Incapacitated; auto-fail STR/DEX saves; attacks have Adv |
-| Unconscious | Incapacitated + Prone; drop held items; auto-fail STR/DEX saves; attacks have Adv; hits in 5 ft are Critical |
+| Unconscious | Incapacitated + Prone; drop held items; Speed 0; auto-fail STR/DEX saves; attacks have Adv; hits in 5 ft are Critical |
 
 ## Damage Types (13)
 

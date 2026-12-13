@@ -110,6 +110,37 @@ class BlockRecords(unittest.TestCase):
         self.assertEqual(rec.headers, [])
         self.assertEqual(rec.cells, [])
 
+    def test_a_creature_block_is_never_cut_but_other_bold_blocks_are(self):
+        long = "\n".join(f"- Line {i}: text" for i in range(20))
+        lead = "**Thing** | Kind | M | CR 1 (200 XP)\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "dnd-5e-2024"
+            folder.mkdir()
+            for stem in ("monsters-cr1", "animals-a-z", "equipment"):
+                (folder / f"{stem}.md").write_text(lead + long + "\n",
+                                                   encoding="utf-8")
+            sizes = {r.file: len(r.text.split("\n"))
+                     for r in rl.iter_records(Path(tmp))}
+        self.assertEqual(sizes, {"dnd-5e-2024/monsters-cr1.md": 21,
+                                 "dnd-5e-2024/animals-a-z.md": 21,
+                                 "dnd-5e-2024/equipment.md": 12})
+
+    def test_an_index_row_is_not_a_second_creature_record(self):
+        """`monsters.md` lists `- **Wolf** | Beast | M | `animals-h-w.md``;
+        the lookup returns the stat block alone."""
+        block = "**Wolf** | Beast | M | CR 1/4 (50 XP)\nAC 12 | HP 11\n"
+        index = "## CR 1/4\n\n- **Wolf** | Beast | M | `animals-h-w.md`\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "dnd-5e-2024"
+            folder.mkdir()
+            (folder / "animals-h-w.md").write_text(block, encoding="utf-8")
+            (folder / "monsters.md").write_text(index, encoding="utf-8")
+            mode, recs, _total = rl.lookup("Wolf", system="dnd-5e-2024",
+                                           kind="monster", systems_dir=Path(tmp))
+        self.assertEqual(mode, "exact")
+        self.assertEqual([r.file for r in recs],
+                         ["dnd-5e-2024/animals-h-w.md"])
+
     def test_dnd_spell_bullet(self):
         mode, recs, _total = rl.lookup("Alarm", system="dnd-5e-2024", systems_dir=FIX)
         self.assertEqual(mode, "exact")
@@ -131,6 +162,87 @@ class BlockRecords(unittest.TestCase):
         self.assertEqual(rec.kind, "monster")
         self.assertTrue(rec.text.startswith("STR "), rec.text[:40])
         self.assertEqual(rec.summary(), rec.text.split("\n")[0])
+
+
+class WholeH3Records(unittest.TestCase):
+    def _lookup(self, body, name):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "dnd-5e-2024"
+            d.mkdir()
+            (d / "spells.md").write_text(body, encoding="utf-8")
+            _mode, recs, _total = rl.lookup(
+                name, system="dnd-5e-2024", systems_dir=Path(tmp))
+        self.assertEqual(len(recs), 1)
+        return recs[0]
+
+    def test_h3_record_runs_to_next_heading(self):
+        paras = [f"Paragraph {n} line {k}." for n in (1, 2, 3)
+                 for k in range(1, 11)]
+        text = "\n".join(paras[:10]) + "\n\n" + "\n".join(paras[10:20]) \
+            + "\n\n" + "\n".join(paras[20:])
+        rec = self._lookup(f"## Spells\n\n### Long Spell\n\n{text}\n\n"
+                           "### Next\n\nOther body.\n", "Long Spell")
+        self.assertIn("Paragraph 1 line 1.", rec.text)
+        self.assertIn("Paragraph 2 line 3.", rec.text)
+        self.assertIn("Paragraph 3 line 10.", rec.text)
+        self.assertNotIn("Next", rec.text)
+        self.assertFalse(rec.text.endswith("\n"))
+
+    def test_h3_record_keeps_a_table_inside(self):
+        rec = self._lookup(
+            "### Tabled\n\nBefore the table.\n\n"
+            "| Roll | Result |\n|---|---|\n| 1 | Fizzle |\n| 2 | Bang |\n"
+            "| 3 | Boom |\n\nAfter the table.\n\n### Next\n\nx\n",
+            "Tabled")
+        for want in ("Before the table.", "| 1 | Fizzle |", "| 3 | Boom |",
+                     "After the table."):
+            self.assertIn(want, rec.text)
+
+    def test_h3_record_keeps_a_bulleted_list_inside(self):
+        rec = self._lookup(
+            "### Listed\n\nIntro line.\n\n- first bullet\n- second bullet\n"
+            "- third bullet\n\nAfter the list.\n\n### Next\n\nx\n",
+            "Listed")
+        for want in ("- first bullet", "- second bullet", "- third bullet",
+                     "After the list."):
+            self.assertIn(want, rec.text)
+
+    def test_h3_record_ends_at_a_fenced_code_block(self):
+        rec = self._lookup(
+            "### Fenced\n\nBefore the fence.\n\n```\ncode line\n```\n\n"
+            "After the fence.\n", "Fenced")
+        self.assertIn("Before the fence.", rec.text)
+        self.assertNotIn("code line", rec.text)
+        self.assertNotIn("After the fence.", rec.text)
+
+    def test_gurps_combat_reflexes_matches_main(self):
+        # Text and line counts taken from main (14be632b); GURPS records
+        # are table rows, so a whole-record change must leave them alone.
+        _mode, recs, _total = rl.lookup("Combat Reflexes", system="gurps-4e")
+        by_file = {r.file: r for r in recs}
+        self.assertEqual(len(recs), 6)
+        trait = by_file["gurps-4e/traits-mental.md"]
+        self.assertEqual(
+            trait.text,
+            "| Combat Reflexes | 15 | B43 | (Mental) +1 all active defenses;"
+            " +6 vs surprise; +2 Fright Checks; never freeze |")
+        self.assertEqual(trait.text.count("\n") + 1, 1)
+        self.assertEqual(
+            by_file["gurps-4e/chargen-kit-combat.md"].text,
+            "| Combat Reflexes | 15 | B43 | +1 active defenses; +6 vs"
+            " surprise; never freeze |")
+
+    def test_h3_heading_into_a_table_has_no_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "dnd-5e-2024"
+            d.mkdir()
+            (d / "x.md").write_text(
+                "### Lonely\n\n| A | B |\n|---|---|\n| Foo | 1 |\n",
+                encoding="utf-8")
+            recs = [r for r in rl.iter_records(Path(tmp),
+                                               systems=["dnd-5e-2024"])
+                    if r.name == "Lonely"]
+        self.assertEqual(recs, [])
 
 
 class MatchTiers(unittest.TestCase):

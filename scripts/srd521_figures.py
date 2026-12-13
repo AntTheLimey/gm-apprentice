@@ -137,7 +137,7 @@ def shipped_figures():
     """(name, AC, HP) of every shipped block."""
     out = []
     for path in [*sorted(SHIPPED.glob("monsters-cr*.md")),
-                 SHIPPED / "animals.md"]:
+                 *sorted(SHIPPED.glob("animals*.md"))]:
         out += [(m[1], int(m[2]), m[3].replace(" ", "")) for m in re.finditer(
             r"^\*\*([^*]+)\*\* \| [^\n]*\nAC (\d+) \| HP (\d+ \([^)]*\))",
             path.read_text("utf-8"), re.M)]

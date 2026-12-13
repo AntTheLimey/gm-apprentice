@@ -7,31 +7,31 @@ Conditions, damage types, cover, rest, travel, environmental hazards, poisons, a
 | Condition | Effects |
 |-----------|---------|
 | **Blinded** | Can't see; auto-fail sight checks. Attacks against have Adv; own attacks have Disadv. |
-| **Charmed** | Can't attack charmer. Charmer has Adv on social ability checks against you. |
+| **Charmed** | Can't attack the charmer or target it with damaging abilities or magical effects. Charmer has Adv on social ability checks against you. |
 | **Deafened** | Can't hear; auto-fail hearing checks. |
-| **Exhaustion** | Cumulative levels (1-6). Each level: -2 on D20 Tests, -5 ft Speed. Level 6 = death. Long Rest removes 1 level. |
+| **Exhaustion** | Cumulative levels. D20 Tests take -2 per level; Speed drops 5 ft per level. Level 6 = death. Long Rest removes 1 level; the condition ends at 0. |
 | **Frightened** | Disadv on ability checks and attacks while source of fear is in line of sight. Can't willingly move closer to source. |
-| **Grappled** | Speed becomes 0. Ends if grappler is Incapacitated or target is forced out of grappler's reach. Escape: Athletics or Acrobatics vs grappler's Athletics. |
-| **Incapacitated** | Can't take actions, bonus actions, or reactions. Disadv on Initiative. |
-| **Invisible** | Can't be seen without special sense. Heavily Obscured for Hide purposes. Attacks against have Disadv; own attacks have Adv. Location can be detected by noise/tracks. |
-| **Paralyzed** | Incapacitated. Auto-fail STR and DEX saves. Attacks against have Adv. Hits within 5 ft are Critical Hits. |
-| **Petrified** | Incapacitated. Weight x10. Immune to poison and disease. Resistance to all damage. Unaware of surroundings. |
+| **Grappled** | Speed 0 (can't increase). Disadv on attacks against anyone but the grappler. Grappler can drag or carry you (each foot costs it 1 extra unless you're Tiny or 2+ sizes smaller). Escape: action, STR (Athletics) or DEX (Acrobatics) check vs the grapple's escape DC. Also ends if the grappler is Incapacitated or you end up beyond its range. |
+| **Incapacitated** | Can't take actions, Bonus Actions, or Reactions. Concentration breaks. Can't speak. Disadv on Initiative. |
+| **Invisible** | Adv on Initiative. Unaffected by effects that need to see you, unless their creator can somehow see you; gear is hidden too. Attacks against have Disadv and own attacks have Adv; a creature that can see you loses both. |
+| **Paralyzed** | Incapacitated. Speed 0. Auto-fail STR and DEX saves. Attacks against have Adv. Hits within 5 ft are Critical Hits. |
+| **Petrified** | Turned to stone (with nonmagical gear); weight x10; stops aging. Incapacitated. Speed 0. Attacks against have Adv. Auto-fail STR and DEX saves. Resistance to all damage. Immune to the Poisoned condition. |
 | **Poisoned** | Disadv on attack rolls and ability checks. |
-| **Prone** | Disadv on attack rolls. Melee attacks within 5 ft have Adv against you; ranged attacks have Disadv. Stand up costs half your Speed. |
-| **Restrained** | Speed 0. Attacks against have Adv; own attacks have Disadv. Disadv on DEX saves. |
+| **Prone** | Disadv on attack rolls. Attacks against you have Adv from within 5 ft, Disadv from farther away. Only crawl, or spend half your Speed to stand (not at Speed 0). |
+| **Restrained** | Speed 0 (can't increase). Attacks against have Adv; own attacks have Disadv. Disadv on DEX saves. |
 | **Stunned** | Incapacitated. Auto-fail STR and DEX saves. Attacks against have Adv. |
-| **Unconscious** | Incapacitated + Prone. Drop held items. Auto-fail STR/DEX saves. Attacks against have Adv. Hits within 5 ft are Critical Hits. Unaware of surroundings. |
+| **Unconscious** | Incapacitated + Prone (still Prone when it ends). Drop held items. Speed 0. Auto-fail STR/DEX saves. Attacks against have Adv. Hits within 5 ft are Critical Hits. Unaware of surroundings. |
 
 ### Condition Interactions
 
-- **Incapacitated** is a prerequisite for Paralyzed, Stunned, and Unconscious
-- **Exhaustion** stacks (cumulative levels); all other conditions do not stack with themselves
+- **Incapacitated** comes with Paralyzed, Petrified, Stunned, and Unconscious
+- **Exhaustion** stacks (cumulative levels); no other condition stacks with itself
 - **Prone** costs half movement to stand from
-- **Grappled** sets Speed to 0; escaping requires an action
+- **Grappled** sets Speed to 0; escaping takes an action and a check against the grapple's escape DC
 
 ### Bloodied
 
-A creature is **Bloodied** while it has half its HP or fewer remaining. No mechanical effect by default, but some features reference it.
+A creature is **Bloodied** while it has half its HP or fewer remaining. It does nothing by itself, but some features refer to it.
 
 ## Damage Types (13)
 
