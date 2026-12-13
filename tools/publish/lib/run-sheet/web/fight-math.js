@@ -914,7 +914,7 @@
         const c = castOf(ctx.model, w.note);
         if (!c || c.foe) continue;
         have.add(w.note);
-        rows.push({ foe: { key: `${beat.key}.foe.${w.note}`, note: c.note, name: c.name, ally: Boolean(c.ally), allyFrom: c.allyFrom || null, allyBy: c.allyBy }, on: c.type === 'creature' });
+        rows.push({ foe: { key: `${beat.key}.foe.${w.note}`, note: c.note, name: c.name, ally: Boolean(c.ally), allyFrom: c.allyFrom || null, allyBy: c.allyBy }, on: c.type === 'creature', synth: true });
       }
     }
     for (const b of (ctx.state.brought && ctx.state.brought[beat.key]) || []) {
@@ -957,6 +957,18 @@
     return out;
   }
 
+  // A place's person the beat made a row for from its people list (`synth`) who is a party companion standing there is an ally
+  // ticked in and seen, as `companionRows` makes it, not a benched person with no stats (#990).
+  function claimParty(ctx, foes, stands) {
+    const party = new Set((ctx.model.companions || []).map((c) => c && c.note));
+    return foes.map((x) => {
+      if (!x.synth || !x.foe.note || !party.has(x.foe.note) || !stands(x.foe.note)) return x;
+      const foe = { ...x.foe, ally: true };
+      delete foe.allyBy;
+      return { ...x, foe, on: true };
+    });
+  }
+
   // The rows for a new fight on a beat (decision 13). `groups` is the page's focused group(s), used when no
   // PC stands in the beat (a contingency, an improvised beat); `positions` maps a PC note to its group id
   // and defaults to the state's positions. `at` is Fight here's place (a beat's or a hub spot's key): a
@@ -982,7 +994,6 @@
     const held = [...new Set(rows.filter((r) => r.in && placed(r.group)).map((r) => r.group))];
     const fightGroups = held.length ? held : placeFight ? [placeAt] : (groups && groups.length ? groups.slice() : [beatKey]);
     ctx.foeGroup = fightGroups[0];
-    const foes = beat ? beatFoes(ctx, beat) : [];
     // the party's companions standing where the PCs are ticked (#990), unless the beat already lists them
     const placeBeat = beat || (placeAt ? ctx.byKey.get(placeAt) : null);
     const standsHere = (note) => {
@@ -992,6 +1003,7 @@
       if (beat && ctx.inBeat(note, beat)) return true;
       return Boolean(groups && groups.includes(g));
     };
+    const foes = beat ? claimParty(ctx, beatFoes(ctx, beat), standsHere) : [];
     rows.push(...companionRows(ctx, standsHere, new Set(foes.map((x) => x.foe.note).filter(Boolean))).map((r) => ({ ...r, id: id() })));
     const copies = numberCopies(foes, new Map());
     const foeRows = foes.map((x, i) => ({ ...foeRowFrom(ctx, x.foe, { copy: copies[i], in: x.on }), id: id() }));
@@ -1146,7 +1158,8 @@
       // ask, stands for one the beat plans, so asking again or after a hand-made add never doubles it
       // a row already holding a planned key stands for that very foe; only the rows left over (made by hand) count by note
       const left = new Map();
-      const planned = beatFoes(ctx, beat);
+      const planned = claimParty(ctx, beatFoes(ctx, beat), compAt);
+      const party = new Set((model.companions || []).map((c) => c && c.note));
       const keyed = new Set(planned.filter((x) => have.some((r) => r.foeKey === x.foe.key)).map((x) => x.foe.key));
       if (add.foesOnly) for (const r of have) if (r.note && r.kind !== 'pc' && !keyed.has(r.foeKey)) left.set(r.note, (left.get(r.note) || 0) + 1);
       const foes = planned.filter((x) => !(add.foesOnly && keyed.has(x.foe.key))).filter((x) => add.foesOnly || !have.some((r) => r.foeKey === x.foe.key)).filter((x) => {
@@ -1154,7 +1167,8 @@
         if (n > 0) { left.set(x.foe.note, n - 1); return false; }
         return true;
       }).filter((x) => {
-        const mine = typeOf(ctx.model, x.foe) === 'npc' ? have.filter((r) => r.note === x.foe.note) : [];
+        // a party companion is one body whatever its type or key: its row in the fight is ticked in, never a second made
+        const mine = typeOf(ctx.model, x.foe) === 'npc' || party.has(x.foe.note) ? have.filter((r) => r.note === x.foe.note && r.kind !== 'pc') : [];
         if (!mine.length) return true;
         if (x.on) mine.filter((r) => !r.in).slice(0, 1).forEach(tickIn);
         return false;
