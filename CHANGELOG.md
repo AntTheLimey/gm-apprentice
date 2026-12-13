@@ -9,6 +9,18 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.14.2] - 2026-12-13
+
+### Changed
+
+- D&D 2024 rules answers quote the full SRD 5.2.1 text: every spell whole with its Components, the Sorcerer's Metamagic options, and the Rules Glossary (Unarmed Strike with Grapple and Shove, Flying, conditions) (#1060).
+- D&D creatures carry their complete SRD stat blocks: every rider, skill, reaction and Legendary Action use, spell save DCs filled, and the Octopus restored; the files are split finer by Challenge Rating (#785).
+- A rules lookup returns a whole entry, however long, instead of its first lines.
+
+### Fixed
+
+- Falling damage in the D&D rules reference caps at 20d6, not 20d10.
+
 ## [1.14.1] - 2026-12-12
 
 Publish tool 1.72.1.
