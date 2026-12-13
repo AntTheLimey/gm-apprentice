@@ -1,0 +1,8552 @@
+{
+ "Aboleth": [
+  [
+   "traits",
+   "Amphibious",
+   31,
+   "65023ef1ae718f4f"
+  ],
+  [
+   "traits",
+   "Eldritch Restoration",
+   114,
+   "e4bcb1f10d359a6d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   56,
+   "ffb370a6323f15a1"
+  ],
+  [
+   "traits",
+   "Mucus Cloud",
+   449,
+   "5ab3a3fe6ca68a84"
+  ],
+  [
+   "traits",
+   "Probing Telepathy",
+   110,
+   "e213c84370dafa30"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   86,
+   "57c67e570d1ed3c2"
+  ],
+  [
+   "actions",
+   "Tentacle",
+   93,
+   "9cc872e4f4234ddf"
+  ],
+  [
+   "actions",
+   "Consume Memories",
+   234,
+   "a153f1dfbf087568"
+  ],
+  [
+   "actions",
+   "Dominate Mind (2/Day)",
+   476,
+   "dae038524db41428"
+  ],
+  [
+   "legendary",
+   "Lash",
+   32,
+   "5b594f4c1bd4af41"
+  ],
+  [
+   "legendary",
+   "Psychic Drain",
+   95,
+   "61a91fe7abb42b13"
+  ]
+ ],
+ "Adult Black Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   101,
+   "640d8af9431ebf8a"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Acid Breath (Recharge 5-6)",
+   102,
+   "261f4164b44e3fba"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   220,
+   "9a53a626f9ca62ab"
+  ],
+  [
+   "legendary",
+   "Cloud of Insects",
+   250,
+   "fbfb2f868b343143"
+  ],
+  [
+   "legendary",
+   "Frightful Presence",
+   93,
+   "d3deee90a74fc1dc"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Adult Blue Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   86,
+   "aa983b65b7e9bea8"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Lightning Breath (Recharge 5-6)",
+   108,
+   "ec04308d9dd2fa22"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   185,
+   "f158c35ad3d72743"
+  ],
+  [
+   "legendary",
+   "Cloaked Flight",
+   139,
+   "c03953ae91613ea5"
+  ],
+  [
+   "legendary",
+   "Sonic Boom",
+   96,
+   "c9df28508aa192fd"
+  ],
+  [
+   "legendary",
+   "Tail Swipe",
+   27,
+   "4892fb61d08abfe9"
+  ]
+ ],
+ "Adult Brass Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   106,
+   "9befeba9ccd9fbbb"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   102,
+   "a37b1c97ff07dc24"
+  ],
+  [
+   "actions",
+   "Sleep Breath",
+   296,
+   "43e37f54e3dfc451"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   349,
+   "c533958b3a50beac"
+  ],
+  [
+   "legendary",
+   "Blazing Light",
+   43,
+   "d1bece52cc697f13"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ],
+  [
+   "legendary",
+   "Scorching Sands",
+   209,
+   "9b0acb9d627f2eb1"
+  ]
+ ],
+ "Adult Bronze Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   122,
+   "ccdc93d2aa9ea8d0"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Lightning Breath (Recharge 5-6)",
+   108,
+   "02501ea5dc142698"
+  ],
+  [
+   "actions",
+   "Repulsion Breath",
+   130,
+   "58c005fa66b31a6c"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   382,
+   "5577105ab8e9bc42"
+  ],
+  [
+   "legendary",
+   "Guiding Light",
+   55,
+   "7b1d86254aa8846f"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ],
+  [
+   "legendary",
+   "Thunderclap",
+   187,
+   "d1873f6c507713c2"
+  ]
+ ],
+ "Adult Copper Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   118,
+   "e7f13d606719552a"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Acid Breath (Recharge 5-6)",
+   103,
+   "f2094946e701c9ac"
+  ],
+  [
+   "actions",
+   "Slowing Breath",
+   196,
+   "2acec174d2c52492"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   343,
+   "ba8e0bb8056521d6"
+  ],
+  [
+   "legendary",
+   "Giggling Magic",
+   283,
+   "4f40f3d679432500"
+  ],
+  [
+   "legendary",
+   "Mind Jolt",
+   111,
+   "1010d5ca2631af76"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Adult Gold Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   122,
+   "c491965cc0421c3d"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   90,
+   "f4d5dfcbf0d018cd"
+  ],
+  [
+   "actions",
+   "Weakening Breath",
+   281,
+   "e938761b9435e638"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   349,
+   "88bc6f52bdf86e51"
+  ],
+  [
+   "legendary",
+   "Banish",
+   352,
+   "44f6f5a4fb472941"
+  ],
+  [
+   "legendary",
+   "Guiding Light",
+   55,
+   "7b1d86254aa8846f"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Adult Green Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   101,
+   "99b965c09f752ea3"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Poison Breath (Recharge 5-6)",
+   94,
+   "a6aff441bedafba5"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   166,
+   "5b27cb9f6f48b4fd"
+  ],
+  [
+   "legendary",
+   "Mind Invasion",
+   53,
+   "dff0e5844674e089"
+  ],
+  [
+   "legendary",
+   "Noxious Miasma",
+   254,
+   "dadf9dc4ae13238d"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Adult Red Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   91,
+   "e754ea3e26fc481a"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   89,
+   "99d629a329dc78d6"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   203,
+   "f3bed03da780f599"
+  ],
+  [
+   "legendary",
+   "Commanding Presence",
+   109,
+   "33734cb3dbed28ff"
+  ],
+  [
+   "legendary",
+   "Fiery Rays",
+   101,
+   "6d72fd0ae15ff11e"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Adult Silver Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   107,
+   "755eddcea99e14cb"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Cold Breath (Recharge 5-6)",
+   92,
+   "fa558ea9d5d75cae"
+  ],
+  [
+   "actions",
+   "Paralyzing Breath",
+   302,
+   "2bc1a3d94ab1b94f"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   354,
+   "ecd4d45c7a9d6671"
+  ],
+  [
+   "legendary",
+   "Chill",
+   100,
+   "7181380c2f250017"
+  ],
+  [
+   "legendary",
+   "Cold Gale",
+   235,
+   "0df6bb6d96156960"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Adult White Dragon": [
+  [
+   "traits",
+   "Ice Walk",
+   147,
+   "5da39844d49bcf0d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "1c2ee78fa259fdba"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Cold Breath (Recharge 5-6)",
+   92,
+   "85c09d8250f0420d"
+  ],
+  [
+   "legendary",
+   "Freezing Burst",
+   251,
+   "023c98e3a531ac90"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ],
+  [
+   "legendary",
+   "Frightful Presence",
+   158,
+   "6694e76ee466e2cb"
+  ]
+ ],
+ "Air Elemental": [
+  [
+   "traits",
+   "Air Form",
+   119,
+   "14941c11b25d462b"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   41,
+   "600aebfd14db38c5"
+  ],
+  [
+   "actions",
+   "Thunderous Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Whirlwind (Recharge 4-6)",
+   198,
+   "2786a70c8fb710ff"
+  ]
+ ],
+ "Allosaurus": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Claws",
+   176,
+   "518188a63ceedf98"
+  ]
+ ],
+ "Ancient Black Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   101,
+   "cadecf64a0b76101"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Acid Breath (Recharge 5-6)",
+   103,
+   "88b0fab3797086e0"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   246,
+   "c04746d3df606c3c"
+  ],
+  [
+   "legendary",
+   "Cloud of Insects",
+   250,
+   "448d3b264b8665a8"
+  ],
+  [
+   "legendary",
+   "Frightful Presence",
+   93,
+   "d3deee90a74fc1dc"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Ancient Blue Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   99,
+   "a9fd52600dd1c5cd"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Lightning Breath (Recharge 5-6)",
+   110,
+   "16e6ec11f6a66559"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   198,
+   "8921b4f9da77ad1f"
+  ],
+  [
+   "legendary",
+   "Cloaked Flight",
+   139,
+   "c03953ae91613ea5"
+  ],
+  [
+   "legendary",
+   "Sonic Boom",
+   109,
+   "9d05c079a2935d61"
+  ],
+  [
+   "legendary",
+   "Tail Swipe",
+   27,
+   "4892fb61d08abfe9"
+  ]
+ ],
+ "Ancient Brass Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   119,
+   "e5fd6d50e66dda29"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   102,
+   "70655b8b5991b48f"
+  ],
+  [
+   "actions",
+   "Sleep Breath",
+   296,
+   "2e062d414f604fc8"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   362,
+   "ed0c158db630f332"
+  ],
+  [
+   "legendary",
+   "Blazing Light",
+   56,
+   "4423211a4ea381d9"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ],
+  [
+   "legendary",
+   "Scorching Sands",
+   209,
+   "4bf7bed549d09de0"
+  ]
+ ],
+ "Ancient Bronze Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   122,
+   "ccdc93d2aa9ea8d0"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Lightning Breath (Recharge 5-6)",
+   110,
+   "e55f667aafff4c09"
+  ],
+  [
+   "actions",
+   "Repulsion Breath",
+   130,
+   "9be097552c1f81fc"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   401,
+   "cf118db6ca15d149"
+  ],
+  [
+   "legendary",
+   "Guiding Light",
+   55,
+   "7b1d86254aa8846f"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ],
+  [
+   "legendary",
+   "Thunderclap",
+   188,
+   "2b1f1b7a928e9f90"
+  ]
+ ],
+ "Ancient Copper Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   118,
+   "32d567ec27795ab3"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Acid Breath (Recharge 5-6)",
+   104,
+   "d2d783c08be6ba93"
+  ],
+  [
+   "actions",
+   "Slowing Breath",
+   196,
+   "93d8998ff9abde4b"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   355,
+   "de80d8353fcd783c"
+  ],
+  [
+   "legendary",
+   "Giggling Magic",
+   284,
+   "f107df3bd6b64d97"
+  ],
+  [
+   "legendary",
+   "Mind Jolt",
+   111,
+   "87d963a0e541cd9a"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Ancient Gold Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   122,
+   "d9ccd97d40bbdbdd"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   90,
+   "18ae8fa228f4edc7"
+  ],
+  [
+   "actions",
+   "Weakening Breath",
+   282,
+   "762f7692d9bc27da"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   374,
+   "777f0d02e07a9b7d"
+  ],
+  [
+   "legendary",
+   "Banish",
+   352,
+   "4f4b74948ac035a7"
+  ],
+  [
+   "legendary",
+   "Guiding Light",
+   55,
+   "90db88e4c4e01435"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Ancient Green Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   101,
+   "3d61fd0483ffc424"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Poison Breath (Recharge 5-6)",
+   94,
+   "ccb7824839427891"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   182,
+   "f2b6b141530efa07"
+  ],
+  [
+   "legendary",
+   "Mind Invasion",
+   53,
+   "9fa463fa24345db4"
+  ],
+  [
+   "legendary",
+   "Noxious Miasma",
+   255,
+   "38c9df463e8d0e77"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Ancient Red Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   104,
+   "0d5de3398b29da0a"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   89,
+   "2ddfb47272883e1e"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   240,
+   "26f2b76188a1ffcc"
+  ],
+  [
+   "legendary",
+   "Commanding Presence",
+   109,
+   "33734cb3dbed28ff"
+  ],
+  [
+   "legendary",
+   "Fiery Rays",
+   114,
+   "9dfb820fa2553ac9"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Ancient Silver Dragon": [
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   120,
+   "eafbc06f8ce1d0cc"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Cold Breath (Recharge 5-6)",
+   92,
+   "c80847b0742235d6"
+  ],
+  [
+   "actions",
+   "Paralyzing Breath",
+   302,
+   "19e56c33a65eb9f1"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   389,
+   "645013c915a7b596"
+  ],
+  [
+   "legendary",
+   "Chill",
+   100,
+   "7181380c2f250017"
+  ],
+  [
+   "legendary",
+   "Cold Gale",
+   235,
+   "5ea8c60c2e1e605c"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ]
+ ],
+ "Ancient White Dragon": [
+  [
+   "traits",
+   "Ice Walk",
+   147,
+   "5da39844d49bcf0d"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "406f5642dfb6cd6e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "1c2ee78fa259fdba"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Cold Breath (Recharge 5-6)",
+   92,
+   "5e3c705116e7ce2f"
+  ],
+  [
+   "legendary",
+   "Freezing Burst",
+   252,
+   "8be8edcd22ffc734"
+  ],
+  [
+   "legendary",
+   "Pounce",
+   53,
+   "be27f7dded40b982"
+  ],
+  [
+   "legendary",
+   "Frightful Presence",
+   158,
+   "c92d39697fb06337"
+  ]
+ ],
+ "Animated Armor": [
+  [
+   "actions",
+   "Multiattack",
+   27,
+   "0ca70dbcfa818fc6"
+  ],
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Animated Flying Sword": [
+  [
+   "actions",
+   "Slash",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Animated Rug of Smothering": [
+  [
+   "actions",
+   "Smother",
+   398,
+   "9b4635da41f77dd9"
+  ]
+ ],
+ "Ankheg": [
+  [
+   "traits",
+   "Tunneler",
+   93,
+   "00f8b83bcb560393"
+  ],
+  [
+   "actions",
+   "Bite",
+   71,
+   "267de2c7ababd5eb"
+  ],
+  [
+   "actions",
+   "Acid Spray (Recharge 6)",
+   101,
+   "d87103397efa8574"
+  ]
+ ],
+ "Ankylosaurus": [
+  [
+   "actions",
+   "Multiattack",
+   34,
+   "ef4fd3656f69e7e0"
+  ],
+  [
+   "actions",
+   "Tail",
+   57,
+   "3655a8f77d2ad892"
+  ]
+ ],
+ "Ape": [
+  [
+   "actions",
+   "Multiattack",
+   25,
+   "74db59242171c9aa"
+  ],
+  [
+   "actions",
+   "Fist",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Rock (Recharge 6)",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Archelon": [
+  [
+   "traits",
+   "Amphibious",
+   32,
+   "e195bf235a26eab2"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "42db0a0ae54fe09d"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Archmage": [
+  [
+   "traits",
+   "Magic Resistance",
+   72,
+   "0d0035d1b0b86975"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   38,
+   "bb6fe4aa4ed4af67"
+  ],
+  [
+   "actions",
+   "Arcane Burst",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   306,
+   "a4e3a2d08685daf7"
+  ],
+  [
+   "bonus",
+   "Misty Step (3/Day)",
+   66,
+   "d6febceb45d3ec6f"
+  ],
+  [
+   "reactions",
+   "Protective Magic (3/Day)",
+   109,
+   "32f0a2fbe77ea7ca"
+  ]
+ ],
+ "Assassin": [
+  [
+   "traits",
+   "Evasion",
+   221,
+   "fe543a7b07f2e2ec"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   74,
+   "fbf4a2d713802e9d"
+  ],
+  [
+   "actions",
+   "Shortsword",
+   70,
+   "833133b6d666c427"
+  ],
+  [
+   "actions",
+   "Light Crossbow",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Cunning Action",
+   44,
+   "b9ef1aab2a53d1a5"
+  ]
+ ],
+ "Awakened Shrub": [
+  [
+   "actions",
+   "Rake",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Awakened Tree": [
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Axe Beak": [
+  [
+   "actions",
+   "Beak",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Azer Sentinel": [
+  [
+   "traits",
+   "Fire Aura",
+   157,
+   "65d24f32c85b1d45"
+  ],
+  [
+   "traits",
+   "Illumination",
+   70,
+   "caa61b5a34907024"
+  ],
+  [
+   "actions",
+   "Burning Hammer",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Baboon": [
+  [
+   "traits",
+   "Pack Tactics",
+   152,
+   "94eec4d73711c2ac"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Badger": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Balor": [
+  [
+   "traits",
+   "Death Throes",
+   277,
+   "b5797699fbfa76db"
+  ],
+  [
+   "traits",
+   "Fire Aura",
+   102,
+   "05f42821250dfb93"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (3/Day)",
+   54,
+   "21d57710912c7c6e"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "329e8c405477a3d0"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   57,
+   "cdf7dfae5c25804d"
+  ],
+  [
+   "actions",
+   "Flame Whip",
+   119,
+   "c642f508427c0f8c"
+  ],
+  [
+   "actions",
+   "Lightning Blade",
+   61,
+   "c711a68c699f2b2a"
+  ],
+  [
+   "bonus",
+   "Teleport",
+   101,
+   "b199572fa203ba11"
+  ]
+ ],
+ "Bandit": [
+  [
+   "actions",
+   "Scimitar",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Light Crossbow",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Bandit Captain": [
+  [
+   "actions",
+   "Multiattack",
+   62,
+   "3543faac18fca406"
+  ],
+  [
+   "actions",
+   "Scimitar",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Pistol",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "reactions",
+   "Parry",
+   127,
+   "9d4bc122e2df355f"
+  ]
+ ],
+ "Barbed Devil": [
+  [
+   "traits",
+   "Barbed Hide",
+   108,
+   "5a2af743c3760c7d"
+  ],
+  [
+   "traits",
+   "Diabolical Restoration",
+   143,
+   "a81c255dbc614b0a"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "2a3447b9f8b89f52"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   71,
+   "a4eb41dccedbc180"
+  ],
+  [
+   "actions",
+   "Claws",
+   84,
+   "9c2fea1e7a9f4792"
+  ],
+  [
+   "actions",
+   "Tail",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Hurl Flame",
+   70,
+   "3630726afd39cfc9"
+  ]
+ ],
+ "Basilisk": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Petrifying Gaze (Recharge 4-6)",
+   333,
+   "16c9c377d35bf8ed"
+  ]
+ ],
+ "Bat": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Bearded Devil": [
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "2a3447b9f8b89f52"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   53,
+   "c5ffee4347a3fe20"
+  ],
+  [
+   "actions",
+   "Beard",
+   114,
+   "ba7a4b6627554bc1"
+  ],
+  [
+   "actions",
+   "Infernal Glaive",
+   403,
+   "c3bb4e31e6d2f6ec"
+  ]
+ ],
+ "Behir": [
+  [
+   "actions",
+   "Multiattack",
+   42,
+   "54c19c249e171391"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Constrict",
+   194,
+   "d90a5583c8111ded"
+  ],
+  [
+   "actions",
+   "Lightning Breath (Recharge 5-6)",
+   108,
+   "cb267bb777e91b75"
+  ],
+  [
+   "bonus",
+   "Swallow",
+   671,
+   "bc683d7c71c18b08"
+  ]
+ ],
+ "Berserker": [
+  [
+   "traits",
+   "Bloodied Frenzy",
+   65,
+   "59fa7961f6a1c2b3"
+  ],
+  [
+   "actions",
+   "Greataxe",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Black Bear": [
+  [
+   "actions",
+   "Multiattack",
+   26,
+   "b61e45de2542ad16"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Black Dragon Wyrmling": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "050917d5908c7745"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Acid Breath (Recharge 5-6)",
+   101,
+   "295997172b76ce96"
+  ]
+ ],
+ "Black Pudding": [
+  [
+   "traits",
+   "Amorphous",
+   80,
+   "62d0203346519a02"
+  ],
+  [
+   "traits",
+   "Corrosive Form",
+   429,
+   "d08a27c8dc5710aa"
+  ],
+  [
+   "traits",
+   "Spider Climb",
+   91,
+   "74900e0a407cdf6e"
+  ],
+  [
+   "actions",
+   "Dissolving Pseudopod",
+   162,
+   "f8ea43e75dfd5303"
+  ],
+  [
+   "reactions",
+   "Split",
+   306,
+   "10397ae5fced1865"
+  ]
+ ],
+ "Blink Dog": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Teleport (Recharge 4-6)",
+   52,
+   "c3753b3852c62e1c"
+  ]
+ ],
+ "Blood Hawk": [
+  [
+   "traits",
+   "Pack Tactics",
+   148,
+   "2ec1017ac08aded5"
+  ],
+  [
+   "actions",
+   "Beak",
+   42,
+   "6a086ba2d7f0b820"
+  ]
+ ],
+ "Blue Dragon Wyrmling": [
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "050917d5908c7745"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Lightning Breath (Recharge 5-6)",
+   106,
+   "a834a2f598db91d8"
+  ]
+ ],
+ "Boar": [
+  [
+   "traits",
+   "Bloodied Fury",
+   45,
+   "0a08ac34b61025ee"
+  ],
+  [
+   "actions",
+   "Gore",
+   159,
+   "0a3033faabc2475d"
+  ]
+ ],
+ "Bone Devil": [
+  [
+   "traits",
+   "Diabolical Restoration",
+   143,
+   "a81c255dbc614b0a"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "2a3447b9f8b89f52"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   52,
+   "16f691949eca5757"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Infernal Sting",
+   108,
+   "f82b2e4b49bcfcc6"
+  ]
+ ],
+ "Brass Dragon Wyrmling": [
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   101,
+   "7664d6b75158e69d"
+  ],
+  [
+   "actions",
+   "Sleep Breath",
+   294,
+   "d74c8ccc20726297"
+  ]
+ ],
+ "Bronze Dragon Wyrmling": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "050917d5908c7745"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Lightning Breath (Recharge 5-6)",
+   107,
+   "b75330ebcf37edf4"
+  ],
+  [
+   "actions",
+   "Repulsion Breath",
+   130,
+   "893a97f6f6a72911"
+  ]
+ ],
+ "Brown Bear": [
+  [
+   "actions",
+   "Multiattack",
+   41,
+   "943863390b73e432"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Claw",
+   58,
+   "084872f00fd70f76"
+  ]
+ ],
+ "Bugbear Stalker": [
+  [
+   "traits",
+   "Abduct",
+   62,
+   "c17e2271af04152c"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   45,
+   "45cdde649c65f976"
+  ],
+  [
+   "actions",
+   "Javelin",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Morningstar",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Quick Grapple",
+   127,
+   "9e72e476e7a1ba02"
+  ]
+ ],
+ "Bugbear Warrior": [
+  [
+   "traits",
+   "Abduct",
+   62,
+   "c17e2271af04152c"
+  ],
+  [
+   "actions",
+   "Grab",
+   72,
+   "c84808969fbce251"
+  ],
+  [
+   "actions",
+   "Light Hammer",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Bulette": [
+  [
+   "actions",
+   "Multiattack",
+   29,
+   "b8cdd5b302593f94"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Deadly Leap",
+   296,
+   "f4109d6c81da175a"
+  ],
+  [
+   "bonus",
+   "Leap",
+   51,
+   "88ff4ebe2c21ed02"
+  ]
+ ],
+ "Camel": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Cat": [
+  [
+   "traits",
+   "Jumper",
+   69,
+   "f8beb88f428b5ce4"
+  ],
+  [
+   "actions",
+   "Scratch",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Centaur Trooper": [
+  [
+   "actions",
+   "Multiattack",
+   59,
+   "17d17caabe8f3994"
+  ],
+  [
+   "actions",
+   "Pike",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Longbow",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Trampling Charge (Recharge 5-6)",
+   269,
+   "693292fa0303c903"
+  ]
+ ],
+ "Chain Devil": [
+  [
+   "traits",
+   "Diabolical Restoration",
+   143,
+   "a81c255dbc614b0a"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "2a3447b9f8b89f52"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   55,
+   "36495ff37f414a39"
+  ],
+  [
+   "actions",
+   "Chain",
+   138,
+   "2947b2213a589092"
+  ],
+  [
+   "actions",
+   "Conjure Infernal Chain",
+   326,
+   "bc7f64b47eb96303"
+  ],
+  [
+   "reactions",
+   "Unnerving Gaze",
+   252,
+   "6e3420d6ec29e070"
+  ]
+ ],
+ "Chimera": [
+  [
+   "actions",
+   "Multiattack",
+   112,
+   "a40dc34c2ed155fe"
+  ],
+  [
+   "actions",
+   "Bite",
+   61,
+   "3dbe16b5b34d84b0"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Ram",
+   59,
+   "43290381b6fa9ec0"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   88,
+   "fa3dfefcf62d3552"
+  ]
+ ],
+ "Chuul": [
+  [
+   "traits",
+   "Amphibious",
+   29,
+   "9c30ab22d7299712"
+  ],
+  [
+   "traits",
+   "Sense Magic",
+   106,
+   "6a986a00b8dca475"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   55,
+   "c58bb5915797266f"
+  ],
+  [
+   "actions",
+   "Pincer",
+   90,
+   "7c9f5a3953f28cb9"
+  ],
+  [
+   "actions",
+   "Paralyzing Tentacles",
+   250,
+   "1b9e0e1d64ae46be"
+  ]
+ ],
+ "Clay Golem": [
+  [
+   "traits",
+   "Acid Absorption",
+   114,
+   "67486e02d88d65b3"
+  ],
+  [
+   "traits",
+   "Berserk",
+   285,
+   "d3f629449353d777"
+  ],
+  [
+   "traits",
+   "Immutable Form",
+   22,
+   "516cc2c756ed38a4"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "d64a2f8be721718e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   74,
+   "0ce4664787209c9d"
+  ],
+  [
+   "actions",
+   "Slam",
+   72,
+   "bc3cf36c395641cb"
+  ],
+  [
+   "bonus",
+   "Hasten (Recharge 5-6)",
+   39,
+   "a7c6c2821d58297b"
+  ]
+ ],
+ "Cloaker": [
+  [
+   "traits",
+   "Light Sensitivity",
+   56,
+   "bc28eb3aaf86bd9f"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   47,
+   "d0b54846f3444d52"
+  ],
+  [
+   "actions",
+   "Attach",
+   427,
+   "30ceb4dd46c4c3f0"
+  ],
+  [
+   "actions",
+   "Tail",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Moan",
+   208,
+   "233bacff24e9dd3b"
+  ],
+  [
+   "bonus",
+   "Phantasms (Recharge after a Short or Long Rest)",
+   159,
+   "98825c2fc7f2648e"
+  ]
+ ],
+ "Cloud Giant": [
+  [
+   "actions",
+   "Multiattack",
+   129,
+   "62721e0bb562a742"
+  ],
+  [
+   "actions",
+   "Thunderous Mace",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Thundercloud",
+   64,
+   "ab81b4083ad38197"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   192,
+   "a15c46a0f0f39621"
+  ],
+  [
+   "bonus",
+   "Misty Step",
+   75,
+   "b4e50bded5344c15"
+  ]
+ ],
+ "Cockatrice": [
+  [
+   "actions",
+   "Petrifying Bite",
+   313,
+   "147677f9cec3d61d"
+  ]
+ ],
+ "Commoner": [
+  [
+   "traits",
+   "Training",
+   107,
+   "0af436589a97f4b0"
+  ],
+  [
+   "actions",
+   "Club",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Constrictor Snake": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Constrict",
+   147,
+   "f50cd67088aad6e4"
+  ]
+ ],
+ "Copper Dragon Wyrmling": [
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Acid Breath (Recharge 5-6)",
+   101,
+   "9fbe047024451463"
+  ],
+  [
+   "actions",
+   "Slowing Breath",
+   196,
+   "596f1e830d4112cc"
+  ]
+ ],
+ "Couatl": [
+  [
+   "traits",
+   "Shielded Mind",
+   107,
+   "a9eda5f959796b89"
+  ],
+  [
+   "actions",
+   "Bite",
+   66,
+   "bd24ee46f9ad6309"
+  ],
+  [
+   "actions",
+   "Constrict",
+   195,
+   "a7bf9210f9d89ab3"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   359,
+   "85206923473761a4"
+  ],
+  [
+   "bonus",
+   "Divine Aid (2/Day)",
+   121,
+   "de559c311db11a02"
+  ]
+ ],
+ "Crab": [
+  [
+   "traits",
+   "Amphibious",
+   28,
+   "3b2e8ac4607db223"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Crocodile": [
+  [
+   "traits",
+   "Hold Breath",
+   36,
+   "a29289f7790ac7c8"
+  ],
+  [
+   "actions",
+   "Bite",
+   119,
+   "d33ab0bec6df71a8"
+  ]
+ ],
+ "Cultist": [
+  [
+   "actions",
+   "Ritual Sickle",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Cultist Fanatic": [
+  [
+   "actions",
+   "Pact Blade",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   155,
+   "e47d385a39c907af"
+  ],
+  [
+   "bonus",
+   "Spiritual Weapon (2/Day)",
+   83,
+   "00818647bf8849a5"
+  ]
+ ],
+ "Darkmantle": [
+  [
+   "actions",
+   "Crush",
+   541,
+   "d7a6a605bdbb9a28"
+  ],
+  [
+   "actions",
+   "Darkness Aura (1/Day)",
+   192,
+   "c2c5dd7ab498c2b0"
+  ]
+ ],
+ "Death Dog": [
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "bff1dbee1f34b13e"
+  ],
+  [
+   "actions",
+   "Bite",
+   347,
+   "b5e9e6af21ecf87b"
+  ]
+ ],
+ "Deer": [
+  [
+   "traits",
+   "Agile",
+   68,
+   "a3d4996aa9587a0b"
+  ],
+  [
+   "actions",
+   "Ram",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Deva": [
+  [
+   "traits",
+   "Exalted Restoration",
+   128,
+   "e502e8612dad4768"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   68,
+   "bac0597c9740ab42"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "9432ee8248cbd10b"
+  ],
+  [
+   "actions",
+   "Holy Mace",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   300,
+   "8a0bfcf28f3f5580"
+  ],
+  [
+   "bonus",
+   "Divine Aid (2/Day)",
+   97,
+   "af9ca0d5e4034086"
+  ]
+ ],
+ "Dire Wolf": [
+  [
+   "traits",
+   "Pack Tactics",
+   148,
+   "3029db3cd36aefa1"
+  ],
+  [
+   "actions",
+   "Bite",
+   58,
+   "084872f00fd70f76"
+  ]
+ ],
+ "Djinni": [
+  [
+   "traits",
+   "Elemental Restoration",
+   146,
+   "33b084ed1a754111"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   70,
+   "985a8d92fb571e39"
+  ],
+  [
+   "traits",
+   "Wishes",
+   303,
+   "6e9acba6029b6c35"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   68,
+   "ce0092ed1ffbfc45"
+  ],
+  [
+   "actions",
+   "Storm Blade",
+   43,
+   "3e24c65cd4d0138b"
+  ],
+  [
+   "actions",
+   "Storm Bolt",
+   76,
+   "b898c36e024143e7"
+  ],
+  [
+   "actions",
+   "Create Whirlwind",
+   669,
+   "38d32e24a9714b87"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   280,
+   "8ddd367061de21dc"
+  ]
+ ],
+ "Doppelganger": [
+  [
+   "actions",
+   "Multiattack",
+   68,
+   "86fe95436b60c908"
+  ],
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Unsettling Visage (Recharge 6)",
+   256,
+   "27275af8caa41e52"
+  ],
+  [
+   "actions",
+   "Read Thoughts",
+   113,
+   "c87e6a6502250ea0"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   177,
+   "627989c20a6938e9"
+  ]
+ ],
+ "Draft Horse": [
+  [
+   "actions",
+   "Hooves",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Dragon Turtle": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   66,
+   "e0d3ebaf1cab0250"
+  ],
+  [
+   "actions",
+   "Bite",
+   52,
+   "00c5d83572f5232a"
+  ],
+  [
+   "actions",
+   "Tail",
+   57,
+   "3655a8f77d2ad892"
+  ],
+  [
+   "actions",
+   "Steam Breath (Recharge 5-6)",
+   160,
+   "c950904787653fb9"
+  ]
+ ],
+ "Dretch": [
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fetid Cloud (1/Day)",
+   241,
+   "8279869206a3dced"
+  ]
+ ],
+ "Drider": [
+  [
+   "traits",
+   "Spider Climb",
+   90,
+   "9153bcdeee8eef7c"
+  ],
+  [
+   "traits",
+   "Sunlight Sensitivity",
+   68,
+   "3a0e4984705196ee"
+  ],
+  [
+   "traits",
+   "Web Walker",
+   117,
+   "bf9f598b0dc8e2a6"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   67,
+   "804578101fa59f60"
+  ],
+  [
+   "actions",
+   "Foreleg",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Poison Burst",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Magic of the Spider Queen (Recharge 5-6)",
+   117,
+   "6e6cb96f5a45e133"
+  ]
+ ],
+ "Druid": [
+  [
+   "actions",
+   "Multiattack",
+   66,
+   "58fbe3a3b1749b09"
+  ],
+  [
+   "actions",
+   "Vine Staff",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Verdant Wisp",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   185,
+   "84f4ecd446b51416"
+  ]
+ ],
+ "Dryad": [
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "679001b2897b2ec7"
+  ],
+  [
+   "traits",
+   "Speak with Beasts and Plants",
+   64,
+   "87c585fe21a3d64e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   83,
+   "395a158639f78423"
+  ],
+  [
+   "actions",
+   "Vine Lash",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Thorn Burst",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   243,
+   "f028aa81aa41c6cf"
+  ],
+  [
+   "bonus",
+   "Tree Stride",
+   141,
+   "8a5afe5d7f6fcd69"
+  ]
+ ],
+ "Dust Mephit": [
+  [
+   "traits",
+   "Death Burst",
+   149,
+   "4e949bbbf21b7b19"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Blinding Breath (Recharge 6)",
+   118,
+   "5b0cfba26b6239ae"
+  ],
+  [
+   "actions",
+   "Sleep (1/Day)",
+   106,
+   "a085e032e2464e56"
+  ]
+ ],
+ "Eagle": [
+  [
+   "actions",
+   "Talons",
+   19,
+   "53fbb14969586a55"
+  ]
+ ],
+ "Earth Elemental": [
+  [
+   "traits",
+   "Earth Glide",
+   121,
+   "91f05a46cd889c0e"
+  ],
+  [
+   "traits",
+   "Siege Monster",
+   51,
+   "a23d22a13b6751ac"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   64,
+   "6c4138f73ee45feb"
+  ],
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Rock Launch",
+   58,
+   "084872f00fd70f76"
+  ]
+ ],
+ "Efreeti": [
+  [
+   "traits",
+   "Elemental Restoration",
+   148,
+   "fe9d852445e49eaf"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   71,
+   "838d855207d28be1"
+  ],
+  [
+   "traits",
+   "Wishes",
+   311,
+   "c09515a73e8b48ac"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   70,
+   "864dfde78faf0240"
+  ],
+  [
+   "actions",
+   "Heated Blade",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Hurl Flame",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   230,
+   "996ab17c43a5a7ff"
+  ]
+ ],
+ "Elephant": [
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "f7c05f94f22b2b73"
+  ],
+  [
+   "actions",
+   "Gore",
+   128,
+   "1d8e0f83eabd689b"
+  ],
+  [
+   "bonus",
+   "Trample",
+   118,
+   "3988a11effcc82c4"
+  ]
+ ],
+ "Elk": [
+  [
+   "actions",
+   "Ram",
+   160,
+   "bd07889816898c58"
+  ]
+ ],
+ "Erinyes": [
+  [
+   "traits",
+   "Diabolical Restoration",
+   145,
+   "8008eded8e2ad5db"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   71,
+   "61903b76aed1fda1"
+  ],
+  [
+   "traits",
+   "Magic Rope",
+   314,
+   "bb6cfbd3265b4bc0"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   64,
+   "ea9ca97c76256342"
+  ],
+  [
+   "actions",
+   "Withering Sword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Entangling Rope (Requires Magic Rope)",
+   225,
+   "e6767f356fdf9217"
+  ],
+  [
+   "reactions",
+   "Parry",
+   129,
+   "488661559cebc7b5"
+  ]
+ ],
+ "Ettercap": [
+  [
+   "traits",
+   "Spider Climb",
+   92,
+   "5f6b3c405d7d1843"
+  ],
+  [
+   "traits",
+   "Web Walker",
+   121,
+   "04e541de2030700f"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   45,
+   "a8a8401d6080bc18"
+  ],
+  [
+   "actions",
+   "Bite",
+   70,
+   "cb7d1bc8df705d09"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Web Strand (Recharge 5-6)",
+   216,
+   "9967ce104b232c87"
+  ],
+  [
+   "bonus",
+   "Reel",
+   107,
+   "3873632fe0354475"
+  ]
+ ],
+ "Ettin": [
+  [
+   "actions",
+   "Multiattack",
+   54,
+   "3a26fff066f814b1"
+  ],
+  [
+   "actions",
+   "Battleaxe",
+   58,
+   "084872f00fd70f76"
+  ],
+  [
+   "actions",
+   "Morningstar",
+   78,
+   "e5a52563ada41cc1"
+  ]
+ ],
+ "Fire Elemental": [
+  [
+   "traits",
+   "Fire Aura",
+   165,
+   "f005a9118b10a7cc"
+  ],
+  [
+   "traits",
+   "Fire Form",
+   196,
+   "bddd329b6cd7d285"
+  ],
+  [
+   "traits",
+   "Illumination",
+   75,
+   "11ecf084a633999b"
+  ],
+  [
+   "traits",
+   "Water Susceptibility",
+   103,
+   "a441cff3dc1713d3"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   31,
+   "46c423c0c8150e1d"
+  ],
+  [
+   "actions",
+   "Burn",
+   55,
+   "1dc543971505349c"
+  ]
+ ],
+ "Fire Giant": [
+  [
+   "actions",
+   "Multiattack",
+   67,
+   "23b18a38eb38ed10"
+  ],
+  [
+   "actions",
+   "Flame Sword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Hammer Throw",
+   123,
+   "384e069f9ba02f6a"
+  ]
+ ],
+ "Flesh Golem": [
+  [
+   "traits",
+   "Aversion to Fire",
+   95,
+   "3eb9f90405cb7082"
+  ],
+  [
+   "traits",
+   "Berserk",
+   560,
+   "ec9ef26e15bfd723"
+  ],
+  [
+   "traits",
+   "Immutable Form",
+   22,
+   "516cc2c756ed38a4"
+  ],
+  [
+   "traits",
+   "Lightning Absorption",
+   101,
+   "623c9a5812d4536b"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "d64a2f8be721718e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   27,
+   "391f5127b51c386d"
+  ],
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Flying Snake": [
+  [
+   "traits",
+   "Flyby",
+   69,
+   "1e0c99b76d367dd8"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Frog": [
+  [
+   "traits",
+   "Amphibious",
+   28,
+   "ff8ffa5d47ec172e"
+  ],
+  [
+   "traits",
+   "Standing Leap",
+   79,
+   "b38af695a09eda87"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Frost Giant": [
+  [
+   "actions",
+   "Multiattack",
+   62,
+   "bc7b06fee14bd0e0"
+  ],
+  [
+   "actions",
+   "Frost Axe",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Great Bow",
+   59,
+   "24269c1125842857"
+  ],
+  [
+   "bonus",
+   "War Cry (Recharge 5-6)",
+   140,
+   "d10b6833cd6ff8a5"
+  ]
+ ],
+ "Gargoyle": [
+  [
+   "traits",
+   "Flyby",
+   72,
+   "ebacaf3090565bc0"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "2a5d8b2efd44409f"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Gelatinous Cube": [
+  [
+   "traits",
+   "Ooze Cube",
+   426,
+   "59302db6f421501a"
+  ],
+  [
+   "traits",
+   "Transparent",
+   144,
+   "cee88b0f36f708d6"
+  ],
+  [
+   "actions",
+   "Pseudopod",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Engulf",
+   760,
+   "c52b67e85a67e256"
+  ]
+ ],
+ "Ghast": [
+  [
+   "traits",
+   "Stench",
+   212,
+   "b9f8041b35dd9157"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Claw",
+   155,
+   "778cbf00aec4cf7d"
+  ]
+ ],
+ "Ghost": [
+  [
+   "traits",
+   "Ethereal Sight",
+   66,
+   "5cfd29d115dbea3a"
+  ],
+  [
+   "traits",
+   "Incorporeal Movement",
+   126,
+   "cd564f29539e2afc"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   37,
+   "11661ab02877c3d5"
+  ],
+  [
+   "actions",
+   "Withering Touch",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Horrific Visage",
+   234,
+   "fa04189fb0bcd72c"
+  ],
+  [
+   "actions",
+   "Possession (Recharge 6)",
+   711,
+   "537ccc2749551a0e"
+  ],
+  [
+   "actions",
+   "Etherealness",
+   222,
+   "a4d79007795e650c"
+  ]
+ ],
+ "Ghoul": [
+  [
+   "actions",
+   "Multiattack",
+   27,
+   "def44ebbc76f3a88"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Claw",
+   167,
+   "3fff12689ee973d8"
+  ]
+ ],
+ "Giant Ape": [
+  [
+   "actions",
+   "Multiattack",
+   25,
+   "74db59242171c9aa"
+  ],
+  [
+   "actions",
+   "Fist",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Boulder Toss (Recharge 6)",
+   230,
+   "474a8824e59d6ce5"
+  ],
+  [
+   "bonus",
+   "Leap",
+   47,
+   "6c7ad660e3cc5293"
+  ]
+ ],
+ "Giant Badger": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Bat": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Boar": [
+  [
+   "traits",
+   "Bloodied Fury",
+   54,
+   "62324d8bb2cbc28c"
+  ],
+  [
+   "actions",
+   "Gore",
+   158,
+   "b352cba20896259b"
+  ]
+ ],
+ "Giant Centipede": [
+  [
+   "actions",
+   "Bite",
+   71,
+   "ed69787182aa3996"
+  ]
+ ],
+ "Giant Constrictor Snake": [
+  [
+   "actions",
+   "Multiattack",
+   42,
+   "2da5a8825c1caaae"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Constrict",
+   149,
+   "fc02f96db49348a5"
+  ]
+ ],
+ "Giant Crab": [
+  [
+   "traits",
+   "Amphibious",
+   28,
+   "3b2e8ac4607db223"
+  ],
+  [
+   "actions",
+   "Claw",
+   89,
+   "2e9d266edf9ee13b"
+  ]
+ ],
+ "Giant Crocodile": [
+  [
+   "traits",
+   "Hold Breath",
+   36,
+   "a29289f7790ac7c8"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   46,
+   "723154aee0c79f23"
+  ],
+  [
+   "actions",
+   "Bite",
+   154,
+   "af5cb1f657d8ceea"
+  ],
+  [
+   "actions",
+   "Tail",
+   58,
+   "084872f00fd70f76"
+  ]
+ ],
+ "Giant Eagle": [
+  [
+   "actions",
+   "Multiattack",
+   27,
+   "2de59155e85d00e2"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Elk": [
+  [
+   "actions",
+   "Ram",
+   159,
+   "265f13054786e107"
+  ]
+ ],
+ "Giant Fire Beetle": [
+  [
+   "traits",
+   "Illumination",
+   72,
+   "a9df320c270b6afc"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Frog": [
+  [
+   "traits",
+   "Amphibious",
+   28,
+   "ff8ffa5d47ec172e"
+  ],
+  [
+   "traits",
+   "Standing Leap",
+   80,
+   "ec5b4cf378de9c26"
+  ],
+  [
+   "actions",
+   "Bite",
+   72,
+   "4bde0758b5ae598d"
+  ],
+  [
+   "actions",
+   "Swallow",
+   478,
+   "c6f60247049f3293"
+  ]
+ ],
+ "Giant Goat": [
+  [
+   "actions",
+   "Ram",
+   161,
+   "5c74fa1f16c45ba2"
+  ]
+ ],
+ "Giant Hyena": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Rampage (1/Day)",
+   116,
+   "74dabcf3a722d793"
+  ]
+ ],
+ "Giant Lizard": [
+  [
+   "traits",
+   "Spider Climb",
+   90,
+   "04c682fc8e29e482"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Octopus": [
+  [
+   "traits",
+   "Water Breathing",
+   72,
+   "3bc33eb856de08af"
+  ],
+  [
+   "actions",
+   "Tentacles",
+   140,
+   "edecca9e39231583"
+  ],
+  [
+   "reactions",
+   "Ink Cloud (1/Day)",
+   227,
+   "d333e1e80dccf00c"
+  ]
+ ],
+ "Giant Owl": [
+  [
+   "traits",
+   "Flyby",
+   67,
+   "fe539bd6a7395e1a"
+  ],
+  [
+   "actions",
+   "Talons",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   148,
+   "a081e0d668c553c9"
+  ]
+ ],
+ "Giant Rat": [
+  [
+   "traits",
+   "Pack Tactics",
+   146,
+   "1fdf0be1a5cb89d7"
+  ],
+  [
+   "actions",
+   "Bite",
+   19,
+   "e3a7c41e4d771af3"
+  ]
+ ],
+ "Giant Scorpion": [
+  [
+   "actions",
+   "Multiattack",
+   47,
+   "5de6b465c505670c"
+  ],
+  [
+   "actions",
+   "Claw",
+   88,
+   "92a11848bad87bb9"
+  ],
+  [
+   "actions",
+   "Sting",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Seahorse": [
+  [
+   "traits",
+   "Water Breathing",
+   35,
+   "334da2217d160bd4"
+  ],
+  [
+   "actions",
+   "Ram",
+   95,
+   "dc09874b1c0bc845"
+  ],
+  [
+   "bonus",
+   "Bubble Dash",
+   85,
+   "d863327015f88861"
+  ]
+ ],
+ "Giant Shark": [
+  [
+   "traits",
+   "Water Breathing",
+   32,
+   "a1c30b2d415a7bed"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   27,
+   "a181361bdb7a1305"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Spider": [
+  [
+   "traits",
+   "Spider Climb",
+   90,
+   "2dddaf328559d3b5"
+  ],
+  [
+   "traits",
+   "Web Walker",
+   110,
+   "f82171de93e7cc99"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Web (Recharge 5-6)",
+   189,
+   "ebbfe9d80855669d"
+  ]
+ ],
+ "Giant Toad": [
+  [
+   "traits",
+   "Amphibious",
+   28,
+   "43c8d8efe0b4d568"
+  ],
+  [
+   "traits",
+   "Standing Leap",
+   80,
+   "e973204562ac00f7"
+  ],
+  [
+   "actions",
+   "Bite",
+   72,
+   "c84808969fbce251"
+  ],
+  [
+   "actions",
+   "Swallow",
+   462,
+   "be00aa2189f1634f"
+  ]
+ ],
+ "Giant Venomous Snake": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Vulture": [
+  [
+   "traits",
+   "Pack Tactics",
+   154,
+   "bdddae54afb5c737"
+  ],
+  [
+   "actions",
+   "Gouge",
+   59,
+   "ed92578454195a40"
+  ]
+ ],
+ "Giant Wasp": [
+  [
+   "traits",
+   "Flyby",
+   68,
+   "028d937647124329"
+  ],
+  [
+   "actions",
+   "Sting",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Weasel": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Giant Wolf Spider": [
+  [
+   "traits",
+   "Spider Climb",
+   90,
+   "2dddaf328559d3b5"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Gibbering Mouther": [
+  [
+   "traits",
+   "Aberrant Ground",
+   70,
+   "4c0c462307f699bf"
+  ],
+  [
+   "traits",
+   "Gibbering",
+   443,
+   "048e8adbc5a1856c"
+  ],
+  [
+   "actions",
+   "Bite",
+   170,
+   "7c1e4154350ad62c"
+  ],
+  [
+   "actions",
+   "Blinding Spittle (Recharge 5-6)",
+   175,
+   "29c035aa512c721f"
+  ]
+ ],
+ "Glabrezu": [
+  [
+   "traits",
+   "Demonic Restoration",
+   130,
+   "69865aeac5a5233f"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   72,
+   "88949549efdf9f6b"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   59,
+   "9dc20add0e11d342"
+  ],
+  [
+   "actions",
+   "Pincer",
+   91,
+   "a4d207f77eb4e348"
+  ],
+  [
+   "actions",
+   "Pummel",
+   103,
+   "fbe454a051cd74d6"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   194,
+   "80232ad46946c3d3"
+  ]
+ ],
+ "Gladiator": [
+  [
+   "actions",
+   "Multiattack",
+   75,
+   "ccc33f8029d54c60"
+  ],
+  [
+   "actions",
+   "Spear",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Shield Bash",
+   155,
+   "d8571a38e1a41b7c"
+  ],
+  [
+   "reactions",
+   "Parry",
+   133,
+   "9a9e278a09681c14"
+  ]
+ ],
+ "Gnoll Warrior": [
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Bone Bow",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Rampage (1/Day)",
+   113,
+   "19f87bcd5cd38f83"
+  ]
+ ],
+ "Goat": [
+  [
+   "actions",
+   "Ram",
+   89,
+   "640be042300285ea"
+  ]
+ ],
+ "Goblin Boss": [
+  [
+   "actions",
+   "Multiattack",
+   63,
+   "be4e380f094dfc2a"
+  ],
+  [
+   "actions",
+   "Scimitar",
+   49,
+   "9bfc9c8906204df1"
+  ],
+  [
+   "actions",
+   "Shortbow",
+   49,
+   "73e5dd08cc9c0ffd"
+  ],
+  [
+   "bonus",
+   "Nimble Escape",
+   38,
+   "bd08caf25231538a"
+  ],
+  [
+   "reactions",
+   "Redirect Attack",
+   192,
+   "8fb117c3efdc9186"
+  ]
+ ],
+ "Goblin Minion": [
+  [
+   "actions",
+   "Dagger",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Nimble Escape",
+   38,
+   "bd08caf25231538a"
+  ]
+ ],
+ "Goblin Warrior": [
+  [
+   "actions",
+   "Scimitar",
+   49,
+   "9bfc9c8906204df1"
+  ],
+  [
+   "actions",
+   "Shortbow",
+   49,
+   "73e5dd08cc9c0ffd"
+  ],
+  [
+   "bonus",
+   "Nimble Escape",
+   38,
+   "bd08caf25231538a"
+  ]
+ ],
+ "Gold Dragon Wyrmling": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "050917d5908c7745"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   89,
+   "74fb3df54dbf853d"
+  ],
+  [
+   "actions",
+   "Weakening Breath",
+   281,
+   "0855c6e81d70ef1f"
+  ]
+ ],
+ "Gorgon": [
+  [
+   "actions",
+   "Gore",
+   127,
+   "20576d821c9bb0ee"
+  ],
+  [
+   "actions",
+   "Petrifying Breath (Recharge 5-6)",
+   267,
+   "c38de72b5b2944da"
+  ],
+  [
+   "bonus",
+   "Trample",
+   118,
+   "72a7d34fceb56962"
+  ]
+ ],
+ "Gray Ooze": [
+  [
+   "traits",
+   "Amorphous",
+   77,
+   "8818c33e5bd1683f"
+  ],
+  [
+   "traits",
+   "Corrosive Form",
+   356,
+   "3e15d2ff767473a8"
+  ],
+  [
+   "actions",
+   "Pseudopod",
+   162,
+   "f8ea43e75dfd5303"
+  ]
+ ],
+ "Green Dragon Wyrmling": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "050917d5908c7745"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Poison Breath (Recharge 5-6)",
+   93,
+   "62adf0c24fa93bc1"
+  ]
+ ],
+ "Green Hag": [
+  [
+   "traits",
+   "Amphibious",
+   27,
+   "4b0b53ba099c45a1"
+  ],
+  [
+   "traits",
+   "Mimicry",
+   135,
+   "b435058d09488c26"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   25,
+   "dceb0b6f4f01334c"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   264,
+   "163e6f6960cd3498"
+  ]
+ ],
+ "Grick": [
+  [
+   "actions",
+   "Multiattack",
+   47,
+   "5df66fc942e08d80"
+  ],
+  [
+   "actions",
+   "Beak",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Tentacles",
+   92,
+   "1d35db1260212d59"
+  ]
+ ],
+ "Griffon": [
+  [
+   "actions",
+   "Multiattack",
+   29,
+   "0616c2e8edb12982"
+  ],
+  [
+   "actions",
+   "Rend",
+   103,
+   "67ca296d2985f3c8"
+  ]
+ ],
+ "Grimlock": [
+  [
+   "actions",
+   "Bone Cudgel",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Guard": [
+  [
+   "actions",
+   "Spear",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Guard Captain": [
+  [
+   "actions",
+   "Multiattack",
+   62,
+   "5919c8326137e2e7"
+  ],
+  [
+   "actions",
+   "Javelin",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Longsword",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Guardian Naga": [
+  [
+   "traits",
+   "Celestial Restoration",
+   103,
+   "0ad56ade4cb06826"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   73,
+   "964ec5d758d453e9"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Poisonous Spittle",
+   173,
+   "84d4ad91563fb43c"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   222,
+   "da4fd3d1401bd4d9"
+  ]
+ ],
+ "Half-Dragon": [
+  [
+   "traits",
+   "Draconic Origin",
+   160,
+   "350ea3e74afe74cf"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   32,
+   "8ad183f36af19108"
+  ],
+  [
+   "actions",
+   "Claw",
+   54,
+   "d46d070c12fa1d6c"
+  ],
+  [
+   "actions",
+   "Dragon's Breath (Recharge 5-6)",
+   124,
+   "ed10b64ff0a1619f"
+  ],
+  [
+   "bonus",
+   "Leap",
+   54,
+   "d38f5561aeb0fd8e"
+  ]
+ ],
+ "Harpy": [
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Luring Song",
+   696,
+   "86661e17834cd5b5"
+  ]
+ ],
+ "Hawk": [
+  [
+   "actions",
+   "Talons",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Hell Hound": [
+  [
+   "traits",
+   "Pack Tactics",
+   150,
+   "f6062a3e1f2eee46"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   27,
+   "2a0813ea07f90c1f"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   88,
+   "2d98ab1cae64cf5c"
+  ]
+ ],
+ "Hezrou": [
+  [
+   "traits",
+   "Demonic Restoration",
+   128,
+   "e1642cf1ee98ac16"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   70,
+   "df0da6ff4e22589a"
+  ],
+  [
+   "traits",
+   "Stench",
+   162,
+   "191d28c8c19a1fa4"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "909efef12b72edf0"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Leap",
+   50,
+   "df2d9de213e82407"
+  ]
+ ],
+ "Hill Giant": [
+  [
+   "actions",
+   "Multiattack",
+   62,
+   "266f2da62be5c7ad"
+  ],
+  [
+   "actions",
+   "Tree Club",
+   58,
+   "084872f00fd70f76"
+  ],
+  [
+   "actions",
+   "Trash Lob",
+   59,
+   "ed92578454195a40"
+  ]
+ ],
+ "Hippogriff": [
+  [
+   "traits",
+   "Flyby",
+   74,
+   "403d3a9ee10f6128"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   32,
+   "0c43c7a34057fed3"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Hippopotamus": [
+  [
+   "traits",
+   "Hold Breath",
+   43,
+   "ff1db5b2d3fb7fce"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   34,
+   "e016a33cd23a488c"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Hobgoblin Captain": [
+  [
+   "traits",
+   "Aura of Authority",
+   170,
+   "679c93442bf00d5d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   67,
+   "c8c590abab5e2798"
+  ],
+  [
+   "actions",
+   "Greatsword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Longbow",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Hobgoblin Warrior": [
+  [
+   "traits",
+   "Pack Tactics",
+   158,
+   "0359b5a58642af69"
+  ],
+  [
+   "actions",
+   "Longsword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Longbow",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Homunculus": [
+  [
+   "traits",
+   "Telepathic Bond",
+   109,
+   "4fd3cbc44924aae2"
+  ],
+  [
+   "actions",
+   "Bite",
+   289,
+   "fcb6c897359b4aea"
+  ]
+ ],
+ "Horned Devil": [
+  [
+   "traits",
+   "Diabolical Restoration",
+   143,
+   "a81c255dbc614b0a"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "2a3447b9f8b89f52"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   111,
+   "fa00ef533ba49658"
+  ],
+  [
+   "actions",
+   "Searing Fork",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Hurl Flame",
+   70,
+   "3630726afd39cfc9"
+  ],
+  [
+   "actions",
+   "Infernal Tail",
+   387,
+   "673a3e115a4e2156"
+  ]
+ ],
+ "Hunter Shark": [
+  [
+   "traits",
+   "Water Breathing",
+   32,
+   "a1c30b2d415a7bed"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Hydra": [
+  [
+   "traits",
+   "Hold Breath",
+   32,
+   "3c49b88b698da159"
+  ],
+  [
+   "traits",
+   "Multiple Heads",
+   319,
+   "9e0bdae38054cef8"
+  ],
+  [
+   "traits",
+   "Reactive Heads",
+   90,
+   "b9f2186130d4e5da"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   42,
+   "4c1cedfc161deb34"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Hyena": [
+  [
+   "traits",
+   "Pack Tactics",
+   150,
+   "78b3963b0f5d902f"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Ice Devil": [
+  [
+   "traits",
+   "Diabolical Restoration",
+   143,
+   "a81c255dbc614b0a"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "2a3447b9f8b89f52"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   69,
+   "b622c4d813bfde4b"
+  ],
+  [
+   "actions",
+   "Ice Spear",
+   208,
+   "5ee25c1f5ccc5c45"
+  ],
+  [
+   "actions",
+   "Tail",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Ice Wall (Recharge 6)",
+   118,
+   "1190491140376599"
+  ]
+ ],
+ "Ice Mephit": [
+  [
+   "traits",
+   "Death Burst",
+   145,
+   "3e186fad6a63be74"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Frost Breath (Recharge 6)",
+   90,
+   "1308d4fceeae873a"
+  ],
+  [
+   "actions",
+   "Fog Cloud (1/Day)",
+   88,
+   "8847f10bbcd42e00"
+  ]
+ ],
+ "Imp": [
+  [
+   "traits",
+   "Magic Resistance",
+   67,
+   "23842d400c8b4b85"
+  ],
+  [
+   "actions",
+   "Sting",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Shape-Shift",
+   205,
+   "fdf5d982fd87ccef"
+  ],
+  [
+   "actions",
+   "Invisibility",
+   97,
+   "61de7125f173b1dd"
+  ]
+ ],
+ "Incubus": [
+  [
+   "traits",
+   "Succubus Form",
+   141,
+   "da7dc83676782aa1"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   38,
+   "a7ac4d910f243aed"
+  ],
+  [
+   "actions",
+   "Restless Touch",
+   114,
+   "80a508b28e96e00c"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   178,
+   "2870c10943ade6a2"
+  ],
+  [
+   "bonus",
+   "Nightmare (Recharge 6)",
+   246,
+   "9e08fd29f31bb089"
+  ]
+ ],
+ "Invisible Stalker": [
+  [
+   "traits",
+   "Air Form",
+   115,
+   "50e88411c0af61cb"
+  ],
+  [
+   "traits",
+   "Invisibility",
+   34,
+   "b0d99a2638ec8458"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   73,
+   "a152e0add061a068"
+  ],
+  [
+   "actions",
+   "Wind Swipe",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Vortex",
+   261,
+   "e25745b67a93f002"
+  ]
+ ],
+ "Iron Golem": [
+  [
+   "traits",
+   "Fire Absorption",
+   91,
+   "f1947e3c78b6fe9c"
+  ],
+  [
+   "traits",
+   "Immutable Form",
+   22,
+   "516cc2c756ed38a4"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "d64a2f8be721718e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   64,
+   "9cfbef0044028396"
+  ],
+  [
+   "actions",
+   "Bladed Arm",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fiery Bolt",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Poison Breath (Recharge 6)",
+   95,
+   "315152410b19b071"
+  ]
+ ],
+ "Jackal": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Killer Whale": [
+  [
+   "traits",
+   "Hold Breath",
+   36,
+   "44290f8eb6058432"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Knight": [
+  [
+   "actions",
+   "Multiattack",
+   70,
+   "21dcc0d506477d93"
+  ],
+  [
+   "actions",
+   "Greatsword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Heavy Crossbow",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "reactions",
+   "Parry",
+   127,
+   "7a7ba1999a86822f"
+  ]
+ ],
+ "Kobold Warrior": [
+  [
+   "traits",
+   "Pack Tactics",
+   152,
+   "94d8be9b85d028e1"
+  ],
+  [
+   "traits",
+   "Sunlight Sensitivity",
+   68,
+   "ad0ccbcd0ac992a7"
+  ],
+  [
+   "actions",
+   "Dagger",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Kraken": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "a27b2cc04a7fed64"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   55,
+   "7e25870f43f4dfdf"
+  ],
+  [
+   "traits",
+   "Siege Monster",
+   48,
+   "07036e8970ee70d7"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   68,
+   "00ba7bae0272a99d"
+  ],
+  [
+   "actions",
+   "Tentacle",
+   112,
+   "2eb6d1c9e18d795b"
+  ],
+  [
+   "actions",
+   "Fling",
+   261,
+   "923f6f51999331a2"
+  ],
+  [
+   "actions",
+   "Lightning Strike",
+   108,
+   "8d64183732081973"
+  ],
+  [
+   "actions",
+   "Swallow",
+   693,
+   "6a167b102bbf7505"
+  ],
+  [
+   "legendary",
+   "Storm Bolt",
+   28,
+   "71224a89396de40f"
+  ],
+  [
+   "legendary",
+   "Toxic Ink",
+   285,
+   "0ab919623787c7be"
+  ]
+ ],
+ "Lamia": [
+  [
+   "actions",
+   "Multiattack",
+   73,
+   "17f2ef1b77501ed8"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Corrupting Touch",
+   170,
+   "390548a60299c267"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   208,
+   "880bfc0b2e0982a4"
+  ],
+  [
+   "bonus",
+   "Leap",
+   49,
+   "256946e52f6d41e3"
+  ]
+ ],
+ "Lemure": [
+  [
+   "traits",
+   "Hellish Restoration",
+   159,
+   "ba7737ab7da04e46"
+  ],
+  [
+   "actions",
+   "Vile Slime",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Lich": [
+  [
+   "traits",
+   "Legendary Resistance (4/Day, or 5/Day in Lair)",
+   53,
+   "ba2afb5dd856d36c"
+  ],
+  [
+   "traits",
+   "Spirit Jar",
+   133,
+   "ff7dd08116ea5589"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   75,
+   "d4e78a6c4d3926d1"
+  ],
+  [
+   "actions",
+   "Eldritch Burst",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Paralyzing Touch",
+   67,
+   "64d1e9737b1fe606"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   311,
+   "90038191f24a5d29"
+  ],
+  [
+   "reactions",
+   "Protective Magic",
+   105,
+   "4a38881fa17d32e0"
+  ],
+  [
+   "legendary",
+   "Deathly Teleport",
+   121,
+   "47d71776800478fe"
+  ],
+  [
+   "legendary",
+   "Disrupt Life",
+   210,
+   "212011ed58333f59"
+  ],
+  [
+   "legendary",
+   "Frightening Gaze",
+   117,
+   "33977cde25f735b3"
+  ]
+ ],
+ "Lion": [
+  [
+   "traits",
+   "Pack Tactics",
+   148,
+   "419b657f33c4ddc3"
+  ],
+  [
+   "traits",
+   "Running Leap",
+   51,
+   "c80e3db1b8692d9a"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   61,
+   "9b671ccc8022a8af"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Roar",
+   116,
+   "761a7a9d912e52e8"
+  ]
+ ],
+ "Lizard": [
+  [
+   "traits",
+   "Spider Climb",
+   90,
+   "04c682fc8e29e482"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Mage": [
+  [
+   "actions",
+   "Multiattack",
+   35,
+   "f1eb896e07cbd336"
+  ],
+  [
+   "actions",
+   "Arcane Burst",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   218,
+   "d5e8159ad7fbe001"
+  ],
+  [
+   "bonus",
+   "Misty Step (3/Day)",
+   66,
+   "d6febceb45d3ec6f"
+  ],
+  [
+   "reactions",
+   "Protective Magic (3/Day)",
+   105,
+   "be2de8819235ae9e"
+  ]
+ ],
+ "Magma Mephit": [
+  [
+   "traits",
+   "Death Burst",
+   142,
+   "c410bd10f197600d"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 6)",
+   87,
+   "345e37d19fa3b1a6"
+  ]
+ ],
+ "Magmin": [
+  [
+   "traits",
+   "Death Burst",
+   143,
+   "ba62c75fcc943ff2"
+  ],
+  [
+   "actions",
+   "Touch",
+   81,
+   "9ce0bae226fa533d"
+  ],
+  [
+   "bonus",
+   "Ignited Illumination",
+   131,
+   "e2660daf636b8ff0"
+  ]
+ ],
+ "Mammoth": [
+  [
+   "actions",
+   "Multiattack",
+   29,
+   "364d27a213e433e0"
+  ],
+  [
+   "actions",
+   "Gore",
+   127,
+   "b8c172b2f6d5ba22"
+  ],
+  [
+   "bonus",
+   "Trample",
+   118,
+   "3ee8cf629cb0943e"
+  ]
+ ],
+ "Manticore": [
+  [
+   "actions",
+   "Multiattack",
+   65,
+   "6636cd2ae0e0eed1"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Tail Spike",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Marilith": [
+  [
+   "traits",
+   "Demonic Restoration",
+   130,
+   "0dae1331be931448"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   72,
+   "6c616505440752f2"
+  ],
+  [
+   "traits",
+   "Reactive",
+   48,
+   "a0d1efc11bb3f957"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   51,
+   "34ba40b284696739"
+  ],
+  [
+   "actions",
+   "Pact Blade",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Constrict",
+   199,
+   "56405b3d213c2639"
+  ],
+  [
+   "bonus",
+   "Teleport (Recharge 5-6)",
+   58,
+   "255926a915ee5a09"
+  ],
+  [
+   "reactions",
+   "Parry",
+   131,
+   "66374774cd8f4a83"
+  ]
+ ],
+ "Mastiff": [
+  [
+   "actions",
+   "Bite",
+   59,
+   "43290381b6fa9ec0"
+  ]
+ ],
+ "Medusa": [
+  [
+   "actions",
+   "Multiattack",
+   79,
+   "ccfc5a866df8ab86"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Snake Hair",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Poison Ray",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Petrifying Gaze (Recharge 5-6)",
+   329,
+   "529b0b3dce94bf0e"
+  ]
+ ],
+ "Merfolk Skirmisher": [
+  [
+   "traits",
+   "Amphibious",
+   31,
+   "03662d9ec1804252"
+  ],
+  [
+   "actions",
+   "Ocean Spear",
+   150,
+   "ff3b8412431fe1ad"
+  ]
+ ],
+ "Merrow": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "97fd11b7afee95d7"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   62,
+   "7656fd975b34b493"
+  ],
+  [
+   "actions",
+   "Bite",
+   66,
+   "d986fa47ac3cac7e"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Harpoon",
+   89,
+   "0da0a68983d5c117"
+  ]
+ ],
+ "Mimic": [
+  [
+   "traits",
+   "Adhesive (Object Form Only)",
+   162,
+   "7e70235a3280efa1"
+  ],
+  [
+   "actions",
+   "Bite",
+   71,
+   "326f8f75efdd5a7c"
+  ],
+  [
+   "actions",
+   "Pseudopod",
+   123,
+   "d19b5546d6ea0583"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   156,
+   "1f5fec14469efcd5"
+  ]
+ ],
+ "Minotaur Skeleton": [
+  [
+   "actions",
+   "Gore",
+   162,
+   "d5d04cb4dc0c4317"
+  ],
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Minotaur of Baphomet": [
+  [
+   "actions",
+   "Abyssal Glaive",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Gore (Recharge 5-6)",
+   163,
+   "a635704886c6c15b"
+  ]
+ ],
+ "Mule": [
+  [
+   "traits",
+   "Beast of Burden",
+   73,
+   "06176c454206c374"
+  ],
+  [
+   "actions",
+   "Hooves",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Mummy": [
+  [
+   "actions",
+   "Multiattack",
+   54,
+   "36c91e1133053797"
+  ],
+  [
+   "actions",
+   "Rotting Fist",
+   250,
+   "5ff98cc67fba7a93"
+  ],
+  [
+   "actions",
+   "Dreadful Glare",
+   188,
+   "0e68b745035c341d"
+  ]
+ ],
+ "Mummy Lord": [
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   54,
+   "7e969ceb79787d57"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "bfd7c226f8554c71"
+  ],
+  [
+   "traits",
+   "Undead Restoration",
+   209,
+   "48560800321500fc"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   78,
+   "fad15687c422562b"
+  ],
+  [
+   "actions",
+   "Rotting Fist",
+   228,
+   "2e4e1b394660bff7"
+  ],
+  [
+   "actions",
+   "Channel Negative Energy",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Dreadful Glare",
+   150,
+   "8dae3a50eeecbeed"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   214,
+   "29c26aa6c0ed37bb"
+  ],
+  [
+   "reactions",
+   "Whirlwind of Sand",
+   284,
+   "9ee657fe70e1111d"
+  ],
+  [
+   "legendary",
+   "Glare",
+   82,
+   "0c8dd5ac1ba42a55"
+  ],
+  [
+   "legendary",
+   "Necrotic Strike",
+   56,
+   "8fa654a0bfc8e3c1"
+  ],
+  [
+   "legendary",
+   "Dread Command",
+   135,
+   "8e2c8bfa3b136016"
+  ]
+ ],
+ "Nalfeshnee": [
+  [
+   "traits",
+   "Demonic Restoration",
+   132,
+   "f3a3a0228055acb9"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   74,
+   "02b3070bc0b41ecb"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   34,
+   "4f8916110d63ef47"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Teleport",
+   60,
+   "c56ffa0f3c9c56a8"
+  ],
+  [
+   "bonus",
+   "Horror Nimbus (Recharge 5-6)",
+   285,
+   "0ff4881c6d9d674c"
+  ],
+  [
+   "reactions",
+   "Pursuit",
+   176,
+   "7406075d86e75304"
+  ]
+ ],
+ "Night Hag": [
+  [
+   "traits",
+   "Magic Resistance",
+   67,
+   "8e175a4506e578ad"
+  ],
+  [
+   "traits",
+   "Soul Bag",
+   247,
+   "3a2a68c808755c36"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   25,
+   "dceb0b6f4f01334c"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   216,
+   "7dc698b1b4ec18de"
+  ],
+  [
+   "actions",
+   "Nightmare Haunting (1/Day; Requires Soul Bag)",
+   503,
+   "b0bd2e734cdc4c95"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   168,
+   "a8365aef3ca5af0c"
+  ]
+ ],
+ "Nightmare": [
+  [
+   "traits",
+   "Confer Fire Resistance",
+   73,
+   "421b2401925b72c9"
+  ],
+  [
+   "traits",
+   "Illumination",
+   75,
+   "4e51d89d2dc3b2b5"
+  ],
+  [
+   "actions",
+   "Hooves",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Ethereal Stride",
+   112,
+   "e071089709b9a8ea"
+  ]
+ ],
+ "Noble": [
+  [
+   "actions",
+   "Rapier",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "reactions",
+   "Parry",
+   125,
+   "9c7a8cf2ecebf938"
+  ]
+ ],
+ "Ochre Jelly": [
+  [
+   "traits",
+   "Amorphous",
+   78,
+   "e87c5547f10c4788"
+  ],
+  [
+   "traits",
+   "Spider Climb",
+   89,
+   "829610ff1187520c"
+  ],
+  [
+   "actions",
+   "Pseudopod",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "reactions",
+   "Split",
+   294,
+   "79009c7d3da4275c"
+  ]
+ ],
+ "Octopus": [
+  [
+   "traits",
+   "Compression",
+   80,
+   "eca322e11d9f37dc"
+  ],
+  [
+   "traits",
+   "Water Breathing",
+   34,
+   "6d5f02697c4585e5"
+  ],
+  [
+   "actions",
+   "Tentacles",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "reactions",
+   "Ink Cloud (1/Day)",
+   248,
+   "02cf821e60678d9e"
+  ]
+ ],
+ "Ogre": [
+  [
+   "actions",
+   "Greatclub",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Javelin",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Ogre Zombie": [
+  [
+   "traits",
+   "Undead Fortitude",
+   179,
+   "121d8578beb1bd0f"
+  ],
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Oni": [
+  [
+   "traits",
+   "Regeneration",
+   73,
+   "e7667f160e5b9e89"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   82,
+   "ef10b909fc3da743"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Nightmare Ray",
+   67,
+   "087112fe33ba0f07"
+  ],
+  [
+   "actions",
+   "Shape-Shift",
+   181,
+   "62d94abbd1219e79"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   172,
+   "caf917b7dac08323"
+  ],
+  [
+   "bonus",
+   "Invisibility",
+   105,
+   "0d5a5fff0501f462"
+  ]
+ ],
+ "Otyugh": [
+  [
+   "actions",
+   "Multiattack",
+   48,
+   "da514d28dca0b305"
+  ],
+  [
+   "actions",
+   "Bite",
+   279,
+   "3e19a92de1153f92"
+  ],
+  [
+   "actions",
+   "Tentacle",
+   93,
+   "894d90a9506afc37"
+  ],
+  [
+   "actions",
+   "Tentacle Slam",
+   176,
+   "ff618049b0728c3e"
+  ]
+ ],
+ "Owl": [
+  [
+   "traits",
+   "Flyby",
+   67,
+   "fe539bd6a7395e1a"
+  ],
+  [
+   "actions",
+   "Talons",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Owlbear": [
+  [
+   "actions",
+   "Multiattack",
+   29,
+   "1835974e72f3a667"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Panther": [
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Nimble Escape",
+   39,
+   "73ad5bc5e6288be4"
+  ]
+ ],
+ "Pegasus": [
+  [
+   "actions",
+   "Hooves",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Phase Spider": [
+  [
+   "traits",
+   "Ethereal Sight",
+   76,
+   "306dc56910ab0b57"
+  ],
+  [
+   "traits",
+   "Spider Climb",
+   90,
+   "2dddaf328559d3b5"
+  ],
+  [
+   "traits",
+   "Web Walker",
+   117,
+   "62b69465c16c72ec"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "bd238d0c346c98d9"
+  ],
+  [
+   "actions",
+   "Bite",
+   148,
+   "37ea6173c07284e9"
+  ],
+  [
+   "bonus",
+   "Ethereal Jaunt",
+   67,
+   "9d013f3ca7bdcfe9"
+  ]
+ ],
+ "Piranha": [
+  [
+   "traits",
+   "Water Breathing",
+   34,
+   "699d323056f446f5"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Pirate": [
+  [
+   "actions",
+   "Multiattack",
+   79,
+   "620c35a13e8ff208"
+  ],
+  [
+   "actions",
+   "Dagger",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Enthralling Panache",
+   130,
+   "1af3738468facd3b"
+  ]
+ ],
+ "Pirate Captain": [
+  [
+   "actions",
+   "Multiattack",
+   61,
+   "ddaa8a3469055ba0"
+  ],
+  [
+   "actions",
+   "Rapier",
+   72,
+   "c2ab23c460c1babd"
+  ],
+  [
+   "actions",
+   "Pistol",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Captain's Charm",
+   130,
+   "bdab2ca425816b9e"
+  ],
+  [
+   "reactions",
+   "Riposte",
+   204,
+   "d76d1c9d6892aab8"
+  ]
+ ],
+ "Pit Fiend": [
+  [
+   "traits",
+   "Diabolical Restoration",
+   146,
+   "412d721672dd59e3"
+  ],
+  [
+   "traits",
+   "Fear Aura",
+   260,
+   "ed1e5812b34b1051"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (4/Day)",
+   57,
+   "37b291f8165e07fa"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   72,
+   "fb98cc6a7112c6ed"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   72,
+   "a0689631cccfa7c4"
+  ],
+  [
+   "actions",
+   "Bite",
+   324,
+   "3f3c69e6e78e56c0"
+  ],
+  [
+   "actions",
+   "Devilish Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fiery Mace",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Hellfire Spellcasting (Recharge 4-6)",
+   187,
+   "8682326eae9b4573"
+  ]
+ ],
+ "Planetar": [
+  [
+   "traits",
+   "Divine Awareness",
+   29,
+   "35b2f18645d36a5c"
+  ],
+  [
+   "traits",
+   "Exalted Restoration",
+   132,
+   "f7f9d3a47bb7904d"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   72,
+   "328f9d66ff7f1561"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   60,
+   "85a8e5ff2e4a19a5"
+  ],
+  [
+   "actions",
+   "Radiant Sword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Holy Burst",
+   142,
+   "57f4d00bcd4c442e"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   196,
+   "4e268e91d7daab12"
+  ],
+  [
+   "bonus",
+   "Divine Aid (2/Day)",
+   113,
+   "6e7b7375eb3ea618"
+  ]
+ ],
+ "Plesiosaurus": [
+  [
+   "traits",
+   "Hold Breath",
+   39,
+   "1c756dfcd2519604"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Polar Bear": [
+  [
+   "actions",
+   "Multiattack",
+   26,
+   "b61e45de2542ad16"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Pony": [
+  [
+   "actions",
+   "Hooves",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Priest": [
+  [
+   "actions",
+   "Multiattack",
+   63,
+   "a0591f13adb4a5e4"
+  ],
+  [
+   "actions",
+   "Mace",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Radiant Flame",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   126,
+   "89af7e50063f5b66"
+  ],
+  [
+   "bonus",
+   "Divine Aid (3/Day)",
+   105,
+   "751c509ece2e09b7"
+  ]
+ ],
+ "Priest Acolyte": [
+  [
+   "actions",
+   "Mace",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Radiant Flame",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   94,
+   "b3eeafd7a811be18"
+  ],
+  [
+   "bonus",
+   "Divine Aid (1/Day)",
+   86,
+   "a0dd037a00cf863e"
+  ]
+ ],
+ "Pseudodragon": [
+  [
+   "traits",
+   "Magic Resistance",
+   76,
+   "929cf29e547441e3"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   34,
+   "d81de7d82b80e931"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Sting",
+   287,
+   "94692130fbd6c4db"
+  ]
+ ],
+ "Pteranodon": [
+  [
+   "traits",
+   "Flyby",
+   74,
+   "1407d0b69e7c49a2"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Purple Worm": [
+  [
+   "traits",
+   "Tunneler",
+   91,
+   "0e7126a885cc3d53"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   48,
+   "d6b2b24f045dd9e8"
+  ],
+  [
+   "actions",
+   "Bite",
+   120,
+   "ec9bb05843fad829"
+  ],
+  [
+   "actions",
+   "Tail Stinger",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Swallow",
+   688,
+   "372a3d0e5d2af6ff"
+  ]
+ ],
+ "Quasit": [
+  [
+   "traits",
+   "Magic Resistance",
+   70,
+   "5b7123a2f638d8a3"
+  ],
+  [
+   "actions",
+   "Rend",
+   68,
+   "0a74ab6814467fd0"
+  ],
+  [
+   "actions",
+   "Scare (1/Day)",
+   200,
+   "c6ac4b3fac136eb6"
+  ],
+  [
+   "actions",
+   "Shape-Shift",
+   218,
+   "228f02b6bbc26b15"
+  ],
+  [
+   "actions",
+   "Invisibility",
+   100,
+   "8450457528152874"
+  ]
+ ],
+ "Rakshasa": [
+  [
+   "traits",
+   "Greater Magic Resistance",
+   232,
+   "ede0d7409fc88ee5"
+  ],
+  [
+   "traits",
+   "Fiendish Restoration",
+   132,
+   "f42fa8b140a30a77"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   39,
+   "95c53c0564dc1761"
+  ],
+  [
+   "actions",
+   "Cursed Touch",
+   95,
+   "2307a753f99474b3"
+  ],
+  [
+   "actions",
+   "Baleful Command (Recharge 5-6)",
+   188,
+   "c41a46daacad4b65"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   228,
+   "df42e44998071b31"
+  ]
+ ],
+ "Rat": [
+  [
+   "traits",
+   "Agile",
+   67,
+   "5e3695faa4f3045d"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Raven": [
+  [
+   "traits",
+   "Mimicry",
+   137,
+   "a8496146639afa8e"
+  ],
+  [
+   "actions",
+   "Beak",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Red Dragon Wyrmling": [
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "050917d5908c7745"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   88,
+   "a4980d25a1567065"
+  ]
+ ],
+ "Reef Shark": [
+  [
+   "traits",
+   "Pack Tactics",
+   150,
+   "0107daaa2aa6c348"
+  ],
+  [
+   "traits",
+   "Water Breathing",
+   32,
+   "a1c30b2d415a7bed"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Remorhaz": [
+  [
+   "traits",
+   "Heat Aura",
+   109,
+   "84805de45ab691d2"
+  ],
+  [
+   "actions",
+   "Bite",
+   120,
+   "1e28a189d89e9c76"
+  ],
+  [
+   "bonus",
+   "Swallow",
+   743,
+   "aa9de16442111611"
+  ]
+ ],
+ "Rhinoceros": [
+  [
+   "actions",
+   "Gore",
+   161,
+   "10fdc430d1ff6231"
+  ]
+ ],
+ "Riding Horse": [
+  [
+   "actions",
+   "Hooves",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Roc": [
+  [
+   "actions",
+   "Multiattack",
+   63,
+   "6ba3cf8cff74f11d"
+  ],
+  [
+   "actions",
+   "Beak",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Talons",
+   133,
+   "99f818caa1288bc4"
+  ],
+  [
+   "bonus",
+   "Swoop (Recharge 5-6)",
+   112,
+   "1c6b91e4c447b7c6"
+  ]
+ ],
+ "Roper": [
+  [
+   "traits",
+   "Spider Climb",
+   89,
+   "4480f97575657cf6"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   61,
+   "50b7ed7b178082c7"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Tentacle",
+   321,
+   "c6460ccc44906bde"
+  ],
+  [
+   "actions",
+   "Reel",
+   63,
+   "e6749fe3caa0aac5"
+  ]
+ ],
+ "Rust Monster": [
+  [
+   "traits",
+   "Iron Scent",
+   70,
+   "6157854dbbe05f1f"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   52,
+   "d3033b76154372ff"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Antennae",
+   373,
+   "640fdc7f5d99f275"
+  ],
+  [
+   "actions",
+   "Destroy Metal",
+   125,
+   "83b482cc294e654d"
+  ],
+  [
+   "reactions",
+   "Reflexive Antennae",
+   71,
+   "854bb241d49f3eac"
+  ]
+ ],
+ "Saber-Toothed Tiger": [
+  [
+   "traits",
+   "Running Leap",
+   52,
+   "d0f7cdd8ca98050e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   27,
+   "f6c9bc8f08f9c559"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Nimble Escape",
+   37,
+   "b58e30a5a3ac1fb9"
+  ]
+ ],
+ "Sahuagin Warrior": [
+  [
+   "traits",
+   "Blood Frenzy",
+   83,
+   "a486b4dd458bfddd"
+  ],
+  [
+   "traits",
+   "Limited Amphibiousness",
+   104,
+   "36d547889de35dbd"
+  ],
+  [
+   "traits",
+   "Shark Telepathy",
+   79,
+   "1fa1785a8065add0"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "e17f52cd0252392f"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Aquatic Charge",
+   61,
+   "eda52ba7a71c05b2"
+  ]
+ ],
+ "Salamander": [
+  [
+   "traits",
+   "Fire Aura",
+   133,
+   "2a8875ec9d23af93"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   78,
+   "4c0c457331ce0f26"
+  ],
+  [
+   "actions",
+   "Flame Spear",
+   82,
+   "3d15da244c0d6fdf"
+  ],
+  [
+   "actions",
+   "Constrict",
+   218,
+   "1151c86e41317d55"
+  ]
+ ],
+ "Satyr": [
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "9791ada2bc2dde75"
+  ],
+  [
+   "actions",
+   "Hooves",
+   92,
+   "10fee0c93f70098b"
+  ],
+  [
+   "actions",
+   "Mockery",
+   83,
+   "fb4f54a4469aaa22"
+  ]
+ ],
+ "Scorpion": [
+  [
+   "actions",
+   "Sting",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Scout": [
+  [
+   "actions",
+   "Multiattack",
+   64,
+   "4a54c423eb1241bc"
+  ],
+  [
+   "actions",
+   "Shortsword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Longbow",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Sea Hag": [
+  [
+   "traits",
+   "Amphibious",
+   27,
+   "4b0b53ba099c45a1"
+  ],
+  [
+   "traits",
+   "Vile Appearance",
+   225,
+   "56a7bbf6a5b87f47"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Death Glare (Recharge 5-6)",
+   165,
+   "15ff6b903dab7dfc"
+  ],
+  [
+   "actions",
+   "Illusory Appearance",
+   103,
+   "123cee3f04f7de93"
+  ]
+ ],
+ "Seahorse": [
+  [
+   "traits",
+   "Water Breathing",
+   35,
+   "334da2217d160bd4"
+  ],
+  [
+   "actions",
+   "Bubble Dash",
+   81,
+   "925de90a63dcd0a4"
+  ]
+ ],
+ "Shadow": [
+  [
+   "traits",
+   "Amorphous",
+   79,
+   "3d5d9a78a9197033"
+  ],
+  [
+   "traits",
+   "Sunlight Weakness",
+   48,
+   "9f44e3369cfc268e"
+  ],
+  [
+   "actions",
+   "Draining Swipe",
+   146,
+   "97534f596455a172"
+  ],
+  [
+   "bonus",
+   "Shadow Stealth",
+   52,
+   "fc891548c40e236b"
+  ]
+ ],
+ "Shambling Mound": [
+  [
+   "traits",
+   "Lightning Absorption",
+   110,
+   "0b79242711d3536a"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   85,
+   "6b9bc5b3b4b8b4f0"
+  ],
+  [
+   "actions",
+   "Charged Tendril",
+   93,
+   "989d1768f86b39c8"
+  ],
+  [
+   "actions",
+   "Engulf",
+   411,
+   "d7ef952fc4582bf6"
+  ]
+ ],
+ "Shield Guardian": [
+  [
+   "traits",
+   "Bound",
+   313,
+   "fcb3e4e57bbc36bb"
+  ],
+  [
+   "traits",
+   "Regeneration",
+   78,
+   "3bcc628019903d12"
+  ],
+  [
+   "traits",
+   "Spell Storing",
+   407,
+   "c38e50722e945b21"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "582be26da5713d7a"
+  ],
+  [
+   "actions",
+   "Fist",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "reactions",
+   "Protection",
+   221,
+   "d9f9c6122318218c"
+  ]
+ ],
+ "Shrieker Fungus": [
+  [
+   "reactions",
+   "Shriek",
+   159,
+   "d5e05b06a93526a0"
+  ]
+ ],
+ "Silver Dragon Wyrmling": [
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "050917d5908c7745"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Cold Breath (Recharge 5-6)",
+   91,
+   "2ef89f573e47dded"
+  ],
+  [
+   "actions",
+   "Paralyzing Breath",
+   302,
+   "2b7fb125117d5929"
+  ]
+ ],
+ "Skeleton": [
+  [
+   "actions",
+   "Shortsword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Shortbow",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Solar": [
+  [
+   "traits",
+   "Divine Awareness",
+   26,
+   "b845fc5f3fe828e3"
+  ],
+  [
+   "traits",
+   "Exalted Restoration",
+   129,
+   "b00fb3b58de7e85f"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (4/Day)",
+   54,
+   "ac460d7bbd1efa2a"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "614e41e315207f45"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   75,
+   "87ee4cc27641be5b"
+  ],
+  [
+   "actions",
+   "Flying Sword",
+   106,
+   "9063794d24155bed"
+  ],
+  [
+   "actions",
+   "Slaying Bow",
+   168,
+   "38af97024eae9bc5"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   199,
+   "e0cb0bcffce3eafe"
+  ],
+  [
+   "bonus",
+   "Divine Aid (3/Day)",
+   111,
+   "0a0ff56487f235b5"
+  ],
+  [
+   "legendary",
+   "Blinding Gaze",
+   186,
+   "fd580e5e0abe158e"
+  ],
+  [
+   "legendary",
+   "Radiant Teleport",
+   195,
+   "9904dbf5322e8ba0"
+  ]
+ ],
+ "Specter": [
+  [
+   "traits",
+   "Incorporeal Movement",
+   128,
+   "223ec929a9da862d"
+  ],
+  [
+   "traits",
+   "Sunlight Sensitivity",
+   69,
+   "49b06e3dae6e9afe"
+  ],
+  [
+   "actions",
+   "Life Drain",
+   80,
+   "cc5f45004ca975b9"
+  ]
+ ],
+ "Sphinx of Lore": [
+  [
+   "traits",
+   "Inscrutable",
+   154,
+   "287d24c95c9888ef"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "c94d1e4ff66b934a"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "b3bde9b4fc929152"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Mind-Rending Roar (Recharge 5-6)",
+   172,
+   "71afcf4e1e30a80e"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   254,
+   "2d25e9fc492800ac"
+  ],
+  [
+   "legendary",
+   "Arcane Prowl",
+   80,
+   "e14d275616264e16"
+  ],
+  [
+   "legendary",
+   "Weight of Years",
+   236,
+   "5d0e912ea95f09c9"
+  ]
+ ],
+ "Sphinx of Valor": [
+  [
+   "traits",
+   "Inscrutable",
+   154,
+   "287d24c95c9888ef"
+  ],
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   55,
+   "c94d1e4ff66b934a"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   39,
+   "e91fd83414c285d9"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Roar (3/Day)",
+   653,
+   "933495108fb79b0b"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   221,
+   "7c81bc863793f521"
+  ],
+  [
+   "legendary",
+   "Arcane Prowl",
+   80,
+   "e14d275616264e16"
+  ],
+  [
+   "legendary",
+   "Weight of Years",
+   236,
+   "5d0e912ea95f09c9"
+  ]
+ ],
+ "Sphinx of Wonder": [
+  [
+   "traits",
+   "Magic Resistance",
+   70,
+   "a843292efe8d117b"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "reactions",
+   "Burst of Ingenuity (2/Day)",
+   109,
+   "2534d4765e0331f4"
+  ]
+ ],
+ "Spider": [
+  [
+   "traits",
+   "Spider Climb",
+   90,
+   "2dddaf328559d3b5"
+  ],
+  [
+   "traits",
+   "Web Walker",
+   117,
+   "62b69465c16c72ec"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Spirit Naga": [
+  [
+   "traits",
+   "Fiendish Restoration",
+   110,
+   "3d6f02a512ae4876"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   62,
+   "fafb7cfb35f2993f"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Necrotic Ray",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   266,
+   "c3a6b3430b22cf44"
+  ]
+ ],
+ "Sprite": [
+  [
+   "actions",
+   "Needle Sword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Enchanting Bow",
+   67,
+   "b58d677134fff5a2"
+  ],
+  [
+   "actions",
+   "Heart Sight",
+   160,
+   "711e5c694465bb85"
+  ],
+  [
+   "actions",
+   "Invisibility",
+   100,
+   "3a127664bf8d76c9"
+  ]
+ ],
+ "Spy": [
+  [
+   "actions",
+   "Shortsword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Hand Crossbow",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Cunning Action",
+   39,
+   "f01bd7dff8445b08"
+  ]
+ ],
+ "Steam Mephit": [
+  [
+   "traits",
+   "Blurred Form",
+   93,
+   "ada85bc79892ad1f"
+  ],
+  [
+   "traits",
+   "Death Burst",
+   142,
+   "9de604320972b6c9"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Steam Breath (Recharge 6)",
+   228,
+   "139b3d0dc7016f8f"
+  ]
+ ],
+ "Stirge": [
+  [
+   "actions",
+   "Proboscis",
+   260,
+   "db9a2cf5fc540020"
+  ]
+ ],
+ "Stone Giant": [
+  [
+   "actions",
+   "Multiattack",
+   62,
+   "1d4a15bc1dc94e2a"
+  ],
+  [
+   "actions",
+   "Stone Club",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Boulder",
+   58,
+   "084872f00fd70f76"
+  ],
+  [
+   "reactions",
+   "Deflect Missile (Recharge 5-6)",
+   302,
+   "b1f244d50ce2e6ec"
+  ]
+ ],
+ "Stone Golem": [
+  [
+   "traits",
+   "Immutable Form",
+   22,
+   "516cc2c756ed38a4"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "d64a2f8be721718e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   59,
+   "a343a8817c04832f"
+  ],
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Force Bolt",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Slow (Recharge 5-6)",
+   108,
+   "b4616ecc1c38a4f9"
+  ]
+ ],
+ "Storm Giant": [
+  [
+   "traits",
+   "Amphibious",
+   29,
+   "ecf1e74bf2796051"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   67,
+   "62666bb784a303e2"
+  ],
+  [
+   "actions",
+   "Storm Sword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Thunderbolt",
+   78,
+   "88df4df79e119d1f"
+  ],
+  [
+   "actions",
+   "Lightning Storm (Recharge 5-6)",
+   163,
+   "f68d1f80893360c4"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   156,
+   "d8af8115fa8e7c1b"
+  ]
+ ],
+ "Succubus": [
+  [
+   "traits",
+   "Incubus Form",
+   94,
+   "a144687086548c48"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   64,
+   "0b8bf06670653fab"
+  ],
+  [
+   "actions",
+   "Fiendish Touch",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Charm",
+   122,
+   "8a9639d4ccc2d210"
+  ],
+  [
+   "actions",
+   "Draining Kiss",
+   192,
+   "70e16d400b63c1c7"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   202,
+   "d0d129fb1f21db10"
+  ]
+ ],
+ "Swarm of Bats": [
+  [
+   "traits",
+   "Swarm",
+   158,
+   "b5e19f0151c7be6a"
+  ],
+  [
+   "actions",
+   "Bites",
+   40,
+   "16f282b9527e1026"
+  ]
+ ],
+ "Swarm of Crawling Claws": [
+  [
+   "traits",
+   "Swarm",
+   163,
+   "1210492d15a034a5"
+  ],
+  [
+   "actions",
+   "Swarm of Grasping Hands",
+   101,
+   "1680bf0def767736"
+  ]
+ ],
+ "Swarm of Insects": [
+  [
+   "traits",
+   "Spider Climb",
+   113,
+   "1bed91f79b0aefcf"
+  ],
+  [
+   "traits",
+   "Swarm",
+   161,
+   "fa1ceda1ae8b543a"
+  ],
+  [
+   "actions",
+   "Bites",
+   39,
+   "eda5401cc21a19e1"
+  ]
+ ],
+ "Swarm of Piranhas": [
+  [
+   "traits",
+   "Swarm",
+   162,
+   "72ec646fdaa3d068"
+  ],
+  [
+   "traits",
+   "Water Breathing",
+   32,
+   "e326aaa7ee8f8fa5"
+  ],
+  [
+   "actions",
+   "Bites",
+   41,
+   "5f95a87d8320adc9"
+  ]
+ ],
+ "Swarm of Rats": [
+  [
+   "traits",
+   "Swarm",
+   158,
+   "54ad906bec21569e"
+  ],
+  [
+   "actions",
+   "Bites",
+   40,
+   "16f282b9527e1026"
+  ]
+ ],
+ "Swarm of Ravens": [
+  [
+   "traits",
+   "Swarm",
+   160,
+   "79f5ec5fb623f65c"
+  ],
+  [
+   "actions",
+   "Beaks",
+   40,
+   "16f282b9527e1026"
+  ],
+  [
+   "actions",
+   "Cacophony (Recharge 6)",
+   189,
+   "39e12985c89f1de0"
+  ]
+ ],
+ "Swarm of Venomous Snakes": [
+  [
+   "traits",
+   "Swarm",
+   160,
+   "34c5d7bb1550c693"
+  ],
+  [
+   "actions",
+   "Bites",
+   62,
+   "b50cff96c7897f88"
+  ]
+ ],
+ "Tarrasque": [
+  [
+   "traits",
+   "Legendary Resistance (6/Day)",
+   58,
+   "c151cc84341565ca"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   73,
+   "988c36e849a73e08"
+  ],
+  [
+   "traits",
+   "Reflective Carapace",
+   193,
+   "cc5224d646a24b13"
+  ],
+  [
+   "traits",
+   "Siege Monster",
+   51,
+   "d009ecf7bf5f68d6"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   81,
+   "b2f2d55672c0f253"
+  ],
+  [
+   "actions",
+   "Bite",
+   113,
+   "b43015b8049ae56d"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Tail",
+   57,
+   "3655a8f77d2ad892"
+  ],
+  [
+   "actions",
+   "Thunderous Bellow (Recharge 5-6)",
+   213,
+   "b3cd10da08a29a9f"
+  ],
+  [
+   "bonus",
+   "Swallow",
+   733,
+   "9554c1b8e2fd8c3e"
+  ],
+  [
+   "legendary",
+   "Onslaught",
+   62,
+   "9aee49ad602bd990"
+  ],
+  [
+   "legendary",
+   "World-Shaking Movement",
+   271,
+   "eae892a9608e7889"
+  ]
+ ],
+ "Tiger": [
+  [
+   "actions",
+   "Rend",
+   58,
+   "084872f00fd70f76"
+  ],
+  [
+   "bonus",
+   "Nimble Escape",
+   37,
+   "b58e30a5a3ac1fb9"
+  ]
+ ],
+ "Tough": [
+  [
+   "traits",
+   "Pack Tactics",
+   150,
+   "9f97ff5bb07e3001"
+  ],
+  [
+   "actions",
+   "Mace",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Heavy Crossbow",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Tough Boss": [
+  [
+   "traits",
+   "Pack Tactics",
+   150,
+   "9f97ff5bb07e3001"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   68,
+   "2c646d9b1ed5bfd1"
+  ],
+  [
+   "actions",
+   "Warhammer",
+   91,
+   "ebe25a0aca9179dc"
+  ],
+  [
+   "actions",
+   "Heavy Crossbow",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Treant": [
+  [
+   "traits",
+   "Siege Monster",
+   48,
+   "cd23d804d8737d71"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "8cdbc2daa507d31c"
+  ],
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Hail of Bark",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Animate Trees (1/Day)",
+   373,
+   "01bb98a4c68b023c"
+  ]
+ ],
+ "Triceratops": [
+  [
+   "actions",
+   "Multiattack",
+   33,
+   "9c7c481aed00e579"
+  ],
+  [
+   "actions",
+   "Gore",
+   155,
+   "1158370937f90767"
+  ]
+ ],
+ "Troll": [
+  [
+   "traits",
+   "Loathsome Limbs (4/Day)",
+   277,
+   "319aa9c23504a104"
+  ],
+  [
+   "traits",
+   "Regeneration",
+   191,
+   "9acea128582137ab"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   29,
+   "5240d9a43f37f70e"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Charge",
+   58,
+   "6274db1e2fffe755"
+  ]
+ ],
+ "Troll Limb": [
+  [
+   "traits",
+   "Regeneration",
+   186,
+   "07b0e976d8f6727d"
+  ],
+  [
+   "traits",
+   "Troll Spawn",
+   142,
+   "5ba7eba64cc8b1e1"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Tyrannosaurus Rex": [
+  [
+   "actions",
+   "Multiattack",
+   50,
+   "48f489919ab1aec2"
+  ],
+  [
+   "actions",
+   "Bite",
+   158,
+   "71d42f6299b0035f"
+  ],
+  [
+   "actions",
+   "Tail",
+   57,
+   "3655a8f77d2ad892"
+  ]
+ ],
+ "Unicorn": [
+  [
+   "traits",
+   "Legendary Resistance (3/Day)",
+   56,
+   "6fb42360917df181"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   71,
+   "76d1bb260cb9d760"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   53,
+   "c0df52a338c6ea60"
+  ],
+  [
+   "actions",
+   "Hooves",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Radiant Horn",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spellcasting",
+   223,
+   "d26650f008b6c56c"
+  ],
+  [
+   "bonus",
+   "Unicorn's Blessing (3/Day)",
+   139,
+   "146249616ca29721"
+  ],
+  [
+   "legendary",
+   "Charging Horn",
+   95,
+   "f839d2ba59705194"
+  ],
+  [
+   "legendary",
+   "Shimmering Shield",
+   212,
+   "8a7acbeaed1ffeec"
+  ]
+ ],
+ "Vampire": [
+  [
+   "traits",
+   "Legendary Resistance (3/Day, or 4/Day in Lair)",
+   56,
+   "b153435d296c494d"
+  ],
+  [
+   "traits",
+   "Misty Escape",
+   392,
+   "441f9c984f026ed9"
+  ],
+  [
+   "traits",
+   "Spider Climb",
+   91,
+   "3e707053d182ad0f"
+  ],
+  [
+   "traits",
+   "Vampire Weakness",
+   487,
+   "66a85d466ab456ae"
+  ],
+  [
+   "actions",
+   "Multiattack (Vampire Form Only)",
+   47,
+   "e6021c04198fcca7"
+  ],
+  [
+   "actions",
+   "Grave Strike (Vampire Form Only)",
+   88,
+   "f794173d093ab500"
+  ],
+  [
+   "actions",
+   "Bite (Bat or Vampire Form Only)",
+   398,
+   "a3e5751be09bef3b"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   520,
+   "b3c42d808110c1a8"
+  ],
+  [
+   "bonus",
+   "Charm (Recharge 5-6)",
+   271,
+   "cb746f02175513ac"
+  ],
+  [
+   "legendary",
+   "Deathless Strike",
+   61,
+   "dca295d149bc1dfc"
+  ],
+  [
+   "legendary",
+   "Beguile",
+   160,
+   "a2a7e981f51ff8cc"
+  ]
+ ],
+ "Vampire Familiar": [
+  [
+   "traits",
+   "Vampiric Connection",
+   165,
+   "d964792814c0acd0"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   38,
+   "196b9c26a23790ff"
+  ],
+  [
+   "actions",
+   "Umbral Dagger",
+   163,
+   "06a5de89f5a04d7e"
+  ],
+  [
+   "bonus",
+   "Deathless Agility",
+   40,
+   "03467e860c3319bc"
+  ]
+ ],
+ "Vampire Spawn": [
+  [
+   "traits",
+   "Spider Climb",
+   91,
+   "3e707053d182ad0f"
+  ],
+  [
+   "traits",
+   "Vampire Weakness",
+   434,
+   "6bb7ec8729601768"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   40,
+   "f868b5bd2ca92ea4"
+  ],
+  [
+   "actions",
+   "Claw",
+   89,
+   "656480b75d62f7f4"
+  ],
+  [
+   "actions",
+   "Bite",
+   284,
+   "97bb666ef7522bae"
+  ],
+  [
+   "bonus",
+   "Deathless Agility",
+   39,
+   "13afbb4663bac924"
+  ]
+ ],
+ "Venomous Snake": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Violet Fungus": [
+  [
+   "actions",
+   "Multiattack",
+   36,
+   "55a3053437022de1"
+  ],
+  [
+   "actions",
+   "Rotting Touch",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Vrock": [
+  [
+   "traits",
+   "Demonic Restoration",
+   127,
+   "9674eafc47d14b0f"
+  ],
+  [
+   "traits",
+   "Magic Resistance",
+   69,
+   "fa04bb39c9911b91"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "5584ef195636170d"
+  ],
+  [
+   "actions",
+   "Shred",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Spores (Recharge 6)",
+   317,
+   "f5f29bbc873c65c2"
+  ],
+  [
+   "actions",
+   "Stunning Screech (1/Day)",
+   195,
+   "1a1e2d251fadfe85"
+  ]
+ ],
+ "Vulture": [
+  [
+   "traits",
+   "Pack Tactics",
+   154,
+   "bdddae54afb5c737"
+  ],
+  [
+   "actions",
+   "Beak",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Warhorse": [
+  [
+   "actions",
+   "Hooves",
+   162,
+   "c638e961f40507cc"
+  ]
+ ],
+ "Warhorse Skeleton": [
+  [
+   "actions",
+   "Hooves",
+   129,
+   "2775125f4d7c6aa8"
+  ]
+ ],
+ "Warrior Infantry": [
+  [
+   "traits",
+   "Pack Tactics",
+   154,
+   "2408dcd1d4b03156"
+  ],
+  [
+   "actions",
+   "Spear",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Warrior Veteran": [
+  [
+   "actions",
+   "Multiattack",
+   50,
+   "03e2e6486441f580"
+  ],
+  [
+   "actions",
+   "Greatsword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Heavy Crossbow",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "reactions",
+   "Parry",
+   129,
+   "531f93bd53fb3ceb"
+  ]
+ ],
+ "Water Elemental": [
+  [
+   "traits",
+   "Freeze",
+   78,
+   "795f177c47fe30ad"
+  ],
+  [
+   "traits",
+   "Water Form",
+   117,
+   "c24b90da03212fbd"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   31,
+   "00de480f964084a0"
+  ],
+  [
+   "actions",
+   "Slam",
+   59,
+   "43290381b6fa9ec0"
+  ],
+  [
+   "actions",
+   "Whelm (Recharge 4-6)",
+   526,
+   "20872bfbf1a31682"
+  ]
+ ],
+ "Weasel": [
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ],
+ "Werebear": [
+  [
+   "actions",
+   "Multiattack",
+   96,
+   "ad80227193fc24e5"
+  ],
+  [
+   "actions",
+   "Bite (Bear or Hybrid Form Only)",
+   254,
+   "0eb850165d243f39"
+  ],
+  [
+   "actions",
+   "Handaxe (Humanoid or Hybrid Form Only)",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Rend (Bear or Hybrid Form Only)",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   199,
+   "2d2aadfd73c44648"
+  ]
+ ],
+ "Wereboar": [
+  [
+   "actions",
+   "Multiattack",
+   96,
+   "70c1f47114182f60"
+  ],
+  [
+   "actions",
+   "Gore (Boar or Hybrid Form Only)",
+   254,
+   "e0a71f6abe6bd05d"
+  ],
+  [
+   "actions",
+   "Javelin (Humanoid or Hybrid Form Only)",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Tusk (Boar or Hybrid Form Only)",
+   163,
+   "e8273184ae69f0c9"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   196,
+   "275fc604dc07c4f8"
+  ]
+ ],
+ "Wererat": [
+  [
+   "actions",
+   "Multiattack",
+   103,
+   "cbc0840a28505047"
+  ],
+  [
+   "actions",
+   "Bite (Rat or Hybrid Form Only)",
+   252,
+   "99c80692bf2da563"
+  ],
+  [
+   "actions",
+   "Scratch",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Hand Crossbow (Humanoid or Hybrid Form Only)",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   193,
+   "55dced2cc95424ed"
+  ]
+ ],
+ "Weretiger": [
+  [
+   "actions",
+   "Multiattack",
+   100,
+   "9b0ee3b0ed3f58b7"
+  ],
+  [
+   "actions",
+   "Bite (Tiger or Hybrid Form Only)",
+   256,
+   "d6471ba7b55ff0f0"
+  ],
+  [
+   "actions",
+   "Scratch",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Longbow (Humanoid or Hybrid Form Only)",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Prowl (Tiger or Hybrid Form Only)",
+   117,
+   "82dfea8caf451149"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   198,
+   "06e4baa6eade6713"
+  ]
+ ],
+ "Werewolf": [
+  [
+   "traits",
+   "Pack Tactics",
+   156,
+   "0d78e53baac13594"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   99,
+   "b0f8fea11eebea7f"
+  ],
+  [
+   "actions",
+   "Bite (Wolf or Hybrid Form Only)",
+   254,
+   "b8d231d2f609487a"
+  ],
+  [
+   "actions",
+   "Scratch",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Longbow (Humanoid or Hybrid Form Only)",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Shape-Shift",
+   196,
+   "a02be951c33424dc"
+  ]
+ ],
+ "White Dragon Wyrmling": [
+  [
+   "traits",
+   "Ice Walk",
+   147,
+   "5da39844d49bcf0d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   28,
+   "050917d5908c7745"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Cold Breath (Recharge 5-6)",
+   91,
+   "a09bc45058f207ed"
+  ]
+ ],
+ "Wight": [
+  [
+   "traits",
+   "Sunlight Sensitivity",
+   67,
+   "b0481c3470188a25"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   110,
+   "16eb504217127671"
+  ],
+  [
+   "actions",
+   "Necrotic Sword",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Necrotic Bow",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Life Drain",
+   329,
+   "331b1acbf2aaf7d8"
+  ]
+ ],
+ "Will-o'-Wisp": [
+  [
+   "traits",
+   "Ephemeral",
+   30,
+   "e94cd9cd73c48ad4"
+  ],
+  [
+   "traits",
+   "Illumination",
+   70,
+   "93aab1c7f38609e6"
+  ],
+  [
+   "traits",
+   "Incorporeal Movement",
+   125,
+   "b74b04b0663d54ac"
+  ],
+  [
+   "actions",
+   "Shock",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Consume Life",
+   136,
+   "a9a50efa5c004cb5"
+  ],
+  [
+   "bonus",
+   "Vanish",
+   156,
+   "4ca64bda9899aa7a"
+  ]
+ ],
+ "Winter Wolf": [
+  [
+   "traits",
+   "Pack Tactics",
+   148,
+   "3029db3cd36aefa1"
+  ],
+  [
+   "actions",
+   "Bite",
+   58,
+   "084872f00fd70f76"
+  ],
+  [
+   "actions",
+   "Cold Breath (Recharge 5-6)",
+   91,
+   "b4b8da5a4bead959"
+  ]
+ ],
+ "Wolf": [
+  [
+   "traits",
+   "Pack Tactics",
+   147,
+   "3dd8f18cc7774d28"
+  ],
+  [
+   "actions",
+   "Bite",
+   59,
+   "43290381b6fa9ec0"
+  ]
+ ],
+ "Worg": [
+  [
+   "actions",
+   "Bite",
+   84,
+   "d33e33aa02203dd4"
+  ]
+ ],
+ "Wraith": [
+  [
+   "traits",
+   "Incorporeal Movement",
+   127,
+   "095ac22842d366ad"
+  ],
+  [
+   "traits",
+   "Sunlight Sensitivity",
+   68,
+   "60ad4599719811d5"
+  ],
+  [
+   "actions",
+   "Life Drain",
+   80,
+   "cc5f45004ca975b9"
+  ],
+  [
+   "actions",
+   "Create Specter",
+   264,
+   "5c2556dd9ce28da5"
+  ]
+ ],
+ "Wyvern": [
+  [
+   "actions",
+   "Multiattack",
+   44,
+   "6bef002e6e372514"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Sting",
+   68,
+   "9ada1578aef54811"
+  ]
+ ],
+ "Xorn": [
+  [
+   "traits",
+   "Earth Glide",
+   111,
+   "3beac432c2b1d346"
+  ],
+  [
+   "traits",
+   "Treasure Sense",
+   74,
+   "be4b0e9d0bcebd0e"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   44,
+   "8a0572cddb6c4eb2"
+  ],
+  [
+   "actions",
+   "Bite",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Claw",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "bonus",
+   "Charge",
+   68,
+   "cdb38fd431d37a59"
+  ]
+ ],
+ "Young Black Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "1c2ee78fa259fdba"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Acid Breath (Recharge 5-6)",
+   102,
+   "24fbc7969f00a23a"
+  ]
+ ],
+ "Young Blue Dragon": [
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "1c2ee78fa259fdba"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Lightning Breath (Recharge 5-6)",
+   108,
+   "ef5f0a7d0089cd52"
+  ]
+ ],
+ "Young Brass Dragon": [
+  [
+   "actions",
+   "Multiattack",
+   73,
+   "3ead72487051de29"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   102,
+   "2c3035c5741ac81b"
+  ],
+  [
+   "actions",
+   "Sleep Breath",
+   294,
+   "77b01d10c0e048c7"
+  ]
+ ],
+ "Young Bronze Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   76,
+   "c2a1d5178378a095"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Lightning Breath (Recharge 5-6)",
+   107,
+   "eeb4c7d589fe19a7"
+  ],
+  [
+   "actions",
+   "Repulsion Breath",
+   130,
+   "cd819003b2b94416"
+  ]
+ ],
+ "Young Copper Dragon": [
+  [
+   "actions",
+   "Multiattack",
+   74,
+   "ffc46f17e7aeff6c"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Acid Breath (Recharge 5-6)",
+   101,
+   "ddc572579b2fb00f"
+  ],
+  [
+   "actions",
+   "Slowing Breath",
+   196,
+   "2ca69f66da4b4015"
+  ]
+ ],
+ "Young Gold Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   76,
+   "0dfba135f4a30393"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   90,
+   "6722cbea7206208a"
+  ],
+  [
+   "actions",
+   "Weakening Breath",
+   281,
+   "6e83052e54d5a405"
+  ]
+ ],
+ "Young Green Dragon": [
+  [
+   "traits",
+   "Amphibious",
+   30,
+   "bb270f96c76c0a1d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "1c2ee78fa259fdba"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Poison Breath (Recharge 5-6)",
+   94,
+   "74152605a9206532"
+  ]
+ ],
+ "Young Red Dragon": [
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "1c2ee78fa259fdba"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Fire Breath (Recharge 5-6)",
+   89,
+   "049a69334a26043f"
+  ]
+ ],
+ "Young Silver Dragon": [
+  [
+   "actions",
+   "Multiattack",
+   77,
+   "c40585db3019b6a0"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Cold Breath (Recharge 5-6)",
+   92,
+   "c4ab0dffebcbe726"
+  ],
+  [
+   "actions",
+   "Paralyzing Breath",
+   302,
+   "a833a4baf6582c28"
+  ]
+ ],
+ "Young White Dragon": [
+  [
+   "traits",
+   "Ice Walk",
+   147,
+   "5da39844d49bcf0d"
+  ],
+  [
+   "actions",
+   "Multiattack",
+   30,
+   "1c2ee78fa259fdba"
+  ],
+  [
+   "actions",
+   "Rend",
+   0,
+   "e3b0c44298fc1c14"
+  ],
+  [
+   "actions",
+   "Cold Breath (Recharge 5-6)",
+   91,
+   "67db57cbf3a5d57a"
+  ]
+ ],
+ "Zombie": [
+  [
+   "traits",
+   "Undead Fortitude",
+   179,
+   "121d8578beb1bd0f"
+  ],
+  [
+   "actions",
+   "Slam",
+   0,
+   "e3b0c44298fc1c14"
+  ]
+ ]
+}

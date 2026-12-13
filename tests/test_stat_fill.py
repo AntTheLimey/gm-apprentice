@@ -233,7 +233,7 @@ class FillTests(FillCase):
         self.run_cli(v, "Wyrm.md", "--write")
         text = self.read(v, "Wyrm.md")
         self.assertIn("**Legendary Actions (3)**", text)
-        self.assertIn("Legendary Resistance (3/Day)", text)
+        self.assertIn("Legendary Resistance (3/Day, or 4/Day in Lair)", text)
         self.assertIn("***Fire Breath (Recharge 5–6).***", text)
 
     def test_refuses_a_major_npc(self):
@@ -286,6 +286,37 @@ class FillTests(FillCase):
         text = self.read(v, "Pup.md")
         self.assertIn("**AC** 12 · **Initiative** +2 (12) · **HP** 11 (2d8+2)",
                       text)
+
+    def test_a_wolf_keeps_its_skills_and_its_bites_rider(self):
+        v = self.vault({"Pup.md": npc("As Wolf.", type_="creature")})
+        self.run_cli(v, "Pup.md", "--write")
+        text = self.read(v, "Pup.md")
+        self.assertIn("**Skills** Perception +5, Stealth +4", text)
+        self.assertIn("***Bite.*** +4, 1d6+2 piercing. If the target is a "
+                      "Medium or smaller creature, it has the Prone condition.",
+                      text)
+        self.assertNotIn("***Skills", text)
+
+    def test_a_legendary_block_writes_its_uses_and_full_actions(self):
+        v = self.vault({"Wyrm.md": npc("As Adult Red Dragon.")})
+        self.run_cli(v, "Wyrm.md", "--write")
+        text = self.read(v, "Wyrm.md")
+        self.assertIn("**Legendary Actions (3)**\n\nLegendary Action Uses: 3 "
+                      "(4 in Lair).", text)
+        self.assertIn("- ***Pounce.*** The dragon moves up to half its Speed",
+                      text)
+        self.assertIn("**Languages** Common, Draconic", text)
+
+    def test_an_objects_hp_in_the_text_is_not_the_creatures(self):
+        # the run sheet reads the last HP figure (dnd.js hpDeclaration); the
+        # Night Hag's soul bag has HP 20 in its trait
+        import re
+        v = self.vault({"Hag.md": npc("As Night Hag.", type_="creature")})
+        self.run_cli(v, "Hag.md", "--write")
+        stats = self.read(v, "Hag.md").split("### Stats")[1]
+        self.assertIn("The bag has AC 15, HP 20", stats)
+        hps = re.findall(r"\b(?:HP|Hit Points)[ \t*:]*(\d+)", stats)
+        self.assertEqual(hps[-1], "112")
 
     def test_the_note_name_is_the_last_resort(self):
         v = self.vault({"Ghoul.md": npc("", type_="creature")})
@@ -514,7 +545,8 @@ class SourceTests(FillCase):
         shutil.copytree(stat_fill.SYSTEMS_DIR / "dnd-5e-2024", folder,
                         ignore=shutil.ignore_patterns("personal"))
         (folder / "personal").mkdir()
-        for name in ("monsters-cr0-1.md", "animals.md"):
+        for name in (sorted(folder.glob("monsters-cr*.md"))[0].name,
+                     sorted(folder.glob("animals*.md"))[0].name):
             (folder / "personal" / name).write_text(
                 "**Gloomwraith** | Undead | M | CR 0 (0 XP)\n"
                 "AC 99 | HP 99 (9d8) | Init +0 (10) | Speed 30 ft.\n"
@@ -523,7 +555,7 @@ class SourceTests(FillCase):
         self.assertEqual(
             [p.name for p in stat_fill.srd_files(systems)],
             sorted(p.name for p in folder.glob("monsters-cr*.md"))
-            + ["animals.md"])
+            + sorted(p.name for p in folder.glob("animals*.md")))
         self.assertNotIn("gloomwraith", stat_fill.load_srd(systems))
         v = self.vault({"Tomas.md": npc("As Gloomwraith.")})
         _c, rows = self.run_cli(v, "Tomas.md", "--systems-dir", str(systems))
@@ -548,7 +580,7 @@ class SourceTests(FillCase):
 
     def test_every_shipped_creature_writes_a_block_the_reader_can_use(self):
         srd = stat_fill.load_srd(stat_fill.SYSTEMS_DIR)
-        self.assertEqual(len(srd), 329)
+        self.assertEqual(len(srd), 330)
         self.assertEqual(srd["bandit"].size, "M/S")
         self.assertEqual(srd["imp"].size, "T")
         for c in srd.values():

@@ -27,7 +27,8 @@ NOT_IN_OFFICIAL_SRD: set[str] = set()
 
 def shipped() -> list[re.Match]:
     out = []
-    for path in [*sorted(DIR.glob("monsters-cr*.md")), DIR / "animals.md"]:
+    for path in [*sorted(DIR.glob("monsters-cr*.md")),
+                 *sorted(DIR.glob("animals*.md"))]:
         out += list(BLOCK_RE.finditer(path.read_text(encoding="utf-8")))
     return out
 
@@ -38,7 +39,7 @@ def code(size: str) -> str:
 
 class OfficialFiguresTests(unittest.TestCase):
     def test_every_shipped_block_is_read(self):
-        self.assertEqual(len(shipped()), 329)
+        self.assertEqual(len(shipped()), 330)
 
     def test_every_shipped_creature_is_in_the_official_figures(self):
         listed = {n.casefold() for n in FIGURES}
@@ -65,7 +66,7 @@ class OfficialFiguresTests(unittest.TestCase):
         index = (DIR / "monsters.md").read_text(encoding="utf-8")
         rows = re.findall(r"^- \*\*([^*]+)\*\* \| [^|]+ \| ([TSMLHG/]+) \|",
                           index, re.M)
-        self.assertEqual(len(rows), 235)
+        self.assertEqual(len(rows), 330)
         self.assertEqual([(n, z) for n, z in rows if by_name[n] != z], [])
 
     def test_the_figures_are_whole(self):
@@ -87,13 +88,14 @@ class SpellDcTests(unittest.TestCase):
     def test_no_shipped_block_has_an_unknown_spell_dc(self):
         bad = [f"{path.name}: {line}"
                for path in [*sorted(DIR.glob("monsters-cr*.md")),
-                            DIR / "animals.md"]
+                            *sorted(DIR.glob("animals*.md"))]
                for line in path.read_text(encoding="utf-8").splitlines()
                if re.search(r"DC \?", line)]
         self.assertEqual(bad, [])
 
     def test_the_priest_family_has_the_srd_521_dcs(self):
-        text = (DIR / "monsters-cr2-3.md").read_text(encoding="utf-8")
+        text = "".join(p.read_text(encoding="utf-8")
+                       for p in DIR.glob("monsters-cr*.md"))
         self.assertIn("Spellcasting (WIS, DC 13):", text)
         self.assertEqual(FIGURES["Priest"]["spell_dc"], "13")
         self.assertEqual(FIGURES["Priest Acolyte"]["spell_dc"], "")

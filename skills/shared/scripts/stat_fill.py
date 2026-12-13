@@ -20,8 +20,8 @@ One row a note, `STATUS<TAB>path<TAB>what`:
   NO-SRD         the creature files are not installed
 
 The creature is `--as`, else the name the note's stock line gives, else the
-note's `name`. It reads only the top-level `monsters-cr*.md` and `animals.md` files of
-the D&D folder (never a `personal/` copy). It previews unless --write is given.
+note's `name`. It reads only the top-level `monsters-cr*.md` and
+`animals*.md` files of the D&D folder (never a `personal/` copy). It previews unless --write is given.
 The SRD 5.2 is CC-BY 4.0 (see ATTRIBUTION.md).
 """
 
@@ -83,6 +83,10 @@ class Creature:
     scores: list[int]
     saves: dict[str, str] = field(default_factory=dict)
     senses: str = ""
+    skills: str = ""
+    gear: str = ""
+    languages: str = ""
+    legendary_uses: str = ""
     defenses: list[tuple[str, str]] = field(default_factory=list)
     traits: list[str] = field(default_factory=list)
     actions: list[str] = field(default_factory=list)
@@ -94,25 +98,11 @@ class Creature:
 # --- reading the shipped creature files -----------------------------------
 
 def srd_files(systems_dir: Path) -> list[Path]:
-    """The top-level `monsters-cr*.md` and `animals.md` of the D&D folder:
+    """The top-level `monsters-cr*.md` and `animals*.md` of the D&D folder:
     never a subfolder's copy, so a `personal/` file is never read."""
     folder = systems_dir / SYSTEM
     return [*sorted(folder.glob("monsters-cr*.md")),
-            *(p for p in (folder / "animals.md",) if p.is_file())]
-
-
-def split_top(text: str, sep: str = ", ") -> list[str]:
-    """`text` split at `sep` outside parentheses."""
-    parts: list[str] = []
-    depth, start = 0, 0
-    for i, ch in enumerate(text):
-        depth += ch == "("
-        depth -= ch == ")"
-        if depth == 0 and text.startswith(sep, i):
-            parts.append(text[start:i])
-            start = i + len(sep)
-    parts.append(text[start:])
-    return [p.strip() for p in parts if p.strip()]
+            *sorted(folder.glob("animals*.md"))]
 
 
 def parse_block(lines: list[str]) -> Creature | None:
@@ -133,14 +123,23 @@ def parse_block(lines: list[str]) -> Creature | None:
             c.senses = senses
         elif line.startswith("Senses: "):
             c.senses = line[8:]
+        elif line.startswith("Skills: "):
+            c.skills = line[8:]
+        elif line.startswith("Gear: "):
+            c.gear = line[6:]
+        elif line.startswith("Languages: "):
+            c.languages = line[11:]
         elif line.startswith(("Resistances: ", "Immunities: ",
                               "Vulnerabilities: ")) and not started:
             for part in line.split(" | "):
                 key, _, value = part.partition(": ")
                 c.defenses.append((key, value))
-        elif line.startswith("Legendary ("):
+        elif line.startswith("Legendary Action Uses: "):
             started = True
-            c.legendary = split_top(line.partition(": ")[2])
+            c.legendary_uses = line
+        elif line.startswith("- [L] "):
+            started = True
+            c.legendary.append(line[6:])
         elif line.startswith("- [B] "):
             started = True
             c.bonus.append(line[6:])
@@ -230,14 +229,15 @@ def actions_block(c: Creature) -> list[str]:
             else:
                 out.append(monster_line(entry))
     if c.legendary:
-        out += ["", "**Legendary Actions (3)**"]
-        for entry in c.legendary:
-            m = re.match(r"^(.*?) \((.*)\)$", entry)
-            out.append(f"- ***{m[1]}.*** {m[2]}" if m
-                       else f"- ***{entry}.***")
+        uses = re.match(r"Legendary Action Uses: (\d+)", c.legendary_uses)
+        out += ["", f"**Legendary Actions ({uses[1] if uses else 3})**"]
+        if c.legendary_uses:
+            out += ["", c.legendary_uses, ""]
+        out += [monster_line(entry) for entry in c.legendary]
     return out
 
 
+HP_FIGURE_RE = re.compile(r"\b(?:HP|Hit Points)[ \t*:]*\d")
 _AC_RE = re.compile(r"\b(?:AC|Armor Class)[ \t*:]*(\d+)")
 
 
@@ -270,12 +270,23 @@ def stats_block(c: Creature, old: list[str] | None = None) -> list[str]:
         out.append(f"| {name} | {score} | {signed(mod)} | "
                    f"{c.saves.get(name, signed(mod))} |")
     out.append("")
+    if c.skills:
+        out.append(f"**Skills** {c.skills}")
     if c.senses:
         out.append(f"**Senses** {c.senses}")
+    if c.languages:
+        out.append(f"**Languages** {c.languages}")
+    if c.gear:
+        out.append(f"**Gear** {c.gear}")
     if c.defenses:
         out.append(" · ".join(f"**{k}** {v}" for k, v in c.defenses))
     out.append(f"**CR** {c.cr} (XP {c.xp}; PB +{proficiency(c.cr)})")
     out += actions_block(c)
+    if any(HP_FIGURE_RE.search(line) for line in out[1:]
+           if not line.startswith("**AC** ")):
+        # The run sheet reads the last HP figure (dnd.js hpDeclaration): an
+        # object's in a trait (the Night Hag's soul bag, HP 20) must not win.
+        out += ["", f"**HP** {c.hp} ({c.dice})"]
     return out
 
 
