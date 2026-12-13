@@ -110,6 +110,21 @@ class BlockRecords(unittest.TestCase):
         self.assertEqual(rec.headers, [])
         self.assertEqual(rec.cells, [])
 
+    def test_a_creature_block_is_never_cut_but_other_bold_blocks_are(self):
+        long = "\n".join(f"- Line {i}: text" for i in range(20))
+        lead = "**Thing** | Kind | M | CR 1 (200 XP)\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "dnd-5e-2024"
+            folder.mkdir()
+            for stem in ("monsters-cr1", "animals-a-z", "equipment"):
+                (folder / f"{stem}.md").write_text(lead + long + "\n",
+                                                   encoding="utf-8")
+            sizes = {r.file: len(r.text.split("\n"))
+                     for r in rl.iter_records(Path(tmp))}
+        self.assertEqual(sizes, {"dnd-5e-2024/monsters-cr1.md": 21,
+                                 "dnd-5e-2024/animals-a-z.md": 21,
+                                 "dnd-5e-2024/equipment.md": 12})
+
     def test_dnd_spell_bullet(self):
         mode, recs, _total = rl.lookup("Alarm", system="dnd-5e-2024", systems_dir=FIX)
         self.assertEqual(mode, "exact")
