@@ -8,9 +8,13 @@ the transcription itself runs only where that checkout exists.
 Run: python3 tests/test_dnd_spells_reference.py
 """
 
+import hashlib
+import importlib.util
+import json
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,6 +24,15 @@ SRC = (Path.home() / "PROJECTS" / "reference-srds" / "dnd-5e-2024-srd"
        / "src" / "07_Spells.md")
 LOOKUP = ROOT / "skills" / "shared" / "scripts" / "rules_lookup.py"
 MAX_BYTES = 25 * 1024
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "dnd-spell-bodies.json"
+GENERATOR = ROOT / "scripts" / "srd-spells.py"
+
+
+def norm_hash(text):
+    """sha256 of text with whitespace and emphasis marks removed; the same
+    normalisation scripts/srd-spells.py applies to the SRD source."""
+    return hashlib.sha256(
+        re.sub(r"[\s_*]+", "", text).encode()).hexdigest()
 
 RECORD_RE = re.compile(r"^### (.+)$", re.M)
 
@@ -106,6 +119,34 @@ class SpellRecords(unittest.TestCase):
         self.assertIn("Components: V, S, M (a handful of bark)",
                       got["Barkskin"])
 
+    def test_every_body_matches_the_source_hash(self):
+        """Runs in CI: a truncated or dropped paragraph changes the hash."""
+        want = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        got = records()
+        self.assertEqual(sorted(got), sorted(want))
+        for name, body in got.items():
+            text = body.split("\n\n", 2)[2]
+            self.assertEqual(norm_hash(text), want[name], name)
+
+    def test_no_first_letter_is_split_across_files(self):
+        seen = {}
+        for path in spell_files():
+            level = path.stem.split("-")[1]
+            for name in re.findall(r"^### (.+)$",
+                                   path.read_text(encoding="utf-8"), re.M):
+                owner = seen.setdefault((level, name[0].upper()), path.name)
+                self.assertEqual(owner, path.name, name)
+
+    def test_file_names_give_the_letters_they_hold(self):
+        for path in spell_files():
+            m = re.fullmatch(r"spells-(?:\d|cantrips)-([a-z])-([a-z])", path.stem)
+            if not m:
+                continue
+            names = re.findall(r"^### (.+)$",
+                               path.read_text(encoding="utf-8"), re.M)
+            self.assertEqual((names[0][0].lower(), names[-1][0].lower()),
+                             m.groups(), path.name)
+
     def test_chain_lightning_and_freezing_sphere_are_present(self):
         got = records()
         self.assertIn("Chain Lightning", got)
@@ -129,6 +170,40 @@ class Lookup(unittest.TestCase):
         self.assertIn("Temporary Hit Points equal to the Hit Points of the "
                       "Beast form", out)
         self.assertIn("match: exact (1)", out)
+
+    def lookup(self, name):
+        return subprocess.run(
+            [sys.executable, str(LOOKUP), "dnd", name, "--kind", "spell"],
+            capture_output=True, text=True, check=True).stdout
+
+    def test_prismatic_spray_returns_its_table_through_row_8(self):
+        out = self.lookup("Prismatic Spray")
+        self.assertIn("| 1   | **Red.**", out)
+        self.assertIn("| 8   | **Special.** The target is struck by two "
+                      "rays. Roll twice, rerolling any 8.", out)
+
+    def test_wish_returns_through_its_closing_sentence(self):
+        out = self.lookup("Wish")
+        self.assertIn("there is a 33 percent chance that you are unable to "
+                      "cast Wish ever again if you suffer this stress.",
+                      out.replace("*", ""))
+
+
+@unittest.skipUnless(SRC.exists(), "SRD transcription not checked out")
+class Generator(unittest.TestCase):
+    def test_runs_into_an_empty_directory(self):
+        spec = importlib.util.spec_from_file_location("srd_spells", GENERATOR)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            self.assertEqual(mod.main(["srd-spells.py", str(SRC), str(out)]), 0)
+            for path in DND.glob("spells*.md"):
+                self.assertEqual(
+                    (out / path.name).read_text(encoding="utf-8"),
+                    path.read_text(encoding="utf-8"), path.name)
+            self.assertIn("## Response Templates",
+                          (out / "spells.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

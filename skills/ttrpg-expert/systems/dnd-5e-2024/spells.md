@@ -3,7 +3,7 @@
 
 339 spells from SRD 5.2.1. Level-grouped index for routing; each spell is a full record in the file named.
 
-**Detail files:** `spells-cantrips.md`, `spells-1-a-f.md`, `spells-1-f-u.md`, `spells-2-a-h.md`, `spells-2-h-z.md`, `spells-3-a-l.md`, `spells-3-m-w.md`, `spells-4-a-f.md`, `spells-4-f-w.md`, `spells-5-a-h.md`, `spells-5-i-w.md`, `spells-6-b-h.md`, `spells-6-h-w.md`, `spells-7-a-p.md`, `spells-7-p-t.md`, `spells-8.md`, `spells-9.md`
+**Detail files:** `spells-cantrips.md`, `spells-1-a-f.md`, `spells-1-g-u.md`, `spells-2-a-g.md`, `spells-2-h-z.md`, `spells-3-a-l.md`, `spells-3-m-w.md`, `spells-4-a-f.md`, `spells-4-g-w.md`, `spells-5-a-h.md`, `spells-5-i-w.md`, `spells-6-b-h.md`, `spells-6-i-w.md`, `spells-7-a-m.md`, `spells-7-p-t.md`, `spells-8.md`, `spells-9.md`
 **Index line:** Name (School; Classes) → file
 
 **Classes:** Brd=Bard, Clr=Cleric, Drd=Druid, Pal=Paladin, Rgr=Ranger, Sor=Sorcerer, Wlk=Warlock, Wiz=Wizard
@@ -87,65 +87,65 @@ Omit the Note line on pure lookups. Include it (2 sentences max) only when the u
 - Feather Fall (Transmutation; Brd,Sor,Wiz) → `spells-1-a-f.md`
 - Find Familiar (Conjuration; Wiz) → `spells-1-a-f.md`
 - Floating Disk (Conjuration; Wiz) → `spells-1-a-f.md`
-- Fog Cloud (Conjuration; Drd,Rgr,Sor,Wiz) → `spells-1-f-u.md`
-- Goodberry (Conjuration; Drd,Rgr) → `spells-1-f-u.md`
-- Grease (Conjuration; Sor,Wiz) → `spells-1-f-u.md`
-- Guiding Bolt (Evocation; Clr) → `spells-1-f-u.md`
-- Healing Word (Abjuration; Brd,Clr,Drd) → `spells-1-f-u.md`
-- Hellish Rebuke (Evocation; Wlk) → `spells-1-f-u.md`
-- Heroism (Enchantment; Brd,Pal) → `spells-1-f-u.md`
-- Hex (Enchantment; Wlk) → `spells-1-f-u.md`
-- Hideous Laughter (Enchantment; Brd,Wlk,Wiz) → `spells-1-f-u.md`
-- Hunter's Mark (Divination; Rgr) → `spells-1-f-u.md`
-- Ice Knife (Conjuration; Drd,Sor,Wiz) → `spells-1-f-u.md`
-- Identify (Divination; Brd,Wiz) → `spells-1-f-u.md`
-- Illusory Script (Illusion; Brd,Wlk,Wiz) → `spells-1-f-u.md`
-- Inflict Wounds (Necromancy; Clr) → `spells-1-f-u.md`
-- Jump (Transmutation; Drd,Rgr,Sor,Wiz) → `spells-1-f-u.md`
-- Longstrider (Transmutation; Brd,Drd,Rgr,Wiz) → `spells-1-f-u.md`
-- Mage Armor (Abjuration; Sor,Wiz) → `spells-1-f-u.md`
-- Magic Missile (Evocation; Sor,Wiz) → `spells-1-f-u.md`
-- Protection from Evil and Good (Abjuration; Clr,Drd,Pal,Wlk,Wiz) → `spells-1-f-u.md`
-- Purify Food and Drink (Transmutation; Clr,Drd,Pal) → `spells-1-f-u.md`
-- Ray of Sickness (Necromancy; Sor,Wiz) → `spells-1-f-u.md`
-- Sanctuary (Abjuration; Clr) → `spells-1-f-u.md`
-- Searing Smite (Evocation; Pal) → `spells-1-f-u.md`
-- Shield (Abjuration; Sor,Wiz) → `spells-1-f-u.md`
-- Shield of Faith (Abjuration; Clr,Pal) → `spells-1-f-u.md`
-- Silent Image (Illusion; Brd,Sor,Wiz) → `spells-1-f-u.md`
-- Sleep (Enchantment; Brd,Sor,Wiz) → `spells-1-f-u.md`
-- Speak with Animals (Divination; Brd,Drd,Rgr,Wlk) → `spells-1-f-u.md`
-- Thunderwave (Evocation; Brd,Drd,Sor,Wiz) → `spells-1-f-u.md`
-- Unseen Servant (Conjuration; Brd,Wlk,Wiz) → `spells-1-f-u.md`
+- Fog Cloud (Conjuration; Drd,Rgr,Sor,Wiz) → `spells-1-a-f.md`
+- Goodberry (Conjuration; Drd,Rgr) → `spells-1-g-u.md`
+- Grease (Conjuration; Sor,Wiz) → `spells-1-g-u.md`
+- Guiding Bolt (Evocation; Clr) → `spells-1-g-u.md`
+- Healing Word (Abjuration; Brd,Clr,Drd) → `spells-1-g-u.md`
+- Hellish Rebuke (Evocation; Wlk) → `spells-1-g-u.md`
+- Heroism (Enchantment; Brd,Pal) → `spells-1-g-u.md`
+- Hex (Enchantment; Wlk) → `spells-1-g-u.md`
+- Hideous Laughter (Enchantment; Brd,Wlk,Wiz) → `spells-1-g-u.md`
+- Hunter's Mark (Divination; Rgr) → `spells-1-g-u.md`
+- Ice Knife (Conjuration; Drd,Sor,Wiz) → `spells-1-g-u.md`
+- Identify (Divination; Brd,Wiz) → `spells-1-g-u.md`
+- Illusory Script (Illusion; Brd,Wlk,Wiz) → `spells-1-g-u.md`
+- Inflict Wounds (Necromancy; Clr) → `spells-1-g-u.md`
+- Jump (Transmutation; Drd,Rgr,Sor,Wiz) → `spells-1-g-u.md`
+- Longstrider (Transmutation; Brd,Drd,Rgr,Wiz) → `spells-1-g-u.md`
+- Mage Armor (Abjuration; Sor,Wiz) → `spells-1-g-u.md`
+- Magic Missile (Evocation; Sor,Wiz) → `spells-1-g-u.md`
+- Protection from Evil and Good (Abjuration; Clr,Drd,Pal,Wlk,Wiz) → `spells-1-g-u.md`
+- Purify Food and Drink (Transmutation; Clr,Drd,Pal) → `spells-1-g-u.md`
+- Ray of Sickness (Necromancy; Sor,Wiz) → `spells-1-g-u.md`
+- Sanctuary (Abjuration; Clr) → `spells-1-g-u.md`
+- Searing Smite (Evocation; Pal) → `spells-1-g-u.md`
+- Shield (Abjuration; Sor,Wiz) → `spells-1-g-u.md`
+- Shield of Faith (Abjuration; Clr,Pal) → `spells-1-g-u.md`
+- Silent Image (Illusion; Brd,Sor,Wiz) → `spells-1-g-u.md`
+- Sleep (Enchantment; Brd,Sor,Wiz) → `spells-1-g-u.md`
+- Speak with Animals (Divination; Brd,Drd,Rgr,Wlk) → `spells-1-g-u.md`
+- Thunderwave (Evocation; Brd,Drd,Sor,Wiz) → `spells-1-g-u.md`
+- Unseen Servant (Conjuration; Brd,Wlk,Wiz) → `spells-1-g-u.md`
 
 ## Level 2 (57)
 
-- Acid Arrow (Evocation; Wiz) → `spells-2-a-h.md`
-- Aid (Abjuration; Brd,Clr,Drd,Pal,Rgr) → `spells-2-a-h.md`
-- Alter Self (Transmutation; Sor,Wiz) → `spells-2-a-h.md`
-- Animal Messenger (Enchantment; Brd,Drd,Rgr) → `spells-2-a-h.md`
-- Arcane Lock (Abjuration; Wiz) → `spells-2-a-h.md`
-- Arcanist's Magic Aura (Illusion; Wiz) → `spells-2-a-h.md`
-- Augury (Divination; Clr,Drd,Wiz) → `spells-2-a-h.md`
-- Barkskin (Transmutation; Drd,Rgr) → `spells-2-a-h.md`
-- Blindness/Deafness (Transmutation; Brd,Clr,Sor,Wiz) → `spells-2-a-h.md`
-- Blur (Illusion; Sor,Wiz) → `spells-2-a-h.md`
-- Calm Emotions (Enchantment; Brd,Clr) → `spells-2-a-h.md`
-- Continual Flame (Evocation; Clr,Drd,Wiz) → `spells-2-a-h.md`
-- Darkness (Evocation; Sor,Wlk,Wiz) → `spells-2-a-h.md`
-- Darkvision (Transmutation; Drd,Rgr,Sor,Wiz) → `spells-2-a-h.md`
-- Detect Thoughts (Divination; Brd,Sor,Wiz) → `spells-2-a-h.md`
-- Dragon's Breath (Transmutation; Sor,Wiz) → `spells-2-a-h.md`
-- Enhance Ability (Transmutation; Brd,Clr,Drd,Rgr,Sor,Wiz) → `spells-2-a-h.md`
-- Enlarge/Reduce (Transmutation; Brd,Drd,Sor,Wiz) → `spells-2-a-h.md`
-- Enthrall (Enchantment; Brd,Wlk) → `spells-2-a-h.md`
-- Find Steed (Conjuration; Pal) → `spells-2-a-h.md`
-- Find Traps (Divination; Clr,Drd,Rgr) → `spells-2-a-h.md`
-- Flame Blade (Evocation; Drd,Sor) → `spells-2-a-h.md`
-- Flaming Sphere (Conjuration; Drd,Sor,Wiz) → `spells-2-a-h.md`
-- Gentle Repose (Necromancy; Clr,Pal,Wiz) → `spells-2-a-h.md`
-- Gust of Wind (Evocation; Drd,Rgr,Sor,Wiz) → `spells-2-a-h.md`
-- Heat Metal (Transmutation; Brd,Drd) → `spells-2-a-h.md`
+- Acid Arrow (Evocation; Wiz) → `spells-2-a-g.md`
+- Aid (Abjuration; Brd,Clr,Drd,Pal,Rgr) → `spells-2-a-g.md`
+- Alter Self (Transmutation; Sor,Wiz) → `spells-2-a-g.md`
+- Animal Messenger (Enchantment; Brd,Drd,Rgr) → `spells-2-a-g.md`
+- Arcane Lock (Abjuration; Wiz) → `spells-2-a-g.md`
+- Arcanist's Magic Aura (Illusion; Wiz) → `spells-2-a-g.md`
+- Augury (Divination; Clr,Drd,Wiz) → `spells-2-a-g.md`
+- Barkskin (Transmutation; Drd,Rgr) → `spells-2-a-g.md`
+- Blindness/Deafness (Transmutation; Brd,Clr,Sor,Wiz) → `spells-2-a-g.md`
+- Blur (Illusion; Sor,Wiz) → `spells-2-a-g.md`
+- Calm Emotions (Enchantment; Brd,Clr) → `spells-2-a-g.md`
+- Continual Flame (Evocation; Clr,Drd,Wiz) → `spells-2-a-g.md`
+- Darkness (Evocation; Sor,Wlk,Wiz) → `spells-2-a-g.md`
+- Darkvision (Transmutation; Drd,Rgr,Sor,Wiz) → `spells-2-a-g.md`
+- Detect Thoughts (Divination; Brd,Sor,Wiz) → `spells-2-a-g.md`
+- Dragon's Breath (Transmutation; Sor,Wiz) → `spells-2-a-g.md`
+- Enhance Ability (Transmutation; Brd,Clr,Drd,Rgr,Sor,Wiz) → `spells-2-a-g.md`
+- Enlarge/Reduce (Transmutation; Brd,Drd,Sor,Wiz) → `spells-2-a-g.md`
+- Enthrall (Enchantment; Brd,Wlk) → `spells-2-a-g.md`
+- Find Steed (Conjuration; Pal) → `spells-2-a-g.md`
+- Find Traps (Divination; Clr,Drd,Rgr) → `spells-2-a-g.md`
+- Flame Blade (Evocation; Drd,Sor) → `spells-2-a-g.md`
+- Flaming Sphere (Conjuration; Drd,Sor,Wiz) → `spells-2-a-g.md`
+- Gentle Repose (Necromancy; Clr,Pal,Wiz) → `spells-2-a-g.md`
+- Gust of Wind (Evocation; Drd,Rgr,Sor,Wiz) → `spells-2-a-g.md`
+- Heat Metal (Transmutation; Brd,Drd) → `spells-2-h-z.md`
 - Hold Person (Enchantment; Brd,Clr,Drd,Sor,Wlk,Wiz) → `spells-2-h-z.md`
 - Invisibility (Illusion; Brd,Sor,Wlk,Wiz) → `spells-2-h-z.md`
 - Knock (Transmutation; Brd,Sor,Wiz) → `spells-2-h-z.md`
@@ -242,23 +242,23 @@ Omit the Note line on pure lookups. Include it (2 sentences max) only when the u
 - Dominate Beast (Enchantment; Drd,Rgr,Sor) → `spells-4-a-f.md`
 - Fabricate (Transmutation; Wiz) → `spells-4-a-f.md`
 - Faithful Hound (Conjuration; Wiz) → `spells-4-a-f.md`
-- Fire Shield (Evocation; Drd,Sor,Wiz) → `spells-4-f-w.md`
-- Freedom of Movement (Abjuration; Brd,Clr,Drd,Rgr) → `spells-4-f-w.md`
-- Giant Insect (Conjuration; Drd) → `spells-4-f-w.md`
-- Greater Invisibility (Illusion; Brd,Sor,Wiz) → `spells-4-f-w.md`
-- Guardian of Faith (Conjuration; Clr) → `spells-4-f-w.md`
-- Hallucinatory Terrain (Illusion; Brd,Drd,Wlk,Wiz) → `spells-4-f-w.md`
-- Ice Storm (Evocation; Drd,Sor,Wiz) → `spells-4-f-w.md`
-- Locate Creature (Divination; Brd,Clr,Drd,Pal,Rgr,Wiz) → `spells-4-f-w.md`
-- Phantasmal Killer (Illusion; Brd,Wiz) → `spells-4-f-w.md`
-- Polymorph (Transmutation; Brd,Drd,Sor,Wiz) → `spells-4-f-w.md`
-- Private Sanctum (Abjuration; Wiz) → `spells-4-f-w.md`
-- Resilient Sphere (Abjuration; Wiz) → `spells-4-f-w.md`
-- Secret Chest (Conjuration; Wiz) → `spells-4-f-w.md`
-- Stone Shape (Transmutation; Clr,Drd,Wiz) → `spells-4-f-w.md`
-- Stoneskin (Transmutation; Drd,Rgr,Sor,Wiz) → `spells-4-f-w.md`
-- Vitriolic Sphere (Evocation; Sor,Wiz) → `spells-4-f-w.md`
-- Wall of Fire (Evocation; Drd,Sor,Wiz) → `spells-4-f-w.md`
+- Fire Shield (Evocation; Drd,Sor,Wiz) → `spells-4-a-f.md`
+- Freedom of Movement (Abjuration; Brd,Clr,Drd,Rgr) → `spells-4-a-f.md`
+- Giant Insect (Conjuration; Drd) → `spells-4-g-w.md`
+- Greater Invisibility (Illusion; Brd,Sor,Wiz) → `spells-4-g-w.md`
+- Guardian of Faith (Conjuration; Clr) → `spells-4-g-w.md`
+- Hallucinatory Terrain (Illusion; Brd,Drd,Wlk,Wiz) → `spells-4-g-w.md`
+- Ice Storm (Evocation; Drd,Sor,Wiz) → `spells-4-g-w.md`
+- Locate Creature (Divination; Brd,Clr,Drd,Pal,Rgr,Wiz) → `spells-4-g-w.md`
+- Phantasmal Killer (Illusion; Brd,Wiz) → `spells-4-g-w.md`
+- Polymorph (Transmutation; Brd,Drd,Sor,Wiz) → `spells-4-g-w.md`
+- Private Sanctum (Abjuration; Wiz) → `spells-4-g-w.md`
+- Resilient Sphere (Abjuration; Wiz) → `spells-4-g-w.md`
+- Secret Chest (Conjuration; Wiz) → `spells-4-g-w.md`
+- Stone Shape (Transmutation; Clr,Drd,Wiz) → `spells-4-g-w.md`
+- Stoneskin (Transmutation; Drd,Rgr,Sor,Wiz) → `spells-4-g-w.md`
+- Vitriolic Sphere (Evocation; Sor,Wiz) → `spells-4-g-w.md`
+- Wall of Fire (Evocation; Drd,Sor,Wiz) → `spells-4-g-w.md`
 
 ## Level 5 (38)
 
@@ -319,35 +319,35 @@ Omit the Note line on pure lookups. Include it (2 sentences max) only when the u
 - Guards and Wards (Abjuration; Brd,Wiz) → `spells-6-b-h.md`
 - Harm (Necromancy; Clr) → `spells-6-b-h.md`
 - Heal (Abjuration; Clr,Drd) → `spells-6-b-h.md`
-- Heroes' Feast (Conjuration; Brd,Clr,Drd) → `spells-6-h-w.md`
-- Instant Summons (Conjuration; Wiz) → `spells-6-h-w.md`
-- Irresistible Dance (Enchantment; Brd,Wiz) → `spells-6-h-w.md`
-- Magic Jar (Necromancy; Wiz) → `spells-6-h-w.md`
-- Mass Suggestion (Enchantment; Brd,Sor,Wiz) → `spells-6-h-w.md`
-- Move Earth (Transmutation; Drd,Sor,Wiz) → `spells-6-h-w.md`
-- Planar Ally (Conjuration; Clr) → `spells-6-h-w.md`
-- Programmed Illusion (Illusion; Brd,Wiz) → `spells-6-h-w.md`
-- Sunbeam (Evocation; Clr,Drd,Sor,Wiz) → `spells-6-h-w.md`
-- Transport via Plants (Conjuration; Drd) → `spells-6-h-w.md`
-- True Seeing (Divination; Brd,Clr,Sor,Wlk,Wiz) → `spells-6-h-w.md`
-- Wall of Ice (Evocation; Wiz) → `spells-6-h-w.md`
-- Wall of Thorns (Conjuration; Drd) → `spells-6-h-w.md`
-- Wind Walk (Transmutation; Drd) → `spells-6-h-w.md`
-- Word of Recall (Conjuration; Clr) → `spells-6-h-w.md`
+- Heroes' Feast (Conjuration; Brd,Clr,Drd) → `spells-6-b-h.md`
+- Instant Summons (Conjuration; Wiz) → `spells-6-i-w.md`
+- Irresistible Dance (Enchantment; Brd,Wiz) → `spells-6-i-w.md`
+- Magic Jar (Necromancy; Wiz) → `spells-6-i-w.md`
+- Mass Suggestion (Enchantment; Brd,Sor,Wiz) → `spells-6-i-w.md`
+- Move Earth (Transmutation; Drd,Sor,Wiz) → `spells-6-i-w.md`
+- Planar Ally (Conjuration; Clr) → `spells-6-i-w.md`
+- Programmed Illusion (Illusion; Brd,Wiz) → `spells-6-i-w.md`
+- Sunbeam (Evocation; Clr,Drd,Sor,Wiz) → `spells-6-i-w.md`
+- Transport via Plants (Conjuration; Drd) → `spells-6-i-w.md`
+- True Seeing (Divination; Brd,Clr,Sor,Wlk,Wiz) → `spells-6-i-w.md`
+- Wall of Ice (Evocation; Wiz) → `spells-6-i-w.md`
+- Wall of Thorns (Conjuration; Drd) → `spells-6-i-w.md`
+- Wind Walk (Transmutation; Drd) → `spells-6-i-w.md`
+- Word of Recall (Conjuration; Clr) → `spells-6-i-w.md`
 
 ## Level 7 (20)
 
-- Arcane Sword (Evocation; Brd,Wiz) → `spells-7-a-p.md`
-- Conjure Celestial (Conjuration; Clr) → `spells-7-a-p.md`
-- Delayed Blast Fireball (Evocation; Sor,Wiz) → `spells-7-a-p.md`
-- Divine Word (Evocation; Clr) → `spells-7-a-p.md`
-- Etherealness (Conjuration; Brd,Clr,Sor,Wlk,Wiz) → `spells-7-a-p.md`
-- Finger of Death (Necromancy; Sor,Wlk,Wiz) → `spells-7-a-p.md`
-- Fire Storm (Evocation; Clr,Drd,Sor) → `spells-7-a-p.md`
-- Forcecage (Evocation; Brd,Wlk,Wiz) → `spells-7-a-p.md`
-- Magnificent Mansion (Conjuration; Brd,Wiz) → `spells-7-a-p.md`
-- Mirage Arcane (Illusion; Brd,Drd,Wiz) → `spells-7-a-p.md`
-- Plane Shift (Conjuration; Clr,Drd,Sor,Wlk,Wiz) → `spells-7-a-p.md`
+- Arcane Sword (Evocation; Brd,Wiz) → `spells-7-a-m.md`
+- Conjure Celestial (Conjuration; Clr) → `spells-7-a-m.md`
+- Delayed Blast Fireball (Evocation; Sor,Wiz) → `spells-7-a-m.md`
+- Divine Word (Evocation; Clr) → `spells-7-a-m.md`
+- Etherealness (Conjuration; Brd,Clr,Sor,Wlk,Wiz) → `spells-7-a-m.md`
+- Finger of Death (Necromancy; Sor,Wlk,Wiz) → `spells-7-a-m.md`
+- Fire Storm (Evocation; Clr,Drd,Sor) → `spells-7-a-m.md`
+- Forcecage (Evocation; Brd,Wlk,Wiz) → `spells-7-a-m.md`
+- Magnificent Mansion (Conjuration; Brd,Wiz) → `spells-7-a-m.md`
+- Mirage Arcane (Illusion; Brd,Drd,Wiz) → `spells-7-a-m.md`
+- Plane Shift (Conjuration; Clr,Drd,Sor,Wlk,Wiz) → `spells-7-p-t.md`
 - Prismatic Spray (Evocation; Brd,Sor,Wiz) → `spells-7-p-t.md`
 - Project Image (Illusion; Brd,Wiz) → `spells-7-p-t.md`
 - Regenerate (Transmutation; Brd,Clr,Drd) → `spells-7-p-t.md`
