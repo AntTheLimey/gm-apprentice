@@ -69,7 +69,7 @@ For the duration, you can take a Bonus Action to designate a direction that is h
 
 Each creature in a 10-foot-radius Sphere centered on a point you choose within range must succeed on a Wisdom saving throw, or that target can't take Bonus Actions or Reactions and must roll 1d10 at the start of each of its turns to determine its behavior for that turn, consulting the table below.
 
-Table: 1d10 Behavior for the Turn**
+Table: 1d10 Behavior for the Turn
 
 | d10  | Behavior for the Turn                                                                                                                        |
 |------|----------------------------------------------------------------------------------------------------------------------------------------------|

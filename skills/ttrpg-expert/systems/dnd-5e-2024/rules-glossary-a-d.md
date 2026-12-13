@@ -144,7 +144,6 @@ Table: Object Hit Points
 ***Damage Types and Objects.*** Objects have Immunity to Poison and Psychic damage. The GM might decide that some damage types are more or less effective against an object. For example, Bludgeoning damage works well for smashing things but not for cutting. Paper or cloth objects might have Vulnerability to Fire damage.
 
 ***Damage Threshold.*** Big objects, such as castle walls, often have extra resilience represented by a damage threshold. *See also* "Damage Threshold."
-k
 ***No Ability Scores.*** An object lacks ability scores unless a rule assigns scores to the object. Without ability scores, an object can't make ability checks, and it fails all saving throws.
 
 ### Bright Light

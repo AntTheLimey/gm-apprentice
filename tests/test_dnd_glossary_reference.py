@@ -100,6 +100,10 @@ class GlossaryRecords(unittest.TestCase):
         for title, body in got.items():
             self.assertEqual(norm_hash(body), want[title], title)
 
+    def test_breaking_objects_has_no_stray_letter_line(self):
+        text = (DND / "rules-glossary-a-d.md").read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"(?m)^k$")
+
     def test_files_stay_under_the_size_cap(self):
         self.assertTrue(glossary_files())
         for path in glossary_files():

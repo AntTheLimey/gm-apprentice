@@ -295,6 +295,10 @@ def system_slug(rel_parts: tuple[str, ...]) -> str:
     return rel_parts[0]
 
 
+# A creature index row: `- **Wolf** | Beast | M | `animals-h-w.md``.
+POINTER_ROW_RE = re.compile(r"^- \*\*[^*]+\*\* \| .+ \| `[^`]+\.md`\s*$")
+
+
 def parse_file(path: Path, system: str, rel: str) -> list[Record]:
     """One pass over one file, emitting every record shape it contains."""
     kind = kind_for_stem(path.stem)
@@ -351,6 +355,8 @@ def parse_file(path: Path, system: str, rel: str) -> list[Record]:
             continue
 
         lead = BOLD_LEAD_RE.match(line)
+        if kind == "monster" and POINTER_ROW_RE.match(line):
+            continue  # an index row points at a stat block; it is not one
         if lead and LEAD_TAIL_RE.match(lead.group("rest")):
             block = _bold_block(lines, i, None if kind == "monster" else 12)
             add(clean_name(lead.group(1)), i + 1, "block", "\n".join(block))

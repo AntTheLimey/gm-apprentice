@@ -125,6 +125,22 @@ class BlockRecords(unittest.TestCase):
                                  "dnd-5e-2024/animals-a-z.md": 21,
                                  "dnd-5e-2024/equipment.md": 12})
 
+    def test_an_index_row_is_not_a_second_creature_record(self):
+        """`monsters.md` lists `- **Wolf** | Beast | M | `animals-h-w.md``;
+        the lookup returns the stat block alone."""
+        block = "**Wolf** | Beast | M | CR 1/4 (50 XP)\nAC 12 | HP 11\n"
+        index = "## CR 1/4\n\n- **Wolf** | Beast | M | `animals-h-w.md`\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "dnd-5e-2024"
+            folder.mkdir()
+            (folder / "animals-h-w.md").write_text(block, encoding="utf-8")
+            (folder / "monsters.md").write_text(index, encoding="utf-8")
+            mode, recs, _total = rl.lookup("Wolf", system="dnd-5e-2024",
+                                           kind="monster", systems_dir=Path(tmp))
+        self.assertEqual(mode, "exact")
+        self.assertEqual([r.file for r in recs],
+                         ["dnd-5e-2024/animals-h-w.md"])
+
     def test_dnd_spell_bullet(self):
         mode, recs, _total = rl.lookup("Alarm", system="dnd-5e-2024", systems_dir=FIX)
         self.assertEqual(mode, "exact")

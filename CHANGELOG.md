@@ -21,6 +21,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 - Falling damage in the D&D rules reference caps at 20d6, not 20d10.
 - D&D condition summaries match SRD 5.2.1 (Prone, Grappled, Invisible, Petrified and others), and a condition question also brings the full glossary rule.
+- A rules lookup for a D&D animal or monster by name returns its stat block once, not also its index row; a stray letter in Breaking Objects and a stray mark in Confusion's table caption are gone.
 - D&D stat blocks checked against the official SRD PDF: the Awakened Tree's and Axe Beak's attack dice corrected, and the hags' Coven Magic restored.
 
 ## [1.14.1] - 2026-12-12

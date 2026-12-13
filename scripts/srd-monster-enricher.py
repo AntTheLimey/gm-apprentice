@@ -392,7 +392,10 @@ def parse_one(name, body):
         keys = dict(SECTIONS)
         if title.strip() not in keys:
             raise SourceError(f"{name}: unknown section {title!r}")
-        sections[keys[title.strip()]] = parse_entries(name, title, text)
+        key = keys[title.strip()]
+        if key in sections:
+            raise SourceError(f"{name}: two {title.strip()!r} sections")
+        sections[key] = parse_entries(name, title, text)
     for _title, key in SECTIONS:
         m[key] = sections.get(key, [])
     return m
@@ -782,6 +785,13 @@ def index_text(creatures, where, monsters_n, animals_n):
     return "\n".join(out) + "\n"
 
 
+def write_lf(path, text):
+    """Write with LF endings on every OS, so the bytes on disk are the bytes
+    size_of() measured."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
 def write_all(monsters, animals, out_dir):
     """Write every file; return {creature: [entries]} for the fixture."""
     blocks, fixture = {}, {}
@@ -803,8 +813,8 @@ def write_all(monsters, animals, out_dir):
     for old in [*out_dir.glob("monsters-*.md"), *out_dir.glob("animals*.md")]:
         old.unlink()
     for fname, text in files.items():
-        (out_dir / fname).write_text(text, encoding="utf-8")
-    (out_dir / "monsters.md").write_text(index, encoding="utf-8")
+        write_lf(out_dir / fname, text)
+    write_lf(out_dir / "monsters.md", index)
     for fname in sorted(files, key=file_order):
         print(f"  {fname}: {size_of(files[fname]):,} bytes", file=sys.stderr)
     return fixture
@@ -833,9 +843,8 @@ def main(argv):
           file=sys.stderr)
     fixture = write_all(monsters, animals, args.out_dir)
     if args.fixture:
-        args.fixture.write_text(json.dumps(fixture, indent=1, sort_keys=True,
-                                           ensure_ascii=False) + "\n",
-                                encoding="utf-8")
+        write_lf(args.fixture, json.dumps(fixture, indent=1, sort_keys=True,
+                                          ensure_ascii=False) + "\n")
     return 0
 
 

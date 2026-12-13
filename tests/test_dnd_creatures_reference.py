@@ -404,11 +404,15 @@ class Generator(unittest.TestCase):
             made = sorted(p.name for p in out.glob("*.md"))
             shipped = sorted(p.name for p in creature_files()) + ["monsters.md"]
             self.assertEqual(made, sorted(shipped))
+            # Bytes, so a CRLF write fails; a Windows checkout may hold CRLF.
             for name in made:
-                self.assertEqual((out / name).read_text(encoding="utf-8"),
-                                 (DND / name).read_text(encoding="utf-8"), name)
-            self.assertEqual(fixture.read_text(encoding="utf-8"),
-                             FIXTURE.read_text(encoding="utf-8"))
+                got = (out / name).read_bytes()
+                self.assertNotIn(b"\r", got, name)
+                self.assertEqual(got, (DND / name).read_bytes().replace(
+                    b"\r\n", b"\n"), name)
+            got = fixture.read_bytes()
+            self.assertNotIn(b"\r", got)
+            self.assertEqual(got, FIXTURE.read_bytes().replace(b"\r\n", b"\n"))
 
     def test_a_creature_heading_at_another_level_fails_before_writing(self):
         """`## Awakened Tree` turned `#### Awakened Tree` once merged the
@@ -422,10 +426,21 @@ class Generator(unittest.TestCase):
                                         "\n#### Awakened Tree\n"),
                            encoding="utf-8")
             out = Path(tmp) / "out"
-            with self.assertRaisesRegex(mod.SourceError, "(?i)awakened tree"):
+            with self.assertRaisesRegex(mod.SourceError,
+                                    "(?i)awakened (tree|shrub)"):
                 mod.main(["srd-monster-enricher.py", str(src),
                           str(SRC / "13_Animals.md"), str(out)])
             self.assertFalse(out.exists())
+
+    def test_a_repeated_section_fails_instead_of_dropping_the_first(self):
+        mod = enricher()
+        text = (SRC / "12_MonstersA-Z.md").read_text(encoding="utf-8")
+        parts = text.split("\n## ", 2)
+        one = parts[1]
+        self.assertIn("\n### Actions\n", one)
+        dup = one + "\n### Actions\n\n- **Extra.** Does a thing.\n"
+        with self.assertRaisesRegex(mod.SourceError, "two 'Actions'"):
+            mod.parse_creatures("## " + dup)
 
 
 if __name__ == "__main__":

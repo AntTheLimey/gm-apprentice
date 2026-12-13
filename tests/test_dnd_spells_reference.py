@@ -107,6 +107,10 @@ class SpellRecords(unittest.TestCase):
         self.assertIn("If that spell was cast with a spell slot, the slot "
                       "isn't expended.", records()["Counterspell"])
 
+    def test_confusions_table_caption_has_no_stray_emphasis(self):
+        self.assertIn("\nTable: 1d10 Behavior for the Turn\n",
+                      records()["Confusion"])
+
     def test_names_and_fields_the_transcription_garbles(self):
         got = records()
         self.assertIn("Thunderwave", got)

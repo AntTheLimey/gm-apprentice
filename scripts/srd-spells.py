@@ -21,6 +21,8 @@ The transcription has a few faults; the generator absorbs them:
     Forcecage's four fields on one line (the header parser reads the fields
     wherever they sit in the header block)
   - Freezing Sphere carries a `###` heading instead of `####`
+  - Confusion's table caption ends in a stray `**` (TEXT_FIXES)
+  - Confusion's table caption ends in a stray `**` (TEXT_FIXES)
 Any other heading under Spell Descriptions that is not a spell this run
 emits stops the generator before it writes (check_complete).
 """
@@ -62,6 +64,14 @@ TEMPLATES = """## Response Templates
 Omit the Note line on pure lookups. Include it (2 sentences max) only when the user asks for advice.
 """
 NAME_FIXES = {"Thunderwavea": "Thunderwave"}
+# Faults in a line of a spell's text: wrong -> right (the fixture's hash skips
+# emphasis marks, so it is the same either way).
+TEXT_FIXES = {"Table: 1d10 Behavior for the Turn**":
+              "Table: 1d10 Behavior for the Turn"}
+# Faults in the transcription's text: wrong -> right (the fixture's hash skips
+# emphasis marks, so it is the same either way).
+TEXT_FIXES = {"Table: 1d10 Behavior for the Turn**":
+              "Table: 1d10 Behavior for the Turn"}
 FIELDS = ("Casting Time", "Range", "Components", "Duration")
 FIELD_RE = re.compile(
     r"\w{0,3}\*\*(Casting Time|Range|Components?|Duration):\*\*")
@@ -125,6 +135,12 @@ def emphasis(line):
     return re.sub(r"(?<![\w_])_([^_]+?)_(?![\w_])", r"*\1*", line)
 
 
+def fix_text(line):
+    for wrong, right in TEXT_FIXES.items():
+        line = line.replace(wrong, right)
+    return line
+
+
 def parse_block(title, lines):
     """One spell from its heading text and the lines below it."""
     name = clean_name(title)
@@ -161,9 +177,10 @@ def parse_block(title, lines):
         raise ValueError(f"{name}: unknown Duration {header['Duration']!r}")
     header["Duration"] = glued.group(1)
     rest = [glued.group(2)] if glued.group(2) else []
-    raw = "\n".join(rest + lines[i:])
+    text_lines = [fix_text(l) for l in lines[i:]]
+    raw = "\n".join(rest + text_lines)
     body = rest + [emphasis(re.sub(r"^#+\s+(.*)$", r"**\1**", l.rstrip()))
-                   for l in lines[i:]]
+                   for l in text_lines]
     while body and not body[-1]:
         body.pop()
     return Spell(name, level, label, header, "\n".join(body), raw)
