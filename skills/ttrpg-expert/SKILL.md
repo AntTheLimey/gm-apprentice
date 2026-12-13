@@ -197,6 +197,7 @@ investigation. No keyword or tag → base files only.
 | Classes | `classes.md` | class |
 | Feats | `feats.md` | feat |
 | Conditions / rules | `conditions-rules.md` | condition |
+| Rules glossary (terms, actions, conditions) | `rules-glossary-*.md` | rule |
 | Combat / actions | `rules-reference.md` | |
 | Converting an old-layout PC note | `sheet-conversion.md` | |
 | Syncing a PC from D&D Beyond | `character-sheet.md`, "D&D Beyond sync" | |

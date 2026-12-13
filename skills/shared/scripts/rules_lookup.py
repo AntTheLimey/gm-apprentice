@@ -102,6 +102,7 @@ KIND_BY_STEM: dict[str, str] = {
     "classes": "class",
     "ancestries": "ancestry",
     "conditions": "condition",
+    "rules-glossary": "rule",
 }
 
 # The argument a user or a skill might type -> the system slug: the game
@@ -324,7 +325,9 @@ def parse_file(path: Path, system: str, rel: str) -> list[Record]:
         if line.strip().startswith("|"):
             cells = split_cells(line)
             if is_separator_row(cells):
-                if pending_header:
+                # A table with a blank header row is a layout grid (the
+                # glossary's list of actions), not rows of named records.
+                if pending_header and any(pending_header):
                     headers = [c.strip("*").strip() for c in pending_header]
                     in_table = True
                 pending_header = None
