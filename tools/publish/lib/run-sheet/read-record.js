@@ -45,7 +45,7 @@ const ENTITY_TYPES = (() => {
   }
   return out;
 })();
-// Words that say nothing about which item a Keeper Checklist line is.
+// Words that say nothing about which item a Prep Checklist line is.
 const STOP = new Set('that this with what whether from their they have been were will into which about there where when after before over under while still only also every each some more most other than then them your'.split(' '));
 const wordSet = (t) => new Set((stripMd(t).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}']*/gu) || []).filter((w) => w.length > 3 && !STOP.has(w)));
 
@@ -429,7 +429,7 @@ function readRecord(vaultPath, session, { party = [], deps, index: built = null 
   // Possible scenes: the open items of the last Wrap-Up (rounds 8 and 9). Cards come only from Unresolved Threads, NPCs
   // Needing Follow-Up and Player-Stated Intentions; PC Carry-Forward never makes one.
   const sectionBullets = (re) => bulletsOf(sectionText(carries, 4, re));
-  const doneLines = nl(sectionText(gm, 3, /^keeper checklist$/i)).split('\n').filter((l) => /^\s*[-*+]\s*\[x\]/i.test(l)).map(wordSet);
+  const doneLines = nl(sectionText(gm, 3, /^prep checklist$/i)).split('\n').filter((l) => /^\s*[-*+]\s*\[x\]/i.test(l)).map(wordSet);
   // A ticked line drops at most one open item: the one sharing the most words with it (three or more). On a tie it drops
   // nothing: keeping a finished item costs a glance, dropping a live one loses it.
   const openTexts = ['unresolved threads', 'npcs needing follow-up', 'player-stated intentions', 'pending consequences', 'resolved threads']

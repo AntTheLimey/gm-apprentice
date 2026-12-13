@@ -82,7 +82,7 @@ Harl took the page in the name of the port. The crew let him, then argued about 
 - **Active threats:** Corvin's guild wants payback. Harl is closing in on the crew.
 - **Ticking clocks:** The Harbour Festival opens at dusk on Day 14. The next shift of lamplighters starts at midnight.
 
-### Keeper Checklist
+### Prep Checklist
 
 - [x] ~~Decide what the ledger page from the chandler's safe says~~ — it lists a payment to the harbourmaster's office.
 - [ ] Write the guildhall's night watch.

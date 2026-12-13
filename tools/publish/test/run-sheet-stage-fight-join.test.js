@@ -259,6 +259,21 @@ describe('the Stage start\'s notice names every copy (Sol final review, Minor)',
     assert.deepEqual(inNotice(start.text).slice(1), ['Lucan Grey 1', 'Lucan Grey 2'], start.text);
   });
 
+  // #990 review: a companion unmasked tonight is named in the notice as the fight screen names it, never by its stored name
+  it('an unmasked companion standing with the party is named in the notice by its unmasked name', () => {
+    const GILT = 'Characters/NPCs/Masked Gilt.md';
+    const mdl = { ...model, companions: model.companions.concat({ note: GILT, name: 'Masked Gilt' }) };
+    let s = act(fresh(), { type: 'move', pc: ADA, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    s = act(s, { type: 'move', pc: GILT, companion: true, to: { beat: HUB.key, spot: SPOT, title: HUB.title } });
+    s = act(s, { type: 'unmask', note: GILT, on: true, name: 'Lucan Truename', was: 'Masked Gilt', beat: HUB.key, title: HUB.title });
+    const tab = stagePage(s, mdl);
+    tab.start(SPOT);
+    const start = tab.notes.find((x) => String(x.id || '').startsWith('stage-fight:'));
+    assert.ok(tab.state.fight.rows.some((r) => r.note === GILT && r.in), 'in the fight');
+    assert.ok(inNotice(start.text).includes('Lucan Truename'), start.text);
+    assert.ok(!/Masked Gilt/.test(start.text), start.text);
+  });
+
   it('a creature with lair actions and no PCs: named alone; the Lair action row is no one', () => {
     const WOLF = 'Creatures/Frost Wolf.md';
     let s = act(fresh(), { type: 'sceneAdd', key: SPOT, note: WOLF, kind: 'person' });

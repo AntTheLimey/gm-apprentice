@@ -157,6 +157,12 @@ const addressOf = (text, exact = false) => {
   return exact ? at : at.toLowerCase();
 };
 
+// A written link's address as the resolver reads it: percent-escapes decoded as a browser would, the query and
+// heading off, NFC; null when an escape is malformed.
+const linkAddressOf = (text) => {
+  try { return canonicalNfc(decodeURIComponent(String(text).trim()).trim().replace(/[?#][\s\S]*$/, '')); } catch (e) { return null; }
+};
+
 // A link is read in this order: (1) an address the site serves besides its pages (`addresses`: each shipping prop's
 // files, the props page), spelled exactly, stands in the site's spelling; (2) a note's name, as always; (3) an address
 // inside a kept folder (`kept`) stands as written when it names a file (any ending but .md, which names a note) or a
@@ -2054,7 +2060,18 @@ function buildSite(options) {
   // names a note with no page is left out, with a warning, and prints nothing. The labels of the rest are
   // texts the note audit reads.
   const menuExtra = [];
+  // The GM site leaves out an inherited entry that links to a player own page this site does not have (#1061): the
+  // page is no more there than its after_build step, so the link would be dead. Entries set under gm_site are kept.
+  // Compared in NFC, as a written link is (linkAddressOf): a name typed decomposed still matches.
+  const ownKey = (a) => addressOf(canonicalNfc(a), true);
+  const ownHere = new Set((publishConfig.own_pages || []).map(ownKey));
+  const missingPlayerOwn = (link) => {
+    if (!gm || (publishConfig.origins || {})['gm_site.menu_extra'] === 'file') return false;
+    const bare = linkAddressOf(link);
+    return bare !== null && (playerConfig.own_pages || []).some((a) => ownKey(a) === ownKey(bare) && !ownHere.has(ownKey(a)));
+  };
   for (const item of publishConfig.menu_extra || []) {
+    if (missingPlayerOwn(item.link)) continue;
     const read = resolveSiteLink(item.link, { linkMap, pages, ...siteLinks });
     if (read.kind === 'none') {
       console.warn(`  WARNING: ${nm('player_site.menu_extra')} entry "${item.label}" links to "${item.link}", which is a note the site makes no page of, or an address the site cannot link to — it is left out of the menu`);

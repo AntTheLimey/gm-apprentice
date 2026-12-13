@@ -25,7 +25,7 @@ being open.
 | PC body skeleton / Current Status placement / missing or unfilled Stat Sheet | `gma vault-check VAULT pc-body` |
 | A PC's Current Status fields: print them, or rewrite the ones sent in place | `gma vault-write VAULT status PC --show` / `--write` |
 | Threads: add one to the Campaign Overview's Open Threads, move a PC's onto it, close one into the Wrap-Up's Resolved Threads, `rest` one on the Overview's Dormant Threads or `wake` it back, `hand` one PC's to another (dry run first; `--write`) | `gma vault-write VAULT threads [--wrapup W]` |
-| Tick Keeper Checklist items and strike answered questions in a Wrap-Up, each with its ruling (dry run first; `--write`) | `gma vault-write VAULT wrapup-settle W` |
+| Tick Prep Checklist items and strike answered questions in a Wrap-Up, each with its ruling (dry run first; `--write`) | `gma vault-write VAULT wrapup-settle W` |
 | Wrap-Up conformance (+ `--fix` re-nest) | `gma vault-check VAULT wrapup` |
 | Faults in the notes that change what the site shows (a named note with no page, a stray `%%`, an unclosed fence, a secret name in prose) | `gma vault-check VAULT site-faults` |
 | What the site still hides in the notes a session touched | `gma reveal-scan VAULT INDEX [--also PATH]` |

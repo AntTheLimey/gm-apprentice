@@ -490,12 +490,12 @@ class ArcsCLITests(unittest.TestCase):
 
 
 class SettledItemsTests(unittest.TestCase):
-    """Settled Keeper Checklist items and answered questions stay out of
+    """Settled Prep Checklist items and answered questions stay out of
     the brief (#643)."""
 
     def test_brief_drops_settled_checklist_items(self):
         body = (
-            "### Keeper Checklist\n\n"
+            "### Prep Checklist\n\n"
             "- [x] ~~Rule the bell~~ \u2014 it rings\n"
             "  - nested note on the bell\n"
             "- [ ] Name the sexton\n"
@@ -517,19 +517,19 @@ class SettledItemsTests(unittest.TestCase):
         self.assertNotIn("(all settled)", out)
 
     def test_brief_all_settled_stub(self):
-        body = ("### Keeper Checklist\n\n"
+        body = ("### Prep Checklist\n\n"
                 "- [x] ~~Rule the bell~~ \u2014 it rings\n"
                 "- [x] Done\n\n### Next\n\ntext\n")
         out = sc.brief_wrapup(body)
-        self.assertEqual(out, "### Keeper Checklist\n(all settled)\n\n"
+        self.assertEqual(out, "### Prep Checklist\n(all settled)\n\n"
                               "### Next\n\ntext\n")
 
     def test_an_empty_checklist_is_left_alone(self):
-        body = "### Keeper Checklist\n\n### Next\n\ntext\n"
+        body = "### Prep Checklist\n\n### Next\n\ntext\n"
         self.assertEqual(sc.brief_wrapup(body), body)
 
     def test_settled_items_in_a_fence_stay(self):
-        body = ("### Keeper Checklist\n\n```\n- [x] example\n```\n"
+        body = ("### Prep Checklist\n\n```\n- [x] example\n```\n"
                 "- [ ] open\n")
         self.assertIn("- [x] example", sc.brief_wrapup(body))
 

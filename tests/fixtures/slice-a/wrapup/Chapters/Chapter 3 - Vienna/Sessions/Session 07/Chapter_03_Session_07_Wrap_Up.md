@@ -31,7 +31,7 @@ The party danced until the candles guttered.
 
 - **Location:** Vienna
 
-### Keeper Checklist
+### Prep Checklist
 
 - [ ] Decide whether the Archduke acts.
 

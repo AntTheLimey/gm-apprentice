@@ -1507,7 +1507,7 @@ class GmLeakCommandTests(unittest.TestCase):
     def test_keeper_facing_sibling_heading_warns(self):
         # A wrap-template GM heading: the row carries the re-nest advice.
         self.assertTrue(rows_for(self.rows, f"WARNING\t{LEAKY}:14\tGM-only heading "
-                                 f"'Keeper Checklist' publishes"), self.rows)
+                                 f"'Prep Checklist' publishes"), self.rows)
 
     def test_bold_label_is_an_info(self):
         self.assertIn(
@@ -1539,7 +1539,7 @@ class GmLeakCommandTests(unittest.TestCase):
         vault = make_vault(self)
         (vault / "Empty.md").write_text(
             "---\ntype: npc\npublish: stub\n---\n\n"
-            "## Keeper Checklist\n\nNothing ships.\n", encoding="utf-8")
+            "## Prep Checklist\n\nNothing ships.\n", encoding="utf-8")
         # (The old settings file was itself a note the site skipped, and the
         # one row said so; the settings file is not a note now.)
         self.assertEqual(vc.check_gm_leak(vault, None), [])
@@ -2173,12 +2173,12 @@ class GmLeakRenestExcludesTests(unittest.TestCase):
     OLD_CONFIG = (
         "---\ntype: meta\ngm_apprentice_version: \"1.8.0\"\npublish:\n"
         "  mode: player\n"
-        '  exclude_sections: ["GM Notes", "World State", "Keeper Checklist",'
+        '  exclude_sections: ["GM Notes", "World State", "Prep Checklist",'
         ' "Player Notes", "Source References"]\n'
         "  exclude_fields: [secrets]\n---\n\n# Config\n")
     BOB = ("---\ntype: npc\n---\n\n# Bob\n\nA sailor.\n\n"
            "## World State\n\nThe harbour burns in week 3.\n\n"
-           "## Keeper Checklist\n\n- Plant the letter.\n\n"
+           "## Prep Checklist\n\n- Plant the letter.\n\n"
            "## Player Notes\n\nThey suspect the mate.\n\n"
            "## Source References\n\nKeeper Rulebook p. 99.\n")
     SECRETS = ("The harbour burns in week 3.", "- Plant the letter.",
@@ -2199,7 +2199,7 @@ class GmLeakRenestExcludesTests(unittest.TestCase):
         vault = self.vault()
         before = config_of(vault)
         rows = vc.check_gm_leak(vault, None, renest_excludes=True)
-        for title in ("World State", "Keeper Checklist", "Player Notes",
+        for title in ("World State", "Prep Checklist", "Player Notes",
                       "Source References"):
             self.assertIn(f"WOULD-FIX\tBob.md\tre-nested '{title}' under "
                           f"## GM Notes", rows)
@@ -2329,7 +2329,7 @@ class RenestReviewRegressionTests(unittest.TestCase):
     everything the publisher itself hid before the fix."""
 
     WS = ("---\ntype: npc\n---\n\n# Bob\n\nA sailor.\n\n"
-          "## World State\n\nSECRET-WS\n\n## Keeper Checklist\n\n"
+          "## World State\n\nSECRET-WS\n\n## Prep Checklist\n\n"
           "SECRET-KC\n")
 
     def vault(self, config, files):
@@ -2350,10 +2350,10 @@ class RenestReviewRegressionTests(unittest.TestCase):
     def test_key_comment_block_list_is_read_and_migrated(self):
         config = ("---\npublish:\n  exclude_sections:   # hidden bits\n"
                   "    - GM Notes\n    - World State # c\n"
-                  "    - 'Keeper Checklist'\n---\n")
+                  "    - 'Prep Checklist'\n---\n")
         vault = self.vault(config, {"Bob.md": self.WS})
         self.assertEqual(vc.vault_settings(vault).get("player_site.hide.sections"),
-                         ["GM Notes", "World State", "Keeper Checklist"])
+                         ["GM Notes", "World State", "Prep Checklist"])
         rows = vc.check_gm_leak(vault, None, fix=True, renest_excludes=True)
         self.assertTrue(rows_for(rows, "FIXED\t_meta/vault-config.yaml"), rows)
         self.assertEqual(vc.vault_settings(vault).get("player_site.hide.sections"),
@@ -2364,7 +2364,7 @@ class RenestReviewRegressionTests(unittest.TestCase):
 
     def test_quoted_key_is_replaced_not_duplicated(self):
         config = ('---\npublish:\n  "exclude_sections": [GM Notes, '
-                  'World State, Keeper Checklist]\n  mode: player\n---\n')
+                  'World State, Prep Checklist]\n  mode: player\n---\n')
         vault = self.vault(config, {"Bob.md": self.WS})
         vc.check_gm_leak(vault, None, fix=True, renest_excludes=True)
         after = read(vault, "_meta/vault-config.yaml")
@@ -2582,7 +2582,7 @@ class WrapupLeakInvariantTests(unittest.TestCase):
         vault = make_vault(self)
         rel = "W.md"
         text = ("---\ntype: session_wrap\n---\n\n## Narrative Recap\n\n"
-                "It happened.\n\n## Keeper Checklist\n\n- task\n")
+                "It happened.\n\n## Prep Checklist\n\n- task\n")
         (vault / rel).write_text(text, encoding="utf-8")
         original = vc.leak_problem
         self.addCleanup(setattr, vc, "leak_problem", original)
@@ -2600,7 +2600,7 @@ class NoPublishToolTests(unittest.TestCase):
     only keeps a vault is never made to install anything."""
 
     WRAP = ("---\ntype: session_wrap\n---\n\n## Narrative Recap\n\n"
-            "It happened.\n\n## Keeper Checklist\n\n- task\n")
+            "It happened.\n\n## Prep Checklist\n\n- task\n")
     PC = ("---\ntype: pc\n---\n\n# Jean\n\n## Current Status\n\n"
           "**HP:** 10\n\n## GM Notes\n\nsecret\n")
 
@@ -2916,7 +2916,7 @@ class NoPublishToolTests(unittest.TestCase):
         # rewrite would leave a gm-only block open to the end of the note.
         wrap = ("---\ntype: session_wrap\n---\n\n## Narrative Recap\n\n"
                 "It happened.\n\n## GM Notes\n\nSECRET-A\n\n```\ncode\n\n"
-                "## Keeper Checklist\n\nSECRET-B\n")
+                "## Prep Checklist\n\nSECRET-B\n")
         vault = self.vault(site=False, publish=False, wrap=wrap)
         self.no_lines_tool()
         rows = vc.check_wrapup(vault, None, True)
@@ -3909,7 +3909,7 @@ The party danced, and the Archduke noticed which of them could not.
 
 ## GM Notes
 
-### Keeper Checklist
+### Prep Checklist
 
 - [ ] Decide whether the Archduke acts on what he saw.
 
@@ -4185,7 +4185,7 @@ class WrapupCommandTests(unittest.TestCase):
 
     def test_a_published_keeper_sibling_h2_is_an_error(self):
         self.assertIn(
-            f"ERROR\t{LEGACY}:15\tKeeper-facing H2 '## Keeper Checklist' "
+            f"ERROR\t{LEGACY}:15\tKeeper-facing H2 '## Prep Checklist' "
             f"publishes — re-nest it under ## GM Notes", self.rows)
         self.assertIn(
             f"ERROR\t{LEGACY}:25\tKeeper-facing H2 '## World State' "
@@ -4255,7 +4255,7 @@ class WrapupCommandTests(unittest.TestCase):
         (vault / rel).write_text(
             "---\ntype: session_wrap\n---\n\n## Narrative Recap\n\n"
             "The template looks like this:\n\n```markdown\n"
-            "## Keeper Checklist\n\n- [ ] a task\n```\n\nAnd that is all.\n",
+            "## Prep Checklist\n\n- [ ] a task\n```\n\nAnd that is all.\n",
             encoding="utf-8")
         before = read(vault, rel).split("\n---\n", 1)[1]
         rows = vc.check_wrapup(vault, rel, True)
@@ -4268,12 +4268,12 @@ class WrapupCommandTests(unittest.TestCase):
         vault = make_vault(self)
         (vault / "Chapter_01_Session_01_Wrap_Up.md").write_text(
             "---\ntype: session_wrap\npublish: false\n---\n\n"
-            "## Narrative Recap\n\nIt happened.\n\n## Keeper Checklist\n\n"
+            "## Narrative Recap\n\nIt happened.\n\n## Prep Checklist\n\n"
             "- [ ] a task\n", encoding="utf-8")
         rows = vc.check_wrapup(vault, None, False)
         self.assertFalse([r for r in rows if r.startswith("ERROR\t")], rows)
         self.assertTrue(rows_for(rows, "Keeper-facing H2 "
-                                       "'## Keeper Checklist'"), rows)
+                                       "'## Prep Checklist'"), rows)
 
     # ---- filename findings -----------------------------------------
 
@@ -4387,7 +4387,7 @@ class WrapupCommandTests(unittest.TestCase):
         vault = copy_fixture(self, "wrapup")
         rel = "Chapter_09_Session_09_Wrap_Up.md"
         body = ("---\ntype: session-wrapup\n---\n\n## Recap\n\nIt happened."
-                "\n\n## Keeper Checklist\n\n- [ ] a task\n")
+                "\n\n## Prep Checklist\n\n- [ ] a task\n")
         with (vault / rel).open("w", encoding="utf-8", newline="") as f:
             f.write(body.replace("\n", "\r\n"))
         vc.check_wrapup(vault, rel, True)
@@ -4448,7 +4448,7 @@ class WrapupCommandTests(unittest.TestCase):
     def test_a_fence_crossing_a_section_boundary_stops_the_renest(self):
         vault, rel = self.wrap_file(
             "\n## Narrative Recap\n\nIt happened.\n\n<!-- gm-only -->\n\n"
-            "Keeper aside inside the recap.\n\n## Keeper Checklist\n\n"
+            "Keeper aside inside the recap.\n\n## Prep Checklist\n\n"
             "- [ ] a task\n\n<!-- /gm-only -->\n")
         before = read(vault, rel)
         rows = vc.check_wrapup(vault, rel, True)
@@ -4461,12 +4461,12 @@ class WrapupCommandTests(unittest.TestCase):
     def test_the_crossing_error_still_lets_frontmatter_fixes_through(self):
         vault, rel = self.wrap_file(
             "\n## Narrative Recap\n\nIt happened.\n\n<!-- gm-only -->\n\n"
-            "Aside.\n\n## Keeper Checklist\n\n- [ ] a task\n\n"
+            "Aside.\n\n## Prep Checklist\n\n- [ ] a task\n\n"
             "<!-- /gm-only -->\n", fm="---\ntype: session-wrap-up\n---\n")
         rows = vc.check_wrapup(vault, rel, True)
         text = read(vault, rel)
         self.assertIn("type: session_wrap", text)
-        self.assertIn("\n## Keeper Checklist\n", text)
+        self.assertIn("\n## Prep Checklist\n", text)
         self.assertFalse(rows_for(rows, "re-nested"), rows)
 
     # ---- an unbalanced fence stops the body repair -------------------
@@ -4494,7 +4494,7 @@ class WrapupCommandTests(unittest.TestCase):
     def test_an_unclosed_opener_before_a_keeper_h2_leaves_the_body_alone(self):
         vault, rel = self.wrap_file(
             "\nIntro line.\n\n<!-- gm-only -->\n\n## Narrative Recap\n\n"
-            "It happened.\n\n## Keeper Checklist\n\n- [ ] a task\n")
+            "It happened.\n\n## Prep Checklist\n\n- [ ] a task\n")
         before = read(vault, rel)
         rows = vc.check_wrapup(vault, rel, True)
         self.assertEqual(read(vault, rel), before)
@@ -4505,7 +4505,7 @@ class WrapupCommandTests(unittest.TestCase):
     def test_an_orphan_closer_leaves_the_body_alone(self):
         vault, rel = self.wrap_file(
             "\n## Narrative Recap\n\nIt happened.\n\n<!-- /gm-only -->\n\n"
-            "## Keeper Checklist\n\n- [ ] a task\n")
+            "## Prep Checklist\n\n- [ ] a task\n")
         before = read(vault, rel)
         rows = vc.check_wrapup(vault, rel, True)
         self.assertEqual(read(vault, rel), before)
@@ -4526,7 +4526,7 @@ class WrapupCommandTests(unittest.TestCase):
     def test_an_unbalanced_spoiler_fence_names_itself(self):
         vault, rel = self.wrap_file(
             "\n## Narrative Recap\n\nIt happened.\n\n<!-- spoiler -->\n\n"
-            "## Keeper Checklist\n\n- [ ] a task\n")
+            "## Prep Checklist\n\n- [ ] a task\n")
         rows = vc.check_wrapup(vault, rel, True)
         self.assertTrue(rows_for(rows, "spoiler fence is unbalanced"), rows)
 
@@ -4534,7 +4534,7 @@ class WrapupCommandTests(unittest.TestCase):
 
     def test_the_renest_row_counts_what_actually_moved(self):
         vault, rel = self.wrap_file(
-            "\n## Session Recap\n\nIt happened.\n\n## Keeper Checklist\n\n"
+            "\n## Session Recap\n\nIt happened.\n\n## Prep Checklist\n\n"
             "- [ ] a task\n\n## World State\n\nVienna.\n")
         rows = vc.check_wrapup(vault, rel, True)
         self.assertTrue(rows_for(
@@ -4544,7 +4544,7 @@ class WrapupCommandTests(unittest.TestCase):
             rows, "renamed heading 'Session Recap' to 'Narrative Recap'"),
             rows)
         text = read(vault, rel)
-        self.assertIn("### Keeper Checklist", text)
+        self.assertIn("### Prep Checklist", text)
         self.assertIn("### World State", text)
 
     def test_one_moved_section_is_reported_in_the_singular(self):
@@ -4640,7 +4640,7 @@ class WrapupCommandTests(unittest.TestCase):
     def test_a_heading_inside_a_non_markdown_fence_is_not_reported(self):
         vault, rel = self.wrap_file(
             "\n## Narrative Recap\n\nIt happened.\n\n```python\n"
-            "## Keeper Checklist\nprint(1)\n```\n")
+            "## Prep Checklist\nprint(1)\n```\n")
         self.assertFalse(rows_for(vc.check_wrapup(vault, rel, False),
                                   "is inside a code fence"))
 
@@ -4649,10 +4649,10 @@ class WrapupCommandTests(unittest.TestCase):
         # fences written back to back look like one run of code lines.
         vault, rel = self.wrap_file(
             "\n## Narrative Recap\n\nIt happened.\n\n```python\n"
-            "print(1)\n```\n```markdown\n## Keeper Checklist\n```\n")
+            "print(1)\n```\n```markdown\n## Prep Checklist\n```\n")
         self.assertTrue(rows_for(
             vc.check_wrapup(vault, rel, False),
-            "Keeper-facing H2 '## Keeper Checklist' is inside a code fence "
+            "Keeper-facing H2 '## Prep Checklist' is inside a code fence "
             "— quoted, not re-nested"))
 
     # ---- CLI ---------------------------------------------------------
@@ -5612,11 +5612,11 @@ class GmLeakReviewFollowupTests(unittest.TestCase):
 class GmLeakCodeRabbitTests(unittest.TestCase):
     """CodeRabbit on #263."""
 
-    def test_keeper_checklist_gets_the_renest_advice(self):
+    def test_prep_checklist_gets_the_renest_advice(self):
         vault = make_vault(self, '---\ntype: meta\npublish:\n  exclude_sections: ["GM Notes"]\n---\n')
-        (vault / "Bob.md").write_text("---\ntype: npc\n---\n\n# Bob\n\n## Keeper Checklist\n\n- x\n",
+        (vault / "Bob.md").write_text("---\ntype: npc\n---\n\n# Bob\n\n## Prep Checklist\n\n- x\n",
                                       encoding="utf-8")
-        row = next(r for r in vc.check_gm_leak(vault, None) if "Keeper Checklist" in r)
+        row = next(r for r in vc.check_gm_leak(vault, None) if "Prep Checklist" in r)
         self.assertIn("--renest-excludes", row)
 
     def test_an_apostrophe_in_a_plain_site_dir_is_not_a_quote(self):
@@ -5757,13 +5757,13 @@ class UnderGmNotesOrNotTests(unittest.TestCase):
         self.assertEqual(vc.renest_wrapup(fenced), fenced)
 
     def test_a_template_keeper_heading_at_h2_is_still_a_leak(self):
-        text = (NEW_READING_HEAD + "## Keeper Checklist\n\n- [ ] x\n\n"
+        text = (NEW_READING_HEAD + "## Prep Checklist\n\n- [ ] x\n\n"
                 + NEW_READING_GM)
         findings = vc.wrapup_structure_findings(NEW_READING_REL, text, [])
         self.assertTrue(any(f.level == "ERROR" for f in findings))
         fixed = vc.renest_wrapup(text)
-        self.assertIn("### Keeper Checklist", fixed)
-        self.assertNotIn("## Keeper Checklist\n", fixed.replace("###", ""))
+        self.assertIn("### Prep Checklist", fixed)
+        self.assertNotIn("## Prep Checklist\n", fixed.replace("###", ""))
 
     def test_a_decorated_template_heading_is_still_keeper(self):
         text = (NEW_READING_HEAD + "## **World State** — after the duel\n\n"
@@ -5805,7 +5805,7 @@ class UnderGmNotesOrNotTests(unittest.TestCase):
 
     def test_author_sections_keep_their_order_when_a_keeper_h2_moves(self):
         text = (NEW_READING_HEAD + "## Letters Home\n\nDear all.\n\n"
-                "## Keeper Checklist\n\n- [ ] x\n\n"
+                "## Prep Checklist\n\n- [ ] x\n\n"
                 "## Tim's Toast\n\nCheers.\n\n" + NEW_READING_GM)
         fixed = vc.renest_wrapup(text)
         gm = fixed.index("<!-- gm-only -->")
@@ -5813,10 +5813,10 @@ class UnderGmNotesOrNotTests(unittest.TestCase):
                                           "## Letters Home", "## Tim's Toast")]
         self.assertEqual(order, sorted(order))
         self.assertLess(order[-1], gm)
-        self.assertGreater(fixed.index("### Keeper Checklist"), gm)
+        self.assertGreater(fixed.index("### Prep Checklist"), gm)
 
     def test_the_no_recap_row_names_what_the_re_nest_moves(self):
-        text = ("---\ntype: session_wrap\n---\n\n## Keeper Checklist\n\n"
+        text = ("---\ntype: session_wrap\n---\n\n## Prep Checklist\n\n"
                 "- x\n")
         row = [f.message for f in vc.wrapup_structure_findings(
             NEW_READING_REL, text, [])

@@ -333,11 +333,22 @@ def look_distance(a: bytes, b: bytes) -> tuple[float, float, float, float, float
     return abs(ra - rb) / max(ra, rb), sum(diffs) / len(diffs), worst, colour, fine
 
 
+def _animated(data: bytes) -> bool:
+    """Whether `data` is an animation (more than one frame). Raises when Pillow cannot read it."""
+    from io import BytesIO
+    from PIL import Image
+    with Image.open(BytesIO(data)) as im:
+        return bool(getattr(im, "is_animated", False)) or getattr(im, "n_frames", 1) > 1
+
+
 def same_picture(a: bytes, b: bytes) -> bool | None:
     """True when two different files show the same picture (#1020): only a re-save
-    passes. None when that could not be judged: Pillow is not installed
+    passes. An animation is never the same picture as a different file: the look is
+    the first frame's alone, and the other frames may differ. None when that could not be judged: Pillow is not installed
     (`pip install "mobrpg-cli[images]"`) or a file is not a readable picture."""
     try:
+        if _animated(a) or _animated(b):
+            return False
         ratio, mean, worst, colour, fine = look_distance(a, b)
     except Exception:  # noqa: BLE001 - ImportError, or a different error per broken format
         return None

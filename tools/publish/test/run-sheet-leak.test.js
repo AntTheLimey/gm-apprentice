@@ -240,6 +240,17 @@ const ORDER_KEYS = ['paused', 'round', 'rows', 'title'].sort();
 const FOE_ROW = ['current', 'hidden', 'ini', 'lair', 'name', 'next', 'out', 'pic', 'statuses', 'wound'].sort();
 const PC_ROW = ['cols', 'current', 'flags', 'hp', 'ini', 'lair', 'name', 'next', 'out', 'pic', 'statuses', 'tags'].sort();
 const COL_KEYS = ['bar', 'label', 'max', 'now', 'places', 'was'];
+
+// A view with the figures the players are meant to see taken out: a PC's or a seen ally's row (one with `cols`) shows its
+// initiative and vitals by design. A foe's short number (HP 21) is looked for in what is left, so an ally's rolled
+// initiative of 21, or a PC's 21 HP, is not taken for the foe's; a foe's own row carries no figure at all (checkShape).
+function withoutOwnFigures(view) {
+  const v = JSON.parse(JSON.stringify(view));
+  for (const p of v.panels || []) for (const r of (p.order && p.order.rows) || []) {
+    if (r && 'cols' in r) { delete r.cols; delete r.ini; delete r.hp; }
+  }
+  return v;
+}
 const PIC = /^\/players\/pic\/[0-9a-f]{20}$/;
 const keys = (o) => Object.keys(o).sort();
 
@@ -442,7 +453,7 @@ describe('the players\' screen leak test', () => {
         }
         const v = await req(port, 'GET', '/api/players/view');
         assert.equal(v.status, 200, `${where}: the view`);
-        got.push({ where: `${where} view`, text: v.text, headers: v.headers, kind: 'view' });
+        got.push({ where: `${where} view`, text: v.text, shortText: JSON.stringify(withoutOwnFigures(v.json)), headers: v.headers, kind: 'view' });
         const view = v.json;
         checkShape(view, where);
         const { state } = await t.state();
@@ -459,7 +470,7 @@ describe('the players\' screen leak test', () => {
           assert.ok(['hello', 'view'].includes(e.event), `${where}: the players' stream sent "${e.event}"`);
           if (e.event === 'hello') assert.equal(e.text, '{}', `${where}: hello is {}`);
           else checkShape(JSON.parse(e.text), `${where} (stream)`);
-          got.push({ where: `${where} event ${e.event}`, text: e.text || '', kind: 'view' });
+          got.push({ where: `${where} event ${e.event}`, text: e.text || '', shortText: e.event === 'view' ? JSON.stringify(withoutOwnFigures(JSON.parse(e.text))) : e.text || '', kind: 'view' });
         }
         // the raw stream: only event/data pairs and pings, nothing else on the wire
         for (const s of [players, ...oldStreams]) {
@@ -474,7 +485,7 @@ describe('the players\' screen leak test', () => {
         vm.runInNewContext(got.find((x) => x.where.endsWith('/players/render.js')).text, sandbox);
         const render = sandbox.self.RunSheetPlayersRender.renderPlayers;
         for (const e of [view, ...fresh.filter((x) => x.event === 'view').map((x) => JSON.parse(x.text))]) {
-          got.push({ where: `${where} markup`, text: render(e), kind: 'view' });
+          got.push({ where: `${where} markup`, text: render(e), shortText: render(withoutOwnFigures(e)), kind: 'view' });
         }
 
         // every picture: one the step allows, byte for byte
@@ -505,7 +516,7 @@ describe('the players\' screen leak test', () => {
           for (const g of got) {
             // a short number is matched in the body only: a header's Date or Content-Length holds numbers of its own
             // (`14:21:05` failed the step whenever the clock said 21)
-            const texts = [g.text, ...(x.short ? [] : Object.values(g.headers || {}).flat().map(String))];
+            const texts = [x.short && 'shortText' in g ? g.shortText : g.text, ...(x.short ? [] : Object.values(g.headers || {}).flat().map(String))];
             if (x.short && g.kind !== 'view') continue;
             for (const text of texts) assert.ok(!x.hit(text.replace(/\/players\/pic\/[0-9a-f]{20}/g, '/players/pic/ID')), `${g.where}: "${x.text}" (${x.why}) reached the players`);
           }
@@ -1323,18 +1334,18 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
       const fresh = players.events.slice(streamSeen);
       streamSeen = players.events.length;
       const views = [view];
-      got.push({ where: `${where} view`, text: v.text, headers: v.headers, kind: 'view' });
+      got.push({ where: `${where} view`, text: v.text, shortText: JSON.stringify(withoutOwnFigures(view)), headers: v.headers, kind: 'view' });
       for (const e of fresh) {
         assert.ok(['hello', 'view'].includes(e.event), `${where}: the players' stream sent "${e.event}"`);
         if (e.event === 'hello') { assert.equal(e.text, '{}'); continue; }
         const ev = JSON.parse(e.text);
         checkShape(ev, `${where} (stream)`);
         views.push(ev);
-        got.push({ where: `${where} event view`, text: e.text, kind: 'view' });
+        got.push({ where: `${where} event view`, text: e.text, shortText: JSON.stringify(withoutOwnFigures(ev)), kind: 'view' });
       }
-      for (const w of views) got.push({ where: `${where} markup`, text: render(w), kind: 'view' });
+      for (const w of views) got.push({ where: `${where} markup`, text: render(w), shortText: render(withoutOwnFigures(w)), kind: 'view' });
       for (const b of players.raw().split('\n\n').filter((x) => x.length)) assert.ok(/^: ping$/.test(b) || /^event: (hello|view)\ndata: .*$/.test(b), `${where}: a stream block`);
-      got.push({ where: `${where} raw stream`, text: players.raw(), kind: 'view' });
+      got.push({ where: `${where} raw stream`, text: players.raw(), shortText: '', kind: 'view' });   // its views are checked one by one above
       for (const g of got.filter((x) => x.headers)) {
         assert.ok(!('set-cookie' in g.headers), `${g.where}: Set-Cookie`);
         assert.ok(!Object.keys(g.headers).some((k) => k.startsWith('access-control-')), `${g.where}: a CORS header`);
@@ -1395,7 +1406,7 @@ describe('the players\' screen in a CoC and a GURPS fight (plan 6b Task 26)', ()
       for (const x of active.concat(armed)) {
         if (x.control && !x.hit(gmAll)) assert.fail(`${where}: positive control: "${x.text}" (${x.why}) is not in the GM's answers`);
         for (const g of got) {
-          const texts = [g.text, ...(x.short ? [] : Object.values(g.headers || {}).flat().map(String))];
+          const texts = [x.short && 'shortText' in g ? g.shortText : g.text, ...(x.short ? [] : Object.values(g.headers || {}).flat().map(String))];
           if (x.short && g.kind !== 'view') continue;
           for (const text of texts) assert.ok(!x.hit(text.replace(PICID, '/players/pic/ID')), `${where}: "${x.text}" (${x.why}) reached the players: ${g.where}`);
         }

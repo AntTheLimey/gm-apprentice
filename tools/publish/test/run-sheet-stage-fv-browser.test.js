@@ -453,7 +453,7 @@ describe('the right column\'s fight header wraps (fix wave FV, C5)', { skip: bro
 });
 
 describe('the fight\'s notice names everyone in it, and a long one never pushes the page (B1, P2; FV C9)', { skip: browserSkip() }, () => {
-  it('"Fight at The Road: Ada Moss, Ben Hart in."; forty names wrap in the bar and the columns still fit the window', async () => {
+  it('"Fight at The Road: Ada Moss, Ben Hart, Lucan Grey in." (the companion standing there joins, #990); forty names wrap in the bar and the columns still fit the window', async () => {
     const run = await pointsRun();
     await withPage({ width: 1449, height: 762 }, async (page) => {
       await openStage(page, run);
@@ -466,7 +466,7 @@ describe('the fight\'s notice names everyone in it, and a long one never pushes 
       await page.waitFor('!!document.querySelector("#notices p")');
       const n = await page.evaluate(`(() => { const p = Array.from(document.querySelectorAll('#notices p')).find((x) => /^Fight at/.test(x.textContent));
         return { text: p.firstChild.textContent, who: !!p.querySelector('[data-nmore]') }; })()`);
-      assert.strictEqual(n.text.trim(), 'Fight at The Road: Ada Moss, Ben Hart in.');
+      assert.strictEqual(n.text.trim(), 'Fight at The Road: Ada Moss, Ben Hart, Lucan Grey in.');
       assert.strictEqual(n.who, false, 'no "who?": the names are in the notice');
       // a long list (sixteen names ran onto two lines and pushed the page): it wraps inside the bar, and the bar is measured
       // into the columns' height, so nothing goes past the window and nothing scrolls sideways

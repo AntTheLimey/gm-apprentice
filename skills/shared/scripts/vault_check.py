@@ -110,7 +110,7 @@ fields, or the first body H2 not being `## Stat Sheet`.
 
 `wrapup` checks conformance against `shared/templates/session-wrap.md`:
 frontmatter backfills, an ERROR on a sibling H2 outside the fence that
-is one of the template's GM Notes headings (`## World State`, `## Keeper
+is one of the template's GM Notes headings (`## World State`, `## Prep
 Checklist`, `## Skipped Prep`, ...), which would publish Keeper content,
 the single `<!-- gm-only -->` fence around `## GM
 Notes`, recap-heading and template-heading variants, and the
@@ -3278,7 +3278,7 @@ def _heading_leak(rel: str, state: LineState | BuildLine,
                    "published folders")
         return [f"ERROR\t{rel}:{state.lineno}\t{how} heading "
                 f"'{title}' defeats the exclude list and publishes — {fix}"]
-    # Before the keyword check: "Keeper Checklist" is a wrap-template heading
+    # Before the keyword check: "Prep Checklist" is a wrap-template heading
     # and must get the re-nest advice, not the generic keyword row.
     if title.casefold() in {t.casefold() for t in WRAP_TEMPLATE_SUBSECTIONS}:
         # A GM Notes subsection of the wrap-up template (World State, …)
@@ -4045,7 +4045,7 @@ WRAP_TEMPLATE_PATH = (Path(__file__).resolve().parent.parent
 # stop recognising them.
 WRAP_SUBSECTIONS_FALLBACK: tuple[str, ...] = (
     "Quick Bullets", "PC Carry-Forward", "What Carries Forward",
-    "World State", "Keeper Checklist",
+    "World State", "Prep Checklist",
     "Name Conflicts (export vs. vault canon)", "Cross-Entity Claims",
     "World Fact Findings", "Quality Notes", "Handoff to session-prep",
     "Reconciliation Context",
@@ -4924,7 +4924,7 @@ def _fence_infos(states: list[LineState]) -> dict[int, str]:
     """Line number -> the info string of the code fence it sits in.
 
     `scan_body` reports *that* a line is fenced, not what the fence
-    claimed to hold. The difference matters for one check: a `## Keeper
+    claimed to hold. The difference matters for one check: a `## Prep
     Checklist` inside a ```python block is a string literal, not a
     quoted template.
 

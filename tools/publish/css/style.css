@@ -2872,6 +2872,9 @@ body.landing-full-bleed > main.content > :not(.landing-hero) {
 }
 .lightbox-overlay.lightbox-is-map .lightbox-map { position: relative; display: flex; }
 .lightbox-overlay.lightbox-is-map .lightbox-map > img:not(.lightbox-layer) { max-width: 96vw; max-height: 96vh; }
+.lightbox-overlay.lightbox-is-map .lightbox-unsized > img:not(.lightbox-layer) { width: 96vw; height: 96vh; }
+/* The picture is drawn smaller than that box (object-fit: contain), so the layer is fitted the same way to lie over it. */
+.lightbox-overlay.lightbox-is-map .lightbox-unsized > .lightbox-layer { object-fit: contain; }
 .lightbox-overlay.lightbox-is-map img { user-select: none; -webkit-user-drag: none; cursor: inherit; }
 .lightbox-overlay .lightbox-layer {
   position: absolute;

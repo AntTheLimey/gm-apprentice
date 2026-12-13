@@ -9,6 +9,24 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.14.1] - 2026-12-12
+
+Publish tool 1.72.1.
+
+### Changed
+
+- The party's companions standing where a fight starts join it as allies, ticked in (#990).
+- The wrap-up's Keeper Checklist is now the Prep Checklist on every system; the update renames the heading in your old Wrap-Ups (`prep-checklist`) (#1008).
+
+### Fixed
+
+- A map that is an SVG with no width or height (only a `viewBox`) opens full screen at window size instead of an empty overlay, with the GM layer lined up over it (#1062).
+- A build with a GM site no longer warns that the GM site has no page for one of the player site's own pages (#1061).
+- Stat-fill keeps an AC you wrote on the stock-reference line (`SRD Guard (AC 19 with enchanted armour)`) instead of the stock AC.
+- mobRPG uploads an animated picture whose first frame matches one it already holds.
+- A flaky fight test waits for its target before a real click (#1059).
+- A D&D character page's Long rest and Undo are now tested by real clicks on a built page (#1007).
+
 ## [1.14.0] - 2026-12-11
 
 Publish tool 1.72.0.

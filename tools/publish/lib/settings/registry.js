@@ -357,7 +357,7 @@ const REGISTRY = [
   },
   {
     name: 'player_site.own_pages', type: 'list', of: 'addresses on the site', default: [], group: 'site',
-    does: "Pages of your own that an after_build step puts on the site, each by its address on the site (`map/index.html`). Each is shown under the site's menu bar, your page in a frame filling the window below it, with no change to your page: it moves to `<name>.own.html` beside the address. Add its menu entry with `player_site.menu_extra`",
+    does: "Pages of your own that an after_build step puts on the site, each by its address on the site (`map/index.html`). Each is shown under the site's menu bar, your page in a frame filling the window below it, with no change to your page: it moves to `<name>.own.html` beside the address. Add its menu entry with `player_site.menu_extra`. The GM site does not take these: its own are `gm_site.own_pages`, with the `gm_site.after_build` step that writes them",
     left_out: 'None',
   },
   {
@@ -950,8 +950,9 @@ const NOT_PER_SITE = new Set(['player_site.publish', 'player_site.folder', 'play
   'player_site.hide.drafts', 'player_site.hide.field_exceptions', 'player_site.hide.declined', 'player_site.never_show',
   'player_site.features.live_stats', 'player_site.features.inbox', 'player_site.story.moments',
   'player_site.story.pictures', 'player_site.story.scene_pictures', 'player_site.credit']);
-// A twin that does not inherit when unset: the player site's build steps never run for the GM site.
-const GM_OWN_DEFAULT = { 'player_site.before_build': [], 'player_site.after_build': [] };
+// A twin that does not inherit when unset: the player site's build steps never run for the GM site, so the pages they
+// write (own_pages) are not there either.
+const GM_OWN_DEFAULT = { 'player_site.before_build': [], 'player_site.after_build': [], 'player_site.own_pages': [] };
 // What a twin does not copy: it has no old names, no default of its own (unset, it takes the player site's value), and
 // is never a hiding setting of its own; `stepsFrom` stays with the player site so the package.json steps move once.
 const TWIN_DROPS = ['was', 'legacyKind', 'legacyMerge', 'siteFallback', 'onWhenSet', 'default', 'left_out', 'guards', 'stopOnFault', 'check', 'stepsFrom'];

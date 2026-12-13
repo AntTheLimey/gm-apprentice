@@ -126,6 +126,10 @@ The page moves to `map/index.own.html`, which still works opened on its
 own. Links in it that leave it open in the whole window. An address the
 steps leave empty is a build warning.
 
+The GM site does not take these from the player site, nor a menu entry
+linking to one: to frame the page there too, set `gm_site.after_build`
+and `gm_site.own_pages` together.
+
 ### Landing banner
 
 ```bash

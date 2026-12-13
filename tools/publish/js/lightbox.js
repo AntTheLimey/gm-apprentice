@@ -21,17 +21,32 @@
   }
   function resetView() { view = { s: 1, x: 0, y: 0 }; mapBox.style.transform = ''; }
 
+  // A picture with no size of its own (an SVG with only a viewBox) would collapse to nothing in the flex box: it is given
+  // the window to fit into instead.
+  // Judged by the box it is given with the class off, since a browser may invent a natural size for it. Run when the
+  // picture loads, and at once when it is already loaded (a cached one fires no load event we can count on).
+  function judgeSize() {
+    mapBox.classList.remove('lightbox-unsized');
+    if (!img.getAttribute('src') || !overlay.classList.contains('open') || !img.complete) return;
+    var r = img.getBoundingClientRect();
+    if (!r.width || !r.height) mapBox.classList.add('lightbox-unsized');
+  }
+  img.addEventListener('load', judgeSize);
+
   function open(src, alt) {
+    mapBox.classList.remove('lightbox-unsized');
     img.src = src;
     img.alt = alt || '';
     overlay.classList.add('open');
     document.body.style.overflow = 'hidden';
+    judgeSize();
   }
 
   function close() {
     overlay.classList.remove('open', 'lightbox-is-map', 'lightbox-is-page');
     document.body.style.overflow = '';
     img.src = '';
+    mapBox.classList.remove('lightbox-unsized');
     layer.hidden = true;
     layer.removeAttribute('src');
     img.style.visibility = '';
@@ -72,6 +87,7 @@
     var src = card.getAttribute('data-map-src');
     var title = (card.querySelector('figcaption') || {}).textContent || '';
     resetView();
+    mapBox.classList.remove('lightbox-unsized');
     if (card.getAttribute('data-map-interactive') === 'true') {
       // An interactive map is a page of its own: scripts may run in it (three.js from a CDN), but it is an opaque
       // origin, so it can reach nothing of the site's (storage, cookies, the parent page).
@@ -94,6 +110,7 @@
     }
     overlay.classList.add('open');
     document.body.style.overflow = 'hidden';
+    judgeSize();
     closeBtn.focus();
   }
 
@@ -135,10 +152,23 @@
   overlay.addEventListener('pointerup', endPan);
   overlay.addEventListener('pointercancel', endPan);
 
+  // An unsized map's img box is the window, with the picture fitted inside it: a click in the empty part of the box is a
+  // click on the backdrop.
+  function outsideDrawn(e) {
+    if (!mapBox.classList.contains('lightbox-unsized') || (e.target !== img && e.target !== layer)) return false;
+    if (!img.naturalWidth || !img.naturalHeight) return false;
+    var r = img.getBoundingClientRect();
+    var a = img.naturalWidth / img.naturalHeight;
+    var w = Math.min(r.width, r.height * a);
+    var h = w / a;
+    var x = r.left + (r.width - w) / 2;
+    var y = r.top + (r.height - h) / 2;
+    return e.clientX < x || e.clientX > x + w || e.clientY < y || e.clientY > y + h;
+  }
   closeBtn.addEventListener('click', close);
   overlay.addEventListener('click', function(e) {
     if (justPanned) { justPanned = false; return; }
-    if (e.target === overlay) close();
+    if (e.target === overlay || outsideDrawn(e)) close();
   });
   document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape' && overlay.classList.contains('open')) close();

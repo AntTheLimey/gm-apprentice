@@ -190,7 +190,7 @@ Where a table says "A switch", see "On and off" above.
 | `player_site.keep`<br>was `preserveDirs` | Folders inside the output folder that a rebuild must leave alone, each a plain folder name (no slashes). A setting that breaks this stops the build | A list of folder names | None: a rebuild empties the output folder |
 | `player_site.before_build` | Commands the publish tool runs, in order, in the site folder, before it builds. A command that fails stops the build and nothing is published | A list of commands | None |
 | `player_site.after_build` | Commands the publish tool runs, in order, in the site folder, after every page is written (image tidying, extra pages). A command that fails stops the build and nothing is published | A list of commands | None |
-| `player_site.own_pages` | Pages of your own that an after_build step puts on the site, each by its address on the site (`map/index.html`). Each is shown under the site's menu bar, your page in a frame filling the window below it, with no change to your page: it moves to `<name>.own.html` beside the address. Add its menu entry with `player_site.menu_extra` | A list of addresses on the site | None |
+| `player_site.own_pages` | Pages of your own that an after_build step puts on the site, each by its address on the site (`map/index.html`). Each is shown under the site's menu bar, your page in a frame filling the window below it, with no change to your page: it moves to `<name>.own.html` beside the address. Add its menu entry with `player_site.menu_extra`. The GM site does not take these: its own are `gm_site.own_pages`, with the `gm_site.after_build` step that writes them | A list of addresses on the site | None |
 | `player_site.menu_extra` | Extra entries in the site's menu. `link` is the name of a page, a web address (`https://…`), or an address on the site (`tables/index.html`). `group` puts the entry under one of the menu's groups (`Story`, `Characters`, `World`, `Reference`) or makes a new one; with none it stands on its own after the groups. A link to a note that has no page is left out, with a warning | A list of entries, each with `label`, `link`, and optionally `group` | No extra entries |
 | `vault.system`<br>was `publish.system`, `system` | The game system, which decides how a character sheet is drawn. `coc-7e-regency` changes two things from `coc-7e`: the Regency skill list on every sheet, and the masthead label "Regency Cthulhu" for a PC with no era | `coc-7e` (Call of Cthulhu), `coc-7e-regency` (Regency Cthulhu), `gurps-4e` (GURPS), `dnd-5e-2024` (D&D 5e 2024), `pf2e` (Pathfinder), `fitd` (Forged in the Dark); the short names `coc`, `coc7e`, `cthulhu`, `regency-cthulhu`, `gurps`, `gurps4e`, `dnd`, `dnd-5e`, `dnd5e`, `5e`, `d&d`, `pathfinder`, `pathfinder-2e`, `pf2`, `pf2e-remaster`, `blades` and `bitd` work too | A plain character page with no system's sheet |
 | `vault.setting_year`<br>was `setting_year` | An in-game year, shown on the landing page when the campaign overview gives no current date, and on a Call of Cthulhu sheet beside its era. | A year | Nothing shown |
@@ -635,7 +635,10 @@ Every other player site setting can be written under `gm_site` with the
 same name, for the GM site only. Left out, the GM site uses the player
 site's value, except the build steps: the player site's steps never run
 for the GM site, so list its own under `gm_site.before_build` and
-`gm_site.after_build` (see [Build steps](#build-steps)). A GM-site build
+`gm_site.after_build` (see [Build steps](#build-steps)), and the pages
+those steps write under `gm_site.own_pages`. A menu entry the GM site
+inherits that links to one of the player site's own pages is left out
+of the GM site's menu, which has no such page. A GM-site build
 step must write only to the folder named in `GM_APPRENTICE_OUTPUT`; a step that
 ignores it acts on the player site's folder. These cannot:
 they belong to the player site alone (its switch, its folders, its web

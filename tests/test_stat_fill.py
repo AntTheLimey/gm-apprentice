@@ -127,6 +127,25 @@ class StockNoActionsTests(FillCase):
         self.assertTrue(again[0].startswith("UNCHANGED"), again)
         self.assertEqual(self.read(v, "Wyrm.md"), text)
 
+    def test_a_tuned_ac_on_the_stock_line_itself_is_kept(self):
+        import re
+        v = self.vault({"Guard.md": npc(
+            "SRD Guard (AC 19 with enchanted armour; HP 11).",
+            type_="creature")})
+        _code, rows = self.run_cli(v, "Guard.md", "--write")
+        self.assertTrue(rows[0].startswith("FILLED"), rows)
+        stats = self.read(v, "Guard.md").split("### Stats")[1]
+        self.assertEqual(
+            re.search(r"\b(?:AC|Armor Class)[ \t*:]*(\d+)", stats).group(1), "19")
+
+    def test_a_stock_line_with_no_ac_gives_the_srd_ac(self):
+        import re
+        v = self.vault({"Guard.md": npc("SRD Guard.", type_="creature")})
+        self.run_cli(v, "Guard.md", "--write")
+        stats = self.read(v, "Guard.md").split("### Stats")[1]
+        self.assertEqual(
+            re.search(r"\b(?:AC|Armor Class)[ \t*:]*(\d+)", stats).group(1), "16")
+
     def test_a_gm_hp_written_before_the_stock_line_still_wins(self):
         import re
         tuned = ("HP 183 after the lair's boost.\n\n"

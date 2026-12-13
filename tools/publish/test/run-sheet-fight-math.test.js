@@ -2021,3 +2021,91 @@ test('isDown: GURPS keeps a row up at 0 HP until Unconscious or Out; CoC and D&D
   }
   assert.equal(M.isDown(null, g), false);
 });
+
+// #990: the party's companions standing at the fight's group join it as ally rows, ticked in and seen.
+const dog = 'Creatures/Dog.md';
+const withDog = { ...model, companions: [{ note: dog, name: 'Ash Hound' }], cast: model.cast.concat({ note: dog, name: 'Ash Hound', type: 'creature', foe: null }) };
+const at = (b, spot = null) => ({ beat: b, spot });
+const stand = (comp) => ({ ...here, positions: { ...here.positions, ...(comp ? { [dog]: { ...comp, companion: true } } : {}) } });
+
+test('a companion standing with the PCs joins the fight ticked in, seen, as an ally, after the PCs and before the foes', () => {
+  const r = M.rowsForFight({ model: withDog, derived: derivedOf(), state: stand(at('b1')), beatKey: 'b1', idBase: 'a1' });
+  const rows = r.rows.filter((x) => x.note === dog);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].kind, 'ally');
+  assert.equal(rows[0].in, true);
+  assert.equal(rows[0].seen, true);
+  assert.equal(rows[0].name, 'Ash Hound');
+  const idx = (n) => r.rows.findIndex((x) => x.note === n);
+  assert.ok(idx('Characters/Nim.md') < idx(dog) && idx(dog) < idx('Creatures/Wyrm.md'), 'PCs, then companions, then foes');
+  assert.equal(new Set(r.rows.map((x) => x.id)).size, r.rows.length);
+});
+
+test('a companion placed elsewhere, or not placed, is not in the fight', () => {
+  for (const s of [stand(at('b2', 'b2.spot.a')), stand({ off: true }), stand(null)]) {
+    const r = M.rowsForFight({ model: withDog, derived: derivedOf(), state: s, beatKey: 'b1', idBase: 'a1' });
+    assert.ok(!r.rows.some((x) => x.note === dog));
+  }
+});
+
+test('a companion the beat already lists as a foe is one row, the beat\'s', () => {
+  const listed = { key: 'b1.foe.dog', note: dog, name: 'Ash Hound', ally: true, ac: 11, hp: 13, init: 2 };
+  const beat = { ...gate, foes: [listed] };
+  const r = M.rowsForFight({ model: withDog, derived: derivedOf({ beats: [beat, hub] }), state: stand(at('b1')), beatKey: 'b1', idBase: 'a1' });
+  const rows = r.rows.filter((x) => x.note === dog);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].foeKey, 'b1.foe.dog');
+});
+
+test('a place fight takes the companion standing at the place', () => {
+  const s = { ...here, positions: { ...here.positions, [dog]: { beat: 'b2', spot: 'b2.spot.a', companion: true } } };
+  const r = M.rowsForFight({ model: withDog, derived: derivedOf(), state: s, beatKey: 'b2', at: 'b2.spot.a', idBase: 'a1' });
+  const row = r.rows.find((x) => x.note === dog);
+  assert.ok(row && row.in && row.kind === 'ally');
+  const away = M.rowsForFight({ model: withDog, derived: derivedOf(), state: s, beatKey: 'b2', at: 'b2.spot.b', idBase: 'a1' });
+  assert.ok(!away.rows.some((x) => x.note === dog));
+});
+
+test('Add of a group brings its standing companion; a row already there is ticked in, never doubled', () => {
+  const s = stand(at('b2', 'b2.spot.a'));
+  const fight = { rows: [], groups: ['b1'], thresholds: [] };
+  const j = M.joinRows({ model: withDog, derived: derivedOf(), state: s, fight, add: { group: 'b2.spot.a' }, idBase: 'j' });
+  const made = j.rows.filter((x) => x.note === dog);
+  assert.equal(made.length, 1);
+  assert.ok(made[0].in && made[0].kind === 'ally' && made[0].seen);
+  const benched = { ...made[0], id: 'old', in: false };
+  const again = M.joinRows({ model: withDog, derived: derivedOf(), state: s, fight: { ...fight, rows: [benched] }, add: { group: 'b2.spot.a' }, idBase: 'k' });
+  assert.ok(!again.rows.some((x) => x.note === dog));
+  assert.ok(again.tick.includes('old'));
+  const elsewhere = M.joinRows({ model: withDog, derived: derivedOf(), state: stand(at('b1')), fight, add: { group: 'b2.spot.a' }, idBase: 'j' });
+  assert.ok(!elsewhere.rows.some((x) => x.note === dog));
+});
+
+// #990 review (CodeRabbit): a contingency listing a creature companion already in the fight under another key makes no
+// second row; a statless NPC companion standing at a place that lists it among its people joins ticked in, seen, ally.
+test('a contingency listing the companion under its own key adds no second row of a creature companion in the fight', () => {
+  const s = stand(at('b1'));
+  const started = M.rowsForFight({ model: withDog, derived: derivedOf(), state: s, beatKey: 'b1', idBase: 'a1' });
+  assert.equal(started.rows.filter((x) => x.note === dog).length, 1);
+  const cont = { key: 'b3', title: 'Contingency', spots: [], contingency: true, foes: [{ key: 'b3.foe.dog', note: dog, name: 'Ash Hound', ally: false, ac: 11, hp: 13, init: 2 }, { ...imp, key: 'b3.foe.imp' }] };
+  const fight = { rows: started.rows, groups: ['b1'], thresholds: [] };
+  const j = M.joinRows({ model: withDog, derived: derivedOf({ beats: [gate, hub, cont] }), state: s, fight, add: { beat: 'b3' }, idBase: 'j' });
+  assert.equal(j.rows.filter((x) => x.note === dog).length, 0);
+  assert.equal(j.rows.filter((x) => x.note === 'Creatures/Imp.md').length, 1, 'a non-companion foe still joins');
+});
+
+test('a statless NPC companion standing at a place that lists it among its people joins ticked in, seen, as an ally', () => {
+  const npcDog = 'NPCs/Hand.md';
+  const mdl = { ...model, companions: [{ note: npcDog, name: 'Old Hand' }], cast: model.cast.concat({ note: npcDog, name: 'Old Hand', type: 'npc', foe: null }) };
+  const yard = { key: 'b9', title: 'The Yard', spots: [], foes: [], placeBeat: true, who: [{ note: npcDog }] };
+  const s = { ...here, positions: { ...here.positions, [npcDog]: { beat: 'b9', spot: null, companion: true } } };
+  const d = derivedOf({ beats: [gate, hub, yard] });
+  const j = M.joinRows({ model: mdl, derived: d, state: s, fight: { rows: [], groups: ['b1'], thresholds: [] }, add: { group: 'b9' }, idBase: 'j' });
+  const r = j.rows.find((x) => x.note === npcDog);
+  assert.ok(r, 'a row');
+  assert.equal(j.rows.filter((x) => x.note === npcDog).length, 1);
+  assert.ok(r.in && r.seen && r.kind === 'ally', JSON.stringify([r.in, r.seen, r.kind]));
+  const f = M.rowsForFight({ model: mdl, derived: d, state: s, beatKey: 'b9', idBase: 'a' });
+  const r2 = f.rows.find((x) => x.note === npcDog);
+  assert.ok(r2 && r2.in && r2.seen && r2.kind === 'ally', 'a new fight there too');
+});

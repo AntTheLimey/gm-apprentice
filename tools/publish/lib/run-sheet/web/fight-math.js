@@ -914,7 +914,7 @@
         const c = castOf(ctx.model, w.note);
         if (!c || c.foe) continue;
         have.add(w.note);
-        rows.push({ foe: { key: `${beat.key}.foe.${w.note}`, note: c.note, name: c.name, ally: Boolean(c.ally), allyFrom: c.allyFrom || null, allyBy: c.allyBy }, on: c.type === 'creature' });
+        rows.push({ foe: { key: `${beat.key}.foe.${w.note}`, note: c.note, name: c.name, ally: Boolean(c.ally), allyFrom: c.allyFrom || null, allyBy: c.allyBy }, on: c.type === 'creature', synth: true });
       }
     }
     for (const b of (ctx.state.brought && ctx.state.brought[beat.key]) || []) {
@@ -937,6 +937,35 @@
       const copy = (seen.get(key) || 0) + 1;
       seen.set(key, copy);
       return copy;
+    });
+  }
+
+  // The party's companions standing where `stands` says (#990): each an ally row, ticked in and seen as an ally from the
+  // GM's own words starts, unless the GM set its side otherwise tonight. A companion is a note of the cast (its own stats
+  // when it has a foe line, else a bare ally); one whose note is in `skip` already has a row and is left out.
+  function companionRows(ctx, stands, skip) {
+    const out = [];
+    for (const comp of ctx.model.companions || []) {
+      if (!comp || !comp.note || skip.has(comp.note) || !stands(comp.note)) continue;
+      skip.add(comp.note);
+      const c = castOf(ctx.model, comp.note);
+      const base = (c && c.foe) || { key: `cast.${comp.note}`, note: comp.note, name: (c && c.name) || comp.name, ac: null, hp: null, init: null };
+      const foe = { ...base, ally: true };
+      delete foe.allyBy;
+      out.push(foeRowFrom(ctx, foe, { copy: 1, in: true }));
+    }
+    return out;
+  }
+
+  // A place's person the beat made a row for from its people list (`synth`) who is a party companion standing there is an ally
+  // ticked in and seen, as `companionRows` makes it, not a benched person with no stats (#990).
+  function claimParty(ctx, foes, stands) {
+    const party = new Set((ctx.model.companions || []).map((c) => c && c.note));
+    return foes.map((x) => {
+      if (!x.synth || !x.foe.note || !party.has(x.foe.note) || !stands(x.foe.note)) return x;
+      const foe = { ...x.foe, ally: true };
+      delete foe.allyBy;
+      return { ...x, foe, on: true };
     });
   }
 
@@ -965,7 +994,17 @@
     const held = [...new Set(rows.filter((r) => r.in && placed(r.group)).map((r) => r.group))];
     const fightGroups = held.length ? held : placeFight ? [placeAt] : (groups && groups.length ? groups.slice() : [beatKey]);
     ctx.foeGroup = fightGroups[0];
-    const foes = beat ? beatFoes(ctx, beat) : [];
+    // the party's companions standing where the PCs are ticked (#990), unless the beat already lists them
+    const placeBeat = beat || (placeAt ? ctx.byKey.get(placeAt) : null);
+    const standsHere = (note) => {
+      const g = ctx.groupOf(note);
+      if (!placed(g)) return false;
+      if (placeAt) return g === placeAt || Boolean(placeBeat && placeBeat.key === placeAt && ctx.inBeat(note, placeBeat));
+      if (beat && ctx.inBeat(note, beat)) return true;
+      return Boolean(groups && groups.includes(g));
+    };
+    const foes = beat ? claimParty(ctx, beatFoes(ctx, beat), standsHere) : [];
+    rows.push(...companionRows(ctx, standsHere, new Set(foes.map((x) => x.foe.note).filter(Boolean))).map((r) => ({ ...r, id: id() })));
     const copies = numberCopies(foes, new Map());
     const foeRows = foes.map((x, i) => ({ ...foeRowFrom(ctx, x.foe, { copy: copies[i], in: x.on }), id: id() }));
     rows.push(...foeRows);
@@ -1085,7 +1124,9 @@
     // A group or a beat: its PCs and the beat's foes and allies.
     let beat = null;
     let pcsIn = [];
+    let compAt = () => false;
     if (add && add.group) {
+      compAt = (n) => ctx.groupOf(n) === add.group;
       beat = ctx.beats.find((b) => b.key === add.group || (b.spots || []).some((s) => s.key === add.group)) || null;
       pcsIn = (model.pcs || []).filter((p) => ctx.groupOf(p.note) === add.group);
       addGroup(add.group);
@@ -1093,6 +1134,7 @@
       beat = ctx.byKey.get(add.beat) || null;
       // `foesOnly` (the Stage's "+ the planned foes"): the beat's foes and allies alone, no PCs and no groups
       pcsIn = beat && !add.foesOnly ? (model.pcs || []).filter((p) => ctx.inBeat(p.note, beat)) : [];
+      compAt = (n) => Boolean(beat) && !add.foesOnly && ctx.inBeat(n, beat);
       if (!add.foesOnly) {
         const gs = [...new Set(pcsIn.map((p) => ctx.groupOf(p.note)))];
         (gs.length ? gs : [add.beat]).forEach(addGroup);
@@ -1116,7 +1158,8 @@
       // ask, stands for one the beat plans, so asking again or after a hand-made add never doubles it
       // a row already holding a planned key stands for that very foe; only the rows left over (made by hand) count by note
       const left = new Map();
-      const planned = beatFoes(ctx, beat);
+      const planned = claimParty(ctx, beatFoes(ctx, beat), compAt);
+      const party = new Set((model.companions || []).map((c) => c && c.note));
       const keyed = new Set(planned.filter((x) => have.some((r) => r.foeKey === x.foe.key)).map((x) => x.foe.key));
       if (add.foesOnly) for (const r of have) if (r.note && r.kind !== 'pc' && !keyed.has(r.foeKey)) left.set(r.note, (left.get(r.note) || 0) + 1);
       const foes = planned.filter((x) => !(add.foesOnly && keyed.has(x.foe.key))).filter((x) => add.foesOnly || !have.some((r) => r.foeKey === x.foe.key)).filter((x) => {
@@ -1124,7 +1167,8 @@
         if (n > 0) { left.set(x.foe.note, n - 1); return false; }
         return true;
       }).filter((x) => {
-        const mine = typeOf(ctx.model, x.foe) === 'npc' ? have.filter((r) => r.note === x.foe.note) : [];
+        // a party companion is one body whatever its type or key: its row in the fight is ticked in, never a second made
+        const mine = typeOf(ctx.model, x.foe) === 'npc' || party.has(x.foe.note) ? have.filter((r) => r.note === x.foe.note && r.kind !== 'pc') : [];
         if (!mine.length) return true;
         if (x.on) mine.filter((r) => !r.in).slice(0, 1).forEach(tickIn);
         return false;
@@ -1135,8 +1179,17 @@
       const notes = new Set(beatFoes(ctx, beat).map((x) => x.foe.note));
       const known = new Set((fight.thresholds || []).map((t) => t.key));
       out.thresholds = thresholdsOf(beat, have.concat(built).filter((r) => notes.has(r.note))).filter((t) => !known.has(t.key));
-      lairIfNew();
     }
+    // the companions standing there come in as the PCs do (#990): a row already in the fight is ticked in, a note the
+    // beat's foes just made a row for is left alone
+    const madeNotes = new Set(out.rows.map((r) => r.note).filter(Boolean));
+    for (const comp of model.companions || []) {
+      if (!comp || !comp.note || madeNotes.has(comp.note) || !compAt(comp.note)) continue;
+      const r = have.find((x) => x.note === comp.note && x.kind !== 'lair');
+      if (r) tickIn(r);
+    }
+    out.rows.push(...companionRows(ctx, (n) => compAt(n) && !have.some((x) => x.note === n), madeNotes).map((r) => ({ ...r, id: id() })));
+    if (beat) lairIfNew();
     return out;
   }
 

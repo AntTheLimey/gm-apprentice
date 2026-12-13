@@ -31,7 +31,7 @@ from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnread
                       hidden_sections,
                       parse_version, plugin_version,
                       read_held, read_stamp, settings,
-                      SettingsUnavailable, settings_unset, settings_written,
+                      SettingsUnavailable, settings_add, settings_unset, settings_written,
                       vault_files, vault_layout,
                       wrapup_filename)
 from maplib import (FILE_NAME_BAD_RE, GM_SUFFIX_RE, VaultNote, documents_folder,
@@ -1088,6 +1088,90 @@ def find_gurps_unspent_row(vault: Path) -> list[Item]:
                   for rel in found], apply)]
 
 
+PREP_CHECKLIST_RELEASE = "1.14.1"
+PREP_CHECKLIST_LISTS = ("player_site.hide.sections",)   # one list serves both sites
+# Every heading the old readers took for the checklist: its words first, with any emphasis around or between them
+# (session_context matched the heading's key, emphasis and spaces aside, by its start).
+_OLD_CHECKLIST_RE = re.compile(r"^(#{1,6}[ \t]+[*_`]*)keeper([*_` \t]+)checklist(.*)$",
+                               re.IGNORECASE)
+
+
+def _with_prep_checklist(text: str) -> str | None:
+    """`text` with each `Keeper Checklist` heading, at any level (the older
+    wrap-up shape has it at `##`), outside code fences, renamed `Prep
+    Checklist` at the same level; None when it has none. Only the heading
+    line changes: items, ticks and strikes under it, and the line endings,
+    stay as they are."""
+    lines = text.split("\n")
+    fence: str | None = None
+    changed = False
+    for i, ln in enumerate(lines):
+        fence, is_fence_line = fence_step(ln, fence)
+        if is_fence_line or fence is not None:
+            continue
+        m = _OLD_CHECKLIST_RE.match(ln)
+        if m:
+            lines[i] = f"{m.group(1)}Prep{m.group(2)}Checklist{m.group(3)}"
+            changed = True
+    return "\n".join(lines) if changed else None
+
+
+def find_prep_checklist(vault: Path) -> list[Item]:
+    """1.14.1 (#1008): a Wrap-Up's `### Keeper Checklist` heading is now
+    `### Prep Checklist` (Keeper is a Call of Cthulhu word, and the list is
+    the GM's forward tasks on every system). Wrap-Up notes only. A hidden
+    sections list of the vault's own that names the old heading gets the new
+    one too, first, so a checklist outside a hidden section stays hidden; if
+    that cannot be written, no heading is renamed."""
+    lists = []
+    for name in PREP_CHECKLIST_LISTS:
+        try:
+            value, origin = settings_written(vault, name)
+        except SettingsUnavailable as e:
+            return [Item("prep-checklist", PERSON,
+                         [f"(vault)\tcould not read {name}, so the Keeper "
+                          f"Checklist was not renamed: {e}"],
+                         holds_stamp=True)]
+        named = {str(v).strip().casefold() for v in value or []
+                 if isinstance(v, str)} if origin == "file" else set()
+        if "keeper checklist" in named and "prep checklist" not in named:
+            lists.append(name)
+    found = [rel for rel, text in vault_files(vault, newline="")
+             if entity_type(extract_frontmatter(text) or {}) in WRAP_TYPES
+             and _with_prep_checklist(text) is not None]
+    if not found and not lists:
+        return []
+
+    def apply(_value: str | None) -> list[str]:
+        done = []
+        for name in lists:
+            try:
+                settings_add(vault, name, ["Prep Checklist"])
+            except SettingsUnavailable as e:
+                raise StepFailed(f"no heading was renamed: {name} could not "
+                                 f"be written: {e}") from e
+            done.append(f"added Prep Checklist to {name}, beside Keeper "
+                        f"Checklist")
+        for rel in found:
+            path = vault / rel
+            try:
+                new = _with_prep_checklist(_read(path))
+            except StepFailed:
+                continue        # gone or changed since it was found
+            if new is None:
+                continue
+            write_text_atomic(path, new)
+            done.append(f"renamed the Keeper Checklist heading to Prep "
+                        f"Checklist in {rel}")
+        return done
+
+    return [Item("prep-checklist", WILL,
+                 [f"add Prep Checklist to {name}, beside Keeper Checklist"
+                  for name in lists]
+                 + [f"rename the Keeper Checklist heading to Prep Checklist "
+                    f"in {rel}" for rel in found], apply)]
+
+
 # --- maps: GM/player halves, map_of, and the place root -------------------------
 
 # 1.14.0: a map note is `type: document` with `doc_type: map`. A GM map names
@@ -1464,6 +1548,10 @@ VAULT_CHECKS: list[Check] = [
           "a GURPS sheet's Unspent points row", find_gurps_unspent_row,
           kind="bookkeeping",
           plain=("Added an Unspent row (0) to the Points Summary of GURPS character sheets that had none, so the character points a night awards have a row to land on. Nothing else in the sheets changed.")),
+    Check("prep-checklist", PREP_CHECKLIST_RELEASE, 3,
+          "the Wrap-Up checklist's name", find_prep_checklist,
+          kind="bookkeeping",
+          plain=("Renamed the Keeper Checklist heading in your Wrap-Up notes to Prep Checklist (the list is the GM's own forward tasks, on every system). The items, ticks and strikes under it were not touched.")),
     Check("map-player-version", MAPS_RELEASE, 3, "GM maps and their player maps",
           find_map_player_version, kind="bookkeeping",
           plain=("Linked each GM map (named like \"Hold (GM)\") to the player map of the same name, and marked GM maps as full pictures rather than overlays (keeper_overlay: false). A GM map with no matching player map stays GM-only. Nothing else in the notes changed.")),

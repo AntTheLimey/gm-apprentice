@@ -109,9 +109,16 @@
     const scenePrint = window.RunSheetStage.seenPrint(SP.state(), key);
     const id = SP.nextId();
     // no beat given: only PCs, ticked below by where they stand; the beat's foes are the GM's to ask for
-    const built = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id });
+    const party = new Set(list(model.companions).map((c) => c.note));
     const planned = new Set(w.pcs);
-    for (const r of built.rows) if (r.kind === 'pc') r.in = w.pcsShown && (r.group === key || planned.has(r.note));
+    const build = (positions) => {
+      const b = FM.rowsForFight({ model, derived: d, state: SP.state(), beatKey: null, at: key, idBase: id, positions });
+      for (const r of b.rows) if (r.kind === 'pc') r.in = w.pcsShown && (r.group === key || planned.has(r.note));
+      // the party's companions standing there came in ticked (#990); they go with the PCs switch, as the party does
+      for (const r of b.rows) if (r.kind !== 'pc' && party.has(r.note)) r.in = r.in && w.pcsShown;
+      return b;
+    };
+    let built = build({});
     const held = [...new Set(built.rows.filter((r) => r.kind === 'pc' && r.in && r.group && r.group !== 'off').map((r) => r.group))];
     const groups = [key].concat(held.filter((g) => g !== key));
     const nobody = !built.rows.some((r) => r.kind === 'pc' && r.in && r.group === key);
@@ -126,6 +133,10 @@
     // `downs`: the take-downs this page has seen of it, so the server keeps down one taken down since (Sol review, C1)
     // `companions`: which notes are the party's companions, so the plan the panel spends places them as ▶ does
     const panel = nobody && S && S.fightMayOpen(asked) ? { group: key, place, downs: S.downsOf(asked), companions: list(model.companions).map((c) => c.note) } : null;
+    // a companion planned for the scene stands there only when this start puts the scene up and spends the plan (`panel`,
+    // the one rule the PCs follow): then it is placed for the rows, as the plan's PCs are ticked (#990)
+    const placing = panel ? Object.fromEntries(w.pcs.filter((n) => party.has(n)).map((n) => [n, key])) : {};
+    if (Object.keys(placing).length) built = build(placing);
     const begin = { type: 'fightStart', beat: beatOf(key), scene: key, scenePrint, title, groups, rows: built.rows, thresholds: [], carried: carriedOf(d), rules: model.rules && model.rules.fight, ...(panel ? { panel } : {}) };
     SP.dispatch(begin);
     const f = SP.state().fight;
@@ -137,7 +148,11 @@
     // someone the scene's beat names in an arrival cue ("Arriving, start of round 3") joins benched, as the planned foes do
     const beat = begin.beat ? list(d.beats).find((b) => b.key === begin.beat) : null;
     const arriving = new Set(list(beat && beat.arrivals).flatMap((a) => list(a.people)));
+    // a companion the party pass above already has a row for (standing or planned there) is never joined again as one of the
+    // scene's people, whatever the PCs switch says (#990); one only listed among the scene's people still joins as before
+    const inParty = new Set(built.rows.filter((r) => r.kind !== 'pc' && party.has(r.note)).map((r) => r.note));
     for (const p of w.people) {
+      if (inParty.has(p.note)) continue;
       const name = nameOf(p.note);
       const label = p.n > 1 ? `${name} \u00d7${p.n}` : name;
       const from = { scene: key, person: p.note, name, seenUp: w.up };
@@ -166,7 +181,9 @@
     const unmasked = (note) => { const u = isObj(SP.state().unmask) ? SP.state().unmask[note] : null; return u ? (u.on ? u.name : null) : ((g.carried && g.carried[note]) || null); };
     const nameIn = (r) => FM.gmName(r, unmasked, FM.copiesOf(g.rows, r)) || nameOf(r.note || '');
     const ids = new Set(joined);
-    const names = built.rows.filter((r) => r.kind === 'pc' && r.in).map((r) => r.name)
+    // a companion goes by the name the fight screen gives it (unmasked tonight, numbered), as the scene's people do
+    const inFight = (r) => g.rows.find((x) => x.id === r.id) || r;
+    const names = built.rows.filter((r) => (r.kind === 'pc' || party.has(r.note)) && r.in).map((r) => (r.kind === 'pc' ? r.name : nameIn(inFight(r))))
       .concat(g.rows.filter((r) => ids.has(r.id) && r.kind !== 'lair' && r.in).map(nameIn));
     // everyone in the fight, by name, as the prototype said it (P2 stage-fight.js:116); a long list wraps inside the
     // notices bar, which the page measures (stage-main.js), so it never pushes the columns off the screen (FV C9)
