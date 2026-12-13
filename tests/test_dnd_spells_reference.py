@@ -205,6 +205,22 @@ class Generator(unittest.TestCase):
             self.assertIn("## Response Templates",
                           (out / "spells.md").read_text(encoding="utf-8"))
 
+    def test_a_spell_heading_at_another_level_fails_before_writing(self):
+        """`#### Alarm` turned `### Alarm` once gave 338 spells and exit 0."""
+        spec = importlib.util.spec_from_file_location("srd_spells", GENERATOR)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        text = SRC.read_text(encoding="utf-8")
+        self.assertIn("\n#### Alarm\n", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "07_Spells.md"
+            src.write_text(text.replace("\n#### Alarm\n", "\n### Alarm\n"),
+                           encoding="utf-8")
+            out = Path(tmp) / "out"
+            with self.assertRaisesRegex(Exception, "Alarm"):
+                mod.main(["srd-spells.py", str(src), str(out)])
+            self.assertFalse(out.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

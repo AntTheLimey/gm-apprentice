@@ -173,6 +173,10 @@ SAVE_FIXES = {"Swarm of Rats": {"DEX": (0, 2)}}
 GEAR_COUNT = re.compile(r"\b([A-Z][A-Za-z ]*?) x (\d+)\b")
 # Spellcasting entries in the PDF's words (`scripts/srd521_spellcasting.py`).
 SPELLCASTING = Path(__file__).resolve().parent / "srd521-spellcasting.json"
+# Creatures in the PDF's figures that are not in the Monsters chapters: the
+# stat blocks of summoning spells.
+SUMMONED = {"Avatar of Death", "Draconic Spirit", "Giant Fly", "Giant Insect",
+            "Otherworldly Steed"}
 # Every SRD 5.2.1 legendary creature has 3 uses, 4 in its lair, but these.
 NO_LAIR = {"Solar", "Tarrasque", "Unicorn"}
 # The transcription gives every CR 0 creature 0 XP; the PDF gives 10 XP to
@@ -460,6 +464,19 @@ def apply_pdf(creatures, spellcasting):
             at = 0 if after is None else names.index(after) + 1
             have = have[:at] + [(entry, text)] + have[at:]
         by_name[name]["traits"] = have
+
+
+def check_inventory(creatures, figures):
+    """Every creature the PDF's figures name, but the summoned ones, must be
+    parsed, and nothing else: a creature heading at another level would
+    otherwise merge into the block above it without a word."""
+    want = set(figures) - {n.casefold() for n in SUMMONED}
+    got = {c["name"].casefold() for c in creatures}
+    if want != got:
+        raise SourceError(
+            f"{len(got)} creatures parsed, {len(want)} in the SRD 5.2.1; "
+            f"missing: {sorted(want - got)}; not in the PDF: "
+            f"{sorted(got - want)}")
 
 
 def apply_figures(m, figures):
@@ -807,6 +824,7 @@ def main(argv):
     monsters = parse_creatures(args.monsters.read_text(encoding="utf-8"))
     animals = parse_creatures(args.animals.read_text(encoding="utf-8")
                               + "\n" + MISSING_ANIMALS)
+    check_inventory(monsters + animals, figures)
     apply_pdf(monsters + animals,
               json.loads(SPELLCASTING.read_text(encoding="utf-8")))
     for c in monsters + animals:

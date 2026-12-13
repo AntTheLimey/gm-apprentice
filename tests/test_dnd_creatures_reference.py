@@ -410,6 +410,23 @@ class Generator(unittest.TestCase):
             self.assertEqual(fixture.read_text(encoding="utf-8"),
                              FIXTURE.read_text(encoding="utf-8"))
 
+    def test_a_creature_heading_at_another_level_fails_before_writing(self):
+        """`## Awakened Tree` turned `#### Awakened Tree` once merged the
+        tree into the shrub above it, silently."""
+        mod = enricher()
+        text = (SRC / "12_MonstersA-Z.md").read_text(encoding="utf-8")
+        self.assertIn("\n## Awakened Tree\n", text)
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "12_MonstersA-Z.md"
+            src.write_text(text.replace("\n## Awakened Tree\n",
+                                        "\n#### Awakened Tree\n"),
+                           encoding="utf-8")
+            out = Path(tmp) / "out"
+            with self.assertRaisesRegex(mod.SourceError, "(?i)awakened tree"):
+                mod.main(["srd-monster-enricher.py", str(src),
+                          str(SRC / "13_Animals.md"), str(out)])
+            self.assertFalse(out.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

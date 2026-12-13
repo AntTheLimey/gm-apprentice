@@ -72,8 +72,10 @@ def parse(text):
     terms = []
     for title, raw in zip(parts[1::2], parts[2::2]):
         title = title.strip().strip("*").strip()
-        if re.search(r"^#", raw, re.M):
-            raise ValueError(f"{title}: a heading inside the entry")
+        inner = re.search(r"^#.*$", raw, re.M)
+        if inner:
+            raise ValueError(f"{title}: a heading inside the entry: "
+                             f"{inner.group(0)!r}")
         raw = LEADS.get(title, "") + raw.strip("\n")
         for wrong, right in TEXT_FIXES.items():
             raw = raw.replace(wrong, right)

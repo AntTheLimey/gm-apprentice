@@ -259,6 +259,23 @@ class Generator(unittest.TestCase):
                     (out / path.name).read_text(encoding="utf-8"),
                     path.read_text(encoding="utf-8"), path.name)
 
+    def test_a_term_heading_at_another_level_fails_before_writing(self):
+        spec = importlib.util.spec_from_file_location("srd_glossary",
+                                                      GENERATOR)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        text = SRC.read_text(encoding="utf-8")
+        for mark in ("### Bloodied", "##### Bloodied"):
+            self.assertIn("\n#### Bloodied\n", text)
+            with tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / "08_RulesGlossary.md"
+                src.write_text(text.replace("\n#### Bloodied\n",
+                                            f"\n{mark}\n"), encoding="utf-8")
+                out = Path(tmp) / "out"
+                with self.assertRaisesRegex(Exception, "Bloodied"):
+                    mod.main(["srd-glossary.py", str(src), str(out)])
+                self.assertFalse(out.exists(), mark)
+
 
 if __name__ == "__main__":
     unittest.main()
