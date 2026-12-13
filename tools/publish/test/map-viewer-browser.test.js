@@ -36,6 +36,9 @@ const VAULT = {
   'Locations/Cove.md': '---\ntype: location\n---\n\nA cove.\n',
   'Documents/Cove_Chart.md': map('name: Cove chart\nmap_of: "[[Cove]]"\nportrait: cove.svg\n'),
   'Documents/Cove_Chart_GM.md': map('player_version: "[[Cove_Chart]]"\nkeeper_overlay: true\nportrait: cove-layer-secret.svg\npublish: false\n'),
+  'Locations/Reef.md': '---\ntype: location\n---\n\nA reef.\n',
+  'Documents/Reef_Chart.md': map('name: Reef chart\nmap_of: "[[Reef]]"\nportrait: reef.svg\n'),
+  '_attachments/reef.svg': svg(1400, 900, '#264'),
   '_attachments/cove.svg': svg(900, 1400, '#246'),
   '_attachments/cove-layer-secret.svg': svg(900, 1400, '#a42'),
   '_attachments/inn-player.png': makePng(1600, 1200),
@@ -135,6 +138,31 @@ describe('Maps open full screen in a browser', { skip: browserSkip() }, () => {
       await page.drag(cx, cy, cx - 100, cy - 60);
       const p = await page.evaluate(drawnOf('.lightbox-map > img', 900 / 1400));
       assert.ok(Math.abs(p.x - (z.x - 100)) < 3 && Math.abs(p.y - (z.y - 60)) < 3, 'a drag pans');
+    });
+  });
+
+  it('a viewBox-only SVG map keeps its fitted size when opened again, and another SVG map fits too', async () => {
+    await withPage({ width: 1280, height: 800 }, async (page) => {
+      const fitted = (aspect) => async () => {
+        await page.waitFor(`document.querySelector('.lightbox-map > img').complete && document.querySelector('.lightbox-map > img').getBoundingClientRect().width > 0`, 5000);
+        await new Promise((r) => setTimeout(r, 400)); // the viewer's own load handling has run by now
+        const d = await page.evaluate(drawnOf('.lightbox-map > img', aspect));
+        assert.ok(d.h > 0.9 * 800 - 1 || d.w > 0.9 * 1280 - 1, `fills the window on one side (${d.w}x${d.h})`);
+        assert.ok(d.w <= 0.96 * 1280 + 1 && d.h <= 0.96 * 800 + 1, `fits (${d.w}x${d.h})`);
+      };
+      await open(page, s.player, 'locations/cove.html', '.map-card img');
+      await fitted(900 / 1400)();
+      for (let i = 0; i < 2; i++) {
+        await page.key('Escape');
+        await page.waitFor(`!document.querySelector('.lightbox-overlay').classList.contains('open')`, 3000);
+        await page.click('.map-card img');
+        await page.waitFor(`document.querySelector('.lightbox-overlay').classList.contains('open')`, 5000);
+        await fitted(900 / 1400)();
+      }
+      await page.key('Escape');
+      await page.waitFor(`!document.querySelector('.lightbox-overlay').classList.contains('open')`, 3000);
+      await open(page, s.player, 'locations/reef.html', '.map-card img');
+      await fitted(1400 / 900)();
     });
   });
 
