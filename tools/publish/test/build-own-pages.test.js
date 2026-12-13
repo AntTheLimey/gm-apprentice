@@ -175,6 +175,21 @@ test('an inherited menu link spelled with percent-escapes to a player own page t
   } finally { s.cleanup(); }
 });
 
+test('an own page named in decomposed Unicode still matches its composed menu link on the GM site (#1061)', () => {
+  const s = scratch({});
+  const gmDir = path.join(s.root, 'site-gm');
+  const nfd = 'maps/Cafe\u0301.html';   // "Café" typed decomposed, as macOS file names often are
+  writeNewConfig(path.join(s.root, 'vault'), { version: 1, vault: { system: 'dnd-5e-2024' },
+    player_site: { title: 'T', hide: { folders: ['_meta', '_Templates'] }, folder_map: { 'Characters/PCs': 'characters/pcs', Creatures: 'creatures', Items: 'items' },
+      after_build: [step(JSON.stringify(nfd))], own_pages: [nfd], menu_extra: [{ label: 'Cafe Map', link: 'maps/Caf\u00e9.html', group: 'World' }] },
+    gm_site: { publish: true, folder: gmDir } });
+  try {
+    const log = console.log; const warn = console.warn; console.log = () => {}; console.warn = () => {};
+    try { build({ configPath: s.configPath, runSteps: true, site: 'gm' }); } finally { console.log = log; console.warn = warn; }
+    assert.doesNotMatch(fs.readFileSync(path.join(gmDir, 'index.html'), 'utf8'), />Cafe Map</, 'no dead menu link on the GM site');
+  } finally { s.cleanup(); }
+});
+
 test('atlas.htm and atlas.html each keep a copy of their own', () => {
   const s = scratch({ after_build: [step('atlas.htm'), step('atlas.html')], own_pages: ['atlas.htm', 'atlas.html'] });
   try {

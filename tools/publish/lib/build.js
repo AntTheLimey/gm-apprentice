@@ -2062,11 +2062,13 @@ function buildSite(options) {
   const menuExtra = [];
   // The GM site leaves out an inherited entry that links to a player own page this site does not have (#1061): the
   // page is no more there than its after_build step, so the link would be dead. Entries set under gm_site are kept.
-  const ownHere = new Set((publishConfig.own_pages || []).map((a) => addressOf(a, true)));
+  // Compared in NFC, as a written link is (linkAddressOf): a name typed decomposed still matches.
+  const ownKey = (a) => addressOf(canonicalNfc(a), true);
+  const ownHere = new Set((publishConfig.own_pages || []).map(ownKey));
   const missingPlayerOwn = (link) => {
     if (!gm || (publishConfig.origins || {})['gm_site.menu_extra'] === 'file') return false;
     const bare = linkAddressOf(link);
-    return bare !== null && (playerConfig.own_pages || []).some((a) => addressOf(a, true) === addressOf(bare, true) && !ownHere.has(addressOf(a, true)));
+    return bare !== null && (playerConfig.own_pages || []).some((a) => ownKey(a) === ownKey(bare) && !ownHere.has(ownKey(a)));
   };
   for (const item of publishConfig.menu_extra || []) {
     if (missingPlayerOwn(item.link)) continue;

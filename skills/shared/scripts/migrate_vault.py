@@ -1090,7 +1090,9 @@ def find_gurps_unspent_row(vault: Path) -> list[Item]:
 
 PREP_CHECKLIST_RELEASE = "1.14.1"
 PREP_CHECKLIST_LISTS = ("player_site.hide.sections",)   # one list serves both sites
-_OLD_CHECKLIST_RE = re.compile(r"^(#{1,6}[ \t]+)keeper[ \t]+checklist([ \t]*\r?)$",
+# Every heading the old readers took for the checklist: its words first, with any emphasis around or between them
+# (session_context matched the heading's key, emphasis and spaces aside, by its start).
+_OLD_CHECKLIST_RE = re.compile(r"^(#{1,6}[ \t]+[*_`]*)keeper([*_` \t]+)checklist(.*)$",
                                re.IGNORECASE)
 
 
@@ -1109,7 +1111,7 @@ def _with_prep_checklist(text: str) -> str | None:
             continue
         m = _OLD_CHECKLIST_RE.match(ln)
         if m:
-            lines[i] = f"{m.group(1)}Prep Checklist{m.group(2)}"
+            lines[i] = f"{m.group(1)}Prep{m.group(2)}Checklist{m.group(3)}"
             changed = True
     return "\n".join(lines) if changed else None
 

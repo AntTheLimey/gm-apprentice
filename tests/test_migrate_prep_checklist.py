@@ -75,12 +75,21 @@ class PrepChecklistTests(unittest.TestCase):
             mv.find_prep_checklist(v)[0].apply(None)
             self.assertEqual(read(v), wrap(f"{hashes} Prep Checklist"), hashes)
 
-    def test_body_text_and_longer_headings_are_left_alone(self):
-        for heading in ("### Keeper Checklist items", "Keeper Checklist",
-                        "####### Keeper Checklist"):
-            v = make_vault(self, {WRAP: wrap(heading)})
-            self.assertEqual(mv.find_prep_checklist(v), [], heading)
-            self.assertEqual(read(v), wrap(heading))
+    def test_every_heading_the_old_readers_took_is_renamed(self):
+        for before, after in (("### **Keeper Checklist**", "### **Prep Checklist**"),
+                              ("### Keeper Checklist (Session 3)", "### Prep Checklist (Session 3)"),
+                              ("### Keeper Checklist items", "### Prep Checklist items"),
+                              ("### _Keeper_ Checklist:", "### _Prep_ Checklist:")):
+            v = make_vault(self, {WRAP: wrap(before)})
+            mv.find_prep_checklist(v)[0].apply(None)
+            self.assertEqual(read(v), wrap(after), before)
+
+    def test_body_text_and_other_headings_are_left_alone(self):
+        for line in ("Keeper Checklist", "####### Keeper Checklist", "### The Keeper Checklist",
+                     "### Keeper notes"):
+            v = make_vault(self, {WRAP: wrap(line)})
+            self.assertEqual(mv.find_prep_checklist(v), [], line)
+            self.assertEqual(read(v), wrap(line))
 
     def test_a_heading_inside_a_code_fence_is_left_alone(self):
         text = wrap("```\n### Keeper Checklist\n```")
