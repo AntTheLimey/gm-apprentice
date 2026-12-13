@@ -167,6 +167,40 @@ class WholeH3Records(unittest.TestCase):
                      "After the table."):
             self.assertIn(want, rec.text)
 
+    def test_h3_record_keeps_a_bulleted_list_inside(self):
+        rec = self._lookup(
+            "### Listed\n\nIntro line.\n\n- first bullet\n- second bullet\n"
+            "- third bullet\n\nAfter the list.\n\n### Next\n\nx\n",
+            "Listed")
+        for want in ("- first bullet", "- second bullet", "- third bullet",
+                     "After the list."):
+            self.assertIn(want, rec.text)
+
+    def test_h3_record_ends_at_a_fenced_code_block(self):
+        rec = self._lookup(
+            "### Fenced\n\nBefore the fence.\n\n```\ncode line\n```\n\n"
+            "After the fence.\n", "Fenced")
+        self.assertIn("Before the fence.", rec.text)
+        self.assertNotIn("code line", rec.text)
+        self.assertNotIn("After the fence.", rec.text)
+
+    def test_gurps_combat_reflexes_matches_main(self):
+        # Text and line counts taken from main (14be632b); GURPS records
+        # are table rows, so a whole-record change must leave them alone.
+        _mode, recs, _total = rl.lookup("Combat Reflexes", system="gurps-4e")
+        by_file = {r.file: r for r in recs}
+        self.assertEqual(len(recs), 6)
+        trait = by_file["gurps-4e/traits-mental.md"]
+        self.assertEqual(
+            trait.text,
+            "| Combat Reflexes | 15 | B43 | (Mental) +1 all active defenses;"
+            " +6 vs surprise; +2 Fright Checks; never freeze |")
+        self.assertEqual(trait.text.count("\n") + 1, 1)
+        self.assertEqual(
+            by_file["gurps-4e/chargen-kit-combat.md"].text,
+            "| Combat Reflexes | 15 | B43 | +1 active defenses; +6 vs"
+            " surprise; never freeze |")
+
     def test_h3_heading_into_a_table_has_no_body(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp) / "dnd-5e-2024"
