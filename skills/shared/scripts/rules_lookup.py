@@ -376,7 +376,8 @@ def _bold_block(lines: list[str], start: int) -> list[str]:
 
 
 def _h3_body(lines: list[str], start: int) -> list[str]:
-    """Body of a `### Title` record, or empty if the heading only
+    """Body of a `### Title` record: the whole record, to the next heading
+    or fence, blank lines and tables included. Empty if the heading only
     introduces a table or another heading."""
     first = start + 1
     while first < len(lines) and not lines[first].strip():
@@ -390,10 +391,6 @@ def _h3_body(lines: list[str], start: int) -> list[str]:
     body: list[str] = []
     for line in lines[first:]:
         if HEADING_RE.match(line) or FENCE_RE.match(line):
-            break
-        if line.strip().startswith("|"):
-            break
-        if not line.strip() and len(body) >= 15:
             break
         body.append(line.rstrip())
     while body and not body[-1]:

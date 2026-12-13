@@ -133,6 +133,53 @@ class BlockRecords(unittest.TestCase):
         self.assertEqual(rec.summary(), rec.text.split("\n")[0])
 
 
+class WholeH3Records(unittest.TestCase):
+    def _lookup(self, body, name):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "dnd-5e-2024"
+            d.mkdir()
+            (d / "spells.md").write_text(body, encoding="utf-8")
+            _mode, recs, _total = rl.lookup(
+                name, system="dnd-5e-2024", systems_dir=Path(tmp))
+        self.assertEqual(len(recs), 1)
+        return recs[0]
+
+    def test_h3_record_runs_to_next_heading(self):
+        paras = [f"Paragraph {n} line {k}." for n in (1, 2, 3)
+                 for k in range(1, 11)]
+        text = "\n".join(paras[:10]) + "\n\n" + "\n".join(paras[10:20]) \
+            + "\n\n" + "\n".join(paras[20:])
+        rec = self._lookup(f"## Spells\n\n### Long Spell\n\n{text}\n\n"
+                           "### Next\n\nOther body.\n", "Long Spell")
+        self.assertIn("Paragraph 1 line 1.", rec.text)
+        self.assertIn("Paragraph 2 line 3.", rec.text)
+        self.assertIn("Paragraph 3 line 10.", rec.text)
+        self.assertNotIn("Next", rec.text)
+        self.assertFalse(rec.text.endswith("\n"))
+
+    def test_h3_record_keeps_a_table_inside(self):
+        rec = self._lookup(
+            "### Tabled\n\nBefore the table.\n\n"
+            "| Roll | Result |\n|---|---|\n| 1 | Fizzle |\n| 2 | Bang |\n"
+            "| 3 | Boom |\n\nAfter the table.\n\n### Next\n\nx\n",
+            "Tabled")
+        for want in ("Before the table.", "| 1 | Fizzle |", "| 3 | Boom |",
+                     "After the table."):
+            self.assertIn(want, rec.text)
+
+    def test_h3_heading_into_a_table_has_no_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "dnd-5e-2024"
+            d.mkdir()
+            (d / "x.md").write_text(
+                "### Lonely\n\n| A | B |\n|---|---|\n| Foo | 1 |\n",
+                encoding="utf-8")
+            recs = [r for r in rl.iter_records(Path(tmp),
+                                               systems=["dnd-5e-2024"])
+                    if r.name == "Lonely"]
+        self.assertEqual(recs, [])
+
+
 class MatchTiers(unittest.TestCase):
     def test_substring_then_fuzzy(self):
         mode, recs, _total = rl.lookup("Timing", systems_dir=FIX)
