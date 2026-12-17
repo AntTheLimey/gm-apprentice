@@ -2152,6 +2152,20 @@ class SceneNoteChecksTests(unittest.TestCase):
         plan = self.vault(notes, self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
         self.assertEqual(self.rows(plan, "place-mismatch"), [])
 
+    def test_a_place_list_names_each_place(self):
+        notes = {"Locations/Quay.md": "---\ntype: location\n---\nx\n",
+                 "Locations/Warehouse.md": "---\ntype: location\n---\nx\n",
+                 "Scenes/Duel.md": self.scene(
+                     "", "**Place:** [[Warehouse]] and [[Quay]], at dusk\n")}
+        plan = self.vault(notes, self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_an_empty_place_backdrop_with_a_comment_is_no_picture(self):
+        fm = ('places:\n  "[[Quay]]":\n    backdrop: ""   # none yet\n')
+        plan = self.vault({"Scenes/Duel.md": self.scene(fm, self.SHOW)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "backdrop-empty")), 1)
+
     # backdrop-empty (#1096)
 
     SHOW = ("**Situation:** s\n\n**Show the players:** the duel at dusk.\n\n"

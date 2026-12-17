@@ -1876,7 +1876,10 @@ def _show_picture(lines: list[str]) -> str | None:
     return None
 
 
-_PLACE_BACKDROP_RE = re.compile(r"^[ \t]+backdrop:[ \t]*(?![\"']{2}[ \t]*$)\S")
+# a per-place `backdrop:` with a value (an empty one, with or without a
+# trailing `# comment`, is no picture)
+_PLACE_BACKDROP_RE = re.compile(
+    r"^[ \t]+backdrop:[ \t]*(?![\"']{2}[ \t]*(?:#.*)?$)(?!#)\S")
 
 
 def _blank_field(value: Any) -> bool:
@@ -1909,12 +1912,22 @@ _PLACE_LINE_ANY_RE = re.compile(r"^(?:[-*+]\s+)?\*\*Place:\*\*[ \t]*(.*)$")
 
 
 def _place_links(lines: list[str]) -> list[str]:
-    """The place a `**Place:**` line names: its leading link, the first
-    such line (a link later in the words is only mentioned)."""
+    """The places a `**Place:**` line names: its leading link, and any
+    links listed straight after it (`[[Warehouse]] and [[Quay]]`), from the
+    first such line. A link later in the words is only mentioned."""
     for ln in lines:
         m = _PLACE_LINK_FIRST_RE.match(ln)
-        if m:
-            return [vl.link_name(m.group(1))]
+        if not m:
+            continue
+        out = [vl.link_name(m.group(1))]
+        rest = ln[m.end():]
+        while True:
+            more = re.match(r"\s*(?:,|&|and\b|or\b)\s*\[\[([^\[\]]+)\]\]", rest)
+            if not more:
+                break
+            out.append(vl.link_name(more.group(1)))
+            rest = rest[more.end():]
+        return out
     return []
 
 

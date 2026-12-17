@@ -281,14 +281,18 @@ alongside new ideas. The propose-before-write gate is the
    prep it needs is an edit to its note, for the GM's yes. A paused
    scene is never the one the Plan points at: its note still holds
    the prep for beats already played. Read its snapshot in the
-   bundle's Paused Scenes (wrap-up's, kept as written), close it as
-   played in the session it ran in (`gma vault-write <vault>
-   scene-played --scene "<scene>" --session "<that session>"
-   --write`), and open a fresh pick-up scene (`scene-new`, then its
-   body) seeded from the snapshot and the World Evolution forks:
-   where everyone is, what is left of the situation, only the rows
-   still unresolved; the Plan points at that one (`gma plan-check`
-   warns, `scene-paused`, on a pointer to a paused scene). A scene
+   bundle's Paused Scenes (wrap-up's, kept as written). First open a
+   fresh pick-up scene (`scene-new`, then its body) seeded from the
+   snapshot and the World Evolution forks: where everyone is, what is
+   left of the situation, only the rows still unresolved; the Plan
+   points at that one. Only then close the paused one as played in
+   the session it ran in (`gma vault-write <vault> scene-played
+   --scene "<scene>" --session "<that session>" --write`), so a prep
+   that stops halfway still finds it paused. `gma plan-check` warns,
+   `scene-paused`, on a pointer to a paused scene. Run `gma plan-check`
+   on the previous session's Plan too: its `scene-unclosed` rows are
+   last session's scenes still `planned`, to carry into this Plan or
+   leave held for later. A scene
    whose where, when or who a ruling changed (Reconcile's Salvageable
    prep names them) is rewritten to match, never annotated with a
    callout on top: its NPCs, Points to land and If/Then rows would
