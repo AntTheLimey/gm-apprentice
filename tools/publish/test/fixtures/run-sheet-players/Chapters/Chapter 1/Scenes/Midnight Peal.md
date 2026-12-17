@@ -1,7 +1,7 @@
 ---
 type: scene
 chapter: "[[Chapter 1]]"
-status: planned
+status: paused
 played_in: []
 entities: ["[[Brother Ash]]"]
 locations: ["[[The Bell Tower Room]]"]
