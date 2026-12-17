@@ -282,7 +282,9 @@ alongside new ideas. The propose-before-write gate is the
    scene is never the one the Plan points at: its note still holds
    the prep for beats already played. Read its snapshot in the
    bundle's Paused Scenes (wrap-up's, kept as written). First open a
-   fresh pick-up scene (`scene-new`, then its body) seeded from the
+   fresh pick-up scene (`scene-new`, then its body; an earlier prep that
+   stopped halfway may have made it already: if the Plan points at one,
+   finish that one instead) seeded from the
    snapshot and the World Evolution forks: where everyone is, what is
    left of the situation, only the rows still unresolved; the Plan
    points at that one. Only then close the paused one as played in

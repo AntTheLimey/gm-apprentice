@@ -503,8 +503,10 @@
           }
           t.seedRev = rosterRev(t);
           // a carried-over scene put up before keeps its place in its improvised entry too (players.js reads it there)
+          // (never while a PC stands there: the players' screen shows that beat without its panel being opened)
           const imp = (out.improvised || []).find((i) => isObj(i) && i.key === key);
-          if (imp && imp.place !== place) { if (place) imp.place = place; else delete imp.place; }
+          const standing = Object.values(isObj(out.positions) ? out.positions : {}).some((p) => isObj(p) && !p.off && p.beat === key);
+          if (imp && !standing && imp.place !== place) { if (place) imp.place = place; else delete imp.place; }
         }
       }
       if ((out ? out.scenes[key] : c).pictureBy === 'gm') continue;

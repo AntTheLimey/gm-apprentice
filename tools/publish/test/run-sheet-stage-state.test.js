@@ -898,6 +898,11 @@ describe('followNotes', () => {
     assert.equal(s.improvised[0].place, undefined);
     s = ST.followNotes(s, [note({ place: 'Locations/Landing.md' })]);
     assert.equal(s.improvised[0].place, 'Locations/Landing.md');
+    // a PC standing there: the players see that beat, so its place waits for the next ▶ (CodeRabbit)
+    s.positions = { [ADA]: { beat: K } };
+    s = ST.followNotes(s, [note({ place: 'Locations/Elsewhere.md' })]);
+    assert.equal(s.scenes[K].place, 'Locations/Elsewhere.md');
+    assert.equal(s.improvised[0].place, 'Locations/Landing.md');
   });
 
   it('a scene made at the table is never touched', () => {

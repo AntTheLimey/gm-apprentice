@@ -1879,7 +1879,10 @@ def _show_picture(lines: list[str]) -> str | None:
 # a per-place `backdrop:` with a value (an empty one, with or without a
 # trailing `# comment`, is no picture)
 _PLACE_BACKDROP_RE = re.compile(
-    r"^[ \t]+backdrop:[ \t]*(?![\"']{2}[ \t]*(?:#.*)?$)(?!#)\S")
+    r"^[ \t]+backdrop:[ \t]*"
+    r"(?![\"'][ \t]*[\"'][ \t]*(?:#.*)?$)"  # "" or " ", quoted blank
+    r"(?!(?:null|Null|NULL|~)[ \t]*(?:#.*)?$)"  # YAML's null
+    r"(?!#)\S")
 
 
 def _blank_field(value: Any) -> bool:
@@ -1922,7 +1925,9 @@ def _place_links(lines: list[str]) -> list[str]:
         out = [vl.link_name(m.group(1))]
         rest = ln[m.end():]
         while True:
-            more = re.match(r"\s*(?:,|&|and\b|or\b)\s*\[\[([^\[\]]+)\]\]", rest)
+            more = re.match(
+                r"\s*(?:,\s*(?:(?:and|or)\b)?|&|and\b|or\b)\s*\[\[([^\[\]]+)\]\]",
+                rest)
             if not more:
                 break
             out.append(vl.link_name(more.group(1)))
