@@ -228,6 +228,9 @@
       }
       // a scene that is already a note: the package seeded is the one saved, so only later edits read as unsaved
       if (str(a.savedTo)) { c.savedTo = a.savedTo; c.savedRev = fingerprint(c); }
+      // the package as the note gave it (#1097): while the scene still matches it, the GM has changed nothing, and a later
+      // edit to the note is what the scene should show (followNotes)
+      if (c.made === 'prep') c.seedRev = fingerprint(c);
       // the GM's scene data only (Codex review, Critical 1): seeded into a panel already up (a Fight put it up), nobody goes
       // on the players' screen by it, nor its picture. Whoever the panel does not show is held hidden, as sceneAdd holds one
       // added while up: only Show reveals them (▶ and ↩ show the unhidden alone), never a rename or any other first edit
@@ -241,6 +244,7 @@
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       c.backdrop = str(a.note) ? a.note : null;
+      c.pictureBy = 'gm'; // the GM's own pick: a later note edit never changes it (#1097)
       if (c.backdrop) c.pictureOff = false; // a picture chosen is a picture again
       if (isUp(s, a.key)) { SH.backdrop(s, { group: a.key, note: c.backdrop }, at); if (c.backdrop) SH.placeOff(s, { group: a.key, on: false }, at); }
     },
@@ -270,6 +274,7 @@
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       c.pictureOff = a.off === true;
+      c.pictureBy = 'gm';
       if (c.pictureOff) c.backdrop = null;
       if (isUp(s, a.key)) {
         if (c.pictureOff) SH.backdrop(s, { group: a.key, note: null }, at);
@@ -444,6 +449,52 @@
     return `${h.toString(16)}.${text.length.toString(16)}`;
   }
 
+  // A prep scene's copy follows its note where the GM never chose otherwise (#1097): the table keeps its own copy of a
+  // scene from the first time it is acted on, so an edit to the note after a look (prep's fix the night before) reached
+  // the sheet only after a reset. Given the model's scenes (read.js: `{ key, made, people, hidden, things, maps,
+  // handouts, backdrop, pictureOff, place }`), on a copy of the state:
+  // - a scene not up whose copy is still what its note gave it (`seedRev`) takes the note's package again; the PCs planned
+  //   there and the counts stay;
+  // - any other prep scene takes the note's picture unless the GM chose one (`pictureBy`). A copy from before this rule
+  //   (no `seedRev`) does so only when it holds no picture and no "No picture": an empty field was never a choice. Up, its
+  //   panel takes the new picture only where it showed the old one or the scene's own place, never one the GM put there.
+  // Returns the new state, or the same one when nothing changed. A scene made at the table is the GM's: never touched.
+  function followNotes(state, scenes) {
+    if (!isObj(state) || !isObj(state.scenes) || !Array.isArray(scenes)) return state;
+    const byKey = new Map(scenes.filter((m) => isObj(m) && str(m.key)).map((m) => [m.key, m]));
+    const l = (v) => (Array.isArray(v) ? v.filter(str) : []);
+    let out = null;
+    const edit = () => { if (!out) out = JSON.parse(JSON.stringify(state)); return out; };
+    for (const key of Object.keys(state.scenes)) {
+      const c = state.scenes[key];
+      const m = byKey.get(key);
+      if (!isObj(c) || c.made !== 'prep' || !m || m.made === 'table') continue;
+      const want = { backdrop: str(m.backdrop) && m.pictureOff !== true ? m.backdrop : null, pictureOff: m.pictureOff === true };
+      const up = isUp(state, key);
+      if (!up && str(c.seedRev) && fingerprint(c) === c.seedRev) {
+        const people = [...new Set(l(m.people && m.people.map((x) => (isObj(x) ? x.note : x))).concat(l(m.hidden)))];
+        const next = { ...c, people, hidden: l(m.hidden), things: [...new Set([].concat(l(m.things), l(m.maps), l(m.handouts)))], backdrop: want.backdrop };
+        if (want.pictureOff) next.pictureOff = true; else delete next.pictureOff;
+        if (str(m.place)) next.place = m.place;
+        next.seedRev = fingerprint(next);
+        if (str(next.savedTo) && c.savedRev === fingerprint(c)) next.savedRev = fingerprint(next);
+        if (next.seedRev !== c.seedRev) edit().scenes[key] = next;
+        continue;
+      }
+      if (c.pictureBy === 'gm') continue;
+      if (!str(c.seedRev) && (str(c.backdrop) || c.pictureOff === true)) continue;
+      if ((c.backdrop || null) === want.backdrop && (c.pictureOff === true) === want.pictureOff) continue;
+      const t = edit();
+      const old = c.backdrop || null;
+      t.scenes[key].backdrop = want.backdrop;
+      if (want.pictureOff) t.scenes[key].pictureOff = true; else delete t.scenes[key].pictureOff;
+      // up, the panel shows the old picture, or the scene's own place in its stead (▶ opens it on the place): the new one
+      const shown = up && isObj(t.panels[key]) ? (t.panels[key].backdrop || null) : undefined;
+      if (shown !== undefined && !want.pictureOff && want.backdrop && (shown === old || (str(c.place) && shown === c.place))) t.panels[key].backdrop = want.backdrop;
+    }
+    return out || state;
+  }
+
   // Who the players are kept from seeing at a key (Sol FE review, Critical 2: the old page's Fight here built its rows from the
   // beat's planned foes, and a creature the GM had Shown once and then hidden started seen, named in the players' order):
   // the scene's hidden list, and while its panel is up, anyone on the scene's roster the players do not see on it (hidden
@@ -462,5 +513,5 @@
     return out;
   }
 
-  return { STAGE_HANDLERS, spendPlan, beatForFight, fighting, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
+  return { STAGE_HANDLERS, followNotes, spendPlan, beatForFight, fighting, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
 }));

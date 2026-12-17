@@ -807,3 +807,52 @@ describe('a PC is planned for one scene at a time', () => {
     assert.deepEqual(s.scenes[SPOT2].pcs, [ADA]);
   });
 });
+
+// #1097: a scene's copy follows its note where the GM never chose otherwise
+describe('followNotes', () => {
+  const ST = require('../lib/run-sheet/web/stage-state');
+  const K = 'b-duel';
+  const PIC = '_attachments/images/scene-duel.png';
+  const note = (over = {}) => ({ key: K, made: 'prep', people: [{ note: GILT }], hidden: [], things: [], maps: [], handouts: [], backdrop: '', pictureOff: false, place: GATE, ...over });
+  const seeded = () => act(fresh(), { type: 'sceneSeed', key: K, made: 'prep', people: [GILT], hidden: [], things: [], backdrop: null, place: GATE });
+
+  it('an untouched copy takes the note again: its picture and its people', () => {
+    const s = ST.followNotes(seeded(), [note({ backdrop: PIC, people: [{ note: QUIET }] })]);
+    assert.equal(s.scenes[K].backdrop, PIC);
+    assert.deepEqual(s.scenes[K].people, [QUIET]);
+    // and once more changes nothing
+    assert.equal(ST.followNotes(s, [note({ backdrop: PIC, people: [{ note: QUIET }] })]), s);
+  });
+
+  it('a scene the GM edited keeps its people but takes the note\'s picture', () => {
+    const s0 = act(seeded(), { type: 'sceneAdd', key: K, note: QUIET, kind: 'person' });
+    const s = ST.followNotes(s0, [note({ backdrop: PIC })]);
+    assert.deepEqual(s.scenes[K].people, [GILT, QUIET]);
+    assert.equal(s.scenes[K].backdrop, PIC);
+  });
+
+  it('a picture the GM chose, or No picture, stays', () => {
+    const picked = act(seeded(), { type: 'sceneBackdrop', key: K, note: 'Locations/Elsewhere.md' });
+    assert.equal(ST.followNotes(picked, [note({ backdrop: PIC })]), picked);
+    const off = act(seeded(), { type: 'scenePictureOff', key: K, off: true });
+    assert.equal(ST.followNotes(off, [note({ backdrop: PIC })]), off);
+  });
+
+  it('a scene up from before this rule: its empty picture, and the panel showing it, take the note\'s', () => {
+    let s = act(fresh(), { type: 'sceneUp', key: K, made: 'prep', people: [GILT], place: GATE });
+    delete s.scenes[K].seedRev;
+    s = ST.followNotes(s, [note({ backdrop: PIC })]);
+    assert.equal(s.scenes[K].backdrop, PIC);
+    assert.equal(s.panels[K].backdrop, PIC);
+    // a picture the GM put on the panel some other way stays there
+    let g = act(fresh(), { type: 'sceneUp', key: K, made: 'prep', people: [GILT], place: GATE });
+    g = act(g, { type: 'backdrop', group: K, note: 'Locations/Elsewhere.md' });
+    delete g.scenes[K].seedRev;
+    assert.equal(ST.followNotes(g, [note({ backdrop: PIC })]).panels[K].backdrop, 'Locations/Elsewhere.md');
+  });
+
+  it('a scene made at the table is never touched', () => {
+    const t = act(fresh(), { type: 'sceneSeed', key: K, made: 'table', people: [GILT] });
+    assert.equal(ST.followNotes(t, [note({ backdrop: PIC })]), t);
+  });
+});
