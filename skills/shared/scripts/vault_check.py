@@ -14,6 +14,7 @@ Usage:
   vault_check.py VAULT tables [--folder SUB] [--file REL ...] [--newer-than REL]
   vault_check.py VAULT timeline [--order]
   vault_check.py VAULT stories
+  vault_check.py VAULT scene-status   (scene notes whose status is not planned/paused/played/dropped)
   vault_check.py VAULT maps   (map pictures in notes, maps with no place, broken pages)
   vault_check.py VAULT report-new --mode M --scope S
   vault_check.py VAULT report-stats --file _QA/REPORT.md
@@ -6180,7 +6181,7 @@ def build_parser() -> argparse.ArgumentParser:
                                         "gm-leak", "pc-body", "wrapup",
                                         "site-faults", "settings",
                                         "version", "active-pcs", "voices", "stories", "maps",
-                                        "report-new", "report-stats", "all"], help="the check to run")
+                                        "scene-status", "report-new", "report-stats", "all"], help="the check to run")
     ap.add_argument("names", nargs="*", metavar="NAME",
                     help="voices only: the characters to read, by name, alias or [[link]]")
     ap.add_argument("--order", action="store_true",
@@ -6356,6 +6357,9 @@ def _main(argv: list[str] | None) -> int:
         return 0
     if args.command == "maps":
         emit("maps", qa_checks.check_maps(args.vault))
+        return 0
+    if args.command == "scene-status":
+        emit("scene-status", qa_checks.check_scene_status(args.vault))
         return 0
     if args.command == "timeline" and args.order:
         # The dates are the tool the vault's site builds with (as for the

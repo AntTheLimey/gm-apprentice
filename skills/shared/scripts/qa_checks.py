@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """campaign-qa's hand procedures as code, called from vault_check.py.
 
+  scene-status scene notes whose status is not planned/paused/played/dropped
   stories      each living PC has a `{Name}_Story.md`, and it is current
   timeline --order   a session's in_game_date does not go backwards
   report-new   create the QA report file: frontmatter and next free name
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import vaultlib
+from schema_rules import SCENE_STATUS, VALUE_ALIASES
 from vaultlib import (
     WRAP_UP_TYPES,
     PublishToolUnavailable,
@@ -40,6 +42,41 @@ def chapter_number(chapter: str | None) -> float:
     "Chapter 0.5" -> 0.5); 0 when it has none."""
     m = CHAPTER_NUM_RE.search(chapter or "")
     return float(m.group(1)) if m else 0.0
+
+
+# --------------------------------------------------------------------------
+# scene-status
+# --------------------------------------------------------------------------
+
+def check_scene_status(vault: Path) -> list[str]:
+    """Scene notes whose `status` is not a lifecycle word (planned, paused,
+    played, dropped). An older word the readers already take as another
+    (`ready`, `modified`, `cut`, `skipped`: `VALUE_ALIASES`) is an INFO row
+    saying what it means; any other word, or none, is a WARNING. Nothing is
+    written: whether `modified` really meant played is the GM's to say."""
+    aliases = VALUE_ALIASES["scene"]["status"]
+    rows: list[str] = []
+    for rel, text in vault_files(vault):
+        fm = extract_frontmatter(text) or {}
+        if entity_type(fm) != "scene":
+            continue
+        raw = str(fm.get("status") or "").strip()
+        word = raw.lower()
+        if word in SCENE_STATUS:
+            continue
+        if word in aliases:
+            rows.append(
+                f"INFO\t{rel}\tscene-status: '{raw}' is an older word, "
+                f"means {aliases[word]} — set `status: {aliases[word]}` "
+                f"(it is read that way already)")
+        else:
+            shown = f"'{raw}' is not" if raw else "none is set, and it must be"
+            rows.append(
+                f"WARNING\t{rel}\tscene-status: {shown} one of "
+                f"{', '.join(SCENE_STATUS)} — say which it is "
+                f"(planned: still to play; played: ran, with `played_in`; "
+                f"dropped: will not be played)")
+    return rows
 
 
 # --------------------------------------------------------------------------
