@@ -871,6 +871,11 @@ describe('followNotes', () => {
     s = ST.followNotes(s, [note({ people: [{ note: GILT, count: 2 }, { note: QUIET, count: 3 }] })]);
     assert.equal(s.scenes[K].counts[QUIET], 3);
     assert.equal(s.scenes[K].counts[GILT], 4);
+    // taken out of the note and put back with another count: the note's new count, not the old one (Codex round 2)
+    s = ST.followNotes(s, [note({ people: [{ note: GILT, count: 2 }] })]);
+    assert.equal(s.scenes[K].counts[QUIET], undefined);
+    s = ST.followNotes(s, [note({ people: [{ note: GILT, count: 2 }, { note: QUIET, count: 5 }] })]);
+    assert.equal(s.scenes[K].counts[QUIET], 5);
   });
 
   it('a scene made at the table is never touched', () => {

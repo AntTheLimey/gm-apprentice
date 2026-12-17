@@ -483,6 +483,8 @@
           const t = edit(key);
           const before = new Set(l(c.people));
           Object.assign(t, { people, hidden, things, place });
+          // a person the note no longer lists takes their count with them, so coming back they bring the note's
+          if (isObj(t.counts)) for (const n of Object.keys(t.counts)) if (!people.includes(n)) delete t.counts[n];
           for (const x of listed) {
             if (before.has(x.note) || !(x.count > 1)) continue;
             if (!isObj(t.counts)) t.counts = {};
