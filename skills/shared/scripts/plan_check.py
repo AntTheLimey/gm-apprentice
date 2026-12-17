@@ -184,6 +184,15 @@ Checks, by id, level, and the rule they mechanise:
                          session's scene. Close it as played and point
                          the Plan at a fresh pick-up scene. Needs a
                          vault (#1095)
+  scene-unclosed
+                WARNING  a Plan scene pointer whose note is still
+                         `planned` although the Plan's session has a
+                         Wrap-Up (a note of a Wrap-Up type whose
+                         `session:` names the same note) and no other
+                         Plan points at the scene: wrap-up ends each
+                         scene the Plan listed played, paused or
+                         dropped. A scene a later Plan carries on is not
+                         flagged. Needs a vault (#1101)
   prep-state    INFO/    a resumable prep-state marker exists and parses
                 WARNING  (SKILL.md, Resumable prep)
 """
@@ -1993,12 +2002,35 @@ def _paused_findings(locus: str, title: str, note_rel: str,
         f"Plan at a fresh pick-up scene seeded from its snapshot")]
 
 
+def _session_name(fm: dict[str, Any]) -> str:
+    return vl.normalize(vl.link_name(vl.wikilink_target(fm.get("session"))))
+
+
+def _unclosed_findings(locus: str, title: str, note_rel: str,
+                       fm: dict[str, Any], closed: bool,
+                       later: set[str]) -> list[Finding]:
+    """`closed`: the Plan's session has a Wrap-Up. `later`: the other
+    Plans' pointers (see `session_context.plan_pointers`)."""
+    import session_context as sc
+    if (not closed or _scene_status(fm) != "planned"
+            or sc.is_pointed_at(note_rel, later)):
+        return []
+    return [Finding(
+        "scene-unclosed", "WARNING", locus,
+        f"scene-unclosed: '{title}' ({note_rel}) is in this Plan and the "
+        f"session's Wrap-Up exists, but the note is still planned — wrap-up "
+        f"closes each scene the Plan listed: played (`scene-played "
+        f"--session`), paused (`scene-paused`) or dropped (`scene-played "
+        f"--dropped`); one the GM keeps for later goes in the next Plan")]
+
+
 def check_scene_notes(rel: str, text: str, vault: Path,
                       vault_rel: str | None = None) -> list[Finding]:
     """Checks on the scene notes a Plan's `### [[Scene]]` pointers name,
     each read from its own note: a picture filed but not set as the
     backdrop (`backdrop-empty`), a place that differs from the Plan's
-    (`place-mismatch`), a paused scene (`scene-paused`). A pointer that names no single scene note
+    (`place-mismatch`), a paused scene (`scene-paused`), a scene left
+    planned after its session's Wrap-Up (`scene-unclosed`). A pointer that names no single scene note
     is `scene-pointer`'s, and skipped here."""
     import session_context as sc
     plan_rel = _plan_rel(rel, vault, vault_rel)
@@ -2006,7 +2038,18 @@ def check_scene_notes(rel: str, text: str, vault: Path,
         return []
     notes, texts = _vault_notes(vault)
     fms = dict(notes)
-    chapter = sc.chapter_key(plan_rel, vl.extract_frontmatter(text) or {})
+    plan_fm = vl.extract_frontmatter(text) or {}
+    chapter = sc.chapter_key(plan_rel, plan_fm)
+    session = _session_name(plan_fm)
+    closed = bool(session) and any(
+        vl.entity_type(fm) in vl.WRAP_UP_TYPES
+        and _session_name(fm) == session for _r, fm in notes)
+    later: set[str] = set()
+    if closed:  # what the other Plans carry on: a recycled scene stays open
+        for r, fm in notes:
+            if (r != plan_rel and r in texts
+                    and vl.entity_type(fm) == "session-plan"):
+                later |= sc.plan_pointers(texts[r])
     findings: list[Finding] = []
     seen: set[str] = set()
     for target, heading, block in sc.scene_pointer_blocks(text):
@@ -2022,6 +2065,8 @@ def check_scene_notes(rel: str, text: str, vault: Path,
             locus, target, note_rel, texts[note_rel], fms[note_rel], block))
         findings.extend(_paused_findings(
             locus, target, note_rel, fms[note_rel]))
+        findings.extend(_unclosed_findings(
+            locus, target, note_rel, fms[note_rel], closed, later))
     return findings
 
 

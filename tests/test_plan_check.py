@@ -2288,6 +2288,55 @@ class SceneNoteChecksTests(unittest.TestCase):
             self.plan("### Scene 1: Inline\n"))
         self.assertEqual(self.rows(plan, "scene-paused"), [])
 
+    # scene-unclosed (#1101)
+
+    WRAP = ('---\ntype: session_wrap\nsession: "[[S1]]"\n---\n\nBody.\n')
+
+    def test_a_planned_scene_after_the_sessions_wrap_up_warns(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP},
+            self.plan("### [[Duel]]\n"))
+        rows = self.rows(plan, "scene-unclosed")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+
+    def test_an_older_word_for_planned_warns_too(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: ready\n"),
+             "Wraps/W1.md": self.WRAP},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "scene-unclosed")), 1)
+
+    def test_no_wrap_up_yet_is_clean(self):
+        plan = self.vault({"Scenes/Duel.md": self.scene("status: planned\n")},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "scene-unclosed"), [])
+
+    def test_another_sessions_wrap_up_is_not_this_ones(self):
+        other = self.WRAP.replace("[[S1]]", "[[S0]]")
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W0.md": other}, self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "scene-unclosed"), [])
+
+    def test_played_paused_and_dropped_are_closed(self):
+        for status in ("played", "paused", "dropped", "modified", "cut"):
+            with self.subTest(status=status):
+                plan = self.vault(
+                    {"Scenes/Duel.md": self.scene(f"status: {status}\n"),
+                     "Wraps/W1.md": self.WRAP}, self.plan("### [[Duel]]\n"))
+                self.assertEqual(self.rows(plan, "scene-unclosed"), [])
+
+    def test_a_scene_a_later_plan_carries_on_is_clean(self):
+        later = ('---\ntype: session-plan\nsession: "[[S2]]"\n---\n\n'
+                 '## Planned Scenes\n\n### [[Duel]]\n')
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP, "Plans/P2.md": later},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "scene-unclosed"), [])
+
 
 class GapsStaleNoteTests(unittest.TestCase):
     """A Gaps & Actions line that says a note is missing when it exists
