@@ -13,9 +13,9 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Fixed
 
-- Run sheet: a scene's picture or package fixed in prep after a first look at the sheet shows on the next load, without deleting the sheet's saved state; a picture or "No picture" the GM chose on the Stage still sticks (#1097).
+- Run sheet: a scene's picture or people fixed in prep after a first look at the sheet show on the next load, without deleting the sheet's saved state; a picture the GM chose on the Stage still sticks, and a scene already up takes its new picture at the next ▶ (#1097).
 - Run sheet: Who's here and Threads here come from a scene's NPCs list (or the Plan's Who line), not every person its links name; a linked document that is no handout is not offered as in the scene (#1099).
-- Run sheet: the Scenes list offers only scenes still to play. An older status word reads as it means (`ready` is planned, `modified` played), and an earlier session's unclosed prep stays off; a paused scene is always offered (#1101).
+- Run sheet: the Scenes list offers only scenes still to play. An older status word reads as it means (`ready` is planned, `modified` played), old prep in a session folder stays off, and a paused scene is offered from any chapter, as the prep queue lists them (#1101).
 - Run sheet: Maps and handouts no longer lists a scene's own picture again, and puts the maps tonight's scenes reach first, with every other map under a folded More maps (#1102).
 
 ## [1.14.2] - 2026-12-13
