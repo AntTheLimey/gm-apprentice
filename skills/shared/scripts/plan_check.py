@@ -1949,8 +1949,8 @@ def check_gaps_stale(rel: str, by_norm: dict[str, tuple[int, str, str]],
                      ) -> list[Finding]:
     """A `## Gaps & Actions` line that says a named note does not exist
     ("Garden Reach: no location note yet") when a note of that name does.
-    The name is the line's `[[links]]` (every one must exist), else the
-    words leading the line, up to a colon, dash or "has"."""
+    The name is the line's `[[links]]` before those words (every one must
+    exist), else the words leading the line, up to a colon, dash or "has"."""
     if vl.is_skipped_path(_plan_rel(rel, vault, vault_rel)):
         return []
     entry = by_norm.get(_norm_title("Gaps & Actions"))
@@ -1959,11 +1959,15 @@ def check_gaps_stale(rel: str, by_norm: dict[str, tuple[int, str, str]],
     index = VaultIndex(vault)
     out: list[Finding] = []
     for line in _unfenced(entry[2]):
-        if not _NO_NOTE_RE.search(line):
+        said = _NO_NOTE_RE.search(line)
+        if not said:
             continue
         if re.match(r"^\s*[-*+]\s+\[[xX]\]", line):
             continue  # ticked off: history, not a stale gap
-        names = list(dict.fromkeys(_LINK_RE.findall(line)))
+        # only what the line says is missing: the links before its "no ...
+        # note" (a link after it is what stands in, "[[The_Strand]] covers
+        # it for now")
+        names = list(dict.fromkeys(_LINK_RE.findall(line[:said.start()])))
         if not names:
             lead = _BULLET_LEAD_RE.sub("", line).replace("**", "").strip()
             m = _NAME_LEAD_END_RE.search(lead)

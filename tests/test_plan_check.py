@@ -2389,6 +2389,14 @@ class GapsStaleNoteTests(unittest.TestCase):
                          "[[Garden Reach]] waits on it")
         self.assertEqual(self.rows(plan), [])
 
+    def test_a_link_after_the_words_is_what_stands_in(self):
+        # Canticle Session 16's own line: The_Strand exists and covers the
+        # missing note for now; the missing one is the Godown
+        plan = self.make("- Godown No. 9's empty half has no location note; "
+                         "[[The_Strand]] covers it for now.",
+                         notes=("The_Strand",))
+        self.assertEqual(self.rows(plan), [])
+
     def test_a_ticked_line_is_history(self):
         plan = self.make("- [x] [[Garden Reach]]: no location note yet")
         self.assertEqual(self.rows(plan), [])
