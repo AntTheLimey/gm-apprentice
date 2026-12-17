@@ -335,6 +335,41 @@ hidden: ["[[Brother Ash]]"]
     assert.ok(offered.includes('Paused Last Time.md'), offered.join());
   });
 
+  it("who's here is the NPCs list, not every person entities links; a linked document that is no handout stays out (#1099)", () => {
+    const dir = copy();
+    const bell = `${SCENES}/The Bell Tower.md`;
+    write(dir, 'Documents/Muster Extract.md', '---\ntype: document\n---\nx\n');
+    write(dir, 'Documents/Tower Letter.md', '---\ntype: document\n---\nx\n');
+    write(dir, bell, `---
+type: scene
+chapter: "[[Chapter 1]]"
+status: planned
+entities: ["[[Brother Ash]]", "[[Abbot Rime]]", "[[Lucan Grey]]", "[[Muster Extract]]", "[[Tower Letter]]"]
+hidden: ["[[Lucan Grey]]"]
+handouts: ["[[Tower Letter]]"]
+---
+
+**Situation:** Abbot Rime is only talked about; Brother Ash is here.
+
+## NPCs
+- **[[Brother Ash]]:** at the foot of the stair
+`);
+    const m = sheet(dir);
+    const sc = m.scenes.find((x) => x.sceneNote === bell);
+    const people = sc.people.map((p) => p.note);
+    assert.ok(people.includes('Characters/NPCs/Brother Ash.md'), people.join());
+    assert.ok(!people.includes('Characters/NPCs/Abbot Rime.md'), people.join());
+    // held hidden by the Stage: still in the scene
+    assert.ok(people.includes('Characters/NPCs/Lucan Grey.md'), people.join());
+    assert.ok(!sc.things.includes('Documents/Muster Extract.md'), sc.things.join());
+    assert.ok(sc.handouts.includes('Documents/Tower Letter.md'), sc.handouts.join());
+    // a scene that names nobody in an NPCs list (the Plan's Who line or its own): the linked people are all it has to go on
+    const un = `${SCENES}/Unplayed.md`;
+    write(dir, un, '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nentities: ["[[Abbot Rime]]"]\n---\n\n**Situation:** x\n');
+    const bare = sheet(dir).scenes.find((x) => x.sceneNote === un).people.map((p) => p.note);
+    assert.ok(bare.includes('Characters/NPCs/Abbot Rime.md'), bare.join());
+  });
+
   it('a table-made scene note is made table', () => {
     const dir = copy();
     write(dir, `${SCENES}/Roy's Register.md`, `---
