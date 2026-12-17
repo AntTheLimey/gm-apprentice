@@ -309,6 +309,32 @@ hidden: ["[[Brother Ash]]"]
     assert.ok(!m.scenes.some((s) => /Unplayed|Dropped/.test(s.sceneNote || '')));
   });
 
+  it('carry-over leaves out old prep: legacy words, a session folder, an earlier Plan beat; paused always stays (#1101)', () => {
+    const dir = copy();
+    const scene = (status, extra = '') => `---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: ${status}\n${extra}---\nx\n`;
+    write(dir, `${SCENES}/Was Ready.md`, scene('ready'));
+    write(dir, `${SCENES}/Was Modified.md`, scene('modified'));
+    write(dir, `${SCENES}/No Word.md`, scene('someday'));
+    write(dir, 'Chapters/Chapter 1/Sessions/Session 01/Old Layout.md', scene('planned'));
+    write(dir, 'Chapters/Chapter 1/Sessions/Session 01/Old Paused.md', scene('paused'));
+    write(dir, `${SCENES}/Session One Opener.md`, scene('planned'));
+    write(dir, `${SCENES}/Held For Later.md`, scene('planned'));
+    write(dir, `${SCENES}/Paused Last Time.md`, scene('paused'));
+    write(dir, 'Chapters/Chapter 1/Sessions/Session 01/Session 01 - Earlier - Plan.md',
+      '---\ntype: session-plan\nsession_number: 1\n---\n\n## Planned Scenes\n\n### [[Session One Opener]]\n\n### [[Paused Last Time]]\n\nLater, maybe: [[Held For Later]]\n');
+    const offered = sheet(dir).scenes.filter((s) => s.beat === null).map((s) => path.basename(s.sceneNote || ''));
+    // `ready` is planned and still to play; `modified` is played
+    assert.ok(offered.includes('Was Ready.md'), offered.join());
+    assert.ok(!offered.includes('Was Modified.md'), offered.join());
+    assert.ok(!offered.includes('No Word.md'), offered.join());
+    assert.ok(!offered.includes('Old Layout.md'), offered.join());
+    assert.ok(offered.includes('Old Paused.md'), offered.join());
+    // a beat of Session 01's Plan, never closed: old prep. A scene only mentioned there is still held for later
+    assert.ok(!offered.includes('Session One Opener.md'), offered.join());
+    assert.ok(offered.includes('Held For Later.md'), offered.join());
+    assert.ok(offered.includes('Paused Last Time.md'), offered.join());
+  });
+
   it('a table-made scene note is made table', () => {
     const dir = copy();
     write(dir, `${SCENES}/Roy's Register.md`, `---

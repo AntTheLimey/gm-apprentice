@@ -35,6 +35,7 @@ const { readSideColours, readRowDamageBox, readCountsAfter } = require('./side-c
 const { readerFrom } = require('../vault-reader');
 const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gmAliasRewriter } = require('../processor');
 const { canonicalNfc } = require('../unicode');
+const { sceneStatusOf } = require('../shared-lists');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
 const { pathNamesOf } = require('../map-pages');
@@ -1243,9 +1244,29 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         return numberOf(nfm, ix, fmTarget(nfm.session) || stemOf(n)) === number + 1;
       }) || null;
     }
+    // The scenes to play that no beat holds (#1101), by the prep queue's rule (scene_queue.py): `planned` or `paused`, an
+    // older word read as the one it means (`ready` is planned, `modified` played). A paused scene is always offered. A
+    // planned one is not when it sits in a session folder (an older layout's history), nor when an earlier session's Plan
+    // set it as a beat (`### [[Scene]]`): that is old prep never closed, not a scene held for later.
+    const sessionFolder = (n) => n.split('/').slice(0, -1).some((d) => /^sessions$/i.test(d) || /^session[ _]?\d+/i.test(d));
+    const earlier = new Set();
+    if (number !== null) {
+      for (const n of index.notes()) {
+        if (n === plan || low(fmOf(n).type) !== 'session-plan') continue;
+        const nfm = fmOf(n);
+        const k = numberOf(nfm, index.resolve(fmTarget(nfm.session) || null), fmTarget(nfm.session) || stemOf(n));
+        if (k === null || k >= number) continue;
+        for (const m of String(index.read(n).body || '').matchAll(/^###\s+(.*)$/gm)) {
+          for (const l of pt.links(m[1])) { const hit = index.resolve(l); if (hit) earlier.add(hit); }
+        }
+      }
+    }
     const scenes = inChapter.filter((n) => {
       const nfm = fmOf(n);
-      return low(nfm.type) === 'scene' && !['played', 'dropped'].includes(low(nfm.status));
+      if (low(nfm.type) !== 'scene') return false;
+      const status = sceneStatusOf(nfm.status);
+      if (status === 'paused') return true;
+      return status === 'planned' && !sessionFolder(n) && !earlier.has(n);
     });
     const planning = inChapter.filter((n) => n.startsWith(`${dir}/Planning/`)).map((n) => {
       const nfm = fmOf(n);
